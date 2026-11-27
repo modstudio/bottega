@@ -3,7 +3,7 @@
 
 import type { EvaluationNote, NoteEvaluationCluster } from './note-evaluation.ts'
 
-const CURATOR_PAGE_CHARACTERS = 40_000
+const CURATOR_PAGE_CHARACTERS = 20_000
 
 export type CuratorNote = EvaluationNote & { sightings: number }
 export type SeedClass = { code: string; name: string; definition: string }
