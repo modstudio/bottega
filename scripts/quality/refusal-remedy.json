@@ -223,7 +223,7 @@
       "test": "orchestrator/src/jobs/delegation.test.ts: the command remedy clears the harness-delegation refusal"
     },
     "orchestrator/src/transport/transport.ts#missingAcpExecutableGap": {
-      "test": "orchestrator/src/transport/transport-acp.test.ts: setup-installed harness executable clears the ACP executable gap"
+      "test": "orchestrator/src/transport/transport-acp.test.ts: codex-acp path remedies and setup-installed catalogued harnesses clear their ACP executable gaps"
     },
     "orchestrator/src/transport/transport.ts#acpRuntimeGaps": {
       "test": "orchestrator/src/transport/transport-acp.test.ts: installing checkout dependencies clears the ajv gap"

@@ -17,9 +17,9 @@ test('ACP readiness excludes only ACP-default agents with the shared gap reason'
     refreshAgents()
     const checked: string[] = []
     const rows = candidates('summarize', 0, {
-      acpRuntimeGaps: ({ agentName }) => {
-        checked.push(agentName!)
-        return `ACP unavailable for ${agentName}; cleared by: ${PLATFORM_SLUG} machine setup apply`
+      acpRuntimeGaps: (opts) => {
+        checked.push(opts?.agentName!)
+        return `ACP unavailable for ${opts?.agentName}; cleared by: ${PLATFORM_SLUG} machine setup apply`
       },
     })
     expect(rows.find((candidate) => candidate.agent === 'codex')).toMatchObject({
@@ -33,9 +33,20 @@ test('ACP readiness excludes only ACP-default agents with the shared gap reason'
   }
 })
 
-test('an ACP gap is the routing reason even when another policy already excluded the agent', () => {
+test('an earlier exclusion remains the routing reason without consulting ACP readiness', () => {
   const agent = { ...AGENTS.codex!, defaultTransport: 'acp' as const }
+  const checked: string[] = []
   expect(
-    applyRuntimeEligibility(false, 'unprobed', agent, () => 'ACP executable missing', null),
-  ).toEqual({ eligible: false, why: 'ACP executable missing' })
+    applyRuntimeEligibility(
+      false,
+      'unprobed',
+      agent,
+      (opts) => {
+        checked.push(opts?.agentName!)
+        return 'ACP executable missing'
+      },
+      null,
+    ),
+  ).toEqual({ eligible: false, why: 'unprobed' })
+  expect(checked).toEqual([])
 })

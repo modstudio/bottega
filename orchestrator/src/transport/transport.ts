@@ -14,6 +14,7 @@ import { classify } from '../failure/failure.ts'
 import { job } from '../jobs/jobs.ts'
 import type { ProjectMcpSelection } from '../sandbox/project-mcp-scope.ts'
 import type { SandboxRuntimeConfig } from '../sandbox/sandbox.ts'
+import { harnessCatalogueName } from '../setup/setup-mcp.ts'
 import type { AjvValidator } from './ajv-validator.ts'
 import { loadAjvValidator } from './ajv-validator-loader.ts'
 import type { CodexAskExposure } from './codex-ask-exposure.ts'
@@ -551,11 +552,18 @@ function missingAcpExecutableGap(
         : registered
           ? `${agentName} ACP harness`
           : 'codex-acp'
+  const setupInstallsHarness =
+    agentName !== 'codex' && registered?.harness && harnessCatalogueName(registered.harness)
   return renderRefusal(
     refusal(
       'transport.acp-executable-missing',
       `ACP transport is a ${ACP_PILOT_TASK} pilot; the ${executable} executable is not installed`,
-      { kind: 'command', argv: [PLATFORM_SLUG, 'machine', 'setup', 'apply'] },
+      setupInstallsHarness
+        ? { kind: 'command', argv: [PLATFORM_SLUG, 'machine', 'setup', 'apply'] }
+        : {
+            kind: 'edit',
+            text: 'install codex-acp so it is on PATH, or set BOTTEGA_ACP_BIN to its path',
+          },
     ),
   )
 }

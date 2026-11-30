@@ -647,20 +647,43 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     expect(selectAgentForTransport('cli', 'grok')).toBe('grok')
   })
 
-  test('setup-installed harness executable clears the ACP executable gap', () => {
+  test('installing codex-acp or setting its path clears the default ACP executable gap', () => {
     const gap = acpRuntimeGaps({
       binPath: '/no/such/codex-acp',
       binExists: () => false,
     })
     expect(gap).toContain(ACP_PILOT_TASK)
     expect(gap).toContain('codex-acp')
-    expect(gap).toContain(`${PLATFORM_SLUG} machine setup apply`)
+    expect(gap).toContain('install codex-acp so it is on PATH')
+    expect(gap).toContain('set BOTTEGA_ACP_BIN to its path')
     expect(
       acpRuntimeGaps({
         binPath: '/installed/codex-acp',
         binExists: () => true,
       }),
     ).toBeNull()
+  })
+
+  test('machine setup clears the ACP executable gap only for a catalogued agent harness', () => {
+    const registered = { ...AGENTS.grok!, name: 'registered-grok', harness: 'grok' }
+    const gap = acpRuntimeGaps({ agentName: registered.name, agent: registered, which: () => null })
+    expect(gap).toContain(`${PLATFORM_SLUG} machine setup apply`)
+    expect(
+      acpRuntimeGaps({
+        agentName: registered.name,
+        agent: registered,
+        which: () => '/installed/grok',
+        binExists: () => true,
+      }),
+    ).toBeNull()
+  })
+
+  test('an uncatalogued ACP harness uses the codex-acp path remedy', () => {
+    const registered = { ...AGENTS.grok!, name: 'custom-acp', harness: 'custom' }
+    const gap = acpRuntimeGaps({ agentName: registered.name, agent: registered, which: () => null })
+    expect(gap).toContain('install codex-acp so it is on PATH')
+    expect(gap).toContain('set BOTTEGA_ACP_BIN to its path')
+    expect(gap).not.toContain(`${PLATFORM_SLUG} machine setup apply`)
   })
 
   test('installing checkout dependencies clears the ajv gap', () => {
