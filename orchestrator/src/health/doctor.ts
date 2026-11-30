@@ -84,6 +84,7 @@ import { reportProjectLifecycles } from './recipe-executable-doctor.ts'
 import { type RetrievalCheckResult, reportRetrieval } from './retrieval-doctor.ts'
 
 type DoctorFlags = { has(name: string): boolean }
+// Mirrors the route readiness port locally because doctor may not import the routing concern.
 type AcpRuntimeGapPort = (opts?: { agentName?: string; agent?: Agent }) => string | null
 type DoctorPresentation = DoctorReporter & {
   candidates(job: string): {
@@ -103,6 +104,7 @@ type DoctorPresentation = DoctorReporter & {
   pick(job: string): { agent: string }
   jobs(): string[]
   acpRuntimeGaps: AcpRuntimeGapPort
+  acpPilotDefaultAgent: string | undefined
   retrievalCheck(): Promise<RetrievalCheckResult>
 }
 
@@ -265,8 +267,9 @@ export function doctorAcpStatus(gap: string | null): string {
 export function doctorAcpLines(
   agents: readonly Agent[],
   acpRuntimeGaps: AcpRuntimeGapPort,
+  pilotDefaultName: string | undefined,
 ): string[] {
-  const pilotDefault = agents.find((agent) => agent.name === 'codex')
+  const pilotDefault = agents.find((agent) => agent.name === pilotDefaultName)
   const reportedAgents = [
     ...(pilotDefault ? [pilotDefault] : []),
     ...agents.filter(
@@ -709,6 +712,7 @@ async function reportWorkerRuntimeForInstallLevel(
     writesRepo: boolean
   }) => boolean,
   acpRuntimeGaps: DoctorPresentation['acpRuntimeGaps'],
+  acpPilotDefaultAgent: DoctorPresentation['acpPilotDefaultAgent'],
   configuredUrl: string,
 ) {
   if (machineLevel === 'record') {
@@ -726,7 +730,8 @@ async function reportWorkerRuntimeForInstallLevel(
     .map((agent) => agent.name)
   log(sandboxRuntimeDoctorLine(await sandboxRuntimeAvailability()))
   log(`sandbox agents ${srtAgents.join(', ') || '(none)'} (read-only repository jobs)`)
-  for (const line of doctorAcpLines(Object.values(AGENTS), acpRuntimeGaps)) log(line)
+  for (const line of doctorAcpLines(Object.values(AGENTS), acpRuntimeGaps, acpPilotDefaultAgent))
+    log(line)
   const local = localRegistrationDiagnosis(configuredUrl, modelHostModel())
   for (const line of local.lines) log(line)
   return local
@@ -738,7 +743,16 @@ export async function doctorCommand(
   agentStatus: typeof doctorAgentStatus = doctorAgentStatus,
 ): Promise<void> {
   const { has } = flags
-  const { log, exitCode, candidates, pick, jobs, acpRuntimeGaps, retrievalCheck } = presentation
+  const {
+    log,
+    exitCode,
+    candidates,
+    pick,
+    jobs,
+    acpRuntimeGaps,
+    acpPilotDefaultAgent,
+    retrievalCheck,
+  } = presentation
   const machineLevel = readMachineValue('machine.level') as MachineLevel
   const r = await workerHealthForInstallLevel(machineLevel)
   const [configuredUrl, installed] = retrievalFacts(modelHostUrl())
@@ -882,6 +896,7 @@ export async function doctorCommand(
     log,
     isReadonlySandboxCandidate,
     acpRuntimeGaps,
+    acpPilotDefaultAgent,
     configuredUrl,
   )
   log(workerReachabilityLine(machineLevel, r))

@@ -68,6 +68,7 @@ export function register(program: Command): void {
         pick: route.pick,
         jobs: () => Object.keys(jobs.JOBS),
         acpRuntimeGaps: transport.acpRuntimeGaps,
+        acpPilotDefaultAgent: transport.selectAgentForTransport('acp', undefined),
         retrievalCheck: search.checkRetrieval,
       })
     })

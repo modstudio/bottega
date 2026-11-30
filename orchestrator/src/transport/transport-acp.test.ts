@@ -23,6 +23,7 @@ import {
   failureKindFromStop,
   isAcpPilotJob,
   outcomeFromTransport,
+  resolveAcpLaunchBin,
   resolveCodexAcpBin,
   resolveTransportName,
   selectAgentForTransport,
@@ -664,9 +665,14 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     ).toBeNull()
   })
 
-  test('machine setup clears the ACP executable gap only for a catalogued agent harness', () => {
-    const registered = { ...AGENTS.grok!, name: 'registered-grok', harness: 'grok' }
-    const gap = acpRuntimeGaps({ agentName: registered.name, agent: registered, which: () => null })
+  test('machine setup clears the ACP executable gap only for an installable agent harness', () => {
+    const registered = { ...AGENTS.grok!, harness: 'grok' }
+    const gap = acpRuntimeGaps({
+      agentName: registered.name,
+      agent: registered,
+      platform: 'linux',
+      which: () => null,
+    })
     expect(gap).toContain(`${PLATFORM_SLUG} machine setup apply`)
     expect(
       acpRuntimeGaps({
@@ -678,12 +684,41 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     ).toBeNull()
   })
 
-  test('an uncataloged ACP harness uses the codex-acp path remedy', () => {
-    const registered = { ...AGENTS.grok!, name: 'custom-acp', harness: 'custom' }
-    const gap = acpRuntimeGaps({ agentName: registered.name, agent: registered, which: () => null })
-    expect(gap).toContain('install codex-acp so it is on PATH')
-    expect(gap).toContain('set BOTTEGA_ACP_BIN to its path')
+  test('a catalogued harness without an install route names its executable in the text remedy', () => {
+    const registered = {
+      ...AGENTS.grok!,
+      name: 'custom-acp',
+      harness: 'opencode',
+      bin: 'opencode',
+    }
+    const gap = acpRuntimeGaps({
+      agentName: registered.name,
+      agent: registered,
+      platform: 'linux',
+      which: () => null,
+    })
+    expect(gap).toContain('install opencode so it is on PATH')
     expect(gap).not.toContain(`${PLATFORM_SLUG} machine setup apply`)
+  })
+
+  test('a Codex row does not mistake the Codex CLI for the codex-acp launch executable', () => {
+    const gap = acpRuntimeGaps({
+      agentName: 'codex',
+      agent: AGENTS.codex!,
+      which: (name) => (name === 'codex' ? '/usr/bin/codex' : null),
+      binExists: () => false,
+    })
+    expect(gap).toContain('codex-acp executable is not installed')
+    expect(gap).toContain('set BOTTEGA_ACP_BIN to its path')
+  })
+
+  test('the shared ACP launch selector uses agent bins only for grok and generic harnesses', () => {
+    const codexAcp = { env: { BOTTEGA_ACP_BIN: '/tools/codex-acp' } }
+    expect(resolveAcpLaunchBin(AGENTS.grok!, codexAcp)).toBe(AGENTS.grok!.bin)
+    expect(
+      resolveAcpLaunchBin({ ...AGENTS.grok!, name: 'custom', harness: 'opencode' }, codexAcp),
+    ).toBe(AGENTS.grok!.bin)
+    expect(resolveAcpLaunchBin(AGENTS.codex!, codexAcp)).toBe('/tools/codex-acp')
   })
 
   test('installing checkout dependencies clears the ajv gap', () => {

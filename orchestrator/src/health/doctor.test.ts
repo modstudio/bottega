@@ -277,10 +277,14 @@ test('reports ACP readiness for the pilot-default agent when no agent defaults t
   const agents = [{ ...AGENTS.codex!, defaultTransport: 'cli' as const }]
   const calls: string[] = []
   expect(
-    doctorAcpLines(agents, (opts) => {
-      calls.push(opts?.agentName ?? '(missing)')
-      return null
-    }),
+    doctorAcpLines(
+      agents,
+      (opts) => {
+        calls.push(opts?.agentName ?? '(missing)')
+        return null
+      },
+      'codex',
+    ),
   ).toEqual(['acp codex      ready'])
   expect(calls).toEqual(['codex'])
 })
@@ -293,10 +297,14 @@ test('reports the ACP pilot default first and does not duplicate it when it defa
   ]
   const calls: string[] = []
   expect(
-    doctorAcpLines(agents, (opts) => {
-      calls.push(opts?.agentName ?? '(missing)')
-      return opts?.agentName === 'grok-acp' ? 'grok is missing; cleared by: install grok' : null
-    }),
+    doctorAcpLines(
+      agents,
+      (opts) => {
+        calls.push(opts?.agentName ?? '(missing)')
+        return opts?.agentName === 'grok-acp' ? 'grok is missing; cleared by: install grok' : null
+      },
+      'codex',
+    ),
   ).toEqual([
     'acp codex      ready',
     'acp grok-acp   informational — grok is missing; cleared by: install grok',

@@ -14,7 +14,7 @@ import { classify } from '../failure/failure.ts'
 import { job } from '../jobs/jobs.ts'
 import type { ProjectMcpSelection } from '../sandbox/project-mcp-scope.ts'
 import type { SandboxRuntimeConfig } from '../sandbox/sandbox.ts'
-import { harnessCatalogueName } from '../setup/setup-mcp.ts'
+import { setupInstallsHarness } from '../setup/setup-mcp.ts'
 import type { AjvValidator } from './ajv-validator.ts'
 import { loadAjvValidator } from './ajv-validator-loader.ts'
 import type { CodexAskExposure } from './codex-ask-exposure.ts'
@@ -525,6 +525,17 @@ type AcpRuntimeGapOptions = {
   which?: (name: string) => string | null
   agentName?: string
   agent?: TransportAgent
+  platform?: NodeJS.Platform
+}
+
+export function resolveAcpLaunchBin(
+  agent: Pick<TransportAgent, 'name' | 'harness' | 'bin'>,
+  opts?: Parameters<typeof resolveCodexAcpBin>[0],
+): string {
+  if (agent.name === 'grok' || agent.harness === 'opencode' || agent.harness === 'goose') {
+    return agent.bin
+  }
+  return resolveCodexAcpBin(opts)
 }
 
 function resolveAcpRuntimeBin(
@@ -535,14 +546,19 @@ function resolveAcpRuntimeBin(
   binExists: (path: string) => boolean,
 ): string {
   if (opts?.binPath) return opts.binPath
-  if (agentName === 'grok') return which('grok') ?? 'grok'
-  const registeredBin = registered ? which(registered.bin) : null
-  return registeredBin ?? resolveCodexAcpBin({ env: opts?.env, exists: binExists, which })
+  const agent = registered ?? { name: agentName, bin: agentName }
+  const executable = resolveAcpLaunchBin(agent, {
+    env: opts?.env,
+    exists: binExists,
+    which,
+  })
+  return which(executable) ?? executable
 }
 
 function missingAcpExecutableGap(
   agentName: string,
   registered: TransportAgent | undefined,
+  platform: NodeJS.Platform,
 ): string {
   const executable =
     agentName === 'grok'
@@ -550,19 +566,24 @@ function missingAcpExecutableGap(
       : agentName === 'codex'
         ? 'codex-acp'
         : registered
-          ? `${agentName} ACP harness`
+          ? registered.bin
           : 'codex-acp'
-  const setupInstallsHarness =
-    agentName !== 'codex' && registered?.harness && harnessCatalogueName(registered.harness)
+  const setupInstalls =
+    agentName !== 'codex' &&
+    registered?.harness &&
+    setupInstallsHarness(registered.harness, platform)
   return renderRefusal(
     refusal(
       'transport.acp-executable-missing',
       `ACP transport is a ${ACP_PILOT_TASK} pilot; the ${executable} executable is not installed`,
-      setupInstallsHarness
+      setupInstalls
         ? { kind: 'command', argv: [PLATFORM_SLUG, 'machine', 'setup', 'apply'] }
         : {
             kind: 'edit',
-            text: 'install codex-acp so it is on PATH, or set BOTTEGA_ACP_BIN to its path',
+            text:
+              registered && agentName !== 'codex'
+                ? `install ${registered.bin} so it is on PATH`
+                : 'install codex-acp so it is on PATH, or set BOTTEGA_ACP_BIN to its path',
           },
     ),
   )
@@ -597,10 +618,10 @@ export function acpRuntimeGaps(opts?: AcpRuntimeGapOptions): string | null {
   try {
     binPath = resolveAcpRuntimeBin(opts, agentName, registered, which, binExists)
   } catch {
-    return missingAcpExecutableGap(agentName, registered)
+    return missingAcpExecutableGap(agentName, registered, opts?.platform ?? process.platform)
   }
   if (!binExists(binPath)) {
-    return missingAcpExecutableGap(agentName, registered)
+    return missingAcpExecutableGap(agentName, registered, opts?.platform ?? process.platform)
   }
   return null
 }
