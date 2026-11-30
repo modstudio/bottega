@@ -18,7 +18,7 @@ test('ACP readiness excludes only ACP-default agents with the shared gap reason'
     const checked: string[] = []
     const rows = candidates('summarize', 0, {
       acpRuntimeGaps: (opts) => {
-        checked.push(opts?.agentName!)
+        checked.push(opts?.agentName ?? '(missing)')
         return `ACP unavailable for ${opts?.agentName}; cleared by: ${PLATFORM_SLUG} machine setup apply`
       },
     })
@@ -42,7 +42,7 @@ test('an earlier exclusion remains the routing reason without consulting ACP rea
       'unprobed',
       agent,
       (opts) => {
-        checked.push(opts?.agentName!)
+        checked.push(opts?.agentName ?? '(missing)')
         return 'ACP executable missing'
       },
       null,

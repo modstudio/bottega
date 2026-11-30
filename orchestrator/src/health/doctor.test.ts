@@ -282,7 +282,7 @@ test('reports ACP readiness for each registered ACP agent', () => {
   const calls: string[] = []
   expect(
     doctorAcpLines(agents, (opts) => {
-      calls.push(opts?.agentName!)
+      calls.push(opts?.agentName ?? '(missing)')
       return opts?.agentName === 'grok-acp' ? 'grok is missing; cleared by: install grok' : null
     }),
   ).toEqual([
