@@ -102,7 +102,7 @@ export function runReleaseRungCommand(input: {
   rung: string
   idleMs?: number
   totalMs?: number
-  environment: Record<string, string>
+  environment: Record<string, string | undefined>
   dependencies?: Partial<ReleaseRungProcessDependencies>
 }): CommandResult {
   const dependencies = { ...productionDependencies, ...input.dependencies }
@@ -139,7 +139,9 @@ export function runReleaseRungCommand(input: {
       detached: true,
     },
   )
-  let output = [result.stdout.toString(), result.stderr.toString()].filter(Boolean).join('')
+  let output = [result.stdout?.toString() ?? '', result.stderr?.toString() ?? '']
+    .filter(Boolean)
+    .join('')
   if (result.exitedDueToTimeout) {
     killGroup(result.pid)
     const stall = {
