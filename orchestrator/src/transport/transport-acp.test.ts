@@ -678,7 +678,7 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     ).toBeNull()
   })
 
-  test('an uncatalogued ACP harness uses the codex-acp path remedy', () => {
+  test('an uncataloged ACP harness uses the codex-acp path remedy', () => {
     const registered = { ...AGENTS.grok!, name: 'custom-acp', harness: 'custom' }
     const gap = acpRuntimeGaps({ agentName: registered.name, agent: registered, which: () => null })
     expect(gap).toContain('install codex-acp so it is on PATH')
