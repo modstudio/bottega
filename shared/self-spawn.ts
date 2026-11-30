@@ -18,6 +18,7 @@ export const BOTTEGA_ENTRY_PROTOCOL = {
   'retrieval-search': { compiledArguments: ['__retrieval-search'], usage: 'hidden' },
   'check-attribution': { compiledArguments: ['__check-attribution'], usage: 'hidden' },
   'schema-check': { compiledArguments: ['__schema-check'], usage: 'hidden' },
+  'rung-runner': { compiledArguments: ['__rung-runner'], usage: 'hidden' },
 } as const satisfies Record<
   string,
   { compiledArguments: readonly string[]; usage: 'public' | 'nested' | 'hidden' }
@@ -97,6 +98,12 @@ function sourceArguments(
         sourceBunExecutable(whichSourceBun),
         '--no-env-file',
         assetPath('orchestrator', 'src', 'check', 'check-strict-schema.ts'),
+      ]
+    case 'rung-runner':
+      return [
+        sourceBunExecutable(whichSourceBun),
+        '--no-env-file',
+        assetPath('orchestrator', 'src', 'release', 'release-rung-runner-entry.ts'),
       ]
   }
 }

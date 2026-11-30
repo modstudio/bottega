@@ -46,6 +46,7 @@ import {
   startReleaseLedgerEntry,
   updateReleaseLedgerWarning,
 } from './release-ledger.ts'
+import { runReleaseRungCommand } from './release-rung-process.ts'
 
 type CommandResult = { exitCode: number; output: string }
 
@@ -802,11 +803,18 @@ function releaseCommandTargetAtRung(
     reason: forward.reason,
     ...freshness,
   })
-  const deployed = shell(
-    deploy,
-    checkoutPath,
-    releaseCommandEnvironment(projectName, selected.name, checkout.head, forward.rollback),
-  )
+  const deployed = runReleaseRungCommand({
+    command: deploy,
+    cwd: checkoutPath,
+    project: projectName,
+    rung: selected.name,
+    idleMs: selected.idleMs,
+    totalMs: selected.totalMs,
+    environment: releaseProcessEnvironment(
+      targetGitEnvironment(checkoutPath),
+      releaseCommandEnvironment(projectName, selected.name, checkout.head, forward.rollback),
+    ),
+  })
   const checked = postDeployFacts(deployed, target, projectName, selected.name, checkout.head, live)
   const outputTail = checked.outputTail
   const warning = releaseWarning(redeployReason, checked.warning)

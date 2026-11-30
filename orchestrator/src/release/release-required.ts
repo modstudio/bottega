@@ -20,11 +20,14 @@ import {
   releaseProject,
 } from './release-service.ts'
 import { decideShipToReach, releaseDepthFlag, shipToRungs } from './ship-to-reach.ts'
+import { parseReleaseRungStall } from './release-rung-runner.ts'
 
 export type RequiredReleaseRung = {
   name: string
   branch: string
   deploy?: string
+  idleMs?: number
+  totalMs?: number
   preflight?: string
   onDemand?: boolean
   live?: string
@@ -731,11 +734,15 @@ export function formatRequiredReleaseReport(
     return `release not proven: requirement could not be decided: ${report.decisionError}; retry: ${PLATFORM_SLUG} pr merge ${target} --release-required${releaseDepthFlag(depth)}`
   }
   if (report.releases.length === 0) return ''
-  const lines = report.releases.map((release) =>
-    (release.required ?? report.required.includes(release.rung))
-      ? `required rung ${release.rung}: deploy exit ${release.deployExit ?? 'not run'}; ${release.outputTail || '(no output)'}`
-      : `rung ${release.rung}: not required; ${(release.outputTail || '(no reason)').replace('<project>', project)}`,
-  )
+  const lines = report.releases.map((release) => {
+    if (!(release.required ?? report.required.includes(release.rung))) {
+      return `rung ${release.rung}: not required; ${(release.outputTail || '(no reason)').replace('<project>', project)}`
+    }
+    const stalled = parseReleaseRungStall(release.outputTail)
+    return stalled
+      ? `required rung ${release.rung}: stalled (${stalled.bound} bound ${stalled.boundMs}ms); log ${stalled.logPath}; deploy exit ${release.deployExit ?? 'not run'}; ${release.outputTail}`
+      : `required rung ${release.rung}: deploy exit ${release.deployExit ?? 'not run'}; ${release.outputTail || '(no output)'}`
+  })
   if (!report.satisfied) {
     const rung = report.releases.find((release) => !release.satisfied && !release.unprovable)?.rung
     if (!rung) return lines.join('\n')

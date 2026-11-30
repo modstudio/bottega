@@ -34,6 +34,7 @@ export type BinaryEntries = {
   retrievalSearch(argv: string[]): Promise<void>
   checkAttribution(argv: string[]): Promise<number>
   schemaCheck(argv: string[]): Promise<number>
+  rungRunner(argv: string[]): Promise<number>
   keylessCursorIdleAdmission(
     action: 'task new',
   ): Promise<
@@ -337,6 +338,8 @@ export async function dispatchBinary(
     return entries.checkAttribution(rest)
   if (command === BOTTEGA_ENTRY_PROTOCOL['schema-check'].compiledArguments[0])
     return entries.schemaCheck(rest)
+  if (command === BOTTEGA_ENTRY_PROTOCOL['rung-runner'].compiledArguments[0])
+    return entries.rungRunner(rest)
   const group = GROUPS.find(([name]) => name === command)
   if (group && input.length === 2 && helpRequested(input.slice(1))) {
     return groupHelp(command!, entries)

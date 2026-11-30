@@ -33,6 +33,10 @@ const entries = {
     (await import('../orchestrator/src/check/check-attribution.ts')).checkAttributionMain(argv),
   schemaCheck: async () =>
     (await import('../orchestrator/src/check/check-strict-schema.ts')).checkStrictSchemaMain(),
+  rungRunner: (argv: string[]) =>
+    import('../orchestrator/src/release/release-rung-runner.ts').then(({ runReleaseRung }) =>
+      runReleaseRung(argv),
+    ),
   keylessCursorIdleAdmission: async (action: 'task new') => {
     installCliTaskReader()
     return (await import('../orchestrator/src/cli/orch.ts')).keylessCursorIdleAdmission(action)

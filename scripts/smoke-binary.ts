@@ -215,6 +215,24 @@ try {
   }
   await smoke(
     binary,
+    [
+      ...BOTTEGA_ENTRY_PROTOCOL['rung-runner'].compiledArguments,
+      '--command',
+      'printf smoke-rung',
+      '--cwd',
+      scratch,
+      '--log',
+      join(stateHome, 'orchestrator', 'release-logs', 'smoke.log'),
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '5000',
+    ],
+    stateHome,
+    'smoke-rung',
+  )
+  await smoke(
+    binary,
     ['task', 'new', '--project', 'tasks', '--title', 'smoke'],
     stateHome,
     'TASK-1',

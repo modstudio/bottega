@@ -43,6 +43,17 @@ describe('release entry-point settings', () => {
 
 describe('release rung settings', () => {
   test.each([
+    [{ idleMs: 25, totalMs: 50 }, []],
+    [{ idleMs: 0 }, [expect.stringContaining('release.rungs.0.idleMs')]],
+    [{ totalMs: 1.5 }, [expect.stringContaining('release.rungs.0.totalMs')]],
+  ])('validates optional rung bounds %#', (bounds, expected) => {
+    const rung = { ...release.rungs[0]!, ...bounds }
+    expect(validateProjectSettings({ release: { ...release, rungs: [rung] } }, 'strict')).toEqual(
+      expected,
+    )
+  })
+
+  test.each([
     ['present', { ...release.rungs[0]!, preflight: 'check credentials' }, []],
     [
       'empty',

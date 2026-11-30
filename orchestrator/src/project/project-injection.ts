@@ -151,6 +151,8 @@ const releaseSchema = (mode: SettingsObjectMode) =>
           name: z.string(),
           branch: z.string(),
           deploy: z.string().optional(),
+          idleMs: z.number().int().positive().optional(),
+          totalMs: z.number().int().positive().optional(),
           preflight: z.string().trim().min(1).optional(),
           live: z.string().trim().min(1).optional(),
           liveVersion: objectIn(mode)({
