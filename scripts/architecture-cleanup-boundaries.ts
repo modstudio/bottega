@@ -815,7 +815,7 @@ export const cleanupBoundarySpecs = [
   {
     name: 'unjudged-run-remedy-boundary',
     file: 'orchestrator/src/evidence/unjudged-run-remedy.ts',
-    allowed: ['../../../shared/brand.ts', '../../../shared/refusal.ts', '../failure/failure.ts'],
+    allowed: ['../../../shared/brand.ts', '../failure/failure.ts'],
     typeOnlyAllowed: [],
     reason:
       'Keep the remedy choice pure and shared by pending evidence, ship cleanup, and scheduled leftover cleanup.',

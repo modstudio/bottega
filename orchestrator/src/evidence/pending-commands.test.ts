@@ -75,6 +75,6 @@ test('pending gives failed runs the remedy that releases their cleanup hold', ()
     `${PLATFORM_SLUG} score ${contract} none   # codex/implement  head  failed/contract`,
   )
   expect(shown).toContain(
-    `${PLATFORM_SLUG} score ${interrupted} none --void --note "<why>"\nrefusal: evidence.unjudged-run-owner-expired   # codex/implement  head  failed/interrupted`,
+    `${PLATFORM_SLUG} score ${interrupted} none --void --note "<why>"   # codex/implement  head  failed/interrupted`,
   )
 })
