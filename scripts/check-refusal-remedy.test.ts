@@ -66,20 +66,37 @@ test('resolves aliased and namespace refusal imports without matching a local he
     'orchestrator/src/example.ts': `
       import { refusal as refusalValue } from '../../shared/refusal.ts'
       import * as refusalShape from '../../shared/refusal.ts'
-      refusalValue('example.aliased', 'aliased', { kind: 'command', argv: ['${PLATFORM_SLUG}', 'repair'] })
+      refusalValue('example.aliased', 'aliased')
       refusalShape.uncodedRefusal('namespace')
       function uncodedRefusal() {}
       uncodedRefusal()
     `,
   })
-  expect(findings.commandRemedies).toEqual([
-    {
-      id: 'orchestrator/src/example.ts#<top-level>',
-      file: 'orchestrator/src/example.ts',
-      line: 4,
-    },
+  expect(findings.commandRemedies).toEqual([])
+  expect(findings.missingRemedies).toEqual([
+    { file: 'orchestrator/src/example.ts', line: 4 },
+    { file: 'orchestrator/src/example.ts', line: 5 },
   ])
-  expect(findings.missingRemedies).toEqual([{ file: 'orchestrator/src/example.ts', line: 5 }])
+})
+
+test('counts a coded refusal without a remedy', () => {
+  const findings = refusalRemedyFindings({
+    'orchestrator/src/example.ts': `
+      import { refusal } from '../../shared/refusal.ts'
+      refusal('example.coded', 'stopped')
+    `,
+  })
+  expect(findings.missingRemedies).toEqual([{ file: 'orchestrator/src/example.ts', line: 3 }])
+})
+
+test('counts a coded refusal whose remedy is undefined on one path', () => {
+  const findings = refusalRemedyFindings({
+    'orchestrator/src/example.ts': `
+      import { refusal } from '../../shared/refusal.ts'
+      refusal('example.conditional', 'stopped', detached ? undefined : { kind: 'edit', text: 'retry' })
+    `,
+  })
+  expect(findings.missingRemedies).toEqual([{ file: 'orchestrator/src/example.ts', line: 3 }])
 })
 
 test('fails a command case whose clearing test file is missing', () => {

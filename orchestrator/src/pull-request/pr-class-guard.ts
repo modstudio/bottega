@@ -24,14 +24,13 @@ export type ClassGuardExec = {
 type AllowedClassGuardDecision = { kind: 'allow' }
 type OverriddenClassGuardDecision = {
   kind: 'overridden'
-  refusal: string
-  refusalValue?: Refusal
+  refusal: Refusal
   reason: string
 }
 type RefusedClassGuardDecision = {
   kind: typeof REFUSED_CLASS_GUARD
   message: string
-  refusal?: Refusal
+  refusal: Refusal
 }
 const REFUSED_CLASS_GUARD = 'refuse' as const
 
@@ -48,21 +47,16 @@ type PullRequestClassGuardInput = {
 
 function classGuardRefusal(
   input: PullRequestClassGuardInput,
-  message: string,
+  denied: Refusal,
 ): OverriddenClassGuardDecision | RefusedClassGuardDecision {
-  const denied = refusal('pull-request.class-guard', message)
   if (input.operatorOverride) {
-    const decision: OverriddenClassGuardDecision = {
+    return {
       kind: 'overridden',
-      refusal: message,
+      refusal: denied,
       reason: input.operatorOverride.reason,
     }
-    Object.defineProperty(decision, 'refusalValue', { value: denied })
-    return decision
   }
-  const decision: RefusedClassGuardDecision = { kind: 'refuse', message }
-  Object.defineProperty(decision, 'refusal', { value: denied })
-  return decision
+  return { kind: 'refuse', message: denied.condition, refusal: denied }
 }
 
 export type ClassGuardDecision =
@@ -100,25 +94,43 @@ export function decidePullRequestClassGuard(input: PullRequestClassGuardInput): 
   if (!line)
     return classGuardRefusal(
       input,
-      'fix-defect pull request body is missing `Class guard: <guard name> (before <N>, after <M>)`',
+      refusal(
+        'pull-request.class-guard-line-missing',
+        'fix-defect pull request body is missing `Class guard: <guard name> (before <N>, after <M>)`',
+      ),
     )
   const parsed = /^Class guard:\s*(.*?)\s*\(before (\d+), after (\d+)\)$/.exec(line)
   if (!parsed)
     return classGuardRefusal(
       input,
-      'the Class guard line must be exactly `Class guard: <guard name> (before <N>, after <M>)`',
+      refusal(
+        'pull-request.class-guard-line-malformed',
+        'the Class guard line must be exactly `Class guard: <guard name> (before <N>, after <M>)`',
+      ),
     )
   if (!parsed[1]?.trim())
-    return classGuardRefusal(input, 'the Class guard line is missing the guard name')
+    return classGuardRefusal(
+      input,
+      refusal(
+        'pull-request.class-guard-name-missing',
+        'the Class guard line is missing the guard name',
+      ),
+    )
   if (Number(parsed[2]) !== measurement.count)
     return classGuardRefusal(
       input,
-      `the Class guard before count must equal the measure-class count ${measurement.count}`,
+      refusal(
+        'pull-request.class-guard-before-count-mismatch',
+        `the Class guard before count must equal the measure-class count ${measurement.count}`,
+      ),
     )
   if (!input.worktree)
     return classGuardRefusal(
       input,
-      `the Class guard rerun location cannot be established; compose the fix-defect cursor with \`--arg worktree=<path>\`, or run \`${PLATFORM_SLUG} pr create\` from the branch's worktree`,
+      refusal(
+        'pull-request.class-guard-worktree-missing',
+        `the Class guard rerun location cannot be established; compose the fix-defect cursor with \`--arg worktree=<path>\`, or run \`${PLATFORM_SLUG} pr create\` from the branch's worktree`,
+      ),
     )
   const worktree = input.worktree
   const creditedCommands = creditedMeasurementCommands(measurement.command, input.checkoutRoots)
@@ -138,15 +150,21 @@ export function decidePullRequestClassGuard(input: PullRequestClassGuardInput): 
   if (!afterExec)
     return classGuardRefusal(
       input,
-      matchingExecs.length
-        ? `the Class guard post-implement measurement did not run in worktree ${worktree}; run \`${rerun(rerunCwd, rerunCommand)}\``
-        : `the Class guard has no successful post-implement measurement; run \`${rerun(rerunCwd, rerunCommand)}\``,
+      refusal(
+        'pull-request.class-guard-measurement-missing',
+        matchingExecs.length
+          ? `the Class guard post-implement measurement did not run in worktree ${worktree}; run \`${rerun(rerunCwd, rerunCommand)}\``
+          : `the Class guard has no successful post-implement measurement; run \`${rerun(rerunCwd, rerunCommand)}\``,
+      ),
     )
   const afterCount = measuredCountFromOutput(afterExec.output)
   if (afterCount === null || Number(parsed[3]) !== afterCount)
     return classGuardRefusal(
       input,
-      `the Class guard after count must equal the post-implement measurement${afterCount === null ? '' : ` ${afterCount}`}; rerun \`${rerun(rerunCwd, rerunCommand)}\` and update the line`,
+      refusal(
+        'pull-request.class-guard-after-count-mismatch',
+        `the Class guard after count must equal the post-implement measurement${afterCount === null ? '' : ` ${afterCount}`}; rerun \`${rerun(rerunCwd, rerunCommand)}\` and update the line`,
+      ),
     )
   return { kind: 'allow' }
 }

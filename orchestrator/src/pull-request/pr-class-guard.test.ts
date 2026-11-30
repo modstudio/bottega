@@ -40,11 +40,13 @@ test('every class guard refusal yields to an operator override', () => {
     { name: 'after mismatch', input: { body: 'Class guard: check (before 3, after 1)' } },
   ]
   const refusalMessages = new Set<string>()
+  const refusalCodes = new Set<string>()
   for (const { name, input } of cases) {
     const refused = decidePullRequestClassGuard({ ...base, ...input })
     expect(refused.kind, name).toBe('refuse')
     if (refused.kind !== 'refuse') continue
     refusalMessages.add(refused.message)
+    refusalCodes.add(refused.refusal.code!)
     expect(
       decidePullRequestClassGuard({
         ...base,
@@ -54,7 +56,7 @@ test('every class guard refusal yields to an operator override', () => {
       name,
     ).toEqual({
       kind: 'overridden',
-      refusal: refused.message,
+      refusal: refused.refusal,
       reason: 'operator ruling',
     })
   }
@@ -64,6 +66,7 @@ test('every class guard refusal yields to an operator override', () => {
     source.indexOf('\n}\n\nexport type ClassGuardDecision') + 2,
   )
   expect(refusalMessages.size).toBe(cases.length)
+  expect(refusalCodes.size).toBe(cases.length)
   expect(source.match(/kind:\s*'refuse'/g)?.length ?? 0).toBe(1)
   expect(refusalHelper.match(/kind:\s*'refuse'/g)?.length ?? 0).toBe(1)
 })
@@ -81,7 +84,7 @@ test('refuses a post-implement measurement from the main checkout and names the 
     ...base,
     execs: [{ ...base.execs[0]!, cwd: '/main' }],
   })
-  expect(decision).toEqual({
+  expect(decision).toMatchObject({
     kind: 'refuse',
     message: expect.stringContaining('/tree'),
   })
@@ -111,7 +114,7 @@ test('refuses a post-implement measurement from a different directory inside the
     execs: [{ ...base.execs[0]!, cwd: '/tree/docs' }],
     checkoutRoots: ['/main'],
   })
-  expect(decision).toEqual({
+  expect(decision).toMatchObject({
     kind: 'refuse',
     message: expect.stringContaining("--cwd '/tree/orchestrator'"),
   })
@@ -124,7 +127,7 @@ test('refuses a post-implement measurement from the same directory in the main c
     execs: [{ ...base.execs[0]!, cwd: '/main/orchestrator' }],
     checkoutRoots: ['/main'],
   })
-  expect(decision).toEqual({
+  expect(decision).toMatchObject({
     kind: 'refuse',
     message: expect.stringContaining('/tree/orchestrator'),
   })
@@ -135,7 +138,7 @@ test('refuses a post-implement measurement from a path sharing only the worktree
     ...base,
     execs: [{ ...base.execs[0]!, cwd: '/tree-other' }],
   })
-  expect(decision).toEqual({
+  expect(decision).toMatchObject({
     kind: 'refuse',
     message: expect.stringContaining('did not run in worktree'),
   })
@@ -148,26 +151,25 @@ test('the rerun remedy uses the recorded measure directory and falls back when i
     execs: [],
     checkoutRoots: ['/main'],
   })
-  expect(known).toEqual({
+  expect(known).toMatchObject({
     kind: 'refuse',
     message: expect.stringContaining("--cwd '/tree/orchestrator'"),
   })
 
   const unknown = decidePullRequestClassGuard({ ...base, measurementCwd: undefined, execs: [] })
-  expect(unknown).toEqual({
+  expect(unknown).toMatchObject({
     kind: 'refuse',
     message: expect.stringContaining("--cwd '/tree'"),
   })
 })
 test('refuses a cursor with no worktree', () => {
   const decision = decidePullRequestClassGuard({ ...base, worktree: undefined })
-  expect(decision).toEqual({ kind: 'refuse', message: expect.stringContaining('--arg worktree') })
-  expect(decision).toEqual({
-    kind: 'refuse',
-    message: expect.stringContaining(
-      `run \`${PLATFORM_SLUG} pr create\` from the branch's worktree`,
-    ),
-  })
+  expect(decision.kind).toBe('refuse')
+  if (decision.kind !== 'refuse') return
+  expect(decision.message).toContain('--arg worktree')
+  expect(decision.message).toContain(
+    `run \`${PLATFORM_SLUG} pr create\` from the branch's worktree`,
+  )
 })
 test('does not apply without a class measurement', () => {
   expect(decidePullRequestClassGuard({ ...base, measurement: undefined, body: '' }).kind).toBe(
@@ -195,7 +197,7 @@ test('quotes a spaced worktree and shell command as one rerunnable invocation', 
     execs: [],
     worktree: '/tree with space',
   })
-  expect(decision).toEqual({
+  expect(decision).toMatchObject({
     kind: 'refuse',
     message: `the Class guard has no successful post-implement measurement; run \`${PLATFORM_SLUG} workflow exec --cwd '/tree with space' -- 'sh' '-c' 'rg '\\''reader leak'\\'' | wc -l'\``,
   })
@@ -226,8 +228,10 @@ test('refuses an absolute recorded command rerun when a tree-relative form exist
     execs: [{ ...base.execs[0]!, command: recorded }],
     checkoutRoots: [checkout],
   })
-  expect(decision).toEqual({ kind: 'refuse', message: expect.stringContaining("'.'") })
-  if (decision.kind === 'refuse') expect(decision.message).not.toContain(checkout)
+  expect(decision.kind).toBe('refuse')
+  if (decision.kind !== 'refuse') return
+  expect(decision.message).toContain("'.'")
+  expect(decision.message).not.toContain(checkout)
 })
 
 test('refuses a tree-relative rerun outside the worktree', () => {
@@ -241,7 +245,7 @@ test('refuses a tree-relative rerun outside the worktree', () => {
       execs: [{ ...base.execs[0]!, command: relative, cwd: '/main' }],
       checkoutRoots: [checkout],
     }),
-  ).toEqual({ kind: 'refuse', message: expect.stringContaining('did not run in worktree') })
+  ).toMatchObject({ kind: 'refuse', message: expect.stringContaining('did not run in worktree') })
 })
 
 test('the rerun remedy names only the tree-relative credited command', () => {
@@ -253,15 +257,17 @@ test('the rerun remedy names only the tree-relative credited command', () => {
     execs: [],
     checkoutRoots: [checkout],
   })
-  expect(decision).toEqual({ kind: 'refuse', message: expect.stringContaining("'.'") })
-  if (decision.kind === 'refuse') expect(decision.message).not.toContain(checkout)
+  expect(decision.kind).toBe('refuse')
+  if (decision.kind !== 'refuse') return
+  expect(decision.message).toContain("'.'")
+  expect(decision.message).not.toContain(checkout)
 })
 
 test('a recorded command naming no checkout keeps its original matching behavior', () => {
   expect(decidePullRequestClassGuard(base)).toEqual({ kind: 'allow' })
   expect(
     decidePullRequestClassGuard({ ...base, execs: [{ ...base.execs[0]!, command: "'other'" }] }),
-  ).toEqual({ kind: 'refuse', message: expect.stringContaining(command) })
+  ).toMatchObject({ kind: 'refuse', message: expect.stringContaining(command) })
 })
 
 test('allows only the worktree-relative rerun of a command naming a path inside a worktree', () => {
@@ -284,6 +290,8 @@ test('allows only the worktree-relative rerun of a command naming a path inside 
     ...input,
     execs: [{ ...base.execs[0]!, command: recorded }],
   })
-  expect(decision).toEqual({ kind: 'refuse', message: expect.stringContaining(relative) })
-  if (decision.kind === 'refuse') expect(decision.message).not.toContain(absolutePath)
+  expect(decision.kind).toBe('refuse')
+  if (decision.kind !== 'refuse') return
+  expect(decision.message).toContain(relative)
+  expect(decision.message).not.toContain(absolutePath)
 })

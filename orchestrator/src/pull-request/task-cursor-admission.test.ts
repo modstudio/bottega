@@ -280,7 +280,7 @@ test('the adapter enforces the class guard from a held fix-defect cursor', async
   try {
     await expect(admission('Summary')).rejects.toThrow('Class guard: <guard name>')
     await expect(admission('Summary', { reason: 'operator ruling' })).resolves.toBe(
-      'class guard admitted by operator override (operator ruling): fix-defect pull request body is missing `Class guard: <guard name> (before <N>, after <M>)`\nrefusal: pull-request.class-guard',
+      'class guard admitted by operator override (operator ruling): fix-defect pull request body is missing `Class guard: <guard name> (before <N>, after <M>)`\nrefusal: pull-request.class-guard-line-missing',
     )
     await expect(
       admission('Summary\nClass guard: architecture check (before 3, after 0)'),

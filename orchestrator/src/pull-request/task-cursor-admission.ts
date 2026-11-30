@@ -227,9 +227,9 @@ export async function assertPullRequestTaskCursorAdmission(
     measurementCwd: recordedMeasurementCwd ? realpathOrLexical(recordedMeasurementCwd) : undefined,
     operatorOverride: input.operatorOverride,
   })
-  if (classGuard.kind === 'refuse') throw new Error(renderRefusal(classGuard.refusal!))
+  if (classGuard.kind === 'refuse') throw new Error(renderRefusal(classGuard.refusal))
   if (classGuard.kind === 'overridden') {
-    return `class guard admitted by operator override (${classGuard.reason}): ${renderRefusal(classGuard.refusalValue!)}`
+    return `class guard admitted by operator override (${classGuard.reason}): ${renderRefusal(classGuard.refusal)}`
   }
   return undefined
 }

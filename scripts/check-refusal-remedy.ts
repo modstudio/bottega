@@ -169,7 +169,16 @@ function importedRefusalHasRemedy(
 ): boolean {
   if (!ts.isCallExpression(node)) return false
   const kind = importedRefusalKind(node, codedBindings, uncodedBindings)
-  return kind !== null && node.arguments[kind === 'coded' ? 2 : 1] !== undefined
+  const remedy = kind === null ? undefined : node.arguments[kind === 'coded' ? 2 : 1]
+  return remedy !== undefined && !remedyMayBeMissing(remedy)
+}
+
+function remedyMayBeMissing(node: ts.Expression): boolean {
+  if (ts.isIdentifier(node) && node.text === 'undefined') return true
+  return (
+    ts.isConditionalExpression(node) &&
+    (remedyMayBeMissing(node.whenTrue) || remedyMayBeMissing(node.whenFalse))
+  )
 }
 
 export function refusalRemedyFindings(
@@ -201,7 +210,7 @@ export function refusalRemedyFindings(
       const kind = importedRefusalKind(node, codedBindings, uncodedBindings)
       if (ts.isCallExpression(node) && kind !== null) {
         const remedy = node.arguments[kind === 'coded' ? 2 : 1]
-        if (!remedy && kind === 'uncoded')
+        if (!remedy || remedyMayBeMissing(remedy))
           findings.missingRemedies.push({ file, line: lineOf(source, node) })
         if (commandRemedy(remedy)) {
           findings.commandRemedies.push({

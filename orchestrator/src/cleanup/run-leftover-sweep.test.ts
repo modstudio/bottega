@@ -215,7 +215,9 @@ describe('scheduled run leftover sweep adapter', () => {
         number: number
       }
     ).number
-    const command = `${PLATFORM_SLUG} score ${rootNumber} ${suffix}`
+    const command =
+      `${PLATFORM_SLUG} score ${rootNumber} ${suffix}` +
+      (kind === 'unevidenced' ? '\nrefusal: evidence.unjudged-run-owner-expired' : '')
     expect(lines.filter((line) => line.trim() === command)).toHaveLength(1)
   })
 

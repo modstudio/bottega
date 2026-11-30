@@ -320,14 +320,14 @@ test('ship cleanup gathers branch facts and applies only the pure decision', asy
     reason: 'run has no recorded verdict',
     reasonKind: 'unjudged-run',
     owner: 'other',
-    remedy: `${PLATFORM_SLUG} score ${numberOf(unscored)} none --void --note "<why>"`,
+    remedy: `${PLATFORM_SLUG} score ${numberOf(unscored)} none --void --note "<why>"\nrefusal: evidence.unjudged-run-owner-expired`,
   })
   expect(report.kept).toContainEqual({
     item: `run ${numberOf(unservedRoot)} artifacts and scratch`,
     reason: 'run has no recorded verdict',
     reasonKind: 'unjudged-run',
     owner: 'other',
-    remedy: `${PLATFORM_SLUG} score ${numberOf(unservedRoot)} none --void --note "<why>"`,
+    remedy: `${PLATFORM_SLUG} score ${numberOf(unservedRoot)} none --void --note "<why>"\nrefusal: evidence.unjudged-run-owner-expired`,
   })
   expect(report.kept.map((item) => item.item)).not.toContain(
     `run ${numberOf(unservedTurn)} artifacts and scratch`,
