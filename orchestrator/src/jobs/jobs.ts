@@ -1,5 +1,7 @@
+import { refusal } from '../../../shared/refusal.ts'
 import { type Caps, MIGRATED_AGENT_NAMES } from '../agent/capabilities.ts'
 import { DEFAULT_EXTERNAL_WAIT_IDLE_KILL_MS, idleKillMs } from '../idle-kill.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { STALE_AFTER_MS } from '../run/run-liveness-policy.ts'
 
 export type Job = {
@@ -157,18 +159,17 @@ export function jobTimeoutCeilingMinutes(j: Job): number {
   return Math.floor(jobTimeoutCeilingMs(j) / 60_000)
 }
 
-export function timeoutCeilingRefusal(j: Job, requestedMinutes: number): string {
+export function timeoutCeilingRefusal(j: Job, requestedMinutes: number) {
   const declared = Math.round((j.timeoutCeilingMs ?? jobTimeoutCeilingMs(j)) / 60_000)
   const effective = jobTimeoutCeilingMinutes(j)
   const staleMinutes = Math.round(STALE_AFTER_MS / 60_000)
-  if (effective < declared) {
-    return (
-      `${j.name} timeout ceiling is ${effective} minutes ` +
-      `(stale cutoff ${staleMinutes}m wins over the job's ${declared}m ceiling); ` +
-      `got --timeout ${requestedMinutes}`
-    )
-  }
-  return `${j.name} timeout ceiling is ${effective} minutes; got --timeout ${requestedMinutes}`
+  const condition =
+    effective < declared
+      ? `${j.name} timeout ceiling is ${effective} minutes ` +
+        `(stale cutoff ${staleMinutes}m wins over the job's ${declared}m ceiling); ` +
+        `got --timeout ${requestedMinutes}`
+      : `${j.name} timeout ceiling is ${effective} minutes; got --timeout ${requestedMinutes}`
+  return refusal('jobs.timeout-ceiling', condition)
 }
 
 /**
@@ -188,7 +189,7 @@ export function resolveJobTimeoutMs(
       )
     }
     const requested = overrideMinutes * 60_000
-    if (requested > ceiling) throw new Error(timeoutCeilingRefusal(j, overrideMinutes))
+    if (requested > ceiling) throw new RefusalError(timeoutCeilingRefusal(j, overrideMinutes))
     return requested
   }
   return Math.min(j.timeoutMs ?? agentTimeoutMs, ceiling)

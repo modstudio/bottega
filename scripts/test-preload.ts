@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FROZEN_STATE_NAMES } from '../shared/brand.ts'
 import { CONFIG_HOME_ENV } from '../shared/config-directory.ts'
-import { refusal, renderRefusal } from '../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 
 const originalConfigHome = process.env[CONFIG_HOME_ENV]
 const originalOrchestratorDatabase = process.env.BOTTEGA_ORCHESTRATOR_DB
@@ -27,7 +27,7 @@ const { DB_PATH } = await import('../orchestrator/src/database/database-location
 if (DB_PATH !== databasePath) {
   throw new Error(
     renderRefusal(
-      refusal(
+      uncodedRefusal(
         `root test preload refuses to run: database-location.ts resolved ${DB_PATH}, not the fixture store ${databasePath}\n` +
           'invariant: A root test batch only ever loads the store its own preload created.',
         {

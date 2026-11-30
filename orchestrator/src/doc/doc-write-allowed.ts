@@ -8,7 +8,7 @@ import {
   type DocScope,
   docScopeHasProjectSubject,
 } from '../../../shared/docs.ts'
-import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { composeCanonRows } from '../canon/canon-hydrate.ts'
 import {
   type CanonFinding,
@@ -284,7 +284,7 @@ export function decideDocRevisionWrite(input: DocRevisionWriteInput): DocRevisio
     return {
       allow: false,
       reason: 'missing-hosted-revision',
-      refusal: refusal(
+      refusal: uncodedRefusal(
         `refusing ${input.scope} write for ${address}: this row's latest revision is missing, so its revision cannot be checked`,
         {
           kind: 'edit',
@@ -297,7 +297,7 @@ export function decideDocRevisionWrite(input: DocRevisionWriteInput): DocRevisio
     return {
       allow: false,
       reason: 'already-exists',
-      refusal: refusal(
+      refusal: uncodedRefusal(
         `refusing create for ${address}: the row already exists at revision ${input.current}`,
         { kind: 'edit', text: revisionRemedy(input, input.current!, 'create') },
       ),
@@ -319,7 +319,7 @@ export function decideDocRevisionWrite(input: DocRevisionWriteInput): DocRevisio
     return {
       allow: false,
       reason: 'stale-revision',
-      refusal: refusal(`refusing ${input.scope} update at current revision ${current}`, {
+      refusal: uncodedRefusal(`refusing ${input.scope} update at current revision ${current}`, {
         kind: 'edit',
         text: remedy,
       }),
@@ -329,7 +329,7 @@ export function decideDocRevisionWrite(input: DocRevisionWriteInput): DocRevisio
     return {
       allow: false,
       reason: 'stale-revision',
-      refusal: refusal(
+      refusal: uncodedRefusal(
         `refusing stale document update: expected revision ${input.expected}, current revision ${current}`,
         { kind: 'edit', text: remedy },
       ),
@@ -378,16 +378,20 @@ export function refuseOversizedInject(input: {
   body: string
   forceInject?: string
   packBytes: number
-}): string | null {
+}): Refusal | null {
   if (input.delivery !== 'inject') return null
   const bytes = Buffer.byteLength(input.body)
   if (bytes <= MAX_INJECT_DOC_BYTES || input.forceInject?.trim()) return null
   const headroom = DEFAULT_PACK_BYTES - input.packBytes
-  return (
+  return refusal(
+    'doc.oversized-inject',
     `inject document is ${bytes} bytes; threshold is ${MAX_INJECT_DOC_BYTES} bytes; ` +
-    `current pack is ${input.packBytes} bytes with ${headroom} bytes headroom\n` +
-    'invariant: oversized narrative belongs on demand so an accepted write cannot break the canon pack gate\n' +
-    'cleared by: use --delivery demand, shorten the document, or pass --force-inject "<reason>"'
+      `current pack is ${input.packBytes} bytes with ${headroom} bytes headroom\n` +
+      'invariant: oversized narrative belongs on demand so an accepted write cannot break the canon pack gate',
+    {
+      kind: 'edit',
+      text: 'use --delivery demand, shorten the document, or pass --force-inject "<reason>"',
+    },
   )
 }
 
@@ -427,7 +431,7 @@ export function injectPackBudgetRefusal(input: {
   return renderPackBudgetBreach({
     header: `canon pack ${input.job}/${input.project} would be ${bytes} bytes; ceiling is ${input.ceiling} bytes`,
     tiers,
-    remedy: renderRefusal(refusal('', { kind: 'edit', text: remedy })).trimStart(),
+    remedy: renderRefusal(uncodedRefusal('', { kind: 'edit', text: remedy })).trimStart(),
   })
 }
 
@@ -502,9 +506,10 @@ export function refuseDocWrite(input: {
   sourceTexts?: CanonSourceText[]
   allowCanonBootstrap?: boolean
 }): string | null {
+  const oversizedInject = refuseOversizedInject(input)
   return (
     refuseProjectOrGlobalInject(input.scope, input.delivery) ??
-    refuseOversizedInject(input) ??
+    (oversizedInject ? renderRefusal(oversizedInject) : null) ??
     refuseSettingsBody(input.scope, input.body) ??
     refuseCanonPathCollision({
       scope: input.scope,

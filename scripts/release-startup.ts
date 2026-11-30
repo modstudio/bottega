@@ -1,6 +1,6 @@
 import { median } from '../orchestrator/src/state/statistics.ts'
 import { startBounded } from '../shared/bounded-process.ts'
-import { refusal, renderRefusal } from '../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 import type { BinaryTarget } from '../shared/release-artifacts.ts'
 
 // This catches parse-on-launch regressions with headroom for shared-runner noise.
@@ -50,7 +50,7 @@ async function timedVersionRun(
   if (result.exitCode !== 0) {
     throw new Error(
       renderRefusal(
-        refusal(
+        uncodedRefusal(
           `${binary} --version exited ${result.exitCode}: ${[result.stdout, result.stderr]
             .filter(Boolean)
             .join('\n')

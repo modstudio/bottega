@@ -2,7 +2,7 @@
 /** Decides shared-state write authority from plain install facts. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { ORCHESTRATOR_DATABASE_ENV } from '../../../shared/state-directory.ts'
 
 export type RecordWriteDecision =
@@ -42,7 +42,7 @@ export function decideRecordWrite(input: {
         boundOrigin: null,
         resolvedOrigin: input.resolvedOrigin,
         refusal: renderRefusal(
-          refusal(
+          uncodedRefusal(
             'whether this machine has joined a hosted record could not be established because the record session stamp is unreadable',
             unboundStoreRemedies(),
           ),
@@ -57,7 +57,7 @@ export function decideRecordWrite(input: {
       boundOrigin: null,
       resolvedOrigin: input.resolvedOrigin,
       refusal: renderRefusal(
-        refusal(
+        uncodedRefusal(
           'this machine has signed in to a hosted record, but this store is not bound to it and no record address is set',
           unboundStoreRemedies(),
         ),
@@ -70,7 +70,7 @@ export function decideRecordWrite(input: {
       boundOrigin: null,
       resolvedOrigin: input.resolvedOrigin,
       refusal: renderRefusal(
-        refusal('this install is bound to a hosted record with no recorded address', {
+        uncodedRefusal('this install is bound to a hosted record with no recorded address', {
           kind: 'command',
           argv: [PLATFORM_SLUG, 'record', 'use', '<address>'],
         }),
@@ -83,7 +83,7 @@ export function decideRecordWrite(input: {
     boundOrigin: input.boundOrigin,
     resolvedOrigin: input.resolvedOrigin,
     refusal: renderRefusal(
-      refusal(
+      uncodedRefusal(
         `this install is bound to ${input.boundOrigin}, but the resolved record origin is ${input.resolvedOrigin}`,
         {
           kind: 'command',

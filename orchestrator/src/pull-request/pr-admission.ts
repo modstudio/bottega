@@ -5,7 +5,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError, budgetForArgv, CALL_BUDGETS } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
@@ -253,7 +253,9 @@ function emptyAdmission(
 }
 
 export function funnelRefusal(condition: string, verdict: ReviewFunnelVerdict): string {
-  return renderRefusal(refusal(condition, { kind: 'edit', text: verdict.remedy }))
+  return renderRefusal(
+    refusal('pull-request.review-funnel-gap', condition, { kind: 'edit', text: verdict.remedy }),
+  )
 }
 
 /** The one admission evaluation used by create, merge, and pre-push. */
@@ -289,10 +291,13 @@ export async function admissionDecision(
 
 export function emptyCreateRefusal(change: PullRequestChange, admission: EmptyAdmission): string {
   return renderRefusal(
-    refusal(`refusing pull request for ${change.branch} at ${change.tip}: ${admission.condition}`, {
-      kind: 'edit',
-      text: `commit the change to ${change.branch}, then ${PLATFORM_SLUG} pr create`,
-    }),
+    uncodedRefusal(
+      `refusing pull request for ${change.branch} at ${change.tip}: ${admission.condition}`,
+      {
+        kind: 'edit',
+        text: `commit the change to ${change.branch}, then ${PLATFORM_SLUG} pr create`,
+      },
+    ),
   ).replace('\n', '; ')
 }
 
@@ -366,7 +371,7 @@ export function triageRefusal(
       `architect-read path failed: no earlier complete review round exists on ${change.branch}; cleared by: run and record the tier ${change.tier} review for ${change.branch}`,
     )
   }
-  return lines.join('\n')
+  return renderRefusal(refusal('pull-request.triage-incomplete', lines.join('\n')))
 }
 
 function insertOverride(
@@ -796,7 +801,7 @@ function pushPullRequestBranch(cwd: string, branch: string): void {
   const detail = process.stderr.trim() || `exit ${process.exitCode}`
   throw new Error(
     renderRefusal(
-      refusal(`pull request branch ${branch} could not be pushed: ${detail}`, {
+      uncodedRefusal(`pull request branch ${branch} could not be pushed: ${detail}`, {
         kind: 'edit',
         text: `push the branch with git push -u origin ${branch}, then rerun ${PLATFORM_SLUG} pr create`,
       }),
@@ -893,7 +898,7 @@ export function emptyPrePushRefusal(
     complete: false,
     infrastructureError: null,
     refusal: renderRefusal(
-      refusal(`refusing push of ${change.branch} at ${change.tip}: ${admission.condition}`, {
+      uncodedRefusal(`refusing push of ${change.branch} at ${change.tip}: ${admission.condition}`, {
         kind: 'edit',
         text: `commit the change to ${change.branch} before pushing it`,
       }),

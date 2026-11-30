@@ -159,10 +159,12 @@ export const confinementRulingBoundary = {
     'orchestrator/src/git/git-environment.ts',
     'orchestrator/src/project/projects.ts',
     'orchestrator/src/record/machine-identity.ts',
+    'orchestrator/src/refusal-error.ts',
     'orchestrator/src/run/run-authority.ts',
     'orchestrator/src/run/run-outbox.ts',
     'orchestrator/src/run/run-root-rollup.ts',
     'shared/bounded-process.ts',
+    'shared/refusal.ts',
   ],
   typeOnlyAllowed: [],
   reason:

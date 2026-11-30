@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { recordDate } from '../../../shared/record-timestamp.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { callerIdentity, db, sessionId } from '../database/db.ts'
 import {
@@ -17,6 +18,7 @@ import {
   questionProjectSpace,
   unlinkedWorkflowQuestions,
 } from '../question-store/question-store-read.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { rulingActor } from './question-vocabulary.ts'
 import { adoptedMutationReason } from './run-authority.ts'
 import {
@@ -77,17 +79,23 @@ export function authorizeWorkflowQuestionMutation(input: {
     }
   }
   const initial = readFacts()
-  const refusal = () => {
+  const refuse = (): never => {
     if (!input.actor)
-      throw new Error(
-        `${input.subject} is owned by session ${input.owner}; ${callerIdentityRefusal(callerIdentity(), input.action)}`,
+      throw new RefusalError(
+        refusal(
+          'run.question-mutation-caller-unattributed',
+          `${input.subject} is owned by session ${input.owner}; ${callerIdentityRefusal(callerIdentity(), input.action)}`,
+        ),
       )
-    throw new Error(
-      `${input.subject} is owned by session ${input.owner}; ` +
-        `current session ${input.actor} cannot ${input.action} it (owner active within the window)`,
+    throw new RefusalError(
+      refusal(
+        'run.question-mutation-owner-active',
+        `${input.subject} is owned by session ${input.owner}; ` +
+          `current session ${input.actor} cannot ${input.action} it (owner active within the window)`,
+      ),
     )
   }
-  const current = reauthorizeAdoptedMutation(initial, readFacts, refusal)
+  const current = reauthorizeAdoptedMutation(initial, readFacts, refuse)
   const decision = runMutationOwnerDecision(current)
   if (input.fromOperator || decision === 'owner') return null
   if (decision === 'adopt')
@@ -95,7 +103,7 @@ export function authorizeWorkflowQuestionMutation(input: {
       ownerProcess: current.ownerProcess,
       candidates: current.ownerProcesses,
     })
-  return refusal()
+  return refuse()
 }
 
 async function replaceWorkflowQuestion(

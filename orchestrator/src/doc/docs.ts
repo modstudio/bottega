@@ -11,6 +11,7 @@ import {
   type DocScope,
   type DocStatus,
 } from '../../../shared/docs.ts'
+import { renderRefusal } from '../../../shared/refusal.ts'
 import { collectCanonLintInput as productionCanonLintInput } from '../canon/canon-files.ts'
 import { type CanonRow, composeCanonRows } from '../canon/canon-hydrate.ts'
 import { decideNextCanonSet, decideUserCanonImport } from '../canon/canon-write-gate.ts'
@@ -191,7 +192,7 @@ function assertIndividualInjectSize(input: PackSizeInput): void {
     forceInject: input.forceInject,
     packBytes: current.bytes,
   })
-  if (refusal) throw new Error(refusal)
+  if (refusal) throw new Error(renderRefusal(refusal))
 }
 
 function affectedPackProjects(input: PackSizeInput, projectRows: PackProject[]): PackProject[] {

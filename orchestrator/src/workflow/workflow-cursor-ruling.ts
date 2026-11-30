@@ -14,6 +14,7 @@ import {
 } from '../record/record-task-flow-write-client.ts'
 import type { TaskFlowIntentResult } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   answerWorkflowQuestion,
   authorizeWorkflowQuestionMutation,
@@ -77,7 +78,7 @@ export async function ruleWorkflow(
     fromOperator,
     operatorRuling: Boolean(step.operatorRuling),
   })
-  if (refusal) throw new Error(refusal)
+  if (refusal) throw new RefusalError(refusal)
   const actor = sessionId()
   const adoptionReason = authorizeWorkflowQuestionMutation({
     owner: row.session_id,

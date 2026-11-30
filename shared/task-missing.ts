@@ -1,5 +1,5 @@
 import { PLATFORM_SLUG } from './brand.ts'
-import { refusal, renderRefusal } from './refusal.ts'
+import { renderRefusal, uncodedRefusal } from './refusal.ts'
 
 export function missingTaskLine(key: string): string {
   return `no task ${key}`
@@ -11,7 +11,7 @@ export function missingTaskRecordLine(recordId: string): string {
 
 export function missingTaskMessage(key: string): string {
   return renderRefusal(
-    refusal(missingTaskLine(key), {
+    uncodedRefusal(missingTaskLine(key), {
       kind: 'edit',
       text: `if it was just created or promoted, run ${PLATFORM_SLUG} record pull and retry`,
     }),

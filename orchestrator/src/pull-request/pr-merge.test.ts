@@ -672,7 +672,7 @@ test('a building admission refuses with the live-writer wait remedy without merg
         }),
       ),
   ).toThrow(
-    `refusing merge: review funnel requires wait-build\ncleared by: ${PLATFORM_SLUG} run wait run-writer\nthen ${PLATFORM_SLUG} pr merge 42`,
+    `refusing merge: review funnel requires wait-build\nrefusal: pull-request.review-funnel-gap\ncleared by: ${PLATFORM_SLUG} run wait run-writer\nthen ${PLATFORM_SLUG} pr merge 42\nrefusal: pull-request.merge-admission-incomplete`,
   )
   expect(merged).toBe(false)
 })

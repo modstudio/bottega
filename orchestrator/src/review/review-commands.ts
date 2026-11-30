@@ -7,7 +7,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel } from '../../../shared/git.ts'
 import { parseReference } from '../../../shared/reference.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { AGENTS, requireAgent } from '../agent/agent-registry.ts'
 import { resolveTaskBranch } from '../branch/task-branch.ts'
 import { DB_PATH, db } from '../database/db.ts'
@@ -248,7 +248,7 @@ async function reviewTierOutputForTarget({
     const condition = emptyReviewCondition(funnelResult.commit, funnelResult.base, branch, trunk)
     throw new Error(
       renderRefusal(
-        refusal(`refused: ${condition}`, {
+        uncodedRefusal(`refused: ${condition}`, {
           kind: 'edit',
           text: `commit the change to ${branch}, then ${PLATFORM_SLUG} review tier ${branch}`,
         }),

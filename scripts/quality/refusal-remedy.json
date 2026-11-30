@@ -35,7 +35,7 @@
     "orchestrator/src/doc/doc-secret-scan.ts": 1,
     "orchestrator/src/doc/doc-status.ts": 4,
     "orchestrator/src/doc/doc-tree-rules.ts": 9,
-    "orchestrator/src/doc/doc-write-allowed.ts": 11,
+    "orchestrator/src/doc/doc-write-allowed.ts": 10,
     "orchestrator/src/doc/local-doc-tree-service.ts": 2,
     "orchestrator/src/host-load-series.ts": 1,
     "orchestrator/src/lens/lenses.ts": 1,
@@ -98,10 +98,27 @@
     "shared/test-hub-database.ts": 2
   },
   "missingRemedies": {
+    "hub/src/task-duplicate-refusal.ts": 1,
+    "orchestrator/src/board/board-claim-service.ts": 1,
+    "orchestrator/src/branch/branch-disposal.ts": 3,
     "orchestrator/src/branch/task-branch.ts": 1,
+    "orchestrator/src/confinement/confinement-ruling.ts": 1,
+    "orchestrator/src/database/database-commands.ts": 1,
+    "orchestrator/src/jobs/jobs.ts": 1,
     "orchestrator/src/porting/porting-import-contract.ts": 1,
+    "orchestrator/src/pull-request/override-decision.ts": 2,
+    "orchestrator/src/pull-request/pr-admission.ts": 1,
+    "orchestrator/src/pull-request/pr-class-guard.ts": 7,
+    "orchestrator/src/pull-request/pr-merge.ts": 1,
+    "orchestrator/src/release/release-decision.ts": 2,
+    "orchestrator/src/review/review-finding-restore.ts": 2,
     "orchestrator/src/route/route.ts": 6,
-    "orchestrator/src/run/run-agent-capacity.ts": 1
+    "orchestrator/src/run/question-mutation.ts": 2,
+    "orchestrator/src/run/run-agent-capacity.ts": 1,
+    "orchestrator/src/run/run-ui-operator-refusal.ts": 1,
+    "orchestrator/src/score/duel.ts": 1,
+    "orchestrator/src/workflow/workflow-rule-answer.ts": 1,
+    "orchestrator/src/worktree/worktree-remove.ts": 1
   },
   "forwardedOutputWithoutRemedy": {
     "hub/src/ingest/git.ts": 1,

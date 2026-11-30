@@ -8,7 +8,7 @@ import supersededMigrationHashes from '../hub/migrations/meta/_superseded_hashes
 }
 import { startBoundedSync } from '../shared/bounded-process.ts'
 import { splitMigrationSource } from '../shared/migration-source.ts'
-import { refusal, renderRefusal } from '../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 import { normalizeSupersededDdl } from './superseded-migration-ddl.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -19,7 +19,7 @@ function journalRefusal(
 ) {
   return new Error(
     renderRefusal(
-      refusal(`cannot verify superseded hub migration ${entry.tag}: ${problem}`, {
+      uncodedRefusal(`cannot verify superseded hub migration ${entry.tag}: ${problem}`, {
         kind: 'edit',
         text: `correct the ${entry.tag} entry in hub/migrations/meta/_superseded_hashes.json so its tag and when match exactly one hub journal entry, then rerun bun run check`,
       }),
@@ -62,7 +62,7 @@ for (const entry of supersededMigrationHashes.entries) {
   if (shown.exitCode !== 0) {
     throw new Error(
       renderRefusal(
-        refusal(
+        uncodedRefusal(
           `cannot verify superseded hub migration hash: ${entry.preEditCommit}:${path} is unreachable\n` +
             `git show: ${shown.stderr.trim()}`,
           {

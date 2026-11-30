@@ -3,7 +3,7 @@
 
 import type { Context } from 'hono'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { DocRevisionConflictError, revisionConflictBody } from '../doc/doc-revision-conflict.ts'
 import { OutboxRowError } from './outbox-failure.ts'
 import { RecordBoardError } from './record-board-contract.ts'
@@ -35,7 +35,7 @@ export function renderRecordApiRefusal(context: Context, error: unknown): Respon
       revisionConflictBody(
         new DocRevisionConflictError(
           renderRefusal(
-            refusal(condition, { kind: 'command', argv: [PLATFORM_SLUG, 'record', 'sync'] }),
+            uncodedRefusal(condition, { kind: 'command', argv: [PLATFORM_SLUG, 'record', 'sync'] }),
           ),
           condition,
           'stale-revision',

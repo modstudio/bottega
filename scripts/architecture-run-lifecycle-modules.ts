@@ -143,6 +143,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './worker-question.ts',
   ]),
   module('orchestrator/src/run/run-answer-typed-value.ts', ['../ask/worker-question.ts']),
+  module('orchestrator/src/run/run-ui-operator-refusal.ts', ['../../../shared/refusal.ts']),
   module('orchestrator/src/run/answer-value-args.ts', []),
   module('orchestrator/src/run/question-answer.ts', [
     'bun:sqlite',

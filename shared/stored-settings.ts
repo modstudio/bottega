@@ -4,7 +4,7 @@
  */
 import { z } from 'zod'
 import { PLATFORM_NAME } from './brand.ts'
-import { refusal, renderRefusal } from './refusal.ts'
+import { renderRefusal, uncodedRefusal } from './refusal.ts'
 
 export const AUTO_MODE_LISTS = ['allow', 'soft_deny', 'hard_deny', 'environment'] as const
 export type AutoModeList = (typeof AUTO_MODE_LISTS)[number]
@@ -97,7 +97,7 @@ function storedSettingsShapeMessage(path: string, issue: z.core.$ZodIssue): stri
       : null
   return remedy === null
     ? `${condition}\n${STORED_SETTINGS_REMEDY}`
-    : renderRefusal(refusal(condition, { kind: 'edit', text: remedy }))
+    : renderRefusal(uncodedRefusal(condition, { kind: 'edit', text: remedy }))
 }
 
 export class StoredSettingsRowError extends Error {

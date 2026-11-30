@@ -102,7 +102,7 @@ test('open-task refusal identifies a branch without a task key', () => {
   })
 
   expect(refusal).toBe(
-    'refusing branch disposal: open-task; the branch carries no task key; cleared by: repeat with --operator after the operator rules that its unique work may be disposed',
+    'refusing branch disposal: open-task; the branch carries no task key; cleared by: repeat with --operator after the operator rules that its unique work may be disposed\nrefusal: branch.open-task-unkeyed',
   )
 })
 
@@ -122,7 +122,7 @@ test('open-task refusal identifies a failed task status read and its diagnostic 
   })
 
   expect(refusal).toBe(
-    `refusing branch disposal: open-task; the task status could not be read (unverified (exit 1)); cleared by: run ${PLATFORM_SLUG} task show DEV-2061 --project example to see why the read failed; or repeat with --operator after the operator rules that its unique work may be disposed`,
+    `refusing branch disposal: open-task; the task status could not be read (unverified (exit 1)); cleared by: run ${PLATFORM_SLUG} task show DEV-2061 --project example to see why the read failed; or repeat with --operator after the operator rules that its unique work may be disposed\nrefusal: branch.task-status-unreadable`,
   )
 })
 

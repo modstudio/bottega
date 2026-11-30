@@ -1,7 +1,9 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { db, writableDb, writeTransaction } from '../database/db.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { claimBoundToOpenCursor } from './board-claim-cursor-binding.ts'
 import {
   BOARD_CLAIM_DEFAULT_MS,
@@ -213,7 +215,7 @@ type TakeTransaction = {
 type TakeTransactionResult = {
   row: ClaimRow
   action: TakeClaimResult['action'] | null
-  refusal: string | null
+  refusal: Refusal | null
 }
 
 function conflictingClaims(context: TakeTransaction): {
@@ -294,7 +296,7 @@ function refusedTake(conflicts: ClaimRow[], context: TakeTransaction): TakeTrans
   return {
     row: conflicts[0]!,
     action: null,
-    refusal: `claim conflicts with: ${details.join('; ')}`,
+    refusal: refusal('board.claim-conflict', `claim conflicts with: ${details.join('; ')}`),
   }
 }
 
@@ -418,7 +420,7 @@ export function takeClaim(
       }),
     database,
   )
-  if (outcome.refusal) throw new Error(outcome.refusal)
+  if (outcome.refusal) throw new RefusalError(outcome.refusal)
   return { ...view(outcome.row, clock, database), action: outcome.action! }
 }
 

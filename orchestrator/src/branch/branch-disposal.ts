@@ -5,7 +5,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { PLATFORM_SPACE_ID } from '../../../shared/record/schema.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { observeGitRef, targetGitEnvironment } from '../git/git-environment.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
@@ -143,10 +143,13 @@ export function composeContentLandedProofRefusal(input: {
   detail: string
 }): string {
   return `${renderRefusal(
-    refusal(`refusing branch disposal: content-landed proof could not run: ${input.detail}`, {
-      kind: 'edit',
-      text: `git -C ${input.projectPath} fetch origin ${input.trunk}`,
-    }),
+    uncodedRefusal(
+      `refusing branch disposal: content-landed proof could not run: ${input.detail}`,
+      {
+        kind: 'edit',
+        text: `git -C ${input.projectPath} fetch origin ${input.trunk}`,
+      },
+    ),
   )}, then retry`
 }
 
@@ -189,15 +192,28 @@ export function composeBranchDisposalRefusal(input: {
       'or close or drop the task; or repeat with --operator after the operator rules that its unique work may be disposed'
     )
   if (reason === 'open-task' && input.taskStatus.detail === 'unkeyed')
-    return `${prefix}the branch carries no task key; cleared by: repeat with --operator after the operator rules that its unique work may be disposed`
+    return renderRefusal(
+      refusal(
+        'branch.open-task-unkeyed',
+        `${prefix}the branch carries no task key; cleared by: repeat with --operator after the operator rules that its unique work may be disposed`,
+      ),
+    )
   if (reason === 'open-task')
-    return (
-      `${prefix}the task status could not be read (${input.taskStatus.detail}); ` +
-      `cleared by: run ${PLATFORM_SLUG} task show ${input.taskKey ?? '<KEY>'} --project ${project} to see why the read failed; ` +
-      'or repeat with --operator after the operator rules that its unique work may be disposed'
+    return renderRefusal(
+      refusal(
+        'branch.task-status-unreadable',
+        `${prefix}the task status could not be read (${input.taskStatus.detail}); ` +
+          `cleared by: run ${PLATFORM_SLUG} task show ${input.taskKey ?? '<KEY>'} --project ${project} to see why the read failed; ` +
+          'or repeat with --operator after the operator rules that its unique work may be disposed',
+      ),
     )
   if (reason === 'superseded-target-missing')
-    return `${prefix}cleared by: repeat with --note "superseded by <branch or PR>: <why>"`
+    return renderRefusal(
+      refusal(
+        'branch.superseded-note-required',
+        `${prefix}cleared by: repeat with --note "superseded by <branch or PR>: <why>"`,
+      ),
+    )
   return `${prefix}cleared by: ${PLATFORM_SLUG} tree branch prune --project ${project} --key <KEY>`
 }
 

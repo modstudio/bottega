@@ -2,7 +2,7 @@
 /** Carries a hosted project id that belongs to another record space. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 
 const PROJECT_SPACE_CONFLICT_CODE = 'project_space_conflict'
 
@@ -17,7 +17,7 @@ function projectSpaceConflictMessage(
   requestSpace: string = conflict.spaceId,
 ): string {
   return renderRefusal(
-    refusal(
+    uncodedRefusal(
       `project ${conflict.projectId} (${JSON.stringify(conflict.projectName)}) cannot be written to request space ${requestSpace}: this project id is already recorded under another space this request cannot write; alternatively switch the active space with ${PLATFORM_SLUG} record space switch <slug>`,
       {
         kind: 'command',

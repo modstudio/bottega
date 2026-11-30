@@ -1,5 +1,5 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal } from '../../../shared/refusal.ts'
+import { refusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import type { Agent } from '../agent/agents.ts'
 import {
@@ -704,7 +704,7 @@ function namedCandidate(
     credentialFacts: constraints.credentialFacts,
   })
   const candidate = rows.find((row) => row.agent === name)
-  if (!candidate) throw new RoutingRefusalError(refusal(`unknown agent "${name}"`))
+  if (!candidate) throw new RoutingRefusalError(uncodedRefusal(`unknown agent "${name}"`))
   return candidate
 }
 
@@ -739,7 +739,7 @@ function admittedCandidates(
   )
   if (blockedPreferred && !constraints.noWaitCapacity) {
     throw new AgentCapacityError(
-      refusal(
+      uncodedRefusal(
         `${capacityRefusal(blockedPreferred)}\n` +
           'invariant: a preferred local lane waits at its declared capacity instead of silently spending another lane',
         { kind: 'edit', text: 'wait for the named runs or pass --no-wait-capacity' },
@@ -763,11 +763,14 @@ function admittedCandidates(
     )
     if (capacityBlocked.length)
       throw new AgentCapacityError(
-        refusal(`waiting for capacity: ${capacityBlocked.map(capacityRefusal).join('; ')}`),
+        refusal(
+          'route.capacity-wait',
+          `waiting for capacity: ${capacityBlocked.map(capacityRefusal).join('; ')}`,
+        ),
         capacityCounts(capacityBlocked),
       )
     throw new RoutingRefusalError(
-      refusal(
+      uncodedRefusal(
         noEligibleAgentRefusal({
           jobName,
           capabilities: job(jobName).needs,
@@ -793,7 +796,7 @@ function admittedCandidates(
     return `${candidate.agent}: ${reasons.join(' and ')}`
   })
   throw new RoutingRefusalError(
-    refusal(
+    uncodedRefusal(
       `routing constraints leave no eligible agent for job "${jobName}"; ` +
         `excluded by constraint: ${avoided.join('; ')}` +
         (excluded.length ? `; already ineligible: ${excluded.join('; ')}` : '') +
@@ -848,11 +851,11 @@ function pickExternal(
     // Keep candidates()' view unchanged. Naming bypasses opt-in; only a probe bypasses cooling.
     const c = namedCandidate(jobName, override, promptBytes, ev, avoid, probe)
     if (c.maxConcurrent !== null && c.runningRunIds.length >= c.maxConcurrent) {
-      throw new AgentCapacityError(refusal(capacityRefusal(c)), capacityCounts([c]))
+      throw new AgentCapacityError(uncodedRefusal(capacityRefusal(c)), capacityCounts([c]))
     }
     if (!c.eligible)
       throw new RoutingRefusalError(
-        refusal(`agent "${override}" not eligible for ${jobName}: ${c.why}`),
+        uncodedRefusal(`agent "${override}" not eligible for ${jobName}: ${c.why}`),
       )
     return { agent: override, reason: 'explicit --agent' }
   }

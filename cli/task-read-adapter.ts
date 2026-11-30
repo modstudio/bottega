@@ -15,7 +15,7 @@ import {
   installTaskReader,
   type TaskReadPort,
 } from '../orchestrator/src/workflow/task-read-port.ts'
-import { refusal, renderRefusal } from '../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 import {
   realPathForPotentialPath,
   temporaryStateStoreMigrationAllowed,
@@ -83,7 +83,7 @@ function registerConfinementProbeProject(input: ConfinementProbeTaskInput) {
   if (!temporaryStateStoreMigrationAllowed(storePath, temporaryDirectory)) {
     throw new Error(
       renderRefusal(
-        refusal(
+        uncodedRefusal(
           `refusing to create the confinement probe store outside OS temporary state: ${input.orchestratorDatabase}\n` +
             'invariant: A confinement probe creates and migrates only its isolated temporary store.',
           {

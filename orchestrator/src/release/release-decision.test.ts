@@ -513,8 +513,12 @@ describe('release freshness against trunk', () => {
   test('nothing promoted since the last release refuses with the promotion remedy', () =>
     expect(trunkFreshnessDecision(facts)).toEqual({
       ok: false,
-      message:
-        'release refused: develop trunk base base-a is unchanged since the last successful master release; develop has 337 commits beyond that shared base not promoted into master; promote develop into master, then retry, or, for an intentional hotfix, pass --behind-trunk "<reason>" to deploy master as it is',
+      refusal: {
+        code: 'release.behind-trunk',
+        condition:
+          'release refused: develop trunk base base-a is unchanged since the last successful master release; develop has 337 commits beyond that shared base not promoted into master; promote develop into master, then retry, or, for an intentional hotfix, pass --behind-trunk "<reason>" to deploy master as it is',
+        remedies: [],
+      },
     }))
 
   test('a promotion followed by more trunk work is allowed and retains the lag', () =>

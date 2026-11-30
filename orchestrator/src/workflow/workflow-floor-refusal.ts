@@ -2,7 +2,7 @@
 /** Names the failed floor condition and the action that can establish it. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 
 type CommandExitBindingEvidence = {
   id: number
@@ -45,7 +45,7 @@ export function gateFloorRefusal(
     ? `the recorded cursor worktree ${tree.worktree} was removed or could not be resolved to a commit`
     : 'the cursor has no recorded worktree to resolve to a commit'
   return renderRefusal(
-    refusal(`floor command-exit is unmet: ${condition}`, {
+    uncodedRefusal(`floor command-exit is unmet: ${condition}`, {
       kind: 'edit',
       text: 'pass `--arg worktree=<tree>` naming an existing tree',
     }),

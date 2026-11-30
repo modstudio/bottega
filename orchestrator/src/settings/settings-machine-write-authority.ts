@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { mainCheckoutOf } from '../../../shared/git.ts'
 import { assetPath, installationIdentity } from '../../../shared/install-root.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import {
   realPathForPotentialPath,
   temporaryStateStoreMigrationAllowed,
@@ -35,7 +35,7 @@ export function decideMachineHomeWriteAuthority(facts: {
 export type InstallationVersionRead = { version: string } | { reason: string }
 
 function clearedBy(text: string): string {
-  return renderRefusal(refusal('', { kind: 'edit', text })).trimStart()
+  return renderRefusal(uncodedRefusal('', { kind: 'edit', text })).trimStart()
 }
 
 export function decideMachineHomeWriteRefusal(input: {

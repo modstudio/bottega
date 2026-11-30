@@ -6,7 +6,7 @@
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal as refusalValue, renderRefusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal as refusalValue, renderRefusal } from '../../../shared/refusal.ts'
 import { db } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { checkedOutWorktree, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'

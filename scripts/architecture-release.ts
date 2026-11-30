@@ -56,6 +56,7 @@ export const releaseModules = [
       'orchestrator/src/project/project-lock.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/project/main-checkout-invariant.ts',
+      'orchestrator/src/refusal-error.ts',
       'shared/install-root.ts',
       'shared/refusal.ts',
       'shared/secret-shaped.ts',

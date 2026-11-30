@@ -4,7 +4,7 @@
 import { resolve } from 'node:path'
 import { gitToplevel } from '../../../shared/git.ts'
 import { recordApiConfigured } from '../../../shared/record-api-url.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { type Project, projectAt } from '../project/projects.ts'
 
 export type WorkflowProjectCommand = 'hydrate' | 'import' | 'promote' | 'promote-tree'
@@ -23,7 +23,7 @@ export function workflowProjectRefusal(input: {
 }): string | null {
   if (input.project || !input.recordConfigured) return null
   return renderRefusal(
-    refusal(
+    uncodedRefusal(
       `refusing workflow ${input.command} in ${input.root}: no registered project owns this directory`,
       { kind: 'edit', text: workflowProjectRemedy(input.command) },
     ),
@@ -39,7 +39,7 @@ export function workflowCommandProject(
   if (!root) {
     throw new Error(
       renderRefusal(
-        refusal(`refusing workflow ${command} in ${resolved}: not a git repository`, {
+        uncodedRefusal(`refusing workflow ${command} in ${resolved}: not a git repository`, {
           kind: 'edit',
           text: workflowProjectRemedy(command),
         }),

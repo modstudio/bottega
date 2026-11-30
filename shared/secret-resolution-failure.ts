@@ -2,7 +2,7 @@ import { PLATFORM_SLUG } from './brand.ts'
 import { ConfigClientError, type ConfigClientErrorReason } from './config-client.ts'
 import { HostedSecretError } from './hosted-secrets.ts'
 import { RECORD_SIGN_IN_REMEDY } from './record-remedies.ts'
-import { refusal, renderRefusal } from './refusal.ts'
+import { renderRefusal, uncodedRefusal } from './refusal.ts'
 
 type SecretResolutionFailureOptions = {
   exhaustedRetryCommand?: string
@@ -143,7 +143,7 @@ function renderConfigClientFailure(
 ): string {
   const condition = `${conditionPrefix}${recordRefusal?.error ?? fallbackCondition}`
   return recordRefusal?.remedy
-    ? renderRefusal(refusal(condition, { kind: 'edit', text: recordRefusal.remedy }))
+    ? renderRefusal(uncodedRefusal(condition, { kind: 'edit', text: recordRefusal.remedy }))
     : `${condition}${configClientRemedy(classification, options)}`
 }
 

@@ -22,7 +22,7 @@ export type RefusalRemedyFindings = {
   commandRemedies: { id: string; file: string; line: number }[]
 }
 
-function productionPath(path: string): boolean {
+export function productionPath(path: string): boolean {
   return (
     path.endsWith('.ts') &&
     !path.endsWith('.test.ts') &&
@@ -31,7 +31,7 @@ function productionPath(path: string): boolean {
   )
 }
 
-function sourceFiles(): string[] {
+export function refusalSourceFiles(): string[] {
   return [
     'orchestrator/src/**/*.ts',
     'shared/**/*.ts',
@@ -45,7 +45,7 @@ function sourceFiles(): string[] {
     .sort()
 }
 
-function lineOf(source: ts.SourceFile, node: ts.Node): number {
+export function lineOf(source: ts.SourceFile, node: ts.Node): number {
   return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
 }
 
@@ -81,9 +81,10 @@ function refusalImportBindings(
   return clause.namedBindings
 }
 
-function refusalBindings(
+export function refusalBindings(
   file: string,
   source: ts.SourceFile,
+  importedNames: ReadonlySet<string> = new Set(['refusal']),
 ): {
   named: Set<string>
   namespaces: Set<string>
@@ -95,7 +96,7 @@ function refusalBindings(
     if (!bindings) continue
     if (ts.isNamedImports(bindings)) {
       for (const element of bindings.elements) {
-        if (!element.isTypeOnly && (element.propertyName ?? element.name).text === 'refusal')
+        if (!element.isTypeOnly && importedNames.has((element.propertyName ?? element.name).text))
           named.add(element.name.text)
       }
     } else if (ts.isNamespaceImport(bindings)) {
@@ -105,16 +106,17 @@ function refusalBindings(
   return { named, namespaces }
 }
 
-function isRefusalCall(
+export function isRefusalCall(
   expression: ts.LeftHandSideExpression,
   bindings: ReturnType<typeof refusalBindings>,
+  importedNames: ReadonlySet<string> = new Set(['refusal']),
 ): boolean {
   if (ts.isIdentifier(expression)) return bindings.named.has(expression.text)
   return (
     ts.isPropertyAccessExpression(expression) &&
     ts.isIdentifier(expression.expression) &&
     bindings.namespaces.has(expression.expression.text) &&
-    expression.name.text === 'refusal'
+    importedNames.has(expression.name.text)
   )
 }
 
@@ -148,6 +150,37 @@ function forwardsSubprocessOutput(node: ts.Node): boolean {
   )
 }
 
+function importedRefusalKind(
+  node: ts.Node,
+  codedBindings: ReturnType<typeof refusalBindings>,
+  uncodedBindings: ReturnType<typeof refusalBindings>,
+): 'coded' | 'uncoded' | null {
+  if (!ts.isCallExpression(node)) return null
+  if (isRefusalCall(node.expression, codedBindings)) return 'coded'
+  return isRefusalCall(node.expression, uncodedBindings, new Set(['uncodedRefusal']))
+    ? 'uncoded'
+    : null
+}
+
+function importedRefusalHasRemedy(
+  node: ts.Node,
+  codedBindings: ReturnType<typeof refusalBindings>,
+  uncodedBindings: ReturnType<typeof refusalBindings>,
+): boolean {
+  if (!ts.isCallExpression(node)) return false
+  const kind = importedRefusalKind(node, codedBindings, uncodedBindings)
+  const remedy = kind === null ? undefined : node.arguments[kind === 'coded' ? 2 : 1]
+  return remedy !== undefined && !remedyMayBeMissing(remedy)
+}
+
+function remedyMayBeMissing(node: ts.Expression): boolean {
+  if (ts.isIdentifier(node) && node.text === 'undefined') return true
+  return (
+    ts.isConditionalExpression(node) &&
+    (remedyMayBeMissing(node.whenTrue) || remedyMayBeMissing(node.whenFalse))
+  )
+}
+
 export function refusalRemedyFindings(
   files: Readonly<Record<string, string>>,
 ): RefusalRemedyFindings {
@@ -160,7 +193,8 @@ export function refusalRemedyFindings(
   for (const [file, text] of Object.entries(files)) {
     if (!productionPath(file)) continue
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
-    const bindings = refusalBindings(file, source)
+    const codedBindings = refusalBindings(file, source, new Set(['refusal']))
+    const uncodedBindings = refusalBindings(file, source, new Set(['uncodedRefusal']))
     const visit = (node: ts.Node): void => {
       if (
         file !== RENDERER &&
@@ -173,9 +207,12 @@ export function refusalRemedyFindings(
       ) {
         findings.rawLiterals.push({ file, line: lineOf(source, node) })
       }
-      if (ts.isCallExpression(node) && isRefusalCall(node.expression, bindings)) {
-        if (!node.arguments[1]) findings.missingRemedies.push({ file, line: lineOf(source, node) })
-        if (commandRemedy(node.arguments[1])) {
+      const kind = importedRefusalKind(node, codedBindings, uncodedBindings)
+      if (ts.isCallExpression(node) && kind !== null) {
+        const remedy = node.arguments[kind === 'coded' ? 2 : 1]
+        if (!remedy || remedyMayBeMissing(remedy))
+          findings.missingRemedies.push({ file, line: lineOf(source, node) })
+        if (commandRemedy(remedy)) {
           findings.commandRemedies.push({
             id: `${file}#${enclosingName(node)}`,
             file,
@@ -190,12 +227,8 @@ export function refusalRemedyFindings(
         node.arguments?.[0] &&
         forwardsSubprocessOutput(node.arguments[0]) &&
         !node.arguments[0].getText(source).includes('cleared by:') &&
-        !descendant(
-          node.arguments[0],
-          (candidate) =>
-            ts.isCallExpression(candidate) &&
-            isRefusalCall(candidate.expression, bindings) &&
-            candidate.arguments[1] !== undefined,
+        !descendant(node.arguments[0], (candidate) =>
+          importedRefusalHasRemedy(candidate, codedBindings, uncodedBindings),
         )
       ) {
         findings.forwardedOutputWithoutRemedy.push({ file, line: lineOf(source, node) })
@@ -311,7 +344,7 @@ export function refusalRemedyViolations(
 
 function check(): boolean {
   const files = Object.fromEntries(
-    sourceFiles().map((path) => [path, readFileSync(resolve(ROOT, path), 'utf8')]),
+    refusalSourceFiles().map((path) => [path, readFileSync(resolve(ROOT, path), 'utf8')]),
   )
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as RefusalRemedyBaseline
   const findings = refusalRemedyFindings(files)

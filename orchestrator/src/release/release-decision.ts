@@ -2,7 +2,7 @@
 /** Pure release policy over checkout, ancestry, lock, rung, and post-deploy facts. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { RELEASE_TAG_SHAPE, releaseTagVersion } from '../../../shared/release-tag.ts'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
 
@@ -22,7 +22,7 @@ export function releaseRuntimeConfigGuardDecision(
     return {
       action: 'fail',
       message: renderRefusal(
-        refusal(
+        uncodedRefusal(
           `release binary runtime-config guard requires pinned Bun ${pinnedBunVersion}, received local Bun ${localBunVersion}`,
           {
             kind: 'edit',
@@ -375,7 +375,7 @@ export function releaseRungProofRefusal(
 
 export type TrunkFreshnessDecision =
   | { ok: true; overrideReason: string | null }
-  | { ok: false; message: string }
+  | { ok: false; refusal: Refusal }
 
 /** Refuse only when a production branch has promoted nothing from trunk since its prior release. */
 export function trunkFreshnessDecision(facts: {
@@ -400,7 +400,10 @@ export function trunkFreshnessDecision(facts: {
   if (reason) return { ok: true, overrideReason: reason }
   return {
     ok: false,
-    message: `release refused: ${facts.trunk} trunk base ${facts.candidateTrunkBase} is unchanged since the last successful ${facts.rungBranch} release; ${facts.trunk} has ${facts.commitsBehind} commits beyond that shared base not promoted into ${facts.rungBranch}; promote ${facts.trunk} into ${facts.rungBranch}, then retry, or, for an intentional hotfix, pass --behind-trunk "<reason>" to deploy ${facts.rungBranch} as it is`,
+    refusal: refusal(
+      'release.behind-trunk',
+      `release refused: ${facts.trunk} trunk base ${facts.candidateTrunkBase} is unchanged since the last successful ${facts.rungBranch} release; ${facts.trunk} has ${facts.commitsBehind} commits beyond that shared base not promoted into ${facts.rungBranch}; promote ${facts.trunk} into ${facts.rungBranch}, then retry, or, for an intentional hotfix, pass --behind-trunk "<reason>" to deploy ${facts.rungBranch} as it is`,
+    ),
   }
 }
 
@@ -447,6 +450,7 @@ export function checkoutReleaseDecision(facts: CheckoutFacts): Decision {
 
 export type ForwardDecision =
   | { ok: true; rollback: boolean; reason: string | null; baseline: boolean }
+  | { ok: false; refusal: Refusal }
   | { ok: false; message: string }
 
 export function releaseAncestryFromExitCode(exitCode: number): boolean | null {
@@ -474,7 +478,10 @@ export function forwardReleaseDecision(facts: {
   if (reason) return { ok: true, rollback: true, reason, baseline: false }
   return {
     ok: false,
-    message: `release would move backward from ${facts.live} to ${facts.candidate}; retry with --rollback "<reason>" for a deliberate rollback`,
+    refusal: refusal(
+      'release.rollback-required',
+      `release would move backward from ${facts.live} to ${facts.candidate}; retry with --rollback "<reason>" for a deliberate rollback`,
+    ),
   }
 }
 

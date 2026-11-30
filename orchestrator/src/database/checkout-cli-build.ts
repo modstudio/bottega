@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitAt } from '../../../shared/git.ts'
 import { INSTALL_HOME_ENV, installationIdentity } from '../../../shared/install-root.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import {
   CHECKOUT_CLI_RUNTIME_ASSETS,
   formatCheckoutCliStamp,
@@ -44,7 +44,7 @@ function sha256(path: string): string {
 export function checkoutCliBuildFailure(condition: string): Error {
   return new Error(
     renderRefusal(
-      refusal(condition, {
+      uncodedRefusal(condition, {
         kind: 'command',
         argv: [PLATFORM_SLUG, 'machine', 'update'],
       }),

@@ -4,8 +4,10 @@ import { Database } from 'bun:sqlite'
 import { realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
+import { refusal } from '../../../shared/refusal.ts'
 import { DATABASE_RESOLUTION, DB_PATH, writableDb, writeTransaction } from '../database/db.ts'
 import { isReleasedOutboxPayload } from '../record/outbox-prune-payload.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   decideFindingRestores,
   type OrderedRestoreFindingDecision,
@@ -248,16 +250,22 @@ export function restoreReviewFindingsCommand(
   const write = flags.has('write')
   const target = DB_PATH
   if (write && !flags.has('confirm-restore')) {
-    throw new Error(
-      `refusing to write review findings to ${target}: --write also requires --confirm-restore`,
+    throw new RefusalError(
+      refusal(
+        'review.restore-requires-confirmation',
+        `refusing to write review findings to ${target}: --write also requires --confirm-restore`,
+      ),
     )
   }
   if (write && sameStore(target, DATABASE_RESOLUTION.mainStorePath)) {
     const namedTarget = flags.flag('confirm-live-store')
     if (!namedTarget || !sameStore(namedTarget, target)) {
-      throw new Error(
-        `refusing to write the registered live store ${target}: ` +
-          `repeat with --write --confirm-restore --confirm-live-store ${JSON.stringify(target)}`,
+      throw new RefusalError(
+        refusal(
+          'review.restore-live-store-confirmation',
+          `refusing to write the registered live store ${target}: ` +
+            `repeat with --write --confirm-restore --confirm-live-store ${JSON.stringify(target)}`,
+        ),
       )
     }
   }

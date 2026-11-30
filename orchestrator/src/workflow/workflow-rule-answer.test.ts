@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { renderRefusal } from '../../../shared/refusal.ts'
 import {
   productionStepCatalogue,
   promoteStepCatalogueLocal,
@@ -15,8 +16,8 @@ test('operator-ruling steps refuse agent answers', async () => {
     fromOperator: false,
     operatorRuling: true,
   })
-  expect(refusal).toContain(`${PLATFORM_SLUG} workflow rule --from-operator`)
-  expect(refusal).toContain("another floor's evidence")
+  expect(renderRefusal(refusal!)).toContain(`${PLATFORM_SLUG} workflow rule --from-operator`)
+  expect(renderRefusal(refusal!)).toContain("another floor's evidence")
   expect(
     decideWorkflowRuleAnswer({
       fromOperator: true,

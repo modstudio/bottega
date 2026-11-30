@@ -311,7 +311,7 @@ test('migrate refuses a non-additive pending range under live runs unless explic
   refused.value.inFlightRuns = async () => [run]
   refused.value.migrationDecision = () => ({ action: 'fence', migration: '0155_rebuild' })
   await expect(migrateCommand({ log: () => {} }, refused.value)).rejects.toThrow(
-    `run-live (running, holder pid 4321)\ncleared by: ${PLATFORM_SLUG} machine update`,
+    `run-live (running, holder pid 4321)\nrefusal: database.runs-in-flight\ncleared by: ${PLATFORM_SLUG} machine update`,
   )
 
   const forced = actions(async () => undefined, true)

@@ -310,10 +310,14 @@ function assertInFlightMigrationAllowed(input: {
   const names = input.runs.map(formatMigrationInFlightRun).join(', ')
   if (!input.force) {
     throw new MigrationDrainRefusalError(
-      refusal(`refusing non-additive migration while orchestrator runs are in flight: ${names}`, {
-        kind: 'command',
-        argv: [PLATFORM_SLUG, 'machine', 'update'],
-      }),
+      refusal(
+        'database.runs-in-flight',
+        `refusing non-additive migration while orchestrator runs are in flight: ${names}`,
+        {
+          kind: 'command',
+          argv: [PLATFORM_SLUG, 'machine', 'update'],
+        },
+      ),
     )
   }
   input.presentation.log(`forcing migration; these orchestrator runs will fail: ${names}`)
@@ -324,8 +328,11 @@ function validateMigrationOverride(options: MigrateCommandOptions): string | und
   if (reason === undefined) return undefined
   if (!reason.trim()) throw new Error('--force-in-flight requires a non-empty reason')
   if (!options.fromOperator) {
-    throw new Error(
-      'refusing migration override without operator attribution; rerun with --force-in-flight "<reason>" --from-operator',
+    throw new RefusalError(
+      refusal(
+        'database.override-without-operator',
+        'refusing migration override without operator attribution; rerun with --force-in-flight "<reason>" --from-operator',
+      ),
     )
   }
   if (process.env.BOTTEGA_DEPTH !== undefined) {

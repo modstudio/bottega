@@ -1,4 +1,5 @@
 // concern: pull-request-override-decision
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import {
   type CeilingTriageFacts,
   ceilingWaivableGaps,
@@ -83,11 +84,15 @@ function decideCeilingRuling(input: TriageOverrideInput, reason: string): Triage
   if (!input.reviewBudget.atCeiling) {
     return {
       kind: 'refuse',
-      reason:
-        'refusing architect ceiling ruling before the review round ceiling is reached; rounds used ' +
-        `${input.reviewBudget.roundsUsed}/${input.reviewBudget.ceiling}; cleared by: run the round ` +
-        `named by \`${input.commandName} review tier <branch>\`, or use \`${input.commandName} pr create ... ` +
-        '--override-triage "<reason>" --from-operator`',
+      reason: renderRefusal(
+        refusal(
+          'pull-request.ceiling-ruling-before-ceiling',
+          'refusing architect ceiling ruling before the review round ceiling is reached; rounds used ' +
+            `${input.reviewBudget.roundsUsed}/${input.reviewBudget.ceiling}; cleared by: run the round ` +
+            `named by \`${input.commandName} review tier <branch>\`, or use \`${input.commandName} pr create ... ` +
+            '--override-triage "<reason>" --from-operator`',
+        ),
+      ),
     }
   }
   return {
@@ -113,9 +118,13 @@ export function decideTriageOverride(input: TriageOverrideInput): TriageOverride
   if (!input.fromOperator) {
     return {
       kind: 'refuse',
-      reason:
-        `refusing triage override without operator attribution; rerun with ${overrideOption} ` +
-        '"<reason>" --from-operator',
+      reason: renderRefusal(
+        refusal(
+          'pull-request.override-without-operator',
+          `refusing triage override without operator attribution; rerun with ${overrideOption} ` +
+            '"<reason>" --from-operator',
+        ),
+      ),
     }
   }
   return { kind: 'accept', reason, attribution: 'operator', missingLenses: [] }

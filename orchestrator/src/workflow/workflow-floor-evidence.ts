@@ -6,7 +6,7 @@ import { realpathSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { docScopeHasProjectSubject, docScopeIsProjectless } from '../../../shared/docs.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { installedBottegaExecutable } from '../../../shared/self-spawn.ts'
 import { branchForTaskKey, pullRequestNumberForBranch } from '../branch/task-key-pull-request.ts'
 import { db } from '../database/db.ts'
@@ -462,7 +462,7 @@ async function resolveDocArtifact(
   if (!row)
     throw new Error(
       renderRefusal(
-        refusal(`${flag} does not exist`, {
+        uncodedRefusal(`${flag} does not exist`, {
           kind: 'edit',
           text: floorGuidance['recorded-artifact'],
         }),

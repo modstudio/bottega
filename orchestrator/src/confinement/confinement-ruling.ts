@@ -6,16 +6,25 @@
  */
 import { existsSync } from 'node:fs'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
 import { contentTree, targetGitEnvironment } from '../git/git-environment.ts'
 import { projectByName } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { adoptRunMutation, auditRunMutation, authorizeRunMutation } from '../run/run-authority.ts'
 import { enqueueRunRecord } from '../run/run-outbox.ts'
 import { rollUpRootAndEnqueue } from '../run/run-root-rollup.ts'
 import { parseConfinement } from './confinement.ts'
 
 type ConfinementPresentation = { log(...values: unknown[]): void }
+
+const branchMovedRefusal = (branch: string, recordedTip: string, currentTip: string) =>
+  refusal(
+    'confinement.branch-moved',
+    `refusing to clear confinement: ${branch} moved from recorded tip ${recordedTip} to ${currentTip}; ` +
+      `pass --tip ${currentTip} to acknowledge the current artifact`,
+  )
 
 function sameRunRecords(left: { record_id: string }[], right: { record_id: string }[]): boolean {
   return (
@@ -128,10 +137,7 @@ export function clearConfinement(
     })
   if (divergence && !suppliedTip && !snapshotted?.tripTip && !snapshotted?.chainRoot) {
     auditOnly()
-    throw new Error(
-      `refusing to clear confinement: ${branch} moved from recorded tip ${recordedTip} to ${currentTip}; ` +
-        `pass --tip ${currentTip} to acknowledge the current artifact`,
-    )
+    throw new RefusalError(branchMovedRefusal(branch, recordedTip, currentTip))
   }
   if (suppliedTip && suppliedTip !== currentTip) {
     auditOnly()

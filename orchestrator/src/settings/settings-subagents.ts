@@ -1,7 +1,7 @@
 // concern: settings-subagents
 /** Owns the signed-in user's subagent-blocking choice. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { setDoc } from '../doc/docs.ts'
 import {
   parseStoredOwnedSettings,
@@ -55,7 +55,7 @@ export async function settingsSubagentsCommand(
   if (!row) {
     throw new Error(
       renderRefusal(
-        refusal('refusing settings subagents: no user settings row', {
+        uncodedRefusal('refusing settings subagents: no user settings row', {
           kind: 'command',
           argv: [PLATFORM_SLUG, 'machine', 'settings', 'import', '--user'],
         }),

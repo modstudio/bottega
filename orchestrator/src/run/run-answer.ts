@@ -20,6 +20,7 @@ import { mcpRequestFromStored } from '../mcp/mcp-preflight.ts'
 import { assertOrchestratorProse } from '../prose-service.ts'
 import { questionsById } from '../question-store/question-store-read.ts'
 import { runQuestionOwnerLive } from '../question-store/run-question-write-guard.ts'
+import { RefusalError } from '../refusal-error.ts'
 import type { ReviewRole } from '../review/review-role.ts'
 import { chainTransport, retryModelForAgent, transportTurns } from '../route/failover.ts'
 import { answerRulingRefusal } from '../workflow/autonomy.ts'
@@ -89,6 +90,7 @@ import {
   writingRetryResumeOptions,
 } from './run-retry-workspace.ts'
 import { type RenewTaskClaim, renewTaskClaimBestEffort } from './run-task-claim-renewal.ts'
+import { runUiOperatorRefusal } from './run-ui-operator-refusal.ts'
 import { assertAgentWorkRun } from './synthetic-lifecycle-job.ts'
 
 type RunAnswerHelpers = {
@@ -366,8 +368,7 @@ function requireAnswerAuthority(
     windowMs: authority.windowMs,
   })
   if (decision.kind !== 'refuse') return decision
-  if (decision.code === 'operator-attribution')
-    throw new Error('--channel ui requires --from-operator')
+  if (decision.code === 'operator-attribution') throw new RefusalError(runUiOperatorRefusal())
   if (decision.code === 'dashboard-capability')
     throw new Error('--channel ui requires the dashboard capability')
   if (decision.code === 'session-marker')

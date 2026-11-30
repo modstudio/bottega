@@ -4,6 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { FILING_DOC_SCOPES, type FilingDocScope, resolveDocSubject } from '../../../shared/docs.ts'
 import type { AnswerChannel } from '../../../shared/question-vocabulary.ts'
+import { renderRefusal } from '../../../shared/refusal.ts'
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { dashboardCapabilityAuthorized } from '../dashboard-capability.ts'
 import {
@@ -41,6 +42,7 @@ import {
   runMutationActor,
 } from './run-authority.ts'
 import { joinMutationReason, RUN_MUTATION_WINDOW_MS } from './run-mutation-owner.ts'
+import { runUiOperatorRefusal } from './run-ui-operator-refusal.ts'
 
 type RulingFileAs = 'doc' | 'canon'
 
@@ -113,7 +115,7 @@ function decideFiling(
   })
 }
 
-function refusal(
+function filingRefusal(
   row: QuestionRow,
   authority: RootAuthority,
   decision: ReturnType<typeof fileRulingDecision>,
@@ -140,7 +142,7 @@ function refusal(
   if (decision.code === 'canon-direct') {
     return `canon is never written directly; file a canon proposal with ${PLATFORM_SLUG} question ruling file ${row.number} --as canon`
   }
-  if (decision.code === 'operator-attribution') return '--channel ui requires --from-operator'
+  if (decision.code === 'operator-attribution') return renderRefusal(runUiOperatorRefusal())
   if (decision.code === 'dashboard-capability') {
     return '--channel ui requires the dashboard capability'
   }
@@ -341,7 +343,7 @@ export async function fileRuling(input: FileRulingInput, stores: RulingFileStore
       chainLastActivityAt: workflowActivity,
     })
   const decision = decideFiling(row, questionAuthority, input, requested)
-  const denied = refusal(row, questionAuthority, decision)
+  const denied = filingRefusal(row, questionAuthority, decision)
   if (denied) throw new Error(denied)
   if (decision.kind === 'allow' && decision.operator && input.channel === 'ui' && authority)
     authority = { ...authority, actor: 'operator:ui' }

@@ -33,6 +33,7 @@ export function setAgentWithCapacityGuard(
   if (capacityLossJobs.length && !allowCapacityLoss) {
     throw new RefusalError(
       refusal(
+        'agent.capacity-loss',
         `refusing identity change for agent "${name}": it would leave these jobs with no agent eligible for automatic routing: ${capacityLossJobs.join(', ')}`,
         {
           kind: 'edit',

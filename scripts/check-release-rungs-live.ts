@@ -8,13 +8,13 @@ import { decideRequiredRungs } from '../orchestrator/src/release/release-require
 import { readTrackedReleaseRungs } from '../orchestrator/src/release/release-rungs.ts'
 import { gitAt } from '../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../shared/git-path-list.ts'
-import { refusal, renderRefusal } from '../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
 function gitFailure(detail: string, output: string): string {
   return renderRefusal(
-    refusal(`${detail}: ${output}`, {
+    uncodedRefusal(`${detail}: ${output}`, {
       kind: 'edit',
       text: 'fetch missing commits or repair the checkout, then retry',
     }),
