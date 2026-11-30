@@ -103,7 +103,7 @@ function sourceArguments(
       return [
         sourceBunExecutable(whichSourceBun),
         '--no-env-file',
-        assetPath('orchestrator', 'src', 'release', 'release-rung-runner-entry.ts'),
+        assetPath('orchestrator', 'src', 'release', 'release-rung-runner.ts'),
       ]
   }
 }

@@ -60,7 +60,7 @@ test('source entries preserve their current argv prefixes', () => {
   expect(bottegaEntryArgv('rung-runner')).toEqual([
     Bun.which('bun') ?? process.execPath,
     '--no-env-file',
-    assetPath('orchestrator', 'src', 'release', 'release-rung-runner-entry.ts'),
+    assetPath('orchestrator', 'src', 'release', 'release-rung-runner.ts'),
   ])
 })
 

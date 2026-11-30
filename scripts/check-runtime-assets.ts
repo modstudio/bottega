@@ -26,6 +26,7 @@ const CHECKOUT_ONLY_RUNTIME_PATHS = new Map([
   ['orchestrator/src/ask/ask-proxy.ts', 'source-mode ask proxy entry'],
   ['orchestrator/src/check/check-attribution.ts', 'source-mode hidden check entry'],
   ['orchestrator/src/check/check-strict-schema.ts', 'source-mode hidden schema entry'],
+  ['orchestrator/src/release/release-rung-runner.ts', 'source-mode hidden rung runner entry'],
 ])
 
 const DYNAMIC_ASSET_PATH_ALLOWANCES = new Map([

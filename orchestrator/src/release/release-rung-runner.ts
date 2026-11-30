@@ -3,6 +3,7 @@
 
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 
 export const RELEASE_RUNG_STALLED_EXIT_CODE = 124
 export const RELEASE_RUNG_STALLED_REFUSAL_CODE = 'release.rung-stalled'
@@ -84,7 +85,12 @@ function writeLine(logPath: string, stream: 'stdout' | 'stderr' | 'verdict', lin
 }
 
 export function releaseRungStallVerdict(stall: ReleaseRungStall): string {
-  return `${STALL_PREFIX} bound=${stall.bound} valueMs=${stall.boundMs} idleSeconds=${stall.idleSeconds.toFixed(3)} log=${stall.logPath}; refusal: ${RELEASE_RUNG_STALLED_REFUSAL_CODE}`
+  return renderRefusal(
+    refusal(
+      RELEASE_RUNG_STALLED_REFUSAL_CODE,
+      `${STALL_PREFIX} bound=${stall.bound} valueMs=${stall.boundMs} idleSeconds=${stall.idleSeconds.toFixed(3)} log=${stall.logPath}`,
+    ),
+  ).replaceAll('\n', '; ')
 }
 
 export function parseReleaseRungStall(output: string): ReleaseRungStall | null {
@@ -148,6 +154,7 @@ export function runReleaseRung(argv: readonly string[]): Promise<number> {
     return Promise.resolve(2)
   }
   mkdirSync(dirname(input.logPath), { recursive: true, mode: 0o700 })
+  appendFileSync(input.logPath, '', { encoding: 'utf8', mode: 0o600 })
   const child = Bun.spawn(['/bin/sh', '-lc', input.command], {
     cwd: input.cwd,
     env: process.env,
@@ -209,3 +216,5 @@ export function runReleaseRung(argv: readonly string[]): Promise<number> {
     }),
   )
 }
+
+if (import.meta.main) process.exitCode = await runReleaseRung(process.argv.slice(2))

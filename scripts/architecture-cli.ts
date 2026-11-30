@@ -13,6 +13,7 @@ export const cliConcernEntries = [
   'orchestrator/src/check/check-attribution.ts',
   'orchestrator/src/check/check-strict-schema.ts',
   'orchestrator/src/cli/orch.ts',
+  'orchestrator/src/release/release-rung-runner.ts',
   'orchestrator/src/run/exec.ts',
   'orchestrator/src/workflow/workflow-text.ts',
   'orchestrator/src/workflow/workflow-text-commands.ts',

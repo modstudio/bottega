@@ -65,9 +65,28 @@ export const releaseModules = [
       'orchestrator/src/release/release-checkout.ts',
       'orchestrator/src/release/live-reading.ts',
       'orchestrator/src/release/release-ledger.ts',
+      'orchestrator/src/release/release-rung-process.ts',
       'orchestrator/src/release/release-binary-autoload-check.ts',
       'shared/bounded-process.ts',
     ],
+  },
+  {
+    file: 'orchestrator/src/release/release-rung-process.ts',
+    allowed: [
+      'node:fs',
+      'node:path',
+      'shared/self-spawn.ts',
+      'shared/state-directory.ts',
+      'orchestrator/src/release/release-rung-runner.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/release/release-rung-runner.ts',
+    allowed: ['node:fs', 'node:path', 'shared/refusal.ts'],
+  },
+  {
+    file: 'orchestrator/src/release/release-rung-lock-probe.fixture.ts',
+    allowed: ['orchestrator/src/project/project-lock.ts'],
   },
   {
     file: 'orchestrator/src/release/release-at-commit.ts',
@@ -129,6 +148,7 @@ export const releaseModules = [
       'orchestrator/src/release/release-at-commit.ts',
       'orchestrator/src/release/release-service.ts',
       'orchestrator/src/release/ship-to-reach.ts',
+      'orchestrator/src/release/release-rung-runner.ts',
     ],
     typeOnlyAllowed: ['orchestrator/src/project/projects.ts'],
   },

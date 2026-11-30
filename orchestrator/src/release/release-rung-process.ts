@@ -3,8 +3,8 @@
 
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
+import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import {
   parseReleaseRungStall,
   RELEASE_RUNG_STALLED_EXIT_CODE,
@@ -52,7 +52,7 @@ export function releaseRungBounds(rung: { idleMs?: number; totalMs?: number }): 
   }
 }
 
-export function releaseRungLogPath(
+function releaseRungLogPath(
   project: string,
   rung: string,
   startedAt: Date,

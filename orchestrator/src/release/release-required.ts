@@ -14,13 +14,13 @@ import {
   releaseRungProofRefusal,
 } from './release-decision.ts'
 import { type EntryClosure, entryClosureAtCommit } from './release-entry-closure.ts'
+import { parseReleaseRungStall } from './release-rung-runner.ts'
 import {
   newestSuccessfulProvenReleaseCommit,
   type ReleaseResult,
   releaseProject,
 } from './release-service.ts'
 import { decideShipToReach, releaseDepthFlag, shipToRungs } from './ship-to-reach.ts'
-import { parseReleaseRungStall } from './release-rung-runner.ts'
 
 export type RequiredReleaseRung = {
   name: string
