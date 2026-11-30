@@ -36,6 +36,7 @@ export const pullRequestModuleSpecs = [
       'node:path',
       '../../../shared/brand.ts',
       '../../../shared/shell-quote.ts',
+      '../../../shared/refusal.ts',
       '../workflow/workflow-class-measured-floor.ts',
     ],
   },
@@ -158,7 +159,7 @@ export const pullRequestModuleSpecs = [
   },
   {
     file: 'orchestrator/src/pull-request/override-decision.ts',
-    allowed: ['../review-funnel/review-funnel-admission-evidence.ts'],
+    allowed: ['../../../shared/refusal.ts', '../review-funnel/review-funnel-admission-evidence.ts'],
   },
   {
     file: 'orchestrator/src/pull-request/admission-decision.ts',

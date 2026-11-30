@@ -1,7 +1,7 @@
 import { refusal } from '../../../shared/refusal.ts'
 import { type Caps, MIGRATED_AGENT_NAMES } from '../agent/capabilities.ts'
-import { RefusalError } from '../refusal-error.ts'
 import { DEFAULT_EXTERNAL_WAIT_IDLE_KILL_MS, idleKillMs } from '../idle-kill.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { STALE_AFTER_MS } from '../run/run-liveness-policy.ts'
 
 export type Job = {

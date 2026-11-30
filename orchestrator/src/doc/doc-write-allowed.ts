@@ -8,7 +8,7 @@ import {
   type DocScope,
   docScopeHasProjectSubject,
 } from '../../../shared/docs.ts'
-import { type Refusal, refusal, uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { composeCanonRows } from '../canon/canon-hydrate.ts'
 import {
   type CanonFinding,

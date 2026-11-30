@@ -1,7 +1,7 @@
 // concern: settings-environment-selection
 /** Selects required per-machine settings values and reports every missing name. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import type { OwnedSettings } from './settings.ts'
 import { renderedSettingsEnvironment } from './settings-render.ts'
 

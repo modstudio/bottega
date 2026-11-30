@@ -1,6 +1,6 @@
 import { PLATFORM_SLUG } from './brand.ts'
 import type { InstallationKind } from './install-root.ts'
-import { uncodedRefusal, renderRefusal } from './refusal.ts'
+import { renderRefusal, uncodedRefusal } from './refusal.ts'
 
 /** Name the recovery that can actually acquire a newer migration journal. */
 export function storeAheadRemedy(kind: InstallationKind): string {

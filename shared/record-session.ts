@@ -15,7 +15,7 @@ import {
   type SecurityRunner,
   writeKeychainItem,
 } from './keychain.ts'
-import { uncodedRefusal, renderRefusal } from './refusal.ts'
+import { renderRefusal, uncodedRefusal } from './refusal.ts'
 import {
   ensureRecordSessionDirectory,
   recordSessionDirectory,

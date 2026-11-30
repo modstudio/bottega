@@ -13,10 +13,9 @@ import {
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const BASELINE_PATH = resolve(ROOT, 'scripts/quality/refusal-code.json')
-export const REFUSAL_CODE_PATTERN =
-  /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+(-[a-z0-9]+)*)+$/
+export const REFUSAL_CODE_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+(-[a-z0-9]+)*)+$/
 
-export type RefusalCodeFinding = { file: string; line: number; message: string }
+type RefusalCodeFinding = { file: string; line: number; message: string }
 export type RefusalCodeFindings = { codes: RefusalCodeFinding[]; uncodedCount: number }
 
 const lineOf = (source: ts.SourceFile, node: ts.Node) =>
@@ -32,7 +31,10 @@ export function refusalCodeFindings(files: Readonly<Record<string, string>>): Re
     const coded = refusalBindings(file, source, new Set(['refusal']))
     const uncoded = refusalBindings(file, source, new Set(['uncodedRefusal']))
     const visit = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && isRefusalCall(node.expression, uncoded, new Set(['uncodedRefusal']))) {
+      if (
+        ts.isCallExpression(node) &&
+        isRefusalCall(node.expression, uncoded, new Set(['uncodedRefusal']))
+      ) {
         uncodedCount += 1
       }
       if (ts.isCallExpression(node) && isRefusalCall(node.expression, coded)) {
@@ -41,7 +43,11 @@ export function refusalCodeFindings(files: Readonly<Record<string, string>>): Re
         if (!argument || !ts.isStringLiteral(argument)) {
           codes.push({ file, line, message: 'refusal code must be a string literal' })
         } else if (!REFUSAL_CODE_PATTERN.test(argument.text)) {
-          codes.push({ file, line, message: `malformed refusal code ${JSON.stringify(argument.text)}` })
+          codes.push({
+            file,
+            line,
+            message: `malformed refusal code ${JSON.stringify(argument.text)}`,
+          })
         } else {
           const previous = sites.get(argument.text)
           if (previous) {

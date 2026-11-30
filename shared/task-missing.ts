@@ -1,5 +1,5 @@
 import { PLATFORM_SLUG } from './brand.ts'
-import { uncodedRefusal, renderRefusal } from './refusal.ts'
+import { renderRefusal, uncodedRefusal } from './refusal.ts'
 
 export function missingTaskLine(key: string): string {
   return `no task ${key}`

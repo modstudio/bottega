@@ -1,6 +1,6 @@
 // concern: settings-edit-refusal
 /** Renders the forward-compatibility refusal shared by settings row edit adapters. */
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { storedSettingsUpgradeRemedy } from '../../../shared/stored-settings.ts'
 import { unknownStoredSettingsKeyPath } from './settings.ts'
 

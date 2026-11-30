@@ -3,7 +3,7 @@
 
 import { existsSync, realpathSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { db } from '../database/db.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { conversationWorktreeSpellings } from '../resources/resource-ownership.ts'

@@ -40,7 +40,7 @@ import { githubRepository } from '../../../shared/github-repository.ts'
 import { checkoutIsUnderProject } from '../../../shared/project-path.ts'
 import { declaredTrunk } from '../../../shared/project-trunk.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { releaseTagVersion } from '../../../shared/release-tag.ts'
 import { db, nowIso, writableDb } from '../database/db.ts'
 import {

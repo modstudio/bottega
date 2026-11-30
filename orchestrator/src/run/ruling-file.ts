@@ -23,7 +23,6 @@ import { questionById } from '../question-store/question-store-read.ts'
 import type { TaskFlowRulingFileRow as QuestionRow } from '../workflow/task-flow-store.ts'
 import { authorizeWorkflowQuestionMutation } from './question-mutation.ts'
 import { questionRulingRemedy } from './question-ruling-remedy.ts'
-import { runUiOperatorRefusal } from './run-ui-operator-refusal.ts'
 import {
   effectiveRuling,
   type FiledRulingKind,
@@ -43,6 +42,7 @@ import {
   runMutationActor,
 } from './run-authority.ts'
 import { joinMutationReason, RUN_MUTATION_WINDOW_MS } from './run-mutation-owner.ts'
+import { runUiOperatorRefusal } from './run-ui-operator-refusal.ts'
 
 type RulingFileAs = 'doc' | 'canon'
 

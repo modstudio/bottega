@@ -4,7 +4,7 @@
  */
 import { z } from 'zod'
 import { PLATFORM_NAME } from './brand.ts'
-import { uncodedRefusal, renderRefusal } from './refusal.ts'
+import { renderRefusal, uncodedRefusal } from './refusal.ts'
 
 export const AUTO_MODE_LISTS = ['allow', 'soft_deny', 'hard_deny', 'environment'] as const
 export type AutoModeList = (typeof AUTO_MODE_LISTS)[number]

@@ -2,7 +2,6 @@
 /** Applies one hosted-first ruling to a waiting workflow cursor and its local question. */
 
 import type { Database } from 'bun:sqlite'
-import { RefusalError } from '../refusal-error.ts'
 import { nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { assertOrchestratorProse } from '../prose-service.ts'
 import {
@@ -15,6 +14,7 @@ import {
 } from '../record/record-task-flow-write-client.ts'
 import type { TaskFlowIntentResult } from '../record/record-task-flow-write-contract.ts'
 import { taskFlowRequestId } from '../record/record-task-flow-write-contract.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   answerWorkflowQuestion,
   authorizeWorkflowQuestionMutation,

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FROZEN_STATE_NAMES } from '../shared/brand.ts'
 import { CONFIG_HOME_ENV } from '../shared/config-directory.ts'
-import { uncodedRefusal, renderRefusal } from '../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 
 const originalConfigHome = process.env[CONFIG_HOME_ENV]
 const originalOrchestratorDatabase = process.env.BOTTEGA_ORCHESTRATOR_DB

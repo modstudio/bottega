@@ -8,7 +8,7 @@ import { decideRequiredRungs } from '../orchestrator/src/release/release-require
 import { readTrackedReleaseRungs } from '../orchestrator/src/release/release-rungs.ts'
 import { gitAt } from '../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../shared/git-path-list.ts'
-import { uncodedRefusal, renderRefusal } from '../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 

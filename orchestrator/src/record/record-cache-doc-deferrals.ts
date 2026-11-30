@@ -2,7 +2,7 @@
 /** Collects and reports hosted document links that a cache pull cannot apply yet. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { recordDocList } from './record-doc-list-shape.ts'
 
 export type SubjectDeferrals = Map<string, Set<string>>

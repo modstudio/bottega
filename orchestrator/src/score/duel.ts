@@ -11,8 +11,8 @@ import {
   sameChangeSql,
   sameTaskSql,
 } from '../evidence/evidence-query.ts'
-import { judgeability } from './score.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { judgeability } from './score.ts'
 
 export type DuelJobMatrix = {
   job: string

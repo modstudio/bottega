@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
 import { renderRefusal } from '../../shared/refusal.ts'
+import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
 import { PresenceOption } from './cli-command.ts'
 import { requireDatabase } from './db.ts'
@@ -19,7 +19,6 @@ import {
 } from './task.ts'
 import { closeThenPrune } from './task-close.ts'
 import { TaskClosedWithResidueError } from './task-closed-residue.ts'
-import { duplicateTaskRefusal } from './task-duplicate-refusal.ts'
 import {
   createTaskDocument,
   deleteTaskDocument,
@@ -27,6 +26,7 @@ import {
   listTaskDocuments,
   updateTaskDocument,
 } from './task-document.ts'
+import { duplicateTaskRefusal } from './task-duplicate-refusal.ts'
 import { runHostedTaskMaintenance } from './task-hosted-cli.ts'
 import { importTasks } from './task-import.ts'
 import { machineAttribution } from './task-machine-attribution.ts'

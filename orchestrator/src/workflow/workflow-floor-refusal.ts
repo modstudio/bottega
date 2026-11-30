@@ -2,7 +2,7 @@
 /** Names the failed floor condition and the action that can establish it. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 
 type CommandExitBindingEvidence = {
   id: number

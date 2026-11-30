@@ -2,7 +2,7 @@
 // Usage: bun --no-env-file scripts/probe-startup-phases.ts <checkout-root> <working-directory> [--rounds <count>]
 
 import { startBoundedSync } from '../shared/bounded-process.ts'
-import { uncodedRefusal, renderRefusal } from '../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 
 type PhaseSample = Record<string, number>
 

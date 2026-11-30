@@ -2,7 +2,7 @@
 /** Typed whole-batch refusals for guarded hub changes. */
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { uncodedRefusal, renderRefusal } from '../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../shared/refusal.ts'
 import type { PushableHubChangeTable } from './push-contract.ts'
 
 export class HostedRevisionConflictError extends Error {

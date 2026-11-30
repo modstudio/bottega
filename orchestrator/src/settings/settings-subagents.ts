@@ -1,7 +1,7 @@
 // concern: settings-subagents
 /** Owns the signed-in user's subagent-blocking choice. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { setDoc } from '../doc/docs.ts'
 import {
   parseStoredOwnedSettings,

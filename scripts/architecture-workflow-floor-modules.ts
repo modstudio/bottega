@@ -201,6 +201,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   module('orchestrator/src/workflow/workflow-rule-answer.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
     './step-catalogue.ts',
   ]),
   module('orchestrator/src/workflow/workflow-floor.ts', [

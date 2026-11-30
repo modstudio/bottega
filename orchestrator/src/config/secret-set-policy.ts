@@ -2,7 +2,7 @@
 /** Owns blank-value refusal and repair text for sealed secret writes. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigScope } from '../../../shared/config-client.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { sealedValueIsEmpty, stripTrailingNewline } from '../../../shared/sealed-value.ts'
 
 function secretScopeFlag(scope: ConfigScope, spaceSlug?: string): string {

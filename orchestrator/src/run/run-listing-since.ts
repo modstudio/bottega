@@ -1,6 +1,6 @@
 // concern: validates and normalizes run-list time windows.
 
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 
 /** Normalize a run-list window to the UTC timestamp form stored in SQLite. */
 export function parseRunListSince(value: string | undefined): string | undefined {

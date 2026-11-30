@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BUN_VERSION_FILE, readDeclaredBunVersion } from '../../../shared/bun-version.ts'
 import { resolveInstallRoot } from '../../../shared/install-root.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import {
   checkReleaseBinaryAutoload,
   RELEASE_REQUIRE_PINNED_BUN_ENV,

@@ -2,7 +2,7 @@
 /** Carries a hosted project id that belongs to another record space. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 
 const PROJECT_SPACE_CONFLICT_CODE = 'project_space_conflict'
 

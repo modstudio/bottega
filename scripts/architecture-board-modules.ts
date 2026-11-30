@@ -337,8 +337,10 @@ export const boardModules: BoardModule[] = [
   module('orchestrator/src/board/board-claim-service.ts', [
     '../../../shared/brand.ts',
     '../../../shared/record-id.ts',
+    '../../../shared/refusal.ts',
     '../database/db.ts',
     '../project/projects.ts',
+    '../refusal-error.ts',
     './board-claim-policy.ts',
     './board-claim-cursor-binding.ts',
     './board-local-read-guard.ts',

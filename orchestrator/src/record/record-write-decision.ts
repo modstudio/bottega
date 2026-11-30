@@ -2,7 +2,7 @@
 /** Decides shared-state write authority from plain install facts. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { ORCHESTRATOR_DATABASE_ENV } from '../../../shared/state-directory.ts'
 
 export type RecordWriteDecision =

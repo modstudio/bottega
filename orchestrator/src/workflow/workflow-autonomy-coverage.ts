@@ -1,7 +1,7 @@
 // concern: workflow autonomy coverage
 /** Refuses partial autonomy resolutions before a workflow step can dereference them. */
 
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import type { WorkflowAutonomyResolution } from './autonomy.ts'
 import { workflowComposeCommand, workflowCursorResetRemedy } from './workflow-cursor-format.ts'
 

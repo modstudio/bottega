@@ -2,7 +2,7 @@
 /** Gathers a pull request's release facts and refuses required rungs before landing. */
 
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { git, targetGitEnvironment } from '../git/git-environment.ts'
 import type { Project } from '../project/projects.ts'
 import { entryClosureAtCommit } from '../release/release-entry-closure.ts'

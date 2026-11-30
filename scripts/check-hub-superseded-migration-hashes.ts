@@ -8,7 +8,7 @@ import supersededMigrationHashes from '../hub/migrations/meta/_superseded_hashes
 }
 import { startBoundedSync } from '../shared/bounded-process.ts'
 import { splitMigrationSource } from '../shared/migration-source.ts'
-import { uncodedRefusal, renderRefusal } from '../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 import { normalizeSupersededDdl } from './superseded-migration-ddl.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))

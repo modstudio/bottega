@@ -3,7 +3,7 @@
 
 import type { Context } from 'hono'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { DocRevisionConflictError, revisionConflictBody } from '../doc/doc-revision-conflict.ts'
 import { OutboxRowError } from './outbox-failure.ts'
 import { RecordBoardError } from './record-board-contract.ts'

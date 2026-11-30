@@ -2,7 +2,7 @@
 /** Marks an unbound orchestrator store as deliberately local. */
 
 import type { Database } from 'bun:sqlite'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { ORCHESTRATOR_DATABASE_ENV } from '../../../shared/state-directory.ts'
 import { db } from '../database/db.ts'
 import { storeHasAttachedToHostedRecord } from './install-binding.ts'

@@ -44,7 +44,6 @@ import {
   QUESTION_DELIVERY_OUTCOME_FAILED,
 } from './question-vocabulary.ts'
 import { answerAttributions } from './ruling-attribution.ts'
-import { runUiOperatorRefusal } from './run-ui-operator-refusal.ts'
 import { answerAuthorityDecision } from './run-answer-authority.ts'
 import { answerRunLivenessRefusal } from './run-answer-liveness.ts'
 import {
@@ -91,6 +90,7 @@ import {
   writingRetryResumeOptions,
 } from './run-retry-workspace.ts'
 import { type RenewTaskClaim, renewTaskClaimBestEffort } from './run-task-claim-renewal.ts'
+import { runUiOperatorRefusal } from './run-ui-operator-refusal.ts'
 import { assertAgentWorkRun } from './synthetic-lifecycle-job.ts'
 
 type RunAnswerHelpers = {

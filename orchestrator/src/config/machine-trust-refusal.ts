@@ -5,7 +5,7 @@ import {
   machineApproveCommand,
   machineJoinCommand,
 } from '../../../shared/credential-machine-trust.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import type { TrustedKeys } from '../../../shared/trust-log-keys.ts'
 
 type RegisteredMachineKey = { revokedAt: string | null }

@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 
 export const CURRENT_CONTRACT_REPO_PATH = 'scripts/quality/record-client-contract.json'
 export const RELEASED_CONTRACT_REPO_DIRECTORY = 'scripts/quality/record-client-contracts'

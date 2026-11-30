@@ -373,6 +373,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     'bun:sqlite',
     '../database/db.ts',
     '../prose-service.ts',
+    '../refusal-error.ts',
     '../record/machine-identity.ts',
     '../record/record-task-flow-write-client.ts',
     '../record/record-task-flow-write-contract.ts',

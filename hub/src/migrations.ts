@@ -14,7 +14,7 @@ import {
 } from '../../shared/migration-connection-policy.ts'
 import { splitMigrationSource } from '../../shared/migration-source.ts'
 import type { QuestionIdentity, WorkflowCursorIdentityRow } from '../../shared/orch-contract.ts'
-import { uncodedRefusal, renderRefusal } from '../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../shared/refusal.ts'
 import {
   storeAheadMigrationRefusal,
   storeAheadOfJournalRefusal,

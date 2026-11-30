@@ -851,9 +851,14 @@ export const hubModuleSpecs = [
     ],
   },
   {
+    file: 'hub/src/task-duplicate-refusal.ts',
+    allowed: ['../../shared/refusal.ts', './task.ts'],
+  },
+  {
     file: 'hub/src/task-cli.ts',
     allowed: [
       '../../shared/brand.ts',
+      '../../shared/refusal.ts',
       '../../shared/task-close-exit.ts',
       '../../shared/trackers.ts',
       'node:fs',
@@ -866,6 +871,7 @@ export const hubModuleSpecs = [
       './task-close.ts',
       './task-closed-residue.ts',
       './task-document.ts',
+      './task-duplicate-refusal.ts',
       './task-hosted-cli.ts',
       './task-machine-attribution.ts',
       './task-print.ts',

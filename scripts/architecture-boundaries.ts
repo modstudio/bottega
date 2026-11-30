@@ -450,6 +450,8 @@ export const importBoundaries: ImportBoundary[] = [
       '../../../shared/record-id.ts',
       '../database/db.ts',
       '../evidence/evidence-query.ts',
+      '../refusal-error.ts',
+      '../../../shared/refusal.ts',
       './score.ts',
     ],
     'Enforce the duel concern boundary.',

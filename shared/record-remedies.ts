@@ -1,5 +1,5 @@
 import { PLATFORM_SLUG } from './brand.ts'
-import { type RefusalRemedy, uncodedRefusal, renderRefusal } from './refusal.ts'
+import { type RefusalRemedy, renderRefusal, uncodedRefusal } from './refusal.ts'
 
 export function recordSignInRemedy(email: string): Extract<RefusalRemedy, { kind: 'command' }> {
   return {

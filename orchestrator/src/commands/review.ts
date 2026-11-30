@@ -2,7 +2,7 @@
 /** Registers review and confinement adapters. Must not own their behavior. */
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { resolveReviewCommandCwd } from '../review/review-command-cwd.ts'
 import { amendReviewFindingCommand } from '../review/review-finding-amend-command.ts'
 import { restoreReviewFindingsCommand } from '../review/review-finding-restore.ts'

@@ -4,7 +4,7 @@
 import { resolve } from 'node:path'
 import { gitToplevel } from '../../../shared/git.ts'
 import { recordApiConfigured } from '../../../shared/record-api-url.ts'
-import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { type Project, projectAt } from '../project/projects.ts'
 
 export type WorkflowProjectCommand = 'hydrate' | 'import' | 'promote' | 'promote-tree'
