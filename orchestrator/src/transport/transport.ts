@@ -2,7 +2,7 @@ import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { assetPath } from '../../../shared/install-root.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import type { RequestSettings } from '../agent/goose-provider.ts'
 import {
   contractValidationFailures,
@@ -552,7 +552,8 @@ function missingAcpExecutableGap(
           ? `${agentName} ACP harness`
           : 'codex-acp'
   return renderRefusal(
-    uncodedRefusal(
+    refusal(
+      'transport.acp-executable-missing',
       `ACP transport is a ${ACP_PILOT_TASK} pilot; the ${executable} executable is not installed`,
       { kind: 'command', argv: [PLATFORM_SLUG, 'machine', 'setup', 'apply'] },
     ),
@@ -574,10 +575,14 @@ export function acpRuntimeGaps(opts?: AcpRuntimeGapOptions): string | null {
     ajvResolve()
   } catch {
     return renderRefusal(
-      uncodedRefusal(`ACP transport is a ${ACP_PILOT_TASK} pilot; ajv is not installed`, {
-        kind: 'command',
-        argv: ['bun', 'install'],
-      }),
+      refusal(
+        'transport.acp-ajv-missing',
+        `ACP transport is a ${ACP_PILOT_TASK} pilot; ajv is not installed`,
+        {
+          kind: 'command',
+          argv: ['bun', 'install'],
+        },
+      ),
     )
   }
   let binPath: string
@@ -602,7 +607,8 @@ export function transportFor(name: TransportName): AgentTransport {
   if (!factory) {
     throw new Error(
       renderRefusal(
-        uncodedRefusal(
+        refusal(
+          'transport.adapter-unregistered',
           `refusing transport selection: transport "${name}" is not registered\ninvariant: Entrypoints register the standard transport adapters before selection.`,
           { kind: 'edit', text: 'call registerStandardTransports() before selecting a transport' },
         ),
