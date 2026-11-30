@@ -2,6 +2,7 @@ import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { assetPath } from '../../../shared/install-root.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import type { RequestSettings } from '../agent/goose-provider.ts'
 import {
   contractValidationFailures,
@@ -550,7 +551,12 @@ function missingAcpExecutableGap(
         : registered
           ? `${agentName} ACP harness`
           : 'codex-acp'
-  return `ACP transport is a ${ACP_PILOT_TASK} pilot; the ${executable} executable is not installed; cleared by: run ${PLATFORM_SLUG} machine setup apply to install the registered harness`
+  return renderRefusal(
+    uncodedRefusal(
+      `ACP transport is a ${ACP_PILOT_TASK} pilot; the ${executable} executable is not installed`,
+      { kind: 'command', argv: [PLATFORM_SLUG, 'machine', 'setup', 'apply'] },
+    ),
+  )
 }
 
 export function acpRuntimeGaps(opts?: AcpRuntimeGapOptions): string | null {
@@ -567,7 +573,12 @@ export function acpRuntimeGaps(opts?: AcpRuntimeGapOptions): string | null {
   try {
     ajvResolve()
   } catch {
-    return `ACP transport is a ${ACP_PILOT_TASK} pilot; ajv is not installed; cleared by: run bun install in the checkout`
+    return renderRefusal(
+      uncodedRefusal(`ACP transport is a ${ACP_PILOT_TASK} pilot; ajv is not installed`, {
+        kind: 'command',
+        argv: ['bun', 'install'],
+      }),
+    )
   }
   let binPath: string
   try {
@@ -590,9 +601,12 @@ export function transportFor(name: TransportName): AgentTransport {
   const factory = transports.get(name)
   if (!factory) {
     throw new Error(
-      `refusing transport selection: transport "${name}" is not registered\n` +
-        'invariant: Entrypoints register the standard transport adapters before selection.\n' +
-        'cleared by: call registerStandardTransports() before selecting a transport',
+      renderRefusal(
+        uncodedRefusal(
+          `refusing transport selection: transport "${name}" is not registered\ninvariant: Entrypoints register the standard transport adapters before selection.`,
+          { kind: 'edit', text: 'call registerStandardTransports() before selecting a transport' },
+        ),
+      ),
     )
   }
   return factory()

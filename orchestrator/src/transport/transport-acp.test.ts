@@ -647,7 +647,7 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     expect(selectAgentForTransport('cli', 'grok')).toBe('grok')
   })
 
-  test('preflight names a missing codex-acp binary', () => {
+  test('setup-installed harness executable clears the ACP executable gap', () => {
     const gap = acpRuntimeGaps({
       binPath: '/no/such/codex-acp',
       binExists: () => false,
@@ -655,9 +655,15 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     expect(gap).toContain(ACP_PILOT_TASK)
     expect(gap).toContain('codex-acp')
     expect(gap).toContain(`${PLATFORM_SLUG} machine setup apply`)
+    expect(
+      acpRuntimeGaps({
+        binPath: '/installed/codex-acp',
+        binExists: () => true,
+      }),
+    ).toBeNull()
   })
 
-  test('preflight names a missing ajv', () => {
+  test('installing checkout dependencies clears the ajv gap', () => {
     const gap = acpRuntimeGaps({
       ajvResolve: () => {
         throw new Error('Cannot find module')
@@ -667,6 +673,7 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     expect(gap).toContain(ACP_PILOT_TASK)
     expect(gap).toContain('ajv')
     expect(gap).toContain('bun install')
+    expect(acpRuntimeGaps({ ajvResolve: () => '/installed/ajv', binExists: () => true })).toBeNull()
   })
 })
 

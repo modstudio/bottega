@@ -219,6 +219,7 @@ const declaredModules: ArchitectureModule[] = [
     './route-statistics.ts',
     './subscription-pacing.ts',
   ]),
+  module('orchestrator/src/route/route-runtime-eligibility.ts', ['../agent/agents.ts']),
   module('orchestrator/src/route/training-data-eligibility.ts', [
     '../../../shared/brand.ts',
     '../../../shared/repository-visibility.ts',

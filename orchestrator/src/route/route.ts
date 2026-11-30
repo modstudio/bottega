@@ -64,6 +64,7 @@ import {
 } from './route-cost-policy-adapter.ts'
 import { agentMeteredRouteEligibility } from './route-metered-policy-adapter.ts'
 import { missingRequiredCapability } from './route-policy.ts'
+import { type AcpRuntimeGapPort, applyRuntimeEligibility } from './route-runtime-eligibility.ts'
 import {
   type CurrentPolicySelection,
   currentPolicySelection,
@@ -121,7 +122,7 @@ type CandidateOptions = {
   projectName?: string | null
   repositoryReader?: (project: Pick<Project, 'path'>) => string | null
   credentialFacts?: ProviderCredentialFacts
-  acpRuntimeGaps?: typeof runtimeAcpRuntimeGaps
+  acpRuntimeGaps?: AcpRuntimeGapPort
 }
 
 /**
@@ -185,32 +186,6 @@ export function mcpCandidateIneligibility(
     listedTools,
     pattern: agent.mcpToolNamePattern,
   }).routingIneligibility
-}
-
-function applyMcpEligibility(
-  eligible: boolean,
-  why: string,
-  mcpWhy: string | null,
-): { eligible: boolean; why: string } {
-  if (!eligible || !mcpWhy) return { eligible, why }
-  return { eligible: false, why: mcpWhy }
-}
-
-function acpCandidateIneligibility(
-  agent: Agent,
-  readiness: typeof runtimeAcpRuntimeGaps,
-): string | null {
-  return agent.defaultTransport === 'acp' ? readiness({ agentName: agent.name, agent }) : null
-}
-
-function applyRuntimeEligibility(
-  eligible: boolean,
-  why: string,
-  acpWhy: string | null,
-  mcpWhy: string | null,
-): { eligible: boolean; why: string } {
-  const acpResult = applyMcpEligibility(eligible, why, acpWhy)
-  return applyMcpEligibility(acpResult.eligible, acpResult.why, mcpWhy)
 }
 
 /**
@@ -383,7 +358,6 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
     const score = evidence > 0 ? (recent.pts + weigh('none', null) * failures) / evidence : null
     const mcpWhy = mcpIneligibility(a)
     const policy = policyEligibility(a)
-    const acpWhy = acpCandidateIneligibility(a, acpRuntimeGaps)
     let eligible = true,
       why = policy.why
     const unavailable = unavailableReason(name)
@@ -429,7 +403,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
       eligible = false
       why = missingCapability
     }
-    ;({ eligible, why } = applyRuntimeEligibility(eligible, why, acpWhy, mcpWhy))
+    ;({ eligible, why } = applyRuntimeEligibility(eligible, why, a, acpRuntimeGaps, mcpWhy))
     if (eligible && a.maxConcurrent && runningRunIds.length >= a.maxConcurrent) {
       eligible = false
       why = `at capacity (${a.maxConcurrent} running)`

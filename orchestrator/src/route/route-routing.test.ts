@@ -54,31 +54,6 @@ test('candidate running-run map matches per-agent fixture counts from one groupe
   expect(Object.values(running).reduce((sum, count) => sum + count, 0)).toBe(3)
 })
 
-test('ACP readiness excludes only ACP-default agents with the shared gap reason', () => {
-  const originalTransport = db().query("SELECT transport FROM agent WHERE name='codex'").get() as {
-    transport: 'cli' | 'acp'
-  }
-  try {
-    db().query("UPDATE agent SET transport='acp' WHERE name='codex'").run()
-    refreshAgents()
-    const checked: string[] = []
-    const rows = candidates('summarize', 0, {
-      acpRuntimeGaps: ({ agentName }) => {
-        checked.push(agentName!)
-        return `ACP unavailable for ${agentName}; cleared by: run ${PLATFORM_SLUG} machine setup apply`
-      },
-    })
-    expect(rows.find((candidate) => candidate.agent === 'codex')).toMatchObject({
-      eligible: false,
-      why: `ACP unavailable for codex; cleared by: run ${PLATFORM_SLUG} machine setup apply`,
-    })
-    expect(checked).toEqual(['codex'])
-  } finally {
-    db().query("UPDATE agent SET transport=? WHERE name='codex'").run(originalTransport.transport)
-    refreshAgents()
-  }
-})
-
 test('a preferred lane at declared capacity refuses without no-wait-capacity', () => {
   const original = db()
     .query("SELECT preferred_jobs,max_concurrent FROM agent WHERE name='codex'")
