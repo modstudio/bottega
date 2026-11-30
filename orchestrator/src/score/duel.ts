@@ -3,6 +3,7 @@
  * Knows comparison validation, atomic duel persistence, partners, and matrices. Must not know worktrees, runs, routing, transports, or CLI adapters.
  */
 import { hasRecordIdShape, newRecordId } from '../../../shared/record-id.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { db, writableDb, writeTransaction } from '../database/db.ts'
 import {
   changeIdentityJoin,
@@ -11,6 +12,7 @@ import {
   sameTaskSql,
 } from '../evidence/evidence-query.ts'
 import { judgeability } from './score.ts'
+import { RefusalError } from '../refusal-error.ts'
 
 export type DuelJobMatrix = {
   job: string
@@ -66,11 +68,14 @@ function validateComparisons(
     for (const row of rows) {
       const owner = judgeability(row.session_id, callerSession)
       if (owner.verdict === 'foreign') {
-        throw new Error(
-          `run ${row.record_id} was made by another session - you did not read its output.\n` +
-            `  its session:   ${owner.owner}\n` +
-            `  your session:  ${callerSession}\n\n` +
-            `Both runs in a duel must be scoreable by this session; --force overrides.`,
+        throw new RefusalError(
+          refusal(
+            'score.foreign-session-duel',
+            `run ${row.record_id} was made by another session - you did not read its output.\n` +
+              `  its session:   ${owner.owner}\n` +
+              `  your session:  ${callerSession}\n\n` +
+              `Both runs in a duel must be scoreable by this session; --force overrides.`,
+          ),
         )
       }
     }

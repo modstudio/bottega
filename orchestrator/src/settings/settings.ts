@@ -1,7 +1,7 @@
 // concern: settings
 /** Owned Claude settings policy over the shared stored shape. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
 import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
 import {
   SETTINGS_PERMISSION_LISTS,
@@ -204,7 +204,7 @@ function assertPlainSettingsEnvSet(input: {
   if (!containsSecretShaped(input.value)) return
   throw new Error(
     renderRefusal(
-      refusal(`refusing settings env set: ${input.name} has a secret-shaped value`, {
+      uncodedRefusal(`refusing settings env set: ${input.name} has a secret-shaped value`, {
         kind: 'command',
         argv: [PLATFORM_SLUG, 'machine', 'config', 'secret', 'set', input.name],
       }),

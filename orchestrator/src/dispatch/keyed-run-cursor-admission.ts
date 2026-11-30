@@ -2,7 +2,12 @@
 /** Decides whether cursor evidence admits a keyed or unkeyed run turn. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import {
+  type RefusalRemedy,
+  refusal,
+  renderRefusal,
+  uncodedRefusal,
+} from '../../../shared/refusal.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 
 export type KeyedRunTurn = 'start' | 'continue' | 'answer' | 'retry'
@@ -51,6 +56,9 @@ export function keyedCursorOption(value: string | undefined): number | undefined
 
 const OVERRIDE_OPTION = '--override-unbound'
 const OVERRIDE_REMEDY = `${OVERRIDE_OPTION} "<reason>" --from-operator`
+
+const unboundRunRefusal = (condition: string, remedy: RefusalRemedy) =>
+  refusal('dispatch.unbound-run', condition, remedy)
 
 const composeRemedy = (project: string | null, key: string): string => {
   const projectName = project ?? '<project>'
@@ -102,7 +110,7 @@ function selectHeldCursor(
     return {
       kind: 'refuse',
       message: renderRefusal(
-        refusal(refusalReason(refusalKind), {
+        uncodedRefusal(refusalReason(refusalKind), {
           kind: 'edit',
           text: `rerun with --cursor <number> naming one of: ${matching.map(({ number }) => number).join(', ')}`,
         }),
@@ -148,7 +156,7 @@ function decideKeylessCursor(
     return {
       kind: 'refuse',
       message: renderRefusal(
-        refusal(
+        unboundRunRefusal(
           `refusing unkeyed run turn because workflow ${admitted.workflowSlug} cursor ${admitted.number} has no task key and this job writes the repository`,
           {
             kind: 'edit',
@@ -205,7 +213,7 @@ function decideUnkeyedCursorAdmission(
     return {
       kind: 'refuse',
       message: renderRefusal(
-        refusal('refusing unkeyed run turn without a harness session', {
+        unboundRunRefusal('refusing unkeyed run turn without a harness session', {
           kind: 'edit',
           text: unkeyedRemedy(input),
         }),
@@ -216,7 +224,7 @@ function decideUnkeyedCursorAdmission(
     return {
       kind: 'refuse',
       message: renderRefusal(
-        refusal(
+        unboundRunRefusal(
           `refusing unkeyed run turn because the dispatch location is outside every registered project, so cursor ownership for harness session ${input.harnessSession} cannot be established`,
           { kind: 'edit', text: unkeyedRemedy(input) },
         ),
@@ -230,7 +238,7 @@ function decideUnkeyedCursorAdmission(
   return {
     kind: 'refuse',
     message: renderRefusal(
-      refusal(
+      unboundRunRefusal(
         `refusing unkeyed run turn because harness session ${input.harnessSession} does not hold an open keyless workflow cursor for project ${input.project}`,
         { kind: 'edit', text: unkeyedRemedy(input) },
       ),
@@ -262,7 +270,7 @@ export function decideKeyedRunCursorAdmission(
     return {
       kind: 'refuse',
       message: renderRefusal(
-        refusal(`refusing keyed run turn for task ${input.key} without a harness session`, {
+        unboundRunRefusal(`refusing keyed run turn for task ${input.key} without a harness session`, {
           kind: 'edit',
           text: remedy,
         }),
@@ -278,7 +286,7 @@ export function decideKeyedRunCursorAdmission(
     return {
       kind: 'refuse',
       message: renderRefusal(
-        refusal(
+        uncodedRefusal(
           `refusing keyed run turn because the dispatch location is outside every registered project, so cursor ownership for harness session ${input.harnessSession} and task ${input.key} cannot be established`,
           {
             kind: 'edit',
@@ -297,7 +305,7 @@ export function decideKeyedRunCursorAdmission(
   return {
     kind: 'refuse',
     message: renderRefusal(
-      refusal(
+      unboundRunRefusal(
         `refusing keyed run turn because harness session ${input.harnessSession} does not ` +
           `hold an open workflow cursor for project ${input.project} and task ${input.key}`,
         {
@@ -332,7 +340,7 @@ export async function checkKeyedRunCursorAdmission(
     return {
       kind: 'refuse',
       message: renderRefusal(
-        refusal(
+        unboundRunRefusal(
           `refusing ${unkeyed ? 'unkeyed' : 'keyed'} run turn because open workflow cursors for harness session ${input.harnessSession} could not be read: ${reason}`,
           {
             kind: 'edit',

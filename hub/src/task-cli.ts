@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
+import { renderRefusal } from '../../shared/refusal.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
 import { PresenceOption } from './cli-command.ts'
 import { requireDatabase } from './db.ts'
@@ -18,6 +19,7 @@ import {
 } from './task.ts'
 import { closeThenPrune } from './task-close.ts'
 import { TaskClosedWithResidueError } from './task-closed-residue.ts'
+import { duplicateTaskRefusal } from './task-duplicate-refusal.ts'
 import {
   createTaskDocument,
   deleteTaskDocument,
@@ -137,17 +139,7 @@ async function createTaskCommand(options: TaskOptions): Promise<void> {
       )
   } catch (error) {
     if (!(error instanceof DuplicateTaskError)) throw error
-    throw new Error(
-      [
-        'possible duplicate tasks:',
-        ...error.candidates.map(
-          (candidate) =>
-            `${candidate.key} [${candidate.status ?? 'unknown'}] score ${candidate.score.toFixed(3)}  ${candidate.title}`,
-        ),
-        '',
-        'Refusing to create a duplicate. Pass --allow-duplicate "reason" to override.',
-      ].join('\n'),
-    )
+    throw new Error(renderRefusal(duplicateTaskRefusal(error.candidates)))
   }
 }
 

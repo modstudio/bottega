@@ -40,7 +40,7 @@ import {
   parseRecordSpaceMemberships,
   recordSpaceMembership,
 } from '../../../shared/record-space-membership.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
 import { sealedValueIsEmpty, stripTrailingNewline } from '../../../shared/sealed-value.ts'
 import type { Project } from '../project/projects.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
@@ -62,7 +62,7 @@ export type ProjectCredentialBinding = Pick<
 
 export function projectRecordIdentityRefusal(project: string): string {
   return renderRefusal(
-    refusal(`project ${project} has no hosted record identity`, {
+    uncodedRefusal(`project ${project} has no hosted record identity`, {
       kind: 'command',
       argv: [PLATFORM_SLUG, 'project', 'push'],
     }),
@@ -71,7 +71,7 @@ export function projectRecordIdentityRefusal(project: string): string {
 
 export function providerProjectRequiredRefusal(): string {
   return renderRefusal(
-    refusal('provider-backed agent requires a registered project', {
+    uncodedRefusal('provider-backed agent requires a registered project', {
       kind: 'edit',
       text: 'run the command from a registered project',
     }),

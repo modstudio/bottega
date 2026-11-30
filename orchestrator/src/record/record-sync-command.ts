@@ -3,7 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
 import { automaticallyAdoptHostedBoard } from '../board/board-auto-adoption.ts'
 import { syncRecord } from './record-sync.ts'
 import { recordTunnelFailure } from './record-tunnel-error.ts'
@@ -94,7 +94,7 @@ export function waitingOnUnregisteredLines(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([project, docs]) =>
       renderRefusal(
-        refusal(
+        uncodedRefusal(
           `record cache waiting: ${docs.size} ${docs.size === 1 ? 'doc' : 'docs'} on unregistered project ${project}`,
           { kind: 'command', argv: [PLATFORM_SLUG, 'project', 'add', project] },
         ),

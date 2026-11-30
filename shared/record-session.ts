@@ -15,7 +15,7 @@ import {
   type SecurityRunner,
   writeKeychainItem,
 } from './keychain.ts'
-import { refusal, renderRefusal } from './refusal.ts'
+import { uncodedRefusal, renderRefusal } from './refusal.ts'
 import {
   ensureRecordSessionDirectory,
   recordSessionDirectory,
@@ -80,7 +80,7 @@ function keychainFailureWithFileRemedy(error: unknown): Error {
 export function legacyRecordSessionReadOnlyRefusal(): Error {
   return new Error(
     renderRefusal(
-      refusal(
+      uncodedRefusal(
         "the record session token is still in the store's legacy row and cannot be migrated through a read-only connection",
         {
           kind: 'edit',
@@ -240,7 +240,7 @@ export function probeRecordSessionStore(runner?: SecurityRunner): void {
     const remedy = fileStore
       ? `make ${recordSessionDirectory(process.env)} a directory you own and can write`
       : FILE_REMEDY
-    throw new Error(renderRefusal(refusal(message, { kind: 'edit', text: remedy })))
+    throw new Error(renderRefusal(uncodedRefusal(message, { kind: 'edit', text: remedy })))
   }
 }
 

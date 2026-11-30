@@ -11,6 +11,7 @@ import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { projectLockState, withReleaseLock } from '../project/project-lock.ts'
 import { projectByName } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   type LiveReadingFailure,
   RELEASE_LIVE_READING_TIMEOUT_MS,
@@ -310,7 +311,7 @@ function releaseTrunkFacts(
     overrideReason,
     rollback,
   })
-  if (!decision.ok) throw new Error(decision.message)
+  if (!decision.ok) throw new RefusalError(decision.refusal)
   return {
     trunk: position.trunk,
     trunkTip: position.trunkTip,
@@ -788,7 +789,7 @@ function releaseCommandTargetAtRung(
     liveIsAncestor: releaseAncestry(live.commit, checkout.head, checkoutPath),
     rollbackReason,
   })
-  if (!forward.ok) throw new Error(forward.message)
+  if (!forward.ok) throw new RefusalError(forward.refusal)
   const ledger = startReleaseLedgerEntry(writableDb(), {
     project: projectName,
     rung: selected.name,

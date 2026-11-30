@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import {
   assertBranchRefDecisionMayBeDeleted,
   observeBranchRef,
@@ -307,13 +308,17 @@ function removeWithTool(
   return {
     removed: false,
     resourceTeardownFailed: true,
-    detail:
-      `${w.path} was NOT removed — the project's own tool refused, and orchestrator will not ` +
-      `force past that:\n${r.out.slice(-600) || `exit code from ${tool.remove}`}\n\n` +
-      `Those refusals guard uncommitted work and unmerged branches. Inspect and resolve ` +
-      `the protected work with the project's own tooling, then run ${PLATFORM_SLUG} run discard again. ` +
-      `--force will not override a project tool's refusal unless the tree carries orchestrator's ` +
-      `${ORCH_RUN_MARKER} ownership marker.`,
+    detail: renderRefusal(
+      refusal(
+        'worktree.project-tool-refused-remove',
+        `${w.path} was NOT removed — the project's own tool refused, and orchestrator will not ` +
+          `force past that:\n${r.out.slice(-600) || `exit code from ${tool.remove}`}\n\n` +
+          `Those refusals guard uncommitted work and unmerged branches. Inspect and resolve ` +
+          `the protected work with the project's own tooling, then run ${PLATFORM_SLUG} run discard again. ` +
+          `--force will not override a project tool's refusal unless the tree carries orchestrator's ` +
+          `${ORCH_RUN_MARKER} ownership marker.`,
+      ),
+    ),
   }
 }
 

@@ -2,7 +2,7 @@
 /** Typed whole-batch refusals for guarded hub changes. */
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../shared/refusal.ts'
 import type { PushableHubChangeTable } from './push-contract.ts'
 
 export class HostedRevisionConflictError extends Error {
@@ -67,7 +67,7 @@ export function revisionConflict(input: {
   appliedIndex: number
 }): HostedRevisionConflictError {
   const currentRevision = input.current === null ? null : String(input.current)
-  const rejected = refusal(
+  const rejected = uncodedRefusal(
     `${input.table} ${input.id} changed since revision ${input.expected}; now ${currentRevision}.`,
     conflictRemedy(input.table, input.key),
   )
@@ -90,7 +90,7 @@ export function fieldConflict(input: {
   currentRevision: number | string | null
   appliedIndex: number
 }): HostedRevisionConflictError {
-  const rejected = refusal(
+  const rejected = uncodedRefusal(
     `${input.table} ${input.id} field ${input.field} changed; now ${JSON.stringify(input.currentValue)}`,
     conflictRemedy(input.table, input.key),
   )

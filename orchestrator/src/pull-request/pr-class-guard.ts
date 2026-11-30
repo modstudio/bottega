@@ -3,6 +3,7 @@
 
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
 import {
   checkoutRelativePath,
@@ -21,7 +22,7 @@ export type ClassGuardExec = {
 }
 
 type AllowedClassGuardDecision = { kind: 'allow' }
-type OverriddenClassGuardDecision = { kind: 'overridden'; refusal: string; reason: string }
+type OverriddenClassGuardDecision = { kind: 'overridden'; refusal: Refusal; reason: string }
 
 type PullRequestClassGuardInput = {
   body: string
@@ -35,13 +36,14 @@ type PullRequestClassGuardInput = {
 }
 
 function classGuardRefusal(input: PullRequestClassGuardInput, message: string) {
+  const denied = refusal('pull-request.class-guard', message)
   return input.operatorOverride
     ? ({
         kind: 'overridden',
-        refusal: message,
+        refusal: denied,
         reason: input.operatorOverride.reason,
       } satisfies OverriddenClassGuardDecision)
-    : { kind: 'refuse' as const, message }
+    : { kind: 'refuse' as const, refusal: denied }
 }
 
 export type ClassGuardDecision =

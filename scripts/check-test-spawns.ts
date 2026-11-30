@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { gitAt } from '../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../shared/git-path-list.ts'
-import { refusal, renderRefusal } from '../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../shared/refusal.ts'
 import { mockModuleViolations } from './quality/test-spawns-decision.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
@@ -45,7 +45,7 @@ function repositoryTestFiles(): string[] {
   if (listed.code !== 0) {
     throw new Error(
       renderRefusal(
-        refusal(`could not list repository test files: ${listed.stderr.trim()}`, {
+        uncodedRefusal(`could not list repository test files: ${listed.stderr.trim()}`, {
           kind: 'edit',
           text: 'Restore git access, then rerun bun scripts/check-test-spawns.ts',
         }),

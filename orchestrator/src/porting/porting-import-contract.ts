@@ -1,6 +1,6 @@
 // concern: porting-import-contract
 /** Shared shape and refusal contract for local and hosted legacy port imports. */
-import { refusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal } from '../../../shared/refusal.ts'
 import { RefusalError } from '../refusal-error.ts'
 
 type ImportIssue = {
@@ -50,7 +50,7 @@ export class ImportRefusalError extends RefusalError {
   public refusals: ImportRefusal[]
 
   constructor(refusals: ImportRefusal[]) {
-    super(refusal(`port import refused with ${refusals.length} refusal(s)`))
+    super(uncodedRefusal(`port import refused with ${refusals.length} uncodedRefusal(s)`))
     this.refusals = refusals
   }
 }

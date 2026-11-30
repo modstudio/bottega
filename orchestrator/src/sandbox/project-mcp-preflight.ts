@@ -5,7 +5,7 @@
  * silently. Must not know run state, argv, routes, or credentials.
  */
 import { MCP_SERVER_NAME, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
-import { type Refusal, refusal } from '../../../shared/refusal.ts'
+import { type Refusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import type { McpMode } from '../mcp/mcp-preflight.ts'
 import { listMcpToolPages, type McpToolListLaunch } from '../mcp/mcp-tool-list.ts'
 import { RefusalError } from '../refusal-error.ts'
@@ -103,7 +103,7 @@ export function requiredMcpProbeDecision(facts: RequiredMcpProbeFacts): Required
     const checkFailure = facts.headerMismatches.find((finding) => 'checkoutConfigPath' in finding)
     if (checkFailure) {
       return {
-        refusal: refusal(
+        refusal: uncodedRefusal(
           `--mcp require was asked for, but the checkout MCP config could not be checked:\n${headerMismatchSentence(checkFailure)}` +
             `\ninvariant: --mcp require refuses when checkout header names cannot be verified`,
           { kind: 'edit', text: checkFailure.remedy },
@@ -113,7 +113,7 @@ export function requiredMcpProbeDecision(facts: RequiredMcpProbeFacts): Required
     }
     const mismatchLines = facts.headerMismatches.map(headerMismatchSentence)
     return {
-      refusal: refusal(
+      refusal: uncodedRefusal(
         `--mcp require was asked for, but the tree MCP config is missing checkout header names:\n${mismatchLines.join('\n')}` +
           `\ninvariant: --mcp require refuses a tree config that omits checkout header names`,
         { kind: 'edit', text: HEADER_MISMATCH_REMEDY },
@@ -139,7 +139,7 @@ export function requiredMcpProbeDecision(facts: RequiredMcpProbeFacts): Required
   const remedy = withheld?.remedy ?? projectMcpWriterRemedy(facts.project)
   const failureLines = failures.map((failure) => `${failure.server}: ${failure.error}`).join('\n')
   return {
-    refusal: refusal(
+    refusal: uncodedRefusal(
       `--mcp require was asked for, but the project MCP launch did not start:\n${failureLines}` +
         `\ninvariant: --mcp require refuses a launch that affirmatively failed or a required server` +
         ` the run did not get, never a merely unverified connection`,

@@ -1,6 +1,6 @@
 import { PLATFORM_SLUG } from './brand.ts'
 import type { InstallationKind } from './install-root.ts'
-import { refusal, renderRefusal } from './refusal.ts'
+import { uncodedRefusal, renderRefusal } from './refusal.ts'
 
 /** Name the recovery that can actually acquire a newer migration journal. */
 export function storeAheadRemedy(kind: InstallationKind): string {
@@ -15,7 +15,7 @@ export function storeAheadOfJournalRefusal(
   invariant: string,
 ): string {
   return renderRefusal(
-    refusal(
+    uncodedRefusal(
       `refusing to open a store ahead of this binary's migration journal: ${ahead}\n` +
         `invariant: ${invariant}`,
       { kind: 'edit', text: storeAheadRemedy(kind) },
@@ -25,7 +25,7 @@ export function storeAheadOfJournalRefusal(
 
 export function storeAheadMigrationRefusal(ahead: string, kind: InstallationKind): string {
   return renderRefusal(
-    refusal(`refusing to migrate a store ahead of this binary's migration journal: ${ahead}`, {
+    uncodedRefusal(`refusing to migrate a store ahead of this binary's migration journal: ${ahead}`, {
       kind: 'edit',
       text: storeAheadRemedy(kind),
     }),

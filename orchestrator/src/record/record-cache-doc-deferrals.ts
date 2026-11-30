@@ -2,7 +2,7 @@
 /** Collects and reports hosted document links that a cache pull cannot apply yet. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
 import { recordDocList } from './record-doc-list-shape.ts'
 
 export type SubjectDeferrals = Map<string, Set<string>>
@@ -83,7 +83,7 @@ export function recordCacheDocDeferralError(input: ReadonlyDocDeferrals): Error 
       .join(', ')
     clauses.push(
       renderRefusal(
-        refusal(`record cache could not resolve document parent links ${links}`, {
+        uncodedRefusal(`record cache could not resolve document parent links ${links}`, {
           kind: 'edit',
           text: 'ensure the hosted parent documents are readable and refresh again',
         }),
@@ -99,7 +99,7 @@ export function recordCacheDocDeferralError(input: ReadonlyDocDeferrals): Error 
       .join(', ')
     clauses.push(
       renderRefusal(
-        refusal(`record cache deferred ${links}`, {
+        uncodedRefusal(`record cache deferred ${links}`, {
           kind: 'edit',
           text: `the subject is not returned by any pulled space; ensure it is readable in this space, then run ${PLATFORM_SLUG} record pull`,
         }),

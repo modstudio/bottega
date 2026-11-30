@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startBounded } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
 
 export const RELEASE_REQUIRE_PINNED_BUN_ENV = `${PLATFORM_SLUG.toUpperCase()}_RELEASE_REQUIRE_PINNED_BUN`
 const RELEASE_DOTENV_SENTINEL_ENV = `${PLATFORM_SLUG.toUpperCase()}_RELEASE_DOTENV_SENTINEL`
@@ -97,7 +97,7 @@ function positiveFlag(surface: InertSurface): string {
 function autoloadFailure(surface: InertSurface): Error {
   return new Error(
     renderRefusal(
-      refusal(
+      uncodedRefusal(
         `release binary runtime guard failed: ${positiveFlag(surface)} took effect from the working directory`,
         {
           kind: 'edit',
@@ -111,7 +111,7 @@ function autoloadFailure(surface: InertSurface): Error {
 function observerFailure(surface: InertSurface): Error {
   return new Error(
     renderRefusal(
-      refusal(
+      uncodedRefusal(
         `release binary runtime guard failed for ${positiveFlag(surface)}: the sentinel's observer never ran, so the guard proved nothing`,
         {
           kind: 'edit',
@@ -167,7 +167,7 @@ export async function checkReleaseBinaryAutoload(
     if (build.exitCode !== 0) {
       throw new Error(
         renderRefusal(
-          refusal(
+          uncodedRefusal(
             `release binary runtime guard could not build the host binary: ${build.stderr.trim() || build.stdout.trim() || `exit ${build.exitCode}`}`,
             { kind: 'edit', text: 'fix the reported release build failure, then retry' },
           ),

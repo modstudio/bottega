@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { renderRefusal } from '../../../shared/refusal.ts'
 import { renderClassMeasurementCommand } from '../workflow/workflow-class-measured-floor.ts'
 import { decidePullRequestClassGuard } from './pr-class-guard.ts'
 
@@ -227,7 +228,7 @@ test('refuses an absolute recorded command rerun when a tree-relative form exist
     checkoutRoots: [checkout],
   })
   expect(decision).toEqual({ kind: 'refuse', message: expect.stringContaining("'.'") })
-  if (decision.kind === 'refuse') expect(decision.message).not.toContain(checkout)
+  if (decision.kind === 'refuse') expect(renderRefusal(decision.refusal)).not.toContain(checkout)
 })
 
 test('refuses a tree-relative rerun outside the worktree', () => {
@@ -254,7 +255,7 @@ test('the rerun remedy names only the tree-relative credited command', () => {
     checkoutRoots: [checkout],
   })
   expect(decision).toEqual({ kind: 'refuse', message: expect.stringContaining("'.'") })
-  if (decision.kind === 'refuse') expect(decision.message).not.toContain(checkout)
+  if (decision.kind === 'refuse') expect(renderRefusal(decision.refusal)).not.toContain(checkout)
 })
 
 test('a recorded command naming no checkout keeps its original matching behavior', () => {
@@ -285,5 +286,5 @@ test('allows only the worktree-relative rerun of a command naming a path inside 
     execs: [{ ...base.execs[0]!, command: recorded }],
   })
   expect(decision).toEqual({ kind: 'refuse', message: expect.stringContaining(relative) })
-  if (decision.kind === 'refuse') expect(decision.message).not.toContain(absolutePath)
+  if (decision.kind === 'refuse') expect(renderRefusal(decision.refusal)).not.toContain(absolutePath)
 })

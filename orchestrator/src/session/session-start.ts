@@ -4,7 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { callerIdentity, db, sessionId } from '../database/db.ts'
 import { publishHarnessSession } from '../harness-session/harness-session.ts'
@@ -30,7 +30,7 @@ type SessionStartDependencies = {
 
 const cursorLine = (cursor: number, workflow = 'explore') => `cursor ${cursor} ${workflow}`
 const remediedLine = (condition: string, remedy: string) =>
-  renderRefusal(refusal(condition, { kind: 'edit', text: remedy })).replace(/\s+/g, ' ')
+  renderRefusal(uncodedRefusal(condition, { kind: 'edit', text: remedy })).replace(/\s+/g, ' ')
 
 function publishHarnessSessionFailure(
   dependencies: SessionStartDependencies,

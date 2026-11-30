@@ -140,8 +140,11 @@ function refusalAtWaitBound(
     ? error
     : new AgentCapacityError(
         detached
-          ? refusal(`${error.message}; capacity wait bound reached after ${maxWaitMs}ms`)
-          : refusal(`${error.message}; capacity wait bound reached after ${maxWaitMs}ms`, {
+          ? refusal(
+              'run.capacity-wait-bound',
+              `${error.message}; capacity wait bound reached after ${maxWaitMs}ms`,
+            )
+          : refusal('run.capacity-wait-bound', `${error.message}; capacity wait bound reached after ${maxWaitMs}ms`, {
               kind: 'edit',
               text: `retry this command with ${PLATFORM_SLUG} run start --detach`,
             }),

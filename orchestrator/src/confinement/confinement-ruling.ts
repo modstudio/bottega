@@ -6,9 +6,11 @@
  */
 import { existsSync } from 'node:fs'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
 import { contentTree, targetGitEnvironment } from '../git/git-environment.ts'
 import { projectByName } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { adoptRunMutation, auditRunMutation, authorizeRunMutation } from '../run/run-authority.ts'
 import { enqueueRunRecord } from '../run/run-outbox.ts'
@@ -128,9 +130,12 @@ export function clearConfinement(
     })
   if (divergence && !suppliedTip && !snapshotted?.tripTip && !snapshotted?.chainRoot) {
     auditOnly()
-    throw new Error(
-      `refusing to clear confinement: ${branch} moved from recorded tip ${recordedTip} to ${currentTip}; ` +
-        `pass --tip ${currentTip} to acknowledge the current artifact`,
+    throw new RefusalError(
+      refusal(
+        'confinement.branch-moved',
+        `refusing to clear confinement: ${branch} moved from recorded tip ${recordedTip} to ${currentTip}; ` +
+          `pass --tip ${currentTip} to acknowledge the current artifact`,
+      ),
     )
   }
   if (suppliedTip && suppliedTip !== currentTip) {

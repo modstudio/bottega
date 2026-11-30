@@ -3,7 +3,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { recordSignInRemedy } from '../../../shared/record-remedies.ts'
 import { probeRecordSessionStore, writeRecordSessionToken } from '../../../shared/record-session.ts'
-import { refusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal } from '../../../shared/refusal.ts'
 import { automaticallyAdoptHostedBoard } from '../board/board-auto-adoption.ts'
 import { claimCurrentMachineKey } from '../config/config-service.ts'
 import { retireUnusedDefaultLocalProject } from '../project/default-local-project-retirement.ts'
@@ -97,7 +97,7 @@ export async function signUpCommand(
 function existingAccountSignUpRefusal(error: unknown, email: string): never {
   const message = error instanceof Error ? error.message : String(error)
   if (!(error instanceof RecordApiRequestError) || !error.existingAccount) throw error
-  throw new RefusalError(refusal(message, recordSignInRemedy(email)))
+  throw new RefusalError(uncodedRefusal(message, recordSignInRemedy(email)))
 }
 
 async function completeRecordSessionCommand(

@@ -24,7 +24,7 @@ import type { SandboxRuntimeConfig as LibrarySandboxRuntimeConfig } from '@anthr
 import { PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { type ConfigEnvironment, resolveEnvFilePaths } from '../../../shared/config-directory.ts'
 import { fileBackedSecretPaths } from '../../../shared/file-backed-secret-paths.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { ensureHubLoginTokenDirectory } from '../../../shared/state-directory.ts'
 import { disabledProjectMcpServers } from '../mcp/mcp-probe.ts'
@@ -69,7 +69,7 @@ export type RunSandbox = 'host' | 'srt'
 
 function emptyProjectRegisterRefusal(): string {
   return renderRefusal(
-    refusal(`${PLATFORM_SLUG} sandbox refusal: the project register is empty`, {
+    uncodedRefusal(`${PLATFORM_SLUG} sandbox refusal: the project register is empty`, {
       kind: 'command',
       argv: [PLATFORM_SLUG, 'project', 'add', '<path>'],
     }),

@@ -2,7 +2,7 @@
 // Usage: bun --no-env-file scripts/probe-startup-phases.ts <checkout-root> <working-directory> [--rounds <count>]
 
 import { startBoundedSync } from '../shared/bounded-process.ts'
-import { refusal, renderRefusal } from '../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../shared/refusal.ts'
 
 type PhaseSample = Record<string, number>
 
@@ -105,7 +105,7 @@ for (let round = 1; round <= rounds; round += 1) {
     const stderr = result.stderr.trim()
     throw new Error(
       renderRefusal(
-        refusal(`startup phase round ${round} failed${stderr ? `: ${stderr}` : ''}`, {
+        uncodedRefusal(`startup phase round ${round} failed${stderr ? `: ${stderr}` : ''}`, {
           kind: 'edit',
           text: 'restore record access and rerun the startup phase probe',
         }),

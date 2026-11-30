@@ -11,6 +11,7 @@ import {
   type DocScope,
   type DocStatus,
 } from '../../../shared/docs.ts'
+import { renderRefusal } from '../../../shared/refusal.ts'
 import { collectCanonLintInput as productionCanonLintInput } from '../canon/canon-files.ts'
 import { type CanonRow, composeCanonRows } from '../canon/canon-hydrate.ts'
 import { decideNextCanonSet, decideUserCanonImport } from '../canon/canon-write-gate.ts'
@@ -135,7 +136,7 @@ async function assertSetDocAllowed(input: DocWriteInput): Promise<void> {
   assertWorkerDocStoreWriteAllowed('setDoc')
   if (input.scope !== 'resume') return
   const refusal = rw.resumeWriteRefusal(input.slug, input.body, resumeFrontmatter(input.body))
-  if (refusal) throw new Error(refusal)
+  if (refusal) throw new Error(renderRefusal(refusal))
 }
 
 type DocWriteAllowedInput = DocWriteInput & { delivery: 'inject' | 'demand' }

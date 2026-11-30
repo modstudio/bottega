@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BUN_VERSION_FILE, readDeclaredBunVersion } from '../../../shared/bun-version.ts'
 import { resolveInstallRoot } from '../../../shared/install-root.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
 import {
   checkReleaseBinaryAutoload,
   RELEASE_REQUIRE_PINNED_BUN_ENV,
@@ -90,7 +90,7 @@ export async function checkRelease(
   } catch (error) {
     throw new Error(
       renderRefusal(
-        refusal(
+        uncodedRefusal(
           `cannot read the pinned Bun version from ${bunVersionFile}: ${error instanceof Error ? error.message : String(error)}`,
           {
             kind: 'edit',
@@ -103,7 +103,7 @@ export async function checkRelease(
   if (!pinnedBunVersion) {
     throw new Error(
       renderRefusal(
-        refusal(`${bunVersionFile} must contain one plain Bun version, for example 1.4.4`, {
+        uncodedRefusal(`${bunVersionFile} must contain one plain Bun version, for example 1.4.4`, {
           kind: 'edit',
           text: `restore ${BUN_VERSION_FILE} with one plain Bun version, then retry`,
         }),

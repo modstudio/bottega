@@ -2,6 +2,7 @@
 /** Applies one hosted-first ruling to a waiting workflow cursor and its local question. */
 
 import type { Database } from 'bun:sqlite'
+import { RefusalError } from '../refusal-error.ts'
 import { nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { assertOrchestratorProse } from '../prose-service.ts'
 import {
@@ -77,7 +78,7 @@ export async function ruleWorkflow(
     fromOperator,
     operatorRuling: Boolean(step.operatorRuling),
   })
-  if (refusal) throw new Error(refusal)
+  if (refusal) throw new RefusalError(refusal)
   const actor = sessionId()
   const adoptionReason = authorizeWorkflowQuestionMutation({
     owner: row.session_id,

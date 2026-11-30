@@ -5,7 +5,7 @@ import { type Command, CommanderError } from 'commander'
 import { FROZEN_ENV_NAMES } from '../../../shared/brand.ts'
 import type { PublicCommandInvocation } from '../../../shared/commander-public-path.ts'
 import { CALLER_ENVIRONMENT_KEY, recordCallerToken } from '../../../shared/record-caller.ts'
-import { refusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal } from '../../../shared/refusal.ts'
 import { readStoreLockRefusalsSince } from '../../../shared/store-lock-refusal-log.ts'
 import { dir } from '../../test/fixtures/store.ts'
 import { write } from '../commands/support.ts'
@@ -217,7 +217,7 @@ test('run resets repeat state after parsing fails before an action', async () =>
 test('an unknown command keeps exit 2 and migration drain refusals carry their declared code', async () => {
   expect(exitCodeFor(new CommanderError(1, 'commander.unknownCommand', 'unknown command'))).toBe(2)
   expect(await run(['definitely-not-a-command'])).toBe(2)
-  expect(exitCodeFor(new MigrationDrainRefusalError(refusal('draining')))).toBe(
+  expect(exitCodeFor(new MigrationDrainRefusalError(uncodedRefusal('draining')))).toBe(
     MIGRATION_DRAIN_REFUSAL_EXIT_CODE,
   )
 })

@@ -7,7 +7,7 @@ import {
 } from '../../shared/collect-lease-log.ts'
 import { DEFAULT_IDLE_CAP_MS } from '../../shared/interval.ts'
 import { sendOperatorNotification } from '../../shared/operator-notification.ts'
-import { refusal, renderRefusal } from '../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../shared/refusal.ts'
 import { FAST_MS, QUIET_MAX_MS, SLOW_MS } from './collect-cadence.ts'
 import { formatTrackerCounts, type TrackerCounts, trackerCounts } from './collect-tracker-counts.ts'
 import {
@@ -353,7 +353,7 @@ export function formatCollectLeaseRefusal(
 ): string {
   const holder = collectLeaseHolderClause(observation)
   return renderRefusal(
-    refusal(`${firstClause}; ${holder}`, {
+    uncodedRefusal(`${firstClause}; ${holder}`, {
       kind: 'edit',
       text: `retry the command; the collect lease is held only while one collection runs; see the holder with ${PLATFORM_SLUG} record lease`,
     }),

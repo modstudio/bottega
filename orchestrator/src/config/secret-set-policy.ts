@@ -2,7 +2,7 @@
 /** Owns blank-value refusal and repair text for sealed secret writes. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigScope } from '../../../shared/config-client.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { uncodedRefusal, renderRefusal } from '../../../shared/refusal.ts'
 import { sealedValueIsEmpty, stripTrailingNewline } from '../../../shared/sealed-value.ts'
 
 function secretScopeFlag(scope: ConfigScope, spaceSlug?: string): string {
@@ -19,7 +19,7 @@ export function secretDeleteRemedy(key: string, scope: ConfigScope, spaceSlug?: 
 
 export function sealedEmptyRefusal(key: string, scope: ConfigScope, spaceSlug?: string): string {
   return renderRefusal(
-    refusal(`refusing to seal ${key}: the value piped on stdin is empty, so no value was sealed`, {
+    uncodedRefusal(`refusing to seal ${key}: the value piped on stdin is empty, so no value was sealed`, {
       kind: 'edit',
       text: `pipe the value on stdin to \`${secretSetRemedy(key, scope, spaceSlug)}\`, or remove the sealed value with \`${secretDeleteRemedy(key, scope, spaceSlug)}\``,
     }),

@@ -4,7 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { realpathSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { taskKeyToken } from '../branch/other-branch-state.ts'
 import { classifyCaller, resolveCallerIdentity } from '../caller-classification.ts'
 import { db } from '../database/db.ts'
@@ -97,7 +97,7 @@ export function decidePullRequestTaskCursorAdmission(input: {
     return {
       kind: 'refuse',
       message: renderRefusal(
-        refusal(
+        uncodedRefusal(
           matching
             .map(
               (cursor) =>
@@ -126,7 +126,7 @@ export function decidePullRequestTaskCursorAdmission(input: {
   return {
     kind: 'refuse',
     message: renderRefusal(
-      refusal(
+      uncodedRefusal(
         `refusing ${PLATFORM_SLUG} ${input.command} because harness session ${input.harnessSession} does not hold an open workflow cursor for project ${input.project} and task ${input.taskKey}`,
         {
           kind: 'edit',
@@ -227,9 +227,9 @@ export async function assertPullRequestTaskCursorAdmission(
     measurementCwd: recordedMeasurementCwd ? realpathOrLexical(recordedMeasurementCwd) : undefined,
     operatorOverride: input.operatorOverride,
   })
-  if (classGuard.kind === 'refuse') throw new Error(classGuard.message)
+  if (classGuard.kind === 'refuse') throw new Error(renderRefusal(classGuard.refusal))
   if (classGuard.kind === 'overridden') {
-    return `class guard admitted by operator override (${classGuard.reason}): ${classGuard.refusal}`
+    return `class guard admitted by operator override (${classGuard.reason}): ${renderRefusal(classGuard.refusal)}`
   }
   return undefined
 }

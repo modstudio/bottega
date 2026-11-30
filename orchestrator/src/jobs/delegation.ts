@@ -5,7 +5,7 @@ import {
   type DelegationMode,
   type DelegationSettings,
 } from '../../../shared/delegation-mode.ts'
-import { type Refusal, refusal } from '../../../shared/refusal.ts'
+import { type Refusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import type { Job } from './jobs.ts'
 
 const DELEGATION_CLASS_LABELS = {
@@ -39,7 +39,7 @@ export function harnessDelegationRefusal(
   if (delegationMode(requestedJob.needs, settings) === 'external') return null
   const jobClass = delegationClass(requestedJob.needs)
   const setting = DELEGATION_SETTING_KEYS[jobClass]
-  return refusal(
+  return uncodedRefusal(
     `this machine runs ${jobClass} work through the harness's own sub-agent (${setting}=harness)`,
     {
       kind: 'command',
