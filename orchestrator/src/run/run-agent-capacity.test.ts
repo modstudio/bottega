@@ -97,6 +97,7 @@ test('selection names the exhausted wait bound in its refusal', async () => {
     }),
   ).rejects.toThrow(
     `capacity wait bound reached after ${RUN_HOST_WAIT_MAX_MS}ms\n` +
+      `refusal: run.capacity-wait-bound\n` +
       `cleared by: retry this command with ${PLATFORM_SLUG} run start --detach`,
   )
 })
