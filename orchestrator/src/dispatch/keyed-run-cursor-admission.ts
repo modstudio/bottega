@@ -289,7 +289,7 @@ export function decideKeyedRunCursorAdmission(
     return {
       kind: 'refuse',
       message: renderRefusal(
-        uncodedRefusal(
+        unboundRunRefusal(
           `refusing keyed run turn because the dispatch location is outside every registered project, so cursor ownership for harness session ${input.harnessSession} and task ${input.key} cannot be established`,
           {
             kind: 'edit',

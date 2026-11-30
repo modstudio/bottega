@@ -6,6 +6,7 @@ import * as ts from 'typescript'
 import { ratchetDecision } from '../shared/ratchet.ts'
 import {
   isRefusalCall,
+  lineOf,
   productionPath,
   refusalBindings,
   refusalSourceFiles,
@@ -17,9 +18,6 @@ export const REFUSAL_CODE_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+(-[a-z0-
 
 type RefusalCodeFinding = { file: string; line: number; message: string }
 export type RefusalCodeFindings = { codes: RefusalCodeFinding[]; uncodedCount: number }
-
-const lineOf = (source: ts.SourceFile, node: ts.Node) =>
-  source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
 
 export function refusalCodeFindings(files: Readonly<Record<string, string>>): RefusalCodeFindings {
   const codes: RefusalCodeFinding[] = []

@@ -50,7 +50,7 @@ export class ImportRefusalError extends RefusalError {
   public refusals: ImportRefusal[]
 
   constructor(refusals: ImportRefusal[]) {
-    super(uncodedRefusal(`port import refused with ${refusals.length} uncodedRefusal(s)`))
+    super(uncodedRefusal(`port import refused with ${refusals.length} refusal(s)`))
     this.refusals = refusals
   }
 }
