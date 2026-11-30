@@ -1,7 +1,7 @@
 // concern: release rung process
 /** Resolves release logs and synchronously enters the bounded child rung runner. */
 
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
@@ -29,6 +29,7 @@ export type ReleaseRungProcessDependencies = {
   spawn: SpawnRung
   runnerArgv: () => string[]
   parentMarginMs: number
+  parentTimeoutMs?: number
   print: (line: string) => void
 }
 
@@ -65,12 +66,28 @@ function releaseRungLogPath(
   return join(directory, `${safePart(project)}-${safePart(rung)}-${stamp}.log`)
 }
 
-function killGroup(pid: number): void {
+function kill(pid: number): void {
   try {
-    process.kill(-pid, 'SIGKILL')
+    process.kill(pid, 'SIGKILL')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
   }
+}
+
+function deployProcessGroup(logPath: string): number | null {
+  try {
+    const value = readFileSync(`${logPath}.pgid`, 'utf8').trim()
+    if (!/^\d+$/.test(value)) return null
+    const pid = Number(value)
+    return Number.isSafeInteger(pid) && pid > 0 ? pid : null
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  }
+}
+
+function killGroup(pid: number): void {
+  kill(-pid)
 }
 
 function stalledResult(
@@ -134,20 +151,22 @@ export function runReleaseRungCommand(input: {
       env: input.environment,
       stdout: 'pipe',
       stderr: 'pipe',
-      timeout: totalMs + dependencies.parentMarginMs,
+      timeout: dependencies.parentTimeoutMs ?? totalMs + dependencies.parentMarginMs,
       killSignal: 'SIGKILL',
-      detached: true,
     },
   )
   let output = [result.stdout?.toString() ?? '', result.stderr?.toString() ?? '']
     .filter(Boolean)
     .join('')
   if (result.exitedDueToTimeout) {
-    killGroup(result.pid)
+    kill(result.pid)
+    const deployPgid = deployProcessGroup(logPath)
+    if (deployPgid) killGroup(deployPgid)
+    const parentTimeoutMs = dependencies.parentTimeoutMs ?? totalMs + dependencies.parentMarginMs
     const stall = {
       bound: 'parent' as const,
-      boundMs: totalMs + dependencies.parentMarginMs,
-      idleSeconds: (totalMs + dependencies.parentMarginMs) / 1_000,
+      boundMs: parentTimeoutMs,
+      idleSeconds: parentTimeoutMs / 1_000,
       logPath,
     }
     const verdict = `${dependencies.now().toISOString()} [verdict] ${releaseRungStallVerdict(stall)}\n`

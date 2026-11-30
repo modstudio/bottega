@@ -67,6 +67,12 @@ function isAlive(pid: number): boolean {
   }
 }
 
+async function expectGoneWithin(pid: number, timeoutMs = 1_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (isAlive(pid) && Date.now() < deadline) await Bun.sleep(10)
+  expect(isAlive(pid)).toBe(false)
+}
+
 test('silent rung and its grandchild are killed at the idle bound', async () => {
   const root = scratch()
   const grandchild = join(root, 'grandchild.pid')
@@ -117,24 +123,25 @@ test('SIGTERM to the runner kills its command process group', async () => {
   expect(isAlive(Number(readFileSync(grandchild, 'utf8').trim()))).toBe(false)
 })
 
-test('parent backstop stalls an ignored runner and the release-run remedy clears on a normal retry', () => {
+test('parent backstop kills the real runner deploy group and the remedy clears on retry', async () => {
   const root = scratch()
+  const grandchild = join(root, 'backstop-grandchild.pid')
   const result = runReleaseRungCommand({
-    command: 'ignored',
+    command: `sleep 30 & echo $! > '${grandchild}'; echo ready; wait`,
     cwd: root,
     project: 'fixture',
     rung: 'production',
-    idleMs: 20,
-    totalMs: 40,
+    idleMs: 5_000,
+    totalMs: 5_000,
     environment: { ...process.env, BOTTEGA_STATE_HOME: root },
     dependencies: {
-      runnerArgv: () => ['/bin/sh', '-lc', 'trap "" TERM; sleep 30'],
-      parentMarginMs: 20,
+      parentTimeoutMs: 250,
       print: () => undefined,
     },
   })
   expect(result.exitCode).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
-  expect(parseReleaseRungStall(result.output)).toMatchObject({ bound: 'parent', boundMs: 60 })
+  expect(parseReleaseRungStall(result.output)).toMatchObject({ bound: 'parent', boundMs: 250 })
+  await expectGoneWithin(Number(readFileSync(grandchild, 'utf8').trim()))
   expect(result.output).toContain('refusal: release.rung-stalled')
   expect(result.output).toContain(
     `cleared by: ${PLATFORM_SLUG} release run fixture --rung production`,
@@ -151,6 +158,51 @@ test('parent backstop stalls an ignored runner and the release-run remedy clears
   })
   expect(retried.exitCode).toBe(0)
   expect(retried.output).toContain('recovered')
+})
+
+test('runner kills its deploy group when its recorded parent is gone', async () => {
+  const root = scratch()
+  const log = join(root, 'orphan.log')
+  const runnerPidFile = join(root, 'runner.pid')
+  const grandchild = join(root, 'orphan-grandchild.pid')
+  const argv = [
+    ...bottegaEntryArgv('rung-runner'),
+    '--command',
+    `sleep 30 & echo $! > '${grandchild}'; echo ready; wait`,
+    '--cwd',
+    root,
+    '--log',
+    log,
+    '--idle-ms',
+    '5000',
+    '--total-ms',
+    '10000',
+  ]
+  const parent = Bun.spawn(
+    [
+      '/bin/sh',
+      '-c',
+      '"$@" & runner=$!; printf "%s\\n" "$runner" > "$RUNNER_PID_FILE"; wait "$runner"',
+      'sh',
+      ...argv,
+    ],
+    {
+      env: { ...process.env, RUNNER_PID_FILE: runnerPidFile },
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+  )
+  for (let attempt = 0; attempt < 200 && !Bun.file(grandchild).size; attempt++) await Bun.sleep(5)
+  const runnerPid = Number(readFileSync(runnerPidFile, 'utf8').trim())
+  const grandchildPid = Number(readFileSync(grandchild, 'utf8').trim())
+  parent.kill('SIGKILL')
+  expect(await parent.exited).not.toBe(0)
+  await expectGoneWithin(grandchildPid)
+  await expectGoneWithin(runnerPid)
+  expect(parseReleaseRungStall(readFileSync(log, 'utf8'))).toMatchObject({
+    bound: 'parent-gone',
+    boundMs: 0,
+  })
 })
 
 test('release lock remains held while the synchronous rung child runs', () => {

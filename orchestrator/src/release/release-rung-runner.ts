@@ -1,7 +1,7 @@
 // concern: release rung process
 /** Streams one deploy command, bounds silence and runtime, and reaps its process group. */
 
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 export const RELEASE_RUNG_STALLED_EXIT_CODE = 124
@@ -16,7 +16,7 @@ type RunnerArguments = {
   totalMs: number
 }
 
-type StallBound = 'idle' | 'total' | 'parent'
+type StallBound = 'idle' | 'total' | 'parent' | 'parent-gone'
 
 export type ReleaseRungStall = {
   bound: StallBound
@@ -84,14 +84,15 @@ function writeLine(logPath: string, stream: 'stdout' | 'stderr' | 'verdict', lin
 }
 
 export function releaseRungStallVerdict(stall: ReleaseRungStall): string {
-  return `${STALL_PREFIX} bound=${stall.bound} valueMs=${stall.boundMs} idleSeconds=${stall.idleSeconds.toFixed(3)} log=${stall.logPath}; stalled`
+  const parentGone = stall.bound === 'parent-gone' ? ' (parent is gone)' : ''
+  return `${STALL_PREFIX} bound=${stall.bound} valueMs=${stall.boundMs} idleSeconds=${stall.idleSeconds.toFixed(3)} log=${stall.logPath}; stalled${parentGone}`
 }
 
 export function parseReleaseRungStall(output: string): ReleaseRungStall | null {
   const escaped = STALL_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const match = output.match(
     new RegExp(
-      `${escaped} bound=(idle|total|parent) valueMs=(\\d+) idleSeconds=(\\d+(?:\\.\\d+)?) log=(.+); stalled(?:\\s|$)`,
+      `${escaped} bound=(idle|total|parent|parent-gone) valueMs=(\\d+) idleSeconds=(\\d+(?:\\.\\d+)?) log=(.+); stalled(?:\\s|$)`,
     ),
   )
   if (!match) return null
@@ -149,6 +150,7 @@ export function runReleaseRung(argv: readonly string[]): Promise<number> {
   }
   mkdirSync(dirname(input.logPath), { recursive: true, mode: 0o700 })
   appendFileSync(input.logPath, '', { encoding: 'utf8', mode: 0o600 })
+  const parentPid = process.ppid
   const child = Bun.spawn(['/bin/sh', '-lc', input.command], {
     cwd: input.cwd,
     env: process.env,
@@ -156,18 +158,19 @@ export function runReleaseRung(argv: readonly string[]): Promise<number> {
     stderr: 'pipe',
     detached: true,
   })
+  writeFileSync(`${input.logPath}.pgid`, `${child.pid}\n`, { encoding: 'utf8', mode: 0o600 })
   const startedAt = Date.now()
   let lastOutputAt = startedAt
   let stall: ReleaseRungStall | null = null
   let signalExit: number | null = null
   let killTimer: ReturnType<typeof setTimeout> | null = null
 
-  const terminate = (signal: NodeJS.Signals, exit: number, bound?: 'idle' | 'total'): void => {
+  const terminate = (signal: NodeJS.Signals, exit: number, bound?: StallBound): void => {
     if (stall || signalExit !== null) return
     if (bound) {
       stall = {
         bound,
-        boundMs: bound === 'idle' ? input.idleMs : input.totalMs,
+        boundMs: bound === 'idle' ? input.idleMs : bound === 'total' ? input.totalMs : 0,
         idleSeconds: (Date.now() - lastOutputAt) / 1_000,
         logPath: input.logPath,
       }
@@ -177,12 +180,16 @@ export function runReleaseRung(argv: readonly string[]): Promise<number> {
   }
   const onTerm = (): void => terminate('SIGTERM', 143)
   const onInt = (): void => terminate('SIGINT', 130)
+  const onHup = (): void => terminate('SIGHUP', 129)
   process.once('SIGTERM', onTerm)
   process.once('SIGINT', onInt)
+  process.once('SIGHUP', onHup)
   const interval = setInterval(
     () => {
       const now = Date.now()
-      if (now - startedAt >= input.totalMs)
+      if (process.ppid !== parentPid)
+        terminate('SIGTERM', RELEASE_RUNG_STALLED_EXIT_CODE, 'parent-gone')
+      else if (now - startedAt >= input.totalMs)
         terminate('SIGTERM', RELEASE_RUNG_STALLED_EXIT_CODE, 'total')
       else if (now - lastOutputAt >= input.idleMs)
         terminate('SIGTERM', RELEASE_RUNG_STALLED_EXIT_CODE, 'idle')
@@ -202,6 +209,7 @@ export function runReleaseRung(argv: readonly string[]): Promise<number> {
       if (killTimer) clearTimeout(killTimer)
       process.off('SIGTERM', onTerm)
       process.off('SIGINT', onInt)
+      process.off('SIGHUP', onHup)
       if (stall) {
         writeLine(input.logPath, 'verdict', releaseRungStallVerdict(stall))
         return RELEASE_RUNG_STALLED_EXIT_CODE
