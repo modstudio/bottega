@@ -742,17 +742,7 @@ export async function doctorCommand(
   presentation: DoctorPresentation,
   agentStatus: typeof doctorAgentStatus = doctorAgentStatus,
 ): Promise<void> {
-  const { has } = flags
-  const {
-    log,
-    exitCode,
-    candidates,
-    pick,
-    jobs,
-    acpRuntimeGaps,
-    acpPilotDefaultAgent,
-    retrievalCheck,
-  } = presentation
+  const { log, exitCode, candidates, pick, jobs, acpRuntimeGaps, retrievalCheck } = presentation
   const machineLevel = readMachineValue('machine.level') as MachineLevel
   const r = await workerHealthForInstallLevel(machineLevel)
   const [configuredUrl, installed] = retrievalFacts(modelHostUrl())
@@ -896,7 +886,7 @@ export async function doctorCommand(
     log,
     isReadonlySandboxCandidate,
     acpRuntimeGaps,
-    acpPilotDefaultAgent,
+    presentation.acpPilotDefaultAgent,
     configuredUrl,
   )
   log(workerReachabilityLine(machineLevel, r))
@@ -905,7 +895,7 @@ export async function doctorCommand(
     // packet when asked in as many words. `bottega run start` wakes on its own; a
     // status check that silently powered on a shared machine would be a
     // surprise, and the surprise would land on a colleague.
-    if (has('wake')) {
+    if (flags.has('wake')) {
       const w = tryWake()
       log(`\nwake            ${w.sent ? 'SENT' : 'not sent'} — ${w.detail}`)
     } else {

@@ -18,7 +18,10 @@ const runtimePaths = new Set(RUNTIME_ASSETS.map(({ packagePath }) => packagePath
 /** Source-mode paths that are deliberately unavailable in a compiled distribution. */
 const CHECKOUT_ONLY_RUNTIME_PATHS = new Map([
   ['<install-root>', 'callers need the installation identity, not an asset'],
-  ['node_modules/.bin/codex-acp', 'transport declares codex-acp is not an install asset'],
+  [
+    'orchestrator/node_modules/.bin/codex-acp',
+    'transport declares the checkout dependency is not an install asset',
+  ],
   ['orchestrator', 'Bun module resolution is reached only by the source transport'],
   [`bin/${PLATFORM_SLUG}`, 'source-mode self-spawn executable'],
   ['bin/retrieval-search', 'source-mode hidden entry executable'],

@@ -22,7 +22,7 @@ test('refuses a new assetPath that a release does not ship', () => {
 test('accepts declared runtime and documented checkout-only assets', () => {
   expect(
     runtimeAssetCallFindings(
-      "assetPath('shared', 'store-write-lock.c')\nassetPath('node_modules', '.bin', 'codex-acp')\n",
+      "assetPath('shared', 'store-write-lock.c')\nassetPath('orchestrator', 'node_modules', '.bin', 'codex-acp')\n",
       'shared/example.ts',
     ),
   ).toEqual([])
