@@ -98,7 +98,12 @@ describe('required MCP routing', () => {
     const rows = db().query('SELECT name,caps,transport FROM agent').all() as AgentRow[]
     try {
       setMcpMatrix(rows, 'cli')
-      const routed = candidates('understand', 0, { stack: null, lens: null, requiredMcp: required })
+      const routed = candidates('understand', 0, {
+        stack: null,
+        lens: null,
+        requiredMcp: required,
+        acpRuntimeGaps: () => null,
+      })
 
       expect(routed.find((candidate) => candidate.agent === 'grok')).toMatchObject({
         eligible: false,
@@ -107,9 +112,12 @@ describe('required MCP routing', () => {
       expect(
         requiredMcpIneligibility({ name: 'codex', defaultTransport: 'cli' }, required),
       ).toBeNull()
-      expect(pick('understand', undefined, 0, false, null, { requiredMcp: required }).agent).toBe(
-        'codex',
-      )
+      expect(
+        pick('understand', undefined, 0, false, null, {
+          requiredMcp: required,
+          acpRuntimeGaps: () => null,
+        }).agent,
+      ).toBe('codex')
     } finally {
       restoreAgents(rows)
     }
