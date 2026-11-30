@@ -247,6 +247,7 @@ export const ROOT_TEST_FILES = [
   'scripts/architecture-ratchet-output.test.ts',
   'scripts/check-hub-ui-styles.test.ts',
   'scripts/check-bun-serve-timeout.test.ts',
+  'scripts/check-runtime-disk-resolution.test.ts',
   'scripts/check-bun-versions.test.ts',
   'scripts/check-launchd-templates.test.ts',
   'scripts/check-record-project-space-ownership.test.ts',

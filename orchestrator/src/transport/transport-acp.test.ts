@@ -647,30 +647,18 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     expect(selectAgentForTransport('cli', 'grok')).toBe('grok')
   })
 
-  test('preflight names a missing SDK', () => {
-    const gap = acpRuntimeGaps({
-      sdkResolve: () => {
-        throw new Error('Cannot find module')
-      },
-      binExists: () => true,
-    })
-    expect(gap).toContain(ACP_PILOT_TASK)
-    expect(gap).toContain('@agentclientprotocol/sdk')
-  })
-
   test('preflight names a missing codex-acp binary', () => {
     const gap = acpRuntimeGaps({
-      sdkResolve: () => '/fake/sdk',
       binPath: '/no/such/codex-acp',
       binExists: () => false,
     })
     expect(gap).toContain(ACP_PILOT_TASK)
     expect(gap).toContain('codex-acp')
+    expect(gap).toContain(`${PLATFORM_SLUG} machine setup apply`)
   })
 
   test('preflight names a missing ajv', () => {
     const gap = acpRuntimeGaps({
-      sdkResolve: () => '/fake/sdk',
       ajvResolve: () => {
         throw new Error('Cannot find module')
       },
@@ -678,6 +666,7 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     })
     expect(gap).toContain(ACP_PILOT_TASK)
     expect(gap).toContain('ajv')
+    expect(gap).toContain('bun install')
   })
 })
 

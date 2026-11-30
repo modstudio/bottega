@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { registerEmbeddedAssets } from '../../../shared/embedded-assets.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
+import { AGENTS } from '../agent/agent-registry.ts'
 import {
   type FocusedTestDeclaration,
   validateFocusedTestDeclaration,
@@ -12,6 +13,7 @@ import { acpRuntimeGaps } from '../transport/transport.ts'
 import {
   affectedSelectorDoctorFinding,
   canonEvalDoctorDecision,
+  doctorAcpLines,
   doctorAcpStatus,
   doctorRegisterBranchProblems,
   harnessInstallPrerequisiteDoctorLine,
@@ -265,11 +267,29 @@ test('a compiled install reports missing codex-acp as informational', () => {
   const gap = acpRuntimeGaps({
     env: {},
     which: () => null,
-    sdkResolve: () => '/fake/sdk',
     ajvResolve: () => '/fake/ajv',
   })
   expect(gap).toContain('codex-acp executable is not installed')
   expect(doctorAcpStatus(gap)).toStartWith('informational — ')
+})
+
+test('reports ACP readiness for each registered ACP agent', () => {
+  const agents = [
+    { ...AGENTS.codex!, name: 'codex-cli', defaultTransport: 'cli' as const },
+    { ...AGENTS.codex!, name: 'codex-acp', defaultTransport: 'acp' as const },
+    { ...AGENTS.grok!, name: 'grok-acp', defaultTransport: 'acp' as const },
+  ]
+  const calls: string[] = []
+  expect(
+    doctorAcpLines(agents, ({ agentName }) => {
+      calls.push(agentName!)
+      return agentName === 'grok-acp' ? 'grok is missing; cleared by: install grok' : null
+    }),
+  ).toEqual([
+    'acp codex-acp  ready',
+    'acp grok-acp   informational — grok is missing; cleared by: install grok',
+  ])
+  expect(calls).toEqual(['codex-acp', 'grok-acp'])
 })
 
 describe('project worker check diagnosis', () => {

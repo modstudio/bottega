@@ -2,10 +2,20 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../shared/brand.ts'
 import {
   harnessInstallerInvocationCounts,
+  releaseDoctorHasNoAcpSdkGap,
   releaseDownloadsReachedCurl,
   releaseInstallEnvironment,
   renderedHookCommand,
 } from './smoke-release-install.ts'
+
+test('release doctor rejects an ACP SDK disk-resolution gap', () => {
+  expect(releaseDoctorHasNoAcpSdkGap('acp codex ready')).toBe(true)
+  expect(
+    releaseDoctorHasNoAcpSdkGap(
+      'acp codex informational — the SDK @agentclientprotocol/sdk is not installed',
+    ),
+  ).toBe(false)
+})
 
 test('release install environment drops inherited product and harness overrides', () => {
   const env = releaseInstallEnvironment(

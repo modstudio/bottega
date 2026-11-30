@@ -12,7 +12,7 @@ import {
 } from '../../../shared/machine-config.ts'
 import { doctorAgentStatus } from '../agent/agent-auth.ts'
 import { AGENTS, type AgentRow, agentRows } from '../agent/agent-registry.ts'
-import { cliVersion, versionBelow } from '../agent/agents.ts'
+import { type Agent, cliVersion, versionBelow } from '../agent/agents.ts'
 import { cliVersionAt } from '../agent/cli-version.ts'
 import { decideEffectiveEndpointApiKey, endpointApiKeyResolves } from '../agent/endpoint-api-key.ts'
 import {
@@ -84,6 +84,7 @@ import { reportProjectLifecycles } from './recipe-executable-doctor.ts'
 import { type RetrievalCheckResult, reportRetrieval } from './retrieval-doctor.ts'
 
 type DoctorFlags = { has(name: string): boolean }
+type AcpRuntimeGapPort = (opts?: { agentName?: string; agent?: Agent }) => string | null
 type DoctorPresentation = DoctorReporter & {
   candidates(job: string): {
     agent: string
@@ -101,7 +102,7 @@ type DoctorPresentation = DoctorReporter & {
   }[]
   pick(job: string): { agent: string }
   jobs(): string[]
-  acpRuntimeGaps(): string | null
+  acpRuntimeGaps: AcpRuntimeGapPort
   retrievalCheck(): Promise<RetrievalCheckResult>
 }
 
@@ -259,6 +260,20 @@ export function canonEvalDoctorDecision(input: {
 /** ACP is optional because built-in Codex writing jobs use the CLI transport. */
 export function doctorAcpStatus(gap: string | null): string {
   return gap ? `informational — ${gap}` : 'ready'
+}
+
+export function doctorAcpLines(
+  agents: readonly Agent[],
+  acpRuntimeGaps: AcpRuntimeGapPort,
+): string[] {
+  return agents
+    .filter((agent) => agent.defaultTransport === 'acp')
+    .map(
+      (agent) =>
+        `acp ${agent.name.padEnd(10)} ${doctorAcpStatus(
+          acpRuntimeGaps({ agentName: agent.name, agent }),
+        )}`,
+    )
 }
 
 const WORKER_CHECK_SCRIPT = 'check:worker'
@@ -706,7 +721,7 @@ async function reportWorkerRuntimeForInstallLevel(
     .map((agent) => agent.name)
   log(sandboxRuntimeDoctorLine(await sandboxRuntimeAvailability()))
   log(`sandbox agents ${srtAgents.join(', ') || '(none)'} (read-only repository jobs)`)
-  log(`acp            ${doctorAcpStatus(acpRuntimeGaps())}`)
+  for (const line of doctorAcpLines(Object.values(AGENTS), acpRuntimeGaps)) log(line)
   const local = localRegistrationDiagnosis(configuredUrl, modelHostModel())
   for (const line of local.lines) log(line)
   return local

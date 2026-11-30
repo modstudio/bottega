@@ -25,7 +25,10 @@ import type { SubscriptionCostContext } from '../run/run-subscription-cost.ts'
 import { calibrationFor } from '../runtime/calibration-port.ts'
 import { weigh } from '../score/score.ts'
 import { median } from '../state/statistics.ts'
-import { transportPinIneligibility } from '../transport/transport.ts'
+import {
+  acpRuntimeGaps as runtimeAcpRuntimeGaps,
+  transportPinIneligibility,
+} from '../transport/transport.ts'
 import {
   type BillingKeyHold,
   billingKeyHoldRefusal,
@@ -118,6 +121,7 @@ type CandidateOptions = {
   projectName?: string | null
   repositoryReader?: (project: Pick<Project, 'path'>) => string | null
   credentialFacts?: ProviderCredentialFacts
+  acpRuntimeGaps?: typeof runtimeAcpRuntimeGaps
 }
 
 /**
@@ -192,6 +196,23 @@ function applyMcpEligibility(
   return { eligible: false, why: mcpWhy }
 }
 
+function acpCandidateIneligibility(
+  agent: Agent,
+  readiness: typeof runtimeAcpRuntimeGaps,
+): string | null {
+  return agent.defaultTransport === 'acp' ? readiness({ agentName: agent.name, agent }) : null
+}
+
+function applyRuntimeEligibility(
+  eligible: boolean,
+  why: string,
+  acpWhy: string | null,
+  mcpWhy: string | null,
+): { eligible: boolean; why: string } {
+  const acpResult = applyMcpEligibility(eligible, why, acpWhy)
+  return applyMcpEligibility(acpResult.eligible, acpResult.why, mcpWhy)
+}
+
 /**
  * A surface-routed pick's handoff value: which agent the pre-pick chose, why,
  * and the prompt size it ranked on.
@@ -257,6 +278,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
     projectName,
     repositoryReader = currentProjectRepository,
     credentialFacts,
+    acpRuntimeGaps = runtimeAcpRuntimeGaps,
   } = options
   const j = job(jobName)
   const displayTimezone = readCachedDisplayTimezone(process.env)
@@ -342,7 +364,6 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
     )
   const result: Candidate[] = Object.keys(AGENTS).map((name) => {
     const a = AGENTS[name]!
-    const currentModel = modelOverride ?? a.model
     const failure = coolingByAgent.get(name)
     const billingHold = billingHoldByAgent.get(name)
     const subscriptionPacingHold = subscriptionPacingHoldByAgent.get(name)
@@ -355,13 +376,14 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
       coolingProbeAgent,
       displayTimezone,
     )
-    const window = currentAgentEvidence(evidenceRows, a, currentModel)
+    const window = currentAgentEvidence(evidenceRows, a, modelOverride ?? a.model)
     const recent = aggregateEvidence(window.rows)
     const { scored, failures } = recent
     const evidence = scored + failures
     const score = evidence > 0 ? (recent.pts + weigh('none', null) * failures) / evidence : null
     const mcpWhy = mcpIneligibility(a)
     const policy = policyEligibility(a)
+    const acpWhy = acpCandidateIneligibility(a, acpRuntimeGaps)
     let eligible = true,
       why = policy.why
     const unavailable = unavailableReason(name)
@@ -407,7 +429,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
       eligible = false
       why = missingCapability
     }
-    ;({ eligible, why } = applyMcpEligibility(eligible, why, mcpWhy))
+    ;({ eligible, why } = applyRuntimeEligibility(eligible, why, acpWhy, mcpWhy))
     if (eligible && a.maxConcurrent && runningRunIds.length >= a.maxConcurrent) {
       eligible = false
       why = `at capacity (${a.maxConcurrent} running)`

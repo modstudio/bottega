@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { assetPath } from '../../../shared/install-root.ts'
 import type { RequestSettings } from '../agent/goose-provider.ts'
 import {
@@ -515,7 +516,6 @@ export function resolveCodexAcpBin(opts?: {
 }
 
 type AcpRuntimeGapOptions = {
-  sdkResolve?: () => string
   ajvResolve?: () => string
   binPath?: string
   binExists?: (path: string) => boolean
@@ -550,13 +550,10 @@ function missingAcpExecutableGap(
         : registered
           ? `${agentName} ACP harness`
           : 'codex-acp'
-  return `ACP transport is a ${ACP_PILOT_TASK} pilot; the ${executable} executable is not installed`
+  return `ACP transport is a ${ACP_PILOT_TASK} pilot; the ${executable} executable is not installed; cleared by: run ${PLATFORM_SLUG} machine setup apply to install the registered harness`
 }
 
 export function acpRuntimeGaps(opts?: AcpRuntimeGapOptions): string | null {
-  const sdkResolve =
-    opts?.sdkResolve ??
-    (() => Bun.resolveSync('@agentclientprotocol/sdk', assetPath('orchestrator')))
   const ajvResolve =
     opts?.ajvResolve ??
     (() => {
@@ -568,14 +565,9 @@ export function acpRuntimeGaps(opts?: AcpRuntimeGapOptions): string | null {
   const which = opts?.which ?? ((name: string) => Bun.which(name))
   const binExists = opts?.binExists ?? existsSync
   try {
-    sdkResolve()
-  } catch {
-    return `ACP transport is a ${ACP_PILOT_TASK} pilot; the SDK @agentclientprotocol/sdk is not installed`
-  }
-  try {
     ajvResolve()
   } catch {
-    return `ACP transport is a ${ACP_PILOT_TASK} pilot; ajv is not installed`
+    return `ACP transport is a ${ACP_PILOT_TASK} pilot; ajv is not installed; cleared by: run bun install in the checkout`
   }
   let binPath: string
   try {

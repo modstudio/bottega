@@ -70,6 +70,10 @@ export function releaseDownloadsReachedCurl(
   )
 }
 
+export function releaseDoctorHasNoAcpSdkGap(output: string): boolean {
+  return !output.includes('@agentclientprotocol/sdk')
+}
+
 function object(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
 }
@@ -609,7 +613,13 @@ async function proveReleaseInstall(version: string, keep: boolean): Promise<numb
     )
     assertFirstSetupInstallerCalls(assertionFailures, firstInstallerCounts)
 
-    results.push(await runStep('doctor', [executable, 'machine', 'doctor'], paths.home, env))
+    const doctor = await runStep('doctor', [executable, 'machine', 'doctor'], paths.home, env)
+    results.push(doctor)
+    recordProofAssertion(
+      assertionFailures,
+      releaseDoctorHasNoAcpSdkGap(doctor.output),
+      'machine doctor reported the bundled @agentclientprotocol/sdk as missing',
+    )
     results.push(await runStep('setup apply (second)', setupArgv, paths.home, env))
     const secondInstallerCounts = harnessInstallerInvocationCounts(
       readProofLog(brewLog),
@@ -620,8 +630,17 @@ async function proveReleaseInstall(version: string, keep: boolean): Promise<numb
       firstInstallerCounts,
       secondInstallerCounts,
     )
-    results.push(
-      await runStep('doctor (second)', [executable, 'machine', 'doctor'], paths.home, env),
+    const secondDoctor = await runStep(
+      'doctor (second)',
+      [executable, 'machine', 'doctor'],
+      paths.home,
+      env,
+    )
+    results.push(secondDoctor)
+    recordProofAssertion(
+      assertionFailures,
+      releaseDoctorHasNoAcpSdkGap(secondDoctor.output),
+      'second machine doctor reported the bundled @agentclientprotocol/sdk as missing',
     )
     results.push(await runHeartbeatArmProof(version, paths, executable, env, assertionFailures))
     return reportProof(results, assertionFailures)
