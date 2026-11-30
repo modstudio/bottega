@@ -270,10 +270,13 @@ export function decideKeyedRunCursorAdmission(
     return {
       kind: 'refuse',
       message: renderRefusal(
-        unboundRunRefusal(`refusing keyed run turn for task ${input.key} without a harness session`, {
-          kind: 'edit',
-          text: remedy,
-        }),
+        unboundRunRefusal(
+          `refusing keyed run turn for task ${input.key} without a harness session`,
+          {
+            kind: 'edit',
+            text: remedy,
+          },
+        ),
       ),
     }
   }

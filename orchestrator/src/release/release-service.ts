@@ -311,7 +311,7 @@ function releaseTrunkFacts(
     overrideReason,
     rollback,
   })
-  if (!decision.ok) throw new RefusalError(decision.refusal)
+  if (!decision.ok) throw new RefusalError(decision.refusal!)
   return {
     trunk: position.trunk,
     trunkTip: position.trunkTip,
@@ -789,7 +789,10 @@ function releaseCommandTargetAtRung(
     liveIsAncestor: releaseAncestry(live.commit, checkout.head, checkoutPath),
     rollbackReason,
   })
-  if (!forward.ok) throw new RefusalError(forward.refusal)
+  if (!forward.ok) {
+    if ('refusal' in forward) throw new RefusalError(forward.refusal)
+    throw new Error(forward.message)
+  }
   const ledger = startReleaseLedgerEntry(writableDb(), {
     project: projectName,
     rung: selected.name,

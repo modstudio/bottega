@@ -36,7 +36,7 @@ describe('refusal rendering', () => {
   })
 
   test('includes a stable code in the value and between the condition and remedies', () => {
-    const value = uncodedRefusal('module.stable-code', 'the condition', {
+    const value = refusal('module.stable-code', 'the condition', {
       kind: 'edit',
       text: 'change the setting',
     })

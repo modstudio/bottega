@@ -163,18 +163,13 @@ export function timeoutCeilingRefusal(j: Job, requestedMinutes: number) {
   const declared = Math.round((j.timeoutCeilingMs ?? jobTimeoutCeilingMs(j)) / 60_000)
   const effective = jobTimeoutCeilingMinutes(j)
   const staleMinutes = Math.round(STALE_AFTER_MS / 60_000)
-  if (effective < declared) {
-    return refusal(
-      'jobs.timeout-ceiling',
-      `${j.name} timeout ceiling is ${effective} minutes ` +
+  const condition =
+    effective < declared
+      ? `${j.name} timeout ceiling is ${effective} minutes ` +
         `(stale cutoff ${staleMinutes}m wins over the job's ${declared}m ceiling); ` +
-        `got --timeout ${requestedMinutes}`,
-    )
-  }
-  return refusal(
-    'jobs.timeout-ceiling',
-    `${j.name} timeout ceiling is ${effective} minutes; got --timeout ${requestedMinutes}`,
-  )
+        `got --timeout ${requestedMinutes}`
+      : `${j.name} timeout ceiling is ${effective} minutes; got --timeout ${requestedMinutes}`
+  return refusal('jobs.timeout-ceiling', condition)
 }
 
 /**

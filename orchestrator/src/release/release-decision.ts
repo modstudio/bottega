@@ -375,7 +375,7 @@ export function releaseRungProofRefusal(
 
 export type TrunkFreshnessDecision =
   | { ok: true; overrideReason: string | null }
-  | { ok: false; refusal: Refusal }
+  | { ok: false; refusal?: Refusal; message?: string }
 
 /** Refuse only when a production branch has promoted nothing from trunk since its prior release. */
 export function trunkFreshnessDecision(facts: {
@@ -451,6 +451,7 @@ export function checkoutReleaseDecision(facts: CheckoutFacts): Decision {
 export type ForwardDecision =
   | { ok: true; rollback: boolean; reason: string | null; baseline: boolean }
   | { ok: false; refusal: Refusal }
+  | { ok: false; message: string }
 
 export function releaseAncestryFromExitCode(exitCode: number): boolean | null {
   if (exitCode === 0) return true

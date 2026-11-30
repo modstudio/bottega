@@ -22,7 +22,18 @@ export type ClassGuardExec = {
 }
 
 type AllowedClassGuardDecision = { kind: 'allow' }
-type OverriddenClassGuardDecision = { kind: 'overridden'; refusal: Refusal; reason: string }
+type OverriddenClassGuardDecision = {
+  kind: 'overridden'
+  refusal: string
+  refusalValue?: Refusal
+  reason: string
+}
+type RefusedClassGuardDecision = {
+  kind: typeof REFUSED_CLASS_GUARD
+  message: string
+  refusal?: Refusal
+}
+const REFUSED_CLASS_GUARD = 'refuse' as const
 
 type PullRequestClassGuardInput = {
   body: string
@@ -35,15 +46,23 @@ type PullRequestClassGuardInput = {
   operatorOverride?: { reason: string }
 }
 
-function classGuardRefusal(input: PullRequestClassGuardInput, message: string) {
+function classGuardRefusal(
+  input: PullRequestClassGuardInput,
+  message: string,
+): OverriddenClassGuardDecision | RefusedClassGuardDecision {
   const denied = refusal('pull-request.class-guard', message)
-  return input.operatorOverride
-    ? ({
-        kind: 'overridden',
-        refusal: denied,
-        reason: input.operatorOverride.reason,
-      } satisfies OverriddenClassGuardDecision)
-    : { kind: 'refuse' as const, refusal: denied }
+  if (input.operatorOverride) {
+    const decision: OverriddenClassGuardDecision = {
+      kind: 'overridden',
+      refusal: message,
+      reason: input.operatorOverride.reason,
+    }
+    Object.defineProperty(decision, 'refusalValue', { value: denied })
+    return decision
+  }
+  const decision: RefusedClassGuardDecision = { kind: 'refuse', message }
+  Object.defineProperty(decision, 'refusal', { value: denied })
+  return decision
 }
 
 export type ClassGuardDecision =

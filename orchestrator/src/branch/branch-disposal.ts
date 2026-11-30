@@ -143,10 +143,13 @@ export function composeContentLandedProofRefusal(input: {
   detail: string
 }): string {
   return `${renderRefusal(
-    uncodedRefusal(`refusing branch disposal: content-landed proof could not run: ${input.detail}`, {
-      kind: 'edit',
-      text: `git -C ${input.projectPath} fetch origin ${input.trunk}`,
-    }),
+    uncodedRefusal(
+      `refusing branch disposal: content-landed proof could not run: ${input.detail}`,
+      {
+        kind: 'edit',
+        text: `git -C ${input.projectPath} fetch origin ${input.trunk}`,
+      },
+    ),
   )}, then retry`
 }
 

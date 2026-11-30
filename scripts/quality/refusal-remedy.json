@@ -35,7 +35,7 @@
     "orchestrator/src/doc/doc-secret-scan.ts": 1,
     "orchestrator/src/doc/doc-status.ts": 4,
     "orchestrator/src/doc/doc-tree-rules.ts": 9,
-    "orchestrator/src/doc/doc-write-allowed.ts": 11,
+    "orchestrator/src/doc/doc-write-allowed.ts": 10,
     "orchestrator/src/doc/local-doc-tree-service.ts": 2,
     "orchestrator/src/host-load-series.ts": 1,
     "orchestrator/src/lens/lenses.ts": 1,
@@ -100,8 +100,7 @@
   "missingRemedies": {
     "orchestrator/src/branch/task-branch.ts": 1,
     "orchestrator/src/porting/porting-import-contract.ts": 1,
-    "orchestrator/src/route/route.ts": 6,
-    "orchestrator/src/run/run-agent-capacity.ts": 1
+    "orchestrator/src/route/route.ts": 5
   },
   "forwardedOutputWithoutRemedy": {
     "hub/src/ingest/git.ts": 1,

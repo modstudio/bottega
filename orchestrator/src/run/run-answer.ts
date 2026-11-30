@@ -368,8 +368,7 @@ function requireAnswerAuthority(
     windowMs: authority.windowMs,
   })
   if (decision.kind !== 'refuse') return decision
-  if (decision.code === 'operator-attribution')
-    throw new RefusalError(runUiOperatorRefusal())
+  if (decision.code === 'operator-attribution') throw new RefusalError(runUiOperatorRefusal())
   if (decision.code === 'dashboard-capability')
     throw new Error('--channel ui requires the dashboard capability')
   if (decision.code === 'session-marker')

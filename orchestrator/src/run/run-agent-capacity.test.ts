@@ -134,7 +134,9 @@ test('selection refreshes the running-run snapshot at the wait bound', async () 
       select: () => {
         attempts += 1
         throw new AgentCapacityError(
-          uncodedRefusal(`agent codex is at capacity (${attempts === 1 ? 'old-run' : 'current-run'})`),
+          uncodedRefusal(
+            `agent codex is at capacity (${attempts === 1 ? 'old-run' : 'current-run'})`,
+          ),
           { codex: 2 },
         )
       },

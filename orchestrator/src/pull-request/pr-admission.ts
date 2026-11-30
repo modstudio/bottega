@@ -291,10 +291,13 @@ export async function admissionDecision(
 
 export function emptyCreateRefusal(change: PullRequestChange, admission: EmptyAdmission): string {
   return renderRefusal(
-    uncodedRefusal(`refusing pull request for ${change.branch} at ${change.tip}: ${admission.condition}`, {
-      kind: 'edit',
-      text: `commit the change to ${change.branch}, then ${PLATFORM_SLUG} pr create`,
-    }),
+    uncodedRefusal(
+      `refusing pull request for ${change.branch} at ${change.tip}: ${admission.condition}`,
+      {
+        kind: 'edit',
+        text: `commit the change to ${change.branch}, then ${PLATFORM_SLUG} pr create`,
+      },
+    ),
   ).replace('\n', '; ')
 }
 

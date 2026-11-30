@@ -25,9 +25,12 @@ export function storeAheadOfJournalRefusal(
 
 export function storeAheadMigrationRefusal(ahead: string, kind: InstallationKind): string {
   return renderRefusal(
-    uncodedRefusal(`refusing to migrate a store ahead of this binary's migration journal: ${ahead}`, {
-      kind: 'edit',
-      text: storeAheadRemedy(kind),
-    }),
+    uncodedRefusal(
+      `refusing to migrate a store ahead of this binary's migration journal: ${ahead}`,
+      {
+        kind: 'edit',
+        text: storeAheadRemedy(kind),
+      },
+    ),
   ).replace('\n', '; ')
 }

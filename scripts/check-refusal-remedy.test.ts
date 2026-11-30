@@ -66,7 +66,7 @@ test('resolves aliased and namespace refusal imports without matching a local he
     'orchestrator/src/example.ts': `
       import { refusal as refusalValue } from '../../shared/refusal.ts'
       import * as refusalShape from '../../shared/refusal.ts'
-      refusalValue('aliased', { kind: 'command', argv: ['${PLATFORM_SLUG}', 'repair'] })
+      refusalValue('example.aliased', 'aliased', { kind: 'command', argv: ['${PLATFORM_SLUG}', 'repair'] })
       refusalShape.uncodedRefusal('namespace')
       function uncodedRefusal() {}
       uncodedRefusal()

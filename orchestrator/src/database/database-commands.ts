@@ -310,10 +310,14 @@ function assertInFlightMigrationAllowed(input: {
   const names = input.runs.map(formatMigrationInFlightRun).join(', ')
   if (!input.force) {
     throw new MigrationDrainRefusalError(
-      refusal('database.runs-in-flight', `refusing non-additive migration while orchestrator runs are in flight: ${names}`, {
-        kind: 'command',
-        argv: [PLATFORM_SLUG, 'machine', 'update'],
-      }),
+      refusal(
+        'database.runs-in-flight',
+        `refusing non-additive migration while orchestrator runs are in flight: ${names}`,
+        {
+          kind: 'command',
+          argv: [PLATFORM_SLUG, 'machine', 'update'],
+        },
+      ),
     )
   }
   input.presentation.log(`forcing migration; these orchestrator runs will fail: ${names}`)

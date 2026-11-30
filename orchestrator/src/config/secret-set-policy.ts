@@ -19,10 +19,13 @@ export function secretDeleteRemedy(key: string, scope: ConfigScope, spaceSlug?: 
 
 export function sealedEmptyRefusal(key: string, scope: ConfigScope, spaceSlug?: string): string {
   return renderRefusal(
-    uncodedRefusal(`refusing to seal ${key}: the value piped on stdin is empty, so no value was sealed`, {
-      kind: 'edit',
-      text: `pipe the value on stdin to \`${secretSetRemedy(key, scope, spaceSlug)}\`, or remove the sealed value with \`${secretDeleteRemedy(key, scope, spaceSlug)}\``,
-    }),
+    uncodedRefusal(
+      `refusing to seal ${key}: the value piped on stdin is empty, so no value was sealed`,
+      {
+        kind: 'edit',
+        text: `pipe the value on stdin to \`${secretSetRemedy(key, scope, spaceSlug)}\`, or remove the sealed value with \`${secretDeleteRemedy(key, scope, spaceSlug)}\``,
+      },
+    ),
   )
 }
 

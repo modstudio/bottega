@@ -136,7 +136,7 @@ async function assertSetDocAllowed(input: DocWriteInput): Promise<void> {
   assertWorkerDocStoreWriteAllowed('setDoc')
   if (input.scope !== 'resume') return
   const refusal = rw.resumeWriteRefusal(input.slug, input.body, resumeFrontmatter(input.body))
-  if (refusal) throw new Error(renderRefusal(refusal))
+  if (refusal) throw new Error(refusal)
 }
 
 type DocWriteAllowedInput = DocWriteInput & { delivery: 'inject' | 'demand' }
@@ -192,7 +192,7 @@ function assertIndividualInjectSize(input: PackSizeInput): void {
     forceInject: input.forceInject,
     packBytes: current.bytes,
   })
-  if (refusal) throw new Error(refusal)
+  if (refusal) throw new Error(renderRefusal(refusal))
 }
 
 function affectedPackProjects(input: PackSizeInput, projectRows: PackProject[]): PackProject[] {
