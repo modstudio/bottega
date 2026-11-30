@@ -14,7 +14,7 @@ export function applyRuntimeEligibility(
   if (!eligible) return { eligible, why: currentWhy }
   const acpWhy =
     agent.defaultTransport === 'acp' ? acpRuntimeGaps({ agentName: agent.name, agent }) : null
-  if (acpWhy) return { eligible: false, why: acpWhy }
+  if (acpWhy) return { eligible: false, why: acpWhy.split('\n').join('; ') }
   if (!mcpWhy) return { eligible, why: currentWhy }
   return { eligible: false, why: mcpWhy }
 }

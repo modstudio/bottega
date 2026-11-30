@@ -71,7 +71,8 @@ export function releaseDownloadsReachedCurl(
 }
 
 export function releaseDoctorHasNoAcpSdkGap(output: string): boolean {
-  return !output.includes('@agentclientprotocol/sdk')
+  return output.split(/\r?\n/).some((line) => line.startsWith('acp ')) &&
+    !output.includes('@agentclientprotocol/sdk')
 }
 
 function object(value: unknown): Record<string, unknown> | null {

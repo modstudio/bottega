@@ -273,10 +273,22 @@ test('a compiled install reports missing codex-acp as informational', () => {
   expect(doctorAcpStatus(gap)).toStartWith('informational — ')
 })
 
-test('reports ACP readiness for each registered ACP agent', () => {
+test('reports ACP readiness for the pilot-default agent when no agent defaults to ACP', () => {
+  const agents = [{ ...AGENTS.codex!, defaultTransport: 'cli' as const }]
+  const calls: string[] = []
+  expect(
+    doctorAcpLines(agents, (opts) => {
+      calls.push(opts?.agentName ?? '(missing)')
+      return null
+    }),
+  ).toEqual(['acp codex      ready'])
+  expect(calls).toEqual(['codex'])
+})
+
+test('reports the ACP pilot default first and does not duplicate it when it defaults to ACP', () => {
   const agents = [
     { ...AGENTS.codex!, name: 'codex-cli', defaultTransport: 'cli' as const },
-    { ...AGENTS.codex!, name: 'codex-acp', defaultTransport: 'acp' as const },
+    { ...AGENTS.codex!, defaultTransport: 'acp' as const },
     { ...AGENTS.grok!, name: 'grok-acp', defaultTransport: 'acp' as const },
   ]
   const calls: string[] = []
@@ -286,10 +298,10 @@ test('reports ACP readiness for each registered ACP agent', () => {
       return opts?.agentName === 'grok-acp' ? 'grok is missing; cleared by: install grok' : null
     }),
   ).toEqual([
-    'acp codex-acp  ready',
+    'acp codex      ready',
     'acp grok-acp   informational — grok is missing; cleared by: install grok',
   ])
-  expect(calls).toEqual(['codex-acp', 'grok-acp'])
+  expect(calls).toEqual(['codex', 'grok-acp'])
 })
 
 describe('project worker check diagnosis', () => {

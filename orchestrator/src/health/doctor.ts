@@ -266,8 +266,14 @@ export function doctorAcpLines(
   agents: readonly Agent[],
   acpRuntimeGaps: AcpRuntimeGapPort,
 ): string[] {
-  return agents
-    .filter((agent) => agent.defaultTransport === 'acp')
+  const pilotDefault = agents.find((agent) => agent.name === 'codex')
+  const reportedAgents = [
+    ...(pilotDefault ? [pilotDefault] : []),
+    ...agents.filter(
+      (agent) => agent.defaultTransport === 'acp' && agent.name !== pilotDefault?.name,
+    ),
+  ]
+  return reportedAgents
     .map(
       (agent) =>
         `acp ${agent.name.padEnd(10)} ${doctorAcpStatus(

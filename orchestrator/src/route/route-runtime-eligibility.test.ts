@@ -19,13 +19,16 @@ test('ACP readiness excludes only ACP-default agents with the shared gap reason'
     const rows = candidates('summarize', 0, {
       acpRuntimeGaps: (opts) => {
         checked.push(opts?.agentName ?? '(missing)')
-        return `ACP unavailable for ${opts?.agentName}; cleared by: ${PLATFORM_SLUG} machine setup apply`
+        return `ACP unavailable for ${opts?.agentName}\ncleared by: ${PLATFORM_SLUG} machine setup apply`
       },
     })
-    expect(rows.find((candidate) => candidate.agent === 'codex')).toMatchObject({
+    const codex = rows.find((candidate) => candidate.agent === 'codex')
+    expect(codex).toMatchObject({
       eligible: false,
       why: `ACP unavailable for codex; cleared by: ${PLATFORM_SLUG} machine setup apply`,
     })
+    expect(codex?.why).not.toContain('\n')
+    expect(codex?.why).toContain('cleared by:')
     expect(checked).toEqual(['codex'])
   } finally {
     db().query("UPDATE agent SET transport=? WHERE name='codex'").run(originalTransport.transport)

@@ -10,6 +10,7 @@ import {
 
 test('release doctor rejects an ACP SDK disk-resolution gap', () => {
   expect(releaseDoctorHasNoAcpSdkGap('acp codex ready')).toBe(true)
+  expect(releaseDoctorHasNoAcpSdkGap('sandbox runtime available')).toBe(false)
   expect(
     releaseDoctorHasNoAcpSdkGap(
       'acp codex informational — the SDK @agentclientprotocol/sdk is not installed',
