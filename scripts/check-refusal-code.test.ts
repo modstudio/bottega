@@ -29,10 +29,13 @@ test('refuses malformed, non-literal, duplicate, and missed-rename codes', () =>
   expect(refusalCodeViolations(findings, { uncodedCount: 0 })).toHaveLength(4)
 })
 
-test('passes at the uncoded baseline and refuses a rise', () => {
+test('passes at the uncoded baseline and refuses a rise or unrecorded fall', () => {
   const findings = refusalCodeFindings(file(`uncodedRefusal('legacy')`))
   expect(refusalCodeViolations(findings, { uncodedCount: 1 })).toEqual([])
   expect(refusalCodeViolations(findings, { uncodedCount: 0 })).toEqual([
     'uncoded refusal count rose from 0 to 1; the baseline may only fall',
+  ])
+  expect(refusalCodeViolations(findings, { uncodedCount: 2 })).toEqual([
+    'uncoded refusal baseline may only shrink; lower uncodedCount in scripts/quality/refusal-code.json from 2 to 1',
   ])
 })

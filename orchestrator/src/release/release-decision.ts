@@ -375,7 +375,7 @@ export function releaseRungProofRefusal(
 
 export type TrunkFreshnessDecision =
   | { ok: true; overrideReason: string | null }
-  | { ok: false; refusal?: Refusal; message?: string }
+  | { ok: false; refusal: Refusal }
 
 /** Refuse only when a production branch has promoted nothing from trunk since its prior release. */
 export function trunkFreshnessDecision(facts: {

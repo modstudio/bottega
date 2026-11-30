@@ -91,12 +91,19 @@ export function refusalCodeViolations(
     ],
     change: { renames: new Map(), addedLines: new Map() },
   })
+  const shrink =
+    findings.uncodedCount < baseline.uncodedCount
+      ? [
+          `uncoded refusal baseline may only shrink; lower uncodedCount in scripts/quality/refusal-code.json from ${baseline.uncodedCount} to ${findings.uncodedCount}`,
+        ]
+      : []
   return [
     ...findings.codes.map(({ file, line, message }) => `${file}:${line}: ${message}`),
     ...rise.map(
       () =>
         `uncoded refusal count rose from ${baseline.uncodedCount} to ${findings.uncodedCount}; the baseline may only fall`,
     ),
+    ...shrink,
   ]
 }
 

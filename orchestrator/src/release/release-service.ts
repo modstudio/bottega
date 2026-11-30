@@ -311,7 +311,7 @@ function releaseTrunkFacts(
     overrideReason,
     rollback,
   })
-  if (!decision.ok) throw new RefusalError(decision.refusal!)
+  if (!decision.ok) throw new RefusalError(decision.refusal)
   return {
     trunk: position.trunk,
     trunkTip: position.trunkTip,

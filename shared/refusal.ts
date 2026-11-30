@@ -15,9 +15,8 @@ export function refusal(
   remedy?: RefusalRemedy | readonly RefusalRemedy[],
 ): Refusal {
   return {
+    ...uncodedRefusal(condition, remedy),
     code,
-    condition,
-    remedies: Array.isArray(remedy) ? remedy : remedy ? [remedy as RefusalRemedy] : [],
   }
 }
 

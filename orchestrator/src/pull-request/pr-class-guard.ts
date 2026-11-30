@@ -28,11 +28,9 @@ type OverriddenClassGuardDecision = {
   reason: string
 }
 type RefusedClassGuardDecision = {
-  kind: typeof REFUSED_CLASS_GUARD
-  message: string
+  kind: 'refuse'
   refusal: Refusal
 }
-const REFUSED_CLASS_GUARD = 'refuse' as const
 
 type PullRequestClassGuardInput = {
   body: string
@@ -56,7 +54,7 @@ function classGuardRefusal(
       reason: input.operatorOverride.reason,
     }
   }
-  return { kind: 'refuse', message: denied.condition, refusal: denied }
+  return { kind: 'refuse', refusal: denied }
 }
 
 export type ClassGuardDecision =
