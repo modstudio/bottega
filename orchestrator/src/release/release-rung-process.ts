@@ -3,6 +3,8 @@
 
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import {
@@ -71,6 +73,28 @@ function killGroup(pid: number): void {
   }
 }
 
+function stalledResult(
+  output: string,
+  stall: NonNullable<ReturnType<typeof parseReleaseRungStall>>,
+  project: string,
+  rung: string,
+  now: Date,
+): CommandResult {
+  const refusalText = renderRefusal(
+    refusal(
+      'release.rung-stalled',
+      `release rung ${rung} stalled on its ${stall.bound} bound after ${stall.boundMs}ms; log ${stall.logPath}`,
+      { kind: 'command', argv: [PLATFORM_SLUG, 'release', 'run', project, '--rung', rung] },
+    ),
+  )
+  const recorded = refusalText
+    .split('\n')
+    .map((line) => `${now.toISOString()} [verdict] ${line}\n`)
+    .join('')
+  appendFileSync(stall.logPath, recorded, { encoding: 'utf8', mode: 0o600 })
+  return { exitCode: RELEASE_RUNG_STALLED_EXIT_CODE, output: output + recorded }
+}
+
 export function runReleaseRungCommand(input: {
   command: string
   cwd: string
@@ -127,11 +151,12 @@ export function runReleaseRungCommand(input: {
     const verdict = `${dependencies.now().toISOString()} [verdict] ${releaseRungStallVerdict(stall)}\n`
     appendFileSync(logPath, verdict, { encoding: 'utf8', mode: 0o600 })
     output += verdict
-    return { exitCode: RELEASE_RUNG_STALLED_EXIT_CODE, output }
+    return stalledResult(output, stall, input.project, input.rung, dependencies.now())
   }
   const exitCode = result.exitCode ?? -1
-  if (exitCode === RELEASE_RUNG_STALLED_EXIT_CODE && parseReleaseRungStall(output)) {
-    return { exitCode: RELEASE_RUNG_STALLED_EXIT_CODE, output }
+  const stalled = parseReleaseRungStall(output)
+  if (exitCode === RELEASE_RUNG_STALLED_EXIT_CODE && stalled) {
+    return stalledResult(output, stalled, input.project, input.rung, dependencies.now())
   }
   return { exitCode, output }
 }

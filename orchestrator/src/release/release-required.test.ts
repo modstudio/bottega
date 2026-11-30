@@ -750,7 +750,7 @@ describe('releaseRequiredRungsAfterMainMove', () => {
           successfulRelease({
             exitCode: 124,
             outputTail:
-              '2026-11-30T12:00:00.000Z [verdict] release rung stalled: bound=idle valueMs=300000 idleSeconds=300.001 log=/state/release-logs/fixture.log; refusal: release.rung-stalled',
+              '2026-11-30T12:00:00.000Z [verdict] release rung stalled: bound=idle valueMs=300000 idleSeconds=300.001 log=/state/release-logs/fixture.log; stalled\n2026-11-30T12:00:00.000Z [verdict] refusal: release.rung-stalled',
           }),
       }),
     })

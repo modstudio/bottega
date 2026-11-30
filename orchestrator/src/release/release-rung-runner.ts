@@ -3,7 +3,6 @@
 
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 
 export const RELEASE_RUNG_STALLED_EXIT_CODE = 124
 export const RELEASE_RUNG_STALLED_REFUSAL_CODE = 'release.rung-stalled'
@@ -85,19 +84,14 @@ function writeLine(logPath: string, stream: 'stdout' | 'stderr' | 'verdict', lin
 }
 
 export function releaseRungStallVerdict(stall: ReleaseRungStall): string {
-  return renderRefusal(
-    refusal(
-      RELEASE_RUNG_STALLED_REFUSAL_CODE,
-      `${STALL_PREFIX} bound=${stall.bound} valueMs=${stall.boundMs} idleSeconds=${stall.idleSeconds.toFixed(3)} log=${stall.logPath}`,
-    ),
-  ).replaceAll('\n', '; ')
+  return `${STALL_PREFIX} bound=${stall.bound} valueMs=${stall.boundMs} idleSeconds=${stall.idleSeconds.toFixed(3)} log=${stall.logPath}; stalled`
 }
 
 export function parseReleaseRungStall(output: string): ReleaseRungStall | null {
   const escaped = STALL_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const match = output.match(
     new RegExp(
-      `${escaped} bound=(idle|total|parent) valueMs=(\\d+) idleSeconds=(\\d+(?:\\.\\d+)?) log=(.+); refusal: ${RELEASE_RUNG_STALLED_REFUSAL_CODE.replace('.', '\\.')}(?:\\s|$)`,
+      `${escaped} bound=(idle|total|parent) valueMs=(\\d+) idleSeconds=(\\d+(?:\\.\\d+)?) log=(.+); stalled(?:\\s|$)`,
     ),
   )
   if (!match) return null

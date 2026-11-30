@@ -75,6 +75,8 @@ export const releaseModules = [
     allowed: [
       'node:fs',
       'node:path',
+      'shared/brand.ts',
+      'shared/refusal.ts',
       'shared/self-spawn.ts',
       'shared/state-directory.ts',
       'orchestrator/src/release/release-rung-runner.ts',
@@ -82,7 +84,7 @@ export const releaseModules = [
   },
   {
     file: 'orchestrator/src/release/release-rung-runner.ts',
-    allowed: ['node:fs', 'node:path', 'shared/refusal.ts'],
+    allowed: ['node:fs', 'node:path'],
   },
   {
     file: 'orchestrator/src/release/release-rung-lock-probe.fixture.ts',

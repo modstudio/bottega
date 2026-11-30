@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { assetPath } from '../../../shared/install-root.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { withReleaseLock } from '../project/project-lock.ts'
@@ -116,7 +117,7 @@ test('SIGTERM to the runner kills its command process group', async () => {
   expect(isAlive(Number(readFileSync(grandchild, 'utf8').trim()))).toBe(false)
 })
 
-test('parent backstop records an injected runner that ignores its bounds as stalled', () => {
+test('parent backstop stalls an ignored runner and the release-run remedy clears on a normal retry', () => {
   const root = scratch()
   const result = runReleaseRungCommand({
     command: 'ignored',
@@ -134,6 +135,22 @@ test('parent backstop records an injected runner that ignores its bounds as stal
   })
   expect(result.exitCode).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
   expect(parseReleaseRungStall(result.output)).toMatchObject({ bound: 'parent', boundMs: 60 })
+  expect(result.output).toContain('refusal: release.rung-stalled')
+  expect(result.output).toContain(
+    `cleared by: ${PLATFORM_SLUG} release run fixture --rung production`,
+  )
+  const retried = runReleaseRungCommand({
+    command: 'echo recovered',
+    cwd: root,
+    project: 'fixture',
+    rung: 'production',
+    idleMs: 500,
+    totalMs: 2_000,
+    environment: { ...process.env, BOTTEGA_STATE_HOME: root },
+    dependencies: { print: () => undefined },
+  })
+  expect(retried.exitCode).toBe(0)
+  expect(retried.output).toContain('recovered')
 })
 
 test('release lock remains held while the synchronous rung child runs', () => {

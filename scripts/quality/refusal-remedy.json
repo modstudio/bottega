@@ -178,6 +178,9 @@
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
+    "orchestrator/src/release/release-rung-process.ts#refusalText": {
+      "test": "orchestrator/src/release/release-rung-runner.test.ts: parent backstop stalls an ignored runner and the release-run remedy clears on a normal retry"
+    },
     "orchestrator/src/monitor/monitor-retrieval-pins.ts#observeRetrievalPins": {
       "test": "orchestrator/src/monitor/monitor-retrieval-pins.test.ts: an empty stale-pin report carries the child stderr instead of a JSON parse error"
     },
