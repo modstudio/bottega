@@ -21,6 +21,9 @@ import { MIN_SAMPLE } from './route-selection.ts'
 import { AgentCapacityError, RoutingRefusalError } from './routing-refusal.ts'
 import { trainingDataEligibility } from './training-data-eligibility.ts'
 
+const READY = { acpRuntimeGaps: () => null }
+const readyPick = (job: string, agent?: string) => pick(job, agent, 0, true, null, READY)
+
 beforeEach(() => seedNeutralCodexQuotaReading())
 
 test('guide reports harness work without dropping externally delegated jobs', () => {
@@ -413,7 +416,7 @@ test('a named non-opted-in ACP agent remains eligible for a review lens', () => 
       )
       .run(new Date().toISOString(), name)
     refreshAgents()
-    expect(pick('review-lens', name)).toEqual({ agent: name, reason: 'explicit --agent' })
+    expect(readyPick('review-lens', name)).toEqual({ agent: name, reason: 'explicit --agent' })
   } finally {
     db()
       .query('UPDATE agent SET billing=?,route_metered=?,transport=?,probed_at=? WHERE name=?')
@@ -433,7 +436,7 @@ test('only a named ACP agent declared for fix is eligible for fix', () => {
       .run(JSON.stringify(['fix']), new Date().toISOString(), name)
     refreshAgents()
 
-    expect(pick('fix', name)).toEqual({ agent: name, reason: 'explicit --agent' })
+    expect(readyPick('fix', name)).toEqual({ agent: name, reason: 'explicit --agent' })
     expect(candidates('fix').find((candidate) => candidate.agent === name)).toMatchObject({
       eligible: false,
       why: expect.stringContaining('writing jobs require an agent named with --agent <name>'),
@@ -469,7 +472,7 @@ test('an enabled ACP agent declared for diagnose is routed when no CLI agent is 
       .run(JSON.stringify(['diagnose']), new Date().toISOString(), name)
     refreshAgents()
 
-    expect(pick('diagnose')).toMatchObject({ agent: name })
+    expect(readyPick('diagnose')).toMatchObject({ agent: name })
   } finally {
     const restore = db().query(
       'UPDATE agent SET enabled=?,disabled_reason=?,jobs=?,transport=?,probed_at=? WHERE name=?',

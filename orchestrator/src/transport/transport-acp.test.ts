@@ -23,6 +23,7 @@ import {
   failureKindFromStop,
   isAcpPilotJob,
   outcomeFromTransport,
+  resolveAcpLaunchBin,
   resolveCodexAcpBin,
   resolveTransportName,
   selectAgentForTransport,
@@ -647,30 +648,81 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     expect(selectAgentForTransport('cli', 'grok')).toBe('grok')
   })
 
-  test('preflight names a missing SDK', () => {
+  test('installing codex-acp or setting its path clears the default ACP executable gap', () => {
     const gap = acpRuntimeGaps({
-      sdkResolve: () => {
-        throw new Error('Cannot find module')
-      },
-      binExists: () => true,
-    })
-    expect(gap).toContain(ACP_PILOT_TASK)
-    expect(gap).toContain('@agentclientprotocol/sdk')
-  })
-
-  test('preflight names a missing codex-acp binary', () => {
-    const gap = acpRuntimeGaps({
-      sdkResolve: () => '/fake/sdk',
       binPath: '/no/such/codex-acp',
       binExists: () => false,
     })
     expect(gap).toContain(ACP_PILOT_TASK)
     expect(gap).toContain('codex-acp')
+    expect(gap).toContain('install codex-acp so it is on PATH')
+    expect(gap).toContain('set BOTTEGA_ACP_BIN to its path')
+    expect(
+      acpRuntimeGaps({
+        binPath: '/installed/codex-acp',
+        binExists: () => true,
+      }),
+    ).toBeNull()
   })
 
-  test('preflight names a missing ajv', () => {
+  test('machine setup clears the ACP executable gap only for an installable agent harness', () => {
+    const registered = { ...AGENTS.grok!, harness: 'grok' }
     const gap = acpRuntimeGaps({
-      sdkResolve: () => '/fake/sdk',
+      agentName: registered.name,
+      agent: registered,
+      platform: 'linux',
+      which: () => null,
+    })
+    expect(gap).toContain(`${PLATFORM_SLUG} machine setup apply`)
+    expect(
+      acpRuntimeGaps({
+        agentName: registered.name,
+        agent: registered,
+        which: () => '/installed/grok',
+        binExists: () => true,
+      }),
+    ).toBeNull()
+  })
+
+  test('a catalogued harness without an install route names its executable in the text remedy', () => {
+    const registered = {
+      ...AGENTS.grok!,
+      name: 'custom-acp',
+      harness: 'opencode',
+      bin: 'opencode',
+    }
+    const gap = acpRuntimeGaps({
+      agentName: registered.name,
+      agent: registered,
+      platform: 'linux',
+      which: () => null,
+    })
+    expect(gap).toContain('install opencode so it is on PATH')
+    expect(gap).not.toContain(`${PLATFORM_SLUG} machine setup apply`)
+  })
+
+  test('a Codex row does not mistake the Codex CLI for the codex-acp launch executable', () => {
+    const gap = acpRuntimeGaps({
+      agentName: 'codex',
+      agent: AGENTS.codex!,
+      which: (name) => (name === 'codex' ? '/usr/bin/codex' : null),
+      binExists: () => false,
+    })
+    expect(gap).toContain('codex-acp executable is not installed')
+    expect(gap).toContain('set BOTTEGA_ACP_BIN to its path')
+  })
+
+  test('the shared ACP launch selector uses agent bins only for grok and generic harnesses', () => {
+    const codexAcp = { env: { BOTTEGA_ACP_BIN: '/tools/codex-acp' } }
+    expect(resolveAcpLaunchBin(AGENTS.grok!, codexAcp)).toBe(AGENTS.grok!.bin)
+    expect(
+      resolveAcpLaunchBin({ ...AGENTS.grok!, name: 'custom', harness: 'opencode' }, codexAcp),
+    ).toBe(AGENTS.grok!.bin)
+    expect(resolveAcpLaunchBin(AGENTS.codex!, codexAcp)).toBe('/tools/codex-acp')
+  })
+
+  test('installing checkout dependencies clears the ajv gap', () => {
+    const gap = acpRuntimeGaps({
       ajvResolve: () => {
         throw new Error('Cannot find module')
       },
@@ -678,6 +730,8 @@ describe('ACP defaults Codex and preflight names the missing piece', () => {
     })
     expect(gap).toContain(ACP_PILOT_TASK)
     expect(gap).toContain('ajv')
+    expect(gap).toContain('bun install')
+    expect(acpRuntimeGaps({ ajvResolve: () => '/installed/ajv', binExists: () => true })).toBeNull()
   })
 })
 
@@ -686,7 +740,7 @@ describe('codex-acp executable resolution', () => {
     expect(
       resolveCodexAcpBin({
         env: { BOTTEGA_ACP_BIN: '/override/codex-acp' },
-        checkoutBin: '/checkout/node_modules/.bin/codex-acp',
+        checkoutBin: '/checkout/orchestrator/node_modules/.bin/codex-acp',
         exists: () => true,
         which: () => '/usr/bin/codex-acp',
       }),
@@ -697,18 +751,18 @@ describe('codex-acp executable resolution', () => {
     expect(
       resolveCodexAcpBin({
         env: {},
-        checkoutBin: '/checkout/node_modules/.bin/codex-acp',
-        exists: (path) => path === '/checkout/node_modules/.bin/codex-acp',
+        checkoutBin: '/checkout/orchestrator/node_modules/.bin/codex-acp',
+        exists: (path) => path === '/checkout/orchestrator/node_modules/.bin/codex-acp',
         which: () => '/usr/bin/codex-acp',
       }),
-    ).toBe('/checkout/node_modules/.bin/codex-acp')
+    ).toBe('/checkout/orchestrator/node_modules/.bin/codex-acp')
   })
 
   test('PATH is used when the checkout-local binary is absent', () => {
     expect(
       resolveCodexAcpBin({
         env: {},
-        checkoutBin: '/checkout/node_modules/.bin/codex-acp',
+        checkoutBin: '/checkout/orchestrator/node_modules/.bin/codex-acp',
         exists: () => false,
         which: () => '/usr/bin/codex-acp',
       }),
@@ -719,7 +773,7 @@ describe('codex-acp executable resolution', () => {
     expect(() =>
       resolveCodexAcpBin({
         env: {},
-        checkoutBin: '/checkout/node_modules/.bin/codex-acp',
+        checkoutBin: '/checkout/orchestrator/node_modules/.bin/codex-acp',
         exists: () => false,
         which: () => null,
       }),

@@ -127,6 +127,10 @@ export function harnessInstallRoute(
   const descriptor: HarnessMcpDescriptor = HARNESS_MCP_CATALOGUE[harness]
   return descriptor.install?.[platform] ?? null
 }
+export function setupInstallsHarness(harness: string, platform: NodeJS.Platform): boolean {
+  const name = harnessCatalogueName(harness)
+  return name !== null && harnessInstallRoute(name, platform) !== null
+}
 export function harnessDocumentation(harness: HarnessName): string {
   return HARNESS_MCP_CATALOGUE[harness].documentation
 }

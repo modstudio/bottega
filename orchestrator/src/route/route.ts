@@ -25,7 +25,10 @@ import type { SubscriptionCostContext } from '../run/run-subscription-cost.ts'
 import { calibrationFor } from '../runtime/calibration-port.ts'
 import { weigh } from '../score/score.ts'
 import { median } from '../state/statistics.ts'
-import { transportPinIneligibility } from '../transport/transport.ts'
+import {
+  acpRuntimeGaps as runtimeAcpRuntimeGaps,
+  transportPinIneligibility,
+} from '../transport/transport.ts'
 import {
   type BillingKeyHold,
   billingKeyHoldRefusal,
@@ -61,6 +64,7 @@ import {
 } from './route-cost-policy-adapter.ts'
 import { agentMeteredRouteEligibility } from './route-metered-policy-adapter.ts'
 import { missingRequiredCapability } from './route-policy.ts'
+import { type AcpRuntimeGapPort, applyRuntimeEligibility } from './route-runtime-eligibility.ts'
 import {
   type CurrentPolicySelection,
   currentPolicySelection,
@@ -97,6 +101,7 @@ type RouteConstraints = {
   project?: string | null
   routed?: RoutedSelection
   credentialFacts?: ProviderCredentialFacts
+  acpRuntimeGaps?: AcpRuntimeGapPort
 }
 
 type ProviderCredentialFact =
@@ -118,6 +123,7 @@ type CandidateOptions = {
   projectName?: string | null
   repositoryReader?: (project: Pick<Project, 'path'>) => string | null
   credentialFacts?: ProviderCredentialFacts
+  acpRuntimeGaps?: AcpRuntimeGapPort
 }
 
 /**
@@ -181,15 +187,6 @@ export function mcpCandidateIneligibility(
     listedTools,
     pattern: agent.mcpToolNamePattern,
   }).routingIneligibility
-}
-
-function applyMcpEligibility(
-  eligible: boolean,
-  why: string,
-  mcpWhy: string | null,
-): { eligible: boolean; why: string } {
-  if (!eligible || !mcpWhy) return { eligible, why }
-  return { eligible: false, why: mcpWhy }
 }
 
 /**
@@ -257,6 +254,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
     projectName,
     repositoryReader = currentProjectRepository,
     credentialFacts,
+    acpRuntimeGaps = runtimeAcpRuntimeGaps,
   } = options
   const j = job(jobName)
   const displayTimezone = readCachedDisplayTimezone(process.env)
@@ -342,7 +340,6 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
     )
   const result: Candidate[] = Object.keys(AGENTS).map((name) => {
     const a = AGENTS[name]!
-    const currentModel = modelOverride ?? a.model
     const failure = coolingByAgent.get(name)
     const billingHold = billingHoldByAgent.get(name)
     const subscriptionPacingHold = subscriptionPacingHoldByAgent.get(name)
@@ -355,7 +352,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
       coolingProbeAgent,
       displayTimezone,
     )
-    const window = currentAgentEvidence(evidenceRows, a, currentModel)
+    const window = currentAgentEvidence(evidenceRows, a, modelOverride ?? a.model)
     const recent = aggregateEvidence(window.rows)
     const { scored, failures } = recent
     const evidence = scored + failures
@@ -407,7 +404,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
       eligible = false
       why = missingCapability
     }
-    ;({ eligible, why } = applyMcpEligibility(eligible, why, mcpWhy))
+    ;({ eligible, why } = applyRuntimeEligibility(eligible, why, a, acpRuntimeGaps, mcpWhy))
     if (eligible && a.maxConcurrent && runningRunIds.length >= a.maxConcurrent) {
       eligible = false
       why = `at capacity (${a.maxConcurrent} running)`
@@ -547,6 +544,7 @@ export function evidenceFor(
     transportPinSource?: McpTransportPinFacts['transportPinSource']
     project: string | null | undefined
     credentialFacts?: ProviderCredentialFacts
+    acpRuntimeGaps?: AcpRuntimeGapPort
   },
 ): {
   cands: Candidate[]
@@ -564,6 +562,7 @@ export function evidenceFor(
     requiredMcp,
     transportPinSource,
     credentialFacts,
+    acpRuntimeGaps,
   } = options
   const requested =
     lens?.trim() && job(jobName).findings
@@ -578,6 +577,7 @@ export function evidenceFor(
     transportPinSource,
     projectName,
     credentialFacts,
+    acpRuntimeGaps,
   })
   if (requested) {
     const scoped =
@@ -590,6 +590,7 @@ export function evidenceFor(
             transportPinSource,
             projectName,
             credentialFacts,
+            acpRuntimeGaps,
           })
         : candidates(jobName, promptBytes, {
             stack: requested.value,
@@ -599,6 +600,7 @@ export function evidenceFor(
             transportPinSource,
             projectName,
             credentialFacts,
+            acpRuntimeGaps,
           })
     // A cooling candidate cannot establish that a scoped comparison is available.
     const eligible = scoped.filter((c) => c.eligible && !c.cooling)
@@ -647,6 +649,7 @@ function evidenceForPick(
     transportPinSource: constraints.transportPinSource,
     project: constraints.project,
     credentialFacts: constraints.credentialFacts,
+    acpRuntimeGaps: constraints.acpRuntimeGaps,
   })
 }
 
@@ -702,6 +705,7 @@ function namedCandidate(
     explicitlyNamedAgent: name,
     projectName: constraints.project,
     credentialFacts: constraints.credentialFacts,
+    acpRuntimeGaps: constraints.acpRuntimeGaps,
   })
   const candidate = rows.find((row) => row.agent === name)
   if (!candidate) throw new RoutingRefusalError(uncodedRefusal(`unknown agent "${name}"`))

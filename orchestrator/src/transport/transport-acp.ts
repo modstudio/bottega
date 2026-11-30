@@ -38,7 +38,7 @@ import {
   type NormalizedEvent,
   outcomeFromTransport,
   registerTransport,
-  resolveCodexAcpBin,
+  resolveAcpLaunchBin,
   resolveFsPath,
   stopErrorMessage,
   type TransportHandle,
@@ -760,8 +760,7 @@ async function acpOpenFailure(
 
 async function openAcp(opts: TransportStartOpts): Promise<TransportHandle> {
   const grok = opts.agent.name === 'grok'
-  const genericHarness = opts.agent.harness === 'opencode' || opts.agent.harness === 'goose'
-  const bin = opts.bin ?? (grok || genericHarness ? opts.agent.bin : resolveCodexAcpBin())
+  const bin = opts.bin ?? resolveAcpLaunchBin(opts.agent)
   const leaderSocket = grok ? acpLeaderSocketPath(opts.outPath, opts.srt?.runtimeDir) : null
   const agentArgv = acpHarnessArgv(opts.agent.harness ?? opts.agent.name, leaderSocket)
   const profile = opts.srt ? acpSandboxProfile(opts.srt.profile, leaderSocket) : null

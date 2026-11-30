@@ -1,6 +1,8 @@
 import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { assetPath } from '../../../shared/install-root.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import type { RequestSettings } from '../agent/goose-provider.ts'
 import {
   contractValidationFailures,
@@ -12,6 +14,7 @@ import { classify } from '../failure/failure.ts'
 import { job } from '../jobs/jobs.ts'
 import type { ProjectMcpSelection } from '../sandbox/project-mcp-scope.ts'
 import type { SandboxRuntimeConfig } from '../sandbox/sandbox.ts'
+import { setupInstallsHarness } from '../setup/setup-mcp.ts'
 import type { AjvValidator } from './ajv-validator.ts'
 import { loadAjvValidator } from './ajv-validator-loader.ts'
 import type { CodexAskExposure } from './codex-ask-exposure.ts'
@@ -505,7 +508,8 @@ export function resolveCodexAcpBin(opts?: {
 }): string {
   const override = (opts?.env ?? process.env).BOTTEGA_ACP_BIN
   if (override) return override
-  const checkoutBin = opts?.checkoutBin ?? assetPath('node_modules', '.bin', 'codex-acp')
+  const checkoutBin =
+    opts?.checkoutBin ?? assetPath('orchestrator', 'node_modules', '.bin', 'codex-acp')
   if (checkoutBin && (opts?.exists ?? existsSync)(checkoutBin)) return checkoutBin
   const found = (opts?.which ?? ((name: string) => Bun.which(name)))('codex-acp')
   if (found) return found
@@ -515,7 +519,6 @@ export function resolveCodexAcpBin(opts?: {
 }
 
 type AcpRuntimeGapOptions = {
-  sdkResolve?: () => string
   ajvResolve?: () => string
   binPath?: string
   binExists?: (path: string) => boolean
@@ -523,6 +526,17 @@ type AcpRuntimeGapOptions = {
   which?: (name: string) => string | null
   agentName?: string
   agent?: TransportAgent
+  platform?: NodeJS.Platform
+}
+
+export function resolveAcpLaunchBin(
+  agent: Pick<TransportAgent, 'name' | 'harness' | 'bin'>,
+  opts?: Parameters<typeof resolveCodexAcpBin>[0],
+): string {
+  if (agent.name === 'grok' || agent.harness === 'opencode' || agent.harness === 'goose') {
+    return agent.bin
+  }
+  return resolveCodexAcpBin(opts)
 }
 
 function resolveAcpRuntimeBin(
@@ -533,14 +547,19 @@ function resolveAcpRuntimeBin(
   binExists: (path: string) => boolean,
 ): string {
   if (opts?.binPath) return opts.binPath
-  if (agentName === 'grok') return which('grok') ?? 'grok'
-  const registeredBin = registered ? which(registered.bin) : null
-  return registeredBin ?? resolveCodexAcpBin({ env: opts?.env, exists: binExists, which })
+  const agent = registered ?? { name: agentName, bin: agentName }
+  const executable = resolveAcpLaunchBin(agent, {
+    env: opts?.env,
+    exists: binExists,
+    which,
+  })
+  return which(executable) ?? executable
 }
 
 function missingAcpExecutableGap(
   agentName: string,
   registered: TransportAgent | undefined,
+  platform: NodeJS.Platform,
 ): string {
   const executable =
     agentName === 'grok'
@@ -548,15 +567,30 @@ function missingAcpExecutableGap(
       : agentName === 'codex'
         ? 'codex-acp'
         : registered
-          ? `${agentName} ACP harness`
+          ? registered.bin
           : 'codex-acp'
-  return `ACP transport is a ${ACP_PILOT_TASK} pilot; the ${executable} executable is not installed`
+  const setupInstalls =
+    agentName !== 'codex' &&
+    registered?.harness &&
+    setupInstallsHarness(registered.harness, platform)
+  return renderRefusal(
+    refusal(
+      'transport.acp-executable-missing',
+      `ACP transport is a ${ACP_PILOT_TASK} pilot; the ${executable} executable is not installed`,
+      setupInstalls
+        ? { kind: 'command', argv: [PLATFORM_SLUG, 'machine', 'setup', 'apply'] }
+        : {
+            kind: 'edit',
+            text:
+              registered && agentName !== 'codex'
+                ? `install ${registered.bin} so it is on PATH`
+                : 'install codex-acp so it is on PATH, or set BOTTEGA_ACP_BIN to its path',
+          },
+    ),
+  )
 }
 
 export function acpRuntimeGaps(opts?: AcpRuntimeGapOptions): string | null {
-  const sdkResolve =
-    opts?.sdkResolve ??
-    (() => Bun.resolveSync('@agentclientprotocol/sdk', assetPath('orchestrator')))
   const ajvResolve =
     opts?.ajvResolve ??
     (() => {
@@ -568,23 +602,27 @@ export function acpRuntimeGaps(opts?: AcpRuntimeGapOptions): string | null {
   const which = opts?.which ?? ((name: string) => Bun.which(name))
   const binExists = opts?.binExists ?? existsSync
   try {
-    sdkResolve()
-  } catch {
-    return `ACP transport is a ${ACP_PILOT_TASK} pilot; the SDK @agentclientprotocol/sdk is not installed`
-  }
-  try {
     ajvResolve()
   } catch {
-    return `ACP transport is a ${ACP_PILOT_TASK} pilot; ajv is not installed`
+    return renderRefusal(
+      refusal(
+        'transport.acp-ajv-missing',
+        `ACP transport is a ${ACP_PILOT_TASK} pilot; ajv is not installed`,
+        {
+          kind: 'command',
+          argv: ['bun', 'install'],
+        },
+      ),
+    )
   }
   let binPath: string
   try {
     binPath = resolveAcpRuntimeBin(opts, agentName, registered, which, binExists)
   } catch {
-    return missingAcpExecutableGap(agentName, registered)
+    return missingAcpExecutableGap(agentName, registered, opts?.platform ?? process.platform)
   }
   if (!binExists(binPath)) {
-    return missingAcpExecutableGap(agentName, registered)
+    return missingAcpExecutableGap(agentName, registered, opts?.platform ?? process.platform)
   }
   return null
 }
@@ -598,9 +636,13 @@ export function transportFor(name: TransportName): AgentTransport {
   const factory = transports.get(name)
   if (!factory) {
     throw new Error(
-      `refusing transport selection: transport "${name}" is not registered\n` +
-        'invariant: Entrypoints register the standard transport adapters before selection.\n' +
-        'cleared by: call registerStandardTransports() before selecting a transport',
+      renderRefusal(
+        refusal(
+          'transport.adapter-unregistered',
+          `refusing transport selection: transport "${name}" is not registered\ninvariant: Entrypoints register the standard transport adapters before selection.`,
+          { kind: 'edit', text: 'call registerStandardTransports() before selecting a transport' },
+        ),
+      ),
     )
   }
   return factory()

@@ -2,10 +2,24 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../shared/brand.ts'
 import {
   harnessInstallerInvocationCounts,
+  releaseDoctorReportsAcpReady,
   releaseDownloadsReachedCurl,
   releaseInstallEnvironment,
   renderedHookCommand,
 } from './smoke-release-install.ts'
+
+test('release doctor requires every ACP line to report ready', () => {
+  expect(releaseDoctorReportsAcpReady('acp codex ready')).toBe(true)
+  expect(releaseDoctorReportsAcpReady('sandbox runtime available')).toBe(false)
+  expect(
+    releaseDoctorReportsAcpReady(
+      'acp codex informational — the SDK @agentclientprotocol/sdk is not installed',
+    ),
+  ).toBe(false)
+  expect(
+    releaseDoctorReportsAcpReady('acp codex ready\nacp grok informational — grok is missing'),
+  ).toBe(false)
+})
 
 test('release install environment drops inherited product and harness overrides', () => {
   const env = releaseInstallEnvironment(

@@ -80,7 +80,6 @@
     "orchestrator/src/settings/settings.ts": 5,
     "orchestrator/src/ship-cleanup/ship-cleanup.ts": 4,
     "orchestrator/src/subject/subjects.ts": 5,
-    "orchestrator/src/transport/transport.ts": 1,
     "orchestrator/src/workflow/workflow-catalogue-commands.ts": 1,
     "orchestrator/src/workflow/workflow-evidence-recording.ts": 1,
     "orchestrator/src/workflow/workflow-project-facts.ts": 3,
@@ -222,6 +221,9 @@
     },
     "orchestrator/src/jobs/delegation.ts#harnessDelegationRefusal": {
       "test": "orchestrator/src/jobs/delegation.test.ts: the command remedy clears the harness-delegation refusal"
+    },
+    "orchestrator/src/transport/transport.ts#acpRuntimeGaps": {
+      "test": "orchestrator/src/transport/transport-acp.test.ts: installing checkout dependencies clears the ajv gap"
     }
   }
 }

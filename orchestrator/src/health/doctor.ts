@@ -12,7 +12,7 @@ import {
 } from '../../../shared/machine-config.ts'
 import { doctorAgentStatus } from '../agent/agent-auth.ts'
 import { AGENTS, type AgentRow, agentRows } from '../agent/agent-registry.ts'
-import { cliVersion, versionBelow } from '../agent/agents.ts'
+import { type Agent, cliVersion, versionBelow } from '../agent/agents.ts'
 import { cliVersionAt } from '../agent/cli-version.ts'
 import { decideEffectiveEndpointApiKey, endpointApiKeyResolves } from '../agent/endpoint-api-key.ts'
 import {
@@ -84,6 +84,8 @@ import { reportProjectLifecycles } from './recipe-executable-doctor.ts'
 import { type RetrievalCheckResult, reportRetrieval } from './retrieval-doctor.ts'
 
 type DoctorFlags = { has(name: string): boolean }
+// Mirrors the route readiness port locally because doctor may not import the routing concern.
+type AcpRuntimeGapPort = (opts?: { agentName?: string; agent?: Agent }) => string | null
 type DoctorPresentation = DoctorReporter & {
   candidates(job: string): {
     agent: string
@@ -101,7 +103,8 @@ type DoctorPresentation = DoctorReporter & {
   }[]
   pick(job: string): { agent: string }
   jobs(): string[]
-  acpRuntimeGaps(): string | null
+  acpRuntimeGaps: AcpRuntimeGapPort
+  acpPilotDefaultAgent: string | undefined
   retrievalCheck(): Promise<RetrievalCheckResult>
 }
 
@@ -259,6 +262,26 @@ export function canonEvalDoctorDecision(input: {
 /** ACP is optional because built-in Codex writing jobs use the CLI transport. */
 export function doctorAcpStatus(gap: string | null): string {
   return gap ? `informational — ${gap}` : 'ready'
+}
+
+export function doctorAcpLines(
+  agents: readonly Agent[],
+  acpRuntimeGaps: AcpRuntimeGapPort,
+  pilotDefaultName: string | undefined,
+): string[] {
+  const pilotDefault = agents.find((agent) => agent.name === pilotDefaultName)
+  const reportedAgents = [
+    ...(pilotDefault ? [pilotDefault] : []),
+    ...agents.filter(
+      (agent) => agent.defaultTransport === 'acp' && agent.name !== pilotDefault?.name,
+    ),
+  ]
+  return reportedAgents.map(
+    (agent) =>
+      `acp ${agent.name.padEnd(10)} ${doctorAcpStatus(
+        acpRuntimeGaps({ agentName: agent.name, agent }),
+      )}`,
+  )
 }
 
 const WORKER_CHECK_SCRIPT = 'check:worker'
@@ -689,6 +712,7 @@ async function reportWorkerRuntimeForInstallLevel(
     writesRepo: boolean
   }) => boolean,
   acpRuntimeGaps: DoctorPresentation['acpRuntimeGaps'],
+  acpPilotDefaultAgent: DoctorPresentation['acpPilotDefaultAgent'],
   configuredUrl: string,
 ) {
   if (machineLevel === 'record') {
@@ -706,7 +730,8 @@ async function reportWorkerRuntimeForInstallLevel(
     .map((agent) => agent.name)
   log(sandboxRuntimeDoctorLine(await sandboxRuntimeAvailability()))
   log(`sandbox agents ${srtAgents.join(', ') || '(none)'} (read-only repository jobs)`)
-  log(`acp            ${doctorAcpStatus(acpRuntimeGaps())}`)
+  for (const line of doctorAcpLines(Object.values(AGENTS), acpRuntimeGaps, acpPilotDefaultAgent))
+    log(line)
   const local = localRegistrationDiagnosis(configuredUrl, modelHostModel())
   for (const line of local.lines) log(line)
   return local
@@ -717,7 +742,6 @@ export async function doctorCommand(
   presentation: DoctorPresentation,
   agentStatus: typeof doctorAgentStatus = doctorAgentStatus,
 ): Promise<void> {
-  const { has } = flags
   const { log, exitCode, candidates, pick, jobs, acpRuntimeGaps, retrievalCheck } = presentation
   const machineLevel = readMachineValue('machine.level') as MachineLevel
   const r = await workerHealthForInstallLevel(machineLevel)
@@ -862,6 +886,7 @@ export async function doctorCommand(
     log,
     isReadonlySandboxCandidate,
     acpRuntimeGaps,
+    presentation.acpPilotDefaultAgent,
     configuredUrl,
   )
   log(workerReachabilityLine(machineLevel, r))
@@ -870,7 +895,7 @@ export async function doctorCommand(
     // packet when asked in as many words. `bottega run start` wakes on its own; a
     // status check that silently powered on a shared machine would be a
     // surprise, and the surprise would land on a colleague.
-    if (has('wake')) {
+    if (flags.has('wake')) {
       const w = tryWake()
       log(`\nwake            ${w.sent ? 'SENT' : 'not sent'} — ${w.detail}`)
     } else {

@@ -18,6 +18,7 @@ import {
   SETUP_COMMAND_TIMEOUT_MS,
   type SetupCommandResult,
   setupCommandFailure,
+  setupInstallsHarness,
   stableMcpServers,
 } from './setup-mcp.ts'
 import { mcpRegistrationWriteRefusal } from './setup-registration-write.ts'
@@ -40,6 +41,12 @@ test('Linux harness routes declare curl and goose declares bzip2', () => {
     if (route.command.includes('curl')) expect(commands, harness).toContain('curl')
     if (harness === 'goose') expect(commands).toContain('bzip2')
   }
+})
+
+test('setup installability requires a catalogue entry with a platform route', () => {
+  expect(setupInstallsHarness('grok', 'linux')).toBe(true)
+  expect(setupInstallsHarness('opencode', 'linux')).toBe(false)
+  expect(setupInstallsHarness('custom', 'linux')).toBe(false)
 })
 
 test('classifies async setup command deadline and output failures', () => {

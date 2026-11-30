@@ -70,6 +70,11 @@ export function releaseDownloadsReachedCurl(
   )
 }
 
+export function releaseDoctorReportsAcpReady(output: string): boolean {
+  const acpLines = output.split(/\r?\n/).filter((line) => line.startsWith('acp '))
+  return acpLines.length > 0 && acpLines.every((line) => line.endsWith('ready'))
+}
+
 function object(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
 }
@@ -461,6 +466,7 @@ async function prepareReleaseProof(
       text: brewStub(join(paths.stub, 'codex'), join(root, 'brew.log')),
     },
     { path: join(paths.stub, 'curl'), text: curlStub(join(root, 'curl.log')) },
+    { path: join(paths.stub, 'codex-acp'), text: '#!/bin/sh\nexit 0\n' },
   ]
   for (const stub of stubs) {
     writeFileSync(stub.path, stub.text)
@@ -573,7 +579,7 @@ async function proveReleaseInstall(version: string, keep: boolean): Promise<numb
   try {
     const { archive, releaseDirectory } = await prepareReleaseProof(version, root, paths)
     const env = releaseInstallEnvironment(process.env, paths)
-    const repositoryRoot = resolve(import.meta.dir, '..')
+    const doctorEnv = { ...env, BOTTEGA_ACP_BIN: join(paths.stub, 'codex-acp') }
     const executable = join(paths.bin, PLATFORM_SLUG)
     const setupArgv = [executable, 'machine', 'setup', 'apply', '--yes', '--level', 'full']
     const curlLog = join(root, 'curl.log')
@@ -583,7 +589,7 @@ async function proveReleaseInstall(version: string, keep: boolean): Promise<numb
     results.push(
       await runStep(
         'install',
-        ['sh', join(repositoryRoot, 'install.sh'), `v${version}`],
+        ['sh', join(resolve(import.meta.dir, '..'), 'install.sh'), `v${version}`],
         paths.home,
         env,
       ),
@@ -598,7 +604,6 @@ async function proveReleaseInstall(version: string, keep: boolean): Promise<numb
       ),
       'install.sh release downloads did not both pass through the real curl path',
     )
-
     results.push(await runStep('setup apply', setupArgv, paths.home, env))
     const seededSettings = await seedProofSettings(paths, executable, env)
     results.push(...seededSettings)
@@ -609,7 +614,13 @@ async function proveReleaseInstall(version: string, keep: boolean): Promise<numb
     )
     assertFirstSetupInstallerCalls(assertionFailures, firstInstallerCounts)
 
-    results.push(await runStep('doctor', [executable, 'machine', 'doctor'], paths.home, env))
+    const doctor = await runStep('doctor', [executable, 'machine', 'doctor'], paths.home, doctorEnv)
+    results.push(doctor)
+    recordProofAssertion(
+      assertionFailures,
+      releaseDoctorReportsAcpReady(doctor.output),
+      'machine doctor did not report every ACP agent ready',
+    )
     results.push(await runStep('setup apply (second)', setupArgv, paths.home, env))
     const secondInstallerCounts = harnessInstallerInvocationCounts(
       readProofLog(brewLog),
@@ -620,8 +631,17 @@ async function proveReleaseInstall(version: string, keep: boolean): Promise<numb
       firstInstallerCounts,
       secondInstallerCounts,
     )
-    results.push(
-      await runStep('doctor (second)', [executable, 'machine', 'doctor'], paths.home, env),
+    const secondDoctor = await runStep(
+      'doctor (second)',
+      [executable, 'machine', 'doctor'],
+      paths.home,
+      doctorEnv,
+    )
+    results.push(secondDoctor)
+    recordProofAssertion(
+      assertionFailures,
+      releaseDoctorReportsAcpReady(secondDoctor.output),
+      'second machine doctor did not report every ACP agent ready',
     )
     results.push(await runHeartbeatArmProof(version, paths, executable, env, assertionFailures))
     return reportProof(results, assertionFailures)
