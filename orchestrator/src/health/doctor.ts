@@ -273,13 +273,12 @@ export function doctorAcpLines(
       (agent) => agent.defaultTransport === 'acp' && agent.name !== pilotDefault?.name,
     ),
   ]
-  return reportedAgents
-    .map(
-      (agent) =>
-        `acp ${agent.name.padEnd(10)} ${doctorAcpStatus(
-          acpRuntimeGaps({ agentName: agent.name, agent }),
-        )}`,
-    )
+  return reportedAgents.map(
+    (agent) =>
+      `acp ${agent.name.padEnd(10)} ${doctorAcpStatus(
+        acpRuntimeGaps({ agentName: agent.name, agent }),
+      )}`,
+  )
 }
 
 const WORKER_CHECK_SCRIPT = 'check:worker'
