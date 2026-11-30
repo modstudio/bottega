@@ -125,6 +125,7 @@ describe('required MCP routing', () => {
           requiredMcp: required,
           pinnedTransport: 'acp',
           transportPinSource: 'explicit',
+          acpRuntimeGaps: () => null,
         }),
       ).toThrow(
         /no eligible agent for job "understand"[\s\S]*codex: native project MCP attachment is unconfirmable: codex ACP launch has no verified project-server attachment; re-dispatch with --transport cli or drop --mcp[\s\S]*grok: native project MCP attachment is unconfirmable: grok ACP launch has no verified project-server attachment; re-dispatch with --transport cli or drop --mcp/,

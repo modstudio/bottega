@@ -101,6 +101,7 @@ type RouteConstraints = {
   project?: string | null
   routed?: RoutedSelection
   credentialFacts?: ProviderCredentialFacts
+  acpRuntimeGaps?: AcpRuntimeGapPort
 }
 
 type ProviderCredentialFact =
@@ -543,6 +544,7 @@ export function evidenceFor(
     transportPinSource?: McpTransportPinFacts['transportPinSource']
     project: string | null | undefined
     credentialFacts?: ProviderCredentialFacts
+    acpRuntimeGaps?: AcpRuntimeGapPort
   },
 ): {
   cands: Candidate[]
@@ -560,6 +562,7 @@ export function evidenceFor(
     requiredMcp,
     transportPinSource,
     credentialFacts,
+    acpRuntimeGaps,
   } = options
   const requested =
     lens?.trim() && job(jobName).findings
@@ -574,6 +577,7 @@ export function evidenceFor(
     transportPinSource,
     projectName,
     credentialFacts,
+    acpRuntimeGaps,
   })
   if (requested) {
     const scoped =
@@ -586,6 +590,7 @@ export function evidenceFor(
             transportPinSource,
             projectName,
             credentialFacts,
+            acpRuntimeGaps,
           })
         : candidates(jobName, promptBytes, {
             stack: requested.value,
@@ -595,6 +600,7 @@ export function evidenceFor(
             transportPinSource,
             projectName,
             credentialFacts,
+            acpRuntimeGaps,
           })
     // A cooling candidate cannot establish that a scoped comparison is available.
     const eligible = scoped.filter((c) => c.eligible && !c.cooling)
@@ -643,6 +649,7 @@ function evidenceForPick(
     transportPinSource: constraints.transportPinSource,
     project: constraints.project,
     credentialFacts: constraints.credentialFacts,
+    acpRuntimeGaps: constraints.acpRuntimeGaps,
   })
 }
 
@@ -698,6 +705,7 @@ function namedCandidate(
     explicitlyNamedAgent: name,
     projectName: constraints.project,
     credentialFacts: constraints.credentialFacts,
+    acpRuntimeGaps: constraints.acpRuntimeGaps,
   })
   const candidate = rows.find((row) => row.agent === name)
   if (!candidate) throw new RoutingRefusalError(uncodedRefusal(`unknown agent "${name}"`))

@@ -508,7 +508,8 @@ export function resolveCodexAcpBin(opts?: {
 }): string {
   const override = (opts?.env ?? process.env).BOTTEGA_ACP_BIN
   if (override) return override
-  const checkoutBin = opts?.checkoutBin ?? assetPath('node_modules', '.bin', 'codex-acp')
+  const checkoutBin =
+    opts?.checkoutBin ?? assetPath('orchestrator', 'node_modules', '.bin', 'codex-acp')
   if (checkoutBin && (opts?.exists ?? existsSync)(checkoutBin)) return checkoutBin
   const found = (opts?.which ?? ((name: string) => Bun.which(name)))('codex-acp')
   if (found) return found

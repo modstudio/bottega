@@ -579,11 +579,18 @@ test('a keyed add defaults to metered, stays out of automatic routing, and may b
         name,
       )
     refreshAgents()
-    expect(candidates('summarize').find((candidate) => candidate.agent === name)).toMatchObject({
+    expect(
+      candidates('summarize', 0, { acpRuntimeGaps: () => null }).find(
+        (candidate) => candidate.agent === name,
+      ),
+    ).toMatchObject({
       eligible: false,
       why: 'metered billing is not opted in for automatic routing',
     })
-    expect(pick('summarize', name)).toEqual({ agent: name, reason: 'explicit --agent' })
+    expect(pick('summarize', name, 0, true, undefined, { acpRuntimeGaps: () => null })).toEqual({
+      agent: name,
+      reason: 'explicit --agent',
+    })
   } finally {
     removeAgent(name)
   }

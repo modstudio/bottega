@@ -740,7 +740,7 @@ describe('codex-acp executable resolution', () => {
     expect(
       resolveCodexAcpBin({
         env: { BOTTEGA_ACP_BIN: '/override/codex-acp' },
-        checkoutBin: '/checkout/node_modules/.bin/codex-acp',
+        checkoutBin: '/checkout/orchestrator/node_modules/.bin/codex-acp',
         exists: () => true,
         which: () => '/usr/bin/codex-acp',
       }),
@@ -751,18 +751,18 @@ describe('codex-acp executable resolution', () => {
     expect(
       resolveCodexAcpBin({
         env: {},
-        checkoutBin: '/checkout/node_modules/.bin/codex-acp',
-        exists: (path) => path === '/checkout/node_modules/.bin/codex-acp',
+        checkoutBin: '/checkout/orchestrator/node_modules/.bin/codex-acp',
+        exists: (path) => path === '/checkout/orchestrator/node_modules/.bin/codex-acp',
         which: () => '/usr/bin/codex-acp',
       }),
-    ).toBe('/checkout/node_modules/.bin/codex-acp')
+    ).toBe('/checkout/orchestrator/node_modules/.bin/codex-acp')
   })
 
   test('PATH is used when the checkout-local binary is absent', () => {
     expect(
       resolveCodexAcpBin({
         env: {},
-        checkoutBin: '/checkout/node_modules/.bin/codex-acp',
+        checkoutBin: '/checkout/orchestrator/node_modules/.bin/codex-acp',
         exists: () => false,
         which: () => '/usr/bin/codex-acp',
       }),
@@ -773,7 +773,7 @@ describe('codex-acp executable resolution', () => {
     expect(() =>
       resolveCodexAcpBin({
         env: {},
-        checkoutBin: '/checkout/node_modules/.bin/codex-acp',
+        checkoutBin: '/checkout/orchestrator/node_modules/.bin/codex-acp',
         exists: () => false,
         which: () => null,
       }),
