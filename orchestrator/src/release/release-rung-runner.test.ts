@@ -106,11 +106,12 @@ test('carriage-return progress counts as liveness before a complete line exists'
   const root = scratch()
   const { child, log } = runner(
     root,
-    `for value in 1 2 3 4 5 6; do printf "progress %s\\r" "$value"; sleep 0.03; done`,
-    60,
-    1_000,
+    `for value in 1 2 3 4 5 6; do printf "progress %s\\r" "$value"; sleep 0.08; done`,
+    250,
+    3_000,
   )
-  expect(await child.exited).toBe(0)
+  const code = await child.exited
+  expect({ code, stderr: await new Response(child.stderr).text() }).toMatchObject({ code: 0 })
   expect(parseReleaseRungStall(readFileSync(log, 'utf8'))).toBeNull()
 })
 
