@@ -63,11 +63,13 @@ type NoteOptions = {
 const NOTE_LIST_DEFAULT_LIMIT = 50
 
 const repeat = (value: string, previous: string[] = []) => [...previous, value]
-const commaSeparated = (value: string) =>
-  value
+const repeatCommaSeparated = (value: string, previous: string[] = []) => [
+  ...previous,
+  ...value
     .split(',')
     .map((entry) => entry.trim())
-    .filter(Boolean)
+    .filter(Boolean),
+]
 const open = () => requireDatabase()
 const resolveReference = createHostedNoteReferenceResolver()
 const reference = (value: string, project?: string) =>
@@ -354,7 +356,13 @@ function registerNoteClassificationCommands(note: Command): void {
     .option('--out <directory>', 'write blind.json and key.json in this directory')
     .option('--per-class <n>', 'draw up to this many answers per class', '15')
     .option('--none <n>', 'draw up to this many none answers', '60')
-    .option('--include <labels>', 'include these comma-separated note labels', commaSeparated)
+    .addOption(
+      repeatable(
+        new Option('--include <labels>', 'include these comma-separated note labels')
+          .argParser(repeatCommaSeparated)
+          .default([]),
+      ),
+    )
     .action((options: NoteClassAnswersOptions) => {
       open()
       return noteClassAnswersCommand(options)
