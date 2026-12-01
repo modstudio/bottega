@@ -4,8 +4,11 @@
 import type { ChoiceQuestion } from '../../shared/typed-question/registry.ts'
 import { NOTE_DUPLICATE_QUESTION } from './note-duplicate-question.ts'
 
+export const NOTE_CLASS_ID = 'note_class'
+export const NOTE_CLASS_SUBJECT_KIND = 'note'
+
 const NOTE_CLASS_QUESTION_V1: ChoiceQuestion = {
-  id: 'note_class',
+  id: NOTE_CLASS_ID,
   version: 1,
   type: 'choice',
   threshold: 0.5,
@@ -63,3 +66,8 @@ export const TYPED_QUESTION_DECLARATIONS = [
   NOTE_CLASS_QUESTION,
   NOTE_CLASS_QUESTION_V3,
 ] as const
+
+export const NOTE_CLASS_QUESTIONS = TYPED_QUESTION_DECLARATIONS.filter(
+  (question): question is ChoiceQuestion =>
+    question.id === NOTE_CLASS_ID && question.type === 'choice',
+)

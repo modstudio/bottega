@@ -57,6 +57,7 @@ export async function noteClassAnswersCommand(
     if (options.seed === undefined || options.out === undefined)
       throw new Error('--sample requires --seed <value> and --out <directory>')
     const sample = drawNoteClassSample(answers, {
+      version,
       seed: options.seed,
       perClass: positiveInteger(options.perClass ?? '15', '--per-class', true),
       none: positiveInteger(options.none ?? '60', '--none', true),

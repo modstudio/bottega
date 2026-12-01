@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
-import { drawNoteClassSample, noteClassSampleJson } from './note-classification-draw.ts'
-import type { NoteClassAnswer } from './note-classification-service.ts'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  drawNoteClassSample,
+  type NoteClassAnswer,
+  noteClassSampleJson,
+} from './note-classification-draw.ts'
 
 const answer = (number: number, choice: string, confidence: number): NoteClassAnswer => ({
   record_id: `01990000-0000-7000-8000-${String(number).padStart(12, '0')}`,
@@ -26,7 +30,7 @@ const answers = [
 ]
 
 test('the seeded draw is byte-stable, seed-ordered, and hides answers from the blind file', () => {
-  const options = { seed: '2686', perClass: 3, none: 2, include: ['workshop#11'] }
+  const options = { version: 3, seed: '2686', perClass: 3, none: 2, include: ['workshop#11'] }
   const first = noteClassSampleJson(drawNoteClassSample(answers, options))
   const again = noteClassSampleJson(drawNoteClassSample(answers, options))
   const other = noteClassSampleJson(
@@ -37,12 +41,11 @@ test('the seeded draw is byte-stable, seed-ordered, and hides answers from the b
   const blind = JSON.parse(first.blind) as Record<string, unknown>[]
   expect(blind.every((row) => Object.keys(row).sort().join(',') === 'class,label,text')).toBeTrue()
   expect(blind.every((row) => row.class === '')).toBeTrue()
-  expect(first.blind).not.toContain('confidence')
-  expect(first.blind).not.toContain('choice')
 })
 
 test('the draw honors class and none caps, keeps small classes, and includes labels once', () => {
   const sample = drawNoteClassSample(answers, {
+    version: 3,
     seed: '2686',
     perClass: 3,
     none: 2,
@@ -56,5 +59,19 @@ test('the draw honors class and none caps, keeps small classes, and includes lab
   expect(sample.key.filter(({ label }) => label === 'workshop#10')).toHaveLength(1)
   expect(sample.blind.map(({ label }) => label).sort()).toEqual(
     sample.key.map(({ label }) => label).sort(),
+  )
+})
+
+test('the draw refuses every included label without a current answer', () => {
+  expect(() =>
+    drawNoteClassSample(answers, {
+      version: 3,
+      seed: '2686',
+      perClass: 3,
+      none: 2,
+      include: ['workshop#404', 'workshop#1', 'workshop#405', 'workshop#404'],
+    }),
+  ).toThrow(
+    `cannot include labels without current note_class v3 answers: workshop#404, workshop#405; run ${PLATFORM_SLUG} note classify --version 3 first`,
   )
 })

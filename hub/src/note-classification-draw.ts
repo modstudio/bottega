@@ -2,9 +2,19 @@
 /** Pure deterministic selection and blind/key projection for note_class labels. */
 
 import { createHash } from 'node:crypto'
-import type { NoteClassAnswer } from './note-classification-service.ts'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
+
+export type NoteClassAnswer = {
+  record_id: string
+  label: string
+  text: string
+  version: number
+  choice: string
+  confidence: number
+}
 
 export type NoteClassSampleOptions = {
+  version: number
   seed: string
   perClass: number
   none: number
@@ -69,6 +79,13 @@ export function drawNoteClassSample(
   answers: readonly NoteClassAnswer[],
   options: NoteClassSampleOptions,
 ): NoteClassSample {
+  const availableLabels = new Set(answers.map(({ label }) => label))
+  const missingLabels = [...new Set(options.include.filter((label) => !availableLabels.has(label)))]
+  if (missingLabels.length > 0)
+    throw new Error(
+      `cannot include labels without current note_class v${options.version} answers: ${missingLabels.join(', ')}; run ${PLATFORM_SLUG} note classify --version ${options.version} first`,
+    )
+
   const selected = new Map<string, { answer: NoteClassAnswer; stratum: string }>()
   const classes = [
     ...new Set(answers.map(({ choice }) => choice).filter((choice) => choice !== 'none')),

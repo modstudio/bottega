@@ -28,6 +28,7 @@ export const noteEvaluationModuleSpecs = [
       '../../shared/typed-question/registry.ts',
       '../../shared/typed-question/state-identity.ts',
       './db.ts',
+      './note-classification-draw.ts',
       './note-duplicate-question.ts',
       './note-evaluation.ts',
       './note-read.ts',
@@ -37,7 +38,7 @@ export const noteEvaluationModuleSpecs = [
   },
   {
     file: 'hub/src/note-classification-draw.ts',
-    allowed: ['node:crypto', './note-classification-service.ts'],
+    allowed: ['node:crypto', '../../shared/brand.ts'],
   },
   {
     file: 'hub/src/note-classification-cli.ts',

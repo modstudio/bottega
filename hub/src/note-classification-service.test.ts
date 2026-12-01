@@ -1,12 +1,15 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { newRecordId } from '../../shared/record-id.ts'
 import { typedQuestionStateIdentity } from '../../shared/typed-question/state-identity.ts'
+import { db, writeTransaction } from './db.ts'
 import {
   classifyProjectNotes,
   declaredNoteClassQuestion,
   readProjectNoteClassAnswers,
 } from './note-classification-service.ts'
+import { askHubTypedQuestionWithReuse } from './typed-question-service.ts'
 
 const notes = [
   {
@@ -39,29 +42,82 @@ const notes = [
 
 const listNotes = async () => ({ notes, total: notes.length })
 
+function recordTypedQuestionAnswer(values: readonly (string | number | null)[]): void {
+  writeTransaction((database) => {
+    database
+      .query(
+        `INSERT INTO typed_question_answer
+         (record_id,question_id,question_version,subject_kind,subject_ref,state_sha,state_json,
+          answer_json,model,input_tokens,latency_ms,error,created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .run(...values)
+  })
+}
+
 test('classifying the same version and state twice counts the second pass as reused', async () => {
-  const asked = new Set<string>()
-  const ask = async (input: {
-    subjectRef: string
-    question: { version: number }
-    state: unknown
-  }) => {
-    const key = `${input.question.version}:${input.subjectRef}:${JSON.stringify(input.state)}`
-    const reused = asked.has(key)
-    asked.add(key)
-    return { answer: { choice: 'none', confidence: 0.9, probabilities: {} }, reused }
+  const reuseNotes = notes.map((note) => ({ ...note, record_id: newRecordId() }))
+  const listCalls: unknown[] = []
+  const clientCalls: unknown[] = []
+  const classifiedNotes = async (filter: unknown) => {
+    listCalls.push(filter)
+    return { notes: reuseNotes, total: reuseNotes.length }
   }
-  const deps = { listNotes, ask, database: () => new Database(':memory:') }
+  const ask = (input: Parameters<typeof askHubTypedQuestionWithReuse>[0]) =>
+    askHubTypedQuestionWithReuse(input, {
+      ask: async (question, state) => {
+        clientCalls.push({ question, state })
+        return {
+          kind: 'answer',
+          answer: { choice: 'none', confidence: 0.9, probabilities: {} },
+          model: 'jev',
+          inputTokens: 1,
+          latencyMs: 1,
+        }
+      },
+      database: db,
+      record: (_database, values) => recordTypedQuestionAnswer(values),
+    })
+  const deps = { listNotes: classifiedNotes, ask, database: db }
   expect(await classifyProjectNotes('workshop', 3, deps)).toEqual({
     asked: 2,
     reused: 0,
     failed: 0,
   })
+  expect(clientCalls).toHaveLength(2)
+  clientCalls.length = 0
   expect(await classifyProjectNotes('workshop', 3, deps)).toEqual({
     asked: 0,
     reused: 2,
     failed: 0,
   })
+  expect(listCalls).toEqual([
+    { project: 'workshop', actionable: true },
+    { project: 'workshop', actionable: true },
+  ])
+  expect(clientCalls).toHaveLength(0)
+})
+
+test('a typed-question client error is counted as a failed classification', async () => {
+  const listCalls: unknown[] = []
+  const classifiedNotes = async (filter: unknown) => {
+    listCalls.push(filter)
+    return { notes: [{ ...notes[0]!, record_id: newRecordId() }], total: 1 }
+  }
+  const ask = (input: Parameters<typeof askHubTypedQuestionWithReuse>[0]) =>
+    askHubTypedQuestionWithReuse(input, {
+      ask: async () => ({
+        kind: 'error',
+        error: 'classifier unavailable',
+        latencyMs: 1,
+      }),
+      database: db,
+      record: (_database, values) => recordTypedQuestionAnswer(values),
+    })
+  expect(
+    await classifyProjectNotes('workshop', 3, { listNotes: classifiedNotes, ask, database: db }),
+  ).toEqual({ asked: 0, reused: 0, failed: 1 })
+  expect(listCalls).toEqual([{ project: 'workshop', actionable: true }])
 })
 
 test('an undeclared version refusal names every declared version', () => {

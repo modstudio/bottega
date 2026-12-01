@@ -6,29 +6,18 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import type { ChoiceQuestion } from '../../shared/typed-question/registry.ts'
 import { typedQuestionStateIdentity } from '../../shared/typed-question/state-identity.ts'
 import { db } from './db.ts'
+import type { NoteClassAnswer } from './note-classification-draw.ts'
 import { NOTE_DUPLICATE_CONCURRENCY } from './note-duplicate-question.ts'
 import { mapConcurrent } from './note-evaluation.ts'
 import { listProjectSlimNotes } from './note-read.ts'
-import { TYPED_QUESTION_DECLARATIONS } from './typed-question-declarations.ts'
+import {
+  NOTE_CLASS_ID,
+  NOTE_CLASS_QUESTIONS,
+  NOTE_CLASS_SUBJECT_KIND,
+} from './typed-question-declarations.ts'
 import { askHubTypedQuestionWithReuse } from './typed-question-service.ts'
 
-const NOTE_CLASS_ID = 'note_class'
-const NOTE_CLASS_SUBJECT_KIND = 'note'
 const READ_REMEDY = `run \`${PLATFORM_SLUG} record doctor\`, then retry`
-
-const NOTE_CLASS_QUESTIONS = TYPED_QUESTION_DECLARATIONS.filter(
-  (question): question is ChoiceQuestion =>
-    question.id === NOTE_CLASS_ID && question.type === 'choice',
-)
-
-export type NoteClassAnswer = {
-  record_id: string
-  label: string
-  text: string
-  version: number
-  choice: string
-  confidence: number
-}
 
 type Dependencies = {
   listNotes: typeof listProjectSlimNotes
