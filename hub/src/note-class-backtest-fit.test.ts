@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import {
   fitAndGateNoteClass,
   fitNoteClassCutoff,
+  NOTE_CLASS_FALLBACK_CUTOFF,
   type NoteClassBacktestRow,
   noteClassUnbiasedShare,
   splitNoteClassRows,
@@ -59,13 +60,15 @@ test('cutoff fitting chooses the lowest qualifying observed confidence', () => {
 })
 
 test('cutoff fitting falls back with too few answers or inadequate precision and holds the floor', () => {
-  expect(fitNoteClassCutoff([row('1', 'C1', 'C1', 0.9)], 'C1')).toBe(0.8)
+  expect(fitNoteClassCutoff([row('1', 'C1', 'C1', 0.9)], 'C1')).toBe(
+    NOTE_CLASS_FALLBACK_CUTOFF,
+  )
   expect(
     fitNoteClassCutoff(
       Array.from({ length: 6 }, (_, index) => row(`${index}`, 'none', 'C1', 0.9 - index / 10)),
       'C1',
     ),
-  ).toBe(0.8)
+  ).toBe(NOTE_CLASS_FALLBACK_CUTOFF)
   expect(
     fitNoteClassCutoff(
       [
@@ -160,7 +163,7 @@ test('a candidate class with no fit-half positives keeps the fallback cutoff and
     incumbentClasses: ['C1'],
   })
 
-  expect(report.cutoffs.C2).toBe(0.8)
+  expect(report.cutoffs.C2).toBe(NOTE_CLASS_FALLBACK_CUTOFF)
   expect(report.unvalidated).toEqual(['C2'])
 })
 

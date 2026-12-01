@@ -4,6 +4,8 @@
 import { createHash } from 'node:crypto'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 
+export const NOTE_CLASS_FALLBACK_CUTOFF = 0.8
+
 export type NoteClassBacktestAnswer = { choice: string; confidence: number } | null
 
 export type NoteClassBacktestRow = {
@@ -117,7 +119,7 @@ export function fitNoteClassCutoff(
     )
       return Math.max(0.3, threshold)
   }
-  return 0.8
+  return NOTE_CLASS_FALLBACK_CUTOFF
 }
 
 function prediction(
@@ -146,9 +148,13 @@ function gateChecks(
     candidatePrediction: prediction(
       row.candidate,
       candidateClasses,
-      (code) => cutoffs[code] ?? 0.8,
+      (code) => cutoffs[code] ?? NOTE_CLASS_FALLBACK_CUTOFF,
     ),
-    incumbentPrediction: prediction(row.incumbent, incumbentClasses, () => 0.8),
+    incumbentPrediction: prediction(
+      row.incumbent,
+      incumbentClasses,
+      () => NOTE_CLASS_FALLBACK_CUTOFF,
+    ),
     incumbentLabel: incumbentClasses.has(row.label) ? row.label : 'none',
   }))
   const candidateOverall = comparison(
