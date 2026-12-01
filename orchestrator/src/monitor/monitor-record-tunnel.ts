@@ -5,13 +5,13 @@ import { createConnection } from 'node:net'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { RECORD_MIGRATE_OPERATOR_CREDENTIAL } from '../../../shared/operator-credentials.ts'
+import { recordTunnelUnitName } from '../../../shared/record-tunnel.ts'
 import { operatorCredentialPresent } from '../config/operator-credential.ts'
 import {
   type RecordTunnelConfigurationFacts,
   recordTunnelDownRemedy,
   recordTunnelIsUnconfigured,
   recordTunnelUnconfiguredRemedy,
-  recordTunnelUnitName,
 } from '../record/record-tunnel-error.ts'
 import type { MonitorCondition } from './monitor-types.ts'
 

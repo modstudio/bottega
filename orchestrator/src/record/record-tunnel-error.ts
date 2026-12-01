@@ -7,8 +7,6 @@ import { launchdOwnerCommand } from '../../../shared/launchd-owners.ts'
 import { recordTunnelUnitName } from '../../../shared/record-tunnel.ts'
 import { installerRemedy } from '../health/launch-agent-doctor.ts'
 
-export { recordTunnelUnitName } from '../../../shared/record-tunnel.ts'
-
 const CONNECTION_FAILURE =
   /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b|failed to connect|connection (?:refused|closed|reset)|connect(?:ion)? timed out|connection timeout/i
 
@@ -49,5 +47,5 @@ export function recordTunnelFailure(
   if (recordTunnelIsUnconfigured(facts))
     return `${message}\nrecord tunnel is unconfigured; ${recordTunnelUnconfiguredRemedy(platform)}`
   if (!facts.tunnelApp) return message
-  return `${message}\nrecord tunnel com.user.record-tunnel is unavailable; ${recordTunnelDownRemedy(platform)}`
+  return `${message}\nrecord tunnel ${recordTunnelUnitName(platform)} is unavailable; ${recordTunnelDownRemedy(platform)}`
 }

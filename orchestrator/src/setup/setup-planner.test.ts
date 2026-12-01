@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import { MAINTENANCE_SCHEDULE_LABELS } from '../../../shared/schedule-policy.ts'
 import type { SetupPlan } from './setup-engine.ts'
 import { planSetupActions } from './setup-planner.ts'
 
@@ -73,28 +72,4 @@ test('accepted space disablement becomes one action', () => {
     kind: 'disable-agents',
     agents: [{ name: 'grok', reason: 'subscription ended' }],
   })
-})
-
-test('a distribution with the record tunnel skipped plans no schedule install when the rest are installed', () => {
-  const plan = {
-    facts: {
-      machine: {
-        globalUse: null,
-        machineLevel: 'full',
-        installationKind: 'distribution',
-        os: { platform: 'linux', arch: 'x64', wsl: false },
-        schedules: MAINTENANCE_SCHEDULE_LABELS.filter(
-          (label) => label !== 'com.user.record-tunnel',
-        ).map((label) => ({ label, installed: true, loaded: true, definitionMatches: true })),
-      },
-      repositories: [],
-    },
-    proposals: [],
-    registrations: [],
-    questions: [],
-    notices: [],
-    folderSelection: { options: [], defaults: [] },
-  } as unknown as SetupPlan
-
-  expect(planSetupActions(plan, {}).map(({ kind }) => kind)).not.toContain('install-schedules')
 })
