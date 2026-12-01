@@ -7,6 +7,7 @@ import { recordMachineKeyFilePath } from './config-directory.ts'
 import {
   clearRecordMachineKey,
   readRecordMachineKey,
+  replaceRecordMachineKey,
   writeRecordMachineKey,
 } from './record-machine-key.ts'
 
@@ -25,6 +26,8 @@ test('the file store creates the record machine key with mode 0600', () => {
   writeRecordMachineKey('fixture-key', environment)
   expect(statSync(recordMachineKeyFilePath(environment)).mode & 0o777).toBe(0o600)
   expect(readRecordMachineKey(environment)).toBe('fixture-key')
+  replaceRecordMachineKey('replacement-key', environment)
+  expect(readRecordMachineKey(environment)).toBe('replacement-key')
   clearRecordMachineKey(environment)
   expect(readRecordMachineKey(environment)).toBeNull()
 })

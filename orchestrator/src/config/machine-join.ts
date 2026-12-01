@@ -28,7 +28,7 @@ import {
 } from '../../../shared/machine-join-protocol.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import { readMachineKey } from '../../../shared/machine-key-store.ts'
-import { writeRecordMachineKey } from '../../../shared/record-machine-key.ts'
+import { replaceRecordMachineKey } from '../../../shared/record-machine-key.ts'
 import { readMachineSigningKey } from '../../../shared/machine-signing-key.ts'
 import {
   formatPairingCode,
@@ -346,7 +346,7 @@ async function acceptCredential(
           message.body,
         ),
       )
-      writeRecordMachineKey(credential.key, ports.env)
+      replaceRecordMachineKey(credential.key, ports.env)
       return
     }
     if (attempt < 2 && now(ports.at) < new Date(expiresAt).getTime())

@@ -349,15 +349,33 @@ realPostgres('RLS proof against real Postgres', () => {
       expect(denied.code).not.toBe(0)
     }
 
+    const replacementResponse = await fetch(`${apiUrl}/v1/config/machine-credentials`, {
+      method: 'POST',
+      headers: recordRequestHeaders({
+        bearerToken: tokenA,
+        headers: { 'content-type': 'application/json' },
+      }),
+      body: JSON.stringify({ machineId: ids.MACHINE_A, spaceId: authSpaceA }),
+    })
+    expect(replacementResponse.status).toBe(201)
+    const replacement = (await replacementResponse.json()) as { key: string }
+    expect(
+      (
+        await fetch(`${apiUrl}/v1/whoami`, {
+          headers: recordRequestHeaders({ apiKey: minted.key }),
+        })
+      ).status,
+    ).toBe(401)
+
     const deleted = await fetch(
       `${apiUrl}/v1/config/machine-credentials/${encodeURIComponent(ids.MACHINE_A)}`,
-      { method: 'DELETE', headers: recordRequestHeaders({ apiKey: minted.key }) },
+      { method: 'DELETE', headers: recordRequestHeaders({ apiKey: replacement.key }) },
     )
     expect([deleted.status, await deleted.json()]).toEqual([200, { deleted: true }])
     expect(
       (
         await fetch(`${apiUrl}/v1/whoami`, {
-          headers: recordRequestHeaders({ apiKey: minted.key }),
+          headers: recordRequestHeaders({ apiKey: replacement.key }),
         })
       ).status,
     ).toBe(401)

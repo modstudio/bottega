@@ -647,6 +647,10 @@ function recordApiAccessDependencies(
       headers: Headers,
       input: { machineId: string; spaceId: string },
     ) => {
+      const existing = await auth.api.listApiKeys({ headers })
+      for (const key of existing.apiKeys)
+        if (key.name === `machine:${input.machineId}`)
+          await auth.api.deleteApiKey({ headers, body: { keyId: key.id } })
       const created = await auth.api.createApiKey({
         headers,
         body: {

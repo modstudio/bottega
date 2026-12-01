@@ -60,3 +60,14 @@ export function clearRecordMachineKey(
   if (useFile(environment)) rmSync(recordMachineKeyFilePath(environment), { force: true })
   else deleteKeychainItem(SERVICE, ACCOUNT, runner)
 }
+
+export function replaceRecordMachineKey(
+  key: string,
+  environment: ConfigEnvironment = process.env,
+  runner?: SecurityRunner,
+): void {
+  clearRecordMachineKey(environment, runner)
+  writeRecordMachineKey(key, environment, runner)
+  if (readRecordMachineKey(environment, runner) !== key)
+    throw new Error('record machine key verification failed: the stored key did not match')
+}
