@@ -3,7 +3,7 @@ import type { RecordApiClient } from '../../src/record/record-api-client.ts'
 
 type ProjectUpsertInput = Parameters<RecordApiClient['upsertProject']>[0]
 
-export function hostedProjectFixture(
+function hostedProjectFixture(
   input: Pick<RecordProject, 'id' | 'name' | 'spaceId' | 'spaceName'> & Partial<RecordProject>,
 ): RecordProject {
   return {
