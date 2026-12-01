@@ -75,6 +75,18 @@ export function releaseDoctorReportsAcpReady(output: string): boolean {
   return acpLines.length > 0 && acpLines.every((line) => line.endsWith('ready'))
 }
 
+export function releaseCheckReachedVersionComparison(output: string): boolean {
+  return !output.includes('cannot read the reported version') && output.includes('reported version')
+}
+
+export function releaseCheckProofFailure(result: {
+  exitCode: number
+  output: string
+}): string | null {
+  if (releaseCheckReachedVersionComparison(result.output)) return null
+  return `release check did not reach the reported-version comparison from the repository root (exit ${result.exitCode}): ${result.output}`
+}
+
 function object(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
 }
@@ -562,11 +574,29 @@ async function runStartupProof(
   }
 }
 
+async function runReleaseCheckProof(
+  version: string,
+  executable: string,
+  env: Record<string, string | undefined>,
+  assertionFailures: string[],
+): Promise<void> {
+  const result = await runStep(
+    'release check',
+    [executable, 'release', 'check', `v${version}`],
+    resolve(import.meta.dir, '..'),
+    env,
+  )
+  const failure = releaseCheckProofFailure(result)
+  if (failure) assertionFailures.push(failure)
+}
+
+function unsupportedReleaseProof(): number {
+  console.error('release install proof requires darwin')
+  return 1
+}
+
 async function proveReleaseInstall(version: string, keep: boolean): Promise<number> {
-  if (process.platform !== 'darwin') {
-    console.error('release install proof requires darwin')
-    return 1
-  }
+  if (process.platform !== 'darwin') return unsupportedReleaseProof()
 
   const root = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-release-install-`))
   const paths: InstallProofPaths = {
@@ -595,6 +625,7 @@ async function proveReleaseInstall(version: string, keep: boolean): Promise<numb
       ),
     )
     results.push(await runStartupProof(executable, env))
+    await runReleaseCheckProof(version, executable, env, assertionFailures)
     recordProofAssertion(
       assertionFailures,
       releaseDownloadsReachedCurl(

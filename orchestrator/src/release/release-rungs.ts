@@ -4,8 +4,11 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { resolveInstallRoot } from '../../../shared/install-root.ts'
 import { projectByName } from '../project/projects.ts'
+import {
+  type ReleaseCheckoutRootDependencies,
+  releaseCheckoutRoot,
+} from './release-checkout-root.ts'
 import type { TrackedReleaseRung, TrackedReleaseRungs } from './release-decision.ts'
 import type { RequiredReleaseRung } from './release-required.ts'
 import { MAX_RELEASE_RUNG_BOUND_MS } from './release-rung-stall.ts'
@@ -151,12 +154,12 @@ export function registeredReleaseRungs():
 }
 
 export function writeRegisteredReleaseRungs(
-  fromDirectory = process.cwd(),
-  environment: Record<string, string | undefined> = process.env,
+  workingDirectory = process.cwd(),
+  checkoutDependencies: ReleaseCheckoutRootDependencies = {},
 ): string {
+  const root = releaseCheckoutRoot(workingDirectory, checkoutDependencies)
   const registered = registeredReleaseRungs()
   if (!registered.ok) throw new Error(`cannot generate release rungs: ${registered.error}`)
-  const root = resolveInstallRoot(fromDirectory, environment)
   writeFileSync(join(root, RELEASE_RUNGS_FILE), serialized(registered.rungs))
   return RELEASE_RUNGS_FILE
 }

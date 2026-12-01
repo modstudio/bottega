@@ -9,7 +9,9 @@ import { listTasks } from './task.ts'
 import type { TaskRow } from './task-row.ts'
 import {
   NOTE_CLASS_ACCEPT_CONFIDENCE,
-  NOTE_CLASS_QUESTION,
+  NOTE_CLASS_ACCEPT_POLICY,
+  type NOTE_CLASS_QUESTION,
+  type NoteClassAcceptPolicy,
   TYPED_QUESTION_DECLARATIONS,
 } from './typed-question-declarations.ts'
 import {
@@ -32,8 +34,7 @@ export function seedClassesFromTasks(tasks: readonly TaskRow[]): SeedClass[] {
   const question = selectNoteClassQuestion(liveClasses.map(({ code }) => code))
   return liveClasses
     .flatMap(({ task, code, name }) => {
-      // The newest declaration is the intentional fallback when no version matches the seed.
-      const definition = (question ?? NOTE_CLASS_QUESTION).criteria[code]
+      const definition = (question ?? NOTE_CLASS_FALLBACK_QUESTION).criteria[code]
       return definition
         ? [{ code, name, definition }]
         : [{ code, name, definition: task.body?.trim() || name }]
@@ -48,6 +49,7 @@ export async function readLiveSeedClasses(project = PLATFORM_SLUG): Promise<Seed
 type ClassPassDependencies = {
   credential(): Promise<{ available: true } | { available: false; reason: string }>
   ask: typeof askHubTypedQuestionWithReuse
+  acceptPolicy?: NoteClassAcceptPolicy
 }
 
 export type NoteClassPass = {
@@ -68,6 +70,15 @@ const NOTE_CLASS_QUESTIONS = TYPED_QUESTION_DECLARATIONS.filter(
   (question): question is typeof NOTE_CLASS_QUESTION =>
     question.id === 'note_class' && question.type === 'choice',
 )
+const NOTE_CLASS_FALLBACK_QUESTION = NOTE_CLASS_QUESTIONS.find(({ version }) => version === 1)!
+
+function noteClassAcceptConfidence(
+  version: number,
+  code: string,
+  policy: NoteClassAcceptPolicy = NOTE_CLASS_ACCEPT_POLICY,
+): number {
+  return policy[version]?.[code] ?? NOTE_CLASS_ACCEPT_CONFIDENCE
+}
 
 export function selectNoteClassQuestion(seedCodes: readonly string[]) {
   const seed = [...seedCodes].sort().join(',')
@@ -132,7 +143,8 @@ export async function runNoteClassPass(
       answer &&
       'choice' in answer &&
       seedCodes.has(answer.choice) &&
-      answer.confidence >= NOTE_CLASS_ACCEPT_CONFIDENCE
+      answer.confidence >=
+        noteClassAcceptConfidence(question.version, answer.choice, dependencies.acceptPolicy)
     ) {
       proposals.push({
         label: note.label,
