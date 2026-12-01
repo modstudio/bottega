@@ -31,12 +31,13 @@ test('refuses a workflow with a missing or extra job', () => {
       if (job === 'postgres') return postgresJobFixture()
       if (job === 'release-smoke') return releaseSmokeJobFixture().trimEnd()
       if (job === 'orchestrator') return orchestratorJobFixture()
+      if (job === 'checkout-cli-confinement') return checkoutCliConfinementJobFixture()
       if (job === 'ci')
         return `  ${job}:\n    needs: [${expectedWorkflowJobNames()
           .filter((name) => name !== 'ci')
           .join(
             ', ',
-          )}]\n    steps:\n      - run: jq -e 'all(to_entries[]; .value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped"))'`
+          )}]\n    steps:\n      - run: jq -e 'all(to_entries[]; .value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped"))' <<<"$RESULTS"`
       return `  ${job}:\n    runs-on: ubuntu-latest`
     })
     .join('\n')}\n`
@@ -106,16 +107,27 @@ test('pins the aggregate acceptance for the skipped pull-request-only job', () =
   ).toThrow('ci aggregate must accept only success, or a skipped checkout-cli-confinement job')
 })
 
+test('refuses an aggregate acceptance with an appended cancelled result', () => {
+  expect(() =>
+    checkCiWorkflow(
+      readWorkflowFixture().replace(
+        'and .value.result == "skipped"))\' <<<"$RESULTS"',
+        'and .value.result == "skipped")) or .value.result == "cancelled")\' <<<"$RESULTS"',
+      ),
+    ),
+  ).toThrow('ci aggregate must accept only success, or a skipped checkout-cli-confinement job')
+})
+
 test('refuses a needed job that targets a macOS runner', () => {
   expect(() =>
     checkCiWorkflow(
       readWorkflowFixture().replace(
-        '  checkout-cli-confinement:\n    runs-on: ubuntu-latest',
-        '  checkout-cli-confinement:\n    runs-on: macos-15',
+        '  secrets:\n    runs-on: ubuntu-latest',
+        '  secrets:\n    runs-on: macos-15',
       ),
     ),
   ).toThrow(
-    'CI job checkout-cli-confinement targets a macOS runner but the required ci check needs it; move it to .github/workflows/macos-nightly.yml',
+    'CI job secrets targets a macOS runner but the required ci check needs it; move it to .github/workflows/macos-nightly.yml',
   )
 })
 
@@ -123,12 +135,12 @@ test('refuses a needed job whose matrix lists a macOS runner', () => {
   expect(() =>
     checkCiWorkflow(
       readWorkflowFixture().replace(
-        '  checkout-cli-confinement:\n    runs-on: ubuntu-latest',
-        `  checkout-cli-confinement:\n    strategy:\n      matrix:\n        os: [ubuntu-24.04, macos-15]\n    runs-on: \${{ matrix.os }}`,
+        '  secrets:\n    runs-on: ubuntu-latest',
+        `  secrets:\n    strategy:\n      matrix:\n        os: [ubuntu-24.04, macos-15]\n    runs-on: \${{ matrix.os }}`,
       ),
     ),
   ).toThrow(
-    'CI job checkout-cli-confinement targets a macOS runner but the required ci check needs it; move it to .github/workflows/macos-nightly.yml',
+    'CI job secrets targets a macOS runner but the required ci check needs it; move it to .github/workflows/macos-nightly.yml',
   )
 })
 
@@ -356,6 +368,14 @@ test('accepts the real macOS nightly workflow', () => {
   expect(() => checkMacosNightlyWorkflow(readMacosNightlyWorkflow())).not.toThrow()
 })
 
+test('macOS nightly workflow requires its cron schedule', () => {
+  expect(() =>
+    checkMacosNightlyWorkflow(
+      readMacosNightlyWorkflow().replace("    - cron: '17 7 * * *'\n", ''),
+    ),
+  ).toThrow('must declare a scheduled cron trigger')
+})
+
 test('macOS nightly workflow requires manual dispatch', () => {
   expect(() =>
     checkMacosNightlyWorkflow(readMacosNightlyWorkflow().replace('  workflow_dispatch:\n', '')),
@@ -387,6 +407,128 @@ test('macOS nightly workflow refuses job-level conditions', () => {
       ),
     ),
   ).toThrow('remove its job-level if condition')
+})
+
+test('macOS nightly migration compatibility runs the migrate command', () => {
+  expect(() =>
+    checkMacosNightlyWorkflow(
+      readMacosNightlyWorkflow().replace(
+        'run: ./bin/bottega machine migrate',
+        'run: ./bin/bottega machine status',
+      ),
+    ),
+  ).toThrow('migration-compatibility job must run ./bin/bottega machine migrate')
+})
+
+test('macOS nightly migration compatibility prints the SQLite version', () => {
+  expect(() =>
+    checkMacosNightlyWorkflow(
+      readMacosNightlyWorkflow().replace('select sqlite_version() version', 'select 1 version'),
+    ),
+  ).toThrow('migration-compatibility job must print the SQLite version Bun links')
+})
+
+test('macOS nightly install proof keeps its timeout', () => {
+  expect(() =>
+    checkMacosNightlyWorkflow(
+      readMacosNightlyWorkflow().replace(
+        '  install-proof:\n    runs-on: macos-15\n    timeout-minutes: 30\n',
+        '  install-proof:\n    runs-on: macos-15\n',
+      ),
+    ),
+  ).toThrow('install-proof job must have a 30 minute timeout')
+})
+
+test('macOS nightly install proof uses the frozen lockfile', () => {
+  expect(() =>
+    checkMacosNightlyWorkflow(
+      readMacosNightlyWorkflow().replace(
+        'run: bun install --frozen-lockfile',
+        'run: bun install --silent',
+      ),
+    ),
+  ).toThrow('install-proof job must install frozen dependencies')
+})
+
+test('macOS nightly install proof runs its proof command', () => {
+  expect(() =>
+    checkMacosNightlyWorkflow(
+      readMacosNightlyWorkflow().replace(
+        'run: bun run release:install-proof -- "v$(jq -r .version package.json)"',
+        'run: bun run release:install-proof',
+      ),
+    ),
+  ).toThrow('install-proof job must run bun run release:install-proof')
+})
+
+test('macOS nightly checkout confinement runs the default proof', () => {
+  expect(() =>
+    checkMacosNightlyWorkflow(
+      readMacosNightlyWorkflow().replace(
+        'run: bun run --cwd orchestrator check:checkout-cli-confinement\n',
+        'run: bun run --cwd orchestrator check:checkout-cli-confinement --stale-flag\n',
+      ),
+    ),
+  ).toThrow(
+    'checkout-cli-confinement job must run bun run --cwd orchestrator check:checkout-cli-confinement',
+  )
+})
+
+test('macOS nightly checkout confinement runs the source proof', () => {
+  expect(() =>
+    checkMacosNightlyWorkflow(
+      readMacosNightlyWorkflow().replace(
+        'run: bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source',
+        'run: bun run --cwd orchestrator check:checkout-cli-confinement --stale-flag -- --force-source',
+      ),
+    ),
+  ).toThrow(
+    'checkout-cli-confinement job must run bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source',
+  )
+})
+
+test('macOS nightly workflow refuses a direct bun test step', () => {
+  expect(() =>
+    checkMacosNightlyWorkflow(
+      readMacosNightlyWorkflow().replace(
+        '      - name: Prove the release installs\n',
+        '      - name: Direct test\n        run: bun test\n      - name: Prove the release installs\n',
+      ),
+    ),
+  ).toThrow('CI workflow run steps must not invoke bun test directly')
+})
+
+test('CI checkout confinement pins its default command', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  expect(() =>
+    checkCiWorkflow(
+      workflow.replace(
+        'run: bun run --cwd orchestrator check:checkout-cli-confinement\n',
+        'run: bun run --cwd orchestrator check:checkout-cli-confinement --stale-flag\n',
+      ),
+    ),
+  ).toThrow(
+    'checkout-cli-confinement job must run bun run --cwd orchestrator check:checkout-cli-confinement',
+  )
+})
+
+test('CI checkout confinement pins its runner', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  expect(() =>
+    checkCiWorkflow(
+      workflow.replace(
+        "  checkout-cli-confinement:\n    if: github.event_name == 'pull_request'\n    runs-on: ubuntu-24.04",
+        "  checkout-cli-confinement:\n    if: github.event_name == 'pull_request'\n    runs-on: macos-15",
+      ),
+    ),
+  ).toThrow('checkout-cli-confinement CI job must run on ubuntu-24.04')
+})
+
+test('CI checkout confinement pins its pull request condition', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  expect(() =>
+    checkCiWorkflow(workflow.replace("    if: github.event_name == 'pull_request'\n", '')),
+  ).toThrow("checkout-cli-confinement CI job must keep if: github.event_name == 'pull_request'")
 })
 
 test('accepts the real release workflow', () => {
@@ -464,12 +606,13 @@ function readWorkflowFixture() {
       if (job === 'postgres') return postgresJobFixture()
       if (job === 'release-smoke') return releaseSmokeJobFixture().trimEnd()
       if (job === 'orchestrator') return orchestratorJobFixture()
+      if (job === 'checkout-cli-confinement') return checkoutCliConfinementJobFixture()
       if (job === 'ci')
         return `  ${job}:\n    needs: [${expectedWorkflowJobNames()
           .filter((name) => name !== 'ci')
           .join(
             ', ',
-          )}]\n    steps:\n      - run: jq -e 'all(to_entries[]; .value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped"))'`
+          )}]\n    steps:\n      - run: jq -e 'all(to_entries[]; .value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped"))' <<<"$RESULTS"`
       return `  ${job}:\n    runs-on: ubuntu-latest`
     })
     .join('\n')}\n`
@@ -479,6 +622,15 @@ function orchestratorJobFixture() {
   return `  orchestrator:
     runs-on: ubuntu-24.04
     timeout-minutes: ${ORCHESTRATOR_JOB_TIMEOUT_MINUTES}`
+}
+
+function checkoutCliConfinementJobFixture() {
+  return `  checkout-cli-confinement:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: bun run --cwd orchestrator check:checkout-cli-confinement
+      - run: bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source`
 }
 
 function releaseSmokeJobFixture() {

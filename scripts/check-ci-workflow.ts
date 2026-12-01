@@ -17,8 +17,12 @@ const playwrightTrustWorkspaceCommand =
 const releaseSmokeCommand = 'bun scripts/smoke-release.ts'
 const migrationCommand = `./bin/${PLATFORM_SLUG} machine migrate`
 const aggregateAcceptance =
-  '.value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped")'
+  'jq -e \'all(to_entries[]; .value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped"))\' <<<"$RESULTS"'
 const installProofCommand = 'bun run release:install-proof -- "v$(jq -r .version package.json)"'
+const checkoutCliConfinementCommands = [
+  'bun run --cwd orchestrator check:checkout-cli-confinement',
+  'bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source',
+] as const
 const nightlyJobNames = [
   'checkout-cli-confinement',
   'migration-compatibility',
@@ -307,6 +311,20 @@ export function checkCiWorkflow(source: string): void {
       `CI aggregate needs do not match check plan: missing ${missing.join(', ') || 'none'}; unknown ${unknown.join(', ') || 'none'}`,
     )
   }
+  const checkoutCliConfinement = workflowJob(source, 'checkout-cli-confinement')
+  if (!/^ {4}runs-on:\s*ubuntu-24\.04\s*$/m.test(checkoutCliConfinement)) {
+    throw new Error('checkout-cli-confinement CI job must run on ubuntu-24.04')
+  }
+  if (!/^ {4}if:\s*github\.event_name == 'pull_request'\s*$/m.test(checkoutCliConfinement)) {
+    throw new Error(
+      "checkout-cli-confinement CI job must keep if: github.event_name == 'pull_request'",
+    )
+  }
+  for (const command of checkoutCliConfinementCommands) {
+    if (!workflowRunCommands(checkoutCliConfinement).includes(command)) {
+      throw new Error(`checkout-cli-confinement job must run ${command}`)
+    }
+  }
   for (const jobName of [...actualNeeds, 'ci']) {
     if (/macos/i.test(workflowJob(source, jobName))) {
       throw new Error(
@@ -314,7 +332,7 @@ export function checkCiWorkflow(source: string): void {
       )
     }
   }
-  if (!workflowJob(source, 'ci').includes(aggregateAcceptance)) {
+  if (!workflowRunCommands(workflowJob(source, 'ci')).includes(aggregateAcceptance)) {
     throw new Error(
       `ci aggregate must accept only success, or a skipped checkout-cli-confinement job: ${aggregateAcceptance}`,
     )
@@ -407,10 +425,7 @@ function checkNightlyInstallProof(source: string): void {
 
 function checkNightlyCheckoutConfinement(source: string): void {
   const confinement = workflowJob(source, 'checkout-cli-confinement')
-  for (const command of [
-    'bun run --cwd orchestrator check:checkout-cli-confinement',
-    'bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source',
-  ]) {
+  for (const command of checkoutCliConfinementCommands) {
     if (!workflowRunCommands(confinement).includes(command)) {
       throw new Error(`checkout-cli-confinement job must run ${command}`)
     }
@@ -424,6 +439,7 @@ export function checkMacosNightlyWorkflow(source: string): void {
   checkNightlyMigrationCompatibility(source)
   checkNightlyInstallProof(source)
   checkNightlyCheckoutConfinement(source)
+  checkNoDirectBunTests(source)
 }
 
 /** Keeps release creation inside the release publisher; check-bun-versions owns the Bun declaration. */
