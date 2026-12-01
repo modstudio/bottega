@@ -15,15 +15,19 @@ const playwrightBunInstallCommand = 'npm install --global "bun@$(cat .bun-versio
 const playwrightTrustWorkspaceCommand =
   'git config --system --add safe.directory "$GITHUB_WORKSPACE"'
 const releaseSmokeCommand = 'bun scripts/smoke-release.ts'
-const pathGatedJobs = ['migration-paths', 'migration-compatibility', 'install-proof'] as const
-const migrationPaths =
-  "orchestrator/migrations hub/migrations hub/src/migrations.ts shared/migration-source.ts ':(glob)orchestrator/src/database/*migration*.ts'"
 const migrationCommand = `./bin/${PLATFORM_SLUG} machine migrate`
-const installProofPaths =
-  'install.sh scripts/smoke-release-install.ts scripts/release-startup.ts scripts/build-binary.ts scripts/build-release-artifacts.ts scripts/release-config.ts orchestrator/hooks/ orchestrator/src/setup/ orchestrator/src/settings/ orchestrator/src/canon/ orchestrator/src/health/ orchestrator/src/mcp/mcp-board-tools.ts hub/src/doctor.ts orchestrator/migrations hub/migrations shared/attribution-markers.json shared/embedded-assets.ts shared/heartbeat-guidance.ts shared/launch-agent-liveness.ts shared/launchd-owners.ts shared/install-root.ts shared/runtime-assets.ts shared/secret-shaped-rules.json shared/self-spawn.ts shared/shell-quote.ts shared/store-write-lock.c shared/store-write-lock.ts orchestrator/src/record/record-session.ts'
 const aggregateAcceptance =
-  '.value.result == "success" or ((.key == "checkout-cli-confinement" or .key == "migration-compatibility" or .key == "install-proof") and .value.result == "skipped")'
+  'jq -e \'all(to_entries[]; .value.result == "success" or (.key == "checkout-cli-confinement" and .value.result == "skipped"))\' <<<"$RESULTS"'
 const installProofCommand = 'bun run release:install-proof -- "v$(jq -r .version package.json)"'
+const checkoutCliConfinementCommands = [
+  'bun run --cwd orchestrator check:checkout-cli-confinement',
+  'bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source',
+] as const
+const nightlyJobNames = [
+  'checkout-cli-confinement',
+  'migration-compatibility',
+  'install-proof',
+] as const
 export const ORCHESTRATOR_JOB_TIMEOUT_MINUTES = 15
 const ciReleaseSmokeCondition =
   "github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'"
@@ -135,60 +139,6 @@ function checkCiReleaseSmokeJob(source: string): void {
       `.github/workflows/ci.yml release-smoke command is not gated on pull_request, merge_group or workflow_dispatch; add "if: ${ciReleaseSmokeCondition}" to the step that runs ${releaseSmokeCommand}`,
     )
   }
-}
-
-function checkMigrationCompatibilityJobs(source: string): void {
-  const paths = workflowJob(source, 'migration-paths')
-  if (!paths.includes('runs-on: ubuntu-24.04'))
-    throw new Error('migration-paths job must make its path decision on ubuntu-24.04')
-  if (!paths.includes(`git diff --quiet "$BASE_SHA" HEAD -- ${migrationPaths}`))
-    throw new Error(`migration-paths job must compare ${migrationPaths} against the event base`)
-  if (!paths.includes('changed: ${{ steps.changes.outputs.changed }}'))
-    throw new Error('migration-paths job must expose its changed decision')
-  if (!paths.includes('install-proof: ${{ steps.install-proof.outputs.changed }}'))
-    throw new Error('migration-paths job must expose its install-proof decision')
-  if (!paths.includes(`git diff --quiet "$BASE_SHA" HEAD -- ${installProofPaths}`))
-    throw new Error(`migration-paths job must compare ${installProofPaths} for the install proof`)
-
-  const compatibility = workflowJob(source, 'migration-compatibility')
-  if (!compatibility.includes('needs: migration-paths'))
-    throw new Error('migration-compatibility job must need migration-paths')
-  if (!compatibility.includes("if: needs.migration-paths.outputs.changed == 'true'"))
-    throw new Error('migration-compatibility job must skip unless migration paths changed')
-  if (!compatibility.includes('runs-on: macos-15'))
-    throw new Error('migration-compatibility job must run on macos-15')
-  if (!workflowRunCommands(compatibility).includes(migrationCommand))
-    throw new Error(`migration-compatibility job must run ${migrationCommand}`)
-  if (!compatibility.includes('select sqlite_version() version'))
-    throw new Error('migration-compatibility job must print the SQLite version Bun links')
-
-  const aggregate = workflowJob(source, 'ci')
-  if (!aggregate.includes(aggregateAcceptance))
-    throw new Error(
-      `ci aggregate must accept only success, or skipped for gated jobs: ${aggregateAcceptance}`,
-    )
-}
-
-function checkInstallProofJob(source: string): void {
-  const installProof = workflowJob(source, 'install-proof')
-  if (!installProof.includes('needs: migration-paths'))
-    throw new Error('install-proof job must need migration-paths')
-  if (!installProof.includes("if: needs.migration-paths.outputs.install-proof == 'true'"))
-    throw new Error('install-proof job must skip unless install proof paths changed')
-  if (!installProof.includes('runs-on: macos-15'))
-    throw new Error('install-proof job must run on macos-15')
-  if (!installProof.includes('timeout-minutes: 30'))
-    throw new Error('install-proof job must have a 30 minute timeout')
-  if (!installProof.includes('bun-version-file: .bun-version'))
-    throw new Error('install-proof job must install Bun from .bun-version')
-  if (!workflowRunCommands(installProof).includes('bun install --frozen-lockfile'))
-    throw new Error('install-proof job must install frozen dependencies')
-  if (!workflowRunCommands(installProof).includes(installProofCommand))
-    throw new Error(`install-proof job must run ${installProofCommand}`)
-
-  const aggregate = workflowJob(source, 'ci')
-  if (!aggregate.includes(aggregateAcceptance))
-    throw new Error('ci aggregate must accept a path-skipped install-proof job')
 }
 
 function checkOrchestratorJob(source: string): void {
@@ -337,16 +287,30 @@ export function expectedWorkflowJobNames(): string[] {
     'static',
     ...CHECK_LEGS.flatMap((leg) => (leg.ciJob === null ? [] : [leg.ciJob])),
     ...CI_ONLY_JOBS,
-    ...pathGatedJobs,
     'root',
     'ci',
   ].sort()
 }
 
+function checkCiCheckoutCliConfinement(source: string): void {
+  const checkoutCliConfinement = workflowJob(source, 'checkout-cli-confinement')
+  if (!/^ {4}runs-on:\s*ubuntu-24\.04\s*$/m.test(checkoutCliConfinement)) {
+    throw new Error('checkout-cli-confinement CI job must run on ubuntu-24.04')
+  }
+  if (!/^ {4}if:\s*github\.event_name == 'pull_request'\s*$/m.test(checkoutCliConfinement)) {
+    throw new Error(
+      "checkout-cli-confinement CI job must keep if: github.event_name == 'pull_request'",
+    )
+  }
+  for (const command of checkoutCliConfinementCommands) {
+    if (!workflowRunCommands(checkoutCliConfinement).includes(command)) {
+      throw new Error(`checkout-cli-confinement job must run ${command}`)
+    }
+  }
+}
+
 export function checkCiWorkflow(source: string): void {
   checkCiReleaseSmokeJob(source)
-  checkMigrationCompatibilityJobs(source)
-  checkInstallProofJob(source)
   checkOrchestratorJob(source)
   const actual = workflowJobNames(source).sort()
   const expected = expectedWorkflowJobNames()
@@ -362,6 +326,19 @@ export function checkCiWorkflow(source: string): void {
     const unknown = actualNeeds.filter((name) => !expectedNeeds.includes(name))
     throw new Error(
       `CI aggregate needs do not match check plan: missing ${missing.join(', ') || 'none'}; unknown ${unknown.join(', ') || 'none'}`,
+    )
+  }
+  checkCiCheckoutCliConfinement(source)
+  for (const jobName of [...actualNeeds, 'ci']) {
+    if (/macos/i.test(workflowJob(source, jobName))) {
+      throw new Error(
+        `CI job ${jobName} targets a macOS runner but the required ci check needs it; move it to .github/workflows/macos-nightly.yml`,
+      )
+    }
+  }
+  if (!workflowRunCommands(workflowJob(source, 'ci')).includes(aggregateAcceptance)) {
+    throw new Error(
+      `ci aggregate must accept only success, or a skipped checkout-cli-confinement job: ${aggregateAcceptance}`,
     )
   }
   checkPlaywrightJobs(source, actual)
@@ -385,6 +362,87 @@ export function checkCiWorkflow(source: string): void {
     throw new Error('postgres job must pass its service container to the real-Postgres suite')
   if (!postgres.includes('run: bun run --cwd orchestrator test:postgres --without-live-import'))
     throw new Error('postgres job must run the real-Postgres suite without the live import proof')
+  checkNoDirectBunTests(source)
+}
+
+function checkMacosNightlyTriggers(source: string): void {
+  const triggers = source.split('\njobs:')[0] ?? source
+  if (
+    !/^ {2}schedule:\s*$/m.test(triggers) ||
+    !/^ {4}- cron:\s*['"][^'"]+['"]\s*$/m.test(triggers)
+  ) {
+    throw new Error(
+      '.github/workflows/macos-nightly.yml must declare a scheduled cron trigger; add on.schedule with a cron entry',
+    )
+  }
+  if (!/^ {2}workflow_dispatch:\s*$/m.test(triggers)) {
+    throw new Error(
+      '.github/workflows/macos-nightly.yml must allow manual runs; add the workflow_dispatch trigger',
+    )
+  }
+}
+
+function checkMacosNightlyJob(source: string, jobName: (typeof nightlyJobNames)[number]): void {
+  if (!workflowJobNames(source).includes(jobName)) {
+    throw new Error(
+      `.github/workflows/macos-nightly.yml is missing the ${jobName} job; add the ${jobName} macOS proof`,
+    )
+  }
+  const job = workflowJob(source, jobName)
+  if (!/^ {4}runs-on:\s*macos-15\s*$/m.test(job)) {
+    throw new Error(`${jobName} job must run on macos-15`)
+  }
+  if (/^ {4}needs:/m.test(job)) {
+    throw new Error(
+      `${jobName} nightly job must run independently; remove its job-level needs declaration`,
+    )
+  }
+  if (/^ {4}if:/m.test(job)) {
+    throw new Error(
+      `${jobName} nightly job must run on every nightly and manual invocation; remove its job-level if condition`,
+    )
+  }
+}
+
+function checkNightlyMigrationCompatibility(source: string): void {
+  const compatibility = workflowJob(source, 'migration-compatibility')
+  if (!workflowRunCommands(compatibility).includes(migrationCommand)) {
+    throw new Error(`migration-compatibility job must run ${migrationCommand}`)
+  }
+  if (!compatibility.includes('select sqlite_version() version')) {
+    throw new Error('migration-compatibility job must print the SQLite version Bun links')
+  }
+}
+
+function checkNightlyInstallProof(source: string): void {
+  const installProof = workflowJob(source, 'install-proof')
+  if (!/^ {4}timeout-minutes:\s*30\s*$/m.test(installProof)) {
+    throw new Error('install-proof job must have a 30 minute timeout')
+  }
+  if (!workflowRunCommands(installProof).includes('bun install --frozen-lockfile')) {
+    throw new Error('install-proof job must install frozen dependencies')
+  }
+  if (!workflowRunCommands(installProof).includes(installProofCommand)) {
+    throw new Error(`install-proof job must run ${installProofCommand}`)
+  }
+}
+
+function checkNightlyCheckoutConfinement(source: string): void {
+  const confinement = workflowJob(source, 'checkout-cli-confinement')
+  for (const command of checkoutCliConfinementCommands) {
+    if (!workflowRunCommands(confinement).includes(command)) {
+      throw new Error(`checkout-cli-confinement job must run ${command}`)
+    }
+  }
+}
+
+/** Keeps every macOS proof off the required merge path and runnable on a nightly schedule. */
+export function checkMacosNightlyWorkflow(source: string): void {
+  checkMacosNightlyTriggers(source)
+  for (const jobName of nightlyJobNames) checkMacosNightlyJob(source, jobName)
+  checkNightlyMigrationCompatibility(source)
+  checkNightlyInstallProof(source)
+  checkNightlyCheckoutConfinement(source)
   checkNoDirectBunTests(source)
 }
 
@@ -420,6 +478,8 @@ export function checkReleaseWorkflow(source: string): void {
 if (import.meta.main) {
   checkCiWorkflow(readFileSync(`${root}.github/workflows/ci.yml`, 'utf8'))
   console.log('CI workflow covers every check-plan leg and the root test batch')
+  checkMacosNightlyWorkflow(readFileSync(`${root}.github/workflows/macos-nightly.yml`, 'utf8'))
+  console.log('macOS nightly workflow check passed')
   checkReleaseWorkflow(readFileSync(`${root}.github/workflows/release.yml`, 'utf8'))
   console.log('release workflow check passed')
 }

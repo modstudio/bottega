@@ -169,8 +169,8 @@ store that recorded it, and migrate rewrites it to the current hash without reru
 migration. `scripts/check-hub-superseded-migration-hashes.ts` pins each declaration to its
 pre-edit commit and the journal, and refuses an edit that changes anything beyond `RAISE`
 messages, comments and whitespace. A `RAISE` message is a string literal, because the SQLite
-that macOS links rejects an expression there; the `migration-compatibility` CI job migrates
-fresh stores on macOS whenever migration sources change.
+that macOS links rejects an expression there; the nightly `macos-nightly` workflow migrates
+fresh stores on macOS.
 
 # Collection
 

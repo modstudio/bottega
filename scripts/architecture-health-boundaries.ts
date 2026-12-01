@@ -48,6 +48,7 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/agent/agent-auth.ts',
       'orchestrator/src/agent/cli-version.ts',
       'orchestrator/src/agent/endpoint-api-key.ts',
+      'orchestrator/src/agent/worker-launch-env.ts',
       'orchestrator/src/agent/agent-registry.ts',
       'orchestrator/src/agent/agents.ts',
       'orchestrator/src/score/agreement.ts',

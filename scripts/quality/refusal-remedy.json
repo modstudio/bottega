@@ -177,6 +177,9 @@
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
+    "orchestrator/src/agent/agent-auth.ts#CLAUDE_OAUTH_ABSENT_DETAIL": {
+      "test": "orchestrator/src/agent/agent-auth.test.ts: claude-code probe does not spawn without a stored token"
+    },
     "orchestrator/src/project/project-repository-decision.ts#recordedProjectRepository": {
       "test": "orchestrator/src/project/project-repository-decision.test.ts: refuses a repository that differs from the checkout origin with the correction"
     },

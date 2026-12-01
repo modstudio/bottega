@@ -1,0 +1,55 @@
+# A failed scheduled run reports through GitHub's scheduled-workflow failure notification; nothing else reports it.
+name: macos-nightly
+
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+jobs:
+  checkout-cli-confinement:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Install
+        run: bun install --silent
+      - name: Prove confined checkout ask-server tools
+        run: bun run --cwd orchestrator check:checkout-cli-confinement
+      - name: Prove source-launch mutation fails
+        run: bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source
+
+  migration-compatibility:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Install
+        run: bun install --silent
+      - name: Print SQLite version
+        run: bun -e "import { Database } from 'bun:sqlite'; const db = new Database(':memory:'); console.log(db.query('select sqlite_version() version').get().version)"
+      - name: Migrate fresh stores
+        env:
+          BOTTEGA_STATE_HOME: ${{ runner.temp }}/bottega-migration-compatibility
+        run: ./bin/bottega machine migrate
+
+  install-proof:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Prove the release installs
+        run: bun run release:install-proof -- "v$(jq -r .version package.json)"
