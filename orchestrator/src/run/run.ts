@@ -91,8 +91,7 @@ import { installRunGateFacts } from './run-gate-facts.ts'
 import { assertConfiguredGitGuard, workerGitConfigEnvironment } from './run-git-guard.ts'
 import * as harness from './run-harness-launch.ts'
 import { inheritedRunDispatch } from './run-inherited-dispatch.ts'
-import { decideRunLaunch, resolveRunTransport, runTransportPin } from './run-launch.ts'
-import { resolveRunLaunchEnvironment } from './run-launch-environment.ts'
+import { decideRunLaunch, resolveRunTransport, runEnv, runTransportPin } from './run-launch.ts'
 import type { acquireRunLease } from './run-lease.ts'
 import { runLive } from './run-live.ts'
 import * as mcpAttachment from './run-mcp-attachment.ts'
@@ -639,11 +638,7 @@ export async function run(
         path: runtimeDir,
         runNumber: claim.number,
         runToken,
-        environment: await resolveRunLaunchEnvironment(
-          a,
-          gitConfigEnvironment ?? {},
-          endpoint.resolve,
-        ),
+        environment: await runEnv(a, gitConfigEnvironment, endpoint.resolve),
         grokEnvironment: grokMcpEnvironment,
         repoJob,
         writesJob,

@@ -194,11 +194,7 @@ test('endpoint key retry policy retries only transient failures within the attem
     decideSecretResolutionRetry({ kind: 'config-client', reason: 'response', status: 403 }, 1, 0.5),
   ).toEqual({ retry: false, retriesExhausted: false })
   expect(
-    decideSecretResolutionRetry(
-      { kind: 'hosted-failure' },
-      SECRET_RESOLUTION_MAX_ATTEMPTS,
-      0.5,
-    ),
+    decideSecretResolutionRetry({ kind: 'hosted-failure' }, SECRET_RESOLUTION_MAX_ATTEMPTS, 0.5),
   ).toEqual({ retry: false, retriesExhausted: true })
 })
 

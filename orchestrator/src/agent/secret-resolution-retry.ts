@@ -60,9 +60,7 @@ export async function resolveSecretWithRetry(input: {
         continue
       }
       const failure = secretResolutionFailure(error, {
-        ...(retry.retriesExhausted
-          ? { exhaustedRetryCommand: input.exhaustedRetryCommand }
-          : {}),
+        ...(retry.retriesExhausted ? { exhaustedRetryCommand: input.exhaustedRetryCommand } : {}),
       })
       if (failure) throw new Error(`${input.refusalPrefix}: ${failure}`)
       throw error

@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { readEnvValuesWithHosted } from '../../../shared/env-source.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { isForwardedChildEnvName } from '../sandbox/record-connection-env.ts'
 import {
   CLAUDE_OAUTH_ENV_NAME,
@@ -54,6 +55,12 @@ type AgentAuthPreparation =
 
 const STORED_LOGIN_DETAIL = 'stored login found; not verified with the server'
 const CLAUDE_OAUTH_READY_DETAIL = 'accepted locally, not verified with the server'
+const CLAUDE_OAUTH_ABSENT_DETAIL = renderRefusal(
+  uncodedRefusal('', {
+    kind: 'command',
+    argv: [PLATFORM_SLUG, 'machine', 'config', 'secret', 'set', CLAUDE_OAUTH_SECRET_NAME],
+  }),
+).trimStart()
 const AUTH_CHECK_TIMEOUT_MS = 3_000
 
 const strategies: Readonly<Record<string, AgentAuthStrategy>> = {
@@ -93,7 +100,7 @@ const strategies: Readonly<Record<string, AgentAuthStrategy>> = {
             ok: false,
             result: {
               status: 'signed-out',
-              detail: `cleared by: ${PLATFORM_SLUG} machine config secret set ${CLAUDE_OAUTH_SECRET_NAME}`,
+              detail: CLAUDE_OAUTH_ABSENT_DETAIL,
             },
           }
         return {

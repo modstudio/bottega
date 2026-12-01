@@ -11,9 +11,7 @@ const agent = (name: string, harness: string): Agent =>
 
 async function launchAtCredentialSeam(
   selected: Agent,
-  resolveSecret: NonNullable<
-    Parameters<typeof resolveRunLaunchEnvironment>[3]
-  >['resolveSecret'],
+  resolveSecret: NonNullable<Parameters<typeof resolveRunLaunchEnvironment>[3]>['resolveSecret'],
   spawned: Array<{ argv: string[]; environment: Record<string, string> }>,
 ) {
   const environment = await resolveRunLaunchEnvironment(selected, {}, async () => ({}), {

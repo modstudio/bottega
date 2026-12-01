@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type AgentAuthCapture,
   classifyAgentAuth,
@@ -197,7 +198,7 @@ describe('agent auth classification', () => {
 
     expect(result).toEqual({
       status: 'signed-out',
-      detail: 'cleared by: bottega machine config secret set claude-oauth-token',
+      detail: `cleared by: ${PLATFORM_SLUG} machine config secret set claude-oauth-token`,
     })
     expect(spawned).toBe(false)
   })

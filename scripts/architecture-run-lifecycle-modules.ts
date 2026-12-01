@@ -794,6 +794,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
   module('orchestrator/src/run/run-launch.ts', [
     '../route/failover.ts',
     '../transport/transport.ts',
+    './run-launch-environment.ts',
   ]),
   module('orchestrator/src/run/run-launch-environment.ts', [
     '../../../shared/env-source.ts',
