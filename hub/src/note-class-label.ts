@@ -61,16 +61,19 @@ export function validateNoteClassLabels(
     const firstRow = firstRowsByLabel.get(row.label)
     if (firstRow === undefined) firstRowsByLabel.set(row.label, index + 1)
     else reasons.push(`label repeats row ${firstRow}`)
+    if (row.class === '') {
+      if (reasons.length) badRows.push({ label: row.label, reason: reasons.join('; ') })
+      else skipped++
+      continue
+    }
     const subjectRef = noteRecordIdsByLabel.get(row.label)
     if (!subjectRef) reasons.push('label names no note')
-    if (row.class !== '' && !declaredCodes.has(row.class))
-      reasons.push(`class '${row.class}' is not declared`)
+    if (!declaredCodes.has(row.class)) reasons.push(`class '${row.class}' is not declared`)
     if (reasons.length) {
       badRows.push({ label: row.label, reason: reasons.join('; ') })
       continue
     }
-    if (row.class === '') skipped++
-    else outcomes.push({ subjectRef: subjectRef!, labelChoice: row.class })
+    outcomes.push({ subjectRef: subjectRef!, labelChoice: row.class })
   }
 
   return badRows.length ? { kind: 'invalid', badRows } : { kind: 'valid', outcomes, skipped }

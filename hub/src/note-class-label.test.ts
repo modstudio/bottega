@@ -46,6 +46,7 @@ test('returns filled outcomes and counts empty classes', () => {
         { label: 'workshop#1', text: 'one', class: 'C1' },
         { label: 'workshop#2', text: 'two', class: '' },
         { label: 'workshop#3', text: 'three', class: 'none' },
+        { label: 'workshop#404', text: 'missing', class: '' },
       ],
       new Set(['C1', 'none']),
       new Map([
@@ -60,6 +61,6 @@ test('returns filled outcomes and counts empty classes', () => {
       { subjectRef: 'record-one', labelChoice: 'C1' },
       { subjectRef: 'record-three', labelChoice: 'none' },
     ],
-    skipped: 1,
+    skipped: 2,
   })
 })

@@ -22,8 +22,13 @@ export const noteEvaluationModuleSpecs = [
       './note-class-label.ts',
       './note-classification-service.ts',
       './note-read.ts',
+      './typed-question-outcome.ts',
       './typed-question-declarations.ts',
     ],
+  },
+  {
+    file: 'hub/src/typed-question-outcome.ts',
+    allowed: ['bun:sqlite'],
   },
   {
     file: 'hub/src/note-classification.ts',

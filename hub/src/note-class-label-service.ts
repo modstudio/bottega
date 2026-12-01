@@ -1,5 +1,5 @@
 // concern: note class hand-label service
-/** Reads blind label files and records or returns note_class hand-label outcomes. */
+/** Reads a blind label file and records one note_class hand-label outcome row per filled row. */
 
 import type { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
@@ -8,18 +8,19 @@ import { newRecordId } from '../../shared/record-id.ts'
 import { nowIso, writeTransaction } from './db.ts'
 import { parseNoteClassLabelRows, validateNoteClassLabels } from './note-class-label.ts'
 import { declaredNoteClassQuestion } from './note-classification-service.ts'
-import { listProjectSlimNotes } from './note-read.ts'
+import { listNotes } from './note-read.ts'
+import { insertTypedQuestionOutcomes } from './typed-question-outcome.ts'
 import { NOTE_CLASS_ID } from './typed-question-declarations.ts'
 
 type Dependencies = {
-  listNotes: typeof listProjectSlimNotes
+  listNotes: typeof listNotes
   now(): string
   recordId(): string
   write<T>(action: (database: Database) => T): T
 }
 
 const dependencies: Dependencies = {
-  listNotes: listProjectSlimNotes,
+  listNotes,
   now: nowIso,
   recordId: newRecordId,
   write: (action) => writeTransaction(action),
@@ -60,7 +61,7 @@ export async function recordNoteClassLabels(
     throw new Error(
       `note_class label file must be a JSON array of objects with string label, text and class:\n${parsed.problems.map((problem) => `- ${problem}`).join('\n')}; ${rerunRemedy(version, file)}`,
     )
-  const { notes } = await deps.listNotes({})
+  const notes = await deps.listNotes({})
   const noteRecordIdsByLabel = new Map(notes.map((note) => [note.label, note.record_id]))
   const validation = validateNoteClassLabels(
     parsed.rows,
@@ -73,20 +74,19 @@ export async function recordNoteClassLabels(
     )
   const createdAt = deps.now()
   deps.write((database) => {
-    const insert = database.query(
-      `INSERT INTO typed_question_outcome
-       (record_id,question_id,question_version,subject_ref,label_choice,label,source,created_at)
-       VALUES (?,?,?,?,?,1,'hand-label',?)`,
-    )
-    for (const outcome of validation.outcomes)
-      insert.run(
-        deps.recordId(),
-        NOTE_CLASS_ID,
-        version,
-        outcome.subjectRef,
-        outcome.labelChoice,
+    insertTypedQuestionOutcomes(
+      database,
+      validation.outcomes.map((outcome) => ({
+        recordId: deps.recordId(),
+        questionId: NOTE_CLASS_ID,
+        questionVersion: version,
+        subjectRef: outcome.subjectRef,
+        labelChoice: outcome.labelChoice,
+        label: 1,
+        source: 'hand-label',
         createdAt,
-      )
+      })),
+    )
   })
   return { written: validation.outcomes.length, skipped: validation.skipped }
 }
