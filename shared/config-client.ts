@@ -163,6 +163,7 @@ type ConfigIdentity = {
   activeSpaceId: string | null
   personalSpaceId: string | null
   memberships: Array<{ space_id: string; slug: string; permission: string }>
+  machine?: string
 }
 
 export type ConfigClient = ReturnType<typeof createConfigClient>
@@ -490,10 +491,12 @@ function createConfigClient(
   signal?: AbortSignal,
   recorder?: ConfigCallOutcomeRecorder,
   storedToken = false,
+  forcedMachineKey: string | null = null,
 ) {
   const request = async <T>(route: string, init: ConfigRequestInit = {}): Promise<T> => {
-    const requestToken = storedToken ? readRecordSessionToken() : token
-    const machineKey = storedToken && !requestToken ? readRecordMachineKey() : null
+    const requestToken = forcedMachineKey ? null : storedToken ? readRecordSessionToken() : token
+    const machineKey =
+      forcedMachineKey ?? (storedToken && !requestToken ? readRecordMachineKey() : null)
     const requestCredential = requestToken ?? machineKey
     if (!requestCredential) throw new ConfigClientError('not-configured', route)
     const send = async (bearer: string | null, apiKey: string | null = machineKey) => {
@@ -553,8 +556,8 @@ function createConfigClient(
     }
     const method = init.method?.toUpperCase() ?? 'GET'
     if (method !== 'GET') {
-      clearConfigReadMemo(transport, baseUrl, requestToken)
-      return load().finally(() => clearConfigReadMemo(transport, baseUrl, requestToken))
+      clearConfigReadMemo(transport, baseUrl, requestCredential)
+      return load().finally(() => clearConfigReadMemo(transport, baseUrl, requestCredential))
     }
     if (isMemoizedConfigRead(route))
       return memoizedConfigRead(
@@ -577,6 +580,23 @@ function createConfigClient(
     ...configKeyClient(request, query),
     whoami: () => request<ConfigIdentity>(RECORD_WHOAMI_ROUTE),
   }
+}
+
+export function machineConfigClient(
+  env: Record<string, string | undefined> = process.env,
+  transport: Transport = hostedApiFetch,
+): ConfigClient {
+  const key = readRecordMachineKey(env)
+  if (!key) throw new ConfigClientError('not-configured', '/v1/config')
+  return createConfigClient(
+    resolveRecordApiUrl(env).replace(/\/$/, ''),
+    null,
+    transport,
+    undefined,
+    undefined,
+    false,
+    key,
+  )
 }
 
 export function configClient(

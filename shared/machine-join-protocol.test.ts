@@ -2,8 +2,10 @@ import { expect, test } from 'bun:test'
 import { encode } from 'cbor2'
 import {
   decodeMachineJoinDone,
+  decodeMachineJoinCredential,
   decodeMachineJoinRecord,
   encodeMachineJoinDone,
+  encodeMachineJoinCredential,
   encodeMachineJoinRecord,
   makeMachineJoinTag,
   openMachineJoinMessage,
@@ -143,4 +145,21 @@ test('the done message carries whether the data key was wrapped', () => {
   expect(() =>
     decodeMachineJoinDone(encode(new Map<number, unknown>([[1, head]]), options)),
   ).toThrow('machine join done message is invalid')
+})
+
+test('the credential message carries only the plaintext key and its row id', () => {
+  const credential = { key: 'fixture-machine-secret', keyId: 'api-key-row' }
+  expect(decodeMachineJoinCredential(encodeMachineJoinCredential(credential))).toEqual(credential)
+  expect(() =>
+    decodeMachineJoinCredential(
+      encode(
+        new Map<number, unknown>([
+          [1, credential.key],
+          [2, credential.keyId],
+          [3, 'extra'],
+        ]),
+        { dcbor: true, rejectDuplicateKeys: true, preferMap: true },
+      ),
+    ),
+  ).toThrow('machine join credential message is invalid')
 })

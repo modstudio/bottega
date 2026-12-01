@@ -22,6 +22,11 @@ export function machineSigningKeyFilePath(env: ConfigEnvironment): string {
   return join(resolveConfigRoot(env), 'machine-signing-key')
 }
 
+/** The owner-only file holding this machine's hosted-record API key. */
+export function recordMachineKeyFilePath(env: ConfigEnvironment): string {
+  return join(resolveConfigRoot(env), 'record-machine-key')
+}
+
 /** The owner-only directory holding revoked file-backed machine identities. */
 export function revokedMachineKeyDirectory(env: ConfigEnvironment): string {
   return join(resolveConfigRoot(env), 'machine-key-revoked')

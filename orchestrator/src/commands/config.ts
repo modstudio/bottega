@@ -311,6 +311,31 @@ const retireUnusedDefaultLocalProjectAfterBind = async () =>
 
 function registerMachineIdentityCommands(machine: Command): void {
   machine
+    .command('credentials')
+    .description('list this account machine credentials')
+    .option('--json', 'write the credentials array as JSON')
+    .action(async (options) => {
+      const { hostedConfigClient } = await import('../config/hosted-config-call-outcome.ts')
+      const credentials = await hostedConfigClient().listMachineCredentials()
+      if (options.json) {
+        log(JSON.stringify(credentials))
+        return
+      }
+      if (credentials.length === 0) {
+        process.stderr.write('no machine credentials\n')
+        return
+      }
+      for (const credential of credentials)
+        log(
+          [
+            credential.name,
+            credential.start ?? '',
+            credential.createdAt,
+            credential.lastRequest ?? 'never',
+          ].join('\t'),
+        )
+    })
+  machine
     .command('init')
     .description('create this machine encryption identity')
     .option('--space <slug>', 'initialize for this record space')

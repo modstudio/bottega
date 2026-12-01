@@ -173,16 +173,23 @@ function registerIdentityCommands(record: Command): void {
   record
     .command('sign-in')
     .description('sign in to the hosted record and apply machine settings')
-    .requiredOption('--email <email>', 'email address of the account')
+    .option('--email <email>', 'email address of the account')
+    .option('--machine', 'sign in non-interactively with this machine credential')
     .action((options) =>
-      hostedCommand(`${PLATFORM_SLUG} record sign-in`, async () =>
-        (await import('../record/record-auth-command.ts')).signInCommand(
+      hostedCommand(`${PLATFORM_SLUG} record sign-in`, async () => {
+        const commands = await import('../record/record-auth-command.ts')
+        if (options.machine && options.email)
+          throw new Error('record sign-in accepts either --machine or --email, not both')
+        if (options.machine) return commands.machineSignInCommand({ log })
+        if (!options.email)
+          throw new Error('record sign-in requires --email <email> or --machine')
+        return commands.signInCommand(
           String(options.email),
           promptPassword,
           { log },
           (await import('../database/db.ts')).withDatabaseForMigrationStep,
-        ),
-      ),
+        )
+      }),
     )
   record
     .command('whoami')

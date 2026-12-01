@@ -3,7 +3,11 @@
 
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { PLATFORM_NAME } from './brand.ts'
-import type { ConfigEnvironment } from './config-directory.ts'
+import {
+  type ConfigEnvironment,
+  recordMachineKeyFilePath,
+  resolveConfigRoot,
+} from './config-directory.ts'
 import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
 import { decideKeyStore } from './key-store.ts'
 import {
@@ -12,7 +16,6 @@ import {
   type SecurityRunner,
   writeKeychainItem,
 } from './keychain.ts'
-import { recordMachineKeyPath, recordSessionDirectory } from './state-directory.ts'
 
 const SERVICE = `${PLATFORM_NAME}-record-machine-key`
 const ACCOUNT = 'machine'
@@ -26,7 +29,7 @@ export function readRecordMachineKey(
   runner?: SecurityRunner,
 ): string | null {
   const value = useFile(environment)
-    ? readOwnerOnlySecretFile(recordMachineKeyPath(environment), 'record machine key')
+    ? readOwnerOnlySecretFile(recordMachineKeyFilePath(environment), 'record machine key')
     : readKeychainItem(SERVICE, ACCOUNT, runner)
   return value?.trim() || null
 }
@@ -43,9 +46,9 @@ export function writeRecordMachineKey(
     writeKeychainItem(SERVICE, ACCOUNT, key, runner)
     return
   }
-  const directory = recordSessionDirectory(environment)
+  const directory = resolveConfigRoot(environment)
   mkdirSync(directory, { recursive: true, mode: 0o700 })
-  const path = recordMachineKeyPath(environment)
+  const path = recordMachineKeyFilePath(environment)
   writeFileSync(path, key, { mode: 0o600, flag: 'wx' })
   chmodSync(path, 0o600)
 }
@@ -54,6 +57,6 @@ export function clearRecordMachineKey(
   environment: ConfigEnvironment = process.env,
   runner?: SecurityRunner,
 ): void {
-  if (useFile(environment)) rmSync(recordMachineKeyPath(environment), { force: true })
+  if (useFile(environment)) rmSync(recordMachineKeyFilePath(environment), { force: true })
   else deleteKeychainItem(SERVICE, ACCOUNT, runner)
 }

@@ -19,6 +19,7 @@ import {
 } from '../../shared/machine-signing-key.ts'
 import { formatPairingCode, parsePairingCode } from '../../shared/pairing-code.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
+import { readRecordMachineKey } from '../../shared/record-machine-key.ts'
 import { recordRequestHeaders } from '../../shared/record-request-headers.ts'
 import {
   generateDataKey,
@@ -508,6 +509,7 @@ export function registerMachineJoinProof(input: ProofInput): void {
         keyId: fixture.joiner.keyId,
         anchored: true,
       })
+      expect(readRecordMachineKey(fixture.joiner.env)).not.toBeNull()
 
       const row = await fixture.joiner.client.getSecret('proof', 'space', 'default', destination)
       const key = await fixture.joiner.client.getDataKey(dekId, fixture.joiner.keyId, destination)
@@ -520,6 +522,40 @@ export function registerMachineJoinProof(input: ProofInput): void {
         identity: { spaceId: fixture.selected.spaceId, userId: input.otherUserId() },
       })
       expect(new TextDecoder().decode(plaintext)).toBe('approved secret')
+    } finally {
+      await deleteFixture(fixture)
+    }
+  })
+
+  test('approval completes when the joiner ignores credential and the joiner prints the password remedy', async () => {
+    const fixture = await setupFixture('credential-skew')
+    try {
+      const output: string[] = []
+      const oldClient = {
+        ...fixture.joiner.client,
+        readMachineJoinMessages: async (...args: Parameters<typeof fixture.joiner.client.readMachineJoinMessages>) => {
+          const mailbox = await fixture.joiner.client.readMachineJoinMessages(...args)
+          return {
+            ...mailbox,
+            messages: mailbox.messages.filter((message) => message.phase !== 'credential'),
+          }
+        },
+      }
+      let resolveCode!: (code: string) => void
+      const code = new Promise<string>((resolve) => (resolveCode = resolve))
+      const joined = machineJoin(fixture.selected, {
+        client: oldClient,
+        env: fixture.joiner.env,
+        pollMs: 1,
+        output: (line) => {
+          output.push(line)
+          if (output.length === 1) resolveCode(line)
+        },
+      })
+      const approved = approve(fixture, await code)
+      await expect(Promise.all([joined, approved])).resolves.toHaveLength(2)
+      expect(output.join('\n')).toContain(`${PLATFORM_SLUG} record sign-in --email <email>`)
+      expect(readRecordMachineKey(fixture.joiner.env)).toBeNull()
     } finally {
       await deleteFixture(fixture)
     }

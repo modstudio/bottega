@@ -12,8 +12,10 @@ import {
 } from '../../../shared/credential-machine-trust.ts'
 import {
   decodeMachineJoinDone,
+  decodeMachineJoinCredential,
   decodeMachineJoinRecord,
   encodeMachineJoinDone,
+  encodeMachineJoinCredential,
   encodeMachineJoinRecord,
   MACHINE_JOIN_TAG_BYTES,
   type MachineJoinParty,
@@ -26,6 +28,7 @@ import {
 } from '../../../shared/machine-join-protocol.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import { readMachineKey } from '../../../shared/machine-key-store.ts'
+import { writeRecordMachineKey } from '../../../shared/record-machine-key.ts'
 import { readMachineSigningKey } from '../../../shared/machine-signing-key.ts'
 import {
   formatPairingCode,
@@ -320,6 +323,40 @@ async function acceptDone(
     )
 }
 
+async function acceptCredential(
+  session: MachineJoinSession,
+  selected: SelectedSpace,
+  nameplate: string,
+  ownSide: string,
+  expiresAt: string,
+  ports: Ports,
+): Promise<void> {
+  const destination = { destinationSpaceId: selected.spaceId }
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const mailbox = await ports.client.readMachineJoinMessages(nameplate, ownSide, destination)
+    const message = mailbox.messages.find((candidate) => candidate.phase === 'credential')
+    if (message) {
+      const credential = decodeMachineJoinCredential(
+        openMachineJoinMessage(
+          session,
+          'approver',
+          selected.spaceId,
+          nameplate,
+          'credential',
+          message.body,
+        ),
+      )
+      writeRecordMachineKey(credential.key, ports.env)
+      return
+    }
+    if (attempt < 2 && now(ports.at) < new Date(expiresAt).getTime())
+      await pause(ports.pollMs ?? MACHINE_JOIN_POLL_MS, ports.signal)
+  }
+  ports.output?.(
+    `no machine credential was received; run \`${PLATFORM_SLUG} record sign-in --email <email>\`, then re-approve this machine from an upgraded machine`,
+  )
+}
+
 async function verifiedJoiner(
   confirm: RelayMessage,
   session: MachineJoinSession,
@@ -470,6 +507,14 @@ export async function machineJoin(
     await poll(ports, allocated.nameplate, ownSide, allocated.expiresAt, ['done'], selected)
   ).get('done')!
   await acceptDone(done, session, selected, allocated.nameplate, approver, record, ports)
+  await acceptCredential(
+    session,
+    selected,
+    allocated.nameplate,
+    ownSide,
+    allocated.expiresAt,
+    ports,
+  )
   return { label: approver.label, keyId: approver.keyId }
 }
 
@@ -542,5 +587,20 @@ export async function machineApprove(
     destination,
   )
   if (approved.failure) throw approved.failure
+  const credential = await ports.client.mintMachineCredential(joiner.keyId, selected.spaceId)
+  await ports.client.postMachineJoinMessage(
+    code.nameplate,
+    ownSide,
+    'credential',
+    sealMachineJoinMessage(
+      session,
+      'approver',
+      selected.spaceId,
+      code.nameplate,
+      'credential',
+      encodeMachineJoinCredential({ key: credential.key, keyId: credential.id }),
+    ),
+    destination,
+  )
   return { label: joiner.label, keyId: joiner.keyId, anchored: initial !== null }
 }

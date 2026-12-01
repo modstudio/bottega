@@ -44,6 +44,53 @@ const settingsDoc = (body: string, latestRevisionId: string | null = null): Reco
   deletedAt: null,
 })
 describe('record API', () => {
+  test('machine credential routes mint only from a session and list or delete for either identity', async () => {
+    const credential = {
+      id: 'credential-a',
+      name: 'machine:key-a',
+      machineId: 'key-a',
+      start: 'abc123',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      lastRequest: null,
+    }
+    const mint = mock(async () => ({ ...credential, key: 'plaintext-once' }))
+    const remove = mock(async () => true)
+    const app = appWith(identity, {
+      mintMachineCredential: mint,
+      listMachineCredentials: async () => [credential],
+      deleteMachineCredential: remove,
+    })
+    const minted = await app.request('/v1/config/machine-credentials', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ machineId: 'key-a', spaceId: id }),
+    })
+    expect([minted.status, await minted.json()]).toEqual([
+      201,
+      { ...credential, key: 'plaintext-once' },
+    ])
+    expect((await (await app.request('/v1/config/machine-credentials')).json()).credentials).toEqual([
+      credential,
+    ])
+    expect(
+      await (
+        await app.request('/v1/config/machine-credentials/key-a', { method: 'DELETE' })
+      ).json(),
+    ).toEqual({ deleted: true })
+
+    const machineApp = appWith({ ...identity, machine: 'machine:key-a' }, { mintMachineCredential: mint })
+    expect(
+      (
+        await machineApp.request('/v1/config/machine-credentials', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ machineId: 'key-a', spaceId: id }),
+        })
+      ).status,
+    ).toBe(403)
+    expect(mint).toHaveBeenCalledTimes(1)
+  })
+
   test('serves reconciled workflow import only on the v2 route', async () => {
     const imported = mock(async () => ({
       inserted: 0,

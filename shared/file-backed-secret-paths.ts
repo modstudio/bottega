@@ -3,6 +3,7 @@ import {
   type ConfigEnvironment,
   machineKeyFilePath,
   machineSigningKeyFilePath,
+  recordMachineKeyFilePath,
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
 import { hubLoginTokenDirectory, recordSessionDirectory } from './state-directory.ts'
@@ -13,6 +14,7 @@ export function fileBackedSecretPaths(environment: ConfigEnvironment): string[] 
     hubLoginTokenDirectory(environment),
     machineKeyFilePath(environment),
     machineSigningKeyFilePath(environment),
+    recordMachineKeyFilePath(environment),
     revokedMachineKeyDirectory(environment),
     recordSessionDirectory(environment),
   ]

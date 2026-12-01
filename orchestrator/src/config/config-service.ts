@@ -503,6 +503,7 @@ export async function machineRevoke(
   const remote = await unpinServerRevoked(client)
   let revokedAt = remote.find((item) => item.keyId === keyId)?.revokedAt
   revokedAt = await revokeIfNeeded(keyId, revokedAt, machine, client)
+  await client.deleteMachineCredential(keyId)
   const current = await client.currentDataKey(machine.keyId)
   const result = await rotateAfterLatestRevocation(client, machine, current, [
     { revokedAt: revokedAt ?? null },

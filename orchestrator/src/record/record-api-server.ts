@@ -629,7 +629,7 @@ function recordApiAccessDependencies(
       WHERE reference_id=${userId} AND name LIKE 'machine:%'
       ORDER BY created_at
     `
-    return rows.map((row) => ({
+    return rows.map((row: Record<string, unknown>) => ({
       id: String(row.id),
       name: String(row.name),
       machineId: String(row.name).slice('machine:'.length),

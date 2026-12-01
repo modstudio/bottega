@@ -4,6 +4,7 @@ import {
   newRecordId,
   PLATFORM_SPACE_ID,
   RECORD_ACTOR_ROLE,
+  RECORD_AUTH_ROLE,
   RECORD_OWNER_ROLE,
   RECORD_READER_ROLE,
 } from '../../../shared/record/schema.ts'
@@ -310,6 +311,56 @@ realPostgres('RLS proof against real Postgres', () => {
     process.env.BETTER_AUTH_SECRET = 'postgres-harness-secret-at-least-thirty-two-characters'
     installRecordApiClient(null)
     recordSession.setToken(tokenA)
+  })
+
+  test('machine API keys verify through FORCE RLS and update lastRequest without requestCount', async () => {
+    const apiUrl = `http://127.0.0.1:${apiServer.port}`
+    const mintedResponse = await fetch(`${apiUrl}/v1/config/machine-credentials`, {
+      method: 'POST',
+      headers: recordRequestHeaders({
+        bearerToken: tokenA,
+        headers: { 'content-type': 'application/json' },
+      }),
+      body: JSON.stringify({ machineId: ids.MACHINE_A, spaceId: authSpaceA }),
+    })
+    expect(mintedResponse.status).toBe(201)
+    const minted = (await mintedResponse.json()) as { id: string; key: string }
+
+    const whoami = await fetch(`${apiUrl}/v1/whoami`, {
+      headers: recordRequestHeaders({ apiKey: minted.key }),
+    })
+    expect(whoami.status).toBe(200)
+    expect(await whoami.json()).toMatchObject({
+      activeSpaceId: authSpaceA,
+      machine: `machine:${ids.MACHINE_A}`,
+      user: { id: authUserA },
+    })
+    const usage = succeeds(
+      RECORD_AUTH_ROLE,
+      'auth-password',
+      `SELECT (last_request IS NOT NULL)::text || '|' || request_count::text FROM apikey WHERE id='${minted.id}'`,
+    )
+    expect(usage).toBe('true|0')
+    for (const [role, password] of [
+      [RECORD_ACTOR_ROLE, 'actor-password'],
+      [RECORD_READER_ROLE, 'reader-password'],
+    ] as const) {
+      const denied = psql(role, password, 'SELECT id FROM apikey')
+      expect(denied.code).not.toBe(0)
+    }
+
+    const deleted = await fetch(
+      `${apiUrl}/v1/config/machine-credentials/${encodeURIComponent(ids.MACHINE_A)}`,
+      { method: 'DELETE', headers: recordRequestHeaders({ apiKey: minted.key }) },
+    )
+    expect([deleted.status, await deleted.json()]).toEqual([200, { deleted: true }])
+    expect(
+      (
+        await fetch(`${apiUrl}/v1/whoami`, {
+          headers: recordRequestHeaders({ apiKey: minted.key }),
+        })
+      ).status,
+    ).toBe(401)
   })
 
   afterAll(async () => {
