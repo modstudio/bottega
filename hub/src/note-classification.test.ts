@@ -54,6 +54,10 @@ test('selects v1 or v2 when the seed exactly matches that version', () => {
   expect(selectNoteClassQuestion(['C1', 'C2', 'C4', 'C5', 'C6', 'C7', 'C9'])?.version).toBe(2)
 })
 
+test('the unchanged live C1 through C9 seed selects v2', () => {
+  expect(selectNoteClassQuestion(['C1', 'C2', 'C4', 'C5', 'C6', 'C7', 'C9'])?.version).toBe(2)
+})
+
 test('a duplicated seed code matches no declared version', () => {
   expect(selectNoteClassQuestion(['C1', 'C1', 'C2', 'C4', 'C5', 'C6', 'C7'])).toBeUndefined()
 })
@@ -66,10 +70,16 @@ test('every declared note_class version selects itself from its option set', () 
 test('live class task rows use the selected version definitions', () => {
   for (const question of noteClassQuestions) {
     const seed = seedClassesFromTasks(questionCodes(question).map(task))
-    expect(seed.map(({ definition }) => definition)).toEqual(
-      questionCodes(question).map((code) => question.criteria[code]!),
+    expect(Object.fromEntries(seed.map(({ code, definition }) => [code, definition]))).toEqual(
+      Object.fromEntries(questionCodes(question).map((code) => [code, question.criteria[code]!])),
     )
   }
+})
+
+test('an unmatched seed falls back to v1 definitions', () => {
+  const v1 = noteClassQuestions.find(({ version }) => version === 1)!
+  const seed = seedClassesFromTasks(['C1', 'C2', 'C4', 'C5', 'C6', 'C7', 'C10'].map(task))
+  expect(seed.find(({ code }) => code === 'C2')?.definition).toBe(v1.criteria.C2)
 })
 
 test('an unmatched seed skips Jev and names every declaration with the remedy', async () => {
@@ -102,6 +112,26 @@ test('only a confident seed choice keeps a note off curator pages', async () => 
     expect(result.proposals.length === 1).toBe(assigned)
     expect(result.remaining.length === 0).toBe(assigned)
   }
+})
+
+test('class accept policy defaults to 0.8 and overrides only its version and code', async () => {
+  const seed = seedClassesFromTasks(['C1', 'C2', 'C4', 'C5', 'C6', 'C7', 'C9'].map(task))
+  const classify = (
+    choice: 'C1' | 'C2',
+    confidence: number,
+    acceptPolicy?: { 2: { C1: number } },
+  ) =>
+    runNoteClassPass([note], seed, {
+      credential: async () => ({ available: true }),
+      ask: async () => ({ answer: { choice, confidence, probabilities: {} }, reused: false }),
+      acceptPolicy,
+    })
+
+  expect((await classify('C1', 0.79)).proposals).toHaveLength(0)
+  expect((await classify('C1', 0.8)).proposals).toHaveLength(1)
+  const policy = { 2: { C1: 0.6 } } as const
+  expect((await classify('C1', 0.65, policy)).proposals).toHaveLength(1)
+  expect((await classify('C2', 0.65, policy)).proposals).toHaveLength(0)
 })
 
 test('the selected declaration is asked and names the proposal reason', async () => {

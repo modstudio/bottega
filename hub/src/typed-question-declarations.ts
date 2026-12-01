@@ -35,10 +35,31 @@ export const NOTE_CLASS_QUESTION: ChoiceQuestion = {
   },
 }
 
+export const NOTE_CLASS_QUESTION_V3: ChoiceQuestion = {
+  ...NOTE_CLASS_QUESTION_V1,
+  version: 3,
+  criteria: {
+    C1: NOTE_CLASS_QUESTION_V1.criteria.C1!,
+    C2: 'Shared state changed and reported as success: a verb writes shared state (a record, file, branch or remote resource), partly or fully, and then reports success, or reports a failure that hides the write. A refusal that changes nothing, or a step that assumes the wrong lifecycle state, is not this class.',
+    C4: NOTE_CLASS_QUESTION_V1.criteria.C4!,
+    C5: NOTE_CLASS_QUESTION_V1.criteria.C5!,
+    C6: NOTE_CLASS_QUESTION_V1.criteria.C6!,
+    C7: NOTE_CLASS_QUESTION_V1.criteria.C7!,
+    C10: 'Lifecycle steps out of step: a workflow step or verb assumes a tree, run, cursor, merge or release state that the lifecycle it drives has already moved past, or never reaches, so it refuses, loops or stalls.',
+    C11: 'One fact in two places: a rule, vocabulary, name list or contract is defined in two or more places that drift apart, so one copy goes stale and nothing flags it.',
+    C12: 'Routing to an agent that cannot do the job: routing keeps sending a job to an agent that has failed at it, is unauthenticated, or is not declared for it, without skipping it or failing over.',
+    C13: 'Refusal with the wrong cause or remedy: a refusal or error names the wrong cause, or a remedy that does not clear it, so the caller follows it and stays blocked.',
+    none: NOTE_CLASS_QUESTION_V1.criteria.none!,
+  },
+}
+
 export const NOTE_CLASS_ACCEPT_CONFIDENCE = 0.8
+export type NoteClassAcceptPolicy = Readonly<Record<number, Readonly<Record<string, number>>>>
+export const NOTE_CLASS_ACCEPT_POLICY: NoteClassAcceptPolicy = {}
 
 export const TYPED_QUESTION_DECLARATIONS = [
   NOTE_DUPLICATE_QUESTION,
   NOTE_CLASS_QUESTION_V1,
   NOTE_CLASS_QUESTION,
+  NOTE_CLASS_QUESTION_V3,
 ] as const
