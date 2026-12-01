@@ -5,7 +5,9 @@
 observations and their lifecycle
 
 - [bottega note](#bottega-note)
+- [bottega note class-answers](#bottega-note-class-answers)
 - [bottega note classes](#bottega-note-classes)
+- [bottega note classify](#bottega-note-classify)
 - [bottega note curate](#bottega-note-curate)
 - [bottega note curator](#bottega-note-curator)
 - [bottega note distinct](#bottega-note-distinct)
@@ -30,7 +32,9 @@ observations and their lifecycle
 
 ### Related
 
+- [bottega note class-answers](./note.md#bottega-note-class-answers)
 - [bottega note classes](./note.md#bottega-note-classes)
+- [bottega note classify](./note.md#bottega-note-classify)
 - [bottega note curate](./note.md#bottega-note-curate)
 - [bottega note curator](./note.md#bottega-note-curator)
 - [bottega note distinct](./note.md#bottega-note-distinct)
@@ -46,6 +50,28 @@ observations and their lifecycle
 - [bottega note stale](./note.md#bottega-note-stale)
 - [bottega note typed-question](./note.md#bottega-note-typed-question)
 
+## bottega note class-answers
+
+**Synopsis:** `bottega note class-answers --version <n> [--project <name>] [--json] [--sample] [--seed <value>] [--out <directory>] [--per-class <n>] [--none <n>] [--include <labels>]`
+
+read current answers for a declared note_class version
+
+### Options
+
+- `--version <n>`: select a declared note_class version
+- `--project <name>`: read answers for this project
+- `--json`: write the answers as JSON
+- `--sample`: write a blind labeling sample and its key
+- `--seed <value>`: seed the deterministic sample draw
+- `--out <directory>`: write blind.json and key.json in this directory
+- `--per-class <n>`: draw up to this many answers per class (default: 15)
+- `--none <n>`: draw up to this many none answers (default: 60)
+- `--include <labels>`: include these comma-separated note labels
+
+### Related
+
+- [bottega note](./note.md#bottega-note)
+
 ## bottega note classes
 
 **Synopsis:** `bottega note classes --project <name> [--revision <id>]`
@@ -56,6 +82,21 @@ rank classes from a project note evaluation
 
 - `--project <name>`: read the note evaluation for this project
 - `--revision <id>`: read one named document revision
+
+### Related
+
+- [bottega note](./note.md#bottega-note)
+
+## bottega note classify
+
+**Synopsis:** `bottega note classify --version <n> [--project <name>]`
+
+ask a declared note_class version over actionable project notes
+
+### Options
+
+- `--version <n>`: select a declared note_class version
+- `--project <name>`: classify actionable notes for this project
 
 ### Related
 

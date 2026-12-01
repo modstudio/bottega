@@ -10,9 +10,9 @@ import type { TaskRow } from './task-row.ts'
 import {
   NOTE_CLASS_ACCEPT_CONFIDENCE,
   NOTE_CLASS_ACCEPT_POLICY,
-  type NOTE_CLASS_QUESTION,
+  NOTE_CLASS_QUESTIONS,
+  NOTE_CLASS_SUBJECT_KIND,
   type NoteClassAcceptPolicy,
-  TYPED_QUESTION_DECLARATIONS,
 } from './typed-question-declarations.ts'
 import {
   askHubTypedQuestionWithReuse,
@@ -20,7 +20,6 @@ import {
 } from './typed-question-service.ts'
 
 const NOTE_CLASS_EPIC = 'DEV-2079'
-const NOTE_CLASS_SUBJECT_KIND = 'note'
 
 const CLASS_TITLE = /^Class (C[1-9][0-9]*): (.+)$/
 
@@ -66,10 +65,6 @@ function optionCodes(criteria: Readonly<Record<string, string>>): string[] {
     .sort()
 }
 
-const NOTE_CLASS_QUESTIONS = TYPED_QUESTION_DECLARATIONS.filter(
-  (question): question is typeof NOTE_CLASS_QUESTION =>
-    question.id === 'note_class' && question.type === 'choice',
-)
 const NOTE_CLASS_FALLBACK_QUESTION = NOTE_CLASS_QUESTIONS.find(({ version }) => version === 1)!
 
 function noteClassAcceptConfidence(
