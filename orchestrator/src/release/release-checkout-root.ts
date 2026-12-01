@@ -24,11 +24,18 @@ export type ReleaseCheckoutRootDependencies = {
   registeredCheckoutPath?: () => string | null
 }
 
+/** Whether the gathered git facts identify a checkout holding release inputs. */
+export function releaseCheckoutRootFactsAccept(
+  facts: Pick<ReleaseCheckoutRootFacts, 'gitToplevel' | 'gitToplevelIsCheckout'>,
+): facts is { gitToplevel: string; gitToplevelIsCheckout: true } {
+  return Boolean(facts.gitToplevel && facts.gitToplevelIsCheckout)
+}
+
 /** Decide whether the working directory belongs to a checkout holding release inputs. */
 export function releaseCheckoutRootDecision(
   facts: ReleaseCheckoutRootFacts,
 ): ReleaseCheckoutRootDecision {
-  if (facts.gitToplevel && facts.gitToplevelIsCheckout) {
+  if (releaseCheckoutRootFactsAccept(facts)) {
     return { ok: true, root: facts.gitToplevel }
   }
   return {
@@ -56,7 +63,7 @@ export function releaseCheckoutRoot(
   dependencies: ReleaseCheckoutRootDependencies = {},
 ): string {
   const topLevel = (dependencies.gitToplevel ?? gitToplevel)(workingDirectory)
-  const facts = {
+  const facts: ReleaseCheckoutRootFacts = {
     workingDirectory,
     gitToplevel: topLevel,
     gitToplevelIsCheckout: Boolean(
@@ -64,19 +71,16 @@ export function releaseCheckoutRoot(
     ),
     registeredCheckoutPath: null,
   }
-  const accepted = releaseCheckoutRootDecision(facts)
-  if (accepted.ok) return accepted.root
-
-  let registeredPath: string | null = null
-  try {
-    registeredPath = (dependencies.registeredCheckoutPath ?? registeredCheckoutPath)()
-  } catch {
-    // The register only improves the remedy; checkout resolution does not require it.
+  if (!releaseCheckoutRootFactsAccept(facts)) {
+    try {
+      facts.registeredCheckoutPath = (
+        dependencies.registeredCheckoutPath ?? registeredCheckoutPath
+      )()
+    } catch {
+      // The register only improves the remedy; checkout resolution does not require it.
+    }
   }
-  const decision = releaseCheckoutRootDecision({
-    ...facts,
-    registeredCheckoutPath: registeredPath,
-  })
+  const decision = releaseCheckoutRootDecision(facts)
   if (!decision.ok) throw new Error(renderRefusal(decision.refusal))
   return decision.root
 }

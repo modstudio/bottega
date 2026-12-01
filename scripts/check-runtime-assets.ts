@@ -268,7 +268,7 @@ if (import.meta.main) {
   for (const finding of findings) {
     console.error(
       finding.asset === '<install-root>'
-        ? `${finding.path}:${finding.line}: install-root access must read install assets through a named assetPath(...) path or add an allowlist entry with its reason, and resolve checkout files through optionalCheckoutRoot, requireCheckoutRoot or the release checkout resolver`
+        ? `${finding.path}:${finding.line}: a verb that acts on the checkout the command was run in must resolve it with releaseCheckoutRoot in orchestrator/src/release/release-checkout-root.ts (refusal release.checkout-not-found); optionalCheckoutRoot and requireCheckoutRoot are for callers that want the running code's own installation and return null or refuse in a compiled release binary; read install assets through a named assetPath(...) path or add an allowlist entry with its reason`
         : `${finding.path}:${finding.line}: runtime asset ${finding.asset} is neither embedded nor declared checkout-only with a reason`,
     )
   }
