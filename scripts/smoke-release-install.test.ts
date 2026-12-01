@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../shared/brand.ts'
 import {
   harnessInstallerInvocationCounts,
+  releaseCheckProofFailure,
   releaseCheckReachedVersionComparison,
   releaseDoctorReportsAcpReady,
   releaseDownloadsReachedCurl,
@@ -19,6 +20,24 @@ test('release check proof requires the version comparison without a package read
     ),
   ).toBe(false)
   expect(releaseCheckReachedVersionComparison('release check failed later')).toBe(false)
+})
+
+test('release check proof ignores exit status after reaching the version comparison', () => {
+  expect(
+    releaseCheckProofFailure({
+      exitCode: 1,
+      output: 'reported version 0.5.24 does not match release tag v0.5.23',
+    }),
+  ).toBeNull()
+
+  expect(
+    releaseCheckProofFailure({
+      exitCode: 70,
+      output: 'cannot read the reported version from /install/package.json',
+    }),
+  ).toBe(
+    'release check did not reach the reported-version comparison from the repository root (exit 70): cannot read the reported version from /install/package.json',
+  )
 })
 
 test('release doctor requires every ACP line to report ready', () => {
