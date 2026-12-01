@@ -4,12 +4,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BUN_VERSION_FILE, readDeclaredBunVersion } from '../../../shared/bun-version.ts'
-import { resolveInstallRoot } from '../../../shared/install-root.ts'
 import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import {
   checkReleaseBinaryAutoload,
   RELEASE_REQUIRE_PINNED_BUN_ENV,
 } from './release-binary-autoload-check.ts'
+import {
+  type ReleaseCheckoutRootDependencies,
+  releaseCheckoutRoot,
+} from './release-checkout-root.ts'
 import {
   readReleaseClientContract,
   releaseClientContractContentsRefusal,
@@ -21,13 +24,8 @@ import {
 } from './release-decision.ts'
 import { readTrackedReleaseRungs, registeredReleaseRungs } from './release-rungs.ts'
 
-function releaseCheckoutRoot(
-  fromDirectory?: string,
-  environment: Record<string, string | undefined> = process.env,
-): string {
-  return fromDirectory
-    ? resolveInstallRoot(fromDirectory, environment)
-    : resolveInstallRoot(import.meta.dir, environment)
+function editRefusal(condition: string, remedy: string): string {
+  return renderRefusal(uncodedRefusal(condition, { kind: 'edit', text: remedy }))
 }
 
 function validateReleaseTagVersion(
@@ -40,7 +38,10 @@ function validateReleaseTagVersion(
     value = JSON.parse(readFileSync(file, 'utf8'))
   } catch (error) {
     throw new Error(
-      `cannot read the reported version from ${file}: ${error instanceof Error ? error.message : String(error)}`,
+      editRefusal(
+        `cannot read the reported version from ${file}: ${error instanceof Error ? error.message : String(error)}`,
+        `restore ${file} in the checkout, then retry`,
+      ),
     )
   }
   const reportedVersion =
@@ -67,11 +68,12 @@ export type ReleaseCheckOptions = {
 /** Validate local tag inputs; the tag-only workflow separately probes every hosted rung. */
 export async function checkRelease(
   tag: string,
-  fromDirectory?: string,
+  workingDirectory: string = process.cwd(),
   environment: Record<string, string | undefined> = process.env,
   options: ReleaseCheckOptions = {},
+  checkoutDependencies: ReleaseCheckoutRootDependencies = {},
 ): Promise<ReleaseCheckResult> {
-  const root = releaseCheckoutRoot(fromDirectory, environment)
+  const root = releaseCheckoutRoot(workingDirectory, checkoutDependencies)
   const checked = validateReleaseTagVersion(tag, root)
   const contract = readReleaseClientContract(root, checked.reportedVersion)
   const contractRefusal = releaseClientContractContentsRefusal(
@@ -89,14 +91,9 @@ export async function checkRelease(
     pinnedBunVersion = readDeclaredBunVersion(bunVersionFile)
   } catch (error) {
     throw new Error(
-      renderRefusal(
-        uncodedRefusal(
-          `cannot read the pinned Bun version from ${bunVersionFile}: ${error instanceof Error ? error.message : String(error)}`,
-          {
-            kind: 'edit',
-            text: `restore ${BUN_VERSION_FILE} with one plain Bun version, then retry`,
-          },
-        ),
+      editRefusal(
+        `cannot read the pinned Bun version from ${bunVersionFile}: ${error instanceof Error ? error.message : String(error)}`,
+        `restore ${BUN_VERSION_FILE} with one plain Bun version, then retry`,
       ),
     )
   }

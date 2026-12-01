@@ -2,11 +2,24 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../shared/brand.ts'
 import {
   harnessInstallerInvocationCounts,
+  releaseCheckReachedVersionComparison,
   releaseDoctorReportsAcpReady,
   releaseDownloadsReachedCurl,
   releaseInstallEnvironment,
   renderedHookCommand,
 } from './smoke-release-install.ts'
+
+test('release check proof requires the version comparison without a package read failure', () => {
+  expect(releaseCheckReachedVersionComparison('reported version 0.5.24 matches release tag')).toBe(
+    true,
+  )
+  expect(
+    releaseCheckReachedVersionComparison(
+      'cannot read the reported version from /install/package.json',
+    ),
+  ).toBe(false)
+  expect(releaseCheckReachedVersionComparison('release check failed later')).toBe(false)
+})
 
 test('release doctor requires every ACP line to report ready', () => {
   expect(releaseDoctorReportsAcpReady('acp codex ready')).toBe(true)
