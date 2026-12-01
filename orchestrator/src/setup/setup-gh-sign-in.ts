@@ -7,11 +7,13 @@ import { runWithSecretOnStdin, type SecretStdinRunResult } from '../config/secre
 import {
   commandFailureReason,
   SETUP_COMMAND_TIMEOUT_MS,
+  type SetupCommandResult,
   type SetupCommandRunner,
 } from './setup-mcp.ts'
 
 const GITHUB_TOKEN_SECRET = 'github-token'
 const SECRET_REMEDY = `${PLATFORM_SLUG} machine config secret set ${GITHUB_TOKEN_SECRET}`
+export const GH_SIGNED_OUT_TEXT = 'not logged into any'
 export type SetupSecretStdinRunner = (
   secretName: string,
   argv: readonly string[],
@@ -31,6 +33,21 @@ function succeeded(result: ReturnType<SetupCommandRunner>): boolean {
   return result.exitCode === 0 && !result.timedOut && !result.error
 }
 
+export function classifyGitHubAuthStatus(
+  result: SetupCommandResult,
+): 'signed-in' | 'signed-out' | 'unknown' {
+  if (succeeded(result)) return 'signed-in'
+  if (
+    !result.timedOut &&
+    !result.error &&
+    result.exitCode !== null &&
+    result.exitCode !== 0 &&
+    `${result.stdout}\n${result.stderr}`.includes(GH_SIGNED_OUT_TEXT)
+  )
+    return 'signed-out'
+  return 'unknown'
+}
+
 /** Re-check before changing auth so setup can never log out a sign-in created after planning. */
 export async function applyGitHubSignIn(
   action: { bin: string },
@@ -38,15 +55,25 @@ export async function applyGitHubSignIn(
   withSecret: SetupSecretStdinRunner = runWithSecretOnStdin,
 ): Promise<{ status: 'applied' | 'unchanged'; message: string | null }> {
   const statusArgv = [action.bin, 'auth', 'status', '--hostname', 'github.com']
-  if (succeeded(command(statusArgv, SETUP_COMMAND_TIMEOUT_MS))) {
+  const status = command(statusArgv, SETUP_COMMAND_TIMEOUT_MS)
+  const authStatus = classifyGitHubAuthStatus(status)
+  if (authStatus === 'signed-in') {
     return { status: 'unchanged', message: 'gh is already signed in; skipped gh sign-in' }
+  }
+  if (authStatus === 'unknown') {
+    throw new Error(
+      `gh sign-in state could not be established: ${commandFailureReason(status)}; run gh auth status --hostname github.com to inspect it, then re-run ${PLATFORM_SLUG} machine setup apply`,
+    )
   }
 
   const loginArgv = [action.bin, 'auth', 'login', '--hostname', 'github.com', '--with-token']
   const login = await withSecret(GITHUB_TOKEN_SECRET, loginArgv)
   if (login.exitCode !== 0) {
     command([action.bin, 'auth', 'logout', '--hostname', 'github.com'], SETUP_COMMAND_TIMEOUT_MS)
-    throw new Error(`${GITHUB_TOKEN_SECRET} was rejected; replace it with ${SECRET_REMEDY}`)
+    const reason = login.stderr.trim() || `exit code ${login.exitCode}`
+    throw new Error(
+      `${GITHUB_TOKEN_SECRET} was rejected: ${reason}; replace it with ${SECRET_REMEDY}`,
+    )
   }
 
   const setupArgv = [action.bin, 'auth', 'setup-git']

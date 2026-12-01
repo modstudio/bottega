@@ -3,7 +3,11 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { machine } from '../../test/fixtures/setup-engine.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { proposeSetup } from './setup-engine.ts'
-import { applyGitHubSignIn } from './setup-gh-sign-in.ts'
+import {
+  applyGitHubSignIn,
+  classifyGitHubAuthStatus,
+  GH_SIGNED_OUT_TEXT,
+} from './setup-gh-sign-in.ts'
 import type { SetupCommandResult, SetupCommandRunner } from './setup-mcp.ts'
 import {
   planSetupActions,
@@ -11,13 +15,22 @@ import {
   setupActionPrerequisiteKinds,
 } from './setup-planner.ts'
 
-const result = (exitCode: number): SetupCommandResult => ({
+const result = (
+  exitCode: number | null,
+  overrides: Partial<SetupCommandResult> = {},
+): SetupCommandResult => ({
   exitCode,
   stdout: '',
   stderr: '',
   timedOut: false,
   error: null,
+  ...overrides,
 })
+
+const signedOut = (): SetupCommandResult =>
+  result(1, {
+    stderr: 'You are not logged into any GitHub hosts. To log in, run: gh auth login',
+  })
 
 test('a resolved token plans sign-in only while gh is signed out', () => {
   const signedOut = { ...machine, gh: { ...machine.gh, loggedIn: false } }
@@ -57,12 +70,59 @@ test('apply re-checks auth, skips a new sign-in, and never logs it out', async (
   expect(secretRuns).toBe(0)
 })
 
+test('classifies signed-in, signed-out, and unknown auth status results', () => {
+  expect(GH_SIGNED_OUT_TEXT).toBe('not logged into any')
+  expect(classifyGitHubAuthStatus(result(0))).toBe('signed-in')
+  expect(classifyGitHubAuthStatus(signedOut())).toBe('signed-out')
+  expect(classifyGitHubAuthStatus(result(1, { stderr: 'network unavailable' }))).toBe('unknown')
+})
+
+test('a timed-out status check refuses without login or logout and names the reason', async () => {
+  const commands: string[][] = []
+  let secretRuns = 0
+  const command: SetupCommandRunner = (argv) => {
+    commands.push(argv)
+    return result(null, { timedOut: true })
+  }
+
+  await expect(
+    applyGitHubSignIn({ bin: '/bin/gh' }, command, async () => {
+      secretRuns += 1
+      return { exitCode: 0, stdout: '', stderr: '' }
+    }),
+  ).rejects.toThrow(
+    `gh sign-in state could not be established: timed out; run gh auth status --hostname github.com to inspect it, then re-run ${PLATFORM_SLUG} machine setup apply`,
+  )
+  expect(commands).toEqual([['/bin/gh', 'auth', 'status', '--hostname', 'github.com']])
+  expect(secretRuns).toBe(0)
+})
+
+test('an unrecognized status failure refuses without login or logout', async () => {
+  const commands: string[][] = []
+  let secretRuns = 0
+  const command: SetupCommandRunner = (argv) => {
+    commands.push(argv)
+    return result(1, { stderr: 'network unavailable' })
+  }
+
+  await expect(
+    applyGitHubSignIn({ bin: '/bin/gh' }, command, async () => {
+      secretRuns += 1
+      return { exitCode: 0, stdout: '', stderr: '' }
+    }),
+  ).rejects.toThrow(
+    `gh sign-in state could not be established: exit code 1; run gh auth status --hostname github.com to inspect it, then re-run ${PLATFORM_SLUG} machine setup apply`,
+  )
+  expect(commands).toEqual([['/bin/gh', 'auth', 'status', '--hostname', 'github.com']])
+  expect(secretRuns).toBe(0)
+})
+
 test('a rejected token refuses by name and logs out the partial sign-in', async () => {
   const token = 'fixture-rejected-token-2707'
   const commands: string[][] = []
   const command: SetupCommandRunner = (argv) => {
     commands.push(argv)
-    return result(argv.includes('status') ? 1 : 0)
+    return argv.includes('status') ? signedOut() : result(0)
   }
   let refusal = ''
   try {
@@ -76,6 +136,7 @@ test('a rejected token refuses by name and logs out the partial sign-in', async 
   }
 
   expect(refusal).toContain('github-token was rejected')
+  expect(refusal).toContain('[secret] rejected')
   expect(refusal).toContain(`${PLATFORM_SLUG} machine config secret set github-token`)
   expect(refusal).not.toContain(token)
   expect(commands).toEqual([
@@ -88,7 +149,7 @@ test('successful apply signs in through stdin before configuring git', async () 
   const events: string[] = []
   const command: SetupCommandRunner = (argv) => {
     events.push(argv.join(' '))
-    return result(argv.includes('status') ? 1 : 0)
+    return argv.includes('status') ? signedOut() : result(0)
   }
   await expect(
     applyGitHubSignIn({ bin: '/bin/gh' }, command, async (_name, argv) => {
