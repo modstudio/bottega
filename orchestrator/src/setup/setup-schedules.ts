@@ -23,6 +23,7 @@ import {
   type ScheduleApplyResult,
   type ScheduleRenderValues,
   type ScheduleSetupFact,
+  scheduledMaintenanceLabels,
 } from './setup-schedule-policy.ts'
 
 function renderedSchedule(label: MaintenanceScheduleLabel, values: ScheduleRenderValues): string {
@@ -78,8 +79,7 @@ export function restartLongRunningLaunchdSchedules(
 export function gatherLaunchdScheduleSetupFacts(values: ScheduleRenderValues): ScheduleSetupFact[] {
   const launchctl = launchctlPath()
   const uid = process.getuid?.()
-  return maintenanceSchedulePlan(gatherLaunchAgentSkipFacts()).flatMap(({ label, skipReason }) => {
-    if (skipReason) return []
+  return scheduledMaintenanceLabels(gatherLaunchAgentSkipFacts()).flatMap((label) => {
     const target = join(values.home, 'Library', 'LaunchAgents', `${label}.plist`)
     const expected = renderedSchedule(label, values)
     const installed = existsSync(target)

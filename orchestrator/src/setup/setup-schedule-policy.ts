@@ -98,6 +98,13 @@ export function requiredMaintenanceLabels(
   level: MachineLevel,
 ): MaintenanceScheduleLabel[] {
   if (level !== 'full') return []
+  return scheduledMaintenanceLabels(skipFacts)
+}
+
+/** Return the maintenance labels this install runs: every label the skip ruling does not skip. */
+export function scheduledMaintenanceLabels(
+  skipFacts: LaunchAgentSkipFacts,
+): MaintenanceScheduleLabel[] {
   return maintenanceSchedulePlan(skipFacts).flatMap(({ label, skipReason }) =>
     skipReason ? [] : [label],
   )

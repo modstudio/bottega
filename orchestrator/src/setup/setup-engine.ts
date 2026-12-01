@@ -5,6 +5,7 @@ import { PLATFORM_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../s
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import {
   MAINTENANCE_SCHEDULE_DESCRIPTION,
+  RECORD_TUNNEL_SCHEDULE_LABEL,
   schedulePlatformSupported,
 } from '../../../shared/schedule-policy.ts'
 import type { Project, ProjectSettings } from '../project/projects.ts'
@@ -382,7 +383,9 @@ export function deriveKeyPrefix(name: string, occupied: ReadonlySet<string>): st
 }
 
 function systemdLingerMessage(schedules: SetupFacts['schedules']): string {
-  return schedules.some(({ label, installed }) => label === 'com.user.record-tunnel' && installed)
+  return schedules.some(
+    ({ label, installed }) => label === RECORD_TUNNEL_SCHEDULE_LABEL && installed,
+  )
     ? 'systemd user timers and the record tunnel stop at logout because linger is off'
     : 'systemd user timers stop at logout because linger is off'
 }

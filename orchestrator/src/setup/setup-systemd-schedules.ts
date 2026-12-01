@@ -24,6 +24,7 @@ import {
   type ScheduleApplyResult,
   type ScheduleRenderValues,
   type ScheduleSetupFact,
+  scheduledMaintenanceLabels,
 } from './setup-schedule-policy.ts'
 
 function systemdUnitDirectory(values: ScheduleRenderValues): string {
@@ -71,8 +72,7 @@ export function gatherSystemdScheduleSetupFacts(values: ScheduleRenderValues): S
   const directory = systemdUnitDirectory(values)
   const systemctl = systemctlPath()
   const managerAvailable = systemdUserManagerAvailable()
-  return maintenanceSchedulePlan(gatherLaunchAgentSkipFacts()).flatMap(({ label, skipReason }) => {
-    if (skipReason) return []
+  return scheduledMaintenanceLabels(gatherLaunchAgentSkipFacts()).flatMap((label) => {
     const expected = renderedUnits(label, values)
     const installed = expected.every(({ name }) => existsSync(join(directory, name)))
     const definitionMatches = expected.every(({ name, content }) => {
