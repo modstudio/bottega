@@ -281,7 +281,12 @@ test('every space-scoped config client call sends its destination header', async
     'registerMachineKey',
   ] as const satisfies readonly (keyof ConfigClient)[]
   // whoami is the only exemption because identity is not scoped to one space.
-  const exempt = ['whoami'] as const satisfies readonly (keyof ConfigClient)[]
+  const exempt = [
+    'whoami',
+    'mintMachineCredential',
+    'listMachineCredentials',
+    'deleteMachineCredential',
+  ] as const satisfies readonly (keyof ConfigClient)[]
   const headers: string[] = []
   const client = configClient(
     { BOTTEGA_RECORD_API_URL: 'https://record.test' },

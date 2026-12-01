@@ -106,6 +106,15 @@
     "status": 200
   },
   {
+    "sample": "config.deleteMachineCredential",
+    "method": "DELETE",
+    "path": "/v1/config/machine-credentials/AAAAAAAAAAAAAAAAAAAAAA",
+    "query": [],
+    "body": null,
+    "recordSpace": false,
+    "status": 200
+  },
+  {
     "sample": "config.deleteSecret",
     "method": "DELETE",
     "path": "/v1/config/secrets/key",
@@ -188,6 +197,15 @@
     "status": 200
   },
   {
+    "sample": "config.listMachineCredentials",
+    "method": "GET",
+    "path": "/v1/config/machine-credentials",
+    "query": [],
+    "body": null,
+    "recordSpace": false,
+    "status": 200
+  },
+  {
     "sample": "config.listMachineKeys",
     "method": "GET",
     "path": "/v1/config/machine-keys",
@@ -204,6 +222,18 @@
     "body": null,
     "recordSpace": true,
     "status": 200
+  },
+  {
+    "sample": "config.mintMachineCredential",
+    "method": "POST",
+    "path": "/v1/config/machine-credentials",
+    "query": [],
+    "body": {
+      "machineId": "AAAAAAAAAAAAAAAAAAAAAA",
+      "spaceId": "01990000-0000-7000-8000-000000000001"
+    },
+    "recordSpace": false,
+    "status": 201
   },
   {
     "sample": "config.postMachineJoinMessage",
