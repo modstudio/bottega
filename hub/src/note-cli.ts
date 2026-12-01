@@ -19,6 +19,11 @@ import {
   staleNotes,
 } from './note.ts'
 import { readNoteClasses } from './note-classes.ts'
+import {
+  type NoteClassAnswersOptions,
+  noteClassAnswersCommand,
+  noteClassifyCommand,
+} from './note-classification-cli.ts'
 import { recordNoteDuplicateDistinct } from './note-duplicate-question.ts'
 import { evaluateNotes } from './note-evaluate.ts'
 import { promoteNoteCommand } from './note-promote-cli.ts'
@@ -323,7 +328,36 @@ function registerNoteReferenceCommands(note: Command): void {
     })
 }
 
+function registerNoteClassificationCommands(note: Command): void {
+  note
+    .command('classify')
+    .description('ask a declared note_class version over actionable project notes')
+    .requiredOption('--version <n>', 'select a declared note_class version')
+    .option('--project <name>', 'classify actionable notes for this project')
+    .action((options: { version: string; project?: string }) => {
+      open()
+      return noteClassifyCommand(options)
+    })
+  note
+    .command('class-answers')
+    .description('read current answers for a declared note_class version')
+    .requiredOption('--version <n>', 'select a declared note_class version')
+    .option('--project <name>', 'read answers for this project')
+    .option('--json', 'write the answers as JSON')
+    .option('--sample', 'write a blind labeling sample and its key')
+    .option('--seed <value>', 'seed the deterministic sample draw')
+    .option('--out <directory>', 'write blind.json and key.json in this directory')
+    .option('--per-class <n>', 'draw up to this many answers per class', '15')
+    .option('--none <n>', 'draw up to this many none answers', '60')
+    .option('--include <labels...>', 'include these note labels')
+    .action((options: NoteClassAnswersOptions) => {
+      open()
+      return noteClassAnswersCommand(options)
+    })
+}
+
 function registerNoteMaintenanceCommands(note: Command): void {
+  registerNoteClassificationCommands(note)
   note
     .command('evaluate')
     .description('evaluate duplicate pairs across a project note backlog')

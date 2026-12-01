@@ -640,6 +640,7 @@ export const hubModuleSpecs = [
       './attribute.ts',
       './db.ts',
       './note.ts',
+      './note-classification-cli.ts',
       './note-duplicate-question.ts',
       './note-classes.ts',
       './note-evaluate.ts',

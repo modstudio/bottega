@@ -21,6 +21,35 @@ export const noteEvaluationModuleSpecs = [
     ],
   },
   {
+    file: 'hub/src/note-classification-service.ts',
+    allowed: [
+      'bun:sqlite',
+      '../../shared/brand.ts',
+      '../../shared/typed-question/registry.ts',
+      '../../shared/typed-question/state-identity.ts',
+      './db.ts',
+      './note-duplicate-question.ts',
+      './note-evaluation.ts',
+      './note-read.ts',
+      './typed-question-declarations.ts',
+      './typed-question-service.ts',
+    ],
+  },
+  {
+    file: 'hub/src/note-classification-draw.ts',
+    allowed: ['node:crypto', './note-classification-service.ts'],
+  },
+  {
+    file: 'hub/src/note-classification-cli.ts',
+    allowed: [
+      'node:fs',
+      'node:path',
+      './attribute.ts',
+      './note-classification-draw.ts',
+      './note-classification-service.ts',
+    ],
+  },
+  {
     file: 'hub/src/note-evaluate.ts',
     allowed: [
       './note-classification.ts',
