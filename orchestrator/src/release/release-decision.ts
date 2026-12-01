@@ -13,10 +13,32 @@ export type ReleaseRuntimeConfigGuardDecision =
 
 /** Run the binary guard only under its pinned compiler, and fail closed when CI requires it. */
 export function releaseRuntimeConfigGuardDecision(
-  localBunVersion: string,
+  localBunVersion: string | null,
   pinnedBunVersion: string,
   requirePinnedBun: boolean,
 ): ReleaseRuntimeConfigGuardDecision {
+  if (localBunVersion === null) {
+    if (requirePinnedBun) {
+      return {
+        action: 'fail',
+        message: renderRefusal(
+          refusal(
+            'release.pinned-bun-missing',
+            `release binary runtime-config guard requires pinned Bun ${pinnedBunVersion}, but no bun was found on PATH`,
+            {
+              kind: 'edit',
+              text: `install the Bun named in .bun-version (${pinnedBunVersion}) and retry`,
+            },
+          ),
+        ),
+      }
+    }
+    return {
+      action: 'skip',
+      message:
+        'release binary runtime-config guard skipped: no bun was found on PATH; .github/workflows/release.yml runs it with the pinned Bun',
+    }
+  }
   if (localBunVersion === pinnedBunVersion) return { action: 'run' }
   if (requirePinnedBun) {
     return {

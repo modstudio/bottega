@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import { releaseCheckoutRoot, releaseCheckoutRootDecision } from './release-checkout-root.ts'
 
 describe('release checkout root decision', () => {
@@ -8,7 +8,7 @@ describe('release checkout root decision', () => {
       releaseCheckoutRootDecision({
         workingDirectory: '/work/tree/subdirectory',
         gitToplevel: '/work/tree',
-        packageName: PLATFORM_SLUG,
+        gitToplevelIsCheckout: true,
         registeredCheckoutPath: '/registered/tree',
       }),
     ).toEqual({ ok: true, root: '/work/tree' })
@@ -18,7 +18,7 @@ describe('release checkout root decision', () => {
     const decision = releaseCheckoutRootDecision({
       workingDirectory: '/release/install',
       gitToplevel: null,
-      packageName: null,
+      gitToplevelIsCheckout: false,
       registeredCheckoutPath: '/registered/tree',
     })
     expect(decision).toMatchObject({
@@ -36,7 +36,7 @@ describe('release checkout root decision', () => {
       releaseCheckoutRootDecision({
         workingDirectory: '/other/repository',
         gitToplevel: '/other/repository',
-        packageName: 'other-project',
+        gitToplevelIsCheckout: false,
         registeredCheckoutPath: null,
       }).ok,
     ).toBe(false)
@@ -46,7 +46,7 @@ describe('release checkout root decision', () => {
     const decision = releaseCheckoutRootDecision({
       workingDirectory: '/release/install',
       gitToplevel: null,
-      packageName: null,
+      gitToplevelIsCheckout: false,
       registeredCheckoutPath: null,
     })
     expect(decision).toMatchObject({
@@ -62,10 +62,25 @@ test('release checkout adapter gathers facts through its injectable seam', () =>
   expect(
     releaseCheckoutRoot('/caller', {
       gitToplevel: () => '/linked/tree',
-      packageName: () => PLATFORM_SLUG,
+      isCheckoutRoot: () => true,
       registeredCheckoutPath: () => null,
     }),
   ).toBe('/linked/tree')
+})
+
+test('release checkout adapter does not read the register for an accepted checkout', () => {
+  let registerRead = false
+  expect(
+    releaseCheckoutRoot('/caller', {
+      gitToplevel: () => '/linked/tree',
+      isCheckoutRoot: () => true,
+      registeredCheckoutPath: () => {
+        registerRead = true
+        return '/registered/tree'
+      },
+    }),
+  ).toBe('/linked/tree')
+  expect(registerRead).toBe(false)
 })
 
 test('release checkout adapter drops a register read failure from the generic remedy', () => {

@@ -5,6 +5,7 @@ export const releaseModules = [
       'node:fs',
       'node:path',
       'shared/bun-version.ts',
+      'shared/bounded-process.ts',
       'shared/refusal.ts',
       'orchestrator/src/release/release-binary-autoload-check.ts',
       'orchestrator/src/release/release-checkout-root.ts',
@@ -16,10 +17,9 @@ export const releaseModules = [
   {
     file: 'orchestrator/src/release/release-checkout-root.ts',
     allowed: [
-      'node:fs',
-      'node:path',
       'shared/brand.ts',
       'shared/git.ts',
+      'shared/install-root.ts',
       'shared/refusal.ts',
       'orchestrator/src/project/projects.ts',
     ],

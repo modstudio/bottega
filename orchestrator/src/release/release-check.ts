@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { BUN_VERSION_FILE, readDeclaredBunVersion } from '../../../shared/bun-version.ts'
 import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import {
@@ -47,7 +48,12 @@ function validateReleaseTagVersion(
   const reportedVersion =
     value && typeof value === 'object' ? (value as Record<string, unknown>).version : null
   if (typeof reportedVersion !== 'string' || !reportedVersion.trim()) {
-    throw new Error(`cannot read the reported version from ${file}: version is missing or empty`)
+    throw new Error(
+      editRefusal(
+        `cannot read the reported version from ${file}: version is missing or empty`,
+        `restore ${file} with a string version, then retry`,
+      ),
+    )
   }
   const decision = releaseTagVersionDecision(reportedVersion, tag)
   if (!decision.ok) throw new Error(decision.message)
@@ -65,6 +71,23 @@ export type ReleaseCheckOptions = {
   skipClientContractDrift?: boolean
 }
 
+export type ReleaseCheckDependencies = {
+  localBunVersion?: (environment: Record<string, string | undefined>) => string | null
+}
+
+function localBunVersion(environment: Record<string, string | undefined>): string | null {
+  try {
+    const result = startBoundedSync(['bun', '--version'], {
+      budget: 'sandbox-probe',
+      env: environment,
+    })
+    const version = result.stdout.trim()
+    return result.exitCode === 0 && version ? version : null
+  } catch {
+    return null
+  }
+}
+
 /** Validate local tag inputs; the tag-only workflow separately probes every hosted rung. */
 export async function checkRelease(
   tag: string,
@@ -72,6 +95,7 @@ export async function checkRelease(
   environment: Record<string, string | undefined> = process.env,
   options: ReleaseCheckOptions = {},
   checkoutDependencies: ReleaseCheckoutRootDependencies = {},
+  dependencies: ReleaseCheckDependencies = {},
 ): Promise<ReleaseCheckResult> {
   const root = releaseCheckoutRoot(workingDirectory, checkoutDependencies)
   const checked = validateReleaseTagVersion(tag, root)
@@ -99,16 +123,14 @@ export async function checkRelease(
   }
   if (!pinnedBunVersion) {
     throw new Error(
-      renderRefusal(
-        uncodedRefusal(`${bunVersionFile} must contain one plain Bun version, for example 1.4.4`, {
-          kind: 'edit',
-          text: `restore ${BUN_VERSION_FILE} with one plain Bun version, then retry`,
-        }),
+      editRefusal(
+        `${bunVersionFile} must contain one plain Bun version, for example 1.4.4`,
+        `restore ${BUN_VERSION_FILE} with one plain Bun version, then retry`,
       ),
     )
   }
   const guard = releaseRuntimeConfigGuardDecision(
-    Bun.version,
+    (dependencies.localBunVersion ?? localBunVersion)(environment),
     pinnedBunVersion,
     environment[RELEASE_REQUIRE_PINNED_BUN_ENV] === '1',
   )

@@ -1,17 +1,16 @@
 // concern: release checkout resolution
 /** Resolves checkout-backed release inputs from the command's working directory. */
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel } from '../../../shared/git.ts'
+import { isCheckoutRoot } from '../../../shared/install-root.ts'
 import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { projectByName } from '../project/projects.ts'
 
 export type ReleaseCheckoutRootFacts = {
   workingDirectory: string
   gitToplevel: string | null
-  packageName: string | null
+  gitToplevelIsCheckout: boolean
   registeredCheckoutPath: string | null
 }
 
@@ -21,7 +20,7 @@ export type ReleaseCheckoutRootDecision =
 
 export type ReleaseCheckoutRootDependencies = {
   gitToplevel?: (workingDirectory: string) => string | null
-  packageName?: (root: string) => string | null
+  isCheckoutRoot?: (root: string) => boolean
   registeredCheckoutPath?: () => string | null
 }
 
@@ -29,7 +28,7 @@ export type ReleaseCheckoutRootDependencies = {
 export function releaseCheckoutRootDecision(
   facts: ReleaseCheckoutRootFacts,
 ): ReleaseCheckoutRootDecision {
-  if (facts.gitToplevel && facts.packageName === PLATFORM_SLUG) {
+  if (facts.gitToplevel && facts.gitToplevelIsCheckout) {
     return { ok: true, root: facts.gitToplevel }
   }
   return {
@@ -47,23 +46,8 @@ export function releaseCheckoutRootDecision(
   }
 }
 
-function packageName(root: string): string | null {
-  try {
-    const value: unknown = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-    if (!value || typeof value !== 'object') return null
-    const name = (value as Record<string, unknown>).name
-    return typeof name === 'string' ? name : null
-  } catch {
-    return null
-  }
-}
-
 function registeredCheckoutPath(): string | null {
-  try {
-    return projectByName(PLATFORM_SLUG)?.path ?? null
-  } catch {
-    return null
-  }
+  return projectByName(PLATFORM_SLUG)?.path ?? null
 }
 
 /** Gather checkout facts and return the checkout that the release verb may read or write. */
@@ -72,6 +56,17 @@ export function releaseCheckoutRoot(
   dependencies: ReleaseCheckoutRootDependencies = {},
 ): string {
   const topLevel = (dependencies.gitToplevel ?? gitToplevel)(workingDirectory)
+  const facts = {
+    workingDirectory,
+    gitToplevel: topLevel,
+    gitToplevelIsCheckout: Boolean(
+      topLevel && (dependencies.isCheckoutRoot ?? isCheckoutRoot)(topLevel),
+    ),
+    registeredCheckoutPath: null,
+  }
+  const accepted = releaseCheckoutRootDecision(facts)
+  if (accepted.ok) return accepted.root
+
   let registeredPath: string | null = null
   try {
     registeredPath = (dependencies.registeredCheckoutPath ?? registeredCheckoutPath)()
@@ -79,9 +74,7 @@ export function releaseCheckoutRoot(
     // The register only improves the remedy; checkout resolution does not require it.
   }
   const decision = releaseCheckoutRootDecision({
-    workingDirectory,
-    gitToplevel: topLevel,
-    packageName: topLevel ? (dependencies.packageName ?? packageName)(topLevel) : null,
+    ...facts,
     registeredCheckoutPath: registeredPath,
   })
   if (!decision.ok) throw new Error(renderRefusal(decision.refusal))
