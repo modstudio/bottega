@@ -2,6 +2,8 @@
 
 Unattended daily maintenance for the machine, run by `launchd`.
 
+On Linux, setup installs systemd user units for the labels in `SYSTEMD_UNITS`.
+
 | Job | When | What |
 |-----|------|------|
 | Docker prune | 05:30 | build cache older than seven days and dangling images |

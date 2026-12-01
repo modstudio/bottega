@@ -1,4 +1,5 @@
 import { readMachineValue } from './machine-config.ts'
+import { RECORD_TUNNEL_SCHEDULE_LABEL } from './schedule-policy.ts'
 
 export type LaunchAgentSkipFacts = {
   modelHostAlias: string
@@ -11,10 +12,10 @@ export function launchAgentSkipReason(label: string, facts: LaunchAgentSkipFacts
   if (label === 'com.user.local-model-tunnel' && !facts.modelHostAlias) {
     return 'model_host.ssh_alias is unset'
   }
-  if (label === 'com.user.record-tunnel' && !facts.recordTunnelApp) {
+  if (label === RECORD_TUNNEL_SCHEDULE_LABEL && !facts.recordTunnelApp) {
     return 'record.tunnel_app is unset'
   }
-  if (label === 'com.user.record-tunnel' && !facts.flyctlOnPath) {
+  if (label === RECORD_TUNNEL_SCHEDULE_LABEL && !facts.flyctlOnPath) {
     return 'flyctl is not on PATH'
   }
   return null

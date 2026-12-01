@@ -8,9 +8,9 @@ import {
 } from '../../../shared/launch-agent-skip.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import {
-  type LONG_RUNNING_MAINTENANCE_LABELS,
   MAINTENANCE_SCHEDULE_LABELS,
   type MaintenanceScheduleLabel,
+  type RESTART_ON_UPDATE_MAINTENANCE_LABELS,
 } from '../../../shared/schedule-policy.ts'
 import {
   RECORD_SYNC_PENDING_MARKER,
@@ -31,6 +31,10 @@ export type ScheduleRenderValues = {
   home: string
   stateHomeEnvironment: string
   stateHome: string
+  flyctl: string
+  recordTunnelApp: string
+  recordTunnelLocalPort: number
+  recordTunnelRemotePort: number
 }
 
 const maintenanceSchedulePlaceholderBuilders = {
@@ -39,6 +43,12 @@ const maintenanceSchedulePlaceholderBuilders = {
   __HOME__: (values: ScheduleRenderValues) => values.home,
   __STATE_HOME_ENV__: (values: ScheduleRenderValues) => values.stateHomeEnvironment,
   __STATE_HOME__: (values: ScheduleRenderValues) => values.stateHome,
+  __FLYCTL__: (values: ScheduleRenderValues) => values.flyctl,
+  __RECORD_TUNNEL_APP__: (values: ScheduleRenderValues) => values.recordTunnelApp,
+  __RECORD_TUNNEL_LOCAL_PORT__: (values: ScheduleRenderValues) =>
+    String(values.recordTunnelLocalPort),
+  __RECORD_TUNNEL_REMOTE_PORT__: (values: ScheduleRenderValues) =>
+    String(values.recordTunnelRemotePort),
   __RECORD_SYNC_QUEUE__: (values: ScheduleRenderValues) =>
     recordSyncQueueDirectory({ [STATE_HOME_ENV]: values.stateHome }),
   __RECORD_SYNC_MARKER__: () => RECORD_SYNC_PENDING_MARKER,
@@ -62,7 +72,7 @@ export type ScheduleApplyResult = {
 }
 
 export type LongRunningScheduleRestartResult = {
-  label: (typeof LONG_RUNNING_MAINTENANCE_LABELS)[number]
+  label: (typeof RESTART_ON_UPDATE_MAINTENANCE_LABELS)[number]
   status: 'restarted' | 'inactive' | 'unreachable'
   command: string
 }
@@ -88,6 +98,13 @@ export function requiredMaintenanceLabels(
   level: MachineLevel,
 ): MaintenanceScheduleLabel[] {
   if (level !== 'full') return []
+  return scheduledMaintenanceLabels(skipFacts)
+}
+
+/** Return the maintenance labels this install runs: every label the skip ruling does not skip. */
+export function scheduledMaintenanceLabels(
+  skipFacts: LaunchAgentSkipFacts,
+): MaintenanceScheduleLabel[] {
   return maintenanceSchedulePlan(skipFacts).flatMap(({ label, skipReason }) =>
     skipReason ? [] : [label],
   )

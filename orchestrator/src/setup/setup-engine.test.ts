@@ -264,6 +264,22 @@ test('warns about Linux timer logout only when linger is off', () => {
     fix: 'loginctl enable-linger operator',
     blocking: false,
   })
+  expect(
+    noticesFor(false, {
+      schedules: [
+        {
+          label: 'com.user.record-tunnel',
+          installed: true,
+          loaded: true,
+          definitionMatches: true,
+        },
+      ],
+    }),
+  ).toContainEqual({
+    message: 'systemd user timers and the record tunnel stop at logout because linger is off',
+    fix: 'loginctl enable-linger operator',
+    blocking: false,
+  })
   expect(noticesFor(true).some(({ message }) => message.includes('linger'))).toBe(false)
   expect(noticesFor(null).some(({ message }) => message.includes('linger'))).toBe(false)
   expect(
@@ -298,7 +314,8 @@ test('shows unsupported schedules on other distribution platforms', () => {
     [],
   )
   expect(plan.notices).toContainEqual({
-    message: 'scheduled sweep, record sync, and hub collection are unsupported on freebsd',
+    message:
+      'scheduled sweep, record sync, hub collection, and the record tunnel are unsupported on freebsd',
     fix: null,
     blocking: false,
   })

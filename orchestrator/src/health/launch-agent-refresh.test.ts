@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { InstallationIdentity } from '../../../shared/install-root.ts'
 import {
-  LONG_RUNNING_MAINTENANCE_LABELS,
   MAINTENANCE_SCHEDULE_LABELS,
+  RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   scheduleExpectation,
 } from '../../../shared/schedule-policy.ts'
 import type { InstalledPlistOwner } from '../setup/launchd-owners.ts'
@@ -213,7 +213,7 @@ test("distribution refresh and doctor's schedule expectation use one maintenance
             },
             requiredMaintenanceLabels: () =>
               requiredMaintenanceLabels(
-                { modelHostAlias: '', recordTunnelApp: '', flyctlOnPath: false },
+                { modelHostAlias: '', recordTunnelApp: 'record-app', flyctlOnPath: true },
                 level,
               ),
             readMachineLevel: () => level,
@@ -483,14 +483,14 @@ test('darwin refresh restarts declared long-running labels only for a distributi
         readScheduleFacts: () => [],
         restartLongRunning: true,
         restartLongRunningMaintenance: () =>
-          LONG_RUNNING_MAINTENANCE_LABELS.map((label) => {
+          RESTART_ON_UPDATE_MAINTENANCE_LABELS.map((label) => {
             restarted.push(label)
             return { label, status: 'restarted', command: `restart ${label}` }
           }),
       },
     )
     expect(restarted).toEqual(
-      identity.kind === 'distribution' ? [...LONG_RUNNING_MAINTENANCE_LABELS] : [],
+      identity.kind === 'distribution' ? [...RESTART_ON_UPDATE_MAINTENANCE_LABELS] : [],
     )
   }
 })
@@ -500,7 +500,7 @@ test('darwin distribution refresh skips inactive services and logs unreachable g
     ['inactive', []],
     [
       'unreachable',
-      LONG_RUNNING_MAINTENANCE_LABELS.map(
+      RESTART_ON_UPDATE_MAINTENANCE_LABELS.map(
         (label) =>
           `${label} could not be restarted because the launchd gui domain is unreachable; run launchctl kill SIGTERM gui/501/${label} from a login session`,
       ),
@@ -517,7 +517,7 @@ test('darwin distribution refresh skips inactive services and logs unreachable g
         readScheduleFacts: () => [],
         restartLongRunning: true,
         restartLongRunningMaintenance: () =>
-          LONG_RUNNING_MAINTENANCE_LABELS.map((label) => ({
+          RESTART_ON_UPDATE_MAINTENANCE_LABELS.map((label) => ({
             label,
             status,
             command: `launchctl kill SIGTERM gui/501/${label}`,

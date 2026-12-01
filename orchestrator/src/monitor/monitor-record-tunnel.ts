@@ -5,10 +5,11 @@ import { createConnection } from 'node:net'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { RECORD_MIGRATE_OPERATOR_CREDENTIAL } from '../../../shared/operator-credentials.ts'
+import { recordTunnelUnitName } from '../../../shared/record-tunnel.ts'
 import { operatorCredentialPresent } from '../config/operator-credential.ts'
 import {
-  RECORD_TUNNEL_DOWN_REMEDY,
   type RecordTunnelConfigurationFacts,
+  recordTunnelDownRemedy,
   recordTunnelIsUnconfigured,
   recordTunnelUnconfiguredRemedy,
 } from '../record/record-tunnel-error.ts'
@@ -22,6 +23,7 @@ export function recordTunnelCondition(
     port: number
     reachable: boolean
   },
+  platform: NodeJS.Platform,
 ): MonitorCondition | null {
   if (recordTunnelIsUnconfigured(facts))
     return {
@@ -29,8 +31,8 @@ export function recordTunnelCondition(
       subject: 'record.tunnel_app',
       since: null,
       ageMs: null,
-      detail: 'record.tunnel_app is empty, so com.user.record-tunnel cannot be installed',
-      action: recordTunnelUnconfiguredRemedy(),
+      detail: `record.tunnel_app is empty, so ${recordTunnelUnitName(platform)} cannot be installed`,
+      action: recordTunnelUnconfiguredRemedy(platform),
     }
   if (!facts.tunnelApp || facts.reachable) return null
   return {
@@ -38,8 +40,8 @@ export function recordTunnelCondition(
     subject: `127.0.0.1:${facts.port}`,
     since: null,
     ageMs: null,
-    detail: `record tunnel com.user.record-tunnel is not accepting TCP connections on 127.0.0.1:${facts.port}`,
-    action: RECORD_TUNNEL_DOWN_REMEDY,
+    detail: `record tunnel ${recordTunnelUnitName(platform)} is not accepting TCP connections on 127.0.0.1:${facts.port}`,
+    action: recordTunnelDownRemedy(platform),
   }
 }
 
@@ -72,21 +74,27 @@ export async function observeRecordTunnel(
   try {
     const app = readMachineValue('record.tunnel_app')
     if (!app) {
-      const condition = recordTunnelCondition({
-        tunnelApp: app,
-        requiresTunnel: await credentialPresent(),
-        port: 0,
-        reachable: false,
-      })
+      const condition = recordTunnelCondition(
+        {
+          tunnelApp: app,
+          requiresTunnel: await credentialPresent(),
+          port: 0,
+          reachable: false,
+        },
+        process.platform,
+      )
       return { conditions: condition ? [condition] : [], errors: [], unobservedKinds: new Set() }
     }
     const port = readMachineValue('record.tunnel_local_port')
-    const condition = recordTunnelCondition({
-      tunnelApp: app,
-      requiresTunnel: false,
-      port,
-      reachable: await tcpEndpointReachable(port),
-    })
+    const condition = recordTunnelCondition(
+      {
+        tunnelApp: app,
+        requiresTunnel: false,
+        port,
+        reachable: await tcpEndpointReachable(port),
+      },
+      process.platform,
+    )
     return { conditions: condition ? [condition] : [], errors: [], unobservedKinds: new Set() }
   } catch (cause) {
     if (cause instanceof ConfigClientError && cause.reason === 'not-configured')
