@@ -23,6 +23,7 @@ import {
   type NoteClassAnswersOptions,
   noteClassAnswersCommand,
   noteClassifyCommand,
+  noteClassLabelCommand,
 } from './note-classification-cli.ts'
 import { recordNoteDuplicateDistinct } from './note-duplicate-question.ts'
 import { evaluateNotes } from './note-evaluate.ts'
@@ -366,6 +367,15 @@ function registerNoteClassificationCommands(note: Command): void {
     .action((options: NoteClassAnswersOptions) => {
       open()
       return noteClassAnswersCommand(options)
+    })
+  note
+    .command('class-label')
+    .description('record hand labels for a declared note_class version')
+    .requiredOption('--version <n>', 'select a declared note_class version')
+    .requiredOption('--file <path>', 'read filled blind.json rows from this file')
+    .action((options: { version: string; file: string }) => {
+      open()
+      return noteClassLabelCommand(options)
     })
 }
 

@@ -6,6 +6,7 @@ observations and their lifecycle
 
 - [bottega note](#bottega-note)
 - [bottega note class-answers](#bottega-note-class-answers)
+- [bottega note class-label](#bottega-note-class-label)
 - [bottega note classes](#bottega-note-classes)
 - [bottega note classify](#bottega-note-classify)
 - [bottega note curate](#bottega-note-curate)
@@ -33,6 +34,7 @@ observations and their lifecycle
 ### Related
 
 - [bottega note class-answers](./note.md#bottega-note-class-answers)
+- [bottega note class-label](./note.md#bottega-note-class-label)
 - [bottega note classes](./note.md#bottega-note-classes)
 - [bottega note classify](./note.md#bottega-note-classify)
 - [bottega note curate](./note.md#bottega-note-curate)
@@ -67,6 +69,21 @@ read current answers for a declared note_class version
 - `--per-class <n>`: draw up to this many answers per class (default: 15)
 - `--none <n>`: draw up to this many none answers (default: 60)
 - `--include <labels>`: include these comma-separated note labels
+
+### Related
+
+- [bottega note](./note.md#bottega-note)
+
+## bottega note class-label
+
+**Synopsis:** `bottega note class-label --version <n> --file <path>`
+
+record hand labels for a declared note_class version
+
+### Options
+
+- `--version <n>`: select a declared note_class version
+- `--file <path>`: read filled blind.json rows from this file
 
 ### Related
 

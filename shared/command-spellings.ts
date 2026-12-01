@@ -233,6 +233,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'mcp serve',
   'note',
   'note class-answers',
+  'note class-label',
   'note classes',
   'note classify',
   'note curate',
