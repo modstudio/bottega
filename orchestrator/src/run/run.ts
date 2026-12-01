@@ -3,7 +3,6 @@ import { basename } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { requireAgent } from '../agent/agent-registry.ts'
 import { minimumCliVersionRefusal } from '../agent/agents.ts'
-import { endpointApiKeyForProject } from '../agent/endpoint-api-key.ts'
 import { ensureLocalHealth, tryWake } from '../agent/model-host.ts'
 import { applyOpenRouterBudgetToAuthFailure } from '../agent/openrouter-auth-failure.ts'
 import { checkOpenRouterKeyBudget } from '../agent/openrouter-key-budget.ts'
@@ -92,6 +91,7 @@ import { assertConfiguredGitGuard, workerGitConfigEnvironment } from './run-git-
 import * as harness from './run-harness-launch.ts'
 import { inheritedRunDispatch } from './run-inherited-dispatch.ts'
 import { decideRunLaunch, resolveRunTransport, runTransportPin } from './run-launch.ts'
+import { prepareRunLaunchEnvironment } from './run-launch-environment.ts'
 import type { acquireRunLease } from './run-lease.ts'
 import { runLive } from './run-live.ts'
 import * as mcpAttachment from './run-mcp-attachment.ts'
@@ -501,7 +501,7 @@ export async function run(
    * suffix covers it without reintroducing a clock race.
    */
   let { stamp, outPath } = unclaimedPaths(RUNS_DIR, opts.reserveId, name, opts.job)
-  const endpoint = await endpointApiKeyForProject(a, runProject)
+  const endpoint = await prepareRunLaunchEnvironment(a, runProject)
   const claimedRun = await claimRun({
     opts,
     runsDir: RUNS_DIR,
@@ -638,7 +638,7 @@ export async function run(
         path: runtimeDir,
         runNumber: claim.number,
         runToken,
-        environment: { ...(gitConfigEnvironment ?? {}), ...(await endpoint.resolve()) },
+        environment: await endpoint.resolveEnvironment(gitConfigEnvironment),
         grokEnvironment: grokMcpEnvironment,
         repoJob,
         writesJob,

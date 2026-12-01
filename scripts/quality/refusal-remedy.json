@@ -177,6 +177,9 @@
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
+    "orchestrator/src/agent/agent-auth.ts#CLAUDE_OAUTH_ABSENT_DETAIL": {
+      "test": "orchestrator/src/agent/agent-auth.test.ts: claude-code probe does not spawn without a stored token"
+    },
     "orchestrator/src/release/release-rung-process.ts#refusalText": {
       "test": "orchestrator/src/release/release-rung-runner.test.ts: parent backstop kills the real runner deploy group and the remedy clears on retry"
     },

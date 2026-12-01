@@ -21,7 +21,7 @@ import {
   type CheckoutCliFreshnessDecision,
   checkoutCliBinaryEnvironment,
 } from '../sandbox/checkout-cli-freshness.ts'
-import { isForwardedChildEnvName } from '../sandbox/record-connection-env.ts'
+import { forwardedChildEnvironment } from '../sandbox/record-connection-env.ts'
 import {
   type CheckpointContainment,
   checkpointRun,
@@ -43,11 +43,7 @@ export function childEnv(
   writesRepo?: boolean | null,
   cliFreshnessDecision?: CheckoutCliFreshnessDecision,
 ): Record<string, string> {
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined || !isForwardedChildEnvName(k)) continue
-    env[k] = v
-  }
+  const env = forwardedChildEnvironment(process.env)
   delete env.BOTTEGA_TEST_WORKERS
   delete env.VITEST_MAX_WORKERS
   env.BOTTEGA_DEPTH = String(depth() + 1)

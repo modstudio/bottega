@@ -261,29 +261,31 @@ export async function gatherSetupFacts(
   const ghPath = which('gh', { PATH: process.env.PATH })
   const nodePath = which('node', { PATH: process.env.PATH })
   const harnesses = Object.fromEntries(
-    KNOWN_HARNESSES.map((name) => {
-      const path = which(name, { PATH: process.env.PATH })
-      const auth =
-        path && (name === 'codex' || name === 'grok') ? runAgentAuthCheck(name, path) : null
-      return [
-        name,
-        {
-          path,
-          version: versionCapture(path),
-          auth: auth?.status === 'ready' ? 'signed-in' : (auth?.status ?? 'unknown'),
-          mcp: path
-            ? captureHarnessMcpFacts(
-                name,
-                path,
-                desiredServers(name),
-                registrationRunner,
-                existsSync,
-                (command) => which(command, { PATH: process.env.PATH }),
-              )
-            : undefined,
-        },
-      ]
-    }),
+    await Promise.all(
+      KNOWN_HARNESSES.map(async (name) => {
+        const path = which(name, { PATH: process.env.PATH })
+        const auth =
+          path && (name === 'codex' || name === 'grok') ? await runAgentAuthCheck(name, path) : null
+        return [
+          name,
+          {
+            path,
+            version: versionCapture(path),
+            auth: auth?.status === 'ready' ? 'signed-in' : (auth?.status ?? 'unknown'),
+            mcp: path
+              ? captureHarnessMcpFacts(
+                  name,
+                  path,
+                  desiredServers(name),
+                  registrationRunner,
+                  existsSync,
+                  (command) => which(command, { PATH: process.env.PATH }),
+                )
+              : undefined,
+          },
+        ]
+      }),
+    ),
   ) as SetupFactsCapture['harnesses']
   const harnessInstallPrerequisites = harnessInstallPrerequisiteAvailability(process.platform)
   const installationKind = readInstallationKind()
