@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { PLATFORM_SLUG } from '../shared/brand.ts'
 import {
   agreedPlaywrightDependencyPin,
   checkCiWorkflow,
@@ -370,9 +371,7 @@ test('accepts the real macOS nightly workflow', () => {
 
 test('macOS nightly workflow requires its cron schedule', () => {
   expect(() =>
-    checkMacosNightlyWorkflow(
-      readMacosNightlyWorkflow().replace("    - cron: '17 7 * * *'\n", ''),
-    ),
+    checkMacosNightlyWorkflow(readMacosNightlyWorkflow().replace("    - cron: '17 7 * * *'\n", '')),
   ).toThrow('must declare a scheduled cron trigger')
 })
 
@@ -413,11 +412,11 @@ test('macOS nightly migration compatibility runs the migrate command', () => {
   expect(() =>
     checkMacosNightlyWorkflow(
       readMacosNightlyWorkflow().replace(
-        'run: ./bin/bottega machine migrate',
-        'run: ./bin/bottega machine status',
+        `run: ./bin/${PLATFORM_SLUG} machine migrate`,
+        `run: ./bin/${PLATFORM_SLUG} machine status`,
       ),
     ),
-  ).toThrow('migration-compatibility job must run ./bin/bottega machine migrate')
+  ).toThrow(`migration-compatibility job must run ./bin/${PLATFORM_SLUG} machine migrate`)
 })
 
 test('macOS nightly migration compatibility prints the SQLite version', () => {

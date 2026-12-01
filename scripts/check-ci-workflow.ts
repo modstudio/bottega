@@ -292,6 +292,23 @@ export function expectedWorkflowJobNames(): string[] {
   ].sort()
 }
 
+function checkCiCheckoutCliConfinement(source: string): void {
+  const checkoutCliConfinement = workflowJob(source, 'checkout-cli-confinement')
+  if (!/^ {4}runs-on:\s*ubuntu-24\.04\s*$/m.test(checkoutCliConfinement)) {
+    throw new Error('checkout-cli-confinement CI job must run on ubuntu-24.04')
+  }
+  if (!/^ {4}if:\s*github\.event_name == 'pull_request'\s*$/m.test(checkoutCliConfinement)) {
+    throw new Error(
+      "checkout-cli-confinement CI job must keep if: github.event_name == 'pull_request'",
+    )
+  }
+  for (const command of checkoutCliConfinementCommands) {
+    if (!workflowRunCommands(checkoutCliConfinement).includes(command)) {
+      throw new Error(`checkout-cli-confinement job must run ${command}`)
+    }
+  }
+}
+
 export function checkCiWorkflow(source: string): void {
   checkCiReleaseSmokeJob(source)
   checkOrchestratorJob(source)
@@ -311,20 +328,7 @@ export function checkCiWorkflow(source: string): void {
       `CI aggregate needs do not match check plan: missing ${missing.join(', ') || 'none'}; unknown ${unknown.join(', ') || 'none'}`,
     )
   }
-  const checkoutCliConfinement = workflowJob(source, 'checkout-cli-confinement')
-  if (!/^ {4}runs-on:\s*ubuntu-24\.04\s*$/m.test(checkoutCliConfinement)) {
-    throw new Error('checkout-cli-confinement CI job must run on ubuntu-24.04')
-  }
-  if (!/^ {4}if:\s*github\.event_name == 'pull_request'\s*$/m.test(checkoutCliConfinement)) {
-    throw new Error(
-      "checkout-cli-confinement CI job must keep if: github.event_name == 'pull_request'",
-    )
-  }
-  for (const command of checkoutCliConfinementCommands) {
-    if (!workflowRunCommands(checkoutCliConfinement).includes(command)) {
-      throw new Error(`checkout-cli-confinement job must run ${command}`)
-    }
-  }
+  checkCiCheckoutCliConfinement(source)
   for (const jobName of [...actualNeeds, 'ci']) {
     if (/macos/i.test(workflowJob(source, jobName))) {
       throw new Error(
