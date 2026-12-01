@@ -1,6 +1,7 @@
 // concern: record-project-columns
 /** Maps local project settings onto hosted project columns. Must not know SQL or HTTP. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type RepositoryVisibility,
   repositoryVisibility,
@@ -29,6 +30,7 @@ export const PROJECT_SETTINGS_NOT_IMPORTED = [
 export type HostedProjectColumns = {
   agentKeys: JsonObject | null
   visibility: RepositoryVisibility | null
+  repository: string | null
   keyPrefixes: string[]
   managedContext: boolean
   landingBranch: string | null
@@ -68,6 +70,7 @@ type HostedSettingKey = Exclude<
 export const PROJECT_SETTING_COLUMNS = {
   agentKeys: 'agentKeys',
   visibility: 'visibility',
+  repository: 'repository',
   color: 'color',
   colorDark: 'colorDark',
   docs: 'docs',
@@ -117,6 +120,17 @@ function optionalVisibility(value: unknown, project: string): RepositoryVisibili
   const visibility = repositoryVisibility(value)
   if (visibility) return visibility
   throw new Error(`project ${project} settings.visibility must be public or private`)
+}
+
+const GITHUB_REPOSITORY_PATTERN =
+  /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/
+
+function optionalRepository(value: unknown, project: string): string | null {
+  const repository = optionalString(value, `project ${project} settings.repository`)
+  if (repository === null || GITHUB_REPOSITORY_PATTERN.test(repository)) return repository
+  throw new Error(
+    `project ${project} settings.repository must be a GitHub owner/name; fix with ${PLATFORM_SLUG} project set ${project} --settings '{"repository":"<owner>/<name>"}'`,
+  )
 }
 
 function optionalStringArray(
@@ -181,6 +195,7 @@ export function hostedProjectColumns(
   return {
     [PROJECT_SETTING_COLUMNS.agentKeys]: settingDocument(settings, 'agentKeys', project),
     [PROJECT_SETTING_COLUMNS.visibility]: optionalVisibility(settings.visibility, project),
+    [PROJECT_SETTING_COLUMNS.repository]: optionalRepository(settings.repository, project),
     [PROJECT_SETTING_COLUMNS.keyPrefixes]:
       optionalStringArray(settings, 'keyPrefixes', project) ?? [],
     [PROJECT_SETTING_COLUMNS.managedContext]: settings.managedContext === true,

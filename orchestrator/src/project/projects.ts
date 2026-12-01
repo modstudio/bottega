@@ -89,6 +89,7 @@ import {
   type ProjectReferenceCounts,
   projectReferenceCounts,
 } from './project-reference-counts.ts'
+import { recordedProjectRepository } from './project-repository-decision.ts'
 import type {
   MainStackConsumer,
   ProjectSettings,
@@ -868,6 +869,19 @@ export function assertRegisterVisibility(
 export function currentProjectRepository(project: Pick<Project, 'path'>): string | null {
   const origin = gitAt(project.path, ['remote', 'get-url', 'origin'])
   return origin.code === 0 ? githubRepository(origin.stdout) : null
+}
+
+/** Record the checkout's GitHub identity, refusing a declaration for another repository. */
+export function verifyAndRecordProjectRepository(
+  project: Pick<Project, 'name' | 'path' | 'settings'>,
+): void {
+  const current = currentProjectRepository(project)
+  const repository = recordedProjectRepository({
+    project: project.name,
+    declared: project.settings.repository,
+    current,
+  })
+  if (repository) project.settings.repository = repository
 }
 
 const MAIN_CHECKOUT_INVARIANT = 'A registered main checkout stays clean; work happens in a worktree'

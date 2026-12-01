@@ -5,6 +5,7 @@ import {
   RECORD_API_ORIGIN,
   WORKER_MCP_SERVER_NAME,
 } from '../../../shared/brand.ts'
+import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import {
   FRONT_DOOR,
   machine,
@@ -123,6 +124,120 @@ test('folder defaults include registered paths and names found in hosted spaces'
     ['hosted'],
   )
   expect(plan.folderSelection.defaults).toEqual(['/work/local', '/work/hosted'])
+})
+
+const hostedCloneProject = (repository: string | null): RecordProject => ({
+  id: 'project-hosted',
+  spaceId: 'space-team',
+  spaceName: 'Team',
+  name: 'hosted',
+  keyPrefixes: ['HOST'],
+  stack: 'typescript',
+  managedContext: false,
+  repository,
+  landingBranch: 'main',
+  color: null,
+  colorDark: null,
+  retiredAt: null,
+  settings: { repository, trunk: 'main' },
+})
+
+test('plans one hosted clone and reports a missing repository with its remedy', () => {
+  const withRepository = proposeSetupEngine(
+    resolveWorktreeLifecycle,
+    machine,
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    { state: 'not-set' },
+    [hostedCloneProject('acme/hosted')],
+    '/projects',
+    new Set(),
+    'team',
+  )
+  expect(
+    planSetupActions(withRepository, recommendedAnswers(withRepository)).filter(
+      ({ kind }) => kind === 'clone-project',
+    ),
+  ).toEqual([
+    {
+      kind: 'clone-project',
+      bin: '/bin/gh',
+      project: hostedCloneProject('acme/hosted'),
+      path: '/projects/hosted',
+    },
+  ])
+
+  const withoutRepository = proposeSetupEngine(
+    resolveWorktreeLifecycle,
+    machine,
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    { state: 'not-set' },
+    [hostedCloneProject(null)],
+    '/projects',
+    new Set(),
+    'team',
+  )
+  expect(
+    planSetupActions(withoutRepository, recommendedAnswers(withoutRepository)),
+  ).not.toContainEqual(expect.objectContaining({ kind: 'clone-project' }))
+  expect(withoutRepository.notices).toContainEqual(
+    expect.objectContaining({
+      message: expect.stringContaining('hosted is in space team but not checked out'),
+      fix: `${PLATFORM_SLUG} project set hosted --settings '{"repository":"<owner>/<name>"}'`,
+    }),
+  )
+})
+
+test('does not plan clones for an existing target or without gh sign-in', () => {
+  const existing = proposeSetupEngine(
+    resolveWorktreeLifecycle,
+    machine,
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    { state: 'not-set' },
+    [hostedCloneProject('acme/hosted')],
+    '/projects',
+    new Set(['hosted']),
+    'team',
+  )
+  expect(existing.cloneProjects).toEqual([])
+
+  const signedOut = proposeSetupEngine(
+    resolveWorktreeLifecycle,
+    { ...machine, gh: { ...machine.gh, loggedIn: false } },
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    { state: 'not-set' },
+    [hostedCloneProject('acme/hosted')],
+    '/projects',
+    new Set(),
+    'team',
+  )
+  expect(signedOut.cloneProjects).toEqual([])
+  expect(signedOut.notices).toContainEqual(
+    expect.objectContaining({ message: 'hosted cannot be cloned until gh is signed in' }),
+  )
 })
 
 test('does not notice a missing record address because setup has a built-in address', () => {

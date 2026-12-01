@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -129,6 +130,94 @@ test('dispatches gh sign-in through the secret stdin runner', async () => {
   expect(commandArgv).toEqual([
     ['/bin/gh', 'auth', 'status', '--hostname', 'github.com'],
     ['/bin/gh', 'auth', 'setup-git'],
+  ])
+})
+
+test('a failed clone removes its new target and an existing target is never touched', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'setup-clone-'))
+  temporary.push(root)
+  const hosted = {
+    id: 'project-alpha',
+    spaceId: 'space-team',
+    spaceName: 'Team',
+    name: 'alpha',
+    keyPrefixes: ['ALPHA'],
+    stack: null,
+    managedContext: false,
+    repository: 'acme/alpha',
+    landingBranch: 'main',
+    color: null,
+    colorDark: null,
+    retiredAt: null,
+    settings: { repository: 'acme/alpha', trunk: 'main' },
+  }
+  const target = join(root, 'alpha')
+  const clone: SetupAction = {
+    kind: 'clone-project',
+    bin: '/bin/gh',
+    project: hosted,
+    path: target,
+  }
+  const service = { add: async () => {}, fillAbsent: async () => {} }
+  const failed = await applySetupActions([clone], service, (argv) => {
+    expect(argv).toEqual(['/bin/gh', 'repo', 'clone', 'acme/alpha', target])
+    mkdirSync(target)
+    return commandResult(1, 'clone rejected')
+  })
+  expect(failed[0]).toMatchObject({ status: 'refused' })
+  expect(failed[0]?.message).toContain('clone rejected')
+  expect(existsSync(target)).toBe(false)
+
+  mkdirSync(target)
+  let runs = 0
+  const existing = await applySetupActions([clone], service, () => {
+    runs++
+    return commandResult(0)
+  })
+  expect(existing[0]).toMatchObject({ status: 'unchanged' })
+  expect(runs).toBe(0)
+  expect(existsSync(target)).toBe(true)
+})
+
+test('a cloned project is registered with the hosted row settings', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'setup-clone-register-'))
+  temporary.push(root)
+  const target = join(root, 'alpha')
+  const hosted = {
+    id: 'project-alpha',
+    spaceId: 'space-team',
+    spaceName: 'Team',
+    name: 'alpha',
+    keyPrefixes: ['ALPHA'],
+    stack: 'typescript',
+    managedContext: false,
+    repository: 'acme/alpha',
+    landingBranch: 'main',
+    color: null,
+    colorDark: null,
+    retiredAt: null,
+    canon: false,
+    settings: { repository: 'acme/alpha', trunk: 'main' },
+  }
+  const added: unknown[] = []
+  const results = await applySetupActions(
+    [{ kind: 'clone-project', bin: '/bin/gh', project: hosted, path: target }],
+    { add: async (input) => added.push(input), fillAbsent: async () => {} },
+    () => {
+      mkdirSync(target)
+      return commandResult(0)
+    },
+  )
+  expect(results[0]?.status).toBe('applied')
+  expect(added).toEqual([
+    expect.objectContaining({
+      path: target,
+      name: 'alpha',
+      stack: 'typescript',
+      canon: false,
+      settings: { repository: 'acme/alpha', trunk: 'main' },
+      selectedSpace: 'space-team',
+    }),
   ])
 })
 

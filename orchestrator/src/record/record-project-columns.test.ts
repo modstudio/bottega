@@ -14,6 +14,7 @@ const samples = {
     value: { BOTTEGA_OPENROUTER: 'OPENROUTER_STARSHIP' },
   },
   visibility: { setting: 'public', column: 'visibility', value: 'public' },
+  repository: { setting: 'acme/probe', column: 'repository', value: 'acme/probe' },
   color: { setting: '#fff', column: 'color', value: '#fff' },
   colorDark: { setting: '#000', column: 'colorDark', value: '#000' },
   docs: { setting: { path: 'docs' }, column: 'docs', value: { path: 'docs' } },
@@ -97,6 +98,14 @@ describe('hostedProjectColumns', () => {
   test('refuses unknown settings keys as import refuses them', () => {
     expect(() => hostedProjectColumns({ mystery: true, also: 1 }, 'probe')).toThrow(
       'project probe has unmapped settings keys: also, mystery',
+    )
+  })
+
+  test('refuses a malformed repository with the project-set remedy', () => {
+    expect(() =>
+      hostedProjectColumns({ repository: 'https://github.com/acme/probe' }, 'probe'),
+    ).toThrow(
+      `project probe settings.repository must be a GitHub owner/name; fix with bottega project set probe --settings '{"repository":"<owner>/<name>"}'`,
     )
   })
 

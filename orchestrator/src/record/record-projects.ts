@@ -130,14 +130,14 @@ export async function upsertHostedProjectRow(
   const rows = await tx`
     INSERT INTO project (
       id, space_id, name, key_prefixes, checkout_path, stack, canon, managed_context, agent_keys,
-      visibility, landing_branch, production_branch, gate, worker_check, gate_input, gate_tooling, focused_tests, require_clean_main, color,
+      visibility, repository, landing_branch, production_branch, gate, worker_check, gate_input, gate_tooling, focused_tests, require_clean_main, color,
       color_dark, env_prefix, mcp_server, worker_mcp_servers, secret_paths,
       mcp_probe_tool, mcp_reader_tools, mcp_writer_tools, docs, reference, signals, review, test_substance, mechanical_checks, release, states, tracker, worktree, retired_at, created_at
     ) VALUES (
       ${id}::uuid, ${input.spaceId}::uuid, ${input.name}, ${tx.array(columns.keyPrefixes, 'text')},
       ${input.path}, ${input.stack}, ${input.canon}, ${columns.managedContext},
       ${bindJsonb(tx, columns.agentKeys)},
-      ${columns.visibility}, ${columns.landingBranch}, ${columns.productionBranch}, ${columns.gate}, ${columns.workerCheck}, ${columns.gateInput},
+      ${columns.visibility}, ${columns.repository}, ${columns.landingBranch}, ${columns.productionBranch}, ${columns.gate}, ${columns.workerCheck}, ${columns.gateInput},
       ${bindJsonb(tx, columns.gateTooling)},
       ${bindJsonb(tx, columns.focusedTests)},
       ${columns.requireCleanMain}, ${columns.color}, ${columns.colorDark}, ${columns.envPrefix},
@@ -167,6 +167,7 @@ export async function upsertHostedProjectRow(
       managed_context = EXCLUDED.managed_context,
       agent_keys = EXCLUDED.agent_keys,
       visibility = EXCLUDED.visibility,
+      repository = EXCLUDED.repository,
       landing_branch = EXCLUDED.landing_branch,
       production_branch = EXCLUDED.production_branch,
       gate = EXCLUDED.gate,
@@ -212,6 +213,7 @@ export function mapRecordProjectRow(row: Record<string, unknown>): RecordProject
   const columns: HostedProjectColumns = {
     agentKeys: row.agent_keys as HostedProjectColumns['agentKeys'],
     visibility: repositoryVisibility(row.visibility),
+    repository: row.repository == null ? null : String(row.repository),
     keyPrefixes: row.key_prefixes as string[],
     managedContext: row.managed_context === true,
     landingBranch: row.landing_branch == null ? null : String(row.landing_branch),
@@ -250,6 +252,7 @@ export function mapRecordProjectRow(row: Record<string, unknown>): RecordProject
     keyPrefixes: columns.keyPrefixes,
     stack: row.stack == null ? null : String(row.stack),
     managedContext: columns.managedContext,
+    repository: columns.repository,
     landingBranch: columns.landingBranch,
     color: columns.color,
     colorDark: columns.colorDark,

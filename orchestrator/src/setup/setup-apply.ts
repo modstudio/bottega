@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import type { AgentMutation } from '../agent/agent-registry.ts'
+import { hostedProjectAddInput } from '../project/project-checkout-adoption.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
 import { applyGitHubSignIn, type SetupSecretStdinRunner } from './setup-gh-sign-in.ts'
 import { installHarness, skippedHarnessInstall } from './setup-harness-install.ts'
@@ -58,6 +59,7 @@ export type SetupProjectService = {
     canon: boolean
     settings: AddAction['settings']
     allowIncomplete: boolean
+    selectedSpace?: string
   }): Promise<unknown>
   fillAbsent(input: { name: string; fill: SetAction['fill'] }): Promise<unknown>
   currentRecipePath?(name: string): string | null
@@ -380,6 +382,7 @@ async function applySetupAction(
   }
   const signIn = applySignInAction(action, runner, secretStdinRunner)
   if (signIn) return signIn
+  if (action.kind === 'clone-project') return applyCloneProject(action, service, runner)
   const harness = applyHarnessAction(action, runner)
   if (harness) return harness
   if (action.kind === 'install-verify') {
@@ -415,6 +418,41 @@ async function applySetupAction(
   const projectAction = await applyProjectAction(action, service)
   if (projectAction) return projectAction
   return { status: 'unchanged', message: null }
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await lstat(path)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
+async function applyCloneProject(
+  action: Extract<SetupAction, { kind: 'clone-project' }>,
+  service: SetupProjectService,
+  runner: SetupCommandRunner,
+): Promise<{ status: SetupAppliedActionStatus; message: string | null }> {
+  if (await pathExists(action.path)) {
+    return {
+      status: 'unchanged',
+      message: `${action.path} already exists; checkout adoption will inspect it`,
+    }
+  }
+  const result = runner(
+    [action.bin, 'repo', 'clone', action.project.repository!, action.path],
+    SETUP_COMMAND_TIMEOUT_MS,
+  )
+  if (result.exitCode !== 0 || result.timedOut || result.error) {
+    if (await pathExists(action.path)) await rm(action.path, { recursive: true, force: true })
+    throw new Error(
+      `gh repo clone ${action.project.repository} ${action.path} refused: ${commandFailureReason(result)}`,
+    )
+  }
+  await service.add(hostedProjectAddInput(action.project, action.path))
+  return { status: 'applied', message: null }
 }
 
 async function applyProjectAction(

@@ -1,8 +1,10 @@
 // concern: setup-engine
 /** Turns setup facts into proposals and ruling-shaped questions. Pure: no store, process, or filesystem. */
 
+import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
+import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import {
   MAINTENANCE_SCHEDULE_DESCRIPTION,
   RECORD_TUNNEL_SCHEDULE_LABEL,
@@ -115,6 +117,7 @@ export type SetupPlan = {
   questions: SetupQuestion[]
   notices: SetupNotice[]
   githubTokenProbe?: GitHubTokenProbe
+  cloneProjects?: Array<{ project: RecordProject; path: string }>
   folderSelection: { options: Array<{ path: string; name: string }>; defaults: string[] }
   mcpConfigMigrations?: McpConfigMigration[]
   legacyPathSymlinks?: LegacyPathSymlink[]
@@ -859,6 +862,10 @@ export function proposeSetup(
   hostedProjectNames: readonly string[] = [],
   credentialTrustFacts: readonly SetupCredentialTrustFact[] = [],
   githubTokenProbe: GitHubTokenProbe = { state: 'not-set' },
+  hostedCloneProjects: readonly RecordProject[] = [],
+  cloneRoot = '',
+  existingCloneTargets: ReadonlySet<string> = new Set(),
+  pinnedSpaceSlug = '',
 ): SetupPlan {
   const occupied = new Set(
     register
@@ -878,6 +885,30 @@ export function proposeSetup(
     proposeRepository(repository, register, occupied, questions, notices, resolveLifecycle),
   )
   const hosted = new Set(hostedProjectNames)
+  const localNames = new Set(register.map(({ name }) => name))
+  const cloneProjects: Array<{ project: RecordProject; path: string }> = []
+  for (const project of hostedCloneProjects) {
+    if (project.retiredAt || localNames.has(project.name)) continue
+    const path = join(cloneRoot, project.name)
+    if (existingCloneTargets.has(project.name)) continue
+    if (!project.repository) {
+      notices.push({
+        message: `${project.name} is in space ${pinnedSpaceSlug || project.spaceName} but not checked out at ${path}; clone it there, or register a checkout kept elsewhere with: ${PLATFORM_SLUG} project add <path> --name ${project.name}`,
+        fix: `${PLATFORM_SLUG} project set ${project.name} --settings '{"repository":"<owner>/<name>"}'`,
+        blocking: false,
+      })
+      continue
+    }
+    if (!machine.gh.path || (!machine.gh.loggedIn && githubTokenProbe.state !== 'resolved')) {
+      notices.push({
+        message: `${project.name} cannot be cloned until gh is signed in`,
+        fix: ghSignedOutFix(githubTokenProbe),
+        blocking: false,
+      })
+      continue
+    }
+    cloneProjects.push({ project, path })
+  }
   return {
     facts: { machine, repositories },
     proposals,
@@ -886,6 +917,7 @@ export function proposeSetup(
     questions,
     notices,
     githubTokenProbe,
+    cloneProjects,
     folderSelection: {
       options: repositories.map(({ path, name }) => ({ path, name })),
       defaults: repositories
