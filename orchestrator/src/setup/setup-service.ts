@@ -21,7 +21,6 @@ import { addProject, fillAbsentProjectSettings } from '../project/project-comman
 import { projectAmong, projectByName, projects } from '../project/projects.ts'
 import {
   readActiveSpaceAgentDeclarations,
-  readSignedInHostedProjectNames,
   requireRecordSpaceMembership,
 } from '../record/record-space.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
@@ -138,11 +137,14 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   ])
   const repositories = await gatherRepositoryFactsReport(folders)
   let hostedProjectNames: string[] = []
-  let hostedCloneProjects: Awaited<ReturnType<typeof readHostedProjectCloneCandidates>> = []
+  let hostedCloneProjects: Awaited<
+    ReturnType<typeof readHostedProjectCloneCandidates>
+  >['candidates'] = []
   let hostedReadNotice: SetupPlan['notices'][number] | null = null
   try {
-    hostedProjectNames = await readSignedInHostedProjectNames()
-    hostedCloneProjects = await readHostedProjectCloneCandidates()
+    const hostedProjects = await readHostedProjectCloneCandidates()
+    hostedProjectNames = hostedProjects.hostedProjectNames
+    hostedCloneProjects = hostedProjects.candidates
   } catch (error) {
     hostedReadNotice = {
       message: `hosted projects could not be read: ${error instanceof Error ? error.message : String(error)}`,

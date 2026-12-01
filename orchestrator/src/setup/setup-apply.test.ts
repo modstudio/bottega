@@ -143,6 +143,8 @@ test('a failed clone removes its new target and an existing target is never touc
     repository: 'acme/alpha',
     path: target,
     existingTarget: false,
+    alreadyLocal: false,
+    missingCheckoutMessage: 'alpha is missing',
   }
   const clone: SetupAction = {
     kind: 'clone-project',
@@ -171,6 +173,9 @@ test('a failed clone removes its new target and an existing target is never touc
     return commandResult(0)
   })
   expect(existing[0]).toMatchObject({ status: 'unchanged' })
+  expect(existing[0]?.message).toBe(
+    `${target} already exists; the directory was left untouched; register it with: ${PLATFORM_SLUG} project add ${target} --name alpha`,
+  )
   expect(runs).toBe(0)
   expect(existsSync(target)).toBe(true)
 })
@@ -185,6 +190,8 @@ test('a cloned project is registered through the hosted adoption service', async
     repository: 'acme/alpha',
     path: target,
     existingTarget: false,
+    alreadyLocal: false,
+    missingCheckoutMessage: 'alpha is missing',
   }
   const adopted: unknown[] = []
   const results = await applySetupActions(

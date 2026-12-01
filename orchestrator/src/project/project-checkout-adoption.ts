@@ -139,12 +139,16 @@ async function hostedProjectContext(pinned: { spaceId: string }) {
 /** Read clone-ready hosted project facts with filesystem paths resolved at the I/O edge. */
 export async function readHostedProjectCloneCandidates() {
   const pinned = readHostedConfigIdentity()
-  if (!pinned) return []
+  if (!pinned) return { hostedProjectNames: [], candidates: [] }
   const { hostedProjects, spaceName } = await hostedProjectContext(pinned)
   const cloneRoot = projectCheckoutAdoptionDependencies.readCloneRoot()
-  return hostedProjects
+  const localProjectNames = new Set(
+    [...projects(), ...projects({ retired: true })].map((project) => project.name),
+  )
+  const candidates = hostedProjects
     .filter(({ retiredAt }) => !retiredAt)
-    .map(({ name, repository }) => {
+    .map((project) => {
+      const { name, repository } = project
       const path = join(cloneRoot, name)
       return {
         name,
@@ -152,8 +156,16 @@ export async function readHostedProjectCloneCandidates() {
         path,
         spaceName,
         existingTarget: existsSync(path),
+        alreadyLocal: isNotProjectCheckoutRegistrationCandidate(project, localProjectNames),
+        missingCheckoutMessage: missingCheckoutMessage({ name, space: spaceName, path }),
       }
     })
+  return {
+    hostedProjectNames: hostedProjects
+      .filter(({ retiredAt }) => !retiredAt)
+      .map(({ name }) => name),
+    candidates,
+  }
 }
 
 /** Register one newly cloned checkout through the hosted adoption write path. */

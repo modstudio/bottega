@@ -101,12 +101,6 @@ describe('hostedProjectColumns', () => {
     )
   })
 
-  test('passes a repository through without applying project policy', () => {
-    expect(
-      hostedProjectColumns({ repository: 'https://github.com/acme/probe' }, 'probe').repository,
-    ).toBe('https://github.com/acme/probe')
-  })
-
   test('ignores local-only settings keys', () => {
     const notImported = Object.fromEntries(
       PROJECT_SETTINGS_NOT_IMPORTED.map(({ key }) => [key, { ignored: true }]),

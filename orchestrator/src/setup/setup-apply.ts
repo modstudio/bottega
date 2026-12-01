@@ -440,11 +440,11 @@ async function applyCloneProject(
   if (await pathExists(action.path)) {
     return {
       status: 'unchanged',
-      message: `${action.path} already exists; checkout adoption will inspect it`,
+      message: `${action.path} already exists; the directory was left untouched; register it with: ${PLATFORM_SLUG} project add ${action.path} --name ${action.project.name}`,
     }
   }
   const result = runner(
-    [action.bin, 'repo', 'clone', action.project.repository!, action.path],
+    [action.bin, 'repo', 'clone', action.project.repository, action.path],
     SETUP_COMMAND_TIMEOUT_MS,
   )
   if (result.exitCode !== 0 || result.timedOut || result.error) {

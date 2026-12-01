@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import * as projectFixtures from '../../test/fixtures/project.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
@@ -310,6 +311,25 @@ test('project add adopts a matching hosted project without writing it', async ()
       space: 'beta',
     },
   })
+})
+
+test('project add records a GitHub origin when the hosted project has no repository', async () => {
+  const { client, writes } = projectFixtures.recordApiWithHostedProject(
+    createProjectRecordApiClient(),
+    projectFixtures.hostedGitProjectFixture(newRecordId(), 'origin-recorded-project'),
+  )
+  installRecordApiClient(client)
+  const path = mkdtempSync(join(tmpdir(), 'orch-origin-recorded-'))
+  projectFixtures.initializeGitHubRepository(path, 'acme/origin-recorded')
+
+  await runProject(['project', 'add', path], {
+    name: 'origin-recorded-project',
+    space: 'space-a',
+    'allow-incomplete': true,
+  })
+
+  expect(writes).toHaveLength(1)
+  expect(writes[0]?.settings.repository).toBe('acme/origin-recorded')
 })
 
 test('project add pulls the hosted project space catalogues before lens validation', async () => {

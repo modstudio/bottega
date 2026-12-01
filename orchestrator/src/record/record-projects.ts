@@ -167,7 +167,7 @@ export async function upsertHostedProjectRow(
       managed_context = EXCLUDED.managed_context,
       agent_keys = EXCLUDED.agent_keys,
       visibility = EXCLUDED.visibility,
-      repository = EXCLUDED.repository,
+      repository = COALESCE(EXCLUDED.repository, project.repository),
       landing_branch = EXCLUDED.landing_branch,
       production_branch = EXCLUDED.production_branch,
       gate = EXCLUDED.gate,

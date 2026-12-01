@@ -16,6 +16,7 @@ import {
   MACHINE_LEVEL_QUESTION_ID,
   PROBE_AGENTS_QUESTION_ID,
   REGISTER_AGENTS_QUESTION_ID,
+  type SetupCloneCandidate,
   type SetupPlan,
   type SetupProposal,
   type SetupQuestion,
@@ -31,13 +32,6 @@ import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
 
 export type SetupAnswers = Record<string, string>
 type SettingsDiff = Record<string, { from: unknown; to: unknown }>
-export type SetupCloneCandidate = {
-  name: string
-  repository: string | null
-  path: string
-  spaceName: string
-  existingTarget: boolean
-}
 type SetupActionBase = {
   path: string
   settingsDiff: SettingsDiff
@@ -102,7 +96,12 @@ export type SetupAction =
     }
   | { kind: 'migrate-environment' }
   | { kind: 'gh-sign-in'; bin: string }
-  | { kind: 'clone-project'; bin: string; project: SetupCloneCandidate; path: string }
+  | {
+      kind: 'clone-project'
+      bin: string
+      project: SetupCloneCandidate & { repository: string }
+      path: string
+    }
   | { kind: 'install-verify' }
 
 /** Declare which planned action kinds require another action in the same plan to succeed. */
