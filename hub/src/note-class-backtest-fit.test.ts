@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import {
   fitAndGateNoteClass,
   fitNoteClassCutoff,
@@ -142,7 +141,7 @@ test('the gate compares against incumbent class answers and reports candidate fa
   })
 })
 
-test('the fit refuses too few labels and names a class with no fit-half label', () => {
+test('the fit refuses fewer than 20 labels', () => {
   expect(() =>
     fitAndGateNoteClass({
       rows: [row('note-1', 'C1', 'C1')],
@@ -151,15 +150,37 @@ test('the fit refuses too few labels and names a class with no fit-half label', 
       incumbentClasses: ['C1'],
     }),
   ).toThrow('at least 20 hand labels')
-  const rows = Array.from({ length: 20 }, (_, index) =>
-    row(`note-${index + 1}`, index === 1 ? 'C2' : 'C1', 'C1'),
-  )
-  expect(() =>
-    fitAndGateNoteClass({
-      rows,
-      seed: 'seed',
-      candidateClasses: ['C1', 'C2'],
-      incumbentClasses: ['C1'],
-    }),
-  ).toThrow(`empty for class C2; record more with ${PLATFORM_SLUG} note class-label`)
+})
+
+test('a candidate class with no fit-half positives keeps the fallback cutoff and is unvalidated', () => {
+  const report = fitAndGateNoteClass({
+    rows: Array.from({ length: 20 }, (_, index) => row(`note-${index + 1}`, 'C1', 'C1')),
+    seed: 'seed',
+    candidateClasses: ['C2', 'C1'],
+    incumbentClasses: ['C1'],
+  })
+
+  expect(report.cutoffs.C2).toBe(0.8)
+  expect(report.unvalidated).toEqual(['C2'])
+})
+
+test('a no-positive class can fail the gate with false positives on true-none notes', () => {
+  const rows = Array.from({ length: 20 }, (_, index) => {
+    const label = index % 2 === 0 ? 'C1' : 'none'
+    return row(`false-positive-${index + 1}`, label, label === 'none' ? 'C2' : 'C1', 0.9, label)
+  })
+  const report = fitAndGateNoteClass({
+    rows,
+    seed: 'false-positive-seed',
+    candidateClasses: ['C1', 'C2'],
+    incumbentClasses: ['C1'],
+  })
+
+  expect(report.unvalidated).toEqual(['C2'])
+  expect(report.checks.noneFalsePositiveRate).toEqual({
+    pass: false,
+    candidate: { correct: 5, total: 5, rate: 1 },
+    incumbent: { correct: 0, total: 5, rate: 0 },
+    allowedRate: 0.02,
+  })
 })

@@ -95,6 +95,10 @@ async function noteClassBacktestCommand(
     `labels ${report.labels}; unresolved labels ${report.unresolvedLabels}; fit ${report.fit}; held out ${report.heldOut}; unanswered candidate ${report.unanswered.candidate}, incumbent ${report.unanswered.incumbent}`,
   )
   presentation.log(`fitted cutoffs ${JSON.stringify(report.cutoffs)}`)
+  if (report.unvalidated.length > 0)
+    presentation.log(
+      `unvalidated: no labeled positives: ${report.unvalidated.join(', ')}; each keeps the 0.8 fallback cutoff, and its predictions still count in false positives on true-none and v${against}-class/none agreement`,
+    )
   const checks = report.checks
   presentation.log(
     `${checks.overallAccuracy.pass ? 'pass' : 'fail'} overall exact accuracy: candidate ${formatComparison(checks.overallAccuracy.candidate)}, incumbent ${formatComparison(checks.overallAccuracy.incumbent)}`,
