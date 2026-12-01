@@ -35,6 +35,7 @@ const adapters = () => ({
   migrateSecrets: async () => [],
   migrateRegister: async () => [],
   migrateSettings: async () => [],
+  sealedValues: async () => ({}),
   rerenderSettings: async () => false,
   preflight: async () => {},
 })
@@ -370,7 +371,7 @@ test('detects an old environment name in an installed plist without matching pro
   expect(staleInstalledPlistEnvironmentNames('HUB_FOO is owned elsewhere')).toEqual([])
 })
 
-test('the file adapter preserves restrictive modes on the replacement and backup', async () => {
+test('the file adapter preserves restrictive modes and removes a covered backup', async () => {
   const home = mkdtempSync(join(tmpdir(), 'setup-environment-'))
   temporary.push(home)
   const path = join(home, '.zshenv')
@@ -381,7 +382,46 @@ test('the file adapter preserves restrictive modes on the replacement and backup
 
   expect(readFileSync(path, 'utf8')).toBe('BOTTEGA_RECORD_URL=secret\n')
   expect(statSync(path).mode & 0o777).toBe(0o600)
-  expect(statSync(report.files[0]!.backup).mode & 0o777).toBe(0o600)
+  expect(report.backups).toEqual([{ path: report.files[0]!.backup, outcome: 'removed' }])
+  expect(() => statSync(report.files[0]!.backup)).toThrow()
+})
+
+test('removes covered backups and reports uncovered backups without their values', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'setup-environment-backups-'))
+  temporary.push(home)
+  const covered = join(home, '.zshenv')
+  const uncovered = join(home, '.profile')
+  const planted = 'planted-fixture-secret-value'
+  writeFileSync(covered, 'BOTTEGA_RECORD_URL=same\n')
+  writeFileSync(`${covered}.${PLATFORM_SLUG}-env-backup`, 'ORCH_RECORD_URL=same\n')
+  writeFileSync(uncovered, '# current\n')
+  writeFileSync(`${uncovered}.${PLATFORM_SLUG}-env-backup`, `PRIVATE_KEY=${planted}\n`)
+  const storeRequests: string[][] = []
+
+  const report = await migrateOperatorEnvironment(home, {
+    ...adapters(),
+    sealedValues: async (names) => {
+      storeRequests.push(names)
+      return {}
+    },
+  })
+  const message = environmentMigrationMessage(report)!
+
+  expect(() => statSync(`${covered}.${PLATFORM_SLUG}-env-backup`)).toThrow()
+  expect(readFileSync(`${uncovered}.${PLATFORM_SLUG}-env-backup`, 'utf8')).toContain(planted)
+  expect(report.backups).toEqual([
+    { path: `${covered}.${PLATFORM_SLUG}-env-backup`, outcome: 'removed' },
+    {
+      path: `${uncovered}.${PLATFORM_SLUG}-env-backup`,
+      outcome: 'kept',
+      names: ['PRIVATE_KEY'],
+      differingLines: 0,
+      storeUnread: false,
+    },
+  ])
+  expect(message).toContain('PRIVATE_KEY')
+  expect(message).not.toContain(planted)
+  expect(storeRequests).toEqual([['PRIVATE_KEY']])
 })
 
 test('migrates a symlink target without replacing the symlink and keeps an existing backup', async () => {

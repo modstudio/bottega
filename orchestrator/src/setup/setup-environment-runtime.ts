@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError, type ConfigClientErrorReason } from '../../../shared/config-client.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
 import { fileBackedSecretPaths } from '../../../shared/file-backed-secret-paths.ts'
+import { readHostedSecrets } from '../../../shared/hosted-secrets.ts'
 import { type MachineLevel, setMachineValue } from '../../../shared/machine-config.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { resolveStatePaths } from '../../../shared/state-directory.ts'
@@ -142,11 +143,13 @@ function environmentMigrationResult(
     report.secrets.length > 0 ||
     report.register.length > 0 ||
     report.settings.length > 0 ||
+    report.backups.some(({ outcome }) => outcome === 'removed') ||
     report.backupDirectory !== null ||
     report.notes.length > 0
+  const keptBackups = report.backups.filter(({ outcome }) => outcome === 'kept').length
   return {
     status:
-      recordSessionUnavailable || report.followUps.length
+      recordSessionUnavailable || report.followUps.length || keptBackups
         ? 'follow-up'
         : changed
           ? 'applied'
@@ -336,6 +339,20 @@ export const setupEnvironmentService = {
           }
         },
         migrateRegister: () => migrateProjectSettingsText(environmentSettingsDecision),
+        sealedValues: async (names) => {
+          if (
+            initial.action === 'local-authoritative' ||
+            !runSessionRequiredSteps ||
+            recordSessionUnavailable
+          ) {
+            return null
+          }
+          try {
+            return (await readHostedSecrets(names)).values
+          } catch {
+            return null
+          }
+        },
         migrateSettings: async () => {
           if (!runSessionRequiredSteps || recordSessionUnavailable) return []
           try {
