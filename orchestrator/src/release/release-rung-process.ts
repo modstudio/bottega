@@ -8,6 +8,7 @@ import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import {
+  nothingLeftToSignal,
   parseReleaseRungStall,
   RELEASE_RUNG_STALLED_EXIT_CODE,
   releaseRungBounds,
@@ -75,7 +76,7 @@ function kill(pid: number): void {
   try {
     process.kill(pid, 'SIGKILL')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+    if (!nothingLeftToSignal((error as NodeJS.ErrnoException).code)) throw error
   }
 }
 

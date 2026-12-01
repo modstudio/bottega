@@ -16,6 +16,7 @@ import { assetPath } from '../../../shared/install-root.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { withReleaseLock } from '../project/project-lock.ts'
 import { runReleaseRungCommand } from './release-rung-process.ts'
+import { killGroup } from './release-rung-runner.ts'
 import {
   parseReleaseRungStall,
   RELEASE_RUNG_STALLED_EXIT_CODE,
@@ -113,6 +114,16 @@ test('carriage-return progress counts as liveness before a complete line exists'
   const code = await child.exited
   expect({ code, stderr: await new Response(child.stderr).text() }).toMatchObject({ code: 0 })
   expect(parseReleaseRungStall(readFileSync(log, 'utf8'))).toBeNull()
+})
+
+test('signaling a group whose processes all exited unreaped does not throw', async () => {
+  const exited = Bun.spawn(['/bin/sh', '-c', 'exit 0'], { detached: true, stdout: 'ignore' })
+  const blockReapUntil = Date.now() + 200
+  while (Date.now() < blockReapUntil) {
+    // Hold the event loop so the exited group leader stays an unreaped zombie.
+  }
+  expect(() => killGroup(exited.pid, 'SIGTERM')).not.toThrow()
+  await exited.exited
 })
 
 test('normal rung timestamps both streams without logging an unused environment value', async () => {

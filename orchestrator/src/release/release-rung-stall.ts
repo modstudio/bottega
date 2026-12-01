@@ -61,3 +61,11 @@ export function parseReleaseRungStall(output: string): ReleaseRungStall | null {
     logPath: match[4]!,
   }
 }
+
+/**
+ * Whether a failed signal means nothing is left to signal. macOS answers EPERM rather than
+ * ESRCH when every process in the target group has exited but is not yet reaped.
+ */
+export function nothingLeftToSignal(code: string | undefined): boolean {
+  return code === 'ESRCH' || code === 'EPERM'
+}

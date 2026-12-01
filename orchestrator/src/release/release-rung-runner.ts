@@ -5,6 +5,7 @@ import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
 import {
+  nothingLeftToSignal,
   RELEASE_RUNG_STALLED_EXIT_CODE,
   type ReleaseRungStall,
   releaseRungStallVerdict,
@@ -103,11 +104,11 @@ function streamLines(
   return pump()
 }
 
-function killGroup(pid: number, signal: NodeJS.Signals): void {
+export function killGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal)
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+    if (!nothingLeftToSignal((error as NodeJS.ErrnoException).code)) throw error
   }
 }
 
