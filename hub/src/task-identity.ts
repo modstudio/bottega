@@ -162,8 +162,15 @@ function ambiguousTaskError(candidates: TaskIdentityCandidate[]) {
   )
 }
 
-export function missingTaskError(key: string): Error {
-  return new Error(missingTaskMessage(key))
+export class MissingTaskError extends Error {
+  constructor(readonly key: string) {
+    super(missingTaskMessage(key))
+    this.name = 'MissingTaskError'
+  }
+}
+
+export function missingTaskError(key: string): MissingTaskError {
+  return new MissingTaskError(key)
 }
 
 /** Resolve a human label at the edge; internal task work uses the returned UUID. */

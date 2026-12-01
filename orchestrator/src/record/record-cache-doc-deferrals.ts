@@ -101,7 +101,7 @@ export function recordCacheDocDeferralError(input: ReadonlyDocDeferrals): Error 
       renderRefusal(
         uncodedRefusal(`record cache deferred ${links}`, {
           kind: 'edit',
-          text: `the subject is not returned by any pulled space; ensure it is readable in this space, then run ${PLATFORM_SLUG} record pull`,
+          text: `the subject is not returned by any pulled space; ensure it is readable in this space, then run ${PLATFORM_SLUG} record sync`,
         }),
       ),
     )

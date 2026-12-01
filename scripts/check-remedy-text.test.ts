@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
-import { remedyCommandCitationFindings } from './check-remedy-text.ts'
+import {
+  plainRecordPullCitationFindings,
+  remedyCommandCitationFindings,
+} from './check-remedy-text.ts'
 
 const known = [
   'project',
@@ -32,4 +35,21 @@ test('skips prose and allowlisted non-command phrases while accepting a register
       known,
     ),
   ).toEqual([])
+})
+
+test('refuses plain record pull and allows targeted pulls and doc comments', () => {
+  const finding =
+    'plain record pull is a no-op under a live collect watcher; cite record pull --only <leg>, --since, or record sync'
+  expect(plainRecordPullCitationFindings('run ${PLATFORM_SLUG} record pull and retry')).toEqual([
+    finding,
+  ])
+  expect(plainRecordPullCitationFindings('run bottega record pull and retry')).toEqual([finding])
+  expect(plainRecordPullCitationFindings('run ${PLATFORM_SLUG} record pull --only tasks')).toEqual(
+    [],
+  )
+  expect(
+    plainRecordPullCitationFindings('run ${PLATFORM_SLUG} record pull --since 2026-12-01'),
+  ).toEqual([])
+  expect(plainRecordPullCitationFindings('// run ${PLATFORM_SLUG} record pull')).toEqual([])
+  expect(plainRecordPullCitationFindings(' * run bottega record pull')).toEqual([])
 })

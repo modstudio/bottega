@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import type { CollectLegResult } from './collect.ts'
-import { collectOneShot, runOneShotCollect } from './core-cli.ts'
+import { collectOneShot, emptyTaskWindowMessage, runOneShotCollect } from './core-cli.ts'
 import type { HostedOutboxReport } from './outbox.ts'
 
 const result: CollectLegResult[] = [{ source: 'runs', ok: true, durationMs: 0 }]
@@ -15,6 +15,13 @@ const outboxReport: HostedOutboxReport = {
   waitingOnHostedHub: {},
   skippedCapability: false,
 }
+
+test('an empty task window cites a since pull from the real window boundary', () => {
+  const from = '2026-11-29T17:00:00.000Z'
+  expect(emptyTaskWindowMessage(from)).toBe(
+    `nothing recorded in that window — run \`${PLATFORM_SLUG} record pull --since ${from}\` first`,
+  )
+})
 
 test('one-shot collection selects incremental work unless a rebuild window is explicit', async () => {
   const calls: string[] = []

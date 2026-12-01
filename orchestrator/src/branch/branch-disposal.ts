@@ -188,7 +188,7 @@ export function composeBranchDisposalRefusal(input: {
   if (reason === 'open-task' && input.taskStatus.verified)
     return (
       `${prefix}the task mirror reads ${input.taskStatus.detail} (last changed ${input.taskStatus.lastSeen ?? 'unknown'}); ` +
-      `cleared by: ${PLATFORM_SLUG} record pull, then retry ${PLATFORM_SLUG} tree branch dispose ${project}:${branch}; ` +
+      `cleared by: ${PLATFORM_SLUG} record pull --only tasks, then retry ${PLATFORM_SLUG} tree branch dispose ${project}:${branch}; ` +
       'or close or drop the task; or repeat with --operator after the operator rules that its unique work may be disposed'
     )
   if (reason === 'open-task' && input.taskStatus.detail === 'unkeyed')

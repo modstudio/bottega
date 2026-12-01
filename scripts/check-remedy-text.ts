@@ -70,6 +70,19 @@ export function remedyCommandCitationFindings(
   return findings
 }
 
+const plainRecordPullCitation =
+  /(?:\$\{PLATFORM_SLUG\}|bottega) record pull(?!\s+--(?:only|since)\b)/g
+
+/** Pure classification of plain record-pull remedies that defer to a live watcher. */
+export function plainRecordPullCitationFindings(line: string): string[] {
+  const trimmed = line.trimStart()
+  if (trimmed.startsWith('*') || trimmed.startsWith('//')) return []
+  return [...line.matchAll(plainRecordPullCitation)].map(
+    () =>
+      'plain record pull is a no-op under a live collect watcher; cite record pull --only <leg>, --since, or record sync',
+  )
+}
+
 function check(): boolean {
   const findings = sourceRoots
     .flatMap(sourceFiles)
@@ -84,6 +97,11 @@ function check(): boolean {
           lineFindings.push(
             ...remedyCommandCitationFindings(line).map(
               (mention) => `${path}:${index + 1}: ${mention} is not a registered command`,
+            ),
+          )
+          lineFindings.push(
+            ...plainRecordPullCitationFindings(line).map(
+              (finding) => `${path}:${index + 1}: ${finding}`,
             ),
           )
           return lineFindings

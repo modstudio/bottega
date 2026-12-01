@@ -64,7 +64,9 @@ test('open-task refusal identifies the mirrored status and refresh remedy', () =
 
   expect(refusal).toContain('In Progress')
   expect(refusal).toContain('last changed 2026-11-02T12:00:00.000Z')
-  expect(refusal).toContain(`record pull, then retry ${PLATFORM_SLUG} tree branch dispose`)
+  expect(refusal).toContain(
+    `${PLATFORM_SLUG} record pull --only tasks, then retry ${PLATFORM_SLUG} tree branch dispose`,
+  )
   expect(refusal).toContain('--operator')
 })
 

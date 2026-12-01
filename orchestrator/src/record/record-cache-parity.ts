@@ -27,7 +27,7 @@ export type RecordCacheParityInput = {
   failureRemedy?: string
 }
 
-const pullRemedy = `run \`${PLATFORM_SLUG} record pull\``
+const pullRemedy = `run \`${PLATFORM_SLUG} record sync\``
 const apiRemedy =
   'check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry'
 

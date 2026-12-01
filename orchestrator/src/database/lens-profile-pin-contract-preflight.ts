@@ -73,7 +73,7 @@ export function assertLensProfilePinContract(database: Database): void {
   throw new Error(
     `refusing lens profile pin contract: unresolved project_lens_profile=${counts.unresolvedSelections} ` +
       `project_lens_profile_revision=${counts.unresolvedRevisions}; lens_profile.current_version_id NULL=${counts.unidentifiedProfiles}\n` +
-      `space-cached rows=${cachedRows}; cleared by: run \`${PLATFORM_SLUG} record pull\`, then retry the migration\n` +
+      `space-cached rows=${cachedRows}; cleared by: run \`${PLATFORM_SLUG} record sync\`, then retry the migration\n` +
       `local rows=${localRows}; cleared by: re-pin each local selection with \`${PLATFORM_SLUG} project select-profile --version <number>\`, revise or recreate each local profile without a current version id, then retry the migration`,
   )
 }
