@@ -9,7 +9,7 @@ import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, score } from '../../test/fixtures/store.ts'
 import { db, nowIso } from '../database/db.ts'
-import { RECORD_TUNNEL_DOWN_REMEDY } from '../record/record-tunnel-error.ts'
+import { recordTunnelDownRemedy } from '../record/record-tunnel-error.ts'
 import { dockerHostEvidenceProbe } from '../resources/docker-host-evidence.ts'
 import { RUN_HOST_WAIT_MAX_MS, RUN_HOST_WAIT_POLL_MS } from '../run/run-liveness-policy.ts'
 import {
@@ -144,28 +144,34 @@ describe('record tunnel monitor condition', () => {
 
   test('names the endpoint and kickstart remedy when configured but unreachable', () => {
     expect(
-      recordTunnelCondition({
-        tunnelApp: 'record-app',
-        requiresTunnel: false,
-        port: 15432,
-        reachable: false,
-      }),
+      recordTunnelCondition(
+        {
+          tunnelApp: 'record-app',
+          requiresTunnel: false,
+          port: 15432,
+          reachable: false,
+        },
+        'linux',
+      ),
     ).toMatchObject({
       kind: 'record-tunnel-down',
       subject: '127.0.0.1:15432',
-      detail: expect.stringContaining('com.user.record-tunnel'),
-      action: RECORD_TUNNEL_DOWN_REMEDY,
+      detail: expect.stringContaining('record-tunnel.service'),
+      action: recordTunnelDownRemedy('linux'),
     })
   })
 
   test('is absent when the configured endpoint is reachable', () => {
     expect(
-      recordTunnelCondition({
-        tunnelApp: 'record-app',
-        requiresTunnel: false,
-        port: 15432,
-        reachable: true,
-      }),
+      recordTunnelCondition(
+        {
+          tunnelApp: 'record-app',
+          requiresTunnel: false,
+          port: 15432,
+          reachable: true,
+        },
+        'darwin',
+      ),
     ).toBeNull()
   })
 })

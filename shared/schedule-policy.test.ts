@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   LAUNCHD_TEMPLATE_PATHS,
-  LONG_RUNNING_MAINTENANCE_LABELS,
   MAINTENANCE_SCHEDULE_LABELS,
   NOT_SCHEDULED_BY_THIS_INSTALL,
+  RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   SYSTEMD_TEMPLATE_DIRECTORY,
   SYSTEMD_UNITS,
   scheduleExpectation,
@@ -55,7 +55,7 @@ test('a service-only systemd label activates its service', () => {
   expect(systemdActivationUnits('com.user.hub-collect')).toEqual(['hub-collect.service'])
 })
 
-test('declared long-running labels exactly match systemd and launchd templates', () => {
+test('declared restart-on-update labels exclude the deploy-critical record tunnel', () => {
   const root = resolve(import.meta.dir, '..')
   const systemdLongRunning = MAINTENANCE_SCHEDULE_LABELS.filter((label) =>
     SYSTEMD_UNITS[label].some(
@@ -71,6 +71,12 @@ test('declared long-running labels exactly match systemd and launchd templates',
       readFileSync(resolve(root, LAUNCHD_TEMPLATE_PATHS[label]), 'utf8'),
     ),
   )
-  expect(systemdLongRunning).toEqual([...LONG_RUNNING_MAINTENANCE_LABELS])
-  expect(launchdLongRunning).toEqual([...LONG_RUNNING_MAINTENANCE_LABELS])
+  expect(systemdLongRunning).toEqual([
+    'com.user.record-tunnel',
+    ...RESTART_ON_UPDATE_MAINTENANCE_LABELS,
+  ])
+  expect(launchdLongRunning).toEqual([
+    'com.user.record-tunnel',
+    ...RESTART_ON_UPDATE_MAINTENANCE_LABELS,
+  ])
 })

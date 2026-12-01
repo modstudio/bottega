@@ -5,6 +5,7 @@ import { PLATFORM_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../s
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import {
   MAINTENANCE_SCHEDULE_DESCRIPTION,
+  RECORD_TUNNEL_SCHEDULE_LABEL,
   schedulePlatformSupported,
 } from '../../../shared/schedule-policy.ts'
 import { secretSetRemedy } from '../config/secret-set-policy.ts'
@@ -390,6 +391,14 @@ function ghSignedOutFix(probe: GitHubTokenProbe): string {
     : `gh auth login --hostname github.com; or ${secretSetRemedy('github-token', 'user')}`
 }
 
+function systemdLingerMessage(schedules: SetupFacts['schedules']): string {
+  return schedules.some(
+    ({ label, installed }) => label === RECORD_TUNNEL_SCHEDULE_LABEL && installed,
+  )
+    ? 'systemd user timers and the record tunnel stop at logout because linger is off'
+    : 'systemd user timers stop at logout because linger is off'
+}
+
 function machineNotices(machine: SetupFacts, githubTokenProbe: GitHubTokenProbe): SetupNotice[] {
   const notices: SetupNotice[] = []
   const nodeNotice = developerNodeNotice({
@@ -427,7 +436,7 @@ function machineNotices(machine: SetupFacts, githubTokenProbe: GitHubTokenProbe)
       machine.machineLevel === null
     if (machine.scheduleLinger === false && schedulesRequired) {
       notices.push({
-        message: 'systemd user timers stop at logout because linger is off',
+        message: systemdLingerMessage(machine.schedules ?? []),
         fix: `loginctl enable-linger ${machine.scheduleUser ?? '<user>'}`,
         blocking: false,
       })

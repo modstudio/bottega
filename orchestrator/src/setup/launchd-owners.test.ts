@@ -3,7 +3,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import { registerEmbeddedAssets } from '../../../shared/embedded-assets.ts'
-import { LAUNCHD_TEMPLATE_OWNERS } from '../../../shared/launchd-owners.ts'
+import {
+  checkoutScheduleOwnerFacts,
+  LAUNCHD_TEMPLATE_OWNERS,
+} from '../../../shared/launchd-owners.ts'
+import { scheduleExpectation } from '../../../shared/schedule-policy.ts'
 import { installationPlistOwners, installedPlistOwners } from './launchd-owners.ts'
 
 afterEach(() => registerEmbeddedAssets(null))
@@ -20,6 +24,21 @@ test('derives an installer for every current launchd template', () => {
   )
   const owners = installedPlistOwners(templates)
   expect(owners).toHaveLength(templates.length)
+  expect(owners).toContainEqual(
+    expect.objectContaining({
+      label: 'com.user.record-tunnel',
+      command: 'ops/install.sh',
+    }),
+  )
+  expect(
+    scheduleExpectation(
+      'com.user.record-tunnel',
+      'darwin',
+      'checkout',
+      'full',
+      checkoutScheduleOwnerFacts(owners),
+    ).scheduled,
+  ).toBe(true)
   expect(
     owners.every(({ command }) =>
       LAUNCHD_TEMPLATE_OWNERS.some((owner) => owner.command === command),

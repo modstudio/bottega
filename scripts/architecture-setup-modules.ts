@@ -373,6 +373,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     allowed: [
       'node:os',
       '../../../shared/install-root.ts',
+      '../../../shared/machine-config.ts',
       '../../../shared/schedule-policy.ts',
       '../../../shared/state-directory.ts',
       './setup-schedule-policy.ts',

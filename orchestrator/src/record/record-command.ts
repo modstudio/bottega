@@ -124,10 +124,14 @@ export async function recordMigrateCommand(
     const message = error instanceof Error ? error.message : String(error)
     const redacted = redactRecordPasswords(message, [url])
     throw new Error(
-      recordTunnelFailure(redacted, {
-        tunnelApp: readMachineValue('record.tunnel_app'),
-        requiresTunnel: true,
-      }),
+      recordTunnelFailure(
+        redacted,
+        {
+          tunnelApp: readMachineValue('record.tunnel_app'),
+          requiresTunnel: true,
+        },
+        process.platform,
+      ),
     )
   }
   const shipped = dependencies.migrationCount()

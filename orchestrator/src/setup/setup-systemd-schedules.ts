@@ -10,9 +10,8 @@ import { readInstallAsset } from '../../../shared/embedded-assets.ts'
 import { installationIdentity } from '../../../shared/install-root.ts'
 import { gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import {
-  LONG_RUNNING_MAINTENANCE_LABELS,
-  MAINTENANCE_SCHEDULE_LABELS,
   type MaintenanceScheduleLabel,
+  RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   SYSTEMD_TEMPLATE_DIRECTORY,
   SYSTEMD_UNITS,
   systemdActivationUnits,
@@ -25,6 +24,7 @@ import {
   type ScheduleApplyResult,
   type ScheduleRenderValues,
   type ScheduleSetupFact,
+  scheduledMaintenanceLabels,
 } from './setup-schedule-policy.ts'
 
 function systemdUnitDirectory(values: ScheduleRenderValues): string {
@@ -72,7 +72,7 @@ export function gatherSystemdScheduleSetupFacts(values: ScheduleRenderValues): S
   const directory = systemdUnitDirectory(values)
   const systemctl = systemctlPath()
   const managerAvailable = systemdUserManagerAvailable()
-  return MAINTENANCE_SCHEDULE_LABELS.map((label) => {
+  return scheduledMaintenanceLabels(gatherLaunchAgentSkipFacts()).flatMap((label) => {
     const expected = renderedUnits(label, values)
     const installed = expected.every(({ name }) => existsSync(join(directory, name)))
     const definitionMatches = expected.every(({ name, content }) => {
@@ -80,12 +80,14 @@ export function gatherSystemdScheduleSetupFacts(values: ScheduleRenderValues): S
       return existsSync(target) && readFileSync(target, 'utf8') === content
     })
     const activationUnits = systemdActivationUnits(label)
-    return {
-      label,
-      installed,
-      definitionMatches,
-      loaded: managerAvailable && activationUnits.every((name) => activeUnit(systemctl, name)),
-    }
+    return [
+      {
+        label,
+        installed,
+        definitionMatches,
+        loaded: managerAvailable && activationUnits.every((name) => activeUnit(systemctl, name)),
+      },
+    ]
   })
 }
 
@@ -132,7 +134,7 @@ export function restartLongRunningSystemdSchedules(
   } = {},
 ): LongRunningScheduleRestartResult[] {
   const systemctl = deps.systemctl ?? requireSystemdUserManager()
-  return LONG_RUNNING_MAINTENANCE_LABELS.flatMap((label) =>
+  return RESTART_ON_UPDATE_MAINTENANCE_LABELS.flatMap((label) =>
     SYSTEMD_UNITS[label]
       .filter((name) => name.endsWith('.service'))
       .map((unit) => {

@@ -139,10 +139,14 @@ export async function syncCommand(
     result = await dependencies.sync({ backfill: options.backfill })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    const enhanced = recordTunnelFailure(message, {
-      tunnelApp: readMachineValue('record.tunnel_app'),
-      requiresTunnel: false,
-    })
+    const enhanced = recordTunnelFailure(
+      message,
+      {
+        tunnelApp: readMachineValue('record.tunnel_app'),
+        requiresTunnel: false,
+      },
+      process.platform,
+    )
     if (enhanced === message) throw error
     throw new Error(enhanced, { cause: error })
   }

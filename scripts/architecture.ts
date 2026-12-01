@@ -481,6 +481,7 @@ const declaredModules: ArchitectureModule[] = [
     '../../../shared/config-client.ts',
     '../../../shared/machine-config.ts',
     '../../../shared/operator-credentials.ts',
+    '../../../shared/record-tunnel.ts',
     '../config/operator-credential.ts',
     '../record/record-tunnel-error.ts',
     './monitor-types.ts',
