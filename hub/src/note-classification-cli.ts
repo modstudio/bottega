@@ -33,7 +33,7 @@ function versionNumber(value: string): number {
   return positiveInteger(value, '--version')
 }
 
-function selectedProject(explicit: string | undefined): string {
+export function selectedProject(explicit: string | undefined): string {
   const project = explicit ?? projectOf(process.cwd())
   if (!project) throw new Error('no project matches the current directory; pass --project <name>')
   return project
