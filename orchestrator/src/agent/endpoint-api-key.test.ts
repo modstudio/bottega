@@ -6,13 +6,15 @@ import type { CredentialAddress } from '../config/credential-service.ts'
 import {
   decideEffectiveEndpointApiKey,
   decideEndpointApiKey,
-  decideEndpointApiKeyRetry,
-  ENDPOINT_API_KEY_RESOLUTION_MAX_ATTEMPTS,
   effectiveEndpointApiKeyForRun,
   endpointApiKeyForProject,
   endpointApiKeyResolves,
   resolveEndpointApiKeyEnv,
 } from './endpoint-api-key.ts'
+import {
+  decideSecretResolutionRetry,
+  SECRET_RESOLUTION_MAX_ATTEMPTS,
+} from './secret-resolution-retry.ts'
 
 test('provider endpoint resolution wins over the legacy secret and records its payer', async () => {
   const project = { name: 'starship', recordId: crypto.randomUUID(), settings: {} }
@@ -171,30 +173,30 @@ test('a sealed-store failure is not reported as an unset secret', async () => {
 })
 
 test('endpoint key retry policy retries only transient failures within the attempt bound', () => {
-  expect(decideEndpointApiKeyRetry({ kind: 'hosted-failure' }, 1, 0.5)).toEqual({
+  expect(decideSecretResolutionRetry({ kind: 'hosted-failure' }, 1, 0.5)).toEqual({
     retry: true,
     delayMs: 2_000,
   })
-  expect(decideEndpointApiKeyRetry({ kind: 'hosted-failure' }, 1, 0)).toEqual({
+  expect(decideSecretResolutionRetry({ kind: 'hosted-failure' }, 1, 0)).toEqual({
     retry: true,
     delayMs: 1_600,
   })
   expect(
-    decideEndpointApiKeyRetry({ kind: 'config-client', reason: 'unreachable' }, 2, 0.5),
+    decideSecretResolutionRetry({ kind: 'config-client', reason: 'unreachable' }, 2, 0.5),
   ).toEqual({ retry: true, delayMs: 4_000 })
   expect(
-    decideEndpointApiKeyRetry({ kind: 'config-client', reason: 'response', status: 429 }, 1, 0.5),
+    decideSecretResolutionRetry({ kind: 'config-client', reason: 'response', status: 429 }, 1, 0.5),
   ).toEqual({ retry: true, delayMs: 2_000 })
   expect(
-    decideEndpointApiKeyRetry({ kind: 'config-client', reason: 'response', status: 503 }, 1, 0.5),
+    decideSecretResolutionRetry({ kind: 'config-client', reason: 'response', status: 503 }, 1, 0.5),
   ).toEqual({ retry: true, delayMs: 2_000 })
   expect(
-    decideEndpointApiKeyRetry({ kind: 'config-client', reason: 'response', status: 403 }, 1, 0.5),
+    decideSecretResolutionRetry({ kind: 'config-client', reason: 'response', status: 403 }, 1, 0.5),
   ).toEqual({ retry: false, retriesExhausted: false })
   expect(
-    decideEndpointApiKeyRetry(
+    decideSecretResolutionRetry(
       { kind: 'hosted-failure' },
-      ENDPOINT_API_KEY_RESOLUTION_MAX_ATTEMPTS,
+      SECRET_RESOLUTION_MAX_ATTEMPTS,
       0.5,
     ),
   ).toEqual({ retry: false, retriesExhausted: true })
@@ -258,7 +260,7 @@ test('an exhausted transient refusal safely names its cause and retry remedy', a
   expect(refusal).toContain('reason: response')
   expect(refusal).toContain(`cleared by: ${PLATFORM_SLUG} run retry <run>`)
   expect(refusal).not.toContain(sensitiveMarker)
-  expect(attempts).toBe(ENDPOINT_API_KEY_RESOLUTION_MAX_ATTEMPTS)
+  expect(attempts).toBe(SECRET_RESOLUTION_MAX_ATTEMPTS)
   expect(delays).toEqual([1_600, 4_800, 6_400, 18_000, 12_000])
 })
 
@@ -304,5 +306,5 @@ test('a wrapped 503 retries and uses the caller supplied exhausted remedy', asyn
       },
     ),
   ).rejects.toThrow(`cleared by: ${PLATFORM_SLUG} agent probe fixture`)
-  expect(attempts).toBe(ENDPOINT_API_KEY_RESOLUTION_MAX_ATTEMPTS)
+  expect(attempts).toBe(SECRET_RESOLUTION_MAX_ATTEMPTS)
 })

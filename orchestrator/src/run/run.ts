@@ -3,7 +3,6 @@ import { basename } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { requireAgent } from '../agent/agent-registry.ts'
 import { minimumCliVersionRefusal } from '../agent/agents.ts'
-import { claudeOAuthTokenEnvironment } from '../agent/claude-oauth-token.ts'
 import { endpointApiKeyForProject } from '../agent/endpoint-api-key.ts'
 import { ensureLocalHealth, tryWake } from '../agent/model-host.ts'
 import { applyOpenRouterBudgetToAuthFailure } from '../agent/openrouter-auth-failure.ts'
@@ -93,6 +92,7 @@ import { assertConfiguredGitGuard, workerGitConfigEnvironment } from './run-git-
 import * as harness from './run-harness-launch.ts'
 import { inheritedRunDispatch } from './run-inherited-dispatch.ts'
 import { decideRunLaunch, resolveRunTransport, runTransportPin } from './run-launch.ts'
+import { resolveRunLaunchEnvironment } from './run-launch-environment.ts'
 import type { acquireRunLease } from './run-lease.ts'
 import { runLive } from './run-live.ts'
 import * as mcpAttachment from './run-mcp-attachment.ts'
@@ -639,11 +639,11 @@ export async function run(
         path: runtimeDir,
         runNumber: claim.number,
         runToken,
-        environment: {
-          ...(gitConfigEnvironment ?? {}),
-          ...(await endpoint.resolve()),
-          ...(await claudeOAuthTokenEnvironment(a)),
-        },
+        environment: await resolveRunLaunchEnvironment(
+          a,
+          gitConfigEnvironment ?? {},
+          endpoint.resolve,
+        ),
         grokEnvironment: grokMcpEnvironment,
         repoJob,
         writesJob,

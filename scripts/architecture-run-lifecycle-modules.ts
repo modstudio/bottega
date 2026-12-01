@@ -795,6 +795,11 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../route/failover.ts',
     '../transport/transport.ts',
   ]),
+  module('orchestrator/src/run/run-launch-environment.ts', [
+    '../../../shared/env-source.ts',
+    '../agent/agents.ts',
+    '../agent/claude-oauth-token.ts',
+  ]),
   module('orchestrator/src/run/run-claim-types.ts', [
     '../mcp/mcp-preflight.ts',
     '../worktree/keep-tree-hold.ts',

@@ -76,17 +76,21 @@ describe('agent auth classification', () => {
   })
 
   test('the runner uses the strategy command, a hard timeout, and only grok first-line output', async () => {
-    const invocations: { argv: string[]; timeout: number }[] = []
+    const invocations: { argv: string[]; timeout: number; hasEnvironment: boolean }[] = []
     const fakeSpawn = (
       argv: string[],
       options: {
         stdout: 'pipe'
         stderr: 'pipe'
         timeout: number
-        env: Record<string, string>
+        env?: Record<string, string>
       },
     ) => {
-      invocations.push({ argv, timeout: options.timeout })
+      invocations.push({
+        argv,
+        timeout: options.timeout,
+        hasEnvironment: Object.hasOwn(options, 'env'),
+      })
       return {
         exitCode: 0,
         stdout: new TextEncoder().encode('You are logged in with grok.com.\nprivate later output'),
@@ -97,7 +101,14 @@ describe('agent auth classification', () => {
       status: 'ready',
       detail: 'stored login found; not verified with the server',
     })
-    expect(invocations).toEqual([{ argv: ['grok-fixture', 'models'], timeout: 3_000 }])
+    expect(await runAgentAuthCheck('codex', 'codex-fixture', { spawn: fakeSpawn })).toEqual({
+      status: 'ready',
+      detail: 'stored login found; not verified with the server',
+    })
+    expect(invocations).toEqual([
+      { argv: ['grok-fixture', 'models'], timeout: 3_000, hasEnvironment: false },
+      { argv: ['codex-fixture', 'login', 'status'], timeout: 3_000, hasEnvironment: false },
+    ])
   })
 
   test('claude-code classifies only OAuth-token auth fields', () => {

@@ -8,7 +8,7 @@ import {
   CLAUDE_OAUTH_ENV_NAME,
   CLAUDE_OAUTH_SECRET_NAME,
   type ClaudeOAuthResolutionOptions,
-  resolveClaudeOAuthToken,
+  resolveClaudeOAuthTokenForHarness,
 } from './claude-oauth-token.ts'
 
 export type AgentAuthCapture = {
@@ -26,18 +26,31 @@ export type AgentAuthResult = {
 
 type AgentAuthStrategy = {
   command: readonly string[]
+  prepare?(dependencies: AgentAuthCheckDependencies): Promise<AgentAuthPreparation>
+  readStdout?(output: Uint8Array): string
   classify(capture: AgentAuthCapture): AgentAuthResult
 }
 
 type AuthSpawn = (
   argv: string[],
-  options: { stdout: 'pipe'; stderr: 'pipe'; timeout: number; env: Record<string, string> },
+  options: { stdout: 'pipe'; stderr: 'pipe'; timeout: number; env?: Record<string, string> },
 ) => {
   exitCode: number | null
   stdout: Uint8Array
   stderr: Uint8Array
   exitedDueToTimeout?: boolean
 }
+
+type AgentAuthCheckDependencies = {
+  spawn?: AuthSpawn
+  resolveSecret?: typeof readEnvValuesWithHosted
+  resolutionOptions?: ClaudeOAuthResolutionOptions
+  environment?: NodeJS.ProcessEnv
+}
+
+type AgentAuthPreparation =
+  | { ok: true; environment: Record<string, string> }
+  | { ok: false; result: AgentAuthResult }
 
 const STORED_LOGIN_DETAIL = 'stored login found; not verified with the server'
 const CLAUDE_OAUTH_READY_DETAIL = 'accepted locally, not verified with the server'
@@ -54,6 +67,7 @@ const strategies: Readonly<Record<string, AgentAuthStrategy>> = {
   },
   grok: {
     command: ['models'],
+    readStdout: firstOutputLine,
     classify: ({ stdout }) => {
       const firstLine = stdout.split(/\r?\n/, 1)[0]?.trim() ?? ''
       if (firstLine === 'You are not authenticated.') {
@@ -67,6 +81,39 @@ const strategies: Readonly<Record<string, AgentAuthStrategy>> = {
   },
   'claude-code': {
     command: ['auth', 'status'],
+    prepare: async (dependencies) => {
+      try {
+        const token = await resolveClaudeOAuthTokenForHarness(
+          'claude-code',
+          dependencies.resolveSecret,
+          dependencies.resolutionOptions,
+        )
+        if (token === undefined)
+          return {
+            ok: false,
+            result: {
+              status: 'signed-out',
+              detail: `cleared by: ${PLATFORM_SLUG} machine config secret set ${CLAUDE_OAUTH_SECRET_NAME}`,
+            },
+          }
+        return {
+          ok: true,
+          environment: {
+            ...strippedChildEnvironment(dependencies.environment ?? process.env),
+            [CLAUDE_OAUTH_ENV_NAME]: token,
+          },
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          result: {
+            status: 'unknown',
+            detail: error instanceof Error ? error.message : String(error),
+          },
+        }
+      }
+    },
+    readStdout: (output) => new TextDecoder().decode(output),
     classify: ({ exitCode, stdout }) => {
       if (exitCode === 1) return { status: 'signed-out', detail: 'not logged in' }
       const auth = claudeAuthFields(stdout)
@@ -118,12 +165,7 @@ const spawnAuth: AuthSpawn = (argv, options) => {
 export function runAgentAuthCheck(
   agent: string,
   bin: string,
-  dependencies: {
-    spawn?: AuthSpawn
-    resolveSecret?: typeof readEnvValuesWithHosted
-    resolutionOptions?: ClaudeOAuthResolutionOptions
-    environment?: NodeJS.ProcessEnv
-  } = {},
+  dependencies: AgentAuthCheckDependencies = {},
 ): Promise<AgentAuthResult | null> {
   const strategy = strategies[agent]
   if (!strategy) return Promise.resolve(null)
@@ -134,49 +176,22 @@ async function runAuthStrategy(
   agent: string,
   bin: string,
   strategy: AgentAuthStrategy,
-  dependencies: {
-    spawn?: AuthSpawn
-    resolveSecret?: typeof readEnvValuesWithHosted
-    resolutionOptions?: ClaudeOAuthResolutionOptions
-    environment?: NodeJS.ProcessEnv
-  },
+  dependencies: AgentAuthCheckDependencies,
 ): Promise<AgentAuthResult> {
-  const environment = strippedChildEnvironment(dependencies.environment ?? process.env)
-  if (agent === 'claude-code') {
-    try {
-      const token = await resolveClaudeOAuthToken(
-        dependencies.resolveSecret,
-        dependencies.resolutionOptions,
-      )
-      if (token === undefined)
-        return {
-          status: 'signed-out',
-          detail: `cleared by: ${PLATFORM_SLUG} machine config secret set ${CLAUDE_OAUTH_SECRET_NAME}`,
-        }
-      environment[CLAUDE_OAUTH_ENV_NAME] = token
-    } catch (error) {
-      return {
-        status: 'unknown',
-        detail: error instanceof Error ? error.message : String(error),
-      }
-    }
-  }
+  const preparation = await strategy.prepare?.(dependencies)
+  if (preparation && !preparation.ok) return preparation.result
   let capture: AgentAuthCapture
   try {
-    const child = (dependencies.spawn ?? spawnAuth)([bin, ...strategy.command], {
+    const options: Parameters<AuthSpawn>[1] = {
       stdout: 'pipe',
       stderr: 'pipe',
       timeout: AUTH_CHECK_TIMEOUT_MS,
-      env: environment,
-    })
+      ...(preparation ? { env: preparation.environment } : {}),
+    }
+    const child = (dependencies.spawn ?? spawnAuth)([bin, ...strategy.command], options)
     capture = {
       exitCode: child.exitCode,
-      stdout:
-        agent === 'grok'
-          ? firstOutputLine(child.stdout)
-          : agent === 'claude-code'
-            ? new TextDecoder().decode(child.stdout)
-            : '',
+      stdout: strategy.readStdout?.(child.stdout) ?? '',
       stderr: '',
       timedOut: child.exitedDueToTimeout === true,
       error: null,

@@ -44,6 +44,17 @@ export const agentProbeModules = [
     '../config/credential-service.ts',
     '../project/project-agent-keys.ts',
     '../run/run-credential-claim.ts',
+    './secret-resolution-retry.ts',
+  ]),
+  module('orchestrator/src/agent/secret-resolution-retry.ts', [
+    '../../../shared/env-source.ts',
+    '../../../shared/secret-resolution-failure.ts',
+  ]),
+  module('orchestrator/src/agent/claude-oauth-token.ts', [
+    '../../../shared/env-source.ts',
+    '../../../shared/record-remedies.ts',
+    './secret-resolution-retry.ts',
+    './worker-launch-env.ts',
   ]),
   module('orchestrator/src/agent/openrouter-key-budget.ts', [
     '../../../shared/bounded-fetch.ts',
@@ -117,6 +128,7 @@ export const agentProbeModules = [
     '../transport/transport-goose-context-profile.ts',
     '../transport/transport.ts',
     './agents.ts',
+    './claude-oauth-token.ts',
     './endpoint-api-key.ts',
     './agent-writing-probe.ts',
   ]),
