@@ -336,13 +336,18 @@ report typed-question outcomes and operating cost
 
 ## bottega note typed-question backtest
 
-**Synopsis:** `bottega note typed-question backtest --version <n> [--json]`
+**Synopsis:** `bottega note typed-question backtest --version <n> [--question <id>] [--against <n>] [--seed <value>] [--project <name>] [--include <labels>] [--json]`
 
-replay a note-duplicate question version over ruled pairs
+replay a note typed-question version over hand-labeled subjects
 
 ### Options
 
 - `--version <n>`: select a declared question version
+- `--question <id>`: select note_duplicate or note_class (default: note_duplicate)
+- `--against <n>`: compare note_class against this declared version
+- `--seed <value>`: seed the note_class fit and held-out split
+- `--project <name>`: backtest labels for this project
+- `--include <labels>`: include these labels in the unbiased-share estimate
 - `--json`: write the report as JSON
 
 ### Related

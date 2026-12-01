@@ -406,16 +406,37 @@ function registerNoteMaintenanceCommands(note: Command): void {
       )
     })
     .command('backtest')
-    .description('replay a note-duplicate question version over ruled pairs')
+    .description('replay a note typed-question version over hand-labeled subjects')
     .requiredOption('--version <n>', 'select a declared question version')
+    .option('--question <id>', 'select note_duplicate or note_class', 'note_duplicate')
+    .option('--against <n>', 'compare note_class against this declared version')
+    .option('--seed <value>', 'seed the note_class fit and held-out split')
+    .option('--project <name>', 'backtest labels for this project')
+    .addOption(
+      repeatable(
+        new Option('--include <labels>', 'include these labels in the unbiased-share estimate')
+          .argParser(repeatCommaSeparated)
+          .default([]),
+      ),
+    )
     .option('--json', 'write the report as JSON')
-    .action((options: { version: string; json?: boolean }) => {
-      open()
-      return hubTypedQuestionBacktestCommand(
-        { version: options.version, json: Boolean(options.json) },
-        { log: (value) => console.log(value) },
-      )
-    })
+    .action(
+      (options: {
+        version: string
+        question: string
+        against?: string
+        seed?: string
+        project?: string
+        include: string[]
+        json?: boolean
+      }) => {
+        open()
+        return hubTypedQuestionBacktestCommand(
+          { ...options, json: Boolean(options.json) },
+          { log: (value) => console.log(value) },
+        )
+      },
+    )
   note
     .command('stale')
     .description('mark vanished anchors and reap eligible notes')

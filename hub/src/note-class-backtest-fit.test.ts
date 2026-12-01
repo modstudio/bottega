@@ -1,0 +1,118 @@
+import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  fitAndGateNoteClass,
+  fitNoteClassCutoff,
+  type NoteClassBacktestRow,
+  noteClassFitHalf,
+} from './note-class-backtest-fit.ts'
+
+const row = (
+  recordId: string,
+  label: string,
+  choice: string | null,
+  confidence = 0.9,
+): NoteClassBacktestRow => ({
+  recordId,
+  label,
+  candidate: choice === null ? null : { choice, confidence },
+  incumbent: null,
+})
+
+test('the seeded split is deterministic and assigns fixed labels across both halves', () => {
+  expect(['note-1', 'note-3', 'note-6'].map((id) => noteClassFitHalf('seed', id))).toEqual([
+    true,
+    true,
+    true,
+  ])
+  expect(['note-2', 'note-4', 'note-5'].map((id) => noteClassFitHalf('seed', id))).toEqual([
+    false,
+    false,
+    false,
+  ])
+  expect(noteClassFitHalf('other-seed', 'note-1')).not.toBe(noteClassFitHalf('seed', 'note-1'))
+})
+
+test('cutoff fitting chooses the lowest qualifying observed confidence', () => {
+  const rows = [
+    row('1', 'C1', 'C1', 0.9),
+    row('2', 'C1', 'C1', 0.8),
+    row('3', 'C1', 'C1', 0.7),
+    row('4', 'C1', 'C1', 0.6),
+    row('5', 'none', 'C1', 0.5),
+    row('6', 'none', 'C1', 0.4),
+  ]
+  expect(fitNoteClassCutoff(rows, 'C1')).toBe(0.5)
+})
+
+test('cutoff fitting falls back with too few answers or inadequate precision and holds the floor', () => {
+  expect(fitNoteClassCutoff([row('1', 'C1', 'C1', 0.9)], 'C1')).toBe(0.8)
+  expect(
+    fitNoteClassCutoff(
+      Array.from({ length: 6 }, (_, index) => row(`${index}`, 'none', 'C1', 0.9 - index / 10)),
+      'C1',
+    ),
+  ).toBe(0.8)
+  expect(
+    fitNoteClassCutoff(
+      [
+        ...Array.from({ length: 5 }, (_, index) => row(`${index}`, 'C1', 'C1', 0.2)),
+        row('wrong', 'none', 'C1', 0.1),
+      ],
+      'C1',
+    ),
+  ).toBe(0.3)
+})
+
+test('the held-out report gives pass or fail and the numbers for all four checks', () => {
+  const rows = Array.from({ length: 20 }, (_, index) => {
+    const label = index % 2 === 0 ? 'C1' : 'none'
+    return row(`note-${index + 1}`, label, label)
+  })
+  const report = fitAndGateNoteClass({
+    rows,
+    seed: 'seed',
+    candidateClasses: ['C1'],
+    incumbentClasses: ['C1'],
+  })
+  expect(report.fit + report.heldOut).toBe(20)
+  expect(report.checks.overallAccuracy).toMatchObject({
+    pass: true,
+    candidate: { correct: 9, total: 9, rate: 1 },
+  })
+  expect(report.checks.noneFalsePositiveRate).toMatchObject({
+    pass: true,
+    candidate: { correct: 0, total: 4, rate: 0 },
+  })
+  expect(report.checks.incumbentDomainAgreement.candidate).toEqual({
+    correct: 9,
+    total: 9,
+    rate: 1,
+  })
+  expect(report.checks.incumbentClassTruePositives).toEqual({
+    pass: true,
+    classes: [{ class: 'C1', candidate: 5, incumbent: 0, allowedLoss: 1 }],
+  })
+})
+
+test('the fit refuses too few labels and names a class with no fit-half label', () => {
+  expect(() =>
+    fitAndGateNoteClass({
+      rows: [row('note-1', 'C1', 'C1')],
+      seed: 'seed',
+      candidateClasses: ['C1'],
+      incumbentClasses: ['C1'],
+    }),
+  ).toThrow('at least 20 hand labels')
+  const rows = Array.from({ length: 20 }, (_, index) =>
+    row(`note-${index + 1}`, index === 1 ? 'C2' : 'C1', 'C1'),
+  )
+  expect(() =>
+    fitAndGateNoteClass({
+      rows,
+      seed: 'seed',
+      candidateClasses: ['C1', 'C2'],
+      incumbentClasses: ['C1'],
+    }),
+  ).toThrow(`empty for class C2; record more with ${PLATFORM_SLUG} note class-label`)
+})
