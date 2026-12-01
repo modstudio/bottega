@@ -6,7 +6,6 @@ import { TYPESAFE_CREDENTIAL_SET_COMMAND } from '../../shared/typed-question/cli
 import { typedQuestionDays } from '../../shared/typed-question/typed-question-blocks.ts'
 import { renderTypedQuestionBlock } from '../../shared/typed-question/typed-question-render.ts'
 import { noteClassBacktest } from './note-class-backtest.ts'
-import { NOTE_CLASS_FALLBACK_CUTOFF } from './note-class-backtest-fit.ts'
 import { selectedProject } from './note-classification-cli.ts'
 import { noteDuplicateBacktest } from './note-duplicate-backtest.ts'
 import { hubTypedQuestionReport } from './typed-question-report.ts'
@@ -98,7 +97,7 @@ async function noteClassBacktestCommand(
   presentation.log(`fitted cutoffs ${JSON.stringify(report.cutoffs)}`)
   if (report.unvalidated.length > 0)
     presentation.log(
-      `unvalidated: no fit-half labeled positives: ${report.unvalidated.join(', ')}; each keeps the ${NOTE_CLASS_FALLBACK_CUTOFF} fallback cutoff, and its predictions still count in false positives on true-none and v${against}-class/none agreement`,
+      `unvalidated: no fit-half labeled positives: ${report.unvalidated.map((classCode) => `${classCode} (cutoff ${report.cutoffs[classCode]})`).join(', ')}; each keeps the fallback cutoff, and its predictions still count in false positives on true-none and v${against}-class/none agreement`,
     )
   const checks = report.checks
   presentation.log(

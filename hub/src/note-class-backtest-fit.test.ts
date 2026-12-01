@@ -60,9 +60,7 @@ test('cutoff fitting chooses the lowest qualifying observed confidence', () => {
 })
 
 test('cutoff fitting falls back with too few answers or inadequate precision and holds the floor', () => {
-  expect(fitNoteClassCutoff([row('1', 'C1', 'C1', 0.9)], 'C1')).toBe(
-    NOTE_CLASS_FALLBACK_CUTOFF,
-  )
+  expect(fitNoteClassCutoff([row('1', 'C1', 'C1', 0.9)], 'C1')).toBe(NOTE_CLASS_FALLBACK_CUTOFF)
   expect(
     fitNoteClassCutoff(
       Array.from({ length: 6 }, (_, index) => row(`${index}`, 'none', 'C1', 0.9 - index / 10)),

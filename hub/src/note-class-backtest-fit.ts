@@ -137,6 +137,8 @@ function prediction(
   return answer.choice
 }
 
+const fallbackCutoff = (): number => NOTE_CLASS_FALLBACK_CUTOFF
+
 function gateChecks(
   heldOut: readonly NoteClassBacktestRow[],
   candidateClasses: ReadonlySet<string>,
@@ -150,11 +152,7 @@ function gateChecks(
       candidateClasses,
       (code) => cutoffs[code] ?? NOTE_CLASS_FALLBACK_CUTOFF,
     ),
-    incumbentPrediction: prediction(
-      row.incumbent,
-      incumbentClasses,
-      () => NOTE_CLASS_FALLBACK_CUTOFF,
-    ),
+    incumbentPrediction: prediction(row.incumbent, incumbentClasses, fallbackCutoff),
     incumbentLabel: incumbentClasses.has(row.label) ? row.label : 'none',
   }))
   const candidateOverall = comparison(
