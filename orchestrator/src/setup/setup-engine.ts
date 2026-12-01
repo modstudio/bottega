@@ -384,6 +384,12 @@ export function deriveKeyPrefix(name: string, occupied: ReadonlySet<string>): st
   }
 }
 
+function ghSignedOutFix(probe: GitHubTokenProbe): string {
+  return probe.state === 'unreadable'
+    ? probe.reason
+    : `gh auth login --hostname github.com; or ${secretSetRemedy('github-token', 'user')}`
+}
+
 function machineNotices(machine: SetupFacts, githubTokenProbe: GitHubTokenProbe): SetupNotice[] {
   const notices: SetupNotice[] = []
   const nodeNotice = developerNodeNotice({
@@ -399,10 +405,7 @@ function machineNotices(machine: SetupFacts, githubTokenProbe: GitHubTokenProbe)
   else if (!machine.gh.loggedIn)
     notices.push({
       message: 'gh is signed out',
-      fix:
-        githubTokenProbe.state === 'unreadable'
-          ? githubTokenProbe.reason
-          : `gh auth login --hostname github.com; or ${secretSetRemedy('github-token', 'user')}`,
+      fix: ghSignedOutFix(githubTokenProbe),
       blocking: true,
     })
   if (

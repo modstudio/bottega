@@ -16,7 +16,7 @@ import {
 
 const GITHUB_TOKEN_SECRET = 'github-token'
 const SECRET_REMEDY = secretSetRemedy(GITHUB_TOKEN_SECRET, 'user')
-export const GH_SIGNED_OUT_TEXT = 'not logged into any'
+const GH_SIGNED_OUT_TEXT = 'not logged into any'
 export type GitHubTokenProbe =
   | { state: 'resolved' }
   | { state: 'not-set' }
