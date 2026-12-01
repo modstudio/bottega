@@ -41,8 +41,34 @@ const comparison = (correct: number, total: number): Comparison => ({
   rate: total === 0 ? null : correct / total,
 })
 
-export function noteClassFitHalf(seed: string, recordId: string): boolean {
-  return createHash('sha256').update(`${seed}:${recordId}`).digest()[0]! < 128
+export function splitNoteClassRows(
+  rows: readonly NoteClassBacktestRow[],
+  seed: string,
+): { fit: NoteClassBacktestRow[]; heldOut: NoteClassBacktestRow[] } {
+  const byLabel = new Map<string, NoteClassBacktestRow[]>()
+  for (const row of rows) {
+    const group = byLabel.get(row.label) ?? []
+    group.push(row)
+    byLabel.set(row.label, group)
+  }
+  const fit: NoteClassBacktestRow[] = []
+  const heldOut: NoteClassBacktestRow[] = []
+  for (const group of byLabel.values()) {
+    const ordered = group
+      .map((row) => ({
+        row,
+        hash: createHash('sha256').update(`${seed}:${row.recordId}`).digest('hex'),
+      }))
+      .sort(
+        (left, right) =>
+          left.hash.localeCompare(right.hash) ||
+          left.row.recordId.localeCompare(right.row.recordId),
+      )
+      .map(({ row }) => row)
+    fit.push(...ordered.slice(0, Math.floor(ordered.length / 2)))
+    heldOut.push(...ordered.slice(Math.floor(ordered.length / 2)))
+  }
+  return { fit, heldOut }
 }
 
 export function fitNoteClassCutoff(
@@ -183,8 +209,7 @@ export function fitAndGateNoteClass(input: {
     throw new Error(
       `note_class backtest needs at least 20 hand labels (found ${input.rows.length}); record more with ${PLATFORM_SLUG} note class-label`,
     )
-  const fit = input.rows.filter(({ recordId }) => noteClassFitHalf(input.seed, recordId))
-  const heldOut = input.rows.filter(({ recordId }) => !noteClassFitHalf(input.seed, recordId))
+  const { fit, heldOut } = splitNoteClassRows(input.rows, input.seed)
   for (const classCode of [...input.candidateClasses].sort()) {
     if (!fit.some(({ label }) => label === classCode))
       throw new Error(

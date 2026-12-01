@@ -93,7 +93,7 @@ async function noteClassBacktestCommand(
   })
   if (options.json) return presentation.log(JSON.stringify(report, null, 2))
   presentation.log(
-    `labels ${report.labels}; fit ${report.fit}; held out ${report.heldOut}; unanswered candidate ${report.unanswered.candidate}, incumbent ${report.unanswered.incumbent}`,
+    `labels ${report.labels}; unresolved labels ${report.unresolvedLabels}; fit ${report.fit}; held out ${report.heldOut}; unanswered candidate ${report.unanswered.candidate}, incumbent ${report.unanswered.incumbent}`,
   )
   presentation.log(`fitted cutoffs ${JSON.stringify(report.cutoffs)}`)
   const checks = report.checks

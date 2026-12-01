@@ -9,7 +9,7 @@ import {
   type NoteClassBacktestRow,
 } from './note-class-backtest-fit.ts'
 import { declaredNoteClassQuestion } from './note-classification-service.ts'
-import { listProjectSlimNotes } from './note-read.ts'
+import { listNotes } from './note-read.ts'
 import { NOTE_CLASS_SUBJECT_KIND } from './typed-question-declarations.ts'
 import { askHubTypedQuestionWithReuse } from './typed-question-service.ts'
 
@@ -17,8 +17,16 @@ type HandLabel = { subjectRef: string; label: string }
 
 export function readNewestNoteClassHandLabels(database: Database, version: number): HandLabel[] {
   const rows = database
-    .query<{ subject_ref: string; label_choice?: string | null }, [number]>(
-      `SELECT * FROM typed_question_outcome
+    .query<
+      {
+        subject_ref: string
+        label_choice: string | null
+        created_at: string
+        record_id: string
+      },
+      [number]
+    >(
+      `SELECT subject_ref,label_choice,created_at,record_id FROM typed_question_outcome
        WHERE question_id='note_class' AND question_version=? AND source='hand-label'
        ORDER BY subject_ref,created_at DESC,record_id DESC`,
     )
@@ -33,13 +41,13 @@ export function readNewestNoteClassHandLabels(database: Database, version: numbe
 
 type Dependencies = {
   database(): Database
-  listNotes: typeof listProjectSlimNotes
+  listNotes: typeof listNotes
   ask: typeof askHubTypedQuestionWithReuse
 }
 
 const dependencies: Dependencies = {
   database: db,
-  listNotes: listProjectSlimNotes,
+  listNotes,
   ask: askHubTypedQuestionWithReuse,
 }
 
@@ -65,11 +73,13 @@ export async function noteClassBacktest(
   const candidate = declaredNoteClassQuestion(options.version)
   const incumbent = declaredNoteClassQuestion(options.against)
   const labels = readNewestNoteClassHandLabels(deps.database(), options.version)
-  const { notes } = await deps.listNotes({ project: options.project })
-  const { total: actionableNotes } = await deps.listNotes({
-    project: options.project,
-    actionable: true,
-  })
+  const notes = await deps.listNotes({ project: options.project })
+  const actionableNotes = (
+    await deps.listNotes({
+      project: options.project,
+      actionable: true,
+    })
+  ).length
   const notesById = new Map(notes.map((note) => [note.record_id, note]))
   const rows: NoteClassBacktestRow[] = []
   for (const label of labels) {
@@ -115,6 +125,7 @@ export async function noteClassBacktest(
     version: options.version,
     against: options.against,
     labels: rows.length,
+    unresolvedLabels: labels.length - rows.length,
     ...report,
     unanswered: {
       candidate: rows.filter(({ candidate }) => candidate === null).length,

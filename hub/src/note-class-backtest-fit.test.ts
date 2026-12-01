@@ -4,7 +4,7 @@ import {
   fitAndGateNoteClass,
   fitNoteClassCutoff,
   type NoteClassBacktestRow,
-  noteClassFitHalf,
+  splitNoteClassRows,
 } from './note-class-backtest-fit.ts'
 
 const row = (
@@ -19,18 +19,16 @@ const row = (
   incumbent: null,
 })
 
-test('the seeded split is deterministic and assigns fixed labels across both halves', () => {
-  expect(['note-1', 'note-3', 'note-6'].map((id) => noteClassFitHalf('seed', id))).toEqual([
-    true,
-    true,
-    true,
-  ])
-  expect(['note-2', 'note-4', 'note-5'].map((id) => noteClassFitHalf('seed', id))).toEqual([
-    false,
-    false,
-    false,
-  ])
-  expect(noteClassFitHalf('other-seed', 'note-1')).not.toBe(noteClassFitHalf('seed', 'note-1'))
+test('the seeded split is deterministic and stratified by label', () => {
+  const rows = [
+    ...Array.from({ length: 7 }, (_, index) => row(`c1-${index}`, 'C1', 'C1')),
+    ...Array.from({ length: 4 }, (_, index) => row(`none-${index}`, 'none', 'none')),
+  ]
+  const split = splitNoteClassRows(rows, 'seed')
+  expect(split.fit.filter(({ label }) => label === 'C1')).toHaveLength(3)
+  expect(split.fit.filter(({ label }) => label === 'none')).toHaveLength(2)
+  expect(splitNoteClassRows(rows, 'seed')).toEqual(split)
+  expect(splitNoteClassRows(rows, 'other-seed')).not.toEqual(split)
 })
 
 test('cutoff fitting chooses the lowest qualifying observed confidence', () => {
@@ -78,15 +76,15 @@ test('the held-out report gives pass or fail and the numbers for all four checks
   expect(report.fit + report.heldOut).toBe(20)
   expect(report.checks.overallAccuracy).toMatchObject({
     pass: true,
-    candidate: { correct: 9, total: 9, rate: 1 },
+    candidate: { correct: 10, total: 10, rate: 1 },
   })
   expect(report.checks.noneFalsePositiveRate).toMatchObject({
     pass: true,
-    candidate: { correct: 0, total: 4, rate: 0 },
+    candidate: { correct: 0, total: 5, rate: 0 },
   })
   expect(report.checks.incumbentDomainAgreement.candidate).toEqual({
-    correct: 9,
-    total: 9,
+    correct: 10,
+    total: 10,
     rate: 1,
   })
   expect(report.checks.incumbentClassTruePositives).toEqual({
