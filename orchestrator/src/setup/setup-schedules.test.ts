@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   LAUNCHD_TEMPLATE_PATHS,
-  LONG_RUNNING_MAINTENANCE_LABELS,
   MAINTENANCE_SCHEDULE_LABELS,
+  RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   SYSTEMD_UNITS,
 } from '../../../shared/schedule-policy.ts'
 import {
@@ -178,14 +178,14 @@ test('distribution restart adapters issue the ruled command for every long-runni
     run: (systemctl, args) => systemdCommands.push([systemctl, '--user', ...args]),
   })
   expect(systemdCommands).toEqual(
-    LONG_RUNNING_MAINTENANCE_LABELS.flatMap((label) =>
+    RESTART_ON_UPDATE_MAINTENANCE_LABELS.flatMap((label) =>
       SYSTEMD_UNITS[label]
         .filter((unit) => unit.endsWith('.service'))
         .map((unit) => ['/usr/bin/systemctl', '--user', 'try-restart', unit]),
     ),
   )
   expect(systemdResults.map(({ label, status }) => ({ label, status }))).toEqual(
-    LONG_RUNNING_MAINTENANCE_LABELS.map((label) => ({ label, status: 'restarted' })),
+    RESTART_ON_UPDATE_MAINTENANCE_LABELS.map((label) => ({ label, status: 'restarted' })),
   )
 
   const launchdCommands: string[][] = []
@@ -196,7 +196,7 @@ test('distribution restart adapters issue the ruled command for every long-runni
     run: (argv) => launchdCommands.push(argv),
   })
   expect(launchdCommands).toEqual(
-    LONG_RUNNING_MAINTENANCE_LABELS.map((label) => [
+    RESTART_ON_UPDATE_MAINTENANCE_LABELS.map((label) => [
       '/bin/launchctl',
       'kill',
       'SIGTERM',
@@ -204,7 +204,7 @@ test('distribution restart adapters issue the ruled command for every long-runni
     ]),
   )
   expect(results.map(({ label, status }) => ({ label, status }))).toEqual(
-    LONG_RUNNING_MAINTENANCE_LABELS.map((label) => ({ label, status: 'restarted' })),
+    RESTART_ON_UPDATE_MAINTENANCE_LABELS.map((label) => ({ label, status: 'restarted' })),
   )
 })
 
@@ -218,7 +218,7 @@ test('systemd restart skips inactive or absent long-running units', () => {
 
   expect(commands).toEqual([])
   expect(results.map(({ label, status }) => ({ label, status }))).toEqual(
-    LONG_RUNNING_MAINTENANCE_LABELS.map((label) => ({ label, status: 'inactive' })),
+    RESTART_ON_UPDATE_MAINTENANCE_LABELS.map((label) => ({ label, status: 'inactive' })),
   )
 })
 
@@ -238,7 +238,7 @@ test('launchd restart skips inactive labels and reports an unreachable gui domai
     })
     expect(commands).toBe(0)
     expect(results.map((result) => result.status)).toEqual(
-      LONG_RUNNING_MAINTENANCE_LABELS.map(() => status),
+      RESTART_ON_UPDATE_MAINTENANCE_LABELS.map(() => status),
     )
   }
 })

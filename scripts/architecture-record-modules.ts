@@ -590,6 +590,7 @@ export const recordModules: RecordModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/install-root.ts',
     '../../../shared/launchd-owners.ts',
+    '../../../shared/record-tunnel.ts',
     '../health/launch-agent-doctor.ts',
   ]),
   module('orchestrator/src/record/record-public-doc-designation.ts', [

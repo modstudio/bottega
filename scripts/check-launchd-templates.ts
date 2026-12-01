@@ -81,6 +81,20 @@ export function launchdCoverageErrors(
   return errors
 }
 
+export function launchdPreflight(
+  labels: readonly string[],
+  systemdLabels: ReadonlySet<string>,
+  launchdOnlyLabels: Readonly<Record<string, string>>,
+  plutil: string | null,
+):
+  | { kind: 'coverage-errors'; errors: string[] }
+  | { kind: 'plutil-unavailable' }
+  | { kind: 'ready'; plutil: string } {
+  const errors = launchdCoverageErrors(labels, systemdLabels, launchdOnlyLabels)
+  if (errors.length > 0) return { kind: 'coverage-errors', errors }
+  return plutil ? { kind: 'ready', plutil } : { kind: 'plutil-unavailable' }
+}
+
 const stateHomeExemptions = new Map<string, string>([
   [
     'ops/launchd/com.user.brew-auto-upgrade.plist.template',
@@ -392,12 +406,29 @@ function checkStateHomeExemptions(names: readonly string[]): string[] {
 }
 
 function main(): void {
-  const plutil = Bun.which('plutil')
-  if (!plutil) {
-    exitUnchecked('plutil is not available')
-  }
-
   const templates = discoverTemplates()
+  const launchdLabels = templates
+    .map(({ name }) => name)
+    .filter((name) => name.endsWith('.plist.template'))
+    .map((name) =>
+      name
+        .split('/')
+        .at(-1)!
+        .replace(/\.plist\.template$/, ''),
+    )
+  const preflight = launchdPreflight(
+    launchdLabels,
+    new Set(Object.keys(SYSTEMD_UNITS)),
+    LAUNCHD_ONLY_LABELS,
+    Bun.which('plutil'),
+  )
+  if (preflight.kind === 'coverage-errors') {
+    for (const error of preflight.errors) console.error(error)
+    process.exit(1)
+  }
+  if (preflight.kind === 'plutil-unavailable') exitUnchecked('plutil is not available')
+
+  const plutil = preflight.plutil
   const renderedDirectory = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-launchd-lint-`))
   let errors: string[] = []
   try {
@@ -406,22 +437,6 @@ function main(): void {
     }
     errors = errors.concat(
       systemdTemplateMappingErrors(readdirSync(join(repositoryRoot, SYSTEMD_TEMPLATE_DIRECTORY))),
-    )
-    const launchdLabels = templates
-      .map(({ name }) => name)
-      .filter((name) => name.endsWith('.plist.template'))
-      .map((name) =>
-        name
-          .split('/')
-          .at(-1)!
-          .replace(/\.plist\.template$/, ''),
-      )
-    errors = errors.concat(
-      launchdCoverageErrors(
-        launchdLabels,
-        new Set(Object.keys(SYSTEMD_UNITS)),
-        LAUNCHD_ONLY_LABELS,
-      ),
     )
     errors = errors.concat(checkStateHomeExemptions(templates.map((template) => template.name)))
   } finally {

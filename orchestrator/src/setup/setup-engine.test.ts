@@ -240,12 +240,6 @@ test('plans release schedules for full Darwin and Linux distributions when defin
     'install-schedules',
   )
   expect(actionsFor({ installationKind: 'checkout' })).not.toContain('install-schedules')
-  expect(
-    actionsFor({
-      installationKind: 'checkout',
-      schedules: [{ ...schedule, label: 'com.user.record-tunnel', installed: false }],
-    }),
-  ).not.toContain('install-schedules')
   expect(actionsFor({ machineLevel: 'record' })).not.toContain('install-schedules')
 })
 
@@ -320,7 +314,8 @@ test('shows unsupported schedules on other distribution platforms', () => {
     [],
   )
   expect(plan.notices).toContainEqual({
-    message: 'scheduled sweep, record sync, and hub collection are unsupported on freebsd',
+    message:
+      'scheduled sweep, record sync, hub collection, and the record tunnel are unsupported on freebsd',
     fix: null,
     blocking: false,
   })

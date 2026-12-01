@@ -170,7 +170,7 @@ test('record migrate names the unconfigured tunnel remedy for connection failure
         },
       ),
     ).rejects.toThrow(
-      `Failed to connect\nrecord tunnel is unconfigured; ${recordTunnelUnconfiguredRemedy()}`,
+      `Failed to connect\nrecord tunnel is unconfigured; ${recordTunnelUnconfiguredRemedy(process.platform)}`,
     )
   } finally {
     if (previousConfigHome === undefined) delete process.env[CONFIG_HOME_ENV]

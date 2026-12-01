@@ -11,9 +11,8 @@ import { launchAgentLoaded } from '../../../shared/launch-agent-liveness.ts'
 import { gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import {
   LAUNCHD_TEMPLATE_PATHS,
-  LONG_RUNNING_MAINTENANCE_LABELS,
-  MAINTENANCE_SCHEDULE_LABELS,
   type MaintenanceScheduleLabel,
+  RESTART_ON_UPDATE_MAINTENANCE_LABELS,
 } from '../../../shared/schedule-policy.ts'
 import { recordSyncQueueDirectory, STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { plistStandardOutPath } from './launchd-owners.ts'
@@ -64,7 +63,7 @@ export function restartLongRunningLaunchdSchedules(
 ): LongRunningScheduleRestartResult[] {
   const launchctl = deps.launchctl ?? launchctlPath() ?? 'launchctl'
   const uid = deps.uid ?? process.getuid?.()
-  return LONG_RUNNING_MAINTENANCE_LABELS.map((label) => {
+  return RESTART_ON_UPDATE_MAINTENANCE_LABELS.map((label) => {
     const command = `${launchctl} kill SIGTERM gui/${uid ?? '<uid>'}/${label}`
     const state = (deps.loaded ?? launchAgentLoaded)(label)
     if (state === null || uid === undefined) return { label, status: 'unreachable', command }
@@ -79,16 +78,19 @@ export function restartLongRunningLaunchdSchedules(
 export function gatherLaunchdScheduleSetupFacts(values: ScheduleRenderValues): ScheduleSetupFact[] {
   const launchctl = launchctlPath()
   const uid = process.getuid?.()
-  return MAINTENANCE_SCHEDULE_LABELS.map((label) => {
+  return maintenanceSchedulePlan(gatherLaunchAgentSkipFacts()).flatMap(({ label, skipReason }) => {
+    if (skipReason) return []
     const target = join(values.home, 'Library', 'LaunchAgents', `${label}.plist`)
     const expected = renderedSchedule(label, values)
     const installed = existsSync(target)
-    return {
-      label,
-      installed,
-      loaded: launchctl !== null && uid !== undefined && launchctlLoaded(launchctl, uid, label),
-      definitionMatches: installed && readFileSync(target, 'utf8') === expected,
-    }
+    return [
+      {
+        label,
+        installed,
+        loaded: launchctl !== null && uid !== undefined && launchctlLoaded(launchctl, uid, label),
+        definitionMatches: installed && readFileSync(target, 'utf8') === expected,
+      },
+    ]
   })
 }
 

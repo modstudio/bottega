@@ -11,6 +11,7 @@ import {
   recordTunnelDownRemedy,
   recordTunnelIsUnconfigured,
   recordTunnelUnconfiguredRemedy,
+  recordTunnelUnitName,
 } from '../record/record-tunnel-error.ts'
 import type { MonitorCondition } from './monitor-types.ts'
 
@@ -30,8 +31,8 @@ export function recordTunnelCondition(
       subject: 'record.tunnel_app',
       since: null,
       ageMs: null,
-      detail: 'record.tunnel_app is empty, so com.user.record-tunnel cannot be installed',
-      action: recordTunnelUnconfiguredRemedy(),
+      detail: `record.tunnel_app is empty, so ${recordTunnelUnitName(platform)} cannot be installed`,
+      action: recordTunnelUnconfiguredRemedy(platform),
     }
   if (!facts.tunnelApp || facts.reachable) return null
   return {
@@ -39,7 +40,7 @@ export function recordTunnelCondition(
     subject: `127.0.0.1:${facts.port}`,
     since: null,
     ageMs: null,
-    detail: `record tunnel com.user.record-tunnel is not accepting TCP connections on 127.0.0.1:${facts.port}`,
+    detail: `record tunnel ${recordTunnelUnitName(platform)} is not accepting TCP connections on 127.0.0.1:${facts.port}`,
     action: recordTunnelDownRemedy(platform),
   }
 }

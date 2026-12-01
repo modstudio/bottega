@@ -4,7 +4,10 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { runningInstallationKind } from '../../../shared/install-root.ts'
 import { launchdOwnerCommand } from '../../../shared/launchd-owners.ts'
+import { recordTunnelUnitName } from '../../../shared/record-tunnel.ts'
 import { installerRemedy } from '../health/launch-agent-doctor.ts'
+
+export { recordTunnelUnitName } from '../../../shared/record-tunnel.ts'
 
 const CONNECTION_FAILURE =
   /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b|failed to connect|connection (?:refused|closed|reset)|connect(?:ion)? timed out|connection timeout/i
@@ -12,18 +15,18 @@ const CONNECTION_FAILURE =
 /** Render the supervised tunnel restart remedy for the host platform. */
 export function recordTunnelDownRemedy(platform: NodeJS.Platform): string {
   return platform === 'linux'
-    ? 'run systemctl --user restart record-tunnel.service'
-    : 'run launchctl kickstart -k gui/$(id -u)/com.user.record-tunnel'
+    ? `run systemctl --user restart ${recordTunnelUnitName(platform)}`
+    : `run launchctl kickstart -k gui/$(id -u)/${recordTunnelUnitName(platform)}`
 }
 
 /** Render the configuration and installation remedy for this running installation. */
-export function recordTunnelUnconfiguredRemedy(): string {
+export function recordTunnelUnconfiguredRemedy(platform: NodeJS.Platform): string {
   const installCommand = installerRemedy(
     runningInstallationKind(import.meta.dir, process.env),
     launchdOwnerCommand('ops'),
   )
   if (!installCommand) throw new Error('record tunnel remedy has no installer command')
-  return `run ${PLATFORM_SLUG} machine config set --machine record.tunnel_app <fly-app>, then re-run ${installCommand} to install com.user.record-tunnel`
+  return `run ${PLATFORM_SLUG} machine config set --machine record.tunnel_app <fly-app>, then re-run ${installCommand} to install ${recordTunnelUnitName(platform)}`
 }
 
 export type RecordTunnelConfigurationFacts = {
@@ -44,7 +47,7 @@ export function recordTunnelFailure(
 ): string {
   if (!CONNECTION_FAILURE.test(message)) return message
   if (recordTunnelIsUnconfigured(facts))
-    return `${message}\nrecord tunnel is unconfigured; ${recordTunnelUnconfiguredRemedy()}`
+    return `${message}\nrecord tunnel is unconfigured; ${recordTunnelUnconfiguredRemedy(platform)}`
   if (!facts.tunnelApp) return message
   return `${message}\nrecord tunnel com.user.record-tunnel is unavailable; ${recordTunnelDownRemedy(platform)}`
 }

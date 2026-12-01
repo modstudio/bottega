@@ -4,24 +4,25 @@
 import { PLATFORM_SLUG } from './brand.ts'
 
 export const COLLECT_SCHEDULE_LABEL = 'com.user.hub-collect' as const
+export const RECORD_TUNNEL_SCHEDULE_LABEL = 'com.user.record-tunnel' as const
 
 export const MAINTENANCE_SCHEDULE_LABELS = [
   'com.user.orch-sweep',
   'com.user.orch-record-sync',
-  'com.user.record-tunnel',
+  RECORD_TUNNEL_SCHEDULE_LABEL,
   COLLECT_SCHEDULE_LABEL,
 ] as const
 
 export type MaintenanceScheduleLabel = (typeof MAINTENANCE_SCHEDULE_LABELS)[number]
 
-export const LONG_RUNNING_MAINTENANCE_LABELS = [
+export const RESTART_ON_UPDATE_MAINTENANCE_LABELS = [
   COLLECT_SCHEDULE_LABEL,
 ] as const satisfies readonly MaintenanceScheduleLabel[]
 
 export const LAUNCHD_TEMPLATE_PATHS: Record<MaintenanceScheduleLabel, string> = {
   'com.user.orch-sweep': 'ops/launchd/com.user.orch-sweep.plist.template',
   'com.user.orch-record-sync': 'ops/launchd/com.user.orch-record-sync.plist.template',
-  'com.user.record-tunnel': 'ops/launchd/com.user.record-tunnel.plist.template',
+  [RECORD_TUNNEL_SCHEDULE_LABEL]: 'ops/launchd/com.user.record-tunnel.plist.template',
   [COLLECT_SCHEDULE_LABEL]: 'hub/launchd/com.user.hub-collect.plist.template',
 }
 
@@ -53,7 +54,7 @@ export const SYSTEMD_UNITS: Record<MaintenanceScheduleLabel, readonly string[]> 
     'orch-record-sync.timer',
     'orch-record-sync.path',
   ],
-  'com.user.record-tunnel': ['record-tunnel.service'],
+  [RECORD_TUNNEL_SCHEDULE_LABEL]: ['record-tunnel.service'],
   [COLLECT_SCHEDULE_LABEL]: ['hub-collect.service'],
 }
 
@@ -81,7 +82,7 @@ export const NOT_SCHEDULED_BY_THIS_INSTALL = 'not scheduled by this install' as 
 export const SCHEDULED_BY_THIS_INSTALL = { scheduled: true, reason: null } as const
 
 export const MAINTENANCE_SCHEDULE_DESCRIPTION =
-  'scheduled sweep, record sync, and hub collection' as const
+  'scheduled sweep, record sync, hub collection, and the record tunnel' as const
 
 export type CheckoutScheduleOwnerFact = {
   label: string

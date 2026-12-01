@@ -156,7 +156,7 @@ describe('record tunnel monitor condition', () => {
     ).toMatchObject({
       kind: 'record-tunnel-down',
       subject: '127.0.0.1:15432',
-      detail: expect.stringContaining('com.user.record-tunnel'),
+      detail: expect.stringContaining('record-tunnel.service'),
       action: recordTunnelDownRemedy('linux'),
     })
   })

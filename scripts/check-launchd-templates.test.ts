@@ -10,6 +10,7 @@ import {
   installerRenderRules,
   launchdCoverageErrors,
   launchdFieldTypeViolations,
+  launchdPreflight,
   missingInstallRules,
   systemdTemplateMappingErrors,
   templatePlaceholders,
@@ -162,6 +163,15 @@ describe('launchdCoverageErrors', () => {
       'com.user.empty: LAUNCHD_ONLY_LABELS reason must not be empty',
       'com.user.stale: LAUNCHD_ONLY_LABELS entry names no launchd template; remove the entry',
     ])
+  })
+})
+
+test('launchd coverage failures are reported when plutil is unavailable', () => {
+  expect(launchdPreflight(['com.user.missing'], new Set(), {}, null)).toEqual({
+    kind: 'coverage-errors',
+    errors: [
+      'com.user.missing: launchd template has no Linux disposition; add a SYSTEMD_UNITS entry or a LAUNCHD_ONLY_LABELS entry with a reason',
+    ],
   })
 })
 

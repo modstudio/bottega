@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   LAUNCHD_TEMPLATE_PATHS,
-  LONG_RUNNING_MAINTENANCE_LABELS,
   MAINTENANCE_SCHEDULE_LABELS,
   NOT_SCHEDULED_BY_THIS_INSTALL,
+  RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   SYSTEMD_TEMPLATE_DIRECTORY,
   SYSTEMD_UNITS,
   scheduleExpectation,
@@ -71,7 +71,12 @@ test('declared restart-on-update labels exclude the deploy-critical record tunne
       readFileSync(resolve(root, LAUNCHD_TEMPLATE_PATHS[label]), 'utf8'),
     ),
   )
-  expect(systemdLongRunning).toEqual(['com.user.record-tunnel', ...LONG_RUNNING_MAINTENANCE_LABELS])
-  expect(launchdLongRunning).toEqual(['com.user.record-tunnel', ...LONG_RUNNING_MAINTENANCE_LABELS])
-  expect(LONG_RUNNING_MAINTENANCE_LABELS).not.toContain('com.user.record-tunnel')
+  expect(systemdLongRunning).toEqual([
+    'com.user.record-tunnel',
+    ...RESTART_ON_UPDATE_MAINTENANCE_LABELS,
+  ])
+  expect(launchdLongRunning).toEqual([
+    'com.user.record-tunnel',
+    ...RESTART_ON_UPDATE_MAINTENANCE_LABELS,
+  ])
 })

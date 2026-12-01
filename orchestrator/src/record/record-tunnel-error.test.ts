@@ -68,8 +68,8 @@ test('a distribution remedy names machine setup instead of the checkout installe
     },
   })
   try {
-    expect(recordTunnelUnconfiguredRemedy()).toContain(
-      `then re-run ${PLATFORM_SLUG} machine setup apply to install com.user.record-tunnel`,
+    expect(recordTunnelUnconfiguredRemedy('linux')).toContain(
+      `then re-run ${PLATFORM_SLUG} machine setup apply to install record-tunnel.service`,
     )
   } finally {
     registerEmbeddedAssets(null)

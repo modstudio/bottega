@@ -8,9 +8,9 @@ import {
 } from '../../../shared/launch-agent-skip.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import {
-  type LONG_RUNNING_MAINTENANCE_LABELS,
   MAINTENANCE_SCHEDULE_LABELS,
   type MaintenanceScheduleLabel,
+  type RESTART_ON_UPDATE_MAINTENANCE_LABELS,
 } from '../../../shared/schedule-policy.ts'
 import {
   RECORD_SYNC_PENDING_MARKER,
@@ -72,7 +72,7 @@ export type ScheduleApplyResult = {
 }
 
 export type LongRunningScheduleRestartResult = {
-  label: (typeof LONG_RUNNING_MAINTENANCE_LABELS)[number]
+  label: (typeof RESTART_ON_UPDATE_MAINTENANCE_LABELS)[number]
   status: 'restarted' | 'inactive' | 'unreachable'
   command: string
 }
