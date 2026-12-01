@@ -112,6 +112,7 @@ export const typedQuestionModules = [
     '../../shared/typed-question/registry.ts',
     './db.ts',
     './note-duplicate-candidates.ts',
+    './typed-question-outcome.ts',
     './typed-question-service.ts',
   ]),
   module('hub/src/note-duplicate-candidates.ts', ['./duplicate-score.ts']),

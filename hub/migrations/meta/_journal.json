@@ -365,6 +365,13 @@
       "when": 1795438800000,
       "tag": "0051_hosted_change_quarantine",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796126400000,
+      "tag": "0052_typed_question_outcome_label_choice",
+      "breakpoints": true
     }
   ]
 }

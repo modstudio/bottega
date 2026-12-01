@@ -12,6 +12,10 @@ import {
   noteDuplicateQuestionCandidates,
   type RankedDuplicateQuestionNote,
 } from './note-duplicate-candidates.ts'
+import {
+  insertTypedQuestionOutcomes,
+  type NoteDuplicateOutcomeSource,
+} from './typed-question-outcome.ts'
 import { askHubTypedQuestion } from './typed-question-service.ts'
 
 export const NOTE_DUPLICATE_QUESTION: NoulQuestion = {
@@ -124,9 +128,6 @@ function recordedSubjectRefs(text: string, project: string, database: Database):
     .map((row) => row.subject_ref)
 }
 
-export type NoteDuplicateOutcomeSource = 'same-as' | 'new' | 'filed' | 'merge' | 'distinct'
-
-/** The one definition of an outcome row; every recorder writes through it. */
 function insertOutcomes(
   subjectRefs: readonly string[],
   label: boolean,
@@ -135,23 +136,18 @@ function insertOutcomes(
   if (!subjectRefs.length) return
   const at = nowIso()
   writeTransaction((conn) => {
-    for (const subjectRef of subjectRefs) {
-      conn
-        .query(
-          `INSERT INTO typed_question_outcome
-           (record_id,question_id,question_version,subject_ref,label,source,created_at)
-           VALUES (?,?,?,?,?,?,?)`,
-        )
-        .run(
-          newRecordId(),
-          NOTE_DUPLICATE_QUESTION.id,
-          NOTE_DUPLICATE_QUESTION.version,
-          subjectRef,
-          Number(label),
-          source,
-          at,
-        )
-    }
+    insertTypedQuestionOutcomes(
+      conn,
+      subjectRefs.map((subjectRef) => ({
+        recordId: newRecordId(),
+        questionId: NOTE_DUPLICATE_QUESTION.id,
+        questionVersion: NOTE_DUPLICATE_QUESTION.version,
+        subjectRef,
+        label: Number(label),
+        source,
+        createdAt: at,
+      })),
+    )
   })
 }
 

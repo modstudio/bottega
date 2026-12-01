@@ -4,10 +4,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { projectOf } from './attribute.ts'
+import { recordNoteClassLabels } from './note-class-label-service.ts'
 import { drawNoteClassSample, noteClassSampleJson } from './note-classification-draw.ts'
 import { classifyProjectNotes, readProjectNoteClassAnswers } from './note-classification-service.ts'
 
 export type NoteClassifyOptions = { version: string; project?: string }
+export type NoteClassLabelOptions = { version: string; file: string }
 export type NoteClassAnswersOptions = {
   version: string
   project?: string
@@ -44,6 +46,14 @@ export async function noteClassifyCommand(
   const project = selectedProject(options.project)
   const counts = await classifyProjectNotes(project, versionNumber(options.version))
   output.log(`asked ${counts.asked}; reused ${counts.reused}; failed ${counts.failed}`)
+}
+
+export async function noteClassLabelCommand(
+  options: NoteClassLabelOptions,
+  output: { log(value: string): void } = console,
+): Promise<void> {
+  const counts = await recordNoteClassLabels(versionNumber(options.version), options.file)
+  output.log(`written ${counts.written}; skipped ${counts.skipped}`)
 }
 
 export async function noteClassAnswersCommand(

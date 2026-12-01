@@ -8,6 +8,29 @@ export const noteEvaluationModuleSpecs = [
     ],
   },
   {
+    file: 'hub/src/note-class-label.ts',
+    allowed: [],
+  },
+  {
+    file: 'hub/src/note-class-label-service.ts',
+    allowed: [
+      'bun:sqlite',
+      'node:fs',
+      '../../shared/brand.ts',
+      '../../shared/record-id.ts',
+      './db.ts',
+      './note-class-label.ts',
+      './note-classification-service.ts',
+      './note-read.ts',
+      './typed-question-outcome.ts',
+      './typed-question-declarations.ts',
+    ],
+  },
+  {
+    file: 'hub/src/typed-question-outcome.ts',
+    allowed: ['bun:sqlite'],
+  },
+  {
     file: 'hub/src/note-classification.ts',
     allowed: [
       '../../shared/brand.ts',
@@ -46,6 +69,7 @@ export const noteEvaluationModuleSpecs = [
       'node:fs',
       'node:path',
       './attribute.ts',
+      './note-class-label-service.ts',
       './note-classification-draw.ts',
       './note-classification-service.ts',
     ],
