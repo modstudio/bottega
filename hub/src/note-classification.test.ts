@@ -54,10 +54,6 @@ test('selects v1 or v2 when the seed exactly matches that version', () => {
   expect(selectNoteClassQuestion(['C1', 'C2', 'C4', 'C5', 'C6', 'C7', 'C9'])?.version).toBe(2)
 })
 
-test('the unchanged live C1 through C9 seed selects v2', () => {
-  expect(selectNoteClassQuestion(['C1', 'C2', 'C4', 'C5', 'C6', 'C7', 'C9'])?.version).toBe(2)
-})
-
 test('a duplicated seed code matches no declared version', () => {
   expect(selectNoteClassQuestion(['C1', 'C1', 'C2', 'C4', 'C5', 'C6', 'C7'])).toBeUndefined()
 })
@@ -78,8 +74,9 @@ test('live class task rows use the selected version definitions', () => {
 
 test('an unmatched seed falls back to v1 definitions', () => {
   const v1 = noteClassQuestions.find(({ version }) => version === 1)!
-  const seed = seedClassesFromTasks(['C1', 'C2', 'C4', 'C5', 'C6', 'C7', 'C10'].map(task))
+  const seed = seedClassesFromTasks(['C1', 'C2', 'C4', 'C5', 'C6', 'C7', 'C9', 'C10'].map(task))
   expect(seed.find(({ code }) => code === 'C2')?.definition).toBe(v1.criteria.C2)
+  expect(seed.find(({ code }) => code === 'C9')?.definition).toBe('definition')
 })
 
 test('an unmatched seed skips Jev and names every declaration with the remedy', async () => {
