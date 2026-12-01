@@ -447,11 +447,17 @@ async function applyCloneProject(
   )
   if (result.exitCode !== 0 || result.timedOut || result.error) {
     if (await pathExists(action.path)) await rm(action.path, { recursive: true, force: true })
+    const ghMessage = result.stderr.trim() || result.stdout.trim()
     throw new Error(
-      `gh repo clone ${action.project.repository} ${action.path} refused: ${commandFailureReason(result)}`,
+      `gh repo clone ${action.project.repository} ${action.path} refused: ${ghMessage ? screenedMcpField(ghMessage) : commandFailureReason(result)}`,
     )
   }
-  await service.add(hostedProjectAddInput(action.project, action.path))
+  try {
+    await service.add(hostedProjectAddInput(action.project, action.path))
+  } catch (error) {
+    if (await pathExists(action.path)) await rm(action.path, { recursive: true, force: true })
+    throw error
+  }
   return { status: 'applied', message: null }
 }
 
