@@ -24,6 +24,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../agent/model-host.ts',
       '../sandbox/sandbox-runtime.ts',
       './setup-mcp.ts',
+      './setup-gh-sign-in.ts',
       './harness-install-prerequisites.ts',
       './setup-schedule-policy.ts',
       './setup-schedule-runtime.ts',
@@ -172,6 +173,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './developer-node.ts',
       './harness-install-prerequisites.ts',
       './provider-credential-trust-notice.ts',
+      '../config/secret-set-policy.ts',
       './setup-mcp.ts',
       './setup-toolchain.ts',
     ],
@@ -182,6 +184,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-facts.ts',
       './setup-legacy-path.ts',
       './setup-agent-declarations.ts',
+      './setup-gh-sign-in.ts',
       './setup-mcp-config.ts',
     ],
     reason:
@@ -291,6 +294,8 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     allowed: [
       '../../../shared/brand.ts',
       '../../../shared/env-source.ts',
+      '../../../shared/secret-resolution-failure.ts',
+      '../config/secret-set-policy.ts',
       '../config/secret-stdin-run.ts',
       './setup-mcp.ts',
     ],

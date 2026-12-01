@@ -411,7 +411,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
   const keystore = plannedKeystoreAction(plan.facts.machine)
   const gh = plan.facts.machine.gh
   const ghSignIn: SetupAction | null =
-    gh?.path && !gh.loggedIn && plan.githubTokenResolved === true
+    gh?.path && !gh.loggedIn && plan.githubTokenProbe?.state === 'resolved'
       ? { kind: 'gh-sign-in', bin: gh.path }
       : null
   const registrations = plannedRegistrations(plan, answers, selectedLevel)

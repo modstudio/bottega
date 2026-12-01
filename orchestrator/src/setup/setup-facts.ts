@@ -22,6 +22,7 @@ import {
 import { localReachable } from '../agent/model-host.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
 import { harnessInstallPrerequisiteAvailability } from './harness-install-prerequisites.ts'
+import { classifyGitHubAuthStatus } from './setup-gh-sign-in.ts'
 import {
   captureHarnessMcpFacts,
   HARNESS_MCP_CATALOGUE,
@@ -144,7 +145,8 @@ export function classifySetupFacts(capture: SetupFactsCapture): SetupFacts {
     gh: {
       path: capture.gh.path,
       version: capturedCliVersion(capture.gh.version),
-      loggedIn: capture.gh.auth?.exitCode === 0 && !capture.gh.auth.timedOut,
+      loggedIn:
+        capture.gh.auth !== null && classifyGitHubAuthStatus(capture.gh.auth) === 'signed-in',
     },
     harnesses: Object.fromEntries(
       KNOWN_HARNESSES.map((name) => [

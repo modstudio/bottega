@@ -3,40 +3,49 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolveEnvValuesWithHosted } from '../../../shared/env-source.ts'
+import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
+import { secretSetRemedy } from '../config/secret-set-policy.ts'
 import { runWithSecretOnStdin, type SecretStdinRunResult } from '../config/secret-stdin-run.ts'
 import {
   commandFailureReason,
+  resultFailure,
   SETUP_COMMAND_TIMEOUT_MS,
   type SetupCommandResult,
   type SetupCommandRunner,
 } from './setup-mcp.ts'
 
 const GITHUB_TOKEN_SECRET = 'github-token'
-const SECRET_REMEDY = `${PLATFORM_SLUG} machine config secret set ${GITHUB_TOKEN_SECRET}`
+const SECRET_REMEDY = secretSetRemedy(GITHUB_TOKEN_SECRET, 'user')
 export const GH_SIGNED_OUT_TEXT = 'not logged into any'
+export type GitHubTokenProbe =
+  | { state: 'resolved' }
+  | { state: 'not-set' }
+  | { state: 'unreadable'; reason: string }
 export type SetupSecretStdinRunner = (
   secretName: string,
   argv: readonly string[],
 ) => Promise<SecretStdinRunResult>
 
-export async function githubTokenResolves(
+export async function probeGitHubToken(
   resolve: typeof resolveEnvValuesWithHosted = resolveEnvValuesWithHosted,
-): Promise<boolean> {
+): Promise<GitHubTokenProbe> {
   try {
-    return (await resolve([GITHUB_TOKEN_SECRET])).values[GITHUB_TOKEN_SECRET] !== undefined
-  } catch {
-    return false
+    return (await resolve([GITHUB_TOKEN_SECRET])).values[GITHUB_TOKEN_SECRET] === undefined
+      ? { state: 'not-set' }
+      : { state: 'resolved' }
+  } catch (error) {
+    return {
+      state: 'unreadable',
+      reason:
+        secretResolutionFailure(error) ?? (error instanceof Error ? error.message : String(error)),
+    }
   }
-}
-
-function succeeded(result: ReturnType<SetupCommandRunner>): boolean {
-  return result.exitCode === 0 && !result.timedOut && !result.error
 }
 
 export function classifyGitHubAuthStatus(
   result: SetupCommandResult,
 ): 'signed-in' | 'signed-out' | 'unknown' {
-  if (succeeded(result)) return 'signed-in'
+  if (resultFailure(result) === null) return 'signed-in'
   if (
     !result.timedOut &&
     !result.error &&
@@ -69,16 +78,22 @@ export async function applyGitHubSignIn(
   const loginArgv = [action.bin, 'auth', 'login', '--hostname', 'github.com', '--with-token']
   const login = await withSecret(GITHUB_TOKEN_SECRET, loginArgv)
   if (login.exitCode !== 0) {
-    command([action.bin, 'auth', 'logout', '--hostname', 'github.com'], SETUP_COMMAND_TIMEOUT_MS)
+    const logoutArgv = [action.bin, 'auth', 'logout', '--hostname', 'github.com']
+    const logout = command(logoutArgv, SETUP_COMMAND_TIMEOUT_MS)
     const reason = login.stderr.trim() || `exit code ${login.exitCode}`
+    const logoutFailure = resultFailure(logout)
     throw new Error(
-      `${GITHUB_TOKEN_SECRET} was rejected: ${reason}; replace it with ${SECRET_REMEDY}`,
+      `${GITHUB_TOKEN_SECRET} was rejected: ${reason}; replace it with ${SECRET_REMEDY}${
+        logoutFailure
+          ? `; gh auth logout --hostname github.com also failed (${commandFailureReason(logout)}), so gh may still hold the rejected sign-in`
+          : ''
+      }`,
     )
   }
 
   const setupArgv = [action.bin, 'auth', 'setup-git']
   const setup = command(setupArgv, SETUP_COMMAND_TIMEOUT_MS)
-  if (!succeeded(setup)) {
+  if (resultFailure(setup) !== null) {
     throw new Error(`gh refused auth setup-git: ${commandFailureReason(setup)}`)
   }
   return { status: 'applied', message: null }

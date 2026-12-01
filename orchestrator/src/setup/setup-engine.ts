@@ -7,6 +7,7 @@ import {
   MAINTENANCE_SCHEDULE_DESCRIPTION,
   schedulePlatformSupported,
 } from '../../../shared/schedule-policy.ts'
+import { secretSetRemedy } from '../config/secret-set-policy.ts'
 import type { Project, ProjectSettings } from '../project/projects.ts'
 import { developerNodeNotice } from './developer-node.ts'
 import {
@@ -21,6 +22,7 @@ import {
 import type { RepositoryFacts } from './repository-facts-types.ts'
 import type { DeclaredAgentRegistration } from './setup-agent-declarations.ts'
 import type { SetupFacts } from './setup-facts.ts'
+import type { GitHubTokenProbe } from './setup-gh-sign-in.ts'
 import type { LegacyPathSymlink } from './setup-legacy-path.ts'
 import {
   HARNESS_MCP_CATALOGUE,
@@ -111,7 +113,7 @@ export type SetupPlan = {
   harnessInstalls?: SetupHarnessInstallProposal[]
   questions: SetupQuestion[]
   notices: SetupNotice[]
-  githubTokenResolved?: boolean
+  githubTokenProbe?: GitHubTokenProbe
   folderSelection: { options: Array<{ path: string; name: string }>; defaults: string[] }
   mcpConfigMigrations?: McpConfigMigration[]
   legacyPathSymlinks?: LegacyPathSymlink[]
@@ -382,7 +384,7 @@ export function deriveKeyPrefix(name: string, occupied: ReadonlySet<string>): st
   }
 }
 
-function machineNotices(machine: SetupFacts): SetupNotice[] {
+function machineNotices(machine: SetupFacts, githubTokenProbe: GitHubTokenProbe): SetupNotice[] {
   const notices: SetupNotice[] = []
   const nodeNotice = developerNodeNotice({
     installationKind: machine.installationKind,
@@ -397,7 +399,10 @@ function machineNotices(machine: SetupFacts): SetupNotice[] {
   else if (!machine.gh.loggedIn)
     notices.push({
       message: 'gh is signed out',
-      fix: `gh auth login --hostname github.com; or ${PLATFORM_SLUG} machine config secret set github-token`,
+      fix:
+        githubTokenProbe.state === 'unreadable'
+          ? githubTokenProbe.reason
+          : `gh auth login --hostname github.com; or ${secretSetRemedy('github-token', 'user')}`,
       blocking: true,
     })
   if (
@@ -841,7 +846,7 @@ export function proposeSetup(
   servers: McpServer[] = [],
   hostedProjectNames: readonly string[] = [],
   credentialTrustFacts: readonly SetupCredentialTrustFact[] = [],
-  githubTokenResolved = false,
+  githubTokenProbe: GitHubTokenProbe = { state: 'not-set' },
 ): SetupPlan {
   const occupied = new Set(
     register
@@ -850,7 +855,7 @@ export function proposeSetup(
   )
   const questions: SetupQuestion[] = [globalUseQuestion(machine), machineLevelQuestion(machine)]
   const notices = [
-    ...machineNotices(machine),
+    ...machineNotices(machine, githubTokenProbe),
     ...agentNotices(machine, agents),
     ...repositoryNotices,
     ...providerCredentialTrustNotices(credentialTrustFacts),
@@ -868,7 +873,7 @@ export function proposeSetup(
     harnessInstalls,
     questions,
     notices,
-    githubTokenResolved,
+    githubTokenProbe,
     folderSelection: {
       options: repositories.map(({ path, name }) => ({ path, name })),
       defaults: repositories

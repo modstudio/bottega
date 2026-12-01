@@ -53,9 +53,10 @@ export const settingsModules: SettingsModule[] = [
     '../sandbox/record-connection-env.ts',
   ]),
   module('orchestrator/src/config/secret-stdin-run.ts', [
-    '../../../shared/brand.ts',
     '../../../shared/bounded-process.ts',
     '../../../shared/env-source.ts',
+    '../../../shared/secret-resolution-failure.ts',
+    './secret-set-policy.ts',
   ]),
   module('orchestrator/src/config/config-service.ts', [
     '../../../shared/brand.ts',

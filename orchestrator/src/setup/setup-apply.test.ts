@@ -28,6 +28,7 @@ import {
   withMigratedProcessEnvironment,
 } from './setup-environment-runtime.ts'
 import { readSetupMachineLevel, type SetupFacts } from './setup-facts.ts'
+import type { SetupCommandResult } from './setup-mcp.ts'
 import { LEGACY_MCP_TOOL_PREFIX } from './setup-mcp-config.ts'
 import { plannedKeystoreAction, type SetupAction } from './setup-planner.ts'
 import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
@@ -55,6 +56,14 @@ const action = (name: string): SetupAction => ({
   settingsDiff: {},
 })
 
+const commandResult = (exitCode: number, stderr = ''): SetupCommandResult => ({
+  exitCode,
+  stdout: '',
+  stderr,
+  timedOut: false,
+  error: null,
+})
+
 const temporary: string[] = []
 const originalConfigHome = process.env.BOTTEGA_CONFIG_HOME
 afterEach(() => {
@@ -77,6 +86,50 @@ test('applies the machine level through the runtime environment adapter', async 
 
   expect(results[0]?.status).toBe('applied')
   expect(readSetupMachineLevel()).toBe('record')
+})
+
+test('dispatches gh sign-in through the secret stdin runner', async () => {
+  const commandArgv: string[][] = []
+  let loginArgv: readonly string[] = []
+  const results = await applySetupActionsWithService(
+    [{ kind: 'gh-sign-in', bin: '/bin/gh' }],
+    { add: async () => {}, fillAbsent: async () => {} },
+    {
+      recordSessionPresent: () => false,
+      migrateEnvironment: async () => ({ status: 'unchanged', message: null }),
+    },
+    (argv) => {
+      commandArgv.push(argv)
+      return argv.includes('status')
+        ? commandResult(
+            1,
+            'You are not logged into any GitHub hosts. To log in, run: gh auth login',
+          )
+        : commandResult(0)
+    },
+    undefined,
+    undefined,
+    async (_name, argv) => {
+      loginArgv = argv
+      return { exitCode: 0, stdout: '', stderr: '' }
+    },
+  )
+
+  expect(results).toEqual([
+    { kind: 'gh-sign-in', bin: '/bin/gh', status: 'applied', message: null },
+  ])
+  expect(loginArgv).toEqual([
+    '/bin/gh',
+    'auth',
+    'login',
+    '--hostname',
+    'github.com',
+    '--with-token',
+  ])
+  expect(commandArgv).toEqual([
+    ['/bin/gh', 'auth', 'status', '--hostname', 'github.com'],
+    ['/bin/gh', 'auth', 'setup-git'],
+  ])
 })
 
 test('refuses a machine level action when its environment writer is unavailable', async () => {

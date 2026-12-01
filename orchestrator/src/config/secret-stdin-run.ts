@@ -2,8 +2,9 @@
 /** Resolves one named secret and streams it to a child without placing it on argv. */
 
 import { startBounded } from '../../../shared/bounded-process.ts'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolveEnvValuesWithHosted } from '../../../shared/env-source.ts'
+import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
+import { secretSetRemedy } from './secret-set-policy.ts'
 
 export type SecretStdinRunResult = { exitCode: number; stdout: string; stderr: string }
 type SecretResolver = typeof resolveEnvValuesWithHosted
@@ -25,12 +26,17 @@ export async function runWithSecretOnStdin(
   spawn: SecretStdinSpawn = spawnSecretStdinChild,
   resolve: SecretResolver = resolveEnvValuesWithHosted,
 ): Promise<SecretStdinRunResult> {
-  const resolution = await resolve([secretName])
+  let resolution: Awaited<ReturnType<SecretResolver>>
+  try {
+    resolution = await resolve([secretName])
+  } catch (error) {
+    throw new Error(
+      secretResolutionFailure(error) ?? (error instanceof Error ? error.message : String(error)),
+    )
+  }
   const secret = resolution.values[secretName]
   if (secret === undefined) {
-    throw new Error(
-      `${secretName} does not resolve; run ${PLATFORM_SLUG} machine config secret set ${secretName}`,
-    )
+    throw new Error(`${secretName} does not resolve; run ${secretSetRemedy(secretName, 'user')}`)
   }
   const { exitCode, stdout, stderr } = await spawn(argv, `${secret}\n`)
   return { exitCode, stdout: mask(stdout, secret), stderr: mask(stderr, secret) }
