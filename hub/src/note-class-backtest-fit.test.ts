@@ -5,6 +5,7 @@ import {
   NOTE_CLASS_FALLBACK_CUTOFF,
   type NoteClassBacktestRow,
   noteClassUnbiasedShare,
+  prediction,
   splitNoteClassRows,
 } from './note-class-backtest-fit.ts'
 
@@ -76,6 +77,18 @@ test('cutoff fitting falls back with too few answers or inadequate precision and
       'C1',
     ),
   ).toBe(0.3)
+})
+
+test('prediction returns only an in-vocabulary choice that meets its cutoff', () => {
+  const classes = new Set(['C1'])
+  const cutoff = (code: string): number => (code === 'C1' ? 0.8 : 0.7)
+
+  expect(prediction(null, classes, cutoff)).toBe('none')
+  expect(prediction({ choice: 'none', confidence: 1 }, classes, cutoff)).toBe('none')
+  expect(prediction({ choice: 'C2', confidence: 1 }, classes, cutoff)).toBe('none')
+  expect(prediction({ choice: 'C1', confidence: 0.79 }, classes, cutoff)).toBe('none')
+  expect(prediction({ choice: 'C1', confidence: 0.8 }, classes, cutoff)).toBe('C1')
+  expect(prediction({ choice: 'C1', confidence: 0.81 }, classes, cutoff)).toBe('C1')
 })
 
 test('the held-out report gives pass or fail and the numbers for all four checks', () => {

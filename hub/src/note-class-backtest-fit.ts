@@ -122,7 +122,7 @@ export function fitNoteClassCutoff(
   return NOTE_CLASS_FALLBACK_CUTOFF
 }
 
-function prediction(
+export function prediction(
   answer: NoteClassBacktestAnswer,
   classes: ReadonlySet<string>,
   cutoff: (classCode: string) => number,
