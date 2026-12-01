@@ -28,6 +28,28 @@ test('accepts declared runtime and documented checkout-only assets', () => {
   ).toEqual([])
 })
 
+test('refuses an install-root resolver in a non-allowlisted production file', () => {
+  expect(
+    runtimeAssetCallFindings(
+      'const root = resolveInstallRoot(import.meta.dir, env)\n',
+      'orchestrator/src/release/example.ts',
+    ),
+  ).toEqual([{ path: 'orchestrator/src/release/example.ts', line: 1, asset: '<install-root>' }])
+})
+
+test('accepts install-root access in a caller allowlisted with a reason', () => {
+  expect(runtimeAssetCallFindings('const root = installRoot()\n', 'hub/src/db.ts')).toEqual([])
+})
+
+test('accepts calls inside the install-root definitions module', () => {
+  expect(
+    runtimeAssetCallFindings(
+      'return resolveInstallRoot(import.meta.dir, process.env)\n',
+      'shared/install-root.ts',
+    ),
+  ).toEqual([])
+})
+
 test('refuses an unshipped repo-relative file opened by a production hook', () => {
   expect(
     hookRuntimeOpenFindings(

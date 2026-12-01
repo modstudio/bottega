@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test'
-import { parseReleaseRungs, releaseRungsFromRegister } from './release-rungs.ts'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DIST_MANIFEST } from '../../../shared/install-root.ts'
+import {
+  parseReleaseRungs,
+  releaseRungsFromRegister,
+  writeRegisteredReleaseRungs,
+} from './release-rungs.ts'
 
 test('release rung parsing retains only the tracked snapshot fields', () => {
   expect(
@@ -66,4 +74,22 @@ test('release rung generation refuses a register rung without a live probe', () 
       },
     ]),
   ).toThrow('does not declare a commit live probe')
+})
+
+test('release rung generation refuses a release install outside a checkout before writing', () => {
+  const root = mkdtempSync(join(tmpdir(), 'release-rungs-install-'))
+  const file = join(root, 'scripts/quality/release-rungs.json')
+  try {
+    mkdirSync(join(root, 'scripts/quality'), { recursive: true })
+    writeFileSync(join(root, DIST_MANIFEST), '{}')
+    expect(() =>
+      writeRegisteredReleaseRungs(root, {
+        gitToplevel: () => null,
+        registeredCheckoutPath: () => null,
+      }),
+    ).toThrow('refusal: release.checkout-not-found')
+    expect(existsSync(file)).toBe(false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

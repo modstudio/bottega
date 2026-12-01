@@ -66,7 +66,7 @@ function isDistributionRoot(directory: string): boolean {
   return existsSync(join(directory, DIST_MANIFEST))
 }
 
-function isCheckoutRoot(directory: string): boolean {
+export function isCheckoutRoot(directory: string): boolean {
   const manifest = join(directory, 'package.json')
   if (!existsSync(manifest)) return false
   try {

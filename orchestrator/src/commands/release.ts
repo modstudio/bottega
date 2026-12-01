@@ -160,7 +160,7 @@ export function register(program: Command): void {
     .allowExcessArguments(false)
     .action(async (tag, options: { skipClientContractDrift?: boolean }) => {
       const { checkRelease } = await import('../release/release-check.ts')
-      const checked = await checkRelease(tag, undefined, process.env, options)
+      const checked = await checkRelease(tag, process.cwd(), process.env, options)
       if (checked.runtimeConfigGuardSkip) log(checked.runtimeConfigGuardSkip)
       log(checked.rungsComparison)
       log(`reported version ${checked.reportedVersion} matches release tag ${checked.tag}`)
@@ -174,7 +174,9 @@ export function register(program: Command): void {
     .action(async (options: { write?: boolean }) => {
       if (!options.write)
         throw new Error(`refusing release rungs: pass --write to generate the file`)
-      log(`wrote ${(await import('../release/release-rungs.ts')).writeRegisteredReleaseRungs()}`)
+      log(
+        `wrote ${(await import('../release/release-rungs.ts')).writeRegisteredReleaseRungs(process.cwd())}`,
+      )
     })
 
   release
