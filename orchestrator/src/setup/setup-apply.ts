@@ -345,20 +345,15 @@ function applyMachineSettingAction(
   return null
 }
 
-function applySignInAction(
-  action: SetupAction,
-  runner: SetupCommandRunner,
-  secretStdinRunner?: SetupSecretStdinRunner,
-): ReturnType<typeof applyGitHubSignIn> | null {
-  return action.kind === 'gh-sign-in' ? applyGitHubSignIn(action, runner, secretStdinRunner) : null
-}
-
-function applyCloneProjectAction(
+function applySignInOrCloneAction(
   action: SetupAction,
   service: SetupProjectService,
   runner: SetupCommandRunner,
-): ReturnType<typeof applyCloneProject> | null {
-  return action.kind === 'clone-project' ? applyCloneProject(action, service, runner) : null
+  secretStdinRunner?: SetupSecretStdinRunner,
+): ReturnType<typeof applyGitHubSignIn> | ReturnType<typeof applyCloneProject> | null {
+  if (action.kind === 'gh-sign-in') return applyGitHubSignIn(action, runner, secretStdinRunner)
+  if (action.kind === 'clone-project') return applyCloneProject(action, service, runner)
+  return null
 }
 
 function applyHarnessAction(
@@ -388,10 +383,8 @@ async function applySetupAction(
   if (action.kind === 'migrate-environment') {
     return environment.migrateEnvironment(preparedStateFileMigration)
   }
-  const signIn = applySignInAction(action, runner, secretStdinRunner)
-  if (signIn) return signIn
-  const cloneProject = applyCloneProjectAction(action, service, runner)
-  if (cloneProject) return cloneProject
+  const signInOrClone = applySignInOrCloneAction(action, service, runner, secretStdinRunner)
+  if (signInOrClone) return signInOrClone
   const harness = applyHarnessAction(action, runner)
   if (harness) return harness
   if (action.kind === 'install-verify') {
