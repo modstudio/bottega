@@ -185,9 +185,7 @@ export function fitAndGateNoteClass(input: {
     )
   const fit = input.rows.filter(({ recordId }) => noteClassFitHalf(input.seed, recordId))
   const heldOut = input.rows.filter(({ recordId }) => !noteClassFitHalf(input.seed, recordId))
-  for (const classCode of [...new Set(input.rows.map(({ label }) => label))]
-    .filter((label) => label !== 'none')
-    .sort()) {
+  for (const classCode of [...input.candidateClasses].sort()) {
     if (!fit.some(({ label }) => label === classCode))
       throw new Error(
         `note_class backtest fit half is empty for class ${classCode}; record more with ${PLATFORM_SLUG} note class-label`,
