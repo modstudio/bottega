@@ -137,7 +137,7 @@ export function register(program: Command): void {
   const release = program
     .command('release [project]')
     .description(
-      'run the registered deploy with BOTTEGA_RELEASE_PROJECT, BOTTEGA_RELEASE_RUNG, and BOTTEGA_RELEASE_COMMIT set, plus BOTTEGA_RELEASE_ROLLBACK set to 1 on a deliberate rollback; for a rung CI deploys, wait for its live probe to contain the branch tip and record the proof',
+      'run the registered deploy with BOTTEGA_RELEASE_PROJECT, BOTTEGA_RELEASE_RUNG, and BOTTEGA_RELEASE_COMMIT set, plus BOTTEGA_RELEASE_ROLLBACK set to 1 on a deliberate rollback; for a rung CI deploys, wait for its live probe to contain the branch tip and record the proof; the deploy writes a timestamped log under the state directory and stops as stalled when it falls silent past the rung idle bound or runs past its total bound',
     )
     .option('--rung <name>', 'release rung to run')
     .option('--at <commit>', 'deploy from a release tree provisioned at this commit')

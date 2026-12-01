@@ -740,6 +740,31 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     expect(output.match(/--release-required --depth staging/g)).toHaveLength(2)
   })
 
+  test('reports a stalled required rung with its bound and log path', () => {
+    const report = releaseRequiredRungsAfterMainMove({
+      project,
+      mergeCommit: 'merge',
+      rungs: [requiredPlan],
+      runner: runner({
+        release: () =>
+          successfulRelease({
+            exitCode: 124,
+            outputTail:
+              '2026-11-30T12:00:00.000Z [verdict] release rung stalled: bound=idle valueMs=300000 idleSeconds=300.001 log=/state/release-logs/fixture.log; stalled\n2026-11-30T12:00:00.000Z [verdict] refusal: release.rung-stalled',
+          }),
+      }),
+    })
+
+    const output = formatRequiredReleaseReport(report, '42', project.name)
+    expect(output).toContain(
+      'required rung hosted-api: stalled (idle bound 300000ms); log /state/release-logs/fixture.log; deploy exit 124',
+    )
+    expect(output).toContain('refusal: release.rung-stalled')
+    expect(output).toContain(
+      `remedy: ${PLATFORM_SLUG} pr merge 42 --release-required, or ${PLATFORM_SLUG} release run fixture --rung hosted-api and then ${PLATFORM_SLUG} pr merge 42 --release-required`,
+    )
+  })
+
   test('skips a live-proved rung whose candidate contains the merge', () => {
     let deployed = false
     const report = releaseRequiredRungsAfterMainMove({

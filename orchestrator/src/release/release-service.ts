@@ -46,8 +46,7 @@ import {
   startReleaseLedgerEntry,
   updateReleaseLedgerWarning,
 } from './release-ledger.ts'
-
-type CommandResult = { exitCode: number; output: string }
+import { type CommandResult, runReleaseRungCommand } from './release-rung-process.ts'
 
 const RELEASE_CI_DEPLOY_WAIT_MS = 30 * 60 * 1_000
 const RELEASE_CI_DEPLOY_POLL_MS = 30 * 1_000
@@ -107,23 +106,6 @@ function git(args: string[], cwd: string): string {
     )
   }
   return result.output.trim()
-}
-
-function shell(
-  command: string,
-  cwd: string,
-  extraEnvironment?: Record<string, string>,
-): CommandResult {
-  const result = Bun.spawnSync(['/bin/sh', '-lc', command], {
-    cwd,
-    env: releaseProcessEnvironment(targetGitEnvironment(cwd), extraEnvironment),
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  return {
-    exitCode: result.exitCode ?? -1,
-    output: [result.stdout.toString(), result.stderr.toString()].filter(Boolean).join(''),
-  }
 }
 
 function releaseAncestry(live: string | null, candidate: string, cwd: string): boolean | null {
@@ -802,11 +784,18 @@ function releaseCommandTargetAtRung(
     reason: forward.reason,
     ...freshness,
   })
-  const deployed = shell(
-    deploy,
-    checkoutPath,
-    releaseCommandEnvironment(projectName, selected.name, checkout.head, forward.rollback),
-  )
+  const deployed = runReleaseRungCommand({
+    command: deploy,
+    cwd: checkoutPath,
+    project: projectName,
+    rung: selected.name,
+    idleMs: selected.idleMs,
+    totalMs: selected.totalMs,
+    environment: releaseProcessEnvironment(
+      targetGitEnvironment(checkoutPath),
+      releaseCommandEnvironment(projectName, selected.name, checkout.head, forward.rollback),
+    ),
+  })
   const checked = postDeployFacts(deployed, target, projectName, selected.name, checkout.head, live)
   const outputTail = checked.outputTail
   const warning = releaseWarning(redeployReason, checked.warning)

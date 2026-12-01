@@ -18,6 +18,7 @@ const entries: BottegaEntry[] = [
   'ask-proxy',
   'mcp-serve-child',
   'retrieval-search',
+  'rung-runner',
 ]
 
 afterEach(() => registerEmbeddedAssets(null))
@@ -56,6 +57,11 @@ test('source entries preserve their current argv prefixes', () => {
     'ask-server',
   ])
   expect(bottegaEntryArgv('retrieval-search')).toEqual([assetPath('bin', 'retrieval-search')])
+  expect(bottegaEntryArgv('rung-runner')).toEqual([
+    Bun.which('bun') ?? process.execPath,
+    '--no-env-file',
+    assetPath('orchestrator', 'src', 'release', 'release-rung-runner.ts'),
+  ])
 })
 
 test('source Bun resolution prefers PATH and falls back to the current executable', () => {
@@ -78,7 +84,7 @@ test('run-exec executable selection never re-enters a compiled checkout binary',
 })
 
 test('long-lived source entries use the resolved Bun executable', () => {
-  for (const entry of ['ask-proxy', 'check-attribution', 'schema-check'] as const) {
+  for (const entry of ['ask-proxy', 'check-attribution', 'schema-check', 'rung-runner'] as const) {
     expect(
       bottegaEntryArgv(entry, undefined, (executable) =>
         executable === 'bun' ? '/stable/bin/bun' : null,

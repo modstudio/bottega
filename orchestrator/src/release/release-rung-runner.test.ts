@@ -1,0 +1,312 @@
+import { afterEach, expect, test } from 'bun:test'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { assetPath } from '../../../shared/install-root.ts'
+import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
+import { withReleaseLock } from '../project/project-lock.ts'
+import { runReleaseRungCommand } from './release-rung-process.ts'
+import { killGroup } from './release-rung-runner.ts'
+import {
+  parseReleaseRungStall,
+  RELEASE_RUNG_STALLED_EXIT_CODE,
+  releaseRungBounds,
+} from './release-rung-stall.ts'
+
+const roots: string[] = []
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+function scratch(): string {
+  const root = mkdtempSync(join(tmpdir(), 'release-rung-runner-'))
+  roots.push(root)
+  return root
+}
+
+function runner(
+  root: string,
+  command: string,
+  idleMs: number,
+  totalMs: number,
+  environment: Record<string, string | undefined> = process.env,
+) {
+  const log = join(root, 'rung.log')
+  const child = Bun.spawn(
+    [
+      ...bottegaEntryArgv('rung-runner'),
+      '--command',
+      command,
+      '--cwd',
+      root,
+      '--log',
+      log,
+      '--idle-ms',
+      String(idleMs),
+      '--total-ms',
+      String(totalMs),
+    ],
+    { env: environment, stdout: 'pipe', stderr: 'pipe' },
+  )
+  return { child, log }
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false
+    throw error
+  }
+}
+
+/** Wait for a pid file to be written; null when it never appears within the wait. */
+async function writtenPid(path: string, timeoutMs = 2_000): Promise<number | null> {
+  const deadline = Date.now() + timeoutMs
+  while (!Bun.file(path).size && Date.now() < deadline) await Bun.sleep(5)
+  return Bun.file(path).size ? Number(readFileSync(path, 'utf8').trim()) : null
+}
+
+async function expectGoneWithin(pid: number, timeoutMs = 1_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (isAlive(pid) && Date.now() < deadline) await Bun.sleep(10)
+  expect(isAlive(pid)).toBe(false)
+}
+
+test('silent rung and its grandchild are killed at the idle bound', async () => {
+  const root = scratch()
+  const grandchild = join(root, 'grandchild.pid')
+  const { child, log } = runner(
+    root,
+    `sleep 30 & echo $! > '${grandchild}'; echo ready; wait`,
+    80,
+    2_000,
+  )
+  expect(await child.exited).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
+  const stall = parseReleaseRungStall(readFileSync(log, 'utf8'))
+  expect(stall).toMatchObject({ bound: 'idle', boundMs: 80, logPath: log })
+  expect(isAlive(Number(readFileSync(grandchild, 'utf8').trim()))).toBe(false)
+})
+
+test('steadily printing rung is killed at the total bound', async () => {
+  const root = scratch()
+  const { child, log } = runner(root, `while true; do echo steady; sleep 0.02; done`, 500, 120)
+  expect(await child.exited).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
+  expect(parseReleaseRungStall(readFileSync(log, 'utf8'))).toMatchObject({
+    bound: 'total',
+    boundMs: 120,
+  })
+})
+
+test('carriage-return progress counts as liveness before a complete line exists', async () => {
+  const root = scratch()
+  const { child, log } = runner(
+    root,
+    `for value in 1 2 3 4 5 6; do printf "progress %s\\r" "$value"; sleep 0.08; done`,
+    250,
+    3_000,
+  )
+  const code = await child.exited
+  expect({ code, stderr: await new Response(child.stderr).text() }).toMatchObject({ code: 0 })
+  expect(parseReleaseRungStall(readFileSync(log, 'utf8'))).toBeNull()
+})
+
+test('signaling a group whose processes all exited unreaped does not throw', async () => {
+  const exited = Bun.spawn(['/bin/sh', '-c', 'exit 0'], { detached: true, stdout: 'ignore' })
+  const blockReapUntil = Date.now() + 200
+  while (Date.now() < blockReapUntil) {
+    // Hold the event loop so the exited group leader stays an unreaped zombie.
+  }
+  expect(() => killGroup(exited.pid, 'SIGTERM')).not.toThrow()
+  await exited.exited
+})
+
+test('normal rung timestamps both streams without logging an unused environment value', async () => {
+  const root = scratch()
+  const marker = 'marker-value-that-must-not-be-logged'
+  const { child, log } = runner(
+    root,
+    'echo visible; echo token=credential; echo warning >&2',
+    500,
+    2_000,
+    {
+      ...process.env,
+      RELEASE_RUNG_SECRET_MARKER: marker,
+    },
+  )
+  expect(await child.exited).toBe(0)
+  const output = readFileSync(log, 'utf8')
+  expect(output).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[std(?:out|err)\] /m)
+  expect(output).toContain('[stdout] visible')
+  expect(output).toContain('[stderr] warning')
+  expect(output).not.toContain('credential')
+  expect(output).toContain('[withheld:')
+  expect(output).not.toContain(marker)
+  expect(existsSync(`${log}.pgid`)).toBe(false)
+})
+
+test('SIGTERM to the runner kills its command process group', async () => {
+  const root = scratch()
+  const grandchild = join(root, 'signal-grandchild.pid')
+  const { child } = runner(root, `sleep 30 & echo $! > '${grandchild}'; wait`, 5_000, 10_000)
+  const grandchildPid = await writtenPid(grandchild)
+  child.kill('SIGTERM')
+  expect(await child.exited).toBe(143)
+  expect(grandchildPid).not.toBeNull()
+  await expectGoneWithin(grandchildPid as number)
+})
+
+test('parent backstop kills the real runner deploy group and the remedy clears on retry', async () => {
+  const root = scratch()
+  const grandchild = join(root, 'backstop-grandchild.pid')
+  const result = runReleaseRungCommand({
+    command: `sleep 30 & echo $! > '${grandchild}'; echo ready; wait`,
+    cwd: root,
+    project: 'fixture',
+    rung: 'production',
+    idleMs: 5_000,
+    totalMs: 5_000,
+    environment: { ...process.env, BOTTEGA_STATE_HOME: root },
+    dependencies: {
+      parentTimeoutMs: 250,
+      print: () => undefined,
+    },
+  })
+  expect(result.exitCode).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
+  expect(parseReleaseRungStall(result.output)).toMatchObject({ bound: 'parent', boundMs: 250 })
+  expect(result.output).toContain('idleSeconds=unmeasured')
+  // Under load the runner may not start the deploy inside the parent bound; a deploy that did start must be gone.
+  const grandchildPid = await writtenPid(grandchild, 300)
+  if (grandchildPid !== null) await expectGoneWithin(grandchildPid)
+  const releaseLogs = join(root, 'orchestrator', 'release-logs')
+  expect(readdirSync(releaseLogs).some((name) => name.endsWith('.pgid'))).toBe(false)
+  expect(result.output).toContain('refusal: release.rung-stalled')
+  expect(result.output).toContain(
+    `cleared by: ${PLATFORM_SLUG} release run fixture --rung production`,
+  )
+  const retried = runReleaseRungCommand({
+    command: 'echo recovered',
+    cwd: root,
+    project: 'fixture',
+    rung: 'production',
+    idleMs: 500,
+    totalMs: 2_000,
+    environment: { ...process.env, BOTTEGA_STATE_HOME: root },
+    dependencies: { print: () => undefined },
+  })
+  expect(retried.exitCode).toBe(0)
+  expect(retried.output).toContain('recovered')
+})
+
+test('creating a new rung log removes logs and sidecars older than 30 days', () => {
+  const root = scratch()
+  const releaseLogs = join(root, 'orchestrator', 'release-logs')
+  mkdirSync(releaseLogs, { recursive: true })
+  const oldLog = join(releaseLogs, 'old.log')
+  const oldSidecar = `${oldLog}.pgid`
+  const recentLog = join(releaseLogs, 'recent.log')
+  writeFileSync(oldLog, 'old')
+  writeFileSync(oldSidecar, '123')
+  writeFileSync(recentLog, 'recent')
+  const now = new Date('2026-11-30T20:00:00.000Z')
+  const old = new Date(now.getTime() - 31 * 24 * 60 * 60_000)
+  utimesSync(oldLog, old, old)
+  utimesSync(oldSidecar, old, old)
+  utimesSync(recentLog, now, now)
+
+  const result = runReleaseRungCommand({
+    command: 'echo fresh',
+    cwd: root,
+    project: 'fixture',
+    rung: 'production',
+    environment: { ...process.env, BOTTEGA_STATE_HOME: root },
+    dependencies: { now: () => now, print: () => undefined },
+  })
+
+  expect(result.exitCode).toBe(0)
+  expect(existsSync(oldLog)).toBe(false)
+  expect(existsSync(oldSidecar)).toBe(false)
+  expect(existsSync(recentLog)).toBe(true)
+})
+
+test('runner kills its deploy group when its recorded parent is gone', async () => {
+  const root = scratch()
+  const log = join(root, 'orphan.log')
+  const runnerPidFile = join(root, 'runner.pid')
+  const grandchild = join(root, 'orphan-grandchild.pid')
+  const argv = [
+    ...bottegaEntryArgv('rung-runner'),
+    '--command',
+    `sleep 30 & echo $! > '${grandchild}'; echo ready; wait`,
+    '--cwd',
+    root,
+    '--log',
+    log,
+    '--idle-ms',
+    '5000',
+    '--total-ms',
+    '10000',
+  ]
+  const parent = Bun.spawn(
+    [
+      '/bin/sh',
+      '-c',
+      '"$@" & runner=$!; printf "%s\\n" "$runner" > "$RUNNER_PID_FILE"; wait "$runner"',
+      'sh',
+      ...argv,
+    ],
+    {
+      env: { ...process.env, RUNNER_PID_FILE: runnerPidFile },
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+  )
+  const grandchildPid = await writtenPid(grandchild)
+  expect(grandchildPid).not.toBeNull()
+  const runnerPid = Number(readFileSync(runnerPidFile, 'utf8').trim())
+  parent.kill('SIGKILL')
+  expect(await parent.exited).not.toBe(0)
+  await expectGoneWithin(grandchildPid as number)
+  await expectGoneWithin(runnerPid)
+  expect(parseReleaseRungStall(readFileSync(log, 'utf8'))).toMatchObject({
+    bound: 'parent-gone',
+    boundMs: 0,
+  })
+})
+
+test('release lock remains held while the synchronous rung child runs', () => {
+  const root = scratch()
+  expect(Bun.spawnSync(['git', 'init', '-q', root]).exitCode).toBe(0)
+  const fixture = assetPath('orchestrator', 'src', 'release', 'release-rung-lock-probe.fixture.ts')
+  const command = `${Bun.which('bun')} --no-env-file '${fixture}' '${root}'`
+  const result = withReleaseLock(root, { session: 'test', what: 'release rung lock test' }, () =>
+    runReleaseRungCommand({
+      command,
+      cwd: root,
+      project: 'fixture',
+      rung: 'production',
+      idleMs: 2_000,
+      totalMs: 5_000,
+      environment: { ...process.env, BOTTEGA_STATE_HOME: root },
+      dependencies: { print: () => undefined },
+    }),
+  )
+  expect(result.exitCode).toBe(0)
+  expect(result.output).toContain('concurrent release refused while rung ran')
+})
+
+test('absent rung bounds receive the release defaults', () => {
+  expect(releaseRungBounds({})).toEqual({ idleMs: 300_000, totalMs: 1_200_000 })
+})

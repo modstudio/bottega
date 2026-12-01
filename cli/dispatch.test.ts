@@ -22,9 +22,18 @@ function entries(calls: string[]): BinaryEntries {
     },
     checkAttribution: call('checkAttribution'),
     schemaCheck: call('schemaCheck'),
+    rungRunner: call('rungRunner'),
     keylessCursorIdleAdmission: async () => ({ kind: 'allow' }),
   }
 }
+
+test('hidden rung runner routes without entering public command help', async () => {
+  const calls: string[] = []
+  expect(
+    await dispatchBinary(['__rung-runner', '--command', 'true'], entries(calls), () => ''),
+  ).toBe(0)
+  expect(calls).toEqual(['rungRunner --command true'])
+})
 
 test('task new refuses before reaching hub when the session has an idle keyless cursor', async () => {
   const calls: string[] = []

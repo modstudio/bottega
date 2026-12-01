@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { artifactName } from '../shared/release-artifacts.ts'
+import { BOTTEGA_ENTRY_PROTOCOL } from '../shared/self-spawn.ts'
 import { parseBinaryTarget } from './build-binary.ts'
 import {
   buildReleaseArtifact,
@@ -87,6 +88,7 @@ try {
     },
   })
   const installedBinary = `/tmp/bin/${PLATFORM_SLUG}`
+  const rungRunner = `${installedBinary} ${BOTTEGA_ENTRY_PROTOCOL['rung-runner'].compiledArguments.join(' ')}`
   const fakeHarness = join(scratch, 'fake-harness')
   writeFileSync(fakeHarness, FAKE_HARNESS_SCRIPT)
   chmodSync(fakeHarness, 0o755)
@@ -111,6 +113,13 @@ ${installedBinary} --version
 ${installedBinary} agent jobs
 ${installedBinary} task list
 printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"release-smoke","version":"1"}}}' | ${installedBinary} mcp serve | grep '"id":1'
+
+${rungRunner} --command 'printf smoke-rung' --cwd /tmp --log /tmp/state/orchestrator/release-logs/smoke.log --idle-ms 1000 --total-ms 5000 | grep -F '[stdout] smoke-rung'
+grep -F '[stdout] smoke-rung' /tmp/state/orchestrator/release-logs/smoke.log
+rung_exit=0
+${rungRunner} --command 'sleep 30' --cwd /tmp --log /tmp/state/orchestrator/release-logs/stall.log --idle-ms 300 --total-ms 5000 || rung_exit=$?
+test "$rung_exit" -eq 124
+grep -F 'bound=idle' /tmp/state/orchestrator/release-logs/stall.log
 
 doctor_output=$(${installedBinary} machine doctor 2>&1 || true)
 printf '%s\\n' "$doctor_output"

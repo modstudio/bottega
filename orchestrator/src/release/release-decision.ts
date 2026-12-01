@@ -139,6 +139,8 @@ export type TrackedReleaseRung = {
   name: string
   branch: string
   live: string
+  idleMs?: number
+  totalMs?: number
   requiredWhenChanged?: readonly string[]
   entryPoints?: readonly string[]
   onDemand?: boolean

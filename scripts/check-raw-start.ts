@@ -11,6 +11,8 @@ const PRIMITIVES = new Set([
   'shared/call-budgets.ts',
   'shared/bounded-process.ts',
   'shared/bounded-fetch.ts',
+  'orchestrator/src/release/release-rung-process.ts',
+  'orchestrator/src/release/release-rung-runner.ts',
 ])
 const TEST_INFRASTRUCTURE = new Set(['shared/test-git-repository.ts'])
 const BASELINE_PATH = resolve(ROOT, 'scripts/quality/raw-start.json')
