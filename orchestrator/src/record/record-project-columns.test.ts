@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type HostedProjectColumns,
   hostedProjectColumns,
@@ -105,7 +106,7 @@ describe('hostedProjectColumns', () => {
     expect(() =>
       hostedProjectColumns({ repository: 'https://github.com/acme/probe' }, 'probe'),
     ).toThrow(
-      `project probe settings.repository must be a GitHub owner/name; fix with bottega project set probe --settings '{"repository":"<owner>/<name>"}'`,
+      `project probe settings.repository must be a GitHub owner/name; fix with ${PLATFORM_SLUG} project set probe --settings '{"repository":"<owner>/<name>"}'`,
     )
   })
 

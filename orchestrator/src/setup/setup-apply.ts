@@ -353,6 +353,14 @@ function applySignInAction(
   return action.kind === 'gh-sign-in' ? applyGitHubSignIn(action, runner, secretStdinRunner) : null
 }
 
+function applyCloneProjectAction(
+  action: SetupAction,
+  service: SetupProjectService,
+  runner: SetupCommandRunner,
+): ReturnType<typeof applyCloneProject> | null {
+  return action.kind === 'clone-project' ? applyCloneProject(action, service, runner) : null
+}
+
 function applyHarnessAction(
   action: SetupAction,
   runner: SetupCommandRunner,
@@ -382,7 +390,8 @@ async function applySetupAction(
   }
   const signIn = applySignInAction(action, runner, secretStdinRunner)
   if (signIn) return signIn
-  if (action.kind === 'clone-project') return applyCloneProject(action, service, runner)
+  const cloneProject = applyCloneProjectAction(action, service, runner)
+  if (cloneProject) return cloneProject
   const harness = applyHarnessAction(action, runner)
   if (harness) return harness
   if (action.kind === 'install-verify') {
