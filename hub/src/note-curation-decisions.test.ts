@@ -26,6 +26,12 @@ test('page packing keeps fitting clusters together and isolates an oversized not
   ).toEqual([['A', 'B'], ['C'], ['D']])
 })
 
+test('default page budget separates notes over 20,000 characters together', () => {
+  const a = note('A', 'a'.repeat(10_001))
+  const b = note('B', 'b'.repeat(10_001))
+  expect(packCuratorPages([a, b], [])).toEqual([[a], [b]])
+})
+
 test('class ranking orders by note count, sightings, then class identity', () => {
   const notes = [note('A', 'a', 2), note('B', 'b', 5), note('C', 'c', 1)]
   const proposals: NoteProposal[] = [
