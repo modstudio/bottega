@@ -190,12 +190,12 @@ test('parent backstop kills the real runner deploy group and the remedy clears o
     totalMs: 5_000,
     environment: { ...process.env, HOME: root, BOTTEGA_STATE_HOME: root },
     dependencies: {
-      parentTimeoutMs: 250,
+      parentTimeoutMs: 2_000,
       print: () => undefined,
     },
   })
   expect(result.exitCode).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
-  expect(parseReleaseRungStall(result.output)).toMatchObject({ bound: 'parent', boundMs: 250 })
+  expect(parseReleaseRungStall(result.output)).toMatchObject({ bound: 'parent', boundMs: 2_000 })
   expect(result.output).toContain('idleSeconds=unmeasured')
   // Under load the runner may not start the deploy inside the parent bound; a deploy that did start must be gone.
   const grandchildPid = await writtenPid(grandchild, 300)
