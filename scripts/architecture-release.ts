@@ -27,6 +27,7 @@ export const releaseModules = [
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/release/release-decision.ts',
       'orchestrator/src/release/release-required.ts',
+      'orchestrator/src/release/release-rung-stall.ts',
     ],
     typeOnlyAllowed: [
       'orchestrator/src/release/release-decision.ts',
@@ -79,12 +80,21 @@ export const releaseModules = [
       'shared/refusal.ts',
       'shared/self-spawn.ts',
       'shared/state-directory.ts',
-      'orchestrator/src/release/release-rung-runner.ts',
+      'orchestrator/src/release/release-rung-stall.ts',
     ],
   },
   {
     file: 'orchestrator/src/release/release-rung-runner.ts',
-    allowed: ['node:fs', 'node:path'],
+    allowed: [
+      'node:fs',
+      'node:path',
+      'shared/secret-shaped.ts',
+      'orchestrator/src/release/release-rung-stall.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/release/release-rung-stall.ts',
+    allowed: [],
   },
   {
     file: 'orchestrator/src/release/release-rung-lock-probe.fixture.ts',
@@ -150,7 +160,7 @@ export const releaseModules = [
       'orchestrator/src/release/release-at-commit.ts',
       'orchestrator/src/release/release-service.ts',
       'orchestrator/src/release/ship-to-reach.ts',
-      'orchestrator/src/release/release-rung-runner.ts',
+      'orchestrator/src/release/release-rung-stall.ts',
     ],
     typeOnlyAllowed: ['orchestrator/src/project/projects.ts'],
   },

@@ -1,7 +1,7 @@
 // concern: release rung process
 /** Resolves release logs and synchronously enters the bounded child rung runner. */
 
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
@@ -10,14 +10,16 @@ import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import {
   parseReleaseRungStall,
   RELEASE_RUNG_STALLED_EXIT_CODE,
+  releaseRungBounds,
+  releaseRungLogFileName,
+  releaseRungStalledMessage,
   releaseRungStallVerdict,
-} from './release-rung-runner.ts'
+} from './release-rung-stall.ts'
 
-export const DEFAULT_RELEASE_RUNG_IDLE_MS = 5 * 60_000
-export const DEFAULT_RELEASE_RUNG_TOTAL_MS = 20 * 60_000
 const RELEASE_RUNG_PARENT_MARGIN_MS = 5_000
+const RELEASE_RUNG_LOG_RETENTION_MS = 30 * 24 * 60 * 60_000
 
-type CommandResult = { exitCode: number; output: string }
+export type CommandResult = { exitCode: number; output: string }
 
 type SpawnRung = (
   argv: string[],
@@ -41,20 +43,6 @@ const productionDependencies: ReleaseRungProcessDependencies = {
   print: (line) => console.log(line),
 }
 
-function safePart(value: string): string {
-  return value.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'rung'
-}
-
-export function releaseRungBounds(rung: { idleMs?: number; totalMs?: number }): {
-  idleMs: number
-  totalMs: number
-} {
-  return {
-    idleMs: rung.idleMs ?? DEFAULT_RELEASE_RUNG_IDLE_MS,
-    totalMs: rung.totalMs ?? DEFAULT_RELEASE_RUNG_TOTAL_MS,
-  }
-}
-
 function releaseRungLogPath(
   project: string,
   rung: string,
@@ -62,8 +50,25 @@ function releaseRungLogPath(
   environment: NodeJS.ProcessEnv = process.env,
 ): string {
   const directory = join(concernStateDirectory('orchestrator', environment), 'release-logs')
-  const stamp = startedAt.toISOString().replaceAll(':', '-').replace('.000Z', 'Z')
-  return join(directory, `${safePart(project)}-${safePart(rung)}-${stamp}.log`)
+  return join(directory, releaseRungLogFileName(project, rung, startedAt))
+}
+
+function removeFile(path: string): void {
+  try {
+    unlinkSync(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+}
+
+function sweepReleaseRungLogs(directory: string, now: Date): void {
+  const cutoff = now.getTime() - RELEASE_RUNG_LOG_RETENTION_MS
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (!entry.isFile() || (!entry.name.endsWith('.log') && !entry.name.endsWith('.log.pgid')))
+      continue
+    const path = join(directory, entry.name)
+    if (statSync(path).mtimeMs < cutoff) removeFile(path)
+  }
 }
 
 function kill(pid: number): void {
@@ -96,19 +101,19 @@ function stalledResult(
   project: string,
   rung: string,
   now: Date,
+  logPath: string,
 ): CommandResult {
   const refusalText = renderRefusal(
-    refusal(
-      'release.rung-stalled',
-      `release rung ${rung} stalled on its ${stall.bound} bound after ${stall.boundMs}ms; log ${stall.logPath}`,
-      { kind: 'command', argv: [PLATFORM_SLUG, 'release', 'run', project, '--rung', rung] },
-    ),
+    refusal('release.rung-stalled', releaseRungStalledMessage(rung, stall), {
+      kind: 'command',
+      argv: [PLATFORM_SLUG, 'release', 'run', project, '--rung', rung],
+    }),
   )
   const recorded = refusalText
     .split('\n')
     .map((line) => `${now.toISOString()} [verdict] ${line}\n`)
     .join('')
-  appendFileSync(stall.logPath, recorded, { encoding: 'utf8', mode: 0o600 })
+  appendFileSync(logPath, recorded, { encoding: 'utf8', mode: 0o600 })
   return { exitCode: RELEASE_RUNG_STALLED_EXIT_CODE, output: output + recorded }
 }
 
@@ -130,7 +135,9 @@ export function runReleaseRungCommand(input: {
     dependencies.now(),
     input.environment,
   )
-  mkdirSync(dirname(logPath), { recursive: true, mode: 0o700 })
+  const logDirectory = dirname(logPath)
+  mkdirSync(logDirectory, { recursive: true, mode: 0o700 })
+  sweepReleaseRungLogs(logDirectory, dependencies.now())
   dependencies.print(`release rung ${input.rung} log: ${logPath}`)
   const result = dependencies.spawn(
     [
@@ -162,22 +169,22 @@ export function runReleaseRungCommand(input: {
     kill(result.pid)
     const deployPgid = deployProcessGroup(logPath)
     if (deployPgid) killGroup(deployPgid)
+    removeFile(`${logPath}.pgid`)
     const parentTimeoutMs = dependencies.parentTimeoutMs ?? totalMs + dependencies.parentMarginMs
     const stall = {
       bound: 'parent' as const,
       boundMs: parentTimeoutMs,
-      idleSeconds: parentTimeoutMs / 1_000,
       logPath,
     }
     const verdict = `${dependencies.now().toISOString()} [verdict] ${releaseRungStallVerdict(stall)}\n`
     appendFileSync(logPath, verdict, { encoding: 'utf8', mode: 0o600 })
     output += verdict
-    return stalledResult(output, stall, input.project, input.rung, dependencies.now())
+    return stalledResult(output, stall, input.project, input.rung, dependencies.now(), logPath)
   }
   const exitCode = result.exitCode ?? -1
   const stalled = parseReleaseRungStall(output)
   if (exitCode === RELEASE_RUNG_STALLED_EXIT_CODE && stalled) {
-    return stalledResult(output, stalled, input.project, input.rung, dependencies.now())
+    return stalledResult(output, stalled, input.project, input.rung, dependencies.now(), logPath)
   }
   return { exitCode, output }
 }

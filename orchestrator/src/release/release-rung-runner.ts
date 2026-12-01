@@ -1,11 +1,16 @@
 // concern: release rung process
 /** Streams one deploy command, bounds silence and runtime, and reaps its process group. */
 
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
+import {
+  RELEASE_RUNG_STALLED_EXIT_CODE,
+  type ReleaseRungStall,
+  releaseRungStallVerdict,
+  type StallBound,
+} from './release-rung-stall.ts'
 
-export const RELEASE_RUNG_STALLED_EXIT_CODE = 124
-export const RELEASE_RUNG_STALLED_REFUSAL_CODE = 'release.rung-stalled'
 const RELEASE_RUNG_KILL_GRACE_MS = 250
 
 type RunnerArguments = {
@@ -15,17 +20,6 @@ type RunnerArguments = {
   idleMs: number
   totalMs: number
 }
-
-type StallBound = 'idle' | 'total' | 'parent' | 'parent-gone'
-
-export type ReleaseRungStall = {
-  bound: StallBound
-  boundMs: number
-  idleSeconds: number
-  logPath: string
-}
-
-const STALL_PREFIX = 'release rung stalled:'
 
 function positiveInteger(value: string | undefined, flag: string): number {
   if (
@@ -78,30 +72,9 @@ function taggedLine(stream: 'stdout' | 'stderr' | 'verdict', line: string): stri
 }
 
 function writeLine(logPath: string, stream: 'stdout' | 'stderr' | 'verdict', line: string): void {
-  const rendered = taggedLine(stream, line)
+  const rendered = taggedLine(stream, redactSecretShaped(line).text)
   appendFileSync(logPath, `${rendered}\n`, { encoding: 'utf8', mode: 0o600 })
   process.stdout.write(`${rendered}\n`)
-}
-
-export function releaseRungStallVerdict(stall: ReleaseRungStall): string {
-  const parentGone = stall.bound === 'parent-gone' ? ' (parent is gone)' : ''
-  return `${STALL_PREFIX} bound=${stall.bound} valueMs=${stall.boundMs} idleSeconds=${stall.idleSeconds.toFixed(3)} log=${stall.logPath}; stalled${parentGone}`
-}
-
-export function parseReleaseRungStall(output: string): ReleaseRungStall | null {
-  const escaped = STALL_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = output.match(
-    new RegExp(
-      `${escaped} bound=(idle|total|parent|parent-gone) valueMs=(\\d+) idleSeconds=(\\d+(?:\\.\\d+)?) log=(.+); stalled(?:\\s|$)`,
-    ),
-  )
-  if (!match) return null
-  return {
-    bound: match[1] as StallBound,
-    boundMs: Number(match[2]),
-    idleSeconds: Number(match[3]),
-    logPath: match[4]!,
-  }
 }
 
 function streamLines(
@@ -115,16 +88,15 @@ function streamLines(
   let pending = ''
   const pump = (): Promise<void> =>
     reader.read().then(({ done, value }) => {
+      if (value?.byteLength) outputAt()
       pending += decoder.decode(value, { stream: !done })
       const lines = pending.split(/\r?\n/)
       pending = lines.pop() ?? ''
       for (const line of lines) {
-        outputAt()
         writeLine(logPath, tag, line)
       }
       if (!done) return pump()
       if (pending) {
-        outputAt()
         writeLine(logPath, tag, pending)
       }
     })
@@ -136,6 +108,14 @@ function killGroup(pid: number, signal: NodeJS.Signals): void {
     process.kill(-pid, signal)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+  }
+}
+
+function removePgid(logPath: string): void {
+  try {
+    unlinkSync(`${logPath}.pgid`)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
 }
 
@@ -210,6 +190,7 @@ export function runReleaseRung(argv: readonly string[]): Promise<number> {
       process.off('SIGTERM', onTerm)
       process.off('SIGINT', onInt)
       process.off('SIGHUP', onHup)
+      removePgid(input.logPath)
       if (stall) {
         writeLine(input.logPath, 'verdict', releaseRungStallVerdict(stall))
         return RELEASE_RUNG_STALLED_EXIT_CODE

@@ -8,6 +8,7 @@ import { resolveInstallRoot } from '../../../shared/install-root.ts'
 import { projectByName } from '../project/projects.ts'
 import type { TrackedReleaseRung, TrackedReleaseRungs } from './release-decision.ts'
 import type { RequiredReleaseRung } from './release-required.ts'
+import { MAX_RELEASE_RUNG_BOUND_MS } from './release-rung-stall.ts'
 
 const RELEASE_RUNGS_FILE = 'scripts/quality/release-rungs.json'
 const RELEASE_RUNGS_GENERATOR = `${PLATFORM_SLUG} release rungs --write`
@@ -88,6 +89,10 @@ function parseRung(value: unknown, index: number): TrackedReleaseRung {
       (!Number.isSafeInteger(rung[field]) || Number(rung[field]) <= 0)
     )
       throw new Error(`rungs[${index}].${field} must be a positive integer in milliseconds`)
+    if (Number(rung[field]) > MAX_RELEASE_RUNG_BOUND_MS)
+      throw new Error(
+        `rungs[${index}].${field} must be at most ${MAX_RELEASE_RUNG_BOUND_MS} milliseconds (6 hours)`,
+      )
   }
   return normalizeRung({
     name: rung.name as string,

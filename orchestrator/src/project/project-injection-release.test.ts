@@ -46,6 +46,10 @@ describe('release rung settings', () => {
     [{ idleMs: 25, totalMs: 50 }, []],
     [{ idleMs: 0 }, [expect.stringContaining('release.rungs.0.idleMs')]],
     [{ totalMs: 1.5 }, [expect.stringContaining('release.rungs.0.totalMs')]],
+    [
+      { idleMs: 21_600_001 },
+      [expect.stringContaining('must be at most 21600000 milliseconds (6 hours)')],
+    ],
   ])('validates optional rung bounds %#', (bounds, expected) => {
     const rung = { ...release.rungs[0]!, ...bounds }
     expect(validateProjectSettings({ release: { ...release, rungs: [rung] } }, 'strict')).toEqual(

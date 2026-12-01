@@ -46,9 +46,7 @@ import {
   startReleaseLedgerEntry,
   updateReleaseLedgerWarning,
 } from './release-ledger.ts'
-import { runReleaseRungCommand } from './release-rung-process.ts'
-
-type CommandResult = { exitCode: number; output: string }
+import { type CommandResult, runReleaseRungCommand } from './release-rung-process.ts'
 
 const RELEASE_CI_DEPLOY_WAIT_MS = 30 * 60 * 1_000
 const RELEASE_CI_DEPLOY_POLL_MS = 30 * 1_000

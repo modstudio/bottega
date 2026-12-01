@@ -45,6 +45,18 @@ test('release rung parsing validates positive integer bounds', () => {
   ).toThrow('idleMs must be a positive integer in milliseconds')
 })
 
+test('release rung parsing refuses bounds above six hours', () => {
+  expect(() =>
+    parseReleaseRungs(
+      JSON.stringify({
+        rungs: [
+          { name: 'hosted-api', branch: 'main', live: 'read hosted api', totalMs: 21_600_001 },
+        ],
+      }),
+    ),
+  ).toThrow('totalMs must be at most 21600000 milliseconds (6 hours)')
+})
+
 test('release rung generation refuses a register rung without a live probe', () => {
   expect(() =>
     releaseRungsFromRegister([

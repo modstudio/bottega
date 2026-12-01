@@ -14,7 +14,7 @@ import {
   releaseRungProofRefusal,
 } from './release-decision.ts'
 import { type EntryClosure, entryClosureAtCommit } from './release-entry-closure.ts'
-import { parseReleaseRungStall } from './release-rung-runner.ts'
+import { parseReleaseRungStall } from './release-rung-stall.ts'
 import {
   newestSuccessfulProvenReleaseCommit,
   type ReleaseResult,

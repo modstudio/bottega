@@ -151,8 +151,18 @@ const releaseSchema = (mode: SettingsObjectMode) =>
           name: z.string(),
           branch: z.string(),
           deploy: z.string().optional(),
-          idleMs: z.number().int().positive().optional(),
-          totalMs: z.number().int().positive().optional(),
+          idleMs: z
+            .number()
+            .int()
+            .positive()
+            .max(21_600_000, 'must be at most 21600000 milliseconds (6 hours)')
+            .optional(),
+          totalMs: z
+            .number()
+            .int()
+            .positive()
+            .max(21_600_000, 'must be at most 21600000 milliseconds (6 hours)')
+            .optional(),
           preflight: z.string().trim().min(1).optional(),
           live: z.string().trim().min(1).optional(),
           liveVersion: objectIn(mode)({
