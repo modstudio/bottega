@@ -4,6 +4,7 @@ import {
   fitAndGateNoteClass,
   fitNoteClassCutoff,
   type NoteClassBacktestRow,
+  noteClassUnbiasedShare,
   splitNoteClassRows,
 } from './note-class-backtest-fit.ts'
 
@@ -12,11 +13,26 @@ const row = (
   label: string,
   choice: string | null,
   confidence = 0.9,
+  incumbentChoice: string | null = null,
+  incumbentConfidence = 0.9,
 ): NoteClassBacktestRow => ({
   recordId,
   label,
   candidate: choice === null ? null : { choice, confidence },
-  incumbent: null,
+  incumbent:
+    incumbentChoice === null ? null : { choice: incumbentChoice, confidence: incumbentConfidence },
+})
+
+test('the unbiased share reports classified, none, and missing included labels', () => {
+  expect(noteClassUnbiasedShare(['C1', 'none'], 3, 120)).toEqual({
+    labeled: 2,
+    missing: 1,
+    classified: 1,
+    share: 0.5,
+    estimatedClassified: 60,
+    actionableNotes: 120,
+  })
+  expect(noteClassUnbiasedShare([], 0, 120)).toBeNull()
 })
 
 test('the seeded split is deterministic and stratified by label', () => {
@@ -90,6 +106,39 @@ test('the held-out report gives pass or fail and the numbers for all four checks
   expect(report.checks.incumbentClassTruePositives).toEqual({
     pass: true,
     classes: [{ class: 'C1', candidate: 5, incumbent: 0, allowedLoss: 1 }],
+  })
+})
+
+test('the gate compares against incumbent class answers and reports candidate failures', () => {
+  const rows = Array.from({ length: 20 }, (_, index) => {
+    const label = index % 2 === 0 ? 'C1' : 'none'
+    return row(`comparison-${index + 1}`, label, label === 'C1' ? 'none' : 'C1', 0.9, label)
+  })
+  const report = fitAndGateNoteClass({
+    rows,
+    seed: 'comparison-seed',
+    candidateClasses: ['C1'],
+    incumbentClasses: ['C1'],
+  })
+  expect(report.checks.overallAccuracy).toEqual({
+    pass: false,
+    candidate: { correct: 0, total: 10, rate: 0 },
+    incumbent: { correct: 10, total: 10, rate: 1 },
+  })
+  expect(report.checks.noneFalsePositiveRate).toEqual({
+    pass: false,
+    candidate: { correct: 5, total: 5, rate: 1 },
+    incumbent: { correct: 0, total: 5, rate: 0 },
+    allowedRate: 0.02,
+  })
+  expect(report.checks.incumbentDomainAgreement).toEqual({
+    pass: false,
+    candidate: { correct: 0, total: 10, rate: 0 },
+    incumbent: { correct: 10, total: 10, rate: 1 },
+  })
+  expect(report.checks.incumbentClassTruePositives).toEqual({
+    pass: false,
+    classes: [{ class: 'C1', candidate: 0, incumbent: 5, allowedLoss: 1 }],
   })
 })
 

@@ -60,6 +60,12 @@ export const NOTE_CLASS_ACCEPT_CONFIDENCE = 0.8
 export type NoteClassAcceptPolicy = Readonly<Record<number, Readonly<Record<string, number>>>>
 export const NOTE_CLASS_ACCEPT_POLICY: NoteClassAcceptPolicy = {}
 
+export function noteClassCodes(criteria: Readonly<Record<string, string>>): string[] {
+  return Object.keys(criteria)
+    .filter((code) => code !== 'none')
+    .sort()
+}
+
 export const TYPED_QUESTION_DECLARATIONS = [
   NOTE_DUPLICATE_QUESTION,
   NOTE_CLASS_QUESTION_V1,

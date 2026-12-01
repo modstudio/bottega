@@ -7,11 +7,19 @@ import {
   fitAndGateNoteClass,
   type NoteClassBacktestAnswer,
   type NoteClassBacktestRow,
+  noteClassUnbiasedShare,
 } from './note-class-backtest-fit.ts'
 import { declaredNoteClassQuestion } from './note-classification-service.ts'
 import { listNotes } from './note-read.ts'
-import { NOTE_CLASS_SUBJECT_KIND } from './typed-question-declarations.ts'
-import { askHubTypedQuestionWithReuse } from './typed-question-service.ts'
+import {
+  NOTE_CLASS_ID,
+  NOTE_CLASS_SUBJECT_KIND,
+  noteClassCodes,
+} from './typed-question-declarations.ts'
+import {
+  askHubTypedQuestionWithReuse,
+  typedQuestionCredentialAvailability,
+} from './typed-question-service.ts'
 
 type HandLabel = { subjectRef: string; label: string }
 
@@ -24,13 +32,13 @@ export function readNewestNoteClassHandLabels(database: Database, version: numbe
         created_at: string
         record_id: string
       },
-      [number]
+      [string, number]
     >(
       `SELECT subject_ref,label_choice,created_at,record_id FROM typed_question_outcome
-       WHERE question_id='note_class' AND question_version=? AND source='hand-label'
+       WHERE question_id=? AND question_version=? AND source='hand-label'
        ORDER BY subject_ref,created_at DESC,record_id DESC`,
     )
-    .all(version)
+    .all(NOTE_CLASS_ID, version)
   const seen = new Set<string>()
   return rows.flatMap((row) => {
     if (seen.has(row.subject_ref) || !row.label_choice) return []
@@ -43,12 +51,14 @@ type Dependencies = {
   database(): Database
   listNotes: typeof listNotes
   ask: typeof askHubTypedQuestionWithReuse
+  credential(): ReturnType<typeof typedQuestionCredentialAvailability>
 }
 
 const dependencies: Dependencies = {
   database: db,
   listNotes,
   ask: askHubTypedQuestionWithReuse,
+  credential: () => typedQuestionCredentialAvailability('note_class backtest cannot run'),
 }
 
 const answerValue = (
@@ -72,6 +82,8 @@ export async function noteClassBacktest(
 ) {
   const candidate = declaredNoteClassQuestion(options.version)
   const incumbent = declaredNoteClassQuestion(options.against)
+  const credential = await deps.credential()
+  if (!credential.available) throw new Error(credential.reason)
   const labels = readNewestNoteClassHandLabels(deps.database(), options.version)
   const notes = await deps.listNotes({ project: options.project })
   const actionableNotes = (
@@ -81,7 +93,7 @@ export async function noteClassBacktest(
     })
   ).length
   const notesById = new Map(notes.map((note) => [note.record_id, note]))
-  const rows: NoteClassBacktestRow[] = []
+  const resolvedRows: NoteClassBacktestRow[] = []
   for (const label of labels) {
     const note = notesById.get(label.subjectRef)
     if (!note) continue
@@ -99,18 +111,19 @@ export async function noteClassBacktest(
         state: note.text,
       }),
     ])
-    rows.push({
+    resolvedRows.push({
       recordId: note.record_id,
       label: label.label,
       candidate: answerValue(candidateResult),
       incumbent: answerValue(incumbentResult),
     })
   }
+  const rows = resolvedRows.filter(({ candidate, incumbent }) => candidate && incumbent)
   const report = fitAndGateNoteClass({
     rows,
     seed: options.seed,
-    candidateClasses: Object.keys(candidate.criteria).filter((code) => code !== 'none'),
-    incumbentClasses: Object.keys(incumbent.criteria).filter((code) => code !== 'none'),
+    candidateClasses: noteClassCodes(candidate.criteria),
+    incumbentClasses: noteClassCodes(incumbent.criteria),
   })
   const labelByNote = new Map(labels.map((label) => [label.subjectRef, label.label]))
   const notesByLabel = new Map(notes.map((note) => [note.label, note]))
@@ -124,31 +137,13 @@ export async function noteClassBacktest(
     question: 'note_class' as const,
     version: options.version,
     against: options.against,
-    labels: rows.length,
-    unresolvedLabels: labels.length - rows.length,
+    labels: resolvedRows.length,
+    unresolvedLabels: labels.length - resolvedRows.length,
     ...report,
     unanswered: {
-      candidate: rows.filter(({ candidate }) => candidate === null).length,
-      incumbent: rows.filter(({ incumbent }) => incumbent === null).length,
+      candidate: resolvedRows.filter(({ candidate }) => candidate === null).length,
+      incumbent: resolvedRows.filter(({ incumbent }) => incumbent === null).length,
     },
-    unbiasedShare:
-      included.length === 0
-        ? null
-        : {
-            labeled: includedLabels.length,
-            missing: included.length - includedLabels.length,
-            classified: includedLabels.filter((label) => label !== 'none').length,
-            share:
-              includedLabels.length === 0
-                ? null
-                : includedLabels.filter((label) => label !== 'none').length / includedLabels.length,
-            estimatedClassified:
-              includedLabels.length === 0
-                ? null
-                : (includedLabels.filter((label) => label !== 'none').length /
-                    includedLabels.length) *
-                  actionableNotes,
-            actionableNotes,
-          },
+    unbiasedShare: noteClassUnbiasedShare(includedLabels, included.length, actionableNotes),
   }
 }

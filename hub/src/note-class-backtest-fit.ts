@@ -35,11 +35,38 @@ export type NoteClassGateReport = {
   }
 }
 
+export type NoteClassUnbiasedShare = {
+  labeled: number
+  missing: number
+  classified: number
+  share: number | null
+  estimatedClassified: number | null
+  actionableNotes: number
+}
+
 const comparison = (correct: number, total: number): Comparison => ({
   correct,
   total,
   rate: total === 0 ? null : correct / total,
 })
+
+export function noteClassUnbiasedShare(
+  includedLabels: readonly string[],
+  included: number,
+  actionableNotes: number,
+): NoteClassUnbiasedShare | null {
+  if (included === 0) return null
+  const classified = includedLabels.filter((label) => label !== 'none').length
+  const share = includedLabels.length === 0 ? null : classified / includedLabels.length
+  return {
+    labeled: includedLabels.length,
+    missing: included - includedLabels.length,
+    classified,
+    share,
+    estimatedClassified: share === null ? null : share * actionableNotes,
+    actionableNotes,
+  }
+}
 
 export function splitNoteClassRows(
   rows: readonly NoteClassBacktestRow[],

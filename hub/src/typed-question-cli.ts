@@ -5,8 +5,8 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { TYPESAFE_CREDENTIAL_SET_COMMAND } from '../../shared/typed-question/client.ts'
 import { typedQuestionDays } from '../../shared/typed-question/typed-question-blocks.ts'
 import { renderTypedQuestionBlock } from '../../shared/typed-question/typed-question-render.ts'
-import { projectOf } from './attribute.ts'
 import { noteClassBacktest } from './note-class-backtest.ts'
+import { selectedProject } from './note-classification-cli.ts'
 import { noteDuplicateBacktest } from './note-duplicate-backtest.ts'
 import { hubTypedQuestionReport } from './typed-question-report.ts'
 
@@ -82,8 +82,7 @@ async function noteClassBacktestCommand(
   if (!Number.isSafeInteger(against) || against < 1)
     throw new Error('--question note_class requires --against <positive integer>')
   if (options.seed === undefined) throw new Error('--question note_class requires --seed <value>')
-  const project = options.project ?? projectOf(process.cwd())
-  if (!project) throw new Error('no project matches the current directory; pass --project <name>')
+  const project = selectedProject(options.project)
   const report = await noteClassBacktest({
     project,
     version,

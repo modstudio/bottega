@@ -13,6 +13,7 @@ import {
   NOTE_CLASS_QUESTIONS,
   NOTE_CLASS_SUBJECT_KIND,
   type NoteClassAcceptPolicy,
+  noteClassCodes,
 } from './typed-question-declarations.ts'
 import {
   askHubTypedQuestionWithReuse,
@@ -59,12 +60,6 @@ export type NoteClassPass = {
   remaining: CuratorNote[]
 }
 
-function optionCodes(criteria: Readonly<Record<string, string>>): string[] {
-  return Object.keys(criteria)
-    .filter((code) => code !== 'none')
-    .sort()
-}
-
 const NOTE_CLASS_FALLBACK_QUESTION = NOTE_CLASS_QUESTIONS.find(({ version }) => version === 1)!
 
 function noteClassAcceptConfidence(
@@ -78,7 +73,7 @@ function noteClassAcceptConfidence(
 export function selectNoteClassQuestion(seedCodes: readonly string[]) {
   const seed = [...seedCodes].sort().join(',')
   return NOTE_CLASS_QUESTIONS.filter(
-    (question) => optionCodes(question.criteria).join(',') === seed,
+    (question) => noteClassCodes(question.criteria).join(',') === seed,
   ).reduce<(typeof NOTE_CLASS_QUESTIONS)[number] | undefined>(
     (selected, question) =>
       !selected || question.version > selected.version ? question : selected,
@@ -90,7 +85,7 @@ function classPassRefusal(seed: readonly SeedClass[]): string {
   const seedCodes = [...new Set(seed.map(({ code }) => code))].sort()
   const declarations = [...NOTE_CLASS_QUESTIONS]
     .sort((left, right) => left.version - right.version)
-    .map((question) => `v${question.version} ${optionCodes(question.criteria).join(',')}`)
+    .map((question) => `v${question.version} ${noteClassCodes(question.criteria).join(',')}`)
     .join('; ')
   return `Jev class pass skipped: seed ${seedCodes.join(',')} matches no declared note_class version (${declarations}); declare a new note_class version`
 }

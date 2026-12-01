@@ -23,7 +23,7 @@ test('the newest hand label wins by created_at and then record_id', () => {
   database.close()
 })
 
-test('the backtest includes stale project notes and reports labels that do not resolve', async () => {
+test('the backtest includes stale notes, reports unresolved labels, and excludes unanswered rows', async () => {
   const database = new Database(':memory:')
   database.run(`CREATE TABLE typed_question_outcome(
     record_id TEXT PRIMARY KEY, question_id TEXT, question_version INTEGER,
@@ -61,6 +61,22 @@ test('the backtest includes stale project notes and reports labels that do not r
     'hand-label',
     '2026-01-01',
   )
+  insert.run('label-unanswered', 'note_class', 3, 'unanswered', 'none', 'hand-label', '2026-01-01')
+  notes.push({
+    record_id: 'unanswered',
+    number: 21,
+    label: 'DEV-21',
+    project: PLATFORM_SLUG,
+    text: 'none',
+    area: null,
+    anchors: [],
+    sightings: 1,
+    created_at: '2026-01-01',
+    last_seen_at: '2026-01-01',
+    stale_at: null,
+    stale_reason: null,
+    promoted_task: null,
+  })
   const asked: string[] = []
   const report = await noteClassBacktest(
     { project: PLATFORM_SLUG, version: 3, against: 1, seed: 'seed', include: [] },
@@ -69,17 +85,49 @@ test('the backtest includes stale project notes and reports labels that do not r
       listNotes: async (filters) => (filters?.actionable ? notes.slice(1) : notes),
       ask: async (input) => {
         asked.push(input.subjectRef)
+        if (input.subjectRef === 'unanswered') return null
         return {
           answer: { choice: String(input.state), confidence: 0.9, probabilities: {} },
           reused: true,
         }
       },
+      credential: async () => ({ available: true }),
     },
   )
-  expect(report.labels).toBe(20)
+  expect(report.labels).toBe(21)
   expect(report.unresolvedLabels).toBe(1)
+  expect(report.fit + report.heldOut).toBe(20)
+  expect(report.unanswered).toEqual({ candidate: 1, incumbent: 1 })
   expect(report.unbiasedShare).toBeNull()
   expect(asked).toContain('note-0-0')
   expect(asked).not.toContain('other-project-note')
   database.close()
+})
+
+test('the backtest refuses with the credential availability reason before reading or asking', async () => {
+  let touched = false
+  const unavailableReason = `note_class backtest cannot run: the typesafe/api-key credential is not configured; run ${PLATFORM_SLUG} credential set typesafe/api-key`
+  const unavailable = noteClassBacktest(
+    { project: PLATFORM_SLUG, version: 3, against: 1, seed: 'seed', include: [] },
+    {
+      credential: async () => ({
+        available: false,
+        reason: unavailableReason,
+      }),
+      database: () => {
+        touched = true
+        throw new Error('database should not be read')
+      },
+      listNotes: async () => {
+        touched = true
+        throw new Error('notes should not be read')
+      },
+      ask: async () => {
+        touched = true
+        throw new Error('ask should not run')
+      },
+    },
+  )
+  await expect(unavailable).rejects.toThrow(unavailableReason)
+  expect(touched).toBe(false)
 })
