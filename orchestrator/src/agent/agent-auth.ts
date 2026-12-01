@@ -4,7 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { readEnvValuesWithHosted } from '../../../shared/env-source.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
-import { isForwardedChildEnvName } from '../sandbox/record-connection-env.ts'
+import { forwardedChildEnvironment } from '../sandbox/record-connection-env.ts'
 import {
   CLAUDE_OAUTH_ENV_NAME,
   CLAUDE_OAUTH_SECRET_NAME,
@@ -106,7 +106,7 @@ const strategies: Readonly<Record<string, AgentAuthStrategy>> = {
         return {
           ok: true,
           environment: {
-            ...strippedChildEnvironment(dependencies.environment ?? process.env),
+            ...forwardedChildEnvironment(dependencies.environment ?? process.env),
             [CLAUDE_OAUTH_ENV_NAME]: token,
           },
         }
@@ -125,6 +125,8 @@ const strategies: Readonly<Record<string, AgentAuthStrategy>> = {
       if (exitCode === 1) return { status: 'signed-out', detail: 'not logged in' }
       const auth = claudeAuthFields(stdout)
       if (!auth) return { status: 'unknown', detail: 'auth check output was not recognized' }
+      if (auth.authMethod === undefined)
+        return { status: 'unknown', detail: 'auth check returned an unrecognized result' }
       if (auth.authMethod !== 'oauth_token')
         return { status: 'signed-out', detail: 'OAuth token was not used' }
       if (exitCode === 0 && auth.loggedIn === true)
@@ -213,15 +215,6 @@ async function runAuthStrategy(
     }
   }
   return classifyAgentAuth(agent, capture)
-}
-
-function strippedChildEnvironment(environment: NodeJS.ProcessEnv): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(environment).filter(
-      (entry): entry is [string, string] =>
-        entry[1] !== undefined && isForwardedChildEnvName(entry[0]),
-    ),
-  )
 }
 
 function firstOutputLine(output: Uint8Array): string {

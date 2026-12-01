@@ -7,6 +7,7 @@ import {
   type ClaudeOAuthResolutionOptions,
   claudeOAuthTokenEnvironment,
 } from '../agent/claude-oauth-token.ts'
+import { endpointApiKeyForProject } from '../agent/endpoint-api-key.ts'
 
 type RunLaunchEnvironmentDependencies = {
   resolveSecret?: typeof readEnvValuesWithHosted
@@ -28,5 +29,18 @@ export async function resolveRunLaunchEnvironment(
       dependencies.resolveSecret,
       dependencies.claudeResolutionOptions,
     )),
+  }
+}
+
+/** Prepare endpoint credentials before the run claim, then resolve them only at launch. */
+export async function prepareRunLaunchEnvironment(
+  agent: Agent,
+  project: Parameters<typeof endpointApiKeyForProject>[1],
+) {
+  const endpoint = await endpointApiKeyForProject(agent, project)
+  return {
+    ...endpoint,
+    resolveEnvironment: (inherited: Record<string, string> | undefined) =>
+      resolveRunLaunchEnvironment(agent, inherited, endpoint.resolve),
   }
 }

@@ -29,6 +29,7 @@ import {
   unavailableReason,
   wakeStatus,
 } from '../agent/model-host.ts'
+import { workerHarnessName } from '../agent/worker-launch-env.ts'
 import { DATABASE_RESOLUTION, DB_PATH, databaseOpenMode, db } from '../database/db.ts'
 import { runTotals } from '../evidence/evidence-query.ts'
 import {
@@ -611,7 +612,7 @@ async function reportAgents(
     const why = unavailableReason(agent.name)
     const version = why === 'not installed' ? null : cliVersion(agent.bin)
     const old = version?.parsed && versionBelow(version.parsed, agent.minimumCliVersion)
-    const auth = await agentStatus(agent.harness ?? agent.name, why, agent.bin)
+    const auth = await agentStatus(workerHarnessName(agent), why, agent.bin)
     presentation.log(
       `  ${agent.name.padEnd(12)} ${auth.status.padEnd(7)} ${agent.billing.padEnd(13)}` +
         (auth.detail ? `  ${auth.detail}` : '') +

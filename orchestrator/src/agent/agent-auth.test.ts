@@ -138,6 +138,12 @@ describe('agent auth classification', () => {
       status: 'unknown',
       detail: 'auth check output was not recognized',
     })
+    expect(
+      classifyAgentAuth('claude-code', capture({ stdout: JSON.stringify({ loggedIn: true }) })),
+    ).toEqual({
+      status: 'unknown',
+      detail: 'auth check returned an unrecognized result',
+    })
     expect(classifyAgentAuth('claude-code', capture({ timedOut: true }))).toEqual({
       status: 'unknown',
       detail: 'auth check timed out',
