@@ -71,6 +71,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-environment.ts',
       './setup-environment-runtime.ts',
       './setup-facts.ts',
+      './setup-gh-sign-in.ts',
       './setup-folder-selection.ts',
       './setup-mcp.ts',
       './setup-mcp-config.ts',
@@ -272,6 +273,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-install-verify-runtime.ts',
       './setup-legacy-path.ts',
       './setup-harness-install.ts',
+      './setup-gh-sign-in.ts',
       './setup-planner.ts',
       './setup-schedule-runtime.ts',
     ],
@@ -282,6 +284,18 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     ],
     reason:
       'Keep ordered application independent of project service implementation and CLI grammar.',
+  },
+  {
+    name: 'setup-gh-sign-in-boundary',
+    file: 'orchestrator/src/setup/setup-gh-sign-in.ts',
+    allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/env-source.ts',
+      '../config/secret-stdin-run.ts',
+      './setup-mcp.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason: 'Keep GitHub sign-in policy independent of setup planning, stores, and commands.',
   },
   {
     name: 'setup-install-verify-boundary',

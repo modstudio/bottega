@@ -53,6 +53,7 @@ import {
   setupEnvironmentService,
 } from './setup-environment-runtime.ts'
 import { gatherSetupFacts } from './setup-facts.ts'
+import { githubTokenResolves } from './setup-gh-sign-in.ts'
 import { nonInteractiveSetupFolders, selectSetupFolders } from './setup-folder-selection.ts'
 import { captureLegacyPathSymlinks, pathDirectories } from './setup-legacy-path.ts'
 import { stableMcpServers } from './setup-mcp.ts'
@@ -148,6 +149,7 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
     state.projects,
   )
   const declarationRead = await readActiveSpaceAgentDeclarations()
+  const githubTokenResolved = await githubTokenResolves()
   const projectedAgents = setupAgentsWithDeclarations(
     state.agents,
     state.declarationAgents,
@@ -163,6 +165,7 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
     stableMcpServers(),
     hostedProjectNames,
     credentialTrustFacts,
+    githubTokenResolved,
   )
   if (hostedReadNotice) plan.notices.push(hostedReadNotice)
   await addDeclaredAgentsToPlan(

@@ -94,6 +94,7 @@ export type SetupAction =
       route: HarnessInstallRoute
     }
   | { kind: 'migrate-environment' }
+  | { kind: 'gh-sign-in'; bin: string }
   | { kind: 'install-verify' }
 
 /** Declare which planned action kinds require another action in the same plan to succeed. */
@@ -102,6 +103,7 @@ export function setupActionPrerequisiteKinds(
 ): readonly SetupAction['kind'][] {
   if (kind === 'add' || kind === 'set') return ['migrate-environment']
   if (kind === 'install-verify') return ['migrate-environment']
+  if (kind === 'gh-sign-in') return ['migrate-environment']
   if (kind === 'install-schedules') return ['set-machine-level']
   return []
 }
@@ -116,6 +118,7 @@ export function setupActionChangesMachine(action: SetupAction): boolean {
     case 'install-schedules':
     case 'install-harness':
     case 'migrate-environment':
+    case 'gh-sign-in':
     case 'install-verify':
     case 'set-machine-level':
     case 'set-global-use':
@@ -142,6 +145,8 @@ export function setupActionLine(action: SetupAction): string {
       return `Remove leftover ${action.path} symlink`
     case 'migrate-environment':
       return 'Migrate operator environment names'
+    case 'gh-sign-in':
+      return 'Sign in gh to github.com'
     case 'install-verify':
       return 'Render and verify harness settings and user canon'
     case 'install-schedules':
@@ -404,6 +409,11 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
       ? null
       : { kind: 'set-global-use', from: currentGlobalUse, to: selectedGlobalUse }
   const keystore = plannedKeystoreAction(plan.facts.machine)
+  const gh = plan.facts.machine.gh
+  const ghSignIn: SetupAction | null =
+    gh?.path && !gh.loggedIn && plan.githubTokenResolved === true
+      ? { kind: 'gh-sign-in', bin: gh.path }
+      : null
   const registrations = plannedRegistrations(plan, answers, selectedLevel)
   const migrations: SetupAction[] = (plan.mcpConfigMigrations ?? []).map((migration) => ({
     kind: 'migrate-mcp-config',
@@ -417,6 +427,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
   return [
     ...(keystore ? [keystore] : []),
     { kind: 'migrate-environment' },
+    ...(ghSignIn ? [ghSignIn] : []),
     ...(globalUse ? [globalUse] : []),
     ...(machineLevel ? [machineLevel] : []),
     ...plannedHarnessInstalls(plan, answers),

@@ -432,6 +432,10 @@ async function selectedMachineSpace(
 }
 
 /** Read the piped value, refuse a blank one, and seal the rest in the requested scope. */
+export function assertSecretValueOnStdin(stdinIsTTY: boolean | undefined): void {
+  if (stdinIsTTY) throw new Error('secret value must be provided on stdin')
+}
+
 async function sealPipedSecret(key: string, options: { space?: string }): Promise<void> {
   const [{ hostedConfigClient }, { sealSecretDecision, secretSetRemedy }, { setSecret }] =
     await Promise.all([
@@ -442,7 +446,7 @@ async function sealPipedSecret(key: string, options: { space?: string }): Promis
   const space = configSpaceSelection('secret set', options.space, false, () =>
     secretSetRemedy(key, 'space', '<slug>'),
   )
-  if (process.stdin.isTTY) throw new Error('secret value must be provided on stdin')
+  assertSecretValueOnStdin(process.stdin.isTTY)
   const client = hostedConfigClient()
   const target = await resolveSecretWriteTarget(
     'machine config secret set',

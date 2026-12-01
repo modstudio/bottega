@@ -9,6 +9,7 @@ import type { MachineLevel } from '../../../shared/machine-config.ts'
 import type { AgentMutation } from '../agent/agent-registry.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
 import { installHarness, skippedHarnessInstall } from './setup-harness-install.ts'
+import { applyGitHubSignIn, type SetupSecretStdinRunner } from './setup-gh-sign-in.ts'
 import { applySetupInstallVerify } from './setup-install-verify-runtime.ts'
 import { removableLegacyPathTarget } from './setup-legacy-path.ts'
 import {
@@ -263,6 +264,7 @@ export async function applySetupActions(
   runner: SetupCommandRunner = runSetupCommand,
   preparedStateFileMigration?: PreparedStateFileMigration | null,
   agents?: SetupAgentService,
+  secretStdinRunner?: SetupSecretStdinRunner,
 ): Promise<SetupActionResult[]> {
   const results: SetupActionResult[] = []
   for (const action of actions) {
@@ -288,6 +290,7 @@ export async function applySetupActions(
               runner,
               preparedStateFileMigration,
               agents,
+              secretStdinRunner,
             )
       results.push({ ...action, ...applied })
     } catch (error) {
@@ -347,6 +350,7 @@ async function applySetupAction(
   runner: SetupCommandRunner,
   preparedStateFileMigration?: PreparedStateFileMigration | null,
   agents?: SetupAgentService,
+  secretStdinRunner?: SetupSecretStdinRunner,
 ): Promise<{
   status: SetupAppliedActionStatus
   message: string | null
@@ -354,6 +358,9 @@ async function applySetupAction(
 }> {
   if (action.kind === 'migrate-environment') {
     return environment.migrateEnvironment(preparedStateFileMigration)
+  }
+  if (action.kind === 'gh-sign-in') {
+    return applyGitHubSignIn(action, runner, secretStdinRunner)
   }
   if (action.kind === 'install-harness') {
     return installHarness(action.harness, action.route, runner)

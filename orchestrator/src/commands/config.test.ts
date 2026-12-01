@@ -17,6 +17,7 @@ import { getConfigEntry, listEntries, setConfigEntry } from '../config/config-se
 import { secretWriteTarget } from '../config/secret-write-target.ts'
 import {
   assertConfigWriteAllowed,
+  assertSecretValueOnStdin,
   configGetRequest,
   configListPresentation,
   configReadDestination,
@@ -28,6 +29,11 @@ import {
   register,
   secretListPresentation,
 } from './config.ts'
+
+test('secret set refuses a terminal value instead of accepting it on argv', () => {
+  expect(() => assertSecretValueOnStdin(true)).toThrow('secret value must be provided on stdin')
+  expect(() => assertSecretValueOnStdin(false)).not.toThrow()
+})
 
 const row = {
   key: 'autonomy.stage.review',

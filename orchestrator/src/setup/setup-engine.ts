@@ -111,6 +111,7 @@ export type SetupPlan = {
   harnessInstalls?: SetupHarnessInstallProposal[]
   questions: SetupQuestion[]
   notices: SetupNotice[]
+  githubTokenResolved?: boolean
   folderSelection: { options: Array<{ path: string; name: string }>; defaults: string[] }
   mcpConfigMigrations?: McpConfigMigration[]
   legacyPathSymlinks?: LegacyPathSymlink[]
@@ -396,7 +397,7 @@ function machineNotices(machine: SetupFacts): SetupNotice[] {
   else if (!machine.gh.loggedIn)
     notices.push({
       message: 'gh is signed out',
-      fix: 'gh auth login --hostname github.com',
+      fix: `gh auth login --hostname github.com; or ${PLATFORM_SLUG} machine config secret set github-token`,
       blocking: true,
     })
   if (
@@ -840,6 +841,7 @@ export function proposeSetup(
   servers: McpServer[] = [],
   hostedProjectNames: readonly string[] = [],
   credentialTrustFacts: readonly SetupCredentialTrustFact[] = [],
+  githubTokenResolved = false,
 ): SetupPlan {
   const occupied = new Set(
     register
@@ -866,6 +868,7 @@ export function proposeSetup(
     harnessInstalls,
     questions,
     notices,
+    githubTokenResolved,
     folderSelection: {
       options: repositories.map(({ path, name }) => ({ path, name })),
       defaults: repositories
