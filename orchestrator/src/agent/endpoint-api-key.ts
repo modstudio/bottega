@@ -4,12 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readEnvValuesWithHosted } from '../../../shared/env-source.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
-import {
-  classifySecretResolutionFailure,
-  isTransientSecretResolutionFailure,
-  type SecretResolutionFailureClassification,
-  secretResolutionFailure,
-} from '../../../shared/secret-resolution-failure.ts'
+import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
 import {
   type ProjectCredentialTarget,
   projectCredentialAddress,
@@ -19,6 +14,7 @@ import {
 import type { EffectiveBillingKey } from '../failure/failure.ts'
 import type { ProjectAgentKeys } from '../project/project-agent-keys.ts'
 import type { CredentialPayment } from '../run/run-credential-claim.ts'
+import { resolveSecretWithRetry } from './secret-resolution-retry.ts'
 
 type EndpointKeyRow = {
   baseUrl?: string | null
@@ -114,35 +110,6 @@ export type EndpointApiKeyDecision =
   | { ok: true; env: Record<string, string> }
   | { ok: false; refusal: string }
 
-export type EndpointApiKeyRetryDecision =
-  | { retry: true; delayMs: number }
-  | { retry: false; retriesExhausted: boolean }
-
-export const ENDPOINT_API_KEY_RESOLUTION_MAX_ATTEMPTS = 6
-/** Hosted slowness lasts seconds, so the retry window spans seconds rather than milliseconds. */
-const ENDPOINT_API_KEY_RESOLUTION_INITIAL_RETRY_DELAY_MS = 2_000
-const ENDPOINT_API_KEY_RESOLUTION_MAX_RETRY_DELAY_MS = 15_000
-
-/** Pure policy: retry only transient hosted failures, up to the endpoint-key attempt bound. */
-export function decideEndpointApiKeyRetry(
-  failure: SecretResolutionFailureClassification | null,
-  attemptNumber: number,
-  randomValue: number,
-): EndpointApiKeyRetryDecision {
-  const transient = isTransientSecretResolutionFailure(failure)
-  if (!transient || attemptNumber < 1) return { retry: false, retriesExhausted: false }
-  if (attemptNumber >= ENDPOINT_API_KEY_RESOLUTION_MAX_ATTEMPTS)
-    return { retry: false, retriesExhausted: true }
-  const baseDelayMs = Math.min(
-    ENDPOINT_API_KEY_RESOLUTION_MAX_RETRY_DELAY_MS,
-    ENDPOINT_API_KEY_RESOLUTION_INITIAL_RETRY_DELAY_MS * 2 ** (attemptNumber - 1),
-  )
-  return {
-    retry: true,
-    delayMs: Math.floor(baseDelayMs * (0.8 + randomValue * 0.4)),
-  }
-}
-
 async function resolveNamedEndpointApiKey(
   name: string,
   resolver: typeof readEnvValuesWithHosted,
@@ -150,27 +117,14 @@ async function resolveNamedEndpointApiKey(
   random: () => number,
   exhaustedRetryCommand: string,
 ): Promise<string | undefined> {
-  for (let attempt = 1; attempt <= ENDPOINT_API_KEY_RESOLUTION_MAX_ATTEMPTS; attempt += 1) {
-    try {
-      return (await resolver([name]))[name]
-    } catch (error) {
-      const retry = decideEndpointApiKeyRetry(
-        classifySecretResolutionFailure(error),
-        attempt,
-        random(),
-      )
-      if (retry.retry) {
-        await sleep(retry.delayMs)
-        continue
-      }
-      const failure = secretResolutionFailure(error, {
-        ...(retry.retriesExhausted ? { exhaustedRetryCommand } : {}),
-      })
-      if (failure)
-        throw new Error(`agent endpoint API key ${name} could not be resolved: ${failure}`)
-      throw error
-    }
-  }
+  return resolveSecretWithRetry({
+    name,
+    refusalPrefix: `agent endpoint API key ${name} could not be resolved`,
+    resolver,
+    sleep,
+    random,
+    exhaustedRetryCommand,
+  })
 }
 
 /** Pure policy: preserve local endpoint auth unless the row explicitly names a resolved secret. */

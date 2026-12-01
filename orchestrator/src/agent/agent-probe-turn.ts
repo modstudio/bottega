@@ -25,6 +25,7 @@ import { srtScope, withTransportDeadline } from '../transport/transport.ts'
 import { gooseSessionContextProfile } from '../transport/transport-goose-context-profile.ts'
 import type { WritingProbeConfinement } from './agent-writing-probe.ts'
 import type { Agent } from './agents.ts'
+import { claudeOAuthTokenEnvironment } from './claude-oauth-token.ts'
 import { endpointApiKeyForProject } from './endpoint-api-key.ts'
 
 type ProbeTurnInput = {
@@ -100,6 +101,9 @@ async function resolvedProbeEnvironment(
     ),
     ...(agent.env?.() ?? {}),
     ...(await endpoint.resolve()),
+    ...(await claudeOAuthTokenEnvironment(agent, undefined, {
+      exhaustedRetryCommand: `${PLATFORM_SLUG} agent probe ${name}`,
+    })),
     BOTTEGA_SCRATCH: scratch,
   }
   // The probe reads this turn's own rollout, so it needs the confined Codex home
