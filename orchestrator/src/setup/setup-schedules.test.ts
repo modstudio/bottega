@@ -29,12 +29,17 @@ const skipFacts = {
 
 test('schedule install plan uses the canonical labels and shared skip decision', () => {
   expect(maintenanceSchedulePlan(skipFacts)).toEqual(
-    MAINTENANCE_SCHEDULE_LABELS.map((label) => ({ label, skipReason: null })),
+    MAINTENANCE_SCHEDULE_LABELS.map((label) => ({
+      label,
+      skipReason: label === 'com.user.record-tunnel' ? 'record.tunnel_app is unset' : null,
+    })),
   )
 })
 
 test('required schedules are the unskipped canonical labels only at full level', () => {
-  expect(requiredMaintenanceLabels(skipFacts, 'full')).toEqual([...MAINTENANCE_SCHEDULE_LABELS])
+  expect(requiredMaintenanceLabels(skipFacts, 'full')).toEqual(
+    MAINTENANCE_SCHEDULE_LABELS.filter((label) => label !== 'com.user.record-tunnel'),
+  )
   expect(requiredMaintenanceLabels(skipFacts, 'record')).toEqual([])
 })
 
@@ -50,8 +55,17 @@ test('distribution schedule rendering replaces every placeholder for every label
       home: '/Users/operator',
       stateHomeEnvironment: 'BOTTEGA_STATE_HOME',
       stateHome: `/Users/operator/.local/state/${PLATFORM_SLUG}`,
+      flyctl: '/opt/homebrew/bin/flyctl',
+      recordTunnelApp: 'record-app',
+      recordTunnelLocalPort: 15432,
+      recordTunnelRemotePort: 5432,
     })
-    expect(rendered).toContain(`/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}`)
+    if (label === 'com.user.record-tunnel') {
+      expect(rendered).toContain('/opt/homebrew/bin/flyctl')
+      expect(rendered).toContain('record-app')
+    } else {
+      expect(rendered).toContain(`/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}`)
+    }
     expect(rendered.match(/__[A-Z0-9_]+__/g)).toBeNull()
     if (label === 'com.user.hub-collect') {
       expect(rendered).toContain(`<string>/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}</string>`)
@@ -78,6 +92,10 @@ test('record sync schedule drains the queue before record push', () => {
     home: '/Users/operator',
     stateHomeEnvironment: 'BOTTEGA_STATE_HOME',
     stateHome: `/Users/operator/.local/state/${PLATFORM_SLUG}`,
+    flyctl: '/opt/homebrew/bin/flyctl',
+    recordTunnelApp: 'record-app',
+    recordTunnelLocalPort: 15432,
+    recordTunnelRemotePort: 5432,
   })
   const remove = rendered.indexOf('rm -f &quot;')
   const push = rendered.indexOf('record push')
@@ -101,6 +119,10 @@ test('systemd schedule units render every placeholder and preserve intervals and
     home: '/home/operator',
     stateHomeEnvironment: STATE_HOME_ENV,
     stateHome: `/home/operator/.local/state/${PLATFORM_SLUG}`,
+    flyctl: '/home/operator/.local/bin/flyctl',
+    recordTunnelApp: 'record-app',
+    recordTunnelLocalPort: 15432,
+    recordTunnelRemotePort: 5432,
   }
   const queue = recordSyncQueueDirectory({ [STATE_HOME_ENV]: values.stateHome })
   const expectations = new Map<string, string[]>([
@@ -118,6 +140,14 @@ test('systemd schedule units render every placeholder and preserve intervals and
         `ExecStart="${values.bottegaBin}" record pull --watch`,
         'Restart=always',
         'WantedBy=default.target',
+      ],
+    ],
+    [
+      'record-tunnel.service',
+      [
+        `ExecStart="${values.flyctl}" proxy 15432:5432 -a record-app`,
+        `Environment="HOME=${values.home}"`,
+        'RestartSec=30',
       ],
     ],
   ])

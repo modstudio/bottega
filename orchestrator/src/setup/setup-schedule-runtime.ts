@@ -3,6 +3,7 @@
 
 import { homedir } from 'node:os'
 import { runningInstallationIdentity } from '../../../shared/install-root.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import { schedulePlatformSupported } from '../../../shared/schedule-policy.ts'
 import { resolveStateRoot, STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import type {
@@ -39,6 +40,10 @@ function scheduleValues(): ScheduleRenderValues {
     home: homedir(),
     stateHomeEnvironment: STATE_HOME_ENV,
     stateHome: resolveStateRoot(process.env),
+    flyctl: Bun.which('flyctl') ?? '',
+    recordTunnelApp: readMachineValue('record.tunnel_app'),
+    recordTunnelLocalPort: readMachineValue('record.tunnel_local_port'),
+    recordTunnelRemotePort: readMachineValue('record.tunnel_remote_port'),
   }
 }
 

@@ -12,8 +12,10 @@ import {
   LAUNCH_AGENT_PLACEHOLDERS,
   MONITOR_BACKSTOP_SECONDS,
 } from '../shared/launch-agent-render.ts'
+import { LAUNCHD_TEMPLATE_OWNERS } from '../shared/launchd-owners.ts'
 import { readMachineValue } from '../shared/machine-config.ts'
 import {
+  LAUNCHD_ONLY_LABELS,
   LAUNCHD_TEMPLATE_PATHS,
   SYSTEMD_TEMPLATE_DIRECTORY,
   SYSTEMD_UNIT_SUFFIXES,
@@ -27,14 +29,11 @@ import {
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-const templateDirectories = [
-  { directory: 'ops/launchd', concern: join(repositoryRoot, 'ops'), installer: 'ops/install.sh' },
-  {
-    directory: 'hub/launchd',
-    concern: join(repositoryRoot, 'hub'),
-    installer: 'hub/bin/install-launchd.sh',
-  },
-] as const
+const templateDirectories = LAUNCHD_TEMPLATE_OWNERS.map((owner) => ({
+  directory: `${owner.concern}/${owner.directory}`,
+  concern: join(repositoryRoot, owner.concern),
+  installer: owner.command,
+}))
 
 const mappedSystemdUnits = new Set(Object.values(SYSTEMD_UNITS).flat())
 
@@ -50,6 +49,36 @@ export function systemdTemplateMappingErrors(names: readonly string[]): string[]
       .filter((name) => !diskUnits.includes(name))
       .map((name) => `${SYSTEMD_TEMPLATE_DIRECTORY}/${name}: mapped systemd unit file is missing`),
   ]
+}
+
+/** Refuse a launchd label without exactly one systemd mapping or launchd-only reason. */
+export function launchdCoverageErrors(
+  labels: readonly string[],
+  systemdLabels: ReadonlySet<string>,
+  launchdOnlyLabels: Readonly<Record<string, string>>,
+): string[] {
+  const templates = new Set(labels)
+  const errors: string[] = []
+  for (const label of labels) {
+    const systemd = systemdLabels.has(label)
+    const launchdOnly = Object.hasOwn(launchdOnlyLabels, label)
+    if (!systemd && !launchdOnly) {
+      errors.push(
+        `${label}: launchd template has no Linux disposition; add a SYSTEMD_UNITS entry or a LAUNCHD_ONLY_LABELS entry with a reason`,
+      )
+    } else if (systemd && launchdOnly) {
+      errors.push(
+        `${label}: launchd template is in both SYSTEMD_UNITS and LAUNCHD_ONLY_LABELS; remove one entry`,
+      )
+    }
+  }
+  for (const [label, reason] of Object.entries(launchdOnlyLabels)) {
+    if (!reason.trim()) errors.push(`${label}: LAUNCHD_ONLY_LABELS reason must not be empty`)
+    if (!templates.has(label)) {
+      errors.push(`${label}: LAUNCHD_ONLY_LABELS entry names no launchd template; remove the entry`)
+    }
+  }
+  return errors
 }
 
 const stateHomeExemptions = new Map<string, string>([
@@ -69,6 +98,7 @@ const stateHomeExemptions = new Map<string, string>([
     'ops/launchd/com.user.record-tunnel.plist.template',
     'runs flyctl only; never opens a platform store',
   ],
+  ['ops/systemd/record-tunnel.service', 'runs flyctl only; never opens a platform store'],
 ])
 
 /** Every `__NAME__` placeholder the text mentions, in first-seen order. */
@@ -376,6 +406,22 @@ function main(): void {
     }
     errors = errors.concat(
       systemdTemplateMappingErrors(readdirSync(join(repositoryRoot, SYSTEMD_TEMPLATE_DIRECTORY))),
+    )
+    const launchdLabels = templates
+      .map(({ name }) => name)
+      .filter((name) => name.endsWith('.plist.template'))
+      .map((name) =>
+        name
+          .split('/')
+          .at(-1)!
+          .replace(/\.plist\.template$/, ''),
+      )
+    errors = errors.concat(
+      launchdCoverageErrors(
+        launchdLabels,
+        new Set(Object.keys(SYSTEMD_UNITS)),
+        LAUNCHD_ONLY_LABELS,
+      ),
     )
     errors = errors.concat(checkStateHomeExemptions(templates.map((template) => template.name)))
   } finally {

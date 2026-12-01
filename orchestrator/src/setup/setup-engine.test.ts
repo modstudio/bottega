@@ -240,6 +240,12 @@ test('plans release schedules for full Darwin and Linux distributions when defin
     'install-schedules',
   )
   expect(actionsFor({ installationKind: 'checkout' })).not.toContain('install-schedules')
+  expect(
+    actionsFor({
+      installationKind: 'checkout',
+      schedules: [{ ...schedule, label: 'com.user.record-tunnel', installed: false }],
+    }),
+  ).not.toContain('install-schedules')
   expect(actionsFor({ machineLevel: 'record' })).not.toContain('install-schedules')
 })
 
@@ -261,6 +267,22 @@ test('warns about Linux timer logout only when linger is off', () => {
 
   expect(noticesFor(false)).toContainEqual({
     message: 'systemd user timers stop at logout because linger is off',
+    fix: 'loginctl enable-linger operator',
+    blocking: false,
+  })
+  expect(
+    noticesFor(false, {
+      schedules: [
+        {
+          label: 'com.user.record-tunnel',
+          installed: true,
+          loaded: true,
+          definitionMatches: true,
+        },
+      ],
+    }),
+  ).toContainEqual({
+    message: 'systemd user timers and the record tunnel stop at logout because linger is off',
     fix: 'loginctl enable-linger operator',
     blocking: false,
   })

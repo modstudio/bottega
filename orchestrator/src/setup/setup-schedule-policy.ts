@@ -31,6 +31,10 @@ export type ScheduleRenderValues = {
   home: string
   stateHomeEnvironment: string
   stateHome: string
+  flyctl: string
+  recordTunnelApp: string
+  recordTunnelLocalPort: number
+  recordTunnelRemotePort: number
 }
 
 const maintenanceSchedulePlaceholderBuilders = {
@@ -39,6 +43,12 @@ const maintenanceSchedulePlaceholderBuilders = {
   __HOME__: (values: ScheduleRenderValues) => values.home,
   __STATE_HOME_ENV__: (values: ScheduleRenderValues) => values.stateHomeEnvironment,
   __STATE_HOME__: (values: ScheduleRenderValues) => values.stateHome,
+  __FLYCTL__: (values: ScheduleRenderValues) => values.flyctl,
+  __RECORD_TUNNEL_APP__: (values: ScheduleRenderValues) => values.recordTunnelApp,
+  __RECORD_TUNNEL_LOCAL_PORT__: (values: ScheduleRenderValues) =>
+    String(values.recordTunnelLocalPort),
+  __RECORD_TUNNEL_REMOTE_PORT__: (values: ScheduleRenderValues) =>
+    String(values.recordTunnelRemotePort),
   __RECORD_SYNC_QUEUE__: (values: ScheduleRenderValues) =>
     recordSyncQueueDirectory({ [STATE_HOME_ENV]: values.stateHome }),
   __RECORD_SYNC_MARKER__: () => RECORD_SYNC_PENDING_MARKER,

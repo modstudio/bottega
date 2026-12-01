@@ -55,7 +55,7 @@ test('a service-only systemd label activates its service', () => {
   expect(systemdActivationUnits('com.user.hub-collect')).toEqual(['hub-collect.service'])
 })
 
-test('declared long-running labels exactly match systemd and launchd templates', () => {
+test('declared restart-on-update labels exclude the deploy-critical record tunnel', () => {
   const root = resolve(import.meta.dir, '..')
   const systemdLongRunning = MAINTENANCE_SCHEDULE_LABELS.filter((label) =>
     SYSTEMD_UNITS[label].some(
@@ -71,6 +71,7 @@ test('declared long-running labels exactly match systemd and launchd templates',
       readFileSync(resolve(root, LAUNCHD_TEMPLATE_PATHS[label]), 'utf8'),
     ),
   )
-  expect(systemdLongRunning).toEqual([...LONG_RUNNING_MAINTENANCE_LABELS])
-  expect(launchdLongRunning).toEqual([...LONG_RUNNING_MAINTENANCE_LABELS])
+  expect(systemdLongRunning).toEqual(['com.user.record-tunnel', ...LONG_RUNNING_MAINTENANCE_LABELS])
+  expect(launchdLongRunning).toEqual(['com.user.record-tunnel', ...LONG_RUNNING_MAINTENANCE_LABELS])
+  expect(LONG_RUNNING_MAINTENANCE_LABELS).not.toContain('com.user.record-tunnel')
 })

@@ -381,6 +381,12 @@ export function deriveKeyPrefix(name: string, occupied: ReadonlySet<string>): st
   }
 }
 
+function systemdLingerMessage(schedules: SetupFacts['schedules']): string {
+  return schedules.some(({ label, installed }) => label === 'com.user.record-tunnel' && installed)
+    ? 'systemd user timers and the record tunnel stop at logout because linger is off'
+    : 'systemd user timers stop at logout because linger is off'
+}
+
 function machineNotices(machine: SetupFacts): SetupNotice[] {
   const notices: SetupNotice[] = []
   const nodeNotice = developerNodeNotice({
@@ -418,7 +424,7 @@ function machineNotices(machine: SetupFacts): SetupNotice[] {
       machine.machineLevel === null
     if (machine.scheduleLinger === false && schedulesRequired) {
       notices.push({
-        message: 'systemd user timers stop at logout because linger is off',
+        message: systemdLingerMessage(machine.schedules ?? []),
         fix: `loginctl enable-linger ${machine.scheduleUser ?? '<user>'}`,
         blocking: false,
       })

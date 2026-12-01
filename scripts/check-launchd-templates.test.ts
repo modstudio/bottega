@@ -8,6 +8,7 @@ import {
   installerPlaceholders,
   installerPlaceholderValues,
   installerRenderRules,
+  launchdCoverageErrors,
   launchdFieldTypeViolations,
   missingInstallRules,
   systemdTemplateMappingErrors,
@@ -109,6 +110,7 @@ describe('systemdTemplateMappingErrors', () => {
     'orch-record-sync.timer',
     'orch-record-sync.path',
     'hub-collect.service',
+    'record-tunnel.service',
   ]
 
   test('accepts exactly the mapped units', () => {
@@ -119,6 +121,46 @@ describe('systemdTemplateMappingErrors', () => {
     expect(systemdTemplateMappingErrors([...mappedNames.slice(1), 'stray.timer'])).toEqual([
       'ops/systemd/stray.timer: systemd unit is not in SYSTEMD_UNITS',
       'ops/systemd/orch-sweep.service: mapped systemd unit file is missing',
+    ])
+  })
+})
+
+describe('launchdCoverageErrors', () => {
+  test('accepts labels with exactly one systemd mapping or launchd-only reason', () => {
+    expect(
+      launchdCoverageErrors(
+        ['com.user.systemd', 'com.user.launchd'],
+        new Set(['com.user.systemd']),
+        { 'com.user.launchd': 'macOS tooling' },
+      ),
+    ).toEqual([])
+  })
+
+  test('refuses a label with no Linux disposition', () => {
+    expect(launchdCoverageErrors(['com.user.missing'], new Set(), {})).toEqual([
+      'com.user.missing: launchd template has no Linux disposition; add a SYSTEMD_UNITS entry or a LAUNCHD_ONLY_LABELS entry with a reason',
+    ])
+  })
+
+  test('refuses a label mapped in both places', () => {
+    expect(
+      launchdCoverageErrors(['com.user.duplicate'], new Set(['com.user.duplicate']), {
+        'com.user.duplicate': 'macOS tooling',
+      }),
+    ).toEqual([
+      'com.user.duplicate: launchd template is in both SYSTEMD_UNITS and LAUNCHD_ONLY_LABELS; remove one entry',
+    ])
+  })
+
+  test('refuses an empty reason and a declaration without a template', () => {
+    expect(
+      launchdCoverageErrors(['com.user.empty'], new Set(), {
+        'com.user.empty': ' ',
+        'com.user.stale': 'macOS tooling',
+      }),
+    ).toEqual([
+      'com.user.empty: LAUNCHD_ONLY_LABELS reason must not be empty',
+      'com.user.stale: LAUNCHD_ONLY_LABELS entry names no launchd template; remove the entry',
     ])
   })
 })

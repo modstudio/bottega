@@ -9,9 +9,12 @@ import { installerRemedy } from '../health/launch-agent-doctor.ts'
 const CONNECTION_FAILURE =
   /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b|failed to connect|connection (?:refused|closed|reset)|connect(?:ion)? timed out|connection timeout/i
 
-const RECORD_TUNNEL_REMEDY = 'launchctl kickstart -k gui/$(id -u)/com.user.record-tunnel'
-
-export const RECORD_TUNNEL_DOWN_REMEDY = `run ${RECORD_TUNNEL_REMEDY}`
+/** Render the supervised tunnel restart remedy for the host platform. */
+export function recordTunnelDownRemedy(platform: NodeJS.Platform): string {
+  return platform === 'linux'
+    ? 'run systemctl --user restart record-tunnel.service'
+    : 'run launchctl kickstart -k gui/$(id -u)/com.user.record-tunnel'
+}
 
 /** Render the configuration and installation remedy for this running installation. */
 export function recordTunnelUnconfiguredRemedy(): string {
@@ -37,10 +40,11 @@ export function recordTunnelIsUnconfigured(facts: RecordTunnelConfigurationFacts
 export function recordTunnelFailure(
   message: string,
   facts: RecordTunnelConfigurationFacts,
+  platform: NodeJS.Platform,
 ): string {
   if (!CONNECTION_FAILURE.test(message)) return message
   if (recordTunnelIsUnconfigured(facts))
     return `${message}\nrecord tunnel is unconfigured; ${recordTunnelUnconfiguredRemedy()}`
   if (!facts.tunnelApp) return message
-  return `${message}\nrecord tunnel com.user.record-tunnel is unavailable; ${RECORD_TUNNEL_DOWN_REMEDY}`
+  return `${message}\nrecord tunnel com.user.record-tunnel is unavailable; ${recordTunnelDownRemedy(platform)}`
 }
