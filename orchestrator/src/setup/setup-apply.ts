@@ -58,8 +58,10 @@ export type SetupProjectService = {
     canon: boolean
     settings: AddAction['settings']
     allowIncomplete: boolean
+    selectedSpace?: string
   }): Promise<unknown>
   fillAbsent(input: { name: string; fill: SetAction['fill'] }): Promise<unknown>
+  adoptClonedCheckout?(name: string, path: string): Promise<unknown>
   currentRecipePath?(name: string): string | null
 }
 
@@ -343,12 +345,15 @@ function applyMachineSettingAction(
   return null
 }
 
-function applySignInAction(
+function applySignInOrCloneAction(
   action: SetupAction,
+  service: SetupProjectService,
   runner: SetupCommandRunner,
   secretStdinRunner?: SetupSecretStdinRunner,
-): ReturnType<typeof applyGitHubSignIn> | null {
-  return action.kind === 'gh-sign-in' ? applyGitHubSignIn(action, runner, secretStdinRunner) : null
+): ReturnType<typeof applyGitHubSignIn> | ReturnType<typeof applyCloneProject> | null {
+  if (action.kind === 'gh-sign-in') return applyGitHubSignIn(action, runner, secretStdinRunner)
+  if (action.kind === 'clone-project') return applyCloneProject(action, service, runner)
+  return null
 }
 
 function applyHarnessAction(
@@ -378,8 +383,8 @@ async function applySetupAction(
   if (action.kind === 'migrate-environment') {
     return environment.migrateEnvironment(preparedStateFileMigration)
   }
-  const signIn = applySignInAction(action, runner, secretStdinRunner)
-  if (signIn) return signIn
+  const signInOrClone = applySignInOrCloneAction(action, service, runner, secretStdinRunner)
+  if (signInOrClone) return signInOrClone
   const harness = applyHarnessAction(action, runner)
   if (harness) return harness
   if (action.kind === 'install-verify') {
@@ -415,6 +420,48 @@ async function applySetupAction(
   const projectAction = await applyProjectAction(action, service)
   if (projectAction) return projectAction
   return { status: 'unchanged', message: null }
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await lstat(path)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
+async function applyCloneProject(
+  action: Extract<SetupAction, { kind: 'clone-project' }>,
+  service: SetupProjectService,
+  runner: SetupCommandRunner,
+): Promise<{ status: SetupAppliedActionStatus; message: string | null }> {
+  if (await pathExists(action.path)) {
+    return {
+      status: 'unchanged',
+      message: `${action.path} already exists; the directory was left untouched; register it with: ${PLATFORM_SLUG} project add ${action.path} --name ${action.project.name}`,
+    }
+  }
+  const result = runner(
+    [action.bin, 'repo', 'clone', action.project.repository, action.path],
+    SETUP_COMMAND_TIMEOUT_MS,
+  )
+  if (result.exitCode !== 0 || result.timedOut || result.error) {
+    if (await pathExists(action.path)) await rm(action.path, { recursive: true, force: true })
+    const ghMessage = result.stderr.trim() || result.stdout.trim()
+    throw new Error(
+      `gh repo clone ${action.project.repository} ${action.path} refused: ${ghMessage ? screenedMcpField(ghMessage) : commandFailureReason(result)}`,
+    )
+  }
+  try {
+    if (!service.adoptClonedCheckout) throw new Error('clone adoption service is unavailable')
+    await service.adoptClonedCheckout(action.project.name, action.path)
+  } catch (error) {
+    if (await pathExists(action.path)) await rm(action.path, { recursive: true, force: true })
+    throw error
+  }
+  return { status: 'applied', message: null }
 }
 
 async function applyProjectAction(

@@ -148,6 +148,35 @@ test('the real record app refuses a stale project revision and names the pull re
   ).toEqual([{ name: 'newer-project' }])
 })
 
+test('a legacy upsert preserves a stored repository and a declared repository replaces it', async () => {
+  const sql = pgliteSql(database)
+  const id = newRecordId()
+  const write = (settings: Record<string, unknown>) =>
+    upsertHostedProjectRow(sql, {
+      id,
+      spaceId,
+      name: 'repository-upsert',
+      path: '/w/repository-upsert',
+      stack: null,
+      canon: true,
+      retiredAt: null,
+      columns: hostedProjectColumns(settings, 'repository-upsert'),
+    })
+  const repository = async () =>
+    (
+      await database.query<{ repository: string | null }>(
+        'SELECT repository FROM project WHERE id=$1',
+        [id],
+      )
+    ).rows[0]?.repository
+
+  await write({ repository: 'acme/original' })
+  await write({})
+  expect(await repository()).toBe('acme/original')
+  await write({ repository: 'acme/replacement' })
+  expect(await repository()).toBe('acme/replacement')
+})
+
 test('project set refuses after another machine writes a newer project revision', async () => {
   const application = recordApp()
   const id = newRecordId()

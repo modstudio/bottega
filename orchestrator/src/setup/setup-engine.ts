@@ -63,6 +63,15 @@ export type SetupNotice = {
   blocking: boolean
   folderPath?: string
 }
+export type SetupCloneCandidate = {
+  name: string
+  repository: string | null
+  path: string
+  spaceName: string
+  existingTarget: boolean
+  alreadyLocal: boolean
+  missingCheckoutMessage: string
+}
 export type SetupAgent = {
   name: string
   harness: string
@@ -115,6 +124,7 @@ export type SetupPlan = {
   questions: SetupQuestion[]
   notices: SetupNotice[]
   githubTokenProbe?: GitHubTokenProbe
+  cloneProjects?: Array<{ project: SetupCloneCandidate & { repository: string }; path: string }>
   folderSelection: { options: Array<{ path: string; name: string }>; defaults: string[] }
   mcpConfigMigrations?: McpConfigMigration[]
   legacyPathSymlinks?: LegacyPathSymlink[]
@@ -859,6 +869,7 @@ export function proposeSetup(
   hostedProjectNames: readonly string[] = [],
   credentialTrustFacts: readonly SetupCredentialTrustFact[] = [],
   githubTokenProbe: GitHubTokenProbe = { state: 'not-set' },
+  hostedCloneProjects: readonly SetupCloneCandidate[] = [],
 ): SetupPlan {
   const occupied = new Set(
     register
@@ -878,6 +889,36 @@ export function proposeSetup(
     proposeRepository(repository, register, occupied, questions, notices, resolveLifecycle),
   )
   const hosted = new Set(hostedProjectNames)
+  const cloneProjects: NonNullable<SetupPlan['cloneProjects']> = []
+  for (const project of hostedCloneProjects) {
+    if (project.alreadyLocal || project.existingTarget) continue
+    const path = project.path
+    if (!project.repository) {
+      notices.push({
+        message: project.missingCheckoutMessage,
+        fix: `${PLATFORM_SLUG} project set ${project.name} --settings '{"repository":"<owner>/<name>"}'`,
+        blocking: false,
+      })
+      continue
+    }
+    if (!machine.gh.path) {
+      notices.push({
+        message: `${project.name} cannot be cloned because gh is not installed`,
+        fix: 'install gh',
+        blocking: false,
+      })
+      continue
+    }
+    if (!machine.gh.loggedIn && githubTokenProbe.state !== 'resolved') {
+      notices.push({
+        message: `${project.name} cannot be cloned until gh is signed in`,
+        fix: ghSignedOutFix(githubTokenProbe),
+        blocking: false,
+      })
+      continue
+    }
+    cloneProjects.push({ project: { ...project, repository: project.repository }, path })
+  }
   return {
     facts: { machine, repositories },
     proposals,
@@ -886,6 +927,7 @@ export function proposeSetup(
     questions,
     notices,
     githubTokenProbe,
+    cloneProjects,
     folderSelection: {
       options: repositories.map(({ path, name }) => ({ path, name })),
       defaults: repositories

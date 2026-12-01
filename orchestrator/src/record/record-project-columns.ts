@@ -29,6 +29,7 @@ export const PROJECT_SETTINGS_NOT_IMPORTED = [
 export type HostedProjectColumns = {
   agentKeys: JsonObject | null
   visibility: RepositoryVisibility | null
+  repository: string | null
   keyPrefixes: string[]
   managedContext: boolean
   landingBranch: string | null
@@ -68,6 +69,7 @@ type HostedSettingKey = Exclude<
 export const PROJECT_SETTING_COLUMNS = {
   agentKeys: 'agentKeys',
   visibility: 'visibility',
+  repository: 'repository',
   color: 'color',
   colorDark: 'colorDark',
   docs: 'docs',
@@ -181,6 +183,10 @@ export function hostedProjectColumns(
   return {
     [PROJECT_SETTING_COLUMNS.agentKeys]: settingDocument(settings, 'agentKeys', project),
     [PROJECT_SETTING_COLUMNS.visibility]: optionalVisibility(settings.visibility, project),
+    [PROJECT_SETTING_COLUMNS.repository]: optionalString(
+      settings.repository,
+      `project ${project} settings.repository`,
+    ),
     [PROJECT_SETTING_COLUMNS.keyPrefixes]:
       optionalStringArray(settings, 'keyPrefixes', project) ?? [],
     [PROJECT_SETTING_COLUMNS.managedContext]: settings.managedContext === true,

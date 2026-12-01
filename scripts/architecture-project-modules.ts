@@ -85,6 +85,10 @@ export const projectModules: ProjectModule[] = [
     '../project-space-cache.ts',
     './projects.ts',
   ]),
+  module('orchestrator/src/project/project-repository-decision.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+  ]),
   module('orchestrator/src/project/project-add-decision.ts', [
     '../../../shared/brand.ts',
     '../../../shared/project-trunk.ts',

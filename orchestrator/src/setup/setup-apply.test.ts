@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -130,6 +131,83 @@ test('dispatches gh sign-in through the secret stdin runner', async () => {
     ['/bin/gh', 'auth', 'status', '--hostname', 'github.com'],
     ['/bin/gh', 'auth', 'setup-git'],
   ])
+})
+
+test('a failed clone removes its new target and an existing target is never touched', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'setup-clone-'))
+  temporary.push(root)
+  const target = join(root, 'alpha')
+  const hosted = {
+    spaceName: 'Team',
+    name: 'alpha',
+    repository: 'acme/alpha',
+    path: target,
+    existingTarget: false,
+    alreadyLocal: false,
+    missingCheckoutMessage: 'alpha is missing',
+  }
+  const clone: SetupAction = {
+    kind: 'clone-project',
+    bin: '/bin/gh',
+    project: hosted,
+    path: target,
+  }
+  const service = {
+    add: async () => {},
+    fillAbsent: async () => {},
+    adoptClonedCheckout: async () => {},
+  }
+  const failed = await applySetupActions([clone], service, (argv) => {
+    expect(argv).toEqual(['/bin/gh', 'repo', 'clone', 'acme/alpha', target])
+    mkdirSync(target)
+    return commandResult(1, 'clone rejected')
+  })
+  expect(failed[0]).toMatchObject({ status: 'refused' })
+  expect(failed[0]?.message).toContain('clone rejected')
+  expect(existsSync(target)).toBe(false)
+
+  mkdirSync(target)
+  let runs = 0
+  const existing = await applySetupActions([clone], service, () => {
+    runs++
+    return commandResult(0)
+  })
+  expect(existing[0]).toMatchObject({ status: 'unchanged' })
+  expect(existing[0]?.message).toBe(
+    `${target} already exists; the directory was left untouched; register it with: ${PLATFORM_SLUG} project add ${target} --name alpha`,
+  )
+  expect(runs).toBe(0)
+  expect(existsSync(target)).toBe(true)
+})
+
+test('a cloned project is registered through the hosted adoption service', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'setup-clone-register-'))
+  temporary.push(root)
+  const target = join(root, 'alpha')
+  const hosted = {
+    spaceName: 'Team',
+    name: 'alpha',
+    repository: 'acme/alpha',
+    path: target,
+    existingTarget: false,
+    alreadyLocal: false,
+    missingCheckoutMessage: 'alpha is missing',
+  }
+  const adopted: unknown[] = []
+  const results = await applySetupActions(
+    [{ kind: 'clone-project', bin: '/bin/gh', project: hosted, path: target }],
+    {
+      add: async () => {},
+      fillAbsent: async () => {},
+      adoptClonedCheckout: async (...input) => adopted.push(input),
+    },
+    () => {
+      mkdirSync(target)
+      return commandResult(0)
+    },
+  )
+  expect(results[0]?.status).toBe('applied')
+  expect(adopted).toEqual([['alpha', target]])
 })
 
 test('refuses a machine level action when its environment writer is unavailable', async () => {
