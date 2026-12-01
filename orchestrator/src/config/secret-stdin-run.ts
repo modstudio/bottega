@@ -1,23 +1,18 @@
 // concern: config-secret-stdin-run
 /** Resolves one named secret and streams it to a child without placing it on argv. */
 
+import { startBounded } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolveEnvValuesWithHosted } from '../../../shared/env-source.ts'
 
 export type SecretStdinRunResult = { exitCode: number; stdout: string; stderr: string }
 type SecretResolver = typeof resolveEnvValuesWithHosted
-
-export type SecretStdinChild = {
-  stdin: { write(value: string): unknown; end(): unknown }
-  stdout: ReadableStream<Uint8Array>
-  stderr: ReadableStream<Uint8Array>
-  exited: Promise<number>
-}
-
-export type SecretStdinSpawn = (argv: readonly string[]) => SecretStdinChild
-
-const spawnSecretStdinChild: SecretStdinSpawn = (argv) =>
-  Bun.spawn([...argv], { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' }) as SecretStdinChild
+export type SecretStdinSpawn = (
+  argv: readonly string[],
+  stdin: string,
+) => Promise<SecretStdinRunResult>
+const spawnSecretStdinChild: SecretStdinSpawn = (argv, stdin) =>
+  startBounded(argv, { budget: 'setup-command', stdin })
 
 function mask(value: string, secret: string): string {
   return value.replaceAll(secret, '[secret]')
@@ -37,13 +32,6 @@ export async function runWithSecretOnStdin(
       `${secretName} does not resolve; run ${PLATFORM_SLUG} machine config secret set ${secretName}`,
     )
   }
-  const child = spawn(argv)
-  child.stdin.write(`${secret}\n`)
-  child.stdin.end()
-  const [exitCode, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ])
+  const { exitCode, stdout, stderr } = await spawn(argv, `${secret}\n`)
   return { exitCode, stdout: mask(stdout, secret), stderr: mask(stderr, secret) }
 }

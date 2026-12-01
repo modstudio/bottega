@@ -1,14 +1,15 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { machine } from '../../test/fixtures/setup-engine.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { proposeSetup } from './setup-engine.ts'
+import { applyGitHubSignIn } from './setup-gh-sign-in.ts'
 import type { SetupCommandResult, SetupCommandRunner } from './setup-mcp.ts'
 import {
   planSetupActions,
   recommendedAnswers,
   setupActionPrerequisiteKinds,
 } from './setup-planner.ts'
-import { applyGitHubSignIn } from './setup-gh-sign-in.ts'
 
 const result = (exitCode: number): SetupCommandResult => ({
   exitCode,
@@ -26,9 +27,14 @@ test('a resolved token plans sign-in only while gh is signed out', () => {
   const kinds = planSetupActions(plan, recommendedAnswers(plan)).map(({ kind }) => kind)
   expect(kinds).toContain('gh-sign-in')
   expect(kinds.indexOf('migrate-environment')).toBeLessThan(kinds.indexOf('gh-sign-in'))
+  expect(
+    planSetupActions({ ...plan, githubTokenResolved: false }, recommendedAnswers(plan)).map(
+      ({ kind }) => kind,
+    ),
+  ).not.toContain('gh-sign-in')
   const notice = plan.notices.find(({ message }) => message === 'gh is signed out')
   expect(notice?.fix).toContain('gh auth login --hostname github.com')
-  expect(notice?.fix).toContain('bottega machine config secret set github-token')
+  expect(notice?.fix).toContain(`${PLATFORM_SLUG} machine config secret set github-token`)
 })
 
 test('apply re-checks auth, skips a new sign-in, and never logs it out', async () => {
@@ -70,7 +76,7 @@ test('a rejected token refuses by name and logs out the partial sign-in', async 
   }
 
   expect(refusal).toContain('github-token was rejected')
-  expect(refusal).toContain('bottega machine config secret set github-token')
+  expect(refusal).toContain(`${PLATFORM_SLUG} machine config secret set github-token`)
   expect(refusal).not.toContain(token)
   expect(commands).toEqual([
     ['/bin/gh', 'auth', 'status', '--hostname', 'github.com'],

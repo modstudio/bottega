@@ -1,27 +1,15 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { runWithSecretOnStdin, type SecretStdinSpawn } from './secret-stdin-run.ts'
-
-const stream = (value: string): ReadableStream<Uint8Array> =>
-  new Response(value).body as ReadableStream<Uint8Array>
 
 test('a named secret reaches the child only on stdin and is masked from captured output', async () => {
   const token = 'fixture-github-token-2707'
   const writes: string[] = []
-  let closed = false
   let capturedArgv: readonly string[] = []
-  const spawn: SecretStdinSpawn = (argv) => {
+  const spawn: SecretStdinSpawn = async (argv, stdin) => {
     capturedArgv = argv
-    return {
-      stdin: {
-        write: (value) => writes.push(value),
-        end: () => {
-          closed = true
-        },
-      },
-      stdout: stream(`accepted ${token}`),
-      stderr: stream(`screened ${token}`),
-      exited: Promise.resolve(0),
-    }
+    writes.push(stdin)
+    return { exitCode: 0, stdout: `accepted ${token}`, stderr: `screened ${token}` }
   }
 
   const result = await runWithSecretOnStdin(
@@ -34,7 +22,6 @@ test('a named secret reaches the child only on stdin and is masked from captured
   expect(capturedArgv).toEqual(['gh', 'auth', 'login', '--hostname', 'github.com', '--with-token'])
   expect(JSON.stringify(capturedArgv)).not.toContain(token)
   expect(writes).toEqual([`${token}\n`])
-  expect(closed).toBeTrue()
   expect(result).toEqual({
     exitCode: 0,
     stdout: 'accepted [secret]',
@@ -49,14 +36,14 @@ test('an unresolved name refuses with the exact storage remedy without spawning'
     runWithSecretOnStdin(
       'github-token',
       ['gh'],
-      () => {
+      async () => {
         spawned = true
         throw new Error('unreachable')
       },
       async () => ({ values: {}, sealedEmpty: [] }),
     ),
   ).rejects.toThrow(
-    'github-token does not resolve; run bottega machine config secret set github-token',
+    `github-token does not resolve; run ${PLATFORM_SLUG} machine config secret set github-token`,
   )
   expect(spawned).toBeFalse()
 })

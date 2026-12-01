@@ -53,8 +53,8 @@ import {
   setupEnvironmentService,
 } from './setup-environment-runtime.ts'
 import { gatherSetupFacts } from './setup-facts.ts'
-import { githubTokenResolves } from './setup-gh-sign-in.ts'
 import { nonInteractiveSetupFolders, selectSetupFolders } from './setup-folder-selection.ts'
+import { githubTokenResolves } from './setup-gh-sign-in.ts'
 import { captureLegacyPathSymlinks, pathDirectories } from './setup-legacy-path.ts'
 import { stableMcpServers } from './setup-mcp.ts'
 import { captureMcpConfigMigrations } from './setup-mcp-config-migration.ts'

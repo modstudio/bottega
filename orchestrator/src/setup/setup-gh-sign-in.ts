@@ -10,7 +10,7 @@ import {
   type SetupCommandRunner,
 } from './setup-mcp.ts'
 
-export const GITHUB_TOKEN_SECRET = 'github-token'
+const GITHUB_TOKEN_SECRET = 'github-token'
 const SECRET_REMEDY = `${PLATFORM_SLUG} machine config secret set ${GITHUB_TOKEN_SECRET}`
 export type SetupSecretStdinRunner = (
   secretName: string,
@@ -56,4 +56,3 @@ export async function applyGitHubSignIn(
   }
   return { status: 'applied', message: null }
 }
-
