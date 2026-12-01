@@ -56,6 +56,17 @@ export const NOTE_CLASS_QUESTION_V3: ChoiceQuestion = {
   },
 }
 
+export const NOTE_CLASS_QUESTION_V4: ChoiceQuestion = {
+  ...NOTE_CLASS_QUESTION_V3,
+  version: 4,
+  criteria: {
+    ...NOTE_CLASS_QUESTION_V3.criteria,
+    C1: 'Unbounded calls: code calls a process, network service or lock with no deadline at all, so when the callee hangs, the caller waits indefinitely. A call that is only slow, a timeout that did fire, or a process that outlives its owner is not this class.',
+    C2: 'Shared state changed and reported as success: a verb writes shared state (a record, file, branch or remote resource), partly or fully, and then reports success, or reports a failure that hides the write; the note shows both the write and the misleading report. A wrong exit code or message where nothing was written, a missing verb or writer, a refusal that changes nothing, or a step that assumes the wrong lifecycle state is not this class.',
+    C10: "Lifecycle steps out of step: one workflow step or verb acts on a tree, run, cursor, merge or release state that another lifecycle step has already moved past, or never reaches, so following the lifecycle as written refuses, loops or stalls. A refusal whose cause or remedy is wrong (C13), a missing verb, a claim or resource that outlives its owner, or one verb's wrong output is not this class.",
+  },
+}
+
 export const NOTE_CLASS_ACCEPT_CONFIDENCE = 0.8
 export type NoteClassAcceptPolicy = Readonly<Record<number, Readonly<Record<string, number>>>>
 export const NOTE_CLASS_ACCEPT_POLICY: NoteClassAcceptPolicy = {}
@@ -71,6 +82,7 @@ export const TYPED_QUESTION_DECLARATIONS = [
   NOTE_CLASS_QUESTION_V1,
   NOTE_CLASS_QUESTION,
   NOTE_CLASS_QUESTION_V3,
+  NOTE_CLASS_QUESTION_V4,
 ] as const
 
 export const NOTE_CLASS_QUESTIONS = TYPED_QUESTION_DECLARATIONS.filter(

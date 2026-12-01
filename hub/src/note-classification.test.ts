@@ -58,16 +58,26 @@ test('a duplicated seed code matches no declared version', () => {
   expect(selectNoteClassQuestion(['C1', 'C1', 'C2', 'C4', 'C5', 'C6', 'C7'])).toBeUndefined()
 })
 
-test('every declared note_class version selects itself from its option set', () => {
-  for (const question of noteClassQuestions)
-    expect(selectNoteClassQuestion(questionCodes(question))?.version).toBe(question.version)
+test('each declared note_class option set selects its newest version', () => {
+  for (const question of noteClassQuestions) {
+    const newestMatchingVersion = Math.max(
+      ...noteClassQuestions
+        .filter(
+          (candidate) =>
+            questionCodes(candidate).sort().join(',') === questionCodes(question).sort().join(','),
+        )
+        .map(({ version }) => version),
+    )
+    expect(selectNoteClassQuestion(questionCodes(question))?.version).toBe(newestMatchingVersion)
+  }
 })
 
 test('live class task rows use the selected version definitions', () => {
   for (const question of noteClassQuestions) {
     const seed = seedClassesFromTasks(questionCodes(question).map(task))
+    const selected = selectNoteClassQuestion(questionCodes(question))!
     expect(Object.fromEntries(seed.map(({ code, definition }) => [code, definition]))).toEqual(
-      Object.fromEntries(questionCodes(question).map((code) => [code, question.criteria[code]!])),
+      Object.fromEntries(questionCodes(selected).map((code) => [code, selected.criteria[code]!])),
     )
   }
 })
