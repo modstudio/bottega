@@ -382,8 +382,27 @@ test('the file adapter preserves restrictive modes and removes a covered backup'
 
   expect(readFileSync(path, 'utf8')).toBe('BOTTEGA_RECORD_URL=secret\n')
   expect(statSync(path).mode & 0o777).toBe(0o600)
-  expect(report.backups).toEqual([{ path: report.files[0]!.backup, outcome: 'removed' }])
+  expect(report.backups).toEqual([
+    { path: report.files[0]!.backup, livePath: path, outcome: 'removed' },
+  ])
   expect(() => statSync(report.files[0]!.backup)).toThrow()
+  expect(environmentMigrationMessage(report)).not.toContain(`(backup: ${report.files[0]!.backup})`)
+})
+
+test('inspects and removes a covered settings.env backup', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'setup-environment-settings-env-backup-'))
+  temporary.push(home)
+  const path = join(home, '.claude', 'settings.env')
+  mkdirSync(join(home, '.claude'), { recursive: true })
+  writeFileSync(path, 'BOTTEGA_RECORD_URL=same\n')
+  writeFileSync(`${path}.${PLATFORM_SLUG}-env-backup`, 'ORCH_RECORD_URL=same\n')
+
+  const report = await migrateOperatorEnvironment(home, adapters())
+
+  expect(() => statSync(`${path}.${PLATFORM_SLUG}-env-backup`)).toThrow()
+  expect(report.backups).toEqual([
+    { path: `${path}.${PLATFORM_SLUG}-env-backup`, livePath: path, outcome: 'removed' },
+  ])
 })
 
 test('removes covered backups and reports uncovered backups without their values', async () => {
@@ -410,9 +429,14 @@ test('removes covered backups and reports uncovered backups without their values
   expect(() => statSync(`${covered}.${PLATFORM_SLUG}-env-backup`)).toThrow()
   expect(readFileSync(`${uncovered}.${PLATFORM_SLUG}-env-backup`, 'utf8')).toContain(planted)
   expect(report.backups).toEqual([
-    { path: `${covered}.${PLATFORM_SLUG}-env-backup`, outcome: 'removed' },
+    {
+      path: `${covered}.${PLATFORM_SLUG}-env-backup`,
+      livePath: covered,
+      outcome: 'removed',
+    },
     {
       path: `${uncovered}.${PLATFORM_SLUG}-env-backup`,
+      livePath: uncovered,
       outcome: 'kept',
       names: ['PRIVATE_KEY'],
       differingLines: 0,

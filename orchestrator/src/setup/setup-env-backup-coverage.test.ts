@@ -45,7 +45,15 @@ test('names an uncovered assignment without returning its value', () => {
     differingLines: 0,
     storeUnread: false,
   })
-  expect(JSON.stringify(result)).not.toContain('planted-fixture-value')
+})
+
+test('keeps an assignment when the sealed store is unreadable', () => {
+  expect(backupCoverage({ backup: 'PRIVATE_KEY=v\n', live: '', sealed: null })).toEqual({
+    kind: 'uncovered',
+    names: ['PRIVATE_KEY'],
+    differingLines: 0,
+    storeUnread: true,
+  })
 })
 
 test('counts a differing non-assignment line', () => {

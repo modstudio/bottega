@@ -1,7 +1,10 @@
 // concern: setup environment backup coverage
 /** Proves that a plaintext environment backup holds no value absent elsewhere. */
 
-import { replacementEnvironmentName } from './environment-name-migration.ts'
+import {
+  ENVIRONMENT_ASSIGNMENT_PATTERN,
+  replacementEnvironmentName,
+} from './environment-name-migration.ts'
 
 type ParsedAssignment = { name: string; value: string }
 
@@ -15,7 +18,7 @@ export type BackupCoverage =
     }
 
 function assignment(line: string): ParsedAssignment | null {
-  const match = /^(?:[ \t]*export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=/.exec(line)
+  const match = ENVIRONMENT_ASSIGNMENT_PATTERN.exec(line)
   if (!match?.[1]) return null
   return { name: match[1], value: line.slice(match[0].length) }
 }
