@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newRecordId } from '../../shared/record-id.ts'
 import { db, writeTransaction } from './db.ts'
-import { readNewestNoteClassHandLabels, recordNoteClassLabels } from './note-class-label-service.ts'
+import { recordNoteClassLabels } from './note-class-label-service.ts'
 
 function labelFile(rows: unknown): { directory: string; file: string } {
   const directory = mkdtempSync(join(tmpdir(), 'note-class-label-'))
@@ -102,10 +102,11 @@ test('valid files write filled rows, count skips, and newest relabels govern', a
             label_choice: string
             label: number
             source: string
+            created_at: string
           },
           [string]
         >(
-          `SELECT question_id,question_version,subject_ref,label_choice,label,source
+          `SELECT question_id,question_version,subject_ref,label_choice,label,source,created_at
            FROM typed_question_outcome WHERE subject_ref=? ORDER BY created_at`,
         )
         .all(firstId),
@@ -117,6 +118,7 @@ test('valid files write filled rows, count skips, and newest relabels govern', a
         label_choice: 'C1',
         label: 1,
         source: 'hand-label',
+        created_at: '2026-01-01T00:00:00Z',
       },
       {
         question_id: 'note_class',
@@ -125,32 +127,11 @@ test('valid files write filled rows, count skips, and newest relabels govern', a
         label_choice: 'C10',
         label: 1,
         source: 'hand-label',
+        created_at: '2026-01-02T00:00:00Z',
       },
     ])
-    expect(readNewestNoteClassHandLabels(3, db())).toContainEqual({
-      subjectRef: firstId,
-      labelChoice: 'C10',
-    })
   } finally {
     rmSync(first.directory, { recursive: true, force: true })
     rmSync(second.directory, { recursive: true, force: true })
   }
-})
-
-test('newest hand-label reads break timestamp ties by record id', () => {
-  const subjectRef = newRecordId()
-  const suffix = newRecordId()
-  writeTransaction((database) => {
-    const insert = database.query(
-      `INSERT INTO typed_question_outcome
-       (record_id,question_id,question_version,subject_ref,label_choice,label,source,created_at)
-       VALUES (?,'note_class',3,?,?,1,'hand-label','2026-01-03T00:00:00Z')`,
-    )
-    insert.run(`tie-a-${suffix}`, subjectRef, 'C1')
-    insert.run(`tie-z-${suffix}`, subjectRef, 'C13')
-  })
-  expect(readNewestNoteClassHandLabels(3, db())).toContainEqual({
-    subjectRef,
-    labelChoice: 'C13',
-  })
 })

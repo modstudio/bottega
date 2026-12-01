@@ -5,7 +5,7 @@ import type { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { newRecordId } from '../../shared/record-id.ts'
-import { db, nowIso, writeTransaction } from './db.ts'
+import { nowIso, writeTransaction } from './db.ts'
 import { parseNoteClassLabelRows, validateNoteClassLabels } from './note-class-label.ts'
 import { declaredNoteClassQuestion } from './note-classification-service.ts'
 import { listProjectSlimNotes } from './note-read.ts'
@@ -23,11 +23,6 @@ const dependencies: Dependencies = {
   now: nowIso,
   recordId: newRecordId,
   write: (action) => writeTransaction(action),
-}
-
-export type NoteClassHandLabel = {
-  subjectRef: string
-  labelChoice: string
 }
 
 function rerunRemedy(version: number, file: string): string {
@@ -94,26 +89,4 @@ export async function recordNoteClassLabels(
       )
   })
   return { written: validation.outcomes.length, skipped: validation.skipped }
-}
-
-export function readNewestNoteClassHandLabels(
-  version: number,
-  database: Database = db(),
-): NoteClassHandLabel[] {
-  declaredNoteClassQuestion(version)
-  const rows = database
-    .query<{ subject_ref: string; label_choice: string }, [string, number, string]>(
-      `SELECT subject_ref,label_choice FROM typed_question_outcome
-       WHERE question_id=? AND question_version=? AND source=? AND label_choice IS NOT NULL
-       ORDER BY created_at DESC, record_id DESC`,
-    )
-    .all(NOTE_CLASS_ID, version, 'hand-label')
-  const seen = new Set<string>()
-  return rows
-    .filter((row) => {
-      if (seen.has(row.subject_ref)) return false
-      seen.add(row.subject_ref)
-      return true
-    })
-    .map((row) => ({ subjectRef: row.subject_ref, labelChoice: row.label_choice }))
 }

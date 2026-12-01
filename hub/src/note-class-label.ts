@@ -7,12 +7,12 @@ export type NoteClassLabelRow = {
   class: string
 }
 
-export type NoteClassLabelBadRow = {
+type NoteClassLabelBadRow = {
   label: string
   reason: string
 }
 
-export type NoteClassLabelOutcome = {
+type NoteClassLabelOutcome = {
   subjectRef: string
   labelChoice: string
 }
