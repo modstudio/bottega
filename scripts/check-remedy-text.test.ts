@@ -40,16 +40,17 @@ test('skips prose and allowlisted non-command phrases while accepting a register
 test('refuses plain record pull and allows targeted pulls and doc comments', () => {
   const finding =
     'plain record pull is a no-op under a live collect watcher; cite record pull --only <leg>, --since, or record sync'
-  expect(plainRecordPullCitationFindings('run ${PLATFORM_SLUG} record pull and retry')).toEqual([
+  const placeholder = '${' + 'PLATFORM_SLUG}'
+  expect(plainRecordPullCitationFindings(`run ${placeholder} record pull and retry`)).toEqual([
     finding,
   ])
-  expect(plainRecordPullCitationFindings('run bottega record pull and retry')).toEqual([finding])
-  expect(plainRecordPullCitationFindings('run ${PLATFORM_SLUG} record pull --only tasks')).toEqual(
-    [],
-  )
+  expect(plainRecordPullCitationFindings(`run ${PLATFORM_SLUG} record pull and retry`)).toEqual([
+    finding,
+  ])
+  expect(plainRecordPullCitationFindings(`run ${placeholder} record pull --only tasks`)).toEqual([])
   expect(
-    plainRecordPullCitationFindings('run ${PLATFORM_SLUG} record pull --since 2026-12-01'),
+    plainRecordPullCitationFindings(`run ${placeholder} record pull --since 2026-12-01`),
   ).toEqual([])
-  expect(plainRecordPullCitationFindings('// run ${PLATFORM_SLUG} record pull')).toEqual([])
-  expect(plainRecordPullCitationFindings(' * run bottega record pull')).toEqual([])
+  expect(plainRecordPullCitationFindings(`// run ${placeholder} record pull`)).toEqual([])
+  expect(plainRecordPullCitationFindings(` * run ${PLATFORM_SLUG} record pull`)).toEqual([])
 })

@@ -53,9 +53,9 @@ test('missing task refusal gives the targeted refresh for a current tracker leg'
 })
 
 test('missing task refusal treats an owner without a tracker leg as healthy', () => {
-  const refusal = missingTaskRefusal('DEV-99', 'bottega')
+  const refusal = missingTaskRefusal('DEV-99', 'workshop')
   expect(firstLine(refusal)).toBe('no task DEV-99')
   expect(refusal).toContain(
-    `if it was just created or promoted in bottega's tracker, run \`${PLATFORM_SLUG} record pull --only tasks\` and retry`,
+    `if it was just created or promoted in workshop's tracker, run \`${PLATFORM_SLUG} record pull --only tasks\` and retry`,
   )
 })

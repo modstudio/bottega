@@ -70,8 +70,11 @@ export function remedyCommandCitationFindings(
   return findings
 }
 
-const plainRecordPullCitation =
-  /(?:\$\{PLATFORM_SLUG\}|bottega) record pull(?!\s+--(?:only|since)\b)/g
+const escapedPlatformSlug = PLATFORM_SLUG.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const plainRecordPullCitation = new RegExp(
+  `(?:\\$\\{PLATFORM_SLUG\\}|${escapedPlatformSlug}) record pull(?!\\s+--(?:only|since)\\b)`,
+  'g',
+)
 
 /** Pure classification of plain record-pull remedies that defer to a live watcher. */
 export function plainRecordPullCitationFindings(line: string): string[] {

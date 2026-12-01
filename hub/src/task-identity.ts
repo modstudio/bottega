@@ -163,9 +163,12 @@ function ambiguousTaskError(candidates: TaskIdentityCandidate[]) {
 }
 
 export class MissingTaskError extends Error {
-  constructor(readonly key: string) {
+  readonly key: string
+
+  constructor(key: string) {
     super(missingTaskMessage(key))
     this.name = 'MissingTaskError'
+    this.key = key
   }
 }
 

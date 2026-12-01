@@ -23,22 +23,18 @@ export function missingTaskRefusal(
   owningProject: string | null | undefined,
   trackerLeg?: MissingTaskTrackerLeg,
 ): string {
-  const condition = missingTaskLine(key)
+  let condition = missingTaskLine(key)
+  let remedy: string | undefined
   if (owningProject === null) {
     const prefix = key.toUpperCase().match(/^([A-Z][A-Z0-9]*)-\d+$/)?.[1]
     if (prefix) {
-      return renderRefusal(
-        uncodedRefusal(condition, {
-          kind: 'edit',
-          text:
-            `no registered project owns key prefix ${prefix}; check the register with ` +
-            `\`${PLATFORM_SLUG} project list\`, and add the prefix to its project with ` +
-            `\`${PLATFORM_SLUG} project set <project> --settings\``,
-        }),
-      )
+      remedy =
+        `no registered project owns key prefix ${prefix}; check the register with ` +
+        `\`${PLATFORM_SLUG} project list\`, and add the prefix to its project with ` +
+        `\`${PLATFORM_SLUG} project set <project> --settings\``
     }
   }
-  if (owningProject && trackerLeg && trackerLeg.status !== 'current') {
+  if (!remedy && owningProject && trackerLeg && trackerLeg.status !== 'current') {
     const details = [
       `collector leg ${trackerLeg.source} is ${trackerLeg.status}`,
       ...(trackerLeg.lastError ? [`last error: ${trackerLeg.lastError}`] : []),
@@ -47,18 +43,15 @@ export function missingTaskRefusal(
         : []),
       ...(trackerLeg.failingSince ? [`failing since: ${trackerLeg.failingSince}`] : []),
     ]
-    return renderRefusal(
-      uncodedRefusal(`${condition}\n${details.join('\n')}`, {
-        kind: 'edit',
-        text: `clear the leg's error, confirm with \`${PLATFORM_SLUG} record collector-legs\`, and retry`,
-      }),
-    )
+    condition = `${condition}\n${details.join('\n')}`
+    remedy = `clear the leg's error, confirm with \`${PLATFORM_SLUG} record collector-legs\`, and retry`
   }
   const tracker = owningProject ? ` in ${owningProject}'s tracker` : ''
+  remedy ??= `if it was just created or promoted${tracker}, run \`${PLATFORM_SLUG} record pull --only tasks\` and retry`
   return renderRefusal(
     uncodedRefusal(condition, {
       kind: 'edit',
-      text: `if it was just created or promoted${tracker}, run \`${PLATFORM_SLUG} record pull --only tasks\` and retry`,
+      text: remedy,
     }),
   )
 }
