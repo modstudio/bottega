@@ -154,7 +154,7 @@ describe('agent auth classification', () => {
       environment: { PATH: '/fixture/bin', PARENT_ONLY_PRIVATE: 'must-not-leak' },
       resolveSecret: async () => ({ 'claude-oauth-token': token }),
       spawn: (argv, options) => {
-        invocations.push({ argv, env: options.env })
+        invocations.push({ argv, env: options.env! })
         return {
           exitCode: 0,
           stdout: new TextEncoder().encode(

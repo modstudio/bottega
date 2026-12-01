@@ -16,7 +16,7 @@ export type ClaudeOAuthResolutionOptions = {
 }
 
 /** Resolve the sealed token with the endpoint credential's bounded transient retry policy. */
-export async function resolveClaudeOAuthToken(
+async function resolveClaudeOAuthToken(
   resolver: typeof readEnvValuesWithHosted = readEnvValuesWithHosted,
   options: ClaudeOAuthResolutionOptions = {},
 ): Promise<string | undefined> {
