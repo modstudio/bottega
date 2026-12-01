@@ -17,7 +17,6 @@ const runtimePaths = new Set(RUNTIME_ASSETS.map(({ packagePath }) => packagePath
 
 /** Source-mode paths that are deliberately unavailable in a compiled distribution. */
 const CHECKOUT_ONLY_RUNTIME_PATHS = new Map([
-  ['<install-root>', 'callers need the installation identity, not an asset'],
   [
     'orchestrator/node_modules/.bin/codex-acp',
     'transport declares the checkout dependency is not an install asset',
@@ -35,6 +34,60 @@ const CHECKOUT_ONLY_RUNTIME_PATHS = new Map([
     'source-mode hidden rung runner policy dependency',
   ],
 ])
+
+/** Production callers that deliberately need installation identity or an install asset. */
+const INSTALL_ROOT_CALL_ALLOWANCES = new Map([
+  ['hub/src/db.ts', 'selects the database policy from the running installation identity'],
+  ['hub/src/hosted.ts', 'serves the web distribution shipped as an install asset'],
+  ['hub/src/service-revision.ts', 'reports the revision of the running installation identity'],
+  ['hub/src/task-import.ts', 'attributes an import to the running checkout installation'],
+  [
+    'orchestrator/src/check/check-comment-extraction.ts',
+    'scans sources belonging to the running checkout installation',
+  ],
+  [
+    'orchestrator/src/database/database-location.ts',
+    'locates the orchestrator directory in the running installation',
+  ],
+  [
+    'orchestrator/src/database/machine-update.ts',
+    'updates the checkout represented by the running installation identity',
+  ],
+  [
+    'orchestrator/src/sandbox/checkout-cli-freshness.ts',
+    'compares the running checkout installation with its executable',
+  ],
+  [
+    'orchestrator/src/sandbox/install-read-policy.ts',
+    'classifies the running installation before allowing install reads',
+  ],
+  [
+    'orchestrator/src/sandbox/sandbox-runtime.ts',
+    'loads sandbox libraries and payloads shipped as install assets',
+  ],
+  [
+    'orchestrator/src/settings/settings-machine-runtime.ts',
+    'renders the executable belonging to the running installation identity',
+  ],
+  [
+    'orchestrator/src/settings/settings-machine-write-authority.ts',
+    'checks the running installation identity before persisting settings',
+  ],
+  ['orchestrator/src/setup/launchd-owners.ts', 'reads launchd templates shipped as install assets'],
+  [
+    'orchestrator/src/setup/setup-install-verify-runtime.ts',
+    'verifies scripts and executables shipped as install assets',
+  ],
+  [
+    'orchestrator/src/setup/setup-registration-write.ts',
+    'checks the running installation identity before registering MCP',
+  ],
+  ['retrieval/src/search.ts', 'indexes documents belonging to the running installation'],
+  ['shared/runtime-assets.ts', 'resolves the root containing declared install assets'],
+  ['shared/self-spawn.ts', 'resolves the executable belonging to the running installation'],
+])
+
+const INSTALL_ROOT_DEFINITIONS = 'shared/install-root.ts'
 
 const DYNAMIC_ASSET_PATH_ALLOWANCES = new Map([
   ['shared/runtime-assets.ts', 'the resolver validates its argument against RUNTIME_ASSETS'],
@@ -72,7 +125,6 @@ function ignored(path: string): boolean {
 
 function staticAssetPath(node: ts.CallExpression): string | null | undefined {
   if (!ts.isIdentifier(node.expression) || node.expression.text !== 'assetPath') return undefined
-  if (node.arguments.length === 0) return '<install-root>'
   const segments: string[] = []
   for (const argument of node.arguments) {
     if (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument)) {
@@ -84,6 +136,16 @@ function staticAssetPath(node: ts.CallExpression): string | null | undefined {
     }
   }
   return segments.join('/')
+}
+
+function installRootCall(node: ts.CallExpression): boolean {
+  if (!ts.isIdentifier(node.expression)) return false
+  return (
+    (node.expression.text === 'assetPath' && node.arguments.length === 0) ||
+    node.expression.text === 'installRoot' ||
+    node.expression.text === 'resolveInstallRoot' ||
+    node.expression.text === 'runningInstallRoot'
+  )
 }
 
 function shipped(path: string): boolean {
@@ -101,10 +163,22 @@ export function runtimeAssetCallFindings(sourceText: string, path: string): Runt
   const findings: RuntimeAssetFinding[] = []
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
-      const asset = staticAssetPath(node)
+      const rootCall = installRootCall(node)
+      const asset = rootCall ? undefined : staticAssetPath(node)
       if (
-        (asset === null && !DYNAMIC_ASSET_PATH_ALLOWANCES.has(path)) ||
-        (asset !== null && asset !== undefined && !shipped(asset))
+        rootCall &&
+        path !== INSTALL_ROOT_DEFINITIONS &&
+        !INSTALL_ROOT_CALL_ALLOWANCES.has(path)
+      ) {
+        findings.push({
+          path,
+          line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+          asset: '<install-root>',
+        })
+      } else if (
+        !rootCall &&
+        ((asset === null && !DYNAMIC_ASSET_PATH_ALLOWANCES.has(path)) ||
+          (asset !== null && asset !== undefined && !shipped(asset)))
       ) {
         findings.push({
           path,
@@ -198,7 +272,9 @@ if (import.meta.main) {
   )
   for (const finding of findings) {
     console.error(
-      `${finding.path}:${finding.line}: runtime asset ${finding.asset} is neither embedded nor declared checkout-only with a reason`,
+      finding.asset === '<install-root>'
+        ? `${finding.path}:${finding.line}: a verb that acts on the checkout the command was run in must resolve it with releaseCheckoutRoot in orchestrator/src/release/release-checkout-root.ts (refusal release.checkout-not-found); optionalCheckoutRoot and requireCheckoutRoot are for callers that want the running code's own installation and return null or refuse in a compiled release binary; read install assets through a named assetPath(...) path or add an allowlist entry with its reason`
+        : `${finding.path}:${finding.line}: runtime asset ${finding.asset} is neither embedded nor declared checkout-only with a reason`,
     )
   }
   if (findings.length) process.exit(1)

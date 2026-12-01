@@ -110,6 +110,22 @@ describe('release rung snapshot drift', () => {
 })
 
 describe('release binary runtime-config guard', () => {
+  test('skips a missing local Bun only without the marker', () => {
+    expect(releaseRuntimeConfigGuardDecision(null, '1.4.4', false)).toEqual({
+      action: 'skip',
+      message:
+        'release binary runtime-config guard skipped: no bun was found on PATH; .github/workflows/release.yml runs it with the pinned Bun',
+    })
+  })
+
+  test('fails with a coded refusal when the marker requires a missing local Bun', () => {
+    expect(releaseRuntimeConfigGuardDecision(null, '1.4.4', true)).toEqual({
+      action: 'fail',
+      message:
+        'release binary runtime-config guard requires pinned Bun 1.4.4, but no bun was found on PATH\nrefusal: release.pinned-bun-missing\ncleared by: install the Bun named in .bun-version (1.4.4) and retry',
+    })
+  })
+
   test('runs with the pinned Bun whether or not the marker is set', () => {
     expect(releaseRuntimeConfigGuardDecision('1.4.4', '1.4.4', false)).toEqual({
       action: 'run',
