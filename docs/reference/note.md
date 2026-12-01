@@ -52,7 +52,7 @@ observations and their lifecycle
 
 ## bottega note class-answers
 
-**Synopsis:** `bottega note class-answers --version <n> [--project <name>] [--json] [--sample] [--seed <value>] [--out <directory>] [--per-class <n>] [--none <n>] [--include <labels...>]`
+**Synopsis:** `bottega note class-answers --version <n> [--project <name>] [--json] [--sample] [--seed <value>] [--out <directory>] [--per-class <n>] [--none <n>] [--include <labels>]`
 
 read current answers for a declared note_class version
 
@@ -66,7 +66,7 @@ read current answers for a declared note_class version
 - `--out <directory>`: write blind.json and key.json in this directory
 - `--per-class <n>`: draw up to this many answers per class (default: 15)
 - `--none <n>`: draw up to this many none answers (default: 60)
-- `--include <labels...>`: include these note labels
+- `--include <labels>`: include these comma-separated note labels
 
 ### Related
 
