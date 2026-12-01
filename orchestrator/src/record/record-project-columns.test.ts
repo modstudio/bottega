@@ -14,6 +14,7 @@ const samples = {
     value: { BOTTEGA_OPENROUTER: 'OPENROUTER_STARSHIP' },
   },
   visibility: { setting: 'public', column: 'visibility', value: 'public' },
+  repository: { setting: 'acme/probe', column: 'repository', value: 'acme/probe' },
   color: { setting: '#fff', column: 'color', value: '#fff' },
   colorDark: { setting: '#000', column: 'colorDark', value: '#000' },
   docs: { setting: { path: 'docs' }, column: 'docs', value: { path: 'docs' } },

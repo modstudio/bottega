@@ -16,6 +16,7 @@ import {
   MACHINE_LEVEL_QUESTION_ID,
   PROBE_AGENTS_QUESTION_ID,
   REGISTER_AGENTS_QUESTION_ID,
+  type SetupCloneCandidate,
   type SetupPlan,
   type SetupProposal,
   type SetupQuestion,
@@ -95,6 +96,12 @@ export type SetupAction =
     }
   | { kind: 'migrate-environment' }
   | { kind: 'gh-sign-in'; bin: string }
+  | {
+      kind: 'clone-project'
+      bin: string
+      project: SetupCloneCandidate & { repository: string }
+      path: string
+    }
   | { kind: 'install-verify' }
 
 /** Declare which planned action kinds require another action in the same plan to succeed. */
@@ -104,6 +111,7 @@ export function setupActionPrerequisiteKinds(
   if (kind === 'add' || kind === 'set') return ['migrate-environment']
   if (kind === 'install-verify') return ['migrate-environment']
   if (kind === 'gh-sign-in') return ['migrate-environment']
+  if (kind === 'clone-project') return ['gh-sign-in']
   if (kind === 'install-schedules') return ['set-machine-level']
   return []
 }
@@ -119,6 +127,7 @@ export function setupActionChangesMachine(action: SetupAction): boolean {
     case 'install-harness':
     case 'migrate-environment':
     case 'gh-sign-in':
+    case 'clone-project':
     case 'install-verify':
     case 'set-machine-level':
     case 'set-global-use':
@@ -147,6 +156,8 @@ export function setupActionLine(action: SetupAction): string {
       return 'Migrate operator environment names'
     case 'gh-sign-in':
       return 'Sign in gh to github.com'
+    case 'clone-project':
+      return `Clone project ${action.project.name} (${action.path})`
     case 'install-verify':
       return 'Render and verify harness settings and user canon'
     case 'install-schedules':
@@ -414,6 +425,12 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     gh?.path && !gh.loggedIn && plan.githubTokenProbe?.state === 'resolved'
       ? { kind: 'gh-sign-in', bin: gh.path }
       : null
+  const clones: SetupAction[] = (plan.cloneProjects ?? []).map(({ project, path }) => ({
+    kind: 'clone-project',
+    bin: gh.path!,
+    project,
+    path,
+  }))
   const registrations = plannedRegistrations(plan, answers, selectedLevel)
   const migrations: SetupAction[] = (plan.mcpConfigMigrations ?? []).map((migration) => ({
     kind: 'migrate-mcp-config',
@@ -428,6 +445,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     ...(keystore ? [keystore] : []),
     { kind: 'migrate-environment' },
     ...(ghSignIn ? [ghSignIn] : []),
+    ...clones,
     ...(globalUse ? [globalUse] : []),
     ...(machineLevel ? [machineLevel] : []),
     ...plannedHarnessInstalls(plan, answers),

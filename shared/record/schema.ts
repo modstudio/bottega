@@ -251,6 +251,7 @@ export const project = pgTable.withRLS(
     canon: boolean().notNull().default(true),
     managedContext: boolean('managed_context').notNull().default(false),
     visibility: text(),
+    repository: text(),
     landingBranch: text('landing_branch'),
     productionBranch: text('production_branch'),
     gate: text(),

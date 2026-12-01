@@ -66,6 +66,7 @@ import {
   upsertProject,
   validateProjectSettings,
   validateRegisterWrite,
+  verifyAndRecordProjectRepository,
   worktreeWarnings,
   writeHostedProject,
 } from './projects.ts'
@@ -318,9 +319,12 @@ export async function addProject(
   if (incomplete.length && !input.allowIncomplete) throw new Error(incomplete.join('\n'))
   assertProjectAddRegisterBranches(candidate, trunkSource)
   verifyAndRecordVisibility(candidate)
+  const repositoryBeforeVerification = candidate.settings.repository
+  verifyAndRecordProjectRepository(candidate)
   const wasRetired = Boolean(retiredProjectByName(input.name))
+  const repositoryWasRecorded = repositoryBeforeVerification !== candidate.settings.repository
   const written =
-    decision.kind === 'adopt'
+    decision.kind === 'adopt' && !repositoryWasRecorded
       ? { recordId: decision.recordId, recordRevision: decision.recordRevision }
       : await writeHostedProject({
           ...candidate,
@@ -762,6 +766,7 @@ function validateProjectSetCandidate(
   if (incomplete.length && !flags.has('allow-incomplete')) throw new Error(incomplete.join('\n'))
   assertRegisterBranches(candidate)
   verifyWrittenVisibility(settingsPatch, candidate)
+  verifyAndRecordProjectRepository(candidate)
 }
 
 function presentProjectSet(

@@ -13,11 +13,14 @@ import {
   setAgent,
 } from '../agent/agent-registry.ts'
 import { DB_PATH } from '../database/db.ts'
+import {
+  readHostedProjectCloneCandidates,
+  registerClonedHostedProject,
+} from '../project/project-checkout-adoption.ts'
 import { addProject, fillAbsentProjectSettings } from '../project/project-commands.ts'
 import { projectAmong, projectByName, projects } from '../project/projects.ts'
 import {
   readActiveSpaceAgentDeclarations,
-  readSignedInHostedProjectNames,
   requireRecordSpaceMembership,
 } from '../record/record-space.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
@@ -134,9 +137,14 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   ])
   const repositories = await gatherRepositoryFactsReport(folders)
   let hostedProjectNames: string[] = []
+  let hostedCloneProjects: Awaited<
+    ReturnType<typeof readHostedProjectCloneCandidates>
+  >['candidates'] = []
   let hostedReadNotice: SetupPlan['notices'][number] | null = null
   try {
-    hostedProjectNames = await readSignedInHostedProjectNames()
+    const hostedProjects = await readHostedProjectCloneCandidates()
+    hostedProjectNames = hostedProjects.hostedProjectNames
+    hostedCloneProjects = hostedProjects.candidates
   } catch (error) {
     hostedReadNotice = {
       message: `hosted projects could not be read: ${error instanceof Error ? error.message : String(error)}`,
@@ -166,6 +174,7 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
     hostedProjectNames,
     credentialTrustFacts,
     githubTokenProbe,
+    hostedCloneProjects,
   )
   if (hostedReadNotice) plan.notices.push(hostedReadNotice)
   await addDeclaredAgentsToPlan(
@@ -374,6 +383,7 @@ function setupProjectService(): SetupProjectService {
   return {
     add: (input) => addProject(input, requireRecordSpaceMembership),
     fillAbsent: fillAbsentProjectSettings,
+    adoptClonedCheckout: registerClonedHostedProject,
     currentRecipePath: (name) => projectByName(name)?.settings.worktree?.recipePath ?? null,
   }
 }

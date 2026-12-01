@@ -25,6 +25,7 @@ describe('RecordProjectSchema', () => {
       ...previousResponse,
       revision: 3,
       canon: true,
+      repository: 'acme/probe',
       settings: { keyPrefixes: ['DEV'], trunk: 'main' },
     }
     expect(RecordProjectSchema.parse(response)).toEqual(response)

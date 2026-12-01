@@ -119,6 +119,8 @@ export type ProjectSettings = {
   visibility?: RepositoryVisibility
   /** Canonical owner/name whose visibility was verified at declaration time. */
   visibilityRepository?: string
+  /** GitHub owner/name used to clone this project onto a new machine. */
+  repository?: string
   /** Main-checkout stack consumers that require start-on-demand. */
   mainStack?: {
     consumers: MainStackConsumer[]
