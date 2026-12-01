@@ -372,7 +372,7 @@ test('detects an old environment name in an installed plist without matching pro
 })
 
 test('the file adapter preserves restrictive modes and removes a covered backup', async () => {
-  const home = mkdtempSync(join(tmpdir(), 'setup-environment-'))
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'setup-environment-')))
   temporary.push(home)
   const path = join(home, '.zshenv')
   writeFileSync(path, 'ORCH_RECORD_URL=secret\n')
@@ -390,7 +390,7 @@ test('the file adapter preserves restrictive modes and removes a covered backup'
 })
 
 test('inspects and removes a covered settings.env backup', async () => {
-  const home = mkdtempSync(join(tmpdir(), 'setup-environment-settings-env-backup-'))
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'setup-environment-settings-env-backup-')))
   temporary.push(home)
   const path = join(home, '.claude', 'settings.env')
   mkdirSync(join(home, '.claude'), { recursive: true })
@@ -406,7 +406,7 @@ test('inspects and removes a covered settings.env backup', async () => {
 })
 
 test('removes covered backups and reports uncovered backups without their values', async () => {
-  const home = mkdtempSync(join(tmpdir(), 'setup-environment-backups-'))
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'setup-environment-backups-')))
   temporary.push(home)
   const covered = join(home, '.zshenv')
   const uncovered = join(home, '.profile')
