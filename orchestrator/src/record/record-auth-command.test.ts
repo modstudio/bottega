@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { ConfigClientError } from '../../../shared/config-client.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
@@ -13,6 +14,7 @@ import { RecordApiRequestError } from './record-api-client.ts'
 import {
   applySignedInMachineSettings,
   decideRecordPassword,
+  machineSignInCommand,
   RECORD_PASSWORD_ENV,
   recordPassword,
   signInCommand,
@@ -189,6 +191,31 @@ test('sign-in refuses before the API when the session-store probe fails', async 
     ),
   ).rejects.toThrow('session store unavailable')
   expect(apiCalls).toBe(0)
+})
+
+test('machine sign-in gives the credential remedy for an authentication refusal', async () => {
+  await expect(
+    machineSignInCommand(presentation, {
+      readKey: () => 'fixture-key',
+      whoami: async () => {
+        throw new ConfigClientError('response', '/v1/whoami', 401)
+      },
+    }),
+  ).rejects.toThrow(
+    `the stored machine credential was refused; run \`${PLATFORM_SLUG} record sign-in --email <email>\`, then re-approve this machine`,
+  )
+})
+
+test('machine sign-in preserves a transport failure', async () => {
+  const transportFailure = new ConfigClientError('unreachable', '/v1/whoami')
+  await expect(
+    machineSignInCommand(presentation, {
+      readKey: () => 'fixture-key',
+      whoami: async () => {
+        throw transportFailure
+      },
+    }),
+  ).rejects.toBe(transportFailure)
 })
 
 async function expectExistingAccountSignInRemedy(apiError: Error): Promise<void> {

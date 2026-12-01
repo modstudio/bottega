@@ -1,7 +1,7 @@
 // concern: record-auth-command
 /** Owns record sign-in presentation and local bearer storage. Must not know run phases. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { machineConfigClient } from '../../../shared/config-client.ts'
+import { ConfigClientError, machineConfigClient } from '../../../shared/config-client.ts'
 import { readRecordMachineKey } from '../../../shared/record-machine-key.ts'
 import { recordSignInRemedy } from '../../../shared/record-remedies.ts'
 import { probeRecordSessionStore, writeRecordSessionToken } from '../../../shared/record-session.ts'
@@ -184,17 +184,38 @@ export async function signInCommand(
   await completeSignInCommand(result, presentation, withDatabase, machineDependencies)
 }
 
-export async function machineSignInCommand(presentation: Presentation): Promise<void> {
-  if (!readRecordMachineKey())
+type MachineSignInDependencies = {
+  readKey(): string | null
+  whoami(): ReturnType<ReturnType<typeof machineConfigClient>['whoami']>
+}
+
+const machineSignInDependencies: MachineSignInDependencies = {
+  readKey: readRecordMachineKey,
+  whoami: () => machineConfigClient().whoami(),
+}
+
+export async function machineSignInCommand(
+  presentation: Presentation,
+  dependencies: MachineSignInDependencies = machineSignInDependencies,
+): Promise<void> {
+  if (!dependencies.readKey())
     throw new Error(
       `no machine credential is stored; run \`${PLATFORM_SLUG} record sign-in --email <email>\`, then re-approve this machine`,
     )
   try {
-    const identity = await machineConfigClient().whoami()
+    const identity = await dependencies.whoami()
     rememberSignedInRecordUser(identity.user)
     rememberHostedRecord()
     presentation.log(`signed in ${identity.machine ?? 'machine'}`)
-  } catch {
+  } catch (error) {
+    if (
+      !(
+        error instanceof ConfigClientError &&
+        error.reason === 'response' &&
+        (error.status === 401 || error.status === 403)
+      )
+    )
+      throw error
     throw new Error(
       `the stored machine credential was refused; run \`${PLATFORM_SLUG} record sign-in --email <email>\`, then re-approve this machine`,
     )
