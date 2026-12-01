@@ -83,9 +83,10 @@ test('a blank row whose label names no note is skipped', async () => {
     { label: `missing-${newRecordId()}#1`, text: 'missing', class: '' },
   ])
   try {
-    expect(
-      await recordNoteClassLabels(3, file, dependencies([], ['2026-01-01'], [])),
-    ).toEqual({ written: 0, skipped: 1 })
+    expect(await recordNoteClassLabels(3, file, dependencies([], ['2026-01-01'], []))).toEqual({
+      written: 0,
+      skipped: 1,
+    })
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

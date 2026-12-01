@@ -46,6 +46,17 @@ export function parseNoteClassLabelRows(value: unknown): NoteClassLabelParse {
   return problems.length ? { kind: 'invalid-shape', problems } : { kind: 'parsed', rows }
 }
 
+function repeatedLabelReason(
+  firstRowsByLabel: Map<string, number>,
+  label: string,
+  rowNumber: number,
+): string | null {
+  const firstRow = firstRowsByLabel.get(label)
+  if (firstRow !== undefined) return `label repeats row ${firstRow}`
+  firstRowsByLabel.set(label, rowNumber)
+  return null
+}
+
 export function validateNoteClassLabels(
   rows: readonly NoteClassLabelRow[],
   declaredCodes: ReadonlySet<string>,
@@ -58,12 +69,14 @@ export function validateNoteClassLabels(
 
   for (const [index, row] of rows.entries()) {
     const reasons: string[] = []
-    const firstRow = firstRowsByLabel.get(row.label)
-    if (firstRow === undefined) firstRowsByLabel.set(row.label, index + 1)
-    else reasons.push(`label repeats row ${firstRow}`)
+    const repeatReason = repeatedLabelReason(firstRowsByLabel, row.label, index + 1)
+    if (row.class === '' && !repeatReason) {
+      skipped++
+      continue
+    }
+    if (repeatReason) reasons.push(repeatReason)
     if (row.class === '') {
-      if (reasons.length) badRows.push({ label: row.label, reason: reasons.join('; ') })
-      else skipped++
+      badRows.push({ label: row.label, reason: reasons.join('; ') })
       continue
     }
     const subjectRef = noteRecordIdsByLabel.get(row.label)

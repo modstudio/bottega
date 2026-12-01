@@ -4,7 +4,7 @@
 import type { Database } from 'bun:sqlite'
 
 export type NoteDuplicateOutcomeSource = 'same-as' | 'new' | 'filed' | 'merge' | 'distinct'
-export type TypedQuestionOutcomeSource = NoteDuplicateOutcomeSource | 'hand-label'
+type TypedQuestionOutcomeSource = NoteDuplicateOutcomeSource | 'hand-label'
 
 export type TypedQuestionOutcome = {
   recordId: string

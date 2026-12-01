@@ -9,8 +9,8 @@ import { nowIso, writeTransaction } from './db.ts'
 import { parseNoteClassLabelRows, validateNoteClassLabels } from './note-class-label.ts'
 import { declaredNoteClassQuestion } from './note-classification-service.ts'
 import { listNotes } from './note-read.ts'
-import { insertTypedQuestionOutcomes } from './typed-question-outcome.ts'
 import { NOTE_CLASS_ID } from './typed-question-declarations.ts'
+import { insertTypedQuestionOutcomes } from './typed-question-outcome.ts'
 
 type Dependencies = {
   listNotes: typeof listNotes
