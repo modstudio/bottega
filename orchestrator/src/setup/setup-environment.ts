@@ -636,6 +636,13 @@ export async function migrateOperatorEnvironment(
         ),
       )
       .map(({ path }) => path),
+    ...sources
+      .filter((source) =>
+        filePlan.files.some(
+          (planned) => planned.path === source.path && planned.decision.kind === 'replace',
+        ),
+      )
+      .map(({ path }) => `${path}.${PLATFORM_SLUG}-env-backup`),
     settingsJson,
     ...followUps.map(({ path }) => path),
   ]
