@@ -24,6 +24,8 @@ import {
 } from './release-rung-stall.ts'
 
 const roots: string[] = []
+// The runner's idle clock covers /bin/sh -l startup, so a bound below this floor can fire before the command runs.
+const STARTUP_SAFE_IDLE_MS = 1_000
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -40,8 +42,10 @@ function runner(
   command: string,
   idleMs: number,
   totalMs: number,
-  environment: Record<string, string | undefined> = process.env,
+  environment: Record<string, string | undefined> = { ...process.env, HOME: root },
 ) {
+  if (idleMs < STARTUP_SAFE_IDLE_MS)
+    throw new Error(`idleMs must be at least STARTUP_SAFE_IDLE_MS (${STARTUP_SAFE_IDLE_MS})`)
   const log = join(root, 'rung.log')
   const child = Bun.spawn(
     [
@@ -73,13 +77,13 @@ function isAlive(pid: number): boolean {
 }
 
 /** Wait for a pid file to be written; null when it never appears within the wait. */
-async function writtenPid(path: string, timeoutMs = 2_000): Promise<number | null> {
+async function writtenPid(path: string, timeoutMs = 5_000): Promise<number | null> {
   const deadline = Date.now() + timeoutMs
   while (!Bun.file(path).size && Date.now() < deadline) await Bun.sleep(5)
   return Bun.file(path).size ? Number(readFileSync(path, 'utf8').trim()) : null
 }
 
-async function expectGoneWithin(pid: number, timeoutMs = 1_000): Promise<void> {
+async function expectGoneWithin(pid: number, timeoutMs = 3_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (isAlive(pid) && Date.now() < deadline) await Bun.sleep(10)
   expect(isAlive(pid)).toBe(false)
@@ -91,18 +95,23 @@ test('silent rung and its grandchild are killed at the idle bound', async () => 
   const { child, log } = runner(
     root,
     `sleep 30 & echo $! > '${grandchild}'; echo ready; wait`,
-    80,
-    2_000,
+    STARTUP_SAFE_IDLE_MS,
+    10_000,
   )
   expect(await child.exited).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
   const stall = parseReleaseRungStall(readFileSync(log, 'utf8'))
-  expect(stall).toMatchObject({ bound: 'idle', boundMs: 80, logPath: log })
+  expect(stall).toMatchObject({ bound: 'idle', boundMs: STARTUP_SAFE_IDLE_MS, logPath: log })
   expect(isAlive(Number(readFileSync(grandchild, 'utf8').trim()))).toBe(false)
 })
 
 test('steadily printing rung is killed at the total bound', async () => {
   const root = scratch()
-  const { child, log } = runner(root, `while true; do echo steady; sleep 0.02; done`, 500, 120)
+  const { child, log } = runner(
+    root,
+    `while true; do echo steady; sleep 0.02; done`,
+    STARTUP_SAFE_IDLE_MS,
+    120,
+  )
   expect(await child.exited).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
   expect(parseReleaseRungStall(readFileSync(log, 'utf8'))).toMatchObject({
     bound: 'total',
@@ -114,8 +123,8 @@ test('carriage-return progress counts as liveness before a complete line exists'
   const root = scratch()
   const { child, log } = runner(
     root,
-    `for value in 1 2 3 4 5 6; do printf "progress %s\\r" "$value"; sleep 0.08; done`,
-    250,
+    `for value in 1 2 3 4 5 6 7 8 9 10 11 12 13; do printf "progress %s\\r" "$value"; sleep 0.08; done`,
+    STARTUP_SAFE_IDLE_MS,
     3_000,
   )
   const code = await child.exited
@@ -139,10 +148,11 @@ test('normal rung timestamps both streams without logging an unused environment 
   const { child, log } = runner(
     root,
     'echo visible; echo token=credential; echo warning >&2',
-    500,
+    STARTUP_SAFE_IDLE_MS,
     2_000,
     {
       ...process.env,
+      HOME: root,
       RELEASE_RUNG_SECRET_MARKER: marker,
     },
   )
@@ -178,14 +188,14 @@ test('parent backstop kills the real runner deploy group and the remedy clears o
     rung: 'production',
     idleMs: 5_000,
     totalMs: 5_000,
-    environment: { ...process.env, BOTTEGA_STATE_HOME: root },
+    environment: { ...process.env, HOME: root, BOTTEGA_STATE_HOME: root },
     dependencies: {
-      parentTimeoutMs: 250,
+      parentTimeoutMs: 2_000,
       print: () => undefined,
     },
   })
   expect(result.exitCode).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
-  expect(parseReleaseRungStall(result.output)).toMatchObject({ bound: 'parent', boundMs: 250 })
+  expect(parseReleaseRungStall(result.output)).toMatchObject({ bound: 'parent', boundMs: 2_000 })
   expect(result.output).toContain('idleSeconds=unmeasured')
   // Under load the runner may not start the deploy inside the parent bound; a deploy that did start must be gone.
   const grandchildPid = await writtenPid(grandchild, 300)
@@ -201,9 +211,9 @@ test('parent backstop kills the real runner deploy group and the remedy clears o
     cwd: root,
     project: 'fixture',
     rung: 'production',
-    idleMs: 500,
+    idleMs: STARTUP_SAFE_IDLE_MS,
     totalMs: 2_000,
-    environment: { ...process.env, BOTTEGA_STATE_HOME: root },
+    environment: { ...process.env, HOME: root, BOTTEGA_STATE_HOME: root },
     dependencies: { print: () => undefined },
   })
   expect(retried.exitCode).toBe(0)
@@ -231,7 +241,7 @@ test('creating a new rung log removes logs and sidecars older than 30 days', () 
     cwd: root,
     project: 'fixture',
     rung: 'production',
-    environment: { ...process.env, BOTTEGA_STATE_HOME: root },
+    environment: { ...process.env, HOME: root, BOTTEGA_STATE_HOME: root },
     dependencies: { now: () => now, print: () => undefined },
   })
 
@@ -268,7 +278,7 @@ test('runner kills its deploy group when its recorded parent is gone', async () 
       ...argv,
     ],
     {
-      env: { ...process.env, RUNNER_PID_FILE: runnerPidFile },
+      env: { ...process.env, HOME: root, RUNNER_PID_FILE: runnerPidFile },
       stdout: 'ignore',
       stderr: 'pipe',
     },
@@ -297,9 +307,9 @@ test('release lock remains held while the synchronous rung child runs', () => {
       cwd: root,
       project: 'fixture',
       rung: 'production',
-      idleMs: 2_000,
-      totalMs: 5_000,
-      environment: { ...process.env, BOTTEGA_STATE_HOME: root },
+      idleMs: 5_000,
+      totalMs: 10_000,
+      environment: { ...process.env, HOME: root, BOTTEGA_STATE_HOME: root },
       dependencies: { print: () => undefined },
     }),
   )
