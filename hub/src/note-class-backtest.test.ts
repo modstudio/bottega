@@ -66,11 +66,11 @@ test('the backtest includes stale project notes and reports labels that do not r
     { project: PLATFORM_SLUG, version: 3, against: 1, seed: 'seed', include: [] },
     {
       database: () => database,
-      listNotes: async (filters) => (filters.actionable ? notes.slice(1) : notes),
+      listNotes: async (filters) => (filters?.actionable ? notes.slice(1) : notes),
       ask: async (input) => {
         asked.push(input.subjectRef)
         return {
-          answer: { choice: String(input.state), confidence: 0.9 },
+          answer: { choice: String(input.state), confidence: 0.9, probabilities: {} },
           reused: true,
         }
       },
