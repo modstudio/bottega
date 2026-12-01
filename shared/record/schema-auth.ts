@@ -3,6 +3,7 @@
 import { sql } from 'drizzle-orm'
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -23,6 +24,39 @@ import {
 } from './schema.ts'
 
 const identity = () => uuid('id').primaryKey()
+
+export const apikey = pgTable(
+  'apikey',
+  {
+    id: text().primaryKey(),
+    configId: text('config_id').notNull().default('default'),
+    name: text(),
+    start: text(),
+    referenceId: text('reference_id').notNull(),
+    prefix: text(),
+    key: text().notNull(),
+    refillInterval: integer('refill_interval'),
+    refillAmount: integer('refill_amount'),
+    lastRefillAt: timestamp('last_refill_at', { withTimezone: true }),
+    enabled: boolean().default(true),
+    rateLimitEnabled: boolean('rate_limit_enabled').default(true),
+    rateLimitTimeWindow: integer('rate_limit_time_window').default(86_400_000),
+    rateLimitMax: integer('rate_limit_max').default(10),
+    requestCount: integer('request_count').default(0),
+    remaining: integer(),
+    lastRequest: timestamp('last_request', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    permissions: text(),
+    metadata: text(),
+  },
+  (table) => [
+    index('apikey_config_id_idx').on(table.configId),
+    index('apikey_reference_id_idx').on(table.referenceId),
+    index('apikey_key_idx').on(table.key),
+  ],
+)
 
 export const session = pgTable(
   'session',

@@ -16,6 +16,7 @@ import { recordApi } from './record-api.ts'
 import { platformOwnerUserIds, registerRecordStorageRoute } from './record-api-storage.ts'
 import {
   recordAllowedOrigins,
+  recordApiKeyIdentity,
   recordAuth,
   recordIdentity,
   setActiveRecordSpaceForSession,
@@ -621,19 +622,69 @@ function recordApiAccessDependencies(
   auth: ReturnType<typeof recordAuth>,
   migrations: number,
 ) {
+  const machineCredentialRows = async (userId: string) => {
+    const rows = await recordPool(config.authDatabaseUrl)`
+      SELECT id, name, start, created_at, last_request
+      FROM apikey
+      WHERE reference_id=${userId} AND name LIKE 'machine:%'
+      ORDER BY created_at
+    `
+    return rows.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      machineId: String(row.name).slice('machine:'.length),
+      start: row.start == null ? null : String(row.start),
+      createdAt: row.created_at as Date,
+      lastRequest: (row.last_request as Date | null) ?? null,
+    }))
+  }
   return {
     syncRecord: syncHostedRecord,
     renameMachine: renameHostedMachine,
     retireMachine: retireHostedMachine,
     auth,
+    mintMachineCredential: async (
+      headers: Headers,
+      input: { machineId: string; spaceId: string },
+    ) => {
+      const created = await auth.api.createApiKey({
+        headers,
+        body: {
+          name: `machine:${input.machineId}`,
+          metadata: input,
+          expiresIn: null,
+          remaining: null,
+        },
+      })
+      return { id: created.id, name: created.name, start: created.start, key: created.key }
+    },
+    listMachineCredentials: (_headers: Headers, identity: { user: { id: string } }) =>
+      machineCredentialRows(identity.user.id),
+    deleteMachineCredential: async (
+      _headers: Headers,
+      identity: { user: { id: string } },
+      machineId: string,
+    ) => {
+      const deleted = await recordPool(config.authDatabaseUrl)`
+        DELETE FROM apikey
+        WHERE reference_id=${identity.user.id} AND name=${`machine:${machineId}`}
+        RETURNING id
+      `
+      return deleted.length > 0
+    },
     readSession: async (headers: Headers) => {
       const current = await auth.api.getSession({ headers })
-      if (!current) return null
-      return recordIdentity(
-        config.recordUrl,
-        current.user,
-        current.session.activeOrganizationId ?? null,
-      )
+      if (current)
+        return recordIdentity(
+          config.recordUrl,
+          current.user,
+          current.session.activeOrganizationId ?? null,
+        )
+      const rawKey = headers.get('x-api-key')
+      if (!rawKey) return null
+      const verified = await auth.api.verifyApiKey({ body: { key: rawKey } })
+      if (!verified.valid || !verified.key) return null
+      return recordApiKeyIdentity(config.recordUrl, verified.key)
     },
     setActiveSpace: (headers: Headers, spaceId: string) =>
       setActiveRecordSpaceForSession(config.recordUrl, headers, spaceId),

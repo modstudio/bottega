@@ -3,6 +3,7 @@
 
 import { isDeepStrictEqual } from 'node:util'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter/relations-v2'
+import { apiKey } from '@better-auth/api-key'
 import { APIError, betterAuth } from 'better-auth'
 import { bearer, organization } from 'better-auth/plugins'
 import { SQL } from 'bun'
@@ -17,6 +18,7 @@ import {
 } from '../../../shared/record/schema.ts'
 import {
   account,
+  apikey,
   invitation,
   rateLimit,
   session,
@@ -465,7 +467,17 @@ export function recordAuth(
     ...(trustedOrigins.length ? { trustedOrigins } : {}),
     database: drizzleAdapter(drizzle({ client: authClient }), {
       provider: 'pg',
-      schema: { user, session, account, verification, rateLimit, space, membership, invitation },
+      schema: {
+        user,
+        session,
+        account,
+        verification,
+        rateLimit,
+        apikey,
+        space,
+        membership,
+        invitation,
+      },
     }),
     ...recordEmailOptions(hubUrl, environment, sendReset, sendVerification),
     rateLimit: {
@@ -526,6 +538,12 @@ export function recordAuth(
           session: { fields: { activeOrganizationId: 'activeSpaceId' } },
         },
       }),
+      apiKey({
+        rateLimit: { enabled: false },
+        keyExpiration: { defaultExpiresIn: null },
+        enableMetadata: true,
+        enableSessionForAPIKeys: false,
+      }),
       bearer(),
     ],
     databaseHooks: recordDatabaseHooks(client, personalSpaces),
@@ -538,6 +556,7 @@ export type RecordIdentity = {
   activeSpaceId: string | null
   personalSpaceId: string | null
   memberships: Record<string, unknown>[]
+  machine?: string
 }
 
 export function recordIdentityFromRows(
@@ -574,6 +593,35 @@ export async function recordIdentity(
       `
     return recordIdentityFromRows(user, activeSpaceId, personalSpaceId, [...memberships])
   })
+}
+
+export async function recordApiKeyIdentity(
+  url: string,
+  key: {
+    name?: string | null
+    referenceId: string
+    metadata?: unknown
+  },
+): Promise<RecordIdentity | null> {
+  const metadata = key.metadata
+  if (!metadata || typeof metadata !== 'object') return null
+  const machineId = Reflect.get(metadata, 'machineId')
+  const spaceId = Reflect.get(metadata, 'spaceId')
+  if (
+    typeof machineId !== 'string' ||
+    typeof spaceId !== 'string' ||
+    key.name !== `machine:${machineId}`
+  )
+    return null
+  const users = await recordPool(url)`SELECT * FROM "user" WHERE id=${key.referenceId}::uuid`
+  const row = users[0]
+  if (!row) return null
+  const user = Object.fromEntries(Object.entries(row).map(([name, value]) => [name, value])) as Record<
+    string,
+    unknown
+  > & { id: string }
+  user.id = String(row.id)
+  return { ...(await recordIdentity(url, user, spaceId)), machine: key.name }
 }
 
 export async function setActiveRecordSpaceForSession(

@@ -18,6 +18,7 @@ import { tracedRecordFetch } from './record-call-trace.ts'
 import { RECORD_DOCTOR_REMEDY, RECORD_SIGN_IN_REMEDY } from './record-remedies.ts'
 import { recordRequestHeaders } from './record-request-headers.ts'
 import { RECORD_WHOAMI_ROUTE } from './record-routes.ts'
+import { readRecordMachineKey } from './record-machine-key.ts'
 import { readRecordSessionToken, sendWithStoredRecordSessionToken } from './record-session.ts'
 
 export const CURRENT_DATA_KEY_PATH = '/v1/config/data-keys/current'
@@ -140,6 +141,14 @@ type WireMachineKey = {
 }
 export type MachineKey = Omit<WireMachineKey, 'signingPublicKey'> & {
   signingPublicKey: Uint8Array | null
+}
+export type MachineCredential = {
+  id: string
+  name: string
+  machineId: string
+  start: string | null
+  createdAt: string
+  lastRequest: string | null
 }
 
 const machineKey = (value: WireMachineKey): MachineKey => ({
@@ -457,12 +466,26 @@ function configKeyClient(request: Request, query: Query) {
         method: 'PUT',
         body: JSON.stringify({ publicKey, signingPublicKey, label }),
       }).then(machineKey),
+    mintMachineCredential: (machineId: string, spaceId: string) =>
+      request<{ id: string; name: string; start: string | null; key: string }>(
+        '/v1/config/machine-credentials',
+        { method: 'POST', body: JSON.stringify({ machineId, spaceId }) },
+      ),
+    listMachineCredentials: () =>
+      request<{ credentials: MachineCredential[] }>('/v1/config/machine-credentials').then(
+        (value) => value.credentials,
+      ),
+    deleteMachineCredential: (machineId: string) =>
+      request<{ deleted: boolean }>(
+        `/v1/config/machine-credentials/${encodeURIComponent(machineId)}`,
+        { method: 'DELETE' },
+      ),
   }
 }
 
 function createConfigClient(
   baseUrl: string,
-  token: string,
+  token: string | null,
   transport: Transport,
   signal?: AbortSignal,
   recorder?: ConfigCallOutcomeRecorder,
@@ -470,11 +493,14 @@ function createConfigClient(
 ) {
   const request = async <T>(route: string, init: ConfigRequestInit = {}): Promise<T> => {
     const requestToken = storedToken ? readRecordSessionToken() : token
-    if (!requestToken) throw new ConfigClientError('not-configured', route)
-    const send = async (bearer: string | null) => {
-      if (!bearer) throw new ConfigClientError('not-configured', route)
+    const machineKey = storedToken && !requestToken ? readRecordMachineKey() : null
+    const requestCredential = requestToken ?? machineKey
+    if (!requestCredential) throw new ConfigClientError('not-configured', route)
+    const send = async (bearer: string | null, apiKey: string | null = machineKey) => {
+      if (!bearer && !apiKey) throw new ConfigClientError('not-configured', route)
       const headers = recordRequestHeaders({
-        bearerToken: bearer,
+        ...(bearer ? { bearerToken: bearer } : {}),
+        ...(apiKey ? { apiKey } : {}),
         destinationSpaceId: init.destinationSpaceId,
         headers: init.headers,
       })
@@ -517,8 +543,12 @@ function createConfigClient(
     }
     const load = async () => {
       const response = storedToken
-        ? await sendWithStoredRecordSessionToken(send, { signal: init.signal ?? signal })
-        : await send(token)
+        ? requestToken
+          ? await sendWithStoredRecordSessionToken((bearer) => send(bearer, null), {
+              signal: init.signal ?? signal,
+            })
+          : await send(null, machineKey)
+        : await send(token, null)
       return configResponseBody<T>(response, route, `${baseUrl}${route}`)
     }
     const method = init.method?.toUpperCase() ?? 'GET'
@@ -530,7 +560,7 @@ function createConfigClient(
       return memoizedConfigRead(
         transport,
         baseUrl,
-        requestToken,
+        requestCredential,
         route,
         init.destinationSpaceId,
         init.projectId,
@@ -559,7 +589,8 @@ export function configClient(
   const url = resolveRecordApiUrl(env)
   const storedToken = token === undefined
   const resolvedToken = storedToken ? readRecordSessionToken() : token
-  if (!resolvedToken) throw new ConfigClientError('not-configured', '/v1/config')
+  if (!resolvedToken && (!storedToken || !readRecordMachineKey()))
+    throw new ConfigClientError('not-configured', '/v1/config')
   return createConfigClient(
     url.replace(/\/$/, ''),
     resolvedToken,

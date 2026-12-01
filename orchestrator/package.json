@@ -28,6 +28,7 @@
     "@ast-grep/lang-python": "0.0.6",
     "@ast-grep/napi": "0.45.3",
     "@aws-sdk/client-sesv2": "^3.1154.0",
+    "@better-auth/api-key": "1.7.12",
     "@better-auth/drizzle-adapter": "1.7.12",
     "@clack/prompts": "1.8.1",
     "@modelcontextprotocol/client": "^2.3.1",

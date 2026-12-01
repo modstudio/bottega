@@ -142,6 +142,11 @@ export function recordSessionPath(env: StateEnvironment): string {
   return join(recordSessionDirectory(env), 'session')
 }
 
+/** The owner-only file holding this machine's hosted-record API key. */
+export function recordMachineKeyPath(env: StateEnvironment): string {
+  return join(recordSessionDirectory(env), 'machine-key')
+}
+
 /** Shared change stamp for both keychain-backed and file-backed record sessions. */
 export function recordSessionStampPath(env: StateEnvironment): string {
   return join(recordSessionDirectory(env), 'session.stamp')
