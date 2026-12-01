@@ -40,7 +40,7 @@ import { githubRepository } from '../../../shared/github-repository.ts'
 import { checkoutIsUnderProject } from '../../../shared/project-path.ts'
 import { declaredTrunk } from '../../../shared/project-trunk.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { releaseTagVersion } from '../../../shared/release-tag.ts'
 import { db, nowIso, writableDb } from '../database/db.ts'
 import {
@@ -592,6 +592,32 @@ function workerCheckProblems(value: unknown): string[] {
   return ['workerCheck must be a non-empty string']
 }
 
+const GITHUB_REPOSITORY_PATTERN =
+  /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/
+
+function repositoryProblems(value: unknown, context: ProjectSettingsValidationContext): string[] {
+  if (value === undefined) return []
+  const project = context.projectNameAfterWrite ?? context.currentProjectName
+  if (typeof value === 'string' && GITHUB_REPOSITORY_PATTERN.test(value)) return []
+  const condition = `${project ? `project ${project} ` : ''}settings.repository must be a GitHub owner/name`
+  if (!project) return [condition]
+  return [
+    renderRefusal(
+      refusal('project.repository-format', condition, {
+        kind: 'command',
+        argv: [
+          PLATFORM_SLUG,
+          'project',
+          'set',
+          project,
+          '--settings',
+          `'{"repository":"<owner>/<name>"}'`,
+        ],
+      }),
+    ),
+  ]
+}
+
 export function validateProjectSettings(
   settings: ProjectSettings,
   mode: SettingsObjectMode,
@@ -621,6 +647,7 @@ export function validateProjectSettings(
     ...reviewLensProblems(settings.review, context.enabledLensIds, context.enabledLensSpaceId),
     ...mcpSettingsProblems(settings.mcp),
     ...visibilityProblems(settings.visibility),
+    ...repositoryProblems(settings.repository, context),
     ...focusedTestsProblems(settings.focusedTests),
     ...gateInputProblems(settings.gateInput),
     ...gateToolingProblems(settings.gateTooling),

@@ -136,29 +136,25 @@ test('dispatches gh sign-in through the secret stdin runner', async () => {
 test('a failed clone removes its new target and an existing target is never touched', async () => {
   const root = mkdtempSync(join(tmpdir(), 'setup-clone-'))
   temporary.push(root)
+  const target = join(root, 'alpha')
   const hosted = {
-    id: 'project-alpha',
-    spaceId: 'space-team',
     spaceName: 'Team',
     name: 'alpha',
-    keyPrefixes: ['ALPHA'],
-    stack: null,
-    managedContext: false,
     repository: 'acme/alpha',
-    landingBranch: 'main',
-    color: null,
-    colorDark: null,
-    retiredAt: null,
-    settings: { repository: 'acme/alpha', trunk: 'main' },
+    path: target,
+    existingTarget: false,
   }
-  const target = join(root, 'alpha')
   const clone: SetupAction = {
     kind: 'clone-project',
     bin: '/bin/gh',
     project: hosted,
     path: target,
   }
-  const service = { add: async () => {}, fillAbsent: async () => {} }
+  const service = {
+    add: async () => {},
+    fillAbsent: async () => {},
+    adoptClonedCheckout: async () => {},
+  }
   const failed = await applySetupActions([clone], service, (argv) => {
     expect(argv).toEqual(['/bin/gh', 'repo', 'clone', 'acme/alpha', target])
     mkdirSync(target)
@@ -179,46 +175,32 @@ test('a failed clone removes its new target and an existing target is never touc
   expect(existsSync(target)).toBe(true)
 })
 
-test('a cloned project is registered with the hosted row settings', async () => {
+test('a cloned project is registered through the hosted adoption service', async () => {
   const root = mkdtempSync(join(tmpdir(), 'setup-clone-register-'))
   temporary.push(root)
   const target = join(root, 'alpha')
   const hosted = {
-    id: 'project-alpha',
-    spaceId: 'space-team',
     spaceName: 'Team',
     name: 'alpha',
-    keyPrefixes: ['ALPHA'],
-    stack: 'typescript',
-    managedContext: false,
     repository: 'acme/alpha',
-    landingBranch: 'main',
-    color: null,
-    colorDark: null,
-    retiredAt: null,
-    canon: false,
-    settings: { repository: 'acme/alpha', trunk: 'main' },
+    path: target,
+    existingTarget: false,
   }
-  const added: unknown[] = []
+  const adopted: unknown[] = []
   const results = await applySetupActions(
     [{ kind: 'clone-project', bin: '/bin/gh', project: hosted, path: target }],
-    { add: async (input) => added.push(input), fillAbsent: async () => {} },
+    {
+      add: async () => {},
+      fillAbsent: async () => {},
+      adoptClonedCheckout: async (...input) => adopted.push(input),
+    },
     () => {
       mkdirSync(target)
       return commandResult(0)
     },
   )
   expect(results[0]?.status).toBe('applied')
-  expect(added).toEqual([
-    expect.objectContaining({
-      path: target,
-      name: 'alpha',
-      stack: 'typescript',
-      canon: false,
-      settings: { repository: 'acme/alpha', trunk: 'main' },
-      selectedSpace: 'space-team',
-    }),
-  ])
+  expect(adopted).toEqual([['alpha', target]])
 })
 
 test('refuses a machine level action when its environment writer is unavailable', async () => {

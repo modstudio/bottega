@@ -4,11 +4,7 @@
 import { Database } from 'bun:sqlite'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
-import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import { probeAgent } from '../agent/agent-probe.ts'
 import {
   type AgentRow,
@@ -17,13 +13,15 @@ import {
   setAgent,
 } from '../agent/agent-registry.ts'
 import { DB_PATH } from '../database/db.ts'
+import {
+  readHostedProjectCloneCandidates,
+  registerClonedHostedProject,
+} from '../project/project-checkout-adoption.ts'
 import { addProject, fillAbsentProjectSettings } from '../project/project-commands.ts'
 import { projectAmong, projectByName, projects } from '../project/projects.ts'
-import { recordApiClient } from '../record/record-api-client.ts'
 import {
   readActiveSpaceAgentDeclarations,
   readSignedInHostedProjectNames,
-  recordMemberships,
   requireRecordSpaceMembership,
 } from '../record/record-space.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
@@ -140,20 +138,11 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   ])
   const repositories = await gatherRepositoryFactsReport(folders)
   let hostedProjectNames: string[] = []
-  let hostedCloneProjects: RecordProject[] = []
-  let pinnedSpaceSlug = ''
+  let hostedCloneProjects: Awaited<ReturnType<typeof readHostedProjectCloneCandidates>> = []
   let hostedReadNotice: SetupPlan['notices'][number] | null = null
   try {
     hostedProjectNames = await readSignedInHostedProjectNames()
-    const pinned = readHostedConfigIdentity()
-    if (pinned) {
-      const client = recordApiClient()
-      const identity = await recordMemberships(client)
-      pinnedSpaceSlug =
-        identity.memberships.find(({ spaceId }) => spaceId === pinned.spaceId)?.slug ??
-        pinned.spaceId
-      hostedCloneProjects = await client.listProjects({ destinationSpaceId: pinned.spaceId })
-    }
+    hostedCloneProjects = await readHostedProjectCloneCandidates()
   } catch (error) {
     hostedReadNotice = {
       message: `hosted projects could not be read: ${error instanceof Error ? error.message : String(error)}`,
@@ -167,12 +156,6 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   )
   const declarationRead = await readActiveSpaceAgentDeclarations()
   const githubTokenProbe = await probeGitHubToken()
-  const cloneRoot = resolve(readMachineValue('projects.clone_root'))
-  const existingCloneTargets = new Set(
-    hostedCloneProjects
-      .filter(({ name }) => existsSync(join(cloneRoot, name)))
-      .map(({ name }) => name),
-  )
   const projectedAgents = setupAgentsWithDeclarations(
     state.agents,
     state.declarationAgents,
@@ -190,9 +173,6 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
     credentialTrustFacts,
     githubTokenProbe,
     hostedCloneProjects,
-    cloneRoot,
-    existingCloneTargets,
-    pinnedSpaceSlug,
   )
   if (hostedReadNotice) plan.notices.push(hostedReadNotice)
   await addDeclaredAgentsToPlan(
@@ -401,6 +381,7 @@ function setupProjectService(): SetupProjectService {
   return {
     add: (input) => addProject(input, requireRecordSpaceMembership),
     fillAbsent: fillAbsentProjectSettings,
+    adoptClonedCheckout: registerClonedHostedProject,
     currentRecipePath: (name) => projectByName(name)?.settings.worktree?.recipePath ?? null,
   }
 }

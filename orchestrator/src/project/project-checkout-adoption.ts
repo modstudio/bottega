@@ -127,6 +127,47 @@ const projectCheckoutAdoptionDependencies: ProjectCheckoutAdoptionDependencies =
   readCloneRoot: () => resolve(readMachineValue('projects.clone_root')),
 }
 
+async function hostedProjectContext(pinned: { spaceId: string }) {
+  const client = recordApiClient()
+  const identity = await recordMemberships(client)
+  const spaceName =
+    identity.memberships.find(({ spaceId }) => spaceId === pinned.spaceId)?.slug ?? pinned.spaceId
+  const hostedProjects = await client.listProjects({ destinationSpaceId: pinned.spaceId })
+  return { hostedProjects, spaceName }
+}
+
+/** Read clone-ready hosted project facts with filesystem paths resolved at the I/O edge. */
+export async function readHostedProjectCloneCandidates() {
+  const pinned = readHostedConfigIdentity()
+  if (!pinned) return []
+  const { hostedProjects, spaceName } = await hostedProjectContext(pinned)
+  const cloneRoot = projectCheckoutAdoptionDependencies.readCloneRoot()
+  return hostedProjects
+    .filter(({ retiredAt }) => !retiredAt)
+    .map(({ name, repository }) => {
+      const path = join(cloneRoot, name)
+      return {
+        name,
+        repository: repository ?? null,
+        path,
+        spaceName,
+        existingTarget: existsSync(path),
+      }
+    })
+}
+
+/** Register one newly cloned checkout through the hosted adoption write path. */
+export async function registerClonedHostedProject(name: string, path: string): Promise<unknown> {
+  const pinned = readHostedConfigIdentity()
+  if (!pinned) throw new Error('hosted project registration requires an initialized machine')
+  const { hostedProjects } = await hostedProjectContext(pinned)
+  const project = hostedProjects.find(
+    (candidate) => candidate.name === name && !candidate.retiredAt,
+  )
+  if (!project) throw new Error(`hosted project ${name} is not active in the pinned space`)
+  return addProject(hostedProjectAddInput(project, path), requireRecordSpaceMembership)
+}
+
 export async function registerCheckedOutHostedProjects(
   dependencies: ProjectCheckoutAdoptionDependencies = projectCheckoutAdoptionDependencies,
 ): Promise<ProjectCheckoutAdoptionReport[]> {
@@ -139,11 +180,7 @@ export async function registerCheckedOutHostedProjects(
       },
     ]
   }
-  const client = recordApiClient()
-  const identity = await recordMemberships(client)
-  const membership = identity.memberships.find((row) => row.spaceId === pinned.spaceId)
-  const slug = membership?.slug ?? pinned.spaceId
-  const hostedProjects = await client.listProjects({ destinationSpaceId: pinned.spaceId })
+  const { hostedProjects, spaceName: slug } = await hostedProjectContext(pinned)
   const localProjects = [...projects(), ...projects({ retired: true })]
   const localProjectNames = new Set(localProjects.map((project) => project.name))
   const cloneRoot = dependencies.readCloneRoot()

@@ -3,7 +3,6 @@
 
 import type { Keystore } from '../../../shared/key-store-constants.ts'
 import { MACHINE_LEVELS, type MachineLevel } from '../../../shared/machine-config.ts'
-import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import {
   MAINTENANCE_SCHEDULE_DESCRIPTION,
   schedulePlatformSupported,
@@ -32,6 +31,13 @@ import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
 
 export type SetupAnswers = Record<string, string>
 type SettingsDiff = Record<string, { from: unknown; to: unknown }>
+export type SetupCloneCandidate = {
+  name: string
+  repository: string | null
+  path: string
+  spaceName: string
+  existingTarget: boolean
+}
 type SetupActionBase = {
   path: string
   settingsDiff: SettingsDiff
@@ -96,7 +102,7 @@ export type SetupAction =
     }
   | { kind: 'migrate-environment' }
   | { kind: 'gh-sign-in'; bin: string }
-  | { kind: 'clone-project'; bin: string; project: RecordProject; path: string }
+  | { kind: 'clone-project'; bin: string; project: SetupCloneCandidate; path: string }
   | { kind: 'install-verify' }
 
 /** Declare which planned action kinds require another action in the same plan to succeed. */

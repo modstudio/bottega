@@ -7,7 +7,6 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import type { AgentMutation } from '../agent/agent-registry.ts'
-import { hostedProjectAddInput } from '../project/project-checkout-adoption.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
 import { applyGitHubSignIn, type SetupSecretStdinRunner } from './setup-gh-sign-in.ts'
 import { installHarness, skippedHarnessInstall } from './setup-harness-install.ts'
@@ -62,6 +61,7 @@ export type SetupProjectService = {
     selectedSpace?: string
   }): Promise<unknown>
   fillAbsent(input: { name: string; fill: SetAction['fill'] }): Promise<unknown>
+  adoptClonedCheckout?(name: string, path: string): Promise<unknown>
   currentRecipePath?(name: string): string | null
 }
 
@@ -455,7 +455,8 @@ async function applyCloneProject(
     )
   }
   try {
-    await service.add(hostedProjectAddInput(action.project, action.path))
+    if (!service.adoptClonedCheckout) throw new Error('clone adoption service is unavailable')
+    await service.adoptClonedCheckout(action.project.name, action.path)
   } catch (error) {
     if (await pathExists(action.path)) await rm(action.path, { recursive: true, force: true })
     throw error

@@ -59,6 +59,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/self-spawn.ts',
       '../database/db.ts',
       '../project/project-commands.ts',
+      '../project/project-checkout-adoption.ts',
       '../project/projects.ts',
       '../record/record-space.ts',
       '../agent/agent-probe.ts',

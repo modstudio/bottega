@@ -1,7 +1,6 @@
 // concern: record-project-columns
 /** Maps local project settings onto hosted project columns. Must not know SQL or HTTP. */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type RepositoryVisibility,
   repositoryVisibility,
@@ -122,17 +121,6 @@ function optionalVisibility(value: unknown, project: string): RepositoryVisibili
   throw new Error(`project ${project} settings.visibility must be public or private`)
 }
 
-const GITHUB_REPOSITORY_PATTERN =
-  /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/
-
-function optionalRepository(value: unknown, project: string): string | null {
-  const repository = optionalString(value, `project ${project} settings.repository`)
-  if (repository === null || GITHUB_REPOSITORY_PATTERN.test(repository)) return repository
-  throw new Error(
-    `project ${project} settings.repository must be a GitHub owner/name; fix with ${PLATFORM_SLUG} project set ${project} --settings '{"repository":"<owner>/<name>"}'`,
-  )
-}
-
 function optionalStringArray(
   settings: JsonObject,
   key: 'gateTooling' | 'keyPrefixes' | 'secretPaths' | 'workerMcpServers',
@@ -195,7 +183,10 @@ export function hostedProjectColumns(
   return {
     [PROJECT_SETTING_COLUMNS.agentKeys]: settingDocument(settings, 'agentKeys', project),
     [PROJECT_SETTING_COLUMNS.visibility]: optionalVisibility(settings.visibility, project),
-    [PROJECT_SETTING_COLUMNS.repository]: optionalRepository(settings.repository, project),
+    [PROJECT_SETTING_COLUMNS.repository]: optionalString(
+      settings.repository,
+      `project ${project} settings.repository`,
+    ),
     [PROJECT_SETTING_COLUMNS.keyPrefixes]:
       optionalStringArray(settings, 'keyPrefixes', project) ?? [],
     [PROJECT_SETTING_COLUMNS.managedContext]: settings.managedContext === true,

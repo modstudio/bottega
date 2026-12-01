@@ -1,25 +1,19 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import { machine } from '../../test/fixtures/setup-engine.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { proposeSetup } from './setup-engine.ts'
-import { planSetupActions, recommendedAnswers } from './setup-planner.ts'
+import { planSetupActions, recommendedAnswers, type SetupCloneCandidate } from './setup-planner.ts'
 
-const hostedCloneProject = (repository: string | null): RecordProject => ({
-  id: 'project-hosted',
-  spaceId: 'space-team',
-  spaceName: 'Team',
+const hostedCloneProject = (
+  repository: string | null,
+  existingTarget = false,
+): SetupCloneCandidate => ({
+  spaceName: 'team',
   name: 'hosted',
-  keyPrefixes: ['HOST'],
-  stack: 'typescript',
-  managedContext: false,
   repository,
-  landingBranch: 'main',
-  color: null,
-  colorDark: null,
-  retiredAt: null,
-  settings: { repository, trunk: 'main' },
+  path: '/projects/hosted',
+  existingTarget,
 })
 
 test('plans one hosted clone and reports a missing repository with its remedy', () => {
@@ -35,9 +29,6 @@ test('plans one hosted clone and reports a missing repository with its remedy', 
     [],
     { state: 'not-set' },
     [hostedCloneProject('acme/hosted')],
-    '/projects',
-    new Set(),
-    'team',
   )
   expect(
     planSetupActions(withRepository, recommendedAnswers(withRepository)).filter(
@@ -64,9 +55,6 @@ test('plans one hosted clone and reports a missing repository with its remedy', 
     [],
     { state: 'not-set' },
     [hostedCloneProject(null)],
-    '/projects',
-    new Set(),
-    'team',
   )
   expect(
     planSetupActions(withoutRepository, recommendedAnswers(withoutRepository)),
@@ -91,10 +79,7 @@ test('does not plan clones for an existing target or without gh sign-in', () => 
     [],
     [],
     { state: 'not-set' },
-    [hostedCloneProject('acme/hosted')],
-    '/projects',
-    new Set(['hosted']),
-    'team',
+    [hostedCloneProject('acme/hosted', true)],
   )
   expect(existing.cloneProjects).toEqual([])
 
@@ -110,9 +95,6 @@ test('does not plan clones for an existing target or without gh sign-in', () => 
     [],
     { state: 'not-set' },
     [hostedCloneProject('acme/hosted')],
-    '/projects',
-    new Set(),
-    'team',
   )
   expect(signedOut.cloneProjects).toEqual([])
   expect(signedOut.notices).toContainEqual(
