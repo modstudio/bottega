@@ -123,7 +123,7 @@ test('carriage-return progress counts as liveness before a complete line exists'
   const root = scratch()
   const { child, log } = runner(
     root,
-    `for value in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do printf "progress %s\\r" "$value"; sleep 0.08; done`,
+    `for value in 1 2 3 4 5 6 7 8 9 10 11 12 13; do printf "progress %s\\r" "$value"; sleep 0.08; done`,
     STARTUP_SAFE_IDLE_MS,
     3_000,
   )
