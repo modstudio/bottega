@@ -1,6 +1,25 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_NAME } from '../../../shared/brand.ts'
-import { releaseCheckoutRoot, releaseCheckoutRootDecision } from './release-checkout-root.ts'
+import {
+  releaseCheckoutRoot,
+  releaseCheckoutRootDecision,
+  releaseCheckoutRootFactsAccept,
+} from './release-checkout-root.ts'
+
+test('release checkout facts accept only a checkout git toplevel', () => {
+  expect(
+    releaseCheckoutRootFactsAccept({
+      gitToplevel: '/work/tree',
+      gitToplevelIsCheckout: true,
+    }),
+  ).toBe(true)
+  expect(
+    releaseCheckoutRootFactsAccept({
+      gitToplevel: null,
+      gitToplevelIsCheckout: false,
+    }),
+  ).toBe(false)
+})
 
 describe('release checkout root decision', () => {
   test('accepts a git toplevel whose package is the platform', () => {
