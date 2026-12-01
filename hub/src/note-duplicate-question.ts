@@ -18,8 +18,6 @@ import {
 } from './typed-question-outcome.ts'
 import { askHubTypedQuestion } from './typed-question-service.ts'
 
-export type { NoteDuplicateOutcomeSource } from './typed-question-outcome.ts'
-
 export const NOTE_DUPLICATE_QUESTION: NoulQuestion = {
   id: 'note_duplicate',
   version: 1,
