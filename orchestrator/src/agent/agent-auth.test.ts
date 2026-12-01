@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type AgentAuthCapture,
@@ -153,14 +153,25 @@ describe('agent auth classification', () => {
   test('claude-code probe strips the parent environment and discards private output fields', async () => {
     const token = 'fake_claude_oauth_token'
     const privateValues = ['person@example.test', 'private-org', 'private-plan']
+    const captured: string[] = []
+    const capture = (...values: unknown[]) => captured.push(values.map(String).join(' '))
+    const consoleLog = spyOn(console, 'log').mockImplementation(capture)
+    const consoleInfo = spyOn(console, 'info').mockImplementation(capture)
+    const consoleDebug = spyOn(console, 'debug').mockImplementation(capture)
+    const consoleWarn = spyOn(console, 'warn').mockImplementation(capture)
+    const consoleError = spyOn(console, 'error').mockImplementation(capture)
+    const stderrWrite = spyOn(process.stderr, 'write').mockImplementation(((value: unknown) => {
+      captured.push(String(value))
+      return true
+    }) as typeof process.stderr.write)
     const invocations: Array<{
       argv: string[]
       env: Record<string, string>
     }> = []
-    const result = await runAgentAuthCheck('claude-code', 'claude-fixture', {
+    const dependencies = {
       environment: { PATH: '/fixture/bin', PARENT_ONLY_PRIVATE: 'must-not-leak' },
       resolveSecret: async () => ({ 'claude-oauth-token': token }),
-      spawn: (argv, options) => {
+      spawn: (argv: string[], options: { env?: Record<string, string> }) => {
         invocations.push({ argv, env: options.env! })
         return {
           exitCode: 0,
@@ -176,20 +187,41 @@ describe('agent auth classification', () => {
           stderr: new Uint8Array(),
         }
       },
-    })
+    }
+    let result: Awaited<ReturnType<typeof runAgentAuthCheck>>
+    let doctor: Awaited<ReturnType<typeof doctorAgentStatus>>
+    try {
+      result = await runAgentAuthCheck('claude-code', 'claude-fixture', dependencies)
+      doctor = await doctorAgentStatus('claude-code', null, 'claude-fixture', (agent, bin) =>
+        runAgentAuthCheck(agent, bin, dependencies),
+      )
+    } finally {
+      consoleLog.mockRestore()
+      consoleInfo.mockRestore()
+      consoleDebug.mockRestore()
+      consoleWarn.mockRestore()
+      consoleError.mockRestore()
+      stderrWrite.mockRestore()
+    }
 
     expect(result).toEqual({
       status: 'ready',
       detail: 'accepted locally, not verified with the server',
     })
+    expect(doctor).toEqual(result!)
     expect(invocations).toEqual([
       {
         argv: ['claude-fixture', 'auth', 'status'],
         env: { PATH: '/fixture/bin', CLAUDE_CODE_OAUTH_TOKEN: token },
       },
+      {
+        argv: ['claude-fixture', 'auth', 'status'],
+        env: { PATH: '/fixture/bin', CLAUDE_CODE_OAUTH_TOKEN: token },
+      },
     ])
-    const reported = JSON.stringify(result)
+    const reported = JSON.stringify({ result, doctor, captured })
     for (const value of privateValues) expect(reported).not.toContain(value)
+    expect(captured).toEqual([])
   })
 
   test('claude-code probe does not spawn without a stored token', async () => {
