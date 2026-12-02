@@ -234,7 +234,9 @@ export function decideTaskUpsert(
   }
   if (
     fields.every((field) =>
-      same(field, stored[field as keyof PushedTask], incoming[field as keyof PushedTask]),
+      field === 'updated_at'
+        ? same('updated_at', stored.updated_at, later(stored.updated_at, incoming.updated_at))
+        : same(field, stored[field as keyof PushedTask], incoming[field as keyof PushedTask]),
     )
   )
     return { kind: 'duplicate' }
