@@ -582,6 +582,9 @@ export function registerMachineJoinProof(input: ProofInput): void {
         },
       }
       fixture.approver.client = oldApproverClient
+      const credentialCountBefore = input.succeeds(
+        `SELECT count(*) FROM apikey WHERE reference_id='${input.userId()}'::uuid;`,
+      )
       let resolveCode!: (code: string) => void
       const code = new Promise<string>((resolve) => (resolveCode = resolve))
       const startedAt = performance.now()
@@ -601,7 +604,7 @@ export function registerMachineJoinProof(input: ProofInput): void {
       expect(readRecordMachineKey(fixture.joiner.env)).toBeNull()
       expect(
         input.succeeds(`SELECT count(*) FROM apikey WHERE reference_id='${input.userId()}'::uuid;`),
-      ).toBe('0')
+      ).toBe(credentialCountBefore)
     } finally {
       await deleteFixture(fixture)
     }
