@@ -279,6 +279,15 @@ describe('local task tracker', () => {
     )
   })
 
+  test('a record-id storage error is not rewritten as a missing task', async () => {
+    const refused = await showTask('DEV-999999', {
+      recordId: (() => 'invalid sqlite binding') as unknown as string,
+    }).catch((cause: unknown) => cause)
+    expect(refused).toBeInstanceOf(Error)
+    expect((refused as Error).message).toContain('Binding expected string')
+    expect((refused as Error).message).not.toContain('no task DEV-999999')
+  })
+
   test('a project without a declared space refuses with the declaration remedy', () => {
     expect(() => hostedTaskWriteOptions('alpha', hosted)).toThrow(
       `${PLATFORM_SLUG} project set alpha --space <slug>`,

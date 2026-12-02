@@ -38,13 +38,14 @@ export function missingTaskRefusal(
     const details = [
       `collector leg ${trackerLeg.source} is ${trackerLeg.status}`,
       ...(trackerLeg.lastError ? [`last error: ${trackerLeg.lastError}`] : []),
-      ...(trackerLeg.consecutiveFailures !== undefined
+      ...(trackerLeg.consecutiveFailures !== undefined && trackerLeg.consecutiveFailures > 0
         ? [`consecutive failures: ${trackerLeg.consecutiveFailures}`]
         : []),
       ...(trackerLeg.failingSince ? [`failing since: ${trackerLeg.failingSince}`] : []),
     ]
     condition = `${condition}\n${details.join('\n')}`
-    remedy = `clear the leg's error, confirm with \`${PLATFORM_SLUG} record collector-legs\`, and retry`
+    if (trackerLeg.status !== 'stale')
+      remedy = `clear the leg's error, confirm with \`${PLATFORM_SLUG} record collector-legs\`, and retry`
   }
   const tracker = owningProject ? ` in ${owningProject}'s tracker` : ''
   remedy ??= `if it was just created or promoted${tracker}, run \`${PLATFORM_SLUG} record pull --only tasks\` and retry`

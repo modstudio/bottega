@@ -12,10 +12,7 @@ import { type MissingTaskError, projectOwningTaskKey } from './task-identity.ts'
 export function enrichedMissingTaskError(cause: MissingTaskError, recordIdLookup: boolean): Error {
   if (recordIdLookup) return new Error(missingTaskRefusal(cause.key, undefined))
   const owner = projectOwningTaskKey(cause.key, projects())
-  if (!owner) {
-    const parsed = /^[A-Z][A-Z0-9]*-\d+$/.test(cause.key.toUpperCase())
-    return new Error(missingTaskRefusal(cause.key, parsed ? null : undefined))
-  }
+  if (!owner) return new Error(missingTaskRefusal(cause.key, null))
   const source = trackerLegSource(owner.name)
   const leg = collectorLegView(
     collectorLegStates(),

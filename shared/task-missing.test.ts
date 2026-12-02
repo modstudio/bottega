@@ -33,10 +33,15 @@ test('missing task refusal reports a stale tracker leg', () => {
     source: 'tasks:stopal',
     status: 'stale',
     lastError: null,
+    consecutiveFailures: 0,
     failingSince: null,
   })
   expect(firstLine(refusal)).toBe('no task STO-99')
   expect(refusal).toContain('collector leg tasks:stopal is stale')
+  expect(refusal).not.toContain('consecutive failures: 0')
+  expect(refusal).toContain(
+    `if it was just created or promoted in stopal's tracker, run \`${PLATFORM_SLUG} record pull --only tasks\` and retry`,
+  )
 })
 
 test('missing task refusal gives the targeted refresh for a current tracker leg', () => {
