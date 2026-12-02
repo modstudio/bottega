@@ -1,11 +1,9 @@
 // concern: hosted-push-conflict
 /** Typed whole-batch refusals for guarded hub changes. */
 
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { renderRefusal, uncodedRefusal } from '../../shared/refusal.ts'
-import {
-  guardedChangeShowCommand,
-  type PushableHubChangeTable,
-} from './push-contract.ts'
+import { guardedChangeShowCommand, type PushableHubChangeTable } from './push-contract.ts'
 
 export class HostedRevisionConflictError extends Error {
   readonly status = 409

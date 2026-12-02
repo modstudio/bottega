@@ -17,8 +17,8 @@ import type {
   PushedTask,
 } from './push-contract.ts'
 import {
-  guardedChangeShowCommand,
   GUARDED_REVISION_FIELDS,
+  guardedChangeShowCommand,
   type ParsedHostedPushChange,
   PUSHABLE_HUB_CHANGE_TABLES,
 } from './push-contract.ts'

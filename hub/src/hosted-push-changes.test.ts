@@ -68,7 +68,8 @@ const applyUnguarded = (inputs: HostedPushChange[], selectedIdentity = identity)
 async function apply(inputs: HostedPushChange[], selectedIdentity = identity) {
   const guarded = await Promise.all(
     inputs.map(async (input) => {
-      const revisionField = GUARDED_REVISION_FIELDS[input.table as keyof typeof GUARDED_REVISION_FIELDS]
+      const revisionField =
+        GUARDED_REVISION_FIELDS[input.table as keyof typeof GUARDED_REVISION_FIELDS]
       if (
         !revisionField ||
         input.expected_revision !== undefined ||

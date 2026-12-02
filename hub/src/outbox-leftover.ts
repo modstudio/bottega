@@ -5,7 +5,7 @@ import type { Database } from 'bun:sqlite'
 import type { HostedWriteMode } from './hosted-write-mode.ts'
 import { loadOutboxChange } from './outbox-row.ts'
 import { type OutboxProcessKind, recordOutboxTrace } from './outbox-trace.ts'
-import { guardedChangeShowCommand, GUARDED_REVISION_FIELDS } from './push-contract.ts'
+import { GUARDED_REVISION_FIELDS, guardedChangeShowCommand } from './push-contract.ts'
 
 export type OutboxEntry = {
   id: string

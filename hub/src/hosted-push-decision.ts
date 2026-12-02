@@ -11,8 +11,8 @@ import type {
   PushedTask,
 } from './push-contract.ts'
 import {
-  guardedChangeSubject,
   GUARDED_REVISION_FIELDS,
+  guardedChangeSubject,
   RECORD_TIMESTAMP_FIELDS,
 } from './push-contract.ts'
 

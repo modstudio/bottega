@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import { PENDING_OUTBOX_ROWS_WITH_PAYLOAD_SQL } from './outbox-dependency.ts'
-import { quarantinedOutboxRows, QUARANTINED_OUTBOX_ROWS_SQL } from './outbox-quarantine.ts'
+import { QUARANTINED_OUTBOX_ROWS_SQL, quarantinedOutboxRows } from './outbox-quarantine.ts'
 import {
   measureOutboxPayload,
   PENDING_OUTBOX_PREDICATE_SQL,
