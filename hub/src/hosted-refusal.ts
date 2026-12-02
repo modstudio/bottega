@@ -7,6 +7,16 @@ export type { HostedRequestSafety } from '../../shared/record-remedies.ts'
 
 export type HostedRefusalError = Error & { status?: number }
 
+export type HostedRevisionConflictRefusal = HostedRefusalError & {
+  status: 409
+  table: string
+  id: string
+  index: number
+  field?: string
+  currentValue?: unknown
+  currentRevision: string | null
+}
+
 type HostedRefusal = {
   status?: number
   statusText?: string
@@ -48,8 +58,41 @@ export function hostedRefusalError(refusal: HostedRefusal): HostedRefusalError {
   ]
     .filter((value): value is string => value !== null)
     .map((value) => value.replace(/[.\s]+$/, ''))
+  const conflict =
+    refusal.status === 409 &&
+    body?.code === 'revision-conflict' &&
+    typeof body.table === 'string' &&
+    typeof body.id === 'string' &&
+    Number.isInteger(body.index) &&
+    (body.field === undefined || typeof body.field === 'string') &&
+    (body.currentRevision === null || typeof body.currentRevision === 'string')
+      ? {
+          table: body.table,
+          id: body.id,
+          index: body.index as number,
+          ...(body.field === undefined
+            ? {}
+            : { field: body.field, currentValue: body.currentValue }),
+          currentRevision: body.currentRevision as string | null,
+        }
+      : null
   return Object.assign(
     new Error(`hosted hub refused the request (${status}): ${detail}. ${remedies.join('. ')}`),
-    { status: refusal.status },
+    { status: refusal.status, ...(conflict ?? {}) },
+  )
+}
+
+export function isHostedRevisionConflictRefusal(
+  error: unknown,
+): error is HostedRevisionConflictRefusal {
+  if (!(error instanceof Error)) return false
+  const value = error as Partial<HostedRevisionConflictRefusal>
+  return (
+    value.status === 409 &&
+    typeof value.table === 'string' &&
+    typeof value.id === 'string' &&
+    typeof value.index === 'number' &&
+    (value.field === undefined || typeof value.field === 'string') &&
+    (value.currentRevision === null || typeof value.currentRevision === 'string')
   )
 }

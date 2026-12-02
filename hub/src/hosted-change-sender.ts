@@ -14,9 +14,11 @@ export type HostedChangeSendOptions = {
 
 export class HostedChangeStageError extends Error {
   readonly stageIndex: number
+  override readonly cause: unknown
   constructor(stageIndex: number, cause: unknown) {
     super(cause instanceof Error ? cause.message : String(cause))
     this.stageIndex = stageIndex
+    this.cause = cause
   }
 }
 
