@@ -5,7 +5,7 @@ import { declareFixtureProjectSpace } from '../../test/fixture-project-space.ts'
 import { resetFixtureStore } from '../../test/run-fixtures.ts'
 import { db, writeTransaction } from '../db.ts'
 import { decidePushGuards, decideTaskUpsert } from '../hosted-push-decision.ts'
-import type { HostedPushChange, PushedTask } from '../push-contract.ts'
+import { type HostedPushChange, type PushedTask, parseHostedPushItem } from '../push-contract.ts'
 import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
 import { applyHostedCollectorPass, sendTrackerPlans } from './tracker-hosted-collector.ts'
 import { type TrackerTaskRowPlan, trackerTaskRowPlan } from './tracker-row-plan.ts'
@@ -246,6 +246,33 @@ type FakeRecord = {
   beforeGuard?: (request: number, rows: Map<string, PushedTask>) => void
 }
 
+function guardConflict(
+  change: HostedPushChange,
+  current: PushedTask | undefined,
+  index: number,
+): Response | null {
+  const parsed = parseHostedPushItem(change)
+  if ('outcome' in parsed) throw new Error(parsed.outcome.reason)
+  const decision = decidePushGuards(parsed.input, current)
+  if (decision.kind === 'ok') return null
+  return Response.json(
+    {
+      error: `${change.table} ${change.id} changed`,
+      code: 'revision-conflict',
+      reason: 'stale-revision',
+      condition: 'fixture conflict',
+      currentRevision: String(current?.revision ?? 1),
+      index,
+      table: change.table,
+      id: change.id,
+      ...(decision.kind === 'field-conflict'
+        ? { field: decision.field, currentValue: decision.currentValue }
+        : {}),
+    },
+    { status: 409 },
+  )
+}
+
 function fakeRecordFetch(record: FakeRecord) {
   return async (input: string, init?: RequestInit) => {
     const url = new URL(input)
@@ -258,24 +285,8 @@ function fakeRecordFetch(record: FakeRecord) {
     record.requests.push(changes)
     record.beforeGuard?.(record.requests.length, record.rows)
     for (const [index, change] of changes.entries()) {
-      const decision = decidePushGuards(change, record.rows.get(change.id))
-      if (decision.kind !== 'ok')
-        return Response.json(
-          {
-            error: `${change.table} ${change.id} changed`,
-            code: 'revision-conflict',
-            reason: 'stale-revision',
-            condition: 'fixture conflict',
-            currentRevision: String(record.rows.get(change.id)?.revision ?? 1),
-            index,
-            table: change.table,
-            id: change.id,
-            ...(decision.kind === 'field-conflict'
-              ? { field: decision.field, currentValue: decision.currentValue }
-              : {}),
-          },
-          { status: 409 },
-        )
+      const conflict = guardConflict(change, record.rows.get(change.id), index)
+      if (conflict) return conflict
     }
     const next = new Map(record.rows)
     for (const change of changes) {

@@ -14,12 +14,15 @@ const CONTENT_FIELDS = [
 
 type ContentField = (typeof CONTENT_FIELDS)[number]
 
-export type GuardedTrackerTaskChange = HostedPushChange & {
+export type GuardedTrackerTaskChange = {
   table: typeof HOSTED_TASK_TABLE
+  id: string
   op: 'upsert'
   row: PushedTask
   fields: ContentField[]
   from: Record<ContentField, unknown>
+  change_id?: string
+  expected_revision?: number | string
 }
 
 export function isGuardedTrackerTaskChange(
