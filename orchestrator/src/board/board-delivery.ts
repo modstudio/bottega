@@ -107,6 +107,7 @@ export async function claimBoardNotices(
   const refreshed = await (input.refresh ?? refreshHostedBoard)({
     budgetMs: input.budgetMs ?? BOARD_READ_REFRESH_BUDGET_MS,
     env,
+    claims: true,
   })
   const sessionStartNotice = (notice: ReturnType<typeof deliveryNotice>) => ({
     ...notice,
@@ -121,7 +122,7 @@ export async function claimBoardNotices(
       withheldOlderCount: local.withheldOlderCount,
     }
   }
-  if (refreshed.status !== 'success')
+  if (refreshed.status !== 'success' || refreshed.claimsError)
     throw new Error(
       hostedBoardStoppedMessage('read', refreshed, HOSTED_BOARD_PRODUCT_STOPPED_REMEDY),
     )
@@ -154,10 +155,11 @@ export async function readBoardNotices(
   const refreshed = await (input.refresh ?? refreshHostedBoard)({
     budgetMs: input.budgetMs ?? BOARD_READ_REFRESH_BUDGET_MS,
     env,
+    claims: true,
   })
   if (refreshed.status === 'local')
     return { notices: readNotices(all, env).map(deliveryNotice), warning: null }
-  if (refreshed.status !== 'success')
+  if (refreshed.status !== 'success' || refreshed.claimsError)
     throw new Error(
       hostedBoardStoppedMessage('read', refreshed, HOSTED_BOARD_PRODUCT_STOPPED_REMEDY),
     )
@@ -192,7 +194,7 @@ export async function claimRunBoardNotices(
         ? notice.text
         : notice.oneLine,
   })
-  const refreshed = await refresh({ budgetMs })
+  const refreshed = await refresh({ budgetMs, claims: true })
   const { reader, readerRunRecordId } = runReaderIdentity(runId)
   if (refreshed.status === 'local') {
     const local = claimRunPushNotices(runId, all)
@@ -202,7 +204,7 @@ export async function claimRunBoardNotices(
       withheldOlderCount: local.withheldOlderCount,
     }
   }
-  if (refreshed.status === 'success') {
+  if (refreshed.status === 'success' && !refreshed.claimsError) {
     const hosted = await claimCachedHostedForPush(
       reader,
       all,

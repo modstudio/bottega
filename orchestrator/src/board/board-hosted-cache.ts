@@ -23,8 +23,8 @@ import { hostedMessageIsLive } from './board-hosted-cache-readers.ts'
 import { renderCachedHostedMessage } from './board-hosted-cache-render.ts'
 import { hostedBoardRevisionIsStale } from './board-hosted-cache-revision.ts'
 import {
+  beginHostedTaskClaimsRefresh,
   hostedPresenceFacts,
-  hostedTaskClaimScopes,
   prefetchHostedTaskClaims,
 } from './board-hosted-claim-presence.ts'
 import { hostedBoardPresence } from './board-hosted-presence.ts'
@@ -75,6 +75,7 @@ export {
 
 type RefreshInput = {
   budgetMs: number
+  claims?: true
   env?: Record<string, string | undefined>
   client?: RecordApiClient
   database?: Database
@@ -89,6 +90,7 @@ export type HostedBoardRefresh = {
   applied: number
   reason?: string
   claims?: HostedBoardClaim[]
+  claimsError?: string
 }
 
 const meta = (database: Database, key: string) =>
@@ -347,49 +349,33 @@ export async function refreshHostedBoard(input: RefreshInput): Promise<HostedBoa
   try {
     const client = input.client ?? recordApiClient()
     const before = cachedRows(database).map((row) => row.message)
-    const fetchedKeys = new Set(
-      hostedTaskClaimScopes(before).map((scope) => `${scope.projectId}\u0000${scope.taskKey}`),
-    )
-    const initialClaims = prefetchHostedTaskClaims({
+    const claimRefresh = beginHostedTaskClaimsRefresh({
+      enabled: input.claims === true,
       messages: before,
       database,
       client,
       deadline,
       now,
     })
-    const [caughtUp, prefetched] = await Promise.all([
-      fetchHostedPages(
-        client,
-        database,
-        deadline,
-        now,
-        tally,
-        startedAt,
-        input.cwd ?? process.cwd(),
-        input.destinationResolver ?? boardWriteDestination,
-        input.presenceDestinationResolver ?? boardPresenceDestination,
-      ),
-      initialClaims,
-    ])
-    const added = cachedRows(database)
-      .map((row) => row.message)
-      .filter((message) =>
-        hostedTaskClaimScopes([message]).some(
-          (scope) => !fetchedKeys.has(`${scope.projectId}\u0000${scope.taskKey}`),
-        ),
-      )
-    const additional = await prefetchHostedTaskClaims({
-      messages: added,
-      database,
+    const caughtUp = await fetchHostedPages(
       client,
+      database,
       deadline,
       now,
-    })
+      tally,
+      startedAt,
+      input.cwd ?? process.cwd(),
+      input.destinationResolver ?? boardWriteDestination,
+      input.presenceDestinationResolver ?? boardPresenceDestination,
+    )
+    const claimResult = await claimRefresh.finish(
+      cachedRows(database).map((row) => row.message),
+    )
     recordHostedBoardRefresh(database, now(), 'success')
     return {
       status: caughtUp ? 'success' : 'incomplete',
       applied: tally.applied,
-      claims: [...prefetched, ...additional],
+      ...(input.claims ? claimResult : {}),
     }
   } catch (error) {
     return refreshFailure(database, now, error, tally.applied)

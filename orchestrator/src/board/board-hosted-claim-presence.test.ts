@@ -117,6 +117,37 @@ test('claim presence prefetch skips ordinary batches and makes one scoped call f
   expect(calls).toBe(1)
 })
 
+test('claim presence prefetch chunks a project scope at the server subject-value limit', async () => {
+  db()
+    .query('INSERT INTO project(record_id,name,path,settings) VALUES (?,?,?,?)')
+    .run(PROJECT_ID, PROJECT_NAME, '/tmp/claim-presence-project', '{}')
+  const subjectBatches: string[][] = []
+  const client = {
+    ...createMemoryRecordApiClient(),
+    listBoardClaims: async (
+      _project: string,
+      _id?: string | null,
+      options?: { subjectValues?: string[] },
+    ) => {
+      const values = options?.subjectValues ?? []
+      subjectBatches.push(values)
+      return { claims: values.map(claim), nextCursor: null }
+    },
+  }
+  const tasks = Array.from({ length: 101 }, (_, index) => `DEV-${index + 1}`)
+
+  const claims = await prefetchHostedTaskClaims({
+    messages: tasks.map((task) => message(`task:${task}`)),
+    database: db(),
+    client,
+    deadline: Date.now() + 1_000,
+  })
+
+  expect(subjectBatches).toHaveLength(2)
+  expect(subjectBatches.every((values) => values.length <= 100)).toBe(true)
+  expect(new Set(claims.map((row) => row.subject.value))).toEqual(new Set(tasks))
+})
+
 test('hosted claim presence includes only claims live at the read clock', () => {
   const live = claim('DEV-LIVE')
   const expired = { ...claim('DEV-EXPIRED'), lapsesAt: '2026-10-05T11:59:59.999Z' }

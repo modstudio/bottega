@@ -437,11 +437,11 @@ async function refreshForPendingBoardDelivery(input: DeliveryInput, database: Da
       ? ({ status: 'local', applied: 0 } as const)
       : ({ status: 'success', applied: 0 } as const)
   const refreshed = input.refresh
-    ? await input.refresh({ budgetMs: input.budgetMs, database })
+    ? await input.refresh({ budgetMs: input.budgetMs, database, claims: true })
     : input.budgetMs > 0
-      ? await refreshHostedBoard({ budgetMs: input.budgetMs, database })
+      ? await refreshHostedBoard({ budgetMs: input.budgetMs, database, claims: true })
       : cachedMode()
-  if (refreshed.status === 'local' || refreshed.status === 'success')
+  if (refreshed.status === 'local' || (refreshed.status === 'success' && !refreshed.claimsError))
     return {
       localMode: refreshed.status === 'local',
       warning: null,

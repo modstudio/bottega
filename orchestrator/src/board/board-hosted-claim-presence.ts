@@ -91,19 +91,74 @@ export async function prefetchHostedTaskClaims(input: {
   if (scopes.length === 0) return []
   const client = input.client ?? recordApiClient()
   const pages = await Promise.all(
-    scopes.map((scope) =>
-      withinHostedBoardRefreshBudget(
-        (signal) =>
-          listAllBoardClaims(client, scope.project, scope.projectId, {
-            openOnly: true,
-            subjectKind: 'task',
-            subjectValues: [...scope.taskKeys],
-            limit: BOARD_CLAIMS_PAGE_LIMIT,
-            signal,
-          }),
-        input.deadline - now(),
-      ),
-    ),
+    scopes.flatMap((scope) => {
+      const taskKeys = [...scope.taskKeys]
+      const chunks: string[][] = []
+      for (let offset = 0; offset < taskKeys.length; offset += BOARD_CLAIMS_PAGE_LIMIT)
+        chunks.push(taskKeys.slice(offset, offset + BOARD_CLAIMS_PAGE_LIMIT))
+      return chunks.map((subjectValues) =>
+        withinHostedBoardRefreshBudget(
+          (signal) =>
+            listAllBoardClaims(client, scope.project, scope.projectId, {
+              openOnly: true,
+              subjectKind: 'task',
+              subjectValues,
+              limit: BOARD_CLAIMS_PAGE_LIMIT,
+              signal,
+            }),
+          input.deadline - now(),
+        ),
+      )
+    }),
   )
   return pages.flat()
+}
+
+type RefreshClaimResult = { claims: HostedBoardClaim[]; claimsError?: string }
+
+export function beginHostedTaskClaimsRefresh(input: {
+  enabled: boolean
+  messages: HostedBoardMessage[]
+  database: Database
+  client: RecordApiClient
+  deadline: number
+  now: () => number
+}): { finish(messages: HostedBoardMessage[]): Promise<RefreshClaimResult> } {
+  if (!input.enabled) return { finish: async () => ({ claims: [] }) }
+  const fetchedKeys = new Set(
+    hostedTaskClaimScopes(input.messages).map(
+      (scope) => `${scope.projectId}\u0000${scope.taskKey}`,
+    ),
+  )
+  const initial = prefetchHostedTaskClaims(input).then(
+    (claims): RefreshClaimResult => ({ claims }),
+    (error): RefreshClaimResult => ({
+      claims: [],
+      claimsError: error instanceof Error ? error.message : String(error),
+    }),
+  )
+  return {
+    finish: async (messages) => {
+      const prefetched = await initial
+      if (prefetched.claimsError) return prefetched
+      const added = messages.filter((message) =>
+        hostedTaskClaimScopes([message]).some(
+          (scope) => !fetchedKeys.has(`${scope.projectId}\u0000${scope.taskKey}`),
+        ),
+      )
+      try {
+        return {
+          claims: [
+            ...prefetched.claims,
+            ...(await prefetchHostedTaskClaims({ ...input, messages: added })),
+          ],
+        }
+      } catch (error) {
+        return {
+          claims: prefetched.claims,
+          claimsError: error instanceof Error ? error.message : String(error),
+        }
+      }
+    },
+  }
 }
