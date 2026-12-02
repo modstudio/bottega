@@ -99,7 +99,7 @@ describe('hosted outbox', () => {
         ...identity,
         capabilities: {
           ...identity.capabilities,
-          spacePushTables: [...identity.capabilities.spacePushTables, HOSTED_INTERVAL_TABLE],
+          spacePushTables: [...identity.capabilities!.spacePushTables!, HOSTED_INTERVAL_TABLE],
         },
       }),
       personalSpace,
@@ -138,7 +138,7 @@ describe('hosted outbox', () => {
         ...identity,
         capabilities: {
           ...identity.capabilities,
-          spacePushTables: [...identity.capabilities.spacePushTables, HOSTED_INTERVAL_TABLE],
+          spacePushTables: [...identity.capabilities!.spacePushTables!, HOSTED_INTERVAL_TABLE],
         },
       }),
       personalSpace,

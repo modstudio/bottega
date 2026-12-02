@@ -83,8 +83,11 @@ export function quarantineRevisionlessLeftovers(
 
 export function revisionlessLeftoverRemedy(database: Database, entry: OutboxEntry): string | null {
   if (!entry.quarantine_reason?.startsWith('revisionless leftover')) return null
-  const change = loadOutboxChange(database, entry)
-  const row = change?.op === 'upsert' ? (change.row as Record<string, unknown>) : null
+  const loaded = loadOutboxChange(database, entry)
+  const row =
+    loaded?.change.op === 'upsert'
+      ? (loaded.change.row as unknown as Record<string, unknown>)
+      : null
   const show =
     entry.table_name === 'hub_note'
       ? `${PLATFORM_SLUG} note list --project ${String(row?.project ?? row?.project_name ?? entry.routing_project)}`
