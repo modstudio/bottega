@@ -86,6 +86,7 @@ const ALLOWED = new Set([
   'orchestrator/hooks/session-brief.py',
   'orchestrator/hooks/test-substance-guard.py',
   'orchestrator/hooks/process_heartbeat_shell.py',
+  'orchestrator/hooks/process_heartbeat_timeout.py',
   'orchestrator/hooks/test_heartbeat_notices.py',
   'orchestrator/hooks/test_heartbeat_remind.py',
   'orchestrator/hooks/test_session_brief_context.py',
