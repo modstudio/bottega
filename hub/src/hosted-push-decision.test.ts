@@ -135,6 +135,41 @@ test('task field decisions ignore incoming time for duplicates and never move ti
   expect(decideTaskUpsert(task, { ...task, title: 'other' }, [])).toEqual({ kind: 'duplicate' })
 })
 
+test('task guarded patch fields compare their stored values', () => {
+  const stored = { ...task, retired_reason: 'superseded' }
+  for (const [field, value, different] of [
+    ['retired_reason', 'superseded', 'duplicate'],
+    ['opened_at', at, later],
+    ['updated_at', later, at],
+  ] as const) {
+    const input = {
+      table: 'hub_task' as const,
+      id: task.id,
+      op: 'upsert' as const,
+      row: stored,
+      fields: [field],
+      from: { [field]: value },
+    }
+    expect(decidePushGuards(input, stored).kind).toBe('ok')
+    expect(decidePushGuards({ ...input, from: { [field]: different } }, stored)).toMatchObject({
+      kind: 'field-conflict',
+      field,
+    })
+  }
+})
+
+test('updated-at-only task patches apply only a later instant', () => {
+  expect(decideTaskUpsert(task, { ...task, updated_at: at }, ['updated_at'])).toEqual({
+    kind: 'duplicate',
+  })
+  expect(decideTaskUpsert(task, task, ['updated_at'])).toEqual({ kind: 'duplicate' })
+  const newest = '2026-10-11T14:00:00.000Z'
+  expect(decideTaskUpsert(task, { ...task, updated_at: newest }, ['updated_at'])).toMatchObject({
+    kind: 'patch',
+    values: { updated_at: newest },
+  })
+})
+
 test('legacy task replacement leaves a stored retirement reason while explicit null clears it', () => {
   const stored = { ...task, retired_reason: 'out of scope' }
   const { retired_reason: _retiredReason, ...legacy } = task

@@ -294,9 +294,12 @@ const HOSTED_TASK_UPDATE_COLUMNS = [
   'title',
   'status',
   'status_category',
+  'retired_reason',
   'parent_key',
   'body',
   'assignee',
+  'opened_at',
+  'updated_at',
 ] as const satisfies readonly (keyof PushedTask)[]
 
 type HostedPushGuards = {
@@ -597,6 +600,11 @@ function parseTaskUpsert(input: Record<string, unknown> & { id: string }): Parse
   if (typeof row === 'string') return rejected(id, row)
   const fields = parseFields(input.fields, HOSTED_TASK_UPDATE_COLUMNS, HOSTED_TASK_TABLE)
   if (typeof fields === 'string') return rejected(id, fields)
+  if (fields?.includes('retired_reason') && !Object.hasOwn(row, 'retired_reason'))
+    return rejected(
+      id,
+      `${HOSTED_TASK_TABLE} row.retired_reason must be present when fields includes retired_reason`,
+    )
   return {
     input: {
       table: HOSTED_TASK_TABLE,
