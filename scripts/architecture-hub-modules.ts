@@ -148,6 +148,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/ingest/tracker-guarded-change.ts',
     allowed: [
+      '../../../shared/record-timestamp.ts',
       '../outbox-row.ts',
       '../push-contract.ts',
       '../task-hosted-row.ts',

@@ -47,7 +47,7 @@ async function retryTrackerTaskChange(
 ): Promise<TrackerHostedChange> {
   try {
     const current = await hostedGetTask(change.id, sendOptions)
-    return trackerChangeFromHosted(change, current.task)
+    return trackerChangeFromHosted(change, current.task, plan)
   } catch (error) {
     if (!isMissingHostedTask(error)) throw error
     return taskRowHostedChange(plan.row)
