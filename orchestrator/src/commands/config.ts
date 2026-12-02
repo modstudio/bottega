@@ -312,7 +312,7 @@ const retireUnusedDefaultLocalProjectAfterBind = async () =>
 function registerMachineIdentityCommands(machine: Command): void {
   machine
     .command('credentials')
-    .description('list this account machine credentials')
+    .description("list the active space's machine credentials")
     .option('--json', 'write the credentials array as JSON')
     .action(async (options) => {
       const { hostedConfigClient } = await import('../config/hosted-config-call-outcome.ts')

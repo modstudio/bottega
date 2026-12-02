@@ -295,7 +295,7 @@ Options are documented by `--help`.
 
 **Synopsis:** `bottega machine config machine credentials [--json]`
 
-list this account machine credentials
+list the active space's machine credentials
 
 ### Options
 
