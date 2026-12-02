@@ -2,8 +2,8 @@
 /** Owns record identity, bearer sessions, and personal-space repair. Must not know run phases. */
 
 import { isDeepStrictEqual } from 'node:util'
-import { drizzleAdapter } from '@better-auth/drizzle-adapter/relations-v2'
 import { apiKey } from '@better-auth/api-key'
+import { drizzleAdapter } from '@better-auth/drizzle-adapter/relations-v2'
 import { APIError, betterAuth } from 'better-auth'
 import { bearer, organization } from 'better-auth/plugins'
 import { SQL } from 'bun'
@@ -538,17 +538,21 @@ export function recordAuth(
           session: { fields: { activeOrganizationId: 'activeSpaceId' } },
         },
       }),
-      apiKey({
-        rateLimit: { enabled: false },
-        keyExpiration: { defaultExpiresIn: null },
-        enableMetadata: true,
-        enableSessionForAPIKeys: false,
-      }),
+      recordApiKeyPlugin(),
       bearer(),
     ],
     databaseHooks: recordDatabaseHooks(client, personalSpaces),
   })
   return withRecordAuthClose(auth, client, authClient)
+}
+
+function recordApiKeyPlugin() {
+  return apiKey({
+    rateLimit: { enabled: false },
+    keyExpiration: { defaultExpiresIn: null },
+    enableMetadata: true,
+    enableSessionForAPIKeys: false,
+  })
 }
 
 export type RecordIdentity = {
@@ -616,10 +620,9 @@ export async function recordApiKeyIdentity(
   const users = await recordPool(url)`SELECT * FROM "user" WHERE id=${key.referenceId}::uuid`
   const row = users[0]
   if (!row) return null
-  const user = Object.fromEntries(Object.entries(row).map(([name, value]) => [name, value])) as Record<
-    string,
-    unknown
-  > & { id: string }
+  const user = Object.fromEntries(
+    Object.entries(row).map(([name, value]) => [name, value]),
+  ) as Record<string, unknown> & { id: string }
   user.id = String(row.id)
   return { ...(await recordIdentity(url, user, spaceId)), machine: key.name }
 }

@@ -13,9 +13,9 @@ test('the apikey table matches the API-key 1.7.12 fields and indexes', () => {
   })
   const fields = Object.keys(plugin.schema.apikey.fields)
   expect(Object.keys(getTableColumns(apikey)).sort()).toEqual(['id', ...fields].sort())
-  expect(getTableConfig(apikey).indexes.map((value) => value.config.name).sort()).toEqual([
-    'apikey_config_id_idx',
-    'apikey_key_idx',
-    'apikey_reference_id_idx',
-  ])
+  expect(
+    getTableConfig(apikey)
+      .indexes.map((value) => value.config.name)
+      .sort(),
+  ).toEqual(['apikey_config_id_idx', 'apikey_key_idx', 'apikey_reference_id_idx'])
 })

@@ -7,3 +7,4 @@ CREATE POLICY "apikey_auth_all" ON "apikey"
   WITH CHECK (true);
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "apikey" TO record_auth;
+REVOKE ALL ON TABLE "apikey" FROM record_actor, record_reader;

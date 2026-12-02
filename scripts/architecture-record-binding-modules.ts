@@ -104,6 +104,7 @@ export const recordBindingModules: RecordModule[] = [
     './record-api-doc-counts.ts',
     './record-api-doc-rename.ts',
     './record-api-machine-key-claim-routes.ts',
+    './record-api-machine-credential-routes.ts',
     './record-api-machine-join-routes.ts',
     './record-api-machine-trust-log-routes.ts',
     './record-api-member-permission-routes.ts',

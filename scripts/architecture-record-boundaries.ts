@@ -40,6 +40,8 @@ export const recordAuthCommandBoundaries: ImportBoundary[] = [
     'orchestrator/src/record/record-auth-command.ts',
     [
       '../../../shared/brand.ts',
+      '../../../shared/config-client.ts',
+      '../../../shared/record-machine-key.ts',
       '../../../shared/record-remedies.ts',
       '../../../shared/record-session.ts',
       '../../../shared/refusal.ts',
@@ -366,6 +368,7 @@ export const recordReadBoundariesBeforePublish: ImportBoundary[] = [
     'orchestrator/src/record/record-auth.ts',
     [
       '../../../shared/brand.ts',
+      '@better-auth/api-key',
       '@better-auth/drizzle-adapter/relations-v2',
       'better-auth',
       'better-auth/plugins',

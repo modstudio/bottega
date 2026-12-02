@@ -844,6 +844,13 @@ export const recordModules: RecordModule[] = [
     './record-auth.ts',
     './record-config.ts',
   ]),
+  module('orchestrator/src/record/record-api-machine-credential-routes.ts', [
+    'hono',
+    'zod',
+    '../../../shared/brand.ts',
+    './record-api-wire.ts',
+    './record-auth.ts',
+  ]),
   module('orchestrator/src/record/record-machine-key-registration.ts', [
     '../../../shared/brand.ts',
     '../../../shared/credential-machine-trust.ts',

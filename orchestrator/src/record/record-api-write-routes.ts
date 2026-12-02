@@ -8,6 +8,7 @@ import { registerRecordConfigAccessRoutes } from './record-api-config-access-rou
 import { registerRecordDocCountsRoute } from './record-api-doc-counts.ts'
 import { registerRecordDocOrderRoute } from './record-api-doc-order.ts'
 import { registerRecordDocRenameRoute } from './record-api-doc-rename.ts'
+import { registerRecordMachineCredentialRoutes } from './record-api-machine-credential-routes.ts'
 import { registerRecordMachineJoinRoutes } from './record-api-machine-join-routes.ts'
 import { registerRecordMachineKeyClaimRoutes } from './record-api-machine-key-claim-routes.ts'
 import { registerRecordMachineTrustLogRoutes } from './record-api-machine-trust-log-routes.ts'
@@ -31,6 +32,7 @@ type Deps = Parameters<typeof registerRecordProjectRoutes>[1] & {
   Parameters<typeof registerRecordMachineJoinRoutes>[1] &
   Parameters<typeof registerRecordMachineTrustLogRoutes>[1] &
   Parameters<typeof registerRecordBoardRoutes>[1] &
+  Parameters<typeof registerRecordMachineCredentialRoutes>[1] &
   Parameters<typeof registerRecordMachineKeyClaimRoutes>[1] &
   Parameters<typeof registerRecordConfigAccessRoutes>[1] &
   Parameters<typeof registerRecordMemberPermissionRoutes>[1] &
@@ -61,6 +63,7 @@ export function registerRecordWriteRoutes(
   registerRecordProjectRoutes(app, deps, ports)
   registerRecordSettingsRoutes(app, deps, ports)
   registerRecordBoardRoutes(app, deps, { ...ports, noSpace: boardNoSpace })
+  registerRecordMachineCredentialRoutes(app, deps)
   registerRecordMachineKeyClaimRoutes(app, deps, ports)
   registerRecordMachineJoinRoutes(app, deps, ports)
   registerRecordMachineTrustLogRoutes(app, deps, ports)

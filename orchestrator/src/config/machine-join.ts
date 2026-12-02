@@ -11,11 +11,11 @@ import {
   machineJoinCommand,
 } from '../../../shared/credential-machine-trust.ts'
 import {
-  decodeMachineJoinDone,
   decodeMachineJoinCredential,
+  decodeMachineJoinDone,
   decodeMachineJoinRecord,
-  encodeMachineJoinDone,
   encodeMachineJoinCredential,
+  encodeMachineJoinDone,
   encodeMachineJoinRecord,
   MACHINE_JOIN_TAG_BYTES,
   type MachineJoinParty,
@@ -28,7 +28,6 @@ import {
 } from '../../../shared/machine-join-protocol.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import { readMachineKey } from '../../../shared/machine-key-store.ts'
-import { replaceRecordMachineKey } from '../../../shared/record-machine-key.ts'
 import { readMachineSigningKey } from '../../../shared/machine-signing-key.ts'
 import {
   formatPairingCode,
@@ -36,6 +35,7 @@ import {
   type PairingCode,
   parsePairingCode,
 } from '../../../shared/pairing-code.ts'
+import { replaceRecordMachineKey } from '../../../shared/record-machine-key.ts'
 import { pinTrustedMachine } from '../../../shared/trust-list.ts'
 import {
   bytesEqual,

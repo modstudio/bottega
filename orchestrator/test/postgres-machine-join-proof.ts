@@ -533,7 +533,9 @@ export function registerMachineJoinProof(input: ProofInput): void {
       const output: string[] = []
       const oldClient = {
         ...fixture.joiner.client,
-        readMachineJoinMessages: async (...args: Parameters<typeof fixture.joiner.client.readMachineJoinMessages>) => {
+        readMachineJoinMessages: async (
+          ...args: Parameters<typeof fixture.joiner.client.readMachineJoinMessages>
+        ) => {
           const mailbox = await fixture.joiner.client.readMachineJoinMessages(...args)
           return {
             ...mailbox,

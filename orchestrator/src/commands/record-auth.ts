@@ -181,8 +181,7 @@ function registerIdentityCommands(record: Command): void {
         if (options.machine && options.email)
           throw new Error('record sign-in accepts either --machine or --email, not both')
         if (options.machine) return commands.machineSignInCommand({ log })
-        if (!options.email)
-          throw new Error('record sign-in requires --email <email> or --machine')
+        if (!options.email) throw new Error('record sign-in requires --email <email> or --machine')
         return commands.signInCommand(
           String(options.email),
           promptPassword,

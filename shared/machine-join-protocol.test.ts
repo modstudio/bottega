@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test'
 import { encode } from 'cbor2'
 import {
-  decodeMachineJoinDone,
   decodeMachineJoinCredential,
+  decodeMachineJoinDone,
   decodeMachineJoinRecord,
-  encodeMachineJoinDone,
   encodeMachineJoinCredential,
+  encodeMachineJoinDone,
   encodeMachineJoinRecord,
   makeMachineJoinTag,
   openMachineJoinMessage,
@@ -158,7 +158,7 @@ test('the credential message carries only the plaintext key and its row id', () 
           [2, credential.keyId],
           [3, 'extra'],
         ]),
-        { dcbor: true, rejectDuplicateKeys: true, preferMap: true },
+        { dcbor: true, rejectDuplicateKeys: true },
       ),
     ),
   ).toThrow('machine join credential message is invalid')

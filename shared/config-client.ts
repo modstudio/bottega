@@ -15,10 +15,10 @@ import { scheduleHostedCallObservation } from './hosted-call-observation.ts'
 import { jsonBody } from './http-json.ts'
 import { resolveRecordApiUrl } from './record-api-url.ts'
 import { tracedRecordFetch } from './record-call-trace.ts'
+import { readRecordMachineKey } from './record-machine-key.ts'
 import { RECORD_DOCTOR_REMEDY, RECORD_SIGN_IN_REMEDY } from './record-remedies.ts'
 import { recordRequestHeaders } from './record-request-headers.ts'
 import { RECORD_WHOAMI_ROUTE } from './record-routes.ts'
-import { readRecordMachineKey } from './record-machine-key.ts'
 import { readRecordSessionToken, sendWithStoredRecordSessionToken } from './record-session.ts'
 
 export const CURRENT_DATA_KEY_PATH = '/v1/config/data-keys/current'
@@ -142,7 +142,7 @@ type WireMachineKey = {
 export type MachineKey = Omit<WireMachineKey, 'signingPublicKey'> & {
   signingPublicKey: Uint8Array | null
 }
-export type MachineCredential = {
+type MachineCredential = {
   id: string
   name: string
   machineId: string

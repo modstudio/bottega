@@ -386,6 +386,14 @@ test('catalogue routes authorize and bind their requested space before services 
 const concreteWriteMethods = new Set(['DELETE', 'PATCH', 'POST', 'PUT'])
 const recordWriteExemptions = new Map([
   ['ALL /api/auth/*', 'Better Auth owns its user-scoped routes'],
+  [
+    'POST /v1/config/machine-credentials',
+    "a user-owned credential is scoped by the caller's user id (reference_id), not by a space",
+  ],
+  [
+    'DELETE /v1/config/machine-credentials/:machineId',
+    "a user-owned credential is scoped by the caller's user id (reference_id), not by a space",
+  ],
   ['PUT /v1/active-space', 'the active-space switcher changes only the read default'],
   ['PUT /v1/machine/name', 'machine identity is user-scoped'],
   ['POST /v1/machine/retire', 'machine identity is user-scoped'],

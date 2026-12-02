@@ -166,28 +166,6 @@ type RecordApiDeps = RecordSessionRouteDeps &
     noDestinationWriteDatabase: Parameters<typeof registerRecordWriteTelemetry>[1]['database']
     allowedOrigins?: string[]
     auth: { handler(request: Request): Response | Promise<Response> }
-    mintMachineCredential(
-      headers: Headers,
-      input: { machineId: string; spaceId: string },
-    ): Promise<{ id: string; name: string | null; start: string | null; key: string }>
-    listMachineCredentials(
-      headers: Headers,
-      identity: RecordIdentity,
-    ): Promise<
-      Array<{
-        id: string
-        name: string
-        machineId: string
-        start: string | null
-        createdAt: Date | string
-        lastRequest: Date | string | null
-      }>
-    >
-    deleteMachineCredential(
-      headers: Headers,
-      identity: RecordIdentity,
-      machineId: string,
-    ): Promise<boolean>
     readSession(headers: Headers): Promise<RecordIdentity | null>
     readHealth(): Promise<{ ok: boolean; migrations: number }>
     readCommit(): string | undefined
@@ -329,43 +307,6 @@ const catalogueRoutes = [
 const registerRecordIdentityRoutes = (app: Hono<ApiEnvironment>, deps: Deps) => {
   app.get('/v1/whoami', (context) => context.json(context.get('identity')))
   registerRecordChangeRoute(app, deps)
-}
-
-const machineCredentialBody = z.object({ machineId: keyIdSchema, spaceId: idSchema })
-
-function registerMachineCredentialRoutes(app: Hono<ApiEnvironment>, deps: Deps): void {
-  app.post('/v1/config/machine-credentials', async (context) => {
-    if (context.get('identity').machine)
-      return context.json(
-        {
-          error: 'minting a machine credential requires a record session',
-          remedy: `run \`${PLATFORM_SLUG} record sign-in --email <email>\`, then approve the machine again`,
-        },
-        403,
-      )
-    const input = machineCredentialBody.safeParse(await context.req.json().catch(() => null))
-    if (!input.success) return context.json({ error: 'invalid machine key body' }, 400)
-    return context.json(await deps.mintMachineCredential(context.req.raw.headers, input.data), 201)
-  })
-  app.get('/v1/config/machine-credentials', async (context) =>
-    context.json({
-      credentials: await deps.listMachineCredentials(
-        context.req.raw.headers,
-        context.get('identity'),
-      ),
-    }),
-  )
-  app.delete('/v1/config/machine-credentials/:machineId', async (context) => {
-    const machineId = keyIdSchema.safeParse(context.req.param('machineId'))
-    if (!machineId.success) return context.json({ error: 'invalid machine key id' }, 400)
-    return context.json({
-      deleted: await deps.deleteMachineCredential(
-        context.req.raw.headers,
-        context.get('identity'),
-        machineId.data,
-      ),
-    })
-  })
 }
 
 const configAddress = z.object({
@@ -551,7 +492,6 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
   registerRecordWriteTelemetry(app, writeTelemetryDeps(deps))
   registerRecordRequestSpace(app)
   registerRecordIdentityRoutes(app, deps)
-  registerMachineCredentialRoutes(app, deps)
   registerRecordSessionRoutes(app, deps)
   app.put('/v1/active-space', async (context) => {
     const input = z
