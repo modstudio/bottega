@@ -791,12 +791,10 @@ test('an unguarded revisioned item aborts a mixed batch before anything applies'
       },
     ]),
   ).rejects.toBeInstanceOf(HostedPreconditionRequiredError)
-  expect(
-    (await database.query(`SELECT 1 FROM hub_interval WHERE id=$1`, [intervalId])).rows,
-  ).toEqual([])
-  expect((await database.query(`SELECT title FROM hub_task WHERE id=$1`, [taskId])).rows).toEqual(
-    before,
-  )
+  const seen = await database.query(`SELECT 1 FROM hub_interval WHERE id=$1`, [intervalId])
+  expect(seen.rows).toEqual([])
+  const after = await database.query(`SELECT title FROM hub_task WHERE id=$1`, [taskId])
+  expect(after.rows).toEqual(before)
 })
 
 test('comment and document pushes apply their route effects and deduplicate deletes', async () => {
