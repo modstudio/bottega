@@ -1000,5 +1000,6 @@ export const recordModules: RecordModule[] = [
     './record-board-project-resolution.ts',
     './record-board-scope.ts',
     './record-board-tx.ts',
+    './record-cursor.ts',
   ]),
 ]
