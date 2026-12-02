@@ -1,8 +1,8 @@
-import { namesMissingTaskRecord } from '../../shared/task-missing.ts'
 import { db } from './db.ts'
 import { listLocalTaskDocuments } from './task-document.ts'
 import type { TaskDocumentSummary } from './task-document-types.ts'
 import {
+  MissingTaskRecordError,
   missingTaskError,
   resolveTask,
   type TaskScope,
@@ -77,8 +77,7 @@ export function showLocalTask(
   try {
     task = taskByRecordId<TaskRow>(recordId)
   } catch (cause) {
-    if (scope.recordId && cause instanceof Error && namesMissingTaskRecord(cause.message, recordId))
-      throw missingTaskError(upper)
+    if (scope.recordId && cause instanceof MissingTaskRecordError) throw missingTaskError(upper)
     throw cause
   }
   const comments = db()

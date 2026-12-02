@@ -205,9 +205,16 @@ export function taskRecordId(key: string, scope: TaskScope = {}) {
 
 export const missingTaskRecordLine = sharedMissingTaskRecordLine
 
+export class MissingTaskRecordError extends Error {
+  constructor(recordId: string) {
+    super(missingTaskRecordLine(recordId))
+    this.name = 'MissingTaskRecordError'
+  }
+}
+
 export function taskByRecordId<T>(recordId: string): T {
   const task = db().query<T, [string]>(`SELECT * FROM task WHERE record_id = ?`).get(recordId)
-  if (!task) throw new Error(missingTaskRecordLine(recordId))
+  if (!task) throw new MissingTaskRecordError(recordId)
   return task
 }
 

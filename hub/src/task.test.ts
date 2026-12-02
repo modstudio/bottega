@@ -288,6 +288,12 @@ describe('local task tracker', () => {
     expect((refused as Error).message).not.toContain('no task DEV-999999')
   })
 
+  test('a missing record id is rewritten as the requested missing task', async () => {
+    await expect(
+      showTask('DEV-999999', { recordId: '01990000-0000-7000-8000-000000999999' }),
+    ).rejects.toThrow('no task DEV-999999')
+  })
+
   test('a project without a declared space refuses with the declaration remedy', () => {
     expect(() => hostedTaskWriteOptions('alpha', hosted)).toThrow(
       `${PLATFORM_SLUG} project set alpha --space <slug>`,
