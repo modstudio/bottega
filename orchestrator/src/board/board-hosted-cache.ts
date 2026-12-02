@@ -2,6 +2,7 @@
 /** Refreshes the hosted read cache and narrows visible rows to this machine's readers. */
 
 import type { Database } from 'bun:sqlite'
+import { hostname } from 'node:os'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { db, writableDb, writeTransaction } from '../database/db.ts'
@@ -49,7 +50,7 @@ import {
 } from './board-push-policy.ts'
 import { renderBoardNoticeOneLine } from './board-render.ts'
 import * as replyAudience from './board-reply-audience.ts'
-import { boardReaderBeganAt, originText, recipients } from './board-store.ts'
+import { basePresenceFacts, boardReaderBeganAt, originText, recipients } from './board-store.ts'
 import type { BoardTag } from './board-tags.ts'
 import { renderBoardReplyDelivery } from './board-thread-render.ts'
 import {
@@ -347,9 +348,7 @@ export async function refreshHostedBoard(input: RefreshInput): Promise<HostedBoa
     const client = input.client ?? recordApiClient()
     const before = cachedRows(database).map((row) => row.message)
     const fetchedKeys = new Set(
-      hostedTaskClaimScopes(before, database).flatMap((scope) =>
-        [...scope.taskKeys].map((task) => `${scope.projectId}\u0000${task}`),
-      ),
+      hostedTaskClaimScopes(before).map((scope) => `${scope.projectId}\u0000${scope.taskKey}`),
     )
     const initialClaims = prefetchHostedTaskClaims({
       messages: before,
@@ -374,12 +373,11 @@ export async function refreshHostedBoard(input: RefreshInput): Promise<HostedBoa
     ])
     const added = cachedRows(database)
       .map((row) => row.message)
-      .filter((message) => {
-        if (!message.audience?.startsWith('task:')) return false
-        const projectId = message.scopeProjectIds[0]
-        const task = message.audience.slice('task:'.length)
-        return Boolean(projectId && !fetchedKeys.has(`${projectId}\u0000${task}`))
-      })
+      .filter((message) =>
+        hostedTaskClaimScopes([message]).some(
+          (scope) => !fetchedKeys.has(`${scope.projectId}\u0000${scope.taskKey}`),
+        ),
+      )
     const additional = await prefetchHostedTaskClaims({
       messages: added,
       database,
@@ -480,7 +478,7 @@ function claimContext(
     messages,
     messagesById: new Map(messages.map((message) => [message.id, message])),
     threadMessages,
-    presence: hostedPresenceFacts(hostedClaims, database, clock),
+    presence: hostedPresenceFacts(hostedClaims, clock, basePresenceFacts(database), hostname()),
     readerBeganAt: boardReaderBeganAt(reader, database, readerRunRecordId),
     readerRunRecordId,
     signedIn,

@@ -5,6 +5,7 @@ import { db } from '../database/db.ts'
 import { listAllBoardClaims } from '../record/record-api-client-board-claims.ts'
 import type { HostedBoardClaim, HostedBoardMessage } from '../record/record-board-contract.ts'
 import { hostedPresenceFacts, prefetchHostedTaskClaims } from './board-hosted-claim-presence.ts'
+import { OPERATOR_READER } from './board-policy.ts'
 
 const PROJECT_ID = '01990000-0000-7000-8000-000000000010'
 const PROJECT_NAME = 'claim-presence-project'
@@ -122,6 +123,22 @@ test('claim presence prefetch skips ordinary batches and makes one scoped call f
 test('hosted claim presence includes only claims live at the read clock', () => {
   const live = claim('DEV-LIVE')
   const expired = { ...claim('DEV-EXPIRED'), lapsesAt: '2026-10-05T11:59:59.999Z' }
-  const facts = hostedPresenceFacts([live, expired], db(), Date.parse('2026-10-05T12:00:00Z'))
+  const operator = { ...claim('DEV-OPERATOR'), holderSession: null }
+  const facts = hostedPresenceFacts(
+    [live, expired, operator],
+    Date.parse('2026-10-05T12:00:00Z'),
+    [],
+    'test-machine',
+  )
   expect(facts.find((fact) => fact.reader === 'holder')?.taskKeys).toEqual(new Set(['DEV-LIVE']))
+  expect(facts).toContainEqual({
+    reader: OPERATOR_READER,
+    readerRunRecordId: null,
+    role: 'operator',
+    project: '',
+    machine: 'test-machine',
+    live: true,
+    taskKeys: new Set(['DEV-OPERATOR']),
+    taskAudienceOnly: true,
+  })
 })

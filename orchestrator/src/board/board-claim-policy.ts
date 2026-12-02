@@ -1,4 +1,4 @@
-import { BOARD_BODY_MAX_CHARS } from './board-policy.ts'
+import { BOARD_BODY_MAX_CHARS, OPERATOR_READER, type PresenceFact } from './board-policy.ts'
 import { pathTagRefusal } from './board-tags.ts'
 import { boardTextSecretRefusal } from './board-text-secret.ts'
 
@@ -35,6 +35,32 @@ export function claimCloseReason(input: ClaimLiveness): ClaimCloseReason | null 
 
 export const claimIsLive = (input: ClaimLiveness): boolean =>
   !input.closed && claimCloseReason(input) === null
+
+export function taskClaimPresenceFacts(
+  claims: Array<{ reader: string | null; taskKey: string }>,
+  machine: string,
+): PresenceFact[] {
+  const readers = new Map<string, { role: 'operator' | 'architect'; taskKeys: Set<string> }>()
+  for (const claim of claims) {
+    const reader = claim.reader ?? OPERATOR_READER
+    const fact = readers.get(reader) ?? {
+      role: claim.reader === null ? ('operator' as const) : ('architect' as const),
+      taskKeys: new Set<string>(),
+    }
+    fact.taskKeys.add(claim.taskKey)
+    readers.set(reader, fact)
+  }
+  return [...readers].map(([reader, fact]) => ({
+    reader,
+    readerRunRecordId: null,
+    role: fact.role,
+    project: '',
+    machine,
+    live: true,
+    taskKeys: fact.taskKeys,
+    taskAudienceOnly: true,
+  }))
+}
 
 export function claimSubjectsConflict(left: ClaimSubject, right: ClaimSubject): boolean {
   if (left.kind !== right.kind) return false

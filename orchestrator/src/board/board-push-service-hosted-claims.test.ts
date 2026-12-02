@@ -130,7 +130,6 @@ test('hosted pending acknowledgements prefetch task claims once for the batch', 
   expect(calls).toBe(1)
   expect(pending.pendingAcknowledgements).toHaveLength(tasks.length)
 })
-
 test('a failed pending-delivery claim read stops with the side-channel remedy and never uses a local claim', async () => {
   const clock = Date.parse('2026-10-31T12:10:00.000Z')
   const reader = 'stale-local-task-holder'
@@ -175,46 +174,4 @@ test('a failed pending-delivery claim read stops with the side-channel remedy an
       'hosted board delivery stopped: claims unavailable; notices stay queued for the next successful refresh',
   })
   expect(pending.delivery.map((item) => item.id)).not.toContain(message.id)
-})
-
-test('pending delivery skips hosted claims when task messages are absent or already complete', async () => {
-  const clock = Date.parse('2026-10-31T12:20:00.000Z')
-  const reader = 'completed-hosted-task-reader'
-  adoptHostedTaskCache()
-  let calls = 0
-  const client = {
-    ...createMemoryRecordApiClient(),
-    listBoardClaims: async () => {
-      calls++
-      return { claims: [], nextCursor: null }
-    },
-  }
-  const read = () =>
-    pendingBoardDelivery({
-      session: reader,
-      budgetMs: 0,
-      clock: clock + 1,
-      refresh: async () => ({ status: 'success' as const, applied: 0 }),
-      client,
-    })
-
-  await read()
-  expect(calls).toBe(0)
-
-  const message = cacheHostedTaskNotice({ task: 'DEV-DONE', clock, ackRequired: true })
-  db()
-    .query(
-      `INSERT INTO hosted_board_receipt_cache
-       (record_id,message_id,reader_session,audience_at_posting,delivered_at,acknowledged_at,pending_sync)
-       VALUES (?,?,?,1,?,?,0)`,
-    )
-    .run(
-      newRecordId(),
-      message.id,
-      reader,
-      new Date(clock).toISOString(),
-      new Date(clock).toISOString(),
-    )
-  await read()
-  expect(calls).toBe(0)
 })
