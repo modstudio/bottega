@@ -754,6 +754,12 @@ test('comment and document pushes apply their route effects and deduplicate dele
     ).rows,
   ).toEqual([{ actor_user_id: userId, actor_name: 'Person', agent: 'codex', run_id: '14336' }])
   expect(
+    await applyUnguarded([{ ...comment, row: { ...comment.row, body: 'repair' }, fields: [] }]),
+  ).toEqual([{ id: commentId, status: 'duplicate' }])
+  expect(
+    (await database.query(`SELECT body FROM hub_task_comment WHERE id=$1`, [commentId])).rows,
+  ).toEqual([{ body: 'offline' }])
+  expect(
     await apply([{ ...comment, row: { ...comment.row, body: 'machine' }, fields: [] }]),
   ).toEqual([{ id: commentId, status: 'applied' }])
   expect(

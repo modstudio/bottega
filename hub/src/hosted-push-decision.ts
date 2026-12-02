@@ -50,6 +50,23 @@ function storedRevision(
     : null
 }
 
+const carriesRevisionGuard = (input: ParsedHostedPushChange) =>
+  input.expected_revision !== undefined || Object.keys(input.from ?? {}).length > 0
+
+/**
+ * An upsert naming no fields and carrying no revision guard inserts an absent row and changes
+ * nothing on a stored one, so it needs no guard.
+ */
+export function insertsOnlyIfAbsent(input: ParsedHostedPushChange): boolean {
+  return (
+    input.op === 'upsert' &&
+    !carriesRevisionGuard(input) &&
+    'fields' in input &&
+    Array.isArray(input.fields) &&
+    input.fields.length === 0
+  )
+}
+
 export function decidePushGuards(
   input: ParsedHostedPushChange,
   current: GuardedStoredRow | undefined,
@@ -57,8 +74,8 @@ export function decidePushGuards(
   const currentRevision = storedRevision(input, current)
   if (
     input.table in GUARDED_REVISION_FIELDS &&
-    input.expected_revision === undefined &&
-    Object.keys(input.from ?? {}).length === 0
+    !carriesRevisionGuard(input) &&
+    !insertsOnlyIfAbsent(input)
   )
     return { kind: 'precondition-required', key: changeSubject(input) }
   if (input.expected_revision !== undefined) {

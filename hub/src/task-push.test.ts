@@ -316,6 +316,7 @@ test('task push reports nothing missing when the sides agree', async () => {
       table: HOSTED_TASK_TABLE,
       id: taskA,
       op: 'upsert',
+      expected_revision: 0,
       row: hostedTaskRow(taskA, 'DEV-1', 'workshop'),
     },
   ])
@@ -490,6 +491,7 @@ test('a row only on the hosted record is reported and not touched', async () => 
       table: HOSTED_TASK_TABLE,
       id: hostedOnly,
       op: 'upsert',
+      expected_revision: 0,
       row: hostedTaskRow(hostedOnly, 'DEV-host', 'workshop'),
     },
   ])
@@ -557,6 +559,7 @@ test("a second space's rows are not counted against the first", async () => {
       table: HOSTED_TASK_TABLE,
       id: taskA,
       op: 'upsert',
+      expected_revision: 0,
       row: hostedTaskRow(taskA, 'DEV-1', 'workshop'),
     },
   ])
@@ -565,6 +568,7 @@ test("a second space's rows are not counted against the first", async () => {
       table: HOSTED_TASK_TABLE,
       id: taskB,
       op: 'upsert',
+      expected_revision: 0,
       row: hostedTaskRow(taskB, 'OTH-1', 'other'),
     },
   ])
@@ -668,6 +672,7 @@ test('repair insert-if-absent keeps a hosted title written after the audit', asy
             table: HOSTED_TASK_TABLE,
             id: missingHosted,
             op: 'upsert',
+            expected_revision: 0,
             row: {
               ...hostedTaskRow(missingHosted, 'DEV-miss', 'workshop'),
               title: 'Hosted title',

@@ -8,6 +8,7 @@ import {
   decideNoteUpsert,
   decidePushGuards,
   decideTaskUpsert,
+  insertsOnlyIfAbsent,
 } from './hosted-push-decision.ts'
 import type {
   PushedComment,
@@ -79,6 +80,24 @@ const task: PushedTask = {
   deleted_at: null,
   next_document_number: 1,
 }
+
+test('only an unguarded upsert naming no fields skips the guard as insert-if-absent', () => {
+  const upsert = (extra: object) =>
+    ({
+      table: 'hub_task',
+      id: task.id,
+      op: 'upsert',
+      row: task,
+      ...extra,
+    }) as ParsedHostedPushChange
+  expect(decidePushGuards(upsert({ fields: [] }), undefined).kind).toBe('ok')
+  expect(insertsOnlyIfAbsent(upsert({ fields: [] }))).toBe(true)
+  expect(decidePushGuards(upsert({ fields: ['title'] }), undefined).kind).toBe(
+    'precondition-required',
+  )
+  expect(decidePushGuards(upsert({}), undefined).kind).toBe('precondition-required')
+  expect(insertsOnlyIfAbsent(upsert({ fields: [], expected_revision: 3 }))).toBe(false)
+})
 
 test('a stored driver Date keeps its milliseconds when the later time is chosen', () => {
   const stored = { ...task, updated_at: new Date('2026-10-11T13:00:00.207Z') as unknown as string }

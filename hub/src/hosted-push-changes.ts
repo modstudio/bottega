@@ -24,6 +24,7 @@ import {
   decideNoteUpsert,
   decidePushGuards,
   decideTaskUpsert,
+  insertsOnlyIfAbsent,
 } from './hosted-push-decision.ts'
 import { taskIdFor } from './hosted-task-reference.ts'
 import {
@@ -339,6 +340,8 @@ const PUSHABLE_HUB_CHANGES: Record<PushableHubChangeTable, PushDeclaration> = {
           ,revision::int revision FROM hub_task_comment WHERE id=${input.id}::uuid
             AND space_id=${identity.spaceId}::uuid FOR UPDATE`) as StoredCommentPushRow[]
       assertPushGuards(input, existing[0], appliedIndex)
+      if (insertsOnlyIfAbsent(input) && existing[0] && existing[0].deleted_at === null)
+        return { id: input.id, status: 'duplicate' }
       const decision = decideHostedCommentPush(existing[0] ?? null, input.row, identity.userId)
       if (decision.kind === 'reject') throw new Error(decision.reason)
       if (decision.kind === 'duplicate') return { id: input.id, status: 'duplicate' }

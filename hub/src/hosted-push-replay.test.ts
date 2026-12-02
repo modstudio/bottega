@@ -70,6 +70,7 @@ test('a change id journaled in another space is refused as a typed mismatch', as
             table: 'hub_task',
             id,
             op: 'upsert',
+            expected_revision: 0,
             row: hostedTaskRow(id, 'DEV-419', projectId),
             change_id: changeId,
           },

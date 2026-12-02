@@ -155,13 +155,35 @@ const parseInputs = (inputs: HostedPushChange[]): ParsedHostedPushChange[] =>
     return parsed.input
   })
 
-const apply = (inputs: HostedPushChange[], selectedIdentity = identity) =>
+const applyUnguarded = (inputs: HostedPushChange[], selectedIdentity = identity) =>
   database.transaction(async (transaction) => {
     const sql = pgliteSql(transaction as unknown as PGlite)
     sql.unsafe = (async (statement: string) =>
       (await transaction.query(statement)).rows) as SQL['unsafe']
     return applyHostedPushChangesInTransaction(sql, selectedIdentity, parseInputs(inputs))
   })
+
+/** Guards an unguarded note change with the stored revision, as the note write paths do. */
+async function apply(inputs: HostedPushChange[], selectedIdentity = identity) {
+  const guarded = await Promise.all(
+    inputs.map(async (input) => {
+      if (
+        input.table !== 'hub_note' ||
+        input.expected_revision !== undefined ||
+        Object.keys(input.from ?? {}).length > 0
+      )
+        return input
+      const current = (
+        await database.query<{ revision: number }>(
+          `SELECT revision::int revision FROM hub_note WHERE id=$1`,
+          [input.id],
+        )
+      ).rows[0]
+      return { ...input, expected_revision: current?.revision ?? 0 }
+    }),
+  )
+  return applyUnguarded(guarded, selectedIdentity)
+}
 
 beforeAll(async () => {
   database = await createHostedRecordFixture({ spaceId, userId })
@@ -174,6 +196,7 @@ beforeAll(async () => {
       table: 'hub_task',
       id: taskId,
       op: 'upsert',
+      expected_revision: 0,
       row: {
         id: taskId,
         key: 'DEV-1',
@@ -684,6 +707,7 @@ test('a retried sighting with the same change id does not double-count', async (
     id: noteId,
     op: 'upsert',
     change_id: changeId,
+    expected_revision: 1,
     fields: ['anchors', 'last_seen_at'],
     row: {
       ...initial,
