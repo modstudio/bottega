@@ -109,6 +109,10 @@ const CHECKOUT_ONLY_HOOKS = new Map([
     'drives checkout-scoped heartbeat shell tests and resolves project checkout files',
   ],
   [
+    'orchestrator/hooks/process_heartbeat_timeout.py',
+    'drives checkout-scoped heartbeat timeout tests and resolves project checkout files',
+  ],
+  [
     'orchestrator/hooks/heartbeat_decision_fixture.py',
     'fixture imported only by heartbeat decision tests',
   ],
