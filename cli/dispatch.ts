@@ -45,6 +45,22 @@ export type BinaryEntries = {
 }
 
 type OutboxOwner = 'orch' | 'hub'
+type ParsedOutboxId = { owner: OutboxOwner; id: string }
+
+function parseOutboxQualifiedId(value: string): ParsedOutboxId | { refusal: string } {
+  const match = value.match(/^(orch|hub):(.+)$/)
+  if (!match)
+    return {
+      refusal: `outbox entry ids must include their owner; run \`${PLATFORM_SLUG} record outbox\` to list them`,
+    }
+  const owner = match[1] as OutboxOwner
+  const id = match[2]!
+  if (owner === 'orch' && !/^\d+$/.test(id))
+    return {
+      refusal: `orchestrator outbox ids are decimal row numbers; run \`${PLATFORM_SLUG} record outbox\``,
+    }
+  return { owner, id }
+}
 
 const ORCHESTRATOR_OUTBOX_PATH = ['record', 'outbox'] as const
 
@@ -93,7 +109,7 @@ function qualifiedOutboxRows(
 
 function outboxListOptions(
   rest: string[],
-): { limit: number; afterMatch: RegExpMatchArray | null; jsonOutput: boolean } | null {
+): { limit: number; after: ParsedOutboxId | null; jsonOutput: boolean } | null {
   let limit = 50
   let after: string | null = null
   let jsonOutput = false
@@ -130,37 +146,33 @@ function outboxListOptions(
     )
     return null
   }
-  const afterMatch = after?.match(/^(orch|hub):(.+)$/) ?? null
-  if (after && !afterMatch) {
-    console.error(
-      `--after ids must include their owner; run \`${PLATFORM_SLUG} record outbox\` to list them`,
-    )
-    return null
+  let parsedAfter: ParsedOutboxId | null = null
+  if (after) {
+    const parsed = parseOutboxQualifiedId(after)
+    if ('refusal' in parsed) {
+      console.error(parsed.refusal)
+      return null
+    }
+    parsedAfter = parsed
   }
-  if (afterMatch?.[1] === 'orch' && !/^\d+$/.test(afterMatch[2]!)) {
-    console.error(
-      `orchestrator outbox ids are decimal row numbers; run \`${PLATFORM_SLUG} record outbox\``,
-    )
-    return null
-  }
-  return { limit, afterMatch, jsonOutput }
+  return { limit, after: parsedAfter, jsonOutput }
 }
 
 async function dispatchOutboxList(rest: string[], entries: BinaryEntries): Promise<number> {
   const options = outboxListOptions(rest)
   if (!options) return 2
-  const { limit, afterMatch, jsonOutput } = options
+  const { limit, after, jsonOutput } = options
   const fetchLimit = limit + 1
   const orchRows =
-    afterMatch?.[1] === 'hub'
+    after?.owner === 'hub'
       ? []
       : await entries.orchOutbox({
           limit: fetchLimit,
-          after: afterMatch?.[1] === 'orch' ? Number(afterMatch[2]) : 0,
+          after: after?.owner === 'orch' ? Number(after.id) : 0,
         })
   const hubRows = await entries.hubOutbox({
     limit: fetchLimit,
-    after: afterMatch?.[1] === 'hub' ? afterMatch[2]! : null,
+    after: after?.owner === 'hub' ? after.id : null,
   })
   const candidates = [
     ...qualifiedOutboxRows('orch', orchRows),
@@ -177,7 +189,10 @@ async function dispatchOutboxList(rest: string[], entries: BinaryEntries): Promi
     for (const line of await entries.hubOutboxSummaryLines(hubRows)) console.log(line)
     for (const { id, owner, ...row } of rows) {
       console.log(`${String(id)} ${JSON.stringify({ owner, ...row })}`)
-      if (typeof row.remedy === 'string') console.log(`remedy: ${row.remedy}`)
+      if (typeof row.remedy === 'string')
+        console.log(
+          `remedy: ${row.remedy}, then ${PLATFORM_SLUG} record outbox discard ${String(id)}`,
+        )
     }
     if (next) console.log(`next: ${next}`)
   }
@@ -198,22 +213,12 @@ async function dispatchOutbox(
   if (verb === 'restore-questions') {
     return dispatchOrchestratorOutbox(rest, entries, invocation.publicPath)
   }
-  const match = qualifiedId?.match(/^(orch|hub):(.+)$/)
-  if (!match) {
-    console.error(
-      `outbox entry ids must include their owner; run \`${PLATFORM_SLUG} record outbox\` to list them`,
-    )
+  const parsed = parseOutboxQualifiedId(qualifiedId ?? '')
+  if ('refusal' in parsed) {
+    console.error(parsed.refusal)
     return 2
   }
-  const owner = match[1] as OutboxOwner
-  const id = match[2]!
-  // The orchestrator reads its id with Number(), which turns `1e2` or `0x10` into another row.
-  if (owner === 'orch' && !/^\d+$/.test(id)) {
-    console.error(
-      `orchestrator outbox ids are decimal row numbers; run \`${PLATFORM_SLUG} record outbox\``,
-    )
-    return 2
-  }
+  const { owner, id } = parsed
   // Each owner's own command validates the verb, so its verb list has one definition.
   const prefix = owner === 'orch' ? [...ORCHESTRATOR_OUTBOX_PATH] : ['outbox']
   return entries[owner](
@@ -430,7 +435,10 @@ export async function dispatchBinary(
   }
   if (helpRequested(resolved.rest) && HAND_PARSED_OWNERS.has(resolved.route.owner)) {
     if (resolved.route.owner === 'outbox') {
-      const hasQualifiedId = resolved.rest.some((argument) => /^(orch|hub):.+$/.test(argument))
+      const hasQualifiedId = resolved.rest.some((argument) => {
+        const parsed = parseOutboxQualifiedId(argument)
+        return !('refusal' in parsed)
+      })
       if (!hasQualifiedId) return outboxHelp(resolved.route, entries)
     } else {
       console.log(routeHelp(resolved.route))

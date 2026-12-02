@@ -10,13 +10,17 @@ import type {
   PushedNoteAcknowledgement,
   PushedTask,
 } from './push-contract.ts'
-import { GUARDED_REVISION_FIELDS, RECORD_TIMESTAMP_FIELDS } from './push-contract.ts'
+import {
+  guardedChangeSubject,
+  GUARDED_REVISION_FIELDS,
+  RECORD_TIMESTAMP_FIELDS,
+} from './push-contract.ts'
 
 type GuardedStoredRow = object & { revision?: number; version?: string }
 
 export type PushGuardDecision =
   | { kind: 'ok' }
-  | { kind: 'precondition-required'; key: string }
+  | { kind: 'precondition-required'; key: string | null }
   | {
       kind: 'revision-conflict'
       expected: number | string
@@ -31,11 +35,9 @@ export type PushGuardDecision =
       key: string
     }
 
-function changeKey(input: ParsedHostedPushChange): string {
-  if (input.op === 'delete') return input.id
-  const row = input.row as unknown as Record<string, unknown>
-  if (input.table === 'hub_note') return String(row.project ?? row.project_name ?? input.id)
-  return String(row.key ?? row.task_key ?? input.id)
+function changeSubject(input: ParsedHostedPushChange): string | null {
+  const row = input.op === 'upsert' ? (input.row as unknown as Record<string, unknown>) : null
+  return guardedChangeSubject(input.table, row)
 }
 
 function storedRevision(
@@ -58,7 +60,7 @@ export function decidePushGuards(
     input.expected_revision === undefined &&
     Object.keys(input.from ?? {}).length === 0
   )
-    return { kind: 'precondition-required', key: changeKey(input) }
+    return { kind: 'precondition-required', key: changeSubject(input) }
   if (input.expected_revision !== undefined) {
     const matches =
       input.expected_revision === 0
@@ -69,7 +71,7 @@ export function decidePushGuards(
         kind: 'revision-conflict',
         expected: input.expected_revision,
         current: currentRevision,
-        key: changeKey(input),
+        key: changeSubject(input) ?? input.id,
       }
   }
   for (const [field, expected] of Object.entries(input.from ?? {})) {
@@ -80,7 +82,7 @@ export function decidePushGuards(
         field,
         currentValue,
         currentRevision,
-        key: changeKey(input),
+        key: changeSubject(input) ?? input.id,
       }
   }
   return { kind: 'ok' }

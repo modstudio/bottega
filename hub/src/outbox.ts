@@ -47,8 +47,6 @@ const HOSTED_OUTBOX_LEASE_RENEW_MS = 20_000
 const HOSTED_OUTBOX_LEASE_KEY = 'hosted-outbox.lease'
 const DAY_MOVE_CAPABILITY_WAIT = 'hub_day delete capability'
 
-export type { OutboxEntry } from './outbox-leftover.ts'
-
 const DIRECT_RECORD_TABLES: ReadonlySet<string> = new Set([
   HOSTED_DOCUMENT_TABLE,
   HOSTED_NOTE_TABLE,

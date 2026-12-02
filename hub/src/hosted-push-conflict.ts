@@ -1,9 +1,11 @@
 // concern: hosted-push-conflict
 /** Typed whole-batch refusals for guarded hub changes. */
 
-import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { renderRefusal, uncodedRefusal } from '../../shared/refusal.ts'
-import type { PushableHubChangeTable } from './push-contract.ts'
+import {
+  guardedChangeShowCommand,
+  type PushableHubChangeTable,
+} from './push-contract.ts'
 
 export class HostedRevisionConflictError extends Error {
   readonly status = 409
@@ -78,18 +80,24 @@ function conflictRemedy(table: PushableHubChangeTable, key: string) {
 export function preconditionRequired(input: {
   table: PushableHubChangeTable
   id: string
-  key: string
+  key: string | null
   appliedIndex: number
 }): HostedPreconditionRequiredError {
-  const show =
-    input.table === 'hub_note'
-      ? `${PLATFORM_SLUG} note list --project ${input.key}`
-      : `${PLATFORM_SLUG} task show ${input.key}`
+  const show = guardedChangeShowCommand(
+    input.table,
+    input.key === null
+      ? null
+      : input.table === 'hub_note'
+        ? { project: input.key }
+        : { key: input.key },
+  )
   return new HostedPreconditionRequiredError(
     input.table,
     input.id,
     input.appliedIndex,
-    `${show}, then redo the edit with the current revision`,
+    show
+      ? `${show}, then redo the edit with the current revision`
+      : "re-read the row's current state, then redo the edit with the current revision",
   )
 }
 

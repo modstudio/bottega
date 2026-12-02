@@ -2,11 +2,10 @@
 /** Identifies, quarantines, lists, and explains revisionless hosted outbox leftovers. */
 
 import type { Database } from 'bun:sqlite'
-import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import type { HostedWriteMode } from './hosted-write-mode.ts'
 import { loadOutboxChange } from './outbox-row.ts'
 import { type OutboxProcessKind, recordOutboxTrace } from './outbox-trace.ts'
-import { GUARDED_REVISION_FIELDS } from './push-contract.ts'
+import { guardedChangeShowCommand, GUARDED_REVISION_FIELDS } from './push-contract.ts'
 
 export type OutboxEntry = {
   id: string
@@ -88,9 +87,6 @@ export function revisionlessLeftoverRemedy(database: Database, entry: OutboxEntr
     loaded?.change.op === 'upsert'
       ? (loaded.change.row as unknown as Record<string, unknown>)
       : null
-  const show =
-    entry.table_name === 'hub_note'
-      ? `${PLATFORM_SLUG} note list --project ${String(row?.project ?? row?.project_name ?? entry.routing_project)}`
-      : `${PLATFORM_SLUG} task show ${String(row?.key ?? row?.task_key ?? entry.row_id)}`
-  return `${show}; redo the edit, then ${PLATFORM_SLUG} record outbox discard hub:${entry.id}`
+  const show = guardedChangeShowCommand(entry.table_name, row)
+  return show ? `${show}; redo the edit` : 'the local row is gone, so there is nothing to redo'
 }

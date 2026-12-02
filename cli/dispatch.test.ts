@@ -169,15 +169,13 @@ test('record outbox caps by default, refuses an excessive limit, and pages acros
   }
 })
 
-test('record outbox prints a revisionless-leftover redo remedy', async () => {
+test('record outbox appends a qualified discard command to an owner remedy', async () => {
   const dispatch = entries([])
   dispatch.hubOutbox = async () => [
     {
       id: 'leftover',
       table_name: 'hub_task',
-      remedy:
-        `${PLATFORM_SLUG} task show DEV-1; redo the edit, then ` +
-        `${PLATFORM_SLUG} record outbox discard hub:leftover`,
+      remedy: `${PLATFORM_SLUG} task show DEV-1; redo the edit`,
     },
   ]
   const lines: string[] = []

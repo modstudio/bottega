@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import { PENDING_OUTBOX_ROWS_WITH_PAYLOAD_SQL } from './outbox-dependency.ts'
-import { QUARANTINED_OUTBOX_ROWS_SQL } from './outbox-quarantine.ts'
+import { quarantinedOutboxRows, QUARANTINED_OUTBOX_ROWS_SQL } from './outbox-quarantine.ts'
 import {
   measureOutboxPayload,
   PENDING_OUTBOX_PREDICATE_SQL,
@@ -84,6 +84,25 @@ function outbox(payload: string): Database {
     .run(payload, STAMP)
   return database
 }
+
+test('quarantined outbox keyset paging returns exact consecutive windows', () => {
+  using database = outbox('{}')
+  database.query(`DELETE FROM outbox`).run()
+  const insert = database.query(
+    `INSERT INTO outbox
+     (id,kind,record_id,row_id,payload,attempts,quarantined_at,quarantine_reason)
+     VALUES (?,'run',?,?,?,0,?,'refused')`,
+  )
+  for (const id of [1, 2, 3, 4, 5]) insert.run(id, `record-${id}`, `row-${id}`, '{}', STAMP)
+
+  const first = quarantinedOutboxRows(database, 2, 0).map(({ id }) => id)
+  const second = quarantinedOutboxRows(database, 2, first.at(-1)!).map(({ id }) => id)
+  const third = quarantinedOutboxRows(database, 2, second.at(-1)!).map(({ id }) => id)
+  expect(first).toEqual([1, 2])
+  expect(second).toEqual([3, 4])
+  expect(third).toEqual([5])
+  expect([...first, ...second, ...third]).toEqual([1, 2, 3, 4, 5])
+})
 
 function readReport(rowId: number, database: Database) {
   const row = readOutboxRow(database, rowId)

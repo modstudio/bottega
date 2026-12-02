@@ -347,7 +347,7 @@ export const hubModuleSpecs = [
   { file: 'hub/src/record-timestamp-guard.ts', allowed: [] },
   {
     file: 'hub/src/push-contract.ts',
-    allowed: ['../../shared/record-id.ts', '../../shared/task-source.ts'],
+    allowed: ['../../shared/brand.ts', '../../shared/record-id.ts', '../../shared/task-source.ts'],
   },
   {
     file: 'hub/src/task-row.ts',

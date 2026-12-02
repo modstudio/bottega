@@ -17,6 +17,7 @@ import type {
   PushedTask,
 } from './push-contract.ts'
 import {
+  guardedChangeShowCommand,
   GUARDED_REVISION_FIELDS,
   type ParsedHostedPushChange,
   PUSHABLE_HUB_CHANGE_TABLES,
@@ -24,6 +25,20 @@ import {
 
 const at = '2026-10-11T12:00:00.000Z'
 const later = '2026-10-11T13:00:00.000Z'
+
+test('guarded change show commands use only present task and note subjects', () => {
+  expect(guardedChangeShowCommand('hub_task', { key: 'DEV-1' })).toBe(
+    `${PLATFORM_SLUG} task show DEV-1`,
+  )
+  expect(guardedChangeShowCommand('hub_task_comment', { task_key: 'DEV-2' })).toBe(
+    `${PLATFORM_SLUG} task show DEV-2`,
+  )
+  expect(guardedChangeShowCommand('hub_note', { project_name: 'fixture' })).toBe(
+    `${PLATFORM_SLUG} note list --project fixture`,
+  )
+  expect(guardedChangeShowCommand('hub_task', { key: '' })).toBeNull()
+  expect(guardedChangeShowCommand('hub_note', null)).toBeNull()
+})
 
 test('every pushable table explicitly requires a guard or is exempt', () => {
   const exempt = new Set([

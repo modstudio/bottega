@@ -14,6 +14,7 @@ import {
   HostedRevisionConflictError,
 } from './hosted-push-conflict.ts'
 import {
+  GUARDED_REVISION_FIELDS,
   type HostedPushChange,
   type ParsedHostedPushChange,
   type PushedStatusEvent,
@@ -64,17 +65,10 @@ const applyUnguarded = (inputs: HostedPushChange[], selectedIdentity = identity)
     return applyHostedPushChangesInTransaction(sql, selectedIdentity, parseInputs(inputs))
   })
 
-const guardedRevisionFields = {
-  hub_task: 'revision',
-  hub_task_comment: 'revision',
-  hub_task_document: 'version',
-  hub_note: 'revision',
-} as const
-
 async function apply(inputs: HostedPushChange[], selectedIdentity = identity) {
   const guarded = await Promise.all(
     inputs.map(async (input) => {
-      const revisionField = guardedRevisionFields[input.table as keyof typeof guardedRevisionFields]
+      const revisionField = GUARDED_REVISION_FIELDS[input.table as keyof typeof GUARDED_REVISION_FIELDS]
       if (
         !revisionField ||
         input.expected_revision !== undefined ||
