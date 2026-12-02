@@ -4,6 +4,8 @@
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { writableDb, writeTransaction } from '../database/db.ts'
+import type { RecordApiClient } from '../record/record-api-client.ts'
+import type { HostedBoardClaim } from '../record/record-board-contract.ts'
 import { deliveryWarning } from './board-delivery.ts'
 import {
   BOARD_RECEIPT_WRITE_BUDGET_MS,
@@ -14,6 +16,7 @@ import {
   refreshHostedBoard,
   syncCachedHostedReceipt,
 } from './board-hosted-cache.ts'
+import { prefetchHostedTaskClaims } from './board-hosted-claim-presence.ts'
 import {
   HOSTED_BOARD_SIDE_CHANNEL_STOPPED_REMEDY,
   hostedBoardStoppedMessage,
@@ -68,6 +71,9 @@ type DeliveryInput = {
   claimReplySuccessors?: boolean
   refresh?: typeof refreshHostedBoard
   env?: Record<string, string | undefined>
+  client?: RecordApiClient
+  claimReadDeadlineMs?: number
+  withholdTaskAudienceOnClaimFailure?: boolean
 }
 
 export { deliveryWarning }
@@ -357,23 +363,39 @@ function localPendingAcknowledgements(
   )
 }
 
-function hostedPendingAcknowledgements(
+async function hostedPendingAcknowledgements(
   session: string,
   beganAt: string | null,
   clock: number,
   database: Database,
-): BoardDelivery[] {
-  const candidates = cachedRows(database)
-    .filter(({ message, tags }) => {
-      const receipt = receiptAt(database, 'hosted', message.id, session)
-      return (
-        message.kind === 'notice' &&
-        message.ackRequired &&
-        message.authorSession !== session &&
-        cachedMessageAddressed({ message, tags }, session, clock, database) &&
-        receipt.acknowledged_at === null
-      )
-    })
+  hostedClaims: HostedBoardClaim[],
+  client: RecordApiClient | undefined,
+): Promise<BoardDelivery[]> {
+  const candidates = (
+    await Promise.all(
+      cachedRows(database).map(async ({ message, tags }) => {
+        const receipt = receiptAt(database, 'hosted', message.id, session)
+        const addressed = await cachedMessageAddressed(
+          { message, tags },
+          session,
+          clock,
+          database,
+          hostedClaims,
+          client,
+        )
+        return message.kind === 'notice' &&
+          message.ackRequired &&
+          message.authorSession !== session &&
+          addressed &&
+          receipt.acknowledged_at === null
+          ? { message }
+          : null
+      }),
+    )
+  )
+    .filter(
+      (row): row is { message: ReturnType<typeof cachedRows>[number]['message'] } => row !== null,
+    )
     .map(({ message }) => ({
       id: message.id,
       author: originText(message.origin),
@@ -415,14 +437,22 @@ async function refreshForPendingBoardDelivery(input: DeliveryInput, database: Da
       ? ({ status: 'local', applied: 0 } as const)
       : ({ status: 'success', applied: 0 } as const)
   const refreshed = input.refresh
-    ? await input.refresh({ budgetMs: input.budgetMs, database })
+    ? await input.refresh({ budgetMs: input.budgetMs, database, claims: true })
     : input.budgetMs > 0
-      ? await refreshHostedBoard({ budgetMs: input.budgetMs, database })
+      ? await refreshHostedBoard({ budgetMs: input.budgetMs, database, claims: true })
       : cachedMode()
-  if (refreshed.status === 'local' || refreshed.status === 'success')
-    return { localMode: refreshed.status === 'local', warning: null }
+  if (
+    refreshed.status === 'local' ||
+    (refreshed.status === 'success' && !('claimsError' in refreshed && refreshed.claimsError))
+  )
+    return {
+      localMode: refreshed.status === 'local',
+      warning: null,
+      claims: 'claims' in refreshed ? refreshed.claims : undefined,
+    }
   return {
     localMode: false,
+    claims: undefined,
     warning: hostedBoardStoppedMessage(
       'delivery',
       refreshed,
@@ -473,6 +503,8 @@ async function claimPendingPushes(
   clock: number,
   localMode: boolean,
   claimReplySuccessors: boolean,
+  hostedClaims: HostedBoardClaim[],
+  client: RecordApiClient | undefined,
 ) {
   const env = { CLAUDE_CODE_SESSION_ID: input.session }
   const localRows = localMode ? messageRows(database) : machineMessageRows(database)
@@ -481,43 +513,90 @@ async function claimPendingPushes(
     localPush: claimPushNotices(false, env, clock, database, claimReplySuccessors, localRows),
     hostedPush: localMode
       ? null
-      : await claimCachedHostedForPush(input.session, false, clock, database, claimReplySuccessors),
+      : await claimCachedHostedForPush(
+          input.session,
+          false,
+          clock,
+          database,
+          claimReplySuccessors,
+          null,
+          client,
+          hostedClaims,
+        ),
   }
 }
 
-function pendingAcknowledgements(
+async function pendingAcknowledgements(
   input: DeliveryInput,
   beganAt: string | null,
   clock: number,
   database: Database,
   localRows: MessageRow[],
   localMode: boolean,
+  hostedClaims: HostedBoardClaim[],
+  client: RecordApiClient | undefined,
 ) {
   const locality = localRowLocality(localMode)
   return [
     ...localPendingAcknowledgements(input.session, beganAt, clock, database, localRows, locality),
-    ...(localMode ? [] : hostedPendingAcknowledgements(input.session, beganAt, clock, database)),
+    ...(localMode
+      ? []
+      : await hostedPendingAcknowledgements(
+          input.session,
+          beganAt,
+          clock,
+          database,
+          hostedClaims,
+          client,
+        )),
   ]
 }
 
-export async function pendingBoardDelivery(input: DeliveryInput): Promise<PendingBoardDelivery> {
-  requireRealSession(input.session, 'board pending')
-  const database = input.database ?? writableDb()
-  const clock = input.clock ?? Date.now()
-  const refresh = await refreshForPendingBoardDelivery(input, database)
-  if (refresh.warning) return unavailableBoardDelivery(refresh.warning)
-  const localMode = refresh.localMode
-  const beganAt = boardReaderBeganAt(input.session, database)
-  const claimReplySuccessors = input.claimReplySuccessors ?? true
-  const { localRows, localPush, hostedPush } = await claimPendingPushes(
-    input,
-    database,
-    clock,
-    localMode,
-    claimReplySuccessors,
-  )
-  const unread: BoardDelivery[] = [
-    ...(localPush?.notices ?? []).map((message) => ({
+async function pendingHostedClaims(
+  input: DeliveryInput,
+  database: Database,
+  localMode: boolean,
+  refreshedClaims: HostedBoardClaim[] | undefined,
+  client: RecordApiClient | undefined,
+): Promise<{ claims: HostedBoardClaim[]; warning: string | null; stopped: string | null }> {
+  if (localMode || refreshedClaims !== undefined)
+    return { claims: refreshedClaims ?? [], warning: null, stopped: null }
+  try {
+    const pendingMessages = cachedRows(database)
+      .map((row) => row.message)
+      .filter((message) => {
+        const receipt = receiptAt(database, 'hosted', message.id, input.session)
+        return (
+          receipt.delivered_at === null || (message.ackRequired && receipt.acknowledged_at === null)
+        )
+      })
+    const claims = await prefetchHostedTaskClaims({
+      messages: pendingMessages,
+      database,
+      client,
+      deadline: Date.now() + (input.claimReadDeadlineMs ?? BOARD_RECEIPT_WRITE_BUDGET_MS),
+    })
+    return { claims, warning: null, stopped: null }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    const warning = `Task-audience board delivery was withheld because hosted claims could not be read: ${reason}.`
+    const stopped = input.withholdTaskAudienceOnClaimFailure
+      ? null
+      : hostedBoardStoppedMessage(
+          'delivery',
+          { status: 'failed', applied: 0, reason },
+          HOSTED_BOARD_SIDE_CHANNEL_STOPPED_REMEDY,
+        )
+    return { claims: [], warning, stopped }
+  }
+}
+
+function unreadPushDeliveries(
+  localPush: ReturnType<typeof claimPushNotices>,
+  hostedPush: Awaited<ReturnType<typeof claimCachedHostedForPush>> | null,
+): BoardDelivery[] {
+  return [
+    ...localPush.notices.map((message) => ({
       id: String(message.number),
       text:
         boardDeliveryForm(message.purpose, 'running') === 'full' ? message.text : message.oneLine,
@@ -538,7 +617,41 @@ export async function pendingBoardDelivery(input: DeliveryInput): Promise<Pendin
         purpose: message.purpose,
       })),
   ]
-  const pending = pendingAcknowledgements(input, beganAt, clock, database, localRows, localMode)
+}
+
+export async function pendingBoardDelivery(input: DeliveryInput): Promise<PendingBoardDelivery> {
+  requireRealSession(input.session, 'board pending')
+  const database = input.database ?? writableDb()
+  const clock = input.clock ?? Date.now()
+  const refresh = await refreshForPendingBoardDelivery(input, database)
+  if (refresh.warning) return unavailableBoardDelivery(refresh.warning)
+  const localMode = refresh.localMode
+  const client = input.client
+  const claimRead = await pendingHostedClaims(input, database, localMode, refresh.claims, client)
+  if (claimRead.stopped) return unavailableBoardDelivery(claimRead.stopped)
+  const hostedClaims = claimRead.claims
+  const beganAt = boardReaderBeganAt(input.session, database)
+  const claimReplySuccessors = input.claimReplySuccessors ?? true
+  const { localRows, localPush, hostedPush } = await claimPendingPushes(
+    input,
+    database,
+    clock,
+    localMode,
+    claimReplySuccessors,
+    hostedClaims,
+    client,
+  )
+  const unread = unreadPushDeliveries(localPush, hostedPush)
+  const pending = await pendingAcknowledgements(
+    input,
+    beganAt,
+    clock,
+    database,
+    localRows,
+    localMode,
+    hostedClaims,
+    client,
+  )
   const withdrawals = pendingWithdrawals(
     input.session,
     clock,
@@ -567,6 +680,7 @@ export async function pendingBoardDelivery(input: DeliveryInput): Promise<Pendin
     warning: deliveryWarning(
       localPush?.warning ?? null,
       hostedPush?.warning ?? null,
+      claimRead.warning,
       deferredReplySuccessorWarning(
         [
           ...(localPush?.deferredReplySuccessors ?? []),

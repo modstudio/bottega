@@ -2,6 +2,7 @@
 /** Refreshes the hosted read cache and narrows visible rows to this machine's readers. */
 
 import type { Database } from 'bun:sqlite'
+import { hostname } from 'node:os'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { db, writableDb, writeTransaction } from '../database/db.ts'
@@ -14,38 +15,44 @@ import {
 import {
   BOARD_CHANGES_PAGE_LIMIT,
   type HostedBoardChanges,
+  type HostedBoardClaim,
   type HostedBoardMessage,
 } from '../record/record-board-contract.ts'
 import type { HostedCacheNotice } from './board-hosted-cache-contract.ts'
 import { hostedMessageIsLive } from './board-hosted-cache-readers.ts'
+import { renderCachedHostedMessage } from './board-hosted-cache-render.ts'
 import { hostedBoardRevisionIsStale } from './board-hosted-cache-revision.ts'
+import {
+  beginHostedTaskClaimsRefresh,
+  hostedPresenceFacts,
+  prefetchHostedTaskClaims,
+} from './board-hosted-claim-presence.ts'
 import { hostedBoardPresence } from './board-hosted-presence.ts'
 import { cacheHostedBoardReceipt } from './board-hosted-receipt-cache.ts'
 import { BUDGET_SPENT, withinHostedBoardRefreshBudget } from './board-hosted-refresh-budget.ts'
 import { takeHostedReportReplySuccessor } from './board-hosted-successor.ts'
-import { hostedBoardVerificationNoticeDecision } from './board-hosted-verification-policy.ts'
-import { boardMode } from './board-mode.ts'
 import {
-  boardHeaderValue,
-  messageCanBeReaped,
-  OPERATOR_READER,
-  parseAudience,
-} from './board-policy.ts'
+  BOARD_MONITOR_UNVERIFIED_ANNOUNCED_KEY,
+  BOARD_REFRESH_AT_KEY,
+  BOARD_REFRESH_OUTCOME_KEY,
+  BOARD_VERIFIED_AT_KEY,
+  hostedBoardVerificationWarning,
+  recordHostedBoardRefresh,
+  takeHostedBoardVerificationTransition,
+} from './board-hosted-verification.ts'
+import { boardMode } from './board-mode.ts'
+import { messageCanBeReaped, OPERATOR_READER, parseAudience } from './board-policy.ts'
 import {
   type DeferredReplySuccessor,
   missingReaderStartWarning,
   replySuccessorAddressing,
   selectPushNotices,
 } from './board-push-policy.ts'
-import { renderBoardNotice, renderBoardNoticeOneLine } from './board-render.ts'
+import { renderBoardNoticeOneLine } from './board-render.ts'
 import * as replyAudience from './board-reply-audience.ts'
-import { boardReaderBeganAt, originText, presenceFacts, recipients } from './board-store.ts'
+import { basePresenceFacts, boardReaderBeganAt, originText, recipients } from './board-store.ts'
 import type { BoardTag } from './board-tags.ts'
-import {
-  renderBoardQuestion,
-  renderBoardReply,
-  renderBoardReplyDelivery,
-} from './board-thread-render.ts'
+import { renderBoardReplyDelivery } from './board-thread-render.ts'
 import {
   type BoardDestinationResolver,
   type BoardPresenceDestinationResolver,
@@ -56,18 +63,19 @@ import {
 export type { HostedCacheNotice } from './board-hosted-cache-contract.ts'
 
 export const BOARD_REFRESH_CURSOR_KEY = 'board_hosted_change_cursor'
-const BOARD_REFRESH_AT_KEY = 'board_hosted_refresh_at'
-export const BOARD_REFRESH_OUTCOME_KEY = 'board_hosted_refresh_outcome'
 const BOARD_REFRESH_USER_KEY = 'board_hosted_signed_in_user'
 export const BOARD_CACHE_OWNER_KEY = 'board_hosted_cache_owner'
-const BOARD_VERIFIED_AT_KEY = 'board_hosted_verified_at'
-const BOARD_MONITOR_UNVERIFIED_ANNOUNCED_KEY = 'board_hosted_monitor_unverified_announced'
 export const BOARD_RECEIPT_WRITE_BUDGET_MS = 250
 export const BOARD_READ_REFRESH_BUDGET_MS = 500
-export const BOARD_VERIFICATION_WARNING_MAX_CHARS = 500
+export {
+  BOARD_REFRESH_OUTCOME_KEY,
+  hostedBoardVerificationWarning,
+  takeHostedBoardVerificationTransition,
+}
 
 type RefreshInput = {
   budgetMs: number
+  claims?: true
   env?: Record<string, string | undefined>
   client?: RecordApiClient
   database?: Database
@@ -81,6 +89,8 @@ export type HostedBoardRefresh = {
   status: 'local' | 'success' | 'failed' | 'incomplete'
   applied: number
   reason?: string
+  claims?: HostedBoardClaim[]
+  claimsError?: string
 }
 
 const meta = (database: Database, key: string) =>
@@ -93,14 +103,6 @@ function setMeta(database: Database, key: string, value: string): void {
       'INSERT INTO schema_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
     )
     .run(key, value)
-}
-
-function recordRefresh(database: Database, at: number, outcome: string): void {
-  writeTransaction(() => {
-    setMeta(database, BOARD_REFRESH_AT_KEY, new Date(at).toISOString())
-    setMeta(database, BOARD_REFRESH_OUTCOME_KEY, outcome)
-    if (outcome === 'success') setMeta(database, BOARD_VERIFIED_AT_KEY, new Date(at).toISOString())
-  }, database)
 }
 
 export function queueHostedBoardAcknowledgement(
@@ -183,9 +185,8 @@ function advanceHostedBoardCursor(database: Database, highestRevision: string): 
     setMeta(database, BOARD_REFRESH_CURSOR_KEY, highestRevision)
 }
 
-export function hostedBoardCursor(database: Database = db()): string {
-  return meta(database, BOARD_REFRESH_CURSOR_KEY) ?? '0'
-}
+export const hostedBoardCursor = (database: Database = db()): string =>
+  meta(database, BOARD_REFRESH_CURSOR_KEY) ?? '0'
 
 const CACHE_VERIFICATION_KEYS = [
   BOARD_REFRESH_CURSOR_KEY,
@@ -291,7 +292,7 @@ function refreshFailure(
   applied: number,
 ): HostedBoardRefresh {
   const reason = error instanceof Error ? error.message : String(error)
-  recordRefresh(database, now(), `failed: ${reason}`)
+  recordHostedBoardRefresh(database, now(), `failed: ${reason}`)
   if (reason === BUDGET_SPENT) {
     return { status: 'incomplete', applied }
   }
@@ -346,8 +347,18 @@ export async function refreshHostedBoard(input: RefreshInput): Promise<HostedBoa
   }
   const tally = { applied: 0 }
   try {
+    const client = input.client ?? recordApiClient()
+    const before = cachedRows(database).map((row) => row.message)
+    const claimRefresh = beginHostedTaskClaimsRefresh({
+      enabled: input.claims === true,
+      messages: before,
+      database,
+      client,
+      deadline,
+      now,
+    })
     const caughtUp = await fetchHostedPages(
-      input.client ?? recordApiClient(),
+      client,
       database,
       deadline,
       now,
@@ -357,8 +368,13 @@ export async function refreshHostedBoard(input: RefreshInput): Promise<HostedBoa
       input.destinationResolver ?? boardWriteDestination,
       input.presenceDestinationResolver ?? boardPresenceDestination,
     )
-    recordRefresh(database, now(), 'success')
-    return { status: caughtUp ? 'success' : 'incomplete', applied: tally.applied }
+    const claimResult = await claimRefresh.finish(cachedRows(database).map((row) => row.message))
+    recordHostedBoardRefresh(database, now(), 'success')
+    return {
+      status: caughtUp ? 'success' : 'incomplete',
+      applied: tally.applied,
+      ...(input.claims ? claimResult : {}),
+    }
   } catch (error) {
     return refreshFailure(database, now, error, tally.applied)
   }
@@ -401,9 +417,8 @@ export function cachedRows(database: Database) {
   return loadCachedRows(database)
 }
 
-export function cachedHostedBoardMessages(database: Database = db()): HostedBoardMessage[] {
-  return cachedRows(database).map((row) => row.message)
-}
+export const cachedHostedBoardMessages = (database: Database = db()): HostedBoardMessage[] =>
+  cachedRows(database).map((row) => row.message)
 
 type HostedClaimContext = {
   database: Database
@@ -413,7 +428,7 @@ type HostedClaimContext = {
   messages: HostedBoardMessage[]
   messagesById: Map<string, HostedBoardMessage>
   threadMessages: Map<string, HostedBoardMessage[]>
-  presence: ReturnType<typeof presenceFacts>
+  presence: ReturnType<typeof hostedPresenceFacts>
   readerBeganAt: string | null
   readerRunRecordId: string | null
   signedIn: string | null
@@ -428,6 +443,7 @@ function claimContext(
   signedIn: string | null,
   allRows: CachedRow[],
   claimFacts: Map<string, HostedClaimFacts>,
+  hostedClaims: HostedBoardClaim[],
   readerRunRecordId: string | null = null,
 ): HostedClaimContext {
   const messages = allRows.map((row) => row.message)
@@ -446,7 +462,7 @@ function claimContext(
     messages,
     messagesById: new Map(messages.map((message) => [message.id, message])),
     threadMessages,
-    presence: presenceFacts(database, clock),
+    presence: hostedPresenceFacts(hostedClaims, clock, basePresenceFacts(database), hostname()),
     readerBeganAt: boardReaderBeganAt(reader, database, readerRunRecordId),
     readerRunRecordId,
     signedIn,
@@ -466,12 +482,23 @@ function loadClaimContext(
   clock: number,
   extraRow?: CachedRow,
   readerRunRecordId: string | null = null,
+  hostedClaims: HostedBoardClaim[] = [],
 ): HostedClaimContext {
   const owner = meta(database, BOARD_CACHE_OWNER_KEY)
   const signedIn = meta(database, BOARD_REFRESH_USER_KEY)
   if (!owner || owner !== signedIn) {
     const rows = extraRow ? [extraRow] : []
-    return claimContext(database, reader, clock, rows, signedIn, rows, new Map(), readerRunRecordId)
+    return claimContext(
+      database,
+      reader,
+      clock,
+      rows,
+      signedIn,
+      rows,
+      new Map(),
+      hostedClaims,
+      readerRunRecordId,
+    )
   }
   const rows = attachCachedTags(
     database,
@@ -547,6 +574,7 @@ function loadClaimContext(
     signedIn,
     allRows,
     claimFacts,
+    hostedClaims,
     readerRunRecordId,
   )
 }
@@ -680,109 +708,45 @@ function messageAddressed(
   return messageAddressesReader(row, context)
 }
 
-export function cachedMessageAddressed(
+export async function cachedMessageAddressed(
   row: { message: HostedBoardMessage; tags: BoardTag[] },
   reader: string,
   clock: number,
   database: Database,
-): boolean {
-  return messageAddressed(row, loadClaimContext(database, reader, true, clock, row))
-}
-
-export function hostedBoardVerificationWarning(database: Database = db()): string | null {
-  const outcome = meta(database, BOARD_REFRESH_OUTCOME_KEY)
-  if (!outcome?.startsWith('failed:')) return null
-  const failedAt = boardHeaderValue(meta(database, BOARD_REFRESH_AT_KEY) ?? 'an unknown time')
-  const verifiedAt = boardHeaderValue(meta(database, BOARD_VERIFIED_AT_KEY) ?? 'never')
-  const reason = boardHeaderValue(outcome.slice('failed:'.length).trim() || 'unknown failure')
-  const identity = meta(database, BOARD_REFRESH_USER_KEY) ? '' : '; identity is unverified'
-  return boardHeaderValue(
-    `Hosted board cache is unverified; last verified ${verifiedAt}; refresh failed at ${failedAt}: ${reason}${identity}.`,
-  ).slice(0, BOARD_VERIFICATION_WARNING_MAX_CHARS)
-}
-
-export function takeHostedBoardVerificationTransition(
-  database: Database = writableDb(),
-  now = Date.now(),
-): string | null {
-  const warning = hostedBoardVerificationWarning(database)
-  const currentlyUnverified = warning !== null
-  const unverifiedNoticeAnnounced =
-    meta(database, BOARD_MONITOR_UNVERIFIED_ANNOUNCED_KEY) === 'announced'
-  const decision = hostedBoardVerificationNoticeDecision({
-    currentlyUnverified,
-    lastVerifiedAt: meta(database, BOARD_VERIFIED_AT_KEY),
-    now,
-    unverifiedNoticeAnnounced,
-  })
-  writeTransaction(() => {
-    setMeta(
+  hostedClaims?: HostedBoardClaim[],
+  client?: RecordApiClient,
+): Promise<boolean> {
+  const claims =
+    hostedClaims ??
+    (await prefetchHostedTaskClaims({
+      messages: [row.message],
       database,
-      BOARD_MONITOR_UNVERIFIED_ANNOUNCED_KEY,
-      currentlyUnverified && (unverifiedNoticeAnnounced || decision === 'announce-unverified')
-        ? 'announced'
-        : 'unannounced',
-    )
-  }, database)
-  if (decision === 'announce-unverified') return warning
-  if (decision === 'announce-recovered')
-    return `Hosted board cache is verified again at ${meta(database, BOARD_VERIFIED_AT_KEY) ?? 'an unknown time'}.`
-  return null
+      client,
+      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
+    }))
+  return messageAddressed(row, loadClaimContext(database, reader, true, clock, row, null, claims))
 }
 
-function renderCached(
-  message: HostedBoardMessage,
-  tags: BoardTag[],
-  rows: HostedBoardMessage[],
-  worker: boolean,
-): string {
-  if (message.kind === 'reply') {
-    const root = rows.find((candidate) => candidate.id === message.threadRootId)
-    return renderBoardReply({
-      id: message.id,
-      origin: originText(message.origin),
-      rootId: message.threadRootId ?? 'unknown',
-      rootTitle: root?.title ?? '',
-      audience: root?.audienceDescription,
-      body: message.body,
-    })
-  }
-  if (message.kind === 'question')
-    return renderBoardQuestion({
-      id: message.id,
-      origin: originText(message.origin),
-      title: message.title ?? '',
-      audience: message.audienceDescription,
-      body: message.body,
-      expiresAt: message.expiresAt ?? '',
-      tags: tags.filter((tag) => tag.origin === 'sender').map((tag) => `${tag.kind}:${tag.value}`),
-    })
-  return renderBoardNotice({
-    id: message.id,
-    kind: message.kind,
-    purpose: message.purpose ?? 'information',
-    authorKind: message.origin.kind,
-    authorSession: message.authorSession,
-    authorHarness: message.origin.harness,
-    authorProject: message.origin.project,
-    authorRunId: message.origin.runId,
-    title: message.title ?? '',
-    audience: message.audienceDescription,
-    body: message.body,
-    expiresAt: message.expiresAt ?? '',
-    ackRequired: message.ackRequired,
-    tags: tags.filter((tag) => tag.origin === 'sender'),
-    worker,
-  })
-}
-
-export function claimCachedHosted(
+export async function claimCachedHosted(
   reader: string,
   all = false,
   clock = Date.now(),
   database: Database = db(),
-): HostedCacheNotice[] {
-  return claimCachedHostedFromContext(loadClaimContext(database, reader, all, clock), false)
+  hostedClaims?: HostedBoardClaim[],
+  client?: RecordApiClient,
+): Promise<HostedCacheNotice[]> {
+  const claims =
+    hostedClaims ??
+    (await prefetchHostedTaskClaims({
+      messages: cachedRows(database).map((row) => row.message),
+      database,
+      client,
+      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
+    }))
+  return claimCachedHostedFromContext(
+    loadClaimContext(database, reader, all, clock, undefined, null, claims),
+    false,
+  )
 }
 
 function claimCachedHostedFromContext(
@@ -802,7 +766,12 @@ function claimCachedHostedFromContext(
     .map(({ message, tags, successor }) => {
       const notice = {
         id: message.id,
-        text: renderCached(message, tags, context.messages, context.readerRunRecordId !== null),
+        text: renderCachedHostedMessage(
+          message,
+          tags,
+          context.messages,
+          context.readerRunRecordId !== null,
+        ),
         oneLine:
           message.kind === 'reply'
             ? renderBoardReplyDelivery({
@@ -847,14 +816,31 @@ export async function claimCachedHostedForPush(
   database: Database = writableDb(),
   claimReplySuccessors = true,
   readerRunRecordId: string | null = null,
-  client: RecordApiClient = recordApiClient(),
+  client?: RecordApiClient,
+  hostedClaims?: HostedBoardClaim[],
 ): Promise<{
   notices: HostedCacheNotice[]
   withheldOlderCount: number
   deferredReplySuccessors: DeferredReplySuccessor[]
   warning: string | null
 }> {
-  const context = loadClaimContext(database, reader, all, clock, undefined, readerRunRecordId)
+  const claims =
+    hostedClaims ??
+    (await prefetchHostedTaskClaims({
+      messages: cachedRows(database).map((row) => row.message),
+      database,
+      client,
+      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
+    }))
+  const context = loadClaimContext(
+    database,
+    reader,
+    all,
+    clock,
+    undefined,
+    readerRunRecordId,
+    claims,
+  )
   const beganAt = reader === OPERATOR_READER ? ('unbounded' as const) : context.readerBeganAt
   const selected = selectPushNotices(
     beganAt,
@@ -886,7 +872,7 @@ export async function claimCachedHostedForPush(
           reader: context.reader,
           readerUserId: context.signedIn,
           readerRunRecordId: context.readerRunRecordId,
-          client,
+          client: client ?? recordApiClient(),
         })
       )
         notices.push(notice)

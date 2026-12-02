@@ -115,7 +115,15 @@ export function subjectMutationBody(
   return JSON.stringify({ project: input.project, projectId: input.projectId, ...change })
 }
 
-export type BoardClaimListOptions = { openOnly?: boolean }
+export type BoardClaimListOptions = {
+  openOnly?: boolean
+  subjectKind?: 'task'
+  subjectValues?: string[]
+  holderSession?: string
+  limit?: number
+  after?: string
+  signal?: AbortSignal
+}
 
 export function boardClaimListPath(
   project: string,
@@ -125,6 +133,11 @@ export function boardClaimListPath(
   const search = new URLSearchParams({ project })
   if (projectId) search.set('projectId', projectId)
   if (options?.openOnly) search.set('openOnly', 'true')
+  if (options?.subjectKind) search.set('subjectKind', options.subjectKind)
+  for (const value of options?.subjectValues ?? []) search.append('subjectValue', value)
+  if (options?.holderSession) search.set('holderSession', options.holderSession)
+  if (options?.limit) search.set('limit', String(options.limit))
+  if (options?.after) search.set('after', options.after)
   return `/v1/board/claims?${search}`
 }
 

@@ -17,9 +17,13 @@ import { db, type writableDb } from '../database/db.ts'
 import { nextEntityNumber } from '../database/entity-number.ts'
 import { projectAt, projects } from '../project/projects.ts'
 import { claimBoundToOpenCursor } from './board-claim-cursor-binding.ts'
-import { claimIsLive } from './board-claim-policy.ts'
+import { claimIsLive, taskClaimPresenceFacts } from './board-claim-policy.ts'
 import { boardContext, boardRunContext } from './board-context.ts'
-import { type BoardLocality, requireLocalBoardRead } from './board-local-read-guard.ts'
+import {
+  type BoardLocality,
+  localBoardClaimsAreAuthoritative,
+  requireLocalBoardRead,
+} from './board-local-read-guard.ts'
 import {
   type Audience,
   acknowledgementRefusal,
@@ -281,6 +285,7 @@ function workerPresenceFacts(database: ReturnType<typeof db>) {
 }
 
 function claimPresenceFacts(database: ReturnType<typeof db>, at: number) {
+  requireLocalBoardRead(process.env, database)
   const claims = database
     .query(
       `SELECT project,holder_kind,holder_session,subject_value,lapses_at,run_record_id
@@ -294,52 +299,41 @@ function claimPresenceFacts(database: ReturnType<typeof db>, at: number) {
     lapses_at: string
     run_record_id: string | null
   }[]
-  const claimReaders = new Map<string, { role: 'operator' | 'architect'; taskKeys: Set<string> }>()
-  for (const claim of claims) {
-    if (
-      !claimIsLive({
-        closed: false,
-        lapsesAt: Date.parse(claim.lapses_at),
-        runStatus: latestRunStatus(claim.run_record_id, database),
-        now: at,
-        boundToOpenCursor: claimBoundToOpenCursor(
+  const liveClaims = claims.flatMap((claim) =>
+    !claimIsLive({
+      closed: false,
+      lapsesAt: Date.parse(claim.lapses_at),
+      runStatus: latestRunStatus(claim.run_record_id, database),
+      now: at,
+      boundToOpenCursor: claimBoundToOpenCursor(
+        {
+          project: claim.project,
+          subject_kind: 'task',
+          subject_value: claim.subject_value,
+          holder_session: claim.holder_session,
+        },
+        database,
+      ),
+    })
+      ? []
+      : [
           {
-            project: claim.project,
-            subject_kind: 'task',
-            subject_value: claim.subject_value,
-            holder_session: claim.holder_session,
+            reader: claim.holder_kind === 'operator' ? null : claim.holder_session!,
+            taskKey: claim.subject_value,
           },
-          database,
-        ),
-      })
-    )
-      continue
-    const reader = claim.holder_kind === 'operator' ? OPERATOR_READER : claim.holder_session!
-    const fact = claimReaders.get(reader) ?? {
-      role: claim.holder_kind,
-      taskKeys: new Set<string>(),
-    }
-    fact.taskKeys.add(claim.subject_value)
-    claimReaders.set(reader, fact)
-  }
-  return [...claimReaders].map(([reader, fact]) => ({
-    reader,
-    readerRunRecordId: null,
-    role: fact.role,
-    project: '',
-    machine: hostname(),
-    live: true,
-    taskKeys: fact.taskKeys,
-    taskAudienceOnly: true,
-  }))
+        ],
+  )
+  return taskClaimPresenceFacts(liveClaims, hostname())
+}
+
+export function basePresenceFacts(database: ReturnType<typeof db>) {
+  return [...architectPresenceFacts(database), ...workerPresenceFacts(database)]
 }
 
 export function presenceFacts(database = db(), at = Date.now()) {
-  return [
-    ...architectPresenceFacts(database),
-    ...workerPresenceFacts(database),
-    ...claimPresenceFacts(database, at),
-  ]
+  return localBoardClaimsAreAuthoritative(database)
+    ? [...basePresenceFacts(database), ...claimPresenceFacts(database, at)]
+    : basePresenceFacts(database)
 }
 
 /** Reads each recorded session's owning project through the presence owner. */

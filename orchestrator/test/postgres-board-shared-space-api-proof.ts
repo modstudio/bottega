@@ -80,7 +80,7 @@ export function registerBoardSharedSpaceApiProof(
           database: store,
         }),
       ).toMatchObject({ status: 'success' })
-      const claimed = claimCachedHosted(
+      const claimed = await claimCachedHosted(
         session,
         false,
         Date.parse('2098-01-01T00:00:00.000Z'),

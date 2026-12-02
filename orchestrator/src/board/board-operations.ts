@@ -20,6 +20,7 @@ import {
   RecordApiRequestError,
   recordApiClient,
 } from '../record/record-api-client.ts'
+import { listAllBoardClaims } from '../record/record-api-client-board-claims.ts'
 import type {
   HostedBoardMessage,
   HostedBoardReceipt,
@@ -928,14 +929,18 @@ export async function boardClaimsOfSession(
       .filter((claim) => claim.holder === session)
       .map(claimResult)
   }
-  const listed = await Promise.all(
-    projects({}, database).map((project) =>
-      hostedClient(c).listBoardClaims(project.name, project.recordId, { openOnly: !all }),
-    ),
+  return (
+    await Promise.all(
+      projects({}, database).map(({ name, recordId }) =>
+        listAllBoardClaims(hostedClient(c), name, recordId, {
+          openOnly: !all,
+          holderSession: session,
+        }),
+      ),
+    )
   )
-  return listed
-    .flatMap(({ claims }) => claims)
-    .filter((claim) => (all || claim.live) && claim.holderSession === session)
+    .flat()
+    .filter((claim) => all || claim.live)
     .map(claimResult)
 }
 
@@ -946,15 +951,6 @@ export async function boardLiveClaimsOfSession(
   inputContext?: Context,
 ): Promise<BoardClaimResult[]> {
   return boardClaimsOfSession(session, false, clock, database, inputContext)
-}
-
-export async function boardLiveClaimProjectsForSession(
-  session: string,
-  clock = Date.now(),
-  database: Database = db(),
-): Promise<string[]> {
-  const claims = await boardLiveClaimsOfSession(session, clock, database)
-  return [...new Set(claims.map(({ project }) => project))]
 }
 
 export async function boardClaimRelease(id: string, inputContext?: Context) {
@@ -996,13 +992,14 @@ export async function boardClaimList(
       ).claims.map(claimResult),
     }
   const resolvedProject = claimProject(project, c.env, c.cwd, c.database, coverageAuthority)
-  const hosted = await hostedClient(c).listBoardClaims(
+  const hosted = await listAllBoardClaims(
+    hostedClient(c),
     resolvedProject,
     projectRowByName(resolvedProject, c.database)?.recordId ?? null,
     { openOnly: !all },
   )
   return {
-    claims: (all ? hosted.claims : hosted.claims.filter((claim) => claim.live)).map(claimResult),
+    claims: (all ? hosted : hosted.filter((claim) => claim.live)).map(claimResult),
   }
 }
 

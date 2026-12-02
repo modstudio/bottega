@@ -43,7 +43,7 @@ const message = (index: number): HostedBoardMessage => ({
   ackDeadline: null,
 })
 
-test('hosted claims batch tag and reader receipt reads independent of cache size', () => {
+test('hosted claims batch tag and reader receipt reads independent of cache size', async () => {
   const database = db()
   database
     .query(
@@ -80,7 +80,7 @@ test('hosted claims batch tag and reader receipt reads independent of cache size
         )
     }
   }
-  const queryCount = () => {
+  const queryCount = async () => {
     let count = 0
     const instrumented = new Proxy(database, {
       get(target, property) {
@@ -93,12 +93,18 @@ test('hosted claims batch tag and reader receipt reads independent of cache size
         return typeof value === 'function' ? value.bind(target) : value
       },
     }) as Database
-    claimCachedHosted('cache-reader', false, Date.parse('2026-10-05T12:02:00.000Z'), instrumented)
+    await claimCachedHosted(
+      'cache-reader',
+      false,
+      Date.parse('2026-10-05T12:02:00.000Z'),
+      instrumented,
+      [],
+    )
     return count
   }
 
   insert(1)
-  const singleMessageQueries = queryCount()
+  const singleMessageQueries = await queryCount()
   insert(99)
-  expect(queryCount()).toBe(singleMessageQueries)
+  expect(await queryCount()).toBe(singleMessageQueries)
 })

@@ -245,7 +245,7 @@ export function registerBoardApiProofs(input: {
           database: storeB,
         }),
       ).toMatchObject({ status: 'success' })
-      const delivered = claimCachedHosted(
+      const delivered = await claimCachedHosted(
         sessionB,
         false,
         Date.parse('2098-01-01T00:00:00.000Z'),
@@ -258,7 +258,7 @@ export function registerBoardApiProofs(input: {
         clock: Date.parse('2098-01-01T00:00:00.000Z'),
       })
       expect(
-        claimCachedHosted(sessionB, false, Date.parse('2098-01-01T00:00:00.000Z'), storeB),
+        await claimCachedHosted(sessionB, false, Date.parse('2098-01-01T00:00:00.000Z'), storeB),
       ).toEqual([])
       const status = await json(
         await fetch(`${origin}/v1/board/messages/${projectNotice}/status`, {

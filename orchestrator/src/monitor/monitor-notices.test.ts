@@ -15,7 +15,7 @@ import { renderBoardReplyDelivery } from '../board/board-thread-render.ts'
 import { askQuestion, replyToThread } from '../board/board-thread-service.ts'
 import { DB_PATH, db } from '../database/db.ts'
 import { projectAt } from '../project/projects.ts'
-import type { HostedBoardMessage } from '../record/record-board-contract.ts'
+import type { HostedBoardClaim, HostedBoardMessage } from '../record/record-board-contract.ts'
 import { HOSTED_METRICS_INTERVAL_MS } from './monitor-hosted-pressure.ts'
 import {
   claimMonitorNoticesForCommand,
@@ -33,6 +33,176 @@ afterEach(() => {
   delete process.env.BOTTEGA_RECORD_API_URL
   delete process.env.BOTTEGA_FLY_METRICS_TOKEN
 })
+
+function adoptedMonitorCache() {
+  const userId = newRecordId()
+  db()
+    .query('INSERT INTO schema_meta(key,value) VALUES (?,?),(?,?),(?,?)')
+    .run(
+      BOARD_HOSTED_ADOPTED_KEY,
+      '1',
+      BOARD_CACHE_OWNER_KEY,
+      userId,
+      'board_hosted_signed_in_user',
+      userId,
+    )
+  return userId
+}
+
+function cacheMonitorMessage(input: {
+  audience: string
+  clock: number
+  userId: string
+  ackRequired?: boolean
+}): HostedBoardMessage {
+  db()
+    .query('INSERT OR IGNORE INTO project(record_id,name,path,settings) VALUES (?,?,?,?)')
+    .run(newRecordId(), 'monitor-project', '/tmp/monitor-project', '{}')
+  const project = db()
+    .query("SELECT record_id FROM project WHERE name='monitor-project'")
+    .get() as { record_id: string }
+  const message: HostedBoardMessage = {
+    id: newRecordId(),
+    kind: 'notice',
+    threadRootId: null,
+    title: `Monitor ${input.audience}`,
+    body: 'Hosted monitor body.',
+    audience: input.audience,
+    origin: {
+      kind: 'architect',
+      session: 'monitor-task-author',
+      harness: 'claude-code',
+      project: 'monitor-project',
+      projectStored: true,
+      runId: null,
+    },
+    senderTags: [],
+    createdAt: new Date(input.clock).toISOString(),
+    expiresAt: new Date(input.clock + 60_000).toISOString(),
+    withdrawnAt: null,
+    state: 'open',
+    acceptedReplyId: null,
+    acceptedBy: null,
+    acceptedAt: null,
+    noteId: null,
+    notePendingError: null,
+    revision: '1',
+    scopeProjectIds: [project.record_id],
+    recipientUserIds: [],
+    claimId: null,
+    authorUserId: input.userId,
+    authorSession: 'monitor-task-author',
+    ackRequired: input.ackRequired ?? false,
+    ackDeadline: input.ackRequired ? new Date(input.clock + 30_000).toISOString() : null,
+  }
+  db()
+    .query(
+      'INSERT INTO hosted_board_message_cache(id,kind,thread_root_id,revision,payload) VALUES (?,?,?,?,?)',
+    )
+    .run(message.id, message.kind, null, message.revision, JSON.stringify(message))
+  return message
+}
+
+function monitorTaskClaim(reader: string, clock: number): HostedBoardClaim {
+  return {
+    id: newRecordId(),
+    project: 'monitor-project',
+    subject: { kind: 'task', value: 'DEV-MONITOR' },
+    holder: newRecordId(),
+    holderSession: reader,
+    note: null,
+    runId: null,
+    takenAt: new Date(clock - 1_000).toISOString(),
+    renewedAt: new Date(clock - 1_000).toISOString(),
+    lapsesAt: new Date(clock + 60_000).toISOString(),
+    live: true,
+    closedAt: null,
+    closeReason: null,
+    previousClaimIds: [],
+    supersededByClaimId: null,
+  }
+}
+
+test('monitor withholds a timed-out task notice, delivers ordinary work, then retries the task', async () => {
+  const clock = Date.now() - 1_000
+  const reader = 'monitor-task-reader'
+  const userId = adoptedMonitorCache()
+  const task = cacheMonitorMessage({ audience: 'task:DEV-MONITOR', clock, userId })
+  const ordinary = cacheMonitorMessage({ audience: `session:${reader}`, clock: clock + 1, userId })
+  db()
+    .query(
+      `INSERT INTO presence(session_id,harness,role,machine,project,project_record_id,cwd,current_task_key,first_seen,last_seen)
+       VALUES (?,'claude-code','architect','test','monitor-project',(SELECT record_id FROM project WHERE name='monitor-project'),'/tmp',NULL,?,?)`,
+    )
+    .run(reader, new Date(clock - 1_000).toISOString(), new Date(clock + 2).toISOString())
+  let succeed = false
+  let calls = 0
+  installRecordApiClient({
+    ...createMemoryRecordApiClient(),
+    listBoardClaims: async () => {
+      calls++
+      if (!succeed) return await new Promise<never>(() => {})
+      return { claims: [monitorTaskClaim(reader, clock)], nextCursor: null }
+    },
+  })
+
+  const timedOut = await claimMonitorNoticesForCommand(reader, { skipBoardRefresh: true })
+  expect(calls).toBe(1)
+  expect(timedOut.notices.map((notice) => notice.noticeId)).toEqual([`board:${ordinary.id}`])
+  expect(timedOut.warning).toContain(
+    'Task-audience board delivery was withheld because hosted claims could not be read:',
+  )
+  await markMonitorNoticesDeliveredWithHosted(
+    reader,
+    timedOut.notices.map((notice) => notice.noticeId),
+  )
+
+  succeed = true
+  const retried = await claimMonitorNoticesForCommand(reader, { skipBoardRefresh: true })
+  expect(calls).toBe(2)
+  expect(retried.notices.map((notice) => notice.noticeId)).toEqual([`board:${task.id}`])
+})
+
+test('monitor makes no claim read without a pending task-audience message', async () => {
+  const clock = Date.now()
+  const reader = 'monitor-complete-task-reader'
+  const userId = adoptedMonitorCache()
+  let calls = 0
+  installRecordApiClient({
+    ...createMemoryRecordApiClient(),
+    listBoardClaims: async () => {
+      calls++
+      return { claims: [], nextCursor: null }
+    },
+  })
+
+  await claimMonitorNoticesForCommand(reader, { skipBoardRefresh: true })
+  expect(calls).toBe(0)
+
+  const completed = cacheMonitorMessage({
+    audience: 'task:DEV-MONITOR',
+    clock,
+    userId,
+    ackRequired: true,
+  })
+  db()
+    .query(
+      `INSERT INTO hosted_board_receipt_cache
+       (record_id,message_id,reader_session,audience_at_posting,delivered_at,acknowledged_at,pending_sync)
+       VALUES (?,?,?,1,?,?,0)`,
+    )
+    .run(
+      newRecordId(),
+      completed.id,
+      reader,
+      new Date(clock).toISOString(),
+      new Date(clock).toISOString(),
+    )
+
+  await claimMonitorNoticesForCommand(reader, { skipBoardRefresh: true })
+  expect(calls).toBe(0)
+})
+
 test('heartbeat delivery emits hosted instead of differing local rows', async () => {
   const session = 'monitor-hosted-reader'
   const userId = newRecordId()

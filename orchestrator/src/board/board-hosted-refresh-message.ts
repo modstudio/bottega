@@ -1,6 +1,7 @@
 import type { HostedBoardRefresh } from './board-hosted-cache.ts'
 
 export function hostedBoardRefreshStoppedReason(refresh: HostedBoardRefresh): string {
+  if (refresh.claimsError) return refresh.claimsError.replace(/\s+/g, ' ')
   if (refresh.reason) return refresh.reason.replace(/\s+/g, ' ')
   if (refresh.status === 'incomplete') return 'refresh did not catch up within its budget'
   return `refresh ${refresh.status}`

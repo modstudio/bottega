@@ -627,9 +627,10 @@ export async function boardRequestCountForSession(
     budgetMs: BOARD_READ_REFRESH_BUDGET_MS,
     env: boardEnv,
     database,
+    claims: true,
   })
-  if (refreshed.status === 'success')
-    return claimCachedHosted(session, true, Date.now(), database).filter(
+  if (refreshed.status === 'success' && !refreshed.claimsError)
+    return (await claimCachedHosted(session, true, Date.now(), database, refreshed.claims)).filter(
       (notice) => notice.purpose === 'request',
     ).length
   return {
