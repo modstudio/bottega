@@ -118,6 +118,7 @@ KEEPALIVE_TICKS="${KEEPALIVE_TICKS:-15}"   # re-announce an unchanged state this
 NOTICE_TIMEOUT_SECONDS="${NOTICE_TIMEOUT_SECONDS:-5}"
 BOARD_REFRESH_EVERY_TICKS="${BOARD_REFRESH_EVERY_TICKS:-5}"
 BOARD_REFRESH_TIMEOUT_SECONDS="${BOARD_REFRESH_TIMEOUT_SECONDS:-10}"
+readonly TIMEOUT_MARKER_PREFIX='timed-out load='
 HEARTBEAT_KEEP_LOOP_EXIT_STATUS=0
 HEARTBEAT_CLEAR_EXIT_STATUS=10
 
@@ -176,11 +177,40 @@ start_watchdog() {
     watchdog_sleep_pid=$!
     wait "$watchdog_sleep_pid" 2>/dev/null || exit 0
     if kill -0 "$watchdog_target_pid" 2>/dev/null; then
-      printf 'timed-out\n' >"$watchdog_marker"
+      watchdog_load="unavailable"
+      if [ -r /proc/loadavg ]; then
+        read -r watchdog_load _ < /proc/loadavg || watchdog_load="unavailable"
+      elif command -v sysctl >/dev/null 2>&1; then
+        watchdog_load_row=$(sysctl -n vm.loadavg 2>/dev/null) || watchdog_load_row=""
+        set -- $watchdog_load_row
+        if [ "${1:-}" = "{" ]; then
+          watchdog_load="${2:-unavailable}"
+        else
+          watchdog_load="${1:-unavailable}"
+        fi
+      fi
+      printf '%s%s\n' "$TIMEOUT_MARKER_PREFIX" "$watchdog_load" >"$watchdog_marker"
       kill "$watchdog_target_pid" 2>/dev/null || true
     fi
   ) >/dev/null 2>&1 &
   WATCHDOG_PID=$!
+}
+
+timeout_detail() {
+  local timeout_marker="$1"
+  local timeout_label="$2"
+  local timeout_budget="$3"
+  local timeout_started_at="$4"
+  local timeout_load="unavailable"
+  local timeout_marker_value=""
+  if [ -s "$timeout_marker" ]; then
+    timeout_marker_value=$(<"$timeout_marker")
+    case "$timeout_marker_value" in
+      "$TIMEOUT_MARKER_PREFIX"*) timeout_load=${timeout_marker_value#"$TIMEOUT_MARKER_PREFIX"} ;;
+    esac
+  fi
+  printf ' call=%s budget=%ss elapsed=%ss load=%s' \
+    "$timeout_label" "$timeout_budget" "$((SECONDS - timeout_started_at))" "$timeout_load"
 }
 
 cancel_watchdog() {
@@ -570,6 +600,7 @@ print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
   else
     monitor_args+=(--skip-board-refresh)
   fi
+  monitor_started_at=$SECONDS
   CLAUDE_CODE_SESSION_ID="$SID" "$BOTTEGA" "${monitor_args[@]}" >"$monitor_out" 2>"$monitor_err" &
   ACTIVE_GUARDED_PID=$!
   start_watchdog "$ACTIVE_GUARDED_PID" "$monitor_timed_out" "$monitor_timeout"
@@ -580,6 +611,11 @@ print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
   ACTIVE_WATCHDOG_PID=""
   monitor_raw=$(<"$monitor_out")
   if [ -s "$monitor_timed_out" ]; then monitor_rc=124; fi
+  monitor_timeout_detail=""
+  if [ "$monitor_rc" -eq 124 ]; then
+    monitor_timeout_detail=$(timeout_detail \
+      "$monitor_timed_out" "$monitor_label" "$monitor_timeout" "$monitor_started_at")
+  fi
   monitor_reason=$(screened_reason "$monitor_err")
   rm -f "$monitor_err" "$monitor_out" "$monitor_timed_out"
 
@@ -657,8 +693,8 @@ for entry_kind, value in entries:
        [ "$monitor_failure_ticks" -ge "$KEEPALIVE_TICKS" ]; then
       prev_monitor_failure_key="$monitor_failure_key"
       monitor_failure_ticks=0
-      printf '[%s] DEGRADED - %s unavailable (rc=%s parse=%s reason=%s). Health state still follows inbox and runs; inspect monitor diagnostics directly.\n' \
-        "$(heartbeat_timestamp)" "$monitor_label" "$monitor_rc" "$monitor_parse_rc" "$monitor_reason"
+      printf '[%s] DEGRADED - %s unavailable (rc=%s parse=%s reason=%s). Health state still follows inbox and runs; inspect monitor diagnostics directly.%s\n' \
+        "$(heartbeat_timestamp)" "$monitor_label" "$monitor_rc" "$monitor_parse_rc" "$monitor_reason" "$monitor_timeout_detail"
     fi
     report_store_write_lock
   else
@@ -740,6 +776,7 @@ print(token)
           ack_timed_out=$(mktemp)
           ack_out=$(mktemp)
           ack_err=$(mktemp)
+          ack_started_at=$SECONDS
           CLAUDE_CODE_SESSION_ID="$SID" "$BOTTEGA" machine monitor --ack-notices "$monitor_ids" --json >"$ack_out" 2>"$ack_err" &
           ACTIVE_GUARDED_PID=$!
           start_watchdog "$ACTIVE_GUARDED_PID" "$ack_timed_out" "$NOTICE_TIMEOUT_SECONDS"
@@ -749,6 +786,11 @@ print(token)
           cancel_watchdog "$ACTIVE_WATCHDOG_PID"
           ACTIVE_WATCHDOG_PID=""
           if [ -s "$ack_timed_out" ]; then ack_rc=124; fi
+          ack_timeout_detail=""
+          if [ "$ack_rc" -eq 124 ]; then
+            ack_timeout_detail=$(timeout_detail \
+              "$ack_timed_out" "notice acknowledgement" "$NOTICE_TIMEOUT_SECONDS" "$ack_started_at")
+          fi
           rm -f "$ack_timed_out"
           # The acknowledgement is the owner of the notice-id grammar and names
           # every id it refused; this hook passes ids through and reports them.
@@ -777,7 +819,7 @@ print(token)
               ack_failure_ticks=0
               ack_reason_suffix=""
               if [ -n "$ack_reason" ]; then ack_reason_suffix=" reason=$ack_reason"; fi
-              echo "[$(heartbeat_timestamp)] DEGRADED - monitor notice acknowledgement failed; delivered notices may repeat. Health state still follows inbox and runs.$ack_reason_suffix"
+              echo "[$(heartbeat_timestamp)] DEGRADED - monitor notice acknowledgement failed; delivered notices may repeat. Health state still follows inbox and runs.$ack_reason_suffix$ack_timeout_detail"
             fi
           else
             prev_ack_failure_state=""
