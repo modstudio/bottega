@@ -12,9 +12,7 @@ import { applyHostedPushChanges } from './hosted-push-changes.ts'
 import {
   changeIdMismatchBody,
   HostedChangeIdMismatchError,
-  HostedPreconditionRequiredError,
   HostedRevisionConflictError,
-  preconditionRequiredBody,
   revisionConflictBody,
 } from './hosted-push-conflict.ts'
 import {
@@ -134,10 +132,6 @@ async function pushResponse(
       outcomes.push(decision.rejected.get(index) ?? applied[appliedIndex++]!)
     return json(outcomes)
   } catch (error) {
-    if (error instanceof HostedPreconditionRequiredError) {
-      const wireIndex = decision.positions[error.appliedIndex]!
-      return json(preconditionRequiredBody(error, wireIndex), error.status)
-    }
     if (error instanceof HostedRevisionConflictError) {
       const wireIndex = decision.positions[error.appliedIndex]!
       return json(revisionConflictBody(error, wireIndex), error.status)

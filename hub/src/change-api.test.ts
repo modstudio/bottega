@@ -5,7 +5,6 @@ import { hostedRouteTestConfig } from '../test/hosted-route-fixture.ts'
 import { changeApi } from './change-api.ts'
 import {
   HostedChangeIdMismatchError,
-  HostedPreconditionRequiredError,
   HostedRevisionConflictError,
 } from './hosted-push-conflict.ts'
 import { hostedPushChanges } from './task-client.ts'
@@ -302,28 +301,6 @@ test('push route returns typed guard and replay refusals at original batch posit
     id,
     field: 'status',
     currentValue: 'review',
-  })
-
-  const precondition = await changeApi(pushRequest([valid]), config, {
-    fetch: whoami,
-    push: async () => {
-      throw new HostedPreconditionRequiredError(
-        'hub_task',
-        id,
-        0,
-        `${PLATFORM_SLUG} task show DEV-90, then redo the edit with the current revision`,
-      )
-    },
-  })
-  expect(precondition?.status).toBe(428)
-  expect(await precondition?.json()).toEqual({
-    error: `hub_task ${id} requires expected_revision or from`,
-    code: 'precondition-required',
-    index: 0,
-    table: 'hub_task',
-    id,
-    missing: 'expected_revision or from',
-    remedy: `${PLATFORM_SLUG} task show DEV-90, then redo the edit with the current revision`,
   })
 
   const mismatch = await changeApi(pushRequest([valid]), config, {
