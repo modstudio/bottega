@@ -631,6 +631,89 @@ test('field compare-and-set permits independent task patches and rejects a stale
   ).toEqual([{ title: 'New title', status: 'review', revision: 3 }])
 })
 
+test('guarded retirement, opening, and timestamp task patches write only their fields', async () => {
+  const id = '01990000-0000-7000-8000-000000001425'
+  const original = {
+    ...taskRow(id, 'DEV-425'),
+    title: 'Preserved title',
+    retired_reason: null,
+  }
+  await apply([{ table: 'hub_task', id, op: 'upsert', row: original }])
+  const patch = (
+    field: 'retired_reason' | 'opened_at' | 'updated_at',
+    value: string | null,
+    from: string | null,
+  ) =>
+    apply([
+      {
+        table: 'hub_task',
+        id,
+        op: 'upsert',
+        row: { ...original, [field]: value },
+        fields: [field],
+        from: { [field]: from },
+      },
+    ])
+  const conflict = async (
+    field: 'retired_reason' | 'opened_at',
+    value: string,
+    from: string | null,
+  ) => {
+    try {
+      await patch(field, value, from)
+      throw new Error(`expected a ${field} conflict`)
+    } catch (error) {
+      expect(error).toMatchObject({ status: 409, field })
+    }
+  }
+
+  expect(await patch('retired_reason', 'superseded', null)).toEqual([{ id, status: 'applied' }])
+  expect(
+    (await database.query(`SELECT title,retired_reason FROM hub_task WHERE id=$1`, [id])).rows,
+  ).toEqual([{ title: 'Preserved title', retired_reason: 'superseded' }])
+  await conflict('retired_reason', 'stale write', null)
+  expect(await patch('retired_reason', null, 'superseded')).toEqual([{ id, status: 'applied' }])
+
+  const openedAt = '2026-10-09T09:00:00.000Z'
+  expect(await patch('opened_at', openedAt, original.opened_at)).toEqual([
+    { id, status: 'applied' },
+  ])
+  expect(
+    (
+      await database.query(
+        `SELECT title,retired_reason,opened_at::text FROM hub_task WHERE id=$1`,
+        [id],
+      )
+    ).rows,
+  ).toEqual([
+    {
+      title: 'Preserved title',
+      retired_reason: null,
+      opened_at: '2026-10-09 09:00:00+00',
+    },
+  ])
+  await conflict('opened_at', '2026-10-09T08:00:00.000Z', original.opened_at)
+
+  const beforeTimestamp = (
+    await database.query<{ revision: string }>(`SELECT revision::text FROM hub_task WHERE id=$1`, [
+      id,
+    ])
+  ).rows[0]!
+  const updatedAt = '2026-10-09T12:00:00.000Z'
+  expect(await patch('updated_at', updatedAt, original.updated_at)).toEqual([
+    { id, status: 'applied' },
+  ])
+  expect(
+    (await database.query(`SELECT updated_at::text,revision::text FROM hub_task WHERE id=$1`, [id]))
+      .rows,
+  ).toEqual([
+    {
+      updated_at: '2026-10-09 12:00:00+00',
+      revision: String(Number(beforeTimestamp.revision) + 1),
+    },
+  ])
+})
+
 test('unguarded updates increment revisions and guarded document changes compare text versions', async () => {
   const id = '01990000-0000-7000-8000-000000001430'
   const documentId = '01990000-0000-7000-8000-000000001431'

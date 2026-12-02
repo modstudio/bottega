@@ -88,6 +88,34 @@ test('field lists accept only the update vocabulary for their table', () => {
   }
 })
 
+test('task guarded fields accept their values and matching from guards', () => {
+  for (const [field, value] of [
+    ['retired_reason', 'superseded'],
+    ['opened_at', at],
+    ['updated_at', at],
+  ] as const) {
+    const candidate = {
+      ...task,
+      row: { ...task.row, [field]: value },
+      fields: [field],
+      from: { [field]: value },
+    }
+    expect(parseHostedPushItem(candidate)).toEqual({ input: candidate })
+  }
+
+  const missingRetiredReason = parseHostedPushItem({
+    ...task,
+    fields: ['retired_reason'],
+  })
+  expect('outcome' in missingRetiredReason ? missingRetiredReason.outcome.reason : null).toContain(
+    'row.retired_reason',
+  )
+  const createdAt = parseHostedPushItem({ ...task, fields: ['created_at'] })
+  expect('outcome' in createdAt ? createdAt.outcome.reason : null).toContain(
+    'fields contains unknown column created_at',
+  )
+})
+
 test('change guards parse without changing the legacy field list', () => {
   const changeId = '01990000-0000-7000-8000-000000000031'
   expect(

@@ -170,10 +170,12 @@ async function applyTaskPatch(
     title=CASE WHEN ${has('title')} THEN ${values.title ?? null} ELSE title END,
     status=CASE WHEN ${has('status')} THEN ${values.status ?? null} ELSE status END,
     status_category=CASE WHEN ${has('status_category')} THEN ${values.status_category ?? null} ELSE status_category END,
+    retired_reason=CASE WHEN ${has('retired_reason')} THEN ${values.retired_reason ?? null} ELSE retired_reason END,
     parent_key=CASE WHEN ${has('parent_key')} THEN ${values.parent_key ?? null} ELSE parent_key END,
     parent_id=CASE WHEN ${Boolean(resolveParent)} THEN ${parentId}::uuid ELSE parent_id END,
     body=CASE WHEN ${has('body')} THEN ${values.body ?? null} ELSE body END,
     assignee=CASE WHEN ${has('assignee')} THEN ${values.assignee ?? null} ELSE assignee END,
+    opened_at=CASE WHEN ${has('opened_at')} THEN ${values.opened_at ?? null}::timestamptz ELSE opened_at END,
     closed_at=CASE WHEN ${has('closed_at')} THEN ${values.closed_at ?? null}::timestamptz ELSE closed_at END,
     updated_at=${values.updated_at!}::timestamptz,last_seen=${values.last_seen!}::timestamptz
     WHERE id=${id}::uuid AND space_id=${identity.spaceId}::uuid`
