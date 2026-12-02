@@ -195,6 +195,23 @@ start_watchdog() {
   WATCHDOG_PID=$!
 }
 
+timeout_detail() {
+  local timeout_marker="$1"
+  local timeout_label="$2"
+  local timeout_budget="$3"
+  local timeout_started_at="$4"
+  local timeout_load="unavailable"
+  local timeout_marker_value=""
+  if [ -s "$timeout_marker" ]; then
+    timeout_marker_value=$(<"$timeout_marker")
+    case "$timeout_marker_value" in
+      timed-out\ load=*) timeout_load=${timeout_marker_value#timed-out load=} ;;
+    esac
+  fi
+  printf ' call=%s budget=%ss elapsed=%ss load=%s' \
+    "$timeout_label" "$timeout_budget" "$((SECONDS - timeout_started_at))" "$timeout_load"
+}
+
 cancel_watchdog() {
   kill "$1" 2>/dev/null || true
   wait "$1" 2>/dev/null || true
@@ -595,14 +612,8 @@ print("STATE", len(live), " | ".join(live), ",".join(ids), sep="\t")
   if [ -s "$monitor_timed_out" ]; then monitor_rc=124; fi
   monitor_timeout_detail=""
   if [ "$monitor_rc" -eq 124 ]; then
-    monitor_load="unavailable"
-    if [ -s "$monitor_timed_out" ]; then
-      monitor_timeout_marker=$(<"$monitor_timed_out")
-      case "$monitor_timeout_marker" in
-        timed-out\ load=*) monitor_load=${monitor_timeout_marker#timed-out load=} ;;
-      esac
-    fi
-    monitor_timeout_detail=" call=$monitor_label budget=${monitor_timeout}s elapsed=$((SECONDS - monitor_started_at))s load=$monitor_load"
+    monitor_timeout_detail=$(timeout_detail \
+      "$monitor_timed_out" "$monitor_label" "$monitor_timeout" "$monitor_started_at")
   fi
   monitor_reason=$(screened_reason "$monitor_err")
   rm -f "$monitor_err" "$monitor_out" "$monitor_timed_out"
@@ -776,14 +787,8 @@ print(token)
           if [ -s "$ack_timed_out" ]; then ack_rc=124; fi
           ack_timeout_detail=""
           if [ "$ack_rc" -eq 124 ]; then
-            ack_load="unavailable"
-            if [ -s "$ack_timed_out" ]; then
-              ack_timeout_marker=$(<"$ack_timed_out")
-              case "$ack_timeout_marker" in
-                timed-out\ load=*) ack_load=${ack_timeout_marker#timed-out load=} ;;
-              esac
-            fi
-            ack_timeout_detail=" call=notice acknowledgement budget=${NOTICE_TIMEOUT_SECONDS}s elapsed=$((SECONDS - ack_started_at))s load=$ack_load"
+            ack_timeout_detail=$(timeout_detail \
+              "$ack_timed_out" "notice acknowledgement" "$NOTICE_TIMEOUT_SECONDS" "$ack_started_at")
           fi
           rm -f "$ack_timed_out"
           # The acknowledgement is the owner of the notice-id grammar and names
