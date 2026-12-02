@@ -635,15 +635,18 @@ function recordApiAccessDependencies(
     auth,
     mintMachineCredential: async (
       headers: Headers,
-      _identity: { activeSpaceId: string | null },
+      identity: { activeSpaceId: string | null },
       input: { machineId: string; spaceId: string },
     ) => {
-      await deleteMachineCredential(config.authDatabaseUrl, input.spaceId, input.machineId)
+      const activeSpaceId = identity.activeSpaceId
+      if (!activeSpaceId || input.spaceId !== activeSpaceId)
+        throw new Error('machine credential mint reached storage without its active space')
+      await deleteMachineCredential(config.authDatabaseUrl, activeSpaceId, input.machineId)
       const created = await auth.api.createApiKey({
         headers,
         body: {
           name: machineCredentialName(input.machineId),
-          metadata: input,
+          metadata: { machineId: input.machineId, spaceId: activeSpaceId },
           expiresIn: null,
           remaining: null,
         },

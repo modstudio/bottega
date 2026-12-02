@@ -29,14 +29,14 @@ type MachineApiKeyProof = {
 const proofRequest = (url: string, init: RequestInit = {}) =>
   tracedRecordFetch(url, init, hostedApiFetch)
 
-async function mintCredential(proof: MachineApiKeyProof, token: string) {
+async function mintCredential(proof: MachineApiKeyProof, token: string, spaceId = proof.spaceId()) {
   const response = await proofRequest(`${proof.apiUrl()}/v1/config/machine-credentials`, {
     method: 'POST',
     headers: recordRequestHeaders({
       bearerToken: token,
       headers: { 'content-type': 'application/json' },
     }),
-    body: JSON.stringify({ machineId: proof.machineKeyId, spaceId: proof.spaceId() }),
+    body: JSON.stringify({ machineId: proof.machineKeyId, spaceId }),
   })
   expect(response.status).toBe(201)
   return (await response.json()) as { id: string; key: string }
@@ -186,8 +186,54 @@ function registerMachineApiKeyReplacementProof(proof: MachineApiKeyProof): void 
   })
 }
 
+function registerMachineApiKeyForeignSpaceMintProof(proof: MachineApiKeyProof): void {
+  test("minting for a body space outside the caller's memberships is refused and preserves its key", async () => {
+    await setActiveRecordSpaceForSession(
+      proof.actorUrl(),
+      recordRequestHeaders({ bearerToken: proof.otherToken() }),
+      proof.otherSpaceId(),
+    )
+    const existing = await mintCredential(proof, proof.otherToken(), proof.otherSpaceId())
+    try {
+      const refused = await proofRequest(`${proof.apiUrl()}/v1/config/machine-credentials`, {
+        method: 'POST',
+        headers: recordRequestHeaders({
+          bearerToken: proof.token(),
+          headers: { 'content-type': 'application/json' },
+        }),
+        body: JSON.stringify({ machineId: proof.machineKeyId, spaceId: proof.otherSpaceId() }),
+      })
+      expect(refused.status).toBe(403)
+      expect(await refused.json()).toMatchObject({
+        error: 'machine credential space is not the active record space',
+        remedy: expect.any(String),
+      })
+      expect(
+        proof.succeeds(
+          RECORD_AUTH_ROLE,
+          'auth-password',
+          `SELECT id::text FROM apikey WHERE name='${machineCredentialName(proof.machineKeyId)}' AND metadata::jsonb->>'spaceId'='${proof.otherSpaceId()}'`,
+        ),
+      ).toBe(existing.id)
+      expect(
+        (
+          await proofRequest(`${proof.apiUrl()}/v1/whoami`, {
+            headers: recordRequestHeaders({ apiKey: existing.key }),
+          })
+        ).status,
+      ).toBe(200)
+    } finally {
+      await proofRequest(
+        `${proof.apiUrl()}/v1/config/machine-credentials/${encodeURIComponent(proof.machineKeyId)}`,
+        { method: 'DELETE', headers: recordRequestHeaders({ bearerToken: proof.otherToken() }) },
+      )
+    }
+  })
+}
+
 export function registerMachineApiKeyRlsProof(proof: MachineApiKeyProof): void {
   registerMachineApiKeyVerificationProof(proof)
   registerMachineApiKeyDeletionProof(proof)
   registerMachineApiKeyReplacementProof(proof)
+  registerMachineApiKeyForeignSpaceMintProof(proof)
 }

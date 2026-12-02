@@ -42,7 +42,8 @@ export function registerRecordMachineCredentialRoutes(
   deps: RecordMachineCredentialRouteDeps,
 ): void {
   app.post('/v1/config/machine-credentials', async (context) => {
-    if (context.get('identity').machine)
+    const identity = context.get('identity')
+    if (identity.machine)
       return context.json(
         {
           error: 'minting a machine credential requires a record session',
@@ -52,12 +53,16 @@ export function registerRecordMachineCredentialRoutes(
       )
     const input = machineCredentialBody.safeParse(await context.req.json().catch(() => null))
     if (!input.success) return context.json({ error: 'invalid machine key body' }, 400)
+    if (identity.activeSpaceId !== input.data.spaceId)
+      return context.json(
+        {
+          error: 'machine credential space is not the active record space',
+          remedy: `run \`${PLATFORM_SLUG} record space switch <slug>\` to select the credential space, then approve the machine again`,
+        },
+        403,
+      )
     return context.json(
-      await deps.mintMachineCredential(
-        context.req.raw.headers,
-        context.get('identity'),
-        input.data,
-      ),
+      await deps.mintMachineCredential(context.req.raw.headers, identity, input.data),
       201,
     )
   })
