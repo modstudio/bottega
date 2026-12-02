@@ -563,8 +563,9 @@ async function pendingHostedClaims(
       .map((row) => row.message)
       .filter((message) => {
         const receipt = receiptAt(database, 'hosted', message.id, input.session)
-        return receipt.delivered_at === null ||
-          (message.ackRequired && receipt.acknowledged_at === null)
+        return (
+          receipt.delivered_at === null || (message.ackRequired && receipt.acknowledged_at === null)
+        )
       })
     const claims = await prefetchHostedTaskClaims({
       messages: pendingMessages,

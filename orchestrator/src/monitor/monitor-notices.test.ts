@@ -191,7 +191,13 @@ test('monitor makes no claim read without a pending task-audience message', asyn
        (record_id,message_id,reader_session,audience_at_posting,delivered_at,acknowledged_at,pending_sync)
        VALUES (?,?,?,1,?,?,0)`,
     )
-    .run(newRecordId(), completed.id, reader, new Date(clock).toISOString(), new Date(clock).toISOString())
+    .run(
+      newRecordId(),
+      completed.id,
+      reader,
+      new Date(clock).toISOString(),
+      new Date(clock).toISOString(),
+    )
 
   await claimMonitorNoticesForCommand(reader, { skipBoardRefresh: true })
   expect(calls).toBe(0)
