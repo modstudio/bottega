@@ -14,11 +14,13 @@ import {
 import {
   BOARD_CHANGES_PAGE_LIMIT,
   type HostedBoardChanges,
+  type HostedBoardClaim,
   type HostedBoardMessage,
 } from '../record/record-board-contract.ts'
 import type { HostedCacheNotice } from './board-hosted-cache-contract.ts'
 import { hostedMessageIsLive } from './board-hosted-cache-readers.ts'
 import { hostedBoardRevisionIsStale } from './board-hosted-cache-revision.ts'
+import { hostedTaskClaimScopes, prefetchHostedTaskClaims } from './board-hosted-claim-presence.ts'
 import { hostedBoardPresence } from './board-hosted-presence.ts'
 import { cacheHostedBoardReceipt } from './board-hosted-receipt-cache.ts'
 import { BUDGET_SPENT, withinHostedBoardRefreshBudget } from './board-hosted-refresh-budget.ts'
@@ -39,7 +41,7 @@ import {
 } from './board-push-policy.ts'
 import { renderBoardNotice, renderBoardNoticeOneLine } from './board-render.ts'
 import * as replyAudience from './board-reply-audience.ts'
-import { boardReaderBeganAt, originText, presenceFacts, recipients } from './board-store.ts'
+import { boardReaderBeganAt, hostedPresenceFacts, originText, recipients } from './board-store.ts'
 import type { BoardTag } from './board-tags.ts'
 import {
   renderBoardQuestion,
@@ -81,6 +83,7 @@ export type HostedBoardRefresh = {
   status: 'local' | 'success' | 'failed' | 'incomplete'
   applied: number
   reason?: string
+  claims?: HostedBoardClaim[]
 }
 
 const meta = (database: Database, key: string) =>
@@ -346,19 +349,55 @@ export async function refreshHostedBoard(input: RefreshInput): Promise<HostedBoa
   }
   const tally = { applied: 0 }
   try {
-    const caughtUp = await fetchHostedPages(
-      input.client ?? recordApiClient(),
+    const client = input.client ?? recordApiClient()
+    const before = cachedRows(database).map((row) => row.message)
+    const fetchedKeys = new Set(
+      hostedTaskClaimScopes(before, database).flatMap((scope) =>
+        [...scope.taskKeys].map((task) => `${scope.projectId}\u0000${task}`),
+      ),
+    )
+    const initialClaims = prefetchHostedTaskClaims({
+      messages: before,
       database,
+      client,
       deadline,
       now,
-      tally,
-      startedAt,
-      input.cwd ?? process.cwd(),
-      input.destinationResolver ?? boardWriteDestination,
-      input.presenceDestinationResolver ?? boardPresenceDestination,
-    )
+    })
+    const [caughtUp, prefetched] = await Promise.all([
+      fetchHostedPages(
+        client,
+        database,
+        deadline,
+        now,
+        tally,
+        startedAt,
+        input.cwd ?? process.cwd(),
+        input.destinationResolver ?? boardWriteDestination,
+        input.presenceDestinationResolver ?? boardPresenceDestination,
+      ),
+      initialClaims,
+    ])
+    const added = cachedRows(database)
+      .map((row) => row.message)
+      .filter((message) => {
+        if (!message.audience?.startsWith('task:')) return false
+        const projectId = message.scopeProjectIds[0]
+        const task = parseAudience(message.audience).value
+        return Boolean(projectId && !fetchedKeys.has(`${projectId}\u0000${task}`))
+      })
+    const additional = await prefetchHostedTaskClaims({
+      messages: added,
+      database,
+      client,
+      deadline,
+      now,
+    })
     recordRefresh(database, now(), 'success')
-    return { status: caughtUp ? 'success' : 'incomplete', applied: tally.applied }
+    return {
+      status: caughtUp ? 'success' : 'incomplete',
+      applied: tally.applied,
+      claims: [...prefetched, ...additional],
+    }
   } catch (error) {
     return refreshFailure(database, now, error, tally.applied)
   }
@@ -413,7 +452,7 @@ type HostedClaimContext = {
   messages: HostedBoardMessage[]
   messagesById: Map<string, HostedBoardMessage>
   threadMessages: Map<string, HostedBoardMessage[]>
-  presence: ReturnType<typeof presenceFacts>
+  presence: ReturnType<typeof hostedPresenceFacts>
   readerBeganAt: string | null
   readerRunRecordId: string | null
   signedIn: string | null
@@ -428,6 +467,7 @@ function claimContext(
   signedIn: string | null,
   allRows: CachedRow[],
   claimFacts: Map<string, HostedClaimFacts>,
+  hostedClaims: HostedBoardClaim[],
   readerRunRecordId: string | null = null,
 ): HostedClaimContext {
   const messages = allRows.map((row) => row.message)
@@ -446,7 +486,7 @@ function claimContext(
     messages,
     messagesById: new Map(messages.map((message) => [message.id, message])),
     threadMessages,
-    presence: presenceFacts(database, clock),
+    presence: hostedPresenceFacts(hostedClaims, database, clock),
     readerBeganAt: boardReaderBeganAt(reader, database, readerRunRecordId),
     readerRunRecordId,
     signedIn,
@@ -466,12 +506,23 @@ function loadClaimContext(
   clock: number,
   extraRow?: CachedRow,
   readerRunRecordId: string | null = null,
+  hostedClaims: HostedBoardClaim[] = [],
 ): HostedClaimContext {
   const owner = meta(database, BOARD_CACHE_OWNER_KEY)
   const signedIn = meta(database, BOARD_REFRESH_USER_KEY)
   if (!owner || owner !== signedIn) {
     const rows = extraRow ? [extraRow] : []
-    return claimContext(database, reader, clock, rows, signedIn, rows, new Map(), readerRunRecordId)
+    return claimContext(
+      database,
+      reader,
+      clock,
+      rows,
+      signedIn,
+      rows,
+      new Map(),
+      hostedClaims,
+      readerRunRecordId,
+    )
   }
   const rows = attachCachedTags(
     database,
@@ -547,6 +598,7 @@ function loadClaimContext(
     signedIn,
     allRows,
     claimFacts,
+    hostedClaims,
     readerRunRecordId,
   )
 }
@@ -680,13 +732,23 @@ function messageAddressed(
   return messageAddressesReader(row, context)
 }
 
-export function cachedMessageAddressed(
+export async function cachedMessageAddressed(
   row: { message: HostedBoardMessage; tags: BoardTag[] },
   reader: string,
   clock: number,
   database: Database,
-): boolean {
-  return messageAddressed(row, loadClaimContext(database, reader, true, clock, row))
+  hostedClaims?: HostedBoardClaim[],
+  client: RecordApiClient = recordApiClient(),
+): Promise<boolean> {
+  const claims =
+    hostedClaims ??
+    (await prefetchHostedTaskClaims({
+      messages: [row.message],
+      database,
+      client,
+      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
+    }))
+  return messageAddressed(row, loadClaimContext(database, reader, true, clock, row, null, claims))
 }
 
 export function hostedBoardVerificationWarning(database: Database = db()): string | null {
@@ -776,13 +838,26 @@ function renderCached(
   })
 }
 
-export function claimCachedHosted(
+export async function claimCachedHosted(
   reader: string,
   all = false,
   clock = Date.now(),
   database: Database = db(),
-): HostedCacheNotice[] {
-  return claimCachedHostedFromContext(loadClaimContext(database, reader, all, clock), false)
+  hostedClaims?: HostedBoardClaim[],
+  client: RecordApiClient = recordApiClient(),
+): Promise<HostedCacheNotice[]> {
+  const claims =
+    hostedClaims ??
+    (await prefetchHostedTaskClaims({
+      messages: cachedRows(database).map((row) => row.message),
+      database,
+      client,
+      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
+    }))
+  return claimCachedHostedFromContext(
+    loadClaimContext(database, reader, all, clock, undefined, null, claims),
+    false,
+  )
 }
 
 function claimCachedHostedFromContext(
@@ -848,13 +923,30 @@ export async function claimCachedHostedForPush(
   claimReplySuccessors = true,
   readerRunRecordId: string | null = null,
   client: RecordApiClient = recordApiClient(),
+  hostedClaims?: HostedBoardClaim[],
 ): Promise<{
   notices: HostedCacheNotice[]
   withheldOlderCount: number
   deferredReplySuccessors: DeferredReplySuccessor[]
   warning: string | null
 }> {
-  const context = loadClaimContext(database, reader, all, clock, undefined, readerRunRecordId)
+  const claims =
+    hostedClaims ??
+    (await prefetchHostedTaskClaims({
+      messages: cachedRows(database).map((row) => row.message),
+      database,
+      client,
+      deadline: Date.now() + BOARD_READ_REFRESH_BUDGET_MS,
+    }))
+  const context = loadClaimContext(
+    database,
+    reader,
+    all,
+    clock,
+    undefined,
+    readerRunRecordId,
+    claims,
+  )
   const beganAt = reader === OPERATOR_READER ? ('unbounded' as const) : context.readerBeganAt
   const selected = selectPushNotices(
     beganAt,

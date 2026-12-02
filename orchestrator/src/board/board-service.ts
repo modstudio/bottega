@@ -629,7 +629,7 @@ export async function boardRequestCountForSession(
     database,
   })
   if (refreshed.status === 'success')
-    return claimCachedHosted(session, true, Date.now(), database).filter(
+    return (await claimCachedHosted(session, true, Date.now(), database, refreshed.claims)).filter(
       (notice) => notice.purpose === 'request',
     ).length
   return {

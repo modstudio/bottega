@@ -281,6 +281,9 @@ export async function claimMonitorNotices(
 
 type HostedVerificationSource = { source: 'stored' } | { source: 'refresh'; warning: string | null }
 
+// The measured cold first hosted-claim call is 90 ms (exec 34670).
+export const MONITOR_CLAIM_READ_DEADLINE_MS = 300
+
 async function claimMonitorNoticesWithHosted(
   ownerSession: string,
   verificationSource: HostedVerificationSource,
@@ -292,6 +295,8 @@ async function claimMonitorNoticesWithHosted(
       budgetMs: 0,
       database,
       claimReplySuccessors: false,
+      claimReadDeadlineMs: MONITOR_CLAIM_READ_DEADLINE_MS,
+      withholdTaskAudienceOnClaimFailure: true,
     })
     const verification = verificationSource.source === 'refresh' ? verificationSource.warning : null
     const overflow = board.delivery.length ? board.overflow : null

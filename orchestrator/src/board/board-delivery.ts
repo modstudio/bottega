@@ -125,7 +125,16 @@ export async function claimBoardNotices(
     throw new Error(
       hostedBoardStoppedMessage('read', refreshed, HOSTED_BOARD_PRODUCT_STOPPED_REMEDY),
     )
-  const hosted = await claimCachedHostedForPush(sessionReader(env), all)
+  const hosted = await claimCachedHostedForPush(
+    sessionReader(env),
+    all,
+    Date.now(),
+    undefined,
+    true,
+    null,
+    undefined,
+    refreshed.claims,
+  )
   return {
     notices: hosted.notices.map(deliveryNotice).map(sessionStartNotice),
     warning: deliveryWarning(hosted.warning, hostedBoardVerificationWarning()),
@@ -152,7 +161,13 @@ export async function readBoardNotices(
     throw new Error(
       hostedBoardStoppedMessage('read', refreshed, HOSTED_BOARD_PRODUCT_STOPPED_REMEDY),
     )
-  const hosted = claimCachedHosted(sessionReader(env), all)
+  const hosted = await claimCachedHosted(
+    sessionReader(env),
+    all,
+    Date.now(),
+    undefined,
+    refreshed.claims,
+  )
   await markCachedHostedDelivered(
     sessionReader(env),
     hosted.map((notice) => notice.id),
@@ -195,6 +210,8 @@ export async function claimRunBoardNotices(
       undefined,
       true,
       readerRunRecordId,
+      undefined,
+      refreshed.claims,
     )
     return {
       notices: hosted.notices.map(deliveryNotice).map(runNotice),

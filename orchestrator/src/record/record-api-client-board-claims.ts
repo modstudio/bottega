@@ -28,7 +28,7 @@ export type RecordBoardClaimClient = {
     project: string,
     projectId?: string | null,
     options?: BoardClaimListOptions,
-  ): Promise<{ claims: HostedBoardClaim[] }>
+  ): Promise<{ claims: HostedBoardClaim[]; nextCursor: string | null }>
   releaseBoardTaskClaims(
     input: { project: string; projectId?: string | null; key: string },
     destination: RecordWriteDestination,
@@ -60,7 +60,7 @@ export function recordBoardClaimClient(request: RecordClientRequest): RecordBoar
         ...destination,
       }),
     listBoardClaims: (project, projectId, options) =>
-      request(boardClaimListPath(project, projectId, options)),
+      request(boardClaimListPath(project, projectId, options), { signal: options?.signal }),
     releaseBoardTaskClaims: (input, destination) =>
       request('/v1/board/claims/release-task', {
         method: 'POST',
@@ -74,4 +74,21 @@ export function recordBoardClaimClient(request: RecordClientRequest): RecordBoar
         ...destination,
       }),
   }
+}
+
+/** Reads every server-bounded page for one already-scoped claim query. */
+export async function listAllBoardClaims(
+  client: Pick<RecordBoardClaimClient, 'listBoardClaims'>,
+  project: string,
+  projectId: string | null | undefined,
+  options: Omit<BoardClaimListOptions, 'after'> = {},
+): Promise<HostedBoardClaim[]> {
+  const claims: HostedBoardClaim[] = []
+  let after: string | undefined
+  do {
+    const page = await client.listBoardClaims(project, projectId, { ...options, after })
+    claims.push(...page.claims)
+    after = page.nextCursor ?? undefined
+  } while (after)
+  return claims
 }

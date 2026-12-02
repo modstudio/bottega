@@ -195,7 +195,7 @@ test('refresh records an unreachable service without throwing and exposes verifi
   expect(hostedBoardVerificationWarning()).not.toContain('\n')
   expect(hostedBoardVerificationWarning()!.length).toBe(BOARD_VERIFICATION_WARNING_MAX_CHARS)
   expect(
-    claimCachedHosted('cache-reader', false, Date.parse('2026-10-05T12:02:00.000Z')),
+    await claimCachedHosted('cache-reader', false, Date.parse('2026-10-05T12:02:00.000Z')),
   ).toHaveLength(1)
   await refreshHostedBoard({ budgetMs: 1_000, env: { BOTTEGA_RECORD_API_URL: 'x' }, client: good })
 })
@@ -218,12 +218,12 @@ test('routing narrows own-user audiences and withholds questions from worker cha
   }
   await refreshHostedBoard({ budgetMs: 1_000, env: { BOTTEGA_RECORD_API_URL: 'x' }, client })
   expect(
-    claimCachedHosted('cache-reader', false, Date.parse('2026-10-05T12:02:00.000Z')).map(
+    (await claimCachedHosted('cache-reader', false, Date.parse('2026-10-05T12:02:00.000Z'))).map(
       (row) => row.id,
     ),
   ).toEqual([own.id])
   expect(
-    cachedMessageAddressed(
+    await cachedMessageAddressed(
       {
         message: message({
           kind: 'question',
@@ -268,8 +268,10 @@ test('architects all reaches the authors sessions in two projects with one ackno
     .run(notice.id, notice.kind, null, notice.revision, JSON.stringify(notice))
   const clock = Date.parse(createdAt)
   expect(
-    ['first-project-session', 'second-project-session'].map((reader) =>
-      cachedMessageAddressed({ message: notice, tags: [] }, reader, clock, database),
+    await Promise.all(
+      ['first-project-session', 'second-project-session'].map((reader) =>
+        cachedMessageAddressed({ message: notice, tags: [] }, reader, clock, database),
+      ),
     ),
   ).toEqual([true, true])
   queueHostedBoardAcknowledgement(
@@ -319,10 +321,10 @@ test('reader routing covers local audiences, context, hosted run ids, nobody her
     { kind: 'path' as const, value: 'orchestrator/src/board/**', origin: 'sender' as const },
   ]
   const missing = [{ kind: 'path' as const, value: 'hub/web/**', origin: 'sender' as const }]
-  expect(addressed('project:cache-project', 'cache-reader', matching)).toBe(true)
-  expect(addressed('project:cache-project', 'cache-reader', missing)).toBe(false)
-  expect(addressed('workers:cache-project', `run:${root.id}`, matching)).toBe(true)
-  expect(addressed('task:DEV-968', 'cache-reader')).toBe(true)
+  expect(await addressed('project:cache-project', 'cache-reader', matching)).toBe(true)
+  expect(await addressed('project:cache-project', 'cache-reader', missing)).toBe(false)
+  expect(await addressed('workers:cache-project', `run:${root.id}`, matching)).toBe(true)
+  expect(await addressed('task:DEV-968', 'cache-reader')).toBe(true)
   database
     .query(
       `INSERT INTO board_claim
@@ -332,16 +334,16 @@ test('reader routing covers local audiences, context, hosted run ids, nobody her
                ?,?,?,NULL,NULL,?)`,
     )
     .run(createdAt, createdAt, '2099-01-01T00:00:00.000Z', newRecordId())
-  expect(addressed('task:DEV-CLAIM', 'claim-holder')).toBe(true)
-  expect(addressed('session:cache-reader', 'cache-reader')).toBe(true)
-  expect(addressed(`run:${recordId}`, `run:${root.id}`)).toBe(true)
-  expect(addressed('session:nobody-on-this-machine', 'cache-reader')).toBe(false)
-  expect(addressed('operator', 'operator')).toBe(true)
-  expect(addressed('architects', 'cache-reader')).toBe(true)
-  expect(addressed('architects:all', 'cache-reader')).toBe(true)
-  expect(addressed('architects:cache-project', 'cache-reader')).toBe(true)
+  expect(await addressed('task:DEV-CLAIM', 'claim-holder')).toBe(false)
+  expect(await addressed('session:cache-reader', 'cache-reader')).toBe(true)
+  expect(await addressed(`run:${recordId}`, `run:${root.id}`)).toBe(true)
+  expect(await addressed('session:nobody-on-this-machine', 'cache-reader')).toBe(false)
+  expect(await addressed('operator', 'operator')).toBe(true)
+  expect(await addressed('architects', 'cache-reader')).toBe(true)
+  expect(await addressed('architects:all', 'cache-reader')).toBe(true)
+  expect(await addressed('architects:cache-project', 'cache-reader')).toBe(true)
   expect(
-    cachedMessageAddressed(
+    await cachedMessageAddressed(
       { message: message({ audience: 'architects', authorUserId: newRecordId() }), tags: [] },
       'cache-reader',
       clock,
@@ -366,10 +368,15 @@ test('reader routing covers local audiences, context, hosted run ids, nobody her
     createdAt: '2026-10-05T12:00:01.000Z',
   })
   expect(
-    cachedMessageAddressed({ message: reply, tags: [] }, 'cache-reader', clock, database),
+    await cachedMessageAddressed({ message: reply, tags: [] }, 'cache-reader', clock, database),
   ).toBe(true)
   expect(
-    cachedMessageAddressed({ message: reply, tags: [] }, 'not-a-participant', clock, database),
+    await cachedMessageAddressed(
+      { message: reply, tags: [] },
+      'not-a-participant',
+      clock,
+      database,
+    ),
   ).toBe(false)
 })
 
@@ -428,14 +435,14 @@ test('cache refresh distinguishes legacy architects rows from a hidden stored pr
   }
   await refreshHostedBoard({ budgetMs: 1_000, env: { BOTTEGA_RECORD_API_URL: 'x' }, client })
   for (const reader of ['cache-reader', 'cache-reader-other']) {
-    expect(claimCachedHosted(reader, false, Date.parse('2026-10-05T12:02:00.000Z'))).toEqual([
+    expect(await claimCachedHosted(reader, false, Date.parse('2026-10-05T12:02:00.000Z'))).toEqual([
       expect.objectContaining({ id: legacy.id }),
     ])
   }
   const oldCached = recordResponse(null, '3')
   delete oldCached.origin.projectStored
   expect(
-    cachedMessageAddressed(
+    await cachedMessageAddressed(
       { message: oldCached, tags: [] },
       'cache-reader',
       Date.parse('2026-10-05T12:02:00.000Z'),
@@ -470,7 +477,7 @@ test('a local delivery stamp suppresses a repeat and its failed hosted write ret
       },
     },
   })
-  expect(claimCachedHosted('cache-reader')).toEqual([])
+  expect(await claimCachedHosted('cache-reader')).toEqual([])
   const receipts: boolean[] = []
   const retry = {
     ...base,
@@ -688,7 +695,7 @@ test('a changes response without identity serves no prior cached rows and warns 
       client: malformed,
     }),
   ).toMatchObject({ status: 'failed' })
-  expect(claimCachedHosted('cache-reader')).toEqual([])
+  expect(await claimCachedHosted('cache-reader')).toEqual([])
   expect(hostedBoardVerificationWarning(database)).toContain('identity is unverified')
 })
 

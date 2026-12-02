@@ -206,12 +206,12 @@ test('the read path offers a reply only to the hosted successor receipt holder',
   const without = fixture()
   const reader = machine(without.projectId, 'reader')
   await refresh(reader, without.client)
-  expect(claimCachedHosted('reader', false, Date.now(), reader)).toEqual([])
+  expect(await claimCachedHosted('reader', false, Date.now(), reader)).toEqual([])
 
   const withReceipt = fixture({ session: 'reader' })
   const holder = machine(withReceipt.projectId, 'reader')
   await refresh(holder, withReceipt.client)
-  expect(claimCachedHosted('reader', false, Date.now(), holder)).toEqual([
+  expect(await claimCachedHosted('reader', false, Date.now(), holder)).toEqual([
     expect.objectContaining({ id: withReceipt.reply.id, reportReplySuccessor: true }),
   ])
 })
@@ -305,5 +305,5 @@ test('a demoted former holder clears its local successor bit and cannot offer th
       )
       .get(reply.id, 'old-holder'),
   ).toEqual({ successor: 0 })
-  expect(claimCachedHosted('old-holder', false, Date.now(), old)).toEqual([])
+  expect(await claimCachedHosted('old-holder', false, Date.now(), old)).toEqual([])
 })
