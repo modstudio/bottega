@@ -638,7 +638,14 @@ try {
   if (configWraps !== 0) throw new EarlyExit(configWraps)
 
   const rls = await run(
-    ['bun', 'test', '--timeout', '30000', 'src/postgres/postgres-migrate-rls.test.ts'],
+    [
+      'bun',
+      'test',
+      '--timeout',
+      '30000',
+      'src/postgres/postgres-migrate-rls.test.ts',
+      'src/postgres/postgres-migrate-machine-api-key-rls.test.ts',
+    ],
     {
       BOTTEGA_TEST_POSTGRES_CONTAINER: container,
       BOTTEGA_RECORD_MIGRATE_URL: ownerUrl,

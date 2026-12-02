@@ -18,6 +18,14 @@ import { UNDECLARED_REFERENCES } from './identity-undeclared-reference-manifest.
 const manifest = (store: KeyStore, reason: string, columns: readonly string[]): ManifestColumn[] =>
   columns.map((column) => ({ store, column, reason }))
 const INTEGER_VALUES: readonly ManifestColumn[] = [
+  ...manifest('hosted', 'API-key rate-limit duration, allowance, or usage count', [
+    'apikey.refill_interval',
+    'apikey.refill_amount',
+    'apikey.rate_limit_time_window',
+    'apikey.rate_limit_max',
+    'apikey.request_count',
+    'apikey.remaining',
+  ]),
   ...manifest('hosted', 'source question display number', ['context_item.question_number']),
   ...manifest('orchestrator', 'source question display number', ['context_item.question_number']),
   ...TELEMETRY_IDENTITY.values,
