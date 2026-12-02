@@ -26,11 +26,29 @@ type GuardedField = (typeof GUARDED_FIELDS)[number] | typeof UPDATED_AT_FIELD
 
 type TrackerFieldDecision = { kind: 'whole-row' } | { kind: 'guarded'; fields: GuardedField[] }
 
-function guardedFields(before: PushedTask, after: PushedTask, hosted: boolean): GuardedField[] {
-  const differs = (field: GuardedField) =>
-    hosted && (field === 'opened_at' || field === 'updated_at')
+function isWholeRowExemption(before: PushedTask, after: PushedTask): boolean {
+  return (
+    !Object.is(before.key, after.key) ||
+    !Object.is(before.project, after.project) ||
+    !Object.is(before.project_name, after.project_name)
+  )
+}
+
+function guardedFields(
+  before: PushedTask,
+  after: PushedTask,
+  source: 'local' | 'hosted',
+): GuardedField[] {
+  const differs = (field: GuardedField) => {
+    if (source === 'local' && field === 'parent_key')
+      return (
+        !Object.is(before.parent_key, after.parent_key) ||
+        !Object.is(before.parent_id, after.parent_id)
+      )
+    return source === 'hosted' && (field === 'opened_at' || field === 'updated_at')
       ? !sameRecordInstant(before[field], after[field])
       : !Object.is(before[field], after[field])
+  }
   const guarded = GUARDED_FIELDS.filter(differs)
   return guarded.length === 0 && differs(UPDATED_AT_FIELD) ? [UPDATED_AT_FIELD] : guarded
 }
@@ -40,25 +58,8 @@ function trackerFieldDecision(
   after: PushedTask,
   source: 'local' | 'hosted' = 'local',
 ): TrackerFieldDecision {
-  if (source === 'hosted') {
-    if (
-      !Object.is(before.key, after.key) ||
-      !Object.is(before.project, after.project) ||
-      !Object.is(before.project_name, after.project_name)
-    )
-      return { kind: 'whole-row' }
-    return { kind: 'guarded', fields: guardedFields(before, after, true) }
-  }
-  const differing = (Object.keys(after) as Array<keyof PushedTask>).filter(
-    (field) => !Object.is(before[field], after[field]),
-  )
-  const fields = guardedFields(before, after, false)
-  const changesStatus = fields.includes('status') || fields.includes('status_category')
-  const allowed = new Set<keyof PushedTask>([...fields, 'updated_at', 'last_seen'])
-  if (changesStatus) allowed.add('closed_at')
-  return differing.some((field) => !allowed.has(field))
-    ? { kind: 'whole-row' }
-    : { kind: 'guarded', fields }
+  if (isWholeRowExemption(before, after)) return { kind: 'whole-row' }
+  return { kind: 'guarded', fields: guardedFields(before, after, source) }
 }
 
 export type GuardedTrackerTaskChange = {
@@ -98,8 +99,7 @@ export function trackerGuardedChange(plan: TrackerTaskRowPlan): HostedPushChange
     }
   const before = hostedTaskFromTaskRow(plan.stored, plan.row.record_id)
   const decision = trackerFieldDecision(before, after)
-  if (decision.kind === 'whole-row' || decision.fields.length === 0)
-    return taskRowHostedChange(plan.row)
+  if (decision.kind === 'whole-row') return taskRowHostedChange(plan.row)
 
   return {
     table: HOSTED_TASK_TABLE,
