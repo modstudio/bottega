@@ -13,8 +13,14 @@ from heartbeat_decision_fixture import stage_heartbeat_sources
 
 CHILD_PROCESS_TIMEOUT_SECONDS = 8
 SESSION = "fixture-session"
+try:
+    os.getloadavg()
+except OSError:
+    LOAD_PATTERN = r"(?:\d+(?:\.\d+)?|unavailable)"
+else:
+    LOAD_PATTERN = r"\d+(?:\.\d+)?"
 TIMEOUT_DETAIL = re.compile(
-    r"budget=1s elapsed=(\d+)s load=(?:\d+(?:\.\d+)?|unavailable)"
+    rf"budget=1s elapsed=(\d+)s load={LOAD_PATTERN}"
 )
 
 

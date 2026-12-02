@@ -118,6 +118,7 @@ KEEPALIVE_TICKS="${KEEPALIVE_TICKS:-15}"   # re-announce an unchanged state this
 NOTICE_TIMEOUT_SECONDS="${NOTICE_TIMEOUT_SECONDS:-5}"
 BOARD_REFRESH_EVERY_TICKS="${BOARD_REFRESH_EVERY_TICKS:-5}"
 BOARD_REFRESH_TIMEOUT_SECONDS="${BOARD_REFRESH_TIMEOUT_SECONDS:-10}"
+readonly TIMEOUT_MARKER_PREFIX='timed-out load='
 HEARTBEAT_KEEP_LOOP_EXIT_STATUS=0
 HEARTBEAT_CLEAR_EXIT_STATUS=10
 
@@ -188,7 +189,7 @@ start_watchdog() {
           watchdog_load="${1:-unavailable}"
         fi
       fi
-      printf 'timed-out load=%s\n' "$watchdog_load" >"$watchdog_marker"
+      printf '%s%s\n' "$TIMEOUT_MARKER_PREFIX" "$watchdog_load" >"$watchdog_marker"
       kill "$watchdog_target_pid" 2>/dev/null || true
     fi
   ) >/dev/null 2>&1 &
@@ -205,7 +206,7 @@ timeout_detail() {
   if [ -s "$timeout_marker" ]; then
     timeout_marker_value=$(<"$timeout_marker")
     case "$timeout_marker_value" in
-      timed-out\ load=*) timeout_load=${timeout_marker_value#timed-out load=} ;;
+      "$TIMEOUT_MARKER_PREFIX"*) timeout_load=${timeout_marker_value#"$TIMEOUT_MARKER_PREFIX"} ;;
     esac
   fi
   printf ' call=%s budget=%ss elapsed=%ss load=%s' \
