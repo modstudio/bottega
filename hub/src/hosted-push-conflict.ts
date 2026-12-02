@@ -83,7 +83,7 @@ export function preconditionRequired(input: {
 }): HostedPreconditionRequiredError {
   const show =
     input.table === 'hub_note'
-      ? `${PLATFORM_SLUG} note show ${input.key}`
+      ? `${PLATFORM_SLUG} note list --project ${input.key}`
       : `${PLATFORM_SLUG} task show ${input.key}`
   return new HostedPreconditionRequiredError(
     input.table,

@@ -203,17 +203,17 @@ export function runCliEntryForTest(
 }
 
 /** Structured owner output for the product front door's composite outbox listing. */
-export async function outboxEntries(input: {
-  limit: number
-  after: number
-}): Promise<Record<string, unknown>[]> {
+export async function outboxEntries(
+  limit: number,
+  after: number,
+): Promise<Record<string, unknown>[]> {
   await registerFrontDoorRuntime()
   const { ensureDatabase, db } = await import('../database/db.ts')
   ensureDatabase()
   const { quarantinedOutboxRows, quarantinedOutboxRowSummary } = await import(
     '../record/outbox-quarantine.ts'
   )
-  return quarantinedOutboxRows(db(), input.limit, input.after).map(quarantinedOutboxRowSummary)
+  return quarantinedOutboxRows(db(), limit, after).map(quarantinedOutboxRowSummary)
 }
 
 /** Structured owner output for the product front door's composite storage report. */

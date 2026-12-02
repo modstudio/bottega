@@ -15,9 +15,9 @@ const entries = {
     return (await import('../hub/src/cli.ts')).main(argv, invocation)
   },
   orchOutbox: async (input: { limit: number; after: number }) =>
-    (await import('../orchestrator/src/cli/orch.ts')).outboxEntries(input),
+    (await import('../orchestrator/src/cli/orch.ts')).outboxEntries(input.limit, input.after),
   hubOutbox: async (input: { limit: number; after: string | null }) =>
-    (await import('../hub/src/cli.ts')).outboxEntries(input),
+    (await import('../hub/src/cli.ts')).outboxEntries(input.limit, input.after),
   hubOutboxSummaryLines: async (rows: readonly Record<string, unknown>[]) =>
     (await import('../hub/src/cli.ts')).outboxSummaryLines(rows),
   orchStorage: async () => (await import('../orchestrator/src/cli/orch.ts')).tableStorageEntries(),

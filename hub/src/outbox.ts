@@ -9,13 +9,17 @@ import { hostedQueueRefusal } from './hosted-queue-decision.ts'
 import { resolveHostedUrl } from './hosted-url.ts'
 import { hostedWriteMode } from './hosted-write-mode.ts'
 import type { PendingHostedOutbox } from './outbox-fast-cycle.ts'
+import {
+  listHostedOutboxRows,
+  type OutboxEntry,
+  quarantineRevisionlessLeftovers,
+} from './outbox-leftover.ts'
 import { decideOutboxLifecycle } from './outbox-lifecycle.ts'
 import { loadOutboxChange } from './outbox-row.ts'
 import { type OutboxProcessKind, recordOutboxTrace } from './outbox-trace.ts'
 import { personalRecordSpace } from './personal-record-space.ts'
 import { projects } from './projects.ts'
 import {
-  GUARDED_REVISION_FIELDS,
   HOSTED_COMMENT_TABLE,
   HOSTED_DAY_TABLE,
   HOSTED_DOCUMENT_TABLE,
@@ -43,23 +47,7 @@ const HOSTED_OUTBOX_LEASE_RENEW_MS = 20_000
 const HOSTED_OUTBOX_LEASE_KEY = 'hosted-outbox.lease'
 const DAY_MOVE_CAPABILITY_WAIT = 'hub_day delete capability'
 
-export type OutboxEntry = {
-  id: string
-  table_name: string
-  row_id: string
-  operation: 'upsert' | 'delete'
-  queued_at: string
-  generation: number
-  attempts: number
-  last_error: string | null
-  quarantined_at: string | null
-  quarantine_reason: string | null
-  routing_space_id: string | null
-  routing_project: string | null
-  routing_project_record_id: string | null
-  fields: string | null
-  kept_values: string | null
-}
+export type { OutboxEntry } from './outbox-leftover.ts'
 
 const DIRECT_RECORD_TABLES: ReadonlySet<string> = new Set([
   HOSTED_DOCUMENT_TABLE,
@@ -139,48 +127,6 @@ type PreparedOutboxRow = {
   change: HostedPushChange
   acknowledgedSpaceId: string | null
   destinationSpaceId: string | null
-}
-
-function quarantineRevisionlessLeftovers(
-  entries: OutboxEntry[],
-  dependencies: DrainDependencies,
-): { entries: OutboxEntry[]; quarantined: number } {
-  if (hostedWriteMode((dependencies.hostedUrl ?? resolveHostedUrl)()) !== 'hosted-configured')
-    return { entries, quarantined: 0 }
-  const revisionless = entries.filter((entry) => entry.table_name in GUARDED_REVISION_FIELDS)
-  if (!revisionless.length) return { entries, quarantined: 0 }
-  const at = (dependencies.clock ?? nowIso)()
-  const quarantined = writeTransaction((conn) => {
-    let count = 0
-    for (const entry of revisionless) {
-      const reason = 'revisionless leftover: redo the edit against current state'
-      const changed = conn
-        .query(
-          `UPDATE hosted_outbox SET last_error=?,quarantined_at=?,quarantine_reason=?
-           WHERE id=? AND generation=? AND quarantined_at IS NULL`,
-        )
-        .run(reason, at, reason, entry.id, entry.generation).changes
-      if (changed === 0) continue
-      count++
-      recordOutboxTrace(conn, {
-        table_name: entry.table_name,
-        row_id: entry.row_id,
-        operation: entry.operation,
-        destination_space_id: entry.routing_space_id,
-        outcome: 'rejected',
-        reason,
-        generation: entry.generation,
-        process_kind: dependencies.processKind ?? 'command',
-        created_at: at,
-      })
-    }
-    return count
-  })
-  const revisionlessIds = new Set(revisionless.map((entry) => entry.id))
-  return {
-    entries: entries.filter((entry) => !revisionlessIds.has(entry.id)),
-    quarantined,
-  }
 }
 
 export function queueHostedChange(
@@ -314,11 +260,7 @@ export function listHostedOutbox(
   limit = Number.MAX_SAFE_INTEGER,
   after: string | null = null,
 ): OutboxEntry[] {
-  return db()
-    .query<OutboxEntry, [string, number]>(
-      `SELECT * FROM hosted_outbox WHERE id > ? ORDER BY id LIMIT ?`,
-    )
-    .all(after ?? '', limit)
+  return listHostedOutboxRows(db(), limit, after)
 }
 
 export function pendingHostedOutboxSummary(): PendingHostedOutbox {
@@ -865,7 +807,15 @@ async function drainHostedOutboxHeld(
     skippedCapability: false,
   }
   if (!entries.length) return report
-  const leftovers = quarantineRevisionlessLeftovers(entries, dependencies)
+  const leftovers = writeTransaction((conn) =>
+    quarantineRevisionlessLeftovers(
+      conn,
+      entries,
+      hostedWriteMode((dependencies.hostedUrl ?? resolveHostedUrl)()),
+      (dependencies.clock ?? nowIso)(),
+      dependencies.processKind ?? 'command',
+    ),
+  )
   report.quarantined += leftovers.quarantined
   const prepared = prepareOutboxRows(leftovers.entries)
   for (const entry of prepared.missing) {

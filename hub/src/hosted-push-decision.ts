@@ -34,6 +34,7 @@ export type PushGuardDecision =
 function changeKey(input: ParsedHostedPushChange): string {
   if (input.op === 'delete') return input.id
   const row = input.row as unknown as Record<string, unknown>
+  if (input.table === 'hub_note') return String(row.project ?? row.project_name ?? input.id)
   return String(row.key ?? row.task_key ?? input.id)
 }
 

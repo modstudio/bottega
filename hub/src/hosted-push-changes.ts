@@ -479,6 +479,14 @@ function rejectedPushOutcome(input: ParsedHostedPushChange, error: unknown): Hos
   }
 }
 
+function isWholeBatchPushError(error: unknown): boolean {
+  return (
+    error instanceof HostedPreconditionRequiredError ||
+    error instanceof HostedRevisionConflictError ||
+    error instanceof HostedChangeIdMismatchError
+  )
+}
+
 export async function applyHostedPushChangesInTransaction(
   tx: SQL,
   identity: TaskIdentity,
@@ -509,9 +517,7 @@ export async function applyHostedPushChangesInTransaction(
     } catch (error) {
       await tx.unsafe('ROLLBACK TO SAVEPOINT hub_push_row')
       await tx.unsafe('RELEASE SAVEPOINT hub_push_row')
-      if (error instanceof HostedPreconditionRequiredError) throw error
-      if (error instanceof HostedRevisionConflictError) throw error
-      if (error instanceof HostedChangeIdMismatchError) throw error
+      if (isWholeBatchPushError(error)) throw error
       if (!replayProbeCompleted) throw error
       outcome = rejectedPushOutcome(input, error)
     }
