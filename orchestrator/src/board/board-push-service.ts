@@ -374,7 +374,13 @@ async function hostedPendingAcknowledgements(
   const candidates = (
     await Promise.all(
       cachedRows(database).map(async ({ message, tags }) => {
+        const notice = message.kind === 'notice'
+        if (!notice) return null
+        if (!message.ackRequired) return null
+        const notAuthoredByReader = message.authorSession !== session
+        if (!notAuthoredByReader) return null
         const receipt = receiptAt(database, 'hosted', message.id, session)
+        if (receipt.acknowledged_at !== null) return null
         const addressed = await cachedMessageAddressed(
           { message, tags },
           session,
@@ -383,13 +389,7 @@ async function hostedPendingAcknowledgements(
           hostedClaims,
           client,
         )
-        return message.kind === 'notice' &&
-          message.ackRequired &&
-          message.authorSession !== session &&
-          addressed &&
-          receipt.acknowledged_at === null
-          ? { message }
-          : null
+        return addressed ? { message } : null
       }),
     )
   )

@@ -11,6 +11,7 @@ function cacheHostedTaskNotice(input: {
   task: string
   clock: number
   ackRequired?: boolean
+  authorSession?: string
 }): HostedBoardMessage {
   const database = db()
   database
@@ -19,6 +20,7 @@ function cacheHostedTaskNotice(input: {
   const project = database
     .query("SELECT record_id FROM project WHERE name='push-project'")
     .get() as { record_id: string }
+  const authorSession = input.authorSession ?? 'hosted-task-author'
   const message: HostedBoardMessage = {
     id: newRecordId(),
     kind: 'notice',
@@ -29,7 +31,7 @@ function cacheHostedTaskNotice(input: {
     audience: `task:${input.task}`,
     origin: {
       kind: 'architect',
-      session: 'hosted-task-author',
+      session: authorSession,
       harness: 'claude-code',
       project: 'push-project',
       projectStored: true,
@@ -50,7 +52,7 @@ function cacheHostedTaskNotice(input: {
     recipientUserIds: [],
     claimId: null,
     authorUserId: newRecordId(),
-    authorSession: 'hosted-task-author',
+    authorSession,
     ackRequired: input.ackRequired ?? false,
     ackDeadline: input.ackRequired ? new Date(input.clock + 30_000).toISOString() : null,
   }
@@ -129,6 +131,63 @@ test('hosted pending acknowledgements prefetch task claims once for the batch', 
 
   expect(calls).toBe(1)
   expect(pending.pendingAcknowledgements).toHaveLength(tasks.length)
+})
+test('hosted pending acknowledgements address only acknowledgement candidates', async () => {
+  const clock = Date.parse('2026-10-31T12:05:00.000Z')
+  const reader = 'hosted-task-bulk-reader'
+  const task = 'DEV-BULK'
+  const database = db()
+  adoptHostedTaskCache()
+  for (let index = 0; index < 100; index++) {
+    cacheHostedTaskNotice({ task, clock })
+    cacheHostedTaskNotice({ task, clock, ackRequired: true, authorSession: reader })
+  }
+  const candidate = cacheHostedTaskNotice({ task, clock, ackRequired: true })
+  database
+    .query(
+      `INSERT INTO presence(session_id,harness,role,machine,project,project_record_id,cwd,current_task_key,first_seen,last_seen)
+       VALUES (?,'claude-code','architect','test','push-project',(SELECT record_id FROM project WHERE name='push-project'),'/tmp',NULL,?,?)`,
+    )
+    .run(reader, new Date(clock - 1_000).toISOString(), new Date(clock + 1).toISOString())
+  const client = {
+    ...createMemoryRecordApiClient(),
+    listBoardClaims: async () => ({
+      claims: [hostedTaskClaim(reader, task, clock)],
+      nextCursor: null,
+    }),
+  }
+  let claimContextCacheLoads = 0
+  const query = database.query.bind(database)
+  Object.defineProperty(database, 'query', {
+    configurable: true,
+    value: (sql: string) => {
+      if (
+        sql.includes('FROM hosted_board_message_cache message') &&
+        sql.includes('LEFT JOIN hosted_board_receipt_cache receipt')
+      )
+        claimContextCacheLoads++
+      return query(sql)
+    },
+  })
+
+  let pending: Awaited<ReturnType<typeof pendingBoardDelivery>>
+  try {
+    pending = await pendingBoardDelivery({
+      session: reader,
+      budgetMs: 0,
+      clock: clock + 1,
+      database,
+      refresh: async () => ({ status: 'success' as const, applied: 0 }),
+      client,
+    })
+  } finally {
+    Object.defineProperty(database, 'query', { configurable: true, value: query })
+  }
+
+  const candidateCount = 1
+  const unrelatedCacheLoadAllowance = 1
+  expect(pending.pendingAcknowledgements.map((item) => item.id)).toEqual([candidate.id])
+  expect(claimContextCacheLoads).toBeLessThanOrEqual(candidateCount + unrelatedCacheLoadAllowance)
 })
 test('a failed pending-delivery claim read stops with the side-channel remedy and never uses a local claim', async () => {
   const clock = Date.parse('2026-10-31T12:10:00.000Z')
