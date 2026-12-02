@@ -256,7 +256,22 @@ type FakeRecord = {
   reads: string[]
   requests: HostedPushChange[][]
   missingOnRead?: Set<string>
+  readTask?: (task: PushedTask) => PushedTask
   beforeGuard?: (request: number, rows: Map<string, PushedTask>) => void
+}
+
+function hostedReadTask(task: PushedTask): PushedTask {
+  const { projectId, ...hosted } = task
+  return {
+    ...hosted,
+    project_id: projectId,
+    space_id: '01990000-0000-7000-8000-000000000001',
+    revision: 2,
+    created_at: '2026-11-20T10:00:00.000Z',
+    first_seen: '2026-11-20T10:00:00.000Z',
+    last_seen: '2026-11-22T14:00:00.000Z',
+    updated_at: '2026-11-22T12:00:00Z',
+  } as PushedTask
 }
 
 function guardConflict(
@@ -289,45 +304,48 @@ function guardConflict(
 function fakeRecordFetch(record: FakeRecord) {
   return async (input: string, init?: RequestInit) => {
     const url = new URL(input)
-    if (init?.method === 'GET') {
-      const id = decodeURIComponent(url.pathname.split('/').at(-1)!)
-      record.reads.push(id)
-      if (record.missingOnRead?.has(id))
-        return Response.json({ error: 'task not found' }, { status: 404 })
-      return Response.json({ task: record.rows.get(id), comments: [], documents: [] })
-    }
+    if (init?.method === 'GET') return fakeRecordRead(record, url)
     const changes = JSON.parse(String(init?.body)) as HostedPushChange[]
     record.requests.push(changes)
     record.beforeGuard?.(record.requests.length, record.rows)
-    for (const [index, change] of changes.entries()) {
-      const conflict = guardConflict(change, record.rows.get(change.id), index)
-      if (conflict) return conflict
-    }
-    const next = new Map(record.rows)
-    const outcomes: Array<{ id: string; status: 'applied' | 'rejected'; reason?: string }> = []
-    for (const change of changes) {
-      if (change.table !== 'hub_task' || change.op !== 'upsert') {
-        outcomes.push({ id: change.id, status: 'applied' })
-        continue
-      }
-      const decision = decideTaskUpsert(
-        next.get(change.id) ?? null,
-        change.row,
-        change.fields ?? null,
-      )
-      if (decision.kind === 'reject') {
-        outcomes.push({ id: change.id, status: 'rejected', reason: decision.reason })
-        continue
-      }
-      if (decision.kind === 'insert' || decision.kind === 'replace')
-        next.set(change.id, decision.row)
-      if (decision.kind === 'patch')
-        next.set(change.id, { ...next.get(change.id)!, ...decision.values })
-      outcomes.push({ id: change.id, status: 'applied' })
-    }
-    record.rows = next
-    return Response.json(outcomes)
+    return fakeRecordWrite(record, changes)
   }
+}
+
+function fakeRecordRead(record: FakeRecord, url: URL): Response {
+  const id = decodeURIComponent(url.pathname.split('/').at(-1)!)
+  record.reads.push(id)
+  if (record.missingOnRead?.has(id))
+    return Response.json({ error: 'task not found' }, { status: 404 })
+  const task = record.rows.get(id)
+  return Response.json({
+    task: task && record.readTask ? record.readTask(task) : task,
+    comments: [],
+    documents: [],
+  })
+}
+
+function applyFakeRecordChange(next: Map<string, PushedTask>, change: HostedPushChange) {
+  if (change.table !== 'hub_task' || change.op !== 'upsert')
+    return { id: change.id, status: 'applied' as const }
+  const decision = decideTaskUpsert(next.get(change.id) ?? null, change.row, change.fields ?? null)
+  if (decision.kind === 'reject')
+    return { id: change.id, status: 'rejected' as const, reason: decision.reason }
+  if (decision.kind === 'insert' || decision.kind === 'replace') next.set(change.id, decision.row)
+  if (decision.kind === 'patch')
+    next.set(change.id, { ...next.get(change.id)!, ...decision.values })
+  return { id: change.id, status: 'applied' as const }
+}
+
+function fakeRecordWrite(record: FakeRecord, changes: HostedPushChange[]): Response {
+  for (const [index, change] of changes.entries()) {
+    const conflict = guardConflict(change, record.rows.get(change.id), index)
+    if (conflict) return conflict
+  }
+  const next = new Map(record.rows)
+  const outcomes = changes.map((change) => applyFakeRecordChange(next, change))
+  record.rows = next
+  return Response.json(outcomes)
 }
 
 test('collector sends content fields and stored values without reading a fresh batch', async () => {
@@ -359,6 +377,7 @@ test('a new-task insert that already exists is re-read and lands as a guarded pa
     rows: new Map([[plan.row.record_id, { ...incoming, title: 'hosted', revision: 2 }]]),
     reads: [],
     requests: [],
+    readTask: hostedReadTask,
   }
 
   await sendTrackerPlans([plan], {
@@ -378,6 +397,29 @@ test('a new-task insert that already exists is re-read and lands as a guarded pa
   expect(record.rows.get(plan.row.record_id)?.title).toBe('collected')
 })
 
+test('a key rename on an insert retry keeps the whole-row exemption', async () => {
+  const plan = newTaskPlan('FIX-RENAMED')
+  const incoming = hostedTaskFromTaskRow(plan.row, plan.row.record_id)
+  const record: FakeRecord = {
+    rows: new Map([[plan.row.record_id, { ...incoming, key: 'FIX-1', revision: 2 }]]),
+    reads: [],
+    requests: [],
+    readTask: hostedReadTask,
+  }
+
+  await sendTrackerPlans([plan], {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(record.requests).toHaveLength(2)
+  expect(record.requests[1]![0]).toMatchObject({ row: { key: 'FIX-RENAMED' } })
+  expect(record.requests[1]![0]).not.toHaveProperty('fields')
+  expect(record.requests[1]![0]).not.toHaveProperty('from')
+  expect(record.requests[1]![0]).not.toHaveProperty('expected_revision')
+})
+
 test('a new-task insert that already matches retries as insert-if-absent', async () => {
   const plan = newTaskPlan()
   const incoming = hostedTaskFromTaskRow(plan.row, plan.row.record_id)
@@ -385,6 +427,7 @@ test('a new-task insert that already matches retries as insert-if-absent', async
     rows: new Map([[plan.row.record_id, { ...incoming, revision: 2 }]]),
     reads: [],
     requests: [],
+    readTask: hostedReadTask,
   }
 
   await sendTrackerPlans([plan], {
@@ -400,7 +443,10 @@ test('a new-task insert that already matches retries as insert-if-absent', async
 test('a conflicting new-task insert missing on re-read gets the deleted-row rejection', async () => {
   const deleted = newTaskPlan('FIX-1', 'collected one')
   const sibling = newTaskPlan('FIX-2', 'collected two')
-  const deletedIncoming = hostedTaskFromTaskRow(deleted.row, deleted.row.record_id)
+  const deletedIncoming = {
+    ...hostedTaskFromTaskRow(deleted.row, deleted.row.record_id),
+    title: 'hosted deleted',
+  }
   const record: FakeRecord = {
     rows: new Map([[deleted.row.record_id, { ...deletedIncoming, deleted_at: at, revision: 2 }]]),
     reads: [],
@@ -418,6 +464,10 @@ test('a conflicting new-task insert missing on re-read gets the deleted-row reje
   expect(record.requests).toHaveLength(2)
   expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
   expect(result.rejected).toEqual([`${deleted.row.record_id}: ${DELETED_ON_HOSTED_RECORD_REASON}`])
+  expect(record.rows.get(deleted.row.record_id)).toMatchObject({
+    deleted_at: at,
+    title: 'hosted deleted',
+  })
   expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
 })
 
@@ -428,6 +478,7 @@ test('a second conflict for a new-task insert stops with its identity and remedy
     rows: new Map([[plan.row.record_id, { ...incoming, title: 'hosted one', revision: 2 }]]),
     reads: [],
     requests: [],
+    readTask: hostedReadTask,
     beforeGuard: (request, rows) => {
       if (request === 2)
         rows.set(plan.row.record_id, { ...rows.get(plan.row.record_id)!, title: 'hosted two' })
