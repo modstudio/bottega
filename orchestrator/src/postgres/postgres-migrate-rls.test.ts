@@ -59,6 +59,7 @@ import {
   recordMemberships,
   switchRecordSpace,
 } from '../record/record-space.ts'
+import { registerMachineApiKeyRlsProof } from './postgres-machine-api-key-rls.fixture.ts'
 import {
   appliedRecordMigrationCount,
   migratePostgres,
@@ -89,6 +90,7 @@ realPostgres('RLS proof against real Postgres', () => {
   const [authProjectA, authProjectB] = [newRecordId(), newRecordId()]
   const authRunA = newRecordId()
   const authRunB = newRecordId()
+  const authMachineKeyId = 'AAAAAAAAAAAAAAAAAAAAAA'
   const actorSession = async (token: string) => {
     const auth = testRecordAuth(actorUrl!)
     try {
@@ -310,6 +312,21 @@ realPostgres('RLS proof against real Postgres', () => {
     process.env.BETTER_AUTH_SECRET = 'postgres-harness-secret-at-least-thirty-two-characters'
     installRecordApiClient(null)
     recordSession.setToken(tokenA)
+  })
+
+  registerMachineApiKeyRlsProof({
+    apiUrl: () => `http://127.0.0.1:${apiServer.port}`,
+    actorUrl: () => actorUrl!,
+    authUrl: () => authUrl!,
+    token: () => tokenA,
+    otherToken: () => tokenB,
+    userId: () => authUserA,
+    otherUserId: () => authUserB,
+    spaceId: () => authSpaceA,
+    otherSpaceId: () => authSpaceB,
+    machineKeyId: authMachineKeyId,
+    psql,
+    succeeds,
   })
 
   afterAll(async () => {

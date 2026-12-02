@@ -2,6 +2,7 @@
 /** Owns record identity, bearer sessions, and personal-space repair. Must not know run phases. */
 
 import { isDeepStrictEqual } from 'node:util'
+import { apiKey } from '@better-auth/api-key'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter/relations-v2'
 import { APIError, betterAuth } from 'better-auth'
 import { bearer, organization } from 'better-auth/plugins'
@@ -17,6 +18,7 @@ import {
 } from '../../../shared/record/schema.ts'
 import {
   account,
+  apikey,
   invitation,
   rateLimit,
   session,
@@ -29,6 +31,7 @@ import { sendRecordInvitationEmail } from '../mail/invitation-mailer.ts'
 import { sendPasswordResetEmail } from '../mail/password-reset-mailer.ts'
 import { ensureMemberConfigRemovalSafe } from './record-config-access-removal.ts'
 import { RECORD_INVITATION_EXPIRES_IN_SECONDS } from './record-invitation.ts'
+import { machineCredentialName, machineIdFromCredentialName } from './record-machine-credentials.ts'
 import { keepOwnerWrite } from './record-member-permission.ts'
 import { activeMembershipSpace } from './record-membership.ts'
 import { RECORD_POOL_IDLE_TIMEOUT_SECONDS, recordPool } from './record-pool.ts'
@@ -465,7 +468,17 @@ export function recordAuth(
     ...(trustedOrigins.length ? { trustedOrigins } : {}),
     database: drizzleAdapter(drizzle({ client: authClient }), {
       provider: 'pg',
-      schema: { user, session, account, verification, rateLimit, space, membership, invitation },
+      schema: {
+        user,
+        session,
+        account,
+        verification,
+        rateLimit,
+        apikey,
+        space,
+        membership,
+        invitation,
+      },
     }),
     ...recordEmailOptions(hubUrl, environment, sendReset, sendVerification),
     rateLimit: {
@@ -526,6 +539,7 @@ export function recordAuth(
           session: { fields: { activeOrganizationId: 'activeSpaceId' } },
         },
       }),
+      recordApiKeyPlugin(),
       bearer(),
     ],
     databaseHooks: recordDatabaseHooks(client, personalSpaces),
@@ -533,11 +547,21 @@ export function recordAuth(
   return withRecordAuthClose(auth, client, authClient)
 }
 
+function recordApiKeyPlugin() {
+  return apiKey({
+    rateLimit: { enabled: false },
+    keyExpiration: { defaultExpiresIn: null },
+    enableMetadata: true,
+    enableSessionForAPIKeys: false,
+  })
+}
+
 export type RecordIdentity = {
   user: Record<string, unknown> & { id: string }
   activeSpaceId: string | null
   personalSpaceId: string | null
   memberships: Record<string, unknown>[]
+  machine?: string
 }
 
 export function recordIdentityFromRows(
@@ -574,6 +598,27 @@ export async function recordIdentity(
       `
     return recordIdentityFromRows(user, activeSpaceId, personalSpaceId, [...memberships])
   })
+}
+
+export async function recordApiKeyIdentity(
+  url: string,
+  key: {
+    name?: string | null
+    referenceId: string
+    metadata?: unknown
+  },
+  user: Record<string, unknown> & { id: string },
+): Promise<RecordIdentity | null> {
+  const metadata = key.metadata
+  if (!metadata || typeof metadata !== 'object') return null
+  const machineId = Reflect.get(metadata, 'machineId')
+  const spaceId = Reflect.get(metadata, 'spaceId')
+  if (typeof machineId !== 'string' || typeof spaceId !== 'string') return null
+  if (machineIdFromCredentialName(key.name) !== machineId) return null
+  return {
+    ...(await recordIdentity(url, user, spaceId)),
+    machine: machineCredentialName(machineId),
+  }
 }
 
 export async function setActiveRecordSpaceForSession(

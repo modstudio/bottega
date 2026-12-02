@@ -194,4 +194,28 @@ export function decodeMachineJoinDone(encoded: Uint8Array): MachineJoinDone {
   return { head, wrapped }
 }
 
+export type MachineJoinCredential = { key: string; keyId: string }
+
+export function encodeMachineJoinCredential({ key, keyId }: MachineJoinCredential): Uint8Array {
+  if (!key || !keyId) throw new Error('machine join credential is incomplete')
+  return encode(
+    new Map<number, unknown>([
+      [1, key],
+      [2, keyId],
+    ]),
+    dcbor,
+  )
+}
+
+export function decodeMachineJoinCredential(encoded: Uint8Array): MachineJoinCredential {
+  const value = decode(encoded, dcbor)
+  if (!(value instanceof Map) || value.size !== 2 || !value.has(1) || !value.has(2))
+    throw new Error('machine join credential message is invalid')
+  const key = value.get(1)
+  const keyId = value.get(2)
+  if (typeof key !== 'string' || !key || typeof keyId !== 'string' || !keyId)
+    throw new Error('machine join credential message is invalid')
+  return { key, keyId }
+}
+
 export const MACHINE_JOIN_TAG_BYTES = TAG_BYTES

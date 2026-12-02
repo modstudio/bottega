@@ -28,6 +28,7 @@ export async function rotationFixture(
   userScope = false,
   withTrustLog = false,
   withoutSelfWrap = false,
+  credentialDeleted = true,
 ) {
   const root = mkdtempSync(join(tmpdir(), 'config-rotation-'))
   roots.push(root)
@@ -228,6 +229,10 @@ export async function rotationFixture(
       trustLogClient.recordCallOrder.push('revokeMachineKey')
       const found = machines.find((item) => item.keyId === id)!
       found.revokedAt = '2026-06-01T00:00:00.000Z'
+    },
+    deleteMachineCredential: async (machineId: string) => {
+      trustLogClient.recordCallOrder.push(`deleteMachineCredential:${machineId}`)
+      return { deleted: credentialDeleted }
     },
     ...trustLogClient.methods,
   } as unknown as ConfigClient

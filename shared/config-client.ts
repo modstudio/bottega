@@ -15,6 +15,8 @@ import { scheduleHostedCallObservation } from './hosted-call-observation.ts'
 import { jsonBody } from './http-json.ts'
 import { resolveRecordApiUrl } from './record-api-url.ts'
 import { tracedRecordFetch } from './record-call-trace.ts'
+import type { MachineCredentialWire } from './record-machine-credential.ts'
+import { readRecordMachineKey } from './record-machine-key.ts'
 import { RECORD_DOCTOR_REMEDY, RECORD_SIGN_IN_REMEDY } from './record-remedies.ts'
 import { recordRequestHeaders } from './record-request-headers.ts'
 import { RECORD_WHOAMI_ROUTE } from './record-routes.ts'
@@ -141,7 +143,6 @@ type WireMachineKey = {
 export type MachineKey = Omit<WireMachineKey, 'signingPublicKey'> & {
   signingPublicKey: Uint8Array | null
 }
-
 const machineKey = (value: WireMachineKey): MachineKey => ({
   ...value,
   signingPublicKey:
@@ -154,6 +155,7 @@ type ConfigIdentity = {
   activeSpaceId: string | null
   personalSpaceId: string | null
   memberships: Array<{ space_id: string; slug: string; permission: string }>
+  machine?: string
 }
 
 export type ConfigClient = ReturnType<typeof createConfigClient>
@@ -457,24 +459,43 @@ function configKeyClient(request: Request, query: Query) {
         method: 'PUT',
         body: JSON.stringify({ publicKey, signingPublicKey, label }),
       }).then(machineKey),
+    mintMachineCredential: (machineId: string, spaceId: string) =>
+      request<{ id: string; name: string; start: string | null; key: string }>(
+        '/v1/config/machine-credentials',
+        { method: 'POST', body: JSON.stringify({ machineId, spaceId }) },
+      ),
+    listMachineCredentials: () =>
+      request<{ credentials: MachineCredentialWire[] }>('/v1/config/machine-credentials').then(
+        (value) => value.credentials,
+      ),
+    deleteMachineCredential: (machineId: string) =>
+      request<{ deleted: boolean }>(
+        `/v1/config/machine-credentials/${encodeURIComponent(machineId)}`,
+        { method: 'DELETE' },
+      ),
   }
 }
 
 function createConfigClient(
   baseUrl: string,
-  token: string,
+  token: string | null,
   transport: Transport,
   signal?: AbortSignal,
   recorder?: ConfigCallOutcomeRecorder,
   storedToken = false,
+  forcedMachineKey: string | null = null,
 ) {
   const request = async <T>(route: string, init: ConfigRequestInit = {}): Promise<T> => {
-    const requestToken = storedToken ? readRecordSessionToken() : token
-    if (!requestToken) throw new ConfigClientError('not-configured', route)
-    const send = async (bearer: string | null) => {
-      if (!bearer) throw new ConfigClientError('not-configured', route)
+    const requestToken = forcedMachineKey ? null : storedToken ? readRecordSessionToken() : token
+    const machineKey =
+      forcedMachineKey ?? (storedToken && !requestToken ? readRecordMachineKey() : null)
+    const requestCredential = requestToken ?? machineKey
+    if (!requestCredential) throw new ConfigClientError('not-configured', route)
+    const send = async (bearer: string | null, apiKey: string | null = machineKey) => {
+      if (!bearer && !apiKey) throw new ConfigClientError('not-configured', route)
       const headers = recordRequestHeaders({
-        bearerToken: bearer,
+        ...(bearer ? { bearerToken: bearer } : {}),
+        ...(apiKey ? { apiKey } : {}),
         destinationSpaceId: init.destinationSpaceId,
         headers: init.headers,
       })
@@ -517,20 +538,24 @@ function createConfigClient(
     }
     const load = async () => {
       const response = storedToken
-        ? await sendWithStoredRecordSessionToken(send, { signal: init.signal ?? signal })
-        : await send(token)
+        ? requestToken
+          ? await sendWithStoredRecordSessionToken((bearer) => send(bearer, null), {
+              signal: init.signal ?? signal,
+            })
+          : await send(null, machineKey)
+        : await send(token, null)
       return configResponseBody<T>(response, route, `${baseUrl}${route}`)
     }
     const method = init.method?.toUpperCase() ?? 'GET'
     if (method !== 'GET') {
-      clearConfigReadMemo(transport, baseUrl, requestToken)
-      return load().finally(() => clearConfigReadMemo(transport, baseUrl, requestToken))
+      clearConfigReadMemo(transport, baseUrl, requestCredential)
+      return load().finally(() => clearConfigReadMemo(transport, baseUrl, requestCredential))
     }
     if (isMemoizedConfigRead(route))
       return memoizedConfigRead(
         transport,
         baseUrl,
-        requestToken,
+        requestCredential,
         route,
         init.destinationSpaceId,
         init.projectId,
@@ -549,6 +574,23 @@ function createConfigClient(
   }
 }
 
+export function machineConfigClient(
+  env: Record<string, string | undefined> = process.env,
+  transport: Transport = hostedApiFetch,
+): ConfigClient {
+  const key = readRecordMachineKey(env)
+  if (!key) throw new ConfigClientError('not-configured', '/v1/config')
+  return createConfigClient(
+    resolveRecordApiUrl(env).replace(/\/$/, ''),
+    null,
+    transport,
+    undefined,
+    undefined,
+    false,
+    key,
+  )
+}
+
 export function configClient(
   env: Record<string, string | undefined> = process.env,
   transport: Transport = hostedApiFetch,
@@ -559,7 +601,8 @@ export function configClient(
   const url = resolveRecordApiUrl(env)
   const storedToken = token === undefined
   const resolvedToken = storedToken ? readRecordSessionToken() : token
-  if (!resolvedToken) throw new ConfigClientError('not-configured', '/v1/config')
+  if (!resolvedToken && (!storedToken || !readRecordMachineKey()))
+    throw new ConfigClientError('not-configured', '/v1/config')
   return createConfigClient(
     url.replace(/\/$/, ''),
     resolvedToken,

@@ -32,6 +32,12 @@ export const recordMachineBoundaries: ImportBoundary[] = [
     ],
     'Enforce the machine-identity concern boundary.',
   ),
+  boundary(
+    'record-machine-credentials-boundary',
+    'orchestrator/src/record/record-machine-credentials.ts',
+    ['../../../shared/record-machine-credential.ts', './record-pool.ts'],
+    'Keep machine credential naming and direct API-key SQL in one hosted record module.',
+  ),
 ]
 
 export const recordAuthCommandBoundaries: ImportBoundary[] = [
@@ -40,6 +46,8 @@ export const recordAuthCommandBoundaries: ImportBoundary[] = [
     'orchestrator/src/record/record-auth-command.ts',
     [
       '../../../shared/brand.ts',
+      '../../../shared/config-client.ts',
+      '../../../shared/record-machine-key.ts',
       '../../../shared/record-remedies.ts',
       '../../../shared/record-session.ts',
       '../../../shared/refusal.ts',
@@ -238,12 +246,14 @@ export const recordApiBoundaries: ImportBoundary[] = [
       '../../../shared/hosted-server.ts',
       '../../../shared/record-caller.ts',
       '../../../shared/record-no-destination-write-counter.ts',
+      '../../../shared/record-request-headers.ts',
       '../../../shared/record-space-membership.ts',
       '../../../shared/record-space-request.ts',
       'bun:sqlite',
       '../postgres/postgres-migrate.ts',
       './record-config.ts',
       './record-machine-key-registration.ts',
+      './record-machine-credentials.ts',
       './record-context-items.ts',
       './record-space-agents.ts',
       './record-machine-trust-log.ts',
@@ -366,6 +376,7 @@ export const recordReadBoundariesBeforePublish: ImportBoundary[] = [
     'orchestrator/src/record/record-auth.ts',
     [
       '../../../shared/brand.ts',
+      '@better-auth/api-key',
       '@better-auth/drizzle-adapter/relations-v2',
       'better-auth',
       'better-auth/plugins',
@@ -384,6 +395,7 @@ export const recordReadBoundariesBeforePublish: ImportBoundary[] = [
       './record-config-access-removal.ts',
       './record-member-permission.ts',
       './record-membership.ts',
+      './record-machine-credentials.ts',
       './record-pool.ts',
       './record-token-key.ts',
     ],

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Glob } from 'bun'
+import { PLATFORM_SLUG } from '../shared/brand.ts'
 import {
   CONTRACT_ORIGIN,
   CURRENT_CONTRACT_PATH,
@@ -87,6 +88,25 @@ test('the current record client contract is fresh', async () => {
   expect(generated, 'run bun scripts/record-client-contract.ts --update').toBe(
     readFileSync(CURRENT_CONTRACT_PATH, 'utf8'),
   )
+})
+
+test('the contract app refuses a machine credential for a foreign space', async () => {
+  const response = await recordClientContractApp().request('/v1/config/machine-credentials', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      machineId: 'AAAAAAAAAAAAAAAAAAAAAA',
+      spaceId: '01990000-0000-7000-8000-000000000002',
+    }),
+  })
+
+  expect([response.status, await response.json()]).toEqual([
+    403,
+    {
+      error: 'machine credential space is not the active record space',
+      remedy: `run \`${PLATFORM_SLUG} record space switch <slug>\` to select the credential space, then approve the machine again`,
+    },
+  ])
 })
 
 test('released record client contracts replay against the current server', async () => {

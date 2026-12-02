@@ -10,12 +10,14 @@ import {
 } from '../../../shared/hosted-server.ts'
 import { CALLER_HEADER_NAME, loggedCallerToken } from '../../../shared/record-caller.ts'
 import { createNoDestinationWriteCounter } from '../../../shared/record-no-destination-write-counter.ts'
+import { RECORD_API_KEY_HEADER_NAME } from '../../../shared/record-request-headers.ts'
 import { probeRecord, recordMigrationCount } from '../postgres/postgres-migrate.ts'
 import { renameHostedMachine, retireHostedMachine } from './machine-name-record.ts'
 import { recordApi } from './record-api.ts'
 import { platformOwnerUserIds, registerRecordStorageRoute } from './record-api-storage.ts'
 import {
   recordAllowedOrigins,
+  recordApiKeyIdentity,
   recordAuth,
   recordIdentity,
   setActiveRecordSpaceForSession,
@@ -107,6 +109,11 @@ import {
   upsertRecordLens,
   upsertRecordLensProfile,
 } from './record-lens-catalogue.ts'
+import {
+  deleteMachineCredential,
+  listMachineCredentials,
+  mintMachineCredential,
+} from './record-machine-credentials.ts'
 import {
   allocateMachineJoinNameplate,
   failMachineJoinNameplate,
@@ -626,14 +633,42 @@ function recordApiAccessDependencies(
     renameMachine: renameHostedMachine,
     retireMachine: retireHostedMachine,
     auth,
+    mintMachineCredential: async (
+      headers: Headers,
+      identity: { activeSpaceId: string | null },
+      input: { machineId: string; spaceId: string },
+    ) =>
+      mintMachineCredential(
+        config.authDatabaseUrl,
+        identity.activeSpaceId!,
+        input.machineId,
+        headers,
+        (options) => auth.api.createApiKey(options),
+      ),
+    listMachineCredentials: (_headers: Headers, identity: { activeSpaceId: string | null }) =>
+      listMachineCredentials(config.authDatabaseUrl, identity.activeSpaceId),
+    deleteMachineCredential: async (
+      _headers: Headers,
+      identity: { activeSpaceId: string | null },
+      machineId: string,
+    ) => deleteMachineCredential(config.authDatabaseUrl, identity.activeSpaceId, machineId),
     readSession: async (headers: Headers) => {
       const current = await auth.api.getSession({ headers })
-      if (!current) return null
-      return recordIdentity(
-        config.recordUrl,
-        current.user,
-        current.session.activeOrganizationId ?? null,
+      if (current)
+        return recordIdentity(
+          config.recordUrl,
+          current.user,
+          current.session.activeOrganizationId ?? null,
+        )
+      const rawKey = headers.get(RECORD_API_KEY_HEADER_NAME)
+      if (!rawKey) return null
+      const verified = await auth.api.verifyApiKey({ body: { key: rawKey } })
+      if (!verified.valid || !verified.key) return null
+      const user = await (await auth.$context).internalAdapter.findUserById(
+        verified.key.referenceId,
       )
+      if (!user) return null
+      return recordApiKeyIdentity(config.recordUrl, verified.key, user)
     },
     setActiveSpace: (headers: Headers, spaceId: string) =>
       setActiveRecordSpaceForSession(config.recordUrl, headers, spaceId),

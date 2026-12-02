@@ -477,9 +477,21 @@ test('rotation excludes a record-revoked key that remains in the machine trust l
 
 test('machine revoke rotates through the shared rotation operation', async () => {
   const fixture = await rotationFixture(roots, null)
-  await machineRevoke(fixture.otherKeyId, fixture.client)
+  await expect(machineRevoke(fixture.otherKeyId, fixture.client)).resolves.toEqual({
+    resealed: [],
+    credentialDeleted: true,
+  })
   expect(fixture.created).toHaveLength(1)
   expect(fixture.retired).toEqual(['01990000-0000-7000-8000-000000000003'])
+})
+
+test('machine revoke reports a missing machine credential after deleting the revoked key id', async () => {
+  const fixture = await rotationFixture(roots, null, false, false, false, false, false, false)
+  await expect(machineRevoke(fixture.otherKeyId, fixture.client)).resolves.toEqual({
+    resealed: [],
+    credentialDeleted: false,
+  })
+  expect(fixture.recordCallOrder).toContain(`deleteMachineCredential:${fixture.otherKeyId}`)
 })
 
 test('machine revoke appends and remembers a verified trust log revocation before record revoke', async () => {
@@ -491,7 +503,11 @@ test('machine revoke appends and remembers a verified trust log revocation befor
   const state = verifyTrustLog([...fixture.trustLog, appended!], { spaceId: fixture.spaceId })
   expect(state.keys.has(fixture.otherKeyId)).toBe(false)
   expect(readRememberedTrustLogHead(fixture.spaceId)).toEqual(trustLogEntryHash(appended!))
-  expect(fixture.recordCallOrder).toEqual(['appendTrustLogEntry', 'revokeMachineKey'])
+  expect(fixture.recordCallOrder).toEqual([
+    'appendTrustLogEntry',
+    'revokeMachineKey',
+    `deleteMachineCredential:${fixture.otherKeyId}`,
+  ])
 })
 
 test('machine revoke converges the trust log when the record already shows the key revoked', async () => {
@@ -513,9 +529,10 @@ test('machine revoke converges the trust log when the record already shows the k
 
 test('machine revoke resumes re-sealing older rows without creating another data key', async () => {
   const fixture = await rotationFixture(roots, '2025-06-01T00:00:00.000Z', true)
-  await expect(machineRevoke(fixture.otherKeyId, fixture.client)).resolves.toEqual([
-    'space:default:TOKEN',
-  ])
+  await expect(machineRevoke(fixture.otherKeyId, fixture.client)).resolves.toEqual({
+    resealed: ['space:default:TOKEN'],
+    credentialDeleted: true,
+  })
   expect(fixture.created).toEqual([])
   expect(fixture.retired).toEqual(['01990000-0000-7000-8000-000000000003'])
   expect(fixture.putSecretDestinations).toEqual([

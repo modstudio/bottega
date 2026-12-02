@@ -14,6 +14,7 @@ export const hostedTableLifecycles: readonly TableLifecycle[] = [
   ...entries(
     [
       'account',
+      'apikey',
       'board_claim',
       'board_message',
       'board_message_tag',

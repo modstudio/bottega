@@ -311,6 +311,31 @@ const retireUnusedDefaultLocalProjectAfterBind = async () =>
 
 function registerMachineIdentityCommands(machine: Command): void {
   machine
+    .command('credentials')
+    .description("list the active space's machine credentials")
+    .option('--json', 'write the credentials array as JSON')
+    .action(async (options) => {
+      const { hostedConfigClient } = await import('../config/hosted-config-call-outcome.ts')
+      const credentials = await hostedConfigClient().listMachineCredentials()
+      if (options.json) {
+        log(JSON.stringify(credentials))
+        return
+      }
+      if (credentials.length === 0) {
+        process.stderr.write('no machine credentials\n')
+        return
+      }
+      for (const credential of credentials)
+        log(
+          [
+            credential.name,
+            credential.start ?? '',
+            credential.createdAt,
+            credential.lastRequest ?? 'never',
+          ].join('\t'),
+        )
+    })
+  machine
     .command('init')
     .description('create this machine encryption identity')
     .option('--space <slug>', 'initialize for this record space')
@@ -410,9 +435,10 @@ function registerMachineTrustCommands(machine: Command): void {
     .command('revoke <keyId>')
     .description('revoke a trusted machine and reseal configuration')
     .action(async (keyId) => {
-      const rows = await (await import('../config/config-service.ts')).machineRevoke(keyId)
+      const result = await (await import('../config/config-service.ts')).machineRevoke(keyId)
+      if (!result.credentialDeleted) console.error(`no machine credential was found for ${keyId}`)
       log(
-        `revoked ${keyId}; re-sealed ${rows.length} row(s)${rows.length ? `: ${rows.join(', ')}` : ''}`,
+        `revoked ${keyId}; re-sealed ${result.resealed.length} row(s)${result.resealed.length ? `: ${result.resealed.join(', ')}` : ''}`,
       )
     })
 }

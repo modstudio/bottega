@@ -16,6 +16,7 @@ set up and maintain this machine
 - [bottega machine config machine](#bottega-machine-config-machine)
 - [bottega machine config machine anchor](#bottega-machine-config-machine-anchor)
 - [bottega machine config machine approve](#bottega-machine-config-machine-approve)
+- [bottega machine config machine credentials](#bottega-machine-config-machine-credentials)
 - [bottega machine config machine help](#bottega-machine-config-machine-help)
 - [bottega machine config machine init](#bottega-machine-config-machine-init)
 - [bottega machine config machine join](#bottega-machine-config-machine-join)
@@ -252,6 +253,7 @@ manage machine encryption identity
 - [bottega machine config](./machine.md#bottega-machine-config)
 - [bottega machine config machine anchor](./machine.md#bottega-machine-config-machine-anchor)
 - [bottega machine config machine approve](./machine.md#bottega-machine-config-machine-approve)
+- [bottega machine config machine credentials](./machine.md#bottega-machine-config-machine-credentials)
 - [bottega machine config machine help](./machine.md#bottega-machine-config-machine-help)
 - [bottega machine config machine init](./machine.md#bottega-machine-config-machine-init)
 - [bottega machine config machine join](./machine.md#bottega-machine-config-machine-join)
@@ -284,6 +286,20 @@ approve a joining machine with its pairing code
 ### Options
 
 Options are documented by `--help`.
+
+### Related
+
+- [bottega machine config machine](./machine.md#bottega-machine-config-machine)
+
+## bottega machine config machine credentials
+
+**Synopsis:** `bottega machine config machine credentials [--json]`
+
+list the active space's machine credentials
+
+### Options
+
+- `--json`: write the credentials array as JSON
 
 ### Related
 

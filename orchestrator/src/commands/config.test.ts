@@ -12,6 +12,10 @@ import {
 import { ConfigEntrySchema, MachineConfigFileEntrySchema } from '../../../shared/config-contract.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import { writeHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
+import {
+  installRecordSessionRunner,
+  memoryRecordSession,
+} from '../../test/fixtures/record-session.ts'
 import { setRemedy } from '../config/config-entry-policy.ts'
 import { getConfigEntry, listEntries, setConfigEntry } from '../config/config-service.ts'
 import { secretWriteTarget } from '../config/secret-write-target.ts'
@@ -29,6 +33,7 @@ import {
   register,
   secretListPresentation,
 } from './config.ts'
+import { drainStdout } from './support.ts'
 
 test('secret set refuses a terminal value instead of accepting it on argv', () => {
   expect(() => assertSecretValueOnStdin(true)).toThrow('secret value must be provided on stdin')
@@ -79,6 +84,57 @@ test('a non-empty secret list keeps its existing stdout rows without a note', ()
     stdout: ['user\tFIXTURE_SECRET\t2026-11-26T12:00:00.000Z'],
     stderr: [],
   })
+})
+
+test('machine credentials shows credential times and preserves the JSON array', async () => {
+  const credentials = [
+    {
+      id: 'credential-a',
+      name: 'machine:fixture-machine',
+      machineId: 'fixture-machine',
+      start: 'btg_fixture',
+      createdAt: '2026-12-01T12:00:00.000Z',
+      lastRequest: '2026-12-02T03:04:05.000Z',
+    },
+  ]
+  const previousFetch = globalThis.fetch
+  const previousRecordApi = process.env.BOTTEGA_RECORD_API_URL
+  const originalWrite = process.stdout.write
+  const session = memoryRecordSession()
+  const stdout: string[] = []
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  session.setToken('fixture-token')
+  installRecordSessionRunner(session.runner)
+  globalThis.fetch = (async () => Response.json({ credentials })) as unknown as typeof fetch
+  process.stdout.write = ((value: unknown, encodingOrCallback?: unknown, callback?: unknown) => {
+    stdout.push(String(value))
+    const done = typeof encodingOrCallback === 'function' ? encodingOrCallback : callback
+    if (typeof done === 'function') done()
+    return true
+  }) as typeof process.stdout.write
+
+  try {
+    const humanProgram = new Command().enablePositionalOptions().exitOverride()
+    register(humanProgram)
+    await humanProgram.parseAsync(['config', 'machine', 'credentials'], { from: 'user' })
+    await drainStdout()
+    expect(stdout.join('')).toBe(
+      'machine:fixture-machine\tbtg_fixture\t2026-12-01T12:00:00.000Z\t2026-12-02T03:04:05.000Z\n',
+    )
+
+    stdout.length = 0
+    const jsonProgram = new Command().enablePositionalOptions().exitOverride()
+    register(jsonProgram)
+    await jsonProgram.parseAsync(['config', 'machine', 'credentials', '--json'], { from: 'user' })
+    await drainStdout()
+    expect(JSON.parse(stdout.join(''))).toEqual(credentials)
+  } finally {
+    process.stdout.write = originalWrite
+    globalThis.fetch = previousFetch
+    installRecordSessionRunner(null)
+    if (previousRecordApi === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+    else process.env.BOTTEGA_RECORD_API_URL = previousRecordApi
+  }
 })
 
 test('config set JSON for hosted and machine homes parses with the hub consumer contracts', async () => {

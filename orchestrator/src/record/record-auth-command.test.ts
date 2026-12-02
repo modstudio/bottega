@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { ConfigClientError } from '../../../shared/config-client.ts'
 import {
   createMemoryRecordApiClient,
   installRecordApiClient,
@@ -8,11 +9,12 @@ import {
   installRecordSessionRunner,
   memoryRecordSession,
 } from '../../test/fixtures/record-session.ts'
-import { withDatabaseForMigrationStep } from '../database/db.ts'
+import { db, withDatabaseForMigrationStep } from '../database/db.ts'
 import { RecordApiRequestError } from './record-api-client.ts'
 import {
   applySignedInMachineSettings,
   decideRecordPassword,
+  machineSignInCommand,
   RECORD_PASSWORD_ENV,
   recordPassword,
   signInCommand,
@@ -189,6 +191,83 @@ test('sign-in refuses before the API when the session-store probe fails', async 
     ),
   ).rejects.toThrow('session store unavailable')
   expect(apiCalls).toBe(0)
+})
+
+test('machine sign-in gives the credential remedy for an authentication refusal', async () => {
+  await expect(
+    machineSignInCommand(presentation, {
+      readKey: () => 'fixture-key',
+      whoami: async () => {
+        throw new ConfigClientError('response', '/v1/whoami', 401)
+      },
+    }),
+  ).rejects.toThrow(
+    `the stored machine credential was refused; run \`${PLATFORM_SLUG} record sign-in --email <email>\`, then re-approve this machine`,
+  )
+})
+
+test('machine sign-in preserves a transport failure', async () => {
+  const transportFailure = new ConfigClientError('unreachable', '/v1/whoami')
+  await expect(
+    machineSignInCommand(presentation, {
+      readKey: () => 'fixture-key',
+      whoami: async () => {
+        throw transportFailure
+      },
+    }),
+  ).rejects.toBe(transportFailure)
+})
+
+test('machine sign-in remembers the signed-in user and reports the machine', async () => {
+  const output: string[] = []
+
+  await machineSignInCommand(
+    { log: (line) => output.push(line) },
+    {
+      readKey: () => 'fixture-key',
+      whoami: async () => ({
+        user: {
+          id: '01990000-0000-7000-8000-000000000001',
+          name: 'Machine Owner',
+          email: 'owner@example.test',
+        },
+        machine: 'machine:fixture-machine',
+        activeSpaceId: '01990000-0000-7000-8000-000000000002',
+        personalSpaceId: '01990000-0000-7000-8000-000000000003',
+        memberships: [],
+      }),
+    },
+  )
+
+  expect(output).toEqual(['signed in machine:fixture-machine'])
+  expect(
+    JSON.parse(
+      db()
+        .query<{ value: string }, [string]>('SELECT value FROM schema_meta WHERE key=?')
+        .get('record_signed_in_user')!.value,
+    ),
+  ).toEqual({
+    id: '01990000-0000-7000-8000-000000000001',
+    name: 'Machine Owner',
+    email: 'owner@example.test',
+  })
+})
+
+test('machine sign-in without a stored credential refuses before whoami', async () => {
+  let whoamiCalls = 0
+
+  await expect(
+    machineSignInCommand(presentation, {
+      readKey: () => null,
+      whoami: async () => {
+        whoamiCalls += 1
+        throw new Error('whoami must not be called')
+      },
+    }),
+  ).rejects.toThrow(
+    `no machine credential is stored; run \`${PLATFORM_SLUG} record sign-in --email <email>\`, then re-approve this machine`,
+  )
+  expect(whoamiCalls).toBe(0)
 })
 
 async function expectExistingAccountSignInRemedy(apiError: Error): Promise<void> {

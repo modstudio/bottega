@@ -443,13 +443,14 @@ redact secret material from synchronized record payloads
 
 ## bottega record sign-in
 
-**Synopsis:** `bottega record sign-in --email <email>`
+**Synopsis:** `bottega record sign-in [--email <email>] [--machine]`
 
 sign in to the hosted record and apply machine settings
 
 ### Options
 
 - `--email <email>`: email address of the account
+- `--machine`: sign in non-interactively with this machine credential
 
 ### Related
 

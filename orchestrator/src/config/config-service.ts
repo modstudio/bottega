@@ -2,14 +2,13 @@
 /** Composes local bootstrap custody, hosted config operations, and pure rotation policy. */
 import { hostname } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  type ConfigClient,
-  ConfigClientError,
-  type ConfigDestination,
-  type ConfigScope,
-  type ConfigSecret,
-  type DataKey,
-  type ConfigWriteDestination as WriteDestination,
+import type {
+  ConfigClient,
+  ConfigDestination,
+  ConfigScope,
+  ConfigSecret,
+  DataKey,
+  ConfigWriteDestination as WriteDestination,
 } from '../../../shared/config-client.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import type { CredentialMetadataFields, CredentialMode } from '../../../shared/credential.ts'
@@ -21,18 +20,12 @@ import { HOSTED_CONFIG_ENVIRONMENT, hostedIdentity } from '../../../shared/hoste
 import { localMachine, openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
 import {
   type ConfigHome,
-  configHomes,
   DISPLAY_TIMEZONE_KEY,
-  deleteMachineAutonomy,
-  deleteMachineValue,
   isDisplayTimezone,
-  isMachineConfigKey,
   listMachineAutonomy,
   type MachineConfigKey,
   readMachineFileValue,
   readMachineValueWithSource,
-  setMachineAutonomy,
-  setMachineValue,
 } from '../../../shared/machine-config.ts'
 import { machineKeyId } from '../../../shared/machine-key-id.ts'
 import {
@@ -74,6 +67,18 @@ import type { MachineNamePair } from '../record/machine-name.ts'
 import { claimCurrentMachineNames } from '../record/machine-name-command.ts'
 import { LEGACY_ENVIRONMENT_SECRET_NAMES } from '../setup/environment-name-migration.ts'
 import * as configEntryPolicy from './config-entry-policy.ts'
+import {
+  deleteEntry as deleteHostedEntry,
+  ignoredHostedScopes,
+  setMachineEntry,
+} from './config-service-entry-operations.ts'
+
+export {
+  deleteMachineEntry,
+  listEntries,
+  listSecrets,
+} from './config-service-entry-operations.ts'
+
 import { planRotation, shouldRotateAfterRevocation } from './config-service-rotation-policy.ts'
 import { verifyConfigWrite } from './config-write-verification.ts'
 import {
@@ -496,18 +501,19 @@ async function revokeIfNeeded(
 export async function machineRevoke(
   keyId: string,
   client = hostedConfigClient(),
-): Promise<string[]> {
+): Promise<{ resealed: string[]; credentialDeleted: boolean }> {
   const machine = await localMachine()
   if (keyId === machine.keyId)
     throw new Error('cannot revoke this machine own key; revoke it from another trusted machine')
   const remote = await unpinServerRevoked(client)
   let revokedAt = remote.find((item) => item.keyId === keyId)?.revokedAt
   revokedAt = await revokeIfNeeded(keyId, revokedAt, machine, client)
+  const { deleted: credentialDeleted } = await client.deleteMachineCredential(keyId)
   const current = await client.currentDataKey(machine.keyId)
   const result = await rotateAfterLatestRevocation(client, machine, current, [
     { revokedAt: revokedAt ?? null },
   ])
-  return result.completed
+  return { resealed: result.completed, credentialDeleted }
 }
 
 /**
@@ -861,22 +867,6 @@ export async function setConfigEntry(
   return { home, row }
 }
 
-async function ignoredHostedScopes(
-  key: string,
-  clientFactory: () => ConfigClient,
-): Promise<ConfigScope[]> {
-  try {
-    const rows = await clientFactory().listEntries(HOSTED_CONFIG_ENVIRONMENT)
-    return rows
-      .filter((row) => row.key === key)
-      .map((row) => row.scope)
-      .sort()
-  } catch (error) {
-    if (error instanceof ConfigClientError && error.reason === 'not-configured') return []
-    throw error
-  }
-}
-
 export async function getConfigEntry(
   key: string,
   requested: ConfigHome | undefined,
@@ -982,19 +972,18 @@ export async function setEntry(
   if (shipTo) {
     try {
       const alias = await getEntry(STORED_SHIP_TO_CONFIG_ALIAS, scope, client, destination)
-      await deleteEntry(STORED_SHIP_TO_CONFIG_ALIAS, scope, alias.rowVersion, client, destination)
+      await deleteHostedEntry(
+        STORED_SHIP_TO_CONFIG_ALIAS,
+        scope,
+        alias.rowVersion,
+        client,
+        destination,
+      )
     } catch (error) {
       if (!isNotFound(error)) throw error
     }
   }
   return written
-}
-
-export async function listEntries(
-  client = hostedConfigClient(),
-  destination: ConfigDestination = {},
-) {
-  return client.listEntries(HOSTED_CONFIG_ENVIRONMENT, destination)
 }
 
 export async function deleteEntry(
@@ -1005,42 +994,5 @@ export async function deleteEntry(
   destination: WriteDestination,
 ) {
   const version = expectedRowVersion ?? (await getEntry(key, scope, client, destination)).rowVersion
-  return client.deleteEntry(
-    key,
-    {
-      scope,
-      environment: HOSTED_CONFIG_ENVIRONMENT,
-      expectedRowVersion: version,
-    },
-    destination,
-  )
-}
-
-function setMachineEntry(key: string, value: string, env: ConfigEnvironment = process.env) {
-  if (isMachineConfigKey(key)) {
-    const stored = setMachineValue(key, value, env)
-    return { key, value: String(stored), scope: 'machine' as const }
-  }
-  setMachineAutonomy(key, value, env)
-  const storedKey = isShipToConfigKey(key) ? SHIP_TO_CONFIG_KEY : key
-  return listMachineAutonomy(env).find((row) => row.key === storedKey)!
-}
-
-export function deleteMachineEntry(key: string, env: ConfigEnvironment = process.env): void {
-  if (isMachineConfigKey(key)) {
-    deleteMachineValue(key, env)
-    return
-  }
-  if (!configHomes(key)?.includes('machine'))
-    throw new Error(
-      `refusing machine config key ${key}: accepted families are machine catalogue keys and autonomy.*; inspect machine keys with \`${PLATFORM_SLUG} machine config list --machine\``,
-    )
-  deleteMachineAutonomy(key, env)
-}
-
-export async function listSecrets(
-  client = hostedConfigClient(),
-  env: ConfigEnvironment = process.env,
-) {
-  return client.listSecrets(HOSTED_CONFIG_ENVIRONMENT, await pinnedConfigDestination(client, env))
+  return deleteHostedEntry(key, scope, version, client, destination)
 }

@@ -22,6 +22,11 @@ function appWith(session: RecordIdentity | null, overrides: Record<string, unkno
     recordUrl: 'postgres://record.test/record',
     ...noDestinationWriteTestDeps,
     auth: { handler: () => Response.json({ handled: true }) },
+    mintMachineCredential: async () => {
+      throw new Error('not implemented')
+    },
+    listMachineCredentials: async () => [],
+    deleteMachineCredential: async () => false,
     readSession: async () => session,
     setActiveSpace: async () => undefined,
     readHealth: async () => ({ ok: true, migrations: 14 }),

@@ -159,6 +159,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'machine config machine',
   'machine config machine anchor',
   'machine config machine approve',
+  'machine config machine credentials',
   'machine config machine help',
   'machine config machine init',
   'machine config machine join',

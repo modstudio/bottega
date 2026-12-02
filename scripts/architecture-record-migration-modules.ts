@@ -11,6 +11,16 @@ const module = (file: string, allowed: string[]): ArchitectureModule => ({
 export const recordMigrationModules = [
   module('orchestrator/src/postgres/migration-failure.ts', []),
   module('orchestrator/src/postgres/migration-notices.ts', []),
+  module('orchestrator/src/postgres/postgres-machine-api-key-rls.fixture.ts', [
+    'bun:test',
+    '../../../shared/bounded-fetch.ts',
+    '../../../shared/record/schema.ts',
+    '../../../shared/record-call-trace.ts',
+    '../../../shared/record-request-headers.ts',
+    '../../test/fixtures/postgres-rls.ts',
+    '../record/record-auth.ts',
+    '../record/record-machine-credentials.ts',
+  ]),
   module('orchestrator/src/postgres/postgres-migrate.ts', [
     '../../../shared/install-root.ts',
     '../../../shared/record/migration-session.ts',

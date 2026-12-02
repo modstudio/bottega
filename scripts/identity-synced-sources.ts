@@ -514,6 +514,22 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'readMachineJoinMessages',
     'whoami',
   ]),
+  ...sourceEntries(
+    'hub',
+    'configClient',
+    'read',
+    ['apikey'],
+    'hosted machine credentials are read from the Better Auth API-key table',
+    ['listMachineCredentials'],
+  ),
+  ...sourceEntries(
+    'hub',
+    'configClient',
+    'write',
+    [],
+    'no local table; hosted machine credentials are written to source table apikey',
+    ['mintMachineCredential', 'deleteMachineCredential'],
+  ),
   ...writeEntries(
     'hub',
     'configClient',

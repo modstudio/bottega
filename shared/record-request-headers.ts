@@ -5,11 +5,13 @@ import { CALLER_HEADER_NAME, recordCallerToken } from './record-caller.ts'
 
 type RecordRequestHeaderInput = {
   bearerToken?: string
+  apiKey?: string
   destinationSpaceId?: string | null
   headers?: HeadersInit
 }
 
 export const RECORD_SPACE_HEADER_NAME = 'x-record-space'
+export const RECORD_API_KEY_HEADER_NAME = 'x-api-key'
 
 let requestCount = 0
 
@@ -23,6 +25,7 @@ export function recordRequestHeaders(input: RecordRequestHeaderInput = {}): Head
   requestCount += 1
   const headers = new Headers(input.headers)
   if (input.bearerToken !== undefined) headers.set('authorization', `Bearer ${input.bearerToken}`)
+  if (input.apiKey !== undefined) headers.set(RECORD_API_KEY_HEADER_NAME, input.apiKey)
   if (input.destinationSpaceId) headers.set(RECORD_SPACE_HEADER_NAME, input.destinationSpaceId)
   headers.set(CALLER_HEADER_NAME, recordCallerToken())
   return headers

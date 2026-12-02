@@ -7,6 +7,7 @@ import {
 } from '../orchestrator/src/record/record-api-client.ts'
 import { identity } from '../orchestrator/src/record/record-api-identity.fixture.ts'
 import { registerRecordStorageRoute } from '../orchestrator/src/record/record-api-storage.ts'
+import { machineCredentialName } from '../orchestrator/src/record/record-machine-credentials.ts'
 import {
   CURRENT_CONTRACT_REPO_PATH,
   RELEASED_CONTRACT_REPO_DIRECTORY,
@@ -202,6 +203,7 @@ const CONFIG_SAMPLE_NAMES = [
   'createMachineKeyClaimChallenge',
   'currentDataKey',
   'deleteCredentialPreference',
+  'deleteMachineCredential',
   'deleteEntry',
   'deleteSecret',
   'failMachineJoinNameplate',
@@ -212,7 +214,9 @@ const CONFIG_SAMPLE_NAMES = [
   'listDataKeys',
   'listEntries',
   'listMachineKeys',
+  'listMachineCredentials',
   'listSecrets',
+  'mintMachineCredential',
   'postMachineJoinMessage',
   'putCredentialPreference',
   'putEntry',
@@ -235,9 +239,15 @@ const configClientSamples = Object.fromEntries(
 export function recordClientContractApp() {
   const unusedWrite = async () => ({})
   const app = recordApiTestApp(
-    identity,
+    { ...identity, activeSpaceId: SAMPLE_ID },
     { ...idleSubjectDeps(), ...idleRecordApiDeps() },
     {
+      mintMachineCredential: async () => ({
+        id: SAMPLE_KEY_ID,
+        name: machineCredentialName(SAMPLE_KEY_ID),
+        start: 'btga',
+        key: 'fixture-machine-key',
+      }),
       listBoardChanges: async () => ({ changes: [], cursor: '0' }),
       readSpaceAgents: async () => [],
       upsertSpaceAgent: async ({
@@ -370,6 +380,7 @@ const SAMPLE_ARGUMENTS = {
     { scope: 'user', environment: 'default', expectedRowVersion: 1 },
     SAMPLE_DESTINATION,
   ],
+  deleteMachineCredential: () => [SAMPLE_KEY_ID],
   deleteSecret: () => [
     'key',
     { scope: 'user', environment: 'default', expectedRowVersion: 1 },
@@ -404,10 +415,12 @@ const SAMPLE_ARGUMENTS = {
   listInvitations: () => [],
   listOutsideBlocks: () => [SAMPLE_DESTINATION],
   listMachineKeys: () => [SAMPLE_DESTINATION],
+  listMachineCredentials: () => [],
   listProjects: () => [],
   listPublicDocs: () => [],
   listSecrets: () => ['default', SAMPLE_DESTINATION],
   listSnapshots: () => [],
+  mintMachineCredential: () => [SAMPLE_KEY_ID, SAMPLE_ID],
   listTaskFlowStages: () => [{ taskKey: 'DEV-1', limit: 1 }, SAMPLE_DESTINATION],
   noDestinationWrites: () => [],
   pauseOutsideIntake: () => [1, 'space-a'],
