@@ -96,10 +96,13 @@ test('record outbox combines owner-qualified rows and routes qualified actions',
   console.log = (value) => lines.push(String(value))
   try {
     expect(await dispatchBinary(['record', 'outbox', '--json'], dispatch, () => '')).toBe(0)
-    expect(JSON.parse(lines[0]!)).toEqual([
-      { id: 'orch:7', kind: 'score', owner: 'orch' },
-      { id: 'hub:change-1', table_name: 'task', owner: 'hub' },
-    ])
+    expect(JSON.parse(lines[0]!)).toEqual({
+      entries: [
+        { id: 'orch:7', kind: 'score', owner: 'orch' },
+        { id: 'hub:change-1', table_name: 'task', owner: 'hub' },
+      ],
+      next: null,
+    })
     lines.length = 0
     hubRows = [{ id: 'change-1', table_name: 'task' }]
     expect(await dispatchBinary(['record', 'outbox'], dispatch, () => '')).toBe(0)
@@ -111,6 +114,83 @@ test('record outbox combines owner-qualified rows and routes qualified actions',
     await dispatchBinary(['record', 'outbox', 'retry', 'hub:change-1'], dispatch, () => ''),
   ).toBe(0)
   expect(calls).toEqual(['hub: outbox retry change-1'])
+})
+
+test('record outbox caps by default, refuses an excessive limit, and pages across owners', async () => {
+  const dispatch = entries([])
+  const orch = Array.from({ length: 55 }, (_, index) => ({ id: index + 1, kind: 'run' }))
+  const hub = ['a', 'b'].map((id) => ({ id, table_name: 'hub_task' }))
+  dispatch.orchOutbox = async ({ limit, after }) =>
+    orch.filter((row) => row.id > after).slice(0, limit)
+  dispatch.hubOutbox = async ({ limit, after }) =>
+    hub.filter((row) => after === null || String(row.id) > after).slice(0, limit)
+  const lines: string[] = []
+  const errors: string[] = []
+  const originalLog = console.log
+  const originalError = console.error
+  console.log = (value) => lines.push(String(value))
+  console.error = (value) => errors.push(String(value))
+  try {
+    expect(await dispatchBinary(['record', 'outbox', '--json'], dispatch, () => '')).toBe(0)
+    const first = JSON.parse(lines.pop()!) as {
+      entries: Array<{ id: string }>
+      next: string
+    }
+    expect(first.entries).toHaveLength(50)
+    expect(first.next).toBe(`${PLATFORM_SLUG} record outbox --after orch:50`)
+
+    expect(
+      await dispatchBinary(
+        ['record', 'outbox', '--json', '--after', 'orch:50'],
+        dispatch,
+        () => '',
+      ),
+    ).toBe(0)
+    const second = JSON.parse(lines.pop()!) as {
+      entries: Array<{ id: string }>
+      next: string | null
+    }
+    expect(second.entries.map((row) => row.id)).toEqual([
+      'orch:51',
+      'orch:52',
+      'orch:53',
+      'orch:54',
+      'orch:55',
+      'hub:a',
+      'hub:b',
+    ])
+    expect(second.next).toBeNull()
+
+    expect(await dispatchBinary(['record', 'outbox', '--limit', '501'], dispatch, () => '')).toBe(2)
+    expect(errors.at(-1)).toContain(`${PLATFORM_SLUG} record outbox --limit 500`)
+  } finally {
+    console.log = originalLog
+    console.error = originalError
+  }
+})
+
+test('record outbox prints a revisionless-leftover redo remedy', async () => {
+  const dispatch = entries([])
+  dispatch.hubOutbox = async () => [
+    {
+      id: 'leftover',
+      table_name: 'hub_task',
+      remedy:
+        `${PLATFORM_SLUG} task show DEV-1; redo the edit, then ` +
+        `${PLATFORM_SLUG} record outbox discard hub:leftover`,
+    },
+  ]
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (value) => lines.push(String(value))
+  try {
+    expect(await dispatchBinary(['record', 'outbox'], dispatch, () => '')).toBe(0)
+  } finally {
+    console.log = originalLog
+  }
+  expect(lines).toContain(
+    `remedy: ${PLATFORM_SLUG} task show DEV-1; redo the edit, then ${PLATFORM_SLUG} record outbox discard hub:leftover`,
+  )
 })
 
 test('record outbox trace reaches the hub owner with its public route', async () => {

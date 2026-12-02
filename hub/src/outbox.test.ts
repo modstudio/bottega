@@ -23,6 +23,7 @@ import { listOutboxTrace } from './outbox-trace.ts'
 import {
   HOSTED_COMMENT_TABLE,
   HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
   HOSTED_STATUS_EVENT_TABLE,
   HOSTED_TASK_TABLE,
   type HostedPushChange,
@@ -79,6 +80,79 @@ describe('hosted outbox', () => {
       'sendHostedChanges',
     )
     expect(hostedQueueRefusal({ table: HOSTED_TASK_TABLE, mode: 'local-authoritative' })).toBeNull()
+  })
+
+  test('a hosted-configured drain quarantines revisioned leftovers and still pushes exempt rows', async () => {
+    await observeTrackerTask(trackerTask('FIX-LEFTOVER', 'open'), '2026-10-11T12:00:00.000Z', [])
+    const intervalId = crypto.randomUUID()
+    writeTransaction((conn) =>
+      conn
+        .query(`INSERT INTO interval
+          (record_id,project,project_record_id,source,start_at,end_at,ref)
+          VALUES (?,'fixture','project-id','orch','2026-10-11T12:00:00.000Z','2026-10-11T12:01:00.000Z','orch:leftover')`)
+        .run(intervalId),
+    )
+    const sent: HostedPushChange[] = []
+    const report = await drainHostedOutbox({
+      hostedUrl: () => 'https://hub.example.test',
+      identity: async () => ({
+        ...identity,
+        capabilities: {
+          ...identity.capabilities,
+          spacePushTables: [...identity.capabilities.spacePushTables, HOSTED_INTERVAL_TABLE],
+        },
+      }),
+      personalSpace,
+      registered: () => [project],
+      push: async (changes) => {
+        sent.push(...changes)
+        return changes.map(({ id }) => ({ id, status: 'applied' as const }))
+      },
+    })
+    expect(report).toMatchObject({ sent: 1, quarantined: 1 })
+    expect(sent).toEqual([
+      expect.objectContaining({ table: HOSTED_INTERVAL_TABLE, id: intervalId }),
+    ])
+    expect(listHostedOutbox()).toEqual([
+      expect.objectContaining({
+        table_name: HOSTED_TASK_TABLE,
+        quarantine_reason: 'revisionless leftover: redo the edit against current state',
+      }),
+    ])
+  })
+
+  test('a local-authoritative drain still pushes revisioned and exempt rows', async () => {
+    await observeTrackerTask(trackerTask('FIX-LOCAL', 'open'), '2026-10-11T12:00:00.000Z', [])
+    const intervalId = crypto.randomUUID()
+    writeTransaction((conn) =>
+      conn
+        .query(`INSERT INTO interval
+          (record_id,project,project_record_id,source,start_at,end_at,ref)
+          VALUES (?,'fixture','project-id','orch','2026-10-11T12:00:00.000Z','2026-10-11T12:01:00.000Z','orch:local')`)
+        .run(intervalId),
+    )
+    const sent: HostedPushChange[] = []
+    await drainHostedOutbox({
+      hostedUrl: () => undefined,
+      identity: async () => ({
+        ...identity,
+        capabilities: {
+          ...identity.capabilities,
+          spacePushTables: [...identity.capabilities.spacePushTables, HOSTED_INTERVAL_TABLE],
+        },
+      }),
+      personalSpace,
+      registered: () => [project],
+      push: async (changes) => {
+        sent.push(...changes)
+        return changes.map(({ id }) => ({ id, status: 'applied' as const }))
+      },
+    })
+    expect(sent.map((change) => change.table).sort()).toEqual([
+      HOSTED_INTERVAL_TABLE,
+      HOSTED_TASK_TABLE,
+    ])
+    expect(listHostedOutbox()).toHaveLength(0)
   })
 
   test('direct record tables refuse before inserting while other tables still queue', () => {

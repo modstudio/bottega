@@ -36,6 +36,23 @@ export class HostedRevisionConflictError extends Error {
   }
 }
 
+export class HostedPreconditionRequiredError extends Error {
+  readonly status = 428
+  readonly appliedIndex: number
+  readonly table: PushableHubChangeTable
+  readonly id: string
+  readonly missing = 'expected_revision or from' as const
+  readonly remedy: string
+
+  constructor(table: PushableHubChangeTable, id: string, appliedIndex: number, remedy: string) {
+    super(`${table} ${id} requires expected_revision or from`)
+    this.table = table
+    this.id = id
+    this.appliedIndex = appliedIndex
+    this.remedy = remedy
+  }
+}
+
 export class HostedChangeIdMismatchError extends Error {
   readonly status = 422
   readonly appliedIndex: number
@@ -56,6 +73,36 @@ function conflictRemedy(table: PushableHubChangeTable, key: string) {
   return table === 'hub_note'
     ? { kind: 'command' as const, argv: [PLATFORM_SLUG, 'note', 'list', '--json'] }
     : { kind: 'command' as const, argv: [PLATFORM_SLUG, 'task', 'show', key] }
+}
+
+export function preconditionRequired(input: {
+  table: PushableHubChangeTable
+  id: string
+  key: string
+  appliedIndex: number
+}): HostedPreconditionRequiredError {
+  const show =
+    input.table === 'hub_note'
+      ? `${PLATFORM_SLUG} note show ${input.key}`
+      : `${PLATFORM_SLUG} task show ${input.key}`
+  return new HostedPreconditionRequiredError(
+    input.table,
+    input.id,
+    input.appliedIndex,
+    `${show}, then redo the edit with the current revision`,
+  )
+}
+
+export function preconditionRequiredBody(error: HostedPreconditionRequiredError, index: number) {
+  return {
+    error: error.message,
+    code: 'precondition-required' as const,
+    index,
+    table: error.table,
+    id: error.id,
+    missing: error.missing,
+    remedy: error.remedy,
+  }
 }
 
 export function revisionConflict(input: {

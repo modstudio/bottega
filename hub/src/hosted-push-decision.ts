@@ -16,6 +16,7 @@ type GuardedStoredRow = object & { revision?: number; version?: string }
 
 export type PushGuardDecision =
   | { kind: 'ok' }
+  | { kind: 'precondition-required'; key: string }
   | {
       kind: 'revision-conflict'
       expected: number | string
@@ -51,6 +52,12 @@ export function decidePushGuards(
   current: GuardedStoredRow | undefined,
 ): PushGuardDecision {
   const currentRevision = storedRevision(input, current)
+  if (
+    input.table in GUARDED_REVISION_FIELDS &&
+    input.expected_revision === undefined &&
+    Object.keys(input.from ?? {}).length === 0
+  )
+    return { kind: 'precondition-required', key: changeKey(input) }
   if (input.expected_revision !== undefined) {
     const matches =
       input.expected_revision === 0

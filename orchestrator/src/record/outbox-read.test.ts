@@ -57,7 +57,7 @@ test('outbox reads use selective indexes', () => {
       expect.arrayContaining([expect.stringContaining('outbox_synced_at')]),
     )
   }
-  expect(queryPlan(database, QUARANTINED_OUTBOX_ROWS_SQL)).toEqual(
+  expect(queryPlan(database, QUARANTINED_OUTBOX_ROWS_SQL, ['0', '50'])).toEqual(
     expect.arrayContaining([expect.stringContaining('outbox_quarantined_live')]),
   )
   expect(queryPlan(database, QUARANTINED_OUTBOX_ROWS_FOR_SUPERSESSION_SQL)).toEqual(

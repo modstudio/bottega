@@ -47,7 +47,7 @@ export async function writeProjectToHostedRecord(
           canon: Boolean(p.canon),
           settings: p.settings ?? {},
           retiredAt: p.retiredAt ?? null,
-          expectedRevision: p.recordRevision ?? null,
+          expectedRevision: p.recordRevision ?? 0,
         },
         { destinationSpaceId: destination },
       )

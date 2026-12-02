@@ -14,8 +14,8 @@ import { formatCompositeStorageReport } from './storage-report.ts'
 export type BinaryEntries = {
   orch(argv: string[], invocation?: PublicCommandInvocation): Promise<number>
   hub(argv: string[], invocation?: PublicCommandInvocation): Promise<number>
-  orchOutbox(): Promise<Record<string, unknown>[]>
-  hubOutbox(): Promise<Record<string, unknown>[]>
+  orchOutbox(input: { limit: number; after: number }): Promise<Record<string, unknown>[]>
+  hubOutbox(input: { limit: number; after: string | null }): Promise<Record<string, unknown>[]>
   hubOutboxSummaryLines(rows: readonly Record<string, unknown>[]): Promise<string[]>
   orchStorage?(): Promise<{
     declarations: readonly TableLifecycle[]
@@ -91,26 +91,93 @@ function qualifiedOutboxRows(
   return rows.map((row) => ({ ...row, id: `${owner}:${String(row.id)}`, owner }))
 }
 
+function outboxListOptions(rest: string[]):
+  | { limit: number; afterMatch: RegExpMatchArray | null; jsonOutput: boolean }
+  | null {
+  let limit = 50
+  let after: string | null = null
+  let jsonOutput = false
+  for (let index = 0; index < rest.length; index++) {
+    const argument = rest[index]!
+    if (argument === '--json') jsonOutput = true
+    else if (argument === '--limit') {
+      const value = rest[++index]
+      if (!value || !/^\d+$/.test(value)) {
+        console.error(`--limit requires an integer; run \`${PLATFORM_SLUG} record outbox --limit 50\``)
+        return null
+      }
+      limit = Number(value)
+    } else if (argument === '--after') {
+      after = rest[++index] ?? null
+      if (!after) {
+        console.error(`--after requires an owner-qualified id; run \`${PLATFORM_SLUG} record outbox\``)
+        return null
+      }
+    } else {
+      console.error(`unknown record outbox option ${argument}; run \`${PLATFORM_SLUG} record outbox --help\``)
+      return null
+    }
+  }
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+    console.error(`--limit must be an integer from 1 through 500; run \`${PLATFORM_SLUG} record outbox --limit 500\``)
+    return null
+  }
+  const afterMatch = after?.match(/^(orch|hub):(.+)$/) ?? null
+  if (after && !afterMatch) {
+    console.error(`--after ids must include their owner; run \`${PLATFORM_SLUG} record outbox\` to list them`)
+    return null
+  }
+  if (afterMatch?.[1] === 'orch' && !/^\d+$/.test(afterMatch[2]!)) {
+    console.error(`orchestrator outbox ids are decimal row numbers; run \`${PLATFORM_SLUG} record outbox\``)
+    return null
+  }
+  return { limit, afterMatch, jsonOutput }
+}
+
+async function dispatchOutboxList(rest: string[], entries: BinaryEntries): Promise<number> {
+  const options = outboxListOptions(rest)
+  if (!options) return 2
+  const { limit, afterMatch, jsonOutput } = options
+  const fetchLimit = limit + 1
+  const orchRows =
+    afterMatch?.[1] === 'hub'
+      ? []
+      : await entries.orchOutbox({
+          limit: fetchLimit,
+          after: afterMatch?.[1] === 'orch' ? Number(afterMatch[2]) : 0,
+        })
+  const hubRows = await entries.hubOutbox({
+    limit: fetchLimit,
+    after: afterMatch?.[1] === 'hub' ? afterMatch[2]! : null,
+  })
+  const candidates = [
+    ...qualifiedOutboxRows('orch', orchRows),
+    ...qualifiedOutboxRows('hub', hubRows),
+  ]
+  const rows = candidates.slice(0, limit)
+  const next =
+    candidates.length > limit && rows.length
+      ? `${PLATFORM_SLUG} record outbox --after ${String(rows.at(-1)!.id)}`
+      : null
+  if (jsonOutput) console.log(JSON.stringify({ entries: rows, next }))
+  else if (!rows.length) console.log('record outbox is empty')
+  else {
+    for (const line of await entries.hubOutboxSummaryLines(hubRows)) console.log(line)
+    for (const { id, owner, ...row } of rows) {
+      console.log(`${String(id)} ${JSON.stringify({ owner, ...row })}`)
+      if (typeof row.remedy === 'string') console.log(`remedy: ${row.remedy}`)
+    }
+    if (next) console.log(`next: ${next}`)
+  }
+  return 0
+}
+
 async function dispatchOutbox(
   rest: string[],
   entries: BinaryEntries,
   invocation: PublicCommandInvocation,
 ): Promise<number> {
-  if (rest.length === 0 || (rest.length === 1 && rest[0] === '--json')) {
-    const hubRows = await entries.hubOutbox()
-    const rows = [
-      ...qualifiedOutboxRows('orch', await entries.orchOutbox()),
-      ...qualifiedOutboxRows('hub', hubRows),
-    ]
-    if (rest[0] === '--json') console.log(JSON.stringify(rows))
-    else if (!rows.length) console.log('record outbox is empty')
-    else {
-      for (const line of await entries.hubOutboxSummaryLines(hubRows)) console.log(line)
-      for (const { id, owner, ...row } of rows)
-        console.log(`${String(id)} ${JSON.stringify({ owner, ...row })}`)
-    }
-    return 0
-  }
+  if (rest.length === 0 || rest[0]?.startsWith('--')) return dispatchOutboxList(rest, entries)
   const [verb, qualifiedId, ...extraArguments] = rest
   // The bulk retry selects orchestrator rows by quarantine reason, so it names no row id.
   if (verb === 'retry' && qualifiedId?.startsWith('--matching')) {

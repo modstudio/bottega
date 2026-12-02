@@ -148,6 +148,24 @@ test('the real record app refuses a stale project revision and names the pull re
   ).toEqual([{ name: 'newer-project' }])
 })
 
+test('expected revision zero inserts an absent project and conflicts with an existing id', async () => {
+  const application = recordApp()
+  const id = newRecordId()
+  const created = await putProject(application, 'create-only', 0, id)
+  expect(created.status).toBe(200)
+  expect(await created.json()).toMatchObject({ id, revision: 1 })
+
+  const conflict = await putProject(application, 'must-not-replace', 0, id)
+  expect(conflict.status).toBe(409)
+  expect(await conflict.json()).toMatchObject({
+    code: 'revision-conflict',
+    currentRevision: '1',
+  })
+  expect(
+    (await database.query<{ name: string }>('SELECT name FROM project WHERE id=$1', [id])).rows,
+  ).toEqual([{ name: 'create-only' }])
+})
+
 test('a legacy upsert preserves a stored repository and a declared repository replaces it', async () => {
   const sql = pgliteSql(database)
   const id = newRecordId()

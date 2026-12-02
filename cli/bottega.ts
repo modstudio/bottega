@@ -14,8 +14,10 @@ const entries = {
     installCliProjectRegisterReader()
     return (await import('../hub/src/cli.ts')).main(argv, invocation)
   },
-  orchOutbox: async () => (await import('../orchestrator/src/cli/orch.ts')).outboxEntries(),
-  hubOutbox: async () => (await import('../hub/src/cli.ts')).outboxEntries(),
+  orchOutbox: async (input: { limit: number; after: number }) =>
+    (await import('../orchestrator/src/cli/orch.ts')).outboxEntries(input),
+  hubOutbox: async (input: { limit: number; after: string | null }) =>
+    (await import('../hub/src/cli.ts')).outboxEntries(input),
   hubOutboxSummaryLines: async (rows: readonly Record<string, unknown>[]) =>
     (await import('../hub/src/cli.ts')).outboxSummaryLines(rows),
   orchStorage: async () => (await import('../orchestrator/src/cli/orch.ts')).tableStorageEntries(),

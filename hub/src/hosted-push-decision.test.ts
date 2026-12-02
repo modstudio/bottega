@@ -16,9 +16,32 @@ import type {
   PushedNoteAcknowledgement,
   PushedTask,
 } from './push-contract.ts'
+import {
+  GUARDED_REVISION_FIELDS,
+  type ParsedHostedPushChange,
+  PUSHABLE_HUB_CHANGE_TABLES,
+} from './push-contract.ts'
 
 const at = '2026-10-11T12:00:00.000Z'
 const later = '2026-10-11T13:00:00.000Z'
+
+test('every pushable table explicitly requires a guard or is exempt', () => {
+  const exempt = new Set([
+    'hub_task_status_event',
+    'hub_note_acknowledgement',
+    'hub_interval',
+    'hub_day',
+  ])
+  for (const table of PUSHABLE_HUB_CHANGE_TABLES) {
+    expect(table in GUARDED_REVISION_FIELDS || exempt.has(table)).toBe(true)
+    expect(
+      decidePushGuards(
+        { table, id: Bun.randomUUIDv7(), op: 'delete' } as ParsedHostedPushChange,
+        undefined,
+      ).kind,
+    ).toBe(table in GUARDED_REVISION_FIELDS ? 'precondition-required' : 'ok')
+  }
+})
 const task: PushedTask = {
   id: Bun.randomUUIDv7(),
   key: 'DEV-1',

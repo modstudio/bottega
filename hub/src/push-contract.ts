@@ -837,9 +837,9 @@ function parseExpectedRevision(
   if (value === undefined) return { ok: true, value: undefined }
   const revisionField = GUARDED_REVISION_FIELDS[table as GuardedPushTable]
   if (revisionField === 'version')
-    return typeof value === 'string'
+    return typeof value === 'string' || value === 0
       ? { ok: true, value }
-      : { ok: false, error: `${table} expected_revision must be a string` }
+      : { ok: false, error: `${table} expected_revision must be a string or zero` }
   if (revisionField !== 'revision')
     return { ok: false, error: `${table} does not accept expected_revision` }
   return Number.isSafeInteger(value) && Number(value) >= 0

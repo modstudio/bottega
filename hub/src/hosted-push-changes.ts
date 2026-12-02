@@ -12,7 +12,9 @@ import { storedHubProjectId } from './hosted-project-identity.ts'
 import {
   fieldConflict,
   HostedChangeIdMismatchError,
+  HostedPreconditionRequiredError,
   HostedRevisionConflictError,
+  preconditionRequired,
   revisionConflict,
 } from './hosted-push-conflict.ts'
 import {
@@ -68,6 +70,13 @@ function assertPushGuards(
   appliedIndex: number,
 ): void {
   const decision = decidePushGuards(input, current)
+  if (decision.kind === 'precondition-required')
+    throw preconditionRequired({
+      table: input.table,
+      id: input.id,
+      key: decision.key,
+      appliedIndex,
+    })
   if (decision.kind === 'revision-conflict')
     throw revisionConflict({
       table: input.table,
@@ -500,6 +509,7 @@ export async function applyHostedPushChangesInTransaction(
     } catch (error) {
       await tx.unsafe('ROLLBACK TO SAVEPOINT hub_push_row')
       await tx.unsafe('RELEASE SAVEPOINT hub_push_row')
+      if (error instanceof HostedPreconditionRequiredError) throw error
       if (error instanceof HostedRevisionConflictError) throw error
       if (error instanceof HostedChangeIdMismatchError) throw error
       if (!replayProbeCompleted) throw error
