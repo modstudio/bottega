@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { boundedFetch } from '../../../shared/bounded-fetch.ts'
+import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import {
   RECORD_ACTOR_ROLE,
   RECORD_AUTH_ROLE,
@@ -19,9 +19,8 @@ type MachineApiKeyProof = {
   succeeds(user: string, password: string, source: string): string
 }
 
-const proofFetch = boundedFetch('hosted-api')
 const proofRequest = (url: string, init: RequestInit = {}) =>
-  tracedRecordFetch(url, init, proofFetch)
+  tracedRecordFetch(url, init, hostedApiFetch)
 
 export function registerMachineApiKeyRlsProof(proof: MachineApiKeyProof): void {
   test('machine API keys verify through FORCE RLS and update lastRequest without requestCount', async () => {
