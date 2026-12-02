@@ -3,7 +3,6 @@ import type { TrackerSource, TrackerTask } from '../../../shared/trackers.ts'
 import { HostedChangeStageError, sendHostedChangesWithOutcomes } from '../hosted-change-sender.ts'
 import { isHostedRevisionConflictRefusal } from '../hosted-refusal.ts'
 import { statusEventRowHostedChange, taskRowHostedChange } from '../outbox-row.ts'
-import type { HostedPushChange } from '../push-contract.ts'
 import { hostedGetTask, isMissingHostedTask } from '../task-client.ts'
 import { collectorTaskShouldQueue } from '../task-hosted-row.ts'
 import type { TaskRow } from '../task-row.ts'
@@ -25,9 +24,10 @@ import {
 } from './tracker-row-plan.ts'
 
 type HostedPlanResult = { accepted: TrackerTaskRowPlan[]; rejected: string[] }
+type TrackerHostedChange = ReturnType<typeof trackerGuardedChange>
 
 function trackerRetryTarget(
-  changes: HostedPushChange[],
+  changes: TrackerHostedChange[],
   plans: TrackerTaskRowPlan[],
   id: string,
   retried: Set<string>,
@@ -44,7 +44,7 @@ async function retryTrackerTaskChange(
   change: GuardedTrackerTaskChange,
   plan: TrackerTaskRowPlan,
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
-): Promise<HostedPushChange> {
+): Promise<TrackerHostedChange> {
   try {
     const current = await hostedGetTask(change.id, sendOptions)
     return trackerChangeFromHosted(change, current.task)
