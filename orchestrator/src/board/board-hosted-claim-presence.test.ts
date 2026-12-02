@@ -117,6 +117,44 @@ test('claim presence prefetch skips ordinary batches and makes one scoped call f
   expect(calls).toBe(1)
 })
 
+test('claim presence prefetch ignores reply audiences in a mixed task batch', async () => {
+  db()
+    .query('INSERT INTO project(record_id,name,path,settings) VALUES (?,?,?,?)')
+    .run(PROJECT_ID, PROJECT_NAME, '/tmp/claim-presence-project', '{}')
+  const subjectBatches: string[][] = []
+  const hostedClaim = claim('DEV-1')
+  const client = {
+    ...createMemoryRecordApiClient(),
+    listBoardClaims: async (
+      _project: string,
+      _id?: string | null,
+      options?: { subjectValues?: string[] },
+    ) => {
+      subjectBatches.push(options?.subjectValues ?? [])
+      return { claims: [hostedClaim], nextCursor: null }
+    },
+  }
+  const reply = {
+    ...message('participants'),
+    kind: 'reply',
+    threadRootId: newRecordId(),
+  }
+
+  const claims = await prefetchHostedTaskClaims({
+    messages: [message('task:DEV-1'), reply],
+    database: db(),
+    client,
+    deadline: Date.now() + 1_000,
+  })
+
+  expect(subjectBatches).toEqual([['DEV-1']])
+  expect(
+    hostedPresenceFacts(claims, Date.parse('2026-10-05T12:00:00Z'), [], 'test-machine').find(
+      (fact) => fact.reader === 'holder',
+    )?.taskKeys,
+  ).toEqual(new Set(['DEV-1']))
+})
+
 test('claim presence prefetch chunks a project scope at the server subject-value limit', async () => {
   db()
     .query('INSERT INTO project(record_id,name,path,settings) VALUES (?,?,?,?)')

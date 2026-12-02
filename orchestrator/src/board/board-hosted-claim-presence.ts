@@ -40,7 +40,7 @@ export function hostedPresenceFacts(
 function hostedTaskClaimScopes(messages: HostedBoardMessage[]): HostedTaskClaimScope[] {
   const scopes = new Map<string, HostedTaskClaimScope>()
   for (const message of messages) {
-    if (!message.audience) continue
+    if (message.kind === 'reply' || !message.audience) continue
     const audience = parseAudience(message.audience)
     if (audience.kind !== 'task') continue
     const projectId = message.scopeProjectIds[0]
