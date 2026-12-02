@@ -331,7 +331,7 @@ const registerRecordIdentityRoutes = (app: Hono<ApiEnvironment>, deps: Deps) => 
   registerRecordChangeRoute(app, deps)
 }
 
-const machineCredentialBody = z.object({ machineId: z.string().min(1), spaceId: idSchema })
+const machineCredentialBody = z.object({ machineId: keyIdSchema, spaceId: idSchema })
 
 function registerMachineCredentialRoutes(app: Hono<ApiEnvironment>, deps: Deps): void {
   app.post('/v1/config/machine-credentials', async (context) => {
@@ -343,8 +343,9 @@ function registerMachineCredentialRoutes(app: Hono<ApiEnvironment>, deps: Deps):
         },
         403,
       )
-    const input = machineCredentialBody.parse(await context.req.json())
-    return context.json(await deps.mintMachineCredential(context.req.raw.headers, input), 201)
+    const input = machineCredentialBody.safeParse(await context.req.json().catch(() => null))
+    if (!input.success) return context.json({ error: 'invalid machine key body' }, 400)
+    return context.json(await deps.mintMachineCredential(context.req.raw.headers, input.data), 201)
   })
   app.get('/v1/config/machine-credentials', async (context) =>
     context.json({
@@ -354,15 +355,17 @@ function registerMachineCredentialRoutes(app: Hono<ApiEnvironment>, deps: Deps):
       ),
     }),
   )
-  app.delete('/v1/config/machine-credentials/:machineId', async (context) =>
-    context.json({
+  app.delete('/v1/config/machine-credentials/:machineId', async (context) => {
+    const machineId = keyIdSchema.safeParse(context.req.param('machineId'))
+    if (!machineId.success) return context.json({ error: 'invalid machine key id' }, 400)
+    return context.json({
       deleted: await deps.deleteMachineCredential(
         context.req.raw.headers,
         context.get('identity'),
-        context.req.param('machineId'),
+        machineId.data,
       ),
-    }),
-  )
+    })
+  })
 }
 
 const configAddress = z.object({

@@ -90,6 +90,7 @@ realPostgres('RLS proof against real Postgres', () => {
   const [authProjectA, authProjectB] = [newRecordId(), newRecordId()]
   const authRunA = newRecordId()
   const authRunB = newRecordId()
+  const authMachineKeyId = 'AAAAAAAAAAAAAAAAAAAAAA'
   const actorSession = async (token: string) => {
     const auth = testRecordAuth(actorUrl!)
     try {
@@ -321,7 +322,7 @@ realPostgres('RLS proof against real Postgres', () => {
         bearerToken: tokenA,
         headers: { 'content-type': 'application/json' },
       }),
-      body: JSON.stringify({ machineId: ids.MACHINE_A, spaceId: authSpaceA }),
+      body: JSON.stringify({ machineId: authMachineKeyId, spaceId: authSpaceA }),
     })
     expect(mintedResponse.status).toBe(201)
     const minted = (await mintedResponse.json()) as { id: string; key: string }
@@ -332,7 +333,7 @@ realPostgres('RLS proof against real Postgres', () => {
     expect(whoami.status).toBe(200)
     expect(await whoami.json()).toMatchObject({
       activeSpaceId: authSpaceA,
-      machine: `machine:${ids.MACHINE_A}`,
+      machine: `machine:${authMachineKeyId}`,
       user: { id: authUserA },
     })
     const usage = succeeds(
@@ -355,7 +356,7 @@ realPostgres('RLS proof against real Postgres', () => {
         bearerToken: tokenA,
         headers: { 'content-type': 'application/json' },
       }),
-      body: JSON.stringify({ machineId: ids.MACHINE_A, spaceId: authSpaceA }),
+      body: JSON.stringify({ machineId: authMachineKeyId, spaceId: authSpaceA }),
     })
     expect(replacementResponse.status).toBe(201)
     const replacement = (await replacementResponse.json()) as { key: string }
@@ -368,7 +369,7 @@ realPostgres('RLS proof against real Postgres', () => {
     ).toBe(401)
 
     const deleted = await fetch(
-      `${apiUrl}/v1/config/machine-credentials/${encodeURIComponent(ids.MACHINE_A)}`,
+      `${apiUrl}/v1/config/machine-credentials/${encodeURIComponent(authMachineKeyId)}`,
       { method: 'DELETE', headers: recordRequestHeaders({ apiKey: replacement.key }) },
     )
     expect([deleted.status, await deleted.json()]).toEqual([200, { deleted: true }])
