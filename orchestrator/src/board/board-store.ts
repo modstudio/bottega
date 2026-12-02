@@ -318,7 +318,7 @@ function claimPresenceFacts(database: ReturnType<typeof db>, at: number) {
       ? []
       : [
           {
-            reader: claim.holder_kind === 'operator' ? null : claim.holder_session,
+            reader: claim.holder_kind === 'operator' ? null : claim.holder_session!,
             taskKey: claim.subject_value,
           },
         ],

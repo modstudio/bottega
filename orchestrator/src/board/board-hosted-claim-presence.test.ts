@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
@@ -9,12 +9,6 @@ import { OPERATOR_READER } from './board-policy.ts'
 
 const PROJECT_ID = '01990000-0000-7000-8000-000000000010'
 const PROJECT_NAME = 'claim-presence-project'
-
-beforeEach(() => {
-  db()
-    .query('INSERT INTO project(record_id,name,path,settings) VALUES (?,?,?,?)')
-    .run(PROJECT_ID, PROJECT_NAME, '/tmp/claim-presence-project', '{}')
-})
 
 const message = (audience: string): HostedBoardMessage => {
   return {
@@ -91,6 +85,9 @@ test('the claim client helper reads every page exactly once', async () => {
 })
 
 test('claim presence prefetch skips ordinary batches and makes one scoped call for many tasks', async () => {
+  db()
+    .query('INSERT INTO project(record_id,name,path,settings) VALUES (?,?,?,?)')
+    .run(PROJECT_ID, PROJECT_NAME, '/tmp/claim-presence-project', '{}')
   let calls = 0
   const client = {
     ...createMemoryRecordApiClient(),
