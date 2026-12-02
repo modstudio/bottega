@@ -187,6 +187,7 @@ test('hosted pending acknowledgements address only acknowledgement candidates', 
   const candidateCount = 1
   const unrelatedCacheLoadAllowance = 1
   expect(pending.pendingAcknowledgements.map((item) => item.id)).toEqual([candidate.id])
+  expect(claimContextCacheLoads).toBeGreaterThanOrEqual(candidateCount)
   expect(claimContextCacheLoads).toBeLessThanOrEqual(candidateCount + unrelatedCacheLoadAllowance)
 })
 test('a failed pending-delivery claim read stops with the side-channel remedy and never uses a local claim', async () => {
