@@ -1,7 +1,14 @@
 import { db } from './db.ts'
 import { listLocalTaskDocuments } from './task-document.ts'
 import type { TaskDocumentSummary } from './task-document-types.ts'
-import { resolveTask, type TaskScope, taskByRecordId, taskRecordId } from './task-identity.ts'
+import {
+  MissingTaskRecordError,
+  missingTaskError,
+  resolveTask,
+  type TaskScope,
+  taskByRecordId,
+  taskRecordId,
+} from './task-identity.ts'
 import type { TaskRow } from './task-row.ts'
 import type { HostedTaskLookupRow, TaskComment } from './task-types.ts'
 import { registeredTaskProject } from './task-write-destination.ts'
@@ -66,7 +73,13 @@ export function showLocalTask(
 ): { task: TaskRow; comments: TaskComment[]; documents: TaskDocumentSummary[] } {
   const upper = key.toUpperCase()
   const recordId = taskRecordId(upper, scope)
-  const task = taskByRecordId<TaskRow>(recordId)
+  let task: TaskRow
+  try {
+    task = taskByRecordId<TaskRow>(recordId)
+  } catch (cause) {
+    if (scope.recordId && cause instanceof MissingTaskRecordError) throw missingTaskError(upper)
+    throw cause
+  }
   const comments = db()
     .query<TaskComment, [string]>(
       `SELECT record_id AS id, task_key, task_record_id, body, created_at,updated_at,deleted_at,

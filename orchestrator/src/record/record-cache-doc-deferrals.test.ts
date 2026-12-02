@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import {
   createMemoryRecordApiClient,
@@ -9,7 +10,10 @@ import { registerLocalProject } from '../project/project-registration.ts'
 import { upsertProject } from '../project/projects.ts'
 import { pullRecordCache } from './record-cache.ts'
 import { writeCursor } from './record-cache-cursor.ts'
-import { classifyRecordCacheSubjectDeferrals } from './record-cache-doc-deferrals.ts'
+import {
+  classifyRecordCacheSubjectDeferrals,
+  recordCacheDocDeferralError,
+} from './record-cache-doc-deferrals.ts'
 import { encodeRecordCursor } from './record-cursor.ts'
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -18,6 +22,14 @@ const activeIdentity = async () => ({
   activeSpaceId: 'space-active',
   personalSpaceId: 'space-active',
   memberships: [{ space_id: 'space-active', slug: 'active', permission: 'write' as const }],
+})
+
+test('a subject deferral cites record sync for the orchestrator cache', () => {
+  const error = recordCacheDocDeferralError({
+    unresolvedParents: new Map(),
+    subjectDeferrals: new Map([['doc-1', new Set(['subject-1'])]]),
+  })
+  expect(error?.message).toContain(`then run ${PLATFORM_SLUG} record sync`)
 })
 
 function ownershipTransitionFixture() {

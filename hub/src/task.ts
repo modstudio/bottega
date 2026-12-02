@@ -32,6 +32,7 @@ import {
   showHostedTask,
 } from './task-hosted-record.ts'
 import {
+  MissingTaskError,
   missingTaskError,
   resolveTask,
   type TaskScope,
@@ -40,6 +41,7 @@ import {
   taskRecordIdFor,
 } from './task-identity.ts'
 import { listLocalTasks, lookupLocalTasks, showLocalTask } from './task-local-read.ts'
+import { enrichedMissingTaskError } from './task-missing-context.ts'
 import { taskRecordFromRows } from './task-record.ts'
 import type { TaskRow } from './task-row.ts'
 import type { TaskChanges, TaskComment } from './task-types.ts'
@@ -541,9 +543,14 @@ export async function showTask(
 }
 
 async function readCurrentTask(key: string, scope: TaskScope, hosted?: HostedOptions) {
-  if (hostedWriteMode(hosted?.baseUrl ?? resolveHostedUrl()) !== 'hosted-configured')
-    return showLocalTask(key, scope)
-  return showHostedTask(key, scope, hosted)
+  try {
+    if (hostedWriteMode(hosted?.baseUrl ?? resolveHostedUrl()) !== 'hosted-configured')
+      return showLocalTask(key, scope)
+    return await showHostedTask(key, scope, hosted)
+  } catch (cause) {
+    if (!(cause instanceof MissingTaskError)) throw cause
+    throw enrichedMissingTaskError(cause, scope.recordId !== undefined)
+  }
 }
 
 function hostedExpectedRevisionRefusal(subject: string, taskKey: string): Error {
