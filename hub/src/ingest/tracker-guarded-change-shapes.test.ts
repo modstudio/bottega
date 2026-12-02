@@ -82,6 +82,22 @@ function retirementPlan(): TrackerTaskRowPlan {
   }
 }
 
+function deletionPlan(): TrackerTaskRowPlan {
+  const stored = inserted()
+  const deleted = plan(
+    {
+      ...trackerTaskFromRow(stored),
+      status: 'deleted',
+      category: 'dropped',
+      updatedAt: observedAt,
+    },
+    { stored },
+  )
+  deleted.row.opened_at = stored.opened_at
+  deleted.row.closed_at = stored.closed_at ?? observedAt
+  return deleted
+}
+
 type InitialShape = { name: string; plan: TrackerTaskRowPlan; sent: boolean }
 
 function initialShapes(): InitialShape[] {
@@ -222,6 +238,7 @@ function initialShapes(): InitialShape[] {
       plan: plan({ ...original, title: 'after' }, { stored: unresolvedProject }),
       sent: true,
     },
+    { name: 'deleted by tracker', plan: deletionPlan(), sent: true },
     { name: 'retire out of scope', plan: retirementPlan(), sent: true },
   ]
 }
@@ -255,7 +272,7 @@ test('every initial tracker plan shape is guarded or a named whole-row exemption
   const shapes = initialShapes()
   const unguarded: string[] = []
 
-  expect(shapes).toHaveLength(25)
+  expect(shapes).toHaveLength(26)
   for (const shape of shapes) {
     expect(shape.plan.changed, shape.name).toBe(shape.sent)
     if (!shape.sent) continue
@@ -264,6 +281,9 @@ test('every initial tracker plan shape is guarded or a named whole-row exemption
       unguarded.push(shape.name)
   }
   expect(unguarded).toEqual([])
+  const deletion = shapes.find((shape) => shape.name === 'deleted by tracker')
+  if (!deletion) throw new Error('deletion shape was not built')
+  expect(isGuardedTrackerTaskChange(trackerGuardedChange(deletion.plan))).toBe(true)
 })
 
 test('every differing hosted-row field has exactly one collector handling class', () => {

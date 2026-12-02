@@ -26,11 +26,29 @@ type GuardedField = (typeof GUARDED_FIELDS)[number] | typeof UPDATED_AT_FIELD
 
 type TrackerFieldDecision = { kind: 'whole-row' } | { kind: 'guarded'; fields: GuardedField[] }
 
-function guardedFields(before: PushedTask, after: PushedTask, hosted: boolean): GuardedField[] {
-  const differs = (field: GuardedField) =>
-    hosted && (field === 'opened_at' || field === 'updated_at')
+function isWholeRowExemption(before: PushedTask, after: PushedTask): boolean {
+  return (
+    !Object.is(before.key, after.key) ||
+    !Object.is(before.project, after.project) ||
+    !Object.is(before.project_name, after.project_name)
+  )
+}
+
+function guardedFields(
+  before: PushedTask,
+  after: PushedTask,
+  source: 'local' | 'hosted',
+): GuardedField[] {
+  const differs = (field: GuardedField) => {
+    if (source === 'local' && field === 'parent_key')
+      return (
+        !Object.is(before.parent_key, after.parent_key) ||
+        !Object.is(before.parent_id, after.parent_id)
+      )
+    return source === 'hosted' && (field === 'opened_at' || field === 'updated_at')
       ? !sameRecordInstant(before[field], after[field])
       : !Object.is(before[field], after[field])
+  }
   const guarded = GUARDED_FIELDS.filter(differs)
   return guarded.length === 0 && differs(UPDATED_AT_FIELD) ? [UPDATED_AT_FIELD] : guarded
 }
@@ -40,33 +58,8 @@ function trackerFieldDecision(
   after: PushedTask,
   source: 'local' | 'hosted' = 'local',
 ): TrackerFieldDecision {
-  if (source === 'hosted') {
-    if (
-      !Object.is(before.key, after.key) ||
-      !Object.is(before.project, after.project) ||
-      !Object.is(before.project_name, after.project_name)
-    )
-      return { kind: 'whole-row' }
-    return { kind: 'guarded', fields: guardedFields(before, after, true) }
-  }
-  if (
-    !Object.is(before.key, after.key) ||
-    !Object.is(before.project, after.project) ||
-    !Object.is(before.project_name, after.project_name)
-  )
-    return { kind: 'whole-row' }
-  const parentChanged =
-    !Object.is(before.parent_key, after.parent_key) || !Object.is(before.parent_id, after.parent_id)
-  const fields = GUARDED_FIELDS.filter((field) =>
-    field === 'parent_key' ? parentChanged : !Object.is(before[field], after[field]),
-  )
-  return {
-    kind: 'guarded',
-    fields:
-      fields.length === 0 && !Object.is(before.updated_at, after.updated_at)
-        ? [UPDATED_AT_FIELD]
-        : fields,
-  }
+  if (isWholeRowExemption(before, after)) return { kind: 'whole-row' }
+  return { kind: 'guarded', fields: guardedFields(before, after, source) }
 }
 
 export type GuardedTrackerTaskChange = {
