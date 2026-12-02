@@ -3,10 +3,7 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { encodeRecordChangeCursor } from '../../shared/record/record-changes.ts'
 import { hostedRouteTestConfig } from '../test/hosted-route-fixture.ts'
 import { changeApi } from './change-api.ts'
-import {
-  HostedChangeIdMismatchError,
-  HostedRevisionConflictError,
-} from './hosted-push-conflict.ts'
+import { HostedChangeIdMismatchError, HostedRevisionConflictError } from './hosted-push-conflict.ts'
 import { hostedPushChanges } from './task-client.ts'
 
 const config = hostedRouteTestConfig

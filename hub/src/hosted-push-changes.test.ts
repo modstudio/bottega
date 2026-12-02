@@ -8,10 +8,7 @@ import { hostedIntervalRow, hostedTaskRow } from '../test/hosted-push-rows.ts'
 import { createHostedRecordFixture, pgliteSql } from '../test/hosted-record-fixture.ts'
 import { DELETED_ON_HOSTED_RECORD_REASON } from './hosted-delete.ts'
 import { applyHostedPushChangesInTransaction } from './hosted-push-changes.ts'
-import {
-  HostedChangeIdMismatchError,
-  HostedRevisionConflictError,
-} from './hosted-push-conflict.ts'
+import { HostedChangeIdMismatchError, HostedRevisionConflictError } from './hosted-push-conflict.ts'
 import {
   GUARDED_REVISION_FIELDS,
   type HostedPushChange,
