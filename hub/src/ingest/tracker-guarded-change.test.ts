@@ -69,22 +69,70 @@ test('a status transition guards status fields while allowing closed_at to move'
   expect(change).not.toEqual(taskRowHostedChange(candidate.row))
 })
 
+test('tracker retirement and opening changes compare their stored values', () => {
+  const retired = plan(original, (stored) => {
+    stored.retired_reason = 'retired elsewhere'
+  })
+  const opened = plan(original)
+  opened.row.opened_at = at
+  const titledRetirement = plan({ ...original, title: 'after' }, (stored) => {
+    stored.retired_reason = 'retired elsewhere'
+  })
+
+  expect(trackerGuardedChange(retired)).toMatchObject({
+    fields: ['retired_reason'],
+    from: { retired_reason: 'retired elsewhere' },
+    row: { retired_reason: null },
+  })
+  expect(trackerGuardedChange(opened)).toMatchObject({
+    fields: ['opened_at'],
+    from: { opened_at: original.updatedAt },
+    row: { opened_at: at },
+  })
+  expect(trackerGuardedChange(titledRetirement)).toMatchObject({
+    fields: ['title', 'retired_reason'],
+    from: { title: 'before', retired_reason: 'retired elsewhere' },
+    row: { title: 'after', retired_reason: null },
+  })
+})
+
+test('updated_at is guarded alone and rides in the row beside a content edit', () => {
+  const updated = plan(original)
+  updated.row.updated_at = at
+  const titled = plan({ ...original, title: 'after' })
+  titled.row.updated_at = at
+
+  expect(trackerGuardedChange(updated)).toMatchObject({
+    fields: ['updated_at'],
+    from: { updated_at: original.updatedAt },
+    row: { updated_at: at },
+  })
+  expect(trackerGuardedChange(titled)).toMatchObject({
+    fields: ['title'],
+    from: { title: 'before' },
+    row: { title: 'after', updated_at: at },
+  })
+})
+
+test('a new tracker task is guarded as an insert at revision zero', () => {
+  const candidate = trackerTaskRowPlan({
+    task: original,
+    stored: null,
+    effectiveKey: original.key,
+    parentRecordId: null,
+    at,
+    projectRecordId,
+  })
+  const change = trackerGuardedChange(candidate)
+
+  expect(isGuardedTrackerTaskChange(change)).toBe(true)
+  expect(change).toMatchObject({ expected_revision: 0, row: { key: original.key } })
+  expect(change).not.toHaveProperty('fields')
+  expect(change).not.toHaveProperty('from')
+})
+
 test('non-content tracker changes keep the existing whole-row upsert unchanged', () => {
-  const cases = [
-    plan({ ...original, updatedAt: at }),
-    plan({ ...original, key: 'FIX-RENAMED', updatedAt: at }),
-    plan(original, (stored) => {
-      stored.retired_reason = 'retired elsewhere'
-    }),
-    trackerTaskRowPlan({
-      task: original,
-      stored: null,
-      effectiveKey: original.key,
-      parentRecordId: null,
-      at,
-      projectRecordId,
-    }),
-  ]
+  const cases = [plan({ ...original, key: 'FIX-RENAMED', updatedAt: at })]
 
   for (const candidate of cases)
     expect(trackerGuardedChange(candidate)).toEqual(taskRowHostedChange(candidate.row))

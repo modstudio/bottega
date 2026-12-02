@@ -240,6 +240,17 @@ function changedTitlePlan(key: string, before: string, after: string): TrackerTa
   })
 }
 
+function newTaskPlan(key = 'FIX-1', title = 'collected'): TrackerTaskRowPlan {
+  return trackerTaskRowPlan({
+    task: { ...tasks[0]!, externalId: key, key, title },
+    stored: null,
+    effectiveKey: key,
+    parentRecordId: null,
+    at,
+    projectRecordId: '01990000-0000-7000-8000-000000002583',
+  })
+}
+
 type FakeRecord = {
   rows: Map<string, PushedTask>
   reads: string[]
@@ -339,6 +350,100 @@ test('collector sends content fields and stored values without reading a fresh b
   })
   expect(record.requests[0]![0]).not.toHaveProperty('expected_revision')
   expect(record.reads).toEqual([])
+})
+
+test('a new-task insert that already exists is re-read and lands as a guarded patch', async () => {
+  const plan = newTaskPlan()
+  const incoming = hostedTaskFromTaskRow(plan.row, plan.row.record_id)
+  const record: FakeRecord = {
+    rows: new Map([[plan.row.record_id, { ...incoming, title: 'hosted', revision: 2 }]]),
+    reads: [],
+    requests: [],
+  }
+
+  await sendTrackerPlans([plan], {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(record.reads).toEqual([plan.row.record_id])
+  expect(record.requests).toHaveLength(2)
+  expect(record.requests[0]![0]).toMatchObject({ expected_revision: 0 })
+  expect(record.requests[1]![0]).toMatchObject({
+    fields: ['title'],
+    from: { title: 'hosted' },
+  })
+  expect(record.requests[1]![0]).not.toHaveProperty('expected_revision')
+  expect(record.rows.get(plan.row.record_id)?.title).toBe('collected')
+})
+
+test('a new-task insert that already matches retries as insert-if-absent', async () => {
+  const plan = newTaskPlan()
+  const incoming = hostedTaskFromTaskRow(plan.row, plan.row.record_id)
+  const record: FakeRecord = {
+    rows: new Map([[plan.row.record_id, { ...incoming, revision: 2 }]]),
+    reads: [],
+    requests: [],
+  }
+
+  await sendTrackerPlans([plan], {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(record.requests[1]![0]).toMatchObject({ fields: [], from: {} })
+  expect(record.requests[1]![0]).not.toHaveProperty('expected_revision')
+})
+
+test('a conflicting new-task insert missing on re-read gets the deleted-row rejection', async () => {
+  const deleted = newTaskPlan('FIX-1', 'collected one')
+  const sibling = newTaskPlan('FIX-2', 'collected two')
+  const deletedIncoming = hostedTaskFromTaskRow(deleted.row, deleted.row.record_id)
+  const record: FakeRecord = {
+    rows: new Map([[deleted.row.record_id, { ...deletedIncoming, deleted_at: at, revision: 2 }]]),
+    reads: [],
+    requests: [],
+    missingOnRead: new Set([deleted.row.record_id]),
+  }
+
+  const result = await sendTrackerPlans([deleted, sibling], {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(record.reads).toEqual([deleted.row.record_id])
+  expect(record.requests).toHaveLength(2)
+  expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
+  expect(result.rejected).toEqual([`${deleted.row.record_id}: ${DELETED_ON_HOSTED_RECORD_REASON}`])
+  expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
+})
+
+test('a second conflict for a new-task insert stops with its identity and remedy', async () => {
+  const plan = newTaskPlan()
+  const incoming = hostedTaskFromTaskRow(plan.row, plan.row.record_id)
+  const record: FakeRecord = {
+    rows: new Map([[plan.row.record_id, { ...incoming, title: 'hosted one', revision: 2 }]]),
+    reads: [],
+    requests: [],
+    beforeGuard: (request, rows) => {
+      if (request === 2)
+        rows.set(plan.row.record_id, { ...rows.get(plan.row.record_id)!, title: 'hosted two' })
+    },
+  }
+
+  await expect(
+    sendTrackerPlans([plan], {
+      baseUrl: 'https://hub.example.test',
+      token: 'test',
+      fetch: fakeRecordFetch(record),
+    }),
+  ).rejects.toThrow(
+    `task FIX-1 (${plan.row.record_id}) changed on the hosted record while it was being collected; refresh with \`${PLATFORM_SLUG} task show FIX-1\` and retry`,
+  )
+  expect(record.reads).toEqual([plan.row.record_id])
 })
 
 test('two stale collector rows are each re-read once and both land', async () => {
