@@ -91,9 +91,9 @@ function qualifiedOutboxRows(
   return rows.map((row) => ({ ...row, id: `${owner}:${String(row.id)}`, owner }))
 }
 
-function outboxListOptions(rest: string[]):
-  | { limit: number; afterMatch: RegExpMatchArray | null; jsonOutput: boolean }
-  | null {
+function outboxListOptions(
+  rest: string[],
+): { limit: number; afterMatch: RegExpMatchArray | null; jsonOutput: boolean } | null {
   let limit = 50
   let after: string | null = null
   let jsonOutput = false
@@ -103,32 +103,44 @@ function outboxListOptions(rest: string[]):
     else if (argument === '--limit') {
       const value = rest[++index]
       if (!value || !/^\d+$/.test(value)) {
-        console.error(`--limit requires an integer; run \`${PLATFORM_SLUG} record outbox --limit 50\``)
+        console.error(
+          `--limit requires an integer; run \`${PLATFORM_SLUG} record outbox --limit 50\``,
+        )
         return null
       }
       limit = Number(value)
     } else if (argument === '--after') {
       after = rest[++index] ?? null
       if (!after) {
-        console.error(`--after requires an owner-qualified id; run \`${PLATFORM_SLUG} record outbox\``)
+        console.error(
+          `--after requires an owner-qualified id; run \`${PLATFORM_SLUG} record outbox\``,
+        )
         return null
       }
     } else {
-      console.error(`unknown record outbox option ${argument}; run \`${PLATFORM_SLUG} record outbox --help\``)
+      console.error(
+        `unknown record outbox option ${argument}; run \`${PLATFORM_SLUG} record outbox --help\``,
+      )
       return null
     }
   }
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
-    console.error(`--limit must be an integer from 1 through 500; run \`${PLATFORM_SLUG} record outbox --limit 500\``)
+    console.error(
+      `--limit must be an integer from 1 through 500; run \`${PLATFORM_SLUG} record outbox --limit 500\``,
+    )
     return null
   }
   const afterMatch = after?.match(/^(orch|hub):(.+)$/) ?? null
   if (after && !afterMatch) {
-    console.error(`--after ids must include their owner; run \`${PLATFORM_SLUG} record outbox\` to list them`)
+    console.error(
+      `--after ids must include their owner; run \`${PLATFORM_SLUG} record outbox\` to list them`,
+    )
     return null
   }
   if (afterMatch?.[1] === 'orch' && !/^\d+$/.test(afterMatch[2]!)) {
-    console.error(`orchestrator outbox ids are decimal row numbers; run \`${PLATFORM_SLUG} record outbox\``)
+    console.error(
+      `orchestrator outbox ids are decimal row numbers; run \`${PLATFORM_SLUG} record outbox\``,
+    )
     return null
   }
   return { limit, afterMatch, jsonOutput }

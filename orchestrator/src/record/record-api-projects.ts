@@ -23,7 +23,7 @@ const projectUpsertSchema = z.object({
   canon: z.boolean(),
   settings: z.record(z.string(), z.unknown()),
   retiredAt: z.string().datetime({ offset: true }).nullable(),
-  expectedRevision: z.number().int().positive().nullable().optional(),
+  expectedRevision: z.number().int().nonnegative().nullable().optional(),
 })
 
 export function registerRecordProjectRoutes(

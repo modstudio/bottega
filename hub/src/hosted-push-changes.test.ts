@@ -700,6 +700,7 @@ test('unguarded revisioned changes are refused and guarded document changes comp
 test('an unguarded revisioned item aborts a mixed batch before anything applies', async () => {
   const intervalId = '01990000-0000-7000-8000-000000001432'
   const original = taskRow(taskId, 'DEV-1')
+  const before = (await database.query(`SELECT title FROM hub_task WHERE id=$1`, [taskId])).rows
   await expect(
     applyUnguarded([
       { table: 'hub_interval', id: intervalId, op: 'upsert', row: intervalRow(intervalId) },
@@ -715,9 +716,9 @@ test('an unguarded revisioned item aborts a mixed batch before anything applies'
   expect(
     (await database.query(`SELECT 1 FROM hub_interval WHERE id=$1`, [intervalId])).rows,
   ).toEqual([])
-  expect((await database.query(`SELECT title FROM hub_task WHERE id=$1`, [taskId])).rows).toEqual([
-    { title: 'First' },
-  ])
+  expect((await database.query(`SELECT title FROM hub_task WHERE id=$1`, [taskId])).rows).toEqual(
+    before,
+  )
 })
 
 test('comment and document pushes apply their route effects and deduplicate deletes', async () => {
