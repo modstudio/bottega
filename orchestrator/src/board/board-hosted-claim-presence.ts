@@ -3,7 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { hostname } from 'node:os'
-import type { RecordApiClient } from '../record/record-api-client.ts'
+import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import { listAllBoardClaims } from '../record/record-api-client-board-claims.ts'
 import {
   BOARD_CLAIMS_PAGE_LIMIT,
@@ -74,18 +74,19 @@ export function hostedTaskClaimScopes(
 export async function prefetchHostedTaskClaims(input: {
   messages: HostedBoardMessage[]
   database: Database
-  client: RecordApiClient
+  client?: RecordApiClient
   deadline: number
   now?: () => number
 }): Promise<HostedBoardClaim[]> {
   const now = input.now ?? Date.now
   const scopes = hostedTaskClaimScopes(input.messages, input.database)
   if (scopes.length === 0) return []
+  const client = input.client ?? recordApiClient()
   const pages = await Promise.all(
     scopes.map((scope) =>
       withinHostedBoardRefreshBudget(
         (signal) =>
-          listAllBoardClaims(input.client, scope.project, scope.projectId, {
+          listAllBoardClaims(client, scope.project, scope.projectId, {
             openOnly: true,
             subjectKind: 'task',
             subjectValues: [...scope.taskKeys],

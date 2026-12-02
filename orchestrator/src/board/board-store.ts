@@ -38,6 +38,7 @@ import {
   standingPostingRefusal,
   validatePostNoticeInput,
 } from './board-policy.ts'
+import { boardHasAdoptedHosted } from './board-mode.ts'
 import { boardNoticeMatches } from './board-routing.ts'
 import {
   type BoardTag,
@@ -340,7 +341,9 @@ export function basePresenceFacts(database: ReturnType<typeof db>) {
 }
 
 export function presenceFacts(database = db(), at = Date.now()) {
-  return [...basePresenceFacts(database), ...claimPresenceFacts(database, at)]
+  return boardHasAdoptedHosted(database)
+    ? basePresenceFacts(database)
+    : [...basePresenceFacts(database), ...claimPresenceFacts(database, at)]
 }
 
 /** Reads each recorded session's owning project through the presence owner. */

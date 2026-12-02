@@ -732,7 +732,7 @@ export async function cachedMessageAddressed(
   clock: number,
   database: Database,
   hostedClaims?: HostedBoardClaim[],
-  client: RecordApiClient = recordApiClient(),
+  client?: RecordApiClient,
 ): Promise<boolean> {
   const claims =
     hostedClaims ??
@@ -751,7 +751,7 @@ export async function claimCachedHosted(
   clock = Date.now(),
   database: Database = db(),
   hostedClaims?: HostedBoardClaim[],
-  client: RecordApiClient = recordApiClient(),
+  client?: RecordApiClient,
 ): Promise<HostedCacheNotice[]> {
   const claims =
     hostedClaims ??
@@ -834,7 +834,7 @@ export async function claimCachedHostedForPush(
   database: Database = writableDb(),
   claimReplySuccessors = true,
   readerRunRecordId: string | null = null,
-  client: RecordApiClient = recordApiClient(),
+  client?: RecordApiClient,
   hostedClaims?: HostedBoardClaim[],
 ): Promise<{
   notices: HostedCacheNotice[]
@@ -890,7 +890,7 @@ export async function claimCachedHostedForPush(
           reader: context.reader,
           readerUserId: context.signedIn,
           readerRunRecordId: context.readerRunRecordId,
-          client,
+          client: client ?? recordApiClient(),
         })
       )
         notices.push(notice)

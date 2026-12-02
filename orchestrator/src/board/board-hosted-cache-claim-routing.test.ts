@@ -4,6 +4,32 @@ import { db } from '../database/db.ts'
 import type { HostedBoardClaim, HostedBoardMessage } from '../record/record-board-contract.ts'
 import { cachedMessageAddressed } from './board-hosted-cache.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from './board-mode.ts'
+import { presenceFacts } from './board-store.ts'
+
+test('a local install still derives task presence from its board claim', () => {
+  const database = db()
+  const clock = Date.parse('2026-10-05T12:02:00.000Z')
+  database
+    .query(
+      `INSERT INTO board_claim
+       (record_id,project,subject_kind,subject_value,holder_kind,holder_session,duration_ms,taken_at,renewed_at,lapses_at)
+       VALUES (?,'claim-routing-project','task','DEV-LOCAL','architect','local-holder',60000,?,?,?)`,
+    )
+    .run(
+      newRecordId(),
+      '2026-10-05T11:00:00.000Z',
+      '2026-10-05T11:00:00.000Z',
+      '2027-10-05T11:00:00.000Z',
+    )
+
+  expect(presenceFacts(database, clock)).toContainEqual(
+    expect.objectContaining({
+      reader: 'local-holder',
+      taskKeys: new Set(['DEV-LOCAL']),
+      taskAudienceOnly: true,
+    }),
+  )
+})
 
 test('hosted task routing ignores a stale local claim and addresses the hosted holder', async () => {
   const database = db()

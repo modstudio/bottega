@@ -4,7 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { writableDb, writeTransaction } from '../database/db.ts'
-import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
+import type { RecordApiClient } from '../record/record-api-client.ts'
 import type { HostedBoardClaim } from '../record/record-board-contract.ts'
 import { deliveryWarning } from './board-delivery.ts'
 import {
@@ -369,7 +369,7 @@ async function hostedPendingAcknowledgements(
   clock: number,
   database: Database,
   hostedClaims: HostedBoardClaim[],
-  client: RecordApiClient,
+  client: RecordApiClient | undefined,
 ): Promise<BoardDelivery[]> {
   const candidates = (
     await Promise.all(
@@ -501,7 +501,7 @@ async function claimPendingPushes(
   localMode: boolean,
   claimReplySuccessors: boolean,
   hostedClaims: HostedBoardClaim[],
-  client: RecordApiClient,
+  client: RecordApiClient | undefined,
 ) {
   const env = { CLAUDE_CODE_SESSION_ID: input.session }
   const localRows = localMode ? messageRows(database) : machineMessageRows(database)
@@ -531,7 +531,7 @@ async function pendingAcknowledgements(
   localRows: MessageRow[],
   localMode: boolean,
   hostedClaims: HostedBoardClaim[],
-  client: RecordApiClient,
+  client: RecordApiClient | undefined,
 ) {
   const locality = localRowLocality(localMode)
   return [
@@ -554,7 +554,7 @@ async function pendingHostedClaims(
   database: Database,
   localMode: boolean,
   refreshedClaims: HostedBoardClaim[] | undefined,
-  client: RecordApiClient,
+  client: RecordApiClient | undefined,
 ): Promise<{ claims: HostedBoardClaim[]; warning: string | null; stopped: string | null }> {
   if (localMode || refreshedClaims !== undefined)
     return { claims: refreshedClaims ?? [], warning: null, stopped: null }
@@ -623,7 +623,7 @@ export async function pendingBoardDelivery(input: DeliveryInput): Promise<Pendin
   const refresh = await refreshForPendingBoardDelivery(input, database)
   if (refresh.warning) return unavailableBoardDelivery(refresh.warning)
   const localMode = refresh.localMode
-  const client = input.client ?? recordApiClient()
+  const client = input.client
   const claimRead = await pendingHostedClaims(input, database, localMode, refresh.claims, client)
   if (claimRead.stopped) return unavailableBoardDelivery(claimRead.stopped)
   const hostedClaims = claimRead.claims

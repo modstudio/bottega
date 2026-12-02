@@ -89,6 +89,44 @@ afterEach(() => {
   delete process.env.BOTTEGA_RECORD_API_URL
 })
 
+test('an adopted install without a record URL posts and delivers its local machine notice', async () => {
+  const clock = Date.now()
+  const session = 'hosted-machine-no-record-url'
+  const env = { BOTTEGA_CONFIG_HOME: '/tmp/bottega-no-record-url', BOTTEGA_HARNESS_ENV_FILE: '' }
+  delete process.env.BOTTEGA_RECORD_API_URL
+  db()
+    .query('INSERT INTO schema_meta(key,value) VALUES (?,?)')
+    .run(BOARD_HOSTED_ADOPTED_KEY, '1')
+  db()
+    .query(
+      `INSERT INTO presence(session_id,harness,role,machine,project,project_record_id,cwd,current_task_key,first_seen,last_seen)
+       VALUES (?,'claude-code','architect',?,'delivery-project',(SELECT record_id FROM project WHERE name='delivery-project'),'/tmp',NULL,?,?)`,
+    )
+    .run(
+      session,
+      hostname(),
+      new Date(clock - 2_000).toISOString(),
+      new Date(clock - 1_000).toISOString(),
+    )
+
+  const posted = await boardPost(
+    {
+      audience: `machine:${hostname()}`,
+      title: 'Local after adoption',
+      body: 'Deliver without constructing a hosted client.',
+    },
+    { env, clock },
+  )
+  const pending = await pendingBoardDelivery({
+    session,
+    budgetMs: 0,
+    clock: clock + 1,
+    refresh: async () => ({ status: 'success' as const, applied: 0 }),
+  })
+
+  expect(pending.delivery.map((notice) => notice.id)).toEqual([String(posted.number)])
+})
+
 test('a hosted install pushes, delivers, and acknowledges only its local machine notice', async () => {
   const clock = Date.now()
   const session = 'hosted-machine-reader'
