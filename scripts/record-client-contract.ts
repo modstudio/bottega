@@ -239,7 +239,7 @@ const configClientSamples = Object.fromEntries(
 export function recordClientContractApp() {
   const unusedWrite = async () => ({})
   const app = recordApiTestApp(
-    identity,
+    { ...identity, activeSpaceId: SAMPLE_ID },
     { ...idleSubjectDeps(), ...idleRecordApiDeps() },
     {
       mintMachineCredential: async () => ({
