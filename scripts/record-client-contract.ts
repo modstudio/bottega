@@ -7,6 +7,7 @@ import {
 } from '../orchestrator/src/record/record-api-client.ts'
 import { identity } from '../orchestrator/src/record/record-api-identity.fixture.ts'
 import { registerRecordStorageRoute } from '../orchestrator/src/record/record-api-storage.ts'
+import { machineCredentialName } from '../orchestrator/src/record/record-machine-credentials.ts'
 import {
   CURRENT_CONTRACT_REPO_PATH,
   RELEASED_CONTRACT_REPO_DIRECTORY,
@@ -243,7 +244,7 @@ export function recordClientContractApp() {
     {
       mintMachineCredential: async () => ({
         id: SAMPLE_KEY_ID,
-        name: `machine:${SAMPLE_KEY_ID}`,
+        name: machineCredentialName(SAMPLE_KEY_ID),
         start: 'btga',
         key: 'fixture-machine-key',
       }),

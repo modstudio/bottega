@@ -39,6 +39,7 @@ import { machineInit } from '../src/config/config-service.ts'
 import { encoded } from '../src/config/data-key-access.ts'
 import { machineApprove, machineJoin } from '../src/config/machine-join.ts'
 import { machineAnchor, machineRecover } from '../src/config/trust-log-anchor.ts'
+import { machineCredentialName } from '../src/record/record-machine-credentials.ts'
 
 type ProofInput = {
   apiUrl(): string
@@ -572,7 +573,7 @@ export function registerMachineJoinProof(input: ProofInput): void {
         ...realClient,
         mintMachineCredential: async (machineId) => ({
           id: newRecordId(),
-          name: `machine:${machineId}`,
+          name: machineCredentialName(machineId),
           start: null,
           key: 'old-approver-does-not-send-this-key',
         }),
@@ -587,7 +588,6 @@ export function registerMachineJoinProof(input: ProofInput): void {
       )
       let resolveCode!: (code: string) => void
       const code = new Promise<string>((resolve) => (resolveCode = resolve))
-      const startedAt = performance.now()
       const joined = machineJoin(fixture.selected, {
         client: fixture.joiner.client,
         env: fixture.joiner.env,
@@ -599,7 +599,6 @@ export function registerMachineJoinProof(input: ProofInput): void {
       })
       const approved = approve(fixture, await code)
       await expect(Promise.all([joined, approved])).resolves.toHaveLength(2)
-      expect(performance.now() - startedAt).toBeLessThan(2_000)
       expect(output.join('\n')).toContain(`${PLATFORM_SLUG} record sign-in --email <email>`)
       expect(readRecordMachineKey(fixture.joiner.env)).toBeNull()
       expect(

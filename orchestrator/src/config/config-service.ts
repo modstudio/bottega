@@ -501,19 +501,19 @@ async function revokeIfNeeded(
 export async function machineRevoke(
   keyId: string,
   client = hostedConfigClient(),
-): Promise<string[]> {
+): Promise<{ resealed: string[]; credentialDeleted: boolean }> {
   const machine = await localMachine()
   if (keyId === machine.keyId)
     throw new Error('cannot revoke this machine own key; revoke it from another trusted machine')
   const remote = await unpinServerRevoked(client)
   let revokedAt = remote.find((item) => item.keyId === keyId)?.revokedAt
   revokedAt = await revokeIfNeeded(keyId, revokedAt, machine, client)
-  await client.deleteMachineCredential(keyId)
+  const { deleted: credentialDeleted } = await client.deleteMachineCredential(keyId)
   const current = await client.currentDataKey(machine.keyId)
   const result = await rotateAfterLatestRevocation(client, machine, current, [
     { revokedAt: revokedAt ?? null },
   ])
-  return result.completed
+  return { resealed: result.completed, credentialDeleted }
 }
 
 /**

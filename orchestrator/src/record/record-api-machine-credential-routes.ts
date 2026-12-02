@@ -12,6 +12,7 @@ type ApiEnvironment = { Variables: { identity: RecordIdentity; destinationSpaceI
 export type RecordMachineCredentialRouteDeps = {
   mintMachineCredential(
     headers: Headers,
+    identity: RecordIdentity,
     input: { machineId: string; spaceId: string },
   ): Promise<{ id: string; name: string | null; start: string | null; key: string }>
   listMachineCredentials(
@@ -51,7 +52,14 @@ export function registerRecordMachineCredentialRoutes(
       )
     const input = machineCredentialBody.safeParse(await context.req.json().catch(() => null))
     if (!input.success) return context.json({ error: 'invalid machine key body' }, 400)
-    return context.json(await deps.mintMachineCredential(context.req.raw.headers, input.data), 201)
+    return context.json(
+      await deps.mintMachineCredential(
+        context.req.raw.headers,
+        context.get('identity'),
+        input.data,
+      ),
+      201,
+    )
   })
   app.get('/v1/config/machine-credentials', async (context) =>
     context.json({

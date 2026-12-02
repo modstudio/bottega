@@ -31,6 +31,7 @@ import { sendRecordInvitationEmail } from '../mail/invitation-mailer.ts'
 import { sendPasswordResetEmail } from '../mail/password-reset-mailer.ts'
 import { ensureMemberConfigRemovalSafe } from './record-config-access-removal.ts'
 import { RECORD_INVITATION_EXPIRES_IN_SECONDS } from './record-invitation.ts'
+import { machineIdFromCredentialName } from './record-machine-credentials.ts'
 import { keepOwnerWrite } from './record-member-permission.ts'
 import { activeMembershipSpace } from './record-membership.ts'
 import { RECORD_POOL_IDLE_TIMEOUT_SECONDS, recordPool } from './record-pool.ts'
@@ -606,24 +607,14 @@ export async function recordApiKeyIdentity(
     referenceId: string
     metadata?: unknown
   },
+  user: Record<string, unknown> & { id: string },
 ): Promise<RecordIdentity | null> {
   const metadata = key.metadata
   if (!metadata || typeof metadata !== 'object') return null
   const machineId = Reflect.get(metadata, 'machineId')
   const spaceId = Reflect.get(metadata, 'spaceId')
-  if (
-    typeof machineId !== 'string' ||
-    typeof spaceId !== 'string' ||
-    key.name !== `machine:${machineId}`
-  )
-    return null
-  const users = await recordPool(url)`SELECT * FROM "user" WHERE id=${key.referenceId}::uuid`
-  const row = users[0]
-  if (!row) return null
-  const user = Object.fromEntries(
-    Object.entries(row).map(([name, value]) => [name, value]),
-  ) as Record<string, unknown> & { id: string }
-  user.id = String(row.id)
+  if (typeof machineId !== 'string' || typeof spaceId !== 'string') return null
+  if (machineIdFromCredentialName(key.name) !== machineId) return null
   return { ...(await recordIdentity(url, user, spaceId)), machine: key.name }
 }
 

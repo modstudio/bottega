@@ -32,6 +32,12 @@ export const recordMachineBoundaries: ImportBoundary[] = [
     ],
     'Enforce the machine-identity concern boundary.',
   ),
+  boundary(
+    'record-machine-credentials-boundary',
+    'orchestrator/src/record/record-machine-credentials.ts',
+    ['./record-pool.ts'],
+    'Keep machine credential naming and direct API-key SQL in one hosted record module.',
+  ),
 ]
 
 export const recordAuthCommandBoundaries: ImportBoundary[] = [
@@ -246,6 +252,7 @@ export const recordApiBoundaries: ImportBoundary[] = [
       '../postgres/postgres-migrate.ts',
       './record-config.ts',
       './record-machine-key-registration.ts',
+      './record-machine-credentials.ts',
       './record-context-items.ts',
       './record-space-agents.ts',
       './record-machine-trust-log.ts',
@@ -387,6 +394,7 @@ export const recordReadBoundariesBeforePublish: ImportBoundary[] = [
       './record-config-access-removal.ts',
       './record-member-permission.ts',
       './record-membership.ts',
+      './record-machine-credentials.ts',
       './record-pool.ts',
       './record-token-key.ts',
     ],

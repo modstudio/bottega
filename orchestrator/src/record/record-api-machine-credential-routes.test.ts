@@ -3,6 +3,7 @@ import { idleRecordApiDeps, idleSubjectDeps } from '../../test/fixtures/record-a
 import { recordApiTestApp } from '../../test/fixtures/record-api-app.ts'
 import { identity } from './record-api-identity.fixture.ts'
 import type { RecordIdentity } from './record-auth.ts'
+import { machineCredentialName } from './record-machine-credentials.ts'
 
 const id = '01990000-0000-7000-8000-000000000001'
 const machineKeyId = 'AAAAAAAAAAAAAAAAAAAAAA'
@@ -12,7 +13,7 @@ const appWith = (session: RecordIdentity | null, overrides: Record<string, unkno
 test('machine credential routes mint only from a session and list or delete for either identity', async () => {
   const credential = {
     id: 'credential-a',
-    name: `machine:${machineKeyId}`,
+    name: machineCredentialName(machineKeyId),
     machineId: machineKeyId,
     start: 'abc123',
     createdAt: '2026-12-01T00:00:00.000Z',
@@ -52,7 +53,7 @@ test('machine credential routes mint only from a session and list or delete for 
   expect(remove).toHaveBeenCalledTimes(1)
 
   const machineApp = appWith(
-    { ...identity, machine: `machine:${machineKeyId}` },
+    { ...identity, machine: machineCredentialName(machineKeyId) },
     { mintMachineCredential: mint },
   )
   expect(
