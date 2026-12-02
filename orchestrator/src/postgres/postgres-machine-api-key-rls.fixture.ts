@@ -47,7 +47,7 @@ export function registerMachineApiKeyRlsProof(proof: MachineApiKeyProof): void {
     const usage = proof.succeeds(
       RECORD_AUTH_ROLE,
       'auth-password',
-      `SELECT (last_request IS NOT NULL)::text || '|' || request_count::text FROM apikey WHERE id='${minted.id}'`,
+      `SELECT (last_request IS NOT NULL)::text || '|' || request_count::text FROM apikey WHERE id='${minted.id}'::uuid`,
     )
     expect(usage).toBe('true|0')
     for (const [role, password] of [

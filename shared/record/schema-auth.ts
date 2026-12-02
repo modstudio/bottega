@@ -25,14 +25,16 @@ import {
 
 const identity = () => uuid('id').primaryKey()
 
-export const apikey = pgTable(
+export const apikey = pgTable.withRLS(
   'apikey',
   {
-    id: text().primaryKey(),
+    id: identity(),
     configId: text('config_id').notNull().default('default'),
     name: text(),
     start: text(),
-    referenceId: text('reference_id').notNull(),
+    referenceId: uuid('reference_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
     prefix: text(),
     key: text().notNull(),
     refillInterval: integer('refill_interval'),
@@ -55,6 +57,12 @@ export const apikey = pgTable(
     index('apikey_config_id_idx').on(table.configId),
     index('apikey_reference_id_idx').on(table.referenceId),
     index('apikey_key_idx').on(table.key),
+    pgPolicy('apikey_auth_all', {
+      for: 'all',
+      to: RECORD_AUTH_ROLE,
+      using: sql`true`,
+      withCheck: sql`true`,
+    }),
   ],
 )
 

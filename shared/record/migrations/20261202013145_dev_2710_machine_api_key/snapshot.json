@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "9918a58c-37fc-4a9e-911d-056e4f30ed9d",
+  "id": "4acda721-0f90-4295-9c59-6efa03ab6901",
   "prevIds": [
     "1af8ff83-6801-42c8-98c6-1990442615d3"
   ],
@@ -55,7 +55,7 @@
       "schema": "public"
     },
     {
-      "isRlsEnabled": false,
+      "isRlsEnabled": true,
       "name": "apikey",
       "entityType": "tables",
       "schema": "public"
@@ -1859,7 +1859,7 @@
       "table": "account"
     },
     {
-      "type": "text",
+      "type": "uuid",
       "typeSchema": null,
       "notNull": true,
       "dimensions": 0,
@@ -1911,7 +1911,7 @@
       "table": "apikey"
     },
     {
-      "type": "text",
+      "type": "uuid",
       "typeSchema": null,
       "notNull": true,
       "dimensions": 0,
@@ -21906,6 +21906,23 @@
     {
       "nameExplicit": false,
       "columns": [
+        "reference_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "name": "apikey_reference_id_user_id_fkey",
+      "entityType": "fks",
+      "schema": "public",
+      "table": "apikey"
+    },
+    {
+      "nameExplicit": false,
+      "columns": [
         "space_id"
       ],
       "schemaTo": "public",
@@ -29441,6 +29458,19 @@
       "entityType": "policies",
       "schema": "public",
       "table": "space"
+    },
+    {
+      "as": "PERMISSIVE",
+      "for": "ALL",
+      "roles": [
+        "record_auth"
+      ],
+      "using": "true",
+      "withCheck": "true",
+      "name": "apikey_auth_all",
+      "entityType": "policies",
+      "schema": "public",
+      "table": "apikey"
     },
     {
       "as": "PERMISSIVE",

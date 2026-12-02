@@ -626,7 +626,7 @@ function recordApiAccessDependencies(
     const rows = await recordPool(config.authDatabaseUrl)`
       SELECT id, name, start, created_at, last_request
       FROM apikey
-      WHERE reference_id=${userId} AND name LIKE 'machine:%'
+      WHERE reference_id=${userId}::uuid AND name LIKE 'machine:%'
       ORDER BY created_at
     `
     return rows.map((row: Record<string, unknown>) => ({
@@ -671,7 +671,7 @@ function recordApiAccessDependencies(
     ) => {
       const deleted = await recordPool(config.authDatabaseUrl)`
         DELETE FROM apikey
-        WHERE reference_id=${identity.user.id} AND name=${`machine:${machineId}`}
+        WHERE reference_id=${identity.user.id}::uuid AND name=${`machine:${machineId}`}
         RETURNING id
       `
       return deleted.length > 0
