@@ -89,7 +89,11 @@ function initialShapes(): InitialShape[] {
   const noParentStored = inserted(noParentTask, null)
   const doneTask = { ...original, status: 'done', category: 'done' as const }
   const doneStored = inserted(doneTask)
+  const doneWithoutClosed = inserted(doneTask)
+  doneWithoutClosed.closed_at = null
   const externalMissing = inserted({ ...original, externalId: null })
+  const unresolvedProject = inserted()
+  unresolvedProject.project_record_id = null
   return [
     {
       name: 'new task',
@@ -208,6 +212,16 @@ function initialShapes(): InitialShape[] {
       }),
       sent: true,
     },
+    {
+      name: 'closed_at first observed while done is not carried',
+      plan: plan({ ...doneTask, title: 'after' }, { stored: doneWithoutClosed }),
+      sent: true,
+    },
+    {
+      name: 'projectId first resolves is not carried',
+      plan: plan({ ...original, title: 'after' }, { stored: unresolvedProject }),
+      sent: true,
+    },
     { name: 'retire out of scope', plan: retirementPlan(), sent: true },
   ]
 }
@@ -221,11 +235,27 @@ function isNamedExemption(
   return before.key !== change.row.key || before.project !== change.row.project
 }
 
+function handlingClasses(field: keyof PushedTask, fields: readonly string[]): boolean[] {
+  const carriedByGuardedField = fields.includes(field)
+  const allowedToRide =
+    !carriedByGuardedField &&
+    (field === 'updated_at' ||
+      field === 'last_seen' ||
+      (field === 'closed_at' &&
+        (fields.includes('status') || fields.includes('status_category'))) ||
+      (field === 'parent_id' && fields.includes('parent_key')))
+  const namedExemption = field === 'key' || field === 'project' || field === 'project_name'
+  const namedAsNotCarried =
+    field === 'projectId' ||
+    (field === 'closed_at' && !fields.includes('status') && !fields.includes('status_category'))
+  return [carriedByGuardedField, allowedToRide, namedExemption, namedAsNotCarried]
+}
+
 test('every initial tracker plan shape is guarded or a named whole-row exemption', () => {
   const shapes = initialShapes()
   const unguarded: string[] = []
 
-  expect(shapes).toHaveLength(23)
+  expect(shapes).toHaveLength(25)
   for (const shape of shapes) {
     expect(shape.plan.changed, shape.name).toBe(shape.sent)
     if (!shape.sent) continue
@@ -234,6 +264,74 @@ test('every initial tracker plan shape is guarded or a named whole-row exemption
       unguarded.push(shape.name)
   }
   expect(unguarded).toEqual([])
+})
+
+test('every differing hosted-row field has exactly one collector handling class', () => {
+  const differingFields = new Set<keyof PushedTask>()
+
+  for (const shape of initialShapes()) {
+    if (!shape.plan.stored) continue
+    const before = hostedTaskFromTaskRow(shape.plan.stored, shape.plan.row.record_id)
+    const change = trackerGuardedChange(shape.plan)
+    if (change.table !== 'hub_task' || change.op !== 'upsert')
+      throw new Error(`${shape.name} did not produce a task upsert`)
+    const fields = isGuardedTrackerTaskChange(change) ? (change.fields ?? []) : []
+    for (const field of Object.keys(change.row) as Array<keyof PushedTask>) {
+      if (Object.is(before[field], change.row[field])) continue
+      differingFields.add(field)
+      expect(
+        handlingClasses(field, fields).filter(Boolean),
+        `${shape.name}: ${field}`,
+      ).toHaveLength(1)
+    }
+  }
+
+  const expectedDifferingFields = [
+    'assignee',
+    'closed_at',
+    'key',
+    'last_seen',
+    'opened_at',
+    'parent_id',
+    'parent_key',
+    'project',
+    'projectId',
+    'project_name',
+    'retired_reason',
+    'status',
+    'status_category',
+    'title',
+    'updated_at',
+  ] satisfies Array<keyof PushedTask>
+  expect([...differingFields].sort()).toEqual(expectedDifferingFields.sort())
+})
+
+test('closed_at and projectId differences outside their server-owned paths are not carried', () => {
+  const doneTask = { ...original, status: 'done', category: 'done' as const }
+  const doneWithoutClosed = inserted(doneTask)
+  doneWithoutClosed.closed_at = null
+  const unresolvedProject = inserted()
+  unresolvedProject.project_record_id = null
+
+  // The server sets hosted closed_at on the guarded status transition.
+  const closedAt = trackerGuardedChange(
+    plan({ ...doneTask, title: 'after' }, { stored: doneWithoutClosed }),
+  )
+  // Every hosted hub_task gets its project_id at insert.
+  const projectId = trackerGuardedChange(
+    plan({ ...original, title: 'after' }, { stored: unresolvedProject }),
+  )
+
+  for (const [name, change, field] of [
+    ['closed_at', closedAt, 'closed_at'],
+    ['projectId', projectId, 'projectId'],
+  ] as const) {
+    expect(isGuardedTrackerTaskChange(change), name).toBe(true)
+    if (!isGuardedTrackerTaskChange(change)) throw new Error(`${name} change was not guarded`)
+    expect(change.fields, name).toEqual(['title'])
+    expect(change.from, name).not.toHaveProperty(field)
+    expect(change.fields, name).not.toContain(field)
+  }
 })
 
 test('parent, empty, and rename changes have their exact wire shapes', () => {
