@@ -15,6 +15,7 @@ export const recordMigrationModules = [
     'bun:test',
     '../../../shared/bounded-fetch.ts',
     '../../../shared/record/schema.ts',
+    '../../../shared/record-call-trace.ts',
     '../../../shared/record-request-headers.ts',
     '../../test/fixtures/postgres-rls.ts',
   ]),

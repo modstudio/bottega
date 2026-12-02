@@ -5,6 +5,7 @@ import {
   RECORD_AUTH_ROLE,
   RECORD_READER_ROLE,
 } from '../../../shared/record/schema.ts'
+import { tracedRecordFetch } from '../../../shared/record-call-trace.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
 import type { PsqlResult } from '../../test/fixtures/postgres-rls.ts'
 
@@ -19,10 +20,12 @@ type MachineApiKeyProof = {
 }
 
 const proofFetch = boundedFetch('hosted-api')
+const proofRequest = (url: string, init: RequestInit = {}) =>
+  tracedRecordFetch(url, init, proofFetch)
 
 export function registerMachineApiKeyRlsProof(proof: MachineApiKeyProof): void {
   test('machine API keys verify through FORCE RLS and update lastRequest without requestCount', async () => {
-    const mintedResponse = await proofFetch(`${proof.apiUrl()}/v1/config/machine-credentials`, {
+    const mintedResponse = await proofRequest(`${proof.apiUrl()}/v1/config/machine-credentials`, {
       method: 'POST',
       headers: recordRequestHeaders({
         bearerToken: proof.token(),
@@ -33,7 +36,7 @@ export function registerMachineApiKeyRlsProof(proof: MachineApiKeyProof): void {
     expect(mintedResponse.status).toBe(201)
     const minted = (await mintedResponse.json()) as { id: string; key: string }
 
-    const whoami = await proofFetch(`${proof.apiUrl()}/v1/whoami`, {
+    const whoami = await proofRequest(`${proof.apiUrl()}/v1/whoami`, {
       headers: recordRequestHeaders({ apiKey: minted.key }),
     })
     expect(whoami.status).toBe(200)
@@ -55,7 +58,7 @@ export function registerMachineApiKeyRlsProof(proof: MachineApiKeyProof): void {
       expect(proof.psql(role, password, 'SELECT id FROM apikey').code).not.toBe(0)
     }
 
-    const replacementResponse = await proofFetch(
+    const replacementResponse = await proofRequest(
       `${proof.apiUrl()}/v1/config/machine-credentials`,
       {
         method: 'POST',
@@ -70,20 +73,20 @@ export function registerMachineApiKeyRlsProof(proof: MachineApiKeyProof): void {
     const replacement = (await replacementResponse.json()) as { key: string }
     expect(
       (
-        await proofFetch(`${proof.apiUrl()}/v1/whoami`, {
+        await proofRequest(`${proof.apiUrl()}/v1/whoami`, {
           headers: recordRequestHeaders({ apiKey: minted.key }),
         })
       ).status,
     ).toBe(401)
 
-    const deleted = await proofFetch(
+    const deleted = await proofRequest(
       `${proof.apiUrl()}/v1/config/machine-credentials/${encodeURIComponent(proof.machineKeyId)}`,
       { method: 'DELETE', headers: recordRequestHeaders({ apiKey: replacement.key }) },
     )
     expect([deleted.status, await deleted.json()]).toEqual([200, { deleted: true }])
     expect(
       (
-        await proofFetch(`${proof.apiUrl()}/v1/whoami`, {
+        await proofRequest(`${proof.apiUrl()}/v1/whoami`, {
           headers: recordRequestHeaders({ apiKey: replacement.key }),
         })
       ).status,
