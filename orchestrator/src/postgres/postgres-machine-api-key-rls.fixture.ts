@@ -172,7 +172,7 @@ function registerMachineApiKeyReplacementProof(proof: MachineApiKeyProof): void 
         proof.succeeds(
           RECORD_AUTH_ROLE,
           'auth-password',
-          `SELECT count(*)::text || '|' || min(reference_id)::text FROM apikey WHERE name='${machineCredentialName(proof.machineKeyId)}' AND metadata::jsonb->>'spaceId'='${proof.spaceId()}'`,
+          `SELECT count(*)::text || '|' || min(reference_id::text) FROM apikey WHERE name='${machineCredentialName(proof.machineKeyId)}' AND metadata::jsonb->>'spaceId'='${proof.spaceId()}'`,
         ),
       ).toBe(`1|${proof.otherUserId()}`)
       expect(replacement.key).toBeString()
