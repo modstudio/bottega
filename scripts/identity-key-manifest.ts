@@ -503,6 +503,7 @@ const DISPLAY_LABELS: readonly DisplayLabel[] = [
 ]
 
 const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
+  ...manifest('hosted', 'Better Auth API-key plugin configuration name', ['apikey.config_id']),
   ...manifest('hosted', 'identifier issued by the subsystem selected by holder_kind', [
     'context_item.holder_id',
   ]),
@@ -678,6 +679,7 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
 ]
 
 const UUID_COLUMNS: readonly ManifestColumn[] = [
+  ...manifest('hosted', 'owned or referenced UUID', ['apikey.id']),
   ...TELEMETRY_IDENTITY.uuids,
   ...SESSION_EVENT_IDENTITY.uuids,
   ...RECORD_CACHE_IDENTITIES,

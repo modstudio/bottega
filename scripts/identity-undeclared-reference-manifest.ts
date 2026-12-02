@@ -8,6 +8,7 @@ const manifest = (store: ManifestColumn['store'], columns: readonly string[]): M
   }))
 
 export const UNDECLARED_REFERENCES: readonly ManifestColumn[] = [
+  ...manifest('hosted', ['apikey.reference_id']),
   ...manifest('orchestrator', [
     'operator_notification.item_id',
     'run.launch_key',

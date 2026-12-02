@@ -7,6 +7,7 @@ import { recordBoardClientModules } from './architecture-record-board-client-mod
 import { recordCacheModules } from './architecture-record-cache-modules.ts'
 import { recordChangeModules } from './architecture-record-change-modules.ts'
 import { recordInvariantModules } from './architecture-record-invariant-modules.ts'
+import { recordMachineModules } from './architecture-record-machine-modules.ts'
 import { recordMigrationModules } from './architecture-record-migration-modules.ts'
 import { recordQuestionModules } from './architecture-record-question-modules.ts'
 import { recordSecretMaskModules } from './architecture-record-secret-mask-modules.ts'
@@ -835,31 +836,7 @@ export const recordModules: RecordModule[] = [
     './record-config-error.ts',
     './record-pool.ts',
   ]),
-  module('orchestrator/src/record/record-api-machine-key-claim-routes.ts', [
-    'hono',
-    'zod',
-    '../../../shared/secret-envelope.ts',
-    './record-api-config-contract.ts',
-    './record-api-wire.ts',
-    './record-auth.ts',
-    './record-config.ts',
-  ]),
-  module('orchestrator/src/record/record-api-machine-credential-routes.ts', [
-    'hono',
-    'zod',
-    '../../../shared/brand.ts',
-    './record-api-wire.ts',
-    './record-auth.ts',
-  ]),
-  module('orchestrator/src/record/record-machine-key-registration.ts', [
-    '../../../shared/brand.ts',
-    '../../../shared/credential-machine-trust.ts',
-    '../../../shared/machine-key-id.ts',
-    '../../../shared/record/schema.ts',
-    '../../../shared/record-timestamp.ts',
-    './record-config.ts',
-    './record-config-error.ts',
-  ]),
+  ...recordMachineModules,
   module('orchestrator/src/record/record-api-wire.ts', [
     'zod',
     '../../../shared/machine-key-id.ts',

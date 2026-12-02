@@ -59,7 +59,7 @@ import {
   recordMemberships,
   switchRecordSpace,
 } from '../record/record-space.ts'
-import { registerMachineApiKeyRlsProof } from './postgres-machine-api-key-rls-proof.ts'
+import { registerMachineApiKeyRlsProof } from './postgres-machine-api-key-rls.test.ts'
 import {
   appliedRecordMigrationCount,
   migratePostgres,

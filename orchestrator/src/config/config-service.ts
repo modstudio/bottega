@@ -2,13 +2,13 @@
 /** Composes local bootstrap custody, hosted config operations, and pure rotation policy. */
 import { hostname } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  type ConfigClient,
-  type ConfigDestination,
-  type ConfigScope,
-  type ConfigSecret,
-  type DataKey,
-  type ConfigWriteDestination as WriteDestination,
+import type {
+  ConfigClient,
+  ConfigDestination,
+  ConfigScope,
+  ConfigSecret,
+  DataKey,
+  ConfigWriteDestination as WriteDestination,
 } from '../../../shared/config-client.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import type { CredentialMetadataFields, CredentialMode } from '../../../shared/credential.ts'

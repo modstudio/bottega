@@ -526,8 +526,8 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'hub',
     'configClient',
     'write',
-    ['apikey'],
-    'hosted machine credentials are written to the Better Auth API-key table',
+    [],
+    'no local table; hosted machine credentials are written to source table apikey',
     ['mintMachineCredential', 'deleteMachineCredential'],
   ),
   ...writeEntries(
