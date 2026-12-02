@@ -31,7 +31,7 @@ import { sendRecordInvitationEmail } from '../mail/invitation-mailer.ts'
 import { sendPasswordResetEmail } from '../mail/password-reset-mailer.ts'
 import { ensureMemberConfigRemovalSafe } from './record-config-access-removal.ts'
 import { RECORD_INVITATION_EXPIRES_IN_SECONDS } from './record-invitation.ts'
-import { machineIdFromCredentialName } from './record-machine-credentials.ts'
+import { machineCredentialName, machineIdFromCredentialName } from './record-machine-credentials.ts'
 import { keepOwnerWrite } from './record-member-permission.ts'
 import { activeMembershipSpace } from './record-membership.ts'
 import { RECORD_POOL_IDLE_TIMEOUT_SECONDS, recordPool } from './record-pool.ts'
@@ -615,7 +615,10 @@ export async function recordApiKeyIdentity(
   const spaceId = Reflect.get(metadata, 'spaceId')
   if (typeof machineId !== 'string' || typeof spaceId !== 'string') return null
   if (machineIdFromCredentialName(key.name) !== machineId) return null
-  return { ...(await recordIdentity(url, user, spaceId)), machine: key.name }
+  return {
+    ...(await recordIdentity(url, user, spaceId)),
+    machine: machineCredentialName(machineId),
+  }
 }
 
 export async function setActiveRecordSpaceForSession(
