@@ -2,6 +2,7 @@
 /** Fetches the live hosted claims needed to address task-audience messages. */
 
 import type { Database } from 'bun:sqlite'
+import { hostname } from 'node:os'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import { listAllBoardClaims } from '../record/record-api-client-board-claims.ts'
 import {
@@ -10,9 +11,42 @@ import {
   type HostedBoardMessage,
 } from '../record/record-board-contract.ts'
 import { withinHostedBoardRefreshBudget } from './board-hosted-refresh-budget.ts'
-import { parseAudience } from './board-policy.ts'
+import { OPERATOR_READER, parseAudience } from './board-policy.ts'
+import { basePresenceFacts } from './board-store.ts'
 
 type ClaimScope = { project: string; projectId: string; taskKeys: Set<string> }
+
+export function hostedPresenceFacts(claims: HostedBoardClaim[], database: Database, at: number) {
+  const readers = new Map<string, { role: 'operator' | 'architect'; taskKeys: Set<string> }>()
+  for (const claim of claims) {
+    if (
+      claim.closedAt !== null ||
+      Date.parse(claim.lapsesAt) <= at ||
+      claim.subject.kind !== 'task'
+    )
+      continue
+    const reader = claim.holderSession ?? OPERATOR_READER
+    const fact = readers.get(reader) ?? {
+      role: claim.holderSession === null ? ('operator' as const) : ('architect' as const),
+      taskKeys: new Set<string>(),
+    }
+    fact.taskKeys.add(claim.subject.value)
+    readers.set(reader, fact)
+  }
+  return [
+    ...basePresenceFacts(database),
+    ...[...readers].map(([reader, fact]) => ({
+      reader,
+      readerRunRecordId: null,
+      role: fact.role,
+      project: '',
+      machine: hostname(),
+      live: true,
+      taskKeys: fact.taskKeys,
+      taskAudienceOnly: true,
+    })),
+  ]
+}
 
 export function hostedTaskClaimScopes(
   messages: HostedBoardMessage[],

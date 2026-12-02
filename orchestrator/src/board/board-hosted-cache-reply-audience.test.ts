@@ -105,15 +105,17 @@ test('hosted reply audiences survive caching and select explicit or default part
   const clock = Date.parse('2026-10-05T12:02:00.000Z')
 
   expect(storedDirected.audience).toBe('session:chosen-reader')
-  expect(await cachedMessageAddressed(change(storedDirected), 'chosen-reader', clock, database)).toBe(
-    true,
-  )
+  expect(
+    await cachedMessageAddressed(change(storedDirected), 'chosen-reader', clock, database),
+  ).toBe(true)
   expect(
     await cachedMessageAddressed(change(storedDirected), 'thread-participant', clock, database),
   ).toBe(false)
   expect(await cachedMessageAddressed(change(defaulted), 'root-author', clock, database)).toBe(true)
-  expect(await cachedMessageAddressed(change(defaulted), 'thread-participant', clock, database)).toBe(
+  expect(
+    await cachedMessageAddressed(change(defaulted), 'thread-participant', clock, database),
+  ).toBe(true)
+  expect(await cachedMessageAddressed(change(defaulted), 'chosen-reader', clock, database)).toBe(
     true,
   )
-  expect(await cachedMessageAddressed(change(defaulted), 'chosen-reader', clock, database)).toBe(true)
 })

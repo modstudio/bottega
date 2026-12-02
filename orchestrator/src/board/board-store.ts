@@ -281,6 +281,7 @@ function workerPresenceFacts(database: ReturnType<typeof db>) {
 }
 
 function claimPresenceFacts(database: ReturnType<typeof db>, at: number) {
+  requireLocalBoardRead(process.env, database)
   const claims = database
     .query(
       `SELECT project,holder_kind,holder_session,subject_value,lapses_at,run_record_id
@@ -334,44 +335,8 @@ function claimPresenceFacts(database: ReturnType<typeof db>, at: number) {
   }))
 }
 
-function basePresenceFacts(database: ReturnType<typeof db>) {
+export function basePresenceFacts(database: ReturnType<typeof db>) {
   return [...architectPresenceFacts(database), ...workerPresenceFacts(database)]
-}
-
-export function hostedPresenceFacts(
-  claims: import('../record/record-board-contract.ts').HostedBoardClaim[],
-  database = db(),
-  at = Date.now(),
-) {
-  const readers = new Map<string, { role: 'operator' | 'architect'; taskKeys: Set<string> }>()
-  for (const claim of claims) {
-    if (
-      claim.closedAt !== null ||
-      Date.parse(claim.lapsesAt) <= at ||
-      claim.subject.kind !== 'task'
-    )
-      continue
-    const reader = claim.holderSession ?? OPERATOR_READER
-    const fact = readers.get(reader) ?? {
-      role: claim.holderSession === null ? ('operator' as const) : ('architect' as const),
-      taskKeys: new Set<string>(),
-    }
-    fact.taskKeys.add(claim.subject.value)
-    readers.set(reader, fact)
-  }
-  return [
-    ...basePresenceFacts(database),
-    ...[...readers].map(([reader, fact]) => ({
-      reader,
-      readerRunRecordId: null,
-      role: fact.role,
-      project: '',
-      machine: hostname(),
-      live: true,
-      taskKeys: fact.taskKeys,
-      taskAudienceOnly: true,
-    })),
-  ]
 }
 
 export function presenceFacts(database = db(), at = Date.now()) {

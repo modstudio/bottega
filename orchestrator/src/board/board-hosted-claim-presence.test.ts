@@ -1,0 +1,127 @@
+import { beforeEach, expect, test } from 'bun:test'
+import { newRecordId } from '../../../shared/record/schema.ts'
+import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
+import { db } from '../database/db.ts'
+import { listAllBoardClaims } from '../record/record-api-client-board-claims.ts'
+import type { HostedBoardClaim, HostedBoardMessage } from '../record/record-board-contract.ts'
+import { hostedPresenceFacts, prefetchHostedTaskClaims } from './board-hosted-claim-presence.ts'
+
+const PROJECT_ID = '01990000-0000-7000-8000-000000000010'
+const PROJECT_NAME = 'claim-presence-project'
+
+beforeEach(() => {
+  db()
+    .query('INSERT INTO project(record_id,name,path,settings) VALUES (?,?,?,?)')
+    .run(PROJECT_ID, PROJECT_NAME, '/tmp/claim-presence-project', '{}')
+})
+
+const message = (audience: string): HostedBoardMessage => {
+  return {
+    id: newRecordId(),
+    kind: 'notice',
+    threadRootId: null,
+    title: 'Claim presence',
+    body: 'Scoped claim message.',
+    audience,
+    origin: {
+      kind: 'architect',
+      session: 'author',
+      harness: 'claude',
+      project: PROJECT_NAME,
+      projectStored: true,
+      runId: null,
+    },
+    senderTags: [],
+    createdAt: '2026-10-05T12:00:00.000Z',
+    expiresAt: '2027-10-05T12:00:00.000Z',
+    withdrawnAt: null,
+    state: 'open',
+    acceptedReplyId: null,
+    acceptedBy: null,
+    acceptedAt: null,
+    noteId: null,
+    notePendingError: null,
+    revision: '1',
+    scopeProjectIds: [PROJECT_ID],
+    recipientUserIds: [],
+    claimId: null,
+    authorUserId: newRecordId(),
+    authorSession: 'author',
+    ackRequired: false,
+    ackDeadline: null,
+  }
+}
+
+const claim = (value: string): HostedBoardClaim => ({
+  id: newRecordId(),
+  project: PROJECT_NAME,
+  subject: { kind: 'task', value },
+  holder: newRecordId(),
+  holderSession: 'holder',
+  note: null,
+  runId: null,
+  takenAt: '2026-10-05T11:00:00.000Z',
+  renewedAt: '2026-10-05T11:00:00.000Z',
+  lapsesAt: '2027-10-05T11:00:00.000Z',
+  live: true,
+  closedAt: null,
+  closeReason: null,
+  previousClaimIds: [],
+  supersededByClaimId: null,
+})
+
+test('the claim client helper reads every page exactly once', async () => {
+  const pages = [[claim('DEV-1')], [claim('DEV-2')]]
+  const after: Array<string | undefined> = []
+  const client = {
+    ...createMemoryRecordApiClient(),
+    listBoardClaims: async (
+      _project: string,
+      _id?: string | null,
+      options?: { after?: string },
+    ) => {
+      after.push(options?.after)
+      const index = options?.after ? 1 : 0
+      return { claims: pages[index]!, nextCursor: index === 0 ? 'next' : null }
+    },
+  }
+  expect(await listAllBoardClaims(client, PROJECT_NAME, PROJECT_ID)).toEqual(pages.flat())
+  expect(after).toEqual([undefined, 'next'])
+})
+
+test('claim presence prefetch skips ordinary batches and makes one scoped call for many tasks', async () => {
+  let calls = 0
+  const client = {
+    ...createMemoryRecordApiClient(),
+    listBoardClaims: async () => {
+      calls += 1
+      return { claims: [claim('DEV-1'), claim('DEV-2')], nextCursor: null }
+    },
+  }
+  const ordinary = message('architects')
+  expect(
+    await prefetchHostedTaskClaims({
+      messages: [ordinary],
+      database: db(),
+      client,
+      deadline: Date.now() + 1_000,
+    }),
+  ).toEqual([])
+  expect(calls).toBe(0)
+
+  const claims = await prefetchHostedTaskClaims({
+    messages: [message('task:DEV-1'), message('task:DEV-2')],
+    database: db(),
+    client,
+    deadline: Date.now() + 1_000,
+  })
+  expect(claims.map((row) => row.subject.value)).toEqual(['DEV-1', 'DEV-2'])
+  expect(calls).toBe(1)
+})
+
+test('hosted claim presence includes only claims live at the read clock', () => {
+  const live = claim('DEV-LIVE')
+  const expired = { ...claim('DEV-EXPIRED'), lapsesAt: '2026-10-05T11:59:59.999Z' }
+  const facts = hostedPresenceFacts([live, expired], db(), Date.parse('2026-10-05T12:00:00Z'))
+  expect(facts.find((fact) => fact.reader === 'holder')?.taskKeys).toEqual(new Set(['DEV-LIVE']))
+})

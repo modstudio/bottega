@@ -549,50 +549,43 @@ async function pendingAcknowledgements(
   ]
 }
 
-export async function pendingBoardDelivery(input: DeliveryInput): Promise<PendingBoardDelivery> {
-  requireRealSession(input.session, 'board pending')
-  const database = input.database ?? writableDb()
-  const clock = input.clock ?? Date.now()
-  const refresh = await refreshForPendingBoardDelivery(input, database)
-  if (refresh.warning) return unavailableBoardDelivery(refresh.warning)
-  const localMode = refresh.localMode
-  const client = input.client ?? recordApiClient()
-  let hostedClaims: HostedBoardClaim[] = refresh.claims ?? []
-  let claimWarning: string | null = null
-  if (!localMode && refresh.claims === undefined) {
-    try {
-      hostedClaims = await prefetchHostedTaskClaims({
-        messages: cachedRows(database).map((row) => row.message),
-        database,
-        client,
-        deadline: Date.now() + (input.claimReadDeadlineMs ?? BOARD_RECEIPT_WRITE_BUDGET_MS),
-      })
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
-      claimWarning = `Task-audience board delivery was withheld because hosted claims could not be read: ${reason}.`
-      if (!input.withholdTaskAudienceOnClaimFailure)
-        return unavailableBoardDelivery(
-          hostedBoardStoppedMessage(
-            'delivery',
-            { status: 'failed', applied: 0, reason },
-            HOSTED_BOARD_SIDE_CHANNEL_STOPPED_REMEDY,
-          ),
+async function pendingHostedClaims(
+  input: DeliveryInput,
+  database: Database,
+  localMode: boolean,
+  refreshedClaims: HostedBoardClaim[] | undefined,
+  client: RecordApiClient,
+): Promise<{ claims: HostedBoardClaim[]; warning: string | null; stopped: string | null }> {
+  if (localMode || refreshedClaims !== undefined)
+    return { claims: refreshedClaims ?? [], warning: null, stopped: null }
+  try {
+    const claims = await prefetchHostedTaskClaims({
+      messages: cachedRows(database).map((row) => row.message),
+      database,
+      client,
+      deadline: Date.now() + (input.claimReadDeadlineMs ?? BOARD_RECEIPT_WRITE_BUDGET_MS),
+    })
+    return { claims, warning: null, stopped: null }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    const warning = `Task-audience board delivery was withheld because hosted claims could not be read: ${reason}.`
+    const stopped = input.withholdTaskAudienceOnClaimFailure
+      ? null
+      : hostedBoardStoppedMessage(
+          'delivery',
+          { status: 'failed', applied: 0, reason },
+          HOSTED_BOARD_SIDE_CHANNEL_STOPPED_REMEDY,
         )
-    }
+    return { claims: [], warning, stopped }
   }
-  const beganAt = boardReaderBeganAt(input.session, database)
-  const claimReplySuccessors = input.claimReplySuccessors ?? true
-  const { localRows, localPush, hostedPush } = await claimPendingPushes(
-    input,
-    database,
-    clock,
-    localMode,
-    claimReplySuccessors,
-    hostedClaims,
-    client,
-  )
-  const unread: BoardDelivery[] = [
-    ...(localPush?.notices ?? []).map((message) => ({
+}
+
+function unreadPushDeliveries(
+  localPush: ReturnType<typeof claimPushNotices>,
+  hostedPush: Awaited<ReturnType<typeof claimCachedHostedForPush>> | null,
+): BoardDelivery[] {
+  return [
+    ...localPush.notices.map((message) => ({
       id: String(message.number),
       text:
         boardDeliveryForm(message.purpose, 'running') === 'full' ? message.text : message.oneLine,
@@ -613,6 +606,31 @@ export async function pendingBoardDelivery(input: DeliveryInput): Promise<Pendin
         purpose: message.purpose,
       })),
   ]
+}
+
+export async function pendingBoardDelivery(input: DeliveryInput): Promise<PendingBoardDelivery> {
+  requireRealSession(input.session, 'board pending')
+  const database = input.database ?? writableDb()
+  const clock = input.clock ?? Date.now()
+  const refresh = await refreshForPendingBoardDelivery(input, database)
+  if (refresh.warning) return unavailableBoardDelivery(refresh.warning)
+  const localMode = refresh.localMode
+  const client = input.client ?? recordApiClient()
+  const claimRead = await pendingHostedClaims(input, database, localMode, refresh.claims, client)
+  if (claimRead.stopped) return unavailableBoardDelivery(claimRead.stopped)
+  const hostedClaims = claimRead.claims
+  const beganAt = boardReaderBeganAt(input.session, database)
+  const claimReplySuccessors = input.claimReplySuccessors ?? true
+  const { localRows, localPush, hostedPush } = await claimPendingPushes(
+    input,
+    database,
+    clock,
+    localMode,
+    claimReplySuccessors,
+    hostedClaims,
+    client,
+  )
+  const unread = unreadPushDeliveries(localPush, hostedPush)
   const pending = await pendingAcknowledgements(
     input,
     beganAt,
@@ -651,7 +669,7 @@ export async function pendingBoardDelivery(input: DeliveryInput): Promise<Pendin
     warning: deliveryWarning(
       localPush?.warning ?? null,
       hostedPush?.warning ?? null,
-      claimWarning,
+      claimRead.warning,
       deferredReplySuccessorWarning(
         [
           ...(localPush?.deferredReplySuccessors ?? []),

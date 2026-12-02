@@ -20,7 +20,6 @@ import {
   RecordApiRequestError,
   recordApiClient,
 } from '../record/record-api-client.ts'
-import { listAllBoardClaims } from '../record/record-api-client-board-claims.ts'
 import type {
   HostedBoardMessage,
   HostedBoardReceipt,
@@ -929,15 +928,16 @@ export async function boardClaimsOfSession(
       .filter((claim) => claim.holder === session)
       .map(claimResult)
   }
-  const listed = await Promise.all(
-    projects({}, database).map((project) =>
-      listAllBoardClaims(hostedClient(c), project.name, project.recordId, {
-        openOnly: !all,
-        holderSession: session,
-      }),
-    ),
+  return (
+    await Promise.all(
+      projects({}, database).map(({ name, recordId }) =>
+        hostedClient(c).listAllBoardClaims(name, recordId, {
+          openOnly: !all,
+          holderSession: session,
+        }),
+      ),
+    )
   )
-  return listed
     .flat()
     .filter((claim) => all || claim.live)
     .map(claimResult)
@@ -1000,8 +1000,7 @@ export async function boardClaimList(
       ).claims.map(claimResult),
     }
   const resolvedProject = claimProject(project, c.env, c.cwd, c.database, coverageAuthority)
-  const hosted = await listAllBoardClaims(
-    hostedClient(c),
+  const hosted = await hostedClient(c).listAllBoardClaims(
     resolvedProject,
     projectRowByName(resolvedProject, c.database)?.recordId ?? null,
     { openOnly: !all },

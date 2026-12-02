@@ -43,7 +43,7 @@ const message = (index: number): HostedBoardMessage => ({
   ackDeadline: null,
 })
 
-test('hosted claims batch tag and reader receipt reads independent of cache size', () => {
+test('hosted claims batch tag and reader receipt reads independent of cache size', async () => {
   const database = db()
   database
     .query(

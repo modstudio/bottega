@@ -19,35 +19,39 @@ import {
 } from '../record/record-board-contract.ts'
 import type { HostedCacheNotice } from './board-hosted-cache-contract.ts'
 import { hostedMessageIsLive } from './board-hosted-cache-readers.ts'
+import { renderCachedHostedMessage } from './board-hosted-cache-render.ts'
 import { hostedBoardRevisionIsStale } from './board-hosted-cache-revision.ts'
-import { hostedTaskClaimScopes, prefetchHostedTaskClaims } from './board-hosted-claim-presence.ts'
+import {
+  hostedPresenceFacts,
+  hostedTaskClaimScopes,
+  prefetchHostedTaskClaims,
+} from './board-hosted-claim-presence.ts'
 import { hostedBoardPresence } from './board-hosted-presence.ts'
 import { cacheHostedBoardReceipt } from './board-hosted-receipt-cache.ts'
 import { BUDGET_SPENT, withinHostedBoardRefreshBudget } from './board-hosted-refresh-budget.ts'
 import { takeHostedReportReplySuccessor } from './board-hosted-successor.ts'
-import { hostedBoardVerificationNoticeDecision } from './board-hosted-verification-policy.ts'
-import { boardMode } from './board-mode.ts'
 import {
-  boardHeaderValue,
-  messageCanBeReaped,
-  OPERATOR_READER,
-  parseAudience,
-} from './board-policy.ts'
+  BOARD_MONITOR_UNVERIFIED_ANNOUNCED_KEY,
+  BOARD_REFRESH_AT_KEY,
+  BOARD_REFRESH_OUTCOME_KEY,
+  BOARD_VERIFIED_AT_KEY,
+  hostedBoardVerificationWarning,
+  recordHostedBoardRefresh,
+  takeHostedBoardVerificationTransition,
+} from './board-hosted-verification.ts'
+import { boardMode } from './board-mode.ts'
+import { messageCanBeReaped, OPERATOR_READER, parseAudience } from './board-policy.ts'
 import {
   type DeferredReplySuccessor,
   missingReaderStartWarning,
   replySuccessorAddressing,
   selectPushNotices,
 } from './board-push-policy.ts'
-import { renderBoardNotice, renderBoardNoticeOneLine } from './board-render.ts'
+import { renderBoardNoticeOneLine } from './board-render.ts'
 import * as replyAudience from './board-reply-audience.ts'
-import { boardReaderBeganAt, hostedPresenceFacts, originText, recipients } from './board-store.ts'
+import { boardReaderBeganAt, originText, recipients } from './board-store.ts'
 import type { BoardTag } from './board-tags.ts'
-import {
-  renderBoardQuestion,
-  renderBoardReply,
-  renderBoardReplyDelivery,
-} from './board-thread-render.ts'
+import { renderBoardReplyDelivery } from './board-thread-render.ts'
 import {
   type BoardDestinationResolver,
   type BoardPresenceDestinationResolver,
@@ -58,15 +62,15 @@ import {
 export type { HostedCacheNotice } from './board-hosted-cache-contract.ts'
 
 export const BOARD_REFRESH_CURSOR_KEY = 'board_hosted_change_cursor'
-const BOARD_REFRESH_AT_KEY = 'board_hosted_refresh_at'
-export const BOARD_REFRESH_OUTCOME_KEY = 'board_hosted_refresh_outcome'
 const BOARD_REFRESH_USER_KEY = 'board_hosted_signed_in_user'
 export const BOARD_CACHE_OWNER_KEY = 'board_hosted_cache_owner'
-const BOARD_VERIFIED_AT_KEY = 'board_hosted_verified_at'
-const BOARD_MONITOR_UNVERIFIED_ANNOUNCED_KEY = 'board_hosted_monitor_unverified_announced'
 export const BOARD_RECEIPT_WRITE_BUDGET_MS = 250
 export const BOARD_READ_REFRESH_BUDGET_MS = 500
-export const BOARD_VERIFICATION_WARNING_MAX_CHARS = 500
+export {
+  BOARD_REFRESH_OUTCOME_KEY,
+  hostedBoardVerificationWarning,
+  takeHostedBoardVerificationTransition,
+}
 
 type RefreshInput = {
   budgetMs: number
@@ -96,14 +100,6 @@ function setMeta(database: Database, key: string, value: string): void {
       'INSERT INTO schema_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
     )
     .run(key, value)
-}
-
-function recordRefresh(database: Database, at: number, outcome: string): void {
-  writeTransaction(() => {
-    setMeta(database, BOARD_REFRESH_AT_KEY, new Date(at).toISOString())
-    setMeta(database, BOARD_REFRESH_OUTCOME_KEY, outcome)
-    if (outcome === 'success') setMeta(database, BOARD_VERIFIED_AT_KEY, new Date(at).toISOString())
-  }, database)
 }
 
 export function queueHostedBoardAcknowledgement(
@@ -294,7 +290,7 @@ function refreshFailure(
   applied: number,
 ): HostedBoardRefresh {
   const reason = error instanceof Error ? error.message : String(error)
-  recordRefresh(database, now(), `failed: ${reason}`)
+  recordHostedBoardRefresh(database, now(), `failed: ${reason}`)
   if (reason === BUDGET_SPENT) {
     return { status: 'incomplete', applied }
   }
@@ -392,7 +388,7 @@ export async function refreshHostedBoard(input: RefreshInput): Promise<HostedBoa
       deadline,
       now,
     })
-    recordRefresh(database, now(), 'success')
+    recordHostedBoardRefresh(database, now(), 'success')
     return {
       status: caughtUp ? 'success' : 'incomplete',
       applied: tally.applied,
@@ -751,93 +747,6 @@ export async function cachedMessageAddressed(
   return messageAddressed(row, loadClaimContext(database, reader, true, clock, row, null, claims))
 }
 
-export function hostedBoardVerificationWarning(database: Database = db()): string | null {
-  const outcome = meta(database, BOARD_REFRESH_OUTCOME_KEY)
-  if (!outcome?.startsWith('failed:')) return null
-  const failedAt = boardHeaderValue(meta(database, BOARD_REFRESH_AT_KEY) ?? 'an unknown time')
-  const verifiedAt = boardHeaderValue(meta(database, BOARD_VERIFIED_AT_KEY) ?? 'never')
-  const reason = boardHeaderValue(outcome.slice('failed:'.length).trim() || 'unknown failure')
-  const identity = meta(database, BOARD_REFRESH_USER_KEY) ? '' : '; identity is unverified'
-  return boardHeaderValue(
-    `Hosted board cache is unverified; last verified ${verifiedAt}; refresh failed at ${failedAt}: ${reason}${identity}.`,
-  ).slice(0, BOARD_VERIFICATION_WARNING_MAX_CHARS)
-}
-
-export function takeHostedBoardVerificationTransition(
-  database: Database = writableDb(),
-  now = Date.now(),
-): string | null {
-  const warning = hostedBoardVerificationWarning(database)
-  const currentlyUnverified = warning !== null
-  const unverifiedNoticeAnnounced =
-    meta(database, BOARD_MONITOR_UNVERIFIED_ANNOUNCED_KEY) === 'announced'
-  const decision = hostedBoardVerificationNoticeDecision({
-    currentlyUnverified,
-    lastVerifiedAt: meta(database, BOARD_VERIFIED_AT_KEY),
-    now,
-    unverifiedNoticeAnnounced,
-  })
-  writeTransaction(() => {
-    setMeta(
-      database,
-      BOARD_MONITOR_UNVERIFIED_ANNOUNCED_KEY,
-      currentlyUnverified && (unverifiedNoticeAnnounced || decision === 'announce-unverified')
-        ? 'announced'
-        : 'unannounced',
-    )
-  }, database)
-  if (decision === 'announce-unverified') return warning
-  if (decision === 'announce-recovered')
-    return `Hosted board cache is verified again at ${meta(database, BOARD_VERIFIED_AT_KEY) ?? 'an unknown time'}.`
-  return null
-}
-
-function renderCached(
-  message: HostedBoardMessage,
-  tags: BoardTag[],
-  rows: HostedBoardMessage[],
-  worker: boolean,
-): string {
-  if (message.kind === 'reply') {
-    const root = rows.find((candidate) => candidate.id === message.threadRootId)
-    return renderBoardReply({
-      id: message.id,
-      origin: originText(message.origin),
-      rootId: message.threadRootId ?? 'unknown',
-      rootTitle: root?.title ?? '',
-      audience: root?.audienceDescription,
-      body: message.body,
-    })
-  }
-  if (message.kind === 'question')
-    return renderBoardQuestion({
-      id: message.id,
-      origin: originText(message.origin),
-      title: message.title ?? '',
-      audience: message.audienceDescription,
-      body: message.body,
-      expiresAt: message.expiresAt ?? '',
-      tags: tags.filter((tag) => tag.origin === 'sender').map((tag) => `${tag.kind}:${tag.value}`),
-    })
-  return renderBoardNotice({
-    id: message.id,
-    kind: message.kind,
-    purpose: message.purpose ?? 'information',
-    authorKind: message.origin.kind,
-    authorSession: message.authorSession,
-    authorHarness: message.origin.harness,
-    authorProject: message.origin.project,
-    authorRunId: message.origin.runId,
-    title: message.title ?? '',
-    audience: message.audienceDescription,
-    body: message.body,
-    expiresAt: message.expiresAt ?? '',
-    ackRequired: message.ackRequired,
-    tags: tags.filter((tag) => tag.origin === 'sender'),
-    worker,
-  })
-}
-
 export async function claimCachedHosted(
   reader: string,
   all = false,
@@ -877,7 +786,12 @@ function claimCachedHostedFromContext(
     .map(({ message, tags, successor }) => {
       const notice = {
         id: message.id,
-        text: renderCached(message, tags, context.messages, context.readerRunRecordId !== null),
+        text: renderCachedHostedMessage(
+          message,
+          tags,
+          context.messages,
+          context.readerRunRecordId !== null,
+        ),
         oneLine:
           message.kind === 'reply'
             ? renderBoardReplyDelivery({

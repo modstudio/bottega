@@ -12,7 +12,6 @@ import {
   BOARD_CACHE_OWNER_KEY,
   BOARD_REFRESH_CURSOR_KEY,
   BOARD_REFRESH_OUTCOME_KEY,
-  BOARD_VERIFICATION_WARNING_MAX_CHARS,
   cachedAudienceAtPosting,
   cachedMessageAddressed,
   claimCachedHosted,
@@ -24,6 +23,7 @@ import {
   reapHostedBoardCache,
   refreshHostedBoard,
 } from './board-hosted-cache.ts'
+import { BOARD_VERIFICATION_WARNING_MAX_CHARS } from './board-hosted-verification.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from './board-mode.ts'
 
 const userId = '01990000-0000-7000-8000-000000000001'
@@ -238,7 +238,7 @@ test('routing narrows own-user audiences and withholds questions from worker cha
   ).toBe(false)
 })
 
-test('architects all reaches the authors sessions in two projects with one acknowledgement', () => {
+test('architects all reaches the authors sessions in two projects with one acknowledgement', async () => {
   const database = db()
   database
     .query('INSERT INTO schema_meta(key,value) VALUES (?,?)')
