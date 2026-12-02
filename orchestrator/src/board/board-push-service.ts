@@ -559,8 +559,15 @@ async function pendingHostedClaims(
   if (localMode || refreshedClaims !== undefined)
     return { claims: refreshedClaims ?? [], warning: null, stopped: null }
   try {
+    const pendingMessages = cachedRows(database)
+      .map((row) => row.message)
+      .filter((message) => {
+        const receipt = receiptAt(database, 'hosted', message.id, input.session)
+        return receipt.delivered_at === null ||
+          (message.ackRequired && receipt.acknowledged_at === null)
+      })
     const claims = await prefetchHostedTaskClaims({
-      messages: cachedRows(database).map((row) => row.message),
+      messages: pendingMessages,
       database,
       client,
       deadline: Date.now() + (input.claimReadDeadlineMs ?? BOARD_RECEIPT_WRITE_BUDGET_MS),

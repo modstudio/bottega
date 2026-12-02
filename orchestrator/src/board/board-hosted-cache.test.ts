@@ -6,7 +6,11 @@ import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
 import { fixtureProjectRecordId } from '../database/test-database.fixture.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
-import type { HostedBoardChange, HostedBoardMessage } from '../record/record-board-contract.ts'
+import type {
+  HostedBoardChange,
+  HostedBoardClaim,
+  HostedBoardMessage,
+} from '../record/record-board-contract.ts'
 import { hostedBoardMessageView } from '../record/record-board-messages.ts'
 import {
   BOARD_CACHE_OWNER_KEY,
@@ -335,6 +339,32 @@ test('reader routing covers local audiences, context, hosted run ids, nobody her
     )
     .run(createdAt, createdAt, '2099-01-01T00:00:00.000Z', newRecordId())
   expect(await addressed('task:DEV-CLAIM', 'claim-holder')).toBe(false)
+  const hostedClaim: HostedBoardClaim = {
+    id: newRecordId(),
+    project: 'cache-project',
+    subject: { kind: 'task', value: 'DEV-CLAIM' },
+    holder: newRecordId(),
+    holderSession: 'hosted-claim-holder',
+    note: null,
+    runId: null,
+    takenAt: '2026-10-05T11:00:00.000Z',
+    renewedAt: '2026-10-05T11:00:00.000Z',
+    lapsesAt: '2027-10-05T11:00:00.000Z',
+    live: true,
+    closedAt: null,
+    closeReason: null,
+    previousClaimIds: [],
+    supersededByClaimId: null,
+  }
+  expect(
+    await cachedMessageAddressed(
+      { message: message({ audience: 'task:DEV-CLAIM' }), tags: [] },
+      'hosted-claim-holder',
+      clock,
+      database,
+      [hostedClaim],
+    ),
+  ).toBe(true)
   expect(await addressed('session:cache-reader', 'cache-reader')).toBe(true)
   expect(await addressed(`run:${recordId}`, `run:${root.id}`)).toBe(true)
   expect(await addressed('session:nobody-on-this-machine', 'cache-reader')).toBe(false)
