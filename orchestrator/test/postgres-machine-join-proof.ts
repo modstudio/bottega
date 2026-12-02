@@ -563,6 +563,50 @@ export function registerMachineJoinProof(input: ProofInput): void {
     }
   })
 
+  test('a current joiner completes when an old approver sends no credential', async () => {
+    const fixture = await setupFixture('old-approver')
+    try {
+      const output: string[] = []
+      const realClient = fixture.approver.client
+      const oldApproverClient: ConfigClient = {
+        ...realClient,
+        mintMachineCredential: async (machineId) => ({
+          id: newRecordId(),
+          name: `machine:${machineId}`,
+          start: null,
+          key: 'old-approver-does-not-send-this-key',
+        }),
+        postMachineJoinMessage: async (...args) => {
+          if (args[2] === 'credential') return { stored: true }
+          return realClient.postMachineJoinMessage(...args)
+        },
+      }
+      fixture.approver.client = oldApproverClient
+      let resolveCode!: (code: string) => void
+      const code = new Promise<string>((resolve) => (resolveCode = resolve))
+      const startedAt = performance.now()
+      const joined = machineJoin(fixture.selected, {
+        client: fixture.joiner.client,
+        env: fixture.joiner.env,
+        pollMs: 1,
+        output: (line) => {
+          output.push(line)
+          if (output.length === 1) resolveCode(line)
+        },
+      })
+      const approved = approve(fixture, await code)
+      await expect(Promise.all([joined, approved])).resolves.toHaveLength(2)
+      expect(performance.now() - startedAt).toBeLessThan(2_000)
+      expect(output.join('\n')).toContain(`${PLATFORM_SLUG} record sign-in --email <email>`)
+      expect(readRecordMachineKey(fixture.joiner.env)).toBeNull()
+      expect(
+        input.succeeds(`SELECT count(*) FROM apikey WHERE reference_id='${input.userId()}'::uuid;`),
+      ).toBe('0')
+    } finally {
+      await deleteFixture(fixture)
+    }
+  })
+
   test('an unapproved trust-log add is refused and wraps no data key', async () => {
     const fixture = await setupFixture('untrusted-add')
     try {
