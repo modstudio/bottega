@@ -5,6 +5,7 @@ import { recordApiError } from '../../src/record/record-api-client-error.ts'
 import type { RecordClientRequest } from '../../src/record/record-api-client-paths.ts'
 import type { RecordIdentity } from '../../src/record/record-auth.ts'
 import {
+  listHostedBoardClaims,
   releaseHostedBoardSessionClaims,
   takeHostedBoardClaim,
 } from '../../src/record/record-board-claims.ts'
@@ -100,6 +101,7 @@ export async function createRecordContractFixture(
       listTaskFlowStages: listRecordTaskFlowStages,
       writeTaskFlow: writeRecordTaskFlow,
       takeBoardClaim: takeHostedBoardClaim,
+      listBoardClaims: listHostedBoardClaims,
       releaseBoardSessionClaims: releaseHostedBoardSessionClaims,
       countCacheRows: countRecordCacheRows,
       countDocs: countRecordDocs,

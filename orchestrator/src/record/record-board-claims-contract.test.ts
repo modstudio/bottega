@@ -6,7 +6,11 @@ import {
   type RecordContractFixture,
 } from '../../test/fixtures/record-contract.ts'
 
-const contractRoutes = ['PUT /v1/board/claims', 'POST /v1/board/claims/release-session'] as const
+const contractRoutes = [
+  'GET /v1/board/claims',
+  'PUT /v1/board/claims',
+  'POST /v1/board/claims/release-session',
+] as const
 
 const PROJECT = '01990000-0000-7000-8000-000000024580'
 const MACHINE = '01990000-0000-7000-8000-000000024581'
@@ -104,4 +108,11 @@ test('a session releases its live hosted claims through the record contract', as
       { destinationSpaceId: RECORD_CONTRACT_SPACE_A },
     ),
   ).toEqual({ released: 1 })
+})
+
+test('the released board claim list request remains accepted', async () => {
+  const response = await fixture.client.listBoardClaims('contract-project', PROJECT, {
+    openOnly: true,
+  })
+  expect(response).toMatchObject({ claims: expect.any(Array) })
 })

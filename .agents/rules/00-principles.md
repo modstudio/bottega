@@ -24,12 +24,17 @@ data because architect attention is the scarce resource.
 ## Design from the multi-space hosted platform
 
 Design from the hosted multi-space platform; on a hosted install the
-record is the truth. A hosted table is written straight to the record and kept
-locally only as a declared read cache; `scripts/check-hosted-local-sql.ts`
-refuses other local reads. A write that cannot reach it stops with a remedy,
+record is the truth. A hosted table is written straight to the record and read
+live from it; a local copy of hosted data needs a measured reason the user has
+ruled on. `scripts/check-hosted-local-sql.ts` refuses other local reads. A write that cannot reach it stops with a remedy,
 never queued. A synced table is written locally and pushed on a schedule. A
 machine table is state no other machine cares about. A local-only install keeps
 every table. A hosted table without a home names its task.
+
+Every hosted read is bounded: it is scoped by the filters its caller needs,
+capped in rows by the server with paging, and raced against a deadline. No
+hosted read returns a whole table, space or project. This rule is enforced by
+review.
 
 Table lifecycle and identity-class rules are in `.agents/contexts/table-lifecycle.md`.
 

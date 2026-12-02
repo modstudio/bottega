@@ -64,10 +64,6 @@
     "reason": "untested"
   },
   {
-    "route": "GET /v1/board/claims",
-    "reason": "untested"
-  },
-  {
     "route": "GET /v1/board/messages",
     "reason": "untested"
   },
