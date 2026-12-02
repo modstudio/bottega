@@ -92,6 +92,7 @@ test('tracker backfill never queues or overwrites a local row with a missing upd
           table: 'hub_task',
           id: taskId,
           op: 'upsert',
+          expected_revision: 0,
           row: {
             id: taskId,
             key: taskKey,

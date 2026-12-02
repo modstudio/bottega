@@ -121,7 +121,8 @@ function insertTaskAndEvent(
        VALUES (?,'DEV-1','workshop',?,'First','active','active','mcp',?,?)`,
     )
     .run(localTaskId, projectId, at, at)
-  if (options.queueTask) queueHostedChange(conn, HOSTED_TASK_TABLE, localTaskId, 'upsert', at)
+  // An unguarded full task upsert is refused with 428, so the task goes as insert-if-absent.
+  if (options.queueTask) queueHostedChange(conn, HOSTED_TASK_TABLE, localTaskId, 'upsert', at, [])
   conn
     .query(
       `INSERT INTO task_status_event (record_id,task_key,task_record_id,at,from_status,to_status)
@@ -230,7 +231,9 @@ beforeAll(async () => {
   database = await createHostedRecordFixture({ spaceId, userId })
   await database.exec(`INSERT INTO project(id,space_id,name,created_at)
     VALUES ('${projectId}','${spaceId}','workshop',now())`)
-  await apply([{ table: 'hub_task', id: taskId, op: 'upsert', row: taskRow() }])
+  await apply([
+    { table: 'hub_task', id: taskId, op: 'upsert', expected_revision: 0, row: taskRow() },
+  ])
 })
 
 beforeEach(resetFixtureStore)

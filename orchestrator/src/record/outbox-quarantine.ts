@@ -24,7 +24,7 @@ export type QuarantinedOutboxRow = {
 export type QuarantinedOutboxRowSummary = Omit<QuarantinedOutboxRow, 'payload'>
 
 export const QUARANTINED_OUTBOX_ROWS_SQL = `SELECT id,kind,row_id,payload,quarantine_reason,attempts,quarantined_at
-  FROM outbox WHERE ${QUARANTINED_UNRETIRED_OUTBOX_PREDICATE_SQL} ORDER BY id`
+  FROM outbox WHERE ${QUARANTINED_UNRETIRED_OUTBOX_PREDICATE_SQL} AND id > ? ORDER BY id LIMIT ?`
 
 type OutboxIdentity = {
   id: number
@@ -281,7 +281,11 @@ export function retireQuarantinedOutboxRowIfEligible(
   }, database)
 }
 
-export function quarantinedOutboxRows(database: Database = db()): QuarantinedOutboxRow[] {
+export function quarantinedOutboxRows(
+  database: Database = db(),
+  limit = Number.MAX_SAFE_INTEGER,
+  after = 0,
+): QuarantinedOutboxRow[] {
   return database
     .query<
       {
@@ -293,9 +297,9 @@ export function quarantinedOutboxRows(database: Database = db()): QuarantinedOut
         attempts: number
         quarantined_at: string
       },
-      []
+      [number, number]
     >(QUARANTINED_OUTBOX_ROWS_SQL)
-    .all()
+    .all(after, limit)
     .map((row) => ({
       id: row.id,
       kind: row.kind,

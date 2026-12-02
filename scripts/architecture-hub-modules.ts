@@ -347,13 +347,24 @@ export const hubModuleSpecs = [
   { file: 'hub/src/record-timestamp-guard.ts', allowed: [] },
   {
     file: 'hub/src/push-contract.ts',
-    allowed: ['../../shared/record-id.ts', '../../shared/task-source.ts'],
+    allowed: ['../../shared/brand.ts', '../../shared/record-id.ts', '../../shared/task-source.ts'],
   },
   {
     file: 'hub/src/task-row.ts',
     allowed: ['../../shared/task-source.ts', '../../shared/tracker-status-category.ts'],
   },
   { file: 'hub/src/outbox-lifecycle.ts', allowed: [] },
+  {
+    file: 'hub/src/outbox-leftover.ts',
+    allowed: [
+      'bun:sqlite',
+      '../../shared/brand.ts',
+      './hosted-write-mode.ts',
+      './outbox-row.ts',
+      './outbox-trace.ts',
+      './push-contract.ts',
+    ],
+  },
   { file: 'hub/src/day-id-adoption.ts', allowed: ['./push-contract.ts'] },
   { file: 'hub/src/outbox-fast-cycle.ts', allowed: [] },
   { file: 'hub/src/collect-cadence.ts', allowed: [] },
@@ -772,6 +783,7 @@ export const hubModuleSpecs = [
       './cli-program.ts',
       './db.ts',
       './outbox.ts',
+      './outbox-leftover.ts',
       './storage-lifecycle.ts',
       './table-storage-report.ts',
     ],

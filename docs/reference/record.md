@@ -192,13 +192,15 @@ apply pending hosted record migrations
 
 ## bottega record outbox
 
-**Synopsis:** `bottega record outbox [--json]`
+**Synopsis:** `bottega record outbox [--json] [--limit <n>] [--after <id>]`
 
 inspect and retry pending record writes
 
 ### Options
 
 - `--json`: print entries as JSON
+- `--limit <n>`: return at most n entries (default 50, max 500)
+- `--after <id>`: continue after an owner-qualified entry id
 
 ### Related
 

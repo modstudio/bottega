@@ -10,12 +10,17 @@ import type {
   PushedNoteAcknowledgement,
   PushedTask,
 } from './push-contract.ts'
-import { GUARDED_REVISION_FIELDS, RECORD_TIMESTAMP_FIELDS } from './push-contract.ts'
+import {
+  GUARDED_REVISION_FIELDS,
+  guardedChangeSubject,
+  RECORD_TIMESTAMP_FIELDS,
+} from './push-contract.ts'
 
 type GuardedStoredRow = object & { revision?: number; version?: string }
 
 export type PushGuardDecision =
   | { kind: 'ok' }
+  | { kind: 'precondition-required'; key: string | null }
   | {
       kind: 'revision-conflict'
       expected: number | string
@@ -30,10 +35,9 @@ export type PushGuardDecision =
       key: string
     }
 
-function changeKey(input: ParsedHostedPushChange): string {
-  if (input.op === 'delete') return input.id
-  const row = input.row as unknown as Record<string, unknown>
-  return String(row.key ?? row.task_key ?? input.id)
+function changeSubject(input: ParsedHostedPushChange): string | null {
+  const row = input.op === 'upsert' ? (input.row as unknown as Record<string, unknown>) : null
+  return guardedChangeSubject(input.table, row)
 }
 
 function storedRevision(
@@ -46,11 +50,34 @@ function storedRevision(
     : null
 }
 
+const carriesRevisionGuard = (input: ParsedHostedPushChange) =>
+  input.expected_revision !== undefined || Object.keys(input.from ?? {}).length > 0
+
+/**
+ * An upsert naming no fields and carrying no revision guard inserts an absent row and changes
+ * nothing on a stored one, so it needs no guard.
+ */
+export function insertsOnlyIfAbsent(input: ParsedHostedPushChange): boolean {
+  return (
+    input.op === 'upsert' &&
+    !carriesRevisionGuard(input) &&
+    'fields' in input &&
+    Array.isArray(input.fields) &&
+    input.fields.length === 0
+  )
+}
+
 export function decidePushGuards(
   input: ParsedHostedPushChange,
   current: GuardedStoredRow | undefined,
 ): PushGuardDecision {
   const currentRevision = storedRevision(input, current)
+  if (
+    input.table in GUARDED_REVISION_FIELDS &&
+    !carriesRevisionGuard(input) &&
+    !insertsOnlyIfAbsent(input)
+  )
+    return { kind: 'precondition-required', key: changeSubject(input) }
   if (input.expected_revision !== undefined) {
     const matches =
       input.expected_revision === 0
@@ -61,7 +88,7 @@ export function decidePushGuards(
         kind: 'revision-conflict',
         expected: input.expected_revision,
         current: currentRevision,
-        key: changeKey(input),
+        key: changeSubject(input) ?? input.id,
       }
   }
   for (const [field, expected] of Object.entries(input.from ?? {})) {
@@ -72,7 +99,7 @@ export function decidePushGuards(
         field,
         currentValue,
         currentRevision,
-        key: changeKey(input),
+        key: changeSubject(input) ?? input.id,
       }
   }
   return { kind: 'ok' }

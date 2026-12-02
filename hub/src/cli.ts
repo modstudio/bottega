@@ -1,17 +1,25 @@
 #!/usr/bin/env bun
 import type { PublicCommandInvocation } from '../../shared/commander-public-path.ts'
 import { program, run } from './cli-program.ts'
-import { requireDatabase } from './db.ts'
-import { hostedOutboxSummaryLines, listHostedOutbox, type OutboxEntry } from './outbox.ts'
+import { db, requireDatabase } from './db.ts'
+import { hostedOutboxSummaryLines } from './outbox.ts'
+import {
+  listHostedOutboxRows,
+  type OutboxEntry,
+  revisionlessLeftoverRemedy,
+} from './outbox-leftover.ts'
 
 export async function main(argv: string[], invocation?: PublicCommandInvocation): Promise<number> {
   return run(program, argv, invocation)
 }
 
 /** Structured owner output for the product front door's composite outbox listing. */
-export function outboxEntries(): Record<string, unknown>[] {
+export function outboxEntries(limit: number, after: string | null): Record<string, unknown>[] {
   requireDatabase()
-  return listHostedOutbox()
+  return listHostedOutboxRows(db(), limit, after).map((entry) => {
+    const remedy = revisionlessLeftoverRemedy(db(), entry)
+    return remedy ? { ...entry, remedy } : entry
+  })
 }
 
 /** Structured owner output for the product front door's composite storage report. */

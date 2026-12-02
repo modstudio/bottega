@@ -264,7 +264,11 @@ export const ROUTES = (
       command: ['record', 'outbox'],
       owner: 'outbox',
       description: 'inspect and retry pending record writes',
-      options: [{ flags: '--json', description: 'print entries as JSON' }],
+      options: [
+        { flags: '--json', description: 'print entries as JSON' },
+        { flags: '--limit <n>', description: 'return at most n entries (default 50, max 500)' },
+        { flags: '--after <id>', description: 'continue after an owner-qualified entry id' },
+      ],
     },
     route('record', 'orch', 'record'),
     route('agent show', 'orch', 'agent show'),

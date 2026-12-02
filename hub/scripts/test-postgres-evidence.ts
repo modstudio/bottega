@@ -1377,11 +1377,21 @@ try {
       next_document_number: 1,
     }
     await pushEvidence(actorUrl, identity, [
-      { table: 'hub_task', id: mirrored.id, op: 'upsert', row: mirrored },
+      { table: 'hub_task', id: mirrored.id, op: 'upsert', row: mirrored, expected_revision: 0 },
     ])
+    // The re-push takes the insert-if-absent shape that `task push --repair` sends.
     await pushEvidence(actorUrl, identity, [
-      { table: 'hub_task', id: mirrored.id, op: 'upsert', row: mirrored },
+      { table: 'hub_task', id: mirrored.id, op: 'upsert', row: mirrored, fields: [] },
     ])
+    const storedTaskRevision = async (id: string) => {
+      const revision = (
+        await admin<
+          { revision: number }[]
+        >`SELECT revision::int revision FROM hub_task WHERE id=${id}::uuid`
+      )[0]?.revision
+      if (revision === undefined) throw new Error(`task ${id} has no stored revision`)
+      return revision
+    }
     const created = await createHostedTask(actorUrl, identity, {
       project: PLATFORM_SLUG,
       projectId: PROJECT_A,
@@ -1407,6 +1417,7 @@ try {
           op: 'upsert',
           row: closed,
           fields: ['status', 'status_category'],
+          from: { status: created.status, status_category: created.status_category },
         },
         {
           table: 'hub_task_status_event',
@@ -1436,7 +1447,12 @@ try {
     })
     if (!document) throw new Error('task document create did not find its task')
     await applyHostedPushChanges(actorUrl, identity, [
-      { table: 'hub_task_document', id: document.id, op: 'delete' },
+      {
+        table: 'hub_task_document',
+        id: document.id,
+        op: 'delete',
+        expected_revision: document.version,
+      },
     ])
     const visible = await listAllHostedTasks(actorUrl, identity)
     if (visible.tasks.length !== 2) throw new Error('mirror re-push was not idempotent')
@@ -1455,6 +1471,7 @@ try {
         id: closed.id,
         op: 'upsert',
         row: { ...closed, next_document_number: 2 },
+        expected_revision: await storedTaskRevision(closed.id),
       },
     ])
     const preservedDocumentCounter = (
@@ -1476,6 +1493,7 @@ try {
           task_id: created.id,
           deleted_at: null,
         },
+        expected_revision: 0,
       },
     ]).then(
       () => {
@@ -1552,7 +1570,13 @@ try {
       last_seen: '2026-09-17T12:11:00.000Z',
     }
     await pushEvidence(actorUrl, identity, [
-      { table: 'hub_task', id: renamed.id, op: 'upsert', row: renamed },
+      {
+        table: 'hub_task',
+        id: renamed.id,
+        op: 'upsert',
+        row: renamed,
+        expected_revision: await storedTaskRevision(renamed.id),
+      },
     ])
     const repaired = await admin<{ key: string | null; id: string | null }[]>`
       SELECT 'comment' kind,task_key key,task_id id FROM hub_task_comment WHERE id=${legacyCommentId}::uuid
@@ -2389,6 +2413,7 @@ try {
           deleted_at: null,
           next_document_number: 1,
         },
+        expected_revision: 0,
       },
     ])
     await pushIntervals(actorUrl, identity, measureIntervals)

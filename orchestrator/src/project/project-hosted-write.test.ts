@@ -103,7 +103,7 @@ test('a bound store refuses before adding a local row and names record use', asy
   expect(projectByName('bound-refusal')).toBeNull()
 })
 
-test('a hosted project write carries and returns the last-seen revision', async () => {
+test('a hosted project write carries zero for a new row and the last-seen revision otherwise', async () => {
   rememberHostedRecord()
   process.env.BOTTEGA_RECORD_API_URL = 'https://record-api.example.test'
   const inputs: Array<{ expectedRevision?: number | null }> = []
@@ -118,6 +118,16 @@ test('a hosted project write carries and returns the last-seen revision', async 
   expect(
     await writeProjectToHostedRecord(
       {
+        recordRevision: null,
+        name: 'new-revision-write',
+        path: '/w/new-revision-write',
+      },
+      newRecordId(),
+    ),
+  ).toMatchObject({ recordRevision: 8 })
+  expect(
+    await writeProjectToHostedRecord(
+      {
         recordId: newRecordId(),
         recordRevision: 7,
         name: 'revision-write',
@@ -126,7 +136,10 @@ test('a hosted project write carries and returns the last-seen revision', async 
       newRecordId(),
     ),
   ).toMatchObject({ recordRevision: 8 })
-  expect(inputs).toEqual([expect.objectContaining({ expectedRevision: 7 })])
+  expect(inputs).toEqual([
+    expect.objectContaining({ expectedRevision: 0 }),
+    expect.objectContaining({ expectedRevision: 7 }),
+  ])
 })
 
 test('a hosted retire stores the bumped revision for the next local write', async () => {

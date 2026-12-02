@@ -9,6 +9,11 @@ import { hostedQueueRefusal } from './hosted-queue-decision.ts'
 import { resolveHostedUrl } from './hosted-url.ts'
 import { hostedWriteMode } from './hosted-write-mode.ts'
 import type { PendingHostedOutbox } from './outbox-fast-cycle.ts'
+import {
+  listHostedOutboxRows,
+  type OutboxEntry,
+  quarantineRevisionlessLeftovers,
+} from './outbox-leftover.ts'
 import { decideOutboxLifecycle } from './outbox-lifecycle.ts'
 import { loadOutboxChange } from './outbox-row.ts'
 import { type OutboxProcessKind, recordOutboxTrace } from './outbox-trace.ts'
@@ -41,24 +46,6 @@ const HOSTED_OUTBOX_LEASE_MS = 60_000
 const HOSTED_OUTBOX_LEASE_RENEW_MS = 20_000
 const HOSTED_OUTBOX_LEASE_KEY = 'hosted-outbox.lease'
 const DAY_MOVE_CAPABILITY_WAIT = 'hub_day delete capability'
-
-export type OutboxEntry = {
-  id: string
-  table_name: string
-  row_id: string
-  operation: 'upsert' | 'delete'
-  queued_at: string
-  generation: number
-  attempts: number
-  last_error: string | null
-  quarantined_at: string | null
-  quarantine_reason: string | null
-  routing_space_id: string | null
-  routing_project: string | null
-  routing_project_record_id: string | null
-  fields: string | null
-  kept_values: string | null
-}
 
 const DIRECT_RECORD_TABLES: ReadonlySet<string> = new Set([
   HOSTED_DOCUMENT_TABLE,
@@ -115,6 +102,7 @@ type DrainDependencies = {
   processKind?: OutboxProcessKind
   assertLock?: () => void
   personalSpace?: PersonalRecordSpaceResolver
+  hostedUrl?: () => string | undefined
 }
 
 function idleOutboxReport(overrides: Partial<HostedOutboxReport> = {}): HostedOutboxReport {
@@ -266,12 +254,11 @@ export function adoptPendingHostedRow(
   conn.query(`DELETE FROM hosted_outbox WHERE id=?`).run(local.id)
 }
 
-export function listHostedOutbox(): OutboxEntry[] {
-  return db()
-    .query<OutboxEntry, []>(
-      `SELECT * FROM hosted_outbox ORDER BY quarantined_at IS NOT NULL,queued_at,id`,
-    )
-    .all()
+export function listHostedOutbox(
+  limit = Number.MAX_SAFE_INTEGER,
+  after: string | null = null,
+): OutboxEntry[] {
+  return listHostedOutboxRows(db(), limit, after)
 }
 
 export function pendingHostedOutboxSummary(): PendingHostedOutbox {
@@ -818,7 +805,17 @@ async function drainHostedOutboxHeld(
     skippedCapability: false,
   }
   if (!entries.length) return report
-  const prepared = prepareOutboxRows(entries)
+  const leftovers = writeTransaction((conn) =>
+    quarantineRevisionlessLeftovers(
+      conn,
+      entries,
+      hostedWriteMode((dependencies.hostedUrl ?? resolveHostedUrl)()),
+      (dependencies.clock ?? nowIso)(),
+      dependencies.processKind ?? 'command',
+    ),
+  )
+  report.quarantined += leftovers.quarantined
+  const prepared = prepareOutboxRows(leftovers.entries)
   for (const entry of prepared.missing) {
     if (entry.quarantined_at) continue
     const removed = writeTransaction((conn) => {

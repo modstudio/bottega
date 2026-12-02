@@ -12,7 +12,9 @@ import { storedHubProjectId } from './hosted-project-identity.ts'
 import {
   fieldConflict,
   HostedChangeIdMismatchError,
+  HostedPreconditionRequiredError,
   HostedRevisionConflictError,
+  preconditionRequired,
   revisionConflict,
 } from './hosted-push-conflict.ts'
 import {
@@ -22,6 +24,7 @@ import {
   decideNoteUpsert,
   decidePushGuards,
   decideTaskUpsert,
+  insertsOnlyIfAbsent,
 } from './hosted-push-decision.ts'
 import { taskIdFor } from './hosted-task-reference.ts'
 import {
@@ -68,6 +71,13 @@ function assertPushGuards(
   appliedIndex: number,
 ): void {
   const decision = decidePushGuards(input, current)
+  if (decision.kind === 'precondition-required')
+    throw preconditionRequired({
+      table: input.table,
+      id: input.id,
+      key: decision.key,
+      appliedIndex,
+    })
   if (decision.kind === 'revision-conflict')
     throw revisionConflict({
       table: input.table,
@@ -330,6 +340,8 @@ const PUSHABLE_HUB_CHANGES: Record<PushableHubChangeTable, PushDeclaration> = {
           ,revision::int revision FROM hub_task_comment WHERE id=${input.id}::uuid
             AND space_id=${identity.spaceId}::uuid FOR UPDATE`) as StoredCommentPushRow[]
       assertPushGuards(input, existing[0], appliedIndex)
+      if (insertsOnlyIfAbsent(input) && existing[0] && existing[0].deleted_at === null)
+        return { id: input.id, status: 'duplicate' }
       const decision = decideHostedCommentPush(existing[0] ?? null, input.row, identity.userId)
       if (decision.kind === 'reject') throw new Error(decision.reason)
       if (decision.kind === 'duplicate') return { id: input.id, status: 'duplicate' }
@@ -470,6 +482,14 @@ function rejectedPushOutcome(input: ParsedHostedPushChange, error: unknown): Hos
   }
 }
 
+function isWholeBatchPushError(error: unknown): boolean {
+  return (
+    error instanceof HostedPreconditionRequiredError ||
+    error instanceof HostedRevisionConflictError ||
+    error instanceof HostedChangeIdMismatchError
+  )
+}
+
 export async function applyHostedPushChangesInTransaction(
   tx: SQL,
   identity: TaskIdentity,
@@ -500,8 +520,7 @@ export async function applyHostedPushChangesInTransaction(
     } catch (error) {
       await tx.unsafe('ROLLBACK TO SAVEPOINT hub_push_row')
       await tx.unsafe('RELEASE SAVEPOINT hub_push_row')
-      if (error instanceof HostedRevisionConflictError) throw error
-      if (error instanceof HostedChangeIdMismatchError) throw error
+      if (isWholeBatchPushError(error)) throw error
       if (!replayProbeCompleted) throw error
       outcome = rejectedPushOutcome(input, error)
     }

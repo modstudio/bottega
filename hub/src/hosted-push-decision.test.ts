@@ -8,6 +8,7 @@ import {
   decideNoteUpsert,
   decidePushGuards,
   decideTaskUpsert,
+  insertsOnlyIfAbsent,
 } from './hosted-push-decision.ts'
 import type {
   PushedComment,
@@ -16,9 +17,47 @@ import type {
   PushedNoteAcknowledgement,
   PushedTask,
 } from './push-contract.ts'
+import {
+  GUARDED_REVISION_FIELDS,
+  guardedChangeShowCommand,
+  type ParsedHostedPushChange,
+  PUSHABLE_HUB_CHANGE_TABLES,
+} from './push-contract.ts'
 
 const at = '2026-10-11T12:00:00.000Z'
 const later = '2026-10-11T13:00:00.000Z'
+
+test('guarded change show commands use only present task and note subjects', () => {
+  expect(guardedChangeShowCommand('hub_task', { key: 'DEV-1' })).toBe(
+    `${PLATFORM_SLUG} task show DEV-1`,
+  )
+  expect(guardedChangeShowCommand('hub_task_comment', { task_key: 'DEV-2' })).toBe(
+    `${PLATFORM_SLUG} task show DEV-2`,
+  )
+  expect(guardedChangeShowCommand('hub_note', { project_name: 'fixture' })).toBe(
+    `${PLATFORM_SLUG} note list --project fixture`,
+  )
+  expect(guardedChangeShowCommand('hub_task', { key: '' })).toBeNull()
+  expect(guardedChangeShowCommand('hub_note', null)).toBeNull()
+})
+
+test('every pushable table explicitly requires a guard or is exempt', () => {
+  const exempt = new Set([
+    'hub_task_status_event',
+    'hub_note_acknowledgement',
+    'hub_interval',
+    'hub_day',
+  ])
+  for (const table of PUSHABLE_HUB_CHANGE_TABLES) {
+    expect(table in GUARDED_REVISION_FIELDS || exempt.has(table)).toBe(true)
+    expect(
+      decidePushGuards(
+        { table, id: Bun.randomUUIDv7(), op: 'delete' } as ParsedHostedPushChange,
+        undefined,
+      ).kind,
+    ).toBe(table in GUARDED_REVISION_FIELDS ? 'precondition-required' : 'ok')
+  }
+})
 const task: PushedTask = {
   id: Bun.randomUUIDv7(),
   key: 'DEV-1',
@@ -41,6 +80,24 @@ const task: PushedTask = {
   deleted_at: null,
   next_document_number: 1,
 }
+
+test('only an unguarded upsert naming no fields skips the guard as insert-if-absent', () => {
+  const upsert = (extra: object) =>
+    ({
+      table: 'hub_task',
+      id: task.id,
+      op: 'upsert',
+      row: task,
+      ...extra,
+    }) as ParsedHostedPushChange
+  expect(decidePushGuards(upsert({ fields: [] }), undefined).kind).toBe('ok')
+  expect(insertsOnlyIfAbsent(upsert({ fields: [] }))).toBe(true)
+  expect(decidePushGuards(upsert({ fields: ['title'] }), undefined).kind).toBe(
+    'precondition-required',
+  )
+  expect(decidePushGuards(upsert({}), undefined).kind).toBe('precondition-required')
+  expect(insertsOnlyIfAbsent(upsert({ fields: [], expected_revision: 3 }))).toBe(false)
+})
 
 test('a stored driver Date keeps its milliseconds when the later time is chosen', () => {
   const stored = { ...task, updated_at: new Date('2026-10-11T13:00:00.207Z') as unknown as string }
