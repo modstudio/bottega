@@ -28,7 +28,7 @@ export type RecordBoardClaimClient = {
     project: string,
     projectId?: string | null,
     options?: BoardClaimListOptions,
-  ): Promise<{ claims: HostedBoardClaim[]; nextCursor: string | null }>
+  ): Promise<{ claims: HostedBoardClaim[]; nextCursor?: string | null }>
   releaseBoardTaskClaims(
     input: { project: string; projectId?: string | null; key: string },
     destination: RecordWriteDestination,

@@ -377,7 +377,7 @@ export async function refreshHostedBoard(input: RefreshInput): Promise<HostedBoa
       .filter((message) => {
         if (!message.audience?.startsWith('task:')) return false
         const projectId = message.scopeProjectIds[0]
-        const task = parseAudience(message.audience).value
+        const task = message.audience.slice('task:'.length)
         return Boolean(projectId && !fetchedKeys.has(`${projectId}\u0000${task}`))
       })
     const additional = await prefetchHostedTaskClaims({

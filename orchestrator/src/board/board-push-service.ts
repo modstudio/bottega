@@ -445,7 +445,7 @@ async function refreshForPendingBoardDelivery(input: DeliveryInput, database: Da
     return {
       localMode: refreshed.status === 'local',
       warning: null,
-      claims: refreshed.claims,
+      claims: 'claims' in refreshed ? refreshed.claims : undefined,
     }
   return {
     localMode: false,

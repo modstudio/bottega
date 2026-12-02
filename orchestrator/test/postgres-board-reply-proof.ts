@@ -59,7 +59,7 @@ export function registerBoardReplyProof(input: {
         ).status,
       ).toBe(200)
       await refreshHostedBoard({ budgetMs: 2_000, client, database: store })
-      const directlyReceived = claimCachedHosted(
+      const directlyReceived = await claimCachedHosted(
         loopedSession,
         false,
         Date.parse('2098-01-01T00:00:00.000Z'),
@@ -81,9 +81,14 @@ export function registerBoardReplyProof(input: {
       ).toBe(200)
       await refreshHostedBoard({ budgetMs: 2_000, client, database: store })
       expect(
-        claimCachedHosted(loopedSession, false, Date.parse('2098-01-01T00:00:00.000Z'), store).map(
-          (message) => message.id,
-        ),
+        (
+          await claimCachedHosted(
+            loopedSession,
+            false,
+            Date.parse('2098-01-01T00:00:00.000Z'),
+            store,
+          )
+        ).map((message) => message.id),
       ).toContain(participantId)
       const thread = await fetch(`${input.origin()}/v1/board/threads/${rootId}`, {
         headers: headers(input.token()),
