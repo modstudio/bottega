@@ -19,7 +19,11 @@ import { projectAt, projects } from '../project/projects.ts'
 import { claimBoundToOpenCursor } from './board-claim-cursor-binding.ts'
 import { claimIsLive } from './board-claim-policy.ts'
 import { boardContext, boardRunContext } from './board-context.ts'
-import { type BoardLocality, requireLocalBoardRead } from './board-local-read-guard.ts'
+import {
+  type BoardLocality,
+  localBoardClaimsAreAuthoritative,
+  requireLocalBoardRead,
+} from './board-local-read-guard.ts'
 import {
   type Audience,
   acknowledgementRefusal,
@@ -38,7 +42,6 @@ import {
   standingPostingRefusal,
   validatePostNoticeInput,
 } from './board-policy.ts'
-import { boardHasAdoptedHosted } from './board-mode.ts'
 import { boardNoticeMatches } from './board-routing.ts'
 import {
   type BoardTag,
@@ -341,9 +344,9 @@ export function basePresenceFacts(database: ReturnType<typeof db>) {
 }
 
 export function presenceFacts(database = db(), at = Date.now()) {
-  return boardHasAdoptedHosted(database)
-    ? basePresenceFacts(database)
-    : [...basePresenceFacts(database), ...claimPresenceFacts(database, at)]
+  return localBoardClaimsAreAuthoritative(database)
+    ? [...basePresenceFacts(database), ...claimPresenceFacts(database, at)]
+    : basePresenceFacts(database)
 }
 
 /** Reads each recorded session's owning project through the presence owner. */

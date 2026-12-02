@@ -1,9 +1,13 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { db } from '../database/db.ts'
-import { type BoardLocality, boardMode } from './board-mode.ts'
+import { type BoardLocality, boardHasAdoptedHosted, boardMode } from './board-mode.ts'
 
 export type { BoardLocality } from './board-mode.ts'
+
+export function localBoardClaimsAreAuthoritative(database: Database = db()): boolean {
+  return !boardHasAdoptedHosted(database)
+}
 
 export function requireLocalBoardRead(
   environment: Record<string, string | undefined> = process.env,
