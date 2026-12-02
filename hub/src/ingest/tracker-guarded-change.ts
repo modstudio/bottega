@@ -1,6 +1,11 @@
 import { sameRecordInstant } from '../../../shared/record-timestamp.ts'
 import { taskRowHostedChange } from '../outbox-row.ts'
-import { HOSTED_TASK_TABLE, type HostedPushChange, type PushedTask } from '../push-contract.ts'
+import {
+  HOSTED_TASK_TABLE,
+  type HostedPushChange,
+  type HostedTaskUpdateColumn,
+  type PushedTask,
+} from '../push-contract.ts'
 import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
 import type { TrackerTaskRowPlan } from './tracker-row-plan.ts'
 
@@ -13,9 +18,11 @@ const GUARDED_FIELDS = [
   'assignee',
   'opened_at',
   'retired_reason',
-] as const satisfies readonly (keyof PushedTask)[]
+] as const satisfies readonly HostedTaskUpdateColumn[]
 
-type GuardedField = (typeof GUARDED_FIELDS)[number] | 'updated_at'
+const UPDATED_AT_FIELD = 'updated_at' satisfies HostedTaskUpdateColumn
+
+type GuardedField = (typeof GUARDED_FIELDS)[number] | typeof UPDATED_AT_FIELD
 
 type TrackerFieldDecision = { kind: 'whole-row' } | { kind: 'guarded'; fields: GuardedField[] }
 
@@ -25,7 +32,7 @@ function guardedFields(before: PushedTask, after: PushedTask, hosted: boolean): 
       ? !sameRecordInstant(before[field], after[field])
       : !Object.is(before[field], after[field])
   const guarded = GUARDED_FIELDS.filter(differs)
-  return guarded.length === 0 && differs('updated_at') ? ['updated_at'] : guarded
+  return guarded.length === 0 && differs(UPDATED_AT_FIELD) ? [UPDATED_AT_FIELD] : guarded
 }
 
 function trackerFieldDecision(

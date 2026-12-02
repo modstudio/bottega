@@ -302,6 +302,8 @@ const HOSTED_TASK_UPDATE_COLUMNS = [
   'updated_at',
 ] as const satisfies readonly (keyof PushedTask)[]
 
+export type HostedTaskUpdateColumn = (typeof HOSTED_TASK_UPDATE_COLUMNS)[number]
+
 type HostedPushGuards = {
   change_id?: string
   expected_revision?: number | string
