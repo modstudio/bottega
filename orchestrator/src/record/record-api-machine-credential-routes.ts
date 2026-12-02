@@ -4,6 +4,7 @@
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { MachineCredentialWire } from '../../../shared/record-machine-credential.ts'
 import { idSchema, keyIdSchema } from './record-api-wire.ts'
 import type { RecordIdentity } from './record-auth.ts'
 
@@ -19,14 +20,12 @@ export type RecordMachineCredentialRouteDeps = {
     headers: Headers,
     identity: RecordIdentity,
   ): Promise<
-    Array<{
-      id: string
-      name: string
-      machineId: string
-      start: string | null
-      createdAt: Date | string
-      lastRequest: Date | string | null
-    }>
+    Array<
+      Omit<MachineCredentialWire, 'createdAt' | 'lastRequest'> & {
+        createdAt: Date | string
+        lastRequest: Date | string | null
+      }
+    >
   >
   deleteMachineCredential(
     headers: Headers,

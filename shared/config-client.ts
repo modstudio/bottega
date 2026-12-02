@@ -15,6 +15,7 @@ import { scheduleHostedCallObservation } from './hosted-call-observation.ts'
 import { jsonBody } from './http-json.ts'
 import { resolveRecordApiUrl } from './record-api-url.ts'
 import { tracedRecordFetch } from './record-call-trace.ts'
+import type { MachineCredentialWire } from './record-machine-credential.ts'
 import { readRecordMachineKey } from './record-machine-key.ts'
 import { RECORD_DOCTOR_REMEDY, RECORD_SIGN_IN_REMEDY } from './record-remedies.ts'
 import { recordRequestHeaders } from './record-request-headers.ts'
@@ -142,15 +143,6 @@ type WireMachineKey = {
 export type MachineKey = Omit<WireMachineKey, 'signingPublicKey'> & {
   signingPublicKey: Uint8Array | null
 }
-type MachineCredential = {
-  id: string
-  name: string
-  machineId: string
-  start: string | null
-  createdAt: string
-  lastRequest: string | null
-}
-
 const machineKey = (value: WireMachineKey): MachineKey => ({
   ...value,
   signingPublicKey:
@@ -473,7 +465,7 @@ function configKeyClient(request: Request, query: Query) {
         { method: 'POST', body: JSON.stringify({ machineId, spaceId }) },
       ),
     listMachineCredentials: () =>
-      request<{ credentials: MachineCredential[] }>('/v1/config/machine-credentials').then(
+      request<{ credentials: MachineCredentialWire[] }>('/v1/config/machine-credentials').then(
         (value) => value.credentials,
       ),
     deleteMachineCredential: (machineId: string) =>

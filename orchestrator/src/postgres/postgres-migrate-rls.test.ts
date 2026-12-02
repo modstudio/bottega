@@ -317,6 +317,7 @@ realPostgres('RLS proof against real Postgres', () => {
   registerMachineApiKeyRlsProof({
     apiUrl: () => `http://127.0.0.1:${apiServer.port}`,
     actorUrl: () => actorUrl!,
+    authUrl: () => authUrl!,
     token: () => tokenA,
     otherToken: () => tokenB,
     userId: () => authUserA,

@@ -10,11 +10,15 @@ import { tracedRecordFetch } from '../../../shared/record-call-trace.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
 import type { PsqlResult } from '../../test/fixtures/postgres-rls.ts'
 import { setActiveRecordSpaceForSession } from '../record/record-auth.ts'
-import { machineCredentialName } from '../record/record-machine-credentials.ts'
+import {
+  machineCredentialName,
+  mintMachineCredential,
+} from '../record/record-machine-credentials.ts'
 
 type MachineApiKeyProof = {
   apiUrl(): string
   actorUrl(): string
+  authUrl(): string
   token(): string
   otherToken(): string
   userId(): string
@@ -24,6 +28,30 @@ type MachineApiKeyProof = {
   machineKeyId: string
   psql(user: string, password: string, source: string): PsqlResult
   succeeds(user: string, password: string, source: string): string
+}
+
+function registerMachineApiKeyFailedMintProof(proof: MachineApiKeyProof): void {
+  test('a failed machine credential create preserves the existing key', async () => {
+    const existing = await mintCredential(proof, proof.token())
+    await expect(
+      mintMachineCredential(
+        proof.authUrl(),
+        proof.spaceId(),
+        proof.machineKeyId,
+        recordRequestHeaders({ bearerToken: proof.token() }),
+        async () => {
+          throw new Error('injected createApiKey failure')
+        },
+      ),
+    ).rejects.toThrow('injected createApiKey failure')
+    expect(
+      (
+        await proofRequest(`${proof.apiUrl()}/v1/whoami`, {
+          headers: recordRequestHeaders({ apiKey: existing.key }),
+        })
+      ).status,
+    ).toBe(200)
+  })
 }
 
 const proofRequest = (url: string, init: RequestInit = {}) =>
@@ -233,6 +261,7 @@ function registerMachineApiKeyForeignSpaceMintProof(proof: MachineApiKeyProof): 
 
 export function registerMachineApiKeyRlsProof(proof: MachineApiKeyProof): void {
   registerMachineApiKeyVerificationProof(proof)
+  registerMachineApiKeyFailedMintProof(proof)
   registerMachineApiKeyDeletionProof(proof)
   registerMachineApiKeyReplacementProof(proof)
   registerMachineApiKeyForeignSpaceMintProof(proof)

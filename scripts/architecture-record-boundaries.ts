@@ -35,7 +35,7 @@ export const recordMachineBoundaries: ImportBoundary[] = [
   boundary(
     'record-machine-credentials-boundary',
     'orchestrator/src/record/record-machine-credentials.ts',
-    ['./record-pool.ts'],
+    ['../../../shared/record-machine-credential.ts', './record-pool.ts'],
     'Keep machine credential naming and direct API-key SQL in one hosted record module.',
   ),
 ]

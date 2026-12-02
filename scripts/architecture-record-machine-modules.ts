@@ -22,6 +22,7 @@ export const recordMachineModules: ArchitectureModule[] = [
     'hono',
     'zod',
     '../../../shared/brand.ts',
+    '../../../shared/record-machine-credential.ts',
     './record-api-wire.ts',
     './record-auth.ts',
   ]),
@@ -34,5 +35,8 @@ export const recordMachineModules: ArchitectureModule[] = [
     './record-config.ts',
     './record-config-error.ts',
   ]),
-  module('orchestrator/src/record/record-machine-credentials.ts', ['./record-pool.ts']),
+  module('orchestrator/src/record/record-machine-credentials.ts', [
+    '../../../shared/record-machine-credential.ts',
+    './record-pool.ts',
+  ]),
 ]

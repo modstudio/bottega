@@ -112,7 +112,7 @@ import {
 import {
   deleteMachineCredential,
   listMachineCredentials,
-  machineCredentialName,
+  mintMachineCredential,
 } from './record-machine-credentials.ts'
 import {
   allocateMachineJoinNameplate,
@@ -637,22 +637,14 @@ function recordApiAccessDependencies(
       headers: Headers,
       identity: { activeSpaceId: string | null },
       input: { machineId: string; spaceId: string },
-    ) => {
-      const activeSpaceId = identity.activeSpaceId
-      if (!activeSpaceId || input.spaceId !== activeSpaceId)
-        throw new Error('machine credential mint reached storage without its active space')
-      await deleteMachineCredential(config.authDatabaseUrl, activeSpaceId, input.machineId)
-      const created = await auth.api.createApiKey({
+    ) =>
+      mintMachineCredential(
+        config.authDatabaseUrl,
+        identity.activeSpaceId!,
+        input.machineId,
         headers,
-        body: {
-          name: machineCredentialName(input.machineId),
-          metadata: { machineId: input.machineId, spaceId: activeSpaceId },
-          expiresIn: null,
-          remaining: null,
-        },
-      })
-      return { id: created.id, name: created.name, start: created.start, key: created.key }
-    },
+        (options) => auth.api.createApiKey(options),
+      ),
     listMachineCredentials: (_headers: Headers, identity: { activeSpaceId: string | null }) =>
       listMachineCredentials(config.authDatabaseUrl, identity.activeSpaceId),
     deleteMachineCredential: async (

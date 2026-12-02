@@ -1,17 +1,18 @@
 // concern: record-machine-credentials
-/** Owns machine credential names and the direct SQL used to list and delete them. */
+/** Owns machine credential names, minting, and direct SQL writes to their API-key rows. */
 
+import type { MachineCredentialWire } from '../../../shared/record-machine-credential.ts'
 import { recordPool } from './record-pool.ts'
 
 const MACHINE_CREDENTIAL_PREFIX = 'machine:'
 
-type MachineCredential = {
-  id: string
-  name: string
-  machineId: string
-  start: string | null
+type StoredMachineCredential = Omit<MachineCredentialWire, 'createdAt' | 'lastRequest'> & {
   createdAt: Date
   lastRequest: Date | null
+}
+
+type MintedMachineCredential = Pick<MachineCredentialWire, 'id' | 'name' | 'start'> & {
+  key: string
 }
 
 export function machineCredentialName(machineId: string): string {
@@ -24,10 +25,44 @@ export function machineIdFromCredentialName(name: string | null | undefined): st
   return machineId.length > 0 ? machineId : null
 }
 
+export async function mintMachineCredential(
+  authDatabaseUrl: string,
+  activeSpaceId: string,
+  machineId: string,
+  headers: Headers,
+  createApiKey: (input: {
+    headers: Headers
+    body: {
+      name: string
+      metadata: { machineId: string; spaceId: string }
+      expiresIn: null
+      remaining: null
+    }
+  }) => Promise<{ id: string; name: string | null; start: string | null; key: string }>,
+): Promise<MintedMachineCredential> {
+  const name = machineCredentialName(machineId)
+  const created = await createApiKey({
+    headers,
+    body: {
+      name,
+      metadata: { machineId, spaceId: activeSpaceId },
+      expiresIn: null,
+      remaining: null,
+    },
+  })
+  await recordPool(authDatabaseUrl)`
+    DELETE FROM apikey
+    WHERE name=${name}
+      AND metadata::jsonb->>'spaceId'=${activeSpaceId}
+      AND id<>${created.id}::uuid
+  `
+  return { id: created.id, name: created.name ?? name, start: created.start, key: created.key }
+}
+
 export async function listMachineCredentials(
   authDatabaseUrl: string,
   activeSpaceId: string | null,
-): Promise<MachineCredential[]> {
+): Promise<StoredMachineCredential[]> {
   if (!activeSpaceId) return []
   const rows = await recordPool(authDatabaseUrl)`
     SELECT id, name, start, created_at, last_request
