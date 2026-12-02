@@ -72,6 +72,12 @@ describe('Postgres substrate shape', () => {
       expect(withRls.has(table)).toBe(false)
     }
 
+    // Better Auth owns this plugin schema, while the adjacent custom migration owns its RLS.
+    expect(enabled.has('apikey')).toBeTrue()
+    expect(forced.has('apikey')).toBeTrue()
+    enabled.delete('apikey')
+    forced.delete('apikey')
+
     expect([...enabled].sort()).toEqual([...forced].sort())
     expect([...withRls].sort()).toEqual([...forced].sort())
   })

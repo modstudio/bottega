@@ -25,7 +25,7 @@ import {
 
 const identity = () => uuid('id').primaryKey()
 
-export const apikey = pgTable.withRLS(
+export const apikey = pgTable(
   'apikey',
   {
     id: text().primaryKey(),
