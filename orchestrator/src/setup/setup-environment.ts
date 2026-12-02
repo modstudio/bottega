@@ -8,10 +8,12 @@ import { ConfigClientError } from '../../../shared/config-client.ts'
 import { resolveEnvFilePaths } from '../../../shared/config-directory.ts'
 import type { SecretEnvironmentMigration } from '../config/config-service.ts'
 import {
+  ENVIRONMENT_ASSIGNMENT_PATTERN,
   legacyEnvironmentNameMatches,
   replacementEnvironmentName,
 } from './environment-name-migration.ts'
 import { includesLaunchAgents, installationPlistOwners } from './launchd-owners.ts'
+import { backupCoverage, backupStoreNames } from './setup-env-backup-coverage.ts'
 import {
   decideStateFileMove,
   defaultStateFilePair,
@@ -43,6 +45,17 @@ export type EnvironmentFileDecision =
 export type EnvironmentMigrationReport = {
   processNamesRenamed: number
   files: Array<{ path: string; names: string[]; backup: string }>
+  backups: Array<
+    | { path: string; livePath: string; outcome: 'removed' }
+    | {
+        path: string
+        livePath: string
+        outcome: 'kept'
+        names: string[]
+        differingLines: number
+        storeUnread: boolean
+      }
+  >
   secrets: SecretEnvironmentMigration[]
   register: Array<{ project: string; names: string[] }>
   settings: Array<{ oldName: string; newName: string }>
@@ -84,7 +97,7 @@ function assignments(text: string): Assignment[] {
   const lines = text.split(/(?<=\n)/)
   let offset = 0
   for (const [index, line] of lines.entries()) {
-    const match = /^(?:[ \t]*export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=/.exec(line)
+    const match = ENVIRONMENT_ASSIGNMENT_PATTERN.exec(line)
     if (match?.[1]) {
       const nameOffset = match.index + match[0].indexOf(match[1])
       found.push({
@@ -238,20 +251,28 @@ async function staleInstalledPlists(
 
 type EnvironmentSource = { path: string; text: string; mode: number }
 
-async function environmentSources(home: string): Promise<EnvironmentSource[]> {
+async function operatorEnvironmentPaths(home: string): Promise<string[]> {
   const configured = resolveEnvFilePaths({ ...process.env, HOME: home })
   const candidates = [
     ...ENVIRONMENT_FILES.map((relative) => join(home, relative)),
     join(home, '.claude', 'settings.env'),
     ...configured,
   ]
-  const sources: EnvironmentSource[] = []
+  const paths: string[] = []
   const seen = new Set<string>()
   for (const candidate of candidates) {
-    if (!(await existing(candidate))) continue
-    const path = await realpath(candidate)
+    const path = (await existing(candidate)) ? await realpath(candidate) : candidate
     if (seen.has(path)) continue
     seen.add(path)
+    paths.push(path)
+  }
+  return paths
+}
+
+async function environmentSources(home: string): Promise<EnvironmentSource[]> {
+  const sources: EnvironmentSource[] = []
+  for (const path of await operatorEnvironmentPaths(home)) {
+    if (!(await existing(path))) continue
     sources.push({ path, text: await readFile(path, 'utf8'), mode: (await stat(path)).mode })
   }
   return sources
@@ -495,7 +516,7 @@ async function preserveFirstBackup(
   path: string,
   mode: number,
 ): Promise<{ path: string; kept: boolean }> {
-  const backup = `${path}.${PLATFORM_SLUG}-env-backup`
+  const backup = environmentBackupPath(path)
   try {
     await createModeRestrictedCopy(path, backup, mode)
     return { path: backup, kept: false }
@@ -545,6 +566,48 @@ async function migrateRequiredSecrets(
   }
 }
 
+function environmentBackupPath(path: string): string {
+  return `${path}.${PLATFORM_SLUG}-env-backup`
+}
+
+async function inspectEnvironmentBackups(
+  home: string,
+  sealedValues: (names: string[]) => Promise<Readonly<Record<string, string | undefined>> | null>,
+): Promise<EnvironmentMigrationReport['backups']> {
+  const reports: EnvironmentMigrationReport['backups'] = []
+  for (const path of await operatorEnvironmentPaths(home)) {
+    const backupPath = environmentBackupPath(path)
+    if (!(await existing(backupPath))) continue
+    const backup = await readFile(backupPath, 'utf8')
+    const live = (await existing(path)) ? await readFile(path, 'utf8') : ''
+    const storeNames = backupStoreNames(backup, live)
+    let sealed: Readonly<Record<string, string | undefined>> | null = {}
+    if (storeNames.length) {
+      try {
+        sealed = await sealedValues(storeNames)
+      } catch {
+        sealed = null
+      }
+    }
+    const coverage = backupCoverage({ backup, live, sealed })
+    if (coverage.kind === 'covered') {
+      await rm(backupPath)
+      reports.push({ path: backupPath, livePath: path, outcome: 'removed' })
+    } else {
+      const { names, differingLines, storeUnread } = coverage
+      reports.push({
+        path: backupPath,
+        livePath: path,
+        outcome: 'kept',
+        names,
+        differingLines,
+        storeUnread,
+      })
+    }
+  }
+  return reports
+}
+
 export async function migrateOperatorEnvironment(
   home: string,
   adapters: {
@@ -553,6 +616,7 @@ export async function migrateOperatorEnvironment(
     ) => Promise<SecretEnvironmentMigration[]>
     migrateRegister: () => Promise<Array<{ project: string; names: string[] }>>
     migrateSettings: () => Promise<Array<{ oldName: string; newName: string }>>
+    sealedValues: (names: string[]) => Promise<Readonly<Record<string, string | undefined>> | null>
     rerenderSettings: () => Promise<boolean>
     preflight: () => Promise<void>
     backupRoot?: string
@@ -583,7 +647,7 @@ export async function migrateOperatorEnvironment(
           (planned) => planned.path === source.path && planned.decision.kind === 'replace',
         ),
       )
-      .map(({ path }) => `${path}.${PLATFORM_SLUG}-env-backup`),
+      .map(({ path }) => environmentBackupPath(path)),
     settingsJson,
     ...followUps.map(({ path }) => path),
   ]
@@ -614,6 +678,7 @@ export async function migrateOperatorEnvironment(
   )
   backup.manifest.secrets = secrets
   await writeManifest()
+  const backups = await inspectEnvironmentBackups(home, adapters.sealedValues)
   const register = await adapters.migrateRegister()
   const settings = await adapters.migrateSettings()
   backup.manifest.settings = settings
@@ -632,6 +697,7 @@ export async function migrateOperatorEnvironment(
   return {
     processNamesRenamed: adapters.processNamesRenamed ?? 0,
     files,
+    backups,
     secrets,
     register,
     settings,
@@ -651,10 +717,37 @@ export function environmentMigrationMessage(report: EnvironmentMigrationReport):
         `${report.processNamesRenamed} environment name${report.processNamesRenamed === 1 ? '' : 's'} renamed in-process`,
       ]
     : []
+  const removedBackups = new Set(
+    report.backups.filter(({ outcome }) => outcome === 'removed').map(({ path }) => path),
+  )
   changes.push(
-    ...report.files.map(
-      ({ path, names, backup }) => `${path}: ${names.join(', ')} (backup: ${backup})`,
+    ...report.files.map(({ path, names, backup }) =>
+      removedBackups.has(environmentBackupPath(path))
+        ? `${path}: ${names.join(', ')}`
+        : `${path}: ${names.join(', ')} (backup: ${backup})`,
     ),
+  )
+  changes.push(
+    ...report.backups.map((backup) => {
+      if (backup.outcome === 'removed') return `removed covered backup ${backup.path}`
+      const details = [
+        backup.names.length
+          ? `${backup.names.length} name${backup.names.length === 1 ? '' : 's'} not covered (${backup.names.join(', ')})`
+          : null,
+        backup.differingLines
+          ? `${backup.differingLines} differing line${backup.differingLines === 1 ? '' : 's'}`
+          : null,
+      ].filter((item): item is string => item !== null)
+      const remedies = [
+        backup.names.length
+          ? `copy each value into ${backup.livePath} or seal it with ${PLATFORM_SLUG} machine config secret set <NAME>`
+          : null,
+        backup.differingLines ? `copy the differing lines into ${backup.livePath}` : null,
+        backup.storeUnread ? 'sign in to the record' : null,
+        `then re-run ${PLATFORM_SLUG} machine setup apply`,
+      ].filter((item): item is string => item !== null)
+      return `kept ${backup.path}: ${details.join(', ')}; ${remedies.join('; ')}`
+    }),
   )
   if (report.stateFile) {
     changes.push(`orchestrator state: ${report.stateFile.oldPath} -> ${report.stateFile.newPath}`)

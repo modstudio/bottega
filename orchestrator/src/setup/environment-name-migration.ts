@@ -135,6 +135,8 @@ const LEGACY_ENVIRONMENT_NAME_PAIRS = [
   ['ORCH_TRANSPORT', 'BOTTEGA_TRANSPORT'],
 ] as const
 
+export const ENVIRONMENT_ASSIGNMENT_PATTERN = /^(?:[ \t]*export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=/
+
 const LEGACY_ENVIRONMENT_NAMES = new Map<string, string>(LEGACY_ENVIRONMENT_NAME_PAIRS)
 
 const DYNAMIC_ENVIRONMENT_NAME_FAMILIES = [
