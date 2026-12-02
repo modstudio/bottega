@@ -441,7 +441,10 @@ async function refreshForPendingBoardDelivery(input: DeliveryInput, database: Da
     : input.budgetMs > 0
       ? await refreshHostedBoard({ budgetMs: input.budgetMs, database, claims: true })
       : cachedMode()
-  if (refreshed.status === 'local' || (refreshed.status === 'success' && !refreshed.claimsError))
+  if (
+    refreshed.status === 'local' ||
+    (refreshed.status === 'success' && !('claimsError' in refreshed && refreshed.claimsError))
+  )
     return {
       localMode: refreshed.status === 'local',
       warning: null,
