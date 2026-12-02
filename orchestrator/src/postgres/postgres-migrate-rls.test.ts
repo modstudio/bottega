@@ -59,12 +59,12 @@ import {
   recordMemberships,
   switchRecordSpace,
 } from '../record/record-space.ts'
+import { registerMachineApiKeyRlsProof } from './postgres-machine-api-key-rls.fixture.ts'
 import {
   appliedRecordMigrationCount,
   migratePostgres,
   recordMigrationCount,
 } from './postgres-migrate.ts'
-import { registerMachineApiKeyRlsProof } from './postgres-migrate-machine-api-key-rls.test.ts'
 
 const recordSession = memoryRecordSession()
 
