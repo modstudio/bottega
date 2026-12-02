@@ -177,6 +177,7 @@ export const recordBindingModules: RecordModule[] = [
     './record-board-stream.ts',
     './record-board-contract.ts',
     './record-board-tx.ts',
+    './record-cursor.ts',
   ]),
   module('orchestrator/src/record/install-binding.ts', ['bun:sqlite']),
   module('orchestrator/src/record/install-binding-write.ts', [

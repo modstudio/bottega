@@ -15,6 +15,7 @@ import {
 import type { RecordIdentity } from './record-auth.ts'
 import {
   BOARD_CHANGES_PAGE_LIMIT,
+  BOARD_CLAIMS_PAGE_LIMIT,
   BOARD_PURPOSES,
   defaultBoardPurpose,
   type HostedBoardAcceptInput,
@@ -45,6 +46,7 @@ import {
   boardStreamResponse,
 } from './record-board-stream.ts'
 import { type BoardTenant, hostedBoardStoreRefusal } from './record-board-tx.ts'
+import { decodeRecordCursor, type RecordCursor } from './record-cursor.ts'
 
 type ApiEnvironment = RecordWriteTelemetryEnvironment
 type BoardRouteContext = Context<ApiEnvironment>
@@ -156,14 +158,64 @@ const releaseTaskSchema = z
   })
   .strict()
 const releaseSessionSchema = z.object({ holderSession: z.string().min(1) }).strict()
-const claimListSchema = z.object({
-  project: z.string().min(1),
-  projectId: idSchema,
-  openOnly: z
-    .literal('true')
-    .optional()
-    .transform((value) => value === 'true'),
-})
+const claimListSchema = z
+  .object({
+    project: z.string().min(1),
+    projectId: idSchema,
+    openOnly: z
+      .literal('true')
+      .optional()
+      .transform((value) => value === 'true'),
+    subjectKind: z.literal('task').optional(),
+    subjectValue: z
+      .array(z.string().min(1))
+      .max(BOARD_CLAIMS_PAGE_LIMIT, {
+        message: `subjectValue accepts at most ${BOARD_CLAIMS_PAGE_LIMIT} values; send fewer values`,
+      })
+      .optional(),
+    holderSession: z.string().min(1).optional(),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(BOARD_CLAIMS_PAGE_LIMIT, {
+        message: `limit must be between 1 and ${BOARD_CLAIMS_PAGE_LIMIT}`,
+      })
+      .default(BOARD_CLAIMS_PAGE_LIMIT),
+    after: z
+      .string()
+      .optional()
+      .transform((value, context): RecordCursor | undefined => {
+        if (value === undefined) return undefined
+        try {
+          return decodeRecordCursor(value)
+        } catch {
+          context.addIssue({
+            code: 'custom',
+            message: 'after must be a valid board claim cursor; omit after and retry',
+          })
+          return z.NEVER
+        }
+      }),
+  })
+  .superRefine((query, context) => {
+    if (query.subjectValue?.length && !query.subjectKind) {
+      context.addIssue({
+        code: 'custom',
+        path: ['subjectValue'],
+        message: 'subjectValue requires subjectKind=task',
+      })
+    }
+    if (query.subjectKind && !query.subjectValue?.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['subjectKind'],
+        message:
+          'subjectKind=task requires at least one subjectValue; add subjectValue or omit subjectKind',
+      })
+    }
+  })
+  .transform(({ subjectValue, ...query }) => ({ ...query, subjectValues: subjectValue }))
 const successorSchema = z
   .object({ messageId: idSchema, candidateSession: z.string().min(1) })
   .strict()
@@ -228,8 +280,17 @@ export type RecordBoardDeps = {
     input: BoardTenant & { id: string; holderSession?: string | null },
   ): Promise<HostedBoardClaim>
   listBoardClaims(
-    input: BoardTenant & { project: string; projectId?: string | null; openOnly?: boolean },
-  ): Promise<{ claims: HostedBoardClaim[] }>
+    input: BoardTenant & {
+      project: string
+      projectId?: string | null
+      openOnly?: boolean
+      subjectKind?: 'task'
+      subjectValues?: string[]
+      holderSession?: string
+      limit?: number
+      after?: RecordCursor
+    },
+  ): Promise<{ claims: HostedBoardClaim[]; nextCursor: string | null }>
   releaseBoardTaskClaims(
     input: BoardTenant & { project: string; projectId?: string | null; key: string },
   ): Promise<{ released: number }>
@@ -468,8 +529,15 @@ function registerBoardClaimRoutes(
   app.get('/v1/board/claims', async (context) => {
     const tenant = tenantOf(context)
     if (!tenant || 'refused' in tenant) return helpers.noSpace(context, tenant)
-    const query = claimListSchema.safeParse(context.req.query())
-    if (!query.success) return context.json({ error: 'invalid board claim list query' }, 400)
+    const query = claimListSchema.safeParse({
+      ...context.req.query(),
+      subjectValue: context.req.queries('subjectValue'),
+    })
+    if (!query.success)
+      return context.json(
+        { error: query.error.issues[0]?.message ?? 'invalid board claim list query' },
+        400,
+      )
     try {
       return context.json(await deps.listBoardClaims({ ...tenant, ...query.data }))
     } catch (error) {

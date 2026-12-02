@@ -14,6 +14,7 @@ import type { HostedBoardWriteResponse } from '../../../shared/board-write-resul
 export { BOARD_PURPOSES, defaultBoardPurpose }
 
 export const BOARD_CHANGES_PAGE_LIMIT = 100
+export const BOARD_CLAIMS_PAGE_LIMIT = 100
 export const BOARD_MESSAGES_PAGE_LIMIT = 100
 export const BOARD_MESSAGE_REVISION_LOCK_KEY = 968_000_002
 

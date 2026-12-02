@@ -6,7 +6,11 @@ import {
   type RecordContractFixture,
 } from '../../test/fixtures/record-contract.ts'
 
-const contractRoutes = ['PUT /v1/board/claims', 'POST /v1/board/claims/release-session'] as const
+const contractRoutes = [
+  'GET /v1/board/claims',
+  'PUT /v1/board/claims',
+  'POST /v1/board/claims/release-session',
+] as const
 
 const PROJECT = '01990000-0000-7000-8000-000000024580'
 const MACHINE = '01990000-0000-7000-8000-000000024581'
@@ -98,10 +102,17 @@ test('a session releases its live hosted claims through the record contract', as
     },
     { destinationSpaceId: RECORD_CONTRACT_SPACE_A },
   )
+  // The released client lists with project and openOnly only and reads claims, ignoring nextCursor.
+  const openIds = async () =>
+    (await fixture.client.listBoardClaims('contract-project', PROJECT, { openOnly: true })).claims
+      .filter((claim) => claim.holderSession === holderSession)
+      .map((claim) => claim.id)
+  expect(await openIds()).toEqual(['01990000-0000-7000-8000-000000024590'])
   expect(
     await fixture.client.releaseBoardSessionClaims(
       { holderSession },
       { destinationSpaceId: RECORD_CONTRACT_SPACE_A },
     ),
   ).toEqual({ released: 1 })
+  expect(await openIds()).toEqual([])
 })

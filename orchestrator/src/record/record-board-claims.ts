@@ -21,6 +21,7 @@ import { requireRealSession } from '../board/board-policy.ts'
 import { requireOwnedHostedRunAndMachine } from './record-board-author.ts'
 import {
   asBoardError,
+  BOARD_CLAIMS_PAGE_LIMIT,
   type HostedBoardClaim,
   type HostedBoardPostInput,
   type HostedBoardTakeClaimInput,
@@ -35,6 +36,7 @@ import {
   isBoardClaimSubjectUniqueViolation,
   withBoardTenant,
 } from './record-board-tx.ts'
+import { encodeRecordCursor, type RecordCursor } from './record-cursor.ts'
 import { TASK_FLOW_OPEN_STAGE_STATES_SQL } from './record-task-flow-contract.ts'
 
 export const CLAIM_CONFLICT = 'claim conflicts with:'
@@ -690,32 +692,59 @@ export async function releaseHostedBoardClaim(
 }
 
 export async function listHostedBoardClaims(
-  input: BoardTenant & { project: string; projectId?: string | null; openOnly?: boolean },
-): Promise<{ claims: HostedBoardClaim[] }> {
+  input: BoardTenant & {
+    project: string
+    projectId?: string | null
+    openOnly?: boolean
+    subjectKind?: 'task'
+    subjectValues?: string[]
+    holderSession?: string
+    limit?: number
+    after?: RecordCursor
+  },
+): Promise<{ claims: HostedBoardClaim[]; nextCursor: string | null }> {
   const clock = Date.now()
   return withBoardTenant(input, false, async (tx) => {
     const projectId = await resolveVisibleProjectId(tx, input.project, input.projectId)
-    const rows = (
-      input.openOnly
-        ? await tx`
-          SELECT claim.*,
-            ${tx.unsafe(HOSTED_OPEN_CURSOR_BOUND_SQL)} bound_to_open_cursor
-          FROM (
-            SELECT * FROM board_claim
-            WHERE project_id=${projectId}::uuid AND closed_at IS NULL
-          ) claim
-          ORDER BY taken_at, id
-        `
-        : await tx`
-          SELECT claim.*,
-            ${tx.unsafe(HOSTED_OPEN_CURSOR_BOUND_SQL)} bound_to_open_cursor
-          FROM (
-            SELECT * FROM board_claim WHERE project_id=${projectId}::uuid
-          ) claim
-          ORDER BY taken_at, id
-        `
-    ) as ClaimRow[]
-    return { claims: await claimViews(tx, rows, clock, input.project) }
+    const subjectValues = input.subjectValues ?? []
+    const subjectFilter =
+      input.subjectKind && subjectValues.length
+        ? tx`AND claim.subject_kind=${input.subjectKind}
+             AND claim.subject_value=ANY(${tx.array(subjectValues, 'text')})`
+        : tx``
+    const holderFilter = input.holderSession
+      ? tx`AND claim.holder_session=${input.holderSession}`
+      : tx``
+    const openFilter = input.openOnly ? tx`AND claim.closed_at IS NULL` : tx``
+    const afterFilter = input.after
+      ? tx`AND (claim.taken_at, claim.id) > (${input.after.at}::timestamptz, ${input.after.id}::uuid)`
+      : tx``
+    const limit = input.limit ?? BOARD_CLAIMS_PAGE_LIMIT
+    const rows = (await tx`
+      SELECT claim.*,
+        ${tx.unsafe(HOSTED_OPEN_CURSOR_BOUND_SQL)} bound_to_open_cursor
+      FROM board_claim claim
+      WHERE claim.project_id=${projectId}::uuid
+        ${subjectFilter}
+        ${holderFilter}
+        ${openFilter}
+        ${afterFilter}
+      ORDER BY claim.taken_at, claim.id
+      LIMIT ${limit + 1}
+    `) as ClaimRow[]
+    const truncated = rows.length > limit
+    const page = rows.slice(0, limit)
+    const last = page.at(-1)
+    return {
+      claims: await claimViews(tx, page, clock, input.project),
+      nextCursor:
+        truncated && last
+          ? encodeRecordCursor({
+              at: nullableRecordIso(last.taken_at)!,
+              id: String(last.id),
+            })
+          : null,
+    }
   })
 }
 

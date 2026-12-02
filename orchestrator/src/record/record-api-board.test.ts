@@ -115,7 +115,7 @@ test('board claim list accepts only the true open-only query value', async () =>
   const app = appWith(identity, {
     listBoardClaims: async (input: { openOnly?: boolean }) => {
       inputs.push(input)
-      return { claims: [] }
+      return { claims: [], nextCursor: null }
     },
   })
   const query = `project=${PLATFORM_SLUG}&projectId=${newRecordId()}`
@@ -124,6 +124,48 @@ test('board claim list accepts only the true open-only query value', async () =>
   const invalid = await app.request(`/v1/board/claims?${query}&openOnly=false`)
   expect([open.status, all.status, invalid.status]).toEqual([200, 200, 400])
   expect(inputs.map(({ openOnly }) => openOnly)).toEqual([true, false])
+})
+
+test('board claim list validates scoped filters, page bounds, and its cursor', async () => {
+  const inputs: Array<Record<string, unknown>> = []
+  const app = appWith(identity, {
+    listBoardClaims: async (input: Record<string, unknown>) => {
+      inputs.push(input)
+      return { claims: [], nextCursor: null }
+    },
+  })
+  const base = `project=${PLATFORM_SLUG}&projectId=${newRecordId()}`
+  const accepted = await app.request(
+    `/v1/board/claims?${base}&subjectKind=task&subjectValue=DEV-1&subjectValue=DEV-2&holderSession=owner&limit=2`,
+  )
+  expect(accepted.status).toBe(200)
+  expect(inputs[0]).toMatchObject({
+    subjectKind: 'task',
+    subjectValues: ['DEV-1', 'DEV-2'],
+    holderSession: 'owner',
+    limit: 2,
+  })
+
+  const tooManyValues = Array.from({ length: 101 }, (_, index) => `subjectValue=DEV-${index}`).join(
+    '&',
+  )
+  const refusals = await Promise.all([
+    app.request(`/v1/board/claims?${base}&subjectValue=DEV-1`),
+    app.request(`/v1/board/claims?${base}&subjectKind=task`),
+    app.request(`/v1/board/claims?${base}&subjectKind=task&${tooManyValues}`),
+    app.request(`/v1/board/claims?${base}&limit=101`),
+    app.request(`/v1/board/claims?${base}&after=malformed`),
+  ])
+  expect(refusals.map((response) => response.status)).toEqual([400, 400, 400, 400, 400])
+  expect(
+    await Promise.all(refusals.map(async (response) => (await response.json()).error)),
+  ).toEqual([
+    'subjectValue requires subjectKind=task',
+    'subjectKind=task requires at least one subjectValue; add subjectValue or omit subjectKind',
+    'subjectValue accepts at most 100 values; send fewer values',
+    'limit must be between 1 and 100',
+    'after must be a valid board claim cursor; omit after and retry',
+  ])
 })
 
 test('board session claim release validates its strict body and destination space', async () => {
