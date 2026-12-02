@@ -368,9 +368,7 @@ export async function refreshHostedBoard(input: RefreshInput): Promise<HostedBoa
       input.destinationResolver ?? boardWriteDestination,
       input.presenceDestinationResolver ?? boardPresenceDestination,
     )
-    const claimResult = await claimRefresh.finish(
-      cachedRows(database).map((row) => row.message),
-    )
+    const claimResult = await claimRefresh.finish(cachedRows(database).map((row) => row.message))
     recordHostedBoardRefresh(database, now(), 'success')
     return {
       status: caughtUp ? 'success' : 'incomplete',

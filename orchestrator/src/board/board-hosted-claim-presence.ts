@@ -14,7 +14,7 @@ import { withinHostedBoardRefreshBudget } from './board-hosted-refresh-budget.ts
 import { type PresenceFact, parseAudience } from './board-policy.ts'
 
 type ClaimScope = { project: string; projectId: string; taskKeys: Set<string> }
-export type HostedTaskClaimScope = { projectId: string; taskKey: string }
+type HostedTaskClaimScope = { projectId: string; taskKey: string }
 
 export function hostedPresenceFacts(
   claims: HostedBoardClaim[],
@@ -37,7 +37,7 @@ export function hostedPresenceFacts(
   return [...base, ...taskClaimPresenceFacts(liveTaskClaims, machine)]
 }
 
-export function hostedTaskClaimScopes(messages: HostedBoardMessage[]): HostedTaskClaimScope[] {
+function hostedTaskClaimScopes(messages: HostedBoardMessage[]): HostedTaskClaimScope[] {
   const scopes = new Map<string, HostedTaskClaimScope>()
   for (const message of messages) {
     if (!message.audience) continue
