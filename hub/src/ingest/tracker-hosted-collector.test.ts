@@ -4,6 +4,7 @@ import type { TrackerTask } from '../../../shared/trackers.ts'
 import { declareFixtureProjectSpace } from '../../test/fixture-project-space.ts'
 import { resetFixtureStore } from '../../test/run-fixtures.ts'
 import { db, writeTransaction } from '../db.ts'
+import { DELETED_ON_HOSTED_RECORD_REASON } from '../hosted-delete.ts'
 import { decidePushGuards, decideTaskUpsert } from '../hosted-push-decision.ts'
 import { type HostedPushChange, type PushedTask, parseHostedPushItem } from '../push-contract.ts'
 import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
@@ -243,6 +244,7 @@ type FakeRecord = {
   rows: Map<string, PushedTask>
   reads: string[]
   requests: HostedPushChange[][]
+  missingOnRead?: Set<string>
   beforeGuard?: (request: number, rows: Map<string, PushedTask>) => void
 }
 
@@ -279,6 +281,8 @@ function fakeRecordFetch(record: FakeRecord) {
     if (init?.method === 'GET') {
       const id = decodeURIComponent(url.pathname.split('/').at(-1)!)
       record.reads.push(id)
+      if (record.missingOnRead?.has(id))
+        return Response.json({ error: 'task not found' }, { status: 404 })
       return Response.json({ task: record.rows.get(id), comments: [], documents: [] })
     }
     const changes = JSON.parse(String(init?.body)) as HostedPushChange[]
@@ -289,20 +293,29 @@ function fakeRecordFetch(record: FakeRecord) {
       if (conflict) return conflict
     }
     const next = new Map(record.rows)
+    const outcomes: Array<{ id: string; status: 'applied' | 'rejected'; reason?: string }> = []
     for (const change of changes) {
-      if (change.table !== 'hub_task' || change.op !== 'upsert') continue
+      if (change.table !== 'hub_task' || change.op !== 'upsert') {
+        outcomes.push({ id: change.id, status: 'applied' })
+        continue
+      }
       const decision = decideTaskUpsert(
         next.get(change.id) ?? null,
         change.row,
         change.fields ?? null,
       )
+      if (decision.kind === 'reject') {
+        outcomes.push({ id: change.id, status: 'rejected', reason: decision.reason })
+        continue
+      }
       if (decision.kind === 'insert' || decision.kind === 'replace')
         next.set(change.id, decision.row)
       if (decision.kind === 'patch')
         next.set(change.id, { ...next.get(change.id)!, ...decision.values })
+      outcomes.push({ id: change.id, status: 'applied' })
     }
     record.rows = next
-    return Response.json(changes.map(({ id }) => ({ id, status: 'applied' })))
+    return Response.json(outcomes)
   }
 }
 
@@ -353,6 +366,37 @@ test('two stale collector rows are each re-read once and both land', async () =>
     'collected one',
     'collected two',
   ])
+})
+
+test('a conflicting row missing on re-read falls back to the deleted-row rejection', async () => {
+  const deleted = changedTitlePlan('FIX-1', 'local one', 'collected one')
+  const sibling = changedTitlePlan('FIX-2', 'local two', 'collected two')
+  const deletedHosted = hostedTaskFromTaskRow(deleted.stored!, deleted.row.record_id)
+  const siblingHosted = hostedTaskFromTaskRow(sibling.stored!, sibling.row.record_id)
+  const record: FakeRecord = {
+    rows: new Map([
+      [
+        deleted.row.record_id,
+        { ...deletedHosted, title: 'hosted deleted', deleted_at: at, revision: 2 },
+      ],
+      [sibling.row.record_id, siblingHosted],
+    ]),
+    reads: [],
+    requests: [],
+    missingOnRead: new Set([deleted.row.record_id]),
+  }
+
+  const result = await sendTrackerPlans([deleted, sibling], {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(record.reads).toEqual([deleted.row.record_id])
+  expect(record.requests).toHaveLength(2)
+  expect(result.accepted.map((plan) => plan.row.key)).toEqual(['FIX-2'])
+  expect(result.rejected).toEqual([`${deleted.row.record_id}: ${DELETED_ON_HOSTED_RECORD_REASON}`])
+  expect(record.rows.get(sibling.row.record_id)?.title).toBe('collected two')
 })
 
 test('a second conflict for one collector row stops with its identity and remedy', async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { isHostedRevisionConflictError } from './hosted-refusal.ts'
+import { isHostedRevisionConflictRefusal } from './hosted-refusal.ts'
 import { hostedPushChanges } from './task-client.ts'
 
 test('push client keeps revision-conflict detail from a 409 refusal', async () => {
@@ -27,7 +27,7 @@ test('push client keeps revision-conflict detail from a 409 refusal', async () =
     caught = error
   }
 
-  expect(isHostedRevisionConflictError(caught)).toBe(true)
+  expect(isHostedRevisionConflictRefusal(caught)).toBe(true)
   expect(caught).toMatchObject({
     status: 409,
     table: refusal.table,

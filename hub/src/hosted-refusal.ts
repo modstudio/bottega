@@ -7,7 +7,7 @@ export type { HostedRequestSafety } from '../../shared/record-remedies.ts'
 
 export type HostedRefusalError = Error & { status?: number }
 
-export type HostedRevisionConflictError = HostedRefusalError & {
+export type HostedRevisionConflictRefusal = HostedRefusalError & {
   status: 409
   table: string
   id: string
@@ -82,11 +82,11 @@ export function hostedRefusalError(refusal: HostedRefusal): HostedRefusalError {
   )
 }
 
-export function isHostedRevisionConflictError(
+export function isHostedRevisionConflictRefusal(
   error: unknown,
-): error is HostedRevisionConflictError {
+): error is HostedRevisionConflictRefusal {
   if (!(error instanceof Error)) return false
-  const value = error as Partial<HostedRevisionConflictError>
+  const value = error as Partial<HostedRevisionConflictRefusal>
   return (
     value.status === 409 &&
     typeof value.table === 'string' &&

@@ -1,9 +1,10 @@
 import type { Database } from 'bun:sqlite'
 import type { TrackerSource, TrackerTask } from '../../../shared/trackers.ts'
 import { HostedChangeStageError, sendHostedChangesWithOutcomes } from '../hosted-change-sender.ts'
-import { isHostedRevisionConflictError } from '../hosted-refusal.ts'
-import { statusEventRowHostedChange } from '../outbox-row.ts'
-import { hostedGetTask } from '../task-client.ts'
+import { isHostedRevisionConflictRefusal } from '../hosted-refusal.ts'
+import { statusEventRowHostedChange, taskRowHostedChange } from '../outbox-row.ts'
+import type { HostedPushChange } from '../push-contract.ts'
+import { hostedGetTask, isMissingHostedTask } from '../task-client.ts'
 import { collectorTaskShouldQueue } from '../task-hosted-row.ts'
 import type { TaskRow } from '../task-row.ts'
 import {
@@ -11,6 +12,7 @@ import {
   hostedTaskChangeSendOptions,
 } from '../task-write-destination.ts'
 import {
+  type GuardedTrackerTaskChange,
   isGuardedTrackerTaskChange,
   trackerChangeFromHosted,
   trackerGuardedChange,
@@ -23,6 +25,34 @@ import {
 } from './tracker-row-plan.ts'
 
 type HostedPlanResult = { accepted: TrackerTaskRowPlan[]; rejected: string[] }
+
+function trackerRetryTarget(
+  changes: HostedPushChange[],
+  plans: TrackerTaskRowPlan[],
+  id: string,
+  retried: Set<string>,
+) {
+  const index = changes.findIndex(
+    (change) => change.id === id && isGuardedTrackerTaskChange(change),
+  )
+  const plan = plans.find((candidate) => candidate.row.record_id === id)
+  if (index < 0 || !plan || retried.has(id)) return null
+  return { index, change: changes[index] as GuardedTrackerTaskChange, plan }
+}
+
+async function retryTrackerTaskChange(
+  change: GuardedTrackerTaskChange,
+  plan: TrackerTaskRowPlan,
+  sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
+): Promise<HostedPushChange> {
+  try {
+    const current = await hostedGetTask(change.id, sendOptions)
+    return trackerChangeFromHosted(change, current.task)
+  } catch (error) {
+    if (!isMissingHostedTask(error)) throw error
+    return taskRowHostedChange(plan.row)
+  }
+}
 
 async function sendTrackerTaskStage(
   changed: TrackerTaskRowPlan[],
@@ -37,12 +67,10 @@ async function sendTrackerTaskStage(
       return outcomes!
     } catch (error) {
       const conflict = error instanceof HostedChangeStageError ? error.cause : error
-      if (!isHostedRevisionConflictError(conflict)) throw error
-      const index = taskChanges.findIndex(
-        (change) => change.id === conflict.id && isGuardedTrackerTaskChange(change),
-      )
+      if (!isHostedRevisionConflictRefusal(conflict)) throw error
       const plan = changed.find((candidate) => candidate.row.record_id === conflict.id)
-      if (index < 0 || retried.has(conflict.id)) {
+      const target = trackerRetryTarget(taskChanges, changed, conflict.id, retried)
+      if (!target) {
         const key = plan?.row.key ?? conflict.id
         const remedy = hostedTaskChangeSendOptions(
           key,
@@ -53,11 +81,10 @@ async function sendTrackerTaskStage(
           `task ${key} (${conflict.id}) changed on the hosted record while it was being collected; refresh with \`${remedy}\` and retry`,
         )
       }
-      const current = await hostedGetTask(conflict.id, sendOptions)
-      taskChanges = taskChanges.map((change, changeIndex) =>
-        changeIndex === index && isGuardedTrackerTaskChange(change)
-          ? trackerChangeFromHosted(change, current.task)
-          : change,
+      taskChanges[target.index] = await retryTrackerTaskChange(
+        target.change,
+        target.plan,
+        sendOptions,
       )
       retried.add(conflict.id)
     }

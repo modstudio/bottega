@@ -20,7 +20,7 @@ export type GuardedTrackerTaskChange = {
   op: 'upsert'
   row: PushedTask
   fields: ContentField[]
-  from: Record<ContentField, unknown>
+  from: Partial<Record<ContentField, unknown>>
   change_id?: string
   expected_revision?: number | string
 }
@@ -58,9 +58,8 @@ export function trackerGuardedChange(plan: TrackerTaskRowPlan): HostedPushChange
     op: 'upsert',
     row: after,
     fields,
-    from: Object.fromEntries(fields.map((field) => [field, before[field]])) as Record<
-      ContentField,
-      unknown
+    from: Object.fromEntries(fields.map((field) => [field, before[field]])) as Partial<
+      Record<ContentField, unknown>
     >,
   }
 }
@@ -71,9 +70,8 @@ export function trackerChangeFromHosted(
 ): GuardedTrackerTaskChange {
   return {
     ...change,
-    from: Object.fromEntries(change.fields.map((field) => [field, current[field]])) as Record<
-      ContentField,
-      unknown
-    >,
+    from: Object.fromEntries(
+      change.fields.map((field: ContentField) => [field, current[field]]),
+    ) as Partial<Record<ContentField, unknown>>,
   }
 }

@@ -55,6 +55,20 @@ test('content-only tracker changes compare and patch just the changed content fi
   expect(change).not.toHaveProperty('expected_revision')
 })
 
+test('a status transition guards status fields while allowing closed_at to move', () => {
+  const candidate = plan({ ...original, status: 'done', category: 'done' })
+  const change = trackerGuardedChange(candidate)
+
+  expect(isGuardedTrackerTaskChange(change)).toBe(true)
+  expect(change).toMatchObject({
+    fields: ['status', 'status_category'],
+    from: { status: 'open', status_category: 'open' },
+    row: { status: 'done', status_category: 'done', closed_at: at },
+  })
+  expect(change).not.toHaveProperty('expected_revision')
+  expect(change).not.toEqual(taskRowHostedChange(candidate.row))
+})
+
 test('non-content tracker changes keep the existing whole-row upsert unchanged', () => {
   const cases = [
     plan({ ...original, updatedAt: at }),
