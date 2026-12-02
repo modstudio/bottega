@@ -1,5 +1,6 @@
 """Timeout diagnostics for the real heartbeat shell, exercised only in CI."""
 
+import json
 import os
 from pathlib import Path
 import re
@@ -37,8 +38,21 @@ class HeartbeatTimeoutProcessTest(unittest.TestCase):
             stage_heartbeat_sources(hooks)
 
             fake = binary / "bottega"
+            notices = json.dumps(
+                [
+                    {
+                        "noticeId": "condition:1",
+                        "kind": "worker-gate-tooling-change",
+                        "subject": "run:01990000-0000-7000-8000-000000000002",
+                        "label": "run 1",
+                        "detail": "inspect the run deliberately.",
+                        "ownerSession": SESSION,
+                    }
+                ],
+                separators=(",", ":"),
+            )
             fake.write_text(
-                """#!/bin/sh
+                f"""#!/bin/sh
 case "$*" in
   "question inbox --all --active --json") printf '[]\n' ;;
   "machine monitor --notices --json"|"machine monitor --notices --json --skip-board-refresh")
@@ -47,7 +61,7 @@ case "$*" in
       exec sleep 30
     fi
     if [ "$FIXTURE_MODE" = "ack-timeout" ]; then
-      printf '%s\n' '[{"noticeId":"condition:1","kind":"worker-gate-tooling-change","subject":"run:01990000-0000-7000-8000-000000000002","label":"run 1","detail":"inspect the run deliberately.","ownerSession":"fixture-session"}]'
+      printf '%s\n' '{notices}'
     else
       printf '[]\n'
     fi ;;
