@@ -77,11 +77,7 @@ export function showLocalTask(
   try {
     task = taskByRecordId<TaskRow>(recordId)
   } catch (cause) {
-    if (
-      scope.recordId &&
-      cause instanceof Error &&
-      namesMissingTaskRecord(cause.message, recordId)
-    )
+    if (scope.recordId && cause instanceof Error && namesMissingTaskRecord(cause.message, recordId))
       throw missingTaskError(upper)
     throw cause
   }
