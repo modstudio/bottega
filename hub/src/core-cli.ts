@@ -126,12 +126,16 @@ export async function runOneShotCollect(
   }
 }
 
+export function emptyTaskWindowMessage(from: string): string {
+  return `nothing recorded in that window — run \`${PLATFORM_SLUG} record pull --since ${from}\` first`
+}
+
 function printTasks(hours = '48'): void {
   const from = hoursAgo(Number(hours))
   const to = nowIso()
   const rows = tasksInWindow(from, to)
   if (!rows.length) {
-    console.log(`nothing recorded in that window — run \`${PLATFORM_SLUG} record pull\` first`)
+    console.log(emptyTaskWindowMessage(from))
     return
   }
   const n = (value: number) => value.toLocaleString('en-US')

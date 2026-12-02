@@ -309,7 +309,7 @@ A write transaction or lock ordering is the smallest unit that may move. The mod
 
 ## Errors carry the remedy
 
-A refusal names the condition it could not establish and the command or edit that clears it. It never reports emptiness for data it could not see. `scripts/check-remedy-text.ts` checks that a cited command exists; review checks the rest.
+A refusal names the condition it could not establish and the command or edit that clears it. It never reports emptiness for data it could not see. `scripts/check-remedy-text.ts` checks that a cited command exists and refuses a remedy citing plain `record pull`, which a live collect watcher makes a no-op; review checks the rest.
 
 ## Respect the file ceiling
 

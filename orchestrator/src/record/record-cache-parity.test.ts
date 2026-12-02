@@ -46,7 +46,7 @@ describe('record cache parity decision', () => {
     })
   })
 
-  test('a missing local group fails doctor with the pull remedy', () => {
+  test('a missing local group fails doctor with the sync remedy', () => {
     const decision = decideRecordCacheParity({
       ...base,
       local: { byScope: [{ scope: 'canon', docs: 1 }], subjects: 2 },
@@ -54,7 +54,7 @@ describe('record cache parity decision', () => {
     expect(decision).toMatchObject({ status: 'fail' })
     expect(decision.detail).toContain('canon: 1 local; 2 hosted — missing locally')
     expect(decision.detail).toContain('subjects: 2 local; 3 hosted — missing locally')
-    expect(decision.detail).toContain(`run \`${PLATFORM_SLUG} record pull\``)
+    expect(decision.detail).toContain(`run \`${PLATFORM_SLUG} record sync\``)
     expect(recordDoctorExitCode([decision])).toBe(1)
   })
 
@@ -205,7 +205,7 @@ describe('record cache parity doctor checks', () => {
     expect(parity).toMatchObject({ status: 'fail', section: 'customer' })
     expect(parity?.detail).toContain('project: 1 local; 2 hosted — missing locally')
     expect(parity?.detail).toContain('subjects: 1 local; 2 hosted — missing locally')
-    expect(parity?.detail).toContain(`run \`${PLATFORM_SLUG} record pull\``)
+    expect(parity?.detail).toContain(`run \`${PLATFORM_SLUG} record sync\``)
     expect(recordDoctorExitCode(checks)).toBe(1)
   })
 

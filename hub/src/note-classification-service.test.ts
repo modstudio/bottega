@@ -9,6 +9,7 @@ import {
   declaredNoteClassQuestion,
   readProjectNoteClassAnswers,
 } from './note-classification-service.ts'
+import { NOTE_CLASS_QUESTIONS } from './typed-question-declarations.ts'
 import { askHubTypedQuestionWithReuse } from './typed-question-service.ts'
 
 const notes = [
@@ -121,8 +122,12 @@ test('a typed-question client error is counted as a failed classification', asyn
 })
 
 test('an undeclared version refusal names every declared version', () => {
+  const declaredVersions = [...NOTE_CLASS_QUESTIONS]
+    .sort((left, right) => left.version - right.version)
+    .map(({ version }) => `v${version}`)
+    .join(', ')
   expect(() => declaredNoteClassQuestion(99)).toThrow(
-    'note_class v99 is not declared; declared versions: v1, v2, v3',
+    new Error(`note_class v99 is not declared; declared versions: ${declaredVersions}`),
   )
 })
 

@@ -88,7 +88,7 @@ test('lens pin contract refuses a cached integer-only pin with the cache-pull re
 
   expect(() => applyMigrations(database)).toThrow(
     new RegExp(
-      `unresolved project_lens_profile=1 project_lens_profile_revision=0; lens_profile\\.current_version_id NULL=0[\\s\\S]*space-cached rows=1[\\s\\S]*${PLATFORM_SLUG} record pull`,
+      `unresolved project_lens_profile=1 project_lens_profile_revision=0; lens_profile\\.current_version_id NULL=0[\\s\\S]*space-cached rows=1[\\s\\S]*${PLATFORM_SLUG} record sync`,
     ),
   )
 })

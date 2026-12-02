@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import {
   fitAndGateNoteClass,
   fitNoteClassCutoff,
+  NOTE_CLASS_FALLBACK_CUTOFF,
   type NoteClassBacktestRow,
   noteClassUnbiasedShare,
+  prediction,
   splitNoteClassRows,
 } from './note-class-backtest-fit.ts'
 
@@ -60,13 +61,13 @@ test('cutoff fitting chooses the lowest qualifying observed confidence', () => {
 })
 
 test('cutoff fitting falls back with too few answers or inadequate precision and holds the floor', () => {
-  expect(fitNoteClassCutoff([row('1', 'C1', 'C1', 0.9)], 'C1')).toBe(0.8)
+  expect(fitNoteClassCutoff([row('1', 'C1', 'C1', 0.9)], 'C1')).toBe(NOTE_CLASS_FALLBACK_CUTOFF)
   expect(
     fitNoteClassCutoff(
       Array.from({ length: 6 }, (_, index) => row(`${index}`, 'none', 'C1', 0.9 - index / 10)),
       'C1',
     ),
-  ).toBe(0.8)
+  ).toBe(NOTE_CLASS_FALLBACK_CUTOFF)
   expect(
     fitNoteClassCutoff(
       [
@@ -76,6 +77,18 @@ test('cutoff fitting falls back with too few answers or inadequate precision and
       'C1',
     ),
   ).toBe(0.3)
+})
+
+test('prediction returns only an in-vocabulary choice that meets its cutoff', () => {
+  const classes = new Set(['C1'])
+  const cutoff = (code: string): number => (code === 'C1' ? 0.8 : 0.7)
+
+  expect(prediction(null, classes, cutoff)).toBe('none')
+  expect(prediction({ choice: 'none', confidence: 1 }, classes, cutoff)).toBe('none')
+  expect(prediction({ choice: 'C2', confidence: 1 }, classes, cutoff)).toBe('none')
+  expect(prediction({ choice: 'C1', confidence: 0.79 }, classes, cutoff)).toBe('none')
+  expect(prediction({ choice: 'C1', confidence: 0.8 }, classes, cutoff)).toBe('C1')
+  expect(prediction({ choice: 'C1', confidence: 0.81 }, classes, cutoff)).toBe('C1')
 })
 
 test('the held-out report gives pass or fail and the numbers for all four checks', () => {
@@ -142,7 +155,7 @@ test('the gate compares against incumbent class answers and reports candidate fa
   })
 })
 
-test('the fit refuses too few labels and names a class with no fit-half label', () => {
+test('the fit refuses fewer than 20 labels', () => {
   expect(() =>
     fitAndGateNoteClass({
       rows: [row('note-1', 'C1', 'C1')],
@@ -151,15 +164,37 @@ test('the fit refuses too few labels and names a class with no fit-half label', 
       incumbentClasses: ['C1'],
     }),
   ).toThrow('at least 20 hand labels')
-  const rows = Array.from({ length: 20 }, (_, index) =>
-    row(`note-${index + 1}`, index === 1 ? 'C2' : 'C1', 'C1'),
-  )
-  expect(() =>
-    fitAndGateNoteClass({
-      rows,
-      seed: 'seed',
-      candidateClasses: ['C1', 'C2'],
-      incumbentClasses: ['C1'],
-    }),
-  ).toThrow(`empty for class C2; record more with ${PLATFORM_SLUG} note class-label`)
+})
+
+test('a candidate class with no fit-half positives keeps the fallback cutoff and is unvalidated', () => {
+  const report = fitAndGateNoteClass({
+    rows: Array.from({ length: 20 }, (_, index) => row(`note-${index + 1}`, 'C1', 'C1')),
+    seed: 'seed',
+    candidateClasses: ['C2', 'C1'],
+    incumbentClasses: ['C1'],
+  })
+
+  expect(report.cutoffs.C2).toBe(NOTE_CLASS_FALLBACK_CUTOFF)
+  expect(report.unvalidated).toEqual(['C2'])
+})
+
+test('a no-positive class can fail the gate with false positives on true-none notes', () => {
+  const rows = Array.from({ length: 20 }, (_, index) => {
+    const label = index % 2 === 0 ? 'C1' : 'none'
+    return row(`false-positive-${index + 1}`, label, label === 'none' ? 'C2' : 'C1', 0.9, label)
+  })
+  const report = fitAndGateNoteClass({
+    rows,
+    seed: 'false-positive-seed',
+    candidateClasses: ['C1', 'C2'],
+    incumbentClasses: ['C1'],
+  })
+
+  expect(report.unvalidated).toEqual(['C2'])
+  expect(report.checks.noneFalsePositiveRate).toEqual({
+    pass: false,
+    candidate: { correct: 5, total: 5, rate: 1 },
+    incumbent: { correct: 0, total: 5, rate: 0 },
+    allowedRate: 0.02,
+  })
 })

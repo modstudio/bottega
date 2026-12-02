@@ -4,6 +4,8 @@
 import { createHash } from 'node:crypto'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 
+export const NOTE_CLASS_FALLBACK_CUTOFF = 0.8
+
 export type NoteClassBacktestAnswer = { choice: string; confidence: number } | null
 
 export type NoteClassBacktestRow = {
@@ -17,6 +19,7 @@ type Comparison = { correct: number; total: number; rate: number | null }
 
 export type NoteClassGateReport = {
   cutoffs: Record<string, number>
+  unvalidated: string[]
   fit: number
   heldOut: number
   checks: {
@@ -116,10 +119,10 @@ export function fitNoteClassCutoff(
     )
       return Math.max(0.3, threshold)
   }
-  return 0.8
+  return NOTE_CLASS_FALLBACK_CUTOFF
 }
 
-function prediction(
+export function prediction(
   answer: NoteClassBacktestAnswer,
   classes: ReadonlySet<string>,
   cutoff: (classCode: string) => number,
@@ -134,6 +137,8 @@ function prediction(
   return answer.choice
 }
 
+const fallbackCutoff = (): number => NOTE_CLASS_FALLBACK_CUTOFF
+
 function gateChecks(
   heldOut: readonly NoteClassBacktestRow[],
   candidateClasses: ReadonlySet<string>,
@@ -145,9 +150,9 @@ function gateChecks(
     candidatePrediction: prediction(
       row.candidate,
       candidateClasses,
-      (code) => cutoffs[code] ?? 0.8,
+      (code) => cutoffs[code] ?? NOTE_CLASS_FALLBACK_CUTOFF,
     ),
-    incumbentPrediction: prediction(row.incumbent, incumbentClasses, () => 0.8),
+    incumbentPrediction: prediction(row.incumbent, incumbentClasses, fallbackCutoff),
     incumbentLabel: incumbentClasses.has(row.label) ? row.label : 'none',
   }))
   const candidateOverall = comparison(
@@ -237,22 +242,18 @@ export function fitAndGateNoteClass(input: {
       `note_class backtest needs at least 20 hand labels (found ${input.rows.length}); record more with ${PLATFORM_SLUG} note class-label`,
     )
   const { fit, heldOut } = splitNoteClassRows(input.rows, input.seed)
-  for (const classCode of [...input.candidateClasses].sort()) {
-    if (!fit.some(({ label }) => label === classCode))
-      throw new Error(
-        `note_class backtest fit half is empty for class ${classCode}; record more with ${PLATFORM_SLUG} note class-label`,
-      )
-  }
-
+  const candidateClassCodes = [...input.candidateClasses].sort()
   const cutoffs = Object.fromEntries(
-    [...input.candidateClasses]
-      .sort()
-      .map((classCode) => [classCode, fitNoteClassCutoff(fit, classCode)]),
+    candidateClassCodes.map((classCode) => [classCode, fitNoteClassCutoff(fit, classCode)]),
+  )
+  const unvalidated = candidateClassCodes.filter(
+    (classCode) => !fit.some(({ label }) => label === classCode),
   )
   const candidateClasses = new Set(input.candidateClasses)
   const incumbentClasses = new Set(input.incumbentClasses)
   return {
     cutoffs,
+    unvalidated,
     fit: fit.length,
     heldOut: heldOut.length,
     checks: gateChecks(heldOut, candidateClasses, incumbentClasses, cutoffs),

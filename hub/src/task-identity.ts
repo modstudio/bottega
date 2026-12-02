@@ -162,8 +162,18 @@ function ambiguousTaskError(candidates: TaskIdentityCandidate[]) {
   )
 }
 
-export function missingTaskError(key: string): Error {
-  return new Error(missingTaskMessage(key))
+export class MissingTaskError extends Error {
+  readonly key: string
+
+  constructor(key: string) {
+    super(missingTaskMessage(key))
+    this.name = 'MissingTaskError'
+    this.key = key
+  }
+}
+
+export function missingTaskError(key: string): MissingTaskError {
+  return new MissingTaskError(key)
 }
 
 /** Resolve a human label at the edge; internal task work uses the returned UUID. */
@@ -195,9 +205,16 @@ export function taskRecordId(key: string, scope: TaskScope = {}) {
 
 export const missingTaskRecordLine = sharedMissingTaskRecordLine
 
+export class MissingTaskRecordError extends Error {
+  constructor(recordId: string) {
+    super(missingTaskRecordLine(recordId))
+    this.name = 'MissingTaskRecordError'
+  }
+}
+
 export function taskByRecordId<T>(recordId: string): T {
   const task = db().query<T, [string]>(`SELECT * FROM task WHERE record_id = ?`).get(recordId)
-  if (!task) throw new Error(missingTaskRecordLine(recordId))
+  if (!task) throw new MissingTaskRecordError(recordId)
   return task
 }
 

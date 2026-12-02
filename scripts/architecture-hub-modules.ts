@@ -490,6 +490,18 @@ export const hubModuleSpecs = [
     ],
   },
   {
+    file: 'hub/src/task-missing-context.ts',
+    allowed: [
+      '../../shared/collector-leg-source.ts',
+      '../../shared/task-missing.ts',
+      './collector-leg-state.ts',
+      './db.ts',
+      './hosted-change-quarantine.ts',
+      './projects.ts',
+      './task-identity.ts',
+    ],
+  },
+  {
     file: 'hub/src/task-api.ts',
     allowed: [
       '../../shared/bounded-fetch.ts',

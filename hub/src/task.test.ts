@@ -245,6 +245,55 @@ describe('local task tracker', () => {
   declareFixtureProjectSpace('beta', 'space-beta')
   declareFixtureProjectSpace('delta', 'space-delta')
   declareFixtureProjectSpace('workshop', 'space-workshop')
+
+  test('a missing tracker task reports its failing collector leg', async () => {
+    writeTransaction((conn) =>
+      conn.query('INSERT INTO setting(key,value) VALUES (?,?)').run(
+        'collect.leg.tasks%3Adelta',
+        JSON.stringify({
+          source: 'tasks:delta',
+          lastSuccessAt: '2026-11-30T12:00:00.000Z',
+          lastError: `tracker refused\ncleared by: reduce the tracker response`,
+          lastErrorAt: '2026-12-01T12:00:00.000Z',
+          failingSince: '2026-12-01T11:00:00.000Z',
+          consecutiveFailures: 2,
+        }),
+      ),
+    )
+
+    const refused = await showTask('DEL-999999').catch((cause: unknown) => cause)
+    expect(refused).toBeInstanceOf(Error)
+    const message = (refused as Error).message
+    expect(message.split('\n')[0]).toBe('no task DEL-999999')
+    expect(message).toContain('collector leg tasks:delta is failing')
+    expect(message).toContain('last error: tracker refused')
+    expect(message).toContain('cleared by: reduce the tracker response')
+    expect(message).toContain('consecutive failures: 2')
+    expect(message).toContain('failing since: 2026-12-01T11:00:00.000Z')
+    expect(message).toContain(`confirm with \`${PLATFORM_SLUG} record collector-legs\``)
+  })
+
+  test('a missing task with an unowned prefix reports the register remedy', async () => {
+    await expect(showTask('ZZQ-1')).rejects.toThrow(
+      `no task ZZQ-1\ncleared by: no registered project owns key prefix ZZQ; check the register with \`${PLATFORM_SLUG} project list\`, and add the prefix to its project with \`${PLATFORM_SLUG} project set <project> --settings\``,
+    )
+  })
+
+  test('a record-id storage error is not rewritten as a missing task', async () => {
+    const refused = await showTask('DEV-999999', {
+      recordId: (() => 'invalid sqlite binding') as unknown as string,
+    }).catch((cause: unknown) => cause)
+    expect(refused).toBeInstanceOf(Error)
+    expect((refused as Error).message).toContain('Binding expected string')
+    expect((refused as Error).message).not.toContain('no task DEV-999999')
+  })
+
+  test('a missing record id is rewritten as the requested missing task', async () => {
+    await expect(
+      showTask('DEV-999999', { recordId: '01990000-0000-7000-8000-000000999999' }),
+    ).rejects.toThrow('no task DEV-999999')
+  })
+
   test('a project without a declared space refuses with the declaration remedy', () => {
     expect(() => hostedTaskWriteOptions('alpha', hosted)).toThrow(
       `${PLATFORM_SLUG} project set alpha --space <slug>`,
