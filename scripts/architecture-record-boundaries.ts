@@ -246,6 +246,7 @@ export const recordApiBoundaries: ImportBoundary[] = [
       '../../../shared/hosted-server.ts',
       '../../../shared/record-caller.ts',
       '../../../shared/record-no-destination-write-counter.ts',
+      '../../../shared/record-request-headers.ts',
       '../../../shared/record-space-membership.ts',
       '../../../shared/record-space-request.ts',
       'bun:sqlite',

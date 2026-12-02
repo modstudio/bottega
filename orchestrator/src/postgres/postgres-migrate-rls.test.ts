@@ -316,38 +316,14 @@ realPostgres('RLS proof against real Postgres', () => {
 
   registerMachineApiKeyRlsProof({
     apiUrl: () => `http://127.0.0.1:${apiServer.port}`,
+    actorUrl: () => actorUrl!,
     token: () => tokenA,
     otherToken: () => tokenB,
     userId: () => authUserA,
     otherUserId: () => authUserB,
     spaceId: () => authSpaceA,
+    otherSpaceId: () => authSpaceB,
     machineKeyId: authMachineKeyId,
-    prepareOtherMember: async () => {
-      succeeds(
-        'postgres',
-        'postgres',
-        `INSERT INTO membership (id,space_id,user_id,role,permission,created_at)
-         VALUES ('${newRecordId()}','${authSpaceA}','${authUserB}','member','write',now())
-         ON CONFLICT (space_id,user_id) DO NOTHING;`,
-      )
-      await setActiveRecordSpaceForSession(
-        actorUrl!,
-        recordRequestHeaders({ bearerToken: tokenB }),
-        authSpaceA,
-      )
-    },
-    removeOtherMember: async () => {
-      await setActiveRecordSpaceForSession(
-        actorUrl!,
-        recordRequestHeaders({ bearerToken: tokenB }),
-        authSpaceB,
-      )
-      succeeds(
-        'postgres',
-        'postgres',
-        `DELETE FROM membership WHERE space_id='${authSpaceA}'::uuid AND user_id='${authUserB}'::uuid;`,
-      )
-    },
     psql,
     succeeds,
   })

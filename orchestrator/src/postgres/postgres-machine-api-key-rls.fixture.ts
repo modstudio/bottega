@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import {
+  newRecordId,
   RECORD_ACTOR_ROLE,
   RECORD_AUTH_ROLE,
   RECORD_READER_ROLE,
@@ -8,18 +9,19 @@ import {
 import { tracedRecordFetch } from '../../../shared/record-call-trace.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
 import type { PsqlResult } from '../../test/fixtures/postgres-rls.ts'
+import { setActiveRecordSpaceForSession } from '../record/record-auth.ts'
 import { machineCredentialName } from '../record/record-machine-credentials.ts'
 
 type MachineApiKeyProof = {
   apiUrl(): string
+  actorUrl(): string
   token(): string
   otherToken(): string
   userId(): string
   otherUserId(): string
   spaceId(): string
+  otherSpaceId(): string
   machineKeyId: string
-  prepareOtherMember(): Promise<void>
-  removeOtherMember(): Promise<void>
   psql(user: string, password: string, source: string): PsqlResult
   succeeds(user: string, password: string, source: string): string
 }
@@ -38,6 +40,34 @@ async function mintCredential(proof: MachineApiKeyProof, token: string) {
   })
   expect(response.status).toBe(201)
   return (await response.json()) as { id: string; key: string }
+}
+
+async function prepareOtherMember(proof: MachineApiKeyProof): Promise<void> {
+  proof.succeeds(
+    'postgres',
+    'postgres',
+    `INSERT INTO membership (id,space_id,user_id,role,permission,created_at)
+     VALUES ('${newRecordId()}','${proof.spaceId()}','${proof.otherUserId()}','member','write',now())
+     ON CONFLICT (space_id,user_id) DO NOTHING;`,
+  )
+  await setActiveRecordSpaceForSession(
+    proof.actorUrl(),
+    recordRequestHeaders({ bearerToken: proof.otherToken() }),
+    proof.spaceId(),
+  )
+}
+
+async function removeOtherMember(proof: MachineApiKeyProof): Promise<void> {
+  await setActiveRecordSpaceForSession(
+    proof.actorUrl(),
+    recordRequestHeaders({ bearerToken: proof.otherToken() }),
+    proof.otherSpaceId(),
+  )
+  proof.succeeds(
+    'postgres',
+    'postgres',
+    `DELETE FROM membership WHERE space_id='${proof.spaceId()}'::uuid AND user_id='${proof.otherUserId()}'::uuid;`,
+  )
 }
 
 function registerMachineApiKeyVerificationProof(proof: MachineApiKeyProof): void {
@@ -100,12 +130,11 @@ function registerMachineApiKeyVerificationProof(proof: MachineApiKeyProof): void
       ).status,
     ).toBe(401)
   })
-
 }
 
 function registerMachineApiKeyDeletionProof(proof: MachineApiKeyProof): void {
   test('another member of the space deletes a machine credential and its key stops verifying', async () => {
-    await proof.prepareOtherMember()
+    await prepareOtherMember(proof)
     try {
       const minted = await mintCredential(proof, proof.token())
       const deleted = await proofRequest(
@@ -121,14 +150,14 @@ function registerMachineApiKeyDeletionProof(proof: MachineApiKeyProof): void {
         ).status,
       ).toBe(401)
     } finally {
-      await proof.removeOtherMember()
+      await removeOtherMember(proof)
     }
   })
 }
 
 function registerMachineApiKeyReplacementProof(proof: MachineApiKeyProof): void {
   test('another member re-minting a machine credential leaves exactly one key owned by them', async () => {
-    await proof.prepareOtherMember()
+    await prepareOtherMember(proof)
     try {
       const original = await mintCredential(proof, proof.token())
       const replacement = await mintCredential(proof, proof.otherToken())
@@ -152,7 +181,7 @@ function registerMachineApiKeyReplacementProof(proof: MachineApiKeyProof): void 
         `${proof.apiUrl()}/v1/config/machine-credentials/${encodeURIComponent(proof.machineKeyId)}`,
         { method: 'DELETE', headers: recordRequestHeaders({ bearerToken: proof.otherToken() }) },
       )
-      await proof.removeOtherMember()
+      await removeOtherMember(proof)
     }
   })
 }

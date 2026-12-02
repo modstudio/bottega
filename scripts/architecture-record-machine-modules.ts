@@ -34,4 +34,5 @@ export const recordMachineModules: ArchitectureModule[] = [
     './record-config.ts',
     './record-config-error.ts',
   ]),
+  module('orchestrator/src/record/record-machine-credentials.ts', ['./record-pool.ts']),
 ]

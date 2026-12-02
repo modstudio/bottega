@@ -18,6 +18,8 @@ export const recordMigrationModules = [
     '../../../shared/record-call-trace.ts',
     '../../../shared/record-request-headers.ts',
     '../../test/fixtures/postgres-rls.ts',
+    '../record/record-auth.ts',
+    '../record/record-machine-credentials.ts',
   ]),
   module('orchestrator/src/postgres/postgres-migrate.ts', [
     '../../../shared/install-root.ts',
