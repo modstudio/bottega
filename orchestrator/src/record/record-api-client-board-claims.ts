@@ -29,11 +29,6 @@ export type RecordBoardClaimClient = {
     projectId?: string | null,
     options?: BoardClaimListOptions,
   ): Promise<{ claims: HostedBoardClaim[]; nextCursor: string | null }>
-  listAllBoardClaims(
-    project: string,
-    projectId?: string | null,
-    options?: Omit<BoardClaimListOptions, 'after'>,
-  ): Promise<HostedBoardClaim[]>
   releaseBoardTaskClaims(
     input: { project: string; projectId?: string | null; key: string },
     destination: RecordWriteDestination,
@@ -45,7 +40,7 @@ export type RecordBoardClaimClient = {
 }
 
 export function recordBoardClaimClient(request: RecordClientRequest): RecordBoardClaimClient {
-  const client: RecordBoardClaimClient = {
+  return {
     takeBoardClaim: (input, destination) =>
       request('/v1/board/claims', {
         method: 'PUT',
@@ -66,8 +61,6 @@ export function recordBoardClaimClient(request: RecordClientRequest): RecordBoar
       }),
     listBoardClaims: (project, projectId, options) =>
       request(boardClaimListPath(project, projectId, options), { signal: options?.signal }),
-    listAllBoardClaims: (project, projectId, options) =>
-      listAllBoardClaims(client, project, projectId, options),
     releaseBoardTaskClaims: (input, destination) =>
       request('/v1/board/claims/release-task', {
         method: 'POST',
@@ -81,7 +74,6 @@ export function recordBoardClaimClient(request: RecordClientRequest): RecordBoar
         ...destination,
       }),
   }
-  return client
 }
 
 /** Reads every server-bounded page for one already-scoped claim query. */

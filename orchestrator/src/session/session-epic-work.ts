@@ -2,7 +2,7 @@
 /** Gathers the epic queue surface for one live session without changing claims. */
 
 import type { Database } from 'bun:sqlite'
-import { boardLiveClaimProjectsForSession } from '../board/board-operations.ts'
+import { boardLiveClaimsOfSession } from '../board/board-operations.ts'
 import { db } from '../database/db.ts'
 import { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
 import { readLiveProjectTasks, readProjectTaskList } from '../workflow/project-task-list.ts'
@@ -21,7 +21,9 @@ export async function sessionEpicWork(
   sessionStages: readonly { project: string }[],
   database: Database = db(),
 ) {
-  const claimProjects = await boardLiveClaimProjectsForSession(session, Date.now(), database)
+  const claimProjects = (await boardLiveClaimsOfSession(session, Date.now(), database)).map(
+    ({ project }) => project,
+  )
   const projects = new Set([...claimProjects, ...sessionStages.map(({ project }) => project)])
   const surfaces: Array<{ epic: string; queue: string[]; open: string[]; cursor: number }> = []
   for (const project of projects) {

@@ -182,9 +182,8 @@ function advanceHostedBoardCursor(database: Database, highestRevision: string): 
     setMeta(database, BOARD_REFRESH_CURSOR_KEY, highestRevision)
 }
 
-export function hostedBoardCursor(database: Database = db()): string {
-  return meta(database, BOARD_REFRESH_CURSOR_KEY) ?? '0'
-}
+export const hostedBoardCursor = (database: Database = db()): string =>
+  meta(database, BOARD_REFRESH_CURSOR_KEY) ?? '0'
 
 const CACHE_VERIFICATION_KEYS = [
   BOARD_REFRESH_CURSOR_KEY,
@@ -436,9 +435,8 @@ export function cachedRows(database: Database) {
   return loadCachedRows(database)
 }
 
-export function cachedHostedBoardMessages(database: Database = db()): HostedBoardMessage[] {
-  return cachedRows(database).map((row) => row.message)
-}
+export const cachedHostedBoardMessages = (database: Database = db()): HostedBoardMessage[] =>
+  cachedRows(database).map((row) => row.message)
 
 type HostedClaimContext = {
   database: Database
