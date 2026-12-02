@@ -151,15 +151,17 @@ test('board claim list validates scoped filters, page bounds, and its cursor', a
   )
   const refusals = await Promise.all([
     app.request(`/v1/board/claims?${base}&subjectValue=DEV-1`),
+    app.request(`/v1/board/claims?${base}&subjectKind=task`),
     app.request(`/v1/board/claims?${base}&subjectKind=task&${tooManyValues}`),
     app.request(`/v1/board/claims?${base}&limit=101`),
     app.request(`/v1/board/claims?${base}&after=malformed`),
   ])
-  expect(refusals.map((response) => response.status)).toEqual([400, 400, 400, 400])
+  expect(refusals.map((response) => response.status)).toEqual([400, 400, 400, 400, 400])
   expect(
     await Promise.all(refusals.map(async (response) => (await response.json()).error)),
   ).toEqual([
     'subjectValue requires subjectKind=task',
+    'subjectKind=task requires at least one subjectValue; add subjectValue or omit subjectKind',
     'subjectValue accepts at most 100 values; send fewer values',
     'limit must be between 1 and 100',
     'after must be a valid board claim cursor; omit after and retry',

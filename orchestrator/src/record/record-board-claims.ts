@@ -22,9 +22,7 @@ import { requireOwnedHostedRunAndMachine } from './record-board-author.ts'
 import {
   asBoardError,
   BOARD_CLAIMS_PAGE_LIMIT,
-  encodeHostedBoardClaimCursor,
   type HostedBoardClaim,
-  type HostedBoardClaimCursor,
   type HostedBoardPostInput,
   type HostedBoardTakeClaimInput,
   RecordBoardError,
@@ -38,6 +36,7 @@ import {
   isBoardClaimSubjectUniqueViolation,
   withBoardTenant,
 } from './record-board-tx.ts'
+import { encodeRecordCursor, type RecordCursor } from './record-cursor.ts'
 import { TASK_FLOW_OPEN_STAGE_STATES_SQL } from './record-task-flow-contract.ts'
 
 export const CLAIM_CONFLICT = 'claim conflicts with:'
@@ -701,7 +700,7 @@ export async function listHostedBoardClaims(
     subjectValues?: string[]
     holderSession?: string
     limit?: number
-    after?: HostedBoardClaimCursor
+    after?: RecordCursor
   },
 ): Promise<{ claims: HostedBoardClaim[]; nextCursor: string | null }> {
   const clock = Date.now()
@@ -740,7 +739,7 @@ export async function listHostedBoardClaims(
       claims: await claimViews(tx, page, clock, input.project),
       nextCursor:
         truncated && last
-          ? encodeHostedBoardClaimCursor({
+          ? encodeRecordCursor({
               at: nullableRecordIso(last.taken_at)!,
               id: String(last.id),
             })

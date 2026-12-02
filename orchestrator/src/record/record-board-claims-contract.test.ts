@@ -102,17 +102,17 @@ test('a session releases its live hosted claims through the record contract', as
     },
     { destinationSpaceId: RECORD_CONTRACT_SPACE_A },
   )
+  // The released client lists with project and openOnly only and reads claims, ignoring nextCursor.
+  const openIds = async () =>
+    (await fixture.client.listBoardClaims('contract-project', PROJECT, { openOnly: true })).claims
+      .filter((claim) => claim.holderSession === holderSession)
+      .map((claim) => claim.id)
+  expect(await openIds()).toEqual(['01990000-0000-7000-8000-000000024590'])
   expect(
     await fixture.client.releaseBoardSessionClaims(
       { holderSession },
       { destinationSpaceId: RECORD_CONTRACT_SPACE_A },
     ),
   ).toEqual({ released: 1 })
-})
-
-test('the released board claim list request remains accepted', async () => {
-  const response = await fixture.client.listBoardClaims('contract-project', PROJECT, {
-    openOnly: true,
-  })
-  expect(response).toMatchObject({ claims: expect.any(Array) })
+  expect(await openIds()).toEqual([])
 })

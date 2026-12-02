@@ -17,12 +17,10 @@ import {
   BOARD_CHANGES_PAGE_LIMIT,
   BOARD_CLAIMS_PAGE_LIMIT,
   BOARD_PURPOSES,
-  decodeHostedBoardClaimCursor,
   defaultBoardPurpose,
   type HostedBoardAcceptInput,
   type HostedBoardChanges,
   type HostedBoardClaim,
-  type HostedBoardClaimCursor,
   type HostedBoardFilingCompleteInput,
   type HostedBoardFilingFailInput,
   type HostedBoardMessage,
@@ -48,6 +46,7 @@ import {
   boardStreamResponse,
 } from './record-board-stream.ts'
 import { type BoardTenant, hostedBoardStoreRefusal } from './record-board-tx.ts'
+import { decodeRecordCursor, type RecordCursor } from './record-cursor.ts'
 
 type ApiEnvironment = RecordWriteTelemetryEnvironment
 type BoardRouteContext = Context<ApiEnvironment>
@@ -186,10 +185,10 @@ const claimListSchema = z
     after: z
       .string()
       .optional()
-      .transform((value, context): HostedBoardClaimCursor | undefined => {
+      .transform((value, context): RecordCursor | undefined => {
         if (value === undefined) return undefined
         try {
-          return decodeHostedBoardClaimCursor(value)
+          return decodeRecordCursor(value)
         } catch {
           context.addIssue({
             code: 'custom',
@@ -205,6 +204,14 @@ const claimListSchema = z
         code: 'custom',
         path: ['subjectValue'],
         message: 'subjectValue requires subjectKind=task',
+      })
+    }
+    if (query.subjectKind && !query.subjectValue?.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['subjectKind'],
+        message:
+          'subjectKind=task requires at least one subjectValue; add subjectValue or omit subjectKind',
       })
     }
   })
@@ -281,7 +288,7 @@ export type RecordBoardDeps = {
       subjectValues?: string[]
       holderSession?: string
       limit?: number
-      after?: HostedBoardClaimCursor
+      after?: RecordCursor
     },
   ): Promise<{ claims: HostedBoardClaim[]; nextCursor: string | null }>
   releaseBoardTaskClaims(

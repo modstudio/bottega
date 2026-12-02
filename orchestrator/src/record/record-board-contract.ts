@@ -18,30 +18,6 @@ export const BOARD_CLAIMS_PAGE_LIMIT = 100
 export const BOARD_MESSAGES_PAGE_LIMIT = 100
 export const BOARD_MESSAGE_REVISION_LOCK_KEY = 968_000_002
 
-export type HostedBoardClaimCursor = { at: string; id: string }
-
-export function encodeHostedBoardClaimCursor(cursor: HostedBoardClaimCursor): string {
-  return btoa(JSON.stringify(cursor))
-}
-
-export function decodeHostedBoardClaimCursor(value: string): HostedBoardClaimCursor {
-  const parsed: unknown = JSON.parse(atob(value))
-  if (
-    typeof parsed !== 'object' ||
-    parsed === null ||
-    !('at' in parsed) ||
-    typeof parsed.at !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(parsed.at) ||
-    Number.isNaN(Date.parse(parsed.at)) ||
-    !('id' in parsed) ||
-    typeof parsed.id !== 'string' ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parsed.id)
-  ) {
-    throw new Error('board claim cursor is malformed')
-  }
-  return { at: parsed.at, id: parsed.id }
-}
-
 export class RecordBoardError extends Error {
   status: 400 | 403 | 404 | 409 | 413 | 429
   constructor(message: string, status: 400 | 403 | 404 | 409 | 413 | 429 = 400) {
