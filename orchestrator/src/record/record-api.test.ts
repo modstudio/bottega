@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, mock, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { RECORD_WRITE_SPACE_REMEDY } from '../../../shared/record-remedies.ts'
 import { proveCredentialRouteProjectAddressing } from '../../test/fixtures/credential-route-proof.ts'
