@@ -1,0 +1,77 @@
+import { expect, test } from 'bun:test'
+import type { TrackerTask } from '../../../shared/trackers.ts'
+import { taskRowHostedChange } from '../outbox-row.ts'
+import { isGuardedTrackerTaskChange, trackerGuardedChange } from './tracker-guarded-change.ts'
+import { trackerTaskRowPlan } from './tracker-row-plan.ts'
+
+const at = '2026-12-02T12:00:00.000Z'
+const projectRecordId = '01990000-0000-7000-8000-000000002583'
+const original: TrackerTask = {
+  externalId: 'FIX-1',
+  key: 'FIX-1',
+  project: 'fixture',
+  title: 'before',
+  status: 'open',
+  category: 'open',
+  updatedAt: '2026-12-01T12:00:00.000Z',
+  assignee: null,
+}
+
+function plan(task: TrackerTask, mutateStored?: (stored: ReturnType<typeof inserted>) => void) {
+  const stored = inserted()
+  mutateStored?.(stored)
+  return trackerTaskRowPlan({
+    task,
+    stored,
+    effectiveKey: task.key,
+    parentRecordId: null,
+    at,
+    projectRecordId,
+  })
+}
+
+function inserted() {
+  return trackerTaskRowPlan({
+    task: original,
+    stored: null,
+    effectiveKey: original.key,
+    parentRecordId: null,
+    at: original.updatedAt!,
+    projectRecordId,
+  }).row
+}
+
+test('content-only tracker changes compare and patch just the changed content fields', () => {
+  const change = trackerGuardedChange(plan({ ...original, title: 'after', assignee: 'Ava' }))
+
+  expect(isGuardedTrackerTaskChange(change)).toBe(true)
+  expect(change).toMatchObject({
+    table: 'hub_task',
+    op: 'upsert',
+    fields: ['title', 'assignee'],
+    from: { title: 'before', assignee: null },
+    row: { title: 'after', assignee: 'Ava' },
+  })
+  expect(change).not.toHaveProperty('expected_revision')
+})
+
+test('non-content tracker changes keep the existing whole-row upsert unchanged', () => {
+  const cases = [
+    plan({ ...original, updatedAt: at }),
+    plan({ ...original, key: 'FIX-RENAMED', updatedAt: at }),
+    plan(original, (stored) => {
+      stored.retired_reason = 'retired elsewhere'
+    }),
+    trackerTaskRowPlan({
+      task: original,
+      stored: null,
+      effectiveKey: original.key,
+      parentRecordId: null,
+      at,
+      projectRecordId,
+    }),
+  ]
+
+  for (const candidate of cases)
+    expect(trackerGuardedChange(candidate)).toEqual(taskRowHostedChange(candidate.row))
+})

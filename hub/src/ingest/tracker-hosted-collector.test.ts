@@ -1,8 +1,12 @@
 import { beforeEach, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { TrackerTask } from '../../../shared/trackers.ts'
 import { declareFixtureProjectSpace } from '../../test/fixture-project-space.ts'
 import { resetFixtureStore } from '../../test/run-fixtures.ts'
 import { db, writeTransaction } from '../db.ts'
+import { decidePushGuards, decideTaskUpsert } from '../hosted-push-decision.ts'
+import type { HostedPushChange, PushedTask } from '../push-contract.ts'
+import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
 import { applyHostedCollectorPass, sendTrackerPlans } from './tracker-hosted-collector.ts'
 import { type TrackerTaskRowPlan, trackerTaskRowPlan } from './tracker-row-plan.ts'
 import { applyTrackerPlanOn, planTrackerTaskOn } from './trackers.ts'
@@ -213,6 +217,175 @@ test('sendTrackerPlans refuses a batch spanning two projects', async () => {
   await expect(sendTrackerPlans([first, second])).rejects.toThrow(
     'tracker plan batch spans more than one project: fixture and other',
   )
+})
+
+function changedTitlePlan(key: string, before: string, after: string): TrackerTaskRowPlan {
+  const task = { ...tasks[0]!, externalId: key, key, title: before }
+  const stored = trackerTaskRowPlan({
+    task,
+    stored: null,
+    effectiveKey: key,
+    parentRecordId: null,
+    at,
+    projectRecordId: '01990000-0000-7000-8000-000000002583',
+  }).row
+  return trackerTaskRowPlan({
+    task: { ...task, title: after },
+    stored,
+    effectiveKey: key,
+    parentRecordId: null,
+    at: '2026-11-22T13:00:00.000Z',
+    projectRecordId: '01990000-0000-7000-8000-000000002583',
+  })
+}
+
+type FakeRecord = {
+  rows: Map<string, PushedTask>
+  reads: string[]
+  requests: HostedPushChange[][]
+  beforeGuard?: (request: number, rows: Map<string, PushedTask>) => void
+}
+
+function fakeRecordFetch(record: FakeRecord) {
+  return async (input: string, init?: RequestInit) => {
+    const url = new URL(input)
+    if (init?.method === 'GET') {
+      const id = decodeURIComponent(url.pathname.split('/').at(-1)!)
+      record.reads.push(id)
+      return Response.json({ task: record.rows.get(id), comments: [], documents: [] })
+    }
+    const changes = JSON.parse(String(init?.body)) as HostedPushChange[]
+    record.requests.push(changes)
+    record.beforeGuard?.(record.requests.length, record.rows)
+    for (const [index, change] of changes.entries()) {
+      const decision = decidePushGuards(change, record.rows.get(change.id))
+      if (decision.kind !== 'ok')
+        return Response.json(
+          {
+            error: `${change.table} ${change.id} changed`,
+            code: 'revision-conflict',
+            reason: 'stale-revision',
+            condition: 'fixture conflict',
+            currentRevision: String(record.rows.get(change.id)?.revision ?? 1),
+            index,
+            table: change.table,
+            id: change.id,
+            ...(decision.kind === 'field-conflict'
+              ? { field: decision.field, currentValue: decision.currentValue }
+              : {}),
+          },
+          { status: 409 },
+        )
+    }
+    const next = new Map(record.rows)
+    for (const change of changes) {
+      if (change.table !== 'hub_task' || change.op !== 'upsert') continue
+      const decision = decideTaskUpsert(
+        next.get(change.id) ?? null,
+        change.row,
+        change.fields ?? null,
+      )
+      if (decision.kind === 'insert' || decision.kind === 'replace')
+        next.set(change.id, decision.row)
+      if (decision.kind === 'patch')
+        next.set(change.id, { ...next.get(change.id)!, ...decision.values })
+    }
+    record.rows = next
+    return Response.json(changes.map(({ id }) => ({ id, status: 'applied' })))
+  }
+}
+
+test('collector sends content fields and stored values without reading a fresh batch', async () => {
+  const plan = changedTitlePlan('FIX-1', 'before', 'after')
+  const record: FakeRecord = {
+    rows: new Map([[plan.row.record_id, hostedTaskFromTaskRow(plan.stored!, plan.row.record_id)]]),
+    reads: [],
+    requests: [],
+  }
+
+  await sendTrackerPlans([plan], {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(record.requests[0]![0]).toMatchObject({
+    fields: ['title'],
+    from: { title: 'before' },
+  })
+  expect(record.requests[0]![0]).not.toHaveProperty('expected_revision')
+  expect(record.reads).toEqual([])
+})
+
+test('two stale collector rows are each re-read once and both land', async () => {
+  const plans = [
+    changedTitlePlan('FIX-1', 'local one', 'collected one'),
+    changedTitlePlan('FIX-2', 'local two', 'collected two'),
+  ]
+  const rows = new Map(
+    plans.map((plan, index) => {
+      const row = hostedTaskFromTaskRow(plan.stored!, plan.row.record_id)
+      return [plan.row.record_id, { ...row, title: `hosted ${index + 1}`, revision: 2 }] as const
+    }),
+  )
+  const record: FakeRecord = { rows, reads: [], requests: [] }
+
+  await sendTrackerPlans(plans, {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(record.reads).toEqual(plans.map((plan) => plan.row.record_id))
+  expect(record.requests).toHaveLength(3)
+  expect(plans.map((plan) => record.rows.get(plan.row.record_id)?.title)).toEqual([
+    'collected one',
+    'collected two',
+  ])
+})
+
+test('a second conflict for one collector row stops with its identity and remedy', async () => {
+  const plan = changedTitlePlan('FIX-1', 'local', 'collected')
+  const hosted = hostedTaskFromTaskRow(plan.stored!, plan.row.record_id)
+  const record: FakeRecord = {
+    rows: new Map([[plan.row.record_id, { ...hosted, title: 'hosted one', revision: 2 }]]),
+    reads: [],
+    requests: [],
+    beforeGuard: (request, rows) => {
+      if (request === 2)
+        rows.set(plan.row.record_id, { ...rows.get(plan.row.record_id)!, title: 'hosted two' })
+    },
+  }
+
+  await expect(
+    sendTrackerPlans([plan], {
+      baseUrl: 'https://hub.example.test',
+      token: 'test',
+      fetch: fakeRecordFetch(record),
+    }),
+  ).rejects.toThrow(
+    `task FIX-1 (${plan.row.record_id}) changed on the hosted record while it was being collected; refresh with \`${PLATFORM_SLUG} task show FIX-1\` and retry`,
+  )
+  expect(record.reads).toEqual([plan.row.record_id])
+})
+
+test('collector patch preserves a concurrent hosted field it did not touch', async () => {
+  const plan = changedTitlePlan('FIX-1', 'before', 'after')
+  const hosted = hostedTaskFromTaskRow(plan.stored!, plan.row.record_id)
+  const record: FakeRecord = {
+    rows: new Map([[plan.row.record_id, { ...hosted, body: 'hosted body', revision: 2 }]]),
+    reads: [],
+    requests: [],
+  }
+
+  await sendTrackerPlans([plan], {
+    baseUrl: 'https://hub.example.test',
+    token: 'test',
+    fetch: fakeRecordFetch(record),
+  })
+
+  expect(record.rows.get(plan.row.record_id)).toMatchObject({ title: 'after', body: 'hosted body' })
+  expect(record.reads).toEqual([])
 })
 
 test('a collector transport failure leaves local tracker state and outbox unchanged', async () => {

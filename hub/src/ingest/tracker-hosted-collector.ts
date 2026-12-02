@@ -1,13 +1,20 @@
 import type { Database } from 'bun:sqlite'
 import type { TrackerSource, TrackerTask } from '../../../shared/trackers.ts'
-import { sendHostedChangesWithOutcomes } from '../hosted-change-sender.ts'
-import { statusEventRowHostedChange, taskRowHostedChange } from '../outbox-row.ts'
+import { HostedChangeStageError, sendHostedChangesWithOutcomes } from '../hosted-change-sender.ts'
+import { isHostedRevisionConflictError } from '../hosted-refusal.ts'
+import { statusEventRowHostedChange } from '../outbox-row.ts'
+import { hostedGetTask } from '../task-client.ts'
 import { collectorTaskShouldQueue } from '../task-hosted-row.ts'
 import type { TaskRow } from '../task-row.ts'
 import {
   type HostedTaskWriteOptions,
   hostedTaskChangeSendOptions,
 } from '../task-write-destination.ts'
+import {
+  isGuardedTrackerTaskChange,
+  trackerChangeFromHosted,
+  trackerGuardedChange,
+} from './tracker-guarded-change.ts'
 import {
   retireTrackerRowPlan,
   type TrackerTaskRowPlan,
@@ -16,6 +23,46 @@ import {
 } from './tracker-row-plan.ts'
 
 type HostedPlanResult = { accepted: TrackerTaskRowPlan[]; rejected: string[] }
+
+async function sendTrackerTaskStage(
+  changed: TrackerTaskRowPlan[],
+  sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
+  options?: HostedTaskWriteOptions,
+) {
+  let taskChanges = changed.map(trackerGuardedChange)
+  const retried = new Set<string>()
+  while (true) {
+    try {
+      const [outcomes] = await sendHostedChangesWithOutcomes([taskChanges], sendOptions)
+      return outcomes!
+    } catch (error) {
+      const conflict = error instanceof HostedChangeStageError ? error.cause : error
+      if (!isHostedRevisionConflictError(conflict)) throw error
+      const index = taskChanges.findIndex(
+        (change) => change.id === conflict.id && isGuardedTrackerTaskChange(change),
+      )
+      const plan = changed.find((candidate) => candidate.row.record_id === conflict.id)
+      if (index < 0 || retried.has(conflict.id)) {
+        const key = plan?.row.key ?? conflict.id
+        const remedy = hostedTaskChangeSendOptions(
+          key,
+          changed[0]!.row.project,
+          options,
+        ).conflictRemedy
+        throw new Error(
+          `task ${key} (${conflict.id}) changed on the hosted record while it was being collected; refresh with \`${remedy}\` and retry`,
+        )
+      }
+      const current = await hostedGetTask(conflict.id, sendOptions)
+      taskChanges = taskChanges.map((change, changeIndex) =>
+        changeIndex === index && isGuardedTrackerTaskChange(change)
+          ? trackerChangeFromHosted(change, current.task)
+          : change,
+      )
+      retried.add(conflict.id)
+    }
+  }
+}
 
 export async function sendTrackerPlans(
   plans: TrackerTaskRowPlan[],
@@ -36,18 +83,15 @@ export async function sendTrackerPlans(
     changed[0]!.row.project,
     options,
   )
-  const [taskOutcomes] = await sendHostedChangesWithOutcomes(
-    [changed.map((plan) => taskRowHostedChange(plan.row))],
-    sendOptions,
-  )
+  const taskOutcomes = await sendTrackerTaskStage(changed, sendOptions, options)
   const acceptedTaskIds = new Set(
-    taskOutcomes!.filter((outcome) => outcome.status !== 'rejected').map((outcome) => outcome.id),
+    taskOutcomes.filter((outcome) => outcome.status !== 'rejected').map((outcome) => outcome.id),
   )
   const events = changed.filter(
     (plan) => acceptedTaskIds.has(plan.row.record_id) && plan.event !== null,
   )
   const acceptedEventIds = new Set<string>()
-  const rejected = taskOutcomes!
+  const rejected = taskOutcomes
     .filter((outcome) => outcome.status === 'rejected')
     .map((outcome) => `${outcome.id}: ${outcome.reason}`)
   if (events.length) {
