@@ -41,7 +41,7 @@ test('guarded change show commands use only present task and note subjects', () 
   expect(guardedChangeShowCommand('hub_note', null)).toBeNull()
 })
 
-test('every pushable table explicitly requires a guard or is exempt', () => {
+test('every pushable table explicitly identifies whether it has revision guards', () => {
   const exempt = new Set([
     'hub_task_status_event',
     'hub_note_acknowledgement',
@@ -55,7 +55,7 @@ test('every pushable table explicitly requires a guard or is exempt', () => {
         { table, id: Bun.randomUUIDv7(), op: 'delete' } as ParsedHostedPushChange,
         undefined,
       ).kind,
-    ).toBe(table in GUARDED_REVISION_FIELDS ? 'precondition-required' : 'ok')
+    ).toBe('ok')
   }
 })
 const task: PushedTask = {
@@ -81,7 +81,7 @@ const task: PushedTask = {
   next_document_number: 1,
 }
 
-test('only an unguarded upsert naming no fields skips the guard as insert-if-absent', () => {
+test('insert-if-absent identifies only an unguarded upsert naming no fields', () => {
   const upsert = (extra: object) =>
     ({
       table: 'hub_task',
@@ -92,10 +92,8 @@ test('only an unguarded upsert naming no fields skips the guard as insert-if-abs
     }) as ParsedHostedPushChange
   expect(decidePushGuards(upsert({ fields: [] }), undefined).kind).toBe('ok')
   expect(insertsOnlyIfAbsent(upsert({ fields: [] }))).toBe(true)
-  expect(decidePushGuards(upsert({ fields: ['title'] }), undefined).kind).toBe(
-    'precondition-required',
-  )
-  expect(decidePushGuards(upsert({}), undefined).kind).toBe('precondition-required')
+  expect(decidePushGuards(upsert({ fields: ['title'] }), undefined).kind).toBe('ok')
+  expect(decidePushGuards(upsert({}), undefined).kind).toBe('ok')
   expect(insertsOnlyIfAbsent(upsert({ fields: [], expected_revision: 3 }))).toBe(false)
 })
 

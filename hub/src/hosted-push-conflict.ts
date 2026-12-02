@@ -3,7 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { renderRefusal, uncodedRefusal } from '../../shared/refusal.ts'
-import { guardedChangeShowCommand, type PushableHubChangeTable } from './push-contract.ts'
+import type { PushableHubChangeTable } from './push-contract.ts'
 
 export class HostedRevisionConflictError extends Error {
   readonly status = 409
@@ -36,23 +36,6 @@ export class HostedRevisionConflictError extends Error {
   }
 }
 
-export class HostedPreconditionRequiredError extends Error {
-  readonly status = 428
-  readonly appliedIndex: number
-  readonly table: PushableHubChangeTable
-  readonly id: string
-  readonly missing = 'expected_revision or from' as const
-  readonly remedy: string
-
-  constructor(table: PushableHubChangeTable, id: string, appliedIndex: number, remedy: string) {
-    super(`${table} ${id} requires expected_revision or from`)
-    this.table = table
-    this.id = id
-    this.appliedIndex = appliedIndex
-    this.remedy = remedy
-  }
-}
-
 export class HostedChangeIdMismatchError extends Error {
   readonly status = 422
   readonly appliedIndex: number
@@ -73,42 +56,6 @@ function conflictRemedy(table: PushableHubChangeTable, key: string) {
   return table === 'hub_note'
     ? { kind: 'command' as const, argv: [PLATFORM_SLUG, 'note', 'list', '--json'] }
     : { kind: 'command' as const, argv: [PLATFORM_SLUG, 'task', 'show', key] }
-}
-
-export function preconditionRequired(input: {
-  table: PushableHubChangeTable
-  id: string
-  key: string | null
-  appliedIndex: number
-}): HostedPreconditionRequiredError {
-  const show = guardedChangeShowCommand(
-    input.table,
-    input.key === null
-      ? null
-      : input.table === 'hub_note'
-        ? { project: input.key }
-        : { key: input.key },
-  )
-  return new HostedPreconditionRequiredError(
-    input.table,
-    input.id,
-    input.appliedIndex,
-    show
-      ? `${show}, then redo the edit with the current revision`
-      : "re-read the row's current state, then redo the edit with the current revision",
-  )
-}
-
-export function preconditionRequiredBody(error: HostedPreconditionRequiredError, index: number) {
-  return {
-    error: error.message,
-    code: 'precondition-required' as const,
-    index,
-    table: error.table,
-    id: error.id,
-    missing: error.missing,
-    remedy: error.remedy,
-  }
 }
 
 export function revisionConflict(input: {
