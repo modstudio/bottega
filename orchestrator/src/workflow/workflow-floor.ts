@@ -32,6 +32,10 @@ export {
   type FloorKind,
   floorGuidance,
   floorKinds,
+  floorsAcceptCommandArtifact,
+  floorsIncludeTaskOpenWithNotes,
+  floorsIncludeTrackerTransition,
+  hasGateFloor,
   isFloorKind,
   trackerTransitionTaskRemedy,
 } from './workflow-floor-kinds.ts'
@@ -43,7 +47,7 @@ import {
   gateFloorRefusal,
   type PassingGateForTree,
 } from './workflow-floor-refusal.ts'
-import { missingRequiredHeadings } from './workflow-required-headings.ts'
+import { requiredSectionsFloorRefusal } from './workflow-required-sections-floor.ts'
 import {
   type DispatchWaiverFact,
   dispatchObligationRefusal,
@@ -59,29 +63,6 @@ type TrackerStates = Record<string, TrackerStateCategory>
 
 export type EnforcementMode = 'note-only' | 'floors'
 export type CommandEvidence = 'gate' | 'pull-request'
-
-export function hasGateFloor(
-  floors: ReadonlyArray<{ kind: string; commandEvidence?: string }>,
-): boolean {
-  return floors.some((floor) => floor.kind === 'command-exit' && floor.commandEvidence === 'gate')
-}
-
-export function floorsAcceptCommandArtifact(floors: ReadonlyArray<{ kind: string }>): boolean {
-  return floors.some(
-    (floor) =>
-      floor.kind === 'command-exit' ||
-      floor.kind === 'recorded-artifact' ||
-      floor.kind === 'class-measured',
-  )
-}
-
-export function floorsIncludeTrackerTransition(floors: ReadonlyArray<{ kind: string }>): boolean {
-  return floors.some((floor) => floor.kind === 'tracker-transition')
-}
-
-export function floorsIncludeTaskOpenWithNotes(floors: ReadonlyArray<{ kind: string }>): boolean {
-  return floors.some((floor) => floor.kind === 'task-open-with-notes')
-}
 
 export const DEFAULT_EXPECTED_EXIT_CODE = 0
 export const DEFAULT_EXPECTED_STATUS = 'done'
@@ -766,32 +747,6 @@ function floorUnmetMessage(
   return existing
 }
 
-const sectionsAttachRemedy = () =>
-  `attach a text carrying the required headings with \`${PLATFORM_SLUG} workflow attach --cursor <cursor> --file <path>\``
-
-function requiredSectionsRefusal(
-  floors: readonly Floor[],
-  evidence: ValidatedEvidence,
-): string | null {
-  const sections = floors.find(
-    (floor) => floor.kind === 'recorded-artifact' && floor.sections?.length,
-  )?.sections
-  if (!sections) return null
-  const artifacts = evidence.artifacts ?? []
-  if (artifacts.some((entry) => entry.artifact.ref !== 'attached-text'))
-    return `this step requires an attached text carrying the headings: ${sections.join(', ')}; ${sectionsAttachRemedy()}`
-  const attached = artifacts.filter(
-    (entry) => entry.artifact.ref === 'attached-text' && entry.artifact.exists,
-  )
-  if (!attached.length) return null
-  const missingByText = attached.map((entry) =>
-    missingRequiredHeadings(entry.artifact.attachedText?.body ?? '', sections),
-  )
-  if (missingByText.some((missing) => missing.length === 0)) return null
-  const missing = missingByText[0]!
-  return `the attached text is missing required headings: ${missing.join(', ')}; ${sectionsAttachRemedy()}`
-}
-
 function operatorRulingRemedy(
   question: ValidatedEvidence['stepQuestion'],
   suppliedRuling?: number,
@@ -1052,13 +1007,6 @@ export function decideFloorSatisfaction(input: FloorSatisfactionInput): FloorDec
   const met = input.floors.filter((floor) =>
     floorIsMet(floor, evidence, classMeasured, input.freshRulingAfter, input.workflowKey),
   )
-  const sectionsFloor = met.find(
-    (floor) => floor.kind === 'recorded-artifact' && floor.sections?.length,
-  )
-  if (sectionsFloor && met.every((floor) => floor === sectionsFloor)) {
-    const sectionsRefusal = requiredSectionsRefusal([sectionsFloor], input.evidence)
-    if (sectionsRefusal) return { action: 'refuse', message: sectionsRefusal }
-  }
   const obligationInput = {
     workflowKey: input.workflowKey,
     cursorNumber: input.cursorNumber,
@@ -1070,7 +1018,8 @@ export function decideFloorSatisfaction(input: FloorSatisfactionInput): FloorDec
     landedEarlierStepRuns: input.evidence.landedEarlierStepRuns,
     judgedRuns: input.evidence.judgedRuns,
   }
-  const dispatchRefusal = dispatchObligationRefusal(obligationInput)
+  const dispatchRefusal =
+    requiredSectionsFloorRefusal(met, input.evidence) ?? dispatchObligationRefusal(obligationInput)
   if (dispatchRefusal) return { action: 'refuse', message: dispatchRefusal }
   const judgingRefusal = judgingObligationRefusal(obligationInput)
   if (judgingRefusal) return { action: 'refuse', message: judgingRefusal }

@@ -102,9 +102,6 @@ const execEvidence = (
 const presentArtifact: ValidatedEvidence = {
   artifacts: [{ artifact: { ref: 'probe:3', exists: true } }],
 }
-const attachedText = (body: string): ValidatedEvidence => ({
-  artifacts: [{ artifact: { ref: 'attached-text', exists: true, attachedText: { body } } }],
-})
 const closedTask: ValidatedEvidence = {
   task: {
     key: 'DEV-977',
@@ -163,62 +160,6 @@ test('note-only enforcement closes without evidence', () => {
     action: 'allow',
     enforcement: 'note-only',
     refs: [],
-  })
-})
-
-test('required sections accept an attached text carrying the heading', () => {
-  expect(
-    decide({
-      floors: [{ ...artifact, sections: ['Overlap search'] }],
-      evidence: attachedText('# Overlap search\nFound the existing mechanism.'),
-    }).action,
-  ).toBe('allow')
-})
-
-test('required sections refuse an attached text missing the heading', () => {
-  expect(
-    decide({
-      floors: [{ ...artifact, sections: ['Overlap search', 'Conformance'] }],
-      evidence: attachedText('# Summary\nNo required headings.'),
-    }),
-  ).toEqual({
-    action: 'refuse',
-    message: `the attached text is missing required headings: Overlap search, Conformance; attach a text carrying the required headings with \`${PLATFORM_SLUG} workflow attach --cursor <cursor> --file <path>\``,
-  })
-})
-
-test('required sections refuse a non-attached-text artifact', () => {
-  expect(
-    decide({
-      floors: [{ ...artifact, sections: ['Conformance'] }],
-      evidence: presentArtifact,
-    }),
-  ).toEqual({
-    action: 'refuse',
-    message: `this step requires an attached text carrying the headings: Conformance; attach a text carrying the required headings with \`${PLATFORM_SLUG} workflow attach --cursor <cursor> --file <path>\``,
-  })
-})
-
-test('required sections do not refuse evidence that meets another floor', () => {
-  expect(
-    decide({
-      floors: [commandExit, { ...artifact, sections: ['Conformance'] }],
-      evidence: passingExec,
-    }).action,
-  ).toBe('allow')
-})
-
-test('step sections are carried to the recorded-artifact floor and enforced', () => {
-  const floors = decideCloseFloors(
-    { floor: ['recorded-artifact'], sections: ['Conformance'] },
-    undefined,
-  )
-  expect(floors[0]?.sections).toEqual(['Conformance'])
-  expect(
-    decide({ floors, evidence: attachedText('# Summary\nNo required headings.') }),
-  ).toMatchObject({
-    action: 'refuse',
-    message: expect.stringContaining('Conformance'),
   })
 })
 

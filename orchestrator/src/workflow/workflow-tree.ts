@@ -62,6 +62,9 @@ function document(frontMatter: Record<string, unknown>, body: string): string {
   return `---\n${yaml}\n---\n${body}\n`
 }
 
+const sectionsFrontMatter = (sections: readonly string[] | undefined) =>
+  sections?.length ? { sections } : {}
+
 function renderedFiles(store: WorkflowTreeStore): WorkflowTreeFile[] {
   const sequences = store.sequences.map((sequence) => ({
     path: treePath('workflow-sequences', sequence.slug),
@@ -83,7 +86,7 @@ function renderedFiles(store: WorkflowTreeStore): WorkflowTreeFile[] {
         ...(step.expectedStatus ? { expectedStatus: step.expectedStatus } : {}),
         ...(step.requirePullRequest ? { requirePullRequest: true } : {}),
         ...(step.operatorRuling ? { operatorRuling: true } : {}),
-        ...(step.sections?.length ? { sections: step.sections } : {}),
+        ...sectionsFrontMatter(step.sections),
         ...(step.commandEvidence ? { commandEvidence: step.commandEvidence } : {}),
         jobs: step.jobs,
         ...(step.dispatch ? { dispatch: step.dispatch } : {}),

@@ -6,9 +6,8 @@ import type { AutonomyPreset } from './autonomy.ts'
 export type WorkflowStepCondition = { step: string; outcome: string[] }
 export type WorkflowStepWhen = WorkflowStepCondition | readonly WorkflowStepCondition[]
 
-export const workflowStepConditions = (
-  when: WorkflowStepWhen,
-): readonly WorkflowStepCondition[] => (Array.isArray(when) ? when : [when])
+export const workflowStepConditions = (when: WorkflowStepWhen): readonly WorkflowStepCondition[] =>
+  'step' in when ? [when] : when
 
 export const workflowStepConditionText = (when: WorkflowStepWhen): string =>
   workflowStepConditions(when)

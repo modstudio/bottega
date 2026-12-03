@@ -219,11 +219,16 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor-evidence-refs.ts',
     './workflow-floor-kinds.ts',
     './workflow-floor-refusal.ts',
-    './workflow-required-headings.ts',
+    './workflow-required-sections-floor.ts',
     './workflow-run-obligation.ts',
     './workflow-task-open-with-notes-floor.ts',
   ]),
+  module('orchestrator/src/workflow/workflow-required-sections-floor.ts', [
+    '../../../shared/brand.ts',
+    './workflow-required-headings.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-required-headings.ts', []),
+  module('orchestrator/src/workflow/step-catalogue-floor-settings.ts', []),
   module('orchestrator/src/workflow/workflow-floor-kinds.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/workflow/workflow-class-measured-floor.ts', [
     '../../../shared/brand.ts',

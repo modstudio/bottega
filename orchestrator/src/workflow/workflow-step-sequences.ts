@@ -174,6 +174,17 @@ export function inspectWorkflowSteps(
   }
 }
 
+function conditionalStepError(value: unknown): string | null | undefined {
+  if (!isConditionalStep(value)) return undefined
+  for (const condition of workflowStepConditions(value.when)) {
+    if (condition.outcome.length === 0)
+      return `step entry ${JSON.stringify(value)} when.outcome must be non-empty`
+    if (condition.outcome.some((outcome) => typeof outcome !== 'string' || !SLUG.test(outcome)))
+      return `step entry ${JSON.stringify(value)} when.outcome must contain only outcome slugs`
+  }
+  return null
+}
+
 export function workflowModeStepError(value: unknown): string | null {
   if (typeof value === 'string') return null
   if (isSequenceReference(value)) {
@@ -184,15 +195,8 @@ export function workflowModeStepError(value: unknown): string | null {
       return `step entry ${JSON.stringify(value)} omit must contain only step slugs`
     return null
   }
-  if (isConditionalStep(value)) {
-    for (const condition of workflowStepConditions(value.when)) {
-      if (condition.outcome.length === 0)
-        return `step entry ${JSON.stringify(value)} when.outcome must be non-empty`
-      if (condition.outcome.some((outcome) => typeof outcome !== 'string' || !SLUG.test(outcome)))
-        return `step entry ${JSON.stringify(value)} when.outcome must contain only outcome slugs`
-    }
-    return null
-  }
+  const conditionError = conditionalStepError(value)
+  if (conditionError !== undefined) return conditionError
   if (
     object(value) &&
     Object.keys(value).length === 2 &&

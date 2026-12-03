@@ -21,6 +21,7 @@ import type {
   FloorEntry,
   StepCatalogueDefinition,
 } from './step-catalogue-definition.ts'
+import { floorSettingErrors } from './step-catalogue-floor-settings.ts'
 import { outcomeFloorErrors } from './step-catalogue-outcome-floors.ts'
 import { versionedLifecycle } from './versioned-lifecycle.ts'
 import {
@@ -453,26 +454,7 @@ function validateFloor(item: Record<string, unknown>, errors: string[]): void {
     if (!known.has(kind) && !isFloorPlaceholder(kind))
       errors.push(`step "${slug}" has invalid floor kind "${kind}"`)
   validateDeferrable(item, floor, errors)
-  if (item.requirePullRequest !== undefined && typeof item.requirePullRequest !== 'boolean')
-    errors.push(`step "${slug}" requirePullRequest must be a boolean`)
-  if (item.operatorRuling !== undefined && typeof item.operatorRuling !== 'boolean')
-    errors.push(`step "${slug}" operatorRuling must be a boolean`)
-  if (
-    item.sections !== undefined &&
-    (!Array.isArray(item.sections) ||
-      item.sections.length === 0 ||
-      item.sections.some((section) => typeof section !== 'string' || !section.trim()))
-  )
-    errors.push(`step "${slug}" sections must be a non-empty array of non-empty strings`)
-  if (
-    Array.isArray(item.sections) &&
-    item.sections.length > 0 &&
-    Array.isArray(item.deferrable) &&
-    item.deferrable.includes('recorded-artifact')
-  )
-    errors.push(
-      `step "${slug}" sections cannot be used with recorded-artifact in deferrable; remove recorded-artifact from deferrable`,
-    )
+  errors.push(...floorSettingErrors(item))
   if (
     item.operatorRuling === true &&
     !floor.some(isFloorPlaceholder) &&

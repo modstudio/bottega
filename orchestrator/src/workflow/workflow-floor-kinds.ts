@@ -13,6 +13,29 @@ export const floorKinds = [
   'descendants-closed',
   'review-owed',
 ] as const
+
+export function hasGateFloor(
+  floors: ReadonlyArray<{ kind: string; commandEvidence?: string }>,
+): boolean {
+  return floors.some((floor) => floor.kind === 'command-exit' && floor.commandEvidence === 'gate')
+}
+
+export function floorsAcceptCommandArtifact(floors: ReadonlyArray<{ kind: string }>): boolean {
+  return floors.some(
+    (floor) =>
+      floor.kind === 'command-exit' ||
+      floor.kind === 'recorded-artifact' ||
+      floor.kind === 'class-measured',
+  )
+}
+
+export function floorsIncludeTrackerTransition(floors: ReadonlyArray<{ kind: string }>): boolean {
+  return floors.some((floor) => floor.kind === 'tracker-transition')
+}
+
+export function floorsIncludeTaskOpenWithNotes(floors: ReadonlyArray<{ kind: string }>): boolean {
+  return floors.some((floor) => floor.kind === 'task-open-with-notes')
+}
 export type FloorKind = (typeof floorKinds)[number]
 
 export const ARTIFACT_FORMS =
