@@ -575,6 +575,21 @@ export async function machineApprove(
   const credential = approved.failure
     ? null
     : await ports.client.mintMachineCredential(joiner.keyId, selected.spaceId)
+  if (!approved.failure)
+    await ports.client.postMachineJoinMessage(
+      code.nameplate,
+      ownSide,
+      'credential',
+      sealMachineJoinMessage(
+        session,
+        'approver',
+        selected.spaceId,
+        code.nameplate,
+        'credential',
+        encodeMachineJoinCredential({ key: credential!.key, keyId: credential!.id }),
+      ),
+      destination,
+    )
   await ports.client.postMachineJoinMessage(
     code.nameplate,
     ownSide,
@@ -590,19 +605,5 @@ export async function machineApprove(
     destination,
   )
   if (approved.failure) throw approved.failure
-  await ports.client.postMachineJoinMessage(
-    code.nameplate,
-    ownSide,
-    'credential',
-    sealMachineJoinMessage(
-      session,
-      'approver',
-      selected.spaceId,
-      code.nameplate,
-      'credential',
-      encodeMachineJoinCredential({ key: credential!.key, keyId: credential!.id }),
-    ),
-    destination,
-  )
   return { label: joiner.label, keyId: joiner.keyId, anchored: initial !== null }
 }
