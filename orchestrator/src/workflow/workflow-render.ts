@@ -5,11 +5,8 @@ import {
   formatCursorResumed,
   workflowCursorReference,
 } from './workflow-cursor-format.ts'
+import { type WorkflowStepWhen, workflowStepConditionText } from './workflow-definition.ts'
 import { evidenceGuidance, type FloorKind, mayCloseOnAgentSelfRuling } from './workflow-floor.ts'
-import {
-  workflowStepConditionText,
-  type WorkflowStepWhen,
-} from './workflow-definition.ts'
 import type { CursorSummary, GraduatedExplore } from './workflow-handoff-types.ts'
 import type { composeWorkflow, getWorkflowStep } from './workflows.ts'
 

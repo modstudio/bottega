@@ -1,8 +1,5 @@
 import { isClosedStageState, type TaskFlowStageState } from '../record/record-task-flow-contract.ts'
-import {
-  workflowStepConditions,
-  type WorkflowStepWhen,
-} from './workflow-definition.ts'
+import { type WorkflowStepWhen, workflowStepConditions } from './workflow-definition.ts'
 
 export { workflowStepConditionText } from './workflow-definition.ts'
 
