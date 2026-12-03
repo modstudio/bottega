@@ -523,7 +523,7 @@ function sealedMachineCredential(
   selected: SelectedSpace,
   nameplate: string,
   credential: { id: string; key: string },
-): string {
+): Uint8Array {
   return sealMachineJoinMessage(
     session,
     'approver',
