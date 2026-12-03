@@ -58,7 +58,7 @@ function isWorkflowStepCondition(value: unknown): value is WorkflowStepCondition
 
 export const workflowStepConditions = (
   when: WorkflowStepCondition | readonly WorkflowStepCondition[],
-): readonly WorkflowStepCondition[] => (Array.isArray(when) ? when : [when])
+): readonly WorkflowStepCondition[] => (isWorkflowStepCondition(when) ? [when] : when)
 
 export const workflowStepConditionText = (
   when: WorkflowStepCondition | readonly WorkflowStepCondition[],
