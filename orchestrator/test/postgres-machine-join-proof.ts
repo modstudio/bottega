@@ -528,6 +528,32 @@ export function registerMachineJoinProof(input: ProofInput): void {
     }
   })
 
+  test('a credential the approver posts slowly still reaches the joining machine', async () => {
+    const fixture = await setupFixture('slow-credential')
+    try {
+      const realClient = fixture.approver.client
+      fixture.approver.client = {
+        ...realClient,
+        postMachineJoinMessage: async (...args) => {
+          if (args[2] === 'credential') await Bun.sleep(250)
+          return realClient.postMachineJoinMessage(...args)
+        },
+      }
+      const joining = beginJoin(fixture)
+      const code = await joining.code
+      const [joined, approved] = await Promise.all([joining.result, approve(fixture, code)])
+      expect(joined).toEqual({ label: fixture.approver.label, keyId: fixture.approver.keyId })
+      expect(approved).toEqual({
+        label: fixture.joiner.label,
+        keyId: fixture.joiner.keyId,
+        anchored: true,
+      })
+      expect(readRecordMachineKey(fixture.joiner.env)).not.toBeNull()
+    } finally {
+      await deleteFixture(fixture)
+    }
+  })
+
   test('approval completes when the joiner ignores credential and the joiner prints the password remedy', async () => {
     const fixture = await setupFixture('credential-skew')
     try {
