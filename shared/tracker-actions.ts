@@ -39,6 +39,7 @@ const trackerProtocolActions: Record<
     update: { agent: 'task_update' },
     status: { agent: 'task_update' },
     comment: { agent: 'comment_add' },
+    document: { agent: 'document_create' },
     'list-comments': { agent: 'comment_list' },
   },
   'array-mcp': {

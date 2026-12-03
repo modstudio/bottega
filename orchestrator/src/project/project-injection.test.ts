@@ -630,7 +630,7 @@ describe('project workflow injection', () => {
     expect(facts.tracker?.actions.document).toBe('create-task-document-tool')
   })
 
-  test('facts omit an unsupported document action (mutation: invent a cursor action)', () => {
+  test('cursor facts include the document action (mutation: drop the cursor document action)', () => {
     const { facts } = resolveDeclaredFacts(
       {
         name: 'stopal',
@@ -640,7 +640,7 @@ describe('project workflow injection', () => {
       ['tracker'],
     )
 
-    expect(facts.tracker?.actions).not.toHaveProperty('document')
+    expect(facts.tracker?.actions.document).toBe('document_create')
   })
 
   test('register document override replaces the default (mutation: ignore the override)', () => {
