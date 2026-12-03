@@ -41,7 +41,7 @@ test('guarded change show commands use only present task and note subjects', () 
   expect(guardedChangeShowCommand('hub_note', null)).toBeNull()
 })
 
-test('every pushable table explicitly identifies whether it has revision guards', () => {
+test('every pushable table explicitly requires a guard or is exempt', () => {
   const exempt = new Set([
     'hub_task_status_event',
     'hub_note_acknowledgement',
@@ -55,7 +55,7 @@ test('every pushable table explicitly identifies whether it has revision guards'
         { table, id: Bun.randomUUIDv7(), op: 'delete' } as ParsedHostedPushChange,
         undefined,
       ).kind,
-    ).toBe('ok')
+    ).toBe(table in GUARDED_REVISION_FIELDS ? 'precondition-required' : 'ok')
   }
 })
 const task: PushedTask = {
@@ -81,7 +81,7 @@ const task: PushedTask = {
   next_document_number: 1,
 }
 
-test('insert-if-absent identifies only an unguarded upsert naming no fields', () => {
+test('only an unguarded upsert naming no fields skips the guard as insert-if-absent', () => {
   const upsert = (extra: object) =>
     ({
       table: 'hub_task',
@@ -92,9 +92,50 @@ test('insert-if-absent identifies only an unguarded upsert naming no fields', ()
     }) as ParsedHostedPushChange
   expect(decidePushGuards(upsert({ fields: [] }), undefined).kind).toBe('ok')
   expect(insertsOnlyIfAbsent(upsert({ fields: [] }))).toBe(true)
-  expect(decidePushGuards(upsert({ fields: ['title'] }), undefined).kind).toBe('ok')
-  expect(decidePushGuards(upsert({}), undefined).kind).toBe('ok')
+  expect(decidePushGuards(upsert({ fields: ['title'] }), undefined).kind).toBe(
+    'precondition-required',
+  )
+  expect(decidePushGuards(upsert({}), undefined).kind).toBe('precondition-required')
   expect(insertsOnlyIfAbsent(upsert({ fields: [], expected_revision: 3 }))).toBe(false)
+})
+
+test('an unguarded task key rename skips the revision guard', () => {
+  const renamed = { ...task, key: 'DEV-2' }
+  expect(
+    decidePushGuards({ table: 'hub_task', id: task.id, op: 'upsert', row: renamed }, task).kind,
+  ).toBe('ok')
+  expect(decideTaskUpsert(task, renamed, null).kind).toBe('replace')
+})
+
+test('an unguarded task project move skips the revision guard', () => {
+  const moved = { ...task, project: 'other' }
+  expect(
+    decidePushGuards({ table: 'hub_task', id: task.id, op: 'upsert', row: moved }, task).kind,
+  ).toBe('ok')
+  expect(decideTaskUpsert(task, moved, null).kind).toBe('replace')
+})
+
+test('an unguarded change to a deleted stored row reaches its per-row decision', () => {
+  const deleted = { ...task, deleted_at: later }
+  expect(
+    decidePushGuards(
+      { table: 'hub_task', id: task.id, op: 'upsert', row: task, fields: ['title'] },
+      deleted,
+    ).kind,
+  ).toBe('ok')
+  expect(decideTaskUpsert(deleted, task, ['title'])).toEqual({
+    kind: 'reject',
+    reason: DELETED_ON_HOSTED_RECORD_REASON,
+  })
+})
+
+test('an unguarded change with no stored row still requires a precondition', () => {
+  expect(
+    decidePushGuards(
+      { table: 'hub_task', id: task.id, op: 'upsert', row: task, fields: ['title'] },
+      undefined,
+    ).kind,
+  ).toBe('precondition-required')
 })
 
 test('a stored driver Date keeps its milliseconds when the later time is chosen', () => {

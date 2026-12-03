@@ -8,7 +8,11 @@ import { hostedIntervalRow, hostedTaskRow } from '../test/hosted-push-rows.ts'
 import { createHostedRecordFixture, pgliteSql } from '../test/hosted-record-fixture.ts'
 import { DELETED_ON_HOSTED_RECORD_REASON } from './hosted-delete.ts'
 import { applyHostedPushChangesInTransaction } from './hosted-push-changes.ts'
-import { HostedChangeIdMismatchError, HostedRevisionConflictError } from './hosted-push-conflict.ts'
+import {
+  HostedChangeIdMismatchError,
+  HostedPreconditionRequiredError,
+  HostedRevisionConflictError,
+} from './hosted-push-conflict.ts'
 import {
   GUARDED_REVISION_FIELDS,
   type HostedPushChange,
@@ -714,23 +718,25 @@ test('guarded retirement, opening, and timestamp task patches write only their f
   ])
 })
 
-test('unguarded updates increment revisions and guarded document changes compare text versions', async () => {
+test('unguarded revisioned changes are refused and guarded document changes compare text versions', async () => {
   const id = '01990000-0000-7000-8000-000000001430'
   const documentId = '01990000-0000-7000-8000-000000001431'
   const original = taskRow(id, 'DEV-430')
   await apply([{ table: 'hub_task', id, op: 'upsert', row: original, expected_revision: 0 }])
-  await applyUnguarded([
-    {
-      table: 'hub_task',
-      id,
-      op: 'upsert',
-      row: { ...original, title: 'unguarded' },
-      fields: ['title'],
-    },
-  ])
+  await expect(
+    applyUnguarded([
+      {
+        table: 'hub_task',
+        id,
+        op: 'upsert',
+        row: { ...original, title: 'unguarded' },
+        fields: ['title'],
+      },
+    ]),
+  ).rejects.toBeInstanceOf(HostedPreconditionRequiredError)
   expect(
     (await database.query(`SELECT revision::int FROM hub_task WHERE id=$1`, [id])).rows,
-  ).toEqual([{ revision: 2 }])
+  ).toEqual([{ revision: 1 }])
   const document = {
     id: documentId,
     task_key: 'DEV-430',
@@ -769,29 +775,26 @@ test('unguarded updates increment revisions and guarded document changes compare
   ).rejects.toMatchObject({ currentRevision: 'v1' })
 })
 
-test('an unguarded revisioned item applies with the rest of a mixed batch', async () => {
+test('an unguarded revisioned item aborts a mixed batch before anything applies', async () => {
   const intervalId = '01990000-0000-7000-8000-000000001432'
   const original = taskRow(taskId, 'DEV-1')
-  const outcomes = await applyUnguarded([
-    { table: 'hub_interval', id: intervalId, op: 'upsert', row: intervalRow(intervalId) },
-    {
-      table: 'hub_task',
-      id: taskId,
-      op: 'upsert',
-      row: { ...original, title: 'must apply' },
-      fields: ['title'],
-    },
-  ])
-  expect(outcomes.map(({ id, status }) => ({ id, status }))).toEqual([
-    { id: intervalId, status: 'applied' },
-    { id: taskId, status: 'applied' },
-  ])
-  expect(
-    (await database.query(`SELECT id::text FROM hub_interval WHERE id=$1`, [intervalId])).rows,
-  ).toEqual([{ id: intervalId }])
-  expect((await database.query(`SELECT title FROM hub_task WHERE id=$1`, [taskId])).rows).toEqual([
-    { title: 'must apply' },
-  ])
+  const before = (await database.query(`SELECT title FROM hub_task WHERE id=$1`, [taskId])).rows
+  await expect(
+    applyUnguarded([
+      { table: 'hub_interval', id: intervalId, op: 'upsert', row: intervalRow(intervalId) },
+      {
+        table: 'hub_task',
+        id: taskId,
+        op: 'upsert',
+        row: { ...original, title: 'must not apply' },
+        fields: ['title'],
+      },
+    ]),
+  ).rejects.toBeInstanceOf(HostedPreconditionRequiredError)
+  const seen = await database.query(`SELECT 1 FROM hub_interval WHERE id=$1`, [intervalId])
+  expect(seen.rows).toEqual([])
+  const after = await database.query(`SELECT title FROM hub_task WHERE id=$1`, [taskId])
+  expect(after.rows).toEqual(before)
 })
 
 test('comment and document pushes apply their route effects and deduplicate deletes', async () => {

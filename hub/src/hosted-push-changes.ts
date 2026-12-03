@@ -12,7 +12,9 @@ import { storedHubProjectId } from './hosted-project-identity.ts'
 import {
   fieldConflict,
   HostedChangeIdMismatchError,
+  HostedPreconditionRequiredError,
   HostedRevisionConflictError,
+  preconditionRequired,
   revisionConflict,
 } from './hosted-push-conflict.ts'
 import {
@@ -69,6 +71,13 @@ function assertPushGuards(
   appliedIndex: number,
 ): void {
   const decision = decidePushGuards(input, current)
+  if (decision.kind === 'precondition-required')
+    throw preconditionRequired({
+      table: input.table,
+      id: input.id,
+      key: decision.key,
+      appliedIndex,
+    })
   if (decision.kind === 'revision-conflict')
     throw revisionConflict({
       table: input.table,
@@ -477,7 +486,9 @@ function rejectedPushOutcome(input: ParsedHostedPushChange, error: unknown): Hos
 
 function isWholeBatchPushError(error: unknown): boolean {
   return (
-    error instanceof HostedRevisionConflictError || error instanceof HostedChangeIdMismatchError
+    error instanceof HostedPreconditionRequiredError ||
+    error instanceof HostedRevisionConflictError ||
+    error instanceof HostedChangeIdMismatchError
   )
 }
 

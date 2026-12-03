@@ -13,13 +13,21 @@ import type {
 import {
   GUARDED_REVISION_FIELDS,
   guardedChangeSubject,
+  HOSTED_TASK_TABLE,
   RECORD_TIMESTAMP_FIELDS,
 } from './push-contract.ts'
 
-type GuardedStoredRow = object & { revision?: number; version?: string }
+type GuardedStoredRow = object & {
+  deleted_at?: unknown
+  key?: unknown
+  project?: unknown
+  revision?: number
+  version?: string
+}
 
 export type PushGuardDecision =
   | { kind: 'ok' }
+  | { kind: 'precondition-required'; key: string | null }
   | {
       kind: 'revision-conflict'
       expected: number | string
@@ -66,11 +74,28 @@ export function insertsOnlyIfAbsent(input: ParsedHostedPushChange): boolean {
   )
 }
 
+function isUnguardedChangeExempt(
+  input: ParsedHostedPushChange,
+  current: GuardedStoredRow | undefined,
+): boolean {
+  if (current?.deleted_at) return true
+  if (input.table !== HOSTED_TASK_TABLE || input.op !== 'upsert' || current === undefined)
+    return false
+  return input.row.key !== current.key || input.row.project !== current.project
+}
+
 export function decidePushGuards(
   input: ParsedHostedPushChange,
   current: GuardedStoredRow | undefined,
 ): PushGuardDecision {
   const currentRevision = storedRevision(input, current)
+  if (
+    input.table in GUARDED_REVISION_FIELDS &&
+    !carriesRevisionGuard(input) &&
+    !insertsOnlyIfAbsent(input) &&
+    !isUnguardedChangeExempt(input, current)
+  )
+    return { kind: 'precondition-required', key: changeSubject(input) }
   if (input.expected_revision !== undefined) {
     const matches =
       input.expected_revision === 0
