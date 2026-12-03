@@ -1,27 +1,27 @@
 // concern: github-token
 /** Resolves the credential environment used by GitHub repository child processes. */
 
-import type { CredentialIdentity } from '../../../shared/credential.ts'
-import { githubRepository } from '../../../shared/github-repository.ts'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import { githubRepository } from '../../../shared/github-repository.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import type {
+  CredentialLookupIdentity,
   OptionalCredentialResolution,
   ProjectCredentialTarget,
 } from './credential-service.ts'
 import { resolveOptionalCredential } from './credential-service.ts'
 
 export type GitHubCredentialResolver = (
-  identity: CredentialIdentity,
+  identity: CredentialLookupIdentity,
   project?: ProjectCredentialTarget | null,
 ) => Promise<OptionalCredentialResolution>
 export type GitHubTokenEnvironment = Readonly<Partial<Record<'GH_TOKEN', string>>>
 
-export function githubTokenIdentity(owner?: string): CredentialIdentity {
+function githubTokenIdentity(owner?: string): CredentialLookupIdentity {
   return { provider: 'github', name: owner?.toLowerCase() ?? null, type: 'token' }
 }
 
-export function githubTokenOrderDecision(
+function githubTokenOrderDecision(
   owner: OptionalCredentialResolution,
   general: OptionalCredentialResolution,
 ): GitHubTokenEnvironment {
@@ -73,6 +73,6 @@ export async function githubTokenEnvironmentForRepository(
   return owner ? githubTokenEnvironment(owner, project) : {}
 }
 
-export function githubOwner(remote: string | null): string | null {
+function githubOwner(remote: string | null): string | null {
   return githubRepository(remote)?.split('/', 1)[0] ?? null
 }

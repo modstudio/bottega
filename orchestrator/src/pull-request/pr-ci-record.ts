@@ -3,6 +3,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import { writeTransaction } from '../database/db.ts'
 import { currentProjectRepository, type Project } from '../project/projects.ts'
 import { enqueuePullRequestCi } from '../record/landing-outbox.ts'
@@ -81,54 +82,67 @@ export type PullRequestCiFetchAdapter = {
   jobs(cwd: string, repository: string, runId: number, attempt: number): unknown[]
 }
 
-const cliPullRequestCiFetchAdapter: PullRequestCiFetchAdapter = {
-  pullRequest(cwd, repository, target) {
-    const value = githubApi(
-      cwd,
-      `repos/${repository}/pulls/${encodeURIComponent(target)}`,
-    ) as Record<string, unknown>
-    const head = value.head as Record<string, unknown> | undefined
-    const base = value.base as Record<string, unknown> | undefined
-    if (
-      !Number.isSafeInteger(value.number) ||
-      typeof value.created_at !== 'string' ||
-      (value.merged_at !== null && typeof value.merged_at !== 'string') ||
-      typeof value.state !== 'string' ||
-      typeof head?.ref !== 'string' ||
-      typeof base?.ref !== 'string'
-    ) {
-      throw new Error('GitHub pull request response has an unexpected shape')
-    }
-    return {
-      number: Number(value.number),
-      createdAt: value.created_at,
-      mergedAt: value.merged_at as string | null,
-      state: value.state,
-      headBranch: head.ref,
-      baseBranch: base.ref,
-    }
-  },
-  workflowRuns(cwd, repository, query) {
-    return githubWorkflowRuns(cwd, repository, query)
-  },
-  attempt(cwd, repository, runId, attempt) {
-    return githubApi(cwd, `repos/${repository}/actions/runs/${runId}/attempts/${attempt}`)
-  },
-  jobs(cwd, repository, runId, attempt) {
-    const values: unknown[] = []
-    for (let page = 1; ; page += 1) {
-      const batch = githubArray(
-        githubApi(cwd, `repos/${repository}/actions/runs/${runId}/attempts/${attempt}/jobs`, [
-          'per_page=100',
-          `page=${page}`,
-        ]),
-        'jobs',
+function cliPullRequestCiFetchAdapter(
+  githubEnvironment: GitHubTokenEnvironment = {},
+): PullRequestCiFetchAdapter {
+  return {
+    pullRequest(cwd, repository, target) {
+      const value = githubApi(
+        cwd,
+        `repos/${repository}/pulls/${encodeURIComponent(target)}`,
+        [],
+        githubEnvironment,
+      ) as Record<string, unknown>
+      const head = value.head as Record<string, unknown> | undefined
+      const base = value.base as Record<string, unknown> | undefined
+      if (
+        !Number.isSafeInteger(value.number) ||
+        typeof value.created_at !== 'string' ||
+        (value.merged_at !== null && typeof value.merged_at !== 'string') ||
+        typeof value.state !== 'string' ||
+        typeof head?.ref !== 'string' ||
+        typeof base?.ref !== 'string'
+      ) {
+        throw new Error('GitHub pull request response has an unexpected shape')
+      }
+      return {
+        number: Number(value.number),
+        createdAt: value.created_at,
+        mergedAt: value.merged_at as string | null,
+        state: value.state,
+        headBranch: head.ref,
+        baseBranch: base.ref,
+      }
+    },
+    workflowRuns(cwd, repository, query) {
+      return githubWorkflowRuns(cwd, repository, query, githubEnvironment)
+    },
+    attempt(cwd, repository, runId, attempt) {
+      return githubApi(
+        cwd,
+        `repos/${repository}/actions/runs/${runId}/attempts/${attempt}`,
+        [],
+        githubEnvironment,
       )
-      values.push(...batch)
-      if (batch.length < 100) break
-    }
-    return values
-  },
+    },
+    jobs(cwd, repository, runId, attempt) {
+      const values: unknown[] = []
+      for (let page = 1; ; page += 1) {
+        const batch = githubArray(
+          githubApi(
+            cwd,
+            `repos/${repository}/actions/runs/${runId}/attempts/${attempt}/jobs`,
+            ['per_page=100', `page=${page}`],
+            githubEnvironment,
+          ),
+          'jobs',
+        )
+        values.push(...batch)
+        if (batch.length < 100) break
+      }
+      return values
+    },
+  }
 }
 
 function integer(value: unknown, label: string): number {
@@ -179,8 +193,9 @@ export function fetchPullRequestCiAttempts(input: {
   repository: string
   target: string
   adapter?: PullRequestCiFetchAdapter
+  githubEnvironment?: GitHubTokenEnvironment
 }): { pullRequest: PullRequestFacts; attempts: PullRequestCiAttempt[] } {
-  const adapter = input.adapter ?? cliPullRequestCiFetchAdapter
+  const adapter = input.adapter ?? cliPullRequestCiFetchAdapter(input.githubEnvironment)
   const pullRequest = adapter.pullRequest(input.cwd, input.repository, input.target)
   if (pullRequest.mergedAt === null) {
     throw new PullRequestCiUnmergedError(
@@ -275,6 +290,7 @@ export function recordPullRequestCi(input: {
   database: Database
   adapter?: PullRequestCiFetchAdapter
   repository?: string
+  githubEnvironment?: GitHubTokenEnvironment
 }): { prNumber: number; complete: boolean; counts: PullRequestCiCounts; error?: string } {
   const repository = input.repository ?? currentProjectRepository(input.project)
   if (!repository)
@@ -289,6 +305,7 @@ export function recordPullRequestCi(input: {
       repository,
       target: input.target,
       adapter: input.adapter,
+      githubEnvironment: input.githubEnvironment,
     })
     prNumber = fetched.pullRequest.number
     const at = new Date().toISOString()

@@ -2,20 +2,20 @@
 /** Resolves the Claude Code worker token at use time and exposes it only as child environment. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { CredentialIdentity } from '../../../shared/credential.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import {
   classifySecretResolutionFailure,
   secretResolutionFailure,
 } from '../../../shared/secret-resolution-failure.ts'
 import {
+  type CredentialLookupIdentity,
   type OptionalCredentialResolution,
   type ProjectCredentialTarget,
   resolveOptionalCredential,
 } from '../config/credential-service.ts'
 import {
-  SECRET_RESOLUTION_MAX_ATTEMPTS,
   decideSecretResolutionRetry,
+  SECRET_RESOLUTION_MAX_ATTEMPTS,
 } from './secret-resolution-retry.ts'
 import { workerHarnessName } from './worker-launch-env.ts'
 
@@ -23,7 +23,7 @@ export const CLAUDE_OAUTH_IDENTITY = {
   provider: 'anthropic',
   name: null,
   type: 'oauth-token',
-} as const satisfies CredentialIdentity
+} as const satisfies CredentialLookupIdentity
 export const CLAUDE_OAUTH_ENV_NAME = 'CLAUDE_CODE_OAUTH_TOKEN'
 
 export function claudeOAuthCredentialSetCommand(): string {
@@ -31,7 +31,7 @@ export function claudeOAuthCredentialSetCommand(): string {
 }
 
 export type ClaudeOAuthResolver = (
-  identity: CredentialIdentity,
+  identity: CredentialLookupIdentity,
   project?: ProjectCredentialTarget | null,
 ) => Promise<OptionalCredentialResolution>
 

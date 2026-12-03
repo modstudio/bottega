@@ -7,8 +7,8 @@ export type { PullRequestView } from './pull-request-view.ts'
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.ts'
-import { targetGitEnvironment } from '../git/git-environment.ts'
 import type { GitHubTokenEnvironment } from '../config/github-token.ts'
+import { targetGitEnvironment } from '../git/git-environment.ts'
 import type { Project } from '../project/projects.ts'
 
 export const GH_MERGED_PR_LIMIT = 1000
@@ -153,8 +153,18 @@ function listPullRequests(
 
 const PULL_REQUEST_JSON = 'number,state,headRefName,headRefOid,title,mergeCommit,mergedAt'
 
-export function mergedPullRequests(project: Project, githubEnvironment: GitHubTokenEnvironment = {}): PullRequestListing<MergedPullRequest> {
-  return listPullRequests(project, [], GH_MERGED_PR_LIMIT, 'merged', PULL_REQUEST_JSON, githubEnvironment)
+export function mergedPullRequests(
+  project: Project,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): PullRequestListing<MergedPullRequest> {
+  return listPullRequests(
+    project,
+    [],
+    GH_MERGED_PR_LIMIT,
+    'merged',
+    PULL_REQUEST_JSON,
+    githubEnvironment,
+  )
 }
 
 export function targetedMergedPullRequests(
@@ -190,7 +200,11 @@ export function targetedTaskBranchPullRequests(
 }
 
 /** Confirm a numbered pull request's merge state through gh. */
-export function viewPullRequest(project: Project, reference: number | string, githubEnvironment: GitHubTokenEnvironment = {}): PullRequestView {
+export function viewPullRequest(
+  project: Project,
+  reference: number | string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): PullRequestView {
   const output = command(
     project.path,
     [

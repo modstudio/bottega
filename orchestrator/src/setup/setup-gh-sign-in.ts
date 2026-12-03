@@ -2,8 +2,8 @@
 /** Resolves and applies GitHub CLI sign-in from the sealed machine configuration. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { CredentialIdentity } from '../../../shared/credential.ts'
 import {
+  type CredentialLookupIdentity,
   type OptionalCredentialResolution,
   resolveOptionalCredential,
 } from '../config/credential-service.ts'
@@ -16,15 +16,15 @@ import {
   type SetupCommandRunner,
 } from './setup-mcp.ts'
 
-export const GITHUB_TOKEN_IDENTITY = {
+const GITHUB_TOKEN_IDENTITY = {
   provider: 'github',
   name: null,
   type: 'token',
-} as const satisfies CredentialIdentity
+} as const satisfies CredentialLookupIdentity
 const GITHUB_TOKEN_PATH = 'github/token'
 const GH_SIGNED_OUT_TEXT = 'not logged into any'
 type GitHubTokenResolver = (
-  identity: CredentialIdentity,
+  identity: CredentialLookupIdentity,
 ) => Promise<OptionalCredentialResolution>
 export type GitHubTokenProbe =
   | { state: 'resolved' }
@@ -62,8 +62,7 @@ export async function probeGitHubToken(
   } catch (error) {
     return {
       state: 'unreadable',
-      reason:
-        error instanceof Error ? error.message : String(error),
+      reason: error instanceof Error ? error.message : String(error),
     }
   }
 }

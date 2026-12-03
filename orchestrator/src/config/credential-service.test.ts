@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import {
   assertCredentialPayerAllowed,
+  operatorProjectCredentialAddress,
   optionalCredentialResolutionDecision,
+  projectRecordIdentityRefusal,
 } from './credential-service.ts'
 
 test('optional credential resolution distinguishes absence, values, and failures', () => {
@@ -36,6 +38,32 @@ test('optional credential resolution distinguishes absence, values, and failures
     new Error('open failed'),
   ])
     expect(() => optionalCredentialResolutionDecision({ kind: 'error', error })).toThrow(error)
+})
+
+test('project credential address refuses missing record identity with project push remedy', () => {
+  expect(projectRecordIdentityRefusal('alpha')).toContain('bottega project push')
+})
+
+test('operator identity overlays the default credential identity only', () => {
+  const address = {
+    provider: 'default',
+    name: null,
+    type: 'api-key',
+    mode: 'default' as const,
+    environment: 'local' as const,
+    payer: 'personal' as const,
+    projectId: 'project-a',
+    projectName: 'alpha',
+    destinationSpaceId: 'space-a',
+    spaceName: 'alpha-space',
+  }
+  expect(
+    operatorProjectCredentialAddress(address, {
+      provider: 'github',
+      name: 'acme',
+      type: 'token',
+    }),
+  ).toMatchObject({ provider: 'github', name: 'acme', type: 'token', projectId: 'project-a' })
 })
 
 test('only the Anthropic subscription token refuses a shared payer', () => {

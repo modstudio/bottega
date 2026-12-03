@@ -2,12 +2,16 @@
 /** Owns the gh process port for Actions run listings and merge-queue GraphQL. */
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
-import { targetGitEnvironment } from '../git/git-environment.ts'
 import type { GitHubTokenEnvironment } from '../config/github-token.ts'
+import { targetGitEnvironment } from '../git/git-environment.ts'
 
 type ProcessResult = { exitCode: number; stdout: string; stderr: string }
 
-function run(cwd: string, argv: string[], githubEnvironment: GitHubTokenEnvironment): ProcessResult {
+function run(
+  cwd: string,
+  argv: string[],
+  githubEnvironment: GitHubTokenEnvironment,
+): ProcessResult {
   const result = startBoundedSync(argv, {
     budget: 'gh',
     cwd,
@@ -20,7 +24,12 @@ function run(cwd: string, argv: string[], githubEnvironment: GitHubTokenEnvironm
   }
 }
 
-export function githubCommand(cwd: string, argv: string[], label: string, githubEnvironment: GitHubTokenEnvironment = {}): string {
+export function githubCommand(
+  cwd: string,
+  argv: string[],
+  label: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): string {
   const result = run(cwd, ['gh', ...argv], githubEnvironment)
   if (result.exitCode !== 0) {
     throw new Error(`${label} failed: ${result.stderr || `exit ${result.exitCode}`}`)
@@ -28,7 +37,12 @@ export function githubCommand(cwd: string, argv: string[], label: string, github
   return result.stdout
 }
 
-function githubJson(cwd: string, argv: string[], label: string, githubEnvironment: GitHubTokenEnvironment = {}): unknown {
+function githubJson(
+  cwd: string,
+  argv: string[],
+  label: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): unknown {
   const output = githubCommand(cwd, argv, label, githubEnvironment)
   try {
     return JSON.parse(output)
@@ -39,7 +53,12 @@ function githubJson(cwd: string, argv: string[], label: string, githubEnvironmen
   }
 }
 
-export function githubApi(cwd: string, path: string, fields: readonly string[] = [], githubEnvironment: GitHubTokenEnvironment = {}): unknown {
+export function githubApi(
+  cwd: string,
+  path: string,
+  fields: readonly string[] = [],
+  githubEnvironment: GitHubTokenEnvironment = {},
+): unknown {
   return githubJson(
     cwd,
     ['api', '--method', 'GET', path, ...fields.flatMap((field) => ['-f', field])],

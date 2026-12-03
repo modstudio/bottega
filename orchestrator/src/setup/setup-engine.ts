@@ -8,7 +8,6 @@ import {
   RECORD_TUNNEL_SCHEDULE_LABEL,
   schedulePlatformSupported,
 } from '../../../shared/schedule-policy.ts'
-import { githubTokenSetRemedy } from './setup-gh-sign-in.ts'
 import type { Project, ProjectSettings } from '../project/projects.ts'
 import { developerNodeNotice } from './developer-node.ts'
 import {
@@ -24,6 +23,7 @@ import type { RepositoryFacts } from './repository-facts-types.ts'
 import type { DeclaredAgentRegistration } from './setup-agent-declarations.ts'
 import type { SetupFacts } from './setup-facts.ts'
 import type { GitHubTokenProbe } from './setup-gh-sign-in.ts'
+import { githubTokenSetRemedy } from './setup-gh-sign-in.ts'
 import type { LegacyPathSymlink } from './setup-legacy-path.ts'
 import {
   HARNESS_MCP_CATALOGUE,

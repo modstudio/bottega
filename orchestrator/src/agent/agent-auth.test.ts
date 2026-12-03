@@ -170,7 +170,7 @@ describe('agent auth classification', () => {
     }> = []
     const dependencies = {
       environment: { PATH: '/fixture/bin', PARENT_ONLY_PRIVATE: 'must-not-leak' },
-      resolveClaudeOAuth: async () => ({ state: 'resolved', value: token }),
+      resolveClaudeOAuth: async () => ({ state: 'resolved' as const, value: token }),
       spawn: (argv: string[], options: { env?: Record<string, string> }) => {
         invocations.push({ argv, env: options.env! })
         return {

@@ -1,13 +1,12 @@
 // concern: doctor
 /** Knows local agent auth probes. Must not know routing, dispatch, or run outcomes. */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { forwardedChildEnvironment } from '../sandbox/record-connection-env.ts'
 import {
   CLAUDE_OAUTH_ENV_NAME,
-  type ClaudeOAuthResolver,
   type ClaudeOAuthResolutionOptions,
+  type ClaudeOAuthResolver,
   claudeOAuthCredentialSetCommand,
   resolveClaudeOAuthTokenForHarness,
 } from './claude-oauth-token.ts'

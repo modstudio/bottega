@@ -110,7 +110,9 @@ type CredentialRequest = {
 export function credentialIdentityIsPersonalOnly(
   identity: Pick<CredentialIdentity, 'provider' | 'name' | 'type'>,
 ): boolean {
-  return identity.provider === 'anthropic' && identity.name === null && identity.type === 'oauth-token'
+  return (
+    identity.provider === 'anthropic' && identity.name === null && identity.type === 'oauth-token'
+  )
 }
 
 function candidateMatchesRequest(row: CredentialCandidate, input: CredentialRequest): boolean {

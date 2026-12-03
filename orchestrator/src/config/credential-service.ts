@@ -22,8 +22,8 @@ import {
 } from '../../../shared/credential-machine-trust.ts'
 import { readCredentialMachineTrustFactsOrUnchecked } from '../../../shared/credential-machine-trust-reader.ts'
 import {
-  credentialScopeFromPayer,
   credentialIdentityIsPersonalOnly,
+  credentialScopeFromPayer,
   credentialSetRefusalText,
   credentialSetRemedy,
 } from '../../../shared/credential-resolution.ts'
@@ -32,9 +32,9 @@ import {
   isAccountCredentialRow,
   listCredentials as listHostedCredentials,
   openHostedCredentialRowValue,
+  resolveActiveSpaceCredentialValue,
   resolveHostedCredential,
   resolveHostedCredentialValue,
-  resolveActiveSpaceCredentialValue,
 } from '../../../shared/credential-value.ts'
 import { localMachine } from '../../../shared/hosted-secret-row.ts'
 import type { OperatorCredentialIdentity } from '../../../shared/operator-credentials.ts'
@@ -66,6 +66,7 @@ export type ProjectCredentialBinding = Pick<
 export type OptionalCredentialResolution =
   | { state: 'absent' }
   | { state: 'resolved'; value: string }
+export type CredentialLookupIdentity = Pick<CredentialIdentity, 'provider' | 'name' | 'type'>
 
 type HostedCredentialValueResult = Awaited<ReturnType<typeof resolveHostedCredentialValue>>
 
@@ -87,7 +88,7 @@ export function optionalCredentialResolutionDecision(
 
 /** Resolve an optional typed credential for a project or the active space. */
 export async function resolveOptionalCredential(
-  identity: CredentialIdentity,
+  identity: CredentialLookupIdentity,
   project?: ProjectCredentialTarget | null,
   client = configClient(),
 ): Promise<OptionalCredentialResolution> {
@@ -107,9 +108,11 @@ export async function resolveOptionalCredential(
   }
 }
 
-function personalOnlyCredentialRefusal(address: Pick<CredentialAddress, 'provider' | 'name' | 'type'>): Error {
+function personalOnlyCredentialRefusal(
+  address: Pick<CredentialAddress, 'provider' | 'name' | 'type'>,
+): Error {
   return new Error(
-    `credential ${credentialIdentityKey(address)} is personal only: a subscription sign-in token is one person's seat; store it with \`bottega credential set anthropic/oauth-token --account\``,
+    `credential ${address.provider}/${address.type} is personal only: a subscription sign-in token is one person's seat; store it with \`${PLATFORM_SLUG} credential set anthropic/oauth-token --account\``,
   )
 }
 

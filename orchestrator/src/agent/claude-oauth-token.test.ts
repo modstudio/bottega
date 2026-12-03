@@ -65,10 +65,19 @@ test('Claude OAuth resolution uses the endpoint key transient retry policy', asy
     async () => {
       attempts += 1
       if (attempts === 1)
-        throw new HostedSecretError('anthropic/oauth-token', 'hosted-failure', new Error('temporary'))
+        throw new HostedSecretError(
+          'anthropic/oauth-token',
+          'hosted-failure',
+          new Error('temporary'),
+        )
       return { state: 'resolved', value: 'fake_claude_oauth_token' }
     },
-    { sleep: async (delayMs) => delays.push(delayMs), random: () => 0.5 },
+    {
+      sleep: async (delayMs) => {
+        delays.push(delayMs)
+      },
+      random: () => 0.5,
+    },
   )
   expect(environment).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'fake_claude_oauth_token' })
   expect(attempts).toBe(2)

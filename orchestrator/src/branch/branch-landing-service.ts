@@ -4,9 +4,9 @@
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
-import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
 import { finalizeTriageIntent } from '../pull-request/pr-admission.ts'
@@ -164,6 +164,10 @@ function branchRunIdentity(branch: string): { project: Project; taskKey: string 
   return { project, taskKey: match.launch_key }
 }
 
+export function branchLandingProject(branch: string): Project {
+  return branchRunIdentity(branch).project
+}
+
 function isPullRequestLandingEvidence(value: unknown): value is PullRequestLandingEvidence {
   if (!value || typeof value !== 'object') return false
   const row = value as Record<string, unknown>
@@ -232,12 +236,15 @@ export function recordBranchLanding(
 }
 
 /** Record every task-key branch still contained in the exact head admitted for merge. */
-export function recordMergeBranchLandings(input: {
-  project: Project
-  taskBranch: string
-  admittedHead: string
-  number: number
-}, githubEnvironment: GitHubTokenEnvironment = {}): RecordedLandingReport[] {
+export function recordMergeBranchLandings(
+  input: {
+    project: Project
+    taskBranch: string
+    admittedHead: string
+    number: number
+  },
+  githubEnvironment: GitHubTokenEnvironment = {},
+): RecordedLandingReport[] {
   writableDb()
   const taskKey = mergeTaskKey(input.project, input.taskBranch)
   const pullRequest = pullRequestLanding(input.project, input.number, githubEnvironment)

@@ -219,6 +219,12 @@ export async function mergePullRequestCommand(
     return
   }
   const cwd = reviewCwd.resolveReviewCommandCwd(options.cwd)
+  const [{ githubTokenEnvironmentForRepository }, { projectAt }] = await Promise.all([
+    import('../config/github-token.ts'),
+    import('../project/projects.ts'),
+  ])
+  const project = projectAt(cwd, database.writableDb())
+  const githubEnvironment = project ? await githubTokenEnvironmentForRepository(cwd, project) : {}
   const postLanding = postLandingModule.cliPostLandingAdapter((input) =>
     release.releaseRequiredRungsBeforeMainMove({
       ...input,
@@ -228,7 +234,7 @@ export async function mergePullRequestCommand(
   const outcome = await merge.mergePullRequest(
     target,
     cwd,
-    merge.cliPullRequestMergeAdapterWithPostLanding(postLanding),
+    merge.cliPullRequestMergeAdapterWithPostLanding(postLanding, githubEnvironment),
     undefined,
     Boolean(options.releaseRequired),
     options.depth,
@@ -285,11 +291,13 @@ function registerPullRequestCi(pr: Command): void {
             : `cannot resolve a project for ${process.cwd()}; pass --project <name>`,
         )
       }
+      const { githubTokenEnvironmentForRepository } = await import('../config/github-token.ts')
       const result = recordPullRequestCi({
         project,
         target,
         cwd: project.path,
         database,
+        githubEnvironment: await githubTokenEnvironmentForRepository(project.path, project),
       })
       const outcome = pullRequestCiCommandOutcome(result)
       if (outcome.error) console.error(outcome.error)

@@ -3,8 +3,8 @@
 
 import type { Agent } from '../agent/agents.ts'
 import {
-  type ClaudeOAuthResolver,
   type ClaudeOAuthResolutionOptions,
+  type ClaudeOAuthResolver,
   claudeOAuthTokenEnvironment,
 } from '../agent/claude-oauth-token.ts'
 import { endpointApiKeyForProject } from '../agent/endpoint-api-key.ts'

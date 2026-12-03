@@ -7,6 +7,10 @@ import { BoundExceededError, budgetForArgv, CALL_BUDGETS } from '../../../shared
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
+import {
+  type GitHubTokenEnvironment,
+  githubTokenEnvironmentForRepository,
+} from '../config/github-token.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { type Project, projectAt, registeredCheckoutRoots } from '../project/projects.ts'
@@ -596,10 +600,14 @@ type BranchPullRequestRead = Omit<BranchPullRequest, 'mergeability'>
 
 const PULL_REQUEST_MERGEABILITY_POLL_MS = 1_000
 
-function readPullRequestForBranch(cwd: string, branch: string): BranchPullRequestRead | null {
+function readPullRequestForBranch(
+  cwd: string,
+  branch: string,
+  githubEnvironment: GitHubTokenEnvironment,
+): BranchPullRequestRead | null {
   const process = startBoundedSync(
     ['gh', 'pr', 'view', branch, '--json', 'number,url,mergeStateStatus'],
-    { budget: 'gh', cwd, env: targetGitEnvironment(cwd) },
+    { budget: 'gh', cwd, env: { ...targetGitEnvironment(cwd), ...githubEnvironment } },
   )
   if (process.exitCode !== 0) return null
   try {
@@ -622,13 +630,14 @@ function pullRequestForBranch(
   cwd: string,
   branch: string,
   landingBranch: string,
+  githubEnvironment: GitHubTokenEnvironment,
 ): BranchPullRequest | null {
   const deadline = Date.now() + CALL_BUDGETS.gh.deadlineMs
   let lastRead: BranchPullRequestRead | null = null
   while (true) {
     let read: BranchPullRequestRead | null
     try {
-      read = readPullRequestForBranch(cwd, branch)
+      read = readPullRequestForBranch(cwd, branch, githubEnvironment)
     } catch (error) {
       return failedPullRequestRead(lastRead, landingBranch, error)
     }
@@ -693,9 +702,10 @@ function createPullRequestAdmittedChange(
   cwd: string,
   change: PullRequestChange,
   policy: VersionedReviewFunnelPolicy,
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): { output: string; overrideId: string | null } {
   const trunk = change.project.settings.trunk!.trim()
-  const existing = pullRequestForBranch(cwd, change.branch, trunk)
+  const existing = pullRequestForBranch(cwd, change.branch, trunk, githubEnvironment)
   if (existing) finalizeTriageIntent(change.project.name, change.branch, existing.number)
   const database = writableDb()
   const checked = writeTransaction(() => {
@@ -746,14 +756,14 @@ function createPullRequestAdmittedChange(
 
   let createResult: PullRequestCreateResult | null = null
   if (!existing) {
-    pushPullRequestBranch(cwd, change.branch)
+    pushPullRequestBranch(cwd, change.branch, githubEnvironment)
     let stdout = ''
     let failure: string | null = null
     try {
       const process = startBoundedSync(['gh', 'pr', 'create', ...args, '--base', trunk], {
         budget: 'gh',
         cwd,
-        env: targetGitEnvironment(cwd),
+        env: { ...targetGitEnvironment(cwd), ...githubEnvironment },
       })
       stdout = process.stdout.trim()
       if (process.exitCode !== 0) failure = process.stderr.trim() || `exit ${process.exitCode}`
@@ -765,7 +775,7 @@ function createPullRequestAdmittedChange(
   let created: BranchPullRequest | null = null
   if (createResult?.failure === null) {
     try {
-      created = pullRequestForBranch(cwd, change.branch, trunk)
+      created = pullRequestForBranch(cwd, change.branch, trunk, githubEnvironment)
     } catch {
       created = null
     }
@@ -791,11 +801,15 @@ function createPullRequestAdmittedChange(
   }
 }
 
-function pushPullRequestBranch(cwd: string, branch: string): void {
+function pushPullRequestBranch(
+  cwd: string,
+  branch: string,
+  githubEnvironment: GitHubTokenEnvironment,
+): void {
   const process = startBoundedSync(['git', 'push', '--set-upstream', 'origin', branch], {
     budget: 'git-network',
     cwd,
-    env: targetGitEnvironment(cwd),
+    env: { ...targetGitEnvironment(cwd), ...githubEnvironment },
   })
   if (process.exitCode === 0) return
   const detail = process.stderr.trim() || `exit ${process.exitCode}`
@@ -814,6 +828,7 @@ export function createPullRequestAdmittedWithPolicy(
   options: CreatePullRequestOptions,
   cwd: string,
   policy: VersionedReviewFunnelPolicy,
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): { output: string; overrideId: string | null } {
   return createPullRequestAdmittedChange(
     args,
@@ -821,6 +836,7 @@ export function createPullRequestAdmittedWithPolicy(
     cwd,
     preparePullRequestCreate(options, cwd),
     policy,
+    githubEnvironment,
   )
 }
 
@@ -855,12 +871,14 @@ export async function createPullRequest(
     checkoutRoots: registeredCheckoutRoots(database),
     operatorOverride,
   })
+  const githubEnvironment = await githubTokenEnvironmentForRepository(cwd, change.project)
   const created = createPullRequestAdmittedChange(
     args,
     options,
     cwd,
     change,
     await activeReviewFunnelPolicy(),
+    githubEnvironment,
   )
   return {
     ...created,

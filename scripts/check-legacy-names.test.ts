@@ -35,7 +35,12 @@ test('counts each legacy-name class in fixture text', () => {
 
 test('retired secret names count only exact quoted literals', () => {
   const counts = countLegacyNames(
-    [`'github-token'`, `"claude-oauth-token"`, `'./claude-oauth-token.ts'`, `'fixture-github-token-x'`].join('\n'),
+    [
+      `'github-token'`,
+      `"claude-oauth-token"`,
+      `'./claude-oauth-token.ts'`,
+      `'fixture-github-token-x'`,
+    ].join('\n'),
   )
   expect(counts['retired-secret-name']).toBe(2)
 })
