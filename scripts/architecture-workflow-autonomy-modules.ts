@@ -29,6 +29,7 @@ export const workflowAutonomyModules: WorkflowAutonomyModule[] = [
     '../../../shared/brand.ts',
     './autonomy.ts',
     './workflow-cursor-format.ts',
+    './workflow-definition.ts',
     './workflow-floor.ts',
     './workflow-handoff-types.ts',
     './workflows.ts',

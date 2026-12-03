@@ -42,6 +42,12 @@ test('a workflow step entry accepts only a slug or an exact sequence reference',
   )
 })
 
+test('a malformed condition list refusal names the accepted list form', () => {
+  expect(workflowModeStepError({ step: 'review', when: [{ step: 'prepare' }] })).toContain(
+    '{"step":"<slug>","when":[{"step":"<slug>","outcome":[...]}]}',
+  )
+})
+
 test('condition validation checks every condition in an any-of list', () => {
   const catalogue = ['first', 'second', 'conditional'].map(
     (slug): CatalogueStep => ({

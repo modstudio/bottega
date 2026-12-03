@@ -6,8 +6,11 @@ import {
   workflowCursorReference,
 } from './workflow-cursor-format.ts'
 import { evidenceGuidance, type FloorKind, mayCloseOnAgentSelfRuling } from './workflow-floor.ts'
+import {
+  workflowStepConditionText,
+  type WorkflowStepWhen,
+} from './workflow-definition.ts'
 import type { CursorSummary, GraduatedExplore } from './workflow-handoff-types.ts'
-import { workflowStepConditionText } from './workflow-step-sequences.ts'
 import type { composeWorkflow, getWorkflowStep } from './workflows.ts'
 
 type WorkflowComposition = ReturnType<typeof composeWorkflow> & {
@@ -57,9 +60,8 @@ const rulingsHeader = (result: WorkflowComposition) =>
 const shellWord = (value: string) =>
   /^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
 
-const conditionText = (
-  condition: { step: string; outcome: string[] } | { step: string; outcome: string[] }[],
-) => `only when ${workflowStepConditionText(condition)}`
+const conditionText = (condition: WorkflowStepWhen) =>
+  `only when ${workflowStepConditionText(condition)}`
 
 export function renderWorkflowComposition(result: WorkflowComposition): string {
   if (result.mode && result.steps.length && !result.needs.arguments)

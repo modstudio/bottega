@@ -128,7 +128,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/workflow-handoff-refusal.ts', [
     '../record/record-task-flow-contract.ts',
   ]),
-  module('orchestrator/src/workflow/workflow-repin-decision.ts', []),
+  module('orchestrator/src/workflow/workflow-repin-decision.ts', ['./workflow-definition.ts']),
   module('orchestrator/src/workflow/workflow-repin.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',

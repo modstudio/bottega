@@ -6,11 +6,13 @@ import type {
   WorkflowMode,
   WorkflowModeStep,
   WorkflowStepCondition,
+  WorkflowStepWhen,
 } from './workflow-definition.ts'
+import { workflowStepConditions } from './workflow-definition.ts'
 
 export type ExpandedWorkflowStep = {
   slug: string
-  when?: WorkflowStepCondition | WorkflowStepCondition[]
+  when?: WorkflowStepWhen
 }
 export type WorkflowStepInspection = {
   expanded: string[]
@@ -35,7 +37,7 @@ export function isSequenceReference(
 
 export function isConditionalStep(
   value: unknown,
-): value is { step: string; when: WorkflowStepCondition | WorkflowStepCondition[] } {
+): value is { step: string; when: WorkflowStepWhen } {
   return (
     object(value) &&
     Object.keys(value).length === 2 &&
@@ -55,17 +57,6 @@ function isWorkflowStepCondition(value: unknown): value is WorkflowStepCondition
     Array.isArray(value.outcome)
   )
 }
-
-export const workflowStepConditions = (
-  when: WorkflowStepCondition | readonly WorkflowStepCondition[],
-): readonly WorkflowStepCondition[] => (isWorkflowStepCondition(when) ? [when] : when)
-
-export const workflowStepConditionText = (
-  when: WorkflowStepCondition | readonly WorkflowStepCondition[],
-): string =>
-  workflowStepConditions(when)
-    .map((condition) => `${condition.step} is ${condition.outcome.join(' or ')}`)
-    .join(' or ')
 
 function expandSequenceReference(
   entry: { sequence: string; omit?: string[] },
@@ -210,7 +201,7 @@ export function workflowModeStepError(value: unknown): string | null {
     value.when.length === 0
   )
     return `step entry ${JSON.stringify(value)} when must be a non-empty condition list`
-  return `step entry ${JSON.stringify(value)} must be a step slug or exactly {"sequence":"<slug>","omit"?:[...]}, or exactly {"step":"<slug>","when":{"step":"<slug>","outcome":[...]}}; edit the workflow mode to use one of those forms`
+  return `step entry ${JSON.stringify(value)} must be a step slug or exactly {"sequence":"<slug>","omit"?:[...]}, exactly {"step":"<slug>","when":{"step":"<slug>","outcome":[...]}}, or exactly {"step":"<slug>","when":[{"step":"<slug>","outcome":[...]}]}; edit the workflow mode to use one of those forms`
 }
 
 function workflowReentryErrors(

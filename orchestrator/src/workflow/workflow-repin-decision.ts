@@ -1,11 +1,11 @@
 // concern: workflow repin decision
 /** Decides whether an open cursor may adopt the current workflow and catalogue versions. */
 
-import type { WorkflowStepCondition } from './workflow-definition.ts'
+import type { WorkflowStepWhen } from './workflow-definition.ts'
 
 export type RepinStep = {
   slug: string
-  when?: WorkflowStepCondition | WorkflowStepCondition[]
+  when?: WorkflowStepWhen
 }
 type RepinFloor = {
   kind: string

@@ -1045,8 +1045,6 @@ export function decideFloorSatisfaction(input: FloorSatisfactionInput): FloorDec
   if (rulingRefusal) return { action: 'refuse', message: rulingRefusal }
   const reviewRefusal = unfinishedReviewRefusal(input.floors, input.evidence)
   if (reviewRefusal) return { action: 'refuse', message: reviewRefusal }
-  const sectionsRefusal = requiredSectionsRefusal(input.floors, input.evidence)
-  if (sectionsRefusal) return { action: 'refuse', message: sectionsRefusal }
   const classMeasured = classMeasuredFor(input)
   const evidence = classMeasured?.met
     ? { ...input.evidence, classMeasurement: classMeasured.measurement }
@@ -1054,6 +1052,13 @@ export function decideFloorSatisfaction(input: FloorSatisfactionInput): FloorDec
   const met = input.floors.filter((floor) =>
     floorIsMet(floor, evidence, classMeasured, input.freshRulingAfter, input.workflowKey),
   )
+  const sectionsFloor = met.find(
+    (floor) => floor.kind === 'recorded-artifact' && floor.sections?.length,
+  )
+  if (sectionsFloor && met.every((floor) => floor === sectionsFloor)) {
+    const sectionsRefusal = requiredSectionsRefusal([sectionsFloor], input.evidence)
+    if (sectionsRefusal) return { action: 'refuse', message: sectionsRefusal }
+  }
   const obligationInput = {
     workflowKey: input.workflowKey,
     cursorNumber: input.cursorNumber,

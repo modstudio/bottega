@@ -199,8 +199,27 @@ test('required sections refuse a non-attached-text artifact', () => {
   })
 })
 
-test('a recorded-artifact floor without sections accepts its existing artifact forms', () => {
-  expect(decide({ floors: [artifact], evidence: presentArtifact }).action).toBe('allow')
+test('required sections do not refuse evidence that meets another floor', () => {
+  expect(
+    decide({
+      floors: [commandExit, { ...artifact, sections: ['Conformance'] }],
+      evidence: passingExec,
+    }).action,
+  ).toBe('allow')
+})
+
+test('step sections are carried to the recorded-artifact floor and enforced', () => {
+  const floors = decideCloseFloors(
+    { floor: ['recorded-artifact'], sections: ['Conformance'] },
+    undefined,
+  )
+  expect(floors[0]?.sections).toEqual(['Conformance'])
+  expect(
+    decide({ floors, evidence: attachedText('# Summary\nNo required headings.') }),
+  ).toMatchObject({
+    action: 'refuse',
+    message: expect.stringContaining('Conformance'),
+  })
 })
 
 test('a bound answered ruling satisfies a ruling floor', () => {

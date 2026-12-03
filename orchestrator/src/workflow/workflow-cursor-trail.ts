@@ -1,6 +1,8 @@
 // concern: workflows
 /** Owns the durable cursor trail shape and facts derived from it. */
 
+import type { WorkflowStepWhen } from './workflow-definition.ts'
+
 export type ClosedStep = {
   n: number
   slug: string
@@ -11,7 +13,7 @@ export type ClosedStep = {
   deferred?: { id: string; floor: string; reason: string }
   satisfied?: string
   outcome?: string
-  skipped?: { step: string; outcome: string[] } | Array<{ step: string; outcome: string[] }>
+  skipped?: WorkflowStepWhen
   reentered?: { to: string; pass: number }
 }
 

@@ -60,6 +60,7 @@ import {
   decideConditionalAdvance,
   decideCursorStart,
   decideStepOutcome,
+  workflowStepConditionText,
 } from './workflow-cursor-transition.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { refuseFinishWithLiveWriter } from './workflow-finish-live-writer-adapter.ts'
@@ -82,7 +83,6 @@ import {
   recordWorkflowSelfRuling,
   type WorkflowSelfRulingInput,
 } from './workflow-self-ruling-mutation.ts'
-import { workflowStepConditionText } from './workflow-step-sequences.ts'
 import {
   followTaskCursorClaim,
   followTaskCursorClaimWithWarning,

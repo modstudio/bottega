@@ -16,8 +16,9 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   module('orchestrator/src/workflow/workflow-arguments.ts', ['./workflow-definition.ts']),
   module('orchestrator/src/workflow/workflow-cursor-transition.ts', [
     '../record/record-task-flow-contract.ts',
+    './workflow-definition.ts',
   ]),
-  module('orchestrator/src/workflow/workflow-cursor-trail.ts', []),
+  module('orchestrator/src/workflow/workflow-cursor-trail.ts', ['./workflow-definition.ts']),
   module('orchestrator/src/workflow/workflow-cursor-format.ts', [
     '../../../shared/brand.ts',
     './workflow-cursor-trail.ts',
@@ -218,9 +219,11 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-floor-evidence-refs.ts',
     './workflow-floor-kinds.ts',
     './workflow-floor-refusal.ts',
+    './workflow-required-headings.ts',
     './workflow-run-obligation.ts',
     './workflow-task-open-with-notes-floor.ts',
   ]),
+  module('orchestrator/src/workflow/workflow-required-headings.ts', []),
   module('orchestrator/src/workflow/workflow-floor-kinds.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/workflow/workflow-class-measured-floor.ts', [
     '../../../shared/brand.ts',

@@ -1,6 +1,10 @@
 import { isClosedStageState, type TaskFlowStageState } from '../record/record-task-flow-contract.ts'
-import type { WorkflowStepCondition } from './workflow-definition.ts'
-import { workflowStepConditions } from './workflow-step-sequences.ts'
+import {
+  workflowStepConditions,
+  type WorkflowStepWhen,
+} from './workflow-definition.ts'
+
+export { workflowStepConditionText } from './workflow-definition.ts'
 
 export type CursorState = TaskFlowStageState
 
@@ -121,7 +125,7 @@ const FIRST_VISIT = 1
 
 type ConditionalStep = {
   slug: string
-  when?: WorkflowStepCondition | WorkflowStepCondition[]
+  when?: WorkflowStepWhen
   reenter?: { to: string; outcome: string }
 }
 type OutcomeTrailEntry = {
