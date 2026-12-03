@@ -9,6 +9,8 @@ const TRACKER_ACTIONS = [
   'comment',
   'list-comments',
   'document',
+  'document-read',
+  'document-update',
 ] as const
 export type TrackerAction = (typeof TRACKER_ACTIONS)[number]
 export const TRACKER_PROTOCOLS = ['workspace-mcp', 'cursor-mcp', 'array-mcp', 'hub'] as const
@@ -31,6 +33,8 @@ const trackerProtocolActions: Record<
     status: { agent: 'update-task-tool' },
     comment: { agent: 'create-task-comment-tool' },
     document: { agent: 'create-task-document-tool' },
+    'document-read': { agent: 'get-task-document-tool' },
+    'document-update': { agent: 'update-task-document-tool' },
   },
   'cursor-mcp': {
     search: { agent: 'task_list' },
@@ -39,6 +43,9 @@ const trackerProtocolActions: Record<
     update: { agent: 'task_update' },
     status: { agent: 'task_update' },
     comment: { agent: 'comment_add' },
+    document: { agent: 'document_create' },
+    'document-read': { agent: 'document_get' },
+    'document-update': { agent: 'document_update' },
     'list-comments': { agent: 'comment_list' },
   },
   'array-mcp': {
@@ -52,6 +59,8 @@ const trackerProtocolActions: Record<
     status: { agent: `${PLATFORM_SLUG} task set {key} --status`, wire: 'task_update' },
     comment: { agent: `${PLATFORM_SLUG} workflow attach`, wire: null },
     document: { agent: 'task_addDocument' },
+    'document-read': { agent: 'task_documents' },
+    'document-update': { agent: 'task_updateDocument' },
   },
   hub: {
     search: { agent: `${PLATFORM_SLUG} task list --project {project}` },
@@ -61,6 +70,8 @@ const trackerProtocolActions: Record<
     status: { agent: `${PLATFORM_SLUG} task set {key} --status` },
     comment: { agent: `${PLATFORM_SLUG} task comment {key}` },
     document: { agent: `${PLATFORM_SLUG} task doc new {key}` },
+    'document-read': { agent: `${PLATFORM_SLUG} task doc show` },
+    'document-update': { agent: `${PLATFORM_SLUG} task doc set` },
   },
 }
 

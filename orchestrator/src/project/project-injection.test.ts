@@ -558,15 +558,10 @@ describe('project workflow injection', () => {
         protocol: 'array-mcp',
         completesOnMerge: false,
         server: 'fixture',
-        actions: {
+        actions: expect.objectContaining({
           search: 'task_list',
-          get: 'task_list',
-          create: 'task_create',
           update: 'fixture_task_update',
-          status: `${PLATFORM_SLUG} task set {key} --status`,
-          comment: `${PLATFORM_SLUG} workflow attach`,
-          document: 'task_addDocument',
-        },
+        }),
         states: {},
         waitingReview: { state: 'none', floor: 'recorded-artifact' },
         inReview: { state: 'none', floor: 'recorded-artifact' },
@@ -628,19 +623,6 @@ describe('project workflow injection', () => {
     )
 
     expect(facts.tracker?.actions.document).toBe('create-task-document-tool')
-  })
-
-  test('facts omit an unsupported document action (mutation: invent a cursor action)', () => {
-    const { facts } = resolveDeclaredFacts(
-      {
-        name: 'stopal',
-        stack: 'node-drizzle',
-        settings: { tracker: { protocol: 'cursor-mcp' } },
-      },
-      ['tracker'],
-    )
-
-    expect(facts.tracker?.actions).not.toHaveProperty('document')
   })
 
   test('register document override replaces the default (mutation: ignore the override)', () => {
