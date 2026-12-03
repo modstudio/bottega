@@ -5,9 +5,8 @@
  */
 
 import type { Database } from 'bun:sqlite'
-import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.ts'
+import { BoundExceededError } from '../../../shared/call-budgets.ts'
 import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { recordMergeBranchLandings } from '../branch/branch-landing-service.ts'
 import {
@@ -16,8 +15,6 @@ import {
 } from '../config/github-token.ts'
 import { enableSchemaReload, writableDb } from '../database/db.ts'
 import { passingGateForCommit } from '../gate/gate-passed.ts'
-import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
-import { targetGitEnvironment } from '../git/git-environment.ts'
 import { currentProjectRepository, type Project, projectAt } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { runReleasePreflight } from '../release/release-preflight-adapter.ts'
@@ -61,8 +58,12 @@ import {
   resolvePullRequestChange,
   triageRefusal,
 } from './pr-admission.ts'
-
 import { recordPullRequestCi } from './pr-ci-record.ts'
+import {
+  parsePullRequestCommand as parsed,
+  runPullRequestCommand as run,
+  successfulPullRequestCommand as successful,
+} from './pr-merge-command.ts'
 import {
   type PullRequestMergeFacts,
   recordPostMergeEvidence,
@@ -159,55 +160,6 @@ export type PullRequestMergeAdapter = PullRequestReleaseDecisionAdapter &
     ): Promise<ShipCleanupReport> | ShipCleanupReport
     postLanding?: PullRequestPostLandingAdapter
   }
-
-type ProcessResult = { exitCode: number; stdout: string; stderr: string }
-
-function run(
-  cwd: string,
-  argv: string[],
-  githubEnvironment: GitHubTokenEnvironment = {},
-): ProcessResult {
-  const result = startBoundedSync(argv, {
-    budget: budgetForArgv(argv),
-    cwd,
-    env: { ...targetGitEnvironment(cwd), ...githubEnvironment },
-  })
-  return {
-    exitCode: result.exitCode,
-    stdout: result.stdout.trim(),
-    stderr: result.stderr.trim(),
-  }
-}
-
-function successful(
-  cwd: string,
-  argv: string[],
-  label: string,
-  githubEnvironment: GitHubTokenEnvironment = {},
-): string {
-  const result = runWithGitFetchRetry(argv, () => {
-    const attempt = run(cwd, argv, githubEnvironment)
-    return {
-      result: attempt,
-      succeeded: attempt.exitCode === 0,
-      stderr: attempt.stderr || `exit ${attempt.exitCode}`,
-    }
-  })
-  if (result.exitCode !== 0) {
-    throw new Error(`${label} failed: ${result.stderr || `exit ${result.exitCode}`}`)
-  }
-  return result.stdout
-}
-
-function parsed<T>(value: string, label: string): T {
-  try {
-    return JSON.parse(value) as T
-  } catch (cause) {
-    throw new Error(
-      `${label} returned invalid JSON: ${cause instanceof Error ? cause.message : String(cause)}`,
-    )
-  }
-}
 
 type CliPullRequestMergeAdapter = PullRequestMergeAdapter & {
   githubEnvironment: GitHubTokenEnvironment

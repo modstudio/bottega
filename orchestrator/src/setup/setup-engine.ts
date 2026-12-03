@@ -23,7 +23,7 @@ import type { RepositoryFacts } from './repository-facts-types.ts'
 import type { DeclaredAgentRegistration } from './setup-agent-declarations.ts'
 import type { SetupFacts } from './setup-facts.ts'
 import type { GitHubTokenProbe } from './setup-gh-sign-in.ts'
-import { githubTokenSetRemedy } from './setup-gh-sign-in.ts'
+import { githubTokenSetRemedy } from './setup-github-token.ts'
 import type { LegacyPathSymlink } from './setup-legacy-path.ts'
 import {
   HARNESS_MCP_CATALOGUE,

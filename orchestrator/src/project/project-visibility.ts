@@ -7,7 +7,6 @@ import {
   type RepositoryVisibility,
   repositoryVisibility,
 } from '../../../shared/repository-visibility.ts'
-import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 
 export type ForgeVisibilityLookup = (repository: string) => {
   exitCode: number
@@ -25,7 +24,7 @@ type GhSpawn = (argv: string[]) => {
 export function githubForgeVisibilityLookup(
   repository: string,
   spawn: GhSpawn = (argv) => startBoundedSync(argv, { budget: 'gh' }),
-  githubEnvironment: GitHubTokenEnvironment = {},
+  githubEnvironment: Readonly<Partial<Record<'GH_TOKEN', string>>> = {},
 ): ReturnType<ForgeVisibilityLookup> {
   try {
     const result =

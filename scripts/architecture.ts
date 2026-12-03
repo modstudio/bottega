@@ -313,9 +313,11 @@ const declaredModules: ArchitectureModule[] = [
   module('orchestrator/src/close/close-out-in-flight.ts', [
     'node:fs',
     '../database/db.ts',
+    '../config/github-token.ts',
     '../git/git-environment.ts',
     '../jobs/jobs.ts',
     '../landing-tree/landing-tree.ts',
+    '../project/projects.ts',
     '../workflow/task-flow-store.ts',
     './close-out-report.ts',
   ]),

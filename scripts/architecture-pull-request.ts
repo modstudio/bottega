@@ -13,6 +13,7 @@ export const pullRequestModuleSpecs = [
       '../branch/other-branch-state.ts',
       '../caller-classification.ts',
       '../database/db.ts',
+      '../config/github-token.ts',
       '../git/git-environment.ts',
       '../project/projects.ts',
       '../question-store/question-store-read.ts',
@@ -28,6 +29,16 @@ export const pullRequestModuleSpecs = [
       'bun:sqlite',
       '../project/projects.ts',
       '../workflow/workflow-step-action.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/pull-request/pr-merge-command.ts',
+    allowed: [
+      '../../../shared/bounded-process.ts',
+      '../../../shared/call-budgets.ts',
+      '../config/github-token.ts',
+      '../git/fetch-retry.ts',
+      '../git/git-environment.ts',
     ],
   },
   {
@@ -183,6 +194,7 @@ export const pullRequestModuleSpecs = [
       '../../../shared/record/schema.ts',
       '../../../shared/refusal.ts',
       '../../../shared/secret-shaped.ts',
+      '../config/github-token.ts',
       '../database/db.ts',
       '../git/git-environment.ts',
       '../project/projects.ts',

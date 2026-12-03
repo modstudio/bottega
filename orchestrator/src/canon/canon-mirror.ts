@@ -26,6 +26,10 @@ import {
 } from '../close/close-out-preparation.ts'
 import { closeTerminalChainQuestions } from '../close/close-out-questions.ts'
 import { completePreparedTreeNaming } from '../close/close-out-tree-naming.ts'
+import {
+  type GitHubTokenEnvironment,
+  githubTokenEnvironmentForRepository,
+} from '../config/github-token.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
@@ -57,6 +61,7 @@ import {
   type VersionedReviewFunnelPolicy,
 } from './canon-mirror-authoritative-snapshot.ts'
 import { appendMirrorFailure, mirrorFailureText } from './canon-mirror-failure.ts'
+import { canonMirrorPortWithGitHubEnvironment } from './canon-mirror-github-port.ts'
 import { decideLeftoverDisposition, leftoverDispositionMessage } from './canon-mirror-leftover.ts'
 import { canonMirrorLintDecision } from './canon-mirror-lint-decision.ts'
 import {
@@ -64,6 +69,7 @@ import {
   canonMirrorMergeArgs,
   decideCanonMirrorMerge,
 } from './canon-mirror-merge-decision.ts'
+import { parseCanonMirrorPullRequest as parsePullRequest } from './canon-mirror-pull-request.ts'
 import {
   assertHydrationDoesNotRevertBranchCanon,
   type CanonMirrorRevisionSnapshot,
@@ -71,7 +77,7 @@ import {
   revisionRows,
 } from './canon-mirror-revisions.ts'
 
-type PullRequest = {
+export type CanonMirrorPullRequest = {
   number: number
   url: string
   headSha: string
@@ -102,15 +108,20 @@ export type CanonMirrorPort = {
   stage(path: string): void
   commit(path: string, subject: string, body: string): string
   push(path: string, branch: string, expected: string | null): void
-  pullRequest(path: string, branch: string): PullRequest | null
+  pullRequest(path: string, branch: string): CanonMirrorPullRequest | null
   admitPullRequest(project: Project, branch: string): Promise<void>
   openPullRequest(
     path: string,
     title: string,
     bodyFile: string,
     policy: VersionedReviewFunnelPolicy,
-  ): PullRequest
-  refreshPullRequest(path: string, number: number, title: string, bodyFile: string): PullRequest
+  ): CanonMirrorPullRequest
+  refreshPullRequest(
+    path: string,
+    number: number,
+    title: string,
+    bodyFile: string,
+  ): CanonMirrorPullRequest
   merge(path: string, number: number, commit: string): void
   releaseBranch(project: Project, branch: string, expected: string): void
   prepareRelease(): Promise<CloseOutPreparation>
@@ -133,16 +144,24 @@ export function screenCanonMirrorError(
   const text = value instanceof Error ? value.message : String(value)
   return redactSecretShaped(text, { knownCommits }).text
 }
-function spawn(cwd: string, args: string[]): ReturnType<typeof startBoundedSync> {
+function spawn(
+  cwd: string,
+  args: string[],
+  githubEnvironment: GitHubTokenEnvironment = {},
+): ReturnType<typeof startBoundedSync> {
   return startBoundedSync(args, {
     budget: 'git-plumbing',
     cwd,
-    env: targetGitEnvironment(cwd),
+    env: { ...targetGitEnvironment(cwd), ...githubEnvironment },
   })
 }
-function command(cwd: string, args: string[]): string {
+function command(
+  cwd: string,
+  args: string[],
+  githubEnvironment: GitHubTokenEnvironment = {},
+): string {
   const child = runWithGitFetchRetry(args, () => {
-    const attempt = spawn(cwd, args)
+    const attempt = spawn(cwd, args, githubEnvironment)
     return {
       result: attempt,
       succeeded: attempt.exitCode === 0,
@@ -155,33 +174,6 @@ function command(cwd: string, args: string[]): string {
     throw new Error(`${args.join(' ')} failed: ${safe}`)
   }
   return child.stdout?.toString().trim() ?? ''
-}
-function parsePullRequest(text: string): PullRequest | null {
-  const row = (
-    JSON.parse(text) as Array<{
-      number: number
-      url: string
-      headRefOid: string
-      headRefName: string
-      baseRefName: string
-      statusCheckRollup?: Array<{ status?: string; conclusion?: string }>
-    }>
-  )[0]
-  if (!row) return null
-  const checks = row.statusCheckRollup ?? []
-  const state: ChecksState = checks.some((c) => c.conclusion && c.conclusion !== 'SUCCESS')
-    ? 'failed'
-    : checks.some((c) => !c.conclusion || c.status !== 'COMPLETED')
-      ? 'pending'
-      : 'passed'
-  return {
-    number: row.number,
-    url: row.url,
-    headSha: row.headRefOid,
-    headRef: row.headRefName,
-    baseRef: row.baseRefName,
-    checks: state,
-  }
 }
 
 export const systemCanonMirrorPort: CanonMirrorPort = {
@@ -1006,7 +998,15 @@ export async function mirrorRepositoryCanon(input: {
     throw new Error(`unknown managed project ${JSON.stringify(input.project)}`)
   const results: MirrorResult[] = []
   for (const project of selected) {
-    const result = await mirrorProject(project, input.dryRun, input.port ?? systemCanonMirrorPort)
+    const port = input.port
+      ? input.port
+      : canonMirrorPortWithGitHubEnvironment({
+          base: systemCanonMirrorPort,
+          githubEnvironment: await githubTokenEnvironmentForRepository(project.path, project),
+          command,
+          parsePullRequest,
+        })
+    const result = await mirrorProject(project, input.dryRun, port)
     results.push(result)
     if (result.failed && !input.dryRun) {
       try {

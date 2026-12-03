@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import {
   assertCredentialPayerAllowed,
@@ -41,7 +42,7 @@ test('optional credential resolution distinguishes absence, values, and failures
 })
 
 test('project credential address refuses missing record identity with project push remedy', () => {
-  expect(projectRecordIdentityRefusal('alpha')).toContain('bottega project push')
+  expect(projectRecordIdentityRefusal('alpha')).toContain(`${PLATFORM_SLUG} project push`)
 })
 
 test('operator identity overlays the default credential identity only', () => {

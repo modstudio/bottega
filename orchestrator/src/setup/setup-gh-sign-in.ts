@@ -8,6 +8,7 @@ import {
   resolveOptionalCredential,
 } from '../config/credential-service.ts'
 import { runWithSecretOnStdin, type SecretStdinRunResult } from '../config/secret-stdin-run.ts'
+import { githubTokenSetRemedy } from './setup-github-token.ts'
 import {
   commandFailureReason,
   resultFailure,
@@ -34,10 +35,6 @@ export type SetupSecretStdinRunner = (
   credentialName: string,
   argv: readonly string[],
 ) => Promise<SecretStdinRunResult>
-
-export function githubTokenSetRemedy(): string {
-  return `${PLATFORM_SLUG} credential set github/token --account (or ${PLATFORM_SLUG} credential set github/token --space <slug> --shared); for an owner token use github/<owner>/token`
-}
 
 async function runWithGitHubTokenOnStdin(
   credentialName: string,

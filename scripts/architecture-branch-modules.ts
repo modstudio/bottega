@@ -98,6 +98,7 @@ export const branchModuleSpecs = [
       '../../../shared/bounded-process.ts',
       '../../../shared/call-budgets.ts',
       '../../../shared/record-id.ts',
+      '../config/github-token.ts',
       '../database/db.ts',
       '../git/git-environment.ts',
       '../project/projects.ts',
@@ -121,6 +122,7 @@ export const branchModuleSpecs = [
       'bun:sqlite',
       '../../../shared/bounded-process.ts',
       '../../../shared/call-budgets.ts',
+      '../config/github-token.ts',
       '../database/db.ts',
       '../git/git-environment.ts',
       '../project/projects.ts',
@@ -143,6 +145,7 @@ export const branchModuleSpecs = [
     allowed: [
       '../../../shared/bounded-process.ts',
       '../../../shared/call-budgets.ts',
+      '../config/github-token.ts',
       '../git/git-environment.ts',
       '../project/projects.ts',
       './pull-request-view.ts',

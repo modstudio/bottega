@@ -1,0 +1,56 @@
+// concern: pull-request merge command adapter
+/** Runs one bounded git or GitHub command for pull-request merge orchestration. */
+
+import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import { budgetForArgv } from '../../../shared/call-budgets.ts'
+import type { GitHubTokenEnvironment } from '../config/github-token.ts'
+import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
+import { targetGitEnvironment } from '../git/git-environment.ts'
+
+export type PullRequestProcessResult = { exitCode: number; stdout: string; stderr: string }
+
+export function runPullRequestCommand(
+  cwd: string,
+  argv: string[],
+  githubEnvironment: GitHubTokenEnvironment = {},
+): PullRequestProcessResult {
+  const result = startBoundedSync(argv, {
+    budget: budgetForArgv(argv),
+    cwd,
+    env: { ...targetGitEnvironment(cwd), ...githubEnvironment },
+  })
+  return {
+    exitCode: result.exitCode,
+    stdout: result.stdout.trim(),
+    stderr: result.stderr.trim(),
+  }
+}
+
+export function successfulPullRequestCommand(
+  cwd: string,
+  argv: string[],
+  label: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): string {
+  const result = runWithGitFetchRetry(argv, () => {
+    const attempt = runPullRequestCommand(cwd, argv, githubEnvironment)
+    return {
+      result: attempt,
+      succeeded: attempt.exitCode === 0,
+      stderr: attempt.stderr || `exit ${attempt.exitCode}`,
+    }
+  })
+  if (result.exitCode !== 0)
+    throw new Error(`${label} failed: ${result.stderr || `exit ${result.exitCode}`}`)
+  return result.stdout
+}
+
+export function parsePullRequestCommand<T>(value: string, label: string): T {
+  try {
+    return JSON.parse(value) as T
+  } catch (cause) {
+    throw new Error(
+      `${label} returned invalid JSON: ${cause instanceof Error ? cause.message : String(cause)}`,
+    )
+  }
+}
