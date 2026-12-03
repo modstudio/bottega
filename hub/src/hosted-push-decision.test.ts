@@ -100,21 +100,19 @@ test('only an unguarded upsert naming no fields skips the guard as insert-if-abs
 })
 
 test('an unguarded task key rename skips the revision guard', () => {
+  const renamed = { ...task, key: 'DEV-2' }
   expect(
-    decidePushGuards(
-      { table: 'hub_task', id: task.id, op: 'upsert', row: { ...task, key: 'DEV-2' } },
-      task,
-    ).kind,
+    decidePushGuards({ table: 'hub_task', id: task.id, op: 'upsert', row: renamed }, task).kind,
   ).toBe('ok')
+  expect(decideTaskUpsert(task, renamed, null).kind).toBe('replace')
 })
 
 test('an unguarded task project move skips the revision guard', () => {
+  const moved = { ...task, project: 'other' }
   expect(
-    decidePushGuards(
-      { table: 'hub_task', id: task.id, op: 'upsert', row: { ...task, project: 'other' } },
-      task,
-    ).kind,
+    decidePushGuards({ table: 'hub_task', id: task.id, op: 'upsert', row: moved }, task).kind,
   ).toBe('ok')
+  expect(decideTaskUpsert(task, moved, null).kind).toBe('replace')
 })
 
 test('an unguarded change to a deleted stored row reaches its per-row decision', () => {

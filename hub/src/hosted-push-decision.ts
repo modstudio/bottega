@@ -13,10 +13,17 @@ import type {
 import {
   GUARDED_REVISION_FIELDS,
   guardedChangeSubject,
+  HOSTED_TASK_TABLE,
   RECORD_TIMESTAMP_FIELDS,
 } from './push-contract.ts'
 
-type GuardedStoredRow = object & { revision?: number; version?: string }
+type GuardedStoredRow = object & {
+  deleted_at?: unknown
+  key?: unknown
+  project?: unknown
+  revision?: number
+  version?: string
+}
 
 export type PushGuardDecision =
   | { kind: 'ok' }
@@ -71,10 +78,10 @@ function isUnguardedChangeExempt(
   input: ParsedHostedPushChange,
   current: GuardedStoredRow | undefined,
 ): boolean {
-  if ((current as { deleted_at?: unknown } | undefined)?.deleted_at) return true
-  if (input.table !== 'hub_task' || input.op !== 'upsert' || current === undefined) return false
-  const stored = current as { key?: unknown; project?: unknown }
-  return input.row.key !== stored.key || input.row.project !== stored.project
+  if (current?.deleted_at) return true
+  if (input.table !== HOSTED_TASK_TABLE || input.op !== 'upsert' || current === undefined)
+    return false
+  return input.row.key !== current.key || input.row.project !== current.project
 }
 
 export function decidePushGuards(
