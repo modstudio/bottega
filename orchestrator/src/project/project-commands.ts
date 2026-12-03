@@ -41,10 +41,13 @@ import {
   type SettingsPatchEffect,
   settingsPatchEffect,
 } from './project-settings-patch.ts'
+import type { ForgeVisibilityLookup } from './project-visibility.ts'
+import { projectVisibilityLookup } from './project-visibility-credential.ts'
 import {
   assertProjectRename,
   assertRegisterBranches,
   assertRegisterVisibility,
+  currentProjectRepository,
   isProjectRepository,
   type Project,
   type ProjectSettings,
@@ -684,16 +687,17 @@ function writesVisibility(patch: Record<string, unknown> | undefined): boolean {
   return Boolean(patch && Object.hasOwn(patch, 'visibility'))
 }
 
-function verifyAndRecordVisibility(candidate: Project): void {
-  const repository = assertRegisterVisibility(candidate)
+function verifyAndRecordVisibility(candidate: Project, lookup?: ForgeVisibilityLookup): void {
+  const repository = assertRegisterVisibility(candidate, lookup)
   if (repository) candidate.settings.visibilityRepository = repository
 }
 
 function verifyWrittenVisibility(
   patch: Record<string, unknown> | undefined,
   candidate: Project,
+  lookup?: ForgeVisibilityLookup,
 ): void {
-  if (writesVisibility(patch)) verifyAndRecordVisibility(candidate)
+  if (writesVisibility(patch)) verifyAndRecordVisibility(candidate, lookup)
 }
 
 async function persistSetProject(
@@ -744,6 +748,7 @@ function validateProjectSetCandidate(
   candidate: Project,
   settingsPatch: Record<string, unknown> | undefined,
   flags: ProjectFlags,
+  visibilityLookup?: ForgeVisibilityLookup,
 ): void {
   const lensSpaceId = effectiveProjectSpace(db(), project.name)
   const malformed = validateRegisterWrite({
@@ -765,7 +770,7 @@ function validateProjectSetCandidate(
   const incomplete = incompleteWorktreeProblems(candidate)
   if (incomplete.length && !flags.has('allow-incomplete')) throw new Error(incomplete.join('\n'))
   assertRegisterBranches(candidate)
-  verifyWrittenVisibility(settingsPatch, candidate)
+  verifyWrittenVisibility(settingsPatch, candidate, visibilityLookup)
   verifyAndRecordProjectRepository(candidate)
 }
 
@@ -808,7 +813,14 @@ async function setProjectCommand(
   )
   const { settings, before: settingsBefore } = patchedProjectSettings(project, settingsPatch)
   const candidate = projectSetCandidate(project, name, flags, settings)
-  validateProjectSetCandidate(project, candidate, settingsPatch, flags)
+  const repository = writesVisibility(settingsPatch) ? currentProjectRepository(candidate) : null
+  validateProjectSetCandidate(
+    project,
+    candidate,
+    settingsPatch,
+    flags,
+    await projectVisibilityLookup(repository, candidate),
+  )
   const previousTrunk = typeof project.settings.trunk === 'string' ? project.settings.trunk : null
   const destination = await hostedProjectDestination(candidate.name, candidate.settings)
   await refuseHostedProjectSpaceChange(project, candidate.settings, destination)

@@ -8,13 +8,15 @@ import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 
 export type PullRequestProcessResult = { exitCode: number; stdout: string; stderr: string }
+type CommandSpawn = typeof startBoundedSync
 
 export function runPullRequestCommand(
   cwd: string,
   argv: string[],
   githubEnvironment: GitHubTokenEnvironment = {},
+  spawn: CommandSpawn = startBoundedSync,
 ): PullRequestProcessResult {
-  const result = startBoundedSync(argv, {
+  const result = spawn(argv, {
     budget: budgetForArgv(argv),
     cwd,
     env: { ...targetGitEnvironment(cwd), ...githubEnvironment },

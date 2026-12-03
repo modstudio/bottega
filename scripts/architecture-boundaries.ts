@@ -694,6 +694,8 @@ export const importBoundaries: ImportBoundary[] = [
       './project-registration.ts',
       './project-set-space.ts',
       './project-settings-patch.ts',
+      './project-visibility.ts',
+      './project-visibility-credential.ts',
       './projects.ts',
       '../worktree/worktree-lifecycle.ts',
       '../worktree/worktree-template.ts',

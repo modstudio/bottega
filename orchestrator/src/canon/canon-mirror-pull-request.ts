@@ -1,7 +1,7 @@
 // concern: canon-mirror pull-request parsing
 /** Parses the bounded gh listing used by canon mirror publication. */
 
-import type { CanonMirrorPullRequest } from './canon-mirror.ts'
+import type { CanonMirrorPullRequest } from './canon-mirror-port.ts'
 
 export function parseCanonMirrorPullRequest(text: string): CanonMirrorPullRequest | null {
   const row = (

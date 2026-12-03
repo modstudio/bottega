@@ -204,6 +204,11 @@ const declaredModules: ArchitectureModule[] = [
     '../../../shared/repository-visibility.ts',
     '../../../shared/bounded-process.ts',
   ]),
+  module('orchestrator/src/project/project-visibility-credential.ts', [
+    '../config/credential-service.ts',
+    '../config/github-token.ts',
+    './project-visibility.ts',
+  ]),
   module('orchestrator/src/route/routing-cooldown.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',

@@ -3,8 +3,8 @@
 
 import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import { createPullRequestAdmittedWithPolicy } from '../pull-request/pr-admission.ts'
-import type { CanonMirrorPort } from './canon-mirror.ts'
 import { canonMirrorMergeArgs } from './canon-mirror-merge-decision.ts'
+import type { CanonMirrorPort } from './canon-mirror-port.ts'
 
 type PullRequest = ReturnType<CanonMirrorPort['pullRequest']>
 type Command = (cwd: string, argv: string[], environment?: GitHubTokenEnvironment) => string

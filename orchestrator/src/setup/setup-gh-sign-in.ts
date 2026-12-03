@@ -42,8 +42,10 @@ async function runWithGitHubTokenOnStdin(
 ): Promise<SecretStdinRunResult> {
   return runWithSecretOnStdin(credentialName, argv, undefined, async () => {
     const result = await resolveOptionalCredential(GITHUB_TOKEN_IDENTITY)
+    if (result.state === 'absent')
+      throw new Error(`${GITHUB_TOKEN_PATH} does not resolve; run ${githubTokenSetRemedy()}`)
     return {
-      values: result.state === 'resolved' ? { [credentialName]: result.value } : {},
+      values: { [credentialName]: result.value },
       sealedEmpty: [],
     }
   })
