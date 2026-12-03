@@ -53,6 +53,10 @@ const LEGACY_NAME_REGISTRY = {
     blocking: true,
     detectors: [new RegExp(`\\b${escapeRegExp(LEGACY_ORCHESTRATOR_DATABASE)}\\b`, 'g')],
   },
+  'retired-secret-name': {
+    blocking: true,
+    detectors: [/(['"`])(?:claude-oauth-token|github-token)\1/g],
+  },
 } as const satisfies Record<string, { blocking: boolean; detectors: readonly RegExp[] }>
 
 export type LegacyNameClass = keyof typeof LEGACY_NAME_REGISTRY

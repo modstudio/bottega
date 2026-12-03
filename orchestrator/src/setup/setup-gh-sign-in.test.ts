@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
 import { machine } from '../../test/fixtures/setup-engine.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { proposeSetup } from './setup-engine.ts'
@@ -51,19 +50,20 @@ test('a resolved token plans sign-in only while gh is signed out', () => {
   ).not.toContain('gh-sign-in')
   const notice = plan.notices.find(({ message }) => message === 'gh is signed out')
   expect(notice?.fix).toContain('gh auth login --hostname github.com')
-  expect(notice?.fix).toContain(`${PLATFORM_SLUG} machine config secret set github-token`)
+  expect(notice?.fix).toContain(`${PLATFORM_SLUG} credential set github/token --account`)
+  expect(notice?.fix).toContain('github/<owner>/token')
 })
 
 test('token probe distinguishes resolved, not-set, and unreadable secrets', async () => {
   const token = 'fixture-probe-token-2707'
   await expect(
-    probeGitHubToken(async () => ({ values: { 'github-token': token }, sealedEmpty: [] })),
+    probeGitHubToken(async () => ({ state: 'resolved', value: token })),
   ).resolves.toEqual({ state: 'resolved' })
-  await expect(probeGitHubToken(async () => ({ values: {}, sealedEmpty: [] }))).resolves.toEqual({
+  await expect(probeGitHubToken(async () => ({ state: 'absent' }))).resolves.toEqual({
     state: 'not-set',
   })
   const unreadable = await probeGitHubToken(async () => {
-    throw new HostedSecretError('github-token', 'untrusted-sender')
+    throw new Error('credential could not be opened; cleared by: repair trust')
   })
   expect(unreadable).toMatchObject({ state: 'unreadable' })
   expect(unreadable.state === 'unreadable' ? unreadable.reason : '').toContain('cleared by:')
@@ -72,7 +72,7 @@ test('token probe distinguishes resolved, not-set, and unreadable secrets', asyn
 
 test('an unreadable token gives the signed-out notice its resolution remedy', () => {
   const signedOutMachine = { ...machine, gh: { ...machine.gh, loggedIn: false } }
-  const reason = 'hosted secret github-token could not be opened\ncleared by: repair trust'
+  const reason = 'github/token could not be opened\ncleared by: repair trust'
   const plan = proposeSetup(
     resolveWorktreeLifecycle,
     signedOutMachine,
@@ -185,7 +185,7 @@ test('a rejected token refuses by name and logs out the partial sign-in', async 
   let refusal = ''
   try {
     await applyGitHubSignIn({ bin: '/bin/gh' }, command, async (name, argv) => {
-      expect(name).toBe('github-token')
+      expect(name).toBe('github/token')
       expect(argv).not.toContain(token)
       return { exitCode: 1, stdout: '', stderr: '[secret] rejected' }
     })
@@ -193,9 +193,9 @@ test('a rejected token refuses by name and logs out the partial sign-in', async 
     refusal = error instanceof Error ? error.message : String(error)
   }
 
-  expect(refusal).toContain('github-token was rejected')
+  expect(refusal).toContain('github/token was rejected')
   expect(refusal).toContain('[secret] rejected')
-  expect(refusal).toContain(`${PLATFORM_SLUG} machine config secret set github-token`)
+  expect(refusal).toContain(`${PLATFORM_SLUG} credential set github/token --account`)
   expect(refusal).not.toContain(token)
   expect(commands).toEqual([
     ['/bin/gh', 'auth', 'status', '--hostname', 'github.com'],

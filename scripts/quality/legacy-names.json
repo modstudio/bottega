@@ -34,5 +34,9 @@
   "state-file": {
     "total": 0,
     "files": {}
+  },
+  "retired-secret-name": {
+    "total": 0,
+    "files": {}
   }
 }

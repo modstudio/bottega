@@ -106,6 +106,13 @@ type CredentialRequest = {
   environment: CredentialEnvironment
 }
 
+/** Subscription OAuth tokens represent one person's seat and can never use a shared row. */
+export function credentialIdentityIsPersonalOnly(
+  identity: Pick<CredentialIdentity, 'provider' | 'name' | 'type'>,
+): boolean {
+  return identity.provider === 'anthropic' && identity.name === null && identity.type === 'oauth-token'
+}
+
 function candidateMatchesRequest(row: CredentialCandidate, input: CredentialRequest): boolean {
   const accountMatches =
     row.account !== undefined &&
@@ -152,7 +159,11 @@ export function resolveCredential<Candidate extends CredentialCandidate>(
     preferences: readonly CredentialPreferencePayload[]
   },
 ): CredentialResolution<Candidate> {
-  const candidates = input.candidates.filter((row) => candidateMatchesRequest(row, input))
+  const candidates = input.candidates.filter(
+    (row) =>
+      candidateMatchesRequest(row, input) &&
+      (!credentialIdentityIsPersonalOnly(input) || row.payer !== 'shared'),
+  )
   const preferences = input.preferences.filter(
     (row) =>
       row.provider === input.provider &&

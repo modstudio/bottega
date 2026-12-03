@@ -6,7 +6,7 @@ import { ConfigClientError } from '../../../shared/config-client.ts'
 import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
 import { scriptedTransport } from '../../test/fake-transport.ts'
 import { type AgentRow, rowAgent } from '../agent/agent-registry.ts'
-import { CLAUDE_OAUTH_ENV_NAME, CLAUDE_OAUTH_SECRET_NAME } from '../agent/claude-oauth-token.ts'
+import { CLAUDE_OAUTH_ENV_NAME } from '../agent/claude-oauth-token.ts'
 import { writeAcpFile } from '../transport/acp-fs-write.ts'
 import { createAcpTrace } from '../transport/acp-trace.ts'
 import { resolveAcpLaunchBin } from '../transport/transport.ts'
@@ -52,7 +52,8 @@ test('the launch environment merges inherited, endpoint, and OAuth values by pre
     claudeCodeAgent,
     { INHERITED_ONLY: 'inherited', PRECEDENCE: 'inherited' },
     async () => ({ ENDPOINT_ONLY: 'endpoint', PRECEDENCE: 'endpoint' }),
-    { resolveSecret: async () => ({ [CLAUDE_OAUTH_SECRET_NAME]: token }) },
+    null,
+    { resolveClaudeOAuth: async () => ({ state: 'resolved', value: token }) },
   )
   const argv = [
     resolveAcpLaunchBin(claudeCodeAgent, {
@@ -74,14 +75,14 @@ test('the launch environment merges inherited, endpoint, and OAuth values by pre
 
 test('an unreadable OAuth token refuses at the launch seam', async () => {
   const unreadable = new HostedSecretError(
-    CLAUDE_OAUTH_SECRET_NAME,
+    'anthropic/oauth-token',
     'hosted-failure',
-    new ConfigClientError('response', '/v1/config/secrets/claude-oauth-token', 403),
+    new ConfigClientError('response', '/v1/config/credentials', 403),
   )
 
   await expect(
-    resolveRunLaunchEnvironment(claudeCodeAgent, {}, async () => ({}), {
-      resolveSecret: async () => {
+    resolveRunLaunchEnvironment(claudeCodeAgent, {}, async () => ({}), null, {
+      resolveClaudeOAuth: async () => {
         throw unreadable
       },
       claudeResolutionOptions: { sleep: async () => expect.unreachable() },
@@ -100,7 +101,8 @@ test('a claude-code launch keeps its OAuth token out of every run file and ACP t
     claudeCodeAgent,
     { BOTTEGA_ACP_TRACE: traceDirectory, BOTTEGA_RUN_ID: runId },
     async () => ({}),
-    { resolveSecret: async () => ({ [CLAUDE_OAUTH_SECRET_NAME]: token }) },
+    null,
+    { resolveClaudeOAuth: async () => ({ state: 'resolved', value: token }) },
   )
   const { promptPath, outputPath } = prepareFiles(runs, runId, null, prompt)
   const scratch = runScratchDir(runId, runs)

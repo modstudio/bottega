@@ -101,7 +101,7 @@ async function resolvedProbeEnvironment(
     ),
     ...(agent.env?.() ?? {}),
     ...(await endpoint.resolve()),
-    ...(await claudeOAuthTokenEnvironment(agent, undefined, {
+    ...(await claudeOAuthTokenEnvironment(agent, project, undefined, {
       exhaustedRetryCommand: `${PLATFORM_SLUG} agent probe ${name}`,
     })),
     BOTTEGA_SCRATCH: scratch,

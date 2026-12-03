@@ -233,3 +233,19 @@ test('resolver never crosses credential names', () => {
     resolveCredential({ ...base, name: 'backup', candidates: [named], preferences: [] }),
   ).toMatchObject({ kind: 'resolved', credential: named })
 })
+
+test('a personal-only OAuth token ignores shared rows', () => {
+  const identity = { provider: 'anthropic', name: null, type: 'oauth-token' }
+  const shared = { ...candidate('shared', null), ...identity }
+  expect(
+    resolveCredential({ ...base, ...identity, candidates: [shared], preferences: [] }),
+  ).toMatchObject({ kind: 'refused' })
+  expect(
+    resolveCredential({
+      ...base,
+      ...identity,
+      candidates: [{ ...candidate('personal', null), ...identity }, shared],
+      preferences: [],
+    }),
+  ).toMatchObject({ kind: 'resolved', credential: { payer: 'personal' } })
+})

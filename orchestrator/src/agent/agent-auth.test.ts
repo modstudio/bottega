@@ -170,7 +170,7 @@ describe('agent auth classification', () => {
     }> = []
     const dependencies = {
       environment: { PATH: '/fixture/bin', PARENT_ONLY_PRIVATE: 'must-not-leak' },
-      resolveSecret: async () => ({ 'claude-oauth-token': token }),
+      resolveClaudeOAuth: async () => ({ state: 'resolved', value: token }),
       spawn: (argv: string[], options: { env?: Record<string, string> }) => {
         invocations.push({ argv, env: options.env! })
         return {
@@ -227,7 +227,7 @@ describe('agent auth classification', () => {
   test('claude-code probe does not spawn without a stored token', async () => {
     let spawned = false
     const result = await runAgentAuthCheck('claude-code', 'claude-fixture', {
-      resolveSecret: async () => ({ 'claude-oauth-token': undefined }),
+      resolveClaudeOAuth: async () => ({ state: 'absent' }),
       spawn: () => {
         spawned = true
         throw new Error('must not spawn')
@@ -236,7 +236,7 @@ describe('agent auth classification', () => {
 
     expect(result).toEqual({
       status: 'signed-out',
-      detail: `refusal: agent-auth.claude-oauth-token-absent\ncleared by: ${PLATFORM_SLUG} machine config secret set claude-oauth-token`,
+      detail: `refusal: agent-auth.anthropic-oauth-token-absent\ncleared by: ${PLATFORM_SLUG} credential set anthropic/oauth-token --account`,
     })
     expect(spawned).toBe(false)
   })

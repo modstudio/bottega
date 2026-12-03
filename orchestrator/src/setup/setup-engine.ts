@@ -8,7 +8,7 @@ import {
   RECORD_TUNNEL_SCHEDULE_LABEL,
   schedulePlatformSupported,
 } from '../../../shared/schedule-policy.ts'
-import { secretSetRemedy } from '../config/secret-set-policy.ts'
+import { githubTokenSetRemedy } from './setup-gh-sign-in.ts'
 import type { Project, ProjectSettings } from '../project/projects.ts'
 import { developerNodeNotice } from './developer-node.ts'
 import {
@@ -398,7 +398,7 @@ export function deriveKeyPrefix(name: string, occupied: ReadonlySet<string>): st
 function ghSignedOutFix(probe: GitHubTokenProbe): string {
   return probe.state === 'unreadable'
     ? probe.reason
-    : `gh auth login --hostname github.com; or ${secretSetRemedy('github-token', 'user')}`
+    : `gh auth login --hostname github.com; or ${githubTokenSetRemedy()}`
 }
 
 function systemdLingerMessage(schedules: SetupFacts['schedules']): string {

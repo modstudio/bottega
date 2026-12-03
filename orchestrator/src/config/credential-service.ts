@@ -11,6 +11,7 @@ import {
 import {
   CREDENTIAL_ENVIRONMENTS,
   type CredentialEnvironment,
+  type CredentialIdentity,
   type CredentialMode,
   type CredentialPayer,
   credentialIdentityKey,
@@ -22,6 +23,7 @@ import {
 import { readCredentialMachineTrustFactsOrUnchecked } from '../../../shared/credential-machine-trust-reader.ts'
 import {
   credentialScopeFromPayer,
+  credentialIdentityIsPersonalOnly,
   credentialSetRefusalText,
   credentialSetRemedy,
 } from '../../../shared/credential-resolution.ts'
@@ -32,6 +34,7 @@ import {
   openHostedCredentialRowValue,
   resolveHostedCredential,
   resolveHostedCredentialValue,
+  resolveActiveSpaceCredentialValue,
 } from '../../../shared/credential-value.ts'
 import { localMachine } from '../../../shared/hosted-secret-row.ts'
 import type { OperatorCredentialIdentity } from '../../../shared/operator-credentials.ts'
@@ -59,6 +62,64 @@ export type ProjectCredentialBinding = Pick<
   CredentialAddress,
   'projectId' | 'projectName' | 'spaceName' | 'destinationSpaceId'
 >
+
+export type OptionalCredentialResolution =
+  | { state: 'absent' }
+  | { state: 'resolved'; value: string }
+
+type HostedCredentialValueResult = Awaited<ReturnType<typeof resolveHostedCredentialValue>>
+
+/** Purely map a hosted outcome into optional resolution; every non-absence error is rethrown. */
+export function optionalCredentialResolutionDecision(
+  outcome:
+    | { kind: 'result'; result: HostedCredentialValueResult }
+    | { kind: 'error'; error: unknown },
+): OptionalCredentialResolution {
+  if (outcome.kind === 'error') {
+    if (outcome.error instanceof ConfigClientError && outcome.error.reason === 'not-configured')
+      return { state: 'absent' }
+    throw outcome.error
+  }
+  return outcome.result.kind === 'refused'
+    ? { state: 'absent' }
+    : { state: 'resolved', value: outcome.result.value }
+}
+
+/** Resolve an optional typed credential for a project or the active space. */
+export async function resolveOptionalCredential(
+  identity: CredentialIdentity,
+  project?: ProjectCredentialTarget | null,
+  client = configClient(),
+): Promise<OptionalCredentialResolution> {
+  try {
+    const result = project
+      ? await resolveHostedCredentialValue(
+          { ...(await projectCredentialAddress(project, identity.provider, client)), ...identity },
+          client,
+        )
+      : await resolveActiveSpaceCredentialValue(
+          { ...identity, mode: 'default', environment: 'local' },
+          client,
+        )
+    return optionalCredentialResolutionDecision({ kind: 'result', result })
+  } catch (error) {
+    return optionalCredentialResolutionDecision({ kind: 'error', error })
+  }
+}
+
+function personalOnlyCredentialRefusal(address: Pick<CredentialAddress, 'provider' | 'name' | 'type'>): Error {
+  return new Error(
+    `credential ${credentialIdentityKey(address)} is personal only: a subscription sign-in token is one person's seat; store it with \`bottega credential set anthropic/oauth-token --account\``,
+  )
+}
+
+export function assertCredentialPayerAllowed(
+  identity: Pick<CredentialAddress, 'provider' | 'name' | 'type'>,
+  payer: CredentialPayer,
+): void {
+  if (payer === 'shared' && credentialIdentityIsPersonalOnly(identity))
+    throw personalOnlyCredentialRefusal(identity)
+}
 
 export function projectRecordIdentityRefusal(project: string): string {
   return renderRefusal(
@@ -211,6 +272,7 @@ export async function setCredential(
   client = configClient(),
   expectedRowVersion?: number,
 ) {
+  assertCredentialPayerAllowed(address, address.payer)
   if (sealedValueIsEmpty(value)) throw blankCredentialRefusal(address)
   const plaintext = stripTrailingNewline(value)
   try {

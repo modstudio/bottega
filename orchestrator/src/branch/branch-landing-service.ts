@@ -6,6 +6,7 @@ import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
 import { finalizeTriageIntent } from '../pull-request/pr-admission.ts'
@@ -39,14 +40,19 @@ type PreparedAutomaticLanding = {
   report: AutomaticLandingPreview
 }
 
-function command(cwd: string, argv: string[], label: string): string {
+function command(
+  cwd: string,
+  argv: string[],
+  label: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): string {
   let process: ReturnType<typeof startBoundedSync>
   try {
     const { FORCE_COLOR: _force, CLICOLOR_FORCE: _clicolor, ...env } = targetGitEnvironment(cwd)
     process = startBoundedSync(argv, {
       budget: budgetForArgv(argv),
       cwd,
-      env: { ...env, NO_COLOR: '1' },
+      env: { ...env, ...githubEnvironment, NO_COLOR: '1' },
     })
   } catch (error) {
     if (error instanceof BoundExceededError) throw error
@@ -176,7 +182,11 @@ function isPullRequestLandingEvidence(value: unknown): value is PullRequestLandi
   )
 }
 
-function pullRequestLanding(project: Project, number: number): PullRequestLandingEvidence {
+function pullRequestLanding(
+  project: Project,
+  number: number,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): PullRequestLandingEvidence {
   const output = command(
     project.path,
     [
@@ -188,6 +198,7 @@ function pullRequestLanding(project: Project, number: number): PullRequestLandin
       'number,state,title,headRefName,headRefOid,mergeCommit,mergedAt',
     ],
     `pull-request verification for PR #${number}`,
+    githubEnvironment,
   )
   let value: unknown
   try {
@@ -204,11 +215,20 @@ function pullRequestLanding(project: Project, number: number): PullRequestLandin
 }
 
 /** Query and verify one numbered pull request, then persist its run-branch landing. */
-export function recordBranchLanding(branch: string, number: number): RecordedLandingReport {
+export function recordBranchLanding(
+  branch: string,
+  number: number,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): RecordedLandingReport {
   if (!branch.trim()) throw new Error('branch must be non-empty')
   if (!Number.isSafeInteger(number) || number < 1) throw new Error('PR number must be positive')
   const { project, taskKey } = branchRunIdentity(branch)
-  return persistBranchLanding(branch, project, taskKey, pullRequestLanding(project, number))
+  return persistBranchLanding(
+    branch,
+    project,
+    taskKey,
+    pullRequestLanding(project, number, githubEnvironment),
+  )
 }
 
 /** Record every task-key branch still contained in the exact head admitted for merge. */
@@ -217,10 +237,10 @@ export function recordMergeBranchLandings(input: {
   taskBranch: string
   admittedHead: string
   number: number
-}): RecordedLandingReport[] {
+}, githubEnvironment: GitHubTokenEnvironment = {}): RecordedLandingReport[] {
   writableDb()
   const taskKey = mergeTaskKey(input.project, input.taskBranch)
-  const pullRequest = pullRequestLanding(input.project, input.number)
+  const pullRequest = pullRequestLanding(input.project, input.number, githubEnvironment)
   const verification = verifyBranchLanding(taskKey, pullRequest)
   if (!verification.accepted) throw new Error(`refusing to record landing: ${verification.reason}`)
   const recordedBranches = recordedTaskBranches(input.project, taskKey)
