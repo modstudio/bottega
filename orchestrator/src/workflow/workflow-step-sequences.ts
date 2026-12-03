@@ -8,7 +8,10 @@ import type {
   WorkflowStepCondition,
 } from './workflow-definition.ts'
 
-export type ExpandedWorkflowStep = { slug: string; when?: WorkflowStepCondition }
+export type ExpandedWorkflowStep = {
+  slug: string
+  when?: WorkflowStepCondition | WorkflowStepCondition[]
+}
 export type WorkflowStepInspection = {
   expanded: string[]
   detailed: ExpandedWorkflowStep[]
@@ -32,17 +35,37 @@ export function isSequenceReference(
 
 export function isConditionalStep(
   value: unknown,
-): value is { step: string; when: WorkflowStepCondition } {
+): value is { step: string; when: WorkflowStepCondition | WorkflowStepCondition[] } {
   return (
     object(value) &&
     Object.keys(value).length === 2 &&
     typeof value.step === 'string' &&
-    object(value.when) &&
-    Object.keys(value.when).length === 2 &&
-    typeof value.when.step === 'string' &&
-    Array.isArray(value.when.outcome)
+    (isWorkflowStepCondition(value.when) ||
+      (Array.isArray(value.when) &&
+        value.when.length > 0 &&
+        value.when.every(isWorkflowStepCondition)))
   )
 }
+
+function isWorkflowStepCondition(value: unknown): value is WorkflowStepCondition {
+  return (
+    object(value) &&
+    Object.keys(value).length === 2 &&
+    typeof value.step === 'string' &&
+    Array.isArray(value.outcome)
+  )
+}
+
+export const workflowStepConditions = (
+  when: WorkflowStepCondition | readonly WorkflowStepCondition[],
+): readonly WorkflowStepCondition[] => (Array.isArray(when) ? when : [when])
+
+export const workflowStepConditionText = (
+  when: WorkflowStepCondition | readonly WorkflowStepCondition[],
+): string =>
+  workflowStepConditions(when)
+    .map((condition) => `${condition.step} is ${condition.outcome.join(' or ')}`)
+    .join(' or ')
 
 function expandSequenceReference(
   entry: { sequence: string; omit?: string[] },
@@ -171,12 +194,22 @@ export function workflowModeStepError(value: unknown): string | null {
     return null
   }
   if (isConditionalStep(value)) {
-    if (value.when.outcome.length === 0)
-      return `step entry ${JSON.stringify(value)} when.outcome must be non-empty`
-    if (value.when.outcome.some((outcome) => typeof outcome !== 'string' || !SLUG.test(outcome)))
-      return `step entry ${JSON.stringify(value)} when.outcome must contain only outcome slugs`
+    for (const condition of workflowStepConditions(value.when)) {
+      if (condition.outcome.length === 0)
+        return `step entry ${JSON.stringify(value)} when.outcome must be non-empty`
+      if (condition.outcome.some((outcome) => typeof outcome !== 'string' || !SLUG.test(outcome)))
+        return `step entry ${JSON.stringify(value)} when.outcome must contain only outcome slugs`
+    }
     return null
   }
+  if (
+    object(value) &&
+    Object.keys(value).length === 2 &&
+    typeof value.step === 'string' &&
+    Array.isArray(value.when) &&
+    value.when.length === 0
+  )
+    return `step entry ${JSON.stringify(value)} when must be a non-empty condition list`
   return `step entry ${JSON.stringify(value)} must be a step slug or exactly {"sequence":"<slug>","omit"?:[...]}, or exactly {"step":"<slug>","when":{"step":"<slug>","outcome":[...]}}; edit the workflow mode to use one of those forms`
 }
 
@@ -206,18 +239,20 @@ export function workflowConditionErrors(
   const bySlug = new Map(steps.map((step) => [step.slug, step]))
   const whenErrors = detailed.flatMap((entry, index) => {
     if (!entry.when) return []
-    const prior = detailed.findIndex(({ slug }) => slug === entry.when!.step)
-    if (prior < 0 || prior >= index)
-      return [
-        `mode "${mode}" step "${entry.slug}" condition step "${entry.when.step}" must be an earlier step in the expanded mode`,
-      ]
-    const declared = new Set(bySlug.get(entry.when.step)?.outcomes ?? [])
-    const missing = entry.when.outcome.filter((outcome) => !declared.has(outcome))
-    return missing.length
-      ? [
-          `mode "${mode}" step "${entry.slug}" condition names undeclared outcome ${missing.map((outcome) => `"${outcome}"`).join(', ')} on step "${entry.when.step}"`,
+    return workflowStepConditions(entry.when).flatMap((condition) => {
+      const prior = detailed.findIndex(({ slug }) => slug === condition.step)
+      if (prior < 0 || prior >= index)
+        return [
+          `mode "${mode}" step "${entry.slug}" condition step "${condition.step}" must be an earlier step in the expanded mode`,
         ]
-      : []
+      const declared = new Set(bySlug.get(condition.step)?.outcomes ?? [])
+      const missing = condition.outcome.filter((outcome) => !declared.has(outcome))
+      return missing.length
+        ? [
+            `mode "${mode}" step "${entry.slug}" condition names undeclared outcome ${missing.map((outcome) => `"${outcome}"`).join(', ')} on step "${condition.step}"`,
+          ]
+        : []
+    })
   })
   return [...whenErrors, ...workflowReentryErrors(mode, detailed, steps)]
 }

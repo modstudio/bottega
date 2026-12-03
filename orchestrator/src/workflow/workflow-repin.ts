@@ -35,7 +35,10 @@ import {
 import { composeWorkflow } from './workflows.ts'
 
 const repinSteps = (composition: ReturnType<typeof composeWorkflow>): RepinStep[] =>
-  composition.steps.map((step) => ({ slug: step.slug }))
+  composition.steps.map((step) => ({
+    slug: step.slug,
+    ...(step.when ? { when: step.when } : {}),
+  }))
 
 const repinClosedSteps = (
   trail: readonly ClosedStep[],

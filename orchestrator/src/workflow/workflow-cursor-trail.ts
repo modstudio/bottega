@@ -11,7 +11,7 @@ export type ClosedStep = {
   deferred?: { id: string; floor: string; reason: string }
   satisfied?: string
   outcome?: string
-  skipped?: { step: string; outcome: string[] }
+  skipped?: { step: string; outcome: string[] } | Array<{ step: string; outcome: string[] }>
   reentered?: { to: string; pass: number }
 }
 

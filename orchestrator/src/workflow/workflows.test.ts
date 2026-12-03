@@ -121,6 +121,15 @@ describe('workflow definition validation', () => {
         d,
       ).join('\n'),
     ).toContain('names undeclared outcome "unknown"')
+    expect(
+      validateWorkflowDefinition(
+        {
+          ...validWorkflow(),
+          modes: [{ ...mode, steps: [{ step: 'score', when: [] }] }],
+        },
+        d,
+      ).join('\n'),
+    ).toContain('when must be a non-empty condition list')
   })
   test('validates modes and arguments', () => {
     const d = database(),

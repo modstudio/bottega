@@ -43,6 +43,7 @@ import {
   gateFloorRefusal,
   type PassingGateForTree,
 } from './workflow-floor-refusal.ts'
+import { missingRequiredHeadings } from './workflow-required-headings.ts'
 import {
   type DispatchWaiverFact,
   dispatchObligationRefusal,
@@ -93,6 +94,7 @@ export type Floor = {
   requirePullRequest: boolean
   operatorRuling: boolean
   commandEvidence?: CommandEvidence
+  sections?: string[]
 }
 
 type ValidatedSatisfy =
@@ -252,6 +254,7 @@ export function catalogueFloors(
   requirePullRequest = false,
   operatorRuling = false,
   commandEvidence?: CommandEvidence,
+  sections?: readonly string[],
 ): Floor[] {
   return kinds.flatMap((kind) => {
     if (!isFloorKind(kind)) throw new Error(`unknown floor kind "${kind}"`)
@@ -272,6 +275,7 @@ export function catalogueFloors(
         (kind === 'tracker-transition' || kind === 'task-open-with-notes') && requirePullRequest,
       operatorRuling: kind === 'ruling' && operatorRuling,
       ...(commandEvidence ? { commandEvidence } : {}),
+      ...(kind === 'recorded-artifact' && sections?.length ? { sections: [...sections] } : {}),
     }))
   })
 }
@@ -285,6 +289,7 @@ function catalogueFloorsFor(
     requirePullRequest?: boolean
     operatorRuling?: boolean
     commandEvidence?: CommandEvidence
+    sections?: readonly string[]
   },
   outcome?: string,
   kinds: readonly string[] = step.floor,
@@ -296,6 +301,7 @@ function catalogueFloorsFor(
     step.requirePullRequest,
     step.operatorRuling,
     step.commandEvidence,
+    step.sections,
   )
   const expectedExitCode = outcome === undefined ? undefined : step.expectedExitCodes?.[outcome]
   return expectedExitCode === undefined
@@ -760,6 +766,32 @@ function floorUnmetMessage(
   return existing
 }
 
+const sectionsAttachRemedy = () =>
+  `attach a text carrying the required headings with \`${PLATFORM_SLUG} workflow attach --cursor <cursor> --file <path>\``
+
+function requiredSectionsRefusal(
+  floors: readonly Floor[],
+  evidence: ValidatedEvidence,
+): string | null {
+  const sections = floors.find(
+    (floor) => floor.kind === 'recorded-artifact' && floor.sections?.length,
+  )?.sections
+  if (!sections) return null
+  const artifacts = evidence.artifacts ?? []
+  if (artifacts.some((entry) => entry.artifact.ref !== 'attached-text'))
+    return `this step requires an attached text carrying the headings: ${sections.join(', ')}; ${sectionsAttachRemedy()}`
+  const attached = artifacts.filter(
+    (entry) => entry.artifact.ref === 'attached-text' && entry.artifact.exists,
+  )
+  if (!attached.length) return null
+  const missingByText = attached.map((entry) =>
+    missingRequiredHeadings(entry.artifact.attachedText?.body ?? '', sections),
+  )
+  if (missingByText.some((missing) => missing.length === 0)) return null
+  const missing = missingByText[0]!
+  return `the attached text is missing required headings: ${missing.join(', ')}; ${sectionsAttachRemedy()}`
+}
+
 function operatorRulingRemedy(
   question: ValidatedEvidence['stepQuestion'],
   suppliedRuling?: number,
@@ -1013,6 +1045,8 @@ export function decideFloorSatisfaction(input: FloorSatisfactionInput): FloorDec
   if (rulingRefusal) return { action: 'refuse', message: rulingRefusal }
   const reviewRefusal = unfinishedReviewRefusal(input.floors, input.evidence)
   if (reviewRefusal) return { action: 'refuse', message: reviewRefusal }
+  const sectionsRefusal = requiredSectionsRefusal(input.floors, input.evidence)
+  if (sectionsRefusal) return { action: 'refuse', message: sectionsRefusal }
   const classMeasured = classMeasuredFor(input)
   const evidence = classMeasured?.met
     ? { ...input.evidence, classMeasurement: classMeasured.measurement }

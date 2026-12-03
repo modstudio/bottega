@@ -82,6 +82,7 @@ import {
   recordWorkflowSelfRuling,
   type WorkflowSelfRulingInput,
 } from './workflow-self-ruling-mutation.ts'
+import { workflowStepConditionText } from './workflow-step-sequences.ts'
 import {
   followTaskCursorClaim,
   followTaskCursorClaimWithWarning,
@@ -353,7 +354,7 @@ function appendWorkflowClose(
     closed.push({
       n: skippedStep.ordinal + 1,
       slug: skippedStep.step.slug,
-      note: `skipped: only when ${condition.step} is ${condition.outcome.join(' or ')}`,
+      note: `skipped: only when ${workflowStepConditionText(condition)}`,
       at,
       skipped: condition,
     })

@@ -76,6 +76,39 @@ describe('workflow cursor transition', () => {
     })
   })
 
+  test('an any-of condition runs on its second match and skips when none match', () => {
+    const conditional = {
+      slug: 'conditional',
+      when: [
+        { step: 'first', outcome: ['yes'] },
+        { step: 'second', outcome: ['yes'] },
+      ],
+    }
+    const steps = [{ slug: 'first' }, { slug: 'second' }, conditional, { slug: 'finish' }]
+    expect(
+      decideConditionalAdvance(
+        steps,
+        [
+          { slug: 'first', outcome: 'no' },
+          { slug: 'second', outcome: 'yes' },
+        ],
+        1,
+        'yes',
+      ),
+    ).toMatchObject({ ordinal: 2, skipped: [] })
+    expect(
+      decideConditionalAdvance(
+        steps,
+        [
+          { slug: 'first', outcome: 'no' },
+          { slug: 'second', outcome: 'no' },
+        ],
+        1,
+        'no',
+      ),
+    ).toMatchObject({ ordinal: 3, skipped: [{ ordinal: 2, step: conditional }] })
+  })
+
   test('the first re-entry moves back and records pass 2', () => {
     const steps = [
       { slug: 'start' },

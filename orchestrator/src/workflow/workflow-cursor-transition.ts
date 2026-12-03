@@ -1,4 +1,6 @@
 import { isClosedStageState, type TaskFlowStageState } from '../record/record-task-flow-contract.ts'
+import type { WorkflowStepCondition } from './workflow-definition.ts'
+import { workflowStepConditions } from './workflow-step-sequences.ts'
 
 export type CursorState = TaskFlowStageState
 
@@ -119,7 +121,7 @@ const FIRST_VISIT = 1
 
 type ConditionalStep = {
   slug: string
-  when?: { step: string; outcome: string[] }
+  when?: WorkflowStepCondition | WorkflowStepCondition[]
   reenter?: { to: string; outcome: string }
 }
 type OutcomeTrailEntry = {
@@ -161,8 +163,11 @@ function forwardAdvance(
   while (ordinal < steps.length) {
     const step = steps[ordinal]!
     if (!step.when) return { ordinal, skipped }
-    const recorded = trail.findLast((entry) => entry.slug === step.when!.step)?.outcome
-    if (recorded !== undefined && step.when.outcome.includes(recorded)) return { ordinal, skipped }
+    const matches = workflowStepConditions(step.when).some((condition) => {
+      const recorded = trail.findLast((entry) => entry.slug === condition.step)?.outcome
+      return recorded !== undefined && condition.outcome.includes(recorded)
+    })
+    if (matches) return { ordinal, skipped }
     skipped.push({ ordinal, step })
     ordinal += 1
   }
@@ -179,7 +184,10 @@ function decidePointerAdvance(
   const immediate = steps[immediateOrdinal]
   if (
     immediate?.when &&
-    trail.findLast((entry) => entry.slug === immediate.when!.step)?.outcome === undefined
+    workflowStepConditions(immediate.when).some(
+      (condition) =>
+        trail.findLast((entry) => entry.slug === condition.step)?.outcome === undefined,
+    )
   )
     return { ordinal: immediateOrdinal, skipped: [] }
   return forwardAdvance(steps, trail, immediateOrdinal)

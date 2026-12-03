@@ -7,7 +7,7 @@ export type WorkflowStepCondition = { step: string; outcome: string[] }
 export type WorkflowModeStep =
   | string
   | { sequence: string; omit?: string[] }
-  | { step: string; when: WorkflowStepCondition }
+  | { step: string; when: WorkflowStepCondition | WorkflowStepCondition[] }
 
 type WorkflowArgument = {
   name: string

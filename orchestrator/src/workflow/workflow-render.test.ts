@@ -142,7 +142,13 @@ describe('workflow rendering', () => {
             default: true,
             steps: [
               'lens',
-              { step: 'score', when: { step: 'lens', outcome: ['needed', 'clear'] } },
+              {
+                step: 'score',
+                when: [
+                  { step: 'lens', outcome: ['needed'] },
+                  { step: 'lens', outcome: ['clear'] },
+                ],
+              },
             ],
           },
         ],
@@ -154,7 +160,7 @@ describe('workflow rendering', () => {
     promoteWorkflowLocal('render-flow', draft.n, 'publish', 'test', d)
     expect(
       renderWorkflowComposition(composeWorkflow('render-flow', 'fixture', 'default', {}, d)),
-    ).toContain('only when lens is needed or clear')
+    ).toContain('only when lens is needed or lens is clear')
     expect(
       renderWorkflowStep(
         getWorkflowStep('render-flow', 'fixture', 'lens', {}, d, { mode: 'default' }),
@@ -189,7 +195,7 @@ describe('workflow rendering', () => {
         getWorkflowStep('render-flow', 'fixture', 'lens', {}, d, { mode: 'default' }),
       ),
     ).toContain(
-      'step 2 score — Score the lenses runs only when lens is needed or clear; otherwise closing skips it and serves the next eligible step.',
+      'step 2 score — Score the lenses runs only when lens is needed or lens is clear; otherwise closing skips it and serves the next eligible step.',
     )
   })
   test('every floor kind has generated evidence guidance', () => {
@@ -380,6 +386,10 @@ describe('workflow rendering', () => {
     expect(evidenceRendered).not.toContain('self_ruling')
     expect(evidenceRendered).not.toContain('--self-ruling')
     expect(evidenceRendered).not.toContain('rule yourself')
+
+    expect(renderWorkflowStep({ ...step, sections: ['Overlap search', 'Conformance'] })).toContain(
+      'The attached text must carry the headings: Overlap search, Conformance.',
+    )
 
     const reviewEvidenceRendered = renderWorkflowStep({
       ...step,

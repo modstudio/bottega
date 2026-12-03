@@ -102,6 +102,9 @@ const execEvidence = (
 const presentArtifact: ValidatedEvidence = {
   artifacts: [{ artifact: { ref: 'probe:3', exists: true } }],
 }
+const attachedText = (body: string): ValidatedEvidence => ({
+  artifacts: [{ artifact: { ref: 'attached-text', exists: true, attachedText: { body } } }],
+})
 const closedTask: ValidatedEvidence = {
   task: {
     key: 'DEV-977',
@@ -161,6 +164,43 @@ test('note-only enforcement closes without evidence', () => {
     enforcement: 'note-only',
     refs: [],
   })
+})
+
+test('required sections accept an attached text carrying the heading', () => {
+  expect(
+    decide({
+      floors: [{ ...artifact, sections: ['Overlap search'] }],
+      evidence: attachedText('# Overlap search\nFound the existing mechanism.'),
+    }).action,
+  ).toBe('allow')
+})
+
+test('required sections refuse an attached text missing the heading', () => {
+  expect(
+    decide({
+      floors: [{ ...artifact, sections: ['Overlap search', 'Conformance'] }],
+      evidence: attachedText('# Summary\nNo required headings.'),
+    }),
+  ).toEqual({
+    action: 'refuse',
+    message: `the attached text is missing required headings: Overlap search, Conformance; attach a text carrying the required headings with \`${PLATFORM_SLUG} workflow attach --cursor <cursor> --file <path>\``,
+  })
+})
+
+test('required sections refuse a non-attached-text artifact', () => {
+  expect(
+    decide({
+      floors: [{ ...artifact, sections: ['Conformance'] }],
+      evidence: presentArtifact,
+    }),
+  ).toEqual({
+    action: 'refuse',
+    message: `this step requires an attached text carrying the headings: Conformance; attach a text carrying the required headings with \`${PLATFORM_SLUG} workflow attach --cursor <cursor> --file <path>\``,
+  })
+})
+
+test('a recorded-artifact floor without sections accepts its existing artifact forms', () => {
+  expect(decide({ floors: [artifact], evidence: presentArtifact }).action).toBe('allow')
 })
 
 test('a bound answered ruling satisfies a ruling floor', () => {
