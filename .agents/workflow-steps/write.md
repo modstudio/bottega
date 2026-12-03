@@ -15,6 +15,6 @@ Close this step with `--artifact task:{{key}}`.
 
 An update replaces a description the task already has; the hub tracker requires `--force` for it. First carry anything the old description holds beyond the outcome and acceptance criteria, such as a promoted note's text and its sightings, into the plan document.
 
-Keep one plan document per task. When `{{key}}` already has one, revise it rather than adding a second.
+Keep one plan document per task. When `{{key}}` already has one, revise it with `{{tracker.actions.document-update}}` rather than adding a second. Workflow texts copied onto the task remain their own documents beside the plan document, which is the authored synthesis.
 
-This step is done when the tracker returns the created or updated task, and a read-back with `{{tracker.actions.get}}` confirms its key, a description holding only the outcome and acceptance criteria, and a plan document that matches the approved plan.
+This step is done when the tracker returns the created or updated task, a read-back with `{{tracker.actions.get}}` confirms its key and a description holding only the outcome and acceptance criteria, and reading the plan document with `{{tracker.actions.document-read}}` confirms its body matches the approved plan.

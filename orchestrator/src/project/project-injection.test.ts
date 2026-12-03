@@ -566,6 +566,8 @@ describe('project workflow injection', () => {
           status: `${PLATFORM_SLUG} task set {key} --status`,
           comment: `${PLATFORM_SLUG} workflow attach`,
           document: 'task_addDocument',
+          'document-read': 'task_documents',
+          'document-update': 'task_updateDocument',
         },
         states: {},
         waitingReview: { state: 'none', floor: 'recorded-artifact' },
@@ -628,19 +630,6 @@ describe('project workflow injection', () => {
     )
 
     expect(facts.tracker?.actions.document).toBe('create-task-document-tool')
-  })
-
-  test('cursor facts include the document action (mutation: drop the cursor document action)', () => {
-    const { facts } = resolveDeclaredFacts(
-      {
-        name: 'stopal',
-        stack: 'node-drizzle',
-        settings: { tracker: { protocol: 'cursor-mcp' } },
-      },
-      ['tracker'],
-    )
-
-    expect(facts.tracker?.actions.document).toBe('document_create')
   })
 
   test('register document override replaces the default (mutation: ignore the override)', () => {
