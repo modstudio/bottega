@@ -518,6 +518,22 @@ export async function machineJoin(
   return { label: approver.label, keyId: approver.keyId }
 }
 
+function sealedMachineCredential(
+  session: MachineJoinSession,
+  selected: SelectedSpace,
+  nameplate: string,
+  credential: { id: string; key: string },
+): string {
+  return sealMachineJoinMessage(
+    session,
+    'approver',
+    selected.spaceId,
+    nameplate,
+    'credential',
+    encodeMachineJoinCredential({ key: credential.key, keyId: credential.id }),
+  )
+}
+
 export async function machineApprove(
   codeText: string,
   selected: SelectedSpace,
@@ -580,14 +596,7 @@ export async function machineApprove(
       code.nameplate,
       ownSide,
       'credential',
-      sealMachineJoinMessage(
-        session,
-        'approver',
-        selected.spaceId,
-        code.nameplate,
-        'credential',
-        encodeMachineJoinCredential({ key: credential!.key, keyId: credential!.id }),
-      ),
+      sealedMachineCredential(session, selected, code.nameplate, credential!),
       destination,
     )
   await ports.client.postMachineJoinMessage(
