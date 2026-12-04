@@ -26,4 +26,6 @@ Under **Database changes**, list every database change in the chosen design, inc
 
 Include a **Conformance** section that states how the chosen approach conforms to the project's architecture rules and current best practice for its stack. Cite each applicable architecture rule or stack source and name the check that proves conformance.
 
+Save the design to a file and run `bottega workflow attach --cursor <cursor> --file <path>`. Close this step with the printed `attached-text:<id>` reference. The attached text must carry the **Conformance**, **Database changes**, and **New significant names** headings.
+
 This step is done only when an approach is chosen, every material design fork has a recorded ruling, and both lists are complete. Record the chosen direction and rejected alternatives for the task text when they remain useful to implementation.

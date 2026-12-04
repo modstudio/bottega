@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   decideCloseFloors,
@@ -7,6 +8,10 @@ import {
   type FloorSatisfactionInput,
   type ValidatedEvidence,
 } from './workflow-floor.ts'
+import { parseWorkflowTree } from './workflow-tree.ts'
+import { collectWorkflowTree } from './workflow-tree-files.ts'
+
+const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '')
 
 const base: Floor = {
   kind: 'recorded-artifact',
@@ -97,4 +102,18 @@ test('step sections are carried to the recorded-artifact floor and enforced', ()
     action: 'refuse',
     message: expect.stringContaining('Conformance'),
   })
+})
+
+test('tracked research refuses an attachment without Overlap search and accepts one with it', () => {
+  const tracked = parseWorkflowTree(collectWorkflowTree(repositoryRoot))
+  const research = tracked.steps.find(({ slug }) => slug === 'research')!
+  const floors = decideCloseFloors(research, 'neither')
+
+  expect(decide(floors, attachedText('# Summary\nNo overlap search.'))).toEqual({
+    action: 'refuse',
+    message: `the attached text is missing required headings: Overlap search; attach a text carrying the required headings with \`${PLATFORM_SLUG} workflow attach --cursor <cursor> --file <path>\``,
+  })
+  expect(
+    decide(floors, attachedText('# Overlap search\nExtended the existing workflow floor.')).action,
+  ).toBe('allow')
 })
