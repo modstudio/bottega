@@ -210,11 +210,22 @@ export function decideOrchestratorDatabasePath(
   return resolvedPath
 }
 
-export const DATABASE_RESOLUTION = resolveDatabase()
+let resolvedDatabase: DatabaseResolution | undefined
+
+/** Resolve repository-backed database facts on first use and reuse them for this process. */
+export const DATABASE_RESOLUTION = (): DatabaseResolution => {
+  resolvedDatabase ??= resolveDatabase()
+  return resolvedDatabase
+}
+
+const databasePath = resolveOrchestratorDatabase(process.env)
+const databaseMethod: DatabaseResolutionMethod = process.env[ORCHESTRATOR_DATABASE_ENV]
+  ? 'BOTTEGA_ORCHESTRATOR_DB'
+  : 'state-root'
 export const DB_PATH = decideOrchestratorDatabasePath(
   process.env.NODE_ENV === 'test',
-  DATABASE_RESOLUTION.method,
-  DATABASE_RESOLUTION.path,
+  databaseMethod,
+  databasePath,
 )
 
 export function missingDatabaseMessage(path = DB_PATH): string {
@@ -272,7 +283,7 @@ export function workerStoreCreationRefusal(path = DB_PATH): string {
  * environment: a decision does not read the environment itself.
  */
 export function implicitDatabaseCreationRefusal(
-  resolution: DatabaseResolution = DATABASE_RESOLUTION,
+  resolution: DatabaseResolution = DATABASE_RESOLUTION(),
   path = resolution.path,
   workerCaller: boolean,
 ): string | null {
@@ -294,7 +305,7 @@ export function implicitDatabaseCreationRefusal(
  * `workerCaller` is required, so a caller cannot fall back to reading the environment itself.
  */
 export function existingDatabaseMigrationRefusal(
-  resolution: DatabaseResolution = DATABASE_RESOLUTION,
+  resolution: DatabaseResolution = DATABASE_RESOLUTION(),
   workerCaller: boolean,
 ): string | null {
   const temporaryStore = linkedWorktreeMigrationAllowed(resolution.path)
@@ -305,7 +316,7 @@ export function existingDatabaseMigrationRefusal(
 }
 
 export function legacyDatabaseRefusal(
-  resolution: DatabaseResolution = DATABASE_RESOLUTION,
+  resolution: DatabaseResolution = DATABASE_RESOLUTION(),
   env: StateEnvironment = process.env as StateEnvironment,
 ): string | null {
   if (resolution.method === 'BOTTEGA_ORCHESTRATOR_DB') return null

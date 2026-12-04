@@ -578,7 +578,7 @@ export async function machineUpdateCommandUnderLock(
   requestedVersion?: string,
 ): Promise<void> {
   if (!existsSync(DB_PATH)) throw new Error(missingDatabaseMessage())
-  if (!deps.authorityRefusal && DATABASE_RESOLUTION.method === 'BOTTEGA_ORCHESTRATOR_DB') {
+  if (!deps.authorityRefusal && DATABASE_RESOLUTION().method === 'BOTTEGA_ORCHESTRATOR_DB') {
     throw new Error(
       `refusing machine update through BOTTEGA_ORCHESTRATOR_DB; run it from the main checkout without the override`,
     )

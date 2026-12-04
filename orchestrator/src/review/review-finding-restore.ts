@@ -257,7 +257,7 @@ export function restoreReviewFindingsCommand(
       ),
     )
   }
-  if (write && sameStore(target, DATABASE_RESOLUTION.mainStorePath)) {
+  if (write && sameStore(target, DATABASE_RESOLUTION().mainStorePath)) {
     const namedTarget = flags.flag('confirm-live-store')
     if (!namedTarget || !sameStore(namedTarget, target)) {
       throw new RefusalError(

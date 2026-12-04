@@ -14,7 +14,7 @@ import { RECORD_SESSION_KEY } from './record-token-key.ts'
 export function storedRecordToken(
   local: Database = db(),
   runner?: SecurityRunner,
-  mayMigrate = !DATABASE_RESOLUTION.linkedWorktreeBinary,
+  mayMigrate = !DATABASE_RESOLUTION().linkedWorktreeBinary,
 ): string | null {
   const keychainToken = readRecordSessionToken(runner)
   if (keychainToken || !mayMigrate) return keychainToken
@@ -37,7 +37,7 @@ export function storedRecordToken(
 export async function storedRecordTokenAsync(
   local: Database = db(),
   signal?: AbortSignal,
-  mayReadLegacy = !DATABASE_RESOLUTION.linkedWorktreeBinary,
+  mayReadLegacy = !DATABASE_RESOLUTION().linkedWorktreeBinary,
 ): Promise<string | null> {
   const keychainToken = await readRecordSessionTokenAsync(signal)
   if (keychainToken || !mayReadLegacy) return keychainToken

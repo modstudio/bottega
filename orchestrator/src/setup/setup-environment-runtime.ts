@@ -216,7 +216,7 @@ function waitForSignInOnSessionError(
 }
 
 function assertStateFileRenameAllowed(action: 'migration' | 'restore'): void {
-  if (DATABASE_RESOLUTION.linkedWorktreeBinary) {
+  if (DATABASE_RESOLUTION().linkedWorktreeBinary) {
     throw new Error(linkedWorktreeDatabaseInitializationMessage())
   }
   if (isOrchWorkerProcess(process.env, process.pid)) {
