@@ -140,10 +140,10 @@ export async function installCliTaskReader(): Promise<void> {
     { installConfinementProbeTaskCreator },
     { installProjectRegisterReader, projectRegisterReader },
   ] = await Promise.all([
-      import('../orchestrator/src/workflow/task-read-port.ts'),
-      import('../orchestrator/src/sandbox/confinement-probe-task-port.ts'),
-      import('../hub/src/project-register-reader.ts'),
-    ])
+    import('../orchestrator/src/workflow/task-read-port.ts'),
+    import('../orchestrator/src/sandbox/confinement-probe-task-port.ts'),
+    import('../hub/src/project-register-reader.ts'),
+  ])
   loadedHubTaskReads = undefined
   installTaskReader(cliTaskReadAdapter())
   await installCliProjectRegisterReader()
