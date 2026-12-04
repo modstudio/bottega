@@ -11,4 +11,4 @@ Survey how libraries, engines, design platforms, and other products solve the sa
 
 Save a record that names every source consulted, what it suggested, and whether its idea was taken. Save the record to a file and run `bottega workflow attach --cursor <cursor> --file <path>`. Close this step with the printed `attached-text:<id>` reference.
 
-On the fix path this step runs only after `recurrence` closed with `original-fix-wrong`. A fix whose `recurrence` closed with `new-symptom` skips this step.
+On a fix path this step runs when research found a table or significant name to add, or after `recurrence` closed with `original-fix-wrong`.

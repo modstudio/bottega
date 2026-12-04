@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   decideCloseFloors,
@@ -7,6 +8,10 @@ import {
   type FloorSatisfactionInput,
   type ValidatedEvidence,
 } from './workflow-floor.ts'
+import { parseWorkflowTree } from './workflow-tree.ts'
+import { collectWorkflowTree } from './workflow-tree-files.ts'
+
+const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '')
 
 const base: Floor = {
   kind: 'recorded-artifact',
@@ -22,6 +27,15 @@ const attachedText = (body: string): ValidatedEvidence => ({
 })
 const nonAttached: ValidatedEvidence = {
   artifacts: [{ artifact: { ref: 'probe:3', exists: true } }],
+}
+const answeredRuling: ValidatedEvidence = {
+  ruling: {
+    id: 9,
+    answered: true,
+    answeredByOperator: true,
+    boundToCursor: true,
+    boundToStep: true,
+  },
 }
 const passingExec: ValidatedEvidence = {
   artifacts: [
@@ -97,4 +111,41 @@ test('step sections are carried to the recorded-artifact floor and enforced', ()
     action: 'refuse',
     message: expect.stringContaining('Conformance'),
   })
+})
+
+test('tracked research refuses an attachment without Overlap search and accepts one with it', () => {
+  const tracked = parseWorkflowTree(collectWorkflowTree(repositoryRoot))
+  const research = tracked.steps.find(({ slug }) => slug === 'research')!
+  const floors = decideCloseFloors(research, 'neither')
+
+  expect(decide(floors, attachedText('# Summary\nNo overlap search.'))).toEqual({
+    action: 'refuse',
+    message: `the attached text is missing required headings: Overlap search; attach a text carrying the required headings with \`${PLATFORM_SLUG} workflow attach --cursor <cursor> --file <path>\``,
+  })
+  expect(
+    decide(floors, attachedText('# Overlap search\nExtended the existing workflow floor.')).action,
+  ).toBe('allow')
+})
+
+test('tracked design requires its recorded sections and is not closed by a ruling', () => {
+  const tracked = parseWorkflowTree(collectWorkflowTree(repositoryRoot))
+  const design = tracked.steps.find(({ slug }) => slug === 'design')!
+  const floors = decideCloseFloors(design, 'neither')
+
+  expect(
+    decide(floors, attachedText('# Database changes\nNone.\n\n# New significant names\nNone.')),
+  ).toEqual({
+    action: 'refuse',
+    message: `the attached text is missing required headings: Conformance; attach a text carrying the required headings with \`${PLATFORM_SLUG} workflow attach --cursor <cursor> --file <path>\``,
+  })
+  expect(
+    decide(
+      floors,
+      attachedText(
+        '# Conformance\nFollows the workflow architecture.\n\n# Database changes\nNone.\n\n# New significant names\nNone.',
+      ),
+    ).action,
+  ).toBe('allow')
+  expect(floors.map(({ kind }) => kind)).toEqual(['recorded-artifact'])
+  expect(decide(floors, answeredRuling).action).toBe('refuse')
 })

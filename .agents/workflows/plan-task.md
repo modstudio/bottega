@@ -35,19 +35,28 @@ modes:
       - recurrence
       - step: prior-art
         when:
-          step: recurrence
-          outcome:
-            - original-fix-wrong
+          - step: recurrence
+            outcome:
+              - original-fix-wrong
+          - step: research
+            outcome:
+              - schema-or-names
       - step: design
         when:
-          step: recurrence
-          outcome:
-            - original-fix-wrong
+          - step: recurrence
+            outcome:
+              - original-fix-wrong
+          - step: research
+            outcome:
+              - schema-or-names
       - step: design-signoff
         when:
-          step: design
-          outcome:
-            - schema-or-names
+          - step: recurrence
+            outcome:
+              - original-fix-wrong
+          - step: research
+            outcome:
+              - schema-or-names
       - decompose
       - signoff
       - write
