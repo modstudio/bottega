@@ -638,4 +638,3 @@ test('operator presence matches the named identity rather than the project defau
     await resolveProjectOperatorCredential(project, named, metadataClient([defaultRow])),
   ).toBeUndefined()
 })
-
