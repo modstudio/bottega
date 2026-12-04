@@ -3,7 +3,7 @@
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { budgetForArgv } from '../../../shared/call-budgets.ts'
-import { uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
@@ -45,10 +45,16 @@ export function successfulPullRequestCommand(
   })
   if (result.exitCode !== 0)
     throw new Error(
-      uncodedRefusal(`${label} failed: ${result.stderr || `exit ${result.exitCode}`}`, {
-        kind: 'command',
-        command: argv.join(' '),
-      }),
+      renderRefusal(
+        refusal(
+          'pull-request.command-failed',
+          `${label} failed: ${result.stderr || `exit ${result.exitCode}`}`,
+          {
+            kind: 'edit',
+            text: 'restore GitHub and repository access, then rerun the command',
+          },
+        ),
+      ),
     )
   return result.stdout
 }

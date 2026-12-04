@@ -36,6 +36,7 @@ export const pullRequestModuleSpecs = [
     allowed: [
       '../../../shared/bounded-process.ts',
       '../../../shared/call-budgets.ts',
+      '../../../shared/refusal.ts',
       '../config/github-token.ts',
       '../git/fetch-retry.ts',
       '../git/git-environment.ts',
