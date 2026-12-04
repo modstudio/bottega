@@ -517,9 +517,8 @@ async function reportDatabaseStatus(log: DoctorPresentation['log']): Promise<voi
   log(`schema version ${schemaVersionLabel(db())}`)
   const resolution = DATABASE_RESOLUTION()
   log(`resolved by    ${resolution.method}`)
-  if (resolution.registeredPath && resolution.registeredPath !== DB_PATH) {
+  if (resolution.registeredPath && resolution.registeredPath !== DB_PATH)
     log(`registered     ${resolution.registeredPath}  (resolved path won)`)
-  }
   log(await runTaskReferenceDoctorLine())
 }
 

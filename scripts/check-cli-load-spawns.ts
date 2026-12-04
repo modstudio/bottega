@@ -1,16 +1,31 @@
 #!/usr/bin/env bun
+import childProcess from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { startBoundedSync } from '../shared/bounded-process.ts'
-import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
-import type { CliLoadSpawn } from './cli-load-spawn-types.ts'
+import { PLATFORM_SLUG } from '../shared/brand.ts'
+import { refusal, renderRefusal } from '../shared/refusal.ts'
 
 const RESULT_PREFIX = 'CLI_LOAD_SPAWNS='
+const PROBE_ENV = 'BOTTEGA_CLI_LOAD_SPAWN_PROBE'
+const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 
-export const CLI_LOAD_MODULES = [
+type CliLoadSpawn = {
+  argv: string[]
+  module: string
+  origin: string | null
+}
+
+declare global {
+  var __bottegaCliLoadModule: string | undefined
+  var __bottegaCliLoadSpawns: CliLoadSpawn[] | undefined
+}
+
+const CLI_LOAD_MODULES = [
   {
-    path: 'cli/bottega.ts',
+    path: `cli/${PLATFORM_SLUG}.ts`,
     reason:
       'the public entry must answer --version without loading a concern or starting a process',
   },
@@ -29,6 +44,73 @@ export const CLI_LOAD_MODULES = [
   },
 ] as const
 
+function commandArguments(command: unknown, args?: unknown): string[] {
+  if (Array.isArray(command)) return command.map(String)
+  if (command && typeof command === 'object' && 'cmd' in command) {
+    const cmd = (command as { cmd?: unknown }).cmd
+    if (Array.isArray(cmd)) return cmd.map(String)
+  }
+  return [String(command), ...(Array.isArray(args) ? args.map(String) : [])]
+}
+
+function spawnOrigin(): string | null {
+  const stack = new Error().stack?.split('\n').slice(2) ?? []
+  return (
+    stack
+      .find(
+        (line) =>
+          !line.includes('check-cli-load-spawns.ts') &&
+          !line.includes('shared/bounded-process.ts') &&
+          !line.includes('node_modules/execa'),
+      )
+      ?.trim() ?? null
+  )
+}
+
+function recordSpawn(command: unknown, args?: unknown): void {
+  globalThis.__bottegaCliLoadSpawns?.push({
+    argv: commandArguments(command, args),
+    module: globalThis.__bottegaCliLoadModule ?? '<preload>',
+    origin: spawnOrigin(),
+  })
+}
+
+type SpawnFunction = (...args: unknown[]) => unknown
+
+function installSpawnInterceptors(): void {
+  globalThis.__bottegaCliLoadSpawns = []
+  const bun = Bun as unknown as Record<'spawn' | 'spawnSync', SpawnFunction>
+  const bunSpawn = bun.spawn.bind(Bun)
+  const bunSpawnSync = bun.spawnSync.bind(Bun)
+  bun.spawn = (...args: unknown[]) => {
+    recordSpawn(args[0])
+    return bunSpawn(...args)
+  }
+  bun.spawnSync = (...args: unknown[]) => {
+    recordSpawn(args[0])
+    return bunSpawnSync(...args)
+  }
+
+  for (const name of [
+    'spawn',
+    'spawnSync',
+    'exec',
+    'execSync',
+    'execFile',
+    'execFileSync',
+  ] as const) {
+    const original = childProcess[name] as unknown as SpawnFunction
+    Object.assign(childProcess, {
+      [name]: (...args: unknown[]) => {
+        recordSpawn(args[0], args[1])
+        return original(...args)
+      },
+    })
+  }
+}
+
+if (process.env[PROBE_ENV] === '1') installSpawnInterceptors()
+
 /** Decide whether CLI module loading stayed process-free. */
 export function cliLoadSpawnRefusal(spawns: readonly CliLoadSpawn[]): string | null {
   if (spawns.length === 0) return null
@@ -39,7 +121,8 @@ export function cliLoadSpawnRefusal(spawns: readonly CliLoadSpawn[]): string | n
     })
     .join('\n')
   return renderRefusal(
-    uncodedRefusal(
+    refusal(
+      'cli.module-load-subprocess',
       `CLI entry module loading started ${spawns.length} subprocess(es):\n${details}\n` +
         'invariant: Loading the CLI entry and concern entry modules starts no subprocess.',
       {
@@ -50,6 +133,19 @@ export function cliLoadSpawnRefusal(spawns: readonly CliLoadSpawn[]): string | n
   )
 }
 
+const PROBE_SOURCE = `
+const [root, encodedModules] = process.argv.slice(1)
+const modules = JSON.parse(encodedModules)
+for (const entry of modules) {
+  globalThis.__bottegaCliLoadModule = entry.path + ' — ' + entry.reason
+  if (entry.path === 'cli/${PLATFORM_SLUG}.ts') {
+    process.argv = [process.execPath, entry.path, '--version']
+  }
+  await import(root + '/' + entry.path)
+}
+console.log('${RESULT_PREFIX}' + JSON.stringify(globalThis.__bottegaCliLoadSpawns ?? []))
+`
+
 function loadSpawns(stdout: string): CliLoadSpawn[] {
   const result = stdout.split('\n').find((line) => line.startsWith(RESULT_PREFIX))
   if (!result) throw new Error('CLI load spawn probe produced no result')
@@ -57,26 +153,41 @@ function loadSpawns(stdout: string): CliLoadSpawn[] {
 }
 
 if (import.meta.main) {
-  const scratch = mkdtempSync(join(tmpdir(), 'bottega-cli-load-'))
+  const scratch = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-cli-load-`))
   const result = startBoundedSync(
     [
       process.execPath,
       '--no-env-file',
       '--preload',
-      './scripts/cli-load-spawn-preload.ts',
-      './scripts/cli-load-spawn-probe.ts',
+      './scripts/check-cli-load-spawns.ts',
+      '-e',
+      PROBE_SOURCE,
+      ROOT,
+      JSON.stringify(CLI_LOAD_MODULES),
     ],
     {
       budget: 'self-cli',
       env: {
         ...process.env,
+        [PROBE_ENV]: '1',
         BOTTEGA_HUB_DB: join(scratch, 'hub.db'),
         BOTTEGA_ORCHESTRATOR_DB: join(scratch, 'orchestrator.db'),
       },
     },
   )
   if (result.exitCode !== 0) {
-    throw new Error(`CLI load spawn probe failed: ${result.stderr.trim() || 'no error output'}`)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'cli.module-load-probe-failed',
+          `CLI load spawn probe failed: ${result.stderr.trim() || 'no error output'}`,
+          {
+            kind: 'edit',
+            text: 'repair the named module load failure, then rerun bun scripts/check-cli-load-spawns.ts',
+          },
+        ),
+      ),
+    )
   }
   const refusal = cliLoadSpawnRefusal(loadSpawns(result.stdout))
   if (refusal) throw new Error(refusal)
