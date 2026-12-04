@@ -189,7 +189,7 @@ if (import.meta.main) {
       ),
     )
   }
-  const refusal = cliLoadSpawnRefusal(loadSpawns(result.stdout))
-  if (refusal) throw new Error(refusal)
+  const spawnRefusal = cliLoadSpawnRefusal(loadSpawns(result.stdout))
+  if (spawnRefusal) throw new Error(spawnRefusal)
   console.log('check-cli-load-spawns: ok')
 }

@@ -135,8 +135,11 @@ export async function installCliProjectRegisterReader(): Promise<void> {
 
 /** Install the lazy CLI-owned adapter into the orchestrator process. */
 export async function installCliTaskReader(): Promise<void> {
-  const [{ installTaskReader }, { installConfinementProbeTaskCreator }, { projectRegisterReader }] =
-    await Promise.all([
+  const [
+    { installTaskReader },
+    { installConfinementProbeTaskCreator },
+    { installProjectRegisterReader, projectRegisterReader },
+  ] = await Promise.all([
       import('../orchestrator/src/workflow/task-read-port.ts'),
       import('../orchestrator/src/sandbox/confinement-probe-task-port.ts'),
       import('../hub/src/project-register-reader.ts'),
