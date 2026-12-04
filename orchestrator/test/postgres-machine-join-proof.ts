@@ -528,6 +528,85 @@ export function registerMachineJoinProof(input: ProofInput): void {
     }
   })
 
+  test('a credential the approver posts slowly still reaches the joining machine', async () => {
+    const fixture = await setupFixture('slow-credential')
+    try {
+      const realClient = fixture.approver.client
+      fixture.approver.client = {
+        ...realClient,
+        postMachineJoinMessage: async (...args) => {
+          if (args[2] === 'credential') await Bun.sleep(250)
+          return realClient.postMachineJoinMessage(...args)
+        },
+      }
+      const joining = beginJoin(fixture)
+      const code = await joining.code
+      const [joined, approved] = await Promise.all([joining.result, approve(fixture, code)])
+      expect(joined).toEqual({ label: fixture.approver.label, keyId: fixture.approver.keyId })
+      expect(approved).toEqual({
+        label: fixture.joiner.label,
+        keyId: fixture.joiner.keyId,
+        anchored: true,
+      })
+      expect(readRecordMachineKey(fixture.joiner.env)).not.toBeNull()
+    } finally {
+      await deleteFixture(fixture)
+    }
+  })
+
+  test('a credential post that fails still releases the joining machine', async () => {
+    const fixture = await setupFixture('credential-post-failure')
+    try {
+      const output: string[] = []
+      const credentialError = new Error('credential post failed')
+      let approvalRejected = false
+      let expireJoin = false
+      const realApproverClient = fixture.approver.client
+      fixture.approver.client = {
+        ...realApproverClient,
+        postMachineJoinMessage: async (...args) => {
+          if (args[2] === 'credential') throw credentialError
+          return realApproverClient.postMachineJoinMessage(...args)
+        },
+      }
+      const realJoinerClient = fixture.joiner.client
+      const joinerClient: ConfigClient = {
+        ...realJoinerClient,
+        readMachineJoinMessages: async (...args) => {
+          const mailbox = await realJoinerClient.readMachineJoinMessages(...args)
+          if (approvalRejected && !mailbox.messages.some((message) => message.phase === 'done'))
+            expireJoin = true
+          return mailbox
+        },
+      }
+      let resolveCode!: (code: string) => void
+      const code = new Promise<string>((resolve) => (resolveCode = resolve))
+      const joined = machineJoin(fixture.selected, {
+        client: joinerClient,
+        env: fixture.joiner.env,
+        pollMs: 10,
+        at: () => (expireJoin ? Number.MAX_SAFE_INTEGER : 0),
+        output: (line) => {
+          output.push(line)
+          if (output.length === 1) resolveCode(line)
+        },
+      })
+      const approved = approve(fixture, await code).catch((error) => {
+        approvalRejected = true
+        throw error
+      })
+      await expect(approved).rejects.toBe(credentialError)
+      await expect(joined).resolves.toEqual({
+        label: fixture.approver.label,
+        keyId: fixture.approver.keyId,
+      })
+      expect(readRecordMachineKey(fixture.joiner.env)).toBeNull()
+      expect(output.join('\n')).toContain(`${PLATFORM_SLUG} record sign-in --email <email>`)
+    } finally {
+      await deleteFixture(fixture)
+    }
+  })
+
   test('approval completes when the joiner ignores credential and the joiner prints the password remedy', async () => {
     const fixture = await setupFixture('credential-skew')
     try {
