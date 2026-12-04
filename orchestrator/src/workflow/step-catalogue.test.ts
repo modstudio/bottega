@@ -36,7 +36,7 @@ const workflowDatabase = testDatabaseFixture((database) => {
   installWorkflowStoreFixture(database)
 })
 
-test('workflow step tracker actions exist in every tracker protocol', () => {
+test('workflow step tracker actions exist in every tracker protocol (mutation: drop document-update from one protocol)', () => {
   const stepsFolder = resolve(import.meta.dir, '../../../.agents/workflow-steps')
   const missing: string[] = []
 
@@ -45,7 +45,7 @@ test('workflow step tracker actions exist in every tracker protocol', () => {
     .sort()) {
     const body = readFileSync(join(stepsFolder, file), 'utf8')
     const actions = new Set(
-      [...body.matchAll(/\{\{tracker\.actions\.([a-z]+)\}\}/g)].map((match) => match[1]!),
+      [...body.matchAll(/\{\{tracker\.actions\.([a-z-]+)\}\}/g)].map((match) => match[1]!),
     )
     for (const action of actions) {
       for (const protocol of TRACKER_PROTOCOLS) {

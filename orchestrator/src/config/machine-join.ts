@@ -518,6 +518,22 @@ export async function machineJoin(
   return { label: approver.label, keyId: approver.keyId }
 }
 
+function sealedMachineCredential(
+  session: MachineJoinSession,
+  selected: SelectedSpace,
+  nameplate: string,
+  credential: { id: string; key: string },
+): Uint8Array {
+  return sealMachineJoinMessage(
+    session,
+    'approver',
+    selected.spaceId,
+    nameplate,
+    'credential',
+    encodeMachineJoinCredential({ key: credential.key, keyId: credential.id }),
+  )
+}
+
 export async function machineApprove(
   codeText: string,
   selected: SelectedSpace,
@@ -572,9 +588,23 @@ export async function machineApprove(
   ).get('confirm-a')!
   const joiner = await verifiedJoiner(confirm, session, selected, code.nameplate, ownSide, ports)
   const approved = await approveAndWrap(joiner, record, selected, initial, ports)
-  const credential = approved.failure
-    ? null
-    : await ports.client.mintMachineCredential(joiner.keyId, selected.spaceId)
+  let credential: Awaited<ReturnType<ConfigClient['mintMachineCredential']>> | null = null
+  let credentialFailure: { error: unknown } | null = null
+  try {
+    credential = approved.failure
+      ? null
+      : await ports.client.mintMachineCredential(joiner.keyId, selected.spaceId)
+    if (credential)
+      await ports.client.postMachineJoinMessage(
+        code.nameplate,
+        ownSide,
+        'credential',
+        sealedMachineCredential(session, selected, code.nameplate, credential),
+        destination,
+      )
+  } catch (error) {
+    credentialFailure = { error }
+  }
   await ports.client.postMachineJoinMessage(
     code.nameplate,
     ownSide,
@@ -590,19 +620,6 @@ export async function machineApprove(
     destination,
   )
   if (approved.failure) throw approved.failure
-  await ports.client.postMachineJoinMessage(
-    code.nameplate,
-    ownSide,
-    'credential',
-    sealMachineJoinMessage(
-      session,
-      'approver',
-      selected.spaceId,
-      code.nameplate,
-      'credential',
-      encodeMachineJoinCredential({ key: credential!.key, keyId: credential!.id }),
-    ),
-    destination,
-  )
+  if (credentialFailure) throw credentialFailure.error
   return { label: joiner.label, keyId: joiner.keyId, anchored: initial !== null }
 }
