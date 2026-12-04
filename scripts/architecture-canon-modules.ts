@@ -15,12 +15,6 @@ export const canonModules: CanonModule[] = [
   ...canonMirrorDecisionBoundarySpecs.map((spec) =>
     module(spec.file, [...spec.allowed, ...spec.typeOnlyAllowed]),
   ),
-  module('orchestrator/src/canon/canon-mirror-github-port.ts', [
-    '../config/github-token.ts',
-    '../pull-request/pr-admission.ts',
-    './canon-mirror-port.ts',
-    './canon-mirror-merge-decision.ts',
-  ]),
   module('orchestrator/src/canon/canon-mirror-pull-request.ts', ['./canon-mirror-port.ts']),
   module('orchestrator/src/canon/canon-mirror-port.ts', [
     '../close/close-out.ts',

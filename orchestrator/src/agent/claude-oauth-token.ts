@@ -9,7 +9,7 @@ import {
 } from '../../../shared/secret-resolution-failure.ts'
 import {
   type CredentialLookupIdentity,
-  type OptionalCredentialResolution,
+  type OptionalCredentialResolver,
   type ProjectCredentialTarget,
   resolveOptionalCredential,
 } from '../config/credential-service.ts'
@@ -30,10 +30,7 @@ export function claudeOAuthCredentialSetCommand(): string {
   return `${PLATFORM_SLUG} credential set anthropic/oauth-token --account`
 }
 
-export type ClaudeOAuthResolver = (
-  identity: CredentialLookupIdentity,
-  project?: ProjectCredentialTarget | null,
-) => Promise<OptionalCredentialResolution>
+export type ClaudeOAuthResolver = OptionalCredentialResolver
 
 export type ClaudeOAuthResolutionOptions = {
   sleep?: (delayMs: number) => Promise<void>

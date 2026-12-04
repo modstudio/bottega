@@ -321,7 +321,10 @@ export async function addProject(
   const incomplete = incompleteWorktreeProblems(candidate)
   if (incomplete.length && !input.allowIncomplete) throw new Error(incomplete.join('\n'))
   assertProjectAddRegisterBranches(candidate, trunkSource)
-  verifyAndRecordVisibility(candidate)
+  verifyAndRecordVisibility(
+    candidate,
+    await projectVisibilityLookup(currentProjectRepository(candidate), candidate),
+  )
   const repositoryBeforeVerification = candidate.settings.repository
   verifyAndRecordProjectRepository(candidate)
   const wasRetired = Boolean(retiredProjectByName(input.name))

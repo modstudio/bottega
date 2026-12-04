@@ -212,18 +212,6 @@ export const canonMirrorDecisionBoundarySpecs: ImportBoundary[] = [
 
 const canonMirrorBoundarySpecs: ImportBoundary[] = [
   {
-    name: 'canon-mirror-github-port-boundary',
-    file: `${source}canon-mirror-github-port.ts`,
-    allowed: [
-      'orchestrator/src/config/github-token.ts',
-      'orchestrator/src/pull-request/pr-admission.ts',
-      `${source}canon-mirror-merge-decision.ts`,
-    ],
-    typeOnlyAllowed: [`${source}canon-mirror-port.ts`],
-    reason:
-      'Keep the credential-bearing GitHub child environment explicit at the canon mirror port.',
-  },
-  {
     name: 'canon-mirror-pull-request-boundary',
     file: `${source}canon-mirror-pull-request.ts`,
     allowed: [],
@@ -264,7 +252,6 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
       `${source}canon-mirror-merge-decision.ts`,
       `${source}canon-mirror-revisions.ts`,
       `${source}canon-mirror-authoritative-snapshot.ts`,
-      `${source}canon-mirror-github-port.ts`,
       `${source}canon-mirror-pull-request.ts`,
       `${source}canon-mirror-port.ts`,
       'orchestrator/src/close/close-out.ts',

@@ -67,6 +67,10 @@ export type OptionalCredentialResolution =
   | { state: 'absent' }
   | { state: 'resolved'; value: string }
 export type CredentialLookupIdentity = Pick<CredentialIdentity, 'provider' | 'name' | 'type'>
+export type OptionalCredentialResolver = (
+  identity: CredentialLookupIdentity,
+  project?: ProjectCredentialTarget | null,
+) => Promise<OptionalCredentialResolution>
 
 type HostedCredentialValueResult = Awaited<ReturnType<typeof resolveHostedCredentialValue>>
 

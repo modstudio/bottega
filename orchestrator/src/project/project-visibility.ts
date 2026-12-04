@@ -7,6 +7,7 @@ import {
   type RepositoryVisibility,
   repositoryVisibility,
 } from '../../../shared/repository-visibility.ts'
+import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 
 export type ForgeVisibilityLookup = (repository: string) => {
   exitCode: number
@@ -14,7 +15,10 @@ export type ForgeVisibilityLookup = (repository: string) => {
   stderr: string
 }
 
-type GhSpawn = (argv: string[]) => {
+type GhSpawn = (
+  argv: string[],
+  environment: GitHubTokenEnvironment,
+) => {
   exitCode: number
   stdout: { toString(): string }
   stderr: { toString(): string }
@@ -23,17 +27,15 @@ type GhSpawn = (argv: string[]) => {
 /** Forge lookup whose failure result retains the project-set remedy path. */
 export function githubForgeVisibilityLookup(
   repository: string,
-  spawn: GhSpawn = (argv) => startBoundedSync(argv, { budget: 'gh' }),
-  githubEnvironment: Readonly<Partial<Record<'GH_TOKEN', string>>> = {},
+  spawn: GhSpawn = (argv, environment) =>
+    startBoundedSync(argv, { budget: 'gh', env: { ...process.env, ...environment } }),
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): ReturnType<ForgeVisibilityLookup> {
   try {
-    const result =
-      Object.keys(githubEnvironment).length === 0
-        ? spawn(['gh', 'repo', 'view', repository, '--json', 'visibility'])
-        : startBoundedSync(['gh', 'repo', 'view', repository, '--json', 'visibility'], {
-            budget: 'gh',
-            env: { ...process.env, ...githubEnvironment },
-          })
+    const result = spawn(
+      ['gh', 'repo', 'view', repository, '--json', 'visibility'],
+      githubEnvironment,
+    )
     return {
       exitCode: result.exitCode,
       stdout: result.stdout.toString(),

@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 import type { ProjectCredentialTarget } from './credential-service.ts'
-import { type GitHubCredentialResolver, githubTokenEnvironment } from './github-token.ts'
+import type { OptionalCredentialResolver } from './credential-service.ts'
+import { githubTokenEnvironment, githubTokenEnvironmentForRepository } from './github-token.ts'
 
-const project = (name: string, recordId: string): ProjectCredentialTarget => ({
+const project = (name: string, recordId: string | null): ProjectCredentialTarget => ({
   name,
   recordId,
   settings: {},
@@ -37,7 +38,7 @@ test('a non-absent owner-token failure refuses without falling back', async () =
 
 test('the same owner resolves separately for two projects', async () => {
   const calls: string[] = []
-  const resolve: GitHubCredentialResolver = async (_identity, target) => {
+  const resolve: OptionalCredentialResolver = async (_identity, target) => {
     calls.push(target?.recordId ?? 'none')
     return { state: 'resolved' as const, value: `token-${target?.recordId}` }
   }
@@ -49,4 +50,60 @@ test('the same owner resolves separately for two projects', async () => {
     githubTokenEnvironment('acme', project('two', 'project-2'), resolve),
   ).resolves.toEqual({ GH_TOKEN: 'token-project-2' })
   expect(calls).toEqual(['project-1', 'project-2'])
+})
+
+test('the same owner resolves separately for two projects without record ids', async () => {
+  const resolve: OptionalCredentialResolver = async (_identity, target) => ({
+    state: 'resolved',
+    value: `token-${target?.name}`,
+  })
+
+  await expect(githubTokenEnvironment('acme', project('one', null), resolve)).resolves.toEqual({
+    GH_TOKEN: 'token-one',
+  })
+  await expect(githubTokenEnvironment('acme', project('two', null), resolve)).resolves.toEqual({
+    GH_TOKEN: 'token-two',
+  })
+})
+
+test('repository origins derive a normalized owner token without spawning', async () => {
+  for (const remote of [
+    'https://github.com/MixedOwner/example.git',
+    'git@github.com:MixedOwner/example.git',
+  ]) {
+    const identities: string[] = []
+    const environment = await githubTokenEnvironmentForRepository(
+      '/fixture/repository',
+      null,
+      () => ({ exitCode: 0, stdout: remote }),
+      async (identity) => {
+        identities.push([identity.provider, identity.name, identity.type].filter(Boolean).join('/'))
+        return { state: 'resolved', value: 'owner-token' }
+      },
+    )
+    expect(environment).toEqual({ GH_TOKEN: 'owner-token' })
+    expect(identities).toEqual(['github/mixedowner/token'])
+  }
+})
+
+test('repository origins without a GitHub owner leave GH_TOKEN unset', async () => {
+  const resolve: OptionalCredentialResolver = async () => {
+    throw new Error('resolver must not be called')
+  }
+  await expect(
+    githubTokenEnvironmentForRepository(
+      '/fixture/repository',
+      null,
+      () => ({ exitCode: 0, stdout: 'ssh://git@gitlab.example/acme/repository.git' }),
+      resolve,
+    ),
+  ).resolves.toEqual({})
+  await expect(
+    githubTokenEnvironmentForRepository(
+      '/fixture/repository',
+      null,
+      () => ({ exitCode: 1, stdout: '' }),
+      resolve,
+    ),
+  ).resolves.toEqual({})
 })

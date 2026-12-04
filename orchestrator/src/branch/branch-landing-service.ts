@@ -4,7 +4,11 @@
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import type { GitHubTokenEnvironment } from '../config/github-token.ts'
+import type { OptionalCredentialResolver } from '../config/credential-service.ts'
+import {
+  type GitHubTokenEnvironment,
+  githubTokenEnvironmentForRepository,
+} from '../config/github-token.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import type { Project } from '../project/projects.ts'
@@ -164,10 +168,6 @@ function branchRunIdentity(branch: string): { project: Project; taskKey: string 
   return { project, taskKey: match.launch_key }
 }
 
-export function branchLandingProject(branch: string): Project {
-  return branchRunIdentity(branch).project
-}
-
 function isPullRequestLandingEvidence(value: unknown): value is PullRequestLandingEvidence {
   if (!value || typeof value !== 'object') return false
   const row = value as Record<string, unknown>
@@ -219,14 +219,20 @@ function pullRequestLanding(
 }
 
 /** Query and verify one numbered pull request, then persist its run-branch landing. */
-export function recordBranchLanding(
+export async function recordBranchLanding(
   branch: string,
   number: number,
-  githubEnvironment: GitHubTokenEnvironment = {},
-): RecordedLandingReport {
+  resolve?: OptionalCredentialResolver,
+): Promise<RecordedLandingReport> {
   if (!branch.trim()) throw new Error('branch must be non-empty')
   if (!Number.isSafeInteger(number) || number < 1) throw new Error('PR number must be positive')
   const { project, taskKey } = branchRunIdentity(branch)
+  const githubEnvironment = await githubTokenEnvironmentForRepository(
+    project.path,
+    project,
+    undefined,
+    resolve,
+  )
   return persistBranchLanding(
     branch,
     project,

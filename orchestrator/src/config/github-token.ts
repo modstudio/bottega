@@ -6,18 +6,17 @@ import { githubRepository } from '../../../shared/github-repository.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import type {
   CredentialLookupIdentity,
+  OptionalCredentialResolver,
   OptionalCredentialResolution,
   ProjectCredentialTarget,
 } from './credential-service.ts'
 import { resolveOptionalCredential } from './credential-service.ts'
 
-export type GitHubCredentialResolver = (
-  identity: CredentialLookupIdentity,
-  project?: ProjectCredentialTarget | null,
-) => Promise<OptionalCredentialResolution>
+export type GitHubCredentialResolver = OptionalCredentialResolver
 export type GitHubTokenEnvironment = Readonly<Partial<Record<'GH_TOKEN', string>>>
+export const GITHUB_TOKEN_PATH = 'github/token'
 
-function githubTokenIdentity(owner?: string): CredentialLookupIdentity {
+export function githubTokenIdentity(owner?: string): CredentialLookupIdentity {
   return { provider: 'github', name: owner?.toLowerCase() ?? null, type: 'token' }
 }
 
@@ -36,7 +35,7 @@ const memoized = new WeakMap<
 >()
 
 function githubTokenMemoKey(owner: string, project: ProjectCredentialTarget | null | undefined) {
-  return `${owner}\0${project?.recordId ?? ''}`
+  return `${owner}\0${project ? (project.recordId ?? project.name) : ''}`
 }
 
 async function resolveGitHubTokenEnvironment(
@@ -73,15 +72,26 @@ export function githubTokenEnvironment(
 export async function githubTokenEnvironmentForRepository(
   cwd: string,
   project?: ProjectCredentialTarget | null,
+  readRemote: GitRemoteReader = readOriginRemote,
+  resolve: GitHubCredentialResolver = resolveOptionalCredential,
 ): Promise<GitHubTokenEnvironment> {
-  const remote = startBoundedSync(['git', 'remote', 'get-url', 'origin'], {
+  const remote = readRemote(cwd)
+  if (remote.exitCode !== 0) return {}
+  const owner = githubOwner(remote.stdout.toString().trim())
+  return owner ? githubTokenEnvironment(owner, project, resolve) : {}
+}
+
+type GitRemoteReader = (cwd: string) => {
+  exitCode: number
+  stdout: { toString(): string }
+}
+
+function readOriginRemote(cwd: string): ReturnType<GitRemoteReader> {
+  return startBoundedSync(['git', 'remote', 'get-url', 'origin'], {
     budget: 'git-plumbing',
     cwd,
     env: targetGitEnvironment(cwd),
   })
-  if (remote.exitCode !== 0) return {}
-  const owner = githubOwner(remote.stdout.trim())
-  return owner ? githubTokenEnvironment(owner, project) : {}
 }
 
 function githubOwner(remote: string | null): string | null {

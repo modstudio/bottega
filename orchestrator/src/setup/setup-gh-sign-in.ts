@@ -4,10 +4,10 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
 import {
-  type CredentialLookupIdentity,
-  type OptionalCredentialResolution,
+  type OptionalCredentialResolver,
   resolveOptionalCredential,
 } from '../config/credential-service.ts'
+import { GITHUB_TOKEN_PATH, githubTokenIdentity } from '../config/github-token.ts'
 import { runWithSecretOnStdin, type SecretStdinRunResult } from '../config/secret-stdin-run.ts'
 import { githubTokenSetRemedy } from './setup-github-token.ts'
 import {
@@ -18,16 +18,8 @@ import {
   type SetupCommandRunner,
 } from './setup-mcp.ts'
 
-const GITHUB_TOKEN_IDENTITY = {
-  provider: 'github',
-  name: null,
-  type: 'token',
-} as const satisfies CredentialLookupIdentity
-const GITHUB_TOKEN_PATH = 'github/token'
+const GITHUB_TOKEN_IDENTITY = githubTokenIdentity()
 const GH_SIGNED_OUT_TEXT = 'not logged into any'
-type GitHubTokenResolver = (
-  identity: CredentialLookupIdentity,
-) => Promise<OptionalCredentialResolution>
 export type GitHubTokenProbe =
   | { state: 'resolved' }
   | { state: 'not-set' }
@@ -53,7 +45,7 @@ async function runWithGitHubTokenOnStdin(
 }
 
 export async function probeGitHubToken(
-  resolve: GitHubTokenResolver = resolveOptionalCredential,
+  resolve: OptionalCredentialResolver = resolveOptionalCredential,
 ): Promise<GitHubTokenProbe> {
   try {
     return (await resolve(GITHUB_TOKEN_IDENTITY)).state === 'absent'

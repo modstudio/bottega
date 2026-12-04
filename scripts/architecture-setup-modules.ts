@@ -304,6 +304,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/brand.ts',
       '../../../shared/secret-resolution-failure.ts',
       '../config/credential-service.ts',
+      '../config/github-token.ts',
       '../config/secret-stdin-run.ts',
       './setup-github-token.ts',
       './setup-mcp.ts',
@@ -314,7 +315,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
   {
     name: 'setup-github-token-boundary',
     file: 'orchestrator/src/setup/setup-github-token.ts',
-    allowed: ['../../../shared/brand.ts'],
+    allowed: ['../../../shared/brand.ts', '../config/github-token.ts'],
     typeOnlyAllowed: [],
     reason: 'Keep GitHub credential guidance pure and shared by setup planning and application.',
   },

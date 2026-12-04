@@ -16,8 +16,8 @@ import {
 } from './branch-landing-service.ts'
 import { pruneBranch } from './branches.ts'
 
-test('landing refusal explains that only a run-minted branch can be recorded', () => {
-  expect(() => recordBranchLanding('DEV-1070-shipping', 1070)).toThrow(
+test('landing refusal explains that only a run-minted branch can be recorded', async () => {
+  await expect(recordBranchLanding('DEV-1070-shipping', 1070)).rejects.toThrow(
     "branch DEV-1070-shipping is not a recorded run branch; there is nothing to record for a branch no run minted; name a run's own branch instead",
   )
 })

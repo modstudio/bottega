@@ -6,17 +6,8 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { log } from './support.ts'
 
 async function recordLanding(branch: string, pr: number) {
-  const [{ branchLandingProject, recordBranchLanding }, { githubTokenEnvironmentForRepository }] =
-    await Promise.all([
-      import('../branch/branch-landing-service.ts'),
-      import('../config/github-token.ts'),
-    ])
-  const project = branchLandingProject(branch)
-  return recordBranchLanding(
-    branch,
-    pr,
-    await githubTokenEnvironmentForRepository(project.path, project),
-  )
+  const { recordBranchLanding } = await import('../branch/branch-landing-service.ts')
+  return recordBranchLanding(branch, pr)
 }
 
 export function register(program: Command): void {

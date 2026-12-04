@@ -200,9 +200,14 @@ async function inFlightForHold(
     return heldTreeInFlight({ ...base, openPr: null, treeClean, treeHead: null })
   }
   const project = run.repo && existsSync(worktree) ? projectByName(run.repo) : null
-  const githubEnvironment = project
-    ? await githubTokenEnvironmentForRepository(worktree, project)
-    : {}
+  let githubEnvironment: GitHubTokenEnvironment = {}
+  if (project) {
+    try {
+      githubEnvironment = await githubTokenEnvironmentForRepository(worktree, project)
+    } catch {
+      // Close-out annotation is best-effort and must retain held-tree facts when credentials fail.
+    }
+  }
   const openPr = run.branch
     ? lookupOpenPr(worktree, run.branch, undefined, githubEnvironment)
     : null
