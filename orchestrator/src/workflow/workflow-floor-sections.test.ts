@@ -28,6 +28,15 @@ const attachedText = (body: string): ValidatedEvidence => ({
 const nonAttached: ValidatedEvidence = {
   artifacts: [{ artifact: { ref: 'probe:3', exists: true } }],
 }
+const answeredRuling: ValidatedEvidence = {
+  ruling: {
+    id: 9,
+    answered: true,
+    answeredByOperator: true,
+    boundToCursor: true,
+    boundToStep: true,
+  },
+}
 const passingExec: ValidatedEvidence = {
   artifacts: [
     {
@@ -116,4 +125,27 @@ test('tracked research refuses an attachment without Overlap search and accepts 
   expect(
     decide(floors, attachedText('# Overlap search\nExtended the existing workflow floor.')).action,
   ).toBe('allow')
+})
+
+test('tracked design requires its recorded sections and is not closed by a ruling', () => {
+  const tracked = parseWorkflowTree(collectWorkflowTree(repositoryRoot))
+  const design = tracked.steps.find(({ slug }) => slug === 'design')!
+  const floors = decideCloseFloors(design, 'neither')
+
+  expect(
+    decide(floors, attachedText('# Database changes\nNone.\n\n# New significant names\nNone.')),
+  ).toEqual({
+    action: 'refuse',
+    message: `the attached text is missing required headings: Conformance; attach a text carrying the required headings with \`${PLATFORM_SLUG} workflow attach --cursor <cursor> --file <path>\``,
+  })
+  expect(
+    decide(
+      floors,
+      attachedText(
+        '# Conformance\nFollows the workflow architecture.\n\n# Database changes\nNone.\n\n# New significant names\nNone.',
+      ),
+    ).action,
+  ).toBe('allow')
+  expect(floors.map(({ kind }) => kind)).toEqual(['recorded-artifact'])
+  expect(decide(floors, answeredRuling).action).toBe('refuse')
 })

@@ -140,9 +140,6 @@ describe('tracked design routing and signoff', () => {
   const tracked = parseWorkflowTree(collectWorkflowTree(repositoryRoot))
   const planTask = tracked.workflows.find(({ slug }) => slug === 'plan-task')!.definition
   const fixDefect = tracked.workflows.find(({ slug }) => slug === 'fix-defect')!.definition
-  const research = tracked.steps.find(({ slug }) => slug === 'research')!
-  const design = tracked.steps.find(({ slug }) => slug === 'design')!
-  const diagnose = tracked.steps.find(({ slug }) => slug === 'diagnose')!
   const designSignoff = tracked.steps.find(({ slug }) => slug === 'design-signoff')!
 
   test('tracked landing steps declare their actions and every step declares jobs', () => {
@@ -154,14 +151,6 @@ describe('tracked design routing and signoff', () => {
   test('operator revision reenters design', () => {
     expect(designSignoff.outcomes).toEqual(['approved', 'revise'])
     expect(designSignoff.reenter).toEqual({ to: 'design', outcome: 'revise' })
-  })
-
-  test('research and design require their recorded sections and surface outcomes', () => {
-    expect(research.sections).toEqual(['Overlap search'])
-    expect(research.outcomes).toEqual(['schema-or-names', 'neither'])
-    expect(design.floor).toEqual(['recorded-artifact'])
-    expect(design.sections).toEqual(['Conformance', 'Database changes', 'New significant names'])
-    expect(diagnose.outcomes).toEqual(['schema-or-names', 'neither'])
   })
 
   test('the feature mode requires operator signoff for schema or names', () => {
@@ -200,6 +189,22 @@ describe('tracked design routing and signoff', () => {
         designOrdinal,
         'schema-or-names',
       ).ordinal,
+    ).toBe(signoffOrdinal)
+
+    const recurrenceTrail = [{ slug: 'research', outcome: 'neither' }]
+    expect(
+      decideConditionalAdvance(steps, recurrenceTrail, recurrenceOrdinal, 'original-fix-wrong')
+        .ordinal,
+    ).toBe(priorArtOrdinal)
+    const recurrenceClosedTrail = [
+      ...recurrenceTrail,
+      { slug: 'recurrence', outcome: 'original-fix-wrong' },
+    ]
+    expect(
+      decideConditionalAdvance(steps, recurrenceClosedTrail, priorArtOrdinal, undefined).ordinal,
+    ).toBe(designOrdinal)
+    expect(
+      decideConditionalAdvance(steps, recurrenceClosedTrail, designOrdinal, 'neither').ordinal,
     ).toBe(signoffOrdinal)
   })
 
