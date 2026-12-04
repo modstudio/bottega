@@ -34,6 +34,16 @@ modes:
     steps:
       - refresh
       - diagnose
+      - step: design
+        when:
+          step: diagnose
+          outcome:
+            - schema-or-names
+      - step: design-signoff
+        when:
+          step: diagnose
+          outcome:
+            - schema-or-names
       - measure-class
       - reproduce
       - implement-fix
@@ -55,6 +65,16 @@ modes:
       - refresh
       - cohort-group
       - diagnose
+      - step: design
+        when:
+          step: diagnose
+          outcome:
+            - schema-or-names
+      - step: design-signoff
+        when:
+          step: diagnose
+          outcome:
+            - schema-or-names
       - measure-class
       - reproduce
       - implement-fix

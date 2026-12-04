@@ -136,9 +136,13 @@ describe('planWorkflowHydration', () => {
   })
 })
 
-describe('tracked plan-task design signoff', () => {
+describe('tracked design routing and signoff', () => {
   const tracked = parseWorkflowTree(collectWorkflowTree(repositoryRoot))
   const planTask = tracked.workflows.find(({ slug }) => slug === 'plan-task')!.definition
+  const fixDefect = tracked.workflows.find(({ slug }) => slug === 'fix-defect')!.definition
+  const research = tracked.steps.find(({ slug }) => slug === 'research')!
+  const design = tracked.steps.find(({ slug }) => slug === 'design')!
+  const diagnose = tracked.steps.find(({ slug }) => slug === 'diagnose')!
   const designSignoff = tracked.steps.find(({ slug }) => slug === 'design-signoff')!
 
   test('tracked landing steps declare their actions and every step declares jobs', () => {
@@ -152,8 +156,16 @@ describe('tracked plan-task design signoff', () => {
     expect(designSignoff.reenter).toEqual({ to: 'design', outcome: 'revise' })
   })
 
-  test.each(['feature', 'fix'])('%s requires operator signoff for schema or names', (slug) => {
-    const mode = planTask.modes.find((candidate) => candidate.slug === slug)!
+  test('research and design require their recorded sections and surface outcomes', () => {
+    expect(research.sections).toEqual(['Overlap search'])
+    expect(research.outcomes).toEqual(['schema-or-names', 'neither'])
+    expect(design.floor).toEqual(['recorded-artifact'])
+    expect(design.sections).toEqual(['Conformance', 'Database changes', 'New significant names'])
+    expect(diagnose.outcomes).toEqual(['schema-or-names', 'neither'])
+  })
+
+  test('the feature mode requires operator signoff for schema or names', () => {
+    const mode = planTask.modes.find((candidate) => candidate.slug === 'feature')!
     const steps = expandWorkflowModeSteps(mode.steps, tracked.sequences)
     const designOrdinal = steps.findIndex((step) => step.slug === 'design')
     const signoffOrdinal = steps.findIndex((step) => step.slug === 'design-signoff')
@@ -169,12 +181,41 @@ describe('tracked plan-task design signoff', () => {
     expect(designSignoff.operatorRuling).toBe(true)
   })
 
-  test('the fix path skips prior art, design, and signoff for a new symptom', () => {
+  test('the plan-task fix mode routes a surface through prior art, design, and signoff', () => {
+    const mode = planTask.modes.find((candidate) => candidate.slug === 'fix')!
+    const steps = expandWorkflowModeSteps(mode.steps, tracked.sequences)
+    const recurrenceOrdinal = steps.findIndex((step) => step.slug === 'recurrence')
+    const designOrdinal = steps.findIndex((step) => step.slug === 'design')
+    const priorArtOrdinal = steps.findIndex((step) => step.slug === 'prior-art')
+    const signoffOrdinal = steps.findIndex((step) => step.slug === 'design-signoff')
+
+    const surfaceTrail = [{ slug: 'research', outcome: 'schema-or-names' }]
+    expect(
+      decideConditionalAdvance(steps, surfaceTrail, recurrenceOrdinal, 'new-symptom').ordinal,
+    ).toBe(priorArtOrdinal)
+    expect(
+      decideConditionalAdvance(
+        steps,
+        [...surfaceTrail, { slug: 'recurrence', outcome: 'new-symptom' }],
+        designOrdinal,
+        'schema-or-names',
+      ).ordinal,
+    ).toBe(signoffOrdinal)
+  })
+
+  test('the plan-task fix mode skips design work for a new symptom without a surface', () => {
     const mode = planTask.modes.find((candidate) => candidate.slug === 'fix')!
     const steps = expandWorkflowModeSteps(mode.steps, tracked.sequences)
     const recurrenceOrdinal = steps.findIndex((step) => step.slug === 'recurrence')
 
-    expect(decideConditionalAdvance(steps, [], recurrenceOrdinal, 'new-symptom')).toMatchObject({
+    expect(
+      decideConditionalAdvance(
+        steps,
+        [{ slug: 'research', outcome: 'neither' }],
+        recurrenceOrdinal,
+        'new-symptom',
+      ),
+    ).toMatchObject({
       ordinal: steps.findIndex((step) => step.slug === 'decompose'),
       skipped: [
         { step: { slug: 'prior-art' } },
@@ -183,4 +224,33 @@ describe('tracked plan-task design signoff', () => {
       ],
     })
   })
+
+  test.each(['single', 'cohort'])(
+    'fix-defect %s preserves the current path for neither and signs off a surface',
+    (slug) => {
+      const mode = fixDefect.modes.find((candidate) => candidate.slug === slug)!
+      const steps = expandWorkflowModeSteps(mode.steps, tracked.sequences)
+      const diagnoseOrdinal = steps.findIndex((step) => step.slug === 'diagnose')
+      const designOrdinal = steps.findIndex((step) => step.slug === 'design')
+      const signoffOrdinal = steps.findIndex((step) => step.slug === 'design-signoff')
+      const measureOrdinal = steps.findIndex((step) => step.slug === 'measure-class')
+
+      expect(decideConditionalAdvance(steps, [], diagnoseOrdinal, 'neither')).toMatchObject({
+        ordinal: measureOrdinal,
+        skipped: [{ step: { slug: 'design' } }, { step: { slug: 'design-signoff' } }],
+      })
+      expect(decideConditionalAdvance(steps, [], diagnoseOrdinal, 'schema-or-names').ordinal).toBe(
+        designOrdinal,
+      )
+      expect(
+        decideConditionalAdvance(
+          steps,
+          [{ slug: 'diagnose', outcome: 'schema-or-names' }],
+          designOrdinal,
+          'schema-or-names',
+        ).ordinal,
+      ).toBe(signoffOrdinal)
+      expect(designSignoff.operatorRuling).toBe(true)
+    },
+  )
 })
