@@ -9,7 +9,7 @@ import {
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { setDoc } from '../doc/docs.ts'
 import { upsertProject } from '../project/projects.ts'
-import { type CanonMirrorPort, systemCanonMirrorPort } from './canon-mirror.ts'
+import { type CanonMirrorPort, canonMirrorPortFor } from './canon-mirror.ts'
 
 export function mirrorRepository(prefix: string): string {
   const root = mkdtempSync(join(tmpdir(), `${prefix}-`))
@@ -46,6 +46,7 @@ export function mirrorFixturePort(
   root: string,
   overrides: Partial<CanonMirrorPort> = {},
 ): CanonMirrorPort {
+  const systemCanonMirrorPort = canonMirrorPortFor({})
   const head = spawnFixtureGitSync(['rev-parse', 'HEAD'], { cwd: root }).stdout.toString().trim()
   return {
     ...systemCanonMirrorPort,

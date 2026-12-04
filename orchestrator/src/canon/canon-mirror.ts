@@ -181,7 +181,7 @@ function canonMirrorForgePort(
   }
 }
 
-function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): CanonMirrorPort {
+export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): CanonMirrorPort {
   const portCommand = (cwd: string, args: string[]) => command(cwd, args, githubEnvironment)
   const portSpawn = (cwd: string, args: string[]) => spawn(cwd, args, githubEnvironment)
   const port: CanonMirrorPort = {
@@ -280,8 +280,6 @@ function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): CanonMir
   }
   return port
 }
-
-export const systemCanonMirrorPort = canonMirrorPortFor({})
 
 type MirrorResult = { project: string; text: string; failed: boolean }
 

@@ -7,7 +7,7 @@ import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { upsertProject } from '../project/projects.ts'
 import { applyHydration } from './canon-apply.ts'
 import { planHydration } from './canon-hydrate.ts'
-import { mirrorRepositoryCanon, systemCanonMirrorPort } from './canon-mirror.ts'
+import { canonMirrorPortFor, mirrorRepositoryCanon } from './canon-mirror.ts'
 import { storedRepositoryCanonRows } from './canon-stored-rows.ts'
 
 function repository(): string {
@@ -43,7 +43,7 @@ test('an empty hydration plan closes its synthetic run without creating a tree',
     const results = await mirrorRepositoryCanon({
       project: 'canon-mirror-empty',
       dryRun: false,
-      port: { ...systemCanonMirrorPort, fetch: () => {} },
+      port: { ...canonMirrorPortFor({}), fetch: () => {} },
       noteFailure: async () => {},
     })
     expect(results).toEqual([

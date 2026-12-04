@@ -203,7 +203,6 @@ const declaredModules: ArchitectureModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/repository-visibility.ts',
     '../../../shared/bounded-process.ts',
-    '../config/github-token.ts',
   ]),
   module('orchestrator/src/project/project-visibility-credential.ts', [
     '../config/credential-service.ts',

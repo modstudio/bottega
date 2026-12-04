@@ -5,7 +5,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { setDoc } from '../doc/docs.ts'
 import { upsertProject } from '../project/projects.ts'
-import { mirrorRepositoryCanon, systemCanonMirrorPort } from './canon-mirror.ts'
+import { canonMirrorPortFor, mirrorRepositoryCanon } from './canon-mirror.ts'
 import { mirrorRepository } from './canon-mirror-ownership.fixture.ts'
 
 test('an empty project canon store refuses publication and leaves other projects in the pass free', async () => {
@@ -42,7 +42,7 @@ test('an empty project canon store refuses publication and leaves other projects
     const results = await mirrorRepositoryCanon({
       dryRun: false,
       port: {
-        ...systemCanonMirrorPort,
+        ...canonMirrorPortFor({}),
         fetch: () => {},
         localBranch: () => false,
         remoteBranchTip: () => null,

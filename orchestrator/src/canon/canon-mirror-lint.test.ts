@@ -10,7 +10,7 @@ import {
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { setDoc } from '../doc/docs.ts'
 import { upsertProject } from '../project/projects.ts'
-import { mirrorRepositoryCanon, systemCanonMirrorPort } from './canon-mirror.ts'
+import { canonMirrorPortFor, mirrorRepositoryCanon } from './canon-mirror.ts'
 
 function repository(): string {
   const root = mkdtempSync(join(tmpdir(), 'canon-mirror-lint-'))
@@ -56,7 +56,7 @@ test('a hydration that introduces a canon lint finding stops publication before 
       project: 'canon-mirror-lint',
       dryRun: false,
       port: {
-        ...systemCanonMirrorPort,
+        ...canonMirrorPortFor({}),
         fetch: () => {},
         refTip: () => 'HEAD',
         remoteBranchTip: () => null,
