@@ -30,7 +30,14 @@ function githubTokenOrderDecision(
   return {}
 }
 
-const memoized = new Map<string, Promise<Record<string, string>>>()
+const memoized = new WeakMap<
+  GitHubCredentialResolver,
+  Map<string, Promise<Record<string, string>>>
+>()
+
+function githubTokenMemoKey(owner: string, project: ProjectCredentialTarget | null | undefined) {
+  return `${owner}\0${project?.recordId ?? ''}`
+}
 
 async function resolveGitHubTokenEnvironment(
   owner: string,
@@ -49,13 +56,17 @@ export function githubTokenEnvironment(
   resolve: GitHubCredentialResolver = resolveOptionalCredential,
 ): Promise<GitHubTokenEnvironment> {
   const normalized = owner.toLowerCase()
-  if (resolve !== resolveOptionalCredential)
-    return resolveGitHubTokenEnvironment(normalized, project, resolve)
-  const existing = memoized.get(normalized)
+  let resolverMemo = memoized.get(resolve)
+  if (!resolverMemo) {
+    resolverMemo = new Map()
+    memoized.set(resolve, resolverMemo)
+  }
+  const key = githubTokenMemoKey(normalized, project)
+  const existing = resolverMemo.get(key)
   if (existing) return existing
   const pending = resolveGitHubTokenEnvironment(normalized, project, resolve)
-  memoized.set(normalized, pending)
-  pending.catch(() => memoized.delete(normalized))
+  resolverMemo.set(key, pending)
+  pending.catch(() => resolverMemo.delete(key))
   return pending
 }
 

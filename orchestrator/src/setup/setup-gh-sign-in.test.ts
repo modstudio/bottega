@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { ConfigClientError } from '../../../shared/config-client.ts'
 import { machine } from '../../test/fixtures/setup-engine.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { proposeSetup } from './setup-engine.ts'
@@ -68,6 +69,21 @@ test('token probe distinguishes resolved, not-set, and unreadable secrets', asyn
   expect(unreadable).toMatchObject({ state: 'unreadable' })
   expect(unreadable.state === 'unreadable' ? unreadable.reason : '').toContain('cleared by:')
   expect(JSON.stringify(unreadable)).not.toContain(token)
+})
+
+test('token probe renders a classified credential failure with its machine-specific remedy', async () => {
+  const unreadable = await probeGitHubToken(async () => {
+    throw new ConfigClientError('response', '/v1/config/credentials/resolve', 422, {
+      error: "this machine's key is revoked in the space",
+      remedy: 'initialize and register a new machine key',
+    })
+  })
+
+  expect(unreadable).toEqual({
+    state: 'unreadable',
+    reason:
+      "this machine's key is revoked in the space\ncleared by: initialize and register a new machine key",
+  })
 })
 
 test('an unreadable token gives the signed-out notice its resolution remedy', () => {

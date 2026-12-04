@@ -2,6 +2,7 @@
 /** Resolves and applies GitHub CLI sign-in from the sealed machine configuration. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
 import {
   type CredentialLookupIdentity,
   type OptionalCredentialResolution,
@@ -61,7 +62,8 @@ export async function probeGitHubToken(
   } catch (error) {
     return {
       state: 'unreadable',
-      reason: error instanceof Error ? error.message : String(error),
+      reason:
+        secretResolutionFailure(error) ?? (error instanceof Error ? error.message : String(error)),
     }
   }
 }
