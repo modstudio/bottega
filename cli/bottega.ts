@@ -7,11 +7,11 @@ import { dispatchWorkerRecordRead } from './worker-record-read.ts'
 // Each entry loads its owner only when called, so a call to one program never pays for another.
 const entries = {
   orch: async (argv: string[], invocation?: PublicCommandInvocation) => {
-    installCliTaskReader()
+    await installCliTaskReader()
     return (await import('../orchestrator/src/cli/orch.ts')).main(argv, invocation)
   },
   hub: async (argv: string[], invocation?: PublicCommandInvocation) => {
-    installCliProjectRegisterReader()
+    await installCliProjectRegisterReader()
     return (await import('../hub/src/cli.ts')).main(argv, invocation)
   },
   orchOutbox: async (input: { limit: number; after: number }) =>
@@ -23,8 +23,9 @@ const entries = {
   orchStorage: async () => (await import('../orchestrator/src/cli/orch.ts')).tableStorageEntries(),
   hubStorage: async () => (await import('../hub/src/cli.ts')).tableStorageEntries(),
   runExec: async (argv: string[]) => {
+    await installCliTaskReader()
     return (await import('../orchestrator/src/run/exec.ts')).main(argv, {
-      installTaskReader: installCliTaskReader,
+      installTaskReader() {},
     })
   },
   askProxy: async (argv: string[]) =>
@@ -40,7 +41,7 @@ const entries = {
       runReleaseRung(argv),
     ),
   keylessCursorIdleAdmission: async (action: 'task new') => {
-    installCliTaskReader()
+    await installCliTaskReader()
     return (await import('../orchestrator/src/cli/orch.ts')).keylessCursorIdleAdmission(action)
   },
 }

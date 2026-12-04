@@ -76,7 +76,7 @@ test('installing the CLI adapter leaves hub unloaded until the first read', asyn
   for (const module of lazyHubTaskModules) delete require.cache[module]
   for (const module of lazyHubTaskModules) expect(require.cache[module]).toBeUndefined()
 
-  installCliTaskReader()
+  await installCliTaskReader()
 
   for (const module of lazyHubTaskModules) expect(require.cache[module]).toBeUndefined()
 
@@ -105,8 +105,8 @@ test('installing the CLI adapter leaves hub unloaded until the first read', asyn
   for (const module of lazyHubTaskModules) expect(require.cache[module]).toBeDefined()
 })
 
-test('the standalone register reader returns schema-valid registered projects', () => {
-  installCliProjectRegisterReader()
+test('the standalone register reader returns schema-valid registered projects', async () => {
+  await installCliProjectRegisterReader()
 
   const rows = projectRegisterReader()?.()
 
@@ -118,11 +118,11 @@ test('the standalone register reader returns schema-valid registered projects', 
   )
 })
 
-test('the standalone register reader does not require writable store hooks', () => {
+test('the standalone register reader does not require writable store hooks', async () => {
   closeOrchestratorDatabaseForFixture()
   const restoreHooks = registerOpenHooks({})
   try {
-    installCliProjectRegisterReader()
+    await installCliProjectRegisterReader()
 
     expect(projectRegisterReader()?.()).toContainEqual(
       expect.objectContaining({ record_id: projectRecordId, name: 'alpha' }),

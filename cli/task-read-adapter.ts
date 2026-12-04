@@ -1,20 +1,10 @@
 import { tmpdir } from 'node:os'
-import {
-  installProjectRegisterReader,
-  projectRegisterReader,
-} from '../hub/src/project-register-reader.ts'
 import type {
   listLocalTasks as listLocalTaskRows,
   lookupTasks as lookupTaskRows,
 } from '../hub/src/task.ts'
-import {
-  type ConfinementProbeTaskInput,
-  installConfinementProbeTaskCreator,
-} from '../orchestrator/src/sandbox/confinement-probe-task-port.ts'
-import {
-  installTaskReader,
-  type TaskReadPort,
-} from '../orchestrator/src/workflow/task-read-port.ts'
+import type { ConfinementProbeTaskInput } from '../orchestrator/src/sandbox/confinement-probe-task-port.ts'
+import type { TaskReadPort } from '../orchestrator/src/workflow/task-read-port.ts'
 import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 import {
   realPathForPotentialPath,
@@ -130,7 +120,8 @@ function cliTaskReadAdapter(): TaskReadPort {
 }
 
 /** Install the lazy in-process project register reader for a CLI entry. */
-export function installCliProjectRegisterReader(): void {
+export async function installCliProjectRegisterReader(): Promise<void> {
+  const { installProjectRegisterReader } = await import('../hub/src/project-register-reader.ts')
   loadedProjectRegisterReads = undefined
   installProjectRegisterReader((options) => {
     const { database, project, presentation, contract } = projectRegisterReads()
@@ -143,10 +134,16 @@ export function installCliProjectRegisterReader(): void {
 }
 
 /** Install the lazy CLI-owned adapter into the orchestrator process. */
-export function installCliTaskReader(): void {
+export async function installCliTaskReader(): Promise<void> {
+  const [{ installTaskReader }, { installConfinementProbeTaskCreator }, { projectRegisterReader }] =
+    await Promise.all([
+      import('../orchestrator/src/workflow/task-read-port.ts'),
+      import('../orchestrator/src/sandbox/confinement-probe-task-port.ts'),
+      import('../hub/src/project-register-reader.ts'),
+    ])
   loadedHubTaskReads = undefined
   installTaskReader(cliTaskReadAdapter())
-  installCliProjectRegisterReader()
+  await installCliProjectRegisterReader()
   installConfinementProbeTaskCreator((connection, input) => {
     const hub = hubTaskReads()
     const fixtureProject = registerConfinementProbeProject(input)
