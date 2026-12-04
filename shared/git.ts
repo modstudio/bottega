@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { isDeadlineBreach, startBoundedSync } from './bounded-process.ts'
@@ -23,6 +24,8 @@ import { BoundExceededError, type CallBudgetName } from './call-budgets.ts'
  */
 
 let listedLocalEnvVars: string[] | undefined
+const checkoutLocationGitAnswers = new Map<string, GitResult>()
+const mainCheckoutAnswers = new Map<string, string>()
 
 const REF_GUARD_ROUTING = ['BOTTEGA_GUARDED_GIT_COMMON_DIR', 'BOTTEGA_ALLOWED_GIT_REF'] as const
 
@@ -97,13 +100,31 @@ export function inspectionGitEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.
 
 type GitResult = { code: number; stdout: string; stderr: string; timedOut: boolean }
 
+function checkoutLocationKey(
+  query: string,
+  cwd: string,
+  env: NodeJS.ProcessEnv | Record<string, string | undefined>,
+): string | null {
+  try {
+    const environment = Object.entries(env).sort(([left], [right]) => left.localeCompare(right))
+    const environmentHash = createHash('sha256').update(JSON.stringify(environment)).digest('hex')
+    return `${query}\0${realpathSync(cwd)}\0${environmentHash}`
+  } catch {
+    return null
+  }
+}
+
 type GitProbeCapture = { exitCode: number; stdout: string; timedOut: boolean }
 export type GitProbeRunner = (path: string, args: string[]) => GitProbeCapture
 
 export function gitAt(
   path: string,
   args: string[],
-  options: { budget?: CallBudgetName; env?: NodeJS.ProcessEnv } = {},
+  options: {
+    budget?: CallBudgetName
+    env?: NodeJS.ProcessEnv
+    memoizeCheckoutLocation?: boolean
+  } = {},
 ): GitResult {
   if (!existsSync(path)) return { code: 128, stdout: '', stderr: '', timedOut: false }
   try {
@@ -111,16 +132,23 @@ export function gitAt(
     delete env.LANGUAGE
     env.LC_ALL = 'C'
     env.LANG = 'C'
+    const memoKey = options.memoizeCheckoutLocation
+      ? checkoutLocationKey(args.join('\0'), path, env)
+      : null
+    const memoized = memoKey ? checkoutLocationGitAnswers.get(memoKey) : undefined
+    if (memoized) return memoized
     const result = startBoundedSync(['git', '-C', path, '--no-optional-locks', ...args], {
       budget: options.budget ?? 'git-plumbing',
       env,
     })
-    return {
+    const answer = {
       code: result.exitCode,
       stdout: result.stdout,
       stderr: result.stderr,
       timedOut: false,
     }
+    if (memoKey && answer.code === 0) checkoutLocationGitAnswers.set(memoKey, answer)
+    return answer
   } catch (error) {
     // A deadline breach keeps the timed-out answer callers report; an output breach still escapes.
     if (isDeadlineBreach(error)) {
@@ -194,24 +222,35 @@ export function mainCheckoutOf(
   env?: Record<string, string | undefined>,
 ): string | null {
   if (!existsSync(cwd)) return null
+  const effectiveEnv = env ?? inspectionGitEnv()
+  const memoKey = checkoutLocationKey('mainCheckoutOf', cwd, effectiveEnv)
+  const memoized = memoKey ? mainCheckoutAnswers.get(memoKey) : undefined
+  if (memoized) return memoized
   const borrowed = borrowedCheckoutOf(cwd)
-  if (borrowed) return borrowed
+  if (borrowed) {
+    if (memoKey) mainCheckoutAnswers.set(memoKey, borrowed)
+    return borrowed
+  }
   const result = startBoundedSync(
     ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
     {
       budget: 'git-plumbing',
       cwd,
-      env: env ?? inspectionGitEnv(),
+      env: effectiveEnv,
     },
   )
   if (result.exitCode !== 0) return null
   const common = result.stdout.trim()
-  return common ? dirname(common) : null
+  const answer = common ? dirname(common) : null
+  if (memoKey && answer) mainCheckoutAnswers.set(memoKey, answer)
+  return answer
 }
 
 /** Absolute toplevel, or null when git cannot answer. */
 export function gitToplevel(cwd: string): string | null {
-  const result = gitAt(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel'])
+  const result = gitAt(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel'], {
+    memoizeCheckoutLocation: true,
+  })
   if (result.code !== 0 || !result.stdout.trim()) return null
   return result.stdout.trim()
 }

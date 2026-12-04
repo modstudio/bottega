@@ -46,7 +46,9 @@ type RepositoryRoot = {
 
 function repositoryRootFromGit(cwd: string): RepositoryRoot | null {
   try {
-    const git = gitAt(cwd, ['rev-parse', '--is-bare-repository', '--git-dir', '--git-common-dir'])
+    const git = gitAt(cwd, ['rev-parse', '--is-bare-repository', '--git-dir', '--git-common-dir'], {
+      memoizeCheckoutLocation: true,
+    })
     if (git.code !== 0) return null
     const [bare, gitDirOutput, commonOutput] = git.stdout.trim().split('\n')
     if (!gitDirOutput || !commonOutput || (bare !== 'true' && bare !== 'false')) return null
