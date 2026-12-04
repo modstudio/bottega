@@ -9,6 +9,7 @@ export async function projectVisibilityLookup(
   repository: string | null,
   project: ProjectCredentialTarget,
 ): Promise<ForgeVisibilityLookup | undefined> {
+  if (!project.settings.visibility) return undefined
   const owner = repository?.split('/', 1)[0]
   if (!owner) return undefined
   const environment = await githubTokenEnvironment(owner, project)

@@ -6,8 +6,8 @@ import { githubRepository } from '../../../shared/github-repository.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import type {
   CredentialLookupIdentity,
-  OptionalCredentialResolver,
   OptionalCredentialResolution,
+  OptionalCredentialResolver,
   ProjectCredentialTarget,
 } from './credential-service.ts'
 import { resolveOptionalCredential } from './credential-service.ts'

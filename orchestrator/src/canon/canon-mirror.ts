@@ -114,7 +114,74 @@ function command(
   return child.stdout?.toString().trim() ?? ''
 }
 
-export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): CanonMirrorPort {
+function canonMirrorForgePort(
+  githubEnvironment: GitHubTokenEnvironment,
+): Pick<
+  CanonMirrorPort,
+  'push' | 'pullRequest' | 'openPullRequest' | 'refreshPullRequest' | 'merge'
+> {
+  const portCommand = (cwd: string, args: string[]) => command(cwd, args, githubEnvironment)
+  const pullRequest: CanonMirrorPort['pullRequest'] = (path, branch) =>
+    parsePullRequest(
+      portCommand(path, [
+        'gh',
+        'pr',
+        'list',
+        '--state',
+        'open',
+        '--head',
+        branch,
+        '--json',
+        'number,url,headRefOid,headRefName,baseRefName,statusCheckRollup',
+      ]),
+    )
+  return {
+    push(path, branch, expected) {
+      portCommand(path, [
+        'git',
+        'push',
+        `--force-with-lease=${branch}:${expected ?? ''}`,
+        '-u',
+        'origin',
+        `HEAD:refs/heads/${branch}`,
+      ])
+    },
+    pullRequest,
+    openPullRequest(path, title, bodyFile, policy) {
+      createPullRequestAdmittedWithPolicy(
+        ['--title', title, '--body-file', bodyFile],
+        {},
+        path,
+        policy,
+        githubEnvironment,
+      )
+      const opened = pullRequest(path, portCommand(path, ['git', 'branch', '--show-current']))
+      if (!opened) throw new Error('opened pull request could not be read back')
+      return opened
+    },
+    refreshPullRequest(path, number, title, bodyFile) {
+      portCommand(path, [
+        'gh',
+        'pr',
+        'edit',
+        String(number),
+        '--title',
+        title,
+        '--body-file',
+        bodyFile,
+      ])
+      const refreshed = pullRequest(path, portCommand(path, ['git', 'branch', '--show-current']))
+      if (!refreshed) throw new Error(`pull request ${number} could not be read back`)
+      return refreshed
+    },
+    merge: (path, number, commit) => {
+      // gh exposes a head-SHA precondition but no corresponding base-SHA precondition.
+      portCommand(path, canonMirrorMergeArgs(number, commit))
+    },
+  }
+}
+
+function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): CanonMirrorPort {
   const portCommand = (cwd: string, args: string[]) => command(cwd, args, githubEnvironment)
   const portSpawn = (cwd: string, args: string[]) => spawn(cwd, args, githubEnvironment)
   const port: CanonMirrorPort = {
@@ -181,30 +248,7 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
       portCommand(path, ['git', 'commit', '-m', subject, '-m', body])
       return portCommand(path, ['git', 'rev-parse', 'HEAD'])
     },
-    push: (path, branch, expected) => {
-      portCommand(path, [
-        'git',
-        'push',
-        `--force-with-lease=${branch}:${expected ?? ''}`,
-        '-u',
-        'origin',
-        `HEAD:refs/heads/${branch}`,
-      ])
-    },
-    pullRequest: (path, branch) =>
-      parsePullRequest(
-        portCommand(path, [
-          'gh',
-          'pr',
-          'list',
-          '--state',
-          'open',
-          '--head',
-          branch,
-          '--json',
-          'number,url,headRefOid,headRefName,baseRefName,statusCheckRollup',
-        ]),
-      ),
+    ...canonMirrorForgePort(githubEnvironment),
     admitPullRequest: async (project, branch) => {
       await assertPullRequestTaskCursorAdmission({
         command: 'pr create',
@@ -213,40 +257,6 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
         systemJob: CANON_MIRROR_JOB,
         checkoutRoots: registeredCheckoutRoots(),
       })
-    },
-    openPullRequest: (path, title, bodyFile, policy) => {
-      createPullRequestAdmittedWithPolicy(
-        ['--title', title, '--body-file', bodyFile],
-        {},
-        path,
-        policy,
-        githubEnvironment,
-      )
-      const opened = port.pullRequest(path, portCommand(path, ['git', 'branch', '--show-current']))
-      if (!opened) throw new Error('opened pull request could not be read back')
-      return opened
-    },
-    refreshPullRequest: (path, number, title, bodyFile) => {
-      portCommand(path, [
-        'gh',
-        'pr',
-        'edit',
-        String(number),
-        '--title',
-        title,
-        '--body-file',
-        bodyFile,
-      ])
-      const refreshed = port.pullRequest(
-        path,
-        portCommand(path, ['git', 'branch', '--show-current']),
-      )
-      if (!refreshed) throw new Error(`pull request ${number} could not be read back`)
-      return refreshed
-    },
-    merge: (path, number, commit) => {
-      // gh exposes a head-SHA precondition but no corresponding base-SHA precondition.
-      portCommand(path, canonMirrorMergeArgs(number, commit))
     },
     releaseBranch: (p, branch, expected) => {
       assertBranchRefMayBeDeleted(p.path, branch)
