@@ -588,17 +588,23 @@ export async function machineApprove(
   ).get('confirm-a')!
   const joiner = await verifiedJoiner(confirm, session, selected, code.nameplate, ownSide, ports)
   const approved = await approveAndWrap(joiner, record, selected, initial, ports)
-  const credential = approved.failure
-    ? null
-    : await ports.client.mintMachineCredential(joiner.keyId, selected.spaceId)
-  if (!approved.failure)
-    await ports.client.postMachineJoinMessage(
-      code.nameplate,
-      ownSide,
-      'credential',
-      sealedMachineCredential(session, selected, code.nameplate, credential!),
-      destination,
-    )
+  let credential: Awaited<ReturnType<ConfigClient['mintMachineCredential']>> | null = null
+  let credentialFailure: { error: unknown } | null = null
+  try {
+    credential = approved.failure
+      ? null
+      : await ports.client.mintMachineCredential(joiner.keyId, selected.spaceId)
+    if (credential)
+      await ports.client.postMachineJoinMessage(
+        code.nameplate,
+        ownSide,
+        'credential',
+        sealedMachineCredential(session, selected, code.nameplate, credential),
+        destination,
+      )
+  } catch (error) {
+    credentialFailure = { error }
+  }
   await ports.client.postMachineJoinMessage(
     code.nameplate,
     ownSide,
@@ -614,5 +620,6 @@ export async function machineApprove(
     destination,
   )
   if (approved.failure) throw approved.failure
+  if (credentialFailure) throw credentialFailure.error
   return { label: joiner.label, keyId: joiner.keyId, anchored: initial !== null }
 }
