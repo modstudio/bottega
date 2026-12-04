@@ -209,6 +209,10 @@ const declaredModules: ArchitectureModule[] = [
     '../config/github-token.ts',
     './project-visibility.ts',
   ]),
+  module('orchestrator/src/project/project-visibility-record.ts', [
+    './project-visibility.ts',
+    './projects.ts',
+  ]),
   module('orchestrator/src/route/routing-cooldown.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
