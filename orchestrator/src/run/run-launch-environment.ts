@@ -1,16 +1,16 @@
 // concern: run launch environment
 /** Resolves use-time credentials before a worker launch can reach its spawn path. */
 
-import type { readEnvValuesWithHosted } from '../../../shared/env-source.ts'
 import type { Agent } from '../agent/agents.ts'
 import {
   type ClaudeOAuthResolutionOptions,
+  type ClaudeOAuthResolver,
   claudeOAuthTokenEnvironment,
 } from '../agent/claude-oauth-token.ts'
 import { endpointApiKeyForProject } from '../agent/endpoint-api-key.ts'
 
 type RunLaunchEnvironmentDependencies = {
-  resolveSecret?: typeof readEnvValuesWithHosted
+  resolveClaudeOAuth?: ClaudeOAuthResolver
   claudeResolutionOptions?: ClaudeOAuthResolutionOptions
 }
 
@@ -19,6 +19,7 @@ export async function resolveRunLaunchEnvironment(
   agent: Agent,
   inherited: Record<string, string> | undefined,
   resolveEndpoint: () => Promise<Record<string, string>>,
+  project: Parameters<typeof endpointApiKeyForProject>[1],
   dependencies: RunLaunchEnvironmentDependencies = {},
 ): Promise<Record<string, string>> {
   return {
@@ -26,7 +27,8 @@ export async function resolveRunLaunchEnvironment(
     ...(await resolveEndpoint()),
     ...(await claudeOAuthTokenEnvironment(
       agent,
-      dependencies.resolveSecret,
+      project,
+      dependencies.resolveClaudeOAuth,
       dependencies.claudeResolutionOptions,
     )),
   }
@@ -41,6 +43,6 @@ export async function prepareRunLaunchEnvironment(
   return {
     ...endpoint,
     resolveEnvironment: (inherited: Record<string, string> | undefined) =>
-      resolveRunLaunchEnvironment(agent, inherited, endpoint.resolve),
+      resolveRunLaunchEnvironment(agent, inherited, endpoint.resolve, project),
   }
 }

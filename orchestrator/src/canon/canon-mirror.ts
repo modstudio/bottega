@@ -26,6 +26,10 @@ import {
 } from '../close/close-out-preparation.ts'
 import { closeTerminalChainQuestions } from '../close/close-out-questions.ts'
 import { completePreparedTreeNaming } from '../close/close-out-tree-naming.ts'
+import {
+  type GitHubTokenEnvironment,
+  githubTokenEnvironmentForRepository,
+} from '../config/github-token.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
@@ -59,11 +63,9 @@ import {
 import { appendMirrorFailure, mirrorFailureText } from './canon-mirror-failure.ts'
 import { decideLeftoverDisposition, leftoverDispositionMessage } from './canon-mirror-leftover.ts'
 import { canonMirrorLintDecision } from './canon-mirror-lint-decision.ts'
-import {
-  type ChecksState,
-  canonMirrorMergeArgs,
-  decideCanonMirrorMerge,
-} from './canon-mirror-merge-decision.ts'
+import { canonMirrorMergeArgs, decideCanonMirrorMerge } from './canon-mirror-merge-decision.ts'
+import type { CanonMirrorPort } from './canon-mirror-port.ts'
+import { parseCanonMirrorPullRequest as parsePullRequest } from './canon-mirror-pull-request.ts'
 import {
   assertHydrationDoesNotRevertBranchCanon,
   type CanonMirrorRevisionSnapshot,
@@ -71,60 +73,7 @@ import {
   revisionRows,
 } from './canon-mirror-revisions.ts'
 
-type PullRequest = {
-  number: number
-  url: string
-  headSha: string
-  headRef?: string
-  baseRef?: string
-  checks: ChecksState
-}
-export type CanonMirrorPort = {
-  acquireLease(runId: string): ReturnType<typeof acquireRunLease>
-  fetch(project: Project): void
-  localBranch(project: Project, branch: string): boolean
-  remoteBranchTip(project: Project, branch: string): string | null
-  remoteTrunkTip(project: Project, trunk: string): string | null
-  refTip(project: Project, ref: string): string
-  treeDirty(path: string): boolean | 'indeterminate'
-  unpushedCommitCount(path: string, refs: string[]): number
-  resetTree(path: string, base: string): void
-  lastPathCommit(path: string, base: string, file: string): { sha: string; at: string } | null
-  createTree(input: {
-    project: Project
-    path: string
-    branch: string
-    base: string
-    runId: string
-    record(base: string): void
-  }): string
-  changedPaths(path: string): string[]
-  stage(path: string): void
-  commit(path: string, subject: string, body: string): string
-  push(path: string, branch: string, expected: string | null): void
-  pullRequest(path: string, branch: string): PullRequest | null
-  admitPullRequest(project: Project, branch: string): Promise<void>
-  openPullRequest(
-    path: string,
-    title: string,
-    bodyFile: string,
-    policy: VersionedReviewFunnelPolicy,
-  ): PullRequest
-  refreshPullRequest(path: string, number: number, title: string, bodyFile: string): PullRequest
-  merge(path: string, number: number, commit: string): void
-  releaseBranch(project: Project, branch: string, expected: string): void
-  prepareRelease(): Promise<CloseOutPreparation>
-  releaseRun(
-    runId: string,
-    preparation: CloseOutPreparation,
-  ): {
-    outcome: string
-    detail: string
-    questionRootIds?: readonly string[]
-    clearedCursorClaims?: string[]
-    cursorCleanup?: Promise<CloseOutResult>
-  }
-}
+export type { CanonMirrorPort } from './canon-mirror-port.ts'
 
 export function screenCanonMirrorError(
   value: unknown,
@@ -133,16 +82,24 @@ export function screenCanonMirrorError(
   const text = value instanceof Error ? value.message : String(value)
   return redactSecretShaped(text, { knownCommits }).text
 }
-function spawn(cwd: string, args: string[]): ReturnType<typeof startBoundedSync> {
+function spawn(
+  cwd: string,
+  args: string[],
+  githubEnvironment: GitHubTokenEnvironment = {},
+): ReturnType<typeof startBoundedSync> {
   return startBoundedSync(args, {
     budget: 'git-plumbing',
     cwd,
-    env: targetGitEnvironment(cwd),
+    env: { ...targetGitEnvironment(cwd), ...githubEnvironment },
   })
 }
-function command(cwd: string, args: string[]): string {
+function command(
+  cwd: string,
+  args: string[],
+  githubEnvironment: GitHubTokenEnvironment = {},
+): string {
   const child = runWithGitFetchRetry(args, () => {
-    const attempt = spawn(cwd, args)
+    const attempt = spawn(cwd, args, githubEnvironment)
     return {
       result: attempt,
       succeeded: attempt.exitCode === 0,
@@ -156,103 +113,17 @@ function command(cwd: string, args: string[]): string {
   }
   return child.stdout?.toString().trim() ?? ''
 }
-function parsePullRequest(text: string): PullRequest | null {
-  const row = (
-    JSON.parse(text) as Array<{
-      number: number
-      url: string
-      headRefOid: string
-      headRefName: string
-      baseRefName: string
-      statusCheckRollup?: Array<{ status?: string; conclusion?: string }>
-    }>
-  )[0]
-  if (!row) return null
-  const checks = row.statusCheckRollup ?? []
-  const state: ChecksState = checks.some((c) => c.conclusion && c.conclusion !== 'SUCCESS')
-    ? 'failed'
-    : checks.some((c) => !c.conclusion || c.status !== 'COMPLETED')
-      ? 'pending'
-      : 'passed'
-  return {
-    number: row.number,
-    url: row.url,
-    headSha: row.headRefOid,
-    headRef: row.headRefName,
-    baseRef: row.baseRefName,
-    checks: state,
-  }
-}
 
-export const systemCanonMirrorPort: CanonMirrorPort = {
-  acquireLease: (runId) => acquireRunLease(runId),
-  fetch: (p) => {
-    command(p.path, ['git', 'fetch', 'origin', p.settings.trunk!])
-  },
-  localBranch: (p, branch) =>
-    spawn(p.path, ['git', 'show-ref', '--verify', '--quiet', `refs/heads/${branch}`]).exitCode ===
-    0,
-  remoteBranchTip: (p, branch) => {
-    const out = command(p.path, ['git', 'ls-remote', '--heads', 'origin', `refs/heads/${branch}`])
-    return out ? (out.split(/\s+/)[0] ?? null) : null
-  },
-  remoteTrunkTip: (p, trunk) => {
-    const out = command(p.path, ['git', 'ls-remote', 'origin', `refs/heads/${trunk}`])
-    return out ? (out.split(/\s+/)[0] ?? null) : null
-  },
-  refTip: (p, ref) => command(p.path, ['git', 'rev-parse', ref]),
-  treeDirty: (path) => {
-    const cleanliness = inspectCheckout(path).cleanliness
-    return cleanliness === 'indeterminate' ? cleanliness : cleanliness === 'dirty'
-  },
-  unpushedCommitCount: (path, refs) =>
-    Number(command(path, ['git', 'rev-list', '--count', 'HEAD', '--not', ...refs])),
-  resetTree: (path, base) => {
-    command(path, ['git', 'reset', '--hard', base])
-    cleanRunTree(path)
-  },
-  lastPathCommit: (path, base, file) => {
-    const out = command(path, ['git', 'log', '-1', '--format=%H%x00%cI', base, '--', file])
-    if (!out) return null
-    const [sha, at] = out.split('\0')
-    return sha && at ? { sha, at } : null
-  },
-  createTree: ({ project, path, branch, base, record }) => {
-    mkdirSync(dirname(path), { recursive: true })
-    assertBranchRefMayBeCreated(project.path, branch)
-    // branch-ref-guard: assertBranchRefMayBeCreated
-    const child = spawn(project.path, ['git', 'worktree', 'add', '-B', branch, path, base])
-    if (existsSync(path)) record(base)
-    if (child.exitCode !== 0) {
-      const detail = child.stderr?.toString().trim() || `exit ${child.exitCode}`
-      const safe = screenCanonMirrorError(detail)
-      throw new Error(`git worktree add failed: ${safe}`)
-    }
-    if (!existsSync(path)) throw new Error(`git worktree add did not create ${path}`)
-    return base
-  },
-  changedPaths: (path) =>
-    splitNulPaths(command(path, ['git', ...nulPathListArgs(['diff', '--cached', '--name-only'])])),
-  stage: (path) => {
-    command(path, ['git', 'add', '--all'])
-  },
-  commit: (path, subject, body) => {
-    command(path, ['git', 'commit', '-m', subject, '-m', body])
-    return command(path, ['git', 'rev-parse', 'HEAD'])
-  },
-  push: (path, branch, expected) => {
-    command(path, [
-      'git',
-      'push',
-      `--force-with-lease=${branch}:${expected ?? ''}`,
-      '-u',
-      'origin',
-      `HEAD:refs/heads/${branch}`,
-    ])
-  },
-  pullRequest: (path, branch) =>
+function canonMirrorForgePort(
+  githubEnvironment: GitHubTokenEnvironment,
+): Pick<
+  CanonMirrorPort,
+  'push' | 'pullRequest' | 'openPullRequest' | 'refreshPullRequest' | 'merge'
+> {
+  const portCommand = (cwd: string, args: string[]) => command(cwd, args, githubEnvironment)
+  const pullRequest: CanonMirrorPort['pullRequest'] = (path, branch) =>
     parsePullRequest(
-      command(path, [
+      portCommand(path, [
         'gh',
         'pr',
         'list',
@@ -263,59 +134,151 @@ export const systemCanonMirrorPort: CanonMirrorPort = {
         '--json',
         'number,url,headRefOid,headRefName,baseRefName,statusCheckRollup',
       ]),
-    ),
-  admitPullRequest: async (project, branch) => {
-    await assertPullRequestTaskCursorAdmission({
-      command: 'pr create',
-      project,
-      branch,
-      systemJob: CANON_MIRROR_JOB,
-      checkoutRoots: registeredCheckoutRoots(),
-    })
-  },
-  openPullRequest: (path, title, bodyFile, policy) => {
-    createPullRequestAdmittedWithPolicy(
-      ['--title', title, '--body-file', bodyFile],
-      {},
-      path,
-      policy,
     )
-    const opened = systemCanonMirrorPort.pullRequest(
-      path,
-      command(path, ['git', 'branch', '--show-current']),
-    )
-    if (!opened) throw new Error('opened pull request could not be read back')
-    return opened
-  },
-  refreshPullRequest: (path, number, title, bodyFile) => {
-    command(path, ['gh', 'pr', 'edit', String(number), '--title', title, '--body-file', bodyFile])
-    const refreshed = systemCanonMirrorPort.pullRequest(
-      path,
-      command(path, ['git', 'branch', '--show-current']),
-    )
-    if (!refreshed) throw new Error(`pull request ${number} could not be read back`)
-    return refreshed
-  },
-  merge: (path, number, commit) => {
-    // gh exposes a head-SHA precondition but no corresponding base-SHA precondition.
-    command(path, canonMirrorMergeArgs(number, commit))
-  },
-  releaseBranch: (p, branch, expected) => {
-    assertBranchRefMayBeDeleted(p.path, branch)
-    // branch-ref-guard: assertBranchRefMayBeDeleted
-    command(p.path, ['git', 'update-ref', '-d', `refs/heads/${branch}`, expected])
-  },
-  prepareRelease: prepareCloseOut,
-  releaseRun: (runId, preparation) => {
-    const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
-    const result = closeOutRunPrepared(runId, { intent: 'landed' }, preparation)
-    return {
-      ...result,
-      cursorCleanup: completePreparedTreeNaming(result, false, clearCursorWorktrees, (completed) =>
-        persistCloseOutDetail(completed, 'landed'),
+  return {
+    push(path, branch, expected) {
+      portCommand(path, [
+        'git',
+        'push',
+        `--force-with-lease=${branch}:${expected ?? ''}`,
+        '-u',
+        'origin',
+        `HEAD:refs/heads/${branch}`,
+      ])
+    },
+    pullRequest,
+    openPullRequest(path, title, bodyFile, policy) {
+      createPullRequestAdmittedWithPolicy(
+        ['--title', title, '--body-file', bodyFile],
+        {},
+        path,
+        policy,
+        githubEnvironment,
+      )
+      const opened = pullRequest(path, portCommand(path, ['git', 'branch', '--show-current']))
+      if (!opened) throw new Error('opened pull request could not be read back')
+      return opened
+    },
+    refreshPullRequest(path, number, title, bodyFile) {
+      portCommand(path, [
+        'gh',
+        'pr',
+        'edit',
+        String(number),
+        '--title',
+        title,
+        '--body-file',
+        bodyFile,
+      ])
+      const refreshed = pullRequest(path, portCommand(path, ['git', 'branch', '--show-current']))
+      if (!refreshed) throw new Error(`pull request ${number} could not be read back`)
+      return refreshed
+    },
+    merge: (path, number, commit) => {
+      // gh exposes a head-SHA precondition but no corresponding base-SHA precondition.
+      portCommand(path, canonMirrorMergeArgs(number, commit))
+    },
+  }
+}
+
+export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): CanonMirrorPort {
+  const portCommand = (cwd: string, args: string[]) => command(cwd, args, githubEnvironment)
+  const portSpawn = (cwd: string, args: string[]) => spawn(cwd, args, githubEnvironment)
+  const port: CanonMirrorPort = {
+    acquireLease: (runId) => acquireRunLease(runId),
+    fetch: (p) => {
+      portCommand(p.path, ['git', 'fetch', 'origin', p.settings.trunk!])
+    },
+    localBranch: (p, branch) =>
+      portSpawn(p.path, ['git', 'show-ref', '--verify', '--quiet', `refs/heads/${branch}`])
+        .exitCode === 0,
+    remoteBranchTip: (p, branch) => {
+      const out = portCommand(p.path, [
+        'git',
+        'ls-remote',
+        '--heads',
+        'origin',
+        `refs/heads/${branch}`,
+      ])
+      return out ? (out.split(/\s+/)[0] ?? null) : null
+    },
+    remoteTrunkTip: (p, trunk) => {
+      const out = portCommand(p.path, ['git', 'ls-remote', 'origin', `refs/heads/${trunk}`])
+      return out ? (out.split(/\s+/)[0] ?? null) : null
+    },
+    refTip: (p, ref) => portCommand(p.path, ['git', 'rev-parse', ref]),
+    treeDirty: (path) => {
+      const cleanliness = inspectCheckout(path).cleanliness
+      return cleanliness === 'indeterminate' ? cleanliness : cleanliness === 'dirty'
+    },
+    unpushedCommitCount: (path, refs) =>
+      Number(portCommand(path, ['git', 'rev-list', '--count', 'HEAD', '--not', ...refs])),
+    resetTree: (path, base) => {
+      portCommand(path, ['git', 'reset', '--hard', base])
+      cleanRunTree(path)
+    },
+    lastPathCommit: (path, base, file) => {
+      const out = portCommand(path, ['git', 'log', '-1', '--format=%H%x00%cI', base, '--', file])
+      if (!out) return null
+      const [sha, at] = out.split('\0')
+      return sha && at ? { sha, at } : null
+    },
+    createTree: ({ project, path, branch, base, record }) => {
+      mkdirSync(dirname(path), { recursive: true })
+      assertBranchRefMayBeCreated(project.path, branch)
+      // branch-ref-guard: assertBranchRefMayBeCreated
+      const child = portSpawn(project.path, ['git', 'worktree', 'add', '-B', branch, path, base])
+      if (existsSync(path)) record(base)
+      if (child.exitCode !== 0) {
+        const detail = child.stderr?.toString().trim() || `exit ${child.exitCode}`
+        const safe = screenCanonMirrorError(detail)
+        throw new Error(`git worktree add failed: ${safe}`)
+      }
+      if (!existsSync(path)) throw new Error(`git worktree add did not create ${path}`)
+      return base
+    },
+    changedPaths: (path) =>
+      splitNulPaths(
+        portCommand(path, ['git', ...nulPathListArgs(['diff', '--cached', '--name-only'])]),
       ),
-    }
-  },
+    stage: (path) => {
+      portCommand(path, ['git', 'add', '--all'])
+    },
+    commit: (path, subject, body) => {
+      portCommand(path, ['git', 'commit', '-m', subject, '-m', body])
+      return portCommand(path, ['git', 'rev-parse', 'HEAD'])
+    },
+    ...canonMirrorForgePort(githubEnvironment),
+    admitPullRequest: async (project, branch) => {
+      await assertPullRequestTaskCursorAdmission({
+        command: 'pr create',
+        project,
+        branch,
+        systemJob: CANON_MIRROR_JOB,
+        checkoutRoots: registeredCheckoutRoots(),
+      })
+    },
+    releaseBranch: (p, branch, expected) => {
+      assertBranchRefMayBeDeleted(p.path, branch)
+      // branch-ref-guard: assertBranchRefMayBeDeleted
+      portCommand(p.path, ['git', 'update-ref', '-d', `refs/heads/${branch}`, expected])
+    },
+    prepareRelease: prepareCloseOut,
+    releaseRun: (runId, preparation) => {
+      const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
+      const result = closeOutRunPrepared(runId, { intent: 'landed' }, preparation)
+      return {
+        ...result,
+        cursorCleanup: completePreparedTreeNaming(
+          result,
+          false,
+          clearCursorWorktrees,
+          (completed) => persistCloseOutDetail(completed, 'landed'),
+        ),
+      }
+    },
+  }
+  return port
 }
 
 type MirrorResult = { project: string; text: string; failed: boolean }
@@ -1006,7 +969,10 @@ export async function mirrorRepositoryCanon(input: {
     throw new Error(`unknown managed project ${JSON.stringify(input.project)}`)
   const results: MirrorResult[] = []
   for (const project of selected) {
-    const result = await mirrorProject(project, input.dryRun, input.port ?? systemCanonMirrorPort)
+    const port = input.port
+      ? input.port
+      : canonMirrorPortFor(await githubTokenEnvironmentForRepository(project.path, project))
+    const result = await mirrorProject(project, input.dryRun, port)
     results.push(result)
     if (result.failed && !input.dryRun) {
       try {

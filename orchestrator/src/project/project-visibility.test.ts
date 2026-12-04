@@ -20,15 +20,22 @@ test('a mismatched forge visibility is refused through the injected lookup', () 
 })
 
 test('a missing gh binary becomes the ordinary remedy-carrying visibility refusal', () => {
+  let receivedEnvironment: unknown
   expect(() =>
     assertForgeVisibility({
       project: 'example',
       repository: 'owner/example',
       declared: 'public',
       lookup: (repository) =>
-        githubForgeVisibilityLookup(repository, () => {
-          throw new Error('Executable not found in $PATH: gh')
-        }),
+        githubForgeVisibilityLookup(
+          repository,
+          (_argv, environment) => {
+            receivedEnvironment = environment
+            throw new Error('Executable not found in $PATH: gh')
+          },
+          { GH_TOKEN: 'fixture-token' },
+        ),
     }),
   ).toThrow('cleared by: restore gh access')
+  expect(receivedEnvironment).toEqual({ GH_TOKEN: 'fixture-token' })
 })

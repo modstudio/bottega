@@ -145,7 +145,7 @@
     "orchestrator/src/monitor/monitor-retrieval-pins.ts": 1,
     "orchestrator/src/pull-request/github-actions.ts": 1,
     "orchestrator/src/pull-request/pr-admission.ts": 1,
-    "orchestrator/src/pull-request/pr-merge.ts": 2,
+    "orchestrator/src/pull-request/pr-merge.ts": 1,
     "orchestrator/src/ratchet/ratchet-service.ts": 1,
     "orchestrator/src/reclaim/reclaim-commands.ts": 1,
     "orchestrator/src/release/release-entry-closure.ts": 1,

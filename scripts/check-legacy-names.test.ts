@@ -29,7 +29,20 @@ test('counts each legacy-name class in fixture text', () => {
     'mcp-name': 3,
     env: 2,
     'state-file': 1,
+    'retired-secret-name': 0,
   })
+})
+
+test('retired secret names count only exact quoted literals', () => {
+  const counts = countLegacyNames(
+    [
+      `'github-token'`,
+      `"claude-oauth-token"`,
+      `'./claude-oauth-token.ts'`,
+      `'fixture-github-token-x'`,
+    ].join('\n'),
+  )
+  expect(counts['retired-secret-name']).toBe(2)
 })
 
 test('does not count concern paths and limits only hub to known verbs', () => {

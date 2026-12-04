@@ -1,16 +1,22 @@
 // concern: GitHub merge-queue adapter
 /** Reads and mutates GitHub's merge queue without owning merge policy. */
 
+import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import { githubApi, githubCommand, githubGraphql, githubWorkflowRuns } from './github-actions.ts'
 import { type FailedMergeGroupRun, failedMergeGroupRunFromRuns } from './merge-group-run.ts'
 import type { MergeQueueObservation } from './merge-queue-decision.ts'
 
-export function githubMergeQueueState(cwd: string, nodeId: string): MergeQueueObservation {
+export function githubMergeQueueState(
+  cwd: string,
+  nodeId: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): MergeQueueObservation {
   const value = githubGraphql(
     cwd,
     'query($id:ID!){node(id:$id){... on PullRequest{state mergeCommit{oid} mergeQueueEntry{state enqueuedAt} timelineItems(last:1,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{reason createdAt}}}}}}',
     [`id=${nodeId}`],
     'merge-queue lookup',
+    githubEnvironment,
   ) as {
     data?: {
       node?: {
@@ -60,10 +66,13 @@ export function githubLandingComparison(
   repository: string,
   landingBranch: string,
   mergeCommit: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): string {
   const value = githubApi(
     cwd,
     `repos/${repository}/compare/${encodeURIComponent(landingBranch)}...${encodeURIComponent(mergeCommit)}`,
+    [],
+    githubEnvironment,
   ) as { status?: unknown }
   if (typeof value.status !== 'string') {
     throw new Error('landing comparison returned an unexpected JSON shape')
@@ -71,26 +80,39 @@ export function githubLandingComparison(
   return value.status.toLowerCase()
 }
 
-export function enqueuePullRequest(cwd: string, number: number, headCommit: string): void {
+export function enqueuePullRequest(
+  cwd: string,
+  number: number,
+  headCommit: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): void {
   githubCommand(
     cwd,
     ['pr', 'merge', String(number), '--auto', '--match-head-commit', headCommit],
     'merge-queue enqueue',
+    githubEnvironment,
   )
 }
 
-export function requeuePullRequest(cwd: string, nodeId: string, headCommit: string): void {
+export function requeuePullRequest(
+  cwd: string,
+  nodeId: string,
+  headCommit: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): void {
   githubGraphql(
     cwd,
     'mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}',
     [`id=${nodeId}`],
     'merge-queue dequeue',
+    githubEnvironment,
   )
   githubGraphql(
     cwd,
     'mutation($pullRequestId:ID!,$expectedHeadOid:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$pullRequestId,expectedHeadOid:$expectedHeadOid}){clientMutationId}}',
     [`pullRequestId=${nodeId}`, `expectedHeadOid=${headCommit}`],
     'merge-queue re-enqueue',
+    githubEnvironment,
   )
 }
 
@@ -100,12 +122,18 @@ export function githubFailedMergeGroupRun(
   baseBranch: string,
   pullRequestNumber: number,
   enqueuedAt: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): FailedMergeGroupRun | null {
   return failedMergeGroupRunFromRuns(
-    githubWorkflowRuns(cwd, repository, {
-      event: 'merge_group',
-      created: `>=${enqueuedAt}`,
-    }),
+    githubWorkflowRuns(
+      cwd,
+      repository,
+      {
+        event: 'merge_group',
+        created: `>=${enqueuedAt}`,
+      },
+      githubEnvironment,
+    ),
     baseBranch,
     pullRequestNumber,
   )

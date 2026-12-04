@@ -8,7 +8,6 @@ import {
   RECORD_TUNNEL_SCHEDULE_LABEL,
   schedulePlatformSupported,
 } from '../../../shared/schedule-policy.ts'
-import { secretSetRemedy } from '../config/secret-set-policy.ts'
 import type { Project, ProjectSettings } from '../project/projects.ts'
 import { developerNodeNotice } from './developer-node.ts'
 import {
@@ -24,6 +23,7 @@ import type { RepositoryFacts } from './repository-facts-types.ts'
 import type { DeclaredAgentRegistration } from './setup-agent-declarations.ts'
 import type { SetupFacts } from './setup-facts.ts'
 import type { GitHubTokenProbe } from './setup-gh-sign-in.ts'
+import { githubTokenSetRemedy } from './setup-github-token.ts'
 import type { LegacyPathSymlink } from './setup-legacy-path.ts'
 import {
   HARNESS_MCP_CATALOGUE,
@@ -398,7 +398,7 @@ export function deriveKeyPrefix(name: string, occupied: ReadonlySet<string>): st
 function ghSignedOutFix(probe: GitHubTokenProbe): string {
   return probe.state === 'unreadable'
     ? probe.reason
-    : `gh auth login --hostname github.com; or ${secretSetRemedy('github-token', 'user')}`
+    : `gh auth login --hostname github.com; or ${githubTokenSetRemedy()}`
 }
 
 function systemdLingerMessage(schedules: SetupFacts['schedules']): string {

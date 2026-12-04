@@ -2,15 +2,20 @@
 /** Owns the gh process port for Actions run listings and merge-queue GraphQL. */
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 
 type ProcessResult = { exitCode: number; stdout: string; stderr: string }
 
-function run(cwd: string, argv: string[]): ProcessResult {
+function run(
+  cwd: string,
+  argv: string[],
+  githubEnvironment: GitHubTokenEnvironment,
+): ProcessResult {
   const result = startBoundedSync(argv, {
     budget: 'gh',
     cwd,
-    env: targetGitEnvironment(cwd),
+    env: { ...targetGitEnvironment(cwd), ...githubEnvironment },
   })
   return {
     exitCode: result.exitCode,
@@ -19,16 +24,26 @@ function run(cwd: string, argv: string[]): ProcessResult {
   }
 }
 
-export function githubCommand(cwd: string, argv: string[], label: string): string {
-  const result = run(cwd, ['gh', ...argv])
+export function githubCommand(
+  cwd: string,
+  argv: string[],
+  label: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): string {
+  const result = run(cwd, ['gh', ...argv], githubEnvironment)
   if (result.exitCode !== 0) {
     throw new Error(`${label} failed: ${result.stderr || `exit ${result.exitCode}`}`)
   }
   return result.stdout
 }
 
-function githubJson(cwd: string, argv: string[], label: string): unknown {
-  const output = githubCommand(cwd, argv, label)
+function githubJson(
+  cwd: string,
+  argv: string[],
+  label: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): unknown {
+  const output = githubCommand(cwd, argv, label, githubEnvironment)
   try {
     return JSON.parse(output)
   } catch (cause) {
@@ -38,11 +53,17 @@ function githubJson(cwd: string, argv: string[], label: string): unknown {
   }
 }
 
-export function githubApi(cwd: string, path: string, fields: readonly string[] = []): unknown {
+export function githubApi(
+  cwd: string,
+  path: string,
+  fields: readonly string[] = [],
+  githubEnvironment: GitHubTokenEnvironment = {},
+): unknown {
   return githubJson(
     cwd,
     ['api', '--method', 'GET', path, ...fields.flatMap((field) => ['-f', field])],
     `gh api ${path}`,
+    githubEnvironment,
   )
 }
 
@@ -51,11 +72,13 @@ export function githubGraphql(
   query: string,
   fields: readonly string[],
   label: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): unknown {
   return githubJson(
     cwd,
     ['api', 'graphql', '-f', `query=${query}`, ...fields.flatMap((field) => ['-f', field])],
     label,
+    githubEnvironment,
   )
 }
 
@@ -71,6 +94,7 @@ export function githubWorkflowRuns(
   cwd: string,
   repository: string,
   query: { branch?: string; event?: string; created: string },
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): unknown[] {
   const values: unknown[] = []
   for (let page = 1; ; page += 1) {
@@ -79,7 +103,7 @@ export function githubWorkflowRuns(
     if (query.event) fields.push(`event=${query.event}`)
     fields.push(`created=${query.created}`)
     const batch = githubArray(
-      githubApi(cwd, `repos/${repository}/actions/runs`, fields),
+      githubApi(cwd, `repos/${repository}/actions/runs`, fields, githubEnvironment),
       'workflow_runs',
     )
     values.push(...batch)

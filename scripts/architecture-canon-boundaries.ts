@@ -211,6 +211,13 @@ export const canonMirrorDecisionBoundarySpecs: ImportBoundary[] = [
 ]
 
 const canonMirrorBoundarySpecs: ImportBoundary[] = [
+  {
+    name: 'canon-mirror-pull-request-boundary',
+    file: `${source}canon-mirror-pull-request.ts`,
+    allowed: [],
+    typeOnlyAllowed: [`${source}canon-mirror-port.ts`],
+    reason: 'Keep GitHub pull-request parsing a pure decision.',
+  },
   ...canonMirrorDecisionBoundarySpecs,
   {
     name: 'canon-apply-boundary',
@@ -245,12 +252,15 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
       `${source}canon-mirror-merge-decision.ts`,
       `${source}canon-mirror-revisions.ts`,
       `${source}canon-mirror-authoritative-snapshot.ts`,
+      `${source}canon-mirror-pull-request.ts`,
+      `${source}canon-mirror-port.ts`,
       'orchestrator/src/close/close-out.ts',
       'orchestrator/src/close/close-out-preparation.ts',
       'orchestrator/src/close/close-out-questions.ts',
       'orchestrator/src/close/close-out-tree-naming.ts',
       'orchestrator/src/branch/branch-ref-guard.ts',
       'orchestrator/src/database/db.ts',
+      'orchestrator/src/config/github-token.ts',
       'orchestrator/src/git/fetch-retry.ts',
       'orchestrator/src/git/git-environment.ts',
       'orchestrator/src/mcp/hub-notes.ts',

@@ -5,15 +5,16 @@
  */
 
 import type { Database } from 'bun:sqlite'
-import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.ts'
+import { BoundExceededError } from '../../../shared/call-budgets.ts'
 import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { recordMergeBranchLandings } from '../branch/branch-landing-service.ts'
+import {
+  type GitHubTokenEnvironment,
+  githubTokenEnvironmentForRepository,
+} from '../config/github-token.ts'
 import { enableSchemaReload, writableDb } from '../database/db.ts'
 import { passingGateForCommit } from '../gate/gate-passed.ts'
-import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
-import { targetGitEnvironment } from '../git/git-environment.ts'
 import { currentProjectRepository, type Project, projectAt } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { runReleasePreflight } from '../release/release-preflight-adapter.ts'
@@ -57,8 +58,12 @@ import {
   resolvePullRequestChange,
   triageRefusal,
 } from './pr-admission.ts'
-
 import { recordPullRequestCi } from './pr-ci-record.ts'
+import {
+  parsePullRequestCommand as parsed,
+  runPullRequestCommand as run,
+  successfulPullRequestCommand as successful,
+} from './pr-merge-command.ts'
 import {
   type PullRequestMergeFacts,
   recordPostMergeEvidence,
@@ -85,6 +90,7 @@ export type PullRequestMergeCommandOutcome = PullRequestMergeOutcome & {
 
 export type PullRequestMergeAdapter = PullRequestReleaseDecisionAdapter &
   MergeQueueWaitAdapter & {
+    githubEnvironment?: GitHubTokenEnvironment
     repository(project: Project): string | null
     view(cwd: string, target: string): PullRequestMergeFacts
     taskCursorAdmission?(project: Project, branch: string, database: Database): Promise<void>
@@ -155,47 +161,12 @@ export type PullRequestMergeAdapter = PullRequestReleaseDecisionAdapter &
     postLanding?: PullRequestPostLandingAdapter
   }
 
-type ProcessResult = { exitCode: number; stdout: string; stderr: string }
-
-function run(cwd: string, argv: string[]): ProcessResult {
-  const result = startBoundedSync(argv, {
-    budget: budgetForArgv(argv),
-    cwd,
-    env: targetGitEnvironment(cwd),
-  })
-  return {
-    exitCode: result.exitCode,
-    stdout: result.stdout.trim(),
-    stderr: result.stderr.trim(),
-  }
+type CliPullRequestMergeAdapter = PullRequestMergeAdapter & {
+  githubEnvironment: GitHubTokenEnvironment
 }
 
-function successful(cwd: string, argv: string[], label: string): string {
-  const result = runWithGitFetchRetry(argv, () => {
-    const attempt = run(cwd, argv)
-    return {
-      result: attempt,
-      succeeded: attempt.exitCode === 0,
-      stderr: attempt.stderr || `exit ${attempt.exitCode}`,
-    }
-  })
-  if (result.exitCode !== 0) {
-    throw new Error(`${label} failed: ${result.stderr || `exit ${result.exitCode}`}`)
-  }
-  return result.stdout
-}
-
-function parsed<T>(value: string, label: string): T {
-  try {
-    return JSON.parse(value) as T
-  } catch (cause) {
-    throw new Error(
-      `${label} returned invalid JSON: ${cause instanceof Error ? cause.message : String(cause)}`,
-    )
-  }
-}
-
-const cliPullRequestMergeAdapter: PullRequestMergeAdapter = {
+const cliPullRequestMergeAdapter: CliPullRequestMergeAdapter = {
+  githubEnvironment: {},
   repository(project) {
     return currentProjectRepository(project)
   },
@@ -223,6 +194,7 @@ const cliPullRequestMergeAdapter: PullRequestMergeAdapter = {
           'id,number,url,headRefOid,headRefName,baseRefName,title,state,mergeStateStatus,mergeCommit',
         ],
         'pull-request lookup',
+        this.githubEnvironment ?? {},
       ),
       'pull-request lookup',
     )
@@ -264,14 +236,11 @@ const cliPullRequestMergeAdapter: PullRequestMergeAdapter = {
   releasePreflight: runReleasePreflight,
   releaseDecision: pullRequestReleaseDecisionAtHead,
   checks(cwd, number) {
-    const result = run(cwd, [
-      'gh',
-      'pr',
-      'checks',
-      String(number),
-      '--json',
-      'name,bucket,state,link',
-    ])
+    const result = run(
+      cwd,
+      ['gh', 'pr', 'checks', String(number), '--json', 'name,bucket,state,link'],
+      this.githubEnvironment ?? {},
+    )
     if (![0, 1, 8].includes(result.exitCode)) {
       throw new Error(
         `pull-request check lookup failed: ${result.stderr || `exit ${result.exitCode}`}`,
@@ -326,12 +295,15 @@ const cliPullRequestMergeAdapter: PullRequestMergeAdapter = {
     return resolvePullRequestChange(cwd, headCommit, database, undefined, headBranch)
   },
   recordLandings(change, pullRequest) {
-    recordMergeBranchLandings({
-      project: change.project,
-      taskBranch: pullRequest.headBranch,
-      admittedHead: pullRequest.headCommit,
-      number: pullRequest.number,
-    })
+    recordMergeBranchLandings(
+      {
+        project: change.project,
+        taskBranch: pullRequest.headBranch,
+        admittedHead: pullRequest.headCommit,
+        number: pullRequest.number,
+      },
+      this.githubEnvironment ?? {},
+    )
   },
   recordCi(change, pullRequest, database) {
     const result = recordPullRequestCi({
@@ -339,6 +311,7 @@ const cliPullRequestMergeAdapter: PullRequestMergeAdapter = {
       target: String(pullRequest.number),
       cwd: change.project.path,
       database,
+      githubEnvironment: this.githubEnvironment,
     })
     return result.complete ? undefined : result.error
   },
@@ -357,6 +330,7 @@ const cliPullRequestMergeAdapter: PullRequestMergeAdapter = {
         headCommit,
       ],
       'pull-request merge',
+      this.githubEnvironment ?? {},
     )
   },
   mergeCommit(cwd, number) {
@@ -365,6 +339,7 @@ const cliPullRequestMergeAdapter: PullRequestMergeAdapter = {
         cwd,
         ['gh', 'pr', 'view', String(number), '--json', 'mergeCommit'],
         'merge-commit lookup',
+        this.githubEnvironment ?? {},
       ),
       'merge-commit lookup',
     )
@@ -374,19 +349,32 @@ const cliPullRequestMergeAdapter: PullRequestMergeAdapter = {
     return value.mergeCommit.oid
   },
   queueState(cwd, nodeId) {
-    return githubMergeQueueState(cwd, nodeId)
+    return githubMergeQueueState(cwd, nodeId, this.githubEnvironment ?? {})
   },
   landingComparison(cwd, repository, landingBranch, mergeCommit) {
-    return githubLandingComparison(cwd, repository, landingBranch, mergeCommit)
+    return githubLandingComparison(
+      cwd,
+      repository,
+      landingBranch,
+      mergeCommit,
+      this.githubEnvironment ?? {},
+    )
   },
   enqueue(cwd, number, headCommit) {
-    enqueuePullRequest(cwd, number, headCommit)
+    enqueuePullRequest(cwd, number, headCommit, this.githubEnvironment ?? {})
   },
   requeue(cwd, nodeId, headCommit) {
-    requeuePullRequest(cwd, nodeId, headCommit)
+    requeuePullRequest(cwd, nodeId, headCommit, this.githubEnvironment ?? {})
   },
   failedMergeGroupRun(cwd, repository, baseBranch, pullRequestNumber, enqueuedAt) {
-    return githubFailedMergeGroupRun(cwd, repository, baseBranch, pullRequestNumber, enqueuedAt)
+    return githubFailedMergeGroupRun(
+      cwd,
+      repository,
+      baseBranch,
+      pullRequestNumber,
+      enqueuedAt,
+      this.githubEnvironment ?? {},
+    )
   },
   now: Date.now,
   wait(milliseconds) {
@@ -399,8 +387,9 @@ const cliPullRequestMergeAdapter: PullRequestMergeAdapter = {
 
 export function cliPullRequestMergeAdapterWithPostLanding(
   postLanding: PullRequestPostLandingAdapter,
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): PullRequestMergeAdapter {
-  return { ...cliPullRequestMergeAdapter, postLanding }
+  return { ...cliPullRequestMergeAdapter, githubEnvironment, postLanding }
 }
 
 function mergedChangeNeedsWorkflowPromotion(paths: readonly string[]): boolean {
@@ -977,7 +966,7 @@ async function completeMerge(input: {
 export async function mergePullRequest(
   target: string,
   cwd = process.cwd(),
-  adapter: PullRequestMergeAdapter = cliPullRequestMergeAdapter,
+  adapter?: PullRequestMergeAdapter,
   injectedDatabase?: Database,
   releaseRequired = false,
   depth?: string,
@@ -1002,12 +991,16 @@ export async function mergePullRequest(
       ),
     )
   }
+  const selectedAdapter = adapter ?? {
+    ...cliPullRequestMergeAdapter,
+    githubEnvironment: await githubTokenEnvironmentForRepository(cwd, project),
+  }
   const depthRefusal = shipToDepthRefusal(release.rungs, depth, project.name)
   if (depthRefusal) throw new Error(depthRefusal)
   return await completeMerge({
     target,
     cwd,
-    adapter,
+    adapter: selectedAdapter,
     database,
     project,
     landingBranch,

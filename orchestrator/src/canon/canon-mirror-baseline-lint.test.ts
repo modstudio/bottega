@@ -10,7 +10,7 @@ import {
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { setDoc } from '../doc/docs.ts'
 import { upsertProject } from '../project/projects.ts'
-import { mirrorRepositoryCanon, systemCanonMirrorPort } from './canon-mirror.ts'
+import { canonMirrorPortFor, mirrorRepositoryCanon } from './canon-mirror.ts'
 
 function repository(): string {
   const root = mkdtempSync(join(tmpdir(), 'canon-mirror-baseline-lint-'))
@@ -52,7 +52,7 @@ test('a pre-existing canon lint finding does not stop publication', async () => 
       project: 'canon-mirror-baseline-lint',
       dryRun: false,
       port: {
-        ...systemCanonMirrorPort,
+        ...canonMirrorPortFor({}),
         fetch: () => {},
         localBranch: () => false,
         refTip: () => head,

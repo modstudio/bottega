@@ -1,14 +1,13 @@
 // concern: doctor
 /** Knows local agent auth probes. Must not know routing, dispatch, or run outcomes. */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { readEnvValuesWithHosted } from '../../../shared/env-source.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { forwardedChildEnvironment } from '../sandbox/record-connection-env.ts'
 import {
   CLAUDE_OAUTH_ENV_NAME,
-  CLAUDE_OAUTH_SECRET_NAME,
   type ClaudeOAuthResolutionOptions,
+  type ClaudeOAuthResolver,
+  claudeOAuthCredentialSetCommand,
   resolveClaudeOAuthTokenForHarness,
 } from './claude-oauth-token.ts'
 
@@ -44,7 +43,7 @@ type AuthSpawn = (
 
 type AgentAuthCheckDependencies = {
   spawn?: AuthSpawn
-  resolveSecret?: typeof readEnvValuesWithHosted
+  resolveClaudeOAuth?: ClaudeOAuthResolver
   resolutionOptions?: ClaudeOAuthResolutionOptions
   environment?: NodeJS.ProcessEnv
 }
@@ -56,9 +55,9 @@ type AgentAuthPreparation =
 const STORED_LOGIN_DETAIL = 'stored login found; not verified with the server'
 const CLAUDE_OAUTH_READY_DETAIL = 'accepted locally, not verified with the server'
 const CLAUDE_OAUTH_ABSENT_DETAIL = renderRefusal(
-  refusal('agent-auth.claude-oauth-token-absent', '', {
+  refusal('agent-auth.anthropic-oauth-token-absent', '', {
     kind: 'command',
-    argv: [PLATFORM_SLUG, 'machine', 'config', 'secret', 'set', CLAUDE_OAUTH_SECRET_NAME],
+    argv: claudeOAuthCredentialSetCommand().split(' '),
   }),
 ).trimStart()
 const AUTH_CHECK_TIMEOUT_MS = 3_000
@@ -92,7 +91,8 @@ const strategies: Readonly<Record<string, AgentAuthStrategy>> = {
       try {
         const token = await resolveClaudeOAuthTokenForHarness(
           'claude-code',
-          dependencies.resolveSecret,
+          undefined,
+          dependencies.resolveClaudeOAuth,
           dependencies.resolutionOptions,
         )
         if (token === undefined)

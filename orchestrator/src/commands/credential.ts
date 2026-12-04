@@ -286,6 +286,8 @@ function registerPreferenceCommand(credential: Command): void {
       }
       const slot = parseCredentialSlot(options.use!)
       if (!slot) throw new Error(`--use must be ${CREDENTIAL_SLOTS.join(', ')}`)
+      const { assertCredentialPayerAllowed } = await import('../config/credential-service.ts')
+      assertCredentialPayerAllowed(target, slot.payer)
       await client.putCredentialPreference({ ...input, ...slot }, destination)
     })
 }

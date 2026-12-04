@@ -51,8 +51,10 @@ export const agentProbeModules = [
     '../../../shared/secret-resolution-failure.ts',
   ]),
   module('orchestrator/src/agent/claude-oauth-token.ts', [
-    '../../../shared/env-source.ts',
+    '../../../shared/brand.ts',
     '../../../shared/record-remedies.ts',
+    '../../../shared/secret-resolution-failure.ts',
+    '../config/credential-service.ts',
     './secret-resolution-retry.ts',
     './worker-launch-env.ts',
   ]),

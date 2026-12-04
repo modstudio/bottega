@@ -5,6 +5,11 @@ import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { log } from './support.ts'
 
+async function recordLanding(branch: string, pr: number) {
+  const { recordBranchLanding } = await import('../branch/branch-landing-service.ts')
+  return recordBranchLanding(branch, pr)
+}
+
 export function register(program: Command): void {
   const branches = program
     .command('branches')
@@ -58,8 +63,7 @@ export function register(program: Command): void {
     .option('--json', 'write the landing record as JSON')
     .allowExcessArguments(false)
     .action(async (branch, options) => {
-      const { recordBranchLanding } = await import('../branch/branch-landing-service.ts')
-      const report = recordBranchLanding(branch, Number(options.pr))
+      const report = await recordLanding(branch, Number(options.pr))
       log(
         options.json
           ? JSON.stringify(report)

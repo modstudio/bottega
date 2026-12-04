@@ -5,6 +5,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel } from '../../../shared/git.ts'
 import { installationIdentity } from '../../../shared/install-root.ts'
 import { flagValue } from '../cli/args.ts'
+import {
+  type GitHubTokenEnvironment,
+  githubTokenEnvironmentForRepository,
+} from '../config/github-token.ts'
 import { GATE_FACTS_ENV, parseGateFacts, projectAtGateFacts } from '../gate/gate-facts.ts'
 import { type Project, projectAt, projectByName } from '../project/projects.ts'
 import {
@@ -98,8 +102,17 @@ function spellingCommand(argv: string[], presentation: Presentation): void {
   }
 }
 
-function spawnText(argv: string[], cwd: string, label: string): string {
-  const result = startBoundedSync(argv, { budget: 'process-table', cwd })
+function spawnText(
+  argv: string[],
+  cwd: string,
+  label: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): string {
+  const result = startBoundedSync(argv, {
+    budget: 'process-table',
+    cwd,
+    env: { ...process.env, ...githubEnvironment },
+  })
   if (result.exitCode !== 0) {
     const detail = result.stderr.toString().trim()
     throw new Error(`${label} failed with exit ${result.exitCode}${detail ? `: ${detail}` : ''}`)
@@ -166,10 +179,12 @@ async function attributionCommand(argv: string[], presentation: Presentation): P
   if (mode.kind === 'message') {
     findings = sourcedAttributionFindings('message', readFileSync(resolve(cwd, mode.file), 'utf8'))
   } else if (mode.kind === 'pr') {
+    const githubEnvironment = await githubTokenEnvironmentForRepository(root, project)
     const output = spawnText(
       ['gh', 'pr', 'view', mode.value, '--json', 'title,body'],
       root,
       `gh pr view ${mode.value}`,
+      githubEnvironment,
     )
     const value = JSON.parse(output) as { title?: unknown; body?: unknown }
     if (typeof value.title !== 'string' || typeof value.body !== 'string') {

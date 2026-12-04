@@ -2,6 +2,10 @@
 /** Gathers holder, cursor, and open-PR facts so a held close-out report can carry in-flight work. */
 
 import { existsSync } from 'node:fs'
+import {
+  type GitHubTokenEnvironment,
+  githubTokenEnvironmentForRepository,
+} from '../config/github-token.ts'
 import { db } from '../database/db.ts'
 import { gitResult } from '../git/git-environment.ts'
 import { isReadOnlyRepositoryJob } from '../jobs/jobs.ts'
@@ -12,6 +16,7 @@ import {
   heldTreeLiveHolderInFlight,
   pullRequestLookupNeeded,
 } from '../landing-tree/landing-tree.ts'
+import { projectByName } from '../project/projects.ts'
 import {
   type TaskFlowCloseOutStageRow as CursorRow,
   taskFlowReadStore,
@@ -86,6 +91,7 @@ export function lookupOpenPr(
   cwd: string,
   branch: string,
   timeoutMs = OPEN_PR_TIMEOUT_MS,
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): HeldTreeOpenPr | null {
   if (!branch || !cwd || !existsSync(cwd) || timeoutMs <= 0) return null
   try {
@@ -103,7 +109,13 @@ export function lookupOpenPr(
         '--limit',
         '1',
       ],
-      { cwd, stdout: 'pipe', stderr: 'pipe', timeout: Math.min(OPEN_PR_TIMEOUT_MS, timeoutMs) },
+      {
+        cwd,
+        stdout: 'pipe',
+        stderr: 'pipe',
+        timeout: Math.min(OPEN_PR_TIMEOUT_MS, timeoutMs),
+        env: { ...process.env, ...githubEnvironment },
+      },
     )
     return result.exitCode === 0 ? parseOpenPr(result.stdout.toString()) : null
   } catch {
@@ -187,7 +199,18 @@ async function inFlightForHold(
   if (!pullRequestLookupNeeded(hold, treeClean)) {
     return heldTreeInFlight({ ...base, openPr: null, treeClean, treeHead: null })
   }
-  const openPr = run.branch ? lookupOpenPr(worktree, run.branch) : null
+  const project = run.repo && existsSync(worktree) ? projectByName(run.repo) : null
+  let githubEnvironment: GitHubTokenEnvironment = {}
+  if (project) {
+    try {
+      githubEnvironment = await githubTokenEnvironmentForRepository(worktree, project)
+    } catch {
+      // Close-out annotation is best-effort and must retain held-tree facts when credentials fail.
+    }
+  }
+  const openPr = run.branch
+    ? lookupOpenPr(worktree, run.branch, undefined, githubEnvironment)
+    : null
   const compareHead = hold !== 'landing-progress' && treeClean && Boolean(openPr?.headOid)
   return heldTreeInFlight({
     ...base,

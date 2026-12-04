@@ -2,10 +2,14 @@
 /** Resolves and applies GitHub CLI sign-in from the sealed machine configuration. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { resolveEnvValuesWithHosted } from '../../../shared/env-source.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
-import { secretSetRemedy } from '../config/secret-set-policy.ts'
+import {
+  type OptionalCredentialResolver,
+  resolveOptionalCredential,
+} from '../config/credential-service.ts'
+import { GITHUB_TOKEN_PATH, githubTokenIdentity } from '../config/github-token.ts'
 import { runWithSecretOnStdin, type SecretStdinRunResult } from '../config/secret-stdin-run.ts'
+import { githubTokenSetRemedy } from './setup-github-token.ts'
 import {
   commandFailureReason,
   resultFailure,
@@ -14,23 +18,37 @@ import {
   type SetupCommandRunner,
 } from './setup-mcp.ts'
 
-const GITHUB_TOKEN_SECRET = 'github-token'
-const SECRET_REMEDY = secretSetRemedy(GITHUB_TOKEN_SECRET, 'user')
+const GITHUB_TOKEN_IDENTITY = githubTokenIdentity()
 const GH_SIGNED_OUT_TEXT = 'not logged into any'
 export type GitHubTokenProbe =
   | { state: 'resolved' }
   | { state: 'not-set' }
   | { state: 'unreadable'; reason: string }
 export type SetupSecretStdinRunner = (
-  secretName: string,
+  credentialName: string,
   argv: readonly string[],
 ) => Promise<SecretStdinRunResult>
 
+async function runWithGitHubTokenOnStdin(
+  credentialName: string,
+  argv: readonly string[],
+): Promise<SecretStdinRunResult> {
+  return runWithSecretOnStdin(credentialName, argv, undefined, async () => {
+    const result = await resolveOptionalCredential(GITHUB_TOKEN_IDENTITY)
+    if (result.state === 'absent')
+      throw new Error(`${GITHUB_TOKEN_PATH} does not resolve; run ${githubTokenSetRemedy()}`)
+    return {
+      values: { [credentialName]: result.value },
+      sealedEmpty: [],
+    }
+  })
+}
+
 export async function probeGitHubToken(
-  resolve: typeof resolveEnvValuesWithHosted = resolveEnvValuesWithHosted,
+  resolve: OptionalCredentialResolver = resolveOptionalCredential,
 ): Promise<GitHubTokenProbe> {
   try {
-    return (await resolve([GITHUB_TOKEN_SECRET])).values[GITHUB_TOKEN_SECRET] === undefined
+    return (await resolve(GITHUB_TOKEN_IDENTITY)).state === 'absent'
       ? { state: 'not-set' }
       : { state: 'resolved' }
   } catch (error) {
@@ -61,7 +79,7 @@ export function classifyGitHubAuthStatus(
 export async function applyGitHubSignIn(
   action: { bin: string },
   command: SetupCommandRunner,
-  withSecret: SetupSecretStdinRunner = runWithSecretOnStdin,
+  withSecret: SetupSecretStdinRunner = runWithGitHubTokenOnStdin,
 ): Promise<{ status: 'applied' | 'unchanged'; message: string | null }> {
   const statusArgv = [action.bin, 'auth', 'status', '--hostname', 'github.com']
   const status = command(statusArgv, SETUP_COMMAND_TIMEOUT_MS)
@@ -76,14 +94,14 @@ export async function applyGitHubSignIn(
   }
 
   const loginArgv = [action.bin, 'auth', 'login', '--hostname', 'github.com', '--with-token']
-  const login = await withSecret(GITHUB_TOKEN_SECRET, loginArgv)
+  const login = await withSecret(GITHUB_TOKEN_PATH, loginArgv)
   if (login.exitCode !== 0) {
     const logoutArgv = [action.bin, 'auth', 'logout', '--hostname', 'github.com']
     const logout = command(logoutArgv, SETUP_COMMAND_TIMEOUT_MS)
     const reason = login.stderr.trim() || `exit code ${login.exitCode}`
     const logoutFailure = resultFailure(logout)
     throw new Error(
-      `${GITHUB_TOKEN_SECRET} was rejected: ${reason}; replace it with ${SECRET_REMEDY}${
+      `${GITHUB_TOKEN_PATH} was rejected: ${reason}; replace it with ${githubTokenSetRemedy()}${
         logoutFailure
           ? `; gh auth logout --hostname github.com also failed (${commandFailureReason(logout)}), so gh may still hold the rejected sign-in`
           : ''

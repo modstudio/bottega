@@ -262,6 +262,12 @@ export const settingsModules: SettingsModule[] = [
     './config-service.ts',
     './credential-presentation.ts',
   ]),
+  module('orchestrator/src/config/github-token.ts', [
+    '../../../shared/bounded-process.ts',
+    '../../../shared/github-repository.ts',
+    '../git/git-environment.ts',
+    './credential-service.ts',
+  ]),
   module('orchestrator/src/config/operator-credential.ts', [
     '../../../shared/bounded-fetch.ts',
     '../../../shared/brand.ts',

@@ -7,6 +7,7 @@ export type { PullRequestView } from './pull-request-view.ts'
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.ts'
+import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import type { Project } from '../project/projects.ts'
 
@@ -34,7 +35,12 @@ export type PullRequestNameCheck<T extends PullRequestHead = MergedPullRequest> 
   | { error: string }
   | null
 
-function command(cwd: string, argv: string[], label: string): string {
+function command(
+  cwd: string,
+  argv: string[],
+  label: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): string {
   let process: ReturnType<typeof startBoundedSync>
   try {
     // Output is parsed, so a forced-color environment must not reach gh or git.
@@ -42,7 +48,7 @@ function command(cwd: string, argv: string[], label: string): string {
     process = startBoundedSync(argv, {
       budget: budgetForArgv(argv),
       cwd,
-      env: { ...env, NO_COLOR: '1' },
+      env: { ...env, ...githubEnvironment, NO_COLOR: '1' },
     })
   } catch (error) {
     if (error instanceof BoundExceededError) throw error
@@ -101,6 +107,7 @@ function listPullRequests(
   limit: number,
   state: 'merged',
   json: string,
+  githubEnvironment?: GitHubTokenEnvironment,
 ): PullRequestListing<MergedPullRequest>
 function listPullRequests(
   project: Project,
@@ -108,6 +115,7 @@ function listPullRequests(
   limit: number,
   state: 'all',
   json: string,
+  githubEnvironment?: GitHubTokenEnvironment,
 ): PullRequestListing
 function listPullRequests(
   project: Project,
@@ -115,11 +123,13 @@ function listPullRequests(
   limit: number,
   state: 'all' | 'merged',
   json: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): PullRequestListing {
   const output = command(
     project.path,
     ['gh', 'pr', 'list', '--state', state, ...filters, '--limit', String(limit), '--json', json],
     'pull-request listing',
+    githubEnvironment,
   )
   let value: unknown
   try {
@@ -143,13 +153,24 @@ function listPullRequests(
 
 const PULL_REQUEST_JSON = 'number,state,headRefName,headRefOid,title,mergeCommit,mergedAt'
 
-export function mergedPullRequests(project: Project): PullRequestListing<MergedPullRequest> {
-  return listPullRequests(project, [], GH_MERGED_PR_LIMIT, 'merged', PULL_REQUEST_JSON)
+export function mergedPullRequests(
+  project: Project,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): PullRequestListing<MergedPullRequest> {
+  return listPullRequests(
+    project,
+    [],
+    GH_MERGED_PR_LIMIT,
+    'merged',
+    PULL_REQUEST_JSON,
+    githubEnvironment,
+  )
 }
 
 export function targetedMergedPullRequests(
   project: Project,
   filter: { head: string } | { search: string },
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): PullRequestListing<MergedPullRequest> {
   const filters = 'head' in filter ? ['--head', filter.head] : ['--search', filter.search]
   return listPullRequests(
@@ -158,6 +179,7 @@ export function targetedMergedPullRequests(
     GH_TARGETED_MERGED_PR_LIMIT,
     'merged',
     PULL_REQUEST_JSON,
+    githubEnvironment,
   )
 }
 
@@ -165,6 +187,7 @@ export function targetedMergedPullRequests(
 export function targetedTaskBranchPullRequests(
   project: Project,
   branch: string,
+  githubEnvironment: GitHubTokenEnvironment = {},
 ): PullRequestListing {
   return listPullRequests(
     project,
@@ -172,11 +195,16 @@ export function targetedTaskBranchPullRequests(
     GH_TARGETED_MERGED_PR_LIMIT,
     'all',
     PULL_REQUEST_JSON,
+    githubEnvironment,
   )
 }
 
 /** Confirm a numbered pull request's merge state through gh. */
-export function viewPullRequest(project: Project, reference: number | string): PullRequestView {
+export function viewPullRequest(
+  project: Project,
+  reference: number | string,
+  githubEnvironment: GitHubTokenEnvironment = {},
+): PullRequestView {
   const output = command(
     project.path,
     [
@@ -188,6 +216,7 @@ export function viewPullRequest(project: Project, reference: number | string): P
       'state,mergedAt,mergeCommit,headRefName,baseRefName,url',
     ],
     `gh pr view ${reference}`,
+    githubEnvironment,
   )
   let value: unknown
   try {

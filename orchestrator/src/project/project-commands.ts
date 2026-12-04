@@ -41,10 +41,17 @@ import {
   type SettingsPatchEffect,
   settingsPatchEffect,
 } from './project-settings-patch.ts'
+import type { ForgeVisibilityLookup } from './project-visibility.ts'
+import { projectVisibilityLookup } from './project-visibility-credential.ts'
+import {
+  verifyAndRecordVisibility,
+  verifyWrittenVisibility,
+  writesVisibility,
+} from './project-visibility-record.ts'
 import {
   assertProjectRename,
   assertRegisterBranches,
-  assertRegisterVisibility,
+  currentProjectRepository,
   isProjectRepository,
   type Project,
   type ProjectSettings,
@@ -318,7 +325,11 @@ export async function addProject(
   const incomplete = incompleteWorktreeProblems(candidate)
   if (incomplete.length && !input.allowIncomplete) throw new Error(incomplete.join('\n'))
   assertProjectAddRegisterBranches(candidate, trunkSource)
-  verifyAndRecordVisibility(candidate)
+  const visibilityLookup = await projectVisibilityLookup(
+    currentProjectRepository(candidate),
+    candidate,
+  )
+  verifyAndRecordVisibility(candidate, visibilityLookup)
   const repositoryBeforeVerification = candidate.settings.repository
   verifyAndRecordProjectRepository(candidate)
   const wasRetired = Boolean(retiredProjectByName(input.name))
@@ -680,22 +691,6 @@ function writesKeyPrefixes(patch: Record<string, unknown> | undefined): boolean 
   return Boolean(patch && Object.hasOwn(patch, 'keyPrefixes'))
 }
 
-function writesVisibility(patch: Record<string, unknown> | undefined): boolean {
-  return Boolean(patch && Object.hasOwn(patch, 'visibility'))
-}
-
-function verifyAndRecordVisibility(candidate: Project): void {
-  const repository = assertRegisterVisibility(candidate)
-  if (repository) candidate.settings.visibilityRepository = repository
-}
-
-function verifyWrittenVisibility(
-  patch: Record<string, unknown> | undefined,
-  candidate: Project,
-): void {
-  if (writesVisibility(patch)) verifyAndRecordVisibility(candidate)
-}
-
 async function persistSetProject(
   currentName: string,
   nextName: string,
@@ -744,6 +739,7 @@ function validateProjectSetCandidate(
   candidate: Project,
   settingsPatch: Record<string, unknown> | undefined,
   flags: ProjectFlags,
+  visibilityLookup?: ForgeVisibilityLookup,
 ): void {
   const lensSpaceId = effectiveProjectSpace(db(), project.name)
   const malformed = validateRegisterWrite({
@@ -765,7 +761,7 @@ function validateProjectSetCandidate(
   const incomplete = incompleteWorktreeProblems(candidate)
   if (incomplete.length && !flags.has('allow-incomplete')) throw new Error(incomplete.join('\n'))
   assertRegisterBranches(candidate)
-  verifyWrittenVisibility(settingsPatch, candidate)
+  verifyWrittenVisibility(settingsPatch, candidate, visibilityLookup)
   verifyAndRecordProjectRepository(candidate)
 }
 
@@ -808,7 +804,14 @@ async function setProjectCommand(
   )
   const { settings, before: settingsBefore } = patchedProjectSettings(project, settingsPatch)
   const candidate = projectSetCandidate(project, name, flags, settings)
-  validateProjectSetCandidate(project, candidate, settingsPatch, flags)
+  const repository = writesVisibility(settingsPatch) ? currentProjectRepository(candidate) : null
+  validateProjectSetCandidate(
+    project,
+    candidate,
+    settingsPatch,
+    flags,
+    await projectVisibilityLookup(repository, candidate),
+  )
   const previousTrunk = typeof project.settings.trunk === 'string' ? project.settings.trunk : null
   const destination = await hostedProjectDestination(candidate.name, candidate.settings)
   await refuseHostedProjectSpaceChange(project, candidate.settings, destination)

@@ -14,7 +14,10 @@ export type ForgeVisibilityLookup = (repository: string) => {
   stderr: string
 }
 
-type GhSpawn = (argv: string[]) => {
+type GhSpawn = (
+  argv: string[],
+  environment: Readonly<Record<string, string>>,
+) => {
   exitCode: number
   stdout: { toString(): string }
   stderr: { toString(): string }
@@ -23,10 +26,15 @@ type GhSpawn = (argv: string[]) => {
 /** Forge lookup whose failure result retains the project-set remedy path. */
 export function githubForgeVisibilityLookup(
   repository: string,
-  spawn: GhSpawn = (argv) => startBoundedSync(argv, { budget: 'gh' }),
+  spawn: GhSpawn = (argv, environment) =>
+    startBoundedSync(argv, { budget: 'gh', env: { ...process.env, ...environment } }),
+  githubEnvironment: Readonly<Record<string, string>> = {},
 ): ReturnType<ForgeVisibilityLookup> {
   try {
-    const result = spawn(['gh', 'repo', 'view', repository, '--json', 'visibility'])
+    const result = spawn(
+      ['gh', 'repo', 'view', repository, '--json', 'visibility'],
+      githubEnvironment,
+    )
     return {
       exitCode: result.exitCode,
       stdout: result.stdout.toString(),
