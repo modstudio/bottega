@@ -42,7 +42,7 @@ import {
   settingsPatchEffect,
 } from './project-settings-patch.ts'
 import type { ForgeVisibilityLookup } from './project-visibility.ts'
-import { projectVisibilityLookup as v } from './project-visibility-credential.ts'
+import { projectVisibilityLookup } from './project-visibility-credential.ts'
 import {
   assertProjectRename,
   assertRegisterBranches,
@@ -321,7 +321,11 @@ export async function addProject(
   const incomplete = incompleteWorktreeProblems(candidate)
   if (incomplete.length && !input.allowIncomplete) throw new Error(incomplete.join('\n'))
   assertProjectAddRegisterBranches(candidate, trunkSource)
-  verifyAndRecordVisibility(candidate, await v(currentProjectRepository(candidate), candidate))
+  const visibilityLookup = await projectVisibilityLookup(
+    currentProjectRepository(candidate),
+    candidate,
+  )
+  verifyAndRecordVisibility(candidate, visibilityLookup)
   const repositoryBeforeVerification = candidate.settings.repository
   verifyAndRecordProjectRepository(candidate)
   const wasRetired = Boolean(retiredProjectByName(input.name))
@@ -819,7 +823,7 @@ async function setProjectCommand(
     candidate,
     settingsPatch,
     flags,
-    await v(repository, candidate),
+    await projectVisibilityLookup(repository, candidate),
   )
   const previousTrunk = typeof project.settings.trunk === 'string' ? project.settings.trunk : null
   const destination = await hostedProjectDestination(candidate.name, candidate.settings)
