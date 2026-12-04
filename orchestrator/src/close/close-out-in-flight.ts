@@ -199,7 +199,7 @@ async function inFlightForHold(
   if (!pullRequestLookupNeeded(hold, treeClean)) {
     return heldTreeInFlight({ ...base, openPr: null, treeClean, treeHead: null })
   }
-  const project = run.repo ? projectByName(run.repo) : null
+  const project = run.repo && existsSync(worktree) ? projectByName(run.repo) : null
   const githubEnvironment = project
     ? await githubTokenEnvironmentForRepository(worktree, project)
     : {}

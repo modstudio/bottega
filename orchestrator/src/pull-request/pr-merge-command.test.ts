@@ -10,7 +10,7 @@ test('the resolved GitHub token reaches only the child environment', () => {
     { GH_TOKEN: token },
     (argv, options) => {
       observed = { argv, env: options.env }
-      return { exitCode: 0, stdout: Buffer.from('{}'), stderr: Buffer.from('') } as never
+      return { exitCode: 0, stdout: '{}', stderr: '' } as never
     },
   )
   expect(result.exitCode).toBe(0)
