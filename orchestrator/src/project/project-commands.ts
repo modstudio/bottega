@@ -44,9 +44,13 @@ import {
 import type { ForgeVisibilityLookup } from './project-visibility.ts'
 import { projectVisibilityLookup } from './project-visibility-credential.ts'
 import {
+  verifyAndRecordVisibility,
+  verifyWrittenVisibility,
+  writesVisibility,
+} from './project-visibility-record.ts'
+import {
   assertProjectRename,
   assertRegisterBranches,
-  assertRegisterVisibility,
   currentProjectRepository,
   isProjectRepository,
   type Project,
@@ -685,23 +689,6 @@ function printSettingsEffect(
 
 function writesKeyPrefixes(patch: Record<string, unknown> | undefined): boolean {
   return Boolean(patch && Object.hasOwn(patch, 'keyPrefixes'))
-}
-
-function writesVisibility(patch: Record<string, unknown> | undefined): boolean {
-  return Boolean(patch && Object.hasOwn(patch, 'visibility'))
-}
-
-function verifyAndRecordVisibility(candidate: Project, lookup?: ForgeVisibilityLookup): void {
-  const repository = assertRegisterVisibility(candidate, lookup)
-  if (repository) candidate.settings.visibilityRepository = repository
-}
-
-function verifyWrittenVisibility(
-  patch: Record<string, unknown> | undefined,
-  candidate: Project,
-  lookup?: ForgeVisibilityLookup,
-): void {
-  if (writesVisibility(patch)) verifyAndRecordVisibility(candidate, lookup)
 }
 
 async function persistSetProject(
