@@ -37,6 +37,50 @@ test('a workflow step entry accepts only a slug or an exact sequence reference',
   )
   expect(workflowModeStepError({ step: 'review' })).toContain('must be a step slug or exactly')
   expect(workflowModeStepError({ sequence: 4 })).toContain('must be a step slug or exactly')
+  expect(workflowModeStepError({ step: 'review', when: [] })).toContain(
+    'when must be a non-empty condition list',
+  )
+})
+
+test('a malformed condition list refusal names the accepted list form', () => {
+  expect(workflowModeStepError({ step: 'review', when: [{ step: 'prepare' }] })).toContain(
+    '{"step":"<slug>","when":[{"step":"<slug>","outcome":[...]}]}',
+  )
+})
+
+test('condition validation checks every condition in an any-of list', () => {
+  const catalogue = ['first', 'second', 'conditional'].map(
+    (slug): CatalogueStep => ({
+      slug,
+      title: slug,
+      body: '',
+      floor: ['ruling'],
+      outcomes: ['yes', 'no'],
+      jobs: [],
+      actions: [],
+      autonomy: 'auto',
+      needs: [],
+    }),
+  )
+  expect(
+    workflowConditionErrors(
+      'default',
+      [
+        { slug: 'first' },
+        {
+          slug: 'conditional',
+          when: [
+            { step: 'first', outcome: ['yes'] },
+            { step: 'second', outcome: ['yes'] },
+          ],
+        },
+        { slug: 'second' },
+      ],
+      catalogue,
+    ),
+  ).toContain(
+    'mode "default" step "conditional" condition step "second" must be an earlier step in the expanded mode',
+  )
 })
 
 test('reentry to must be an earlier step in the expanded mode', () => {

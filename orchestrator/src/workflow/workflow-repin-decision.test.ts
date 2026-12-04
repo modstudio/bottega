@@ -50,6 +50,27 @@ test('repin refuses a differing slug through the current ordinal', () => {
   ).toMatchObject({ action: 'refuse', message: expect.stringContaining('step 2 differs') })
 })
 
+test('repin refuses a differing any-of condition through the current ordinal', () => {
+  const conditional = {
+    ...oldSteps[1]!,
+    when: [
+      { step: 'plan', outcome: ['needed'] },
+      { step: 'plan', outcome: ['changed'] },
+    ],
+  }
+  expect(
+    decideWorkflowRepin({
+      ...input,
+      oldSteps: [oldSteps[0]!, conditional, oldSteps[2]!],
+      newSteps: [
+        oldSteps[0]!,
+        { ...conditional, when: [{ step: 'plan', outcome: ['needed'] }] },
+        oldSteps[2]!,
+      ],
+    }),
+  ).toMatchObject({ action: 'refuse', message: expect.stringContaining('condition differs') })
+})
+
 test('repin refuses a floor added to an already-closed step', () => {
   expect(
     decideWorkflowRepin({
@@ -114,6 +135,21 @@ test('repin refuses a changed attribute on a floor of an already-closed step', (
       'step 1 plan outcome partial floor task-open-with-notes differs in requirePullRequest',
     ),
   })
+})
+
+test('repin refuses changed required sections on a closed floor', () => {
+  expect(
+    decideWorkflowRepin({
+      ...input,
+      closedSteps: [
+        {
+          ...closedSteps[0]!,
+          oldFloors: [floor('recorded-artifact', { sections: ['Overlap search'] })],
+          newFloors: [floor('recorded-artifact', { sections: ['Conformance'] })],
+        },
+      ],
+    }),
+  ).toMatchObject({ action: 'refuse', message: expect.stringContaining('differs in sections') })
 })
 
 test('repin refuses a non-holder and pending decisions', () => {

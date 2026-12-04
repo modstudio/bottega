@@ -62,6 +62,9 @@ function document(frontMatter: Record<string, unknown>, body: string): string {
   return `---\n${yaml}\n---\n${body}\n`
 }
 
+const sectionsFrontMatter = (sections: readonly string[] | undefined) =>
+  sections?.length ? { sections } : {}
+
 function renderedFiles(store: WorkflowTreeStore): WorkflowTreeFile[] {
   const sequences = store.sequences.map((sequence) => ({
     path: treePath('workflow-sequences', sequence.slug),
@@ -83,6 +86,7 @@ function renderedFiles(store: WorkflowTreeStore): WorkflowTreeFile[] {
         ...(step.expectedStatus ? { expectedStatus: step.expectedStatus } : {}),
         ...(step.requirePullRequest ? { requirePullRequest: true } : {}),
         ...(step.operatorRuling ? { operatorRuling: true } : {}),
+        ...sectionsFrontMatter(step.sections),
         ...(step.commandEvidence ? { commandEvidence: step.commandEvidence } : {}),
         jobs: step.jobs,
         ...(step.dispatch ? { dispatch: step.dispatch } : {}),
@@ -201,6 +205,11 @@ const commandEvidenceFrom = (frontMatter: Record<string, unknown>) =>
     ? {}
     : { commandEvidence: frontMatter.commandEvidence as CatalogueStep['commandEvidence'] }
 
+const sectionsFrom = (frontMatter: Record<string, unknown>) =>
+  frontMatter.sections === undefined
+    ? {}
+    : { sections: frontMatter.sections as CatalogueStep['sections'] }
+
 type StepFrontmatterKey = Exclude<keyof CatalogueStep, 'slug' | 'body'>
 
 const STEP_FRONTMATTER_KEY_SCHEMA = {
@@ -216,6 +225,7 @@ const STEP_FRONTMATTER_KEY_SCHEMA = {
   expectedStatus: true,
   requirePullRequest: true,
   operatorRuling: true,
+  sections: true,
   commandEvidence: true,
   jobs: true,
   dispatch: true,
@@ -263,6 +273,7 @@ function parsedCatalogueStep(
     ...expectedExitCodesFrom(frontMatter),
     ...expectedStatusFrom(frontMatter),
     ...stepBooleanOptionsFrom(frontMatter),
+    ...sectionsFrom(frontMatter),
     ...commandEvidenceFrom(frontMatter),
     jobs: frontMatter.jobs as string[],
     ...(frontMatter.dispatch === undefined

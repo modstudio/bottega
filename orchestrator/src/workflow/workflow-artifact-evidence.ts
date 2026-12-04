@@ -10,7 +10,12 @@ export type BottegaCommandIdentity = {
   installedExecutable: string | null
 }
 
-export type ArtifactEvidence = { ref: string; exists: boolean; notice?: string }
+export type ArtifactEvidence = {
+  ref: string
+  exists: boolean
+  notice?: string
+  attachedText?: { body: string }
+}
 
 export type ValidatedArtifactEvidence = {
   artifact: ArtifactEvidence

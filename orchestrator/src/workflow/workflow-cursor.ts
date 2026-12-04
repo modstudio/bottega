@@ -60,6 +60,7 @@ import {
   decideConditionalAdvance,
   decideCursorStart,
   decideStepOutcome,
+  workflowStepConditionText,
 } from './workflow-cursor-transition.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { refuseFinishWithLiveWriter } from './workflow-finish-live-writer-adapter.ts'
@@ -353,7 +354,7 @@ function appendWorkflowClose(
     closed.push({
       n: skippedStep.ordinal + 1,
       slug: skippedStep.step.slug,
-      note: `skipped: only when ${condition.step} is ${condition.outcome.join(' or ')}`,
+      note: `skipped: only when ${workflowStepConditionText(condition)}`,
       at,
       skipped: condition,
     })

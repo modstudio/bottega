@@ -21,6 +21,7 @@ import type {
   FloorEntry,
   StepCatalogueDefinition,
 } from './step-catalogue-definition.ts'
+import { floorSettingErrors } from './step-catalogue-floor-settings.ts'
 import { outcomeFloorErrors } from './step-catalogue-outcome-floors.ts'
 import { versionedLifecycle } from './versioned-lifecycle.ts'
 import {
@@ -453,10 +454,7 @@ function validateFloor(item: Record<string, unknown>, errors: string[]): void {
     if (!known.has(kind) && !isFloorPlaceholder(kind))
       errors.push(`step "${slug}" has invalid floor kind "${kind}"`)
   validateDeferrable(item, floor, errors)
-  if (item.requirePullRequest !== undefined && typeof item.requirePullRequest !== 'boolean')
-    errors.push(`step "${slug}" requirePullRequest must be a boolean`)
-  if (item.operatorRuling !== undefined && typeof item.operatorRuling !== 'boolean')
-    errors.push(`step "${slug}" operatorRuling must be a boolean`)
+  errors.push(...floorSettingErrors(item))
   if (
     item.operatorRuling === true &&
     !floor.some(isFloorPlaceholder) &&

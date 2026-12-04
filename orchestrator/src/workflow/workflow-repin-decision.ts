@@ -1,7 +1,12 @@
 // concern: workflow repin decision
 /** Decides whether an open cursor may adopt the current workflow and catalogue versions. */
 
-export type RepinStep = { slug: string }
+import type { WorkflowStepWhen } from './workflow-definition.ts'
+
+export type RepinStep = {
+  slug: string
+  when?: WorkflowStepWhen
+}
 type RepinFloor = {
   kind: string
   deferrable: boolean
@@ -10,6 +15,7 @@ type RepinFloor = {
   requirePullRequest: boolean
   operatorRuling: boolean
   commandEvidence?: string
+  sections?: string[]
 }
 export type RepinClosedStep = {
   ordinal: number
@@ -29,7 +35,8 @@ function sameFloor(left: RepinFloor, right: RepinFloor): boolean {
     left.expectedStatus === right.expectedStatus &&
     left.requirePullRequest === right.requirePullRequest &&
     left.operatorRuling === right.operatorRuling &&
-    left.commandEvidence === right.commandEvidence
+    left.commandEvidence === right.commandEvidence &&
+    JSON.stringify(left.sections) === JSON.stringify(right.sections)
   )
 }
 
@@ -42,7 +49,12 @@ function changedFloorAttribute(oldFloor: RepinFloor, newFloor: RepinFloor): stri
     'operatorRuling',
     'commandEvidence',
   ] as const
-  return attributes.find((attribute) => oldFloor[attribute] !== newFloor[attribute])
+  return (
+    attributes.find((attribute) => oldFloor[attribute] !== newFloor[attribute]) ??
+    (JSON.stringify(oldFloor.sections) !== JSON.stringify(newFloor.sections)
+      ? 'sections'
+      : undefined)
+  )
 }
 
 function incompatibleFloorRefusal(cursor: number, step: RepinClosedStep): string | undefined {
@@ -88,12 +100,19 @@ export function decideWorkflowRepin(input: {
       message: `workflow cursor ${input.cursor} has an open workflow question or ruling; answer it, then retry ${input.retryCommand}`,
     }
   for (let ordinal = 0; ordinal <= input.currentOrdinal; ordinal += 1) {
-    const oldSlug = input.oldSteps[ordinal]?.slug ?? '<missing>'
-    const newSlug = input.newSteps[ordinal]?.slug ?? '<missing>'
+    const oldStep = input.oldSteps[ordinal]
+    const newStep = input.newSteps[ordinal]
+    const oldSlug = oldStep?.slug ?? '<missing>'
+    const newSlug = newStep?.slug ?? '<missing>'
     if (oldSlug !== newSlug)
       return {
         action: 'refuse',
         message: `workflow cursor ${input.cursor} step ${ordinal + 1} differs: pinned ${oldSlug}, current ${newSlug}; restore matching steps through the current ordinal or open a successor with the workflow handoff verb`,
+      }
+    if (JSON.stringify(oldStep?.when) !== JSON.stringify(newStep?.when))
+      return {
+        action: 'refuse',
+        message: `workflow cursor ${input.cursor} step ${ordinal + 1} ${oldSlug} condition differs; restore the old when definition or open a successor with the workflow handoff verb`,
       }
   }
   for (const step of [...input.closedSteps].sort((a, b) => a.ordinal - b.ordinal)) {

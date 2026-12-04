@@ -32,6 +32,10 @@ export {
   type FloorKind,
   floorGuidance,
   floorKinds,
+  floorsAcceptCommandArtifact,
+  floorsIncludeTaskOpenWithNotes,
+  floorsIncludeTrackerTransition,
+  hasGateFloor,
   isFloorKind,
   trackerTransitionTaskRemedy,
 } from './workflow-floor-kinds.ts'
@@ -43,6 +47,7 @@ import {
   gateFloorRefusal,
   type PassingGateForTree,
 } from './workflow-floor-refusal.ts'
+import { requiredSectionsFloorRefusal } from './workflow-required-sections-floor.ts'
 import {
   type DispatchWaiverFact,
   dispatchObligationRefusal,
@@ -59,29 +64,6 @@ type TrackerStates = Record<string, TrackerStateCategory>
 export type EnforcementMode = 'note-only' | 'floors'
 export type CommandEvidence = 'gate' | 'pull-request'
 
-export function hasGateFloor(
-  floors: ReadonlyArray<{ kind: string; commandEvidence?: string }>,
-): boolean {
-  return floors.some((floor) => floor.kind === 'command-exit' && floor.commandEvidence === 'gate')
-}
-
-export function floorsAcceptCommandArtifact(floors: ReadonlyArray<{ kind: string }>): boolean {
-  return floors.some(
-    (floor) =>
-      floor.kind === 'command-exit' ||
-      floor.kind === 'recorded-artifact' ||
-      floor.kind === 'class-measured',
-  )
-}
-
-export function floorsIncludeTrackerTransition(floors: ReadonlyArray<{ kind: string }>): boolean {
-  return floors.some((floor) => floor.kind === 'tracker-transition')
-}
-
-export function floorsIncludeTaskOpenWithNotes(floors: ReadonlyArray<{ kind: string }>): boolean {
-  return floors.some((floor) => floor.kind === 'task-open-with-notes')
-}
-
 export const DEFAULT_EXPECTED_EXIT_CODE = 0
 export const DEFAULT_EXPECTED_STATUS = 'done'
 
@@ -93,6 +75,7 @@ export type Floor = {
   requirePullRequest: boolean
   operatorRuling: boolean
   commandEvidence?: CommandEvidence
+  sections?: string[]
 }
 
 type ValidatedSatisfy =
@@ -252,6 +235,7 @@ export function catalogueFloors(
   requirePullRequest = false,
   operatorRuling = false,
   commandEvidence?: CommandEvidence,
+  sections?: readonly string[],
 ): Floor[] {
   return kinds.flatMap((kind) => {
     if (!isFloorKind(kind)) throw new Error(`unknown floor kind "${kind}"`)
@@ -272,6 +256,7 @@ export function catalogueFloors(
         (kind === 'tracker-transition' || kind === 'task-open-with-notes') && requirePullRequest,
       operatorRuling: kind === 'ruling' && operatorRuling,
       ...(commandEvidence ? { commandEvidence } : {}),
+      ...(kind === 'recorded-artifact' && sections?.length ? { sections: [...sections] } : {}),
     }))
   })
 }
@@ -285,6 +270,7 @@ function catalogueFloorsFor(
     requirePullRequest?: boolean
     operatorRuling?: boolean
     commandEvidence?: CommandEvidence
+    sections?: readonly string[]
   },
   outcome?: string,
   kinds: readonly string[] = step.floor,
@@ -296,6 +282,7 @@ function catalogueFloorsFor(
     step.requirePullRequest,
     step.operatorRuling,
     step.commandEvidence,
+    step.sections,
   )
   const expectedExitCode = outcome === undefined ? undefined : step.expectedExitCodes?.[outcome]
   return expectedExitCode === undefined
@@ -1031,7 +1018,8 @@ export function decideFloorSatisfaction(input: FloorSatisfactionInput): FloorDec
     landedEarlierStepRuns: input.evidence.landedEarlierStepRuns,
     judgedRuns: input.evidence.judgedRuns,
   }
-  const dispatchRefusal = dispatchObligationRefusal(obligationInput)
+  const dispatchRefusal =
+    requiredSectionsFloorRefusal(met, input.evidence) ?? dispatchObligationRefusal(obligationInput)
   if (dispatchRefusal) return { action: 'refuse', message: dispatchRefusal }
   const judgingRefusal = judgingObligationRefusal(obligationInput)
   if (judgingRefusal) return { action: 'refuse', message: judgingRefusal }

@@ -4,10 +4,20 @@
 import type { AutonomyPreset } from './autonomy.ts'
 
 export type WorkflowStepCondition = { step: string; outcome: string[] }
+export type WorkflowStepWhen = WorkflowStepCondition | readonly WorkflowStepCondition[]
+
+export const workflowStepConditions = (when: WorkflowStepWhen): readonly WorkflowStepCondition[] =>
+  'step' in when ? [when] : when
+
+export const workflowStepConditionText = (when: WorkflowStepWhen): string =>
+  workflowStepConditions(when)
+    .map((condition) => `${condition.step} is ${condition.outcome.join(' or ')}`)
+    .join(' or ')
+
 export type WorkflowModeStep =
   | string
   | { sequence: string; omit?: string[] }
-  | { step: string; when: WorkflowStepCondition }
+  | { step: string; when: WorkflowStepWhen }
 
 type WorkflowArgument = {
   name: string

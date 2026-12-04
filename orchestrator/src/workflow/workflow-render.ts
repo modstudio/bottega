@@ -5,6 +5,7 @@ import {
   formatCursorResumed,
   workflowCursorReference,
 } from './workflow-cursor-format.ts'
+import { type WorkflowStepWhen, workflowStepConditionText } from './workflow-definition.ts'
 import { evidenceGuidance, type FloorKind, mayCloseOnAgentSelfRuling } from './workflow-floor.ts'
 import type { CursorSummary, GraduatedExplore } from './workflow-handoff-types.ts'
 import type { composeWorkflow, getWorkflowStep } from './workflows.ts'
@@ -56,8 +57,8 @@ const rulingsHeader = (result: WorkflowComposition) =>
 const shellWord = (value: string) =>
   /^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
 
-const conditionText = (condition: { step: string; outcome: string[] }) =>
-  `only when ${condition.step} is ${condition.outcome.join(' or ')}`
+const conditionText = (condition: WorkflowStepWhen) =>
+  `only when ${workflowStepConditionText(condition)}`
 
 export function renderWorkflowComposition(result: WorkflowComposition): string {
   if (result.mode && result.steps.length && !result.needs.arguments)
@@ -254,14 +255,16 @@ export function cursorAutonomyLines(value: CursorAutonomyNotice): string[] {
 export function renderWorkflowStep(step: WorkflowStep): string {
   const autonomy = autonomyInstruction(step)
   const close = closeContract(step)
-  const guidance = step.floor.map(
-    (kind) =>
-      `Evidence for ${kind}: ${evidenceGuidance(
-        kind as FloorKind,
-        Boolean(step.operatorRuling),
-        step.floor.some((otherKind) => otherKind !== 'ruling'),
-      )}.`,
-  )
+  const guidance = step.floor.flatMap((kind) => [
+    `Evidence for ${kind}: ${evidenceGuidance(
+      kind as FloorKind,
+      Boolean(step.operatorRuling),
+      step.floor.some((otherKind) => otherKind !== 'ruling'),
+    )}.`,
+    ...(kind === 'recorded-artifact' && step.sections?.length
+      ? [`The attached text must carry the headings: ${step.sections.join(', ')}.`]
+      : []),
+  ])
   const notice = step.notice ? `${step.notice}\n` : ''
   const autonomyLines = cursorAutonomyLines(step)
   const liveLines = [...(step.autonomyNote ? [step.autonomyNote] : []), ...autonomyLines]

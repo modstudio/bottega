@@ -525,6 +525,7 @@ async function resolveStoredArtifact(
     return {
       ref: 'attached-text',
       exists: attachedTextReferenceMeetsFloor({ ...binding, attachment }),
+      ...(attachment ? { attachedText: { body: attachment.body } } : {}),
     }
   }
   if (ref.kind === 'doc')

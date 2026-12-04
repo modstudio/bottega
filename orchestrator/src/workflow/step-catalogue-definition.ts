@@ -22,6 +22,7 @@ export type CatalogueStep = {
   expectedStatus?: string | string[]
   requirePullRequest?: boolean
   operatorRuling?: boolean
+  sections?: string[]
   commandEvidence?: CommandEvidence
   jobs: string[]
   dispatch?: 'required'

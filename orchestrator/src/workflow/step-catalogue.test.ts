@@ -99,6 +99,29 @@ test('expectedStatus accepts one string or a non-empty string list', () => {
   }
 })
 
+test('sections requires a non-empty string list and cannot defer recorded-artifact', () => {
+  const staged = { ...step, stage: 'plan' as const, floor: ['recorded-artifact'] }
+  expect(validateStepCatalogue({ steps: [{ ...staged, sections: ['Conformance'] }] })).toEqual([])
+  for (const sections of [[], 'Conformance'] as unknown[]) {
+    expect(validateStepCatalogue({ steps: [{ ...staged, sections }] })).toContain(
+      'step "design" sections must be a non-empty array of non-empty strings',
+    )
+  }
+  expect(
+    validateStepCatalogue({
+      steps: [
+        {
+          ...staged,
+          sections: ['Conformance'],
+          deferrable: ['recorded-artifact'],
+        },
+      ],
+    }),
+  ).toContain(
+    'step "design" sections cannot be used with recorded-artifact in deferrable; remove recorded-artifact from deferrable',
+  )
+})
+
 test('outcomes are unique non-empty slugs', () => {
   const staged = { ...step, stage: 'plan' as const }
   expect(
