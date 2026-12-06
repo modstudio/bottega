@@ -183,7 +183,7 @@ test('credential preference route validates and delegates the complete address k
       listCredentialPreferences: async () => {
         throw new Error('keyed preference reads must not list')
       },
-      readCredentialPreferences: async (input) => {
+      readCredentialPreferences: async (input: Record<string, unknown>) => {
         received = input
         return []
       },

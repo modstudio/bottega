@@ -6,7 +6,7 @@ import { createHostedRecordFixture, pgliteSql } from '../../test/fixtures/hosted
 import { idleRecordApiDeps, idleSubjectDeps } from '../../test/fixtures/record-api.ts'
 import { recordApiTestApp } from '../../test/fixtures/record-api-app.ts'
 import { installRecordPool } from '../../test/fixtures/record-pool-injection.ts'
-import { projectIdentityClient } from './record-api-client-paths.ts'
+import { projectIdentityClient, type RecordClientRequest } from './record-api-client-paths.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { listRecordProjects, RECORD_PROJECTS_PAGE_LIMIT } from './record-projects.ts'
 
@@ -92,7 +92,10 @@ test('project client collects 2x cap plus one rows from /v1/projects/page', asyn
     project(index + 1),
   )
   const paths: string[] = []
-  const client = projectIdentityClient(async <T>(path, init) => {
+  const request: RecordClientRequest = async <T>(
+    path: string,
+    init?: Parameters<RecordClientRequest>[1],
+  ) => {
     paths.push(path)
     const pageNumber = paths.length - 1
     const body = {
@@ -103,7 +106,8 @@ test('project client collects 2x cap plus one rows from /v1/projects/page', asyn
       nextCursor: pageNumber < 2 ? `cursor-${pageNumber + 1}` : null,
     }
     return (init?.schema ? init.schema(body) : body) as T
-  })
+  }
+  const client = projectIdentityClient(request)
 
   expect(await client.listProjects({ destinationSpaceId: spaceId })).toEqual(rows)
   expect(paths).toHaveLength(3)

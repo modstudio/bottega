@@ -30,7 +30,10 @@ function capturingSql(base: SQL): SQL {
         'sql' in result &&
         'parameters' in result
       )
-        captured.push({ statement: String(result.sql), parameters: [...result.parameters] })
+        captured.push({
+          statement: String(result.sql),
+          parameters: [...(result.parameters as Iterable<unknown>)],
+        })
       return result
     },
     get(target, property, receiver) {
