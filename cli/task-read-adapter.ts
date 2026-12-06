@@ -5,6 +5,7 @@ import type {
 } from '../hub/src/task.ts'
 import type { ConfinementProbeTaskInput } from '../orchestrator/src/sandbox/confinement-probe-task-port.ts'
 import type { TaskReadPort } from '../orchestrator/src/workflow/task-read-port.ts'
+import type { OrchProject } from '../shared/orch-contract.ts'
 import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 import {
   realPathForPotentialPath,
@@ -36,7 +37,10 @@ let loadedProjectRegisterReads: ProjectRegisterReads | undefined
 type RegisteredProject = ReturnType<ProjectRegisterReads['project']['projects']>[number]
 
 /** Publish the task reader's register row without probing repository state it does not consume. */
-function taskReadProjectJson(project: RegisteredProject, register: ProjectRegisterReads) {
+function taskReadProjectJson(
+  project: RegisteredProject,
+  register: ProjectRegisterReads,
+): OrchProject {
   const row = {
     record_id: project.recordId,
     name: project.name,
@@ -48,7 +52,7 @@ function taskReadProjectJson(project: RegisteredProject, register: ProjectRegist
   return Object.defineProperty(row, 'repository', {
     enumerable: true,
     get: () => register.presentation.listedProjectJson(project).repository,
-  })
+  }) as OrchProject
 }
 
 /** Load the register implementation on its first read and reuse it for this process. */
