@@ -95,9 +95,7 @@ export function cursorTreeHoldsBranch(
 ): boolean {
   return Boolean(
     cursorTreePath &&
-      worktrees.some(
-        (worktree) => worktree.branch === branch && worktree.path === cursorTreePath,
-      ),
+      worktrees.some((worktree) => worktree.branch === branch && worktree.path === cursorTreePath),
   )
 }
 
