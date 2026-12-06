@@ -121,6 +121,7 @@ export const recordBindingModules: RecordModule[] = [
     './record-api-config-contract.ts',
     './record-api-wire.ts',
     './record-auth.ts',
+    './record-machine-trust-log.ts',
   ]),
   module('orchestrator/src/record/record-api-machine-join-routes.ts', [
     '../../../shared/pairing-code.ts',

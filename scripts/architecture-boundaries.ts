@@ -735,6 +735,7 @@ export const importBoundaries: ImportBoundary[] = [
       'hono',
       'zod',
       './record-auth.ts',
+      './record-cursor.ts',
       './record-project-purge-contract.ts',
       './record-projects.ts',
     ],

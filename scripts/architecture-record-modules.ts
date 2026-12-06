@@ -331,6 +331,7 @@ export const recordModules: RecordModule[] = [
   ]),
   module('orchestrator/src/record/record-api-client-paths.ts', [
     '../../../shared/docs.ts',
+    '../../../shared/record-paging-contract.ts',
     '../../../shared/record-project-contract.ts',
     './record-project-purge-contract.ts',
   ]),
@@ -757,6 +758,7 @@ export const recordModules: RecordModule[] = [
     './record-machine-join.ts',
   ]),
   module('orchestrator/src/record/record-machine-trust-log.ts', [
+    '../../../shared/record-paging-contract.ts',
     '../../../shared/record/schema.ts',
     '../../../shared/trust-log.ts',
     './record-config.ts',
