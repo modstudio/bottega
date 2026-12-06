@@ -61,7 +61,10 @@ export function registerRecordProjectRoutes(
     })
     if (items.length > RECORD_PROJECTS_PAGE_LIMIT)
       return context.json(
-        { error: 'project list exceeds the legacy response; upgrade the client to use /v1/projects/page' },
+        {
+          error:
+            'project list exceeds the legacy response; upgrade the client to use /v1/projects/page',
+        },
         409,
       )
     return context.json(items)
@@ -78,11 +81,16 @@ export function registerRecordProjectRoutes(
       .safeParse(context.req.query())
     if (!query.success)
       return context.json(
-        { error: `project limit must be between 1 and ${RECORD_PROJECTS_PAGE_LIMIT}; send a smaller limit` },
+        {
+          error: `project limit must be between 1 and ${RECORD_PROJECTS_PAGE_LIMIT}; send a smaller limit`,
+        },
         400,
       )
     if (query.data.spaceId !== tenant.spaceId)
-      return context.json({ error: 'project page spaceId must match the requested destination space' }, 403)
+      return context.json(
+        { error: 'project page spaceId must match the requested destination space' },
+        403,
+      )
     let after: ProjectListCursor | null = null
     try {
       after = query.data.after ? decodeProjectListCursor(query.data.after) : null

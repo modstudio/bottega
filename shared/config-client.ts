@@ -335,14 +335,12 @@ function configValueClient(request: Request, query: Query) {
       const items: ConfigSecret[] = []
       let after: string | null = null
       do {
-        const params = {
-          ...(environment === null ? {} : { environment }),
-          ...filters,
-          ...(filters.name === null ? { name: '' } : {}),
-          limit: '100',
-          ...(after ? { after } : {}),
-        }
-        const page = await request<{ items: ConfigSecret[]; nextCursor?: string | null }>(
+        const params: Record<string, string> = { limit: '100' }
+        if (environment !== null) params.environment = environment
+        if (filters.provider) params.provider = filters.provider
+        if (filters.name !== undefined) params.name = filters.name ?? ''
+        if (after) params.after = after
+        const page: { items: ConfigSecret[]; nextCursor?: string | null } = await request(
           `/v1/config/secrets${query(params)}`,
           destination,
         )

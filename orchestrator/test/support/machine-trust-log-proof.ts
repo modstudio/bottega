@@ -4,6 +4,7 @@ import { signTrustLogEntry, trustLogEntryHash } from '../../../shared/trust-log.
 import type { ConfigTenant } from '../../src/record/record-config.ts'
 import {
   appendMachineTrustLogEntry,
+  MACHINE_TRUST_LOG_PAGE_LIMIT,
   readMachineTrustLog,
 } from '../../src/record/record-machine-trust-log.ts'
 import { succeeds } from '../fixtures/postgres-rls.ts'
@@ -107,5 +108,7 @@ export async function proveMachineTrustLog(
       entry: recoveryAdd,
     }),
   ).resolves.toEqual(trustLogEntryHash(recoveryAdd))
-  await expect(readMachineTrustLog(tenant)).resolves.toEqual([genesis, add, recoveryAdd])
+  await expect(
+    readMachineTrustLog({ ...tenant, limit: MACHINE_TRUST_LOG_PAGE_LIMIT, after: null }),
+  ).resolves.toEqual({ entries: [genesis, add, recoveryAdd], nextCursor: null })
 }

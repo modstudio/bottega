@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { Glob } from 'bun'
+import { Glob, spawnSync } from 'bun'
 import { appRoutes } from './check-record-route-contracts.ts'
 
 export type RecordRouteRead =
@@ -36,7 +36,8 @@ function exportedConstants(root: string): Set<string> {
   const names = new Set<string>()
   for (const path of new Glob('{orchestrator,shared}/**/*.ts').scanSync({ cwd: root })) {
     const source = readFileSync(resolve(root, path), 'utf8')
-    for (const match of source.matchAll(/export\s+const\s+([A-Z][A-Z0-9_]*)\b/g)) names.add(match[1]!)
+    for (const match of source.matchAll(/export\s+const\s+([A-Z][A-Z0-9_]*)\b/g))
+      names.add(match[1]!)
   }
   return names
 }
@@ -44,7 +45,25 @@ function exportedConstants(root: string): Set<string> {
 export function checkRecordRouteReads(root = resolve(import.meta.dir, '..')): string[] {
   const path = resolve(root, 'scripts/quality/record-route-reads.json')
   const entries = JSON.parse(readFileSync(path, 'utf8')) as RecordRouteRead[]
-  return recordRouteReadFailures(appRoutes(), entries, exportedConstants(root))
+  const base = spawnSync({
+    cmd: ['git', 'show', 'origin/main:scripts/quality/record-route-reads.json'],
+    cwd: root,
+    stdout: 'pipe',
+    stderr: 'ignore',
+  })
+  const baseEntries =
+    base.exitCode === 0 ? (JSON.parse(base.stdout.toString()) as RecordRouteRead[]) : null
+  const acceptedUnbounded = new Set(
+    baseEntries?.filter((entry) => entry.kind === 'unbounded').map((entry) => entry.route) ?? [],
+  )
+  const addedUnbounded = new Set(
+    baseEntries === null
+      ? []
+      : entries
+          .filter((entry) => entry.kind === 'unbounded' && !acceptedUnbounded.has(entry.route))
+          .map((entry) => entry.route),
+  )
+  return recordRouteReadFailures(appRoutes(), entries, exportedConstants(root), addedUnbounded)
 }
 
 if (import.meta.main) {

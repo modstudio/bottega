@@ -1,67 +1,244 @@
 [
   { "route": "GET /client-config", "kind": "point" },
   { "route": "GET /health", "kind": "point" },
-  { "route": "GET /public/v1/docs", "kind": "unbounded", "reason": "legacy public document tree has no paging contract" },
+  {
+    "route": "GET /public/v1/docs",
+    "kind": "unbounded",
+    "reason": "legacy public document tree has no paging contract"
+  },
   { "route": "GET /public/v1/docs/:id", "kind": "point" },
-  { "route": "GET /public/v1/docs/search", "kind": "unbounded", "reason": "legacy public document search has no paging contract" },
-  { "route": "GET /v1/board/changes", "kind": "list", "cap": "BOARD_CHANGES_PAGE_LIMIT", "cursor": "after" },
-  { "route": "GET /v1/board/claims", "kind": "list", "cap": "BOARD_CLAIMS_PAGE_LIMIT", "cursor": "after" },
-  { "route": "GET /v1/board/messages", "kind": "list", "cap": "BOARD_MESSAGES_PAGE_LIMIT", "cursor": "after" },
+  {
+    "route": "GET /public/v1/docs/search",
+    "kind": "unbounded",
+    "reason": "legacy public document search has no paging contract"
+  },
+  {
+    "route": "GET /v1/board/changes",
+    "kind": "list",
+    "cap": "BOARD_CHANGES_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  {
+    "route": "GET /v1/board/claims",
+    "kind": "list",
+    "cap": "BOARD_CLAIMS_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  {
+    "route": "GET /v1/board/messages",
+    "kind": "list",
+    "cap": "BOARD_MESSAGES_PAGE_LIMIT",
+    "cursor": "after"
+  },
   { "route": "GET /v1/board/messages/:id/status", "kind": "point" },
   { "route": "GET /v1/board/stream", "kind": "point" },
   { "route": "GET /v1/board/threads/:id", "kind": "point" },
-  { "route": "GET /v1/changes", "kind": "list", "cap": "MAX_RECORD_CHANGE_PAGE_SIZE", "cursor": "after" },
-  { "route": "GET /v1/config-access", "kind": "unbounded", "reason": "legacy config access list has no paging contract" },
-  { "route": "GET /v1/config/credential-preferences", "kind": "unbounded", "reason": "legacy credential preference list has no paging contract" },
-  { "route": "GET /v1/config/data-keys", "kind": "unbounded", "reason": "legacy data-key list has no paging contract" },
+  {
+    "route": "GET /v1/changes",
+    "kind": "list",
+    "cap": "MAX_RECORD_CHANGE_PAGE_SIZE",
+    "cursor": "after"
+  },
+  {
+    "route": "GET /v1/config-access",
+    "kind": "unbounded",
+    "reason": "legacy config access list has no paging contract"
+  },
+  {
+    "route": "GET /v1/config/credential-preferences",
+    "kind": "unbounded",
+    "reason": "legacy credential preference list has no paging contract"
+  },
+  {
+    "route": "GET /v1/config/data-keys",
+    "kind": "unbounded",
+    "reason": "legacy data-key list has no paging contract"
+  },
   { "route": "GET /v1/config/data-keys/:dekId", "kind": "point" },
   { "route": "GET /v1/config/data-keys/current", "kind": "point" },
-  { "route": "GET /v1/config/entries", "kind": "unbounded", "reason": "legacy config entry list has no paging contract" },
+  {
+    "route": "GET /v1/config/entries",
+    "kind": "unbounded",
+    "reason": "legacy config entry list has no paging contract"
+  },
   { "route": "GET /v1/config/entries/:key", "kind": "point" },
-  { "route": "GET /v1/config/join/nameplates/:nameplate/messages", "kind": "unbounded", "reason": "legacy join-message list has no paging contract" },
-  { "route": "GET /v1/config/machine-credentials", "kind": "unbounded", "reason": "legacy machine credential list has no paging contract" },
-  { "route": "GET /v1/config/machine-keys", "kind": "unbounded", "reason": "legacy machine key list has no paging contract" },
-  { "route": "GET /v1/config/secrets", "kind": "list", "cap": "CONFIG_SECRETS_PAGE_LIMIT", "cursor": "after" },
+  {
+    "route": "GET /v1/config/join/nameplates/:nameplate/messages",
+    "kind": "unbounded",
+    "reason": "legacy join-message list has no paging contract"
+  },
+  {
+    "route": "GET /v1/config/machine-credentials",
+    "kind": "unbounded",
+    "reason": "legacy machine credential list has no paging contract"
+  },
+  {
+    "route": "GET /v1/config/machine-keys",
+    "kind": "unbounded",
+    "reason": "legacy machine key list has no paging contract"
+  },
+  {
+    "route": "GET /v1/config/secrets",
+    "kind": "list",
+    "cap": "CONFIG_SECRETS_PAGE_LIMIT",
+    "cursor": "after"
+  },
   { "route": "GET /v1/config/secrets/:key", "kind": "point" },
-  { "route": "GET /v1/config/trust-log", "kind": "list", "cap": "MACHINE_TRUST_LOG_PAGE_LIMIT", "cursor": "after" },
-  { "route": "GET /v1/context-items", "kind": "unbounded", "reason": "holder-scoped context list has no paging contract" },
-  { "route": "GET /v1/context-items/holders", "kind": "unbounded", "reason": "legacy context holder list has no paging contract" },
+  {
+    "route": "GET /v1/config/trust-log",
+    "kind": "list",
+    "cap": "MACHINE_TRUST_LOG_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  {
+    "route": "GET /v1/context-items",
+    "kind": "unbounded",
+    "reason": "holder-scoped context list has no paging contract"
+  },
+  {
+    "route": "GET /v1/context-items/holders",
+    "kind": "unbounded",
+    "reason": "legacy context holder list has no paging contract"
+  },
   { "route": "GET /v1/doc-revisions/:revisionId", "kind": "point" },
-  { "route": "GET /v1/docs", "kind": "unbounded", "reason": "legacy document list uses an unnamed cap contract" },
+  {
+    "route": "GET /v1/docs",
+    "kind": "unbounded",
+    "reason": "legacy document list uses an unnamed cap contract"
+  },
   { "route": "GET /v1/docs/:id", "kind": "point" },
-  { "route": "GET /v1/docs/:id/revisions", "kind": "unbounded", "reason": "legacy revision list has no paging contract" },
+  {
+    "route": "GET /v1/docs/:id/revisions",
+    "kind": "unbounded",
+    "reason": "legacy revision list has no paging contract"
+  },
   { "route": "GET /v1/docs/counts", "kind": "point" },
-  { "route": "GET /v1/docs/search", "kind": "unbounded", "reason": "legacy document search has no paging contract" },
-  { "route": "GET /v1/health/no-destination-writes", "kind": "unbounded", "reason": "bounded health sample predates a cursor contract" },
-  { "route": "GET /v1/invitations", "kind": "unbounded", "reason": "legacy invitation list has no paging contract" },
-  { "route": "GET /v1/lens-catalogue/:table", "kind": "unbounded", "reason": "catalogue list uses an unnamed cap contract" },
-  { "route": "GET /v1/moderation/hidden", "kind": "unbounded", "reason": "legacy moderation list has no paging contract" },
-  { "route": "GET /v1/outside-blocks", "kind": "unbounded", "reason": "legacy outside-block list has no paging contract" },
-  { "route": "GET /v1/outside-intake", "kind": "unbounded", "reason": "legacy outside-intake list has no paging contract" },
-  { "route": "GET /v1/port-catalogue/:table", "kind": "unbounded", "reason": "catalogue list uses an unnamed cap contract" },
-  { "route": "GET /v1/projects", "kind": "unbounded", "reason": "legacy route for released clients; retire after the oldest supported client uses /v1/projects/page" },
-  { "route": "GET /v1/projects/page", "kind": "list", "cap": "RECORD_PROJECTS_PAGE_LIMIT", "cursor": "after" },
-  { "route": "GET /v1/questions", "kind": "unbounded", "reason": "question read has optional bounds but no mandatory cursor page contract" },
-  { "route": "GET /v1/questions/memberships", "kind": "unbounded", "reason": "legacy membership list has no paging contract" },
-  { "route": "GET /v1/releases", "kind": "unbounded", "reason": "release list uses an unnamed cap contract" },
+  {
+    "route": "GET /v1/docs/search",
+    "kind": "unbounded",
+    "reason": "legacy document search has no paging contract"
+  },
+  {
+    "route": "GET /v1/health/no-destination-writes",
+    "kind": "unbounded",
+    "reason": "bounded health sample predates a cursor contract"
+  },
+  {
+    "route": "GET /v1/invitations",
+    "kind": "unbounded",
+    "reason": "legacy invitation list has no paging contract"
+  },
+  {
+    "route": "GET /v1/lens-catalogue/:table",
+    "kind": "unbounded",
+    "reason": "catalogue list uses an unnamed cap contract"
+  },
+  {
+    "route": "GET /v1/moderation/hidden",
+    "kind": "unbounded",
+    "reason": "legacy moderation list has no paging contract"
+  },
+  {
+    "route": "GET /v1/outside-blocks",
+    "kind": "unbounded",
+    "reason": "legacy outside-block list has no paging contract"
+  },
+  {
+    "route": "GET /v1/outside-intake",
+    "kind": "unbounded",
+    "reason": "legacy outside-intake list has no paging contract"
+  },
+  {
+    "route": "GET /v1/port-catalogue/:table",
+    "kind": "unbounded",
+    "reason": "catalogue list uses an unnamed cap contract"
+  },
+  {
+    "route": "GET /v1/projects",
+    "kind": "unbounded",
+    "reason": "legacy route for released clients; retire after the oldest supported client uses /v1/projects/page"
+  },
+  {
+    "route": "GET /v1/projects/page",
+    "kind": "list",
+    "cap": "RECORD_PROJECTS_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  {
+    "route": "GET /v1/questions",
+    "kind": "unbounded",
+    "reason": "question read has optional bounds but no mandatory cursor page contract"
+  },
+  {
+    "route": "GET /v1/questions/memberships",
+    "kind": "unbounded",
+    "reason": "legacy membership list has no paging contract"
+  },
+  {
+    "route": "GET /v1/releases",
+    "kind": "unbounded",
+    "reason": "release list uses an unnamed cap contract"
+  },
   { "route": "GET /v1/releases/latest", "kind": "point" },
-  { "route": "GET /v1/reviews", "kind": "unbounded", "reason": "review list uses an unnamed cap contract" },
+  {
+    "route": "GET /v1/reviews",
+    "kind": "unbounded",
+    "reason": "review list uses an unnamed cap contract"
+  },
   { "route": "GET /v1/reviews/:id", "kind": "point" },
-  { "route": "GET /v1/routing-evidence", "kind": "unbounded", "reason": "routing evidence uses a non-exported cap constant" },
-  { "route": "GET /v1/runs", "kind": "unbounded", "reason": "run list uses an unnamed cap contract" },
+  {
+    "route": "GET /v1/routing-evidence",
+    "kind": "unbounded",
+    "reason": "routing evidence uses a non-exported cap constant"
+  },
+  {
+    "route": "GET /v1/runs",
+    "kind": "unbounded",
+    "reason": "run list uses an unnamed cap contract"
+  },
   { "route": "GET /v1/runs/:id", "kind": "point" },
   { "route": "GET /v1/runs/window", "kind": "point" },
-  { "route": "GET /v1/scores", "kind": "unbounded", "reason": "score list uses an unnamed cap contract" },
-  { "route": "GET /v1/snapshots", "kind": "list", "cap": "RECORD_SNAPSHOTS_PAGE_LIMIT", "cursor": "after" },
-  { "route": "GET /v1/space-agents", "kind": "unbounded", "reason": "legacy space-agent list has no paging contract" },
-  { "route": "GET /v1/subjects", "kind": "unbounded", "reason": "subject list uses an unnamed cap contract" },
+  {
+    "route": "GET /v1/scores",
+    "kind": "unbounded",
+    "reason": "score list uses an unnamed cap contract"
+  },
+  {
+    "route": "GET /v1/snapshots",
+    "kind": "list",
+    "cap": "RECORD_SNAPSHOTS_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  {
+    "route": "GET /v1/space-agents",
+    "kind": "unbounded",
+    "reason": "legacy space-agent list has no paging contract"
+  },
+  {
+    "route": "GET /v1/subjects",
+    "kind": "unbounded",
+    "reason": "subject list uses an unnamed cap contract"
+  },
   { "route": "GET /v1/task-flow", "kind": "point" },
   { "route": "GET /v1/task-flow/obligations/:id", "kind": "point" },
-  { "route": "GET /v1/task-flow/project-reference-counts", "kind": "unbounded", "reason": "legacy reference-count list has no paging contract" },
-  { "route": "GET /v1/task-flow/stages", "kind": "list", "cap": "TASK_FLOW_STAGE_LIST_LIMIT_MAX", "cursor": "cursor" },
+  {
+    "route": "GET /v1/task-flow/project-reference-counts",
+    "kind": "unbounded",
+    "reason": "legacy reference-count list has no paging contract"
+  },
+  {
+    "route": "GET /v1/task-flow/stages",
+    "kind": "list",
+    "cap": "TASK_FLOW_STAGE_LIST_LIMIT_MAX",
+    "cursor": "cursor"
+  },
   { "route": "GET /v1/task-flow/stages/:id", "kind": "point" },
   { "route": "GET /v1/task-flow/texts/:id", "kind": "point" },
   { "route": "GET /v1/whoami", "kind": "point" },
-  { "route": "GET /v1/workflow-catalogue/:table", "kind": "unbounded", "reason": "catalogue list uses an unnamed cap contract" },
+  {
+    "route": "GET /v1/workflow-catalogue/:table",
+    "kind": "unbounded",
+    "reason": "catalogue list uses an unnamed cap contract"
+  },
   { "route": "GET /version", "kind": "point" }
 ]

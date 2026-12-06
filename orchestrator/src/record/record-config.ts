@@ -346,10 +346,12 @@ export async function listConfigSecrets(
     environment?: string
     provider?: string
     name?: string | null
-    limit: number
-    after: string | null
+    limit?: number
+    after?: string | null
   },
 ): Promise<ConfigSecretMetadata[]> {
+  const limit = input.limit ?? CONFIG_SECRETS_PAGE_LIMIT
+  const after = input.after ?? null
   return tenant(input, async (tx) => {
     // Deliberately enumerate metadata columns: an envelope must never reach this surface.
     const rows = await tx`
@@ -360,9 +362,9 @@ export async function listConfigSecrets(
         AND (${input.environment ?? null}::text IS NULL OR environment=${input.environment ?? null})
         AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null})
         AND (${input.name === undefined} OR name IS NOT DISTINCT FROM ${input.name ?? null})
-        AND (${input.after}::uuid IS NULL OR id > ${input.after}::uuid)
+        AND (${after}::uuid IS NULL OR id > ${after}::uuid)
       ORDER BY id
-      LIMIT ${input.limit + 1}
+      LIMIT ${limit + 1}
     `
     return rows.map((row: Record<string, unknown>) => secretMetadata(row))
   })

@@ -196,7 +196,12 @@ type RecordApiDeps = RecordSessionRouteDeps &
       input: Tenant & { limit: number; before: RecordCursor | null },
     ): Promise<Record<string, unknown>[]>
     readReview(input: Tenant & { id: string }): Promise<Record<string, unknown> | null>
-    readProjects(input: Tenant): Promise<RecordProject[]>
+    readProjects(
+      input: Tenant & {
+        limit: number
+        after: import('./record-cursor.ts').ProjectListCursor | null
+      },
+    ): Promise<RecordProject[]>
     upsertProject(
       input: Tenant & RecordProjectUpsertInput,
     ): Promise<{ id: string; name: string; revision?: number }>
@@ -327,7 +332,10 @@ const configAddress = z.object({
 const configList = z.object({ environment: z.string().min(1).optional() })
 const configSecretList = configList.extend({
   provider: z.string().min(1).optional(),
-  name: z.string().optional().transform((value) => (value === '' ? null : value)),
+  name: z
+    .string()
+    .optional()
+    .transform((value) => (value === '' ? null : value)),
   limit: z.coerce.number().int().min(1).max(CONFIG_SECRETS_PAGE_LIMIT).optional(),
   after: z.string().uuid().optional(),
 })
@@ -681,7 +689,9 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
     const query = configSecretList.safeParse(context.req.query())
     if (!query.success)
       return context.json(
-        { error: `config secret limit must be between 1 and ${CONFIG_SECRETS_PAGE_LIMIT}; send a smaller limit` },
+        {
+          error: `config secret limit must be between 1 and ${CONFIG_SECRETS_PAGE_LIMIT}; send a smaller limit`,
+        },
         400,
       )
     const limit = query.data.limit ?? CONFIG_SECRETS_PAGE_LIMIT
@@ -696,7 +706,9 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
     const nextCursor = hasMore ? items.at(-1)!.id : null
     if (query.data.limit === undefined && query.data.after === undefined && nextCursor)
       return context.json(
-        { error: 'config secret list exceeds the legacy response; upgrade the client to use paging' },
+        {
+          error: 'config secret list exceeds the legacy response; upgrade the client to use paging',
+        },
         409,
       )
     return context.json({ items, nextCursor })

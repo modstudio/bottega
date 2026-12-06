@@ -43,7 +43,11 @@ export function registerRecordMachineTrustLogRoutes(
       limit: query.data.limit ?? MACHINE_TRUST_LOG_PAGE_LIMIT,
       after: query.data.after ?? null,
     })
-    if (query.data.limit === undefined && query.data.after === undefined && page.nextCursor !== null)
+    if (
+      query.data.limit === undefined &&
+      query.data.after === undefined &&
+      page.nextCursor !== null
+    )
       return context.json(
         { error: 'trust log exceeds the legacy response; upgrade the client to use paging' },
         409,

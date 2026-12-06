@@ -28,9 +28,9 @@ test('adding an unbounded list route is refused while existing baseline entries 
     kind: 'unbounded',
     reason: 'legacy response has no cursor',
   }
-  expect(recordRouteReadFailures([point.route, unbounded.route], [point, unbounded], new Set())).toEqual(
-    [],
-  )
+  expect(
+    recordRouteReadFailures([point.route, unbounded.route], [point, unbounded], new Set()),
+  ).toEqual([])
   expect(
     recordRouteReadFailures(
       [point.route, unbounded.route],

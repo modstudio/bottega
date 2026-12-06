@@ -59,7 +59,12 @@ export async function resolveHostedCredential(
   const who = await client.whoami()
   const personalSpaceId = who.personalSpaceId ?? null
   const filters = { provider: address.provider, name: address.name }
-  const destinationRowsPromise = listCredentials(address.destinationSpaceId, client, undefined, filters)
+  const destinationRowsPromise = listCredentials(
+    address.destinationSpaceId,
+    client,
+    undefined,
+    filters,
+  )
   const accountRowsPromise =
     personalSpaceId === null
       ? Promise.resolve([] as CredentialRow[])
