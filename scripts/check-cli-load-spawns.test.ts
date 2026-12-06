@@ -1,5 +1,17 @@
 import { describe, expect, test } from 'bun:test'
-import { cliLoadSpawnRefusal } from './check-cli-load-spawns.ts'
+import { existsSync } from 'node:fs'
+import { cliLoadSpawnRefusal, withCliLoadScratch } from './check-cli-load-spawns.ts'
+
+test('the probe removes its scratch directory when an exit path throws', () => {
+  let scratch = ''
+  expect(() =>
+    withCliLoadScratch((directory) => {
+      scratch = directory
+      throw new Error('probe failed')
+    }),
+  ).toThrow('probe failed')
+  expect(existsSync(scratch)).toBeFalse()
+})
 
 describe('cliLoadSpawnRefusal', () => {
   test('accepts a process-free load', () => {

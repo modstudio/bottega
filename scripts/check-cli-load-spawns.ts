@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import childProcess from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -152,44 +152,55 @@ function loadSpawns(stdout: string): CliLoadSpawn[] {
   return JSON.parse(result.slice(RESULT_PREFIX.length)) as CliLoadSpawn[]
 }
 
-if (import.meta.main) {
+/** Give one probe its isolated stores and remove them whether the probe passes or throws. */
+export function withCliLoadScratch<T>(probe: (scratch: string) => T): T {
   const scratch = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-cli-load-`))
-  const result = startBoundedSync(
-    [
-      process.execPath,
-      '--no-env-file',
-      '--preload',
-      './scripts/check-cli-load-spawns.ts',
-      '-e',
-      PROBE_SOURCE,
-      ROOT,
-      JSON.stringify(CLI_LOAD_MODULES),
-    ],
-    {
-      budget: 'self-cli',
-      env: {
-        ...process.env,
-        [PROBE_ENV]: '1',
-        BOTTEGA_HUB_DB: join(scratch, 'hub.db'),
-        BOTTEGA_ORCHESTRATOR_DB: join(scratch, 'orchestrator.db'),
-      },
-    },
-  )
-  if (result.exitCode !== 0) {
-    throw new Error(
-      renderRefusal(
-        refusal(
-          'cli.module-load-probe-failed',
-          `CLI load spawn probe failed: ${result.stderr.trim() || 'no error output'}`,
-          {
-            kind: 'edit',
-            text: 'repair the named module load failure, then rerun bun scripts/check-cli-load-spawns.ts',
-          },
-        ),
-      ),
-    )
+  try {
+    return probe(scratch)
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
   }
-  const spawnRefusal = cliLoadSpawnRefusal(loadSpawns(result.stdout))
-  if (spawnRefusal) throw new Error(spawnRefusal)
-  console.log('check-cli-load-spawns: ok')
+}
+
+if (import.meta.main) {
+  withCliLoadScratch((scratch) => {
+    const result = startBoundedSync(
+      [
+        process.execPath,
+        '--no-env-file',
+        '--preload',
+        './scripts/check-cli-load-spawns.ts',
+        '-e',
+        PROBE_SOURCE,
+        ROOT,
+        JSON.stringify(CLI_LOAD_MODULES),
+      ],
+      {
+        budget: 'self-cli',
+        env: {
+          ...process.env,
+          [PROBE_ENV]: '1',
+          BOTTEGA_HUB_DB: join(scratch, 'hub.db'),
+          BOTTEGA_ORCHESTRATOR_DB: join(scratch, 'orchestrator.db'),
+        },
+      },
+    )
+    if (result.exitCode !== 0) {
+      throw new Error(
+        renderRefusal(
+          refusal(
+            'cli.module-load-probe-failed',
+            `CLI load spawn probe failed: ${result.stderr.trim() || 'no error output'}`,
+            {
+              kind: 'edit',
+              text: 'repair the named module load failure, then rerun bun scripts/check-cli-load-spawns.ts',
+            },
+          ),
+        ),
+      )
+    }
+    const spawnRefusal = cliLoadSpawnRefusal(loadSpawns(result.stdout))
+    if (spawnRefusal) throw new Error(spawnRefusal)
+    console.log('check-cli-load-spawns: ok')
+  })
 }
