@@ -824,6 +824,11 @@ function continuationResume(input: {
   }
 }
 
+const continuationCursorTree = (dependencies: ContinueRunDependencies) => ({
+  cursorWorktree: dependencies.cursorWorktree ?? null,
+  cursorTreeAttribution: dependencies.cursorTreeAttribution,
+})
+
 export async function continueRun(
   id: string,
   message: string | undefined,
@@ -914,8 +919,7 @@ export async function continueRun(
     project: checkout.project,
     readsRepo: Boolean(jobNeeds.readsRepo),
     writesRepo: Boolean(jobNeeds.writesRepo),
-    cursorWorktree: dependencies.cursorWorktree ?? null,
-    cursorTreeAttribution: dependencies.cursorTreeAttribution,
+    ...continuationCursorTree(dependencies),
   })
   const launch = continuationLaunch(
     resumeLaunchForRoot(id),

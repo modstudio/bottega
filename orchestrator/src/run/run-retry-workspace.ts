@@ -193,6 +193,25 @@ function retryResumeTreePlan(
   })
 }
 
+function retryContinuationAttachment(
+  input: WritingRetryWorkspaceInput,
+  projectPath: string,
+  branch: string,
+  liveTip: string | null,
+) {
+  return prepareContinuationTreeAttachment({
+    rootId: input.rootId,
+    projectPath,
+    branch,
+    branchTip: liveTip,
+    cursorWorktree: input.cursorWorktree ?? null,
+    cursorTreeAttribution:
+      input.cursorTreeAttribution ?? (() => ({ ownerRunId: null, source: undefined })),
+    retryCommand: `${PLATFORM_SLUG} run retry ${input.id}`,
+    base: liveTip ?? undefined,
+  })
+}
+
 export function resolveWritingRetryWorkspace(
   input: WritingRetryWorkspaceInput,
 ): WritingRetryWorkspace {
@@ -223,17 +242,7 @@ export function resolveWritingRetryWorkspace(
   }
   const liveTip = gitContext(project.path, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`)
   const relation = branchTipRelation(project.path, recordedTip, liveTip)
-  const attachment = prepareContinuationTreeAttachment({
-    rootId: input.rootId,
-    projectPath: project.path,
-    branch,
-    branchTip: liveTip,
-    cursorWorktree: input.cursorWorktree ?? null,
-    cursorTreeAttribution:
-      input.cursorTreeAttribution ?? (() => ({ ownerRunId: null, source: undefined })),
-    retryCommand: `${PLATFORM_SLUG} run retry ${input.id}`,
-    base: liveTip ?? undefined,
-  })
+  const attachment = retryContinuationAttachment(input, project.path, branch, liveTip)
   const attachedTree = attachment?.tree ?? null
   const latestTreeLive =
     !input.strandedRecordOnly &&

@@ -29,7 +29,6 @@ import { recordedKeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import { latestCheckpoint, readTaskPointer } from './checkpoint.ts'
 import {
   continuationCheckoutForAnswer,
-  continuationCheckoutForRetry,
 } from './continuation-checkout-service.ts'
 import { applyArchitectQuestionAnswers } from './question-answer.ts'
 import { restoreOpenQuestionsAfterResumeFailure } from './question-answer-resume-failure.ts'
@@ -65,7 +64,6 @@ import {
   runMutationActor,
 } from './run-authority.ts'
 import {
-  continuationInstructionsForFreshRetry,
   continueRun,
   type ContinueRunDependencies,
   type RunControlPresentation,
@@ -74,6 +72,7 @@ import {
   reportsBeforeFollow,
   resumeLaunchForRoot,
 } from './run-control.ts'
+import { freshRetryContext } from './run-answer-retry-context.ts'
 import { detach } from './run-dispatch.ts'
 import { packedResumePromptWithCarriedAttachments } from './run-resume-prompt.ts'
 import {
@@ -86,7 +85,6 @@ import {
 import {
   resolveRetryLaunch,
   resolveRetryTree,
-  resolveWritingRetryWorkspace,
   writingRetryResumeOptions,
 } from './run-retry-workspace.ts'
 import { recordedRulingsForRetry } from './run-retry-rulings.ts'
@@ -567,30 +565,6 @@ function retryTreeForNeverStarted<T>(neverStarted: boolean, cwd: string, resolve
   return resolve()
 }
 
-function writingRetryWorkspace(
-  id: string,
-  row: RetryRunRow,
-  needed: boolean,
-  strandedRecordOnly: boolean,
-  cursorWorktree: string | null,
-  cursorTreeAttribution: ContinueRunDependencies['cursorTreeAttribution'],
-) {
-  if (!needed) return null
-  return resolveWritingRetryWorkspace({
-    id,
-    rootId: row.root_record_id,
-    job: row.job,
-    launchKey: row.launch_key,
-    repo: row.repo,
-    projectId: row.project_record_id,
-    branchKept: row.branch_kept,
-    branchKeptTip: row.branch_kept_tip,
-    strandedRecordOnly,
-    cursorWorktree,
-    cursorTreeAttribution,
-  })
-}
-
 function retryKeepTree(row: RetryRunRow) {
   return recordedKeepTreeExemption(
     {
@@ -669,32 +643,18 @@ export async function retryRun(
     )
   }
   const latestTurn = await latestRetryTurn(id, row.root_record_id, recordedRulings.length > 0)
-  const latestCheckout = db()
-    .query(
-      `SELECT cwd,worktree,base_commit FROM run
-       WHERE record_id=? OR parent_run_record_id=? ORDER BY turn DESC,number DESC LIMIT 1`,
-    )
-    .get(row.root_record_id, row.root_record_id) as {
-    cwd: string | null
-    worktree: string | null
-    base_commit: string | null
-  }
-  const checkout = continuationCheckoutForRetry(neverStarted, {
-    rootId: row.root_record_id,
-    requiresRepo: readsRepo,
-    latestCwd: latestCheckout.cwd,
-    rootCwd: row.root_cwd,
-    rootRepo: row.repo,
-  })
-  const instructions = continuationInstructionsForFreshRetry(writesRepo, id, row.root_record_id)
-  const workspace = writingRetryWorkspace(
+  const { latestCheckout, checkout, instructions, workspace } = freshRetryContext({
     id,
     row,
-    preliminaryPath.action === 'needs-writing-workspace',
-    recordedRulings.length > 0 && latestTurn.status === 'asking',
-    helpers.cursorWorktree ?? null,
-    helpers.cursorTreeAttribution,
-  )
+    neverStarted,
+    readsRepo,
+    writesRepo,
+    needsWritingWorkspace: preliminaryPath.action === 'needs-writing-workspace',
+    hasRecordedRulings: recordedRulings.length > 0,
+    latestTurnStatus: latestTurn.status,
+    cursorWorktree: helpers.cursorWorktree ?? null,
+    cursorTreeAttribution: helpers.cursorTreeAttribution,
+  })
   console.error(
     `— retrying run ${id} (${row.agent}/${row.job}` +
       (row.failure_kind ? `, ${row.failure_kind}` : '') +

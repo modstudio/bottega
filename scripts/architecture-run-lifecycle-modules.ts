@@ -47,6 +47,12 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './question-delivery-pending.ts',
     './question-open.ts',
   ]),
+  module('orchestrator/src/run/run-answer-retry-context.ts', [
+    '../database/db.ts',
+    './continuation-checkout-service.ts',
+    './run-control.ts',
+    './run-retry-workspace.ts',
+  ]),
   module('orchestrator/src/dispatch/keyed-run-cursor-admission.ts', [
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
