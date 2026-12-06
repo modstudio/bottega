@@ -47,9 +47,9 @@ test('a declared main checkout answers linked binary identity without git', () =
   }
 })
 
-test('a foreign declared main does not identify this repository as linked', () => {
+test(`a foreign declared main does not identify this ${PLATFORM_SLUG} repository as linked`, () => {
   const root = join(tmpdir(), `foreign-declared-main-${randomUUID()}`)
-  const checkout = join(root, 'bottega')
+  const checkout = join(root, PLATFORM_SLUG)
   mkdirSync(join(checkout, '.git'), { recursive: true })
   try {
     const resolution = resolveDatabase(

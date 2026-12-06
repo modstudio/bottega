@@ -3,8 +3,10 @@ import type {
   listLocalTasks as listLocalTaskRows,
   lookupTasks as lookupTaskRows,
 } from '../hub/src/task.ts'
+import type { listedProjectJsonWithLazyRepository } from '../orchestrator/src/project/project-list-json.ts'
 import type { ConfinementProbeTaskInput } from '../orchestrator/src/sandbox/confinement-probe-task-port.ts'
 import type { TaskReadPort } from '../orchestrator/src/workflow/task-read-port.ts'
+import type { OrchProject } from '../shared/orch-contract.ts'
 import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
 import {
   realPathForPotentialPath,
@@ -124,9 +126,10 @@ export async function installCliProjectRegisterReader(): Promise<void> {
   installProjectRegisterReader((options) => {
     const register = projectRegisterReads()
     const { database, project } = register
-    return database.withReadOnlyDatabaseAccess(() =>
-      project.projects(options).map(register.presentation.listedProjectJsonWithLazyRepository),
-    )
+    const projectRow: typeof listedProjectJsonWithLazyRepository &
+      ((...args: Parameters<typeof listedProjectJsonWithLazyRepository>) => OrchProject) =
+      register.presentation.listedProjectJsonWithLazyRepository
+    return database.withReadOnlyDatabaseAccess(() => project.projects(options).map(projectRow))
   })
 }
 

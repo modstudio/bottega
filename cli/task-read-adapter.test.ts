@@ -126,7 +126,9 @@ test('the standalone register reader defers repository probes until that field i
 
     const rows = projectRegisterReader()?.()
 
-    expect(rows).toContainEqual(expect.objectContaining({ record_id: projectRecordId, name: 'alpha' }))
+    expect(rows).toContainEqual(
+      expect.objectContaining({ record_id: projectRecordId, name: 'alpha' }),
+    )
     expect(spawn).not.toHaveBeenCalled()
     expect(rows?.find((row) => row.name === 'alpha')?.repository).toBe(true)
     expect(spawn).toHaveBeenCalled()
