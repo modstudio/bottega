@@ -17,6 +17,7 @@ import {
   type PreparedChainTree,
   prepareChainTreeAttachment,
 } from './chain-tree-service.ts'
+import { cursorTreeAttribution } from './cursor-tree-adapter.ts'
 import { claimRun } from './run-claim.ts'
 import { runProjectAttribution } from './run-project-attribution.ts'
 import { resolveWritingRetryWorkspace } from './run-retry-workspace.ts'
@@ -319,6 +320,7 @@ test('a clean cursor tree holding the branch becomes the recorded continuation w
     branch,
     branchTip: tip,
     cursorWorktree: cursorTree,
+    cursorTreeAttribution,
     retryCommand: `${PLATFORM_SLUG} run continue ${root}`,
   })
 
@@ -374,6 +376,7 @@ test('a dirty cursor tree holding the branch is not attached', () => {
       branch,
       branchTip: git(['rev-parse', 'HEAD'], cursorTree),
       cursorWorktree: cursorTree,
+      cursorTreeAttribution,
       retryCommand: `${PLATFORM_SLUG} run continue dirty-root`,
     }),
   ).toBeNull()
@@ -412,6 +415,7 @@ test('cursor attachment refuses when the selected tree becomes dirty before the 
         branch,
         branchTip: git(['rev-parse', 'HEAD'], cursorTree),
         cursorWorktree: cursorTree,
+        cursorTreeAttribution,
         retryCommand: `${PLATFORM_SLUG} run continue ${root}`,
       }),
     ).toThrow(

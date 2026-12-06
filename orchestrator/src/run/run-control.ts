@@ -18,11 +18,13 @@ import { job } from '../jobs/jobs.ts'
 import { mcpRequestFromStored } from '../mcp/mcp-preflight.ts'
 import { outcomeOf } from '../outcome.ts'
 import type { Project } from '../project/projects.ts'
-import { markedWorktreeRunId } from '../resources/ref-guard.ts'
 import type { ReviewRole } from '../review/review-role.ts'
 import { chainTransport } from '../route/failover.ts'
-import { workflowCursorWorktreeByRecordId } from '../workflow/workflow-cursor-worktrees.ts'
-import { continuationChainTree, type PreparedChainTree } from './chain-tree-service.ts'
+import {
+  continuationChainTree,
+  type CursorTreeAttributionPort,
+  type PreparedChainTree,
+} from './chain-tree-service.ts'
 import { requireContinuationCheckout } from './continuation-checkout-service.ts'
 import {
   type ContinuationCheckpointContext,
@@ -71,11 +73,13 @@ export type RunControlPresentation = {
   printRunId(id: string): void
 }
 
-type ContinueRunDependencies = {
+export type ContinueRunDependencies = {
   renewTaskClaim?: RenewTaskClaim
   binding?: { cursorRecordId: string; stepSlug: string }
   continuedWithFindings?: boolean
   reportDetached?: (childId: string, jobName: string) => Promise<void>
+  cursorWorktree?: string | null
+  cursorTreeAttribution?: CursorTreeAttributionPort
 }
 
 export type HarnessHandoff = {
@@ -578,6 +582,7 @@ export function refuseHeldContinuationBranch(
   plan: ResumeTreePlan | null,
   chainTreePaths: readonly string[] = [],
   cursorWorktree: string | null = null,
+  cursorTreeAttribution?: CursorTreeAttributionPort,
 ): void {
   if (!plan || !projectPath) return
   if (plan.action === 'attach-cursor-tree') return
@@ -604,7 +609,9 @@ export function refuseHeldContinuationBranch(
   const release = heldBranchRemedy(holdingPath)
   const cursorPath = cursorWorktree ? canonicalPath(cursorWorktree) : null
   const cursorOwner =
-    cursorPath === availability.holdingPath ? markedWorktreeRunId(holdingPath) : null
+    cursorPath === availability.holdingPath
+      ? cursorTreeAttribution?.(holdingPath).ownerRunId
+      : null
   if (cursorOwner) {
     throw new Error(
       `run ${id} cannot continue: branch ${plan.branch} is checked out at ${holdingPath}\n` +
@@ -710,6 +717,7 @@ function continuationChainTreeFor(
   project: Project | null,
   writesRepo: boolean,
   cursorWorktree: string | null,
+  cursorTreeAttribution: CursorTreeAttributionPort | undefined,
 ) {
   return continuationChainTree({
     rootId: id,
@@ -719,6 +727,7 @@ function continuationChainTreeFor(
     project,
     writesRepo,
     cursorWorktree,
+    cursorTreeAttribution,
   })
 }
 
@@ -735,6 +744,7 @@ function continuationWorkspace(input: {
   readsRepo: boolean
   writesRepo: boolean
   cursorWorktree: string | null
+  cursorTreeAttribution: CursorTreeAttributionPort | undefined
 }) {
   const tree = continuationChainTreeFor(
     input.id,
@@ -743,6 +753,7 @@ function continuationWorkspace(input: {
     input.project,
     input.writesRepo,
     input.cursorWorktree,
+    input.cursorTreeAttribution,
   )
   refuseHeldContinuationBranch(
     input.id,
@@ -751,6 +762,7 @@ function continuationWorkspace(input: {
     tree.plan,
     tree.candidatePaths,
     input.cursorWorktree,
+    input.cursorTreeAttribution,
   )
   const checkpoint = continuationCheckpointContext({
     database: db(),
@@ -902,7 +914,8 @@ export async function continueRun(
     project: checkout.project,
     readsRepo: Boolean(jobNeeds.readsRepo),
     writesRepo: Boolean(jobNeeds.writesRepo),
-    cursorWorktree: await workflowCursorWorktreeByRecordId(dependencies.binding?.cursorRecordId),
+    cursorWorktree: dependencies.cursorWorktree ?? null,
+    cursorTreeAttribution: dependencies.cursorTreeAttribution,
   })
   const launch = continuationLaunch(
     resumeLaunchForRoot(id),

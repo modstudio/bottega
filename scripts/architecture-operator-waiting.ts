@@ -31,6 +31,7 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     '../workflow/workflow-context-moment.ts',
     '../workflow/workflow-task-claim.ts',
     './answer-value-args.ts',
+    './cursor-tree-adapter.ts',
     './question-identifier.ts',
     './question-mutation.ts',
     './question-vocabulary.ts',

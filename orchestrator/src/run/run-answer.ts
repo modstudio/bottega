@@ -25,7 +25,6 @@ import type { ReviewRole } from '../review/review-role.ts'
 import { chainTransport, retryModelForAgent, transportTurns } from '../route/failover.ts'
 import { answerRulingRefusal } from '../workflow/autonomy.ts'
 import { resolveAnswerRulings } from '../workflow/autonomy-scopes.ts'
-import { workflowCursorWorktreeByRecordId } from '../workflow/workflow-cursor-worktrees.ts'
 import { recordedKeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import { latestCheckpoint, readTaskPointer } from './checkpoint.ts'
 import {
@@ -69,6 +68,7 @@ import {
 import {
   continuationInstructionsForFreshRetry,
   continueRun,
+  type ContinueRunDependencies,
   type RunControlPresentation,
   refuseEscapedChain,
   reportContinuedRun,
@@ -101,6 +101,8 @@ type RunAnswerHelpers = {
   dashboardAuthorized?: () => boolean
   renewTaskClaim?: RenewTaskClaim
   binding?: { cursorRecordId: string; stepSlug: string }
+  cursorWorktree?: string | null
+  cursorTreeAttribution?: ContinueRunDependencies['cursorTreeAttribution']
 }
 type RunFlags = { detach: boolean; follow: boolean; quiet: boolean }
 
@@ -573,6 +575,7 @@ function writingRetryWorkspace(
   needed: boolean,
   strandedRecordOnly: boolean,
   cursorWorktree: string | null,
+  cursorTreeAttribution: ContinueRunDependencies['cursorTreeAttribution'],
 ) {
   if (!needed) return null
   return resolveWritingRetryWorkspace({
@@ -586,6 +589,7 @@ function writingRetryWorkspace(
     branchKeptTip: row.branch_kept_tip,
     strandedRecordOnly,
     cursorWorktree,
+    cursorTreeAttribution,
   })
 }
 
@@ -702,7 +706,8 @@ export async function retryRun(
     row,
     preliminaryPath.action === 'needs-writing-workspace',
     recordedRulings.length > 0 && latestTurn.status === 'asking',
-    await workflowCursorWorktreeByRecordId(helpers.binding?.cursorRecordId),
+    helpers.cursorWorktree ?? null,
+    helpers.cursorTreeAttribution,
   )
   console.error(
     `— retrying run ${id} (${row.agent}/${row.job}` +

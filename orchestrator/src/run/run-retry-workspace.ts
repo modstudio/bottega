@@ -12,6 +12,7 @@ import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
 import {
   chainTreePaths,
+  type CursorTreeAttributionPort,
   prepareContinuationTreeAttachment,
 } from './chain-tree-service.ts'
 import { latestCheckpoint } from './checkpoint.ts'
@@ -170,6 +171,7 @@ type WritingRetryWorkspaceInput = {
   branchKeptTip: string | null
   strandedRecordOnly: boolean
   cursorWorktree?: string | null
+  cursorTreeAttribution?: CursorTreeAttributionPort
 }
 
 function retryResumeTreePlan(
@@ -227,6 +229,8 @@ export function resolveWritingRetryWorkspace(
     branch,
     branchTip: liveTip,
     cursorWorktree: input.cursorWorktree ?? null,
+    cursorTreeAttribution:
+      input.cursorTreeAttribution ?? (() => ({ ownerRunId: null, source: undefined })),
     retryCommand: `${PLATFORM_SLUG} run retry ${input.id}`,
     base: liveTip ?? undefined,
   })
@@ -301,6 +305,7 @@ export function resolveWritingRetryWorkspace(
     plan,
     chainTreePaths(input.rootId),
     input.cursorWorktree ?? null,
+    input.cursorTreeAttribution,
   )
   const worktreeTool = resolvedWorktreeTool(project)
   if (worktreeTool?.create && !worktreeTool.recipe && !worktreeTool.recipePath) {

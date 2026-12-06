@@ -8,8 +8,6 @@ import { realpathOrSpelled, withoutTrailingSeparators } from '../git/checkout-id
 import { branchOf, git, gitContext, gitOk, worktreeListPorcelain } from '../git/git-environment.ts'
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
 import { type Project, resolvedWorktreeTool } from '../project/projects.ts'
-import { markedWorktreeRunId } from '../resources/ref-guard.ts'
-import { readWorktreeMarker } from '../worktree/worktree-attribution.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
 import {
@@ -41,6 +39,11 @@ export type PreparedChainTree = {
   ownerRunId: string
 }
 
+export type CursorTreeAttributionPort = (path: string) => {
+  ownerRunId: string | null
+  source: Worktree['source'] | undefined
+}
+
 function cursorTreeCandidate(path: string | null): CursorTreeCandidate | null {
   if (!path) return null
   const canonical = canonicalPath(path)
@@ -69,6 +72,7 @@ export function cursorTreeAttachment(input: {
   branch: string
   branchTip: string | null
   cursorWorktree: string | null
+  cursorTreeAttribution: CursorTreeAttributionPort
   retryCommand: string
 }): {
   plan: Extract<ResumeTreePlan, { action: 'attach-cursor-tree' }>
@@ -88,7 +92,7 @@ export function cursorTreeAttachment(input: {
   )
   if (availability.action !== 'use-cursor-tree') return null
   const selectedPath = availability.path
-  const ownerRunId = markedWorktreeRunId(selectedPath)
+  const ownerRunId = input.cursorTreeAttribution(selectedPath).ownerRunId
   if (!ownerRunId) return null
   return withWorktreeLease(
     input.projectPath,
@@ -107,7 +111,8 @@ export function cursorTreeAttachment(input: {
           chainTreePaths(input.rootId),
           currentCursor,
         )
-        const currentOwnerRunId = markedWorktreeRunId(selectedPath)
+        const currentAttribution = input.cursorTreeAttribution(selectedPath)
+        const currentOwnerRunId = currentAttribution.ownerRunId
         const currentBranch = branchOf(selectedPath)
         const currentHead = gitContext(selectedPath, 'rev-parse', '--verify', 'HEAD^{commit}')
         if (
@@ -137,7 +142,7 @@ export function cursorTreeAttachment(input: {
               branch: input.branch,
               base: input.branchTip ?? '',
               repoRoot: input.projectPath,
-              source: readWorktreeMarker(selectedPath).source,
+              source: currentAttribution.source,
             },
           },
         }
@@ -330,6 +335,7 @@ export function prepareContinuationTreeAttachment(input: {
   branch: string
   branchTip: string | null
   cursorWorktree: string | null
+  cursorTreeAttribution: CursorTreeAttributionPort
   retryCommand: string
   base?: string
 }): {
@@ -342,6 +348,7 @@ export function prepareContinuationTreeAttachment(input: {
     branch: input.branch,
     branchTip: input.branchTip,
     cursorWorktree: input.cursorWorktree,
+    cursorTreeAttribution: input.cursorTreeAttribution,
     retryCommand: input.retryCommand,
   })
   if (cursor) return cursor
@@ -369,6 +376,7 @@ export function continuationChainTree(input: {
   project: Project | null
   writesRepo: boolean
   cursorWorktree?: string | null
+  cursorTreeAttribution?: CursorTreeAttributionPort
 }): {
   project: Project | null
   recordedTreeMatches: boolean
@@ -405,6 +413,8 @@ export function continuationChainTree(input: {
           branch,
           branchTip,
           cursorWorktree: input.cursorWorktree ?? null,
+          cursorTreeAttribution:
+            input.cursorTreeAttribution ?? (() => ({ ownerRunId: null, source: undefined })),
           retryCommand: `${PLATFORM_SLUG} run continue ${input.rootId}`,
         })
       : null

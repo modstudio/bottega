@@ -244,13 +244,23 @@ function refGuardOwner(cwd: string, runId?: string): string {
 }
 
 export function markedWorktreeRunId(cwd: string): string | null {
-  const value = readWorktreeMarker(cwd).runRecordId
-  if (!value) return null
-  return (
-    db()
-      .query<{ record_id: string }, [string]>('SELECT record_id FROM run WHERE record_id=?')
-      .get(value)?.record_id ?? null
-  )
+  return markedWorktreeAttribution(cwd).ownerRunId
+}
+
+export function markedWorktreeAttribution(cwd: string): {
+  ownerRunId: string | null
+  source: ReturnType<typeof readWorktreeMarker>['source']
+} {
+  const marker = readWorktreeMarker(cwd)
+  const value = marker.runRecordId
+  if (!value) return { ownerRunId: null, source: marker.source }
+  return {
+    ownerRunId:
+      db()
+        .query<{ record_id: string }, [string]>('SELECT record_id FROM run WHERE record_id=?')
+        .get(value)?.record_id ?? null,
+    source: marker.source,
+  }
 }
 
 function refGuardCheckpoint(name: string): void {
