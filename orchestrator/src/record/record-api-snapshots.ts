@@ -3,6 +3,7 @@
 
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
+import { RECORD_SNAPSHOTS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { RecordWriteTelemetryEnvironment } from './record-api-write-telemetry.ts'
 import type { ConfigTenant } from './record-config.ts'
 import {
@@ -11,12 +12,7 @@ import {
   pageRecordItems,
   type SnapshotListCursor,
 } from './record-cursor.ts'
-import {
-  RECORD_SNAPSHOTS_PAGE_LIMIT,
-  type RecordSnapshot,
-  SNAPSHOT_KINDS,
-  type SnapshotKind,
-} from './record-snapshots.ts'
+import { type RecordSnapshot, SNAPSHOT_KINDS, type SnapshotKind } from './record-snapshots.ts'
 
 export const SNAPSHOT_MAX_BYTES = 1024 * 1024
 

@@ -5,7 +5,6 @@ import type { SQL } from 'bun'
 import { maskHostedTableWrite } from '../../../shared/hosted-secret-mask.ts'
 import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { bindTenant, type TenantPrincipal } from '../../../shared/record/tenant.ts'
-import { RECORD_PROJECTS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import { recordDate } from '../../../shared/record-timestamp.ts'
 import { repositoryVisibility } from '../../../shared/repository-visibility.ts'
@@ -27,8 +26,6 @@ export type RecordProjectUpsertInput = {
   retiredAt: string | null
   expectedRevision?: number | null
 }
-
-export { RECORD_PROJECTS_PAGE_LIMIT }
 
 export class RecordProjectError extends Error {
   status: 400 | 404 | 409

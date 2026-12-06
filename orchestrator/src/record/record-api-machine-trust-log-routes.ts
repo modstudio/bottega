@@ -3,10 +3,10 @@
 
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
+import { MACHINE_TRUST_LOG_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { RecordConfigRouteDeps } from './record-api-config-contract.ts'
 import { base64urlSchema, decoded, encoded } from './record-api-wire.ts'
 import type { RecordIdentity } from './record-auth.ts'
-import { MACHINE_TRUST_LOG_PAGE_LIMIT } from './record-machine-trust-log.ts'
 
 type ApiEnvironment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
 type Tenant = { url: string; userId: string; spaceId: string; spaceIds: string[] }

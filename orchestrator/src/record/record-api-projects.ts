@@ -2,16 +2,17 @@
 /** Hosted project HTTP routes. Must not know SQL or local execution. */
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
+import { RECORD_PROJECTS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import {
   decodeProjectListCursor,
   encodeProjectListCursor,
-  pageRecordItems,
   type ProjectListCursor,
+  pageRecordItems,
 } from './record-cursor.ts'
 import type { RecordProjectPurgeResult } from './record-project-purge-contract.ts'
-import { RECORD_PROJECTS_PAGE_LIMIT, type RecordProjectUpsertInput } from './record-projects.ts'
+import type { RecordProjectUpsertInput } from './record-projects.ts'
 
 type ApiEnvironment = { Variables: { identity: RecordIdentity } }
 type Tenant = {
@@ -36,6 +37,15 @@ const projectPageQuery = z.object({
   limit: z.coerce.number().int().min(1).max(RECORD_PROJECTS_PAGE_LIMIT),
   after: z.string().optional(),
 })
+
+function projectPageQueryError(context: Context<ApiEnvironment>, error: z.ZodError): string {
+  const field = String(error.issues[0]?.path[0] ?? 'query')
+  if (field === 'limit')
+    return `project limit must be between 1 and ${RECORD_PROJECTS_PAGE_LIMIT}; send a smaller limit`
+  if (field === 'spaceId' && context.req.query('spaceId') === undefined)
+    return 'project spaceId is required; send the destination spaceId'
+  return `project ${field} is invalid; correct ${field} and retry`
+}
 
 export function registerRecordProjectRoutes(
   app: Hono<ApiEnvironment>,
@@ -79,21 +89,8 @@ export function registerRecordProjectRoutes(
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
     const query = projectPageQuery.safeParse(context.req.query())
-    if (!query.success) {
-      const field = String(query.error.issues[0]?.path[0] ?? 'query')
-      const missingSpaceId = field === 'spaceId' && context.req.query('spaceId') === undefined
-      return context.json(
-        {
-          error:
-            field === 'limit'
-              ? `project limit must be between 1 and ${RECORD_PROJECTS_PAGE_LIMIT}; send a smaller limit`
-              : missingSpaceId
-                ? 'project spaceId is required; send the destination spaceId'
-                : `project ${field} is invalid; correct ${field} and retry`,
-        },
-        400,
-      )
-    }
+    if (!query.success)
+      return context.json({ error: projectPageQueryError(context, query.error) }, 400)
     if (query.data.spaceId !== tenant.spaceId)
       return context.json(
         { error: 'project page spaceId must match the requested destination space' },

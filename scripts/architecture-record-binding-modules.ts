@@ -116,6 +116,7 @@ export const recordBindingModules: RecordModule[] = [
     './record-auth.ts',
   ]),
   module('orchestrator/src/record/record-api-machine-trust-log-routes.ts', [
+    '../../../shared/record-paging-contract.ts',
     'hono',
     'zod',
     './record-api-config-contract.ts',

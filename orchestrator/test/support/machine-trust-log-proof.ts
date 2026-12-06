@@ -1,10 +1,10 @@
 import { expect } from 'bun:test'
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { MACHINE_TRUST_LOG_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { signTrustLogEntry, trustLogEntryHash } from '../../../shared/trust-log.ts'
 import type { ConfigTenant } from '../../src/record/record-config.ts'
 import {
   appendMachineTrustLogEntry,
-  MACHINE_TRUST_LOG_PAGE_LIMIT,
   readMachineTrustLog,
 } from '../../src/record/record-machine-trust-log.ts'
 import { succeeds } from '../fixtures/postgres-rls.ts'

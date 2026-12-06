@@ -19,7 +19,6 @@ import { ConfigServiceError, isUniqueViolation } from './record-config-error.ts'
 import { recordPool } from './record-pool.ts'
 
 export const CONFIG_SCOPES = ['user', 'space'] as const
-export { CONFIG_SECRETS_PAGE_LIMIT }
 export type ConfigScope = (typeof CONFIG_SCOPES)[number]
 export type ConfigTenant = { url: string; personalSpaceId?: string | null } & TenantPrincipal
 export type ConfigWrapInput = {

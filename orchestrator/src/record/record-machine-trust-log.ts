@@ -2,7 +2,6 @@
 /** Appends opaque signed trust entries to a tenant-bound, serialized record log. */
 
 import { newRecordId } from '../../../shared/record/schema.ts'
-import { MACHINE_TRUST_LOG_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { decodeTrustLogEntry, trustLogEntryHash } from '../../../shared/trust-log.ts'
 import type { ConfigTenant } from './record-config.ts'
 import { tenant } from './record-config.ts'
@@ -14,8 +13,6 @@ const equal = (left: Uint8Array | null, right: Uint8Array | null) =>
   left === null || right === null ? left === right : Buffer.from(left).equals(Buffer.from(right))
 const shown = (head: Uint8Array | null) =>
   head === null ? 'null' : Buffer.from(head).toString('base64url')
-
-export { MACHINE_TRUST_LOG_PAGE_LIMIT }
 
 export async function readMachineTrustLog(
   input: ConfigTenant & { limit: number; after: number | null },

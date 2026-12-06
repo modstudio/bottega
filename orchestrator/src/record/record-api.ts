@@ -9,6 +9,7 @@ import { builtCommitResponse } from '../../../shared/built-commit.ts'
 import { DOC_AUDIENCES, DOC_KINDS, DOC_STATUSES, type DocAudience } from '../../../shared/docs.ts'
 import { isPersonalItem } from '../../../shared/personal-item-space.ts'
 import type { RecordClientAddresses } from '../../../shared/record-client-addresses.ts'
+import { CONFIG_SECRETS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import type { DocGenerator } from '../doc/doc-generator.ts'
@@ -80,7 +81,7 @@ import type { RecordIdentity } from './record-auth.ts'
 import type { RecordCacheCounts } from './record-cache-counts-contract.ts'
 import type { RecordCanonImportInput, RecordCanonImportResult } from './record-canon-import.ts'
 import type { ConfigTenant } from './record-config.ts'
-import { CONFIG_SCOPES, CONFIG_SECRETS_PAGE_LIMIT } from './record-config.ts'
+import { CONFIG_SCOPES } from './record-config.ts'
 import type {
   RecordContextHolderKind,
   RecordContextItem,
@@ -650,7 +651,13 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
       limit,
       after: query.data.after ?? null,
     })
-    const page = pageRecordItems(items, limit, (item) => item.id, false, (id) => id)
+    const page = pageRecordItems(
+      items,
+      limit,
+      (item) => item.id,
+      false,
+      (id) => id,
+    )
     if (query.data.limit === undefined && query.data.after === undefined && page.nextCursor)
       return context.json(
         {
