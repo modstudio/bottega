@@ -23,7 +23,12 @@ function capturingSql(base: SQL): SQL {
   return new Proxy(base, {
     apply(target, thisArg, args: Parameters<SQL>) {
       const result = Reflect.apply(target, thisArg, args)
-      if (typeof result === 'object' && result !== null && 'sql' in result && 'parameters' in result)
+      if (
+        typeof result === 'object' &&
+        result !== null &&
+        'sql' in result &&
+        'parameters' in result
+      )
         captured.push({
           statement: String(result.sql),
           parameters: [...(result.parameters as unknown[])],
@@ -111,9 +116,13 @@ test('project page refuses an over-cap limit and legacy projects refuse truncati
   const rows = Array.from({ length: RECORD_PROJECTS_PAGE_LIMIT + 1 }, (_, index) =>
     project(index + 1),
   )
-  const app = recordApiTestApp(identity, { ...idleSubjectDeps(), ...idleRecordApiDeps() }, {
-    readProjects: async () => [...rows],
-  })
+  const app = recordApiTestApp(
+    identity,
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    {
+      readProjects: async () => [...rows],
+    },
+  )
   const overCap = await app.request(
     `/v1/projects/page?spaceId=${spaceId}&limit=${RECORD_PROJECTS_PAGE_LIMIT + 1}`,
   )
@@ -130,9 +139,13 @@ test('project page refuses an over-cap limit and legacy projects refuse truncati
 
 test('legacy /v1/projects keeps its array response below the cap', async () => {
   const rows = [project(1), project(2)]
-  const app = recordApiTestApp(identity, { ...idleSubjectDeps(), ...idleRecordApiDeps() }, {
-    readProjects: async () => [...rows],
-  })
+  const app = recordApiTestApp(
+    identity,
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    {
+      readProjects: async () => [...rows],
+    },
+  )
   const response = await app.request('/v1/projects')
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual(rows)

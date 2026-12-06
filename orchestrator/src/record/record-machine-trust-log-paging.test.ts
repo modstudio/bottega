@@ -1,22 +1,15 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { ed25519 } from '@noble/curves/ed25519.js'
 import type { PGlite } from '@electric-sql/pglite'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import type { SQL } from 'bun'
 import { configClient } from '../../../shared/config-client.ts'
-import {
-  signTrustLogEntry,
-  trustLogEntryHash,
-  verifyTrustLog,
-} from '../../../shared/trust-log.ts'
+import { signTrustLogEntry, trustLogEntryHash, verifyTrustLog } from '../../../shared/trust-log.ts'
 import { createHostedRecordFixture, pgliteSql } from '../../test/fixtures/hosted-record.ts'
 import { idleRecordApiDeps, idleSubjectDeps } from '../../test/fixtures/record-api.ts'
 import { recordApiTestApp } from '../../test/fixtures/record-api-app.ts'
 import { installRecordPool } from '../../test/fixtures/record-pool-injection.ts'
 import type { RecordIdentity } from './record-auth.ts'
-import {
-  MACHINE_TRUST_LOG_PAGE_LIMIT,
-  readMachineTrustLog,
-} from './record-machine-trust-log.ts'
+import { MACHINE_TRUST_LOG_PAGE_LIMIT, readMachineTrustLog } from './record-machine-trust-log.ts'
 
 const spaceId = '01990000-0000-7000-8000-000000027411'
 const userId = '01990000-0000-7000-8000-000000027412'
@@ -31,7 +24,12 @@ function capturingSql(base: SQL): SQL {
   return new Proxy(base, {
     apply(target, thisArg, args: Parameters<SQL>) {
       const result = Reflect.apply(target, thisArg, args)
-      if (typeof result === 'object' && result !== null && 'sql' in result && 'parameters' in result)
+      if (
+        typeof result === 'object' &&
+        result !== null &&
+        'sql' in result &&
+        'parameters' in result
+      )
         captured.push({ statement: String(result.sql), parameters: [...result.parameters] })
       return result
     },
@@ -172,9 +170,13 @@ test('verification refuses a broken hash link at a trust-log page boundary', asy
 })
 
 test('trust-log route refuses an over-cap limit and a truncated legacy request with remedies', async () => {
-  const app = recordApiTestApp(identity, { ...idleSubjectDeps(), ...idleRecordApiDeps() }, {
-    readMachineTrustLog: async () => ({ entries: [], nextCursor: 99 }),
-  })
+  const app = recordApiTestApp(
+    identity,
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    {
+      readMachineTrustLog: async () => ({ entries: [], nextCursor: 99 }),
+    },
+  )
   const overCap = await app.request(
     `/v1/config/trust-log?limit=${MACHINE_TRUST_LOG_PAGE_LIMIT + 1}`,
   )

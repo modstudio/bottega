@@ -23,7 +23,12 @@ function capturingSql(base: SQL): SQL {
   return new Proxy(base, {
     apply(target, thisArg, args: Parameters<SQL>) {
       const result = Reflect.apply(target, thisArg, args)
-      if (typeof result === 'object' && result !== null && 'sql' in result && 'parameters' in result)
+      if (
+        typeof result === 'object' &&
+        result !== null &&
+        'sql' in result &&
+        'parameters' in result
+      )
         captured.push({
           statement: String(result.sql),
           parameters: [...(result.parameters as unknown[])],
@@ -125,8 +130,7 @@ test('resolveHostedCredential always filters secret requests by provider and nam
         memberships: [],
       })
     if (url.pathname === '/v1/config/credential-preferences') return Response.json({ items: [] })
-    if (url.pathname === '/v1/config/secrets')
-      return Response.json({ items: [], nextCursor: null })
+    if (url.pathname === '/v1/config/secrets') return Response.json({ items: [], nextCursor: null })
     return Response.json({ error: 'unexpected route' }, { status: 500 })
   }
   const client = configClient(
@@ -161,12 +165,14 @@ test('config secret route refuses an over-cap limit and a truncated legacy reque
   const rows = Array.from({ length: CONFIG_SECRETS_PAGE_LIMIT + 1 }, (_, index) =>
     secret(index + 1),
   )
-  const app = recordApiTestApp(identity, { ...idleSubjectDeps(), ...idleRecordApiDeps() }, {
-    listConfigSecrets: async () => [...rows],
-  })
-  const overCap = await app.request(
-    `/v1/config/secrets?limit=${CONFIG_SECRETS_PAGE_LIMIT + 1}`,
+  const app = recordApiTestApp(
+    identity,
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    {
+      listConfigSecrets: async () => [...rows],
+    },
   )
+  const overCap = await app.request(`/v1/config/secrets?limit=${CONFIG_SECRETS_PAGE_LIMIT + 1}`)
   expect(overCap.status).toBe(400)
   expect(await overCap.json()).toEqual({
     error: `config secret limit must be between 1 and ${CONFIG_SECRETS_PAGE_LIMIT}; send a smaller limit`,

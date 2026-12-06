@@ -23,7 +23,12 @@ function capturingSql(base: SQL): SQL {
   return new Proxy(base, {
     apply(target, thisArg, args: Parameters<SQL>) {
       const result = Reflect.apply(target, thisArg, args)
-      if (typeof result === 'object' && result !== null && 'sql' in result && 'parameters' in result)
+      if (
+        typeof result === 'object' &&
+        result !== null &&
+        'sql' in result &&
+        'parameters' in result
+      )
         captured.push({
           statement: String(result.sql),
           parameters: [...(result.parameters as unknown[])],
@@ -102,9 +107,13 @@ test('snapshot list refuses an over-cap limit and a truncated legacy request wit
   const rows = Array.from({ length: RECORD_SNAPSHOTS_PAGE_LIMIT + 1 }, (_, index) =>
     snapshot(index + 1),
   )
-  const app = recordApiTestApp(identity, { ...idleSubjectDeps(), ...idleRecordApiDeps() }, {
-    listSnapshots: async () => [...rows],
-  })
+  const app = recordApiTestApp(
+    identity,
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    {
+      listSnapshots: async () => [...rows],
+    },
+  )
   const overCap = await app.request(`/v1/snapshots?limit=${RECORD_SNAPSHOTS_PAGE_LIMIT + 1}`)
   expect(overCap.status).toBe(400)
   expect(await overCap.json()).toEqual({
