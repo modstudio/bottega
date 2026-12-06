@@ -210,6 +210,48 @@ test('credential preference route validates and delegates the complete address k
   })
 })
 
+test('config secret route emits and follows its production cursor across two database pages', async () => {
+  const dekId = '02990000-0000-7000-8000-000000000001'
+  await database.exec(`
+    INSERT INTO secret_dek (id,space_id,version,created_at)
+    VALUES ('${dekId}'::uuid,'${spaceId}'::uuid,1,now());
+    INSERT INTO config_secret
+      (id,space_id,user_id,project_id,key,environment,dek_id,row_version,envelope,updated_at)
+    SELECT ('03990000-0000-7000-8000-' || lpad(value::text,12,'0'))::uuid,
+      '${spaceId}'::uuid,NULL,NULL,'secret-' || value,'local','${dekId}'::uuid,1,
+      decode('00','hex'),now()
+    FROM generate_series(1,${CONFIG_SECRETS_PAGE_LIMIT + 1}) AS value
+  `)
+  const app = recordApiTestApp(
+    identity,
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    {
+      listConfigSecrets: (input: Parameters<typeof listConfigSecrets>[0]) =>
+        listConfigSecrets({ ...input, url: fixtureUrl }),
+    },
+  )
+  const firstResponse = await app.request(
+    `/v1/config/secrets?limit=${CONFIG_SECRETS_PAGE_LIMIT}&environment=local`,
+  )
+  expect(firstResponse.status).toBe(200)
+  const first = (await firstResponse.json()) as {
+    items: unknown[]
+    nextCursor: string | null
+  }
+  expect(first.items).toHaveLength(CONFIG_SECRETS_PAGE_LIMIT)
+  expect(first.nextCursor).not.toBeNull()
+  const secondResponse = await app.request(
+    `/v1/config/secrets?limit=${CONFIG_SECRETS_PAGE_LIMIT}&environment=local&after=${first.nextCursor}`,
+  )
+  expect(secondResponse.status).toBe(200)
+  const second = (await secondResponse.json()) as {
+    items: unknown[]
+    nextCursor: string | null
+  }
+  expect(second.items).toHaveLength(1)
+  expect(second.nextCursor).toBeNull()
+})
+
 test('config secret route refuses an over-cap limit and a truncated legacy request with remedies', async () => {
   const rows = Array.from({ length: CONFIG_SECRETS_PAGE_LIMIT + 1 }, (_, index) =>
     secret(index + 1),

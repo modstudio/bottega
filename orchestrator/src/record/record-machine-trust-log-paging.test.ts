@@ -169,6 +169,63 @@ test('verification refuses a broken hash link at a trust-log page boundary', asy
   )
 })
 
+test('trust-log route emits and follows its production cursor across two database pages', async () => {
+  for (let seq = 0; seq <= MACHINE_TRUST_LOG_PAGE_LIMIT; seq++) {
+    const hash = new Uint8Array(32)
+    hash[30] = Math.floor(seq / 256)
+    hash[31] = seq % 256
+    const previous =
+      seq === 0
+        ? null
+        : (() => {
+            const value = new Uint8Array(32)
+            value[30] = Math.floor((seq - 1) / 256)
+            value[31] = (seq - 1) % 256
+            return value
+          })()
+    await database.query(
+      `INSERT INTO machine_trust_log (id,space_id,seq,hash,prev_hash,entry,created_at)
+       VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,now())`,
+      [
+        `02990000-0000-7000-8000-${String(seq + 1).padStart(12, '0')}`,
+        spaceId,
+        seq,
+        hash,
+        previous,
+        new Uint8Array([seq % 256]),
+      ],
+    )
+  }
+  const app = recordApiTestApp(
+    identity,
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    {
+      readMachineTrustLog: (input: Parameters<typeof readMachineTrustLog>[0]) =>
+        readMachineTrustLog({ ...input, url: fixtureUrl }),
+    },
+  )
+  const firstResponse = await app.request(
+    `/v1/config/trust-log?limit=${MACHINE_TRUST_LOG_PAGE_LIMIT}`,
+  )
+  expect(firstResponse.status).toBe(200)
+  const first = (await firstResponse.json()) as {
+    entries: string[]
+    nextCursor: number | null
+  }
+  expect(first.entries).toHaveLength(MACHINE_TRUST_LOG_PAGE_LIMIT)
+  expect(first.nextCursor).toBe(99)
+  const secondResponse = await app.request(
+    `/v1/config/trust-log?limit=${MACHINE_TRUST_LOG_PAGE_LIMIT}&after=${first.nextCursor}`,
+  )
+  expect(secondResponse.status).toBe(200)
+  const second = (await secondResponse.json()) as {
+    entries: string[]
+    nextCursor: number | null
+  }
+  expect(second.entries).toHaveLength(1)
+  expect(second.nextCursor).toBeNull()
+})
+
 test('trust-log route refuses an over-cap limit and a truncated legacy request with remedies', async () => {
   const app = recordApiTestApp(
     identity,

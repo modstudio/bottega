@@ -103,6 +103,43 @@ test('snapshot client collects 2x cap plus one rows across every page', async ()
   expect(paths[2]).toContain('after=cursor-2')
 })
 
+test('snapshot route emits and follows its production cursor across two database pages', async () => {
+  await database.exec(`
+    INSERT INTO orch_snapshot (id,space_id,kind,machine_id,payload,taken_at)
+    SELECT ('02990000-0000-7000-8000-' || lpad(value::text,12,'0'))::uuid,
+      '${spaceId}'::uuid,'state',
+      ('03990000-0000-7000-8000-' || lpad(value::text,12,'0'))::uuid,
+      jsonb_build_object('number',value),now()
+    FROM generate_series(1,${RECORD_SNAPSHOTS_PAGE_LIMIT + 1}) AS value
+  `)
+  const app = recordApiTestApp(
+    identity,
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    {
+      listSnapshots: (input: Parameters<typeof listRecordSnapshots>[0]) =>
+        listRecordSnapshots({ ...input, url: fixtureUrl }),
+    },
+  )
+  const firstResponse = await app.request(`/v1/snapshots?limit=${RECORD_SNAPSHOTS_PAGE_LIMIT}`)
+  expect(firstResponse.status).toBe(200)
+  const first = (await firstResponse.json()) as {
+    items: unknown[]
+    nextCursor: string | null
+  }
+  expect(first.items).toHaveLength(RECORD_SNAPSHOTS_PAGE_LIMIT)
+  expect(first.nextCursor).not.toBeNull()
+  const secondResponse = await app.request(
+    `/v1/snapshots?limit=${RECORD_SNAPSHOTS_PAGE_LIMIT}&after=${encodeURIComponent(first.nextCursor!)}`,
+  )
+  expect(secondResponse.status).toBe(200)
+  const second = (await secondResponse.json()) as {
+    items: unknown[]
+    nextCursor: string | null
+  }
+  expect(second.items).toHaveLength(1)
+  expect(second.nextCursor).toBeNull()
+})
+
 test('snapshot list refuses an over-cap limit and a truncated legacy request with remedies', async () => {
   const rows = Array.from({ length: RECORD_SNAPSHOTS_PAGE_LIMIT + 1 }, (_, index) =>
     snapshot(index + 1),

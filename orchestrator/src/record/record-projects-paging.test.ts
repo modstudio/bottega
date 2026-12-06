@@ -112,6 +112,44 @@ test('project client collects 2x cap plus one rows from /v1/projects/page', asyn
   expect(paths[2]).toContain('after=cursor-2')
 })
 
+test('project route emits and follows its production cursor across two database pages', async () => {
+  await database.exec(`
+    INSERT INTO project
+      (id,space_id,name,key_prefixes,canon,managed_context,require_clean_main,created_at)
+    SELECT ('02990000-0000-7000-8000-' || lpad(value::text,12,'0'))::uuid,
+      '${spaceId}'::uuid,'project-' || lpad(value::text,3,'0'),ARRAY['DEV'],false,false,true,now()
+    FROM generate_series(1,${RECORD_PROJECTS_PAGE_LIMIT + 1}) AS value
+  `)
+  const app = recordApiTestApp(
+    identity,
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    {
+      readProjects: (input: Parameters<typeof listRecordProjects>[0]) =>
+        listRecordProjects({ ...input, url: fixtureUrl }),
+    },
+  )
+  const firstResponse = await app.request(
+    `/v1/projects/page?spaceId=${spaceId}&limit=${RECORD_PROJECTS_PAGE_LIMIT}`,
+  )
+  expect(firstResponse.status).toBe(200)
+  const first = (await firstResponse.json()) as {
+    items: unknown[]
+    nextCursor: string | null
+  }
+  expect(first.items).toHaveLength(RECORD_PROJECTS_PAGE_LIMIT)
+  expect(first.nextCursor).not.toBeNull()
+  const secondResponse = await app.request(
+    `/v1/projects/page?spaceId=${spaceId}&limit=${RECORD_PROJECTS_PAGE_LIMIT}&after=${encodeURIComponent(first.nextCursor!)}`,
+  )
+  expect(secondResponse.status).toBe(200)
+  const second = (await secondResponse.json()) as {
+    items: unknown[]
+    nextCursor: string | null
+  }
+  expect(second.items).toHaveLength(1)
+  expect(second.nextCursor).toBeNull()
+})
+
 test('project page refuses an over-cap limit and legacy projects refuse truncation', async () => {
   const rows = Array.from({ length: RECORD_PROJECTS_PAGE_LIMIT + 1 }, (_, index) =>
     project(index + 1),
