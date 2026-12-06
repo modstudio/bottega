@@ -79,13 +79,21 @@ export function registerRecordProjectRoutes(
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
     const query = projectPageQuery.safeParse(context.req.query())
-    if (!query.success)
+    if (!query.success) {
+      const field = String(query.error.issues[0]?.path[0] ?? 'query')
+      const missingSpaceId = field === 'spaceId' && context.req.query('spaceId') === undefined
       return context.json(
         {
-          error: `project limit must be between 1 and ${RECORD_PROJECTS_PAGE_LIMIT}; send a smaller limit`,
+          error:
+            field === 'limit'
+              ? `project limit must be between 1 and ${RECORD_PROJECTS_PAGE_LIMIT}; send a smaller limit`
+              : missingSpaceId
+                ? 'project spaceId is required; send the destination spaceId'
+                : `project ${field} is invalid; correct ${field} and retry`,
         },
         400,
       )
+    }
     if (query.data.spaceId !== tenant.spaceId)
       return context.json(
         { error: 'project page spaceId must match the requested destination space' },

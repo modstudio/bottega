@@ -322,6 +322,11 @@ test('config secret route refuses an over-cap limit and a truncated legacy reque
   expect(await overCap.json()).toEqual({
     error: `config secret limit must be between 1 and ${CONFIG_SECRETS_PAGE_LIMIT}; send a smaller limit`,
   })
+  const malformedAfter = await app.request('/v1/config/secrets?limit=1&after=not-a-uuid')
+  expect(malformedAfter.status).toBe(400)
+  expect(await malformedAfter.json()).toEqual({
+    error: 'config secret after is invalid; correct after and retry',
+  })
   const legacy = await app.request('/v1/config/secrets')
   expect(legacy.status).toBe(409)
   expect(await legacy.json()).toEqual({

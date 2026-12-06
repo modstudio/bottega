@@ -31,13 +31,18 @@ export function registerRecordMachineTrustLogRoutes(
         after: z.coerce.number().int().min(0).optional(),
       })
       .safeParse(context.req.query())
-    if (!query.success)
+    if (!query.success) {
+      const field = String(query.error.issues[0]?.path[0] ?? 'query')
       return context.json(
         {
-          error: `trust log limit must be between 1 and ${MACHINE_TRUST_LOG_PAGE_LIMIT}; send a smaller limit`,
+          error:
+            field === 'limit'
+              ? `trust log limit must be between 1 and ${MACHINE_TRUST_LOG_PAGE_LIMIT}; send a smaller limit`
+              : `trust log ${field} is invalid; correct ${field} and retry`,
         },
         400,
       )
+    }
     const page = await deps.readMachineTrustLog({
       ...active,
       limit: query.data.limit ?? MACHINE_TRUST_LOG_PAGE_LIMIT,

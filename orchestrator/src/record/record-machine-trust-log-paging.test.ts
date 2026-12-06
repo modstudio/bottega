@@ -244,6 +244,11 @@ test('trust-log route refuses an over-cap limit and a truncated legacy request w
   expect(await overCap.json()).toEqual({
     error: `trust log limit must be between 1 and ${MACHINE_TRUST_LOG_PAGE_LIMIT}; send a smaller limit`,
   })
+  const malformedAfter = await app.request('/v1/config/trust-log?limit=1&after=not-a-number')
+  expect(malformedAfter.status).toBe(400)
+  expect(await malformedAfter.json()).toEqual({
+    error: 'trust log after is invalid; correct after and retry',
+  })
   const legacy = await app.request('/v1/config/trust-log')
   expect(legacy.status).toBe(409)
   expect(await legacy.json()).toEqual({

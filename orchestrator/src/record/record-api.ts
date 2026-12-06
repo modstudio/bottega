@@ -631,13 +631,18 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
     const active = scope(context)
     if (!active) return noSpace(context)
     const query = configSecretList.safeParse(context.req.query())
-    if (!query.success)
+    if (!query.success) {
+      const field = String(query.error.issues[0]?.path[0] ?? 'query')
       return context.json(
         {
-          error: `config secret limit must be between 1 and ${CONFIG_SECRETS_PAGE_LIMIT}; send a smaller limit`,
+          error:
+            field === 'limit'
+              ? `config secret limit must be between 1 and ${CONFIG_SECRETS_PAGE_LIMIT}; send a smaller limit`
+              : `config secret ${field} is invalid; correct ${field} and retry`,
         },
         400,
       )
+    }
     const limit = query.data.limit ?? CONFIG_SECRETS_PAGE_LIMIT
     const items = await deps.listConfigSecrets({
       ...active,

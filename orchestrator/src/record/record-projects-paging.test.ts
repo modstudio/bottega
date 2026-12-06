@@ -172,6 +172,23 @@ test('project page refuses an over-cap limit and legacy projects refuse truncati
   expect(await overCap.json()).toEqual({
     error: `project limit must be between 1 and ${RECORD_PROJECTS_PAGE_LIMIT}; send a smaller limit`,
   })
+  const malformedAfter = await app.request(
+    `/v1/projects/page?spaceId=${spaceId}&limit=1&after=not-a-cursor`,
+  )
+  expect(malformedAfter.status).toBe(400)
+  expect(await malformedAfter.json()).toEqual({
+    error: 'project after cursor is invalid; restart without after',
+  })
+  const malformedSpace = await app.request('/v1/projects/page?spaceId=not-a-uuid&limit=1')
+  expect(malformedSpace.status).toBe(400)
+  expect(await malformedSpace.json()).toEqual({
+    error: 'project spaceId is invalid; correct spaceId and retry',
+  })
+  const missingSpace = await app.request('/v1/projects/page?limit=1')
+  expect(missingSpace.status).toBe(400)
+  expect(await missingSpace.json()).toEqual({
+    error: 'project spaceId is required; send the destination spaceId',
+  })
   const legacy = await app.request('/v1/projects')
   expect(legacy.status).toBe(409)
   expect(await legacy.json()).toEqual({
