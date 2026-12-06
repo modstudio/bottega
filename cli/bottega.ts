@@ -22,12 +22,10 @@ const entries = {
     (await import('../hub/src/cli.ts')).outboxSummaryLines(rows),
   orchStorage: async () => (await import('../orchestrator/src/cli/orch.ts')).tableStorageEntries(),
   hubStorage: async () => (await import('../hub/src/cli.ts')).tableStorageEntries(),
-  runExec: async (argv: string[]) => {
-    await installCliTaskReader()
-    return (await import('../orchestrator/src/run/exec.ts')).main(argv, {
-      installTaskReader() {},
-    })
-  },
+  runExec: async (argv: string[]) =>
+    (await import('../orchestrator/src/run/exec.ts')).main(argv, {
+      installTaskReader: installCliTaskReader,
+    }),
   askProxy: async (argv: string[]) =>
     (await import('../orchestrator/src/ask/ask-proxy.ts')).runAskProxy(argv),
   retrievalSearch: async (argv: string[]) =>

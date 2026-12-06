@@ -38,7 +38,7 @@ type RunDispatchSpec = import('../route/failover.ts').DetachSpec & {
 }
 
 type ExecDependencies = {
-  installTaskReader(): void
+  installTaskReader(): void | Promise<void>
 }
 
 export function startupFailureDiagnostic(error: unknown): string {
@@ -104,7 +104,7 @@ export async function main(
   const [idArg, promptPath, jobName, specJson] = argv
   const id = idArg ?? ''
   try {
-    installTaskReader()
+    await installTaskReader()
     const { CALLER_ENVIRONMENT_KEY, callerLineage } = await import(
       '../../../shared/record-caller.ts'
     )
