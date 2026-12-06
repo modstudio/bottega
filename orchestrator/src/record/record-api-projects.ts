@@ -4,8 +4,13 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import type { RecordIdentity } from './record-auth.ts'
+import {
+  decodeProjectListCursor,
+  encodeProjectListCursor,
+  type ProjectListCursor,
+} from './record-cursor.ts'
 import type { RecordProjectPurgeResult } from './record-project-purge-contract.ts'
-import type { RecordProjectUpsertInput } from './record-projects.ts'
+import { RECORD_PROJECTS_PAGE_LIMIT, type RecordProjectUpsertInput } from './record-projects.ts'
 
 type ApiEnvironment = { Variables: { identity: RecordIdentity } }
 type Tenant = {
@@ -29,7 +34,9 @@ const projectUpsertSchema = z.object({
 export function registerRecordProjectRoutes(
   app: Hono<ApiEnvironment>,
   deps: {
-    readProjects(input: Tenant): Promise<RecordProject[]>
+    readProjects(
+      input: Tenant & { limit: number; after: ProjectListCursor | null },
+    ): Promise<RecordProject[]>
     upsertProject(
       input: Tenant & RecordProjectUpsertInput,
     ): Promise<{ id: string; name: string; revision?: number }>
@@ -46,7 +53,53 @@ export function registerRecordProjectRoutes(
 ): void {
   app.get('/v1/projects', async (context) => {
     const tenant = helpers.scope(context)
-    return tenant ? context.json(await deps.readProjects(tenant)) : helpers.noSpace(context)
+    if (!tenant) return helpers.noSpace(context)
+    const items = await deps.readProjects({
+      ...tenant,
+      limit: RECORD_PROJECTS_PAGE_LIMIT,
+      after: null,
+    })
+    if (items.length > RECORD_PROJECTS_PAGE_LIMIT)
+      return context.json(
+        { error: 'project list exceeds the legacy response; upgrade the client to use /v1/projects/page' },
+        409,
+      )
+    return context.json(items)
+  })
+  app.get('/v1/projects/page', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const query = z
+      .object({
+        spaceId: z.string().uuid(),
+        limit: z.coerce.number().int().min(1).max(RECORD_PROJECTS_PAGE_LIMIT),
+        after: z.string().optional(),
+      })
+      .safeParse(context.req.query())
+    if (!query.success)
+      return context.json(
+        { error: `project limit must be between 1 and ${RECORD_PROJECTS_PAGE_LIMIT}; send a smaller limit` },
+        400,
+      )
+    if (query.data.spaceId !== tenant.spaceId)
+      return context.json({ error: 'project page spaceId must match the requested destination space' }, 403)
+    let after: ProjectListCursor | null = null
+    try {
+      after = query.data.after ? decodeProjectListCursor(query.data.after) : null
+    } catch {
+      return context.json({ error: 'project after cursor is invalid; restart without after' }, 400)
+    }
+    const items = await deps.readProjects({ ...tenant, limit: query.data.limit, after })
+    const hasMore = items.length > query.data.limit
+    if (hasMore) items.pop()
+    const last = items.at(-1)
+    return context.json({
+      items,
+      nextCursor:
+        hasMore && last
+          ? encodeProjectListCursor({ spaceId: last.spaceId, name: last.name })
+          : null,
+    })
   })
   app.put('/v1/projects', async (context) => {
     const tenant = helpers.scope(context)

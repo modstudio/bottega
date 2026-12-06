@@ -20,5 +20,10 @@ export const RecordProjectSchema = z.object({
 })
 
 export const RecordProjectsSchema = z.array(RecordProjectSchema)
+export const RecordProjectsPageSchema = z.object({
+  items: RecordProjectsSchema,
+  nextCursor: z.string().nullable(),
+})
 
 export type RecordProject = z.infer<typeof RecordProjectSchema>
+export type RecordProjectsPage = z.infer<typeof RecordProjectsPageSchema>

@@ -9,6 +9,7 @@ import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import { recordDate } from '../../../shared/record-timestamp.ts'
 import { repositoryVisibility } from '../../../shared/repository-visibility.ts'
 import { recordPool } from './record-pool.ts'
+import type { ProjectListCursor } from './record-cursor.ts'
 import {
   type HostedProjectColumns,
   hostedProjectColumns,
@@ -25,6 +26,8 @@ export type RecordProjectUpsertInput = {
   retiredAt: string | null
   expectedRevision?: number | null
 }
+
+export const RECORD_PROJECTS_PAGE_LIMIT = 100
 
 export class RecordProjectError extends Error {
   status: 400 | 404 | 409
@@ -277,10 +280,18 @@ export async function recordProjectRows(
 }
 
 export async function listRecordProjects(
-  input: { url: string } & TenantPrincipal,
+  input: { url: string } & TenantPrincipal & { limit: number; after: ProjectListCursor | null },
 ): Promise<RecordProject[]> {
   return tenant(input, async (tx) => {
-    const rows = await recordProjectRows(tx, null)
+    const rows = await tx`
+      SELECT p.*, s.name AS space_name
+      FROM project p JOIN space s ON s.id=p.space_id
+      WHERE p.space_id=${input.spaceId}::uuid
+        AND (${input.after?.name ?? null}::text IS NULL OR (p.space_id, p.name) >
+          (${input.after?.spaceId ?? input.spaceId}::uuid, ${input.after?.name ?? ''}))
+      ORDER BY p.space_id, p.name
+      LIMIT ${input.limit + 1}
+    `
     return rows.map(mapRecordProjectRow)
   })
 }

@@ -4,6 +4,7 @@
 import type { DocAudience } from '../../../shared/docs.ts'
 import {
   type RecordProject,
+  RecordProjectsPageSchema,
   RecordProjectsSchema,
 } from '../../../shared/record-project-contract.ts'
 import type { RecordProjectPurgeResult } from './record-project-purge-contract.ts'
@@ -186,11 +187,28 @@ export function projectIdentityClient(request: RecordClientRequest): ProjectIden
         body: JSON.stringify(input),
         ...destination,
       }),
-    listProjects: (destination) =>
-      request<Awaited<ReturnType<ProjectIdentityClient['listProjects']>>>('/v1/projects', {
-        ...destination,
-        schema: (body) => RecordProjectsSchema.parse(body),
-      }),
+    listProjects: async (destination) => {
+      if (!destination?.destinationSpaceId)
+        return request<Awaited<ReturnType<ProjectIdentityClient['listProjects']>>>('/v1/projects', {
+          schema: (body) => RecordProjectsSchema.parse(body),
+        })
+      const items: RecordProject[] = []
+      let after: string | null = null
+      do {
+        const search = new URLSearchParams({
+          spaceId: destination.destinationSpaceId,
+          limit: '100',
+        })
+        if (after) search.set('after', after)
+        const page = await request(`/v1/projects/page?${search}`, {
+          ...destination,
+          schema: (body) => RecordProjectsPageSchema.parse(body),
+        })
+        items.push(...page.items)
+        after = page.nextCursor
+      } while (after)
+      return items
+    },
     retireProject: (id, destination) =>
       request<{ name: string; revision: number }>(`/v1/projects/${encodeURIComponent(id)}/retire`, {
         method: 'POST',
