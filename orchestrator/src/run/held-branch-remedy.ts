@@ -59,7 +59,9 @@ export function renderCursorTreeContinuationRemedy(
   return (
     `release it with ${PLATFORM_SLUG} tree remove ${path}, then retry ` +
     `${PLATFORM_SLUG} run continue ${continuationRunId}; after the continuation finishes, ` +
-    `reopen it with ${PLATFORM_SLUG} tree open ${ownerRunId}`
+    `reopen it with ${PLATFORM_SLUG} tree open ${ownerRunId}, then pass the path it prints as ` +
+    `--arg worktree=<path> on the next ${PLATFORM_SLUG} workflow next, or through MCP as ` +
+    'next_workflow_step args.worktree'
   )
 }
 
