@@ -5,7 +5,6 @@ import type { DocAudience } from '../../../shared/docs.ts'
 import {
   type RecordProject,
   RecordProjectsPageSchema,
-  RecordProjectsSchema,
 } from '../../../shared/record-project-contract.ts'
 import { RECORD_PROJECTS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { RecordProjectPurgeResult } from './record-project-purge-contract.ts'
@@ -89,7 +88,7 @@ export type ProjectIdentityClient = {
     },
     destination: RecordWriteDestination,
   ): Promise<{ id: string; name: string; revision?: number }>
-  listProjects(destination?: RecordRequestDestination): Promise<RecordProject[]>
+  listProjects(destination: RecordWriteDestination): Promise<RecordProject[]>
   retireProject(
     id: string,
     destination: RecordWriteDestination,
@@ -189,10 +188,6 @@ export function projectIdentityClient(request: RecordClientRequest): ProjectIden
         ...destination,
       }),
     listProjects: async (destination) => {
-      if (!destination?.destinationSpaceId)
-        return request<Awaited<ReturnType<ProjectIdentityClient['listProjects']>>>('/v1/projects', {
-          schema: (body) => RecordProjectsSchema.parse(body),
-        })
       const items: RecordProject[] = []
       let after: string | null = null
       do {
