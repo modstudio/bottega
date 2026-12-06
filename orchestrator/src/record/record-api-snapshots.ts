@@ -8,6 +8,7 @@ import type { ConfigTenant } from './record-config.ts'
 import {
   decodeSnapshotListCursor,
   encodeSnapshotListCursor,
+  pageRecordItems,
   type SnapshotListCursor,
 } from './record-cursor.ts'
 import {
@@ -79,18 +80,18 @@ export function registerRecordSnapshotRoutes(
     }
     const limit = parsed.data.limit ?? RECORD_SNAPSHOTS_PAGE_LIMIT
     const items = await deps.listSnapshots({ ...tenant, limit, after })
-    const hasMore = items.length > limit
-    if (hasMore) items.pop()
-    const last = items.at(-1)
-    const nextCursor =
-      hasMore && last
-        ? encodeSnapshotListCursor({ kind: last.kind, machineId: last.machineId })
-        : null
-    if (parsed.data.limit === undefined && parsed.data.after === undefined && nextCursor)
+    const page = pageRecordItems(
+      items,
+      limit,
+      (item) => ({ kind: item.kind, machineId: item.machineId }),
+      false,
+      encodeSnapshotListCursor,
+    )
+    if (parsed.data.limit === undefined && parsed.data.after === undefined && page.nextCursor)
       return context.json(
         { error: 'snapshot list exceeds the legacy response; upgrade the client to use paging' },
         409,
       )
-    return context.json({ items, nextCursor })
+    return context.json(page)
   })
 }

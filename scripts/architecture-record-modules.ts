@@ -768,6 +768,7 @@ export const recordModules: RecordModule[] = [
     '../../../shared/trust-log.ts',
     './record-config.ts',
     './record-config-error.ts',
+    './record-cursor.ts',
   ]),
   module('orchestrator/src/record/record-api-config-schema.ts', [
     '../../../shared/credential.ts',

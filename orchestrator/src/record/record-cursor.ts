@@ -128,12 +128,27 @@ export function pageRecordItems<T>(
   items: T[],
   limit: number,
   cursorOf: (item: T) => RecordCursor,
+  returnEndCursor?: boolean,
+): { items: T[]; nextCursor: string | null; endCursor?: string | null }
+export function pageRecordItems<T, Cursor, EncodedCursor>(
+  items: T[],
+  limit: number,
+  cursorOf: (item: T) => Cursor,
+  returnEndCursor: boolean,
+  encodeCursor: (cursor: Cursor) => EncodedCursor,
+): { items: T[]; nextCursor: EncodedCursor | null; endCursor?: EncodedCursor | null }
+export function pageRecordItems<T, Cursor>(
+  items: T[],
+  limit: number,
+  cursorOf: (item: T) => Cursor,
   returnEndCursor = false,
-): { items: T[]; nextCursor: string | null; endCursor?: string | null } {
+  encodeCursor: (cursor: Cursor) => unknown = (cursor) =>
+    encodeRecordCursor(cursor as RecordCursor),
+) {
   const hasMore = items.length > limit
   if (hasMore) items.pop()
   const last = items.at(-1)
-  const endCursor = last ? encodeRecordCursor(cursorOf(last)) : null
+  const endCursor = last ? encodeCursor(cursorOf(last)) : null
   return {
     items,
     nextCursor: hasMore ? endCursor : null,

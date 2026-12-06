@@ -7,6 +7,7 @@ import { decodeTrustLogEntry, trustLogEntryHash } from '../../../shared/trust-lo
 import type { ConfigTenant } from './record-config.ts'
 import { tenant } from './record-config.ts'
 import { ConfigServiceError, isUniqueViolation } from './record-config-error.ts'
+import { pageRecordItems } from './record-cursor.ts'
 
 const bytes = (value: unknown) => new Uint8Array(value as ArrayBufferLike)
 const equal = (left: Uint8Array | null, right: Uint8Array | null) =>
@@ -27,11 +28,16 @@ export async function readMachineTrustLog(
       ORDER BY seq
       LIMIT ${input.limit + 1}
     `
-    const hasMore = rows.length > input.limit
-    if (hasMore) rows.pop()
+    const page = pageRecordItems(
+      rows,
+      input.limit,
+      (row) => Number(row.seq),
+      false,
+      (seq) => seq,
+    )
     return {
-      entries: rows.map((row: Record<string, unknown>) => bytes(row.entry)),
-      nextCursor: hasMore ? Number(rows.at(-1)!.seq) : null,
+      entries: page.items.map((row: Record<string, unknown>) => bytes(row.entry)),
+      nextCursor: page.nextCursor,
     }
   })
 }

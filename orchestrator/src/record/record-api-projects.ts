@@ -7,6 +7,7 @@ import type { RecordIdentity } from './record-auth.ts'
 import {
   decodeProjectListCursor,
   encodeProjectListCursor,
+  pageRecordItems,
   type ProjectListCursor,
 } from './record-cursor.ts'
 import type { RecordProjectPurgeResult } from './record-project-purge-contract.ts'
@@ -97,16 +98,15 @@ export function registerRecordProjectRoutes(
       return context.json({ error: 'project after cursor is invalid; restart without after' }, 400)
     }
     const items = await deps.readProjects({ ...tenant, limit: query.data.limit, after })
-    const hasMore = items.length > query.data.limit
-    if (hasMore) items.pop()
-    const last = items.at(-1)
-    return context.json({
-      items,
-      nextCursor:
-        hasMore && last
-          ? encodeProjectListCursor({ spaceId: last.spaceId, name: last.name })
-          : null,
-    })
+    return context.json(
+      pageRecordItems(
+        items,
+        query.data.limit,
+        (item) => ({ spaceId: item.spaceId, name: item.name }),
+        false,
+        encodeProjectListCursor,
+      ),
+    )
   })
   app.put('/v1/projects', async (context) => {
     const tenant = helpers.scope(context)

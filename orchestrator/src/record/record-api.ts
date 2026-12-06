@@ -645,17 +645,15 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
       limit,
       after: query.data.after ?? null,
     })
-    const hasMore = items.length > limit
-    if (hasMore) items.pop()
-    const nextCursor = hasMore ? items.at(-1)!.id : null
-    if (query.data.limit === undefined && query.data.after === undefined && nextCursor)
+    const page = pageRecordItems(items, limit, (item) => item.id, false, (id) => id)
+    if (query.data.limit === undefined && query.data.after === undefined && page.nextCursor)
       return context.json(
         {
           error: 'config secret list exceeds the legacy response; upgrade the client to use paging',
         },
         409,
       )
-    return context.json({ items, nextCursor })
+    return context.json(page)
   })
   app.get('/v1/config/secrets/:key', async (context) => {
     const active = scope(context)
