@@ -34,7 +34,8 @@ export const retryCommandDefinition = (program: Command): Command =>
       .option('--model <value>', 'use this model for the retry')
       .option('--follow', 'wait for the retry and print its result')
       .option('--detach', 'return after starting the retry')
-      .option('--quiet', 'suppress collection guidance and followed output'),
+      .option('--quiet', 'suppress collection guidance and followed output')
+      .option('--cursor <number>', 'select the held workflow cursor for this keyed retry'),
   ).allowExcessArguments(false)
 
 export const continueCommandDefinition = (program: Command): Command =>

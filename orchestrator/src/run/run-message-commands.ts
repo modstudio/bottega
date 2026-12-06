@@ -242,7 +242,7 @@ export async function retryCommand(
   const resumedId = await (dependencies.retryRun ?? retryRun)(
     id,
     options,
-    answerRunHelpers(presentation),
+    { ...answerRunHelpers(presentation), binding: admissionResult.binding },
   )
   ;(dependencies.recordKeyedTurnOverride ?? recordKeyedTurnOverride)(
     resumedId,

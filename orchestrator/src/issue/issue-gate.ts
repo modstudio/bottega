@@ -171,7 +171,7 @@ export async function runIssueGate(
       runId: fixRun.record_id,
       scratchDir,
       environment: runTestWorkerEnvironment({
-        ...workerGitConfigEnvironment(fixRun.worktree, true, 'issue-worker'),
+        ...workerGitConfigEnvironment(fixRun.worktree, true, 'issue-worker', fixRun.record_id),
         ...trackedWorkerEnvironment(true, true, fixRun.worktree, fixRun.record_id),
       }),
       confinement: { kind: 'host' },

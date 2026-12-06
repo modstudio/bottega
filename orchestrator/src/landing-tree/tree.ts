@@ -179,7 +179,11 @@ function resolveLandingTarget(runId: string, root: LandingTreeRunRow, latest: La
     ),
     recordedTip: root.branch_kept_tip,
   })
-  if (plan.action === 'refuse' || plan.action === 'attach-recorded') {
+  if (
+    plan.action === 'refuse' ||
+    plan.action === 'attach-recorded' ||
+    plan.action === 'attach-cursor-tree'
+  ) {
     throw new Error(
       `run ${runId} branch ${branch} has no recoverable tip; restore refs/heads/${branch} or refs/orch/retained/${root.record_id}, then retry`,
     )

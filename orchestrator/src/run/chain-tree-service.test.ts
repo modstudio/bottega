@@ -10,7 +10,11 @@ import { db, nowIso } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { branchOf, git } from '../git/git-environment.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
-import { continuationChainTree, prepareChainTreeAttachment } from './chain-tree-service.ts'
+import {
+  continuationChainTree,
+  cursorTreeAttachment,
+  prepareChainTreeAttachment,
+} from './chain-tree-service.ts'
 import { claimRun } from './run-claim.ts'
 import { runProjectAttribution } from './run-project-attribution.ts'
 import { resolveWritingRetryWorkspace } from './run-retry-workspace.ts'
@@ -258,6 +262,71 @@ test('a tree outside the chain holding the branch blocks a detached chain tree',
   ).toThrow(`release branch ${branch} from ${realpathOrSpelled(outsideTree)}`)
   expect(branchOf(chainTree)).toBeNull()
   expect(branchOf(outsideTree)).toBe(branch)
+})
+
+test('a clean cursor tree holding the branch becomes the continuation workspace', () => {
+  const repository = trackResidue(join(dir, `cursor-tree-repo-${newRecordId()}`))
+  const cursorTree = trackResidue(join(dir, `cursor-tree-held-${newRecordId()}`))
+  const branch = 'DEV-2577-cursor-tree'
+  mkdirSync(repository)
+  git(['init', '-b', 'main'], repository)
+  git(['config', 'user.email', 'fixture@example.test'], repository)
+  git(['config', 'user.name', 'Fixture'], repository)
+  writeFileSync(join(repository, 'tracked.txt'), 'base\n')
+  writeFileSync(join(repository, '.gitignore'), '.orch-run\n')
+  git(['add', 'tracked.txt', '.gitignore'], repository)
+  git(['commit', '-qm', 'base'], repository)
+  git(['branch', branch], repository)
+  git(['worktree', 'add', '-q', cursorTree, branch], repository)
+  const tip = git(['rev-parse', 'HEAD'], cursorTree)
+  const landingRun = addRun({ agent: 'harness', job: 'land', status: 'ok' })
+  const root = addRun({ agent: 'codex', job: 'implement', status: 'failed' })
+  writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: worktree\n`)
+
+  const attachment = cursorTreeAttachment({
+    rootId: root,
+    projectPath: repository,
+    branch,
+    branchTip: tip,
+    cursorWorktree: cursorTree,
+  })
+
+  expect(attachment).toMatchObject({
+    plan: { action: 'attach-cursor-tree', branch, path: realpathOrSpelled(cursorTree) },
+    tree: {
+      ownerRunId: landingRun,
+      worktree: { path: realpathOrSpelled(cursorTree), branch, base: tip, source: 'cursor' },
+    },
+  })
+})
+
+test('a dirty cursor tree holding the branch is not attached', () => {
+  const repository = trackResidue(join(dir, `dirty-cursor-tree-repo-${newRecordId()}`))
+  const cursorTree = trackResidue(join(dir, `dirty-cursor-tree-held-${newRecordId()}`))
+  const branch = 'DEV-2577-dirty-cursor-tree'
+  mkdirSync(repository)
+  git(['init', '-b', 'main'], repository)
+  git(['config', 'user.email', 'fixture@example.test'], repository)
+  git(['config', 'user.name', 'Fixture'], repository)
+  writeFileSync(join(repository, 'tracked.txt'), 'base\n')
+  writeFileSync(join(repository, '.gitignore'), '.orch-run\n')
+  git(['add', 'tracked.txt', '.gitignore'], repository)
+  git(['commit', '-qm', 'base'], repository)
+  git(['branch', branch], repository)
+  git(['worktree', 'add', '-q', cursorTree, branch], repository)
+  const landingRun = addRun({ agent: 'harness', job: 'land', status: 'ok' })
+  writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: worktree\n`)
+  writeFileSync(join(cursorTree, 'dirty.txt'), 'uncommitted\n')
+
+  expect(
+    cursorTreeAttachment({
+      rootId: addRun({ agent: 'codex', job: 'implement', status: 'failed' }),
+      projectPath: repository,
+      branch,
+      branchTip: git(['rev-parse', 'HEAD'], cursorTree),
+      cursorWorktree: cursorTree,
+    }),
+  ).toBeNull()
 })
 
 test("the latest turn's dirty tree on the branch remains attachable", () => {

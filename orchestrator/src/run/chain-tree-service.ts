@@ -9,6 +9,7 @@ import { branchOf, git, gitContext, gitOk, worktreeListPorcelain } from '../git/
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
 import { type Project, resolvedWorktreeTool } from '../project/projects.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
+import { markedWorktreeRunId } from '../resources/ref-guard.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
 import {
   type ChainTreeAttachDecision,
@@ -22,6 +23,7 @@ import {
   continuationBranchPlan,
   parseWorktreeList,
   type ResumeTreePlan,
+  type CursorTreeCandidate,
   resumeTreePlan,
 } from './resume-tree.ts'
 
@@ -35,6 +37,72 @@ type ChainTreeRow = {
 export type PreparedChainTree = {
   worktree: Worktree
   ownerRunId: string
+}
+
+function cursorTreeCandidate(path: string | null): CursorTreeCandidate | null {
+  if (!path) return null
+  const canonical = canonicalPath(path)
+  const status = gitOk(['status', '--porcelain', '--untracked-files=all'], canonical)
+  return {
+    path: canonical,
+    cleanliness: status === null ? 'unknown' : status === '' ? 'clean' : 'dirty',
+  }
+}
+
+export function cursorTreeHoldsBranch(
+  projectPath: string,
+  branch: string,
+  cursorWorktree: string | null,
+): boolean {
+  if (!cursorWorktree) return false
+  const cursorPath = canonicalPath(cursorWorktree)
+  return parseWorktreeList(worktreeListPorcelain(projectPath)).some(
+    (tree) => tree.branch === branch && canonicalPath(tree.path) === cursorPath,
+  )
+}
+
+export function cursorTreeAttachment(input: {
+  rootId: string
+  projectPath: string
+  branch: string
+  branchTip: string | null
+  cursorWorktree: string | null
+}): { plan: Extract<ResumeTreePlan, { action: 'attach-cursor-tree' }>; tree: PreparedChainTree } | null {
+  const cursor = cursorTreeCandidate(input.cursorWorktree)
+  if (!cursor) return null
+  const availability = continuationBranchAvailability(
+    input.branch,
+    null,
+    parseWorktreeList(worktreeListPorcelain(input.projectPath)).map((tree) => ({
+      ...tree,
+      path: canonicalPath(tree.path),
+    })),
+    chainTreePaths(input.rootId),
+    cursor,
+  )
+  if (availability.action !== 'use-cursor-tree') return null
+  const ownerRunId = markedWorktreeRunId(availability.path)
+  if (!ownerRunId) return null
+  return {
+    plan: {
+      action: 'attach-cursor-tree',
+      branch: input.branch,
+      path: availability.path,
+      tip: input.branchTip,
+      tipSource: input.branchTip ? 'branch ref' : null,
+      rootId: input.rootId,
+    },
+    tree: {
+      ownerRunId,
+      worktree: {
+        path: availability.path,
+        branch: input.branch,
+        base: input.branchTip ?? '',
+        repoRoot: input.projectPath,
+        source: 'cursor',
+      },
+    },
+  }
 }
 
 function canonicalPath(path: string): string {
@@ -227,6 +295,7 @@ export function continuationChainTree(input: {
   }
   project: Project | null
   writesRepo: boolean
+  cursorWorktree?: string | null
 }): {
   project: Project | null
   recordedTreeMatches: boolean
@@ -255,8 +324,22 @@ export function continuationChainTree(input: {
     (branch && input.project
       ? gitContext(input.project.path, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`)
       : null)
-  const attachedTree =
+  const cursorAttachment =
     input.writesRepo && branch && input.project
+      ? cursorTreeAttachment({
+          rootId: input.rootId,
+          projectPath: input.project.path,
+          branch,
+          branchTip,
+          cursorWorktree: input.cursorWorktree ?? null,
+        })
+      : null
+  const attachedTree =
+    cursorAttachment?.tree ??
+    (input.writesRepo &&
+    branch &&
+    input.project &&
+    !cursorTreeHoldsBranch(input.project.path, branch, input.cursorWorktree ?? null)
       ? prepareChainTreeAttachment({
           rootId: input.rootId,
           projectPath: input.project.path,
@@ -265,9 +348,11 @@ export function continuationChainTree(input: {
           retryCommand: `${PLATFORM_SLUG} run continue ${input.rootId}`,
         })
       : null
+    )
   const worktreeTool = input.project ? resolvedWorktreeTool(input.project) : null
   const plan =
-    branch && input.project
+    cursorAttachment?.plan ??
+    (branch && input.project
       ? resumeTreePlan({
           rootId: input.rootId,
           branch,
@@ -285,6 +370,7 @@ export function continuationChainTree(input: {
           recordedTip: input.rootBranchTip,
         })
       : null
+    )
   if (plan?.action === 'refuse') {
     throw new Error(
       `run ${input.rootId} cannot recreate its continuation tree for branch ${branch}: ` +

@@ -47,6 +47,17 @@ export function workflowCursorBranchAndWorktree(args: string): {
   }
 }
 
+/** Read the normalized worktree carried by one selected cursor. */
+export async function workflowCursorWorktreeByRecordId(
+  cursorRecordId: string | undefined,
+  database: Database = db(),
+  client?: RecordTaskFlowClient,
+): Promise<string | null> {
+  if (!cursorRecordId) return null
+  const row = await taskFlowReadStore(database, client).stageByRecordId(cursorRecordId)
+  return row ? workflowCursorBranchAndWorktree(row.args).worktree : null
+}
+
 export function workflowCursorClaimHandles(args: string): string[] {
   const handles = workflowCursorBranchAndWorktree(args)
   return [handles.worktree, handles.branch].filter((value): value is string => value !== null)

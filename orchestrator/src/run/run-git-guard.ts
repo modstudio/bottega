@@ -38,29 +38,32 @@ export function workerGitConfigEnvironment(
   worktree: Worktree | null,
   writesJob: boolean,
   jobName: string | undefined,
+  runId?: string,
 ): ReturnType<typeof prepareSharedRefGuard> | undefined {
   if (!worktree) return undefined
   if (writesJob)
     return prepareSharedRefGuard(
       worktree.path,
       jobName !== 'land' ? `refs/heads/${worktree.branch}` : undefined,
+      undefined,
+      runId,
     )
-  const runId = markedWorktreeRunId(worktree.path)
-  if (!runId) return prepareSharedRefGuard(worktree.path, undefined, worktree.repoRoot)
+  const markedRunId = markedWorktreeRunId(worktree.path)
+  if (!markedRunId) return prepareSharedRefGuard(worktree.path, undefined, worktree.repoRoot)
   const database = db()
-  const run = runRootRecord(runId, database)
+  const run = runRootRecord(markedRunId, database)
   if (!run) return prepareSharedRefGuard(worktree.path, undefined, worktree.repoRoot)
   const path = sharedRefGuardPath(worktree.path, worktree.repoRoot)
   return recordResourceStep(
     database,
     {
       rootRunId: run.rootRunId,
-      runId,
+      runId: markedRunId,
       projectId: run.projectId,
       kind: 'ref_guard',
       allocationKey: path,
       identity: worktree.path,
-      label: runId,
+      label: markedRunId,
       claimedAt: nowIso(),
     },
     () => prepareSharedRefGuard(worktree.path, undefined, worktree.repoRoot),

@@ -586,7 +586,12 @@ export async function run(
   const writableRoots = acpWriter.runRoots(worktree, writesJob, writingAcp, scratchDir, runtimeDir)
   const checkpointContainment = acpWriter.prepareCheckpoint(worktree, writingAcp, runtimeDir)
   const brokerNeedsNetwork = Boolean(runProject?.settings.mainStack?.consumers?.includes('gate'))
-  const gitConfigEnvironment = workerGitConfigEnvironment(worktree, writesJob, requestedJob.name)
+  const gitConfigEnvironment = workerGitConfigEnvironment(
+    worktree,
+    writesJob,
+    requestedJob.name,
+    claim.id,
+  )
   const runTemp = workerHome.runTemp(runtimeDir, tempDir(writesJob, runtimeDir, scratchDir))
   const recipeEnvironment = {
     ...workerHome.trackedWorkerEnvironment(repoJob, writesJob, worktree, claim.id),

@@ -20,6 +20,7 @@ import { outcomeOf } from '../outcome.ts'
 import type { Project } from '../project/projects.ts'
 import type { ReviewRole } from '../review/review-role.ts'
 import { chainTransport } from '../route/failover.ts'
+import { workflowCursorWorktreeByRecordId } from '../workflow/workflow-cursor-worktrees.ts'
 import { continuationChainTree, type PreparedChainTree } from './chain-tree-service.ts'
 import { requireContinuationCheckout } from './continuation-checkout-service.ts'
 import {
@@ -34,7 +35,11 @@ import {
   continuationTreeCwd,
   requireContinuationTree,
 } from './continuation-tree-service.ts'
-import { heldBranchRemedy } from './held-branch-remedy.ts'
+import {
+  heldBranchRemedy,
+  renderCursorTreeContinuationRemedy,
+} from './held-branch-remedy.ts'
+import { markedWorktreeRunId } from '../resources/ref-guard.ts'
 import { displayRunQuestion } from './question-display-probe.ts'
 import { openChainQuestions } from './question-open.ts'
 import {
@@ -360,7 +365,7 @@ export type ChainTurn = {
   worktree: string | null
   branch: string | null
   base_commit: string | null
-  worktree_source: 'recipe' | 'git' | 'clone' | 'readonly_recipe' | null
+  worktree_source: 'recipe' | 'git' | 'clone' | 'readonly_recipe' | 'cursor' | null
   executor?: 'external' | 'harness'
 }
 
@@ -557,7 +562,7 @@ function inheritedResumeWorktree(
   attachedTree: PreparedChainTree | null,
 ) {
   if (decision.action !== 'inherit-present-tree') return null
-  if (plan && plan.action !== 'attach-recorded') return null
+  if (plan && plan.action !== 'attach-recorded' && plan.action !== 'attach-cursor-tree') return null
   if (attachedTree) return attachedTree.worktree
   if (!latest.worktree) return null
   return {
@@ -575,8 +580,10 @@ export function refuseHeldContinuationBranch(
   recordedTreePath: string | null,
   plan: ResumeTreePlan | null,
   chainTreePaths: readonly string[] = [],
+  cursorWorktree: string | null = null,
 ): void {
   if (!plan || !projectPath) return
+  if (plan.action === 'attach-cursor-tree') return
   const worktrees = parseWorktreeList(worktreeListPorcelain(projectPath))
   const canonicalPath = (path: string): string => withoutTrailingSeparators(realpathOrSpelled(path))
   const canonicalWorktrees = worktrees.map((worktree) => ({
@@ -598,6 +605,15 @@ export function refuseHeldContinuationBranch(
         canonicalWorktrees[index]?.path === availability.holdingPath,
     )?.path ?? availability.holdingPath
   const release = heldBranchRemedy(holdingPath)
+  const cursorPath = cursorWorktree ? canonicalPath(cursorWorktree) : null
+  const cursorOwner =
+    cursorPath === availability.holdingPath ? markedWorktreeRunId(holdingPath) : null
+  if (cursorOwner) {
+    throw new Error(
+      `run ${id} cannot continue: branch ${plan.branch} is checked out at ${holdingPath}\n` +
+        renderCursorTreeContinuationRemedy(holdingPath, cursorOwner, id),
+    )
+  }
   throw new Error(
     `run ${id} cannot continue: branch ${plan.branch} is checked out at ${holdingPath}\n` +
       `release it with ${release}, then retry ${PLATFORM_SLUG} run continue ${id}`,
@@ -696,6 +712,7 @@ function continuationChainTreeFor(
   latest: ChainTurn,
   project: Project | null,
   writesRepo: boolean,
+  cursorWorktree: string | null,
 ) {
   return continuationChainTree({
     rootId: id,
@@ -704,6 +721,7 @@ function continuationChainTreeFor(
     latest,
     project,
     writesRepo,
+    cursorWorktree,
   })
 }
 
@@ -719,6 +737,7 @@ function continuationWorkspace(input: {
   project: Project | null
   readsRepo: boolean
   writesRepo: boolean
+  cursorWorktree: string | null
 }) {
   const tree = continuationChainTreeFor(
     input.id,
@@ -726,6 +745,7 @@ function continuationWorkspace(input: {
     input.latest,
     input.project,
     input.writesRepo,
+    input.cursorWorktree,
   )
   refuseHeldContinuationBranch(
     input.id,
@@ -733,6 +753,7 @@ function continuationWorkspace(input: {
     tree.attachedTree?.worktree.path ?? input.latest.worktree,
     tree.plan,
     tree.candidatePaths,
+    input.cursorWorktree,
   )
   const checkpoint = continuationCheckpointContext({
     database: db(),
@@ -884,6 +905,9 @@ export async function continueRun(
     project: checkout.project,
     readsRepo: Boolean(jobNeeds.readsRepo),
     writesRepo: Boolean(jobNeeds.writesRepo),
+    cursorWorktree: await workflowCursorWorktreeByRecordId(
+      dependencies.binding?.cursorRecordId,
+    ),
   })
   const launch = continuationLaunch(
     resumeLaunchForRoot(id),

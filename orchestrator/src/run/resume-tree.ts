@@ -23,6 +23,14 @@ export type ResumeTreePlan =
       rootId: string
     }
   | {
+      action: 'attach-cursor-tree'
+      branch: string
+      path: string
+      tip: string | null
+      tipSource: ResumeTipSource
+      rootId: string
+    }
+  | {
       action: 'recreate-on-branch' | 'recreate-then-restore'
       branch: string
       existingBranch: string
@@ -51,7 +59,13 @@ export type ResumeCreationOptions = {
 
 export type ContinuationBranchAvailability =
   | { action: 'continue' }
+  | { action: 'use-cursor-tree'; path: string }
   | { action: 'refuse'; holdingPath: string }
+
+export type CursorTreeCandidate = {
+  path: string
+  cleanliness: 'clean' | 'dirty' | 'unknown'
+}
 
 export type WorktreeCheckout = { path: string; branch: string | null }
 
@@ -77,15 +91,24 @@ export function continuationBranchAvailability(
   recordedTreePath: string | null,
   worktrees: readonly WorktreeCheckout[],
   chainTreePaths: readonly string[] = [],
+  cursorTree: CursorTreeCandidate | null = null,
 ): ContinuationBranchAvailability {
   const chainPaths = new Set(chainTreePaths)
-  const holder = worktrees.find(
+  const holders = worktrees.filter(
     (worktree) =>
       worktree.branch === branch &&
       worktree.path !== recordedTreePath &&
       !chainPaths.has(worktree.path),
   )
-  return holder ? { action: 'refuse', holdingPath: holder.path } : { action: 'continue' }
+  if (!holders.length) return { action: 'continue' }
+  if (
+    holders.length === 1 &&
+    cursorTree?.cleanliness === 'clean' &&
+    holders[0]!.path === cursorTree.path
+  ) {
+    return { action: 'use-cursor-tree', path: cursorTree.path }
+  }
+  return { action: 'refuse', holdingPath: holders[0]!.path }
 }
 
 /** Keep command-owned branch creation; recipes and Git recreate the conversation branch. */
