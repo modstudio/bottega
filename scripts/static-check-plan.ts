@@ -190,7 +190,9 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   script('scripts/check-task-single-read.ts', run),
   script('scripts/check-register-task-reads.ts', run),
   script('scripts/check-record-route-contracts.ts', run),
-  script('scripts/check-record-route-reads.ts', run),
+  script('scripts/check-record-route-reads.ts', run, {
+    extra: (qualityBase) => [qualityBase],
+  }),
   script('scripts/check-hosted-secret-writers.ts', run),
   script('scripts/check-hosted-local-sql.ts', run),
   script('scripts/check-hosted-release-parity.ts', run),

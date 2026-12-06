@@ -8,6 +8,9 @@ export type RecordRouteRead =
   | { route: string; kind: 'list'; cap: string; cursor: string }
   | { route: string; kind: 'unbounded'; reason: string }
 
+type GitShowResult = { exitCode: number; stdout: string; stderr: string }
+type GitShow = (root: string, commit: string) => GitShowResult
+
 export function recordRouteReadFailures(
   routes: readonly string[],
   entries: readonly RecordRouteRead[],
@@ -42,17 +45,47 @@ function exportedConstants(root: string): Set<string> {
   return names
 }
 
-export function checkRecordRouteReads(root = resolve(import.meta.dir, '..')): string[] {
-  const path = resolve(root, 'scripts/quality/record-route-reads.json')
-  const entries = JSON.parse(readFileSync(path, 'utf8')) as RecordRouteRead[]
-  const base = spawnSync({
-    cmd: ['git', 'show', 'origin/main:scripts/quality/record-route-reads.json'],
+const gitShow: GitShow = (root, commit) => {
+  const result = spawnSync({
+    cmd: ['git', 'show', `${commit}:scripts/quality/record-route-reads.json`],
     cwd: root,
     stdout: 'pipe',
-    stderr: 'ignore',
+    stderr: 'pipe',
   })
-  const baseEntries =
-    base.exitCode === 0 ? (JSON.parse(base.stdout.toString()) as RecordRouteRead[]) : null
+  return {
+    exitCode: result.exitCode,
+    stdout: result.stdout.toString(),
+    stderr: result.stderr.toString(),
+  }
+}
+
+export function baseRecordRouteReads(
+  root: string,
+  commit: string | null,
+  show: GitShow = gitShow,
+): RecordRouteRead[] | null {
+  if (!commit) return null
+  const result = show(root, commit)
+  if (result.exitCode === 0) return JSON.parse(result.stdout) as RecordRouteRead[]
+  if (
+    result.stderr.includes('does not exist in') ||
+    result.stderr.includes('exists on disk, but not in')
+  )
+    return null
+  const detail = result.stderr.trim() || `git show exited ${result.exitCode}`
+  throw new Error(
+    `could not read the record route read baseline at ${commit}: ${detail}; verify that the base commit is available and rerun the check`,
+  )
+}
+
+export function checkRecordRouteReads(
+  root = resolve(import.meta.dir, '..'),
+  baseCommit: string | null = null,
+  show: GitShow = gitShow,
+): string[] {
+  const path = resolve(root, 'scripts/quality/record-route-reads.json')
+  const entries = JSON.parse(readFileSync(path, 'utf8')) as RecordRouteRead[]
+  const baseEntries = baseRecordRouteReads(root, baseCommit, show)
   const acceptedUnbounded = new Set(
     baseEntries?.filter((entry) => entry.kind === 'unbounded').map((entry) => entry.route) ?? [],
   )
@@ -68,8 +101,21 @@ export function checkRecordRouteReads(root = resolve(import.meta.dir, '..')): st
 
 if (import.meta.main) {
   const started = performance.now()
-  const failures = checkRecordRouteReads()
-  for (const failure of failures) console.error(`record route read refusal: ${failure}`)
-  if (failures.length) process.exitCode = 1
+  const args = Bun.argv.slice(2)
+  const base = args.find((argument) => argument.startsWith('--base='))?.slice(7) ?? null
+  if (args.length > (base ? 1 : 0) || args.some((argument) => !argument.startsWith('--base='))) {
+    console.error('usage: bun scripts/check-record-route-reads.ts [--base=<commit>]')
+    process.exit(1)
+  }
+  try {
+    const failures = checkRecordRouteReads(resolve(import.meta.dir, '..'), base)
+    for (const failure of failures) console.error(`record route read refusal: ${failure}`)
+    if (failures.length) process.exitCode = 1
+  } catch (error) {
+    console.error(
+      `record route read refusal: ${error instanceof Error ? error.message : String(error)}`,
+    )
+    process.exitCode = 1
+  }
   console.log(`record route reads: ${(performance.now() - started).toFixed(1)} ms`)
 }

@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test'
-import { recordRouteReadFailures, type RecordRouteRead } from './check-record-route-reads.ts'
+import {
+  baseRecordRouteReads,
+  recordRouteReadFailures,
+  type RecordRouteRead,
+} from './check-record-route-reads.ts'
 
 const point: RecordRouteRead = { route: 'GET /v1/point', kind: 'point' }
 const list: RecordRouteRead = {
@@ -39,4 +43,27 @@ test('adding an unbounded list route is refused while existing baseline entries 
       new Set([unbounded.route]),
     ),
   ).toEqual(['new unbounded list route GET /v1/legacy-list'])
+})
+
+test('a base manifest absent at the commit starts without a baseline', () => {
+  expect(
+    baseRecordRouteReads('/repo', 'base', () => ({
+      exitCode: 128,
+      stdout: '',
+      stderr:
+        "fatal: path 'scripts/quality/record-route-reads.json' exists on disk, but not in 'base'",
+    })),
+  ).toBeNull()
+})
+
+test('a git failure other than an absent base manifest refuses with a remedy', () => {
+  expect(() =>
+    baseRecordRouteReads('/repo', 'missing-base', () => ({
+      exitCode: 128,
+      stdout: '',
+      stderr: "fatal: invalid object name 'missing-base'",
+    })),
+  ).toThrow(
+    "could not read the record route read baseline at missing-base: fatal: invalid object name 'missing-base'; verify that the base commit is available and rerun the check",
+  )
 })
