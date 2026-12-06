@@ -49,7 +49,7 @@ function routeFindings(routes: readonly string[]): Finding[] {
   }))
 }
 
-function appRoutes(): string[] {
+export function appRoutes(): string[] {
   const app = recordApiTestApp(null, { ...idleSubjectDeps(), ...idleRecordApiDeps() })
   return [...new Set(app.routes.map((route) => `${route.method} ${route.path}`))].sort()
 }

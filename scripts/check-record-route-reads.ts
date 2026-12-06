@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { Glob } from 'bun'
+import { appRoutes } from './check-record-route-contracts.ts'
+
+export type RecordRouteRead =
+  | { route: string; kind: 'point' }
+  | { route: string; kind: 'list'; cap: string; cursor: string }
+  | { route: string; kind: 'unbounded'; reason: string }
+
+export function recordRouteReadFailures(
+  routes: readonly string[],
+  entries: readonly RecordRouteRead[],
+  exportedConstants: ReadonlySet<string>,
+  addedUnbounded: ReadonlySet<string> = new Set(),
+): string[] {
+  const failures: string[] = []
+  const byRoute = new Map<string, RecordRouteRead>()
+  for (const entry of entries) {
+    if (byRoute.has(entry.route)) failures.push(`duplicate manifest entry ${entry.route}`)
+    byRoute.set(entry.route, entry)
+    if (entry.kind === 'unbounded') {
+      if (!entry.reason.trim()) failures.push(`unbounded route ${entry.route} needs a reason`)
+      if (addedUnbounded.has(entry.route)) failures.push(`new unbounded list route ${entry.route}`)
+    }
+    if (entry.kind === 'list' && !exportedConstants.has(entry.cap))
+      failures.push(`${entry.route} page cap ${entry.cap} is not exported`)
+  }
+  for (const route of routes.filter((route) => route.startsWith('GET '))) {
+    if (!byRoute.has(route)) failures.push(`unclassified GET route ${route}`)
+  }
+  return failures.sort()
+}
+
+function exportedConstants(root: string): Set<string> {
+  const names = new Set<string>()
+  for (const path of new Glob('{orchestrator,shared}/**/*.ts').scanSync({ cwd: root })) {
+    const source = readFileSync(resolve(root, path), 'utf8')
+    for (const match of source.matchAll(/export\s+const\s+([A-Z][A-Z0-9_]*)\b/g)) names.add(match[1]!)
+  }
+  return names
+}
+
+export function checkRecordRouteReads(root = resolve(import.meta.dir, '..')): string[] {
+  const path = resolve(root, 'scripts/quality/record-route-reads.json')
+  const entries = JSON.parse(readFileSync(path, 'utf8')) as RecordRouteRead[]
+  return recordRouteReadFailures(appRoutes(), entries, exportedConstants(root))
+}
+
+if (import.meta.main) {
+  const started = performance.now()
+  const failures = checkRecordRouteReads()
+  for (const failure of failures) console.error(`record route read refusal: ${failure}`)
+  if (failures.length) process.exitCode = 1
+  console.log(`record route reads: ${(performance.now() - started).toFixed(1)} ms`)
+}
