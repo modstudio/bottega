@@ -229,7 +229,11 @@ describe('continuation branch decision', () => {
 
 describe('resume creation decision', () => {
   const plan = resumeTreePlan({ ...base, hasCreate: true })
-  if (plan.action === 'attach-recorded' || plan.action === 'refuse') {
+  if (
+    plan.action === 'attach-recorded' ||
+    plan.action === 'attach-cursor-tree' ||
+    plan.action === 'refuse'
+  ) {
     throw new Error('bad fixture')
   }
 

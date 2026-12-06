@@ -18,6 +18,7 @@ import { job } from '../jobs/jobs.ts'
 import { mcpRequestFromStored } from '../mcp/mcp-preflight.ts'
 import { outcomeOf } from '../outcome.ts'
 import type { Project } from '../project/projects.ts'
+import { markedWorktreeRunId } from '../resources/ref-guard.ts'
 import type { ReviewRole } from '../review/review-role.ts'
 import { chainTransport } from '../route/failover.ts'
 import { workflowCursorWorktreeByRecordId } from '../workflow/workflow-cursor-worktrees.ts'
@@ -35,11 +36,7 @@ import {
   continuationTreeCwd,
   requireContinuationTree,
 } from './continuation-tree-service.ts'
-import {
-  heldBranchRemedy,
-  renderCursorTreeContinuationRemedy,
-} from './held-branch-remedy.ts'
-import { markedWorktreeRunId } from '../resources/ref-guard.ts'
+import { heldBranchRemedy, renderCursorTreeContinuationRemedy } from './held-branch-remedy.ts'
 import { displayRunQuestion } from './question-display-probe.ts'
 import { openChainQuestions } from './question-open.ts'
 import {
@@ -365,7 +362,7 @@ export type ChainTurn = {
   worktree: string | null
   branch: string | null
   base_commit: string | null
-  worktree_source: 'recipe' | 'git' | 'clone' | 'readonly_recipe' | 'cursor' | null
+  worktree_source: 'recipe' | 'git' | 'clone' | 'readonly_recipe' | null
   executor?: 'external' | 'harness'
 }
 
@@ -597,7 +594,7 @@ export function refuseHeldContinuationBranch(
     canonicalWorktrees,
     canonicalChainTreePaths,
   )
-  if (availability.action === 'continue') return
+  if (availability.action !== 'refuse') return
   const holdingPath =
     worktrees.find(
       (worktree, index) =>
@@ -905,9 +902,7 @@ export async function continueRun(
     project: checkout.project,
     readsRepo: Boolean(jobNeeds.readsRepo),
     writesRepo: Boolean(jobNeeds.writesRepo),
-    cursorWorktree: await workflowCursorWorktreeByRecordId(
-      dependencies.binding?.cursorRecordId,
-    ),
+    cursorWorktree: await workflowCursorWorktreeByRecordId(dependencies.binding?.cursorRecordId),
   })
   const launch = continuationLaunch(
     resumeLaunchForRoot(id),

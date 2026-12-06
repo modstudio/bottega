@@ -353,11 +353,7 @@ function refGuardPaths(cwd: string, readonlyRepoRoot?: string): { commonDir: str
 }
 
 /** The exact per-run guard directory selected before installation begins. */
-export function sharedRefGuardPath(
-  cwd: string,
-  readonlyRepoRoot?: string,
-  runId?: string,
-): string {
+export function sharedRefGuardPath(cwd: string, readonlyRepoRoot?: string, runId?: string): string {
   const paths = refGuardPaths(cwd, readonlyRepoRoot)
   return join(paths.commonDir, 'orch-guards', refGuardOwner(cwd, runId))
 }

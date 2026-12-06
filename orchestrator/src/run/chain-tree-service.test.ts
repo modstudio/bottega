@@ -13,6 +13,7 @@ import { projectByName, upsertProject } from '../project/projects.ts'
 import {
   continuationChainTree,
   cursorTreeAttachment,
+  type PreparedChainTree,
   prepareChainTreeAttachment,
 } from './chain-tree-service.ts'
 import { claimRun } from './run-claim.ts'
@@ -36,6 +37,78 @@ afterEach(() => {
     else process.env[name] = value
   }
 })
+
+async function claimContinuationTree(input: {
+  root: string
+  turn: number
+  projectName: string
+  projectId: string
+  callerCwd: string
+  prepared: PreparedChainTree
+}) {
+  const reserved = addRun({
+    agent: '(pending)',
+    job: 'implement',
+    status: 'running',
+    session: 'chain-tree-service-test',
+    repo: input.projectName,
+    projectRecordId: input.projectId,
+  })
+  const prompt = 'continue in the selected tree'
+  const claimed = await claimRun({
+    opts: {
+      job: 'implement',
+      reserveId: reserved,
+      transport: 'cli',
+      resume: {
+        kind: 'continue',
+        parent: input.root,
+        agent: 'codex',
+        turn: input.turn,
+        sessionId: null,
+        worktree: input.prepared.worktree,
+        recordedWorktreeOwnerRunId: input.prepared.ownerRunId,
+      },
+    },
+    runsDir: dir,
+    stamp: `chain-tree-claim-${reserved}`,
+    name: 'codex',
+    generatedSchema: null,
+    originalPrompt: prompt,
+    prompt,
+    callerCwd: input.callerCwd,
+    seed: undefined,
+    writesJob: true,
+    repoJob: true,
+    runProjectName: input.projectName,
+    ...runProjectAttribution(input.projectName),
+    reason: 'test',
+    vendorSession: 'vendor-session',
+    pack: null,
+    mcpRequest: undefined,
+    transportName: 'cli',
+    a: AGENTS.codex!,
+    mcpConnection: null,
+    mcpMode: null,
+    declaredDeliverables: [],
+    timeoutMinutes: undefined,
+    timeoutMs: 60_000,
+    forbidsRepo: false,
+    reviewTarget: null,
+    implicitReview: { branch: null, findings: false },
+    coverageBase: null,
+    readOnlyBase: null,
+    deferredCwdMcpPlan: [],
+    usingMcp: false,
+    startedByUserId: null,
+    replySchemaName: 'WORKER_SCHEMA',
+    carriedContext: { questionIds: [], attachmentWarnings: [] },
+    endpointKeySource: 'project',
+    assertDispatchAllowed: () => {},
+  })
+  trackResidue(join(dir, claimed.claim.id))
+  return claimed.claim.id
+}
 
 test('continue attaches an earlier detached chain tree and records it on the new turn', async () => {
   const repository = trackResidue(join(dir, `chain-tree-repo-${newRecordId()}`))
@@ -94,70 +167,17 @@ test('continue attaches an earlier detached chain tree and records it on the new
     branchTip: tip,
     retryCommand: `${PLATFORM_SLUG} run continue ${root}`,
   })!
-  const reserved = addRun({
-    agent: '(pending)',
-    job: 'implement',
-    status: 'running',
-    session: 'chain-tree-service-test',
-    repo: 'chain-tree-fixture',
-    projectRecordId: projectId,
-  })
-  const prompt = 'continue in the retained tree'
-  const claimed = await claimRun({
-    opts: {
-      job: 'implement',
-      reserveId: reserved,
-      transport: 'cli',
-      resume: {
-        kind: 'continue',
-        parent: root,
-        agent: 'codex',
-        turn: 3,
-        sessionId: null,
-        worktree: prepared.worktree,
-        recordedWorktreeOwnerRunId: prepared.ownerRunId,
-      },
-    },
-    runsDir: dir,
-    stamp: `chain-tree-claim-${reserved}`,
-    name: 'codex',
-    generatedSchema: null,
-    originalPrompt: prompt,
-    prompt,
+  const childId = await claimContinuationTree({
+    root,
+    turn: 3,
+    projectName: 'chain-tree-fixture',
+    projectId,
     callerCwd: earlierTree,
-    seed: undefined,
-    writesJob: true,
-    repoJob: true,
-    runProjectName: 'chain-tree-fixture',
-    ...runProjectAttribution('chain-tree-fixture'),
-    reason: 'test',
-    vendorSession: 'vendor-session',
-    pack: null,
-    mcpRequest: undefined,
-    transportName: 'cli',
-    a: AGENTS.codex!,
-    mcpConnection: null,
-    mcpMode: null,
-    declaredDeliverables: [],
-    timeoutMinutes: undefined,
-    timeoutMs: 60_000,
-    forbidsRepo: false,
-    reviewTarget: null,
-    implicitReview: { branch: null, findings: false },
-    coverageBase: null,
-    readOnlyBase: null,
-    deferredCwdMcpPlan: [],
-    usingMcp: false,
-    startedByUserId: null,
-    replySchemaName: 'WORKER_SCHEMA',
-    carriedContext: { questionIds: [], attachmentWarnings: [] },
-    endpointKeySource: 'project',
-    assertDispatchAllowed: () => {},
+    prepared,
   })
   const child = db()
     .query('SELECT cwd,worktree,branch,base_commit FROM run WHERE record_id=?')
-    .get(claimed.claim.id)
-  trackResidue(join(dir, claimed.claim.id))
+    .get(childId)
 
   expect(branchOf(earlierTree)).toBe(branch)
   expect(child).toMatchObject({
@@ -264,7 +284,7 @@ test('a tree outside the chain holding the branch blocks a detached chain tree',
   expect(branchOf(outsideTree)).toBe(branch)
 })
 
-test('a clean cursor tree holding the branch becomes the continuation workspace', () => {
+test('a clean cursor tree holding the branch becomes the recorded continuation workspace', async () => {
   const repository = trackResidue(join(dir, `cursor-tree-repo-${newRecordId()}`))
   const cursorTree = trackResidue(join(dir, `cursor-tree-held-${newRecordId()}`))
   const branch = 'DEV-2577-cursor-tree'
@@ -279,9 +299,18 @@ test('a clean cursor tree holding the branch becomes the continuation workspace'
   git(['branch', branch], repository)
   git(['worktree', 'add', '-q', cursorTree, branch], repository)
   const tip = git(['rev-parse', 'HEAD'], cursorTree)
+  const projectId = newRecordId()
+  const projectName = `cursor-tree-${newRecordId()}`
+  upsertProject({ recordId: projectId, name: projectName, path: repository })
   const landingRun = addRun({ agent: 'harness', job: 'land', status: 'ok' })
-  const root = addRun({ agent: 'codex', job: 'implement', status: 'failed' })
-  writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: worktree\n`)
+  const root = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'failed',
+    repo: projectName,
+    projectRecordId: projectId,
+  })
+  writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: git\n`)
 
   const attachment = cursorTreeAttachment({
     rootId: root,
@@ -295,9 +324,22 @@ test('a clean cursor tree holding the branch becomes the continuation workspace'
     plan: { action: 'attach-cursor-tree', branch, path: realpathOrSpelled(cursorTree) },
     tree: {
       ownerRunId: landingRun,
-      worktree: { path: realpathOrSpelled(cursorTree), branch, base: tip, source: 'cursor' },
+      worktree: { path: realpathOrSpelled(cursorTree), branch, base: tip, source: 'git' },
     },
   })
+  const childId = await claimContinuationTree({
+    root,
+    turn: 2,
+    projectName,
+    projectId,
+    callerCwd: repository,
+    prepared: attachment!.tree,
+  })
+  expect(
+    db()
+      .query('SELECT cwd,worktree,branch,worktree_source FROM run WHERE record_id=?')
+      .get(childId),
+  ).toEqual({ cwd: cursorTree, worktree: cursorTree, branch, worktree_source: 'git' })
 })
 
 test('a dirty cursor tree holding the branch is not attached', () => {

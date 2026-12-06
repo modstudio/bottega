@@ -59,7 +59,7 @@ test('a cursor-tree refusal names remove, continue, and reopen in order', () => 
   expect(message).toBe(
     `release it with ${PLATFORM_SLUG} tree remove ${path}, then retry ` +
       `${PLATFORM_SLUG} run continue worker-run; after the continuation finishes, ` +
-      `${PLATFORM_SLUG} tree open landing-run`,
+      `reopen it with ${PLATFORM_SLUG} tree open landing-run`,
   )
 })
 

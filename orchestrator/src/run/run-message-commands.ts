@@ -239,11 +239,10 @@ export async function retryCommand(
       admission.fromOperator,
     ),
   })
-  const resumedId = await (dependencies.retryRun ?? retryRun)(
-    id,
-    options,
-    { ...answerRunHelpers(presentation), binding: admissionResult.binding },
-  )
+  const resumedId = await (dependencies.retryRun ?? retryRun)(id, options, {
+    ...answerRunHelpers(presentation),
+    binding: admissionResult.binding,
+  })
   ;(dependencies.recordKeyedTurnOverride ?? recordKeyedTurnOverride)(
     resumedId,
     admissionResult.warning,

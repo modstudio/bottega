@@ -274,7 +274,7 @@ test('a cursor-tree turn installs and removes the guard under the turn owner', (
         branch: 'DEV-2577-cursor',
         base: 'HEAD',
         repoRoot,
-        source: 'cursor',
+        source: 'git',
       },
       true,
       'implement',

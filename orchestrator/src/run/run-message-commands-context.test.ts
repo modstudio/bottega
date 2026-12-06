@@ -258,6 +258,8 @@ test('retry records its admission override on the new retry root', async () => {
   const root = insert('failed')
   const retryRoot = addRun({ agent: 'codex', job: 'implement', status: 'running' })
   const warnings: Array<{ runId: string; warning: string | null }> = []
+  const binding = { cursorRecordId: newRecordId(), stepSlug: 'apply-findings' }
+  let receivedBinding: typeof binding | undefined
 
   await retryCommand(
     root,
@@ -265,11 +267,15 @@ test('retry records its admission override on the new retry root', async () => {
     { printRunId: () => {} },
     { overrideReason: 'Operator approved.', fromOperator: true },
     {
-      admitKeyedTurn: async () => ({ warning: 'operator override warning', binding: undefined }),
-      retryRun: async () => retryRoot,
+      admitKeyedTurn: async () => ({ warning: 'operator override warning', binding }),
+      retryRun: async (_id, _options, helpers) => {
+        receivedBinding = helpers.binding
+        return retryRoot
+      },
       recordKeyedTurnOverride: (runId, warning) => warnings.push({ runId, warning }),
     },
   )
 
   expect(warnings).toEqual([{ runId: retryRoot, warning: 'operator override warning' }])
+  expect(receivedBinding).toEqual(binding)
 })

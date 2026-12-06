@@ -303,7 +303,11 @@ export function resolveWritingRetryWorkspace(
     }
   }
   const plan = retryResumeTreePlan(input, project, branch, liveTip, recordedTip)
-  if (plan.action === 'attach-recorded' || plan.action === 'refuse') {
+  if (
+    plan.action === 'attach-recorded' ||
+    plan.action === 'attach-cursor-tree' ||
+    plan.action === 'refuse'
+  ) {
     throw new Error(`run ${input.id} could not prepare branch ${branch} for retry`)
   }
   refuseMissingChainTreeDatabase(input.rootId, {
