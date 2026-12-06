@@ -10,7 +10,12 @@ import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
-import { chainTreePaths, prepareChainTreeAttachment } from './chain-tree-service.ts'
+import {
+  type CursorTreeAttributionPort,
+  chainTreePaths,
+  noCursorTreeAttribution,
+  prepareContinuationTreeAttachment,
+} from './chain-tree-service.ts'
 import { latestCheckpoint } from './checkpoint.ts'
 import { retryLaunchDecision } from './continuation-tree-decision.ts'
 import {
@@ -166,22 +171,8 @@ type WritingRetryWorkspaceInput = {
   branchKept: string | null
   branchKeptTip: string | null
   strandedRecordOnly: boolean
-}
-
-function retryChainTree(
-  input: WritingRetryWorkspaceInput,
-  projectPath: string,
-  branch: string,
-  tip: string | null,
-) {
-  return prepareChainTreeAttachment({
-    rootId: input.rootId,
-    projectPath,
-    branch,
-    branchTip: tip,
-    retryCommand: `${PLATFORM_SLUG} run retry ${input.id}`,
-    base: tip ?? undefined,
-  })
+  cursorWorktree?: string | null
+  cursorTreeAttribution?: CursorTreeAttributionPort
 }
 
 function retryResumeTreePlan(
@@ -201,6 +192,41 @@ function retryResumeTreePlan(
     retainedTip: null,
     recordedTip,
   })
+}
+
+function retryContinuationAttachment(
+  input: WritingRetryWorkspaceInput,
+  projectPath: string,
+  branch: string,
+  liveTip: string | null,
+) {
+  return prepareContinuationTreeAttachment({
+    rootId: input.rootId,
+    projectPath,
+    branch,
+    branchTip: liveTip,
+    cursorWorktree: input.cursorWorktree ?? null,
+    cursorTreeAttribution: input.cursorTreeAttribution ?? noCursorTreeAttribution,
+    retryCommand: `${PLATFORM_SLUG} run retry ${input.id}`,
+    base: liveTip ?? undefined,
+  })
+}
+
+function recordedRetryTreeIsLive(latest: RetryWorkspaceRow, strandedRecordOnly: boolean): boolean {
+  return (
+    !strandedRecordOnly &&
+    runAlive({
+      status: latest.status,
+      lease: runLeaseState(latest.record_id),
+      pidAlive: Boolean(latest.pid && pidAlive(latest.pid)),
+      ...recordedRunLivenessFacts(
+        latest,
+        Date.now(),
+        SESSION_LIVE_MS,
+        recordedOwnerProcess(db(), latest.session_id),
+      ),
+    })
+  )
 }
 
 export function resolveWritingRetryWorkspace(
@@ -233,20 +259,9 @@ export function resolveWritingRetryWorkspace(
   }
   const liveTip = gitContext(project.path, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`)
   const relation = branchTipRelation(project.path, recordedTip, liveTip)
-  const attachedTree = retryChainTree(input, project.path, branch, liveTip)
-  const latestTreeLive =
-    !input.strandedRecordOnly &&
-    runAlive({
-      status: latest.status,
-      lease: runLeaseState(latest.record_id),
-      pidAlive: Boolean(latest.pid && pidAlive(latest.pid)),
-      ...recordedRunLivenessFacts(
-        latest,
-        Date.now(),
-        SESSION_LIVE_MS,
-        recordedOwnerProcess(db(), latest.session_id),
-      ),
-    })
+  const attachment = retryContinuationAttachment(input, project.path, branch, liveTip)
+  const attachedTree = attachment?.tree ?? null
+  const latestTreeLive = recordedRetryTreeIsLive(latest, input.strandedRecordOnly)
   const decision = decideWritingRetryWorkspace({
     treeExists: Boolean(attachedTree),
     treeLive: attachedTree?.ownerRunId === latest.record_id ? latestTreeLive : false,
@@ -286,7 +301,11 @@ export function resolveWritingRetryWorkspace(
     }
   }
   const plan = retryResumeTreePlan(input, project, branch, liveTip, recordedTip)
-  if (plan.action === 'attach-recorded' || plan.action === 'refuse') {
+  if (
+    plan.action === 'attach-recorded' ||
+    plan.action === 'attach-cursor-tree' ||
+    plan.action === 'refuse'
+  ) {
     throw new Error(`run ${input.id} could not prepare branch ${branch} for retry`)
   }
   refuseMissingChainTreeDatabase(input.rootId, {
@@ -299,6 +318,8 @@ export function resolveWritingRetryWorkspace(
     latest.worktree,
     plan,
     chainTreePaths(input.rootId),
+    input.cursorWorktree ?? null,
+    input.cursorTreeAttribution,
   )
   const worktreeTool = resolvedWorktreeTool(project)
   if (worktreeTool?.create && !worktreeTool.recipe && !worktreeTool.recipePath) {

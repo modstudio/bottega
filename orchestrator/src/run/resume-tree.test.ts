@@ -3,6 +3,8 @@ import { realpathOrSpelled, withoutTrailingSeparators } from '../git/checkout-id
 import {
   continuationBranchAvailability,
   continuationBranchPlan,
+  cursorTreeHoldsBranch,
+  cursorTreeResumePlan,
   parseWorktreeList,
   type ResumeTreeFacts,
   resumeCreationOptions,
@@ -33,6 +35,14 @@ branch refs/heads/DEV-878-orch-5931
 `)
 
 describe('continuation branch availability', () => {
+  test('identifies only the named cursor tree as the branch holder', () => {
+    const cursorPath = '/projects/workshop/.claude/worktrees/landing'
+
+    expect(cursorTreeHoldsBranch('DEV-878-orch-5931', worktrees, cursorPath)).toBe(true)
+    expect(cursorTreeHoldsBranch('DEV-878-orch-5931', worktrees, '/projects/workshop')).toBe(false)
+    expect(cursorTreeHoldsBranch('DEV-878-orch-5931', worktrees, null)).toBe(false)
+  })
+
   test('compares paths after adapter-style trailing-separator normalization', () => {
     const canonicalPath = (path: string): string =>
       withoutTrailingSeparators(realpathOrSpelled(path))
@@ -56,6 +66,90 @@ describe('continuation branch availability', () => {
         worktrees.slice(0, 1).concat(worktrees.slice(2)),
       ),
     ).toEqual({ action: 'refuse', holdingPath: '/projects/workshop/.claude/worktrees/landing' })
+  })
+
+  test('uses the named clean cursor tree when it is the sole other branch holder', () => {
+    const cursorPath = '/projects/workshop/.claude/worktrees/landing'
+    expect(
+      continuationBranchAvailability(
+        'DEV-878-orch-5931',
+        '/projects/workshop/.claude/worktrees/orch-5931',
+        worktrees.slice(0, 1).concat(worktrees.slice(2)),
+        [],
+        { path: cursorPath, cleanliness: 'clean' },
+      ),
+    ).toEqual({ action: 'use-cursor-tree', path: cursorPath })
+  })
+
+  test('gives the named cursor tree precedence when an earlier turn recorded its path', () => {
+    const cursorPath = '/projects/workshop/.claude/worktrees/landing'
+    const cursorOnlyWorktrees = worktrees.slice(0, 1).concat(worktrees.slice(2))
+
+    expect(
+      continuationBranchAvailability(
+        'DEV-878-orch-5931',
+        '/projects/workshop/.claude/worktrees/orch-5931',
+        cursorOnlyWorktrees,
+        [cursorPath],
+        { path: cursorPath, cleanliness: 'clean' },
+      ),
+    ).toEqual({ action: 'use-cursor-tree', path: cursorPath })
+    expect(
+      continuationBranchAvailability(
+        'DEV-878-orch-5931',
+        '/projects/workshop/.claude/worktrees/orch-5931',
+        cursorOnlyWorktrees,
+        [cursorPath],
+        { path: cursorPath, cleanliness: 'dirty' },
+      ),
+    ).toEqual({ action: 'refuse', holdingPath: cursorPath })
+  })
+
+  test.each(['dirty', 'unknown'] as const)(
+    'refuses the named cursor tree when its cleanliness is %s',
+    (cleanliness) => {
+      const cursorPath = '/projects/workshop/.claude/worktrees/landing'
+      expect(
+        continuationBranchAvailability(
+          'DEV-878-orch-5931',
+          '/projects/workshop/.claude/worktrees/orch-5931',
+          worktrees.slice(0, 1).concat(worktrees.slice(2)),
+          [],
+          { path: cursorPath, cleanliness },
+        ),
+      ).toEqual({ action: 'refuse', holdingPath: cursorPath })
+    },
+  )
+
+  test('refuses when the named clean cursor tree is not the sole other branch holder', () => {
+    const cursorPath = '/projects/workshop/.claude/worktrees/landing'
+    expect(
+      continuationBranchAvailability(
+        'DEV-878-orch-5931',
+        '/projects/workshop/.claude/worktrees/recorded',
+        worktrees,
+        [],
+        { path: cursorPath, cleanliness: 'clean' },
+      ),
+    ).toEqual({
+      action: 'refuse',
+      holdingPath: '/projects/workshop/.claude/worktrees/orch-5931',
+    })
+  })
+
+  test('refuses when the named clean cursor tree is the first of two other branch holders', () => {
+    const cursorPath = '/projects/workshop/.claude/worktrees/landing'
+    const cursorFirstWorktrees = [worktrees[2]!, worktrees[1]!]
+
+    expect(
+      continuationBranchAvailability(
+        'DEV-878-orch-5931',
+        '/projects/workshop/.claude/worktrees/recorded',
+        cursorFirstWorktrees,
+        [],
+        { path: cursorPath, cleanliness: 'clean' },
+      ),
+    ).toEqual({ action: 'refuse', holdingPath: cursorPath })
   })
 
   test("allows the chain's own recorded tree to hold the continuation branch", () => {
@@ -91,6 +185,24 @@ describe('continuation branch availability', () => {
 })
 
 describe('resume tree decision', () => {
+  test('turns a cursor-tree availability ruling into the cursor attachment plan', () => {
+    expect(
+      cursorTreeResumePlan({
+        availability: { action: 'use-cursor-tree', path: '/worktrees/landing' },
+        branch: 'DEV-2577-orch-root',
+        branchTip: 'cursor-tip',
+        rootId: 'root-run',
+      }),
+    ).toEqual({
+      action: 'attach-cursor-tree',
+      branch: 'DEV-2577-orch-root',
+      path: '/worktrees/landing',
+      tip: 'cursor-tip',
+      tipSource: 'branch ref',
+      rootId: 'root-run',
+    })
+  })
+
   test('attaches the matching recorded tree without requiring a recoverable tip', () => {
     expect(
       resumeTreePlan({
@@ -184,7 +296,11 @@ describe('continuation branch decision', () => {
 
 describe('resume creation decision', () => {
   const plan = resumeTreePlan({ ...base, hasCreate: true })
-  if (plan.action === 'attach-recorded' || plan.action === 'refuse') {
+  if (
+    plan.action === 'attach-recorded' ||
+    plan.action === 'attach-cursor-tree' ||
+    plan.action === 'refuse'
+  ) {
     throw new Error('bad fixture')
   }
 

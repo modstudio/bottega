@@ -20,7 +20,11 @@ import { outcomeOf } from '../outcome.ts'
 import type { Project } from '../project/projects.ts'
 import type { ReviewRole } from '../review/review-role.ts'
 import { chainTransport } from '../route/failover.ts'
-import { continuationChainTree, type PreparedChainTree } from './chain-tree-service.ts'
+import {
+  type CursorTreeAttributionPort,
+  continuationChainTree,
+  type PreparedChainTree,
+} from './chain-tree-service.ts'
 import { requireContinuationCheckout } from './continuation-checkout-service.ts'
 import {
   type ContinuationCheckpointContext,
@@ -34,7 +38,7 @@ import {
   continuationTreeCwd,
   requireContinuationTree,
 } from './continuation-tree-service.ts'
-import { heldBranchRemedy } from './held-branch-remedy.ts'
+import { heldBranchRemedy, renderCursorTreeContinuationRemedy } from './held-branch-remedy.ts'
 import { displayRunQuestion } from './question-display-probe.ts'
 import { openChainQuestions } from './question-open.ts'
 import {
@@ -69,11 +73,27 @@ export type RunControlPresentation = {
   printRunId(id: string): void
 }
 
-type ContinueRunDependencies = {
+export type ContinueRunDependencies = {
   renewTaskClaim?: RenewTaskClaim
   binding?: { cursorRecordId: string; stepSlug: string }
   continuedWithFindings?: boolean
   reportDetached?: (childId: string, jobName: string) => Promise<void>
+  cursorWorktree?: string | null
+  cursorTreeAttribution?: CursorTreeAttributionPort
+}
+
+type ContinuationRootRow = {
+  record_id: string
+  job: string
+  parent_run_record_id: string | null
+  status: string
+  cwd: string | null
+  repo: string | null
+  base_commit: string | null
+  branch_kept: string | null
+  branch_kept_tip: string | null
+  launch_key: string | null
+  session_id: string | null
 }
 
 export type HarnessHandoff = {
@@ -557,7 +577,7 @@ function inheritedResumeWorktree(
   attachedTree: PreparedChainTree | null,
 ) {
   if (decision.action !== 'inherit-present-tree') return null
-  if (plan && plan.action !== 'attach-recorded') return null
+  if (plan && plan.action !== 'attach-recorded' && plan.action !== 'attach-cursor-tree') return null
   if (attachedTree) return attachedTree.worktree
   if (!latest.worktree) return null
   return {
@@ -575,8 +595,11 @@ export function refuseHeldContinuationBranch(
   recordedTreePath: string | null,
   plan: ResumeTreePlan | null,
   chainTreePaths: readonly string[] = [],
+  cursorWorktree: string | null = null,
+  cursorTreeAttribution?: CursorTreeAttributionPort,
 ): void {
   if (!plan || !projectPath) return
+  if (plan.action === 'attach-cursor-tree') return
   const worktrees = parseWorktreeList(worktreeListPorcelain(projectPath))
   const canonicalPath = (path: string): string => withoutTrailingSeparators(realpathOrSpelled(path))
   const canonicalWorktrees = worktrees.map((worktree) => ({
@@ -590,7 +613,7 @@ export function refuseHeldContinuationBranch(
     canonicalWorktrees,
     canonicalChainTreePaths,
   )
-  if (availability.action === 'continue') return
+  if (availability.action !== 'refuse') return
   const holdingPath =
     worktrees.find(
       (worktree, index) =>
@@ -598,6 +621,15 @@ export function refuseHeldContinuationBranch(
         canonicalWorktrees[index]?.path === availability.holdingPath,
     )?.path ?? availability.holdingPath
   const release = heldBranchRemedy(holdingPath)
+  const cursorPath = cursorWorktree ? canonicalPath(cursorWorktree) : null
+  const cursorOwner =
+    cursorPath === availability.holdingPath ? cursorTreeAttribution?.(holdingPath).ownerRunId : null
+  if (cursorOwner) {
+    throw new Error(
+      `run ${id} cannot continue: branch ${plan.branch} is checked out at ${holdingPath}\n` +
+        renderCursorTreeContinuationRemedy(holdingPath, cursorOwner, id),
+    )
+  }
   throw new Error(
     `run ${id} cannot continue: branch ${plan.branch} is checked out at ${holdingPath}\n` +
       `release it with ${release}, then retry ${PLATFORM_SLUG} run continue ${id}`,
@@ -696,6 +728,8 @@ function continuationChainTreeFor(
   latest: ChainTurn,
   project: Project | null,
   writesRepo: boolean,
+  cursorWorktree: string | null,
+  cursorTreeAttribution: CursorTreeAttributionPort | undefined,
 ) {
   return continuationChainTree({
     rootId: id,
@@ -704,6 +738,8 @@ function continuationChainTreeFor(
     latest,
     project,
     writesRepo,
+    cursorWorktree,
+    cursorTreeAttribution,
   })
 }
 
@@ -719,6 +755,8 @@ function continuationWorkspace(input: {
   project: Project | null
   readsRepo: boolean
   writesRepo: boolean
+  cursorWorktree: string | null
+  cursorTreeAttribution: CursorTreeAttributionPort | undefined
 }) {
   const tree = continuationChainTreeFor(
     input.id,
@@ -726,6 +764,8 @@ function continuationWorkspace(input: {
     input.latest,
     input.project,
     input.writesRepo,
+    input.cursorWorktree,
+    input.cursorTreeAttribution,
   )
   refuseHeldContinuationBranch(
     input.id,
@@ -733,6 +773,8 @@ function continuationWorkspace(input: {
     tree.attachedTree?.worktree.path ?? input.latest.worktree,
     tree.plan,
     tree.candidatePaths,
+    input.cursorWorktree,
+    input.cursorTreeAttribution,
   )
   const checkpoint = continuationCheckpointContext({
     database: db(),
@@ -794,6 +836,22 @@ function continuationResume(input: {
   }
 }
 
+const continuationCursorTree = (dependencies: ContinueRunDependencies) => ({
+  cursorWorktree: dependencies.cursorWorktree ?? null,
+  cursorTreeAttribution: dependencies.cursorTreeAttribution,
+})
+
+function continuationRootRow(id: string): ContinuationRootRow {
+  const row = db()
+    .query(
+      `SELECT record_id, job, parent_run_record_id, status, cwd, repo, base_commit,
+              branch_kept, branch_kept_tip, launch_key, session_id FROM run WHERE record_id = ?`,
+    )
+    .get(id) as ContinuationRootRow | null
+  if (!row) throw new Error(`no run ${id}`)
+  return row
+}
+
 export async function continueRun(
   id: string,
   message: string | undefined,
@@ -802,25 +860,7 @@ export async function continueRun(
   dependencies: ContinueRunDependencies = {},
 ): Promise<{ childId: string; job: string; reported: boolean }> {
   let authority = authorizeRunMutation(id, 'continue')
-  const row = db()
-    .query(
-      `SELECT record_id, job, parent_run_record_id, status, cwd, repo, base_commit,
-              branch_kept, branch_kept_tip, launch_key, session_id FROM run WHERE record_id = ?`,
-    )
-    .get(id) as {
-    record_id: string
-    job: string
-    parent_run_record_id: string | null
-    status: string
-    cwd: string | null
-    repo: string | null
-    base_commit: string | null
-    branch_kept: string | null
-    branch_kept_tip: string | null
-    launch_key: string | null
-    session_id: string | null
-  } | null
-  if (!row) throw new Error(`no run ${id}`)
+  const row = continuationRootRow(id)
   refuseEscapedChain(id)
   if (row.parent_run_record_id) {
     throw new Error(`run ${id} is a turn of run ${row.parent_run_record_id}; continue that one`)
@@ -884,6 +924,7 @@ export async function continueRun(
     project: checkout.project,
     readsRepo: Boolean(jobNeeds.readsRepo),
     writesRepo: Boolean(jobNeeds.writesRepo),
+    ...continuationCursorTree(dependencies),
   })
   const launch = continuationLaunch(
     resumeLaunchForRoot(id),

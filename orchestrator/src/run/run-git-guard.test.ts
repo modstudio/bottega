@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import {
   accessSync,
   constants,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -234,6 +235,58 @@ test('a read-only ref guard is pending before publication, claimed afterwards, a
     database.exec('DROP TRIGGER IF EXISTS ref_guard_insert')
     database.exec('DROP TRIGGER IF EXISTS ref_guard_update')
     database.exec('DROP TABLE IF EXISTS ref_guard_transitions')
+    rmSync(repoRoot, { recursive: true, force: true })
+  }
+})
+
+test('a cursor-tree turn installs and removes the guard under the turn owner', () => {
+  const landingRunId = addRun({ agent: 'harness', job: 'land', status: 'ok' })
+  const turnRunId = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'running',
+    parent: landingRunId,
+    turn: 1,
+  })
+  const repoRoot = mkdtempSync(join(tmpdir(), 'orch-cursor-guard-main-'))
+  const path = join(repoRoot, '.claude', 'worktrees', 'cursor-tree')
+  try {
+    git(['init', '--initial-branch=main'], repoRoot)
+    git(
+      [
+        '-c',
+        'user.name=Orch Test',
+        '-c',
+        'user.email=orch@example.invalid',
+        'commit',
+        '--allow-empty',
+        '-m',
+        'initial',
+      ],
+      repoRoot,
+    )
+    git(['worktree', 'add', '-b', 'DEV-2577-cursor', path], repoRoot)
+    writeFileSync(join(path, '.orch-run'), `${landingRunId}\n${repoRoot}\nsource: worktree\n`)
+
+    const environment = workerGitConfigEnvironment(
+      {
+        path,
+        branch: 'DEV-2577-cursor',
+        base: 'HEAD',
+        repoRoot,
+        source: 'git',
+      },
+      true,
+      'implement',
+      turnRunId,
+    )!
+    const guardPath = environment.GIT_CONFIG_VALUE_0
+    expect(guardPath).toEndWith(`/orch-guards/${turnRunId}`)
+    expect(existsSync(guardPath)).toBeTrue()
+
+    removeSharedRefGuard(repoRoot, turnRunId)
+    expect(existsSync(guardPath)).toBeFalse()
+  } finally {
     rmSync(repoRoot, { recursive: true, force: true })
   }
 })

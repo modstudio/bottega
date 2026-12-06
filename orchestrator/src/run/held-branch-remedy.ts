@@ -50,6 +50,21 @@ export function renderHeldBranchRemedy(path: string, remedy: HeldBranchRemedy): 
   return `git -C ${path} switch --detach; this keeps uncommitted changes`
 }
 
+/** Render the workflow-preserving recovery for a cursor tree a turn cannot borrow. */
+export function renderCursorTreeContinuationRemedy(
+  path: string,
+  ownerRunId: string,
+  continuationRunId: string,
+): string {
+  return (
+    `release it with ${PLATFORM_SLUG} tree remove ${path}, then retry ` +
+    `${PLATFORM_SLUG} run continue ${continuationRunId}; after the continuation finishes, ` +
+    `reopen it with ${PLATFORM_SLUG} tree open ${ownerRunId}, then pass the path it prints as ` +
+    `--arg worktree=<path> on the next ${PLATFORM_SLUG} workflow next, or through MCP as ` +
+    'next_workflow_step args.worktree'
+  )
+}
+
 function cappedCommitList(commits: readonly string[]): string {
   const shown = commits.slice(0, CHAIN_TREE_COMMIT_LIST_CAP)
   const remaining = commits.length - shown.length

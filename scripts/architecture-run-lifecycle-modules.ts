@@ -38,6 +38,21 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './run-resume-kind.ts',
   ]),
   module('orchestrator/src/dispatch/probe-launch-overrides.ts', []),
+  module('orchestrator/src/run/cursor-tree-adapter.ts', [
+    '../resources/ref-guard.ts',
+    '../workflow/workflow-cursor-worktrees.ts',
+  ]),
+  module('orchestrator/src/run/run-retry-rulings.ts', [
+    '../database/db.ts',
+    './question-delivery-pending.ts',
+    './question-open.ts',
+  ]),
+  module('orchestrator/src/run/run-answer-retry-context.ts', [
+    '../database/db.ts',
+    './continuation-checkout-service.ts',
+    './run-control.ts',
+    './run-retry-workspace.ts',
+  ]),
   module('orchestrator/src/dispatch/keyed-run-cursor-admission.ts', [
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',

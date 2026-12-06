@@ -12,7 +12,12 @@ import { continuationHasCheckpoint } from './run-resume-kind.ts'
  * both the synthesized block and the operation line say so.
  */
 function recreatesTree(plan: ResumeTreePlan | null): boolean {
-  return Boolean(plan && plan.action !== 'attach-recorded' && plan.action !== 'refuse')
+  return Boolean(
+    plan &&
+      plan.action !== 'attach-recorded' &&
+      plan.action !== 'attach-cursor-tree' &&
+      plan.action !== 'refuse',
+  )
 }
 
 /** A tree plan that recreated the tree is a resume start with no checkpoint row. */

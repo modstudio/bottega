@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -9,8 +9,15 @@ import { AGENTS } from '../agent/agent-registry.ts'
 import { db, nowIso } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { branchOf, git } from '../git/git-environment.ts'
+import * as projectLock from '../project/project-lock.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
-import { continuationChainTree, prepareChainTreeAttachment } from './chain-tree-service.ts'
+import {
+  continuationChainTree,
+  cursorTreeAttachment,
+  type PreparedChainTree,
+  prepareChainTreeAttachment,
+} from './chain-tree-service.ts'
+import { cursorTreeAttribution } from './cursor-tree-adapter.ts'
 import { claimRun } from './run-claim.ts'
 import { runProjectAttribution } from './run-project-attribution.ts'
 import { resolveWritingRetryWorkspace } from './run-retry-workspace.ts'
@@ -32,6 +39,78 @@ afterEach(() => {
     else process.env[name] = value
   }
 })
+
+async function claimContinuationTree(input: {
+  root: string
+  turn: number
+  projectName: string
+  projectId: string
+  callerCwd: string
+  prepared: PreparedChainTree
+}) {
+  const reserved = addRun({
+    agent: '(pending)',
+    job: 'implement',
+    status: 'running',
+    session: 'chain-tree-service-test',
+    repo: input.projectName,
+    projectRecordId: input.projectId,
+  })
+  const prompt = 'continue in the selected tree'
+  const claimed = await claimRun({
+    opts: {
+      job: 'implement',
+      reserveId: reserved,
+      transport: 'cli',
+      resume: {
+        kind: 'continue',
+        parent: input.root,
+        agent: 'codex',
+        turn: input.turn,
+        sessionId: null,
+        worktree: input.prepared.worktree,
+        recordedWorktreeOwnerRunId: input.prepared.ownerRunId,
+      },
+    },
+    runsDir: dir,
+    stamp: `chain-tree-claim-${reserved}`,
+    name: 'codex',
+    generatedSchema: null,
+    originalPrompt: prompt,
+    prompt,
+    callerCwd: input.callerCwd,
+    seed: undefined,
+    writesJob: true,
+    repoJob: true,
+    runProjectName: input.projectName,
+    ...runProjectAttribution(input.projectName),
+    reason: 'test',
+    vendorSession: 'vendor-session',
+    pack: null,
+    mcpRequest: undefined,
+    transportName: 'cli',
+    a: AGENTS.codex!,
+    mcpConnection: null,
+    mcpMode: null,
+    declaredDeliverables: [],
+    timeoutMinutes: undefined,
+    timeoutMs: 60_000,
+    forbidsRepo: false,
+    reviewTarget: null,
+    implicitReview: { branch: null, findings: false },
+    coverageBase: null,
+    readOnlyBase: null,
+    deferredCwdMcpPlan: [],
+    usingMcp: false,
+    startedByUserId: null,
+    replySchemaName: 'WORKER_SCHEMA',
+    carriedContext: { questionIds: [], attachmentWarnings: [] },
+    endpointKeySource: 'project',
+    assertDispatchAllowed: () => {},
+  })
+  trackResidue(join(dir, claimed.claim.id))
+  return claimed.claim.id
+}
 
 test('continue attaches an earlier detached chain tree and records it on the new turn', async () => {
   const repository = trackResidue(join(dir, `chain-tree-repo-${newRecordId()}`))
@@ -90,70 +169,17 @@ test('continue attaches an earlier detached chain tree and records it on the new
     branchTip: tip,
     retryCommand: `${PLATFORM_SLUG} run continue ${root}`,
   })!
-  const reserved = addRun({
-    agent: '(pending)',
-    job: 'implement',
-    status: 'running',
-    session: 'chain-tree-service-test',
-    repo: 'chain-tree-fixture',
-    projectRecordId: projectId,
-  })
-  const prompt = 'continue in the retained tree'
-  const claimed = await claimRun({
-    opts: {
-      job: 'implement',
-      reserveId: reserved,
-      transport: 'cli',
-      resume: {
-        kind: 'continue',
-        parent: root,
-        agent: 'codex',
-        turn: 3,
-        sessionId: null,
-        worktree: prepared.worktree,
-        recordedWorktreeOwnerRunId: prepared.ownerRunId,
-      },
-    },
-    runsDir: dir,
-    stamp: `chain-tree-claim-${reserved}`,
-    name: 'codex',
-    generatedSchema: null,
-    originalPrompt: prompt,
-    prompt,
+  const childId = await claimContinuationTree({
+    root,
+    turn: 3,
+    projectName: 'chain-tree-fixture',
+    projectId,
     callerCwd: earlierTree,
-    seed: undefined,
-    writesJob: true,
-    repoJob: true,
-    runProjectName: 'chain-tree-fixture',
-    ...runProjectAttribution('chain-tree-fixture'),
-    reason: 'test',
-    vendorSession: 'vendor-session',
-    pack: null,
-    mcpRequest: undefined,
-    transportName: 'cli',
-    a: AGENTS.codex!,
-    mcpConnection: null,
-    mcpMode: null,
-    declaredDeliverables: [],
-    timeoutMinutes: undefined,
-    timeoutMs: 60_000,
-    forbidsRepo: false,
-    reviewTarget: null,
-    implicitReview: { branch: null, findings: false },
-    coverageBase: null,
-    readOnlyBase: null,
-    deferredCwdMcpPlan: [],
-    usingMcp: false,
-    startedByUserId: null,
-    replySchemaName: 'WORKER_SCHEMA',
-    carriedContext: { questionIds: [], attachmentWarnings: [] },
-    endpointKeySource: 'project',
-    assertDispatchAllowed: () => {},
+    prepared,
   })
   const child = db()
     .query('SELECT cwd,worktree,branch,base_commit FROM run WHERE record_id=?')
-    .get(claimed.claim.id)
-  trackResidue(join(dir, claimed.claim.id))
+    .get(childId)
 
   expect(branchOf(earlierTree)).toBe(branch)
   expect(child).toMatchObject({
@@ -258,6 +284,164 @@ test('a tree outside the chain holding the branch blocks a detached chain tree',
   ).toThrow(`release branch ${branch} from ${realpathOrSpelled(outsideTree)}`)
   expect(branchOf(chainTree)).toBeNull()
   expect(branchOf(outsideTree)).toBe(branch)
+})
+
+test('a later continue reuses and records the clean cursor tree from an earlier turn', async () => {
+  const repository = trackResidue(join(dir, `cursor-tree-repo-${newRecordId()}`))
+  const cursorTree = trackResidue(join(dir, `cursor-tree-held-${newRecordId()}`))
+  const branch = 'DEV-2577-cursor-tree'
+  mkdirSync(repository)
+  git(['init', '-b', 'main'], repository)
+  git(['config', 'user.email', 'fixture@example.test'], repository)
+  git(['config', 'user.name', 'Fixture'], repository)
+  writeFileSync(join(repository, 'tracked.txt'), 'base\n')
+  writeFileSync(join(repository, '.gitignore'), '.orch-run\n')
+  git(['add', 'tracked.txt', '.gitignore'], repository)
+  git(['commit', '-qm', 'base'], repository)
+  git(['branch', branch], repository)
+  git(['worktree', 'add', '-q', cursorTree, branch], repository)
+  const tip = git(['rev-parse', 'HEAD'], cursorTree)
+  const projectId = newRecordId()
+  const projectName = `cursor-tree-${newRecordId()}`
+  upsertProject({ recordId: projectId, name: projectName, path: repository })
+  const landingRun = addRun({ agent: 'harness', job: 'land', status: 'ok' })
+  const root = addRun({
+    agent: 'codex',
+    job: 'implement',
+    status: 'failed',
+    repo: projectName,
+    projectRecordId: projectId,
+  })
+  writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: git\n`)
+  db()
+    .query(
+      `UPDATE run SET cwd=?,worktree=?,branch=?,base_commit=?,worktree_source='git'
+        WHERE record_id=?`,
+    )
+    .run(cursorTree, cursorTree, branch, tip, root)
+
+  const attachment = cursorTreeAttachment({
+    rootId: root,
+    projectPath: repository,
+    branch,
+    branchTip: tip,
+    cursorWorktree: cursorTree,
+    cursorTreeAttribution,
+    retryCommand: `${PLATFORM_SLUG} run continue ${root}`,
+  })
+
+  expect(attachment).toMatchObject({
+    plan: { action: 'attach-cursor-tree', branch, path: realpathOrSpelled(cursorTree) },
+    tree: {
+      ownerRunId: landingRun,
+      worktree: { path: realpathOrSpelled(cursorTree), branch, base: tip, source: 'git' },
+    },
+  })
+  const childId = await claimContinuationTree({
+    root,
+    turn: 2,
+    projectName,
+    projectId,
+    callerCwd: repository,
+    prepared: attachment!.tree,
+  })
+  expect(
+    db()
+      .query('SELECT cwd,worktree,branch,worktree_source FROM run WHERE record_id=?')
+      .get(childId),
+  ).toEqual({
+    cwd: realpathOrSpelled(cursorTree),
+    worktree: realpathOrSpelled(cursorTree),
+    branch,
+    worktree_source: 'git',
+  })
+})
+
+test('a dirty cursor tree holding the branch is not attached', () => {
+  const repository = trackResidue(join(dir, `dirty-cursor-tree-repo-${newRecordId()}`))
+  const cursorTree = trackResidue(join(dir, `dirty-cursor-tree-held-${newRecordId()}`))
+  const branch = 'DEV-2577-dirty-cursor-tree'
+  mkdirSync(repository)
+  git(['init', '-b', 'main'], repository)
+  git(['config', 'user.email', 'fixture@example.test'], repository)
+  git(['config', 'user.name', 'Fixture'], repository)
+  writeFileSync(join(repository, 'tracked.txt'), 'base\n')
+  writeFileSync(join(repository, '.gitignore'), '.orch-run\n')
+  git(['add', 'tracked.txt', '.gitignore'], repository)
+  git(['commit', '-qm', 'base'], repository)
+  git(['branch', branch], repository)
+  git(['worktree', 'add', '-q', cursorTree, branch], repository)
+  const landingRun = addRun({ agent: 'harness', job: 'land', status: 'ok' })
+  const root = addRun({ agent: 'codex', job: 'implement', status: 'failed' })
+  writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: worktree\n`)
+  writeFileSync(join(cursorTree, 'dirty.txt'), 'uncommitted\n')
+  db()
+    .query(
+      `UPDATE run SET cwd=?,worktree=?,branch=?,base_commit=?,worktree_source='git'
+        WHERE record_id=?`,
+    )
+    .run(cursorTree, cursorTree, branch, git(['rev-parse', 'HEAD'], cursorTree), root)
+
+  expect(
+    cursorTreeAttachment({
+      rootId: root,
+      projectPath: repository,
+      branch,
+      branchTip: git(['rev-parse', 'HEAD'], cursorTree),
+      cursorWorktree: cursorTree,
+      cursorTreeAttribution,
+      retryCommand: `${PLATFORM_SLUG} run continue dirty-root`,
+    }),
+  ).toBeNull()
+})
+
+test('cursor attachment refuses when the selected tree becomes dirty before the locked recheck', () => {
+  const repository = trackResidue(join(dir, `cursor-tree-race-repo-${newRecordId()}`))
+  const cursorTree = trackResidue(join(dir, `cursor-tree-race-held-${newRecordId()}`))
+  const branch = 'DEV-2577-cursor-tree-race'
+  mkdirSync(repository)
+  git(['init', '-b', 'main'], repository)
+  git(['config', 'user.email', 'fixture@example.test'], repository)
+  git(['config', 'user.name', 'Fixture'], repository)
+  writeFileSync(join(repository, 'tracked.txt'), 'base\n')
+  writeFileSync(join(repository, '.gitignore'), '.orch-run\n')
+  git(['add', 'tracked.txt', '.gitignore'], repository)
+  git(['commit', '-qm', 'base'], repository)
+  git(['branch', branch], repository)
+  git(['worktree', 'add', '-q', cursorTree, branch], repository)
+  const root = addRun({ agent: 'codex', job: 'implement', status: 'failed' })
+  const landingRun = addRun({ agent: 'harness', job: 'land', status: 'ok' })
+  writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: git\n`)
+  const originalLease = projectLock.withWorktreeLease
+  const lease = spyOn(projectLock, 'withWorktreeLease').mockImplementation(((
+    repoRoot,
+    worktreePath,
+    identity,
+    action,
+    timeoutMs,
+  ) => {
+    writeFileSync(join(cursorTree, 'dirty-after-selection.txt'), 'uncommitted\n')
+    return originalLease(repoRoot, worktreePath, identity, action, timeoutMs)
+  }) as typeof projectLock.withWorktreeLease)
+
+  try {
+    expect(() =>
+      cursorTreeAttachment({
+        rootId: root,
+        projectPath: repository,
+        branch,
+        branchTip: git(['rev-parse', 'HEAD'], cursorTree),
+        cursorWorktree: cursorTree,
+        cursorTreeAttribution,
+        retryCommand: `${PLATFORM_SLUG} run continue ${root}`,
+      }),
+    ).toThrow(
+      `run ${root} cursor tree selection changed while attachment waited; ` +
+        `then retry ${PLATFORM_SLUG} run continue ${root}`,
+    )
+  } finally {
+    lease.mockRestore()
+  }
 })
 
 test("the latest turn's dirty tree on the branch remains attachable", () => {

@@ -87,7 +87,7 @@ import { prepareRunDispatchRulings } from './run-dispatch-rulings.ts'
 import { runEvidence } from './run-evidence-context.ts'
 import { HARNESS_AGENT, intendedExecutor } from './run-executor.ts'
 import { installRunGateFacts } from './run-gate-facts.ts'
-import { assertConfiguredGitGuard, workerGitConfigEnvironment } from './run-git-guard.ts'
+import { assertConfiguredGitGuard, workerGitConfigEnvironment as git } from './run-git-guard.ts'
 import * as harness from './run-harness-launch.ts'
 import { inheritedRunDispatch } from './run-inherited-dispatch.ts'
 import { decideRunLaunch, resolveRunTransport, runTransportPin } from './run-launch.ts'
@@ -586,7 +586,7 @@ export async function run(
   const writableRoots = acpWriter.runRoots(worktree, writesJob, writingAcp, scratchDir, runtimeDir)
   const checkpointContainment = acpWriter.prepareCheckpoint(worktree, writingAcp, runtimeDir)
   const brokerNeedsNetwork = Boolean(runProject?.settings.mainStack?.consumers?.includes('gate'))
-  const gitConfigEnvironment = workerGitConfigEnvironment(worktree, writesJob, requestedJob.name)
+  const gitConfigEnvironment = git(worktree, writesJob, requestedJob.name, claim.id)
   const runTemp = workerHome.runTemp(runtimeDir, tempDir(writesJob, runtimeDir, scratchDir))
   const recipeEnvironment = {
     ...workerHome.trackedWorkerEnvironment(repoJob, writesJob, worktree, claim.id),

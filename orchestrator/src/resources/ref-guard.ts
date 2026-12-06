@@ -230,7 +230,8 @@ export function applyRefGuardMigration(plan: FilesystemIdentityPlan): number {
  * litter: nothing records which tree they served once it is gone, and a
  * hand-made tree is rare.
  */
-function refGuardOwner(cwd: string): string {
+function refGuardOwner(cwd: string, runId?: string): string {
+  if (runId) return runId
   const value = worktreeNameRunId(cwd)
   if (value !== null) return value
   let real = cwd
@@ -243,13 +244,23 @@ function refGuardOwner(cwd: string): string {
 }
 
 export function markedWorktreeRunId(cwd: string): string | null {
-  const value = readWorktreeMarker(cwd).runRecordId
-  if (!value) return null
-  return (
-    db()
-      .query<{ record_id: string }, [string]>('SELECT record_id FROM run WHERE record_id=?')
-      .get(value)?.record_id ?? null
-  )
+  return markedWorktreeAttribution(cwd).ownerRunId
+}
+
+export function markedWorktreeAttribution(cwd: string): {
+  ownerRunId: string | null
+  source: ReturnType<typeof readWorktreeMarker>['source']
+} {
+  const marker = readWorktreeMarker(cwd)
+  const value = marker.runRecordId
+  if (!value) return { ownerRunId: null, source: marker.source }
+  return {
+    ownerRunId:
+      db()
+        .query<{ record_id: string }, [string]>('SELECT record_id FROM run WHERE record_id=?')
+        .get(value)?.record_id ?? null,
+    source: marker.source,
+  }
 }
 
 function refGuardCheckpoint(name: string): void {
@@ -352,9 +363,9 @@ function refGuardPaths(cwd: string, readonlyRepoRoot?: string): { commonDir: str
 }
 
 /** The exact per-run guard directory selected before installation begins. */
-export function sharedRefGuardPath(cwd: string, readonlyRepoRoot?: string): string {
+export function sharedRefGuardPath(cwd: string, readonlyRepoRoot?: string, runId?: string): string {
   const paths = refGuardPaths(cwd, readonlyRepoRoot)
-  return join(paths.commonDir, 'orch-guards', refGuardOwner(cwd))
+  return join(paths.commonDir, 'orch-guards', refGuardOwner(cwd, runId))
 }
 
 /** Install the ref-update boundary without changing the shared repository config. */
@@ -362,9 +373,10 @@ export function prepareSharedRefGuard(
   cwd: string,
   allowedRef?: string,
   readonlyRepoRoot?: string,
+  runId?: string,
 ): SharedRefGuardEnvironment {
   const paths = refGuardPaths(cwd, readonlyRepoRoot)
-  const hookDir = sharedRefGuardPath(cwd, readonlyRepoRoot)
+  const hookDir = sharedRefGuardPath(cwd, readonlyRepoRoot, runId)
   if (pathEntryExists(hookDir) && realpathSync(hookDir) !== resolve(hookDir)) {
     throw new Error(`refusing shared ref guard hook directory symlink: ${hookDir}`)
   }

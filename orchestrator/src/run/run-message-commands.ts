@@ -37,6 +37,7 @@ import { refusalScoreGuidanceFromPath } from '../score/refusal-guidance.ts'
 import { answeredQuestionContextMoments } from '../workflow/workflow-context-moment.ts'
 import { renewTaskClaim } from '../workflow/workflow-task-claim.ts'
 import { answerValueArgs } from './answer-value-args.ts'
+import { cursorTreeAttribution, cursorWorktreeForBinding } from './cursor-tree-adapter.ts'
 import { parseQuestionIdentifier, resolveQuestionIdentifier } from './question-identifier.ts'
 import { answerClosedWorkflowQuestion } from './question-mutation.ts'
 import { rulingAttributionDecision } from './question-vocabulary.ts'
@@ -239,11 +240,12 @@ export async function retryCommand(
       admission.fromOperator,
     ),
   })
-  const resumedId = await (dependencies.retryRun ?? retryRun)(
-    id,
-    options,
-    answerRunHelpers(presentation),
-  )
+  const resumedId = await (dependencies.retryRun ?? retryRun)(id, options, {
+    ...answerRunHelpers(presentation),
+    binding: admissionResult.binding,
+    cursorWorktree: await cursorWorktreeForBinding(admissionResult.binding),
+    cursorTreeAttribution,
+  })
   ;(dependencies.recordKeyedTurnOverride ?? recordKeyedTurnOverride)(
     resumedId,
     admissionResult.warning,
@@ -395,6 +397,8 @@ export async function continueCommand(
     {
       renewTaskClaim: dependencies.renewTaskClaim ?? renewTaskClaim,
       binding: admissionResult.binding,
+      cursorWorktree: await cursorWorktreeForBinding(admissionResult.binding),
+      cursorTreeAttribution,
       continuedWithFindings: includeFindings,
       reportDetached,
     },

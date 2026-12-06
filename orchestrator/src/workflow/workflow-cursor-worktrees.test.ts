@@ -19,6 +19,7 @@ import {
   openCursorWorktreesAtSpellings,
   workflowCursorBranchAndWorktree,
   workflowCursorClaimHandles,
+  workflowCursorWorktreeByRecordId,
 } from './workflow-cursor-worktrees.ts'
 
 let priorRunId: string | undefined
@@ -48,10 +49,13 @@ test('reads valid worktree arguments only from open workflow cursors', async () 
      VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM workflow_cursor),'fixture','fixture','default',
              '', '',NULL,?,?,?,0,'research',?,'[]',NULL,1,'2026-10-27','2026-10-27','floors')`,
   )
-  const add = (state: string, args: string) =>
-    insert.run(newRecordId(), workflowVersionRecordId(d), catalogueVersionRecordId(d), args, state)
+  const add = (state: string, args: string) => {
+    const id = newRecordId()
+    insert.run(id, workflowVersionRecordId(d), catalogueVersionRecordId(d), args, state)
+    return id
+  }
 
-  add('running', JSON.stringify({ worktree: '/trees/running' }))
+  const selected = add('running', JSON.stringify({ worktree: '/trees/running' }))
   add('awaiting-ruling', JSON.stringify({ worktree: '/trees/awaiting' }))
   add('done', JSON.stringify({ worktree: '/trees/done' }))
   add('abandoned', JSON.stringify({ worktree: '/trees/abandoned' }))
@@ -63,6 +67,7 @@ test('reads valid worktree arguments only from open workflow cursors', async () 
     { number: 1, workflow: 'fixture', project: 'fixture', worktree: '/trees/running' },
     { number: 2, workflow: 'fixture', project: 'fixture', worktree: '/trees/awaiting' },
   ])
+  expect(await workflowCursorWorktreeByRecordId(selected, d)).toBe('/trees/running')
 })
 
 test('cursor claim handles include worktree and branch and ignore malformed arguments', () => {
