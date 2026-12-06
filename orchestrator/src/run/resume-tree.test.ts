@@ -104,6 +104,21 @@ describe('continuation branch availability', () => {
     })
   })
 
+  test('refuses when the named clean cursor tree is the first of two other branch holders', () => {
+    const cursorPath = '/projects/workshop/.claude/worktrees/landing'
+    const cursorFirstWorktrees = [worktrees[2]!, worktrees[1]!]
+
+    expect(
+      continuationBranchAvailability(
+        'DEV-878-orch-5931',
+        '/projects/workshop/.claude/worktrees/recorded',
+        cursorFirstWorktrees,
+        [],
+        { path: cursorPath, cleanliness: 'clean' },
+      ),
+    ).toEqual({ action: 'refuse', holdingPath: cursorPath })
+  })
+
   test("allows the chain's own recorded tree to hold the continuation branch", () => {
     expect(
       continuationBranchAvailability(
