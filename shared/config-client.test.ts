@@ -38,10 +38,19 @@ test('config client names an unreachable route and response status without expos
     },
     'test',
   )
-  await expect(unreachable.listSecrets()).rejects.toMatchObject({
-    reason: 'unreachable',
-    route: '/v1/config/secrets?environment=default',
-  })
+  let unreachableError: unknown
+  try {
+    await unreachable.listSecrets()
+  } catch (caught) {
+    unreachableError = caught
+  }
+  expect(unreachableError).toMatchObject({ reason: 'unreachable' })
+  const unreachableRoute = new URL(
+    (unreachableError as ConfigClientError).route,
+    'https://record.test',
+  )
+  expect(unreachableRoute.pathname).toBe('/v1/config/secrets')
+  expect(unreachableRoute.searchParams.get('environment')).toBe('default')
   const refused = configClient(
     { BOTTEGA_RECORD_API_URL: 'https://record.test' },
     async () => new Response('secret body', { status: 403 }),
