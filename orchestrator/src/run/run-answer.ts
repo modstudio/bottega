@@ -34,7 +34,6 @@ import {
 import { applyArchitectQuestionAnswers } from './question-answer.ts'
 import { restoreOpenQuestionsAfterResumeFailure } from './question-answer-resume-failure.ts'
 import { appendQuestionDeliveries } from './question-delivery.ts'
-import { pendingQuestionIds } from './question-delivery-pending.ts'
 import { openChainQuestions, questionsForRunChain } from './question-open.ts'
 import {
   type AnswerChannel,
@@ -90,6 +89,7 @@ import {
   resolveWritingRetryWorkspace,
   writingRetryResumeOptions,
 } from './run-retry-workspace.ts'
+import { recordedRulingsForRetry } from './run-retry-rulings.ts'
 import { type RenewTaskClaim, renewTaskClaimBestEffort } from './run-task-claim-renewal.ts'
 import { runUiOperatorRefusal } from './run-ui-operator-refusal.ts'
 import { assertAgentWorkRun } from './synthetic-lifecycle-job.ts'
@@ -236,8 +236,6 @@ function mixedQuestionOwnerRefusal(
     `Live: ${list(live)}. Stopped: ${list(stopped)}. Refusing to rule; inspect the run chain.`
   )
 }
-
-type RecordedRuling = { number: number; record_id: string; question: string; answer: string }
 
 function wrongQuestionChain(questionId: string, rootRecordId: string): string {
   return `--q${questionId} belongs to run ${rootRecordId}, not this chain`
@@ -603,18 +601,6 @@ function retryKeepTree(row: RetryRunRow) {
     },
     new Date().toISOString(),
   )
-}
-
-async function recordedRulingsForRetry(rootId: string): Promise<RecordedRuling[]> {
-  const chainQuestions = await questionsForRunChain(db(), rootId)
-  const pendingIds = new Set(
-    pendingQuestionIds(db(), {
-      questionIds: chainQuestions.map(({ record_id }) => String(record_id)),
-    }),
-  )
-  return chainQuestions
-    .filter(({ record_id, answer }) => pendingIds.has(String(record_id)) && answer !== null)
-    .sort((a, b) => Number(a.number) - Number(b.number)) as RecordedRuling[]
 }
 
 async function continueWritingRetry(

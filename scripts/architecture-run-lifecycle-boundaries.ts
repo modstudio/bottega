@@ -73,6 +73,7 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
       './run-dispatch.ts',
       './run-retry.ts',
       './run-retry-workspace.ts',
+      './run-retry-rulings.ts',
       './run-task-claim-renewal.ts',
       './run-identifier.ts',
       './synthetic-lifecycle-job.ts',

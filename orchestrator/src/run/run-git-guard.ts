@@ -70,6 +70,8 @@ export function workerGitConfigEnvironment(
   )
 }
 
+export const writerGitConfig = workerGitConfigEnvironment
+
 /** Refuse a worker that could replace either the published hooks or their guard executable. */
 function assertWorkerGitGuardOutsideWritableRoots(
   environment: NonNullable<ReturnType<typeof workerGitConfigEnvironment>>,

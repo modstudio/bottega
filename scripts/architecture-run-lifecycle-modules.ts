@@ -42,6 +42,11 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../resources/ref-guard.ts',
     '../workflow/workflow-cursor-worktrees.ts',
   ]),
+  module('orchestrator/src/run/run-retry-rulings.ts', [
+    '../database/db.ts',
+    './question-delivery-pending.ts',
+    './question-open.ts',
+  ]),
   module('orchestrator/src/dispatch/keyed-run-cursor-admission.ts', [
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
