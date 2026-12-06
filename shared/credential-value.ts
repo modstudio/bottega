@@ -71,7 +71,7 @@ export async function resolveHostedCredential(
       : personalSpaceId === address.destinationSpaceId
         ? destinationRowsPromise
         : listCredentials(personalSpaceId, client, undefined, filters)
-  const preferencesPromise = client.listCredentialPreferences({
+  const preferencesPromise = client.readCredentialPreferences(address, {
     destinationSpaceId: address.destinationSpaceId,
   })
   const [destinationRows, accountRows, preferences] = await Promise.all([

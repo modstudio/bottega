@@ -68,6 +68,7 @@ export function isMemoizedConfigRead(path: string): boolean {
     path === '/v1/config/secrets' ||
     path.startsWith('/v1/config/secrets?') ||
     path === '/v1/config/credential-preferences' ||
+    path.startsWith('/v1/config/credential-preferences?') ||
     path === '/v1/config/trust-log'
   )
 }

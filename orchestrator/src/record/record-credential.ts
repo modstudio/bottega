@@ -34,6 +34,24 @@ export async function listCredentialPreferences(input: ConfigTenant) {
   })
 }
 
+export async function readCredentialPreferences(
+  input: ConfigTenant &
+    Pick<CredentialPreference, 'projectId' | 'provider' | 'name' | 'type' | 'mode' | 'environment'>,
+) {
+  return tenant(input, async (tx) => {
+    await requireConfigAccess(tx, input)
+    const rows = await tx`SELECT project_id,provider,name,type,mode,environment,preferred_payer,
+      preferred_binding,updated_at FROM credential_payer_preference
+      WHERE space_id=${input.spaceId}::uuid AND user_id=${input.userId}::uuid
+        AND (project_id IS NULL OR project_id=${input.projectId}::uuid)
+        AND provider=${input.provider} AND name IS NOT DISTINCT FROM ${input.name}
+        AND type=${input.type} AND mode=${input.mode} AND environment=${input.environment}
+      ORDER BY project_id NULLS LAST
+      LIMIT 2`
+    return rows.map((row: Record<string, unknown>) => preferenceRow(row))
+  })
+}
+
 export async function putCredentialPreference(input: ConfigTenant & CredentialPreferencePayload) {
   return tenant(input, async (tx) => {
     await requireConfigAccess(tx, input)

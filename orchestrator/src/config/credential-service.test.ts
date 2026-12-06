@@ -157,7 +157,7 @@ function metadataClient(rows: ReturnType<typeof metadataRow>[]): ConfigClient {
       ],
     }),
     listSecrets: async () => rows,
-    listCredentialPreferences: async () => [],
+    readCredentialPreferences: async () => [],
     getSecret: async () => {
       throw new Error('metadata observation must not open a credential value')
     },
@@ -536,7 +536,7 @@ test('service and operator resolution return the selected payer row value', asyn
   const client = {
     readTrustLog: async () => [],
     listSecrets: async () => [personal, shared],
-    listCredentialPreferences: async () => preferences,
+    readCredentialPreferences: async () => preferences,
     getSecret,
     getDataKey: async () => ({
       id: dekId,

@@ -117,7 +117,7 @@ test('config secret client collects 2x cap plus one rows across every page', asy
   expect(paths[2]).toContain('after=01990000-0000-7000-8000-000000000200')
 })
 
-test('resolveHostedCredential always filters secret requests by provider and name', async () => {
+test('resolveHostedCredential filters secret and preference requests by the complete address', async () => {
   const paths: string[] = []
   const transport = async (input: RequestInfo | URL) => {
     const url = new URL(String(input))
@@ -129,7 +129,19 @@ test('resolveHostedCredential always filters secret requests by provider and nam
         personalSpaceId: spaceId,
         memberships: [],
       })
-    if (url.pathname === '/v1/config/credential-preferences') return Response.json({ items: [] })
+    if (url.pathname === '/v1/config/credential-preferences') {
+      const expected = {
+        projectId: '',
+        provider: 'typesafe',
+        name: 'worker',
+        type: 'api-key',
+        mode: 'default',
+        environment: 'local',
+      }
+      if (Object.entries(expected).some(([key, value]) => url.searchParams.get(key) !== value))
+        return Response.json({ error: 'unfiltered preference request' }, { status: 500 })
+      return Response.json({ items: [] })
+    }
     if (url.pathname === '/v1/config/secrets') return Response.json({ items: [], nextCursor: null })
     return Response.json({ error: 'unexpected route' }, { status: 500 })
   }
@@ -159,6 +171,43 @@ test('resolveHostedCredential always filters secret requests by provider and nam
     expect(query.get('name')).toBe('worker')
   }
   expect(paths).not.toContain('/v1/config/secrets')
+  expect(paths).not.toContain('/v1/config/credential-preferences')
+})
+
+test('credential preference route validates and delegates the complete address key', async () => {
+  let received: Record<string, unknown> | null = null
+  const app = recordApiTestApp(
+    identity,
+    { ...idleSubjectDeps(), ...idleRecordApiDeps() },
+    {
+      listCredentialPreferences: async () => {
+        throw new Error('keyed preference reads must not list')
+      },
+      readCredentialPreferences: async (input) => {
+        received = input
+        return []
+      },
+    },
+  )
+  const query = new URLSearchParams({
+    projectId: '',
+    provider: 'typesafe',
+    name: 'worker',
+    type: 'api-key',
+    mode: 'default',
+    environment: 'local',
+  })
+  const response = await app.request(`/v1/config/credential-preferences?${query}`)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ items: [] })
+  expect(received).toMatchObject({
+    projectId: null,
+    provider: 'typesafe',
+    name: 'worker',
+    type: 'api-key',
+    mode: 'default',
+    environment: 'local',
+  })
 })
 
 test('config secret route refuses an over-cap limit and a truncated legacy request with remedies', async () => {

@@ -276,6 +276,7 @@ test('every space-scoped config client call sends its destination header', async
   ] as const satisfies readonly (keyof ConfigClient)[]
   const preferences = [
     'listCredentialPreferences',
+    'readCredentialPreferences',
     'putCredentialPreference',
     'deleteCredentialPreference',
   ] as const satisfies readonly (keyof ConfigClient)[]
@@ -356,6 +357,7 @@ test('every space-scoped config client call sends its destination header', async
     client.putSecret('key', { ...entry, dekId: 'dek', envelope: 'envelope' }, destination),
     client.deleteSecret('key', deleteInput, destination),
     client.listCredentialPreferences(destination),
+    client.readCredentialPreferences(preference, destination),
     client.putCredentialPreference(preference, destination),
     client.deleteCredentialPreference(preference, destination),
     client.currentDataKey('key', destination),

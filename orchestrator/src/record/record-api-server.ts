@@ -88,6 +88,7 @@ import {
   deleteCredentialPreference,
   listCredentialPreferences,
   putCredentialPreference,
+  readCredentialPreferences,
 } from './record-credential.ts'
 import {
   consumeRecordDoc,
@@ -566,6 +567,7 @@ async function serveRecordApiWithAuth(
     putConfigSecret,
     deleteConfigSecret,
     listCredentialPreferences,
+    readCredentialPreferences,
     putCredentialPreference,
     deleteCredentialPreference,
     currentDataKey,

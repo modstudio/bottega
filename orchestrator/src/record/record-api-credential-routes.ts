@@ -19,6 +19,13 @@ type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?:
 type Tenant = Omit<ConfigTenant, 'spaceIds'> & { spaceIds: string[] }
 export type RecordCredentialRouteDeps = {
   listCredentialPreferences(input: Tenant): Promise<CredentialPreference[]>
+  readCredentialPreferences(
+    input: Tenant &
+      Pick<
+        CredentialPreference,
+        'projectId' | 'provider' | 'name' | 'type' | 'mode' | 'environment'
+      >,
+  ): Promise<CredentialPreference[]>
   putCredentialPreference(
     input: Tenant & CredentialPreferencePayload,
   ): Promise<CredentialPreference>
@@ -38,6 +45,13 @@ const address = z.object({
   mode: z.enum(CREDENTIAL_MODES),
   environment: z.enum(CREDENTIAL_ENVIRONMENTS),
 })
+const queryAddress = address.extend({
+  projectId: z.preprocess((value) => (value === '' ? null : value), z.string().uuid().nullable()),
+  name: z.preprocess(
+    (value) => (value === '' ? null : value),
+    z.string().regex(CREDENTIAL_SLUG_PATTERN).nullable(),
+  ),
+})
 
 export function registerRecordCredentialRoutes(
   app: Hono<Environment>,
@@ -49,9 +63,15 @@ export function registerRecordCredentialRoutes(
 ): void {
   app.get('/v1/config/credential-preferences', async (context) => {
     const tenant = helpers.scope(context)
-    return tenant
-      ? context.json({ items: await deps.listCredentialPreferences(tenant) })
-      : helpers.noSpace(context)
+    if (!tenant) return helpers.noSpace(context)
+    const query = context.req.query()
+    if (Object.keys(query).length === 0)
+      return context.json({ items: await deps.listCredentialPreferences(tenant) })
+    const parsed = queryAddress.safeParse(query)
+    if (!parsed.success) return context.json({ error: 'invalid credential preference query' }, 422)
+    return context.json({
+      items: await deps.readCredentialPreferences({ ...tenant, ...parsed.data }),
+    })
   })
   app.put('/v1/config/credential-preferences', async (context) => {
     const tenant = helpers.scope(context)

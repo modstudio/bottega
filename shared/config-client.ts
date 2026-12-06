@@ -415,11 +415,29 @@ function configSecretDeleteClient(request: Request) {
   }
 }
 
-function credentialPreferenceClient(request: Request) {
+function credentialPreferenceClient(request: Request, query: Query) {
   return {
     listCredentialPreferences: (destination: ConfigDestination = {}) =>
       request<{ items: CredentialPreference[] }>(
         '/v1/config/credential-preferences',
+        destination,
+      ).then((x) => x.items),
+    readCredentialPreferences: (
+      input: Pick<
+        CredentialPreference,
+        'projectId' | 'provider' | 'name' | 'type' | 'mode' | 'environment'
+      >,
+      destination: ConfigDestination = {},
+    ) =>
+      request<{ items: CredentialPreference[] }>(
+        `/v1/config/credential-preferences${query({
+          projectId: input.projectId ?? '',
+          provider: input.provider,
+          name: input.name ?? '',
+          type: input.type,
+          mode: input.mode,
+          environment: input.environment,
+        })}`,
         destination,
       ).then((x) => x.items),
     putCredentialPreference: (
@@ -602,7 +620,7 @@ function createConfigClient(
     ...configAuthorizationClient(request),
     ...configValueClient(request, query),
     ...configSecretDeleteClient(request),
-    ...credentialPreferenceClient(request),
+    ...credentialPreferenceClient(request, query),
     ...configKeyClient(request, query),
     whoami: () => request<ConfigIdentity>(RECORD_WHOAMI_ROUTE),
   }

@@ -11,6 +11,7 @@ export function idleCredentialDeps() {
   }
   return {
     listCredentialPreferences: async () => [],
+    readCredentialPreferences: async () => [],
     putCredentialPreference: unused,
     deleteCredentialPreference: async () => undefined,
   }
