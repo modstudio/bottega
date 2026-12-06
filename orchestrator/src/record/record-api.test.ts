@@ -753,7 +753,7 @@ describe('record config API', () => {
       getConfigSecret: async () => ({ ...metadata, envelope: Uint8Array.of(251, 255) }),
     })
     const listed = await (await app.request('/v1/config/secrets?environment=default')).json()
-    expect(listed).toEqual({ items: [metadata] })
+    expect(listed).toEqual({ items: [metadata], nextCursor: null })
     expect(JSON.stringify(listed)).not.toContain('-_8')
 
     const read = await (
