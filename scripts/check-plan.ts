@@ -322,6 +322,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-task-single-read.test.ts',
   'scripts/check-register-task-reads.test.ts',
   'scripts/check-record-route-contracts.test.ts',
+  'scripts/check-record-route-reads.test.ts',
   'scripts/record-client-contract.test.ts',
   'scripts/check-destructive-test-guards.test.ts',
   'scripts/check-hosted-secret-writers.test.ts',
