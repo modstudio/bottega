@@ -341,7 +341,12 @@ test('a clean cursor tree holding the branch becomes the recorded continuation w
     db()
       .query('SELECT cwd,worktree,branch,worktree_source FROM run WHERE record_id=?')
       .get(childId),
-  ).toEqual({ cwd: cursorTree, worktree: cursorTree, branch, worktree_source: 'git' })
+  ).toEqual({
+    cwd: realpathOrSpelled(cursorTree),
+    worktree: realpathOrSpelled(cursorTree),
+    branch,
+    worktree_source: 'git',
+  })
 })
 
 test('a dirty cursor tree holding the branch is not attached', () => {
