@@ -1,4 +1,5 @@
 import { declaredProjectSpace } from './declared-project-space.ts'
+import type { OrchProject } from '../../../shared/orch-contract.ts'
 import {
   isProjectRepository,
   missingProjectLandingBranchProblem,
@@ -20,6 +21,21 @@ export function listedProjectJson(project: Project) {
     problems: projectProblems(project),
     commit_hooks_skipped: true,
     gate: typeof project.settings.gate === 'string' ? project.settings.gate : null,
+  }
+}
+
+/** Publish the hosted-read register contract without probing repository state until requested. */
+export function listedProjectJsonWithLazyRepository(project: Project): OrchProject {
+  return {
+    record_id: project.recordId,
+    name: project.name,
+    path: project.path,
+    stack: project.stack,
+    canon: project.canon,
+    settings: project.settings,
+    get repository() {
+      return isProjectRepository(project)
+    },
   }
 }
 
