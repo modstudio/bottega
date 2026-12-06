@@ -44,3 +44,24 @@ test('the detached entry point durably fails and publishes a reservation after s
     kind: 'run',
   })
 })
+
+test('an asynchronous task-reader installation failure fails the reserved run', async () => {
+  const id = addRun({ agent: '(pending)', job: 'summarize', status: 'running' })
+
+  expect(
+    await main([id, '/missing-detached-prompt', 'summarize'], {
+      async installTaskReader() {
+        throw new Error('asynchronous task reader installation failed')
+      },
+    }),
+  ).toBe(1)
+
+  expect(
+    db().query('SELECT status, failure_kind, latency_ms, error FROM run WHERE record_id=?').get(id),
+  ).toEqual({
+    status: 'failed',
+    failure_kind: 'harness',
+    latency_ms: 0,
+    error: 'asynchronous task reader installation failed',
+  })
+})

@@ -147,7 +147,8 @@ export function liveStorePath(): string | null {
     return existsSync(process.env.BOTTEGA_ORCHESTRATOR_DB)
       ? process.env.BOTTEGA_ORCHESTRATOR_DB
       : null
-  for (const path of [DATABASE_RESOLUTION.mainStorePath, DATABASE_RESOLUTION.path]) {
+  const resolution = DATABASE_RESOLUTION()
+  for (const path of [resolution.mainStorePath, resolution.path]) {
     if (path && existsSync(path)) return path
   }
   return null

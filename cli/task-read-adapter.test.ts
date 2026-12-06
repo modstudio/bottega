@@ -1,6 +1,6 @@
 import '../hub/test/preload.ts'
 import { Database } from 'bun:sqlite'
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { applyMigrations as applyHubMigrations } from '../hub/src/migrations.ts'
 import { projectRegisterReader } from '../hub/src/project-register-reader.ts'
@@ -76,7 +76,7 @@ test('installing the CLI adapter leaves hub unloaded until the first read', asyn
   for (const module of lazyHubTaskModules) delete require.cache[module]
   for (const module of lazyHubTaskModules) expect(require.cache[module]).toBeUndefined()
 
-  installCliTaskReader()
+  await installCliTaskReader()
 
   for (const module of lazyHubTaskModules) expect(require.cache[module]).toBeUndefined()
 
@@ -105,8 +105,8 @@ test('installing the CLI adapter leaves hub unloaded until the first read', asyn
   for (const module of lazyHubTaskModules) expect(require.cache[module]).toBeDefined()
 })
 
-test('the standalone register reader returns schema-valid registered projects', () => {
-  installCliProjectRegisterReader()
+test('the standalone register reader returns schema-valid registered projects', async () => {
+  await installCliProjectRegisterReader()
 
   const rows = projectRegisterReader()?.()
 
@@ -118,11 +118,30 @@ test('the standalone register reader returns schema-valid registered projects', 
   )
 })
 
-test('the standalone register reader does not require writable store hooks', () => {
+test('the standalone register reader defers repository probes until that field is read', async () => {
+  const spawn = spyOn(Bun, 'spawnSync')
+  try {
+    db().query("UPDATE project SET path = ? WHERE name = 'alpha'").run(process.cwd())
+    await installCliProjectRegisterReader()
+
+    const rows = projectRegisterReader()?.()
+
+    expect(rows).toContainEqual(
+      expect.objectContaining({ record_id: projectRecordId, name: 'alpha' }),
+    )
+    expect(spawn).not.toHaveBeenCalled()
+    expect(rows?.find((row) => row.name === 'alpha')?.repository).toBe(true)
+    expect(spawn).toHaveBeenCalled()
+  } finally {
+    spawn.mockRestore()
+  }
+})
+
+test('the standalone register reader does not require writable store hooks', async () => {
   closeOrchestratorDatabaseForFixture()
   const restoreHooks = registerOpenHooks({})
   try {
-    installCliProjectRegisterReader()
+    await installCliProjectRegisterReader()
 
     expect(projectRegisterReader()?.()).toContainEqual(
       expect.objectContaining({ record_id: projectRecordId, name: 'alpha' }),

@@ -204,6 +204,7 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   ),
   script('scripts/check-bun-serve-timeout.ts', run),
   script('scripts/check-runtime-disk-resolution.ts', run),
+  script('scripts/check-cli-load-spawns.ts', run),
   script('scripts/check-bun-versions.ts', run),
   script('scripts/check-hosted-hub-server-boundary.ts', run),
   script(HOSTED_REFUSAL_TEXT_CHECK, run),

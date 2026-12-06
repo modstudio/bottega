@@ -23,6 +23,21 @@ export function listedProjectJson(project: Project) {
   }
 }
 
+/** Publish the hosted-read register contract without probing repository state until requested. */
+export function listedProjectJsonWithLazyRepository(project: Project) {
+  return {
+    record_id: project.recordId,
+    name: project.name,
+    path: project.path,
+    stack: project.stack,
+    canon: project.canon,
+    settings: project.settings,
+    get repository() {
+      return isProjectRepository(project)
+    },
+  }
+}
+
 export function projectProblems(project: Project): string[] {
   const declared = declaredProjectSpace(project)
   const missingTrunk = missingProjectLandingBranchProblem(project)

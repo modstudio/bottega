@@ -2,8 +2,6 @@
 /** Routes the three run-scoped worker reads through the host ask server before stores load. */
 
 import type { HostedDocument } from '../hub/src/hosted-tasks.ts'
-import { resolveHostedUrl } from '../hub/src/hosted-url.ts'
-import { hostedWriteMode } from '../hub/src/hosted-write-mode.ts'
 import type { HostedTaskDetail } from '../hub/src/task-hosted-record.ts'
 import type { WorkerTaskRead } from '../orchestrator/src/ask/worker-record-broker.ts'
 import type { ShownWorkflowText } from '../orchestrator/src/workflow/workflow-text-commands.ts'
@@ -63,11 +61,19 @@ export async function dispatchWorkerRecordRead(argv: string[]): Promise<number |
   const callerKind = classifyCaller(process.env).kind
   const worker = callerKind === 'worker'
   const askUrl = Boolean(process.env.BOTTEGA_ASK_URL?.trim())
+  let hostedConfigured = false
+  if (route && worker && process.env.CODEX_SANDBOX?.trim()) {
+    const [{ resolveHostedUrl }, { hostedWriteMode }] = await Promise.all([
+      import('../hub/src/hosted-url.ts'),
+      import('../hub/src/hosted-write-mode.ts'),
+    ])
+    hostedConfigured = hostedWriteMode(resolveHostedUrl()) === 'hosted-configured'
+  }
   const refusal = workerRecordReadCliRefusal({
     route,
     callerKind,
     codexSandbox: Boolean(process.env.CODEX_SANDBOX?.trim()),
-    hostedConfigured: hostedWriteMode(resolveHostedUrl()) === 'hosted-configured',
+    hostedConfigured,
   })
   if (refusal) {
     console.error(refusal)

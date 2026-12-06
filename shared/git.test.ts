@@ -1,5 +1,13 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { borrowedCheckoutFromAlternates, projectCodeGitEnv, scrubbedGitEnv } from './git.ts'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  borrowedCheckoutFromAlternates,
+  gitToplevel,
+  projectCodeGitEnv,
+  scrubbedGitEnv,
+} from './git.ts'
 
 describe('borrowed checkout identity', () => {
   const objects = '/trees/reader/.git/objects'
@@ -110,4 +118,25 @@ describe('shared git environment decisions', () => {
       expect(scrubbed.BOTTEGA_ALLOWED_GIT_REF).toBe('refs/heads/run')
     })
   })
+})
+
+test('a repeated checkout-location query runs one git subprocess', () => {
+  const checkout = mkdtempSync(join(tmpdir(), 'git-location-memo-'))
+  scrubbedGitEnv()
+  const spawn = spyOn(Bun, 'spawnSync').mockImplementation(
+    () =>
+      ({
+        exitCode: 0,
+        stdout: Buffer.from(`${checkout}\n`),
+        stderr: Buffer.from(''),
+      }) as ReturnType<typeof Bun.spawnSync>,
+  )
+  try {
+    expect(gitToplevel(checkout)).toBe(checkout)
+    expect(gitToplevel(checkout)).toBe(checkout)
+    expect(spawn).toHaveBeenCalledTimes(1)
+  } finally {
+    spawn.mockRestore()
+    rmSync(checkout, { recursive: true, force: true })
+  }
 })

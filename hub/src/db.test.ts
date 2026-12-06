@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { FROZEN_STATE_NAMES, PLATFORM_NAME, PLATFORM_SLUG } from '../../shared/brand.ts'
@@ -98,6 +98,46 @@ test('a reader checkout resolves the shared hub path as read-only', () => {
     writesRefused: true,
     migrationsRefused: true,
   })
+})
+
+test('a declared main checkout avoids rediscovering the checkout with git', () => {
+  const root = join(tmpdir(), `hub-declared-main-${randomUUID()}`)
+  const main = join(root, 'main')
+  const linked = join(root, 'linked')
+  const gitDir = join(main, '.git', 'worktrees', 'linked')
+  mkdirSync(gitDir, { recursive: true })
+  mkdirSync(linked, { recursive: true })
+  writeFileSync(join(linked, '.git'), `gitdir: ${gitDir}\n`)
+  try {
+    const runtime = resolveHubRuntime(
+      linked,
+      { HOME: '/reader/home', BOTTEGA_MAIN_CHECKOUT: main },
+      () => {
+        throw new Error('the proven declared checkout must be reused')
+      },
+    )
+
+    expect(runtime.mainCheckout).toBe(realPathForPotentialPath(main))
+    expect(runtime.linkedCheckout).toBeTrue()
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a foreign declared main falls back to this repository discovery', () => {
+  let discoveries = 0
+  const runtime = resolveHubRuntime(
+    resolve(import.meta.dir, '../..'),
+    { HOME: '/reader/home', BOTTEGA_MAIN_CHECKOUT: '/Users/shmuel/Projects/segnavia' },
+    (path) => {
+      discoveries += 1
+      return path
+    },
+  )
+
+  expect(discoveries).toBe(1)
+  expect(runtime.linkedCheckout).toBeFalse()
+  expect(runtime.authorized).toBeTrue()
 })
 
 test('a write judges its explicit file store and allows in-memory stores', () => {

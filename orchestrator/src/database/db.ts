@@ -155,13 +155,19 @@ function sameStore(a: string, b: string): boolean {
   return real(a) === real(b)
 }
 
-/** The caller facts this adapter gathers once at load; the write-authority decision is pure. */
-const storeActorFacts: Omit<StoreActorFacts, 'brokerChannel'> = {
-  linkedWorktreeBinary: DATABASE_RESOLUTION.linkedWorktreeBinary,
-  namedStoreOverride: DATABASE_RESOLUTION.method === 'BOTTEGA_ORCHESTRATOR_DB',
-  namedStoreIsMainStore: sameStore(DB_PATH, DATABASE_RESOLUTION.mainStorePath),
-  operatorWriteInsistence: process.env[ORCHESTRATOR_DATABASE_WRITE_ENV] === '1',
-  workerCaller: classifyCaller(process.env).kind === 'worker',
+let resolvedStoreActorFacts: Omit<StoreActorFacts, 'brokerChannel'> | undefined
+
+/** Gather caller facts on first use; the write-authority decision remains pure. */
+function storeActorFacts(): Omit<StoreActorFacts, 'brokerChannel'> {
+  const resolution = DATABASE_RESOLUTION()
+  resolvedStoreActorFacts ??= {
+    linkedWorktreeBinary: resolution.linkedWorktreeBinary,
+    namedStoreOverride: resolution.method === 'BOTTEGA_ORCHESTRATOR_DB',
+    namedStoreIsMainStore: sameStore(DB_PATH, resolution.mainStorePath),
+    operatorWriteInsistence: process.env[ORCHESTRATOR_DATABASE_WRITE_ENV] === '1',
+    workerCaller: classifyCaller(process.env).kind === 'worker',
+  }
+  return resolvedStoreActorFacts
 }
 
 /**
@@ -189,7 +195,7 @@ export function declareStoreBrokerChannel(): void {
 function orchestratorStoreAccess(walOrShmSidecarPresent: boolean) {
   return decideStoreAccess({
     restrictedActor: restrictedStoreActor({
-      ...storeActorFacts,
+      ...storeActorFacts(),
       brokerChannel: storeBrokerChannel,
     }),
     storePathUnderTemporaryRoot: linkedWorktreeMigrationAllowed(DB_PATH),
@@ -574,7 +580,7 @@ export function db(writable = false): Database {
 function defaultDatabase(writable: boolean): Database {
   refuseStoreAfterCheckoutMove()
   if (writable && storeWritesRefused())
-    throw new Error(storeWriteRefusal(storeActorFacts.workerCaller))
+    throw new Error(storeWriteRefusal(storeActorFacts().workerCaller))
   if (handle) {
     if (writable && registeredStoreWriteProtected) throw new Error(LINKED_WORKTREE_WRITE_REFUSAL)
     const cachedRefusal = cachedHandleWriteRefusal(handleOpenMode, writable, DB_PATH)
@@ -587,7 +593,7 @@ function defaultDatabase(writable: boolean): Database {
   requireOpenHooksForWritableMode()
   const processStore = openProcessStoreHandle(
     {
-      ...storeActorFacts,
+      ...storeActorFacts(),
       brokerChannel: storeBrokerChannel,
       storePathUnderTemporaryRoot: linkedWorktreeMigrationAllowed(DB_PATH),
     },
@@ -721,11 +727,12 @@ function finishDefaultDatabaseOpen(
   const registered = d.query('SELECT path FROM project WHERE name = ?').get(PLATFORM_SLUG) as {
     path: string
   } | null
-  DATABASE_RESOLUTION.registeredPath = registered ? DATABASE_RESOLUTION.mainStorePath : null
+  const resolution = DATABASE_RESOLUTION()
+  resolution.registeredPath = registered ? resolution.mainStorePath : null
   registeredStoreWriteProtected = Boolean(
-    DATABASE_RESOLUTION.linkedWorktreeBinary &&
-      DATABASE_RESOLUTION.registeredPath &&
-      sameStore(DATABASE_RESOLUTION.registeredPath, DB_PATH) &&
+    resolution.linkedWorktreeBinary &&
+      resolution.registeredPath &&
+      sameStore(resolution.registeredPath, DB_PATH) &&
       process.env[ORCHESTRATOR_DATABASE_WRITE_ENV] !== '1',
   )
   if (!storeWritesRefused() && !registeredStoreWriteProtected && databaseWritable(d)) {
@@ -976,7 +983,11 @@ export function migrateDatabase(
   if (legacyRefusal) throw new Error(legacyRefusal)
   const create = !existsSync(DB_PATH)
   const creationRefusal = create
-    ? implicitDatabaseCreationRefusal(DATABASE_RESOLUTION, DB_PATH, storeActorFacts.workerCaller)
+    ? implicitDatabaseCreationRefusal(
+        DATABASE_RESOLUTION(),
+        DB_PATH,
+        storeActorFacts().workerCaller,
+      )
     : null
   if (creationRefusal) throw new Error(creationRefusal)
   const existingRefusal = !create ? migrationAuthorityRefusal() : null
@@ -1034,7 +1045,7 @@ export function migrateDatabase(
  * below — so the rule is defined once and reads one fact, gathered once.
  */
 export function migrationAuthorityRefusal(): string | null {
-  return existingDatabaseMigrationRefusal(DATABASE_RESOLUTION, storeActorFacts.workerCaller)
+  return existingDatabaseMigrationRefusal(DATABASE_RESOLUTION(), storeActorFacts().workerCaller)
 }
 
 /** A restricted caller does not migrate the store: its schema belongs to the operator. */
@@ -1114,7 +1125,7 @@ export async function withReadOnlyDatabase<T>(
 
 /** One-time maintenance pass for roots whose original caller prompt remains on disk. */
 export function backfillSpecSha(): { updated: number; missing: number } {
-  if (DATABASE_RESOLUTION.linkedWorktreeBinary && !linkedWorktreeMigrationAllowed(DB_PATH))
+  if (DATABASE_RESOLUTION().linkedWorktreeBinary && !linkedWorktreeMigrationAllowed(DB_PATH))
     throw new Error(linkedWorktreeDatabaseInitializationMessage())
   const database = writableDb()
   const roots = database

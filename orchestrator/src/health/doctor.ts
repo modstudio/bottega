@@ -515,10 +515,10 @@ async function reportDatabaseStatus(log: DoctorPresentation['log']): Promise<voi
   )
   log(`schema hash    ${canonicalSchemaHash(db()) === expectedSchemaHash() ? 'match' : 'DRIFT'}`)
   log(`schema version ${schemaVersionLabel(db())}`)
-  log(`resolved by    ${DATABASE_RESOLUTION.method}`)
-  if (DATABASE_RESOLUTION.registeredPath && DATABASE_RESOLUTION.registeredPath !== DB_PATH) {
-    log(`registered     ${DATABASE_RESOLUTION.registeredPath}  (resolved path won)`)
-  }
+  const resolution = DATABASE_RESOLUTION()
+  log(`resolved by    ${resolution.method}`)
+  if (resolution.registeredPath && resolution.registeredPath !== DB_PATH)
+    log(`registered     ${resolution.registeredPath}  (resolved path won)`)
   log(await runTaskReferenceDoctorLine())
 }
 

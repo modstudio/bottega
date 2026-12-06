@@ -193,12 +193,12 @@ test('migrate contracts only after identity fill succeeds', async () => {
 })
 
 test('a staged migration seeds a fresh store only after reaching the current schema', async () => {
-  const resolutionMethod = DATABASE_RESOLUTION.method
+  const resolutionMethod = DATABASE_RESOLUTION().method
   closeDatabaseForFixture()
   try {
     for (const suffix of ['', '-wal', '-shm', '-journal'])
       rmSync(`${DB_PATH}${suffix}`, { force: true })
-    DATABASE_RESOLUTION.method = 'state-root'
+    DATABASE_RESOLUTION().method = 'state-root'
 
     await migrateCommand({ log: () => {} })
 
@@ -218,17 +218,17 @@ test('a staged migration seeds a fresh store only after reaching the current sch
       database.close()
     }
   } finally {
-    DATABASE_RESOLUTION.method = resolutionMethod
+    DATABASE_RESOLUTION().method = resolutionMethod
   }
 })
 
 test('a staged migration resumed in a new command still seeds the fresh store', async () => {
-  const resolutionMethod = DATABASE_RESOLUTION.method
+  const resolutionMethod = DATABASE_RESOLUTION().method
   closeDatabaseForFixture()
   try {
     for (const suffix of ['', '-wal', '-shm', '-journal'])
       rmSync(`${DB_PATH}${suffix}`, { force: true })
-    DATABASE_RESOLUTION.method = 'state-root'
+    DATABASE_RESOLUTION().method = 'state-root'
 
     migrateDatabase({ beforeMigration: '0115_project_identity_contract' })
     await migrateCommand({ log: () => {} })
@@ -242,7 +242,7 @@ test('a staged migration resumed in a new command still seeds the fresh store', 
       database.close()
     }
   } finally {
-    DATABASE_RESOLUTION.method = resolutionMethod
+    DATABASE_RESOLUTION().method = resolutionMethod
   }
 })
 

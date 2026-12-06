@@ -129,16 +129,18 @@ export async function showHostedTask(
   hosted?: HostedTaskWriteOptions,
 ) {
   const found = []
-  for (const options of hostedProjectSpaces(scope.project, hosted)) {
-    try {
-      const detail = await hostedGetTask(scope.recordId ?? key.toUpperCase(), options)
-      if (!scope.project || detail.task.project === scope.project) found.push(detail)
-    } catch (error) {
-      if (!isMissingHostedTask(error)) {
-        const message = error instanceof Error ? error.message : String(error)
-        throw new Error(`${message}. ${HOSTED_UNREACHABLE_REMEDY}`)
-      }
+  const requests = [...hostedProjectSpaces(scope.project, hosted)].map((options) =>
+    hostedGetTask(scope.recordId ?? key.toUpperCase(), options),
+  )
+  const results = await Promise.allSettled(requests)
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      if (isMissingHostedTask(result.reason)) continue
+      const message = result.reason instanceof Error ? result.reason.message : String(result.reason)
+      throw new Error(`${message}. ${HOSTED_UNREACHABLE_REMEDY}`)
     }
+    const detail = result.value
+    if (!scope.project || detail.task.project === scope.project) found.push(detail)
   }
   if (found.length !== 1) throw missingTaskError(key.toUpperCase())
   const detail = found[0]!

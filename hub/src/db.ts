@@ -10,7 +10,7 @@ import {
   databaseLockHolder,
 } from '../../shared/database-lock-refusal.ts'
 import { embeddedDistributionManifest } from '../../shared/embedded-assets.ts'
-import { mainCheckoutOf } from '../../shared/git.ts'
+import { mainCheckoutOf, matchingDeclaredMainCheckout } from '../../shared/git.ts'
 import { installRoot, isAuthorizedPlatformInstallation } from '../../shared/install-root.ts'
 import { machineId, storedMachineId } from '../../shared/machine-config.ts'
 import type { QuestionIdentity, WorkflowCursorIdentityRow } from '../../shared/orch-contract.ts'
@@ -53,7 +53,10 @@ export function resolveHubRuntime(
   discoverCheckout: (path: string) => string | null = mainCheckoutOf,
 ): HubRuntime {
   const embedded = embeddedDistributionManifest() !== null
-  const mainCheckout = embedded ? null : discoverCheckout(checkoutPath)
+  const mainCheckout = embedded
+    ? null
+    : (matchingDeclaredMainCheckout(checkoutPath, env.BOTTEGA_MAIN_CHECKOUT) ??
+      discoverCheckout(checkoutPath))
   return {
     mainCheckout,
     linkedCheckout: Boolean(mainCheckout && resolve(mainCheckout) !== resolve(checkoutPath)),
@@ -66,11 +69,14 @@ export function resolveHubRuntime(
     ),
   }
 }
-const runtime = resolveHubRuntime(checkout, process.env)
-const linkedCheckout = runtime.linkedCheckout
-const livePath = runtime.livePath
-const legacyPath = runtime.legacyPath
-export const DB_PATH = livePath
+let resolvedRuntime: HubRuntime | undefined
+
+function hubRuntime(): HubRuntime {
+  resolvedRuntime ??= resolveHubRuntime(checkout, process.env)
+  return resolvedRuntime
+}
+
+export const DB_PATH = resolveHubDatabase(process.env)
 
 export const NON_INSTALLATION_STORE_DELIVERY_REASON =
   'hosted delivery is off because this store is not the installation store'
@@ -139,15 +145,18 @@ export function hubWriteStorePath(
   return databaseFilename ?? liveStorePath
 }
 
-const restrictedActor = linkedCheckout || classifyCaller(process.env).kind === 'worker'
+function restrictedHubActor(): boolean {
+  return hubRuntime().linkedCheckout || classifyCaller(process.env).kind === 'worker'
+}
 
 function assertHubStoreWritable(database?: Database): void {
   const storePath = hubWriteStorePath(database?.filename, DB_PATH)
-  if (storePath !== null && hubStoreAccess(restrictedActor, storePath).writesRefused)
+  if (storePath !== null && hubStoreAccess(restrictedHubActor(), storePath).writesRefused)
     throw new Error(restrictedActorWriteRefusal())
 }
 
 function legacyDatabaseRefusal(): string | null {
+  const { legacyPath } = hubRuntime()
   if (process.env.BOTTEGA_HUB_DB || !legacyPath) return null
   return legacyStoreRefusal(
     {
@@ -165,7 +174,7 @@ function legacyDatabaseRefusal(): string | null {
 }
 
 function authorizedHubInstallation(): boolean {
-  return runtime.authorized
+  return hubRuntime().authorized
 }
 
 export function missingHubDatabaseMessage(path = DB_PATH): string {
@@ -179,7 +188,7 @@ export function missingHubDatabaseMessage(path = DB_PATH): string {
 export function implicitHubDatabaseCreationRefusal(
   explicitPath: boolean,
   authorized: boolean,
-  linked = linkedCheckout,
+  linked = hubRuntime().linkedCheckout,
   path = DB_PATH,
 ): string | null {
   if (explicitPath) return missingHubDatabaseMessage(path)
@@ -203,7 +212,7 @@ export function existingDefaultStoreMigrationRefusal(
   explicitPath: boolean,
   authorized: boolean,
   path = DB_PATH,
-  linked = linkedCheckout,
+  linked = hubRuntime().linkedCheckout,
 ): string | null {
   if (
     linked &&
@@ -290,7 +299,7 @@ function commandReadOnlyDatabase(): Database {
   if (legacyRefusal) throw new Error(legacyRefusal)
   assertTestHubDatabasePathForTestProcess()
   if (!existsSync(DB_PATH)) throw new Error(missingHubDatabaseMessage())
-  const access = hubStoreAccess(restrictedActor, DB_PATH)
+  const access = hubStoreAccess(restrictedHubActor(), DB_PATH)
   const opened = openReadOnlyHubStore(access.openMode === 'read-only-immutable')
   opened.exec('PRAGMA busy_timeout = 15000; PRAGMA foreign_keys = ON;')
   const refused = migrationRefusal(opened)
@@ -307,7 +316,7 @@ export function db(): Database {
   if (handle) return refuseOrReloadStaleSchema(handle, false)
   assertTestHubDatabasePathForTestProcess()
   requireDatabase()
-  const access = hubStoreAccess(restrictedActor, DB_PATH)
+  const access = hubStoreAccess(restrictedHubActor(), DB_PATH)
   const d =
     access.openMode === 'read-write'
       ? new Database(DB_PATH, { readwrite: true, create: false })
@@ -439,7 +448,7 @@ export async function questionIdentitiesForMigrations(
 }
 
 function openMigrationDatabase(): { database: Database; create: boolean } {
-  if (hubStoreAccess(restrictedActor, DB_PATH).migrationsRefused)
+  if (hubStoreAccess(restrictedHubActor(), DB_PATH).migrationsRefused)
     throw new Error(restrictedActorWriteRefusal())
   const refusal = legacyDatabaseRefusal()
   if (refusal) throw new Error(refusal)
