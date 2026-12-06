@@ -60,7 +60,9 @@ async function replay(version: string, entries: RecordClientContractEntry[]): Pr
     const url = new URL(entry.path, 'https://record.example.test')
     for (const [name, value] of entry.query) url.searchParams.append(name, value)
     const headers = new Headers({ authorization: 'Bearer contract-token' })
-    if (entry.recordSpace) headers.set('x-record-space', 'space-a')
+    // A client derives a spaceId query and its space header from one destination, so replay sends them matching.
+    const recordedSpaceId = entry.query.find(([name]) => name === 'spaceId')?.[1]
+    if (entry.recordSpace) headers.set('x-record-space', recordedSpaceId ?? 'space-a')
     if (entry.body !== null) headers.set('content-type', 'application/json')
     const response = await app.request(
       new Request(url, {
