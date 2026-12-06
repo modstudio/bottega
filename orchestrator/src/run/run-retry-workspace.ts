@@ -212,6 +212,23 @@ function retryContinuationAttachment(
   })
 }
 
+function recordedRetryTreeIsLive(latest: RetryWorkspaceRow, strandedRecordOnly: boolean): boolean {
+  return (
+    !strandedRecordOnly &&
+    runAlive({
+      status: latest.status,
+      lease: runLeaseState(latest.record_id),
+      pidAlive: Boolean(latest.pid && pidAlive(latest.pid)),
+      ...recordedRunLivenessFacts(
+        latest,
+        Date.now(),
+        SESSION_LIVE_MS,
+        recordedOwnerProcess(db(), latest.session_id),
+      ),
+    })
+  )
+}
+
 export function resolveWritingRetryWorkspace(
   input: WritingRetryWorkspaceInput,
 ): WritingRetryWorkspace {
@@ -244,19 +261,7 @@ export function resolveWritingRetryWorkspace(
   const relation = branchTipRelation(project.path, recordedTip, liveTip)
   const attachment = retryContinuationAttachment(input, project.path, branch, liveTip)
   const attachedTree = attachment?.tree ?? null
-  const latestTreeLive =
-    !input.strandedRecordOnly &&
-    runAlive({
-      status: latest.status,
-      lease: runLeaseState(latest.record_id),
-      pidAlive: Boolean(latest.pid && pidAlive(latest.pid)),
-      ...recordedRunLivenessFacts(
-        latest,
-        Date.now(),
-        SESSION_LIVE_MS,
-        recordedOwnerProcess(db(), latest.session_id),
-      ),
-    })
+  const latestTreeLive = recordedRetryTreeIsLive(latest, input.strandedRecordOnly)
   const decision = decideWritingRetryWorkspace({
     treeExists: Boolean(attachedTree),
     treeLive: attachedTree?.ownerRunId === latest.record_id ? latestTreeLive : false,

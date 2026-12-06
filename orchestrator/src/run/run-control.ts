@@ -82,6 +82,20 @@ export type ContinueRunDependencies = {
   cursorTreeAttribution?: CursorTreeAttributionPort
 }
 
+type ContinuationRootRow = {
+  record_id: string
+  job: string
+  parent_run_record_id: string | null
+  status: string
+  cwd: string | null
+  repo: string | null
+  base_commit: string | null
+  branch_kept: string | null
+  branch_kept_tip: string | null
+  launch_key: string | null
+  session_id: string | null
+}
+
 export type HarnessHandoff = {
   run: number
   record_id: string
@@ -827,6 +841,17 @@ const continuationCursorTree = (dependencies: ContinueRunDependencies) => ({
   cursorTreeAttribution: dependencies.cursorTreeAttribution,
 })
 
+function continuationRootRow(id: string): ContinuationRootRow {
+  const row = db()
+    .query(
+      `SELECT record_id, job, parent_run_record_id, status, cwd, repo, base_commit,
+              branch_kept, branch_kept_tip, launch_key, session_id FROM run WHERE record_id = ?`,
+    )
+    .get(id) as ContinuationRootRow | null
+  if (!row) throw new Error(`no run ${id}`)
+  return row
+}
+
 export async function continueRun(
   id: string,
   message: string | undefined,
@@ -835,25 +860,7 @@ export async function continueRun(
   dependencies: ContinueRunDependencies = {},
 ): Promise<{ childId: string; job: string; reported: boolean }> {
   let authority = authorizeRunMutation(id, 'continue')
-  const row = db()
-    .query(
-      `SELECT record_id, job, parent_run_record_id, status, cwd, repo, base_commit,
-              branch_kept, branch_kept_tip, launch_key, session_id FROM run WHERE record_id = ?`,
-    )
-    .get(id) as {
-    record_id: string
-    job: string
-    parent_run_record_id: string | null
-    status: string
-    cwd: string | null
-    repo: string | null
-    base_commit: string | null
-    branch_kept: string | null
-    branch_kept_tip: string | null
-    launch_key: string | null
-    session_id: string | null
-  } | null
-  if (!row) throw new Error(`no run ${id}`)
+  const row = continuationRootRow(id)
   refuseEscapedChain(id)
   if (row.parent_run_record_id) {
     throw new Error(`run ${id} is a turn of run ${row.parent_run_record_id}; continue that one`)
