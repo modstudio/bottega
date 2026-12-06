@@ -82,7 +82,7 @@ import type { RecordIdentity } from './record-auth.ts'
 import type { RecordCacheCounts } from './record-cache-counts-contract.ts'
 import type { RecordCanonImportInput, RecordCanonImportResult } from './record-canon-import.ts'
 import type { ConfigTenant } from './record-config.ts'
-import { CONFIG_SCOPES } from './record-config.ts'
+import { CONFIG_SCOPES, CONFIG_SECRETS_PAGE_LIMIT } from './record-config.ts'
 import type {
   RecordContextHolderKind,
   RecordContextItem,
@@ -325,6 +325,12 @@ const configAddress = z.object({
   projectId: idSchema.optional(),
 })
 const configList = z.object({ environment: z.string().min(1).optional() })
+const configSecretList = configList.extend({
+  provider: z.string().min(1).optional(),
+  name: z.string().optional().transform((value) => (value === '' ? null : value)),
+  limit: z.coerce.number().int().min(1).max(CONFIG_SECRETS_PAGE_LIMIT).optional(),
+  after: z.string().uuid().optional(),
+})
 const docListQuery = z.object({
   scope: filterSchema,
   subject: z.string().optional(),
@@ -672,11 +678,28 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
   app.get('/v1/config/secrets', async (context) => {
     const active = scope(context)
     if (!active) return noSpace(context)
-    const query = configList.safeParse(context.req.query())
-    if (!query.success) return context.json({ error: 'invalid config secret list query' }, 422)
-    return context.json({
-      items: await deps.listConfigSecrets({ ...active, ...query.data }),
+    const query = configSecretList.safeParse(context.req.query())
+    if (!query.success)
+      return context.json(
+        { error: `config secret limit must be between 1 and ${CONFIG_SECRETS_PAGE_LIMIT}; send a smaller limit` },
+        400,
+      )
+    const limit = query.data.limit ?? CONFIG_SECRETS_PAGE_LIMIT
+    const items = await deps.listConfigSecrets({
+      ...active,
+      ...query.data,
+      limit,
+      after: query.data.after ?? null,
     })
+    const hasMore = items.length > limit
+    if (hasMore) items.pop()
+    const nextCursor = hasMore ? items.at(-1)!.id : null
+    if (query.data.limit === undefined && query.data.after === undefined && nextCursor)
+      return context.json(
+        { error: 'config secret list exceeds the legacy response; upgrade the client to use paging' },
+        409,
+      )
+    return context.json({ items, nextCursor })
   })
   app.get('/v1/config/secrets/:key', async (context) => {
     const active = scope(context)

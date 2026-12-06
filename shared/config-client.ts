@@ -327,11 +327,34 @@ function configValueClient(request: Request, query: Query) {
         method: 'DELETE',
         body: JSON.stringify(input),
       }),
-    listSecrets: (environment: string | null = 'default', destination: ConfigDestination = {}) =>
-      request<{ items: ConfigSecret[] }>(
-        environment === null ? '/v1/config/secrets' : `/v1/config/secrets${query({ environment })}`,
-        destination,
-      ).then((x) => x.items),
+    listSecrets: async (
+      environment: string | null = 'default',
+      destination: ConfigDestination = {},
+      filters: { provider?: string; name?: string | null } = {},
+    ) => {
+      const items: ConfigSecret[] = []
+      let after: string | null = null
+      do {
+        const params = {
+          ...(environment === null ? {} : { environment }),
+          ...filters,
+          ...(filters.name === null ? { name: '' } : {}),
+          limit: '100',
+          ...(after ? { after } : {}),
+        }
+        const page = await request<{ items: ConfigSecret[]; nextCursor?: string | null }>(
+          `/v1/config/secrets${query(params)}`,
+          destination,
+        )
+        items.push(...page.items)
+        after = page.nextCursor ?? null
+      } while (after)
+      return items.sort((left, right) =>
+        `${left.key}\0${left.environment}\0${left.scope}`.localeCompare(
+          `${right.key}\0${right.environment}\0${right.scope}`,
+        ),
+      )
+    },
     getSecret: (
       key: string,
       scope: ConfigScope,

@@ -36,7 +36,15 @@ export type RecordConfigRouteDeps = {
       expectedRowVersion: number
     },
   ): Promise<void>
-  listConfigSecrets(input: Tenant & { environment?: string }): Promise<ConfigSecretMetadata[]>
+  listConfigSecrets(
+    input: Tenant & {
+      environment?: string
+      provider?: string
+      name?: string | null
+      limit: number
+      after: string | null
+    },
+  ): Promise<ConfigSecretMetadata[]>
   getConfigSecret(
     input: Tenant & {
       key: string

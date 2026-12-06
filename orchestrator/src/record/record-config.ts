@@ -18,6 +18,7 @@ import { ConfigServiceError, isUniqueViolation } from './record-config-error.ts'
 import { recordPool } from './record-pool.ts'
 
 export const CONFIG_SCOPES = ['user', 'space'] as const
+export const CONFIG_SECRETS_PAGE_LIMIT = 100
 export type ConfigScope = (typeof CONFIG_SCOPES)[number]
 export type ConfigTenant = { url: string; personalSpaceId?: string | null } & TenantPrincipal
 export type ConfigWrapInput = {
@@ -341,7 +342,13 @@ export async function deleteConfigEntry(
 }
 
 export async function listConfigSecrets(
-  input: ConfigTenant & { environment?: string },
+  input: ConfigTenant & {
+    environment?: string
+    provider?: string
+    name?: string | null
+    limit: number
+    after: string | null
+  },
 ): Promise<ConfigSecretMetadata[]> {
   return tenant(input, async (tx) => {
     // Deliberately enumerate metadata columns: an envelope must never reach this surface.
@@ -351,7 +358,11 @@ export async function listConfigSecrets(
       FROM config_secret
       WHERE space_id=${input.spaceId}::uuid
         AND (${input.environment ?? null}::text IS NULL OR environment=${input.environment ?? null})
-      ORDER BY key, environment, user_id NULLS FIRST
+        AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null})
+        AND (${input.name === undefined} OR name IS NOT DISTINCT FROM ${input.name ?? null})
+        AND (${input.after}::uuid IS NULL OR id > ${input.after}::uuid)
+      ORDER BY id
+      LIMIT ${input.limit + 1}
     `
     return rows.map((row: Record<string, unknown>) => secretMetadata(row))
   })
