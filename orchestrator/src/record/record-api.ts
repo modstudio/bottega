@@ -91,9 +91,12 @@ import type {
 } from './record-context-items.ts'
 import {
   decodeRecordCursor,
+  decodeSnapshotListCursor,
   encodeRecordCursor,
+  encodeSnapshotListCursor,
   pageRecordItems,
   type RecordCursor,
+  type SnapshotListCursor,
 } from './record-cursor.ts'
 import type {
   RecordDoc,
@@ -119,7 +122,12 @@ import type {
   RecordRunsWindowInput,
 } from './record-runs.ts'
 import { runsWindowQuery } from './record-runs-window-query.ts'
-import { type RecordSnapshot, SNAPSHOT_KINDS, type SnapshotKind } from './record-snapshots.ts'
+import {
+  RECORD_SNAPSHOTS_PAGE_LIMIT,
+  type RecordSnapshot,
+  SNAPSHOT_KINDS,
+  type SnapshotKind,
+} from './record-snapshots.ts'
 import type { RecordSpaceAgent } from './record-space-agents.ts'
 import type { RecordScore } from './record-verdicts.ts'
 
@@ -273,7 +281,9 @@ type RecordApiDeps = RecordSessionRouteDeps &
     upsertSnapshot(
       input: Tenant & { kind: SnapshotKind; machineId: string; payload: unknown },
     ): Promise<{ takenAt: string }>
-    listSnapshots(input: Tenant): Promise<RecordSnapshot[]>
+    listSnapshots(
+      input: Tenant & { limit: number; after: SnapshotListCursor | null },
+    ): Promise<RecordSnapshot[]>
   } & RecordBoardDeps
 
 const limitSchema = z.coerce.number().int().min(1).max(100).default(20)
@@ -1007,7 +1017,40 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
   app.get('/v1/snapshots', async (context) => {
     const tenant = scope(context)
     if (!tenant) return noSpace(context)
-    return context.json({ items: await deps.listSnapshots(tenant) })
+    const parsed = z
+      .object({
+        limit: z.coerce.number().int().min(1).max(RECORD_SNAPSHOTS_PAGE_LIMIT).optional(),
+        after: z.string().optional(),
+      })
+      .safeParse(context.req.query())
+    if (!parsed.success)
+      return context.json(
+        {
+          error: `snapshot limit must be between 1 and ${RECORD_SNAPSHOTS_PAGE_LIMIT}; send a smaller limit`,
+        },
+        400,
+      )
+    let after: SnapshotListCursor | null = null
+    try {
+      after = parsed.data.after ? decodeSnapshotListCursor(parsed.data.after) : null
+    } catch {
+      return context.json({ error: 'snapshot after cursor is invalid; restart without after' }, 400)
+    }
+    const limit = parsed.data.limit ?? RECORD_SNAPSHOTS_PAGE_LIMIT
+    const items = await deps.listSnapshots({ ...tenant, limit, after })
+    const hasMore = items.length > limit
+    if (hasMore) items.pop()
+    const last = items.at(-1)
+    const nextCursor =
+      hasMore && last
+        ? encodeSnapshotListCursor({ kind: last.kind, machineId: last.machineId })
+        : null
+    if (parsed.data.limit === undefined && parsed.data.after === undefined && nextCursor)
+      return context.json(
+        { error: 'snapshot list exceeds the legacy response; upgrade the client to use paging' },
+        409,
+      )
+    return context.json({ items, nextCursor })
   })
   return app
 }

@@ -41,6 +41,26 @@ const taskFlowStageListCursorSchema = z.discriminatedUnion('order', [
 ])
 export type TaskFlowStageListCursor = z.infer<typeof taskFlowStageListCursorSchema>
 
+const snapshotListCursorSchema = z.object({ kind: z.string(), machineId: z.string().uuid() })
+export type SnapshotListCursor = z.infer<typeof snapshotListCursorSchema>
+
+const projectListCursorSchema = z.object({ spaceId: z.string().uuid(), name: z.string().min(1) })
+export type ProjectListCursor = z.infer<typeof projectListCursorSchema>
+
+const encodeTypedCursor = (cursor: unknown): string =>
+  Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url')
+const decodeTypedCursor = (value: string): unknown =>
+  JSON.parse(Buffer.from(value, 'base64url').toString('utf8'))
+
+export const encodeSnapshotListCursor = (cursor: SnapshotListCursor): string =>
+  encodeTypedCursor(cursor)
+export const decodeSnapshotListCursor = (value: string): SnapshotListCursor =>
+  snapshotListCursorSchema.parse(decodeTypedCursor(value))
+export const encodeProjectListCursor = (cursor: ProjectListCursor): string =>
+  encodeTypedCursor(cursor)
+export const decodeProjectListCursor = (value: string): ProjectListCursor =>
+  projectListCursorSchema.parse(decodeTypedCursor(value))
+
 export const encodeRecordCursor = (cursor: RecordCursor): string => btoa(JSON.stringify(cursor))
 
 export const decodeRecordCursor = (value: string): RecordCursor =>

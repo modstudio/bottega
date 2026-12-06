@@ -832,7 +832,20 @@ const recordSnapshotAndPublicDocClient = (
       body: JSON.stringify(input),
       ...destination,
     }),
-  listSnapshots: () => request('/v1/snapshots'),
+  listSnapshots: async () => {
+    const items: Awaited<ReturnType<RecordApiClient['listSnapshots']>>['items'] = []
+    let after: string | null = null
+    do {
+      const search = new URLSearchParams({ limit: '100' })
+      if (after) search.set('after', after)
+      const page = await request<{ items: typeof items; nextCursor: string | null }>(
+        `/v1/snapshots?${search.toString()}`,
+      )
+      items.push(...page.items)
+      after = page.nextCursor
+    } while (after)
+    return { items }
+  },
   listPublicDocs: () => publicRequest('/public/v1/docs', transport, origin),
   getPublicDoc: (id) => publicRequest(`/public/v1/docs/${id}`, transport, origin),
   searchPublicDocs: (query) =>
