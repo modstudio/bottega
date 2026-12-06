@@ -17,6 +17,7 @@ export const sharedModules: ArchitectureModule[] = [
   module('shared/project-trunk.ts', []),
   module('shared/distribution-manifest.ts', ['./brand.ts']),
   module('shared/record-shape.ts', []),
+  module('shared/record-paging-contract.ts', []),
   module('shared/record-no-destination-write-counter.ts', [
     'bun',
     './record-no-destination-write-contract.ts',
@@ -106,6 +107,7 @@ export const sharedModules: ArchitectureModule[] = [
     './record-routes.ts',
     './record-machine-credential.ts',
     './record-machine-key.ts',
+    './record-paging-contract.ts',
   ]),
   module('shared/config-read-memo.ts', ['./record-routes.ts']),
   module('shared/record-routes.ts', []),

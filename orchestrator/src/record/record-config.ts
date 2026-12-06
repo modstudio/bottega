@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolvePersonalItemSpace } from '../../../shared/personal-item-space.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant, type TenantPrincipal } from '../../../shared/record/tenant.ts'
+import { CONFIG_SECRETS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { configAccessRemedy } from '../../../shared/record-remedies.ts'
 import { recordDate, recordIso } from '../../../shared/record-timestamp.ts'
 import {
@@ -341,8 +342,16 @@ export async function deleteConfigEntry(
 }
 
 export async function listConfigSecrets(
-  input: ConfigTenant & { environment?: string },
+  input: ConfigTenant & {
+    environment?: string
+    provider?: string
+    name?: string | null
+    limit?: number
+    after?: string | null
+  },
 ): Promise<ConfigSecretMetadata[]> {
+  const limit = input.limit ?? CONFIG_SECRETS_PAGE_LIMIT
+  const after = input.after ?? null
   return tenant(input, async (tx) => {
     // Deliberately enumerate metadata columns: an envelope must never reach this surface.
     const rows = await tx`
@@ -351,7 +360,11 @@ export async function listConfigSecrets(
       FROM config_secret
       WHERE space_id=${input.spaceId}::uuid
         AND (${input.environment ?? null}::text IS NULL OR environment=${input.environment ?? null})
-      ORDER BY key, environment, user_id NULLS FIRST
+        AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null})
+        AND (${input.name === undefined} OR name IS NOT DISTINCT FROM ${input.name ?? null})
+        AND (${after}::uuid IS NULL OR id > ${after}::uuid)
+      ORDER BY id
+      LIMIT ${limit + 1}
     `
     return rows.map((row: Record<string, unknown>) => secretMetadata(row))
   })

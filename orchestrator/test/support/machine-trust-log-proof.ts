@@ -1,5 +1,6 @@
 import { expect } from 'bun:test'
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { MACHINE_TRUST_LOG_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { signTrustLogEntry, trustLogEntryHash } from '../../../shared/trust-log.ts'
 import type { ConfigTenant } from '../../src/record/record-config.ts'
 import {
@@ -107,5 +108,7 @@ export async function proveMachineTrustLog(
       entry: recoveryAdd,
     }),
   ).resolves.toEqual(trustLogEntryHash(recoveryAdd))
-  await expect(readMachineTrustLog(tenant)).resolves.toEqual([genesis, add, recoveryAdd])
+  await expect(
+    readMachineTrustLog({ ...tenant, limit: MACHINE_TRUST_LOG_PAGE_LIMIT, after: null }),
+  ).resolves.toEqual({ entries: [genesis, add, recoveryAdd], nextCursor: null })
 }

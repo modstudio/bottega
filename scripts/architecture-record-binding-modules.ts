@@ -116,11 +116,13 @@ export const recordBindingModules: RecordModule[] = [
     './record-auth.ts',
   ]),
   module('orchestrator/src/record/record-api-machine-trust-log-routes.ts', [
+    '../../../shared/record-paging-contract.ts',
     'hono',
     'zod',
     './record-api-config-contract.ts',
     './record-api-wire.ts',
     './record-auth.ts',
+    './record-machine-trust-log.ts',
   ]),
   module('orchestrator/src/record/record-api-machine-join-routes.ts', [
     '../../../shared/pairing-code.ts',
@@ -227,5 +229,15 @@ export const recordBindingModules: RecordModule[] = [
     './record-local-mark.ts',
     './record-read-decision.ts',
     './record-write-authority.ts',
+  ]),
+  module('orchestrator/src/record/record-api-tenant-refusal.ts', [
+    'hono',
+    'hono/http-exception',
+    '../../../shared/record-remedies.ts',
+    '../../../shared/record-space-request.ts',
+    './record-api-tenant.ts',
+    './record-api-write-telemetry.ts',
+    './record-config.ts',
+    './record-keyed-read.ts',
   ]),
 ]

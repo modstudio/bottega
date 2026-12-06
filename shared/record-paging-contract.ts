@@ -1,0 +1,5 @@
+/** Server-enforced page sizes shared by hosted record routes and their clients. */
+export const RECORD_PROJECTS_PAGE_LIMIT = 100
+export const RECORD_SNAPSHOTS_PAGE_LIMIT = 100
+export const MACHINE_TRUST_LOG_PAGE_LIMIT = 100
+export const CONFIG_SECRETS_PAGE_LIMIT = 100

@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { RECORD_SNAPSHOTS_PAGE_LIMIT } from '../../shared/record-paging-contract.ts'
 import { recordApiClientOver, recordApiRequest } from '../src/record/record-api-client.ts'
 import { installRecordSessionRunner, memoryRecordSession } from './fixtures/record-session.ts'
 import {
@@ -80,7 +81,20 @@ describe('installed test network guard', () => {
   let originalRecordApiUrl: string | undefined
   let originalContainer: string | undefined
   let innerCalls = 0
-  const guardedUrl = 'https://api.example.test/v1/snapshots'
+  async function expectSnapshotRefusal(read: () => Promise<unknown>) {
+    let error: unknown
+    try {
+      await read()
+    } catch (caught) {
+      error = caught
+    }
+    expect(error).toBeInstanceOf(Error)
+    const refused = /test network guard refuses ([^;]+)/.exec((error as Error).message)?.[1]
+    expect(refused).toBeDefined()
+    const url = new URL(refused!)
+    expect(url.pathname).toBe('/v1/snapshots')
+    expect(url.searchParams.get('limit')).toBe(String(RECORD_SNAPSHOTS_PAGE_LIMIT))
+  }
 
   beforeEach(() => {
     originalFetch = globalThis.fetch
@@ -108,9 +122,7 @@ describe('installed test network guard', () => {
   })
 
   test('refuses the direct record request client before fetch', async () => {
-    await expect(recordApiClientOver(recordApiRequest).listSnapshots()).rejects.toThrow(
-      testNetworkRefusal(guardedUrl),
-    )
+    await expectSnapshotRefusal(() => recordApiClientOver(recordApiRequest).listSnapshots())
     expect(innerCalls).toBe(0)
   })
 
@@ -120,9 +132,7 @@ describe('installed test network guard', () => {
       wrapperCalls += 1
       return recordApiRequest<T>(path, init)
     }
-    await expect(recordApiClientOver(wrapper).listSnapshots()).rejects.toThrow(
-      testNetworkRefusal(guardedUrl),
-    )
+    await expectSnapshotRefusal(() => recordApiClientOver(wrapper).listSnapshots())
     expect(wrapperCalls).toBeGreaterThan(0)
     expect(innerCalls).toBe(0)
   })

@@ -55,12 +55,12 @@ import {
   type RecordIdentityAndSpaceMethod,
   type RecordProjectSubjectMethod,
   type RecordRequestDestination,
-  type RecordSnapshotAndPublicDocMethod,
   type RecordWriteDestination,
   subjectMutationBody,
 } from './record-api-client-paths.ts'
 import { type RecordPortClient, recordPortClient } from './record-api-client-port.ts'
 import { RecordApiRequestError, responseRecord } from './record-api-client-response.ts'
+import { recordSnapshotClient } from './record-api-client-snapshots.ts'
 import {
   type RecordSpaceAgentClient,
   recordSpaceAgentClient,
@@ -789,7 +789,8 @@ export function recordApiClientOver(
     ...recordOutsideClient(request),
     ...recordSessionClient(request, recordIdentityResponse),
     ...recordIdentityAndSpaceClient(request),
-    ...recordSnapshotAndPublicDocClient(request, transport, origin),
+    ...recordSnapshotClient(request),
+    ...recordPublicDocClient(transport, origin),
     ...recordDocReadClient(request),
     ...recordDocWriteClient(request),
     ...recordContextItemClient(request),
@@ -821,18 +822,10 @@ export function recordApiClientOver(
   return client
 }
 
-const recordSnapshotAndPublicDocClient = (
-  request = recordApiRequest,
+const recordPublicDocClient = (
   transport: typeof fetch = apiFetch,
   origin: () => string = recordApiBaseUrl,
-): Pick<RecordApiClient, RecordSnapshotAndPublicDocMethod> => ({
-  putSnapshot: (kind, input, destination) =>
-    request(`/v1/snapshots/${kind}`, {
-      method: 'PUT',
-      body: JSON.stringify(input),
-      ...destination,
-    }),
-  listSnapshots: () => request('/v1/snapshots'),
+): Pick<RecordApiClient, 'listPublicDocs' | 'getPublicDoc' | 'searchPublicDocs'> => ({
   listPublicDocs: () => publicRequest('/public/v1/docs', transport, origin),
   getPublicDoc: (id) => publicRequest(`/public/v1/docs/${id}`, transport, origin),
   searchPublicDocs: (query) =>

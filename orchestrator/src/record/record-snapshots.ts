@@ -7,6 +7,7 @@ import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant, type TenantPrincipal } from '../../../shared/record/tenant.ts'
 import { recordDate } from '../../../shared/record-timestamp.ts'
+import type { SnapshotListCursor } from './record-cursor.ts'
 import { recordMachine } from './record-machine.ts'
 import { recordPool } from './record-pool.ts'
 
@@ -50,14 +51,19 @@ export async function upsertRecordSnapshot(
   })
 }
 
-export async function listRecordSnapshots(input: Tenant): Promise<RecordSnapshot[]> {
+export async function listRecordSnapshots(
+  input: Tenant & { limit: number; after: SnapshotListCursor | null },
+): Promise<RecordSnapshot[]> {
   return tenant(input, async (tx) => {
     const rows = await tx`
       SELECT s.id, s.kind, s.machine_id, m.short_name AS machine_short_name,
         m.display_name AS machine_display_name, s.payload, s.taken_at
       FROM orch_snapshot s LEFT JOIN machine m ON m.id=s.machine_id
       WHERE s.space_id=${input.spaceId}::uuid
+        AND (${input.after?.kind ?? null}::text IS NULL OR (s.kind, s.machine_id) >
+          (${input.after?.kind ?? ''}::text, ${input.after?.machineId ?? '00000000-0000-0000-0000-000000000000'}::uuid))
       ORDER BY s.kind, s.machine_id
+      LIMIT ${input.limit + 1}
     `
     return rows.map((row: Record<string, unknown>) => ({
       id: String(row.id),

@@ -151,8 +151,9 @@ every table. A hosted table without a home names its task.
 
 Every hosted read is bounded: it is scoped by the filters its caller needs,
 capped in rows by the server with paging, and raced against a deadline. No
-hosted read returns a whole table, space or project. This rule is enforced by
-review.
+hosted read returns a whole table, space or project.
+`scripts/check-record-route-reads.ts` refuses a record API list route without a
+cap and a cursor; review enforces the rest.
 
 Table lifecycle and identity-class rules are in `.agents/contexts/table-lifecycle.md`.
 

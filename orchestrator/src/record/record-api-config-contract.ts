@@ -36,7 +36,15 @@ export type RecordConfigRouteDeps = {
       expectedRowVersion: number
     },
   ): Promise<void>
-  listConfigSecrets(input: Tenant & { environment?: string }): Promise<ConfigSecretMetadata[]>
+  listConfigSecrets(
+    input: Tenant & {
+      environment?: string
+      provider?: string
+      name?: string | null
+      limit: number
+      after: string | null
+    },
+  ): Promise<ConfigSecretMetadata[]>
   getConfigSecret(
     input: Tenant & {
       key: string
@@ -89,7 +97,9 @@ export type RecordConfigRouteDeps = {
     },
   ): Promise<MachineKey>
   revokeMachineKey(input: Tenant & { keyId: string }): Promise<void>
-  readMachineTrustLog(input: Tenant): Promise<Uint8Array[]>
+  readMachineTrustLog(
+    input: Tenant & { limit: number; after: number | null },
+  ): Promise<{ entries: Uint8Array[]; nextCursor: number | null }>
   appendMachineTrustLogEntry(
     input: Tenant & { expectedHead: Uint8Array | null; entry: Uint8Array },
   ): Promise<Uint8Array>

@@ -6,6 +6,7 @@ import { decodeTrustLogEntry, trustLogEntryHash } from '../../../shared/trust-lo
 import type { ConfigTenant } from './record-config.ts'
 import { tenant } from './record-config.ts'
 import { ConfigServiceError, isUniqueViolation } from './record-config-error.ts'
+import { pageRecordItems } from './record-cursor.ts'
 
 const bytes = (value: unknown) => new Uint8Array(value as ArrayBufferLike)
 const equal = (left: Uint8Array | null, right: Uint8Array | null) =>
@@ -13,13 +14,28 @@ const equal = (left: Uint8Array | null, right: Uint8Array | null) =>
 const shown = (head: Uint8Array | null) =>
   head === null ? 'null' : Buffer.from(head).toString('base64url')
 
-export async function readMachineTrustLog(input: ConfigTenant): Promise<Uint8Array[]> {
+export async function readMachineTrustLog(
+  input: ConfigTenant & { limit: number; after: number | null },
+): Promise<{ entries: Uint8Array[]; nextCursor: number | null }> {
   return tenant(input, async (tx) => {
-    const rows = await tx`
-      SELECT entry FROM machine_trust_log
-      WHERE space_id=${input.spaceId}::uuid ORDER BY seq
-    `
-    return rows.map((row: Record<string, unknown>) => bytes(row.entry))
+    const rows = (await tx`
+      SELECT seq, entry FROM machine_trust_log
+      WHERE space_id=${input.spaceId}::uuid
+        AND (${input.after}::integer IS NULL OR seq > ${input.after})
+      ORDER BY seq
+      LIMIT ${input.limit + 1}
+    `) as Array<Record<string, unknown>>
+    const page = pageRecordItems(
+      rows,
+      input.limit,
+      (row) => Number(row.seq),
+      false,
+      (seq) => seq,
+    )
+    return {
+      entries: page.items.map((row: Record<string, unknown>) => bytes(row.entry)),
+      nextCursor: page.nextCursor,
+    }
   })
 }
 

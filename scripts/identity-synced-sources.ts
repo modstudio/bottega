@@ -510,6 +510,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'listMachineKeys',
     'listSecrets',
     'listCredentialPreferences',
+    'readCredentialPreferences',
     'readTrustLog',
     'readMachineJoinMessages',
     'whoami',

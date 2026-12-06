@@ -40,10 +40,11 @@ export async function listCredentials(
   spaceId: string,
   client: ConfigClient,
   environments: readonly CredentialEnvironment[] = CREDENTIAL_ENVIRONMENTS,
+  filters: { provider?: string; name?: string | null } = {},
 ): Promise<CredentialRow[]> {
   const destination = { destinationSpaceId: spaceId }
   const rows = await Promise.all(
-    environments.map((environment) => client.listSecrets(environment, destination)),
+    environments.map((environment) => client.listSecrets(environment, destination, filters)),
   )
   return rows.flat().flatMap((row) => {
     const fields = completeCredentialFields(row)
@@ -57,14 +58,20 @@ export async function resolveHostedCredential(
 ) {
   const who = await client.whoami()
   const personalSpaceId = who.personalSpaceId ?? null
-  const destinationRowsPromise = listCredentials(address.destinationSpaceId, client)
+  const filters = { provider: address.provider, name: address.name }
+  const destinationRowsPromise = listCredentials(
+    address.destinationSpaceId,
+    client,
+    undefined,
+    filters,
+  )
   const accountRowsPromise =
     personalSpaceId === null
       ? Promise.resolve([] as CredentialRow[])
       : personalSpaceId === address.destinationSpaceId
         ? destinationRowsPromise
-        : listCredentials(personalSpaceId, client)
-  const preferencesPromise = client.listCredentialPreferences({
+        : listCredentials(personalSpaceId, client, undefined, filters)
+  const preferencesPromise = client.readCredentialPreferences(address, {
     destinationSpaceId: address.destinationSpaceId,
   })
   const [destinationRows, accountRows, preferences] = await Promise.all([

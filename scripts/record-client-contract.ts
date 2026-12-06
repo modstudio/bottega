@@ -221,6 +221,7 @@ const CONFIG_SAMPLE_NAMES = [
   'putCredentialPreference',
   'putEntry',
   'putSecret',
+  'readCredentialPreferences',
   'readMachineJoinMessages',
   'readTrustLog',
   'registerMachineKey',
@@ -239,7 +240,20 @@ const configClientSamples = Object.fromEntries(
 export function recordClientContractApp() {
   const unusedWrite = async () => ({})
   const app = recordApiTestApp(
-    { ...identity, activeSpaceId: SAMPLE_ID },
+    {
+      ...identity,
+      activeSpaceId: SAMPLE_ID,
+      memberships: [
+        ...identity.memberships,
+        {
+          space_id: SAMPLE_ID,
+          name: 'Contract space',
+          slug: 'contract-space',
+          role: 'owner',
+          permission: 'write',
+        },
+      ],
+    },
     { ...idleSubjectDeps(), ...idleRecordApiDeps() },
     {
       mintMachineCredential: async () => ({
@@ -416,7 +430,7 @@ const SAMPLE_ARGUMENTS = {
   listOutsideBlocks: () => [SAMPLE_DESTINATION],
   listMachineKeys: () => [SAMPLE_DESTINATION],
   listMachineCredentials: () => [],
-  listProjects: () => [],
+  listProjects: () => [{ destinationSpaceId: SAMPLE_ID }],
   listPublicDocs: () => [],
   listSecrets: () => ['default', SAMPLE_DESTINATION],
   listSnapshots: () => [],
@@ -425,6 +439,17 @@ const SAMPLE_ARGUMENTS = {
   noDestinationWrites: () => [],
   pauseOutsideIntake: () => [1, 'space-a'],
   readMembershipQuestions: () => [SAMPLE_INPUT],
+  readCredentialPreferences: () => [
+    {
+      projectId: null,
+      provider: 'sample',
+      name: null,
+      type: 'api-key',
+      mode: 'default',
+      environment: 'local',
+    },
+    SAMPLE_DESTINATION,
+  ],
   readQuestions: () => [SAMPLE_INPUT],
   readTrustLog: () => [SAMPLE_DESTINATION],
   readTaskFlowObligation: () => [SAMPLE_ID, SAMPLE_DESTINATION],

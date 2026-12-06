@@ -2,9 +2,10 @@
 /** Builds project-bearing record request bodies and paths without transport state. */
 
 import type { DocAudience } from '../../../shared/docs.ts'
+import { RECORD_PROJECTS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import {
   type RecordProject,
-  RecordProjectsSchema,
+  RecordProjectsPageSchema,
 } from '../../../shared/record-project-contract.ts'
 import type { RecordProjectPurgeResult } from './record-project-purge-contract.ts'
 
@@ -33,12 +34,6 @@ export type RecordDocOrderInput = {
   orderedIds: string[]
 }
 
-export type RecordSnapshotAndPublicDocMethod =
-  | 'putSnapshot'
-  | 'listSnapshots'
-  | 'listPublicDocs'
-  | 'getPublicDoc'
-  | 'searchPublicDocs'
 export type RecordDocReadMethod =
   | 'searchDocs'
   | 'listDocs'
@@ -87,7 +82,7 @@ export type ProjectIdentityClient = {
     },
     destination: RecordWriteDestination,
   ): Promise<{ id: string; name: string; revision?: number }>
-  listProjects(destination?: RecordRequestDestination): Promise<RecordProject[]>
+  listProjects(destination: RecordWriteDestination): Promise<RecordProject[]>
   retireProject(
     id: string,
     destination: RecordWriteDestination,
@@ -186,11 +181,24 @@ export function projectIdentityClient(request: RecordClientRequest): ProjectIden
         body: JSON.stringify(input),
         ...destination,
       }),
-    listProjects: (destination) =>
-      request<Awaited<ReturnType<ProjectIdentityClient['listProjects']>>>('/v1/projects', {
-        ...destination,
-        schema: (body) => RecordProjectsSchema.parse(body),
-      }),
+    listProjects: async (destination) => {
+      const items: RecordProject[] = []
+      let after: string | null = null
+      do {
+        const search = new URLSearchParams({
+          spaceId: destination.destinationSpaceId,
+          limit: String(RECORD_PROJECTS_PAGE_LIMIT),
+        })
+        if (after) search.set('after', after)
+        const page = await request(`/v1/projects/page?${search}`, {
+          ...destination,
+          schema: (body) => RecordProjectsPageSchema.parse(body),
+        })
+        items.push(...page.items)
+        after = page.nextCursor
+      } while (after)
+      return items
+    },
     retireProject: (id, destination) =>
       request<{ name: string; revision: number }>(`/v1/projects/${encodeURIComponent(id)}/retire`, {
         method: 'POST',

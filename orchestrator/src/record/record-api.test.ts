@@ -6,8 +6,8 @@ import { idleRecordApiDeps, idleSubjectDeps } from '../../test/fixtures/record-a
 import { recordApiTestApp } from '../../test/fixtures/record-api-app.ts'
 import type { OwnedSettings } from '../settings/settings.ts'
 import { editSettingsPermission } from '../settings/settings-permission.ts'
-import { SNAPSHOT_MAX_BYTES } from './record-api.ts'
 import { identity } from './record-api-identity.fixture.ts'
+import { SNAPSHOT_MAX_BYTES } from './record-api-snapshots.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { ConfigServiceError } from './record-config-error.ts'
 import type { RecordDoc } from './record-doc-mapping.ts'
@@ -753,7 +753,7 @@ describe('record config API', () => {
       getConfigSecret: async () => ({ ...metadata, envelope: Uint8Array.of(251, 255) }),
     })
     const listed = await (await app.request('/v1/config/secrets?environment=default')).json()
-    expect(listed).toEqual({ items: [metadata] })
+    expect(listed).toEqual({ items: [metadata], nextCursor: null })
     expect(JSON.stringify(listed)).not.toContain('-_8')
 
     const read = await (

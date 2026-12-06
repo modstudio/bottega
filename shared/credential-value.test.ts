@@ -60,7 +60,7 @@ test('hosted resolution lists the personal space once and tags its row as accoun
       listed.push(destination.destinationSpaceId)
       return destination.destinationSpaceId === personalSpaceId ? [account] : [shared]
     },
-    listCredentialPreferences: async () => [],
+    readCredentialPreferences: async () => [],
   } as unknown as ConfigClient
   const address = {
     provider: 'typesafe',
@@ -114,7 +114,7 @@ test('hosted resolution starts destination, personal, and preference reads toget
       await gate.promise
       return []
     },
-    listCredentialPreferences: async () => {
+    readCredentialPreferences: async () => {
       started.push('preferences')
       await gate.promise
       return []

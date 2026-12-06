@@ -731,10 +731,12 @@ export const importBoundaries: ImportBoundary[] = [
     'record-api-projects-boundary',
     'orchestrator/src/record/record-api-projects.ts',
     [
+      '../../../shared/record-paging-contract.ts',
       '../../../shared/record-project-contract.ts',
       'hono',
       'zod',
       './record-auth.ts',
+      './record-cursor.ts',
       './record-project-purge-contract.ts',
       './record-projects.ts',
     ],

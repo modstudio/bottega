@@ -218,7 +218,7 @@
     "sample": "config.listSecrets",
     "method": "GET",
     "path": "/v1/config/secrets",
-    "query": [["environment", "default"]],
+    "query": [["environment", "default"], ["limit", "100"]],
     "body": null,
     "recordSpace": true,
     "status": 200
@@ -296,6 +296,22 @@
     "status": 500
   },
   {
+    "sample": "config.readCredentialPreferences",
+    "method": "GET",
+    "path": "/v1/config/credential-preferences",
+    "query": [
+      ["environment", "local"],
+      ["mode", "default"],
+      ["name", ""],
+      ["projectId", ""],
+      ["provider", "sample"],
+      ["type", "api-key"]
+    ],
+    "body": null,
+    "recordSpace": true,
+    "status": 200
+  },
+  {
     "sample": "config.readMachineJoinMessages",
     "method": "GET",
     "path": "/v1/config/join/nameplates/1/messages",
@@ -308,7 +324,7 @@
     "sample": "config.readTrustLog",
     "method": "GET",
     "path": "/v1/config/trust-log",
-    "query": [],
+    "query": [["limit", "100"]],
     "body": null,
     "recordSpace": true,
     "status": 200
@@ -1268,10 +1284,10 @@
   {
     "sample": "record.listProjects",
     "method": "GET",
-    "path": "/v1/projects",
-    "query": [],
+    "path": "/v1/projects/page",
+    "query": [["limit", "100"], ["spaceId", "01990000-0000-7000-8000-000000000001"]],
     "body": null,
-    "recordSpace": false,
+    "recordSpace": true,
     "status": 200
   },
   {
@@ -1323,7 +1339,7 @@
     "sample": "record.listSnapshots",
     "method": "GET",
     "path": "/v1/snapshots",
-    "query": [],
+    "query": [["limit", "100"]],
     "body": null,
     "recordSpace": false,
     "status": 200
