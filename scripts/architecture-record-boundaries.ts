@@ -418,7 +418,7 @@ export const recordReadBoundariesBeforePublish: ImportBoundary[] = [
       './record-config.ts',
       './record-keyed-read.ts',
     ],
-    'Keep request tenant refusal policy independent of route handlers and hosted services.',
+    'Resolve request tenants, record destination-less-write telemetry, and render destination-policy refusals.',
   ),
   boundary(
     'record-config-boundary',

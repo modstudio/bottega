@@ -1,5 +1,5 @@
 // concern: record API tenant refusal
-/** Resolves the tenant for one request and renders destination-policy refusals. */
+/** Resolves request tenants, records destination-less-write telemetry, and renders destination-policy refusals. */
 
 import type { Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
