@@ -34,12 +34,6 @@ export type RecordDocOrderInput = {
   orderedIds: string[]
 }
 
-export type RecordSnapshotAndPublicDocMethod =
-  | 'putSnapshot'
-  | 'listSnapshots'
-  | 'listPublicDocs'
-  | 'getPublicDoc'
-  | 'searchPublicDocs'
 export type RecordDocReadMethod =
   | 'searchDocs'
   | 'listDocs'

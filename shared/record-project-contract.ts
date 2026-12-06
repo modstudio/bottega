@@ -26,4 +26,3 @@ export const RecordProjectsPageSchema = z.object({
 })
 
 export type RecordProject = z.infer<typeof RecordProjectSchema>
-export type RecordProjectsPage = z.infer<typeof RecordProjectsPageSchema>

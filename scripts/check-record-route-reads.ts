@@ -89,7 +89,7 @@ export function baseRecordRouteReads(
   )
 }
 
-export function checkRecordRouteReads(
+function checkRecordRouteReads(
   root = resolve(import.meta.dir, '..'),
   baseCommit: string | null = null,
   show: GitShow = gitShow,

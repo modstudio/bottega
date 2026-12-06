@@ -6,7 +6,7 @@ import { idleRecordApiDeps, idleSubjectDeps } from '../../test/fixtures/record-a
 import { recordApiTestApp } from '../../test/fixtures/record-api-app.ts'
 import type { OwnedSettings } from '../settings/settings.ts'
 import { editSettingsPermission } from '../settings/settings-permission.ts'
-import { SNAPSHOT_MAX_BYTES } from './record-api.ts'
+import { SNAPSHOT_MAX_BYTES } from './record-api-snapshots.ts'
 import { identity } from './record-api-identity.fixture.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { ConfigServiceError } from './record-config-error.ts'

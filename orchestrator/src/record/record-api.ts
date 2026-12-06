@@ -119,8 +119,6 @@ import { runsWindowQuery } from './record-runs-window-query.ts'
 import type { RecordSpaceAgent } from './record-space-agents.ts'
 import type { RecordScore } from './record-verdicts.ts'
 
-export { SNAPSHOT_MAX_BYTES } from './record-api-snapshots.ts'
-
 type ApiEnvironment = RecordWriteTelemetryEnvironment
 type Tenant = Omit<ConfigTenant, 'spaceIds'> & { spaceIds: string[]; uuidKeyedRead?: true }
 type Deps = RecordSubjectRouteDeps &
