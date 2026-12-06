@@ -13,13 +13,25 @@ const equal = (left: Uint8Array | null, right: Uint8Array | null) =>
 const shown = (head: Uint8Array | null) =>
   head === null ? 'null' : Buffer.from(head).toString('base64url')
 
-export async function readMachineTrustLog(input: ConfigTenant): Promise<Uint8Array[]> {
+export const MACHINE_TRUST_LOG_PAGE_LIMIT = 100
+
+export async function readMachineTrustLog(
+  input: ConfigTenant & { limit: number; after: number | null },
+): Promise<{ entries: Uint8Array[]; nextCursor: number | null }> {
   return tenant(input, async (tx) => {
     const rows = await tx`
-      SELECT entry FROM machine_trust_log
-      WHERE space_id=${input.spaceId}::uuid ORDER BY seq
+      SELECT seq, entry FROM machine_trust_log
+      WHERE space_id=${input.spaceId}::uuid
+        AND (${input.after}::integer IS NULL OR seq > ${input.after})
+      ORDER BY seq
+      LIMIT ${input.limit + 1}
     `
-    return rows.map((row: Record<string, unknown>) => bytes(row.entry))
+    const hasMore = rows.length > input.limit
+    if (hasMore) rows.pop()
+    return {
+      entries: rows.map((row: Record<string, unknown>) => bytes(row.entry)),
+      nextCursor: hasMore ? Number(rows.at(-1)!.seq) : null,
+    }
   })
 }
 

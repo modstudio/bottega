@@ -228,10 +228,23 @@ function configAuthorizationClient(request: Request) {
           body: JSON.stringify({ side }),
         },
       ),
-    readTrustLog: (destination: ConfigDestination = {}) =>
-      request<{ entries: string[] }>('/v1/config/trust-log', destination).then((result) =>
-        result.entries.map((entry) => new Uint8Array(Buffer.from(entry, 'base64url'))),
-      ),
+    readTrustLog: async (destination: ConfigDestination = {}) => {
+      const entries: Uint8Array[] = []
+      let after: number | null = null
+      do {
+        const search = new URLSearchParams({ limit: '100' })
+        if (after !== null) search.set('after', String(after))
+        const page = await request<{ entries: string[]; nextCursor: number | null }>(
+          `/v1/config/trust-log?${search.toString()}`,
+          destination,
+        )
+        entries.push(
+          ...page.entries.map((entry) => new Uint8Array(Buffer.from(entry, 'base64url'))),
+        )
+        after = page.nextCursor ?? null
+      } while (after !== null)
+      return entries
+    },
     appendTrustLogEntry: (
       expectedHead: Uint8Array | null,
       entry: Uint8Array,

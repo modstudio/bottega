@@ -6,6 +6,7 @@ import { z } from 'zod'
 import type { RecordConfigRouteDeps } from './record-api-config-contract.ts'
 import { base64urlSchema, decoded, encoded } from './record-api-wire.ts'
 import type { RecordIdentity } from './record-auth.ts'
+import { MACHINE_TRUST_LOG_PAGE_LIMIT } from './record-machine-trust-log.ts'
 
 type ApiEnvironment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
 type Tenant = { url: string; userId: string; spaceId: string; spaceIds: string[] }
@@ -24,7 +25,30 @@ export function registerRecordMachineTrustLogRoutes(
   app.get('/v1/config/trust-log', async (context) => {
     const active = route.scope(context)
     if (!active) return route.noSpace(context)
-    return context.json({ entries: (await deps.readMachineTrustLog(active)).map(encoded) })
+    const query = z
+      .object({
+        limit: z.coerce.number().int().min(1).max(MACHINE_TRUST_LOG_PAGE_LIMIT).optional(),
+        after: z.coerce.number().int().min(0).optional(),
+      })
+      .safeParse(context.req.query())
+    if (!query.success)
+      return context.json(
+        {
+          error: `trust log limit must be between 1 and ${MACHINE_TRUST_LOG_PAGE_LIMIT}; send a smaller limit`,
+        },
+        400,
+      )
+    const page = await deps.readMachineTrustLog({
+      ...active,
+      limit: query.data.limit ?? MACHINE_TRUST_LOG_PAGE_LIMIT,
+      after: query.data.after ?? null,
+    })
+    if (query.data.limit === undefined && query.data.after === undefined && page.nextCursor !== null)
+      return context.json(
+        { error: 'trust log exceeds the legacy response; upgrade the client to use paging' },
+        409,
+      )
+    return context.json({ entries: page.entries.map(encoded), nextCursor: page.nextCursor })
   })
   app.post('/v1/config/trust-log', async (context) => {
     const active = route.scope(context)

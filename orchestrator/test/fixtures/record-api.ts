@@ -44,7 +44,7 @@ function idleConfigAuthorizationDeps() {
   return {
     createMachineKeyClaimChallenge: unused,
     claimMachineKey: unused,
-    readMachineTrustLog: async () => [],
+    readMachineTrustLog: async () => ({ entries: [], nextCursor: null }),
     appendMachineTrustLogEntry: unused,
     allocateMachineJoinNameplate: unused,
     postMachineJoinMessage: unused,
