@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,10 +13,31 @@ import {
   linkedWorktreeDatabaseInitializationMessage,
   missingDatabaseMessage,
   missingWorkingDirectoryFallback,
+  resolveDatabase,
   unauthorizedDatabaseInitializationMessage,
   workerStoreCreationRefusal,
   workerStoreMigrationRefusal,
 } from './database-location.ts'
+
+test('a declared main checkout answers linked binary identity without git', () => {
+  const spawn = spyOn(Bun, 'spawnSync')
+  try {
+    const resolution = resolveDatabase(
+      '/main/checkout',
+      {
+        HOME: '/fixture-home',
+        BOTTEGA_MAIN_CHECKOUT: '/main/checkout',
+        BOTTEGA_ORCHESTRATOR_DB: '/fixture/orchestrator.db',
+      },
+      '/main/checkout/.claude/worktrees/DEV-2739/orchestrator',
+    )
+
+    expect(resolution.linkedWorktreeBinary).toBeTrue()
+    expect(spawn).not.toHaveBeenCalled()
+  } finally {
+    spawn.mockRestore()
+  }
+})
 
 test('default open refuses legacy-only state and accepts the current filename', () => {
   const root = join(tmpdir(), `legacy-store-refusal-${randomUUID()}`)

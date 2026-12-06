@@ -40,8 +40,22 @@ export function runningOrchestratorRoot(): string {
 
 type RepositoryRoot = {
   root: string
-  method: 'git-common-dir' | 'git-pointer'
+  method: 'declared-main' | 'git-common-dir' | 'git-pointer'
   linked: boolean
+}
+
+function repositoryRootFromDeclaredMain(
+  binaryRoot: string,
+  env: StateEnvironment,
+): RepositoryRoot | null {
+  const declared = env.BOTTEGA_MAIN_CHECKOUT
+  if (!declared) return null
+  const root = realPathForPotentialPath(declared)
+  return {
+    root,
+    method: 'declared-main',
+    linked: realPathForPotentialPath(dirname(binaryRoot)) !== root,
+  }
 }
 
 function repositoryRootFromGit(cwd: string): RepositoryRoot | null {
@@ -118,7 +132,9 @@ export function resolveDatabase(
 ): DatabaseResolution {
   const binaryRepository = embeddedDistributionManifest()
     ? null
-    : (repositoryRootFromGit(binaryRoot) ?? repositoryRootFromDotGit(binaryRoot))
+    : (repositoryRootFromDeclaredMain(binaryRoot, env) ??
+      repositoryRootFromGit(binaryRoot) ??
+      repositoryRootFromDotGit(binaryRoot))
   let callerCwd = cwd
   if (callerCwd === undefined) {
     try {

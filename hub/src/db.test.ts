@@ -100,6 +100,19 @@ test('a reader checkout resolves the shared hub path as read-only', () => {
   })
 })
 
+test('a declared main checkout avoids rediscovering the checkout with git', () => {
+  const runtime = resolveHubRuntime(
+    '/main/checkout/.claude/worktrees/DEV-2739',
+    { HOME: '/reader/home', BOTTEGA_MAIN_CHECKOUT: '/main/checkout' },
+    () => {
+      throw new Error('the declared checkout must be reused')
+    },
+  )
+
+  expect(runtime.mainCheckout).toBe('/main/checkout')
+  expect(runtime.linkedCheckout).toBeTrue()
+})
+
 test('a write judges its explicit file store and allows in-memory stores', () => {
   const liveStore = '/state/hub/hub.db'
 

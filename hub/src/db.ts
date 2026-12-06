@@ -53,7 +53,9 @@ export function resolveHubRuntime(
   discoverCheckout: (path: string) => string | null = mainCheckoutOf,
 ): HubRuntime {
   const embedded = embeddedDistributionManifest() !== null
-  const mainCheckout = embedded ? null : discoverCheckout(checkoutPath)
+  const mainCheckout = embedded
+    ? null
+    : (env.BOTTEGA_MAIN_CHECKOUT ?? discoverCheckout(checkoutPath))
   return {
     mainCheckout,
     linkedCheckout: Boolean(mainCheckout && resolve(mainCheckout) !== resolve(checkoutPath)),
