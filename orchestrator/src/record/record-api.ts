@@ -395,6 +395,48 @@ function maskedRecordApiApp(): Hono<ApiEnvironment> {
   return app
 }
 
+function registerConfigSecretListRoute(
+  app: Hono<ApiEnvironment>,
+  deps: Deps,
+  scope: (context: Context<ApiEnvironment>) => Tenant | null,
+): void {
+  app.get('/v1/config/secrets', async (context) => {
+    const active = scope(context)
+    if (!active) return noSpace(context)
+    const query = configSecretList.safeParse(context.req.query())
+    if (!query.success) {
+      const field = String(query.error.issues[0]?.path[0] ?? 'query')
+      const error =
+        field === 'limit'
+          ? `config secret limit must be between 1 and ${CONFIG_SECRETS_PAGE_LIMIT}; send a smaller limit`
+          : `config secret ${field} is invalid; correct ${field} and retry`
+      return context.json({ error }, 400)
+    }
+    const limit = query.data.limit ?? CONFIG_SECRETS_PAGE_LIMIT
+    const items = await deps.listConfigSecrets({
+      ...active,
+      ...query.data,
+      limit,
+      after: query.data.after ?? null,
+    })
+    const page = pageRecordItems(
+      items,
+      limit,
+      (item) => item.id,
+      false,
+      (id) => id,
+    )
+    if (query.data.limit === undefined && query.data.after === undefined && page.nextCursor)
+      return context.json(
+        {
+          error: 'config secret list exceeds the legacy response; upgrade the client to use paging',
+        },
+        409,
+      )
+    return context.json(page)
+  })
+}
+
 async function listDocsResponse(
   context: Context<ApiEnvironment>,
   deps: Deps,
@@ -628,45 +670,7 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
       return writeError(context, error)
     }
   })
-  app.get('/v1/config/secrets', async (context) => {
-    const active = scope(context)
-    if (!active) return noSpace(context)
-    const query = configSecretList.safeParse(context.req.query())
-    if (!query.success) {
-      const field = String(query.error.issues[0]?.path[0] ?? 'query')
-      return context.json(
-        {
-          error:
-            field === 'limit'
-              ? `config secret limit must be between 1 and ${CONFIG_SECRETS_PAGE_LIMIT}; send a smaller limit`
-              : `config secret ${field} is invalid; correct ${field} and retry`,
-        },
-        400,
-      )
-    }
-    const limit = query.data.limit ?? CONFIG_SECRETS_PAGE_LIMIT
-    const items = await deps.listConfigSecrets({
-      ...active,
-      ...query.data,
-      limit,
-      after: query.data.after ?? null,
-    })
-    const page = pageRecordItems(
-      items,
-      limit,
-      (item) => item.id,
-      false,
-      (id) => id,
-    )
-    if (query.data.limit === undefined && query.data.after === undefined && page.nextCursor)
-      return context.json(
-        {
-          error: 'config secret list exceeds the legacy response; upgrade the client to use paging',
-        },
-        409,
-      )
-    return context.json(page)
-  })
+  registerConfigSecretListRoute(app, deps, scope)
   app.get('/v1/config/secrets/:key', async (context) => {
     const active = scope(context)
     if (!active) return noSpace(context)
