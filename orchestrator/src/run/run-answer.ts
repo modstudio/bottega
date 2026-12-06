@@ -27,9 +27,7 @@ import { answerRulingRefusal } from '../workflow/autonomy.ts'
 import { resolveAnswerRulings } from '../workflow/autonomy-scopes.ts'
 import { recordedKeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import { latestCheckpoint, readTaskPointer } from './checkpoint.ts'
-import {
-  continuationCheckoutForAnswer,
-} from './continuation-checkout-service.ts'
+import { continuationCheckoutForAnswer } from './continuation-checkout-service.ts'
 import { applyArchitectQuestionAnswers } from './question-answer.ts'
 import { restoreOpenQuestionsAfterResumeFailure } from './question-answer-resume-failure.ts'
 import { appendQuestionDeliveries } from './question-delivery.ts'
@@ -49,6 +47,7 @@ import {
   answerResumeWorker,
   reportAnswerResume,
 } from './run-answer-resume.ts'
+import { freshRetryContext } from './run-answer-retry-context.ts'
 import {
   type AnsweredQuestion,
   answeredQuestion,
@@ -64,15 +63,14 @@ import {
   runMutationActor,
 } from './run-authority.ts'
 import {
-  continueRun,
   type ContinueRunDependencies,
+  continueRun,
   type RunControlPresentation,
   refuseEscapedChain,
   reportContinuedRun,
   reportsBeforeFollow,
   resumeLaunchForRoot,
 } from './run-control.ts'
-import { freshRetryContext } from './run-answer-retry-context.ts'
 import { detach } from './run-dispatch.ts'
 import { packedResumePromptWithCarriedAttachments } from './run-resume-prompt.ts'
 import {
@@ -82,12 +80,12 @@ import {
   retryTarget,
   retryTransport,
 } from './run-retry.ts'
+import { recordedRulingsForRetry } from './run-retry-rulings.ts'
 import {
   resolveRetryLaunch,
   resolveRetryTree,
   writingRetryResumeOptions,
 } from './run-retry-workspace.ts'
-import { recordedRulingsForRetry } from './run-retry-rulings.ts'
 import { type RenewTaskClaim, renewTaskClaimBestEffort } from './run-task-claim-renewal.ts'
 import { runUiOperatorRefusal } from './run-ui-operator-refusal.ts'
 import { assertAgentWorkRun } from './synthetic-lifecycle-job.ts'

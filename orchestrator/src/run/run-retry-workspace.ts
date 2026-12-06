@@ -11,8 +11,8 @@ import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
 import {
-  chainTreePaths,
   type CursorTreeAttributionPort,
+  chainTreePaths,
   prepareContinuationTreeAttachment,
 } from './chain-tree-service.ts'
 import { latestCheckpoint } from './checkpoint.ts'

@@ -9,8 +9,8 @@ import { AGENTS } from '../agent/agent-registry.ts'
 import { db, nowIso } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { branchOf, git } from '../git/git-environment.ts'
-import { projectByName, upsertProject } from '../project/projects.ts'
 import * as projectLock from '../project/project-lock.ts'
+import { projectByName, upsertProject } from '../project/projects.ts'
 import {
   continuationChainTree,
   cursorTreeAttachment,
@@ -400,12 +400,16 @@ test('cursor attachment refuses when the selected tree becomes dirty before the 
   const landingRun = addRun({ agent: 'harness', job: 'land', status: 'ok' })
   writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: git\n`)
   const originalLease = projectLock.withWorktreeLease
-  const lease = spyOn(projectLock, 'withWorktreeLease').mockImplementation(
-    ((repoRoot, worktreePath, identity, action, timeoutMs) => {
-      writeFileSync(join(cursorTree, 'dirty-after-selection.txt'), 'uncommitted\n')
-      return originalLease(repoRoot, worktreePath, identity, action, timeoutMs)
-    }) as typeof projectLock.withWorktreeLease,
-  )
+  const lease = spyOn(projectLock, 'withWorktreeLease').mockImplementation(((
+    repoRoot,
+    worktreePath,
+    identity,
+    action,
+    timeoutMs,
+  ) => {
+    writeFileSync(join(cursorTree, 'dirty-after-selection.txt'), 'uncommitted\n')
+    return originalLease(repoRoot, worktreePath, identity, action, timeoutMs)
+  }) as typeof projectLock.withWorktreeLease)
 
   try {
     expect(() =>

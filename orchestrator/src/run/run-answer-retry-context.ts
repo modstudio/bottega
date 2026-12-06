@@ -4,8 +4,8 @@
 import { db } from '../database/db.ts'
 import { continuationCheckoutForRetry } from './continuation-checkout-service.ts'
 import {
-  continuationInstructionsForFreshRetry,
   type ContinueRunDependencies,
+  continuationInstructionsForFreshRetry,
 } from './run-control.ts'
 import { resolveWritingRetryWorkspace } from './run-retry-workspace.ts'
 

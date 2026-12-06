@@ -21,8 +21,8 @@ import type { Project } from '../project/projects.ts'
 import type { ReviewRole } from '../review/review-role.ts'
 import { chainTransport } from '../route/failover.ts'
 import {
-  continuationChainTree,
   type CursorTreeAttributionPort,
+  continuationChainTree,
   type PreparedChainTree,
 } from './chain-tree-service.ts'
 import { requireContinuationCheckout } from './continuation-checkout-service.ts'
@@ -609,9 +609,7 @@ export function refuseHeldContinuationBranch(
   const release = heldBranchRemedy(holdingPath)
   const cursorPath = cursorWorktree ? canonicalPath(cursorWorktree) : null
   const cursorOwner =
-    cursorPath === availability.holdingPath
-      ? cursorTreeAttribution?.(holdingPath).ownerRunId
-      : null
+    cursorPath === availability.holdingPath ? cursorTreeAttribution?.(holdingPath).ownerRunId : null
   if (cursorOwner) {
     throw new Error(
       `run ${id} cannot continue: branch ${plan.branch} is checked out at ${holdingPath}\n` +
