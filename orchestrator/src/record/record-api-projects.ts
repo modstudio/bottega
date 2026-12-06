@@ -30,6 +30,11 @@ const projectUpsertSchema = z.object({
   retiredAt: z.string().datetime({ offset: true }).nullable(),
   expectedRevision: z.number().int().nonnegative().nullable().optional(),
 })
+const projectPageQuery = z.object({
+  spaceId: z.string().uuid(),
+  limit: z.coerce.number().int().min(1).max(RECORD_PROJECTS_PAGE_LIMIT),
+  after: z.string().optional(),
+})
 
 export function registerRecordProjectRoutes(
   app: Hono<ApiEnvironment>,
@@ -72,13 +77,7 @@ export function registerRecordProjectRoutes(
   app.get('/v1/projects/page', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
-    const query = z
-      .object({
-        spaceId: z.string().uuid(),
-        limit: z.coerce.number().int().min(1).max(RECORD_PROJECTS_PAGE_LIMIT),
-        after: z.string().optional(),
-      })
-      .safeParse(context.req.query())
+    const query = projectPageQuery.safeParse(context.req.query())
     if (!query.success)
       return context.json(
         {

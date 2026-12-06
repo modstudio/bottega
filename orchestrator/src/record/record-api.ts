@@ -387,6 +387,7 @@ function registerRecordCoreRoutes(
   registerSignedDocSearchRoute(app, deps, ports)
   registerRecordReadRoutes(app, deps, ports)
   registerRecordQuestionRoutes(app, deps, ports)
+  registerRecordSnapshotRoutes(app, deps, ports)
 }
 
 function maskedRecordApiApp(): Hono<ApiEnvironment> {
@@ -480,7 +481,6 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
     refusingRequestTenant(context, deps.recordUrl, acrossReadableSpaces)
   const { docScope, docIdScope } = recordDocumentScopes({ scope, readDoc: deps.readDoc })
   registerRecordCoreRoutes(app, deps, { scope, noSpace })
-  registerRecordSnapshotRoutes(app, deps, { scope, noSpace })
   app.get('/v1/runs', async (context) => {
     const tenant = scope(context)
     if (!tenant) return noSpace(context)

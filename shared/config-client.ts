@@ -17,11 +17,11 @@ import { resolveRecordApiUrl } from './record-api-url.ts'
 import { tracedRecordFetch } from './record-call-trace.ts'
 import type { MachineCredentialWire } from './record-machine-credential.ts'
 import { readRecordMachineKey } from './record-machine-key.ts'
-import { RECORD_DOCTOR_REMEDY, RECORD_SIGN_IN_REMEDY } from './record-remedies.ts'
 import {
   CONFIG_SECRETS_PAGE_LIMIT,
   MACHINE_TRUST_LOG_PAGE_LIMIT,
 } from './record-paging-contract.ts'
+import { RECORD_DOCTOR_REMEDY, RECORD_SIGN_IN_REMEDY } from './record-remedies.ts'
 import { recordRequestHeaders } from './record-request-headers.ts'
 import { RECORD_WHOAMI_ROUTE } from './record-routes.ts'
 import { readRecordSessionToken, sendWithStoredRecordSessionToken } from './record-session.ts'
@@ -178,6 +178,54 @@ export type ConfigCallObservation = {
 }
 export type ConfigCallOutcomeRecorder = (observation: ConfigCallObservation) => void | Promise<void>
 
+async function readPagedTrustLog(
+  request: Request,
+  destination: ConfigDestination,
+): Promise<Uint8Array[]> {
+  const entries: Uint8Array[] = []
+  let after: number | null = null
+  do {
+    const search = new URLSearchParams({ limit: String(MACHINE_TRUST_LOG_PAGE_LIMIT) })
+    if (after !== null) search.set('after', String(after))
+    const page = await request<{ entries: string[]; nextCursor: number | null }>(
+      `/v1/config/trust-log?${search.toString()}`,
+      destination,
+    )
+    entries.push(...page.entries.map((entry) => new Uint8Array(Buffer.from(entry, 'base64url'))))
+    after = page.nextCursor ?? null
+  } while (after !== null)
+  return entries
+}
+
+async function listPagedSecrets(
+  request: Request,
+  query: Query,
+  environment: string | null,
+  destination: ConfigDestination,
+  filters: { provider?: string; name?: string | null },
+): Promise<ConfigSecret[]> {
+  const items: ConfigSecret[] = []
+  let after: string | null = null
+  do {
+    const params: Record<string, string> = { limit: String(CONFIG_SECRETS_PAGE_LIMIT) }
+    if (environment !== null) params.environment = environment
+    if (filters.provider) params.provider = filters.provider
+    if (filters.name !== undefined) params.name = filters.name ?? ''
+    if (after) params.after = after
+    const page = await request<{ items: ConfigSecret[]; nextCursor?: string | null }>(
+      `/v1/config/secrets${query(params)}`,
+      destination,
+    )
+    items.push(...page.items)
+    after = page.nextCursor ?? null
+  } while (after)
+  return items.sort((left, right) =>
+    `${left.key}\0${left.environment}\0${left.scope}`.localeCompare(
+      `${right.key}\0${right.environment}\0${right.scope}`,
+    ),
+  )
+}
+
 function configAuthorizationClient(request: Request) {
   return {
     allocateMachineJoinNameplate: (destination: ConfigDestination = {}) =>
@@ -232,23 +280,7 @@ function configAuthorizationClient(request: Request) {
           body: JSON.stringify({ side }),
         },
       ),
-    readTrustLog: async (destination: ConfigDestination = {}) => {
-      const entries: Uint8Array[] = []
-      let after: number | null = null
-      do {
-        const search = new URLSearchParams({ limit: String(MACHINE_TRUST_LOG_PAGE_LIMIT) })
-        if (after !== null) search.set('after', String(after))
-        const page = await request<{ entries: string[]; nextCursor: number | null }>(
-          `/v1/config/trust-log?${search.toString()}`,
-          destination,
-        )
-        entries.push(
-          ...page.entries.map((entry) => new Uint8Array(Buffer.from(entry, 'base64url'))),
-        )
-        after = page.nextCursor ?? null
-      } while (after !== null)
-      return entries
-    },
+    readTrustLog: (destination: ConfigDestination = {}) => readPagedTrustLog(request, destination),
     appendTrustLogEntry: (
       expectedHead: Uint8Array | null,
       entry: Uint8Array,
@@ -331,32 +363,11 @@ function configValueClient(request: Request, query: Query) {
         method: 'DELETE',
         body: JSON.stringify(input),
       }),
-    listSecrets: async (
+    listSecrets: (
       environment: string | null = 'default',
       destination: ConfigDestination = {},
       filters: { provider?: string; name?: string | null } = {},
-    ) => {
-      const items: ConfigSecret[] = []
-      let after: string | null = null
-      do {
-        const params: Record<string, string> = { limit: String(CONFIG_SECRETS_PAGE_LIMIT) }
-        if (environment !== null) params.environment = environment
-        if (filters.provider) params.provider = filters.provider
-        if (filters.name !== undefined) params.name = filters.name ?? ''
-        if (after) params.after = after
-        const page: { items: ConfigSecret[]; nextCursor?: string | null } = await request(
-          `/v1/config/secrets${query(params)}`,
-          destination,
-        )
-        items.push(...page.items)
-        after = page.nextCursor ?? null
-      } while (after)
-      return items.sort((left, right) =>
-        `${left.key}\0${left.environment}\0${left.scope}`.localeCompare(
-          `${right.key}\0${right.environment}\0${right.scope}`,
-        ),
-      )
-    },
+    ) => listPagedSecrets(request, query, environment, destination, filters),
     getSecret: (
       key: string,
       scope: ConfigScope,

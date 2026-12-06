@@ -11,6 +11,23 @@ export type RecordRouteRead =
 type GitShowResult = { exitCode: number; stdout: string; stderr: string }
 type GitShow = (root: string, commit: string) => GitShowResult
 
+function manifestEntryFailures(
+  entry: RecordRouteRead,
+  byRoute: ReadonlyMap<string, RecordRouteRead>,
+  exportedConstants: ReadonlySet<string>,
+  addedUnbounded: ReadonlySet<string>,
+): string[] {
+  const failures: string[] = []
+  if (byRoute.has(entry.route)) failures.push(`duplicate manifest entry ${entry.route}`)
+  if (entry.kind === 'unbounded' && !entry.reason.trim())
+    failures.push(`unbounded route ${entry.route} needs a reason`)
+  if (entry.kind === 'unbounded' && addedUnbounded.has(entry.route))
+    failures.push(`new unbounded list route ${entry.route}`)
+  if (entry.kind === 'list' && !exportedConstants.has(entry.cap))
+    failures.push(`${entry.route} page cap ${entry.cap} is not exported`)
+  return failures
+}
+
 export function recordRouteReadFailures(
   routes: readonly string[],
   entries: readonly RecordRouteRead[],
@@ -20,14 +37,8 @@ export function recordRouteReadFailures(
   const failures: string[] = []
   const byRoute = new Map<string, RecordRouteRead>()
   for (const entry of entries) {
-    if (byRoute.has(entry.route)) failures.push(`duplicate manifest entry ${entry.route}`)
+    failures.push(...manifestEntryFailures(entry, byRoute, exportedConstants, addedUnbounded))
     byRoute.set(entry.route, entry)
-    if (entry.kind === 'unbounded') {
-      if (!entry.reason.trim()) failures.push(`unbounded route ${entry.route} needs a reason`)
-      if (addedUnbounded.has(entry.route)) failures.push(`new unbounded list route ${entry.route}`)
-    }
-    if (entry.kind === 'list' && !exportedConstants.has(entry.cap))
-      failures.push(`${entry.route} page cap ${entry.cap} is not exported`)
   }
   for (const route of routes.filter((route) => route.startsWith('GET '))) {
     if (!byRoute.has(route)) failures.push(`unclassified GET route ${route}`)
