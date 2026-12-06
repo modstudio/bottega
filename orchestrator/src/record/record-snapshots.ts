@@ -6,12 +6,13 @@ import type { MachineRef } from '../../../shared/machine-label.ts'
 import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant, type TenantPrincipal } from '../../../shared/record/tenant.ts'
+import { RECORD_SNAPSHOTS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { recordDate } from '../../../shared/record-timestamp.ts'
 import { recordMachine } from './record-machine.ts'
 import { recordPool } from './record-pool.ts'
 import type { SnapshotListCursor } from './record-cursor.ts'
 
-export const RECORD_SNAPSHOTS_PAGE_LIMIT = 100
+export { RECORD_SNAPSHOTS_PAGE_LIMIT }
 
 export const SNAPSHOT_KINDS = ['state', 'blockers', 'health', 'jobs', 'agents'] as const
 export type SnapshotKind = (typeof SNAPSHOT_KINDS)[number]

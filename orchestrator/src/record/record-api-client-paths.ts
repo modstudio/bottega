@@ -7,6 +7,7 @@ import {
   RecordProjectsPageSchema,
   RecordProjectsSchema,
 } from '../../../shared/record-project-contract.ts'
+import { RECORD_PROJECTS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { RecordProjectPurgeResult } from './record-project-purge-contract.ts'
 
 export const RECORD_CONTEXT_ITEMS_ROUTE = '/v1/context-items'
@@ -197,7 +198,7 @@ export function projectIdentityClient(request: RecordClientRequest): ProjectIden
       do {
         const search = new URLSearchParams({
           spaceId: destination.destinationSpaceId,
-          limit: '100',
+          limit: String(RECORD_PROJECTS_PAGE_LIMIT),
         })
         if (after) search.set('after', after)
         const page = await request(`/v1/projects/page?${search}`, {

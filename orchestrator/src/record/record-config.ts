@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolvePersonalItemSpace } from '../../../shared/personal-item-space.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant, type TenantPrincipal } from '../../../shared/record/tenant.ts'
+import { CONFIG_SECRETS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { configAccessRemedy } from '../../../shared/record-remedies.ts'
 import { recordDate, recordIso } from '../../../shared/record-timestamp.ts'
 import {
@@ -18,7 +19,7 @@ import { ConfigServiceError, isUniqueViolation } from './record-config-error.ts'
 import { recordPool } from './record-pool.ts'
 
 export const CONFIG_SCOPES = ['user', 'space'] as const
-export const CONFIG_SECRETS_PAGE_LIMIT = 100
+export { CONFIG_SECRETS_PAGE_LIMIT }
 export type ConfigScope = (typeof CONFIG_SCOPES)[number]
 export type ConfigTenant = { url: string; personalSpaceId?: string | null } & TenantPrincipal
 export type ConfigWrapInput = {

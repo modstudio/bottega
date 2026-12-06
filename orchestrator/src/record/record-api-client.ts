@@ -13,6 +13,7 @@ import { hostedJsonFailureMessage, jsonBody } from '../../../shared/http-json.ts
 import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
 import { hostedRequestSafety, RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
+import { RECORD_SNAPSHOTS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { TableStorageMeasurement } from '../../../shared/storage-lifecycle.ts'
 import type { CanonFinding } from '../canon/canon-lint.ts'
 import type { DocGenerator } from '../doc/doc-generator.ts'
@@ -836,7 +837,7 @@ const recordSnapshotAndPublicDocClient = (
     const items: Awaited<ReturnType<RecordApiClient['listSnapshots']>>['items'] = []
     let after: string | null = null
     do {
-      const search = new URLSearchParams({ limit: '100' })
+      const search = new URLSearchParams({ limit: String(RECORD_SNAPSHOTS_PAGE_LIMIT) })
       if (after) search.set('after', after)
       const page = await request<{ items: typeof items; nextCursor: string | null }>(
         `/v1/snapshots?${search.toString()}`,

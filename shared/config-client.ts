@@ -18,6 +18,10 @@ import { tracedRecordFetch } from './record-call-trace.ts'
 import type { MachineCredentialWire } from './record-machine-credential.ts'
 import { readRecordMachineKey } from './record-machine-key.ts'
 import { RECORD_DOCTOR_REMEDY, RECORD_SIGN_IN_REMEDY } from './record-remedies.ts'
+import {
+  CONFIG_SECRETS_PAGE_LIMIT,
+  MACHINE_TRUST_LOG_PAGE_LIMIT,
+} from './record-paging-contract.ts'
 import { recordRequestHeaders } from './record-request-headers.ts'
 import { RECORD_WHOAMI_ROUTE } from './record-routes.ts'
 import { readRecordSessionToken, sendWithStoredRecordSessionToken } from './record-session.ts'
@@ -232,7 +236,7 @@ function configAuthorizationClient(request: Request) {
       const entries: Uint8Array[] = []
       let after: number | null = null
       do {
-        const search = new URLSearchParams({ limit: '100' })
+        const search = new URLSearchParams({ limit: String(MACHINE_TRUST_LOG_PAGE_LIMIT) })
         if (after !== null) search.set('after', String(after))
         const page = await request<{ entries: string[]; nextCursor: number | null }>(
           `/v1/config/trust-log?${search.toString()}`,
@@ -335,7 +339,7 @@ function configValueClient(request: Request, query: Query) {
       const items: ConfigSecret[] = []
       let after: string | null = null
       do {
-        const params: Record<string, string> = { limit: '100' }
+        const params: Record<string, string> = { limit: String(CONFIG_SECRETS_PAGE_LIMIT) }
         if (environment !== null) params.environment = environment
         if (filters.provider) params.provider = filters.provider
         if (filters.name !== undefined) params.name = filters.name ?? ''
