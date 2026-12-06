@@ -10,7 +10,7 @@ import {
   databaseLockHolder,
 } from '../../shared/database-lock-refusal.ts'
 import { embeddedDistributionManifest } from '../../shared/embedded-assets.ts'
-import { mainCheckoutOf } from '../../shared/git.ts'
+import { mainCheckoutOf, matchingDeclaredMainCheckout } from '../../shared/git.ts'
 import { installRoot, isAuthorizedPlatformInstallation } from '../../shared/install-root.ts'
 import { machineId, storedMachineId } from '../../shared/machine-config.ts'
 import type { QuestionIdentity, WorkflowCursorIdentityRow } from '../../shared/orch-contract.ts'
@@ -55,7 +55,8 @@ export function resolveHubRuntime(
   const embedded = embeddedDistributionManifest() !== null
   const mainCheckout = embedded
     ? null
-    : (env.BOTTEGA_MAIN_CHECKOUT ?? discoverCheckout(checkoutPath))
+    : (matchingDeclaredMainCheckout(checkoutPath, env.BOTTEGA_MAIN_CHECKOUT) ??
+      discoverCheckout(checkoutPath))
   return {
     mainCheckout,
     linkedCheckout: Boolean(mainCheckout && resolve(mainCheckout) !== resolve(checkoutPath)),

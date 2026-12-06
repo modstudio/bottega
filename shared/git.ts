@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDeadlineBreach, startBoundedSync } from './bounded-process.ts'
 import { BoundExceededError, type CallBudgetName } from './call-budgets.ts'
 
@@ -28,6 +28,35 @@ const checkoutLocationGitAnswers = new Map<string, GitResult>()
 const mainCheckoutAnswers = new Map<string, string>()
 
 const REF_GUARD_ROUTING = ['BOTTEGA_GUARDED_GIT_COMMON_DIR', 'BOTTEGA_ALLOWED_GIT_REF'] as const
+
+/**
+ * Reuse a declared main checkout only when this checkout's own git marker proves
+ * the relationship. A declaration inherited from a worker for another project
+ * is not evidence about this repository.
+ */
+export function matchingDeclaredMainCheckout(
+  checkoutPath: string,
+  declaredMain: string | undefined,
+): string | null {
+  if (!declaredMain) return null
+  try {
+    const checkout = realpathSync(checkoutPath)
+    const declared = realpathSync(declaredMain)
+    const dotGit = join(checkout, '.git')
+    if (statSync(dotGit).isDirectory()) return checkout === declared ? declared : null
+
+    const pointer = readFileSync(dotGit, 'utf8').trim()
+    if (!pointer.startsWith('gitdir: ')) return null
+    const gitDir = realpathSync(resolve(checkout, pointer.slice('gitdir: '.length).trim()))
+    const worktrees = realpathSync(join(declared, '.git', 'worktrees'))
+    const child = relative(worktrees, gitDir)
+    return child !== '' && child !== '..' && !child.startsWith(`..${sep}`) && !isAbsolute(child)
+      ? declared
+      : null
+  } catch {
+    return null
+  }
+}
 
 function localEnvVarQueryEnv(): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH ?? '/usr/bin:/bin' }

@@ -20,22 +20,48 @@ import {
 } from './database-location.ts'
 
 test('a declared main checkout answers linked binary identity without git', () => {
+  const root = join(tmpdir(), `declared-main-${randomUUID()}`)
+  const main = join(root, 'main')
+  const linked = join(root, 'linked')
+  const gitDir = join(main, '.git', 'worktrees', 'linked')
+  mkdirSync(gitDir, { recursive: true })
+  mkdirSync(join(linked, 'orchestrator'), { recursive: true })
+  writeFileSync(join(linked, '.git'), `gitdir: ${gitDir}\n`)
   const spawn = spyOn(Bun, 'spawnSync')
   try {
     const resolution = resolveDatabase(
-      '/main/checkout',
+      main,
       {
         HOME: '/fixture-home',
-        BOTTEGA_MAIN_CHECKOUT: '/main/checkout',
+        BOTTEGA_MAIN_CHECKOUT: main,
         BOTTEGA_ORCHESTRATOR_DB: '/fixture/orchestrator.db',
       },
-      '/main/checkout/.claude/worktrees/DEV-2739/orchestrator',
+      join(linked, 'orchestrator'),
     )
 
     expect(resolution.linkedWorktreeBinary).toBeTrue()
     expect(spawn).not.toHaveBeenCalled()
   } finally {
     spawn.mockRestore()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a foreign declared main does not identify this repository as linked', () => {
+  const root = join(tmpdir(), `foreign-declared-main-${randomUUID()}`)
+  const checkout = join(root, 'bottega')
+  mkdirSync(join(checkout, '.git'), { recursive: true })
+  try {
+    const resolution = resolveDatabase(
+      checkout,
+      { HOME: '/fixture-home', BOTTEGA_MAIN_CHECKOUT: '/Users/shmuel/Projects/segnavia' },
+      join(checkout, 'orchestrator'),
+    )
+
+    expect(resolution.linkedWorktreeBinary).toBeFalse()
+    expect(resolution.initializable).toBeTrue()
+  } finally {
+    rmSync(root, { recursive: true, force: true })
   }
 })
 

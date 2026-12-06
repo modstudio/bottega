@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { embeddedDistributionManifest } from '../../../shared/embedded-assets.ts'
-import { borrowedCheckoutOf, gitAt } from '../../../shared/git.ts'
+import { borrowedCheckoutOf, gitAt, matchingDeclaredMainCheckout } from '../../../shared/git.ts'
 import {
   isAuthorizedPlatformInstallation,
   runningInstallRoot,
@@ -50,11 +50,13 @@ function repositoryRootFromDeclaredMain(
 ): RepositoryRoot | null {
   const declared = env.BOTTEGA_MAIN_CHECKOUT
   if (!declared) return null
-  const root = realPathForPotentialPath(declared)
+  const checkout = dirname(binaryRoot)
+  const root = matchingDeclaredMainCheckout(checkout, declared)
+  if (!root) return null
   return {
     root,
     method: 'declared-main',
-    linked: realPathForPotentialPath(dirname(binaryRoot)) !== root,
+    linked: realPathForPotentialPath(checkout) !== root,
   }
 }
 
