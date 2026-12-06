@@ -29,10 +29,27 @@ type ProjectRegisterReads = {
   project: typeof import('../orchestrator/src/project/project-read.ts')
   presentation: typeof import('../orchestrator/src/project/project-list-json.ts')
   registration: typeof import('../orchestrator/src/project/project-registration.ts')
-  contract: typeof import('../shared/orch-contract.ts')
 }
 
 let loadedProjectRegisterReads: ProjectRegisterReads | undefined
+
+type RegisteredProject = ReturnType<ProjectRegisterReads['project']['projects']>[number]
+
+/** Publish the task reader's register row without probing repository state it does not consume. */
+function taskReadProjectJson(project: RegisteredProject, register: ProjectRegisterReads) {
+  const row = {
+    record_id: project.recordId,
+    name: project.name,
+    path: project.path,
+    stack: project.stack,
+    canon: project.canon,
+    settings: project.settings,
+  }
+  return Object.defineProperty(row, 'repository', {
+    enumerable: true,
+    get: () => register.presentation.listedProjectJson(project).repository,
+  })
+}
 
 /** Load the register implementation on its first read and reuse it for this process. */
 function projectRegisterReads(): ProjectRegisterReads {
@@ -48,7 +65,6 @@ function projectRegisterReads(): ProjectRegisterReads {
       require('../orchestrator/src/project/project-list-json.ts') as typeof import('../orchestrator/src/project/project-list-json.ts'),
     registration:
       require('../orchestrator/src/project/project-registration.ts') as typeof import('../orchestrator/src/project/project-registration.ts'),
-    contract: require('../shared/orch-contract.ts') as typeof import('../shared/orch-contract.ts'),
   }
   return loadedProjectRegisterReads
 }
@@ -124,11 +140,10 @@ export async function installCliProjectRegisterReader(): Promise<void> {
   const { installProjectRegisterReader } = await import('../hub/src/project-register-reader.ts')
   loadedProjectRegisterReads = undefined
   installProjectRegisterReader((options) => {
-    const { database, project, presentation, contract } = projectRegisterReads()
+    const register = projectRegisterReads()
+    const { database, project } = register
     return database.withReadOnlyDatabaseAccess(() =>
-      contract.OrchProjectListSchema.parse(
-        project.projects(options).map(presentation.listedProjectJson),
-      ),
+      project.projects(options).map((row) => taskReadProjectJson(row, register)),
     )
   })
 }

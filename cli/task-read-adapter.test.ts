@@ -1,6 +1,6 @@
 import '../hub/test/preload.ts'
 import { Database } from 'bun:sqlite'
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { applyMigrations as applyHubMigrations } from '../hub/src/migrations.ts'
 import { projectRegisterReader } from '../hub/src/project-register-reader.ts'
@@ -116,6 +116,23 @@ test('the standalone register reader returns schema-valid registered projects', 
       name: 'alpha',
     }),
   )
+})
+
+test('the standalone register reader defers repository probes until that field is read', async () => {
+  const spawn = spyOn(Bun, 'spawnSync')
+  try {
+    db().query("UPDATE project SET path = ? WHERE name = 'alpha'").run(process.cwd())
+    await installCliProjectRegisterReader()
+
+    const rows = projectRegisterReader()?.()
+
+    expect(rows).toContainEqual(expect.objectContaining({ record_id: projectRecordId, name: 'alpha' }))
+    expect(spawn).not.toHaveBeenCalled()
+    expect(rows?.find((row) => row.name === 'alpha')?.repository).toBe(true)
+    expect(spawn).toHaveBeenCalled()
+  } finally {
+    spawn.mockRestore()
+  }
 })
 
 test('the standalone register reader does not require writable store hooks', async () => {
