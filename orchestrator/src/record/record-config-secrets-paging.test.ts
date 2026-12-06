@@ -238,7 +238,7 @@ test('credential preference route and client select only the keyed project prefe
   )
   const client = configClient(
     { BOTTEGA_RECORD_API_URL: 'https://record.example.test' },
-    (input, init) => app.request(new Request(input, init)),
+    async (input, init) => app.request(new Request(input, init)),
     'token',
   )
   const address = {

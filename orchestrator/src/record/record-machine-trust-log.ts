@@ -18,13 +18,13 @@ export async function readMachineTrustLog(
   input: ConfigTenant & { limit: number; after: number | null },
 ): Promise<{ entries: Uint8Array[]; nextCursor: number | null }> {
   return tenant(input, async (tx) => {
-    const rows = await tx`
+    const rows = (await tx`
       SELECT seq, entry FROM machine_trust_log
       WHERE space_id=${input.spaceId}::uuid
         AND (${input.after}::integer IS NULL OR seq > ${input.after})
       ORDER BY seq
       LIMIT ${input.limit + 1}
-    `
+    `) as Array<Record<string, unknown>>
     const page = pageRecordItems(
       rows,
       input.limit,
