@@ -8,9 +8,9 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { bindTenant, type TenantPrincipal } from '../../../shared/record/tenant.ts'
 import { RECORD_SNAPSHOTS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { recordDate } from '../../../shared/record-timestamp.ts'
+import type { SnapshotListCursor } from './record-cursor.ts'
 import { recordMachine } from './record-machine.ts'
 import { recordPool } from './record-pool.ts'
-import type { SnapshotListCursor } from './record-cursor.ts'
 
 export { RECORD_SNAPSHOTS_PAGE_LIMIT }
 

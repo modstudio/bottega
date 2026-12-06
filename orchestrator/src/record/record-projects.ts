@@ -9,8 +9,8 @@ import { RECORD_PROJECTS_PAGE_LIMIT } from '../../../shared/record-paging-contra
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import { recordDate } from '../../../shared/record-timestamp.ts'
 import { repositoryVisibility } from '../../../shared/repository-visibility.ts'
-import { recordPool } from './record-pool.ts'
 import type { ProjectListCursor } from './record-cursor.ts'
+import { recordPool } from './record-pool.ts'
 import {
   type HostedProjectColumns,
   hostedProjectColumns,

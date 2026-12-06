@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import {
   baseRecordRouteReads,
-  recordRouteReadFailures,
   type RecordRouteRead,
+  recordRouteReadFailures,
 } from './check-record-route-reads.ts'
 
 const point: RecordRouteRead = { route: 'GET /v1/point', kind: 'point' }
