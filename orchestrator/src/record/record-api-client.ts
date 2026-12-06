@@ -13,7 +13,6 @@ import { hostedJsonFailureMessage, jsonBody } from '../../../shared/http-json.ts
 import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
 import { hostedRequestSafety, RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
-import { RECORD_SNAPSHOTS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { TableStorageMeasurement } from '../../../shared/storage-lifecycle.ts'
 import type { CanonFinding } from '../canon/canon-lint.ts'
 import type { DocGenerator } from '../doc/doc-generator.ts'
@@ -56,12 +55,12 @@ import {
   type RecordIdentityAndSpaceMethod,
   type RecordProjectSubjectMethod,
   type RecordRequestDestination,
-  type RecordSnapshotAndPublicDocMethod,
   type RecordWriteDestination,
   subjectMutationBody,
 } from './record-api-client-paths.ts'
 import { type RecordPortClient, recordPortClient } from './record-api-client-port.ts'
 import { RecordApiRequestError, responseRecord } from './record-api-client-response.ts'
+import { recordSnapshotClient } from './record-api-client-snapshots.ts'
 import {
   type RecordSpaceAgentClient,
   recordSpaceAgentClient,
@@ -790,7 +789,8 @@ export function recordApiClientOver(
     ...recordOutsideClient(request),
     ...recordSessionClient(request, recordIdentityResponse),
     ...recordIdentityAndSpaceClient(request),
-    ...recordSnapshotAndPublicDocClient(request, transport, origin),
+    ...recordSnapshotClient(request),
+    ...recordPublicDocClient(transport, origin),
     ...recordDocReadClient(request),
     ...recordDocWriteClient(request),
     ...recordContextItemClient(request),
@@ -822,31 +822,10 @@ export function recordApiClientOver(
   return client
 }
 
-const recordSnapshotAndPublicDocClient = (
-  request = recordApiRequest,
+const recordPublicDocClient = (
   transport: typeof fetch = apiFetch,
   origin: () => string = recordApiBaseUrl,
-): Pick<RecordApiClient, RecordSnapshotAndPublicDocMethod> => ({
-  putSnapshot: (kind, input, destination) =>
-    request(`/v1/snapshots/${kind}`, {
-      method: 'PUT',
-      body: JSON.stringify(input),
-      ...destination,
-    }),
-  listSnapshots: async () => {
-    const items: Awaited<ReturnType<RecordApiClient['listSnapshots']>>['items'] = []
-    let after: string | null = null
-    do {
-      const search = new URLSearchParams({ limit: String(RECORD_SNAPSHOTS_PAGE_LIMIT) })
-      if (after) search.set('after', after)
-      const page = await request<{ items: typeof items; nextCursor: string | null }>(
-        `/v1/snapshots?${search.toString()}`,
-      )
-      items.push(...page.items)
-      after = page.nextCursor
-    } while (after)
-    return { items }
-  },
+): Pick<RecordApiClient, 'listPublicDocs' | 'getPublicDoc' | 'searchPublicDocs'> => ({
   listPublicDocs: () => publicRequest('/public/v1/docs', transport, origin),
   getPublicDoc: (id) => publicRequest(`/public/v1/docs/${id}`, transport, origin),
   searchPublicDocs: (query) =>

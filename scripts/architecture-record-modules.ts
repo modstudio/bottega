@@ -335,6 +335,11 @@ export const recordModules: RecordModule[] = [
     '../../../shared/record-project-contract.ts',
     './record-project-purge-contract.ts',
   ]),
+  module('orchestrator/src/record/record-api-client-snapshots.ts', [
+    '../../../shared/record-paging-contract.ts',
+    './record-api-client-paths.ts',
+    './record-snapshots.ts',
+  ]),
   module('orchestrator/src/record/record-doc-command-check.ts', [
     '../doc/doc-command-check.ts',
     './record-doc-errors.ts',
@@ -769,6 +774,14 @@ export const recordModules: RecordModule[] = [
     'zod',
     './record-api-wire.ts',
     './record-config.ts',
+  ]),
+  module('orchestrator/src/record/record-api-snapshots.ts', [
+    'hono',
+    'zod',
+    './record-api-write-telemetry.ts',
+    './record-config.ts',
+    './record-cursor.ts',
+    './record-snapshots.ts',
   ]),
   module('orchestrator/src/record/record-credential.ts', [
     '../../../shared/credential.ts',

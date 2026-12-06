@@ -229,4 +229,14 @@ export const recordBindingModules: RecordModule[] = [
     './record-read-decision.ts',
     './record-write-authority.ts',
   ]),
+  module('orchestrator/src/record/record-api-tenant-refusal.ts', [
+    'hono',
+    'hono/http-exception',
+    '../../../shared/record-remedies.ts',
+    '../../../shared/record-space-request.ts',
+    './record-api-tenant.ts',
+    './record-api-write-telemetry.ts',
+    './record-config.ts',
+    './record-keyed-read.ts',
+  ]),
 ]

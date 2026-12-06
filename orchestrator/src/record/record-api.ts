@@ -10,12 +10,7 @@ import { DOC_AUDIENCES, DOC_KINDS, DOC_STATUSES, type DocAudience } from '../../
 import { isPersonalItem } from '../../../shared/personal-item-space.ts'
 import type { RecordClientAddresses } from '../../../shared/record-client-addresses.ts'
 import type { RecordProject } from '../../../shared/record-project-contract.ts'
-import {
-  RECORD_SIGN_IN_REMEDY,
-  recordCrossSpaceDestinationRefusal,
-  recordWriteSpaceRefusal,
-} from '../../../shared/record-remedies.ts'
-import { recordRequestNature } from '../../../shared/record-space-request.ts'
+import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import type { DocGenerator } from '../doc/doc-generator.ts'
 import { VERDICT_INPUT_SCHEMA, type VerdictInput } from '../verdict/verdict-payload.ts'
 import { VOID_EXCLUSION_REASON } from '../verdict/verdict-rules.ts'
@@ -56,9 +51,13 @@ import {
   registerRecordSessionRoutes,
 } from './record-api-session-routes.ts'
 import type { RecordSettingsRouteDeps } from './record-api-settings.ts'
+import {
+  type RecordSnapshotRouteDeps,
+  registerRecordSnapshotRoutes,
+} from './record-api-snapshots.ts'
 import { registerRecordSpaceAgentRoutes } from './record-api-space-agents.ts'
 import type { RecordSubjectRouteDeps } from './record-api-subjects.ts'
-import { requestTenant } from './record-api-tenant.ts'
+import { refusingRequestTenant } from './record-api-tenant-refusal.ts'
 import {
   base64urlSchema,
   decoded,
@@ -75,7 +74,6 @@ import {
 import { registerRecordWriteRoutes } from './record-api-write-routes.ts'
 import {
   type RecordWriteTelemetryEnvironment,
-  recordDestinationlessWrite,
   registerRecordWriteTelemetry,
 } from './record-api-write-telemetry.ts'
 import type { RecordIdentity } from './record-auth.ts'
@@ -91,12 +89,9 @@ import type {
 } from './record-context-items.ts'
 import {
   decodeRecordCursor,
-  decodeSnapshotListCursor,
   encodeRecordCursor,
-  encodeSnapshotListCursor,
   pageRecordItems,
   type RecordCursor,
-  type SnapshotListCursor,
 } from './record-cursor.ts'
 import type {
   RecordDoc,
@@ -106,7 +101,6 @@ import type {
   RecordDocOrderInput,
   RecordDocRevision,
 } from './record-docs.ts'
-import { recordRequestReadKind } from './record-keyed-read.ts'
 import type { RecordProjectPurgeResult } from './record-project-purge-contract.ts'
 import type { RecordProjectUpsertInput } from './record-projects.ts'
 import type {
@@ -122,20 +116,10 @@ import type {
   RecordRunsWindowInput,
 } from './record-runs.ts'
 import { runsWindowQuery } from './record-runs-window-query.ts'
-import {
-  RECORD_SNAPSHOTS_PAGE_LIMIT,
-  type RecordSnapshot,
-  SNAPSHOT_KINDS,
-  type SnapshotKind,
-} from './record-snapshots.ts'
 import type { RecordSpaceAgent } from './record-space-agents.ts'
 import type { RecordScore } from './record-verdicts.ts'
 
-export const SNAPSHOT_MAX_BYTES = 1024 * 1024
-const RECORD_API_POST_READ_ROUTES = new Set([
-  '/v1/task-flow/presence',
-  '/v1/task-flow/stage-summaries',
-])
+export { SNAPSHOT_MAX_BYTES } from './record-api-snapshots.ts'
 
 type ApiEnvironment = RecordWriteTelemetryEnvironment
 type Tenant = Omit<ConfigTenant, 'spaceIds'> & { spaceIds: string[]; uuidKeyedRead?: true }
@@ -148,6 +132,7 @@ type Deps = RecordSubjectRouteDeps &
   RecordChangeRouteDeps &
   RecordCredentialRouteDeps &
   RecordConfigRouteDeps &
+  RecordSnapshotRouteDeps &
   Parameters<typeof registerRecordWriteRoutes>[1] &
   RecordApiDeps
 type RecordApiDeps = RecordSessionRouteDeps &
@@ -283,17 +268,10 @@ type RecordApiDeps = RecordSessionRouteDeps &
       },
     ): Promise<RecordScore[]>
     countScores(input: Tenant): Promise<{ scores: number; voids: number }>
-    upsertSnapshot(
-      input: Tenant & { kind: SnapshotKind; machineId: string; payload: unknown },
-    ): Promise<{ takenAt: string }>
-    listSnapshots(
-      input: Tenant & { limit: number; after: SnapshotListCursor | null },
-    ): Promise<RecordSnapshot[]>
   } & RecordBoardDeps
 
 const limitSchema = z.coerce.number().int().min(1).max(100).default(20)
 const filterSchema = z.string().min(1).optional()
-const snapshotKindSchema = z.enum(SNAPSHOT_KINDS)
 const configScopeSchema = z.enum(CONFIG_SCOPES)
 const expectedVersionSchema = z.number().int().positive()
 const configBody = z.object({
@@ -394,39 +372,6 @@ function writeTelemetryDeps(deps: Deps) {
     database: deps.noDestinationWriteDatabase,
     counter: deps.noDestinationWriteCounter,
   }
-}
-
-function refusingRequestTenant(
-  context: Context<ApiEnvironment>,
-  recordUrl: string,
-  acrossReadableSpaces = false,
-): Tenant | null {
-  const route = context.req.path
-  const nature =
-    context.req.method === 'POST' && RECORD_API_POST_READ_ROUTES.has(route)
-      ? 'read'
-      : recordRequestNature(context.req.method)
-  if (nature === 'write') recordDestinationlessWrite(context)
-  const readKind = recordRequestReadKind(route, (name) => context.req.query(name))
-  const tenant = requestTenant(
-    context.get('identity'),
-    context.get('destinationSpaceId'),
-    nature,
-    recordUrl,
-    route,
-    readKind,
-    acrossReadableSpaces,
-  )
-  if (tenant && 'refused' in tenant) {
-    const refusal =
-      tenant.refused === 'cross-space-destination'
-        ? recordCrossSpaceDestinationRefusal()
-        : recordWriteSpaceRefusal()
-    throw new HTTPException(refusal.status, {
-      res: Response.json(refusal.body, { status: refusal.status }),
-    })
-  }
-  return tenant
 }
 
 function registerRecordCoreRoutes(
@@ -535,6 +480,7 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
     refusingRequestTenant(context, deps.recordUrl, acrossReadableSpaces)
   const { docScope, docIdScope } = recordDocumentScopes({ scope, readDoc: deps.readDoc })
   registerRecordCoreRoutes(app, deps, { scope, noSpace })
+  registerRecordSnapshotRoutes(app, deps, { scope, noSpace })
   app.get('/v1/runs', async (context) => {
     const tenant = scope(context)
     if (!tenant) return noSpace(context)
@@ -1033,59 +979,6 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
     } catch (error) {
       return writeError(context, error)
     }
-  })
-  app.put('/v1/snapshots/:kind', async (context) => {
-    const tenant = scope(context)
-    if (!tenant) return noSpace(context)
-    const kind = snapshotKindSchema.safeParse(context.req.param('kind'))
-    if (!kind.success) return context.json({ error: 'invalid snapshot kind' }, 400)
-    const body = z
-      .object({ machineId: z.string().uuid(), payload: z.json() })
-      .safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid snapshot' }, 400)
-    const bytes = new TextEncoder().encode(JSON.stringify(body.data.payload)).byteLength
-    if (bytes > SNAPSHOT_MAX_BYTES) {
-      return context.json({ error: `snapshot payload exceeds ${SNAPSHOT_MAX_BYTES} bytes` }, 413)
-    }
-    return context.json(await deps.upsertSnapshot({ ...tenant, kind: kind.data, ...body.data }))
-  })
-  app.get('/v1/snapshots', async (context) => {
-    const tenant = scope(context)
-    if (!tenant) return noSpace(context)
-    const parsed = z
-      .object({
-        limit: z.coerce.number().int().min(1).max(RECORD_SNAPSHOTS_PAGE_LIMIT).optional(),
-        after: z.string().optional(),
-      })
-      .safeParse(context.req.query())
-    if (!parsed.success)
-      return context.json(
-        {
-          error: `snapshot limit must be between 1 and ${RECORD_SNAPSHOTS_PAGE_LIMIT}; send a smaller limit`,
-        },
-        400,
-      )
-    let after: SnapshotListCursor | null = null
-    try {
-      after = parsed.data.after ? decodeSnapshotListCursor(parsed.data.after) : null
-    } catch {
-      return context.json({ error: 'snapshot after cursor is invalid; restart without after' }, 400)
-    }
-    const limit = parsed.data.limit ?? RECORD_SNAPSHOTS_PAGE_LIMIT
-    const items = await deps.listSnapshots({ ...tenant, limit, after })
-    const hasMore = items.length > limit
-    if (hasMore) items.pop()
-    const last = items.at(-1)
-    const nextCursor =
-      hasMore && last
-        ? encodeSnapshotListCursor({ kind: last.kind, machineId: last.machineId })
-        : null
-    if (parsed.data.limit === undefined && parsed.data.after === undefined && nextCursor)
-      return context.json(
-        { error: 'snapshot list exceeds the legacy response; upgrade the client to use paging' },
-        409,
-      )
-    return context.json({ items, nextCursor })
   })
   return app
 }
