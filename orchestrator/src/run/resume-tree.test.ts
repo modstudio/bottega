@@ -3,6 +3,7 @@ import { realpathOrSpelled, withoutTrailingSeparators } from '../git/checkout-id
 import {
   continuationBranchAvailability,
   continuationBranchPlan,
+  cursorTreeHoldsBranch,
   cursorTreeResumePlan,
   parseWorktreeList,
   type ResumeTreeFacts,
@@ -34,6 +35,14 @@ branch refs/heads/DEV-878-orch-5931
 `)
 
 describe('continuation branch availability', () => {
+  test('identifies only the named cursor tree as the branch holder', () => {
+    const cursorPath = '/projects/workshop/.claude/worktrees/landing'
+
+    expect(cursorTreeHoldsBranch('DEV-878-orch-5931', worktrees, cursorPath)).toBe(true)
+    expect(cursorTreeHoldsBranch('DEV-878-orch-5931', worktrees, '/projects/workshop')).toBe(false)
+    expect(cursorTreeHoldsBranch('DEV-878-orch-5931', worktrees, null)).toBe(false)
+  })
+
   test('compares paths after adapter-style trailing-separator normalization', () => {
     const canonicalPath = (path: string): string =>
       withoutTrailingSeparators(realpathOrSpelled(path))

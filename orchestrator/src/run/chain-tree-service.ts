@@ -21,6 +21,7 @@ import {
   type CursorTreeCandidate,
   continuationBranchAvailability,
   continuationBranchPlan,
+  cursorTreeHoldsBranch,
   cursorTreeResumePlan,
   parseWorktreeList,
   type ResumeTreePlan,
@@ -52,18 +53,6 @@ function cursorTreeCandidate(path: string | null): CursorTreeCandidate | null {
     path: canonical,
     cleanliness: status === null ? 'unknown' : status === '' ? 'clean' : 'dirty',
   }
-}
-
-function cursorTreeHoldsBranch(
-  projectPath: string,
-  branch: string,
-  cursorWorktree: string | null,
-): boolean {
-  if (!cursorWorktree) return false
-  const cursorPath = canonicalPath(cursorWorktree)
-  return parseWorktreeList(worktreeListPorcelain(projectPath)).some(
-    (tree) => tree.branch === branch && canonicalPath(tree.path) === cursorPath,
-  )
 }
 
 export function cursorTreeAttachment(input: {
@@ -352,7 +341,12 @@ export function prepareContinuationTreeAttachment(input: {
     retryCommand: input.retryCommand,
   })
   if (cursor) return cursor
-  if (cursorTreeHoldsBranch(input.projectPath, input.branch, input.cursorWorktree)) return null
+  const worktrees = parseWorktreeList(worktreeListPorcelain(input.projectPath)).map((tree) => ({
+    ...tree,
+    path: canonicalPath(tree.path),
+  }))
+  const cursorPath = input.cursorWorktree ? canonicalPath(input.cursorWorktree) : null
+  if (cursorTreeHoldsBranch(input.branch, worktrees, cursorPath)) return null
   const tree = prepareChainTreeAttachment({
     rootId: input.rootId,
     projectPath: input.projectPath,

@@ -87,6 +87,20 @@ export function cursorTreeResumePlan(input: {
 
 export type WorktreeCheckout = { path: string; branch: string | null }
 
+/** Decide whether the named cursor tree is the checkout suppressing ordinary attachment. */
+export function cursorTreeHoldsBranch(
+  branch: string,
+  worktrees: readonly WorktreeCheckout[],
+  cursorTreePath: string | null,
+): boolean {
+  return Boolean(
+    cursorTreePath &&
+      worktrees.some(
+        (worktree) => worktree.branch === branch && worktree.path === cursorTreePath,
+      ),
+  )
+}
+
 /** Parse Git's stable worktree inventory into the facts the decision consumes. */
 export function parseWorktreeList(porcelain: string): WorktreeCheckout[] {
   const worktrees: WorktreeCheckout[] = []
