@@ -13,6 +13,7 @@ import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-data
 import {
   type CursorTreeAttributionPort,
   chainTreePaths,
+  noCursorTreeAttribution,
   prepareContinuationTreeAttachment,
 } from './chain-tree-service.ts'
 import { latestCheckpoint } from './checkpoint.ts'
@@ -205,8 +206,7 @@ function retryContinuationAttachment(
     branch,
     branchTip: liveTip,
     cursorWorktree: input.cursorWorktree ?? null,
-    cursorTreeAttribution:
-      input.cursorTreeAttribution ?? (() => ({ ownerRunId: null, source: undefined })),
+    cursorTreeAttribution: input.cursorTreeAttribution ?? noCursorTreeAttribution,
     retryCommand: `${PLATFORM_SLUG} run retry ${input.id}`,
     base: liveTip ?? undefined,
   })

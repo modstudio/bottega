@@ -45,6 +45,11 @@ export type CursorTreeAttributionPort = (path: string) => {
   source: Worktree['source'] | undefined
 }
 
+export const noCursorTreeAttribution: CursorTreeAttributionPort = () => ({
+  ownerRunId: null,
+  source: undefined,
+})
+
 function cursorTreeCandidate(path: string | null): CursorTreeCandidate | null {
   if (!path) return null
   const canonical = canonicalPath(path)
@@ -407,8 +412,7 @@ export function continuationChainTree(input: {
           branch,
           branchTip,
           cursorWorktree: input.cursorWorktree ?? null,
-          cursorTreeAttribution:
-            input.cursorTreeAttribution ?? (() => ({ ownerRunId: null, source: undefined })),
+          cursorTreeAttribution: input.cursorTreeAttribution ?? noCursorTreeAttribution,
           retryCommand: `${PLATFORM_SLUG} run continue ${input.rootId}`,
         })
       : null
