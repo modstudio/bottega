@@ -117,7 +117,7 @@ test('a declared main checkout avoids rediscovering the checkout with git', () =
       },
     )
 
-    expect(runtime.mainCheckout).toBe(main)
+    expect(runtime.mainCheckout).toBe(realPathForPotentialPath(main))
     expect(runtime.linkedCheckout).toBeTrue()
   } finally {
     rmSync(root, { recursive: true, force: true })
