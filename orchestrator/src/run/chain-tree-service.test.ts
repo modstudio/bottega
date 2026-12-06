@@ -286,7 +286,7 @@ test('a tree outside the chain holding the branch blocks a detached chain tree',
   expect(branchOf(outsideTree)).toBe(branch)
 })
 
-test('a clean cursor tree holding the branch becomes the recorded continuation workspace', async () => {
+test('a later continue reuses and records the clean cursor tree from an earlier turn', async () => {
   const repository = trackResidue(join(dir, `cursor-tree-repo-${newRecordId()}`))
   const cursorTree = trackResidue(join(dir, `cursor-tree-held-${newRecordId()}`))
   const branch = 'DEV-2577-cursor-tree'
@@ -313,6 +313,12 @@ test('a clean cursor tree holding the branch becomes the recorded continuation w
     projectRecordId: projectId,
   })
   writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: git\n`)
+  db()
+    .query(
+      `UPDATE run SET cwd=?,worktree=?,branch=?,base_commit=?,worktree_source='git'
+        WHERE record_id=?`,
+    )
+    .run(cursorTree, cursorTree, branch, tip, root)
 
   const attachment = cursorTreeAttachment({
     rootId: root,
@@ -366,12 +372,19 @@ test('a dirty cursor tree holding the branch is not attached', () => {
   git(['branch', branch], repository)
   git(['worktree', 'add', '-q', cursorTree, branch], repository)
   const landingRun = addRun({ agent: 'harness', job: 'land', status: 'ok' })
+  const root = addRun({ agent: 'codex', job: 'implement', status: 'failed' })
   writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: worktree\n`)
   writeFileSync(join(cursorTree, 'dirty.txt'), 'uncommitted\n')
+  db()
+    .query(
+      `UPDATE run SET cwd=?,worktree=?,branch=?,base_commit=?,worktree_source='git'
+        WHERE record_id=?`,
+    )
+    .run(cursorTree, cursorTree, branch, git(['rev-parse', 'HEAD'], cursorTree), root)
 
   expect(
     cursorTreeAttachment({
-      rootId: addRun({ agent: 'codex', job: 'implement', status: 'failed' }),
+      rootId: root,
       projectPath: repository,
       branch,
       branchTip: git(['rev-parse', 'HEAD'], cursorTree),

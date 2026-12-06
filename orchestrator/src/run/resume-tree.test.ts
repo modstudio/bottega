@@ -72,6 +72,30 @@ describe('continuation branch availability', () => {
     ).toEqual({ action: 'use-cursor-tree', path: cursorPath })
   })
 
+  test('gives the named cursor tree precedence when an earlier turn recorded its path', () => {
+    const cursorPath = '/projects/workshop/.claude/worktrees/landing'
+    const cursorOnlyWorktrees = worktrees.slice(0, 1).concat(worktrees.slice(2))
+
+    expect(
+      continuationBranchAvailability(
+        'DEV-878-orch-5931',
+        '/projects/workshop/.claude/worktrees/orch-5931',
+        cursorOnlyWorktrees,
+        [cursorPath],
+        { path: cursorPath, cleanliness: 'clean' },
+      ),
+    ).toEqual({ action: 'use-cursor-tree', path: cursorPath })
+    expect(
+      continuationBranchAvailability(
+        'DEV-878-orch-5931',
+        '/projects/workshop/.claude/worktrees/orch-5931',
+        cursorOnlyWorktrees,
+        [cursorPath],
+        { path: cursorPath, cleanliness: 'dirty' },
+      ),
+    ).toEqual({ action: 'refuse', holdingPath: cursorPath })
+  })
+
   test.each(['dirty', 'unknown'] as const)(
     'refuses the named cursor tree when its cleanliness is %s',
     (cleanliness) => {

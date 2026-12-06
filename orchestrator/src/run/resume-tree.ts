@@ -116,7 +116,7 @@ export function continuationBranchAvailability(
     (worktree) =>
       worktree.branch === branch &&
       worktree.path !== recordedTreePath &&
-      !chainPaths.has(worktree.path),
+      (!chainPaths.has(worktree.path) || worktree.path === cursorTree?.path),
   )
   if (!holders.length) return { action: 'continue' }
   if (
