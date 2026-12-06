@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -10,6 +10,7 @@ import { db, nowIso } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { branchOf, git } from '../git/git-environment.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
+import * as projectLock from '../project/project-lock.ts'
 import {
   continuationChainTree,
   cursorTreeAttachment,
@@ -318,6 +319,7 @@ test('a clean cursor tree holding the branch becomes the recorded continuation w
     branch,
     branchTip: tip,
     cursorWorktree: cursorTree,
+    retryCommand: `${PLATFORM_SLUG} run continue ${root}`,
   })
 
   expect(attachment).toMatchObject({
@@ -367,8 +369,53 @@ test('a dirty cursor tree holding the branch is not attached', () => {
       branch,
       branchTip: git(['rev-parse', 'HEAD'], cursorTree),
       cursorWorktree: cursorTree,
+      retryCommand: `${PLATFORM_SLUG} run continue dirty-root`,
     }),
   ).toBeNull()
+})
+
+test('cursor attachment refuses when the selected tree becomes dirty before the locked recheck', () => {
+  const repository = trackResidue(join(dir, `cursor-tree-race-repo-${newRecordId()}`))
+  const cursorTree = trackResidue(join(dir, `cursor-tree-race-held-${newRecordId()}`))
+  const branch = 'DEV-2577-cursor-tree-race'
+  mkdirSync(repository)
+  git(['init', '-b', 'main'], repository)
+  git(['config', 'user.email', 'fixture@example.test'], repository)
+  git(['config', 'user.name', 'Fixture'], repository)
+  writeFileSync(join(repository, 'tracked.txt'), 'base\n')
+  writeFileSync(join(repository, '.gitignore'), '.orch-run\n')
+  git(['add', 'tracked.txt', '.gitignore'], repository)
+  git(['commit', '-qm', 'base'], repository)
+  git(['branch', branch], repository)
+  git(['worktree', 'add', '-q', cursorTree, branch], repository)
+  const root = addRun({ agent: 'codex', job: 'implement', status: 'failed' })
+  const landingRun = addRun({ agent: 'harness', job: 'land', status: 'ok' })
+  writeFileSync(join(cursorTree, '.orch-run'), `${landingRun}\n${repository}\nsource: git\n`)
+  const originalLease = projectLock.withWorktreeLease
+  const lease = spyOn(projectLock, 'withWorktreeLease').mockImplementation(
+    ((repoRoot, worktreePath, identity, action, timeoutMs) => {
+      writeFileSync(join(cursorTree, 'dirty-after-selection.txt'), 'uncommitted\n')
+      return originalLease(repoRoot, worktreePath, identity, action, timeoutMs)
+    }) as typeof projectLock.withWorktreeLease,
+  )
+
+  try {
+    expect(() =>
+      cursorTreeAttachment({
+        rootId: root,
+        projectPath: repository,
+        branch,
+        branchTip: git(['rev-parse', 'HEAD'], cursorTree),
+        cursorWorktree: cursorTree,
+        retryCommand: `${PLATFORM_SLUG} run continue ${root}`,
+      }),
+    ).toThrow(
+      `run ${root} cursor tree selection changed while attachment waited; ` +
+        `then retry ${PLATFORM_SLUG} run continue ${root}`,
+    )
+  } finally {
+    lease.mockRestore()
+  }
 })
 
 test("the latest turn's dirty tree on the branch remains attachable", () => {

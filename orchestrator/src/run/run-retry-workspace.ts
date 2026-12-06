@@ -12,9 +12,7 @@ import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
 import {
   chainTreePaths,
-  cursorTreeAttachment,
-  cursorTreeHoldsBranch,
-  prepareChainTreeAttachment,
+  prepareContinuationTreeAttachment,
 } from './chain-tree-service.ts'
 import { latestCheckpoint } from './checkpoint.ts'
 import { retryLaunchDecision } from './continuation-tree-decision.ts'
@@ -174,22 +172,6 @@ type WritingRetryWorkspaceInput = {
   cursorWorktree?: string | null
 }
 
-function retryChainTree(
-  input: WritingRetryWorkspaceInput,
-  projectPath: string,
-  branch: string,
-  tip: string | null,
-) {
-  return prepareChainTreeAttachment({
-    rootId: input.rootId,
-    projectPath,
-    branch,
-    branchTip: tip,
-    retryCommand: `${PLATFORM_SLUG} run retry ${input.id}`,
-    base: tip ?? undefined,
-  })
-}
-
 function retryResumeTreePlan(
   input: WritingRetryWorkspaceInput,
   project: NonNullable<ReturnType<typeof projectByName>>,
@@ -239,18 +221,16 @@ export function resolveWritingRetryWorkspace(
   }
   const liveTip = gitContext(project.path, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`)
   const relation = branchTipRelation(project.path, recordedTip, liveTip)
-  const cursorAttachment = cursorTreeAttachment({
+  const attachment = prepareContinuationTreeAttachment({
     rootId: input.rootId,
     projectPath: project.path,
     branch,
     branchTip: liveTip,
     cursorWorktree: input.cursorWorktree ?? null,
+    retryCommand: `${PLATFORM_SLUG} run retry ${input.id}`,
+    base: liveTip ?? undefined,
   })
-  const attachedTree =
-    cursorAttachment?.tree ??
-    (cursorTreeHoldsBranch(project.path, branch, input.cursorWorktree ?? null)
-      ? null
-      : retryChainTree(input, project.path, branch, liveTip))
+  const attachedTree = attachment?.tree ?? null
   const latestTreeLive =
     !input.strandedRecordOnly &&
     runAlive({
