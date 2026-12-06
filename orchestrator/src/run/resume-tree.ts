@@ -67,6 +67,24 @@ export type CursorTreeCandidate = {
   cleanliness: 'clean' | 'dirty' | 'unknown'
 }
 
+/** Turn a cursor-tree availability ruling into the corresponding attachment plan. */
+export function cursorTreeResumePlan(input: {
+  availability: ContinuationBranchAvailability
+  branch: string
+  branchTip: string | null
+  rootId: string
+}): Extract<ResumeTreePlan, { action: 'attach-cursor-tree' }> | null {
+  if (input.availability.action !== 'use-cursor-tree') return null
+  return {
+    action: 'attach-cursor-tree',
+    branch: input.branch,
+    path: input.availability.path,
+    tip: input.branchTip,
+    tipSource: input.branchTip ? 'branch ref' : null,
+    rootId: input.rootId,
+  }
+}
+
 export type WorktreeCheckout = { path: string; branch: string | null }
 
 /** Parse Git's stable worktree inventory into the facts the decision consumes. */

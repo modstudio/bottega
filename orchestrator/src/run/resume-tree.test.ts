@@ -3,6 +3,7 @@ import { realpathOrSpelled, withoutTrailingSeparators } from '../git/checkout-id
 import {
   continuationBranchAvailability,
   continuationBranchPlan,
+  cursorTreeResumePlan,
   parseWorktreeList,
   type ResumeTreeFacts,
   resumeCreationOptions,
@@ -136,6 +137,24 @@ describe('continuation branch availability', () => {
 })
 
 describe('resume tree decision', () => {
+  test('turns a cursor-tree availability ruling into the cursor attachment plan', () => {
+    expect(
+      cursorTreeResumePlan({
+        availability: { action: 'use-cursor-tree', path: '/worktrees/landing' },
+        branch: 'DEV-2577-orch-root',
+        branchTip: 'cursor-tip',
+        rootId: 'root-run',
+      }),
+    ).toEqual({
+      action: 'attach-cursor-tree',
+      branch: 'DEV-2577-orch-root',
+      path: '/worktrees/landing',
+      tip: 'cursor-tip',
+      tipSource: 'branch ref',
+      rootId: 'root-run',
+    })
+  })
+
   test('attaches the matching recorded tree without requiring a recoverable tip', () => {
     expect(
       resumeTreePlan({

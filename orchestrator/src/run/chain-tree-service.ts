@@ -23,6 +23,7 @@ import {
   type CursorTreeCandidate,
   continuationBranchAvailability,
   continuationBranchPlan,
+  cursorTreeResumePlan,
   parseWorktreeList,
   type ResumeTreePlan,
   resumeTreePlan,
@@ -121,15 +122,14 @@ export function cursorTreeAttachment(input: {
               `then retry ${input.retryCommand}`,
           )
         }
+        const plan = cursorTreeResumePlan({
+          availability: currentAvailability,
+          branch: input.branch,
+          branchTip: input.branchTip,
+          rootId: input.rootId,
+        })!
         return {
-          plan: {
-            action: 'attach-cursor-tree' as const,
-            branch: input.branch,
-            path: selectedPath,
-            tip: input.branchTip,
-            tipSource: input.branchTip ? ('branch ref' as const) : null,
-            rootId: input.rootId,
-          },
+          plan,
           tree: {
             ownerRunId: currentOwnerRunId,
             worktree: {
