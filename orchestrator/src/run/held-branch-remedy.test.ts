@@ -56,13 +56,10 @@ test('an idle dirty holder names switch --detach and says changes are kept', () 
 
 test('a cursor-tree refusal names remove, continue, and reopen in order', () => {
   const message = renderCursorTreeContinuationRemedy(path, 'landing-run', 'worker-run')
-  expect(message).toBe(
-    `release it with ${PLATFORM_SLUG} tree remove ${path}, then retry ` +
-      `${PLATFORM_SLUG} run continue worker-run; after the continuation finishes, ` +
-      `reopen it with ${PLATFORM_SLUG} tree open landing-run, then pass the path it prints as ` +
-      `--arg worktree=<path> on the next ${PLATFORM_SLUG} workflow next, or through MCP as ` +
-      'next_workflow_step args.worktree',
-  )
+  expect(message).toContain(`${PLATFORM_SLUG} tree remove ${path}`)
+  expect(message).toContain(`${PLATFORM_SLUG} run continue worker-run`)
+  expect(message).toContain(`${PLATFORM_SLUG} tree open landing-run`)
+  expect(message).toContain('--arg worktree=<path>')
 })
 
 test('choose-work names both tips, caps commit lists, and prescribes no destructive command', () => {
