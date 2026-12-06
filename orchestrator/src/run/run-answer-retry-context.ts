@@ -49,6 +49,11 @@ export function freshRetryContext(input: {
     rootCwd: input.row.root_cwd,
     rootRepo: input.row.repo,
   })
+  const instructions = continuationInstructionsForFreshRetry(
+    input.writesRepo,
+    input.id,
+    input.row.root_record_id,
+  )
   const workspace = input.needsWritingWorkspace
     ? resolveWritingRetryWorkspace({
         id: input.id,
@@ -67,11 +72,7 @@ export function freshRetryContext(input: {
   return {
     latestCheckout,
     checkout,
-    instructions: continuationInstructionsForFreshRetry(
-      input.writesRepo,
-      input.id,
-      input.row.root_record_id,
-    ),
+    instructions,
     workspace,
   }
 }
