@@ -9,6 +9,7 @@ import { recordApiTestApp } from '../../test/fixtures/record-api-app.ts'
 import { installRecordPool } from '../../test/fixtures/record-pool-injection.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { CONFIG_SECRETS_PAGE_LIMIT, listConfigSecrets } from './record-config.ts'
+import { readCredentialPreferences } from './record-credential.ts'
 
 const spaceId = '01990000-0000-7000-8000-000000027421'
 const userId = '01990000-0000-7000-8000-000000027422'
@@ -174,8 +175,55 @@ test('resolveHostedCredential filters secret and preference requests by the comp
   expect(paths).not.toContain('/v1/config/credential-preferences')
 })
 
-test('credential preference route validates and delegates the complete address key', async () => {
-  let received: Record<string, unknown> | null = null
+test('credential preference route and client select only the keyed project preference and fallback', async () => {
+  const projectId = '04990000-0000-7000-8000-000000000001'
+  const otherProjectId = '04990000-0000-7000-8000-000000000002'
+  const otherUserId = '04990000-0000-7000-8000-000000000003'
+  const otherSpaceId = '04990000-0000-7000-8000-000000000004'
+  await database.exec(`
+    RESET ROLE;
+    ALTER TABLE credential_payer_preference
+      DROP CONSTRAINT credential_payer_preference_values_check;
+    INSERT INTO space (id,name,slug,created_at)
+    VALUES ('${otherSpaceId}','Preference decoy','preference-decoy',now());
+    INSERT INTO "user" (id,email,name,created_at)
+    VALUES ('${otherUserId}','preference-decoy@example.test','Preference decoy',now());
+    UPDATE membership SET config_access=true
+    WHERE space_id='${spaceId}'::uuid AND user_id='${userId}'::uuid;
+    INSERT INTO project
+      (id,space_id,name,key_prefixes,canon,managed_context,require_clean_main,created_at)
+    VALUES
+      ('${projectId}','${spaceId}','preference-target',ARRAY['DEV'],false,false,true,now()),
+      ('${otherProjectId}','${spaceId}','preference-other',ARRAY['DEV'],false,false,true,now());
+    INSERT INTO credential_payer_preference
+      (id,space_id,user_id,project_id,provider,name,type,mode,environment,
+       preferred_payer,preferred_binding,updated_at)
+    VALUES
+      ('05990000-0000-7000-8000-000000000001','${spaceId}','${userId}','${projectId}',
+       'typesafe','worker','api-key','default','local','shared','project',now()),
+      ('05990000-0000-7000-8000-000000000002','${spaceId}','${userId}',NULL,
+       'typesafe','worker','api-key','default','local','personal','account',now()),
+      ('05990000-0000-7000-8000-000000000003','${spaceId}','${userId}','${projectId}',
+       'other','worker','api-key','default','local','personal','space',now()),
+      ('05990000-0000-7000-8000-000000000004','${spaceId}','${userId}','${projectId}',
+       'typesafe',NULL,'api-key','default','local','personal','space',now()),
+      ('05990000-0000-7000-8000-000000000005','${spaceId}','${userId}','${projectId}',
+       'typesafe','worker','other-type','default','local','personal','space',now()),
+      ('05990000-0000-7000-8000-000000000006','${spaceId}','${userId}','${projectId}',
+       'typesafe','worker','api-key','test','local','personal','space',now()),
+      ('05990000-0000-7000-8000-000000000007','${spaceId}','${userId}','${projectId}',
+       'typesafe','worker','api-key','default','other','personal','space',now()),
+      ('05990000-0000-7000-8000-000000000008','${spaceId}','${userId}','${otherProjectId}',
+       'typesafe','worker','api-key','default','local','personal','space',now()),
+      ('05990000-0000-7000-8000-000000000009','${spaceId}','${otherUserId}','${projectId}',
+       'typesafe','worker','api-key','default','local','personal','space',now()),
+      ('05990000-0000-7000-8000-000000000010','${otherSpaceId}','${otherUserId}',NULL,
+       'typesafe','worker','api-key','default','local','personal','space',now());
+    SET ROLE record_actor;
+    SELECT set_config('app.user_id','${userId}',false);
+    SELECT set_config('app.space_id','${spaceId}',false);
+    SELECT set_config('app.space_ids','${spaceId}',false);
+  `)
   const app = recordApiTestApp(
     identity,
     { ...idleSubjectDeps(), ...idleRecordApiDeps() },
@@ -183,31 +231,37 @@ test('credential preference route validates and delegates the complete address k
       listCredentialPreferences: async () => {
         throw new Error('keyed preference reads must not list')
       },
-      readCredentialPreferences: async (input: Record<string, unknown>) => {
-        received = input
-        return []
-      },
+      readCredentialPreferences: (input: Parameters<typeof readCredentialPreferences>[0]) =>
+        readCredentialPreferences({ ...input, url: fixtureUrl }),
     },
   )
-  const query = new URLSearchParams({
-    projectId: '',
+  const client = configClient(
+    { BOTTEGA_RECORD_API_URL: 'https://record.example.test' },
+    (input, init) => app.request(new Request(input, init)),
+    'token',
+  )
+  const address = {
+    projectId,
     provider: 'typesafe',
     name: 'worker',
     type: 'api-key',
-    mode: 'default',
-    environment: 'local',
+    mode: 'default' as const,
+    environment: 'local' as const,
+  }
+  const selected = await client.readCredentialPreferences(address, {
+    destinationSpaceId: spaceId,
   })
-  const response = await app.request(`/v1/config/credential-preferences?${query}`)
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({ items: [] })
-  expect(received).toMatchObject({
-    projectId: null,
-    provider: 'typesafe',
-    name: 'worker',
-    type: 'api-key',
-    mode: 'default',
-    environment: 'local',
-  })
+  expect(selected).toEqual([
+    expect.objectContaining({ projectId, payer: 'shared', binding: 'project' }),
+    expect.objectContaining({ projectId: null, payer: 'personal', binding: 'account' }),
+  ])
+  const fallback = await client.readCredentialPreferences(
+    { ...address, projectId: '04990000-0000-7000-8000-000000000099' },
+    { destinationSpaceId: spaceId },
+  )
+  expect(fallback).toEqual([
+    expect.objectContaining({ projectId: null, payer: 'personal', binding: 'account' }),
+  ])
 })
 
 test('config secret route emits and follows its production cursor across two database pages', async () => {
