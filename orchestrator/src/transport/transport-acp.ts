@@ -1,10 +1,13 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import {
   appendFileSync,
+  closeSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
@@ -14,6 +17,7 @@ import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../..
 import { gooseProviderFile } from '../agent/goose-provider.ts'
 import { terminateProcessGroup } from '../idle-kill.ts'
 import { acpHarnessAttachesProjectServers } from '../mcp/mcp-native-attachment.ts'
+import { createNoFollowFile } from '../no-follow-file.ts'
 import { lowerRunChildPriority } from '../run/run-child-priority.ts'
 import { runHarnessStateDir } from '../run-owned-paths.ts'
 import type { SandboxRuntimeConfig } from '../sandbox/sandbox.ts'
@@ -551,14 +555,33 @@ export function acpEnvironment(opts: TransportStartOpts): Record<string, string>
   return env
 }
 
-function writeGooseProviderFile(
-  opts: TransportStartOpts,
-  environment: Record<string, string>,
-): void {
+function ensureGooseProviderDirectory(path: string): void {
+  const entry = lstatSync(path, { throwIfNoEntry: false })
+  if (entry?.isSymbolicLink() || (entry && !entry.isDirectory()))
+    throw new Error(`goose provider refusal: ${path} is a symlink or non-directory`)
+  if (!entry) mkdirSync(path, { mode: 0o700 })
+}
+
+type GooseProviderConfig = { name: string; content: string }
+
+export function writeGooseProviderConfig(configHome: string, provider: GooseProviderConfig) {
+  const gooseDirectory = join(configHome, 'goose')
+  ensureGooseProviderDirectory(gooseDirectory)
+  const directory = join(gooseDirectory, 'custom_providers')
+  ensureGooseProviderDirectory(directory)
+  const path = join(directory, `${provider.name}.json`)
+  if (lstatSync(path, { throwIfNoEntry: false })) unlinkSync(path)
+  const fd = createNoFollowFile(path)
+  try {
+    writeFileSync(fd, provider.content)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function writeGooseProviderFile(opts: TransportStartOpts, env: Record<string, string>): void {
   if (opts.agent.harness !== 'goose') return
-  const contextLimit = environment.GOOSE_CONTEXT_LIMIT
-    ? Number(environment.GOOSE_CONTEXT_LIMIT)
-    : null
+  const contextLimit = env.GOOSE_CONTEXT_LIMIT ? Number(env.GOOSE_CONTEXT_LIMIT) : null
   const provider = gooseProviderFile({
     name: opts.agent.name,
     baseUrl: opts.agent.baseUrl,
@@ -567,9 +590,7 @@ function writeGooseProviderFile(
     requestSettings: opts.agent.requestSettings,
   })
   if (!provider) return
-  const directory = join(environment.XDG_CONFIG_HOME!, 'goose', 'custom_providers')
-  mkdirSync(directory, { recursive: true })
-  writeFileSync(join(directory, `${provider.name}.json`), provider.content)
+  writeGooseProviderConfig(env.XDG_CONFIG_HOME!, provider)
 }
 
 async function acpLaunchArgv(

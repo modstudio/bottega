@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs'
 import { type AskLoopback, startAskHttpEndpoint } from '../ask/ask.ts'
 import { worktreeGitDir } from '../git/git-environment.ts'
-import { runCheckpointHooksDir } from '../run-owned-paths.ts'
+import { runCheckpointHooksDir, runHarnessStateDir } from '../run-owned-paths.ts'
 import { codexWritableRoots } from '../sandbox/codex-sandbox.ts'
 import { writingAcpWritableRoots } from '../sandbox/sandbox.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -65,11 +65,17 @@ function prepareCheckpointContainment(facts: CheckpointContainment): CheckpointC
   return facts
 }
 
+/** Provision the run-owned state root granted to every sandboxed ACP writer. */
+export function prepareWritingAcpRunDirectories(writingAcp: boolean, runDir: string): void {
+  if (writingAcp) mkdirSync(runHarnessStateDir(runDir), { recursive: true, mode: 0o700 })
+}
+
 export function prepareCheckpoint(
   worktree: Worktree | null,
   writingAcp: boolean,
   runDir: string,
 ): CheckpointContainment {
+  prepareWritingAcpRunDirectories(writingAcp, runDir)
   const gitDir = writingAcp && worktree ? worktreeGitDir(worktree.path) : null
   return prepareCheckpointContainment(checkpointContainment(gitDir, writingAcp, runDir))
 }

@@ -34,6 +34,7 @@ import { targetGitEnvironment, worktreeGitDir } from '../git/git-environment.ts'
 import type { Project } from '../project/projects.ts'
 import { prepareSharedRefGuard, workerSharedGitRoots } from '../resources/ref-guard.ts'
 import { workerChildEnvironment } from '../run/run-worker-home.ts'
+import { runHarnessStateDir } from '../run-owned-paths.ts'
 import { median } from '../state/statistics.ts'
 import { confinedLaunchCwd } from './confined-launch-cwd.ts'
 import { launchHeadlessBrowserProbe } from './confinement-browser-probe.ts'
@@ -860,6 +861,7 @@ function createProbeFixture(root: string) {
   targets.push(runningInstallAccessTarget(runningInstall))
   mkdirSync(runtimeDir, { recursive: true })
   mkdirSync(scratchDir, { recursive: true })
+  mkdirSync(runHarnessStateDir(runtimeDir), { recursive: true, mode: 0o700 })
   mkdirSync(state.hubDirectory, { recursive: true })
   const hubWriter = openLiveHubFixture(hubDatabase)
   const { own, task: probeTask } = createProbeTaskFixture(

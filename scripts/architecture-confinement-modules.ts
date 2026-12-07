@@ -53,6 +53,7 @@ export const confinementModules: ConfinementModule[] = [
     'node:path',
     '../../../shared/bounded-process.ts',
   ]),
+  module('orchestrator/src/sandbox/sandbox-writable-roots.ts', []),
   module('orchestrator/src/sandbox/sandbox.ts', [
     '../../../shared/brand.ts',
     '../../../shared/file-backed-secret-paths.ts',
@@ -72,6 +73,7 @@ export const confinementModules: ConfinementModule[] = [
     './sandbox-area-read-profile.ts',
     './sandbox-runtime.ts',
     './sandbox-toolchain-path.ts',
+    './sandbox-writable-roots.ts',
     './weaker-network-isolation.ts',
     './worktree-root-entries.ts',
     './worker-runtime-read-carvebacks.ts',
@@ -138,6 +140,7 @@ export const confinementModules: ConfinementModule[] = [
     '../project/projects.ts',
     '../resources/ref-guard.ts',
     '../run/run-worker-home.ts',
+    '../run-owned-paths.ts',
     '../state/statistics.ts',
     './confinement-browser-probe.ts',
     './confined-launch-cwd.ts',

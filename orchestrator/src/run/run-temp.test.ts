@@ -19,6 +19,7 @@ import {
   writingAcpWritableRoots,
 } from '../sandbox/sandbox.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
+import { prepareWritingAcpRunDirectories } from './run-acp-writer.ts'
 import { prepareRunTemp } from './run-temp.ts'
 
 const sandboxRuntime = await sandboxRuntimeAvailability()
@@ -104,6 +105,7 @@ describe('confined run temp', () => {
         writingAcpWritableRoots(worktree, scratchDir, runtimeDir),
       )
       prepareRunTemp(temporaryDirectory)
+      prepareWritingAcpRunDirectories(true, runtimeDir)
       expect(existsSync(temporaryDirectory)).toBe(true)
       try {
         const environment = { ...process.env, CLAUDE_TMPDIR: fallback }

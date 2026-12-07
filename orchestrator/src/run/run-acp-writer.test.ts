@@ -1,14 +1,17 @@
 import { expect, test } from 'bun:test'
-import { resolve } from 'node:path'
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { isPathAtOrBelow } from '../artifact-paths.ts'
 import { startAskHttpEndpoint } from '../ask/ask.ts'
-import { runWorkerHomeDir } from '../run-owned-paths.ts'
+import { runHarnessStateDir, runWorkerHomeDir } from '../run-owned-paths.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import {
   bindContract,
   checkpointContainment,
   confinementRoots,
   disposeAskAfterStartup,
+  prepareCheckpoint,
   runRoots,
 } from './run-acp-writer.ts'
 
@@ -74,6 +77,20 @@ test('trusted writers keep their shared git roots and ordinary checkpoints', () 
     hooksDir: null,
     disableHooks: false,
   })
+})
+
+test('writing ACP provisioning creates its private harness root before launch', () => {
+  const root = mkdtempSync(join(tmpdir(), 'writing-acp-provision-'))
+  const runtimeDir = join(root, 'runtime')
+  const harnessDir = runHarnessStateDir(runtimeDir)
+  try {
+    expect(existsSync(harnessDir)).toBe(false)
+    prepareCheckpoint(null, true, runtimeDir)
+    expect(existsSync(harnessDir)).toBe(true)
+    expect(statSync(harnessDir).mode & 0o777).toBe(0o700)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 test('recorded confinement exposes sandbox roots and leaves host workers unproved', () => {
