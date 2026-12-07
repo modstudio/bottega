@@ -610,7 +610,7 @@ function createConfigClient(
               signal: init.signal ?? signal,
             })
           : await send(null, machineKey)
-        : await send(token, null)
+        : await send(token, forcedMachineKey)
       return configResponseBody<T>(response, route, `${baseUrl}${route}`)
     }
     const method = init.method?.toUpperCase() ?? 'GET'
