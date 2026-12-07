@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Project } from '../project/projects.ts'
-import { runHarnessStateDir, runTempDir, writingRunTempDir } from '../run-owned-paths.ts'
+import { runTempDir, writingRunTempDir } from '../run-owned-paths.ts'
 import {
   resetSandbox,
   sandboxLaunchArgv,
@@ -19,6 +19,7 @@ import {
   writingAcpWritableRoots,
 } from '../sandbox/sandbox.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
+import { prepareWritingAcpRunDirectories } from './run-acp-writer.ts'
 import { prepareRunTemp } from './run-temp.ts'
 
 const sandboxRuntime = await sandboxRuntimeAvailability()
@@ -104,7 +105,7 @@ describe('confined run temp', () => {
         writingAcpWritableRoots(worktree, scratchDir, runtimeDir),
       )
       prepareRunTemp(temporaryDirectory)
-      mkdirSync(runHarnessStateDir(runtimeDir), { recursive: true, mode: 0o700 })
+      prepareWritingAcpRunDirectories(true, runtimeDir)
       expect(existsSync(temporaryDirectory)).toBe(true)
       try {
         const environment = { ...process.env, CLAUDE_TMPDIR: fallback }

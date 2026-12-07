@@ -658,6 +658,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
       '../project/project-lock.ts',
       '../prose-service.ts',
       './run-process.ts',
+      './run-prelaunch-refusal.ts',
       './run-claim-host-capacity.ts',
       './run-host-capacity.ts',
       './run-board-prompt.ts',

@@ -4,6 +4,7 @@ import { db } from '../database/db.ts'
 import { RecipePrerequisiteError } from '../recipe/recipe-executable-preflight.ts'
 import { teardownTerminalRunResources } from '../resources/resource-ownership.ts'
 import { RequiredMcpProbeRefusalError } from '../sandbox/project-mcp-preflight.ts'
+import { WritableRootRefusalError } from '../sandbox/sandbox-writable-roots.ts'
 import { recordRunStartupFailure } from './run-startup-failure.ts'
 
 /** The failure kind a refused-before-launch run is recorded with. */
@@ -22,6 +23,7 @@ export function carriedRefusalFailure(
     return { failureKind: REFUSAL_FAILURE_KIND, mcpError: error.message }
   }
   if (error instanceof RecipePrerequisiteError) return { failureKind: 'prerequisite' }
+  if (error instanceof WritableRootRefusalError) return { failureKind: 'prerequisite' }
   return undefined
 }
 

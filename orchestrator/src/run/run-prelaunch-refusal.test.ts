@@ -6,6 +6,7 @@ import {
   RequiredMcpProbeRefusalError,
   requiredMcpProbeDecision,
 } from '../sandbox/project-mcp-preflight.ts'
+import { WritableRootRefusalError } from '../sandbox/sandbox-writable-roots.ts'
 import { carriedRefusalFailure, refuseUnstartedRun } from './run-prelaunch-refusal.ts'
 import { recordRunStartupFailure } from './run-startup-failure.ts'
 
@@ -22,6 +23,9 @@ test('carries the failure kind of recognized prelaunch refusals', () => {
   )
 
   expect(carriedRefusalFailure(prerequisite)).toEqual({ failureKind: 'prerequisite' })
+  expect(carriedRefusalFailure(new WritableRootRefusalError('missing root'))).toEqual({
+    failureKind: 'prerequisite',
+  })
   expect(carriedRefusalFailure(mcp)).toEqual({
     failureKind: 'mcp_unverified',
     mcpError: mcp.message,

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { createSandboxRuntimeConfig, sandboxLaunchArgv } from './sandbox.ts'
 
 test('sandbox launch refuses a missing writable root before building an argv', async () => {
@@ -25,7 +26,7 @@ test('sandbox launch refuses a missing writable root before building an argv', a
   await expect(
     sandboxLaunchArgv(profile, '/bin/true', [], '/tmp', process.env, launch),
   ).rejects.toThrow(
-    'sandbox refusal: granted writable roots do not exist: /missing/writable-root. The launch path must create each granted writable root before the sandbox argv is built.',
+    `${PLATFORM_SLUG} sandbox refusal: granted writable roots do not exist: /missing/writable-root. The launch path that grants each root must create it before sandboxLaunchArgv, as prepareWritingAcpRunDirectories does for the writer harness root.`,
   )
   expect(launched).toBe(false)
 })

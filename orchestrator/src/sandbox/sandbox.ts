@@ -42,7 +42,7 @@ import { linkedNodeModules, permittedNodeModuleCarvebacks } from './node-module-
 import { assembleAreaReadProfile } from './sandbox-area-read-profile.ts'
 import { launchWithSandboxRuntime, resetSandboxRuntime } from './sandbox-runtime.ts'
 import { sandboxDeveloperDirectory, sandboxToolchainPrefix } from './sandbox-toolchain-path.ts'
-import { missingWritableRoots } from './sandbox-writable-roots.ts'
+import { missingWritableRoots, WritableRootRefusalError } from './sandbox-writable-roots.ts'
 import { decideWeakerNetworkIsolation, endpointHost } from './weaker-network-isolation.ts'
 import { workerRuntimeReadCarvebacks } from './worker-runtime-read-carvebacks.ts'
 import { ownWorktreeRootEntries } from './worktree-root-entries.ts'
@@ -738,9 +738,9 @@ export async function sandboxLaunchArgv(
 ): Promise<string[]> {
   const missingRoots = missingWritableRoots(profile.filesystem.allowWrite, existsSync)
   if (missingRoots.length > 0) {
-    throw new Error(
-      `sandbox refusal: granted writable roots do not exist: ${missingRoots.join(', ')}. ` +
-        'The launch path must create each granted writable root before the sandbox argv is built.',
+    throw new WritableRootRefusalError(
+      `${PLATFORM_SLUG} sandbox refusal: granted writable roots do not exist: ${missingRoots.join(', ')}. ` +
+        'The launch path that grants each root must create it before sandboxLaunchArgv, as prepareWritingAcpRunDirectories does for the writer harness root.',
     )
   }
   ensureHubLoginTokenDirectory(environment)

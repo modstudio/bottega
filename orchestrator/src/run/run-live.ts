@@ -74,6 +74,7 @@ import type { GooseContextProfile } from './run-context-profile.ts'
 import { startRunAfterHostCapacity, waitForLiveRunHostCapacity } from './run-host-capacity.ts'
 import { type IdleKillState, idleSnapshotObserver, performIdleKill } from './run-idle-kill.ts'
 import { childEnv, errorTail, live, liveCheckpoints } from './run-process.ts'
+import { carriedRefusalFailure } from './run-prelaunch-refusal.ts'
 import { collectReplySource, parseContract, replyContract } from './run-reply-source.ts'
 import { checkpointRoot, resumeFacts } from './run-resume-kind.ts'
 import { firstThrottleObserver, throttleReplyError } from './run-throttle.ts'
@@ -1033,7 +1034,7 @@ export async function runLive(input: LiveInput): Promise<LiveResult> {
   } catch (e) {
     status = 'failed'
     error = errorTail(proc ? String((e as Error)?.stack ?? e) : String((e as Error)?.message ?? e))
-    failureKind = proc ? 'other' : 'harness'
+    failureKind = proc ? 'other' : (carriedRefusalFailure(e)?.failureKind ?? 'harness')
     await settleToolBurst(claim.id, toolBurst)
   }
   rearmWallDeadline = () => {}
