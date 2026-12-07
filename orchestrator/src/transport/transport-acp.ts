@@ -565,6 +565,7 @@ function ensureGooseProviderDirectory(path: string): void {
 type GooseProviderConfig = { name: string; content: string }
 
 export function writeGooseProviderConfig(configHome: string, provider: GooseProviderConfig) {
+  mkdirSync(configHome, { recursive: true, mode: 0o700 })
   const gooseDirectory = join(configHome, 'goose')
   ensureGooseProviderDirectory(gooseDirectory)
   const directory = join(gooseDirectory, 'custom_providers')

@@ -12,6 +12,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { writeGooseProviderConfig } from './transport-acp.ts'
 
+test('goose provider config creates an absent config home with private permissions', () => {
+  const root = mkdtempSync(join(tmpdir(), 'goose-provider-absent-config-home-'))
+  try {
+    const configHome = join(root, 'config')
+
+    writeGooseProviderConfig(configHome, { name: 'fixture', content: 'provider content' })
+
+    expect(
+      readFileSync(join(configHome, 'goose', 'custom_providers', 'fixture.json'), 'utf8'),
+    ).toBe('provider content')
+    expect(lstatSync(configHome).mode & 0o777).toBe(0o700)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('goose provider config replaces a file symlink without changing its target', () => {
   const root = mkdtempSync(join(tmpdir(), 'goose-provider-file-link-'))
   try {
