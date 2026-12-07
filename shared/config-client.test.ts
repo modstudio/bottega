@@ -210,7 +210,6 @@ test('stored-token config client keys memoized reads on the current session', as
   const originalStateHome = process.env[STATE_HOME_ENV]
   const originalKeyStore = process.env.BOTTEGA_KEYSTORE
   const authorizations: string[] = []
-  const apiKeys: Array<string | null> = []
   try {
     process.env[STATE_HOME_ENV] = stateHome
     process.env.BOTTEGA_KEYSTORE = 'file'
@@ -218,9 +217,7 @@ test('stored-token config client keys memoized reads on the current session', as
     const client = configClient(
       { BOTTEGA_RECORD_API_URL: 'https://record.test' },
       async (_input, init) => {
-        const headers = new Headers(init?.headers)
-        authorizations.push(headers.get('authorization') ?? '')
-        apiKeys.push(headers.get('x-api-key'))
+        authorizations.push(new Headers(init?.headers).get('authorization') ?? '')
         return Response.json({
           user: { id: authorizations.length === 1 ? 'first-user' : 'second-user' },
           activeSpaceId: null,
@@ -236,10 +233,53 @@ test('stored-token config client keys memoized reads on the current session', as
     await expect(client.whoami()).resolves.toMatchObject({ user: { id: 'second-user' } })
 
     expect(authorizations).toEqual(['Bearer first-token', 'Bearer second-token'])
-    expect(apiKeys).toEqual([null, null])
   } finally {
     forgetRecordSessionToken()
     rmSync(stateHome, { recursive: true, force: true })
+    if (originalStateHome === undefined) delete process.env[STATE_HOME_ENV]
+    else process.env[STATE_HOME_ENV] = originalStateHome
+    if (originalKeyStore === undefined) delete process.env.BOTTEGA_KEYSTORE
+    else process.env.BOTTEGA_KEYSTORE = originalKeyStore
+  }
+})
+
+test('stored-token config client prefers its stored session over its stored machine credential', async () => {
+  const configHome = mkdtempSync(join(tmpdir(), 'session-machine-config-client-'))
+  const stateHome = mkdtempSync(join(tmpdir(), 'session-machine-config-state-'))
+  const originalConfigHome = process.env[CONFIG_HOME_ENV]
+  const originalStateHome = process.env[STATE_HOME_ENV]
+  const originalKeyStore = process.env.BOTTEGA_KEYSTORE
+  let headers = new Headers()
+  try {
+    process.env[CONFIG_HOME_ENV] = configHome
+    process.env[STATE_HOME_ENV] = stateHome
+    process.env.BOTTEGA_KEYSTORE = 'file'
+    writeRecordSessionToken('stored-session-token')
+    writeRecordMachineKey('stored-machine-key')
+    const client = configClient(
+      { BOTTEGA_RECORD_API_URL: 'https://record.test' },
+      async (_input, init) => {
+        headers = new Headers(init?.headers)
+        return Response.json({
+          user: { id: 'session-user' },
+          activeSpaceId: 'space-a',
+          personalSpaceId: 'space-a',
+          memberships: [],
+        })
+      },
+    )
+
+    await client.whoami()
+
+    expect(headers.get('authorization')).toBe('Bearer stored-session-token')
+    expect(headers.has('x-api-key')).toBe(false)
+  } finally {
+    clearRecordMachineKey()
+    forgetRecordSessionToken()
+    rmSync(configHome, { recursive: true, force: true })
+    rmSync(stateHome, { recursive: true, force: true })
+    if (originalConfigHome === undefined) delete process.env[CONFIG_HOME_ENV]
+    else process.env[CONFIG_HOME_ENV] = originalConfigHome
     if (originalStateHome === undefined) delete process.env[STATE_HOME_ENV]
     else process.env[STATE_HOME_ENV] = originalStateHome
     if (originalKeyStore === undefined) delete process.env.BOTTEGA_KEYSTORE

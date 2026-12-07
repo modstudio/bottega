@@ -558,7 +558,7 @@ function createConfigClient(
       forcedMachineKey ?? (storedToken && !requestToken ? readRecordMachineKey() : null)
     const requestCredential = requestToken ?? machineKey
     if (!requestCredential) throw new ConfigClientError('not-configured', route)
-    const send = async (bearer: string | null, apiKey: string | null = machineKey) => {
+    const send = async (bearer: string | null, apiKey: string | null) => {
       if (!bearer && !apiKey) throw new ConfigClientError('not-configured', route)
       const headers = recordRequestHeaders({
         ...(bearer ? { bearerToken: bearer } : {}),
@@ -610,7 +610,9 @@ function createConfigClient(
               signal: init.signal ?? signal,
             })
           : await send(null, machineKey)
-        : await send(token, forcedMachineKey)
+        : forcedMachineKey
+          ? await send(null, forcedMachineKey)
+          : await send(token, null)
       return configResponseBody<T>(response, route, `${baseUrl}${route}`)
     }
     const method = init.method?.toUpperCase() ?? 'GET'
