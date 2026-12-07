@@ -558,13 +558,13 @@ export function acpEnvironment(opts: TransportStartOpts): Record<string, string>
 function ensureGooseProviderDirectory(path: string): void {
   const entry = lstatSync(path, { throwIfNoEntry: false })
   if (entry?.isSymbolicLink() || (entry && !entry.isDirectory()))
-    throw new Error(
-      `goose provider refusal: ${path} is not a real directory; remove the symlink or non-directory before launch`,
-    )
+    throw new Error(`goose provider refusal: ${path} is a symlink or non-directory`)
   if (!entry) mkdirSync(path, { mode: 0o700 })
 }
 
-export function writeGooseProviderConfig(configHome: string, provider: { name: string; content: string }) {
+type GooseProviderConfig = { name: string; content: string }
+
+export function writeGooseProviderConfig(configHome: string, provider: GooseProviderConfig) {
   const gooseDirectory = join(configHome, 'goose')
   ensureGooseProviderDirectory(gooseDirectory)
   const directory = join(gooseDirectory, 'custom_providers')
@@ -579,9 +579,9 @@ export function writeGooseProviderConfig(configHome: string, provider: { name: s
   }
 }
 
-function writeGooseProviderFile(opts: TransportStartOpts, environment: Record<string, string>): void {
+function writeGooseProviderFile(opts: TransportStartOpts, env: Record<string, string>): void {
   if (opts.agent.harness !== 'goose') return
-  const contextLimit = environment.GOOSE_CONTEXT_LIMIT ? Number(environment.GOOSE_CONTEXT_LIMIT) : null
+  const contextLimit = env.GOOSE_CONTEXT_LIMIT ? Number(env.GOOSE_CONTEXT_LIMIT) : null
   const provider = gooseProviderFile({
     name: opts.agent.name,
     baseUrl: opts.agent.baseUrl,
@@ -590,7 +590,7 @@ function writeGooseProviderFile(opts: TransportStartOpts, environment: Record<st
     requestSettings: opts.agent.requestSettings,
   })
   if (!provider) return
-  writeGooseProviderConfig(environment.XDG_CONFIG_HOME!, provider)
+  writeGooseProviderConfig(env.XDG_CONFIG_HOME!, provider)
 }
 
 async function acpLaunchArgv(

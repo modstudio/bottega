@@ -44,7 +44,7 @@ test('goose provider config refuses a symlinked directory without writing throug
 
     expect(() =>
       writeGooseProviderConfig(configHome, { name: 'fixture', content: 'provider content' }),
-    ).toThrow(`goose provider refusal: ${join(configHome, 'goose')} is not a real directory`)
+    ).toThrow(`goose provider refusal: ${join(configHome, 'goose')} is a symlink or non-directory`)
     expect(lstatSync(join(target, 'custom_providers'), { throwIfNoEntry: false })).toBeUndefined()
   } finally {
     rmSync(root, { recursive: true, force: true })

@@ -18,7 +18,7 @@ const REFUSAL_FAILURE_KIND = 'mcp_unverified'
  */
 export function carriedRefusalFailure(
   error: unknown,
-): { failureKind: string; mcpError?: string } | undefined {
+): { failureKind: typeof REFUSAL_FAILURE_KIND | 'prerequisite'; mcpError?: string } | undefined {
   if (error instanceof RequiredMcpProbeRefusalError) {
     return { failureKind: REFUSAL_FAILURE_KIND, mcpError: error.message }
   }
