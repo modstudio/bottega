@@ -715,6 +715,16 @@ export function sandboxRuntimeConfig(profile: SandboxRuntimeConfig): LibrarySand
   }
 }
 
+type PathExists = (path: string) => boolean
+
+/** Granted writable roots that cannot be represented faithfully in a sandbox launch. */
+export function missingWritableRoots(
+  allowWrite: readonly string[],
+  exists: PathExists,
+): string[] {
+  return allowWrite.filter((path) => !exists(path))
+}
+
 /** Quote argv into the command input that sandbox-runtime wraps behind an argv shell launch; mirrors the runtime's unexported utils/shell-quote so the srt CLI and this adapter re-parse identically. */
 function shellCommand(argv: string[]): string {
   return argv
@@ -733,11 +743,19 @@ export async function sandboxLaunchArgv(
   argv: string[],
   temporaryDirectory: string,
   environment: ConfigEnvironment = process.env,
+  launch: typeof launchWithSandboxRuntime = launchWithSandboxRuntime,
 ): Promise<string[]> {
+  const missingRoots = missingWritableRoots(profile.filesystem.allowWrite, existsSync)
+  if (missingRoots.length > 0) {
+    throw new Error(
+      `sandbox refusal: granted writable roots do not exist: ${missingRoots.join(', ')}. ` +
+        'The launch path must create each granted writable root before the sandbox argv is built.',
+    )
+  }
   ensureHubLoginTokenDirectory(environment)
   const config = sandboxRuntimeConfig(profile)
   const command = `${sandboxToolchainPrefix(process.platform, sandboxDeveloperDirectory())}${shellCommand([bin, ...argv])}`
-  return launchWithSandboxRuntime(config, command, temporaryDirectory, environment)
+  return launch(config, command, temporaryDirectory, environment)
 }
 
 /** Bind one run's temp directory into repeated SRT launches. */
