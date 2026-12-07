@@ -121,6 +121,7 @@ export const mcpBoundarySpecs: ImportBoundary[] = [
       '../recipe/recipe-executable-preflight.ts',
       '../resources/resource-ownership.ts',
       '../sandbox/project-mcp-preflight.ts',
+      '../sandbox/sandbox-writable-roots.ts',
       './run-startup-failure.ts',
     ],
     'Keep unstarted-run refusal as the single owner of its failure write and teardown.',

@@ -140,6 +140,7 @@ export const confinementModules: ConfinementModule[] = [
     '../project/projects.ts',
     '../resources/ref-guard.ts',
     '../run/run-worker-home.ts',
+    '../run-owned-paths.ts',
     '../state/statistics.ts',
     './confinement-browser-probe.ts',
     './confined-launch-cwd.ts',
