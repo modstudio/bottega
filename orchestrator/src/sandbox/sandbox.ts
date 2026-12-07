@@ -42,6 +42,7 @@ import { linkedNodeModules, permittedNodeModuleCarvebacks } from './node-module-
 import { assembleAreaReadProfile } from './sandbox-area-read-profile.ts'
 import { launchWithSandboxRuntime, resetSandboxRuntime } from './sandbox-runtime.ts'
 import { sandboxDeveloperDirectory, sandboxToolchainPrefix } from './sandbox-toolchain-path.ts'
+import { missingWritableRoots } from './sandbox-writable-roots.ts'
 import { decideWeakerNetworkIsolation, endpointHost } from './weaker-network-isolation.ts'
 import { workerRuntimeReadCarvebacks } from './worker-runtime-read-carvebacks.ts'
 import { ownWorktreeRootEntries } from './worktree-root-entries.ts'
@@ -713,16 +714,6 @@ export function sandboxRuntimeConfig(profile: SandboxRuntimeConfig): LibrarySand
       denyWrite: filesystem.denyWrite,
     },
   }
-}
-
-type PathExists = (path: string) => boolean
-
-/** Granted writable roots that cannot be represented faithfully in a sandbox launch. */
-export function missingWritableRoots(
-  allowWrite: readonly string[],
-  exists: PathExists,
-): string[] {
-  return allowWrite.filter((path) => !exists(path))
 }
 
 /** Quote argv into the command input that sandbox-runtime wraps behind an argv shell launch; mirrors the runtime's unexported utils/shell-quote so the srt CLI and this adapter re-parse identically. */
