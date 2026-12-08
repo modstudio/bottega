@@ -45,17 +45,16 @@ function connectionAddress(context: Context): string {
   }
 }
 
-const publicDocLimiter = rateLimiter({
-  windowMs: PUBLIC_DOC_RATE_WINDOW_MS,
-  limit: PUBLIC_DOC_RATE_LIMIT,
-  store: new MemoryStore(),
-  keyGenerator: (context) => context.req.header('Fly-Client-IP') ?? connectionAddress(context),
-})
-
 export function registerPublicDocRoutes<E extends Env>(
   app: Hono<E>,
   deps: PublicDocRouteDeps,
 ): void {
+  const publicDocLimiter = rateLimiter({
+    windowMs: PUBLIC_DOC_RATE_WINDOW_MS,
+    limit: PUBLIC_DOC_RATE_LIMIT,
+    store: new MemoryStore(),
+    keyGenerator: (context) => context.req.header('Fly-Client-IP') ?? connectionAddress(context),
+  })
   app.use('/public/v1/*', publicDocLimiter)
   app.get('/public/v1/docs', async (context) => {
     const items = await deps.listPublicDocs({ url: deps.recordUrl })
