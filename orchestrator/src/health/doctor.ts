@@ -76,6 +76,7 @@ import {
 import { type HarnessName, harnessInstallRoute } from '../setup/setup-mcp.ts'
 import { keepTreeHold } from '../worktree/keep-tree-hold.ts'
 import { worktreeDirty } from '../worktree/worktree-attribution.ts'
+import { claudeSigninDoctorReport } from './claude-signin-doctor.ts'
 import { configuredDelegationDoctorLines } from './delegation-doctor.ts'
 import { reportRecordDoctor } from './doctor-record.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
@@ -553,6 +554,9 @@ async function reportInstallationStatus(
   )
   for (const line of launchAgents.lines) log(line)
   if (launchAgents.failed) exitCode(1)
+  const claudeSignin = await claudeSigninDoctorReport(registeredProjects())
+  for (const line of claudeSignin.lines) log(line)
+  if (claudeSignin.failed) exitCode(1)
 }
 
 async function reportProjectAgentKeys(log: DoctorPresentation['log']): Promise<void> {

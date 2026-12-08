@@ -9,6 +9,7 @@ import {
   schedulePlatformSupported,
 } from '../../../shared/schedule-policy.ts'
 import type { Project, ProjectSettings } from '../project/projects.ts'
+import type { ClaudeSigninPlanFact } from './claude-signin.ts'
 import { developerNodeNotice } from './developer-node.ts'
 import {
   harnessInstallPrerequisiteNotice,
@@ -124,6 +125,7 @@ export type SetupPlan = {
   questions: SetupQuestion[]
   notices: SetupNotice[]
   githubTokenProbe?: GitHubTokenProbe
+  claudeSignin?: ClaudeSigninPlanFact
   cloneProjects?: Array<{ project: SetupCloneCandidate & { repository: string }; path: string }>
   folderSelection: { options: Array<{ path: string; name: string }>; defaults: string[] }
   mcpConfigMigrations?: McpConfigMigration[]

@@ -89,6 +89,11 @@ export const MACHINE_CONFIG = {
   'machine.former_short_names': { type: 'string', default: '' },
   'machine.level': { type: 'string', default: 'full', values: MACHINE_LEVELS },
   'machine.global_use': { type: 'string', default: 'on', values: ['on', 'off'] },
+  'machine.claude_token_signin': {
+    type: 'string',
+    default: 'off',
+    values: ['on', 'off'],
+  },
   'machine.keystore': {
     environment: KEYSTORE_ENV,
     type: 'string',

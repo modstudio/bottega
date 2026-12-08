@@ -24,6 +24,7 @@ import {
   requireRecordSpaceMembership,
 } from '../record/record-space.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
+import { gatherClaudeSigninPlanFact } from './claude-signin.ts'
 import { gatherProviderCredentialTrustFacts } from './provider-credential-trust.ts'
 import { gatherRepositoryFactsReport } from './repository-facts.ts'
 import {
@@ -176,6 +177,7 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
     githubTokenProbe,
     hostedCloneProjects,
   )
+  plan.claudeSignin = await gatherClaudeSigninPlanFact(state.projects)
   if (hostedReadNotice) plan.notices.push(hostedReadNotice)
   await addDeclaredAgentsToPlan(
     plan,

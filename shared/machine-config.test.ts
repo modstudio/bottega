@@ -66,6 +66,21 @@ describe('stored machine names', () => {
 })
 
 describe('machine config resolution', () => {
+  test('claude token sign-in defaults off and accepts only on or off', () => {
+    const root = mkdtempSync(join(tmpdir(), 'machine-claude-signin-'))
+    try {
+      const env = { HOME: root, [CONFIG_HOME_ENV]: join(root, 'config') }
+      expect(readMachineValue('machine.claude_token_signin', env)).toBe('off')
+      setMachineValue('machine.claude_token_signin', 'on', env)
+      expect(readMachineValue('machine.claude_token_signin', env)).toBe('on')
+      expect(() => setMachineValue('machine.claude_token_signin', 'sometimes', env)).toThrow(
+        'must be one of on, off',
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('former machine name parsing removes duplicate tokens', () => {
     expect(parseFormerShortNames('old,older,old')).toEqual(['old', 'older'])
   })

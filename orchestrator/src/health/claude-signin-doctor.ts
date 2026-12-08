@@ -1,0 +1,81 @@
+// concern: claude-signin-doctor
+/** Diagnoses the setup-owned interactive Claude Code sign-in shim. */
+
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
+import { claudeOAuthCredentialSetCommand } from '../agent/claude-oauth-token.ts'
+import type { Project } from '../project/projects.ts'
+import {
+  type ClaudeSigninInstallationState,
+  gatherClaudeSigninPlanFact,
+  inspectClaudeSigninInstallation,
+} from '../setup/claude-signin.ts'
+
+export type ClaudeSigninDoctorFact = {
+  enabled: boolean
+  installation: ClaudeSigninInstallationState | null
+  signIn: 'login' | 'token' | 'none'
+  loginEnds: string | null
+}
+
+export type ClaudeSigninDoctorReport = { lines: string[]; failed: boolean }
+
+export function renderClaudeSigninDoctor(fact: ClaudeSigninDoctorFact): ClaudeSigninDoctorReport {
+  if (!fact.enabled) return { lines: ['claude sign-in off'], failed: false }
+  const use =
+    fact.signIn === 'login'
+      ? `login${fact.loginEnds ? ` (ends ${fact.loginEnds})` : ''}`
+      : fact.signIn
+  const lines = [`claude sign-in on · ${fact.installation ?? 'missing'} · would use ${use}`]
+  if (fact.installation !== 'installed') lines.push(`  ${PLATFORM_SLUG} machine setup apply`)
+  if (fact.signIn === 'none') lines.push(`  ${claudeOAuthCredentialSetCommand()}`)
+  return { lines, failed: fact.installation !== 'installed' || fact.signIn === 'none' }
+}
+
+type LoginProbe = () => { signedIn: boolean; ends: string | null }
+
+function storedLoginProbe(): ReturnType<LoginProbe> {
+  const bin = Bun.which('claude', { PATH: process.env.PATH })
+  if (!bin) return { signedIn: false, ends: null }
+  const environment = { ...process.env }
+  delete environment.CLAUDE_CODE_OAUTH_TOKEN
+  delete environment.ANTHROPIC_API_KEY
+  delete environment.ANTHROPIC_AUTH_TOKEN
+  try {
+    const result = Bun.spawnSync([bin, 'auth', 'status', '--text'], {
+      env: environment,
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: 3_000,
+    })
+    if (result.exitCode !== 0) return { signedIn: false, ends: null }
+    const output = `${result.stdout.toString()}\n${result.stderr.toString()}`
+    const ends = output.match(/^Sign-in ends:\s*(.+)$/im)?.[1]?.trim() ?? null
+    return { signedIn: true, ends }
+  } catch {
+    return { signedIn: false, ends: null }
+  }
+}
+
+export async function claudeSigninDoctorReport(
+  projects: readonly Project[],
+  environment: Record<string, string | undefined> = process.env,
+  probeLogin: LoginProbe = storedLoginProbe,
+): Promise<ClaudeSigninDoctorReport> {
+  const enabled = readMachineValue('machine.claude_token_signin', environment) === 'on'
+  if (!enabled)
+    return renderClaudeSigninDoctor({
+      enabled,
+      installation: null,
+      signIn: 'none',
+      loginEnds: null,
+    })
+  const plan = await gatherClaudeSigninPlanFact(projects, environment)
+  const login = probeLogin()
+  return renderClaudeSigninDoctor({
+    enabled,
+    installation: await inspectClaudeSigninInstallation(plan.project, environment),
+    signIn: login.signedIn ? 'login' : plan.project ? 'token' : 'none',
+    loginEnds: login.ends,
+  })
+}
