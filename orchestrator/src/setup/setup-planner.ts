@@ -96,6 +96,8 @@ export type SetupAction =
     }
   | { kind: 'migrate-environment' }
   | { kind: 'gh-sign-in'; bin: string }
+  | { kind: 'install-claude-signin'; project: string | null; probeError: string | null }
+  | { kind: 'remove-claude-signin' }
   | {
       kind: 'clone-project'
       bin: string
@@ -111,6 +113,8 @@ export function setupActionPrerequisiteKinds(
   if (kind === 'add' || kind === 'set') return ['migrate-environment']
   if (kind === 'install-verify') return ['migrate-environment']
   if (kind === 'gh-sign-in') return ['migrate-environment']
+  if (kind === 'install-claude-signin' || kind === 'remove-claude-signin')
+    return ['migrate-environment']
   if (kind === 'clone-project') return ['gh-sign-in']
   if (kind === 'install-schedules') return ['set-machine-level']
   return []
@@ -127,6 +131,8 @@ export function setupActionChangesMachine(action: SetupAction): boolean {
     case 'install-harness':
     case 'migrate-environment':
     case 'gh-sign-in':
+    case 'install-claude-signin':
+    case 'remove-claude-signin':
     case 'clone-project':
     case 'install-verify':
     case 'set-machine-level':
@@ -156,6 +162,10 @@ export function setupActionLine(action: SetupAction): string {
       return 'Migrate operator environment names'
     case 'gh-sign-in':
       return 'Sign in gh to github.com'
+    case 'install-claude-signin':
+      return 'Install Claude sign-in wrapper'
+    case 'remove-claude-signin':
+      return 'Remove Claude sign-in wrapper'
     case 'clone-project':
       return `Clone project ${action.project.name} (${action.path})`
     case 'install-verify':
@@ -425,6 +435,15 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     gh?.path && !gh.loggedIn && plan.githubTokenProbe?.state === 'resolved'
       ? { kind: 'gh-sign-in', bin: gh.path }
       : null
+  const claudeSignin: SetupAction | null = plan.claudeSignin?.enabled
+    ? {
+        kind: 'install-claude-signin',
+        project: plan.claudeSignin.project,
+        probeError: plan.claudeSignin.probeError,
+      }
+    : plan.claudeSignin?.residue
+      ? { kind: 'remove-claude-signin' }
+      : null
   const clones: SetupAction[] = (plan.cloneProjects ?? []).map(({ project, path }) => ({
     kind: 'clone-project',
     bin: gh.path!,
@@ -445,6 +464,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     ...(keystore ? [keystore] : []),
     { kind: 'migrate-environment' },
     ...(ghSignIn ? [ghSignIn] : []),
+    ...(claudeSignin ? [claudeSignin] : []),
     ...clones,
     ...(globalUse ? [globalUse] : []),
     ...(machineLevel ? [machineLevel] : []),

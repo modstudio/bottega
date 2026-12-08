@@ -4,7 +4,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { which } from 'bun'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { type InstallationKind, installationIdentity } from '../../../shared/install-root.ts'
 import {
   type MachineLevel,
   readDelegationSettings,
@@ -13,7 +12,6 @@ import {
 import { doctorAgentStatus } from '../agent/agent-auth.ts'
 import { AGENTS, type AgentRow, agentRows } from '../agent/agent-registry.ts'
 import { type Agent, cliVersion, versionBelow } from '../agent/agents.ts'
-import { cliVersionAt } from '../agent/cli-version.ts'
 import { decideEffectiveEndpointApiKey, endpointApiKeyResolves } from '../agent/endpoint-api-key.ts'
 import {
   ensureLocalHealth,
@@ -30,7 +28,7 @@ import {
   wakeStatus,
 } from '../agent/model-host.ts'
 import { workerHarnessName } from '../agent/worker-launch-env.ts'
-import { DATABASE_RESOLUTION, DB_PATH, databaseOpenMode, db } from '../database/db.ts'
+import { db } from '../database/db.ts'
 import { runTotals } from '../evidence/evidence-query.ts'
 import {
   type FocusedTestDeclaration,
@@ -62,11 +60,9 @@ import {
 } from '../resources/resource-claims.ts'
 import { terminalDockerRetentionReasonForRun } from '../resources/resource-ownership.ts'
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
-import { runTaskReferenceDoctorLine } from '../run/run-task-linking.ts'
 import { type RuntimeAvailability, sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
 import { gwetAc1, quadraticWeightedKappa } from '../score/agreement.ts'
 import { DELIVERY, FIDELITY, QUALITY } from '../score/score.ts'
-import { developerNodeDoctorLines } from '../setup/developer-node.ts'
 import {
   harnessInstallPrerequisiteAvailability,
   harnessInstallPrerequisiteNotice,
@@ -79,7 +75,7 @@ import { worktreeDirty } from '../worktree/worktree-attribution.ts'
 import { configuredDelegationDoctorLines } from './delegation-doctor.ts'
 import { reportRecordDoctor } from './doctor-record.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
-import { launchAgentDoctorReport } from './launch-agent-doctor.ts'
+import { reportInstallationStatus } from './installation-doctor.ts'
 import { reportProviderCredentialTrustDoctor } from './provider-credential-trust-doctor.ts'
 import { reportProjectLifecycles } from './recipe-executable-doctor.ts'
 import { type RetrievalCheckResult, reportRetrieval } from './retrieval-doctor.ts'
@@ -504,55 +500,6 @@ function reportHarnessInstallPrerequisites(log: DoctorPresentation['log']): void
     const missing = missingHarnessInstallPrerequisites(route, available)
     if (missing.length) log(harnessInstallPrerequisiteDoctorLine(harness, agentNames, missing))
   }
-}
-
-async function reportDatabaseStatus(log: DoctorPresentation['log']): Promise<void> {
-  db()
-  log(`database       ${DB_PATH}`)
-  log(`open mode      ${databaseOpenMode()}`)
-  const { expectedSchemaHash, canonicalSchemaHash, schemaVersionLabel } = await import(
-    '../database/migrations.ts'
-  )
-  log(`schema hash    ${canonicalSchemaHash(db()) === expectedSchemaHash() ? 'match' : 'DRIFT'}`)
-  log(`schema version ${schemaVersionLabel(db())}`)
-  const resolution = DATABASE_RESOLUTION()
-  log(`resolved by    ${resolution.method}`)
-  if (resolution.registeredPath && resolution.registeredPath !== DB_PATH)
-    log(`registered     ${resolution.registeredPath}  (resolved path won)`)
-  log(await runTaskReferenceDoctorLine())
-}
-
-async function reportInstallationStatus(
-  presentation: Pick<DoctorPresentation, 'log' | 'exitCode'>,
-  machineLevel: MachineLevel,
-): Promise<void> {
-  const { log, exitCode } = presentation
-  await reportDatabaseStatus(log)
-  let installationKind: InstallationKind | null = null
-  try {
-    installationKind = installationIdentity(import.meta.dir, {}).kind
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    log(`installation   identity unreadable — ${message}`)
-    exitCode(1)
-  }
-  const nodePath = Bun.which('node', { PATH: process.env.PATH })
-  const nodeVersion = cliVersionAt(nodePath)
-  for (const line of developerNodeDoctorLines(installationKind, nodePath, nodeVersion)) log(line)
-  const pythonPath = Bun.which('python3', { PATH: process.env.PATH })
-  if (pythonPath) log(`python3        ${pythonPath}`)
-  else {
-    log(`python3        MISSING — install Python 3, then re-run ${PLATFORM_SLUG} machine doctor`)
-    exitCode(1)
-  }
-  const launchAgents = await launchAgentDoctorReport(
-    process.platform,
-    undefined,
-    installationKind,
-    machineLevel,
-  )
-  for (const line of launchAgents.lines) log(line)
-  if (launchAgents.failed) exitCode(1)
 }
 
 async function reportProjectAgentKeys(log: DoctorPresentation['log']): Promise<void> {

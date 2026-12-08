@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import type { AgentMutation } from '../agent/agent-registry.ts'
+import { applyClaudeSignin, removeClaudeSignin } from './claude-signin.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
 import { applyGitHubSignIn, type SetupSecretStdinRunner } from './setup-gh-sign-in.ts'
 import { installHarness, skippedHarnessInstall } from './setup-harness-install.ts'
@@ -350,7 +351,14 @@ function applySignInOrCloneAction(
   service: SetupProjectService,
   runner: SetupCommandRunner,
   secretStdinRunner?: SetupSecretStdinRunner,
-): ReturnType<typeof applyGitHubSignIn> | ReturnType<typeof applyCloneProject> | null {
+):
+  | ReturnType<typeof applyGitHubSignIn>
+  | ReturnType<typeof applyCloneProject>
+  | ReturnType<typeof applyClaudeSignin>
+  | null {
+  if (action.kind === 'install-claude-signin')
+    return applyClaudeSignin(action.project, process.env, action.probeError)
+  if (action.kind === 'remove-claude-signin') return removeClaudeSignin()
   if (action.kind === 'gh-sign-in') return applyGitHubSignIn(action, runner, secretStdinRunner)
   if (action.kind === 'clone-project') return applyCloneProject(action, service, runner)
   return null
