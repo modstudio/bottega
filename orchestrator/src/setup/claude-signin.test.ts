@@ -2,10 +2,12 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -145,7 +147,9 @@ test('apply writes both bashrc and the existing profile, with a new profile bloc
     environmentFile: claudeSigninPaths(environment).environmentFile,
   }).block
   expect(readFileSync(bashrc, 'utf8')).toContain(block)
-  expect(readFileSync(profile, 'utf8')).toEndWith(`${block}\n`)
+  expect(readFileSync(profile, 'utf8')).toBe(
+    `profile setup\nPATH="$HOME/.local/bin:$PATH"\n${block}\n`,
+  )
 })
 
 test('apply selects only the first existing bash login profile', async () => {
@@ -177,6 +181,20 @@ test('apply does not create a bash login profile for zsh', async () => {
   expect(existsSync(join(home, '.bash_profile'))).toBe(false)
   expect(existsSync(join(home, '.bash_login'))).toBe(false)
   expect(readFileSync(join(home, '.zshrc'), 'utf8')).toContain(CLAUDE_SIGNIN_START)
+})
+
+test('apply leaves an existing profile unchanged for zsh and inspection does not require it', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  const profile = join(home, '.profile')
+  writeFileSync(profile, 'existing profile\n')
+  const environment = { HOME: home, SHELL: '/bin/zsh', BOTTEGA_STATE_HOME: join(root, 'state') }
+
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+
+  expect(readFileSync(profile, 'utf8')).toBe('existing profile\n')
+  expect(await inspectClaudeSigninInstallation(PLATFORM_SLUG, environment)).toBe('installed')
 })
 
 test('apply creates profile for bash when no login profile exists', async () => {
@@ -219,6 +237,42 @@ test('remove strips every bash login candidate and residue detects each one', as
   for (const name of loginProfiles) {
     expect(readFileSync(join(home, name), 'utf8')).toBe('before\n\nafter\n')
   }
+})
+
+test('apply and remove write through a symlinked profile without replacing the link', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  const dotfiles = join(home, 'dotfiles')
+  mkdirSync(dotfiles, { recursive: true })
+  const profile = join(home, '.profile')
+  const target = join(dotfiles, 'profile')
+  writeFileSync(target, 'profile setup\n')
+  symlinkSync(target, profile)
+  const environment = { HOME: home, SHELL: '/bin/bash', BOTTEGA_STATE_HOME: join(root, 'state') }
+
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+
+  expect(lstatSync(profile).isSymbolicLink()).toBe(true)
+  expect(readFileSync(target, 'utf8')).toEndWith(`${CLAUDE_SIGNIN_END}\n`)
+
+  await removeClaudeSignin(environment)
+
+  expect(lstatSync(profile).isSymbolicLink()).toBe(true)
+  expect(readFileSync(target, 'utf8')).toBe('profile setup\n\n')
+})
+
+test('apply refuses a dangling profile symlink with a repair remedy', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  const profile = join(home, '.profile')
+  symlinkSync(join(home, 'missing-profile'), profile)
+  const environment = { HOME: home, SHELL: '/bin/bash', BOTTEGA_STATE_HOME: join(root, 'state') }
+
+  await expect(applyClaudeSignin(PLATFORM_SLUG, environment)).rejects.toThrow(
+    `${profile} is a dangling symlink; fix or remove the link, then re-run ${PLATFORM_SLUG} machine setup apply`,
+  )
+  expect(lstatSync(profile).isSymbolicLink()).toBe(true)
 })
 
 test('inspection rejects a bashrc-only installation when profile exists', async () => {

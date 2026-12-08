@@ -1,7 +1,17 @@
 // concern: claude-signin
 /** Renders and installs the opt-in interactive Claude Code sign-in shim. */
 
-import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
@@ -213,12 +223,21 @@ function loginProfileCandidates(home: string): string[] {
   return [join(home, '.bash_profile'), join(home, '.bash_login'), join(home, '.profile')]
 }
 
+function ownedShellFiles(home: string): string[] {
+  return [...rcCandidates(home), ...loginProfileCandidates(home)]
+}
+
+function isBashShell(shell: string | undefined): boolean {
+  return basename(shell ?? '') === 'bash'
+}
+
 async function selectedLoginProfile(
   home: string,
   shell: string | undefined,
 ): Promise<string | null> {
+  if (!isBashShell(shell)) return null
   for (const path of loginProfileCandidates(home)) if (await exists(path)) return path
-  return basename(shell ?? '') === 'bash' ? join(home, '.profile') : null
+  return join(home, '.profile')
 }
 
 async function hasClaudeSigninResidue(
@@ -233,7 +252,7 @@ async function hasClaudeSigninResidue(
   }
   const home = environment.HOME
   if (!home) return false
-  for (const rc of [...rcCandidates(home), ...loginProfileCandidates(home)]) {
+  for (const rc of ownedShellFiles(home)) {
     if (await rcHasResidueOrIsUninspectable(rc)) return true
   }
   return false
@@ -243,7 +262,7 @@ async function selectedRcFiles(home: string, shell: string | undefined): Promise
   const existing = []
   for (const path of rcCandidates(home)) if (await exists(path)) existing.push(path)
   if (existing.length > 0) return existing
-  return [join(home, basename(shell ?? '') === 'bash' ? '.bashrc' : '.zshrc')]
+  return [join(home, isBashShell(shell) ? '.bashrc' : '.zshrc')]
 }
 
 async function selectedSigninFiles(home: string, shell: string | undefined): Promise<string[]> {
@@ -261,11 +280,28 @@ async function atomicWrite(path: string, content: string, mode: number): Promise
 }
 
 async function updateRc(path: string, edit: (text: string) => ManagedBlockEdit): Promise<boolean> {
-  const current = (await readIfPresent(path)) ?? ''
+  const pathStat = await lstat(path).catch((error) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  })
+  let writePath = path
+  if (pathStat?.isSymbolicLink()) {
+    try {
+      writePath = await realpath(path)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new Error(
+          `${path} is a dangling symlink; fix or remove the link, then re-run ${PLATFORM_SLUG} machine setup apply`,
+        )
+      }
+      throw error
+    }
+  }
+  const current = (await readIfPresent(writePath)) ?? ''
   const next = edit(current)
   if (!next.changed) return false
-  const currentMode = (await stat(path).catch(() => null))?.mode
-  await atomicWrite(path, next.text, currentMode === undefined ? 0o600 : currentMode & 0o777)
+  const currentMode = (await stat(writePath).catch(() => null))?.mode
+  await atomicWrite(writePath, next.text, currentMode === undefined ? 0o600 : currentMode & 0o777)
   return true
 }
 
@@ -316,11 +352,8 @@ export async function removeClaudeSignin(
   if (!home)
     throw new Error(`HOME is unset; set HOME, then re-run ${PLATFORM_SLUG} machine setup apply`)
   let changed = false
-  for (const rc of [...rcCandidates(home), ...loginProfileCandidates(home)]) {
-    if ((await readIfPresent(rc)) !== null && (await updateRc(rc, removeClaudeSigninBlock))) {
-      changed = true
-    }
-  }
+  for (const rc of ownedShellFiles(home))
+    if (await updateRc(rc, removeClaudeSigninBlock)) changed = true
   const root = claudeSigninPaths(environment).root
   if (await exists(root)) {
     await rm(root, { recursive: true })
