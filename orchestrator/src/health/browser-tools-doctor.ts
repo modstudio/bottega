@@ -5,9 +5,9 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { cliVersionAt } from '../agent/cli-version.ts'
 import {
   BROWSER_TOOLS_NODE_MINIMUM,
+  type BrowserToolsPlanFact,
   browserToolsInstallArgv,
   browserToolsLibraryFix,
-  type BrowserToolsPlanFact,
   gatherBrowserToolsPlanFact,
 } from '../setup/browser-tools.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'

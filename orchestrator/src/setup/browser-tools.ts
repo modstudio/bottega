@@ -11,9 +11,9 @@ import {
   mutateClaudeMcpRegistration,
   readMcpRegistration,
   runSetupCommand,
-  sameMcpRegistration,
   SETUP_COMMAND_TIMEOUT_MS,
   type SetupCommandRunner,
+  sameMcpRegistration,
 } from './setup-mcp.ts'
 
 export const PLAYWRIGHT_MCP_VERSION = '0.0.86'
@@ -21,10 +21,10 @@ export const PLAYWRIGHT_MCP_VERSION = '0.0.86'
 // npm view @playwright/mcp@<version> dependencies
 export const PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION = '1.66.0-alpha-2026-11-18'
 export const BROWSER_TOOLS_NODE_MINIMUM = 20
-export const BROWSER_TOOLS_SERVER_NAME = 'playwright'
+const BROWSER_TOOLS_SERVER_NAME = 'playwright'
 
-export type BrowserToolsState = 'installed' | 'missing' | 'unknown'
-export type BrowserToolsMcpState = 'registered' | 'missing' | 'drifted' | 'unreadable'
+type BrowserToolsState = 'installed' | 'missing' | 'unknown'
+type BrowserToolsMcpState = 'registered' | 'missing' | 'drifted' | 'unreadable'
 export type BrowserToolsPlanFact = {
   enabled: boolean
   node: { state: 'ok' | 'missing' | 'old'; version: string | null }
@@ -107,7 +107,7 @@ function nodeMajor(version: string | null): number | null {
   return match ? Number(match[1]) : null
 }
 
-export function browserToolsNodeState(
+function browserToolsNodeState(
   machine: Pick<BrowserToolsMachineFact, 'nodePath' | 'nodeVersion' | 'npxPath'>,
 ): BrowserToolsPlanFact['node'] {
   if (!machine.nodePath || !machine.npxPath) return { state: 'missing', version: null }
@@ -130,7 +130,9 @@ function inspectChromium(runner: SetupCommandRunner): BrowserToolsState {
 }
 
 export function dependencyPackages(output: string): string[] {
-  const command = output.match(/apt-get\s+install\s+-y(?:\s+--no-install-recommends)?([\s\S]+)/i)?.[1]
+  const command = output.match(
+    /apt-get\s+install\s+-y(?:\s+--no-install-recommends)?([\s\S]+)/i,
+  )?.[1]
   if (!command) return []
   const packages: string[] = []
   for (const raw of command.replaceAll('\\\n', ' ').trim().split(/\s+/)) {
@@ -147,7 +149,7 @@ function inspectLibraries(runner: SetupCommandRunner): BrowserToolsPlanFact['lib
   const packages = dependencyPackages(`${dryRun.stdout}\n${dryRun.stderr}`)
   if (!packages.length) return { state: 'unknown', missing: null }
   const query = runner(
-    ['dpkg-query', '--show', '--showformat=${binary:Package}\t${db:Status-Abbrev}\n', ...packages],
+    ['dpkg-query', '--show', `--showformat=\${Package}\t\${db:Status-Abbrev}\n`, ...packages],
     SETUP_COMMAND_TIMEOUT_MS,
   )
   const installed = new Set(
@@ -163,7 +165,9 @@ function inspectLibraries(runner: SetupCommandRunner): BrowserToolsPlanFact['lib
 function sandboxRestriction(platform: NodeJS.Platform): boolean | null {
   if (platform !== 'linux') return false
   try {
-    return readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim() === '1'
+    return (
+      readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim() === '1'
+    )
   } catch {
     return null
   }

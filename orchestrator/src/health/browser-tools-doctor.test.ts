@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { BrowserToolsPlanFact } from '../setup/browser-tools.ts'
 import { browserToolsInstallArgv, browserToolsLibraryFix } from '../setup/browser-tools.ts'
 import { renderBrowserToolsDoctor } from './browser-tools-doctor.ts'
@@ -51,8 +52,8 @@ test('renders a fix for each failing browser-tools part', () => {
     '  install Node 20 or later',
     `  ${browserToolsInstallArgv().join(' ')}`,
     `  ${browserToolsLibraryFix()}`,
-    '  check /proc/sys/kernel/apparmor_restrict_unprivileged_userns, then re-run bottega machine doctor',
-    '  bottega machine setup apply',
+    `  check /proc/sys/kernel/apparmor_restrict_unprivileged_userns, then re-run ${PLATFORM_SLUG} machine doctor`,
+    `  ${PLATFORM_SLUG} machine setup apply`,
   ])
   expect(report.failed).toBe(true)
 })

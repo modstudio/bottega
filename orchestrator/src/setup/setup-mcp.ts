@@ -270,11 +270,7 @@ export function manualMcpInstructions(harness: HarnessName): string {
   return `run ${PLATFORM_SLUG} mcp serve --config and follow ${HARNESS_MCP_CATALOGUE[harness].manualDocumentation ?? 'the harness MCP documentation'}`
 }
 
-function mcpReadArgv(
-  harness: HarnessName,
-  bin: string,
-  name: string,
-): string[] {
+function mcpReadArgv(harness: HarnessName, bin: string, name: string): string[] {
   if (harness === 'claude') return [bin, 'mcp', 'get', name]
   if (harness === 'codex') return [bin, 'mcp', 'get', name, '--json']
   if (harness === 'grok') return [bin, 'mcp', 'list', '--json']

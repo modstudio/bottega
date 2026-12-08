@@ -430,6 +430,21 @@ function plannedProjects(plan: SetupPlan, answers: SetupAnswers): SetupAction[] 
   })
 }
 
+function plannedBrowserToolsAction(plan: SetupPlan): SetupAction | null {
+  if (!plan.browserTools) return null
+  const decision = decideBrowserToolsPlan(plan.browserTools)
+  if (decision?.kind === 'install') {
+    return {
+      kind: 'install-browser-tools',
+      claudeBin: decision.claudeBin,
+      sandboxRestricted: decision.sandboxRestricted,
+    }
+  }
+  return decision?.kind === 'remove'
+    ? { kind: 'remove-browser-tools', claudeBin: decision.claudeBin }
+    : null
+}
+
 export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupAction[] {
   const selectedLevel = selectedMachineLevel(plan, answers)
   const currentLevel = plan.facts?.machine?.machineLevel
@@ -458,17 +473,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     : plan.claudeSignin?.residue
       ? { kind: 'remove-claude-signin' }
       : null
-  const browserTools = plan.browserTools ? decideBrowserToolsPlan(plan.browserTools) : null
-  const browserToolsAction: SetupAction | null =
-    browserTools?.kind === 'install'
-      ? {
-          kind: 'install-browser-tools',
-          claudeBin: browserTools.claudeBin,
-          sandboxRestricted: browserTools.sandboxRestricted,
-        }
-      : browserTools?.kind === 'remove'
-        ? { kind: 'remove-browser-tools', claudeBin: browserTools.claudeBin }
-        : null
+  const browserToolsAction = plannedBrowserToolsAction(plan)
   const clones: SetupAction[] = (plan.cloneProjects ?? []).map(({ project, path }) => ({
     kind: 'clone-project',
     bin: gh.path!,

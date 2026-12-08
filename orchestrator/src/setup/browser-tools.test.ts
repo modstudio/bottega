@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   applyBrowserTools,
+  type BrowserToolsPlanFact,
   browserToolsInstallArgv,
   browserToolsLibraryFix,
   browserToolsNotices,
@@ -13,7 +14,6 @@ import {
   PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION,
   PLAYWRIGHT_MCP_VERSION,
   removeBrowserTools,
-  type BrowserToolsPlanFact,
 } from './browser-tools.ts'
 import type { McpRegistration, SetupCommandResult, SetupCommandRunner } from './setup-mcp.ts'
 
@@ -47,9 +47,7 @@ function fact(overrides: Partial<BrowserToolsPlanFact> = {}): BrowserToolsPlanFa
 
 test('planner keeps opt-out inert, blocks install without Node, and removes only owned residue', () => {
   expect(
-    decideBrowserToolsPlan(
-      fact({ enabled: false, mcp: 'missing', registrationOwned: false }),
-    ),
+    decideBrowserToolsPlan(fact({ enabled: false, mcp: 'missing', registrationOwned: false })),
   ).toBeNull()
   expect(decideBrowserToolsPlan(fact({ node: { state: 'missing', version: null } }))).toBeNull()
   expect(decideBrowserToolsPlan(fact({ sandboxRestricted: true }))).toEqual({
@@ -62,9 +60,7 @@ test('planner keeps opt-out inert, blocks install without Node, and removes only
     claudeBin: '/bin/claude',
   })
   expect(
-    decideBrowserToolsPlan(
-      fact({ enabled: false, mcp: 'drifted', registrationOwned: false }),
-    ),
+    decideBrowserToolsPlan(fact({ enabled: false, mcp: 'drifted', registrationOwned: false })),
   ).toBeNull()
 })
 
@@ -101,10 +97,12 @@ test('dependency package parsing follows Playwright install-deps dry-run output'
   ).toEqual(['libnss3', 'libatk1.0-0t64', 'libasound2t64'])
 })
 
-function browserRunner(input: {
-  installed: boolean
-  registration: McpRegistration | null
-}): { runner: SetupCommandRunner; calls: string[][]; cache: string; registration: () => McpRegistration | null } {
+function browserRunner(input: { installed: boolean; registration: McpRegistration | null }): {
+  runner: SetupCommandRunner
+  calls: string[][]
+  cache: string
+  registration: () => McpRegistration | null
+} {
   const root = mkdtempSync(join(tmpdir(), 'browser-tools-'))
   roots.push(root)
   const cache = join(root, 'chromium_headless_shell-1248')
