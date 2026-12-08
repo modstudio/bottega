@@ -425,9 +425,20 @@ function parseClaude(result: SetupCommandResult, name: string): McpReadback {
 }
 
 function unreadable(result: SetupCommandResult): McpReadback {
+  const failure = resultFailure(result)
+  const stderrLine =
+    !result.timedOut && !result.error && result.exitCode !== 0
+      ? redactSecretShaped(
+          result.stderr
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .find(Boolean)
+            ?.slice(0, 200) ?? '',
+        ).text || undefined
+      : undefined
   return {
     status: 'unreadable',
-    detail: resultFailure(result) ?? 'parse failure',
+    detail: failure ? `${failure}${stderrLine ? `: ${stderrLine}` : ''}` : 'parse failure',
   }
 }
 

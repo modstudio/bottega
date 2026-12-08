@@ -31,12 +31,18 @@ function machineWithHarness(
     os: { platform, arch: 'x64', wsl: false },
     harnessInstallPrerequisites: { curl: true, tar: true, bzip2: true },
     harnesses: {
-      claude: { path: null, version: null, auth: 'unknown', mcp: null },
-      codex: { path: null, version: null, auth: 'unknown', mcp: null },
-      grok: { path: null, version: null, auth: 'unknown', mcp: null },
-      opencode: { path: null, version: null, auth: 'unknown', mcp: null },
-      goose: { path: null, version: null, auth: 'unknown', mcp: null },
-      [name]: { path, version: path ? '1' : null, auth: path ? 'signed-in' : 'unknown', mcp: null },
+      claude: { path: null, mcpPath: null, version: null, auth: 'unknown', mcp: null },
+      codex: { path: null, mcpPath: null, version: null, auth: 'unknown', mcp: null },
+      grok: { path: null, mcpPath: null, version: null, auth: 'unknown', mcp: null },
+      opencode: { path: null, mcpPath: null, version: null, auth: 'unknown', mcp: null },
+      goose: { path: null, mcpPath: null, version: null, auth: 'unknown', mcp: null },
+      [name]: {
+        path,
+        mcpPath: path,
+        version: path ? '1' : null,
+        auth: path ? 'signed-in' : 'unknown',
+        mcp: null,
+      },
     },
   }
 }

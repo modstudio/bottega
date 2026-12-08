@@ -7,6 +7,7 @@ import {
   browserToolsGuidance,
   gatherBrowserToolsPlanFact,
 } from '../setup/browser-tools.ts'
+import { resolveSetupClaudeMcpBin } from '../setup/setup-claude-mcp-bin.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
 
 export type BrowserToolsDoctorReport = { lines: string[]; failed: boolean }
@@ -55,7 +56,7 @@ export function reportBrowserToolsDoctor(
       nodePath,
       nodeVersion: cliVersionAt(nodePath),
       npxPath: Bun.which('npx', { PATH: process.env.PATH }),
-      claudeBin: Bun.which('claude', { PATH: process.env.PATH }),
+      claudeBin: resolveSetupClaudeMcpBin(Bun.which('claude', { PATH: process.env.PATH })),
       platform: process.platform,
     }),
   )

@@ -412,6 +412,7 @@ export const settingsModules: SettingsModule[] = [
     '../project/project-lock.ts',
     '../record/record-write-authority.ts',
     '../run/run-process.ts',
+    '../setup/setup-claude-mcp-bin.ts',
     '../setup/setup-mcp.ts',
     './settings.ts',
     './settings-environment-selection.ts',

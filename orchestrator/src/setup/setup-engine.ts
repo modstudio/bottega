@@ -282,7 +282,8 @@ function proposeHarnessRegistrations(
   questions: SetupQuestion[],
   notices: SetupNotice[],
 ): SetupRegistrationProposal[] {
-  if (!facts.path || !facts.mcp) return []
+  if (!facts.path || !facts.mcpPath || !facts.mcp) return []
+  const mcpBin = facts.mcpPath
   if (facts.mcp.support === 'manual') {
     notices.push({
       message: `${harness} cannot register a local MCP server non-interactively through its CLI`,
@@ -329,7 +330,7 @@ function proposeHarnessRegistrations(
     if (!migrating && sameMcpRegistration(current, server)) {
       return {
         harness,
-        bin: facts.path!,
+        bin: mcpBin,
         server,
         current,
         questionId: null,
@@ -340,7 +341,7 @@ function proposeHarnessRegistrations(
     if (current.status === 'absent') {
       return {
         harness,
-        bin: facts.path!,
+        bin: mcpBin,
         server,
         current,
         questionId: absentQuestionId,
@@ -358,7 +359,7 @@ function proposeHarnessRegistrations(
       })
     return {
       harness,
-      bin: facts.path!,
+      bin: mcpBin,
       server,
       current,
       questionId: replaceQuestionId,

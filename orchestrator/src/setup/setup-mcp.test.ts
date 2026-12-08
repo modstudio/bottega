@@ -134,6 +134,29 @@ test('recognizes Claude missing-server diagnostics by their exact first-line pre
   ).toEqual({ status: 'unreadable', detail: 'exit code 1' })
 })
 
+test('an unreadable MCP command appends only the first stderr line, trimmed and capped', () => {
+  const secretStdout = 'SERVER_TOKEN=must-not-appear'
+  const longCause = `  no such table: schema_meta${'x'.repeat(220)}  `
+  const readback = readMcpRegistration('claude', '/bin/claude', 'orch', () =>
+    result(secretStdout, 1, `${longCause}\nsecond stderr line`),
+  )
+  expect(readback).toEqual({
+    status: 'unreadable',
+    detail: `exit code 1: ${longCause.trim().slice(0, 200)}`,
+  })
+  expect(readback.status === 'unreadable' ? readback.detail : '').not.toContain(secretStdout)
+})
+
+test('an unreadable MCP command redacts secret-shaped stderr', () => {
+  const secret = 'Authorization: Bearer fixture-secret-token'
+  const readback = readMcpRegistration('claude', '/bin/claude', 'orch', () => result('', 1, secret))
+  expect(readback.status).toBe('unreadable')
+  expect(readback.status === 'unreadable' ? readback.detail : '').not.toContain(
+    'fixture-secret-token',
+  )
+  expect(readback.status === 'unreadable' ? readback.detail : '').toContain('[withheld:')
+})
+
 test('reads Claude local scope from its descriptive scope line', () => {
   expect(
     readMcpRegistration('claude', '/bin/claude', MCP_SERVER_NAME, () =>
@@ -156,7 +179,10 @@ test.each(['codex', 'claude', 'grok'] as const)(
     const readback = readMcpRegistration(harness, `/bin/${harness}`, 'orch', () =>
       result('', 1, 'configuration file not found'),
     )
-    expect(readback).toEqual({ status: 'unreadable', detail: 'exit code 1' })
+    expect(readback).toEqual({
+      status: 'unreadable',
+      detail: 'exit code 1: configuration file not found',
+    })
   },
 )
 

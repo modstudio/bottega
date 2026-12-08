@@ -182,7 +182,7 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
     nodePath: machine.node.path,
     nodeVersion: machine.node.version,
     npxPath: Bun.which('npx', { PATH: process.env.PATH }),
-    claudeBin: machine.harnesses.claude.path,
+    claudeBin: machine.harnesses.claude.mcpPath,
     platform: machine.os.platform,
   })
   plan.notices.push(...browserToolsNotices(plan.browserTools))

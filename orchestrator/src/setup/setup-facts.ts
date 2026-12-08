@@ -22,6 +22,7 @@ import {
 import { localReachable } from '../agent/model-host.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
 import { harnessInstallPrerequisiteAvailability } from './harness-install-prerequisites.ts'
+import { resolveSetupClaudeMcpBin } from './setup-claude-mcp-bin.ts'
 import { classifyGitHubAuthStatus } from './setup-gh-sign-in.ts'
 import {
   captureHarnessMcpFacts,
@@ -74,6 +75,7 @@ export type SetupFactsCapture = {
     HarnessName,
     {
       path: string | null
+      mcpPath?: string | null
       version: CommandCapture | null
       auth: SetupAuthState
       mcp?: HarnessMcpFacts
@@ -108,6 +110,7 @@ export type SetupFacts = {
     HarnessName,
     {
       path: string | null
+      mcpPath: string | null
       version: string | null
       auth: SetupAuthState
       mcp: HarnessMcpFacts | null
@@ -153,6 +156,7 @@ export function classifySetupFacts(capture: SetupFactsCapture): SetupFacts {
         name,
         {
           path: capture.harnesses[name].path,
+          mcpPath: capture.harnesses[name].mcpPath ?? capture.harnesses[name].path,
           version: capturedCliVersion(capture.harnesses[name].version),
           auth: capture.harnesses[name].auth,
           mcp: capture.harnesses[name].mcp ?? null,
@@ -264,18 +268,20 @@ export async function gatherSetupFacts(
     await Promise.all(
       KNOWN_HARNESSES.map(async (name) => {
         const path = which(name, { PATH: process.env.PATH })
+        const mcpPath = name === 'claude' ? resolveSetupClaudeMcpBin(path) : path
         const auth =
           path && (name === 'codex' || name === 'grok') ? await runAgentAuthCheck(name, path) : null
         return [
           name,
           {
             path,
+            mcpPath,
             version: versionCapture(path),
             auth: auth?.status === 'ready' ? 'signed-in' : (auth?.status ?? 'unknown'),
             mcp: path
               ? captureHarnessMcpFacts(
                   name,
-                  path,
+                  mcpPath!,
                   desiredServers(name),
                   registrationRunner,
                   existsSync,
