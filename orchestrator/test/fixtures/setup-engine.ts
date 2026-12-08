@@ -35,6 +35,7 @@ export function machineWithMcp(
         name,
         {
           path: name === harness ? `/bin/${name}` : null,
+          mcpPath: name === harness ? `/bin/${name}` : null,
           version: name === harness ? '1' : null,
           auth,
           mcp: name === harness ? mcp : null,

@@ -282,7 +282,7 @@ function proposeHarnessRegistrations(
   questions: SetupQuestion[],
   notices: SetupNotice[],
 ): SetupRegistrationProposal[] {
-  if (!facts.path || !facts.mcp) return []
+  if (!facts.path || !facts.mcpPath || !facts.mcp) return []
   const mcpBin = facts.mcpPath
   if (facts.mcp.support === 'manual') {
     notices.push({
