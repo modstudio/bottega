@@ -428,11 +428,13 @@ function unreadable(result: SetupCommandResult): McpReadback {
   const failure = resultFailure(result)
   const stderrLine =
     !result.timedOut && !result.error && result.exitCode !== 0
-      ? result.stderr
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .find(Boolean)
-          ?.slice(0, 200)
+      ? redactSecretShaped(
+          result.stderr
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .find(Boolean)
+            ?.slice(0, 200) ?? '',
+        ).text || undefined
       : undefined
   return {
     status: 'unreadable',

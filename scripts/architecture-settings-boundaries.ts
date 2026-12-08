@@ -215,6 +215,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/project/project-lock.ts',
       'orchestrator/src/record/record-write-authority.ts',
       'orchestrator/src/run/run-process.ts',
+      'orchestrator/src/setup/setup-claude-mcp-bin.ts',
       'orchestrator/src/setup/setup-mcp.ts',
       `${source}settings.ts`,
       `${source}settings-environment-selection.ts`,

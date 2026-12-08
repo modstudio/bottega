@@ -110,7 +110,7 @@ export type SetupFacts = {
     HarnessName,
     {
       path: string | null
-      mcpPath?: string | null
+      mcpPath: string | null
       version: string | null
       auth: SetupAuthState
       mcp: HarnessMcpFacts | null

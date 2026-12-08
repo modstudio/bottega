@@ -81,6 +81,25 @@ test('harnesses without an auth strategy remain unknown', () => {
   expect(captured.harnesses.goose.auth).toBe('unknown')
 })
 
+test('classifies the gathered MCP path once and falls back to the harness path', () => {
+  const captured = facts({
+    harnesses: Object.fromEntries(
+      KNOWN_HARNESSES.map((name) => [
+        name,
+        {
+          path: `/bin/${name}`,
+          ...(name === 'claude' ? { mcpPath: '/real/claude' } : {}),
+          version: command(`${name} 1.2.3`),
+          auth: 'unknown' as const,
+        },
+      ]),
+    ) as Parameters<typeof classifySetupFacts>[0]['harnesses'],
+  })
+
+  expect(captured.harnesses.claude.mcpPath).toBe('/real/claude')
+  expect(captured.harnesses.codex.mcpPath).toBe('/bin/codex')
+})
+
 test('gathers the keystore value, source, and injected Linux probe result', () => {
   const root = mkdtempSync(join(tmpdir(), 'setup-keystore-fact-'))
   temporary.push(root)

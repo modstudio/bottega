@@ -283,7 +283,7 @@ function proposeHarnessRegistrations(
   notices: SetupNotice[],
 ): SetupRegistrationProposal[] {
   if (!facts.path || !facts.mcp) return []
-  const mcpBin = facts.mcpPath ?? facts.path
+  const mcpBin = facts.mcpPath
   if (facts.mcp.support === 'manual') {
     notices.push({
       message: `${harness} cannot register a local MCP server non-interactively through its CLI`,

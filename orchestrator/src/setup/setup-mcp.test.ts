@@ -147,6 +147,16 @@ test('an unreadable MCP command appends only the first stderr line, trimmed and 
   expect(readback.status === 'unreadable' ? readback.detail : '').not.toContain(secretStdout)
 })
 
+test('an unreadable MCP command redacts secret-shaped stderr', () => {
+  const secret = 'Authorization: Bearer fixture-secret-token'
+  const readback = readMcpRegistration('claude', '/bin/claude', 'orch', () => result('', 1, secret))
+  expect(readback.status).toBe('unreadable')
+  expect(readback.status === 'unreadable' ? readback.detail : '').not.toContain(
+    'fixture-secret-token',
+  )
+  expect(readback.status === 'unreadable' ? readback.detail : '').toContain('[withheld:')
+})
+
 test('reads Claude local scope from its descriptive scope line', () => {
   expect(
     readMcpRegistration('claude', '/bin/claude', MCP_SERVER_NAME, () =>

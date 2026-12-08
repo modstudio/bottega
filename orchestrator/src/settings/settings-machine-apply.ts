@@ -27,6 +27,7 @@ import { readHostedUserSettingsDocuments, signedInDocOwner } from '../doc/docs.t
 import { tryKernelLease } from '../project/project-lock.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
+import { resolveSetupClaudeMcpBin } from '../setup/setup-claude-mcp-bin.ts'
 import {
   type ClaudeMcpRegistrationAsyncPort,
   mutateClaudeMcpRegistration,
@@ -164,7 +165,7 @@ function dependencies(overrides: Partial<Dependencies>): Dependencies {
         .map((row) => row.path),
     projectFact: registeredProjectScopeFact,
     claudeMcpPort: () => {
-      const bin = Bun.which('claude')
+      const bin = resolveSetupClaudeMcpBin(Bun.which('claude'))
       return bin ? { bin, runner: runSetupCommand, asyncRunner: runSetupCommandAsync } : null
     },
     reconcileMcp: reconcileClaudeMcpRegistration,
