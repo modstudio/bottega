@@ -37,3 +37,16 @@ test('signed doc search opts into the same readable spaces as the list', async (
   expect(listSpaces).toEqual([['space-a', 'space-b']])
   expect(searchSpaces).toEqual([['space-a', 'space-b'], ['space-b']])
 })
+
+test('public doc rate limits are isolated per app', async () => {
+  const firstApp = recordApiTestApp(null, { ...idleSubjectDeps(), ...idleRecordApiDeps() })
+  const headers = { 'Fly-Client-IP': '192.0.2.20' }
+
+  for (let request = 0; request < 60; request += 1) {
+    expect((await firstApp.request('/public/v1/docs', { headers })).status).toBe(200)
+  }
+  expect((await firstApp.request('/public/v1/docs', { headers })).status).toBe(429)
+
+  const secondApp = recordApiTestApp(null, { ...idleSubjectDeps(), ...idleRecordApiDeps() })
+  expect((await secondApp.request('/public/v1/docs', { headers })).status).toBe(200)
+})
