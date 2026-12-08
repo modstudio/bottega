@@ -96,7 +96,7 @@ export type SetupAction =
     }
   | { kind: 'migrate-environment' }
   | { kind: 'gh-sign-in'; bin: string }
-  | { kind: 'install-claude-signin'; project: string | null }
+  | { kind: 'install-claude-signin'; project: string | null; probeError: string | null }
   | { kind: 'remove-claude-signin' }
   | {
       kind: 'clone-project'
@@ -436,7 +436,11 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
       ? { kind: 'gh-sign-in', bin: gh.path }
       : null
   const claudeSignin: SetupAction | null = plan.claudeSignin?.enabled
-    ? { kind: 'install-claude-signin', project: plan.claudeSignin.project }
+    ? {
+        kind: 'install-claude-signin',
+        project: plan.claudeSignin.project,
+        probeError: plan.claudeSignin.probeError,
+      }
     : plan.claudeSignin?.residue
       ? { kind: 'remove-claude-signin' }
       : null

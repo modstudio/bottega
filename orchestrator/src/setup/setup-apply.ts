@@ -356,7 +356,8 @@ function applySignInOrCloneAction(
   | ReturnType<typeof applyCloneProject>
   | ReturnType<typeof applyClaudeSignin>
   | null {
-  if (action.kind === 'install-claude-signin') return applyClaudeSignin(action.project)
+  if (action.kind === 'install-claude-signin')
+    return applyClaudeSignin(action.project, process.env, action.probeError)
   if (action.kind === 'remove-claude-signin') return removeClaudeSignin()
   if (action.kind === 'gh-sign-in') return applyGitHubSignIn(action, runner, secretStdinRunner)
   if (action.kind === 'clone-project') return applyCloneProject(action, service, runner)

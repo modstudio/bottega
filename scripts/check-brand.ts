@@ -47,8 +47,6 @@ const ALLOWED = new Set([
   'hub/bin/install-launchd.sh',
   // This policy test intentionally uses a project whose name happens to match the platform slug.
   'orchestrator/src/run/run-mcp-attachment.test.ts',
-  // The setup-owned shell block has a ruled, externally persisted marker that setup must adopt.
-  'orchestrator/src/setup/claude-signin.ts',
   // The architecture manifest must name the platform-derived release entry by its exact path.
   'scripts/architecture-release.ts',
   // The generated release-rung snapshot preserves externally registered probe URLs verbatim.

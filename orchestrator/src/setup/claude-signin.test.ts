@@ -46,15 +46,13 @@ test('managed block insert, replacement, unchanged, and removal preserve surroun
   })
 })
 
-test('rendered files contain only the credential reference, never a token value', () => {
-  const token = 'secret-fixture-token-value'
+test('rendered files reference the credential and prepend the shim directory', () => {
   const rendered = renderClaudeSignin({
     bottegaBin: `/opt/${PLATFORM_SLUG}/bin/${PLATFORM_SLUG}`,
     project: PLATFORM_SLUG,
     binDirectory: '/state/claude-signin/bin',
     environmentFile: '/state/claude-signin/env.sh',
   })
-  expect(JSON.stringify(rendered)).not.toContain(token)
   expect(rendered.shim).toContain('credential resolve anthropic/oauth-token')
   expect(rendered.environment).toContain("PATH='/state/claude-signin/bin'")
 })
@@ -90,6 +88,14 @@ test('apply refuses a missing token with the credential set remedy', async () =>
   )
 })
 
+test('apply refuses a failed token probe with the retry remedy', async () => {
+  await expect(
+    applyClaudeSignin(null, { HOME: temporaryRoot() }, 'record service unavailable'),
+  ).rejects.toThrow(
+    `could not check anthropic/oauth-token: record service unavailable; retry ${PLATFORM_SLUG} machine setup apply`,
+  )
+})
+
 test('plan fact is off by default and selects the platform before another project', async () => {
   const root = temporaryRoot()
   const environment = { HOME: join(root, 'home'), BOTTEGA_CONFIG_HOME: join(root, 'config') }
@@ -97,6 +103,7 @@ test('plan fact is off by default and selects the platform before another projec
   expect(await gatherClaudeSigninPlanFact([], environment)).toEqual({
     enabled: false,
     project: null,
+    probeError: null,
     residue: false,
   })
   const projects = [{ name: 'zeta' }, { name: PLATFORM_SLUG }] as Project[]
@@ -112,7 +119,88 @@ test('plan fact is off by default and selects the platform before another projec
     },
   )
   expect(fact.project).toBe(PLATFORM_SLUG)
+  expect(fact.probeError).toBeNull()
   expect(calls).toEqual([PLATFORM_SLUG])
+})
+
+test('plan fact continues after a failed project probe and reports the first error if none resolve', async () => {
+  const root = temporaryRoot()
+  const environment = {
+    HOME: join(root, 'home'),
+    BOTTEGA_CONFIG_HOME: join(root, 'config'),
+    BOTTEGA_STATE_HOME: join(root, 'state'),
+  }
+  mkdirSync(environment.HOME)
+  setMachineValue('machine.claude_token_signin', 'on', environment)
+  const projects = [{ name: PLATFORM_SLUG }, { name: 'next' }] as Project[]
+  const resolved = await gatherClaudeSigninPlanFact(projects, environment, async (_, project) => {
+    if (project?.name === PLATFORM_SLUG) throw new Error('first probe failed')
+    return { state: 'resolved', value: 'not-exposed' }
+  })
+  expect(resolved).toEqual({
+    enabled: true,
+    project: 'next',
+    probeError: null,
+    residue: false,
+  })
+  const unresolved = await gatherClaudeSigninPlanFact(projects, environment, async (_, project) => {
+    if (project?.name === PLATFORM_SLUG) throw new Error('first probe failed')
+    return { state: 'absent' }
+  })
+  expect(unresolved).toEqual({
+    enabled: true,
+    project: null,
+    probeError: 'first probe failed',
+    residue: false,
+  })
+})
+
+test.each([
+  [
+    'shim file',
+    (environment: Record<string, string>) => writeFileSync(claudeSigninPaths(environment).shim, ''),
+  ],
+  [
+    'environment file',
+    (environment: Record<string, string>) =>
+      writeFileSync(claudeSigninPaths(environment).environmentFile, ''),
+  ],
+  [
+    'rc block marker',
+    (environment: Record<string, string>) =>
+      writeFileSync(join(environment.HOME!, '.bashrc'), `${CLAUDE_SIGNIN_START}\n`),
+  ],
+])('plan fact reports residue for a leftover %s while off', async (_, leaveResidue) => {
+  const root = temporaryRoot()
+  const environment = {
+    HOME: join(root, 'home'),
+    BOTTEGA_CONFIG_HOME: join(root, 'config'),
+    BOTTEGA_STATE_HOME: join(root, 'state'),
+  }
+  mkdirSync(environment.HOME)
+  const paths = claudeSigninPaths(environment)
+  mkdirSync(dirname(paths.shim), { recursive: true })
+  leaveResidue(environment)
+  expect(await gatherClaudeSigninPlanFact([], environment)).toEqual({
+    enabled: false,
+    project: null,
+    probeError: null,
+    residue: true,
+  })
+})
+
+test('installation inspection classifies an incomplete rc block as drifted', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  const environment = {
+    HOME: home,
+    SHELL: '/bin/bash',
+    BOTTEGA_STATE_HOME: join(root, 'state'),
+  }
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+  writeFileSync(join(home, '.bashrc'), `${CLAUDE_SIGNIN_START}\n`)
+  expect(await inspectClaudeSigninInstallation(PLATFORM_SLUG, environment)).toBe('drifted')
 })
 
 test('planner installs only when opted in and removes only when off with residue', () => {
@@ -128,11 +216,21 @@ test('planner installs only when opted in and removes only when off with residue
     }) as unknown as SetupPlan
   const kinds = (claudeSignin: SetupPlan['claudeSignin']) =>
     planSetupActions(plan(claudeSignin), {}).map((action) => action.kind)
-  expect(kinds({ enabled: false, project: null, residue: false })).not.toContain(
+  expect(kinds({ enabled: false, project: null, probeError: null, residue: false })).not.toContain(
     'install-claude-signin',
   )
-  expect(kinds({ enabled: true, project: null, residue: false })).toContain('install-claude-signin')
-  expect(kinds({ enabled: false, project: null, residue: true })).toContain('remove-claude-signin')
+  expect(
+    kinds({ enabled: true, project: null, probeError: 'probe failed', residue: false }),
+  ).toContain('install-claude-signin')
+  expect(
+    planSetupActions(
+      plan({ enabled: true, project: null, probeError: 'probe failed', residue: false }),
+      {},
+    ),
+  ).toContainEqual({ kind: 'install-claude-signin', project: null, probeError: 'probe failed' })
+  expect(kinds({ enabled: false, project: null, probeError: null, residue: true })).toContain(
+    'remove-claude-signin',
+  )
 })
 
 function shimFixture(): {

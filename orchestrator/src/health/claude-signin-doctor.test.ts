@@ -9,6 +9,7 @@ test('doctor reports the default-off state without a failure', () => {
       installation: null,
       signIn: 'none',
       loginEnds: null,
+      probeError: null,
     }),
   ).toEqual({ lines: ['claude sign-in off'], failed: false })
 })
@@ -20,6 +21,7 @@ test('doctor reports an installed wrapper and the stored login expiry', () => {
       installation: 'installed',
       signIn: 'login',
       loginEnds: '2027-01-02',
+      probeError: null,
     }),
   ).toEqual({
     lines: ['claude sign-in on · installed · would use login (ends 2027-01-02)'],
@@ -34,6 +36,7 @@ test('doctor reports token fallback for a drifted wrapper with the setup remedy'
       installation: 'drifted',
       signIn: 'token',
       loginEnds: null,
+      probeError: null,
     }),
   ).toEqual({
     lines: [
@@ -51,12 +54,31 @@ test('doctor reports a missing wrapper and token with both remedies', () => {
       installation: 'missing',
       signIn: 'none',
       loginEnds: null,
+      probeError: null,
     }),
   ).toEqual({
     lines: [
       'claude sign-in on · missing · would use none',
       `  ${PLATFORM_SLUG} machine setup apply`,
       `  ${PLATFORM_SLUG} credential set anthropic/oauth-token --account`,
+    ],
+    failed: true,
+  })
+})
+
+test('doctor reports an unknown token state when the credential probe failed', () => {
+  expect(
+    renderClaudeSigninDoctor({
+      enabled: true,
+      installation: 'installed',
+      signIn: 'none',
+      loginEnds: null,
+      probeError: 'record service unavailable',
+    }),
+  ).toEqual({
+    lines: [
+      'claude sign-in on · installed · would use unknown (could not check the token: record service unavailable)',
+      `  ${PLATFORM_SLUG} machine setup apply`,
     ],
     failed: true,
   })

@@ -14,6 +14,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       'node:fs/promises',
       'node:path',
       '../../../shared/brand.ts',
+      '../../../shared/credential.ts',
       '../../../shared/machine-config.ts',
       '../../../shared/self-spawn.ts',
       '../../../shared/state-directory.ts',

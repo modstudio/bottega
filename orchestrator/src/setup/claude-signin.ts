@@ -4,10 +4,12 @@
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { credentialIdentityPath } from '../../../shared/credential.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { resolveStatePaths } from '../../../shared/state-directory.ts'
 import {
+  CLAUDE_OAUTH_ENV_NAME,
   CLAUDE_OAUTH_IDENTITY,
   claudeOAuthCredentialSetCommand,
 } from '../agent/claude-oauth-token.ts'
@@ -17,12 +19,13 @@ import {
 } from '../config/credential-service.ts'
 import type { Project } from '../project/projects.ts'
 
-export const CLAUDE_SIGNIN_START = '# >>> bottega claude wrapper >>>'
-export const CLAUDE_SIGNIN_END = '# <<< bottega claude wrapper <<<'
+export const CLAUDE_SIGNIN_START = `# >>> ${PLATFORM_SLUG} claude wrapper >>>`
+export const CLAUDE_SIGNIN_END = `# <<< ${PLATFORM_SLUG} claude wrapper <<<`
 
 export type ClaudeSigninPlanFact = {
   enabled: boolean
   project: string | null
+  probeError: string | null
   residue: boolean
 }
 
@@ -62,9 +65,14 @@ export function renderClaudeSignin(input: {
   environmentFile: string
 }): ClaudeSigninRendered {
   const bin = shellQuote(input.binDirectory)
-  const bottega = shellQuote(input.bottegaBin)
+  const platformBin = shellQuote(input.bottegaBin)
   const project = shellQuote(input.project)
   const environmentFile = input.environmentFile.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
+  const credential = credentialIdentityPath(
+    CLAUDE_OAUTH_IDENTITY.provider,
+    CLAUDE_OAUTH_IDENTITY.name,
+    CLAUDE_OAUTH_IDENTITY.type,
+  )
   return {
     environment: `# Managed by ${PLATFORM_SLUG} machine setup.\ncase ":\${PATH-}:" in\n  *:${bin}:*) ;;\n  *) PATH=${bin}\${PATH:+":$PATH"}; export PATH ;;\nesac\n`,
     block: `${CLAUDE_SIGNIN_START}\n. "${environmentFile}"\n${CLAUDE_SIGNIN_END}`,
@@ -90,21 +98,21 @@ if [ -z "$real_claude" ]; then
   exit 127
 fi
 
-if [ "\${BOTTEGA_DEPTH+x}" = x ] || [ "\${CLAUDE_CODE_OAUTH_TOKEN+x}" = x ]; then
+if [ "\${BOTTEGA_DEPTH+x}" = x ] || [ "\${${CLAUDE_OAUTH_ENV_NAME}+x}" = x ]; then
   exec "$real_claude" "$@"
 fi
 
 if [ "\${1-}" = auth ]; then
-  unset CLAUDE_CODE_OAUTH_TOKEN
+  unset ${CLAUDE_OAUTH_ENV_NAME}
   exec "$real_claude" "$@"
 fi
 
-unset CLAUDE_CODE_OAUTH_TOKEN
+unset ${CLAUDE_OAUTH_ENV_NAME}
 if "$real_claude" auth status >/dev/null 2>&1; then
   exec "$real_claude" "$@"
 fi
 
-exec ${bottega} credential resolve anthropic/oauth-token --project ${project} --reveal-to-env CLAUDE_CODE_OAUTH_TOKEN -- "$real_claude" "$@"
+exec ${platformBin} credential resolve ${credential} --project ${project} --reveal-to-env ${CLAUDE_OAUTH_ENV_NAME} -- "$real_claude" "$@"
 `,
   }
 }
@@ -154,8 +162,42 @@ async function readIfPresent(path: string): Promise<string | null> {
   }
 }
 
+async function existsOrUninspectable(path: string): Promise<boolean> {
+  try {
+    return await exists(path)
+  } catch {
+    return true
+  }
+}
+
+async function rcHasResidueOrIsUninspectable(path: string): Promise<boolean> {
+  try {
+    return (await readIfPresent(path))?.includes(CLAUDE_SIGNIN_START) ?? false
+  } catch {
+    return true
+  }
+}
+
 function rcCandidates(home: string): string[] {
   return [join(home, '.bashrc'), join(home, '.zshrc')]
+}
+
+async function hasClaudeSigninResidue(
+  environment: Record<string, string | undefined>,
+): Promise<boolean> {
+  const paths = claudeSigninPaths(environment)
+  if (
+    (await existsOrUninspectable(paths.shim)) ||
+    (await existsOrUninspectable(paths.environmentFile))
+  ) {
+    return true
+  }
+  const home = environment.HOME
+  if (!home) return false
+  for (const rc of rcCandidates(home)) {
+    if (await rcHasResidueOrIsUninspectable(rc)) return true
+  }
+  return false
 }
 
 async function selectedRcFiles(home: string, shell: string | undefined): Promise<string[]> {
@@ -185,7 +227,13 @@ async function updateRc(path: string, edit: (text: string) => ManagedBlockEdit):
 export async function applyClaudeSignin(
   project: string | null,
   environment: Record<string, string | undefined> = process.env,
+  probeError: string | null = null,
 ): Promise<{ status: 'applied' | 'unchanged'; message: string | null }> {
+  if (probeError) {
+    throw new Error(
+      `could not check anthropic/oauth-token: ${probeError}; retry ${PLATFORM_SLUG} machine setup apply`,
+    )
+  }
   if (!project) throw new Error(claudeOAuthCredentialSetCommand())
   const home = environment.HOME
   if (!home)
@@ -240,35 +288,39 @@ export async function inspectClaudeSigninInstallation(
   project: string | null,
   environment: Record<string, string | undefined> = process.env,
 ): Promise<ClaudeSigninInstallationState> {
-  const home = environment.HOME
-  if (!home) return 'missing'
-  const paths = claudeSigninPaths(environment)
-  const shim = await readIfPresent(paths.shim)
-  const environmentFile = await readIfPresent(paths.environmentFile)
-  const rcFiles = await selectedRcFiles(home, environment.SHELL)
-  const rcTexts = await Promise.all(rcFiles.map(readIfPresent))
-  if (shim === null || environmentFile === null || rcTexts.some((text) => text === null)) {
-    return 'missing'
+  try {
+    const home = environment.HOME
+    if (!home) return 'missing'
+    const paths = claudeSigninPaths(environment)
+    const shim = await readIfPresent(paths.shim)
+    const environmentFile = await readIfPresent(paths.environmentFile)
+    const rcFiles = await selectedRcFiles(home, environment.SHELL)
+    const rcTexts = await Promise.all(rcFiles.map(readIfPresent))
+    if (shim === null || environmentFile === null || rcTexts.some((text) => text === null)) {
+      return 'missing'
+    }
+    const renderedProject =
+      project ?? shim.match(/--project\s+'((?:[^']|'"'"')+)'\s+--reveal-to-env/)?.[1] ?? null
+    if (!renderedProject) return 'drifted'
+    const rendered = renderClaudeSignin({
+      bottegaBin: bottegaEntryArgv(PLATFORM_SLUG)[0]!,
+      project: renderedProject.replaceAll(`'"'"'`, "'"),
+      binDirectory: paths.binDirectory,
+      environmentFile: paths.environmentFile,
+    })
+    const shimExecutable = ((await stat(paths.shim)).mode & 0o111) !== 0
+    const blocksMatch = rcTexts.every(
+      (text) => text !== null && installClaudeSigninBlock(text, rendered.block).changed === false,
+    )
+    return shim === rendered.shim &&
+      environmentFile === rendered.environment &&
+      shimExecutable &&
+      blocksMatch
+      ? 'installed'
+      : 'drifted'
+  } catch {
+    return 'drifted'
   }
-  const renderedProject =
-    project ?? shim.match(/--project\s+'((?:[^']|'"'"')+)'\s+--reveal-to-env/)?.[1] ?? null
-  if (!renderedProject) return 'drifted'
-  const rendered = renderClaudeSignin({
-    bottegaBin: bottegaEntryArgv(PLATFORM_SLUG)[0]!,
-    project: renderedProject.replaceAll(`'"'"'`, "'"),
-    binDirectory: paths.binDirectory,
-    environmentFile: paths.environmentFile,
-  })
-  const shimExecutable = ((await stat(paths.shim)).mode & 0o111) !== 0
-  const blocksMatch = rcTexts.every(
-    (text) => text !== null && installClaudeSigninBlock(text, rendered.block).changed === false,
-  )
-  return shim === rendered.shim &&
-    environmentFile === rendered.environment &&
-    shimExecutable &&
-    blocksMatch
-    ? 'installed'
-    : 'drifted'
 }
 
 export async function gatherClaudeSigninPlanFact(
@@ -277,24 +329,21 @@ export async function gatherClaudeSigninPlanFact(
   resolver: OptionalCredentialResolver = resolveOptionalCredential,
 ): Promise<ClaudeSigninPlanFact> {
   const enabled = readMachineValue('machine.claude_token_signin', environment) === 'on'
-  const home = environment.HOME
-  const paths = claudeSigninPaths(environment)
-  let residue = (await exists(paths.shim)) || (await exists(paths.environmentFile))
-  if (home) {
-    for (const rc of rcCandidates(home)) {
-      const text = await readIfPresent(rc)
-      if (text?.includes(CLAUDE_SIGNIN_START)) residue = true
-    }
-  }
-  if (!enabled) return { enabled, project: null, residue }
+  const residue = await hasClaudeSigninResidue(environment)
+  if (!enabled) return { enabled, project: null, probeError: null, residue }
   const preferred = projects.find((project) => project.name === PLATFORM_SLUG)
   const ordered = preferred
     ? [preferred, ...projects.filter((project) => project !== preferred)]
     : [...projects]
+  let probeError: string | null = null
   for (const project of ordered) {
-    if ((await resolver(CLAUDE_OAUTH_IDENTITY, project)).state === 'resolved') {
-      return { enabled, project: project.name, residue }
+    try {
+      if ((await resolver(CLAUDE_OAUTH_IDENTITY, project)).state === 'resolved') {
+        return { enabled, project: project.name, probeError: null, residue }
+      }
+    } catch (error) {
+      probeError ??= error instanceof Error ? error.message : String(error)
     }
   }
-  return { enabled, project: null, residue }
+  return { enabled, project: null, probeError, residue }
 }

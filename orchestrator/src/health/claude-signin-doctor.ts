@@ -4,7 +4,10 @@
 import { startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
-import { claudeOAuthCredentialSetCommand } from '../agent/claude-oauth-token.ts'
+import {
+  CLAUDE_OAUTH_ENV_NAME,
+  claudeOAuthCredentialSetCommand,
+} from '../agent/claude-oauth-token.ts'
 import { type Project, projects as registeredProjects } from '../project/projects.ts'
 import {
   type ClaudeSigninInstallationState,
@@ -18,20 +21,28 @@ export type ClaudeSigninDoctorFact = {
   installation: ClaudeSigninInstallationState | null
   signIn: 'login' | 'token' | 'none'
   loginEnds: string | null
+  probeError: string | null
 }
 
 export type ClaudeSigninDoctorReport = { lines: string[]; failed: boolean }
 
 export function renderClaudeSigninDoctor(fact: ClaudeSigninDoctorFact): ClaudeSigninDoctorReport {
   if (!fact.enabled) return { lines: ['claude sign-in off'], failed: false }
+  const probeFailed = fact.signIn !== 'login' && fact.probeError !== null
   const use =
     fact.signIn === 'login'
       ? `login${fact.loginEnds ? ` (ends ${fact.loginEnds})` : ''}`
-      : fact.signIn
+      : probeFailed
+        ? `unknown (could not check the token: ${fact.probeError})`
+        : fact.signIn
   const lines = [`claude sign-in on · ${fact.installation ?? 'missing'} · would use ${use}`]
-  if (fact.installation !== 'installed') lines.push(`  ${PLATFORM_SLUG} machine setup apply`)
-  if (fact.signIn === 'none') lines.push(`  ${claudeOAuthCredentialSetCommand()}`)
-  return { lines, failed: fact.installation !== 'installed' || fact.signIn === 'none' }
+  if (fact.installation !== 'installed' || probeFailed)
+    lines.push(`  ${PLATFORM_SLUG} machine setup apply`)
+  if (fact.signIn === 'none' && !probeFailed) lines.push(`  ${claudeOAuthCredentialSetCommand()}`)
+  return {
+    lines,
+    failed: fact.installation !== 'installed' || fact.signIn === 'none' || probeFailed,
+  }
 }
 
 type LoginProbe = () => { signedIn: boolean; ends: string | null }
@@ -40,7 +51,7 @@ function storedLoginProbe(): ReturnType<LoginProbe> {
   const bin = Bun.which('claude', { PATH: process.env.PATH })
   if (!bin) return { signedIn: false, ends: null }
   const environment = { ...process.env }
-  delete environment.CLAUDE_CODE_OAUTH_TOKEN
+  delete environment[CLAUDE_OAUTH_ENV_NAME]
   delete environment.ANTHROPIC_API_KEY
   delete environment.ANTHROPIC_AUTH_TOKEN
   try {
@@ -69,6 +80,7 @@ async function claudeSigninDoctorReport(
       installation: null,
       signIn: 'none',
       loginEnds: null,
+      probeError: null,
     })
   const plan = await gatherClaudeSigninPlanFact(projects, environment)
   const login = probeLogin()
@@ -77,6 +89,7 @@ async function claudeSigninDoctorReport(
     installation: await inspectClaudeSigninInstallation(plan.project, environment),
     signIn: login.signedIn ? 'login' : plan.project ? 'token' : 'none',
     loginEnds: login.ends,
+    probeError: plan.probeError,
   })
 }
 
