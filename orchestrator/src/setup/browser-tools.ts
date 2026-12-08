@@ -193,7 +193,11 @@ export function dependencyPackages(output: string): string[] {
 function inspectLibraries(runner: SetupCommandRunner): BrowserToolsPlanFact['libraries'] {
   const dryRun = runner(browserToolsDryRunArgv('install-deps'), SETUP_COMMAND_TIMEOUT_MS)
   if (!successful(dryRun)) return { state: 'unknown', missing: null }
-  const packages = dependencyPackages(`${dryRun.stdout}\n${dryRun.stderr}`)
+  const output = `${dryRun.stdout}\n${dryRun.stderr}`
+  const packages = dependencyPackages(output)
+  if (/^\s*All system dependencies are installed\.\s*$/im.test(output)) {
+    return { state: 'ok', missing: 0 }
+  }
   if (!packages.length) return { state: 'unknown', missing: null }
   const query = runner(
     ['dpkg-query', '--show', `--showformat=\${Package}\t\${db:Status-Abbrev}\n`, ...packages],

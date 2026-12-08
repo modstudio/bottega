@@ -56,6 +56,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../agent/model-host.ts',
       '../sandbox/sandbox-runtime.ts',
       './setup-mcp.ts',
+      './setup-claude-mcp-bin.ts',
       './setup-gh-sign-in.ts',
       './harness-install-prerequisites.ts',
       './setup-schedule-policy.ts',
@@ -65,6 +66,14 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     ],
     typeOnlyAllowed: [],
     reason: 'Keep read-only machine setup facts independent of stores, agents, routing, and CLI.',
+  },
+  {
+    name: 'setup-claude-mcp-bin-boundary',
+    file: 'orchestrator/src/setup/setup-claude-mcp-bin.ts',
+    allowed: ['node:fs', 'node:path', './claude-signin.ts'],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep setup-only Claude MCP executable selection independent of harness command grammar and setup presentation.',
   },
   {
     name: 'launchd-owners-boundary',

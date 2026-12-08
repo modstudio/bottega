@@ -128,6 +128,32 @@ test('dependency package parsing follows Playwright install-deps dry-run output'
   ).toEqual(['libnss3', 'libatk1.0-0t64', 'libasound2t64'])
 })
 
+test('gathers all-installed Chromium libraries as ok', () => {
+  const root = mkdtempSync(join(tmpdir(), 'browser-tools-libraries-'))
+  roots.push(root)
+  const environment = { BOTTEGA_CONFIG_HOME: join(root, 'config') }
+  setMachineValue('machine.browser_tools', 'on', environment)
+  const runner: SetupCommandRunner = (argv) => {
+    if (argv.includes('install-deps')) return result('All system dependencies are installed.\n')
+    if (argv.includes('--dry-run')) return result('Install location: /missing/chromium')
+    if (argv[1] === 'mcp') return result('No MCP server named "playwright".', 1)
+    return result('', 1)
+  }
+  expect(
+    gatherBrowserToolsPlanFact(
+      {
+        nodePath: '/bin/node',
+        nodeVersion: 'v20.18.0',
+        npxPath: '/bin/npx',
+        claudeBin: '/bin/claude',
+        platform: 'linux',
+      },
+      environment,
+      runner,
+    ).libraries,
+  ).toEqual({ state: 'ok', missing: 0 })
+})
+
 function browserRunner(input: {
   installed: boolean | 'unknown'
   registration: McpRegistration | null

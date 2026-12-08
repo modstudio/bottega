@@ -827,6 +827,21 @@ test('plans absent, same, and different MCP registration read-backs', () => {
   })
 })
 
+test('plans Claude MCP mutations with the separately resolved setup binary', () => {
+  const facts = machineWithMcp('claude', {
+    support: 'automatic',
+    registrations: { [MCP_SERVER_NAME]: { status: 'absent' } },
+  })
+  facts.harnesses.claude.mcpPath = '/real/claude'
+  const plan = proposeSetup(facts, [], [], [], [], [orchServer])
+
+  expect(plannedAction(plan, recommendedAnswers(plan))).toMatchObject({
+    kind: 'register-mcp',
+    bin: '/real/claude',
+  })
+  expect(plan.facts.machine.harnesses.claude.path).toBe('/bin/claude')
+})
+
 test('recommends renaming legacy Claude and Codex registrations to stable registrations', () => {
   const cases = [
     {
