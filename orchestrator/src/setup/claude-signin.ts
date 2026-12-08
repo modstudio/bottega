@@ -1,7 +1,17 @@
 // concern: claude-signin
 /** Renders and installs the opt-in interactive Claude Code sign-in shim. */
 
-import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
@@ -74,7 +84,34 @@ export function renderClaudeSignin(input: {
     CLAUDE_OAUTH_IDENTITY.type,
   )
   return {
-    environment: `# Managed by ${PLATFORM_SLUG} machine setup.\ncase ":\${PATH-}:" in\n  *:${bin}:*) ;;\n  *) PATH=${bin}\${PATH:+":$PATH"}; export PATH ;;\nesac\n`,
+    environment: `# Managed by ${PLATFORM_SLUG} machine setup.
+_bottega_path_input=\${PATH-}
+_bottega_path_rest=\$_bottega_path_input
+_bottega_path_kept=
+_bottega_path_has_kept=no
+while :; do
+  case \$_bottega_path_rest in
+    *:*) _bottega_path_entry=\${_bottega_path_rest%%:*}; _bottega_path_rest=\${_bottega_path_rest#*:}; _bottega_path_more=yes ;;
+    *) _bottega_path_entry=\$_bottega_path_rest; _bottega_path_rest=; _bottega_path_more=no ;;
+  esac
+  if [ "\$_bottega_path_entry" != ${bin} ]; then
+    if [ "\$_bottega_path_has_kept" = yes ]; then
+      _bottega_path_kept="\$_bottega_path_kept:\$_bottega_path_entry"
+    else
+      _bottega_path_kept=\$_bottega_path_entry
+      _bottega_path_has_kept=yes
+    fi
+  fi
+  [ "\$_bottega_path_more" = yes ] || break
+done
+PATH=${bin}
+if [ -n "\$_bottega_path_input" ] && [ "\$_bottega_path_has_kept" = yes ]; then
+  PATH="$PATH:\$_bottega_path_kept"
+fi
+export PATH
+unset _bottega_path_input _bottega_path_rest _bottega_path_kept _bottega_path_has_kept
+unset _bottega_path_entry _bottega_path_more
+`,
     block: `${CLAUDE_SIGNIN_START}\n. "${environmentFile}"\n${CLAUDE_SIGNIN_END}`,
     shim: `#!/bin/sh
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
@@ -182,6 +219,27 @@ function rcCandidates(home: string): string[] {
   return [join(home, '.bashrc'), join(home, '.zshrc')]
 }
 
+function loginProfileCandidates(home: string): string[] {
+  return [join(home, '.bash_profile'), join(home, '.bash_login'), join(home, '.profile')]
+}
+
+function ownedShellFiles(home: string): string[] {
+  return [...rcCandidates(home), ...loginProfileCandidates(home)]
+}
+
+function isBashShell(shell: string | undefined): boolean {
+  return basename(shell ?? '') === 'bash'
+}
+
+async function selectedLoginProfile(
+  home: string,
+  shell: string | undefined,
+): Promise<string | null> {
+  if (!isBashShell(shell)) return null
+  for (const path of loginProfileCandidates(home)) if (await exists(path)) return path
+  return join(home, '.profile')
+}
+
 async function hasClaudeSigninResidue(
   environment: Record<string, string | undefined>,
 ): Promise<boolean> {
@@ -194,7 +252,7 @@ async function hasClaudeSigninResidue(
   }
   const home = environment.HOME
   if (!home) return false
-  for (const rc of rcCandidates(home)) {
+  for (const rc of ownedShellFiles(home)) {
     if (await rcHasResidueOrIsUninspectable(rc)) return true
   }
   return false
@@ -204,7 +262,13 @@ async function selectedRcFiles(home: string, shell: string | undefined): Promise
   const existing = []
   for (const path of rcCandidates(home)) if (await exists(path)) existing.push(path)
   if (existing.length > 0) return existing
-  return [join(home, basename(shell ?? '') === 'bash' ? '.bashrc' : '.zshrc')]
+  return [join(home, isBashShell(shell) ? '.bashrc' : '.zshrc')]
+}
+
+async function selectedSigninFiles(home: string, shell: string | undefined): Promise<string[]> {
+  const files = await selectedRcFiles(home, shell)
+  const loginProfile = await selectedLoginProfile(home, shell)
+  return loginProfile ? [...files, loginProfile] : files
 }
 
 async function atomicWrite(path: string, content: string, mode: number): Promise<void> {
@@ -216,11 +280,28 @@ async function atomicWrite(path: string, content: string, mode: number): Promise
 }
 
 async function updateRc(path: string, edit: (text: string) => ManagedBlockEdit): Promise<boolean> {
-  const current = (await readIfPresent(path)) ?? ''
+  const pathStat = await lstat(path).catch((error) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  })
+  let writePath = path
+  if (pathStat?.isSymbolicLink()) {
+    try {
+      writePath = await realpath(path)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new Error(
+          `${path} is a dangling symlink; fix or remove the link, then re-run ${PLATFORM_SLUG} machine setup apply`,
+        )
+      }
+      throw error
+    }
+  }
+  const current = (await readIfPresent(writePath)) ?? ''
   const next = edit(current)
   if (!next.changed) return false
-  const currentMode = (await stat(path).catch(() => null))?.mode
-  await atomicWrite(path, next.text, currentMode === undefined ? 0o600 : currentMode & 0o777)
+  const currentMode = (await stat(writePath).catch(() => null))?.mode
+  await atomicWrite(writePath, next.text, currentMode === undefined ? 0o600 : currentMode & 0o777)
   return true
 }
 
@@ -258,7 +339,7 @@ export async function applyClaudeSignin(
     await atomicWrite(paths.environmentFile, rendered.environment, 0o600)
     changed = true
   }
-  for (const rc of await selectedRcFiles(home, environment.SHELL)) {
+  for (const rc of await selectedSigninFiles(home, environment.SHELL)) {
     if (await updateRc(rc, (text) => installClaudeSigninBlock(text, rendered.block))) changed = true
   }
   return { status: changed ? 'applied' : 'unchanged', message: null }
@@ -271,11 +352,8 @@ export async function removeClaudeSignin(
   if (!home)
     throw new Error(`HOME is unset; set HOME, then re-run ${PLATFORM_SLUG} machine setup apply`)
   let changed = false
-  for (const rc of rcCandidates(home)) {
-    if ((await readIfPresent(rc)) !== null && (await updateRc(rc, removeClaudeSigninBlock))) {
-      changed = true
-    }
-  }
+  for (const rc of ownedShellFiles(home))
+    if (await updateRc(rc, removeClaudeSigninBlock)) changed = true
   const root = claudeSigninPaths(environment).root
   if (await exists(root)) {
     await rm(root, { recursive: true })
@@ -294,7 +372,7 @@ export async function inspectClaudeSigninInstallation(
     const paths = claudeSigninPaths(environment)
     const shim = await readIfPresent(paths.shim)
     const environmentFile = await readIfPresent(paths.environmentFile)
-    const rcFiles = await selectedRcFiles(home, environment.SHELL)
+    const rcFiles = await selectedSigninFiles(home, environment.SHELL)
     const rcTexts = await Promise.all(rcFiles.map(readIfPresent))
     if (shim === null || environmentFile === null || rcTexts.some((text) => text === null)) {
       return 'missing'
