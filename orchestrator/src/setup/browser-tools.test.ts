@@ -96,7 +96,7 @@ test('unknown Chromium state is a notice with the exact dry-run probe', () => {
   expect(browserToolsNotices(fact({ chromium: 'unknown' }))).toEqual([
     {
       message: 'Chromium install state could not be established',
-      fix: `npx -y playwright@${PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION} install chromium --only-shell --dry-run, then re-run ${PLATFORM_SLUG} machine setup plan`,
+      fix: `${browserToolsInstallArgv().join(' ')} --dry-run, then re-run ${PLATFORM_SLUG} machine setup plan`,
       blocking: false,
     },
   ])
@@ -155,7 +155,7 @@ test('gathers all-installed Chromium libraries as ok', () => {
 })
 
 function browserRunner(input: {
-  installed: boolean | 'unknown'
+  installed: boolean | 'incomplete' | 'no-chromium-block' | 'unknown'
   registration: McpRegistration | null
 }): {
   runner: SetupCommandRunner
@@ -165,18 +165,21 @@ function browserRunner(input: {
 } {
   const root = mkdtempSync(join(tmpdir(), 'browser-tools-'))
   roots.push(root)
-  const cache = join(root, 'chromium_headless_shell-1248')
-  if (input.installed === true) mkdirSync(cache)
+  const cache = join(root, 'chromium-1255')
+  if (input.installed === true || input.installed === 'incomplete') {
+    mkdirSync(cache)
+    if (input.installed === true) writeFileSync(join(cache, 'INSTALLATION_COMPLETE'), '')
+  }
   let registration = input.registration
   const calls: string[][] = []
   const runner: SetupCommandRunner = (argv) => {
     calls.push(argv)
-    if (argv.includes('--dry-run') && argv.includes('install')) {
-      if (input.installed === 'unknown') return result('', 1)
-      return result(`Install location: ${cache}`)
+    if (argv.includes('--dry-run') && argv.includes('install-browser')) {
+      return chromiumDryRunResult(input.installed, cache)
     }
-    if (argv[0] === 'npx' && argv.includes('install') && argv.includes('--only-shell')) {
+    if (argv.includes('install-browser') && !argv.includes('--dry-run')) {
       mkdirSync(cache, { recursive: true })
+      writeFileSync(join(cache, 'INSTALLATION_COMPLETE'), '')
       return result()
     }
     if (argv[1] === 'mcp' && argv[2] === 'get') {
@@ -202,6 +205,21 @@ function browserRunner(input: {
     return result('', 1)
   }
   return { runner, calls, cache, registration: () => registration }
+}
+
+function chromiumDryRunResult(
+  installed: boolean | 'incomplete' | 'no-chromium-block' | 'unknown',
+  cache: string,
+): SetupCommandResult {
+  if (installed === 'unknown') return result('', 1)
+  if (installed === 'no-chromium-block') {
+    return result(
+      'FFmpeg (playwright ffmpeg v1013)\n  Install location: /missing/ffmpeg-1013\n  Download url: https://example.test/ffmpeg.zip\n',
+    )
+  }
+  return result(
+    `╔══════════════════════════════════════╗\n║ WARNING: unsupported operating system ║\n╚══════════════════════════════════════╝\n\nFFmpeg (playwright ffmpeg v1013)\n  Install location: /missing/ffmpeg-1013\n  Download url: https://example.test/ffmpeg.zip\n\nChrome for Testing 159.0.8154.6 (playwright chromium v1255)\n  Install location:    ${cache}\n  Download url:        https://example.test/chrome-linux64.zip\n`,
+  )
 }
 
 test('gathers configured, Node, Chromium, and MCP facts through the setup runner', () => {
@@ -235,7 +253,39 @@ test('gathers configured, Node, Chromium, and MCP facts through the setup runner
   expect(gatherBrowserToolsPlanFact(machine, environment, unknown.runner).chromium).toBe('unknown')
 })
 
-test('apply installs the matching shell and exact sandboxed MCP registration', () => {
+test('Chromium inspection ignores an earlier FFmpeg location and requires its completion marker', () => {
+  const root = mkdtempSync(join(tmpdir(), 'browser-tools-inspect-'))
+  roots.push(root)
+  const environment = { BOTTEGA_CONFIG_HOME: join(root, 'config') }
+  setMachineValue('machine.browser_tools', 'on', environment)
+  const machine = {
+    nodePath: '/bin/node',
+    nodeVersion: 'v20.18.0',
+    npxPath: '/bin/npx',
+    claudeBin: '/bin/claude',
+    platform: 'darwin' as const,
+  }
+  const complete = browserRunner({ installed: true, registration: browserToolsServer(false) })
+  expect(gatherBrowserToolsPlanFact(machine, environment, complete.runner).chromium).toBe(
+    'installed',
+  )
+  const incomplete = browserRunner({
+    installed: 'incomplete',
+    registration: browserToolsServer(false),
+  })
+  expect(gatherBrowserToolsPlanFact(machine, environment, incomplete.runner).chromium).toBe(
+    'missing',
+  )
+  const absentBlock = browserRunner({
+    installed: 'no-chromium-block',
+    registration: browserToolsServer(false),
+  })
+  expect(gatherBrowserToolsPlanFact(machine, environment, absentBlock.runner).chromium).toBe(
+    'unknown',
+  )
+})
+
+test('apply installs Chrome for Testing and the exact sandboxed MCP registration', () => {
   const fake = browserRunner({ installed: false, registration: null })
   expect(applyBrowserTools('/bin/claude', true, fake.runner)).toEqual({
     status: 'applied',

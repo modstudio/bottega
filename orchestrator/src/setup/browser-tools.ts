@@ -122,20 +122,23 @@ export function browserToolsServer(sandboxRestricted: boolean): McpRegistration 
 }
 
 export function browserToolsInstallArgv(): string[] {
-  return playwrightCliArgv('install', { onlyShell: true })
+  return [
+    'npx',
+    '-y',
+    `@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}`,
+    'install-browser',
+    'chrome-for-testing',
+    '--no-shell',
+  ]
 }
 
-function playwrightCliArgv(
-  command: 'install' | 'install-deps',
-  options: { onlyShell?: boolean; dryRun?: boolean } = {},
-): string[] {
+function playwrightCliArgv(command: 'install-deps', options: { dryRun?: boolean } = {}): string[] {
   return [
     'npx',
     '-y',
     `playwright@${PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION}`,
     command,
     'chromium',
-    ...(options.onlyShell ? ['--only-shell'] : []),
     ...(options.dryRun ? ['--dry-run'] : []),
   ]
 }
@@ -145,7 +148,9 @@ export function browserToolsLibraryFix(): string {
 }
 
 function browserToolsDryRunArgv(command: 'install' | 'install-deps'): string[] {
-  return playwrightCliArgv(command, { onlyShell: command === 'install', dryRun: true })
+  return command === 'install'
+    ? [...browserToolsInstallArgv(), '--dry-run']
+    : playwrightCliArgv('install-deps', { dryRun: true })
 }
 
 function successful(result: ReturnType<SetupCommandRunner>): boolean {
@@ -165,7 +170,15 @@ function browserToolsNodeState(
 }
 
 function chromiumInstallLocation(output: string): string | null {
-  return output.match(/^\s*Install location:\s*(.+?)\s*$/im)?.[1] ?? null
+  const lines = output.split(/\r?\n/)
+  const header = lines.findIndex((line) => line.includes('(playwright chromium v'))
+  if (header === -1) return null
+  for (const line of lines.slice(header + 1)) {
+    if (!line.trim()) break
+    const location = line.match(/^\s*Install location:\s*(.+?)\s*$/i)?.[1]
+    if (location) return location
+  }
+  return null
 }
 
 function inspectChromium(runner: SetupCommandRunner): BrowserToolsState {
@@ -173,7 +186,7 @@ function inspectChromium(runner: SetupCommandRunner): BrowserToolsState {
   if (!successful(result)) return 'unknown'
   const location = chromiumInstallLocation(`${result.stdout}\n${result.stderr}`)
   if (!location) return 'unknown'
-  return existsSync(location) ? 'installed' : 'missing'
+  return existsSync(`${location}/INSTALLATION_COMPLETE`) ? 'installed' : 'missing'
 }
 
 export function dependencyPackages(output: string): string[] {
@@ -305,7 +318,7 @@ export function browserToolsGuidance(
           message:
             fact.chromium === 'unknown'
               ? 'Chromium install state could not be established'
-              : 'Chromium headless shell is missing',
+              : 'Chrome for Testing is missing',
           fix:
             fact.chromium === 'unknown'
               ? `${browserToolsDryRunArgv('install').join(' ')}, then re-run ${PLATFORM_SLUG} machine ${recheck}`
@@ -404,7 +417,7 @@ export function applyBrowserTools(
     const install = runner(browserToolsInstallArgv(), HARNESS_INSTALL_TIMEOUT_MS)
     if (!successful(install)) {
       throw new Error(
-        `could not install the Chromium headless shell; run ${browserToolsInstallArgv().join(' ')}`,
+        `could not install Chrome for Testing; run ${browserToolsInstallArgv().join(' ')}`,
       )
     }
     changed = true
