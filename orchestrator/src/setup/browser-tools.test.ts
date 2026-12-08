@@ -96,7 +96,7 @@ test('unknown Chromium state is a notice with the exact dry-run probe', () => {
   expect(browserToolsNotices(fact({ chromium: 'unknown' }))).toEqual([
     {
       message: 'Chromium install state could not be established',
-      fix: `${browserToolsInstallArgv().join(' ')} --dry-run, then re-run ${PLATFORM_SLUG} machine setup plan`,
+      fix: `npx -y @playwright/mcp@${PLAYWRIGHT_MCP_VERSION} install-browser chrome-for-testing --no-shell --dry-run, then re-run ${PLATFORM_SLUG} machine setup plan`,
       blocking: false,
     },
   ])
@@ -291,7 +291,14 @@ test('apply installs Chrome for Testing and the exact sandboxed MCP registration
     status: 'applied',
     message: null,
   })
-  expect(fake.calls).toContainEqual(browserToolsInstallArgv())
+  expect(fake.calls).toContainEqual([
+    'npx',
+    '-y',
+    `@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}`,
+    'install-browser',
+    'chrome-for-testing',
+    '--no-shell',
+  ])
   expect(fake.calls).toContainEqual([
     '/bin/claude',
     'mcp',
