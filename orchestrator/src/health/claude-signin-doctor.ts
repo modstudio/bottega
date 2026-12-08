@@ -57,7 +57,7 @@ function storedLoginProbe(): ReturnType<LoginProbe> {
   }
 }
 
-export async function claudeSigninDoctorReport(
+async function claudeSigninDoctorReport(
   projects: readonly Project[],
   environment: Record<string, string | undefined> = process.env,
   probeLogin: LoginProbe = storedLoginProbe,

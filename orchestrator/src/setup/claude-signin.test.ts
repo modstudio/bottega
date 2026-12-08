@@ -125,7 +125,7 @@ test('planner installs only when opted in and removes only when off with residue
       notices: [],
       folderSelection: { options: [], defaults: [] },
       claudeSignin,
-    }) as SetupPlan
+    }) as unknown as SetupPlan
   const kinds = (claudeSignin: SetupPlan['claudeSignin']) =>
     planSetupActions(plan(claudeSignin), {}).map((action) => action.kind)
   expect(kinds({ enabled: false, project: null, residue: false })).not.toContain(
