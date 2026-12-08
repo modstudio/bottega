@@ -1,0 +1,65 @@
+import { expect, test } from 'bun:test'
+import type { BrowserToolsPlanFact } from '../setup/browser-tools.ts'
+import { browserToolsInstallArgv, browserToolsLibraryFix } from '../setup/browser-tools.ts'
+import { renderBrowserToolsDoctor } from './browser-tools-doctor.ts'
+
+function fact(overrides: Partial<BrowserToolsPlanFact> = {}): BrowserToolsPlanFact {
+  return {
+    enabled: true,
+    node: { state: 'ok', version: '20.18.0' },
+    chromium: 'installed',
+    libraries: { state: 'ok', missing: 0 },
+    sandboxRestricted: false,
+    mcp: 'registered',
+    registrationOwned: true,
+    claudeBin: '/bin/claude',
+    ...overrides,
+  }
+}
+
+test('renders every healthy browser-tools state on one line', () => {
+  expect(renderBrowserToolsDoctor(fact())).toEqual({
+    lines: [
+      'browser tools on · node 20.18.0 · chromium installed · libraries ok · sandbox on · mcp registered',
+    ],
+    failed: false,
+  })
+})
+
+test('restricted kernels name the deliberate sandbox state without failing', () => {
+  expect(renderBrowserToolsDoctor(fact({ sandboxRestricted: true }))).toEqual({
+    lines: [
+      'browser tools on · node 20.18.0 · chromium installed · libraries ok · sandbox off (kernel restricts user namespaces) · mcp registered',
+    ],
+    failed: false,
+  })
+})
+
+test('renders a fix for each failing browser-tools part', () => {
+  const report = renderBrowserToolsDoctor(
+    fact({
+      node: { state: 'missing', version: null },
+      chromium: 'missing',
+      libraries: { state: 'missing', missing: 15 },
+      sandboxRestricted: null,
+      mcp: 'drifted',
+      registrationOwned: false,
+    }),
+  )
+  expect(report.lines).toEqual([
+    'browser tools on · node missing · chromium missing · libraries 15 missing · sandbox unknown · mcp drifted',
+    '  install Node 20 or later',
+    `  ${browserToolsInstallArgv().join(' ')}`,
+    `  ${browserToolsLibraryFix()}`,
+    '  check /proc/sys/kernel/apparmor_restrict_unprivileged_userns, then re-run bottega machine doctor',
+    '  bottega machine setup apply',
+  ])
+  expect(report.failed).toBe(true)
+})
+
+test('reports an opted-out integration without failure', () => {
+  expect(renderBrowserToolsDoctor(fact({ enabled: false }))).toEqual({
+    lines: ['browser tools off'],
+    failed: false,
+  })
+})

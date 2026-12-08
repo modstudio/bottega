@@ -94,6 +94,11 @@ export const MACHINE_CONFIG = {
     default: 'off',
     values: ['on', 'off'],
   },
+  'machine.browser_tools': {
+    type: 'string',
+    default: 'off',
+    values: ['on', 'off'],
+  },
   'machine.keystore': {
     environment: KEYSTORE_ENV,
     type: 'string',

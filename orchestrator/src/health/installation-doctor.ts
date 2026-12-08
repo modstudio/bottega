@@ -8,6 +8,7 @@ import { cliVersionAt } from '../agent/cli-version.ts'
 import { DATABASE_RESOLUTION, DB_PATH, databaseOpenMode, db } from '../database/db.ts'
 import { runTaskReferenceDoctorLine } from '../run/run-task-linking.ts'
 import { developerNodeDoctorLines } from '../setup/developer-node.ts'
+import { reportBrowserToolsDoctor } from './browser-tools-doctor.ts'
 import { reportClaudeSigninDoctor } from './claude-signin-doctor.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
 import { launchAgentDoctorReport } from './launch-agent-doctor.ts'
@@ -59,5 +60,6 @@ export async function reportInstallationStatus(
   )
   for (const line of launchAgents.lines) log(line)
   if (launchAgents.failed) exitCode(1)
+  reportBrowserToolsDoctor(presentation)
   await reportClaudeSigninDoctor(presentation)
 }

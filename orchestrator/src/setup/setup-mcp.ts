@@ -142,6 +142,11 @@ export type McpServer = {
   command: string
   args: string[]
 }
+export type McpRegistration = {
+  name: string
+  command: string
+  args: string[]
+}
 export type SetupCommandResult = {
   exitCode: number | null
   stdout: string
@@ -268,7 +273,7 @@ export function manualMcpInstructions(harness: HarnessName): string {
 function mcpReadArgv(
   harness: HarnessName,
   bin: string,
-  name: McpServerName | LegacyMcpServerName,
+  name: string,
 ): string[] {
   if (harness === 'claude') return [bin, 'mcp', 'get', name]
   if (harness === 'codex') return [bin, 'mcp', 'get', name, '--json']
@@ -279,7 +284,7 @@ function mcpReadArgv(
 export function mcpAddArgv(
   harness: HarnessName,
   bin: string,
-  server: McpServer,
+  server: McpRegistration,
   claudeScope: 'user' | 'local' = 'user',
 ): string[] {
   if (harness === 'claude')
@@ -304,7 +309,7 @@ export function mcpAddArgv(
 export function mcpRemoveArgv(
   harness: HarnessName,
   bin: string,
-  name: McpServerName | LegacyMcpServerName,
+  name: string,
   claudeScope: 'user' | 'local' = 'user',
 ): string[] {
   if (harness === 'claude') return [bin, 'mcp', 'remove', '--scope', claudeScope, name]
@@ -432,7 +437,7 @@ function unreadable(result: SetupCommandResult): McpReadback {
 export function readMcpRegistration(
   harness: HarnessName,
   bin: string,
-  name: McpServerName | LegacyMcpServerName,
+  name: string,
   runner: SetupCommandRunner = runSetupCommand,
   options?: { cwd?: string },
 ): McpReadback {
@@ -446,7 +451,7 @@ export function readMcpRegistration(
 async function readMcpRegistrationAsync(
   harness: 'claude',
   bin: string,
-  name: McpServerName | LegacyMcpServerName,
+  name: string,
   runner: AsyncSetupCommandRunner,
   options?: { cwd?: string },
 ): Promise<McpReadback> {
@@ -466,7 +471,7 @@ export type ClaudeMcpRegistrationAsyncPort = ClaudeMcpRegistrationPort & {
 /** Apply one already-decided Claude MCP mutation without paying for a CLI readback. */
 export function mutateClaudeMcpRegistration(input: {
   port: ClaudeMcpRegistrationPort
-  server: McpServer
+  server: McpRegistration
   action: 'add' | 'remove'
   scope: 'user' | 'local'
   cwd?: string
@@ -486,7 +491,7 @@ export function mutateClaudeMcpRegistration(input: {
 
 function claudeMcpReconcileAction(
   current: McpReadback,
-  server: McpServer,
+  server: McpRegistration,
   scope: 'user' | 'local',
   present: boolean,
   forceReplace: boolean,
@@ -499,7 +504,7 @@ function claudeMcpReconcileAction(
 
 type ClaudeMcpReconcileInput = {
   port: ClaudeMcpRegistrationPort
-  server: McpServer
+  server: McpRegistration
   scope: 'user' | 'local'
   cwd?: string
   present: boolean
@@ -698,7 +703,7 @@ export function classifyMcpRegistration(
   return readback
 }
 
-export function sameMcpRegistration(readback: McpReadback, server: McpServer): boolean {
+export function sameMcpRegistration(readback: McpReadback, server: McpRegistration): boolean {
   return (
     readback.status === 'registered' &&
     readback.command === server.command &&
