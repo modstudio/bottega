@@ -101,6 +101,25 @@ test('enabled Linux notices name the Node and exact root library remedies', () =
   )
 })
 
+test('a foreign registration produces a non-blocking removal notice', () => {
+  expect(
+    browserToolsNotices(
+      fact({
+        mcp: 'foreign',
+        mcpDetail: 'local-scope playwright registration (custom serve)',
+        registrationOwned: false,
+      }),
+    ),
+  ).toEqual([
+    {
+      message:
+        'browser tools found an existing local-scope playwright registration (custom serve)',
+      fix: 'claude mcp remove playwright, then re-run bottega machine setup apply',
+      blocking: false,
+    },
+  ])
+})
+
 test('dependency package parsing follows Playwright install-deps dry-run output', () => {
   expect(
     dependencyPackages(

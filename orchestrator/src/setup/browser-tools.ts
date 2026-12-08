@@ -249,7 +249,7 @@ function setupOwnsRegistration(readback: McpReadback): boolean {
     readback.status === 'registered' &&
     (readback.scope ?? 'user') === 'user' &&
     readback.command === 'npx' &&
-    readback.args.some((arg) => /^@playwright\/mcp@.+/.test(arg)) &&
+    readback.args.some((arg) => /^@playwright\/mcp@.+$/.test(arg)) &&
     readback.args.includes('--headless') &&
     readback.args.includes('--isolated')
   )
