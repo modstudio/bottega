@@ -1,13 +1,10 @@
 // concern: browser-tools-doctor
 /** Diagnoses the setup-owned Playwright MCP browser integration. */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { cliVersionAt } from '../agent/cli-version.ts'
 import {
-  BROWSER_TOOLS_NODE_MINIMUM,
   type BrowserToolsPlanFact,
-  browserToolsInstallArgv,
-  browserToolsLibraryFix,
+  browserToolsGuidance,
   gatherBrowserToolsPlanFact,
 } from '../setup/browser-tools.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
@@ -37,17 +34,7 @@ export function renderBrowserToolsDoctor(fact: BrowserToolsPlanFact): BrowserToo
   const lines = [
     `browser tools on · node ${nodeLabel(fact)} · chromium ${fact.chromium} · libraries ${librariesLabel(fact)} · sandbox ${sandboxLabel(fact.sandboxRestricted)} · mcp ${fact.mcp}`,
   ]
-  if (fact.node.state !== 'ok') lines.push(`  install Node ${BROWSER_TOOLS_NODE_MINIMUM} or later`)
-  if (fact.chromium !== 'installed') lines.push(`  ${browserToolsInstallArgv().join(' ')}`)
-  if (fact.libraries.state === 'missing' || fact.libraries.state === 'unknown') {
-    lines.push(`  ${browserToolsLibraryFix()}`)
-  }
-  if (fact.sandboxRestricted === null) {
-    lines.push(
-      `  check /proc/sys/kernel/apparmor_restrict_unprivileged_userns, then re-run ${PLATFORM_SLUG} machine doctor`,
-    )
-  }
-  if (fact.mcp !== 'registered') lines.push(`  ${PLATFORM_SLUG} machine setup apply`)
+  lines.push(...browserToolsGuidance(fact, 'doctor').map(({ fix }) => `  ${fix}`))
   return {
     lines,
     failed:

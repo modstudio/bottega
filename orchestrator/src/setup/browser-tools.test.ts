@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -14,6 +14,7 @@ import {
   PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION,
   PLAYWRIGHT_MCP_VERSION,
   removeBrowserTools,
+  sandboxRestriction,
 } from './browser-tools.ts'
 import type { McpRegistration, SetupCommandResult, SetupCommandRunner } from './setup-mcp.ts'
 
@@ -39,6 +40,7 @@ function fact(overrides: Partial<BrowserToolsPlanFact> = {}): BrowserToolsPlanFa
     libraries: { state: 'ok', missing: 0 },
     sandboxRestricted: false,
     mcp: 'registered',
+    mcpDetail: null,
     registrationOwned: true,
     claudeBin: '/bin/claude',
     ...overrides,
@@ -50,7 +52,8 @@ test('planner keeps opt-out inert, blocks install without Node, and removes only
     decideBrowserToolsPlan(fact({ enabled: false, mcp: 'missing', registrationOwned: false })),
   ).toBeNull()
   expect(decideBrowserToolsPlan(fact({ node: { state: 'missing', version: null } }))).toBeNull()
-  expect(decideBrowserToolsPlan(fact({ sandboxRestricted: true }))).toEqual({
+  expect(decideBrowserToolsPlan(fact())).toBeNull()
+  expect(decideBrowserToolsPlan(fact({ sandboxRestricted: true, chromium: 'missing' }))).toEqual({
     kind: 'install',
     claudeBin: '/bin/claude',
     sandboxRestricted: true,
@@ -62,6 +65,15 @@ test('planner keeps opt-out inert, blocks install without Node, and removes only
   expect(
     decideBrowserToolsPlan(fact({ enabled: false, mcp: 'drifted', registrationOwned: false })),
   ).toBeNull()
+})
+
+test('a missing sandbox sysctl is unrestricted while unreadable values stay unknown', () => {
+  const root = mkdtempSync(join(tmpdir(), 'browser-tools-sandbox-'))
+  roots.push(root)
+  expect(sandboxRestriction('linux', join(root, 'missing'))).toBe(false)
+  const sysctl = join(root, 'sysctl')
+  writeFileSync(sysctl, 'unexpected\n')
+  expect(sandboxRestriction('linux', sysctl)).toBeNull()
 })
 
 test('enabled Linux notices name the Node and exact root library remedies', () => {
@@ -170,18 +182,35 @@ test('apply installs the matching shell and exact sandboxed MCP registration', (
   expect(fake.registration()).toEqual(browserToolsServer(true))
 })
 
-test('re-apply is unchanged and drift is re-registered', () => {
+test('re-apply is unchanged and setup-owned version drift is re-registered', () => {
   const same = browserRunner({ installed: true, registration: browserToolsServer(false) })
   expect(applyBrowserTools('/bin/claude', false, same.runner).status).toBe('unchanged')
   expect(same.calls.some((argv) => argv[2] === 'add' || argv[2] === 'remove')).toBe(false)
 
-  const drift = browserRunner({
-    installed: true,
-    registration: { name: 'playwright', command: 'foreign', args: ['serve'] },
-  })
+  const old = browserToolsServer(false)
+  old.args[1] = '@playwright/mcp@0.0.1'
+  const drift = browserRunner({ installed: true, registration: old })
   expect(applyBrowserTools('/bin/claude', false, drift.runner).status).toBe('applied')
   expect(drift.calls.some((argv) => argv[2] === 'remove')).toBe(true)
   expect(drift.registration()).toEqual(browserToolsServer(false))
+})
+
+test('apply never replaces a foreign registration', () => {
+  const foreign = browserRunner({
+    installed: false,
+    registration: { name: 'playwright', command: 'foreign', args: ['serve'] },
+  })
+  expect(applyBrowserTools('/bin/claude', false, foreign.runner)).toEqual({
+    status: 'unchanged',
+    message: 'existing playwright registration kept',
+  })
+  expect(foreign.registration()).toEqual({
+    name: 'playwright',
+    command: 'foreign',
+    args: ['serve'],
+  })
+  expect(foreign.calls.some((argv) => argv[2] === 'remove' || argv[2] === 'add')).toBe(false)
+  expect(existsSync(foreign.cache)).toBe(false)
 })
 
 test('remove keeps the browser cache and leaves a foreign registration untouched', () => {

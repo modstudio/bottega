@@ -21,6 +21,7 @@ export function legacyMcpServerName(name: McpServerName): LegacyMcpServerName {
   return LEGACY_MCP_SERVER_NAMES[name]
 }
 export type McpServerName = (typeof MCP_SERVER_NAMES)[number]
+export type McpRegistrationName = McpServerName | LegacyMcpServerName | 'playwright'
 type HarnessMcpDescriptor = {
   architectSession: boolean
   support: 'automatic' | 'manual'
@@ -143,7 +144,7 @@ export type McpServer = {
   args: string[]
 }
 export type McpRegistration = {
-  name: string
+  name: McpRegistrationName
   command: string
   args: string[]
 }
@@ -270,7 +271,7 @@ export function manualMcpInstructions(harness: HarnessName): string {
   return `run ${PLATFORM_SLUG} mcp serve --config and follow ${HARNESS_MCP_CATALOGUE[harness].manualDocumentation ?? 'the harness MCP documentation'}`
 }
 
-function mcpReadArgv(harness: HarnessName, bin: string, name: string): string[] {
+function mcpReadArgv(harness: HarnessName, bin: string, name: McpRegistrationName): string[] {
   if (harness === 'claude') return [bin, 'mcp', 'get', name]
   if (harness === 'codex') return [bin, 'mcp', 'get', name, '--json']
   if (harness === 'grok') return [bin, 'mcp', 'list', '--json']
@@ -305,7 +306,7 @@ export function mcpAddArgv(
 export function mcpRemoveArgv(
   harness: HarnessName,
   bin: string,
-  name: string,
+  name: McpRegistrationName,
   claudeScope: 'user' | 'local' = 'user',
 ): string[] {
   if (harness === 'claude') return [bin, 'mcp', 'remove', '--scope', claudeScope, name]
@@ -433,7 +434,7 @@ function unreadable(result: SetupCommandResult): McpReadback {
 export function readMcpRegistration(
   harness: HarnessName,
   bin: string,
-  name: string,
+  name: McpRegistrationName,
   runner: SetupCommandRunner = runSetupCommand,
   options?: { cwd?: string },
 ): McpReadback {
@@ -447,7 +448,7 @@ export function readMcpRegistration(
 async function readMcpRegistrationAsync(
   harness: 'claude',
   bin: string,
-  name: string,
+  name: McpRegistrationName,
   runner: AsyncSetupCommandRunner,
   options?: { cwd?: string },
 ): Promise<McpReadback> {

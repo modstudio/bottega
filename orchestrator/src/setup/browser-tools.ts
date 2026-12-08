@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
+import { nodeVersionMeetsMajor } from '../../../shared/node-requirement.ts'
 import {
   HARNESS_INSTALL_TIMEOUT_MS,
   type McpReadback,
@@ -20,11 +21,11 @@ export const PLAYWRIGHT_MCP_VERSION = '0.0.86'
 // These pins move together. Read the bundled version with:
 // npm view @playwright/mcp@<version> dependencies
 export const PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION = '1.66.0-alpha-2026-11-18'
-export const BROWSER_TOOLS_NODE_MINIMUM = 20
+const BROWSER_TOOLS_NODE_MINIMUM = 20
 const BROWSER_TOOLS_SERVER_NAME = 'playwright'
 
 type BrowserToolsState = 'installed' | 'missing' | 'unknown'
-type BrowserToolsMcpState = 'registered' | 'missing' | 'drifted' | 'unreadable'
+type BrowserToolsMcpState = 'registered' | 'missing' | 'drifted' | 'foreign' | 'unreadable'
 export type BrowserToolsPlanFact = {
   enabled: boolean
   node: { state: 'ok' | 'missing' | 'old'; version: string | null }
@@ -35,6 +36,7 @@ export type BrowserToolsPlanFact = {
   }
   sandboxRestricted: boolean | null
   mcp: BrowserToolsMcpState
+  mcpDetail: string | null
   registrationOwned: boolean
   claudeBin: string | null
 }
@@ -53,6 +55,53 @@ export type BrowserToolsPlanDecision =
   | null
 
 export type BrowserToolsNotice = { message: string; fix: string; blocking: false }
+export type BrowserToolsGuidance = {
+  part: 'node' | 'chromium' | 'libraries' | 'sandbox' | 'claude' | 'mcp'
+  message: string
+  fix: string
+}
+
+function nodeGuidance(fact: BrowserToolsPlanFact): BrowserToolsGuidance | null {
+  if (fact.node.state === 'ok') return null
+  return {
+    part: 'node',
+    message:
+      fact.node.state === 'missing'
+        ? `browser tools need Node ${BROWSER_TOOLS_NODE_MINIMUM} or later and npx`
+        : `browser tools need Node ${BROWSER_TOOLS_NODE_MINIMUM} or later; found ${fact.node.version ?? 'an unreadable version'}`,
+    fix: `install Node ${BROWSER_TOOLS_NODE_MINIMUM} or later`,
+  }
+}
+
+function librariesGuidance(fact: BrowserToolsPlanFact): BrowserToolsGuidance | null {
+  if (fact.libraries.state !== 'missing' && fact.libraries.state !== 'unknown') return null
+  return {
+    part: 'libraries',
+    message:
+      fact.libraries.state === 'missing'
+        ? `Chromium is missing ${fact.libraries.missing} system librar${fact.libraries.missing === 1 ? 'y' : 'ies'}`
+        : 'Chromium system libraries could not be established',
+    fix: browserToolsLibraryFix(),
+  }
+}
+
+function mcpGuidance(fact: BrowserToolsPlanFact): BrowserToolsGuidance | null {
+  if (!fact.claudeBin || fact.mcp === 'registered') return null
+  const fix =
+    fact.mcp === 'foreign'
+      ? `claude mcp remove playwright, then re-run ${PLATFORM_SLUG} machine setup apply`
+      : fact.mcp === 'unreadable'
+        ? (fact.mcpDetail ?? 'Claude MCP registration could not be read')
+        : `${PLATFORM_SLUG} machine setup apply`
+  return {
+    part: 'mcp',
+    message:
+      fact.mcp === 'foreign'
+        ? `browser tools found an existing ${fact.mcpDetail ?? 'playwright MCP registration'}`
+        : `Playwright MCP registration is ${fact.mcp}`,
+    fix,
+  }
+}
 
 export function browserToolsServer(sandboxRestricted: boolean): McpRegistration {
   return {
@@ -101,18 +150,14 @@ function successful(result: ReturnType<SetupCommandRunner>): boolean {
   return result.exitCode === 0 && !result.timedOut && result.error === null
 }
 
-function nodeMajor(version: string | null): number | null {
-  if (!version) return null
-  const match = version.match(/(?:^|\s)v?(\d+)(?:\.|$)/)
-  return match ? Number(match[1]) : null
-}
-
 function browserToolsNodeState(
   machine: Pick<BrowserToolsMachineFact, 'nodePath' | 'nodeVersion' | 'npxPath'>,
 ): BrowserToolsPlanFact['node'] {
   if (!machine.nodePath || !machine.npxPath) return { state: 'missing', version: null }
-  const major = nodeMajor(machine.nodeVersion)
-  return major !== null && major >= BROWSER_TOOLS_NODE_MINIMUM
+  const meetsMinimum = machine.nodeVersion
+    ? nodeVersionMeetsMajor(machine.nodeVersion, BROWSER_TOOLS_NODE_MINIMUM)
+    : null
+  return meetsMinimum === true
     ? { state: 'ok', version: machine.nodeVersion }
     : { state: 'old', version: machine.nodeVersion }
 }
@@ -162,27 +207,52 @@ function inspectLibraries(runner: SetupCommandRunner): BrowserToolsPlanFact['lib
   return { state: missing === 0 ? 'ok' : 'missing', missing }
 }
 
-function sandboxRestriction(platform: NodeJS.Platform): boolean | null {
+export function sandboxRestriction(
+  platform: NodeJS.Platform,
+  path = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns',
+): boolean | null {
   if (platform !== 'linux') return false
   try {
-    return (
-      readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim() === '1'
-    )
-  } catch {
+    const value = readFileSync(path, 'utf8').trim()
+    if (value === '1') return true
+    if (value === '0') return false
     return null
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? false : null
   }
 }
 
 function mcpState(
   readback: McpReadback,
   restricted: boolean | null,
-): Pick<BrowserToolsPlanFact, 'mcp' | 'registrationOwned'> {
-  if (readback.status === 'absent') return { mcp: 'missing', registrationOwned: false }
-  if (readback.status === 'unreadable') return { mcp: 'unreadable', registrationOwned: false }
-  const variants = [browserToolsServer(false), browserToolsServer(true)]
-  const owned = variants.some((server) => sameUserRegistration(readback, server))
+): Pick<BrowserToolsPlanFact, 'mcp' | 'mcpDetail' | 'registrationOwned'> {
+  if (readback.status === 'absent') {
+    return { mcp: 'missing', mcpDetail: null, registrationOwned: false }
+  }
+  if (readback.status === 'unreadable') {
+    return { mcp: 'unreadable', mcpDetail: readback.detail, registrationOwned: false }
+  }
+  const owned = setupOwnsRegistration(readback)
   const desired = sameUserRegistration(readback, browserToolsServer(restricted === true))
-  return { mcp: desired ? 'registered' : 'drifted', registrationOwned: owned }
+  if (desired) return { mcp: 'registered', mcpDetail: null, registrationOwned: true }
+  if (owned) return { mcp: 'drifted', mcpDetail: null, registrationOwned: true }
+  const scope = readback.status === 'registered' ? (readback.scope ?? 'user') : 'unknown'
+  return {
+    mcp: 'foreign',
+    mcpDetail: `${scope}-scope playwright registration (${readback.command} ${readback.args.join(' ')})`,
+    registrationOwned: false,
+  }
+}
+
+function setupOwnsRegistration(readback: McpReadback): boolean {
+  return (
+    readback.status === 'registered' &&
+    (readback.scope ?? 'user') === 'user' &&
+    readback.command === 'npx' &&
+    readback.args.some((arg) => /^@playwright\/mcp@.+/.test(arg)) &&
+    readback.args.includes('--headless') &&
+    readback.args.includes('--isolated')
+  )
 }
 
 function sameUserRegistration(readback: McpReadback, server: McpRegistration): boolean {
@@ -198,7 +268,10 @@ export function decideBrowserToolsPlan(fact: BrowserToolsPlanFact): BrowserTools
     fact.enabled &&
     fact.node.state === 'ok' &&
     fact.claudeBin &&
-    fact.sandboxRestricted !== null
+    fact.sandboxRestricted !== null &&
+    fact.mcp !== 'foreign' &&
+    fact.mcp !== 'unreadable' &&
+    (fact.chromium !== 'installed' || fact.mcp === 'missing' || fact.mcp === 'drifted')
   ) {
     return {
       kind: 'install',
@@ -212,44 +285,50 @@ export function decideBrowserToolsPlan(fact: BrowserToolsPlanFact): BrowserTools
   return null
 }
 
-export function browserToolsNotices(fact: BrowserToolsPlanFact): BrowserToolsNotice[] {
+export function browserToolsGuidance(
+  fact: BrowserToolsPlanFact,
+  recheck: 'setup plan' | 'doctor',
+): BrowserToolsGuidance[] {
   if (!fact.enabled) return []
-  const notices: BrowserToolsNotice[] = []
-  if (fact.node.state !== 'ok') {
-    notices.push({
-      message:
-        fact.node.state === 'missing'
-          ? `browser tools need Node ${BROWSER_TOOLS_NODE_MINIMUM} or later and npx`
-          : `browser tools need Node ${BROWSER_TOOLS_NODE_MINIMUM} or later; found ${fact.node.version ?? 'an unreadable version'}`,
-      fix: `install Node ${BROWSER_TOOLS_NODE_MINIMUM} or later`,
-      blocking: false,
-    })
-  }
-  if (fact.libraries.state === 'missing' || fact.libraries.state === 'unknown') {
-    notices.push({
-      message:
-        fact.libraries.state === 'missing'
-          ? `Chromium is missing ${fact.libraries.missing} system librar${fact.libraries.missing === 1 ? 'y' : 'ies'}`
-          : 'Chromium system libraries could not be established',
-      fix: browserToolsLibraryFix(),
-      blocking: false,
-    })
-  }
-  if (!fact.claudeBin) {
-    notices.push({
-      message: 'browser tools need Claude Code to register the Playwright MCP server',
-      fix: 'install Claude Code',
-      blocking: false,
-    })
-  }
-  if (fact.sandboxRestricted === null) {
-    notices.push({
-      message: 'the Chromium sandbox policy could not be established',
-      fix: `check /proc/sys/kernel/apparmor_restrict_unprivileged_userns, then re-run ${PLATFORM_SLUG} machine setup plan`,
-      blocking: false,
-    })
-  }
-  return notices
+  const guidance: Array<BrowserToolsGuidance | null> = [
+    nodeGuidance(fact),
+    fact.chromium === 'installed'
+      ? null
+      : {
+          part: 'chromium',
+          message: `Chromium headless shell is ${fact.chromium}`,
+          fix: browserToolsInstallArgv().join(' '),
+        },
+    librariesGuidance(fact),
+    fact.claudeBin
+      ? null
+      : {
+          part: 'claude',
+          message: 'browser tools need Claude Code to register the Playwright MCP server',
+          fix: 'install Claude Code',
+        },
+    fact.sandboxRestricted !== null
+      ? null
+      : {
+          part: 'sandbox',
+          message: 'the Chromium sandbox policy could not be established',
+          fix: `check /proc/sys/kernel/apparmor_restrict_unprivileged_userns, then re-run ${PLATFORM_SLUG} machine ${recheck}`,
+        },
+    mcpGuidance(fact),
+  ]
+  return guidance.filter((item): item is BrowserToolsGuidance => item !== null)
+}
+
+export function browserToolsNotices(fact: BrowserToolsPlanFact): BrowserToolsNotice[] {
+  const guidance = browserToolsGuidance(fact, 'setup plan')
+  return guidance
+    .filter(({ part }) => part !== 'chromium' && part !== 'mcp')
+    .concat(
+      guidance.filter(
+        ({ part }) => part === 'mcp' && (fact.mcp === 'foreign' || fact.mcp === 'unreadable'),
+      ),
+    )
+    .map(({ message, fix }) => ({ message, fix, blocking: false }))
 }
 
 export function gatherBrowserToolsPlanFact(
@@ -301,6 +380,12 @@ export function applyBrowserTools(
   runner: SetupCommandRunner = runSetupCommand,
 ): { status: 'applied' | 'unchanged'; message: string | null } {
   let changed = false
+  const server = browserToolsServer(sandboxRestricted)
+  const current = readMcpRegistration('claude', claudeBin, server.name, runner)
+  requireReadableRegistration(current)
+  if (current.status === 'registered' && !setupOwnsRegistration(current)) {
+    return { status: 'unchanged', message: 'existing playwright registration kept' }
+  }
   if (inspectChromium(runner) !== 'installed') {
     const install = runner(browserToolsInstallArgv(), HARNESS_INSTALL_TIMEOUT_MS)
     if (!successful(install)) {
@@ -310,11 +395,8 @@ export function applyBrowserTools(
     }
     changed = true
   }
-  const server = browserToolsServer(sandboxRestricted)
-  const current = readMcpRegistration('claude', claudeBin, server.name, runner)
-  requireReadableRegistration(current)
   if (!sameUserRegistration(current, server)) {
-    if (current.status === 'registered' && (current.scope ?? 'user') === 'user') {
+    if (setupOwnsRegistration(current)) {
       mutateClaudeMcpRegistration({
         port: { bin: claudeBin, runner },
         server,
@@ -343,10 +425,9 @@ export function removeBrowserTools(
 ): { status: 'applied' | 'unchanged'; message: string | null } {
   const current = readMcpRegistration('claude', claudeBin, BROWSER_TOOLS_SERVER_NAME, runner)
   requireReadableRegistration(current)
-  const owned =
-    sameUserRegistration(current, browserToolsServer(false)) ||
-    sameUserRegistration(current, browserToolsServer(true))
-  if (!owned) return { status: 'unchanged', message: 'browser cache kept' }
+  if (!setupOwnsRegistration(current)) {
+    return { status: 'unchanged', message: 'browser cache kept' }
+  }
   mutateClaudeMcpRegistration({
     port: { bin: claudeBin, runner },
     server: browserToolsServer(false),

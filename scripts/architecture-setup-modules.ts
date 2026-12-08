@@ -14,11 +14,12 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       'node:fs',
       '../../../shared/brand.ts',
       '../../../shared/machine-config.ts',
+      '../../../shared/node-requirement.ts',
       './setup-mcp.ts',
     ],
     typeOnlyAllowed: [],
     reason:
-      'Keep browser-tool prerequisite inspection and setup-owned MCP reconciliation independent of setup presentation and stores.',
+      'Keep browser-tool prerequisite inspection and setup-owned MCP reconciliation independent of setup presentation and stores while sharing Node version parsing.',
   },
   {
     name: 'claude-signin-boundary',

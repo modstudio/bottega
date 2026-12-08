@@ -12,6 +12,7 @@ function fact(overrides: Partial<BrowserToolsPlanFact> = {}): BrowserToolsPlanFa
     libraries: { state: 'ok', missing: 0 },
     sandboxRestricted: false,
     mcp: 'registered',
+    mcpDetail: null,
     registrationOwned: true,
     claudeBin: '/bin/claude',
     ...overrides,
@@ -63,4 +64,34 @@ test('reports an opted-out integration without failure', () => {
     lines: ['browser tools off'],
     failed: false,
   })
+})
+
+test('MCP remedies name the condition setup can actually clear', () => {
+  expect(
+    renderBrowserToolsDoctor(fact({ claudeBin: null, mcp: 'missing', registrationOwned: false }))
+      .lines,
+  ).toEqual([
+    'browser tools on · node 20.18.0 · chromium installed · libraries ok · sandbox on · mcp missing',
+    '  install Claude Code',
+  ])
+  expect(
+    renderBrowserToolsDoctor(
+      fact({ mcp: 'unreadable', mcpDetail: 'parse failure: invalid Claude MCP arguments' }),
+    ).lines,
+  ).toEqual([
+    'browser tools on · node 20.18.0 · chromium installed · libraries ok · sandbox on · mcp unreadable',
+    '  parse failure: invalid Claude MCP arguments',
+  ])
+  expect(
+    renderBrowserToolsDoctor(
+      fact({
+        mcp: 'foreign',
+        mcpDetail: 'user-scope playwright registration (custom serve)',
+        registrationOwned: false,
+      }),
+    ).lines,
+  ).toEqual([
+    'browser tools on · node 20.18.0 · chromium installed · libraries ok · sandbox on · mcp foreign',
+    `  claude mcp remove playwright, then re-run ${PLATFORM_SLUG} machine setup apply`,
+  ])
 })

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import type { BrowserToolsPlanFact } from './browser-tools.ts'
 import type { SetupPlan } from './setup-engine.ts'
 import { planSetupActions } from './setup-planner.ts'
 
@@ -72,4 +73,85 @@ test('accepted space disablement becomes one action', () => {
     kind: 'disable-agents',
     agents: [{ name: 'grok', reason: 'subscription ended' }],
   })
+})
+
+test('browser-tools facts map to setup actions only when reconciliation is needed', () => {
+  const browserTools: BrowserToolsPlanFact = {
+    enabled: true,
+    node: { state: 'ok', version: '20.18.0' },
+    chromium: 'installed',
+    libraries: { state: 'ok', missing: 0 },
+    sandboxRestricted: false,
+    mcp: 'registered',
+    mcpDetail: null,
+    registrationOwned: true,
+    claudeBin: '/bin/claude',
+  }
+  const rows: Array<{
+    name: string
+    fact: BrowserToolsPlanFact
+    expected: unknown
+  }> = [
+    {
+      name: 'off and clean',
+      fact: { ...browserTools, enabled: false, mcp: 'missing', registrationOwned: false },
+      expected: null,
+    },
+    {
+      name: 'off and owned',
+      fact: { ...browserTools, enabled: false },
+      expected: { kind: 'remove-browser-tools', claudeBin: '/bin/claude' },
+    },
+    {
+      name: 'off and foreign',
+      fact: { ...browserTools, enabled: false, mcp: 'foreign', registrationOwned: false },
+      expected: null,
+    },
+    { name: 'on and converged', fact: browserTools, expected: null },
+    {
+      name: 'on with chromium missing',
+      fact: { ...browserTools, chromium: 'missing' },
+      expected: {
+        kind: 'install-browser-tools',
+        claudeBin: '/bin/claude',
+        sandboxRestricted: false,
+      },
+    },
+    {
+      name: 'on and drifted',
+      fact: { ...browserTools, mcp: 'drifted' },
+      expected: {
+        kind: 'install-browser-tools',
+        claudeBin: '/bin/claude',
+        sandboxRestricted: false,
+      },
+    },
+    {
+      name: 'on and foreign',
+      fact: { ...browserTools, mcp: 'foreign', registrationOwned: false },
+      expected: null,
+    },
+    {
+      name: 'on with node missing',
+      fact: { ...browserTools, node: { state: 'missing', version: null } },
+      expected: null,
+    },
+  ]
+
+  for (const row of rows) {
+    const plan = {
+      facts: { machine: { machineLevel: null, globalUse: 'off' }, repositories: [] },
+      proposals: [],
+      registrations: [],
+      questions: [],
+      notices: [],
+      folderSelection: { options: [], defaults: [] },
+      browserTools: row.fact,
+    } as unknown as SetupPlan
+    const action =
+      planSetupActions(plan, {}).find(
+        ({ kind }) => kind === 'install-browser-tools' || kind === 'remove-browser-tools',
+      ) ?? null
+    expect(action, row.name).toEqual(row.expected)
+  }
 })
