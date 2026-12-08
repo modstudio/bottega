@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -57,6 +65,42 @@ test('rendered files reference the credential and prepend the shim directory', (
   expect(rendered.environment).toContain("PATH='/state/claude-signin/bin'")
 })
 
+function expectEnvironmentReordersPath(shell: string): void {
+  const root = temporaryRoot()
+  const bin = join(root, 'wrapper-bin')
+  const environmentFile = join(root, 'env.sh')
+  const rendered = renderClaudeSignin({
+    bottegaBin: `/opt/${PLATFORM_SLUG}/bin/${PLATFORM_SLUG}`,
+    project: PLATFORM_SLUG,
+    binDirectory: bin,
+    environmentFile,
+  })
+  writeFileSync(environmentFile, rendered.environment)
+  const source = (path: string, count: number) => {
+    const sources = Array.from({ length: count }, () => '. "$ENV_FILE"').join('; ')
+    const result = Bun.spawnSync([shell, '-c', `${sources}; printf '%s' "$PATH"`], {
+      env: { ENV_FILE: environmentFile, PATH: path },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(result.exitCode).toBe(0)
+    return result.stdout.toString()
+  }
+  expect(source(`X:/a:${bin}:/b:${bin}`, 1)).toBe(`${bin}:X:/a:/b`)
+  expect(source('X:/a:/b', 1)).toBe(`${bin}:X:/a:/b`)
+  expect(source(`X:/a:${bin}:/b`, 2)).toBe(`${bin}:X:/a:/b`)
+  expect(source('', 1)).toBe(bin)
+}
+
+test('rendered environment reorders PATH under POSIX sh', () => {
+  expectEnvironmentReordersPath(Bun.which('sh')!)
+})
+
+const zsh = Bun.which('zsh')
+;(zsh ? test : test.skip)('rendered environment reorders PATH under zsh', () => {
+  expectEnvironmentReordersPath(zsh!)
+})
+
 test('apply installs, adopts, stays unchanged, and removes setup-owned files', async () => {
   const root = temporaryRoot()
   const home = join(root, 'home')
@@ -80,6 +124,139 @@ test('apply installs, adopts, stays unchanged, and removes setup-owned files', a
   expect((await applyClaudeSignin(PLATFORM_SLUG, environment)).status).toBe('unchanged')
   expect((await removeClaudeSignin(environment)).status).toBe('applied')
   expect(readFileSync(bashrc, 'utf8')).toBe('before\n\nafter\n')
+})
+
+test('apply writes both bashrc and the existing profile, with a new profile block last', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  const bashrc = join(home, '.bashrc')
+  const profile = join(home, '.profile')
+  writeFileSync(bashrc, 'bash setup\n')
+  writeFileSync(profile, 'profile setup\nPATH="$HOME/.local/bin:$PATH"\n')
+  const environment = { HOME: home, SHELL: '/bin/bash', BOTTEGA_STATE_HOME: join(root, 'state') }
+
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+
+  const block = renderClaudeSignin({
+    bottegaBin: PLATFORM_SLUG,
+    project: PLATFORM_SLUG,
+    binDirectory: claudeSigninPaths(environment).binDirectory,
+    environmentFile: claudeSigninPaths(environment).environmentFile,
+  }).block
+  expect(readFileSync(bashrc, 'utf8')).toContain(block)
+  expect(readFileSync(profile, 'utf8')).toEndWith(`${block}\n`)
+})
+
+test('apply selects only the first existing bash login profile', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  const bashProfile = join(home, '.bash_profile')
+  const profile = join(home, '.profile')
+  writeFileSync(bashProfile, 'preferred\n')
+  writeFileSync(profile, 'fallback\n')
+  const environment = { HOME: home, SHELL: '/bin/bash', BOTTEGA_STATE_HOME: join(root, 'state') }
+
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+
+  expect(readFileSync(bashProfile, 'utf8')).toContain(CLAUDE_SIGNIN_START)
+  expect(readFileSync(profile, 'utf8')).toBe('fallback\n')
+  expect(existsSync(join(home, '.bash_login'))).toBe(false)
+})
+
+test('apply does not create a bash login profile for zsh', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  const environment = { HOME: home, SHELL: '/bin/zsh', BOTTEGA_STATE_HOME: join(root, 'state') }
+
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+
+  expect(existsSync(join(home, '.profile'))).toBe(false)
+  expect(existsSync(join(home, '.bash_profile'))).toBe(false)
+  expect(existsSync(join(home, '.bash_login'))).toBe(false)
+  expect(readFileSync(join(home, '.zshrc'), 'utf8')).toContain(CLAUDE_SIGNIN_START)
+})
+
+test('apply creates profile for bash when no login profile exists', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  const environment = { HOME: home, SHELL: '/bin/bash', BOTTEGA_STATE_HOME: join(root, 'state') }
+
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+
+  expect(readFileSync(join(home, '.profile'), 'utf8')).toContain(CLAUDE_SIGNIN_START)
+})
+
+test('remove strips every bash login candidate and residue detects each one', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  const environment = {
+    HOME: home,
+    SHELL: '/bin/zsh',
+    BOTTEGA_CONFIG_HOME: join(root, 'config'),
+    BOTTEGA_STATE_HOME: join(root, 'state'),
+  }
+  const loginProfiles = ['.bash_profile', '.bash_login', '.profile']
+  for (const name of loginProfiles) {
+    const path = join(home, name)
+    writeFileSync(path, `before\n${CLAUDE_SIGNIN_START}\nold\n${CLAUDE_SIGNIN_END}\nafter\n`)
+    expect((await gatherClaudeSigninPlanFact([], environment)).residue).toBe(true)
+    writeFileSync(path, 'before\nafter\n')
+  }
+  for (const name of loginProfiles) {
+    writeFileSync(
+      join(home, name),
+      `before\n${CLAUDE_SIGNIN_START}\nold\n${CLAUDE_SIGNIN_END}\nafter\n`,
+    )
+  }
+
+  await removeClaudeSignin(environment)
+
+  for (const name of loginProfiles) {
+    expect(readFileSync(join(home, name), 'utf8')).toBe('before\n\nafter\n')
+  }
+})
+
+test('inspection rejects a bashrc-only installation when profile exists', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  writeFileSync(join(home, '.bashrc'), '')
+  writeFileSync(join(home, '.profile'), 'profile setup\n')
+  const environment = { HOME: home, SHELL: '/bin/bash', BOTTEGA_STATE_HOME: join(root, 'state') }
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+  writeFileSync(join(home, '.profile'), 'profile setup\n')
+
+  expect(await inspectClaudeSigninInstallation(PLATFORM_SLUG, environment)).toBe('drifted')
+})
+
+test('bash login resolves claude to the shim after an Ubuntu-style profile finishes', async () => {
+  const bash = Bun.which('bash')!
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  const realBin = join(home, '.local', 'bin')
+  mkdirSync(realBin, { recursive: true })
+  writeFileSync(join(realBin, 'claude'), '#!/bin/sh\nexit 0\n')
+  chmodSync(join(realBin, 'claude'), 0o755)
+  writeFileSync(join(home, '.bashrc'), 'export BASHRC_LOADED=yes\n')
+  writeFileSync(
+    join(home, '.profile'),
+    '[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"\nPATH="$HOME/.local/bin:$PATH"\nexport PATH\n',
+  )
+  const environment = { HOME: home, SHELL: bash, BOTTEGA_STATE_HOME: join(root, 'state') }
+  await applyClaudeSignin(PLATFORM_SLUG, environment)
+
+  const result = Bun.spawnSync([bash, '-l', '-c', 'command -v claude'], {
+    env: { HOME: home, PATH: '/usr/bin:/bin' },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  expect(result.exitCode).toBe(0)
+  expect(result.stdout.toString().trim()).toBe(claudeSigninPaths(environment).shim)
 })
 
 test('apply refuses a missing token with the credential set remedy', async () => {
