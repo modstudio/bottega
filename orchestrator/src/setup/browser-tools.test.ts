@@ -2,6 +2,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import {
   applyBrowserTools,
   type BrowserToolsPlanFact,
@@ -11,6 +13,7 @@ import {
   browserToolsServer,
   decideBrowserToolsPlan,
   dependencyPackages,
+  gatherBrowserToolsPlanFact,
   PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION,
   PLAYWRIGHT_MCP_VERSION,
   removeBrowserTools,
@@ -47,24 +50,12 @@ function fact(overrides: Partial<BrowserToolsPlanFact> = {}): BrowserToolsPlanFa
   }
 }
 
-test('planner keeps opt-out inert, blocks install without Node, and removes only owned residue', () => {
-  expect(
-    decideBrowserToolsPlan(fact({ enabled: false, mcp: 'missing', registrationOwned: false })),
-  ).toBeNull()
-  expect(decideBrowserToolsPlan(fact({ node: { state: 'missing', version: null } }))).toBeNull()
-  expect(decideBrowserToolsPlan(fact())).toBeNull()
+test('install decision carries the Claude binary and restricted sandbox state', () => {
   expect(decideBrowserToolsPlan(fact({ sandboxRestricted: true, chromium: 'missing' }))).toEqual({
     kind: 'install',
     claudeBin: '/bin/claude',
     sandboxRestricted: true,
   })
-  expect(decideBrowserToolsPlan(fact({ enabled: false }))).toEqual({
-    kind: 'remove',
-    claudeBin: '/bin/claude',
-  })
-  expect(
-    decideBrowserToolsPlan(fact({ enabled: false, mcp: 'drifted', registrationOwned: false })),
-  ).toBeNull()
 })
 
 test('a missing sandbox sysctl is unrestricted while unreadable values stay unknown', () => {
@@ -76,7 +67,7 @@ test('a missing sandbox sysctl is unrestricted while unreadable values stay unkn
   expect(sandboxRestriction('linux', sysctl)).toBeNull()
 })
 
-test('enabled Linux notices name the Node and exact root library remedies', () => {
+test('enabled Linux notices name the Node and exact root library remedies without unusable Chromium guidance', () => {
   const notices = browserToolsNotices(
     fact({
       node: { state: 'missing', version: null },
@@ -101,6 +92,16 @@ test('enabled Linux notices name the Node and exact root library remedies', () =
   )
 })
 
+test('unknown Chromium state is a notice with the exact dry-run probe', () => {
+  expect(browserToolsNotices(fact({ chromium: 'unknown' }))).toEqual([
+    {
+      message: 'Chromium install state could not be established',
+      fix: `npx -y playwright@${PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION} install chromium --only-shell --dry-run, then re-run ${PLATFORM_SLUG} machine setup plan`,
+      blocking: false,
+    },
+  ])
+})
+
 test('a foreign registration produces a non-blocking removal notice', () => {
   expect(
     browserToolsNotices(
@@ -112,9 +113,8 @@ test('a foreign registration produces a non-blocking removal notice', () => {
     ),
   ).toEqual([
     {
-      message:
-        'browser tools found an existing local-scope playwright registration (custom serve)',
-      fix: 'claude mcp remove playwright, then re-run bottega machine setup apply',
+      message: 'browser tools found an existing local-scope playwright registration (custom serve)',
+      fix: `claude mcp remove playwright, then re-run ${PLATFORM_SLUG} machine setup apply`,
       blocking: false,
     },
   ])
@@ -128,7 +128,10 @@ test('dependency package parsing follows Playwright install-deps dry-run output'
   ).toEqual(['libnss3', 'libatk1.0-0t64', 'libasound2t64'])
 })
 
-function browserRunner(input: { installed: boolean; registration: McpRegistration | null }): {
+function browserRunner(input: {
+  installed: boolean | 'unknown'
+  registration: McpRegistration | null
+}): {
   runner: SetupCommandRunner
   calls: string[][]
   cache: string
@@ -137,12 +140,13 @@ function browserRunner(input: { installed: boolean; registration: McpRegistratio
   const root = mkdtempSync(join(tmpdir(), 'browser-tools-'))
   roots.push(root)
   const cache = join(root, 'chromium_headless_shell-1248')
-  if (input.installed) mkdirSync(cache)
+  if (input.installed === true) mkdirSync(cache)
   let registration = input.registration
   const calls: string[][] = []
   const runner: SetupCommandRunner = (argv) => {
     calls.push(argv)
     if (argv.includes('--dry-run') && argv.includes('install')) {
+      if (input.installed === 'unknown') return result('', 1)
       return result(`Install location: ${cache}`)
     }
     if (argv[0] === 'npx' && argv.includes('install') && argv.includes('--only-shell')) {
@@ -173,6 +177,37 @@ function browserRunner(input: { installed: boolean; registration: McpRegistratio
   }
   return { runner, calls, cache, registration: () => registration }
 }
+
+test('gathers configured, Node, Chromium, and MCP facts through the setup runner', () => {
+  const root = mkdtempSync(join(tmpdir(), 'browser-tools-gather-'))
+  roots.push(root)
+  const environment = { BOTTEGA_CONFIG_HOME: join(root, 'config') }
+  const machine = {
+    nodePath: '/bin/node',
+    nodeVersion: 'v20.18.0',
+    npxPath: '/bin/npx',
+    claudeBin: '/bin/claude',
+    platform: 'darwin' as const,
+  }
+  const installed = browserRunner({ installed: true, registration: browserToolsServer(false) })
+
+  expect(gatherBrowserToolsPlanFact(machine, environment, installed.runner)).toMatchObject({
+    enabled: false,
+    node: { state: 'ok', version: 'v20.18.0' },
+    chromium: 'unknown',
+    libraries: { state: 'not-applicable', missing: null },
+    mcp: 'registered',
+  })
+
+  setMachineValue('machine.browser_tools', 'on', environment)
+  expect(gatherBrowserToolsPlanFact(machine, environment, installed.runner).chromium).toBe(
+    'installed',
+  )
+  const missing = browserRunner({ installed: false, registration: browserToolsServer(false) })
+  expect(gatherBrowserToolsPlanFact(machine, environment, missing.runner).chromium).toBe('missing')
+  const unknown = browserRunner({ installed: 'unknown', registration: browserToolsServer(false) })
+  expect(gatherBrowserToolsPlanFact(machine, environment, unknown.runner).chromium).toBe('unknown')
+})
 
 test('apply installs the matching shell and exact sandboxed MCP registration', () => {
   const fake = browserRunner({ installed: false, registration: null })
@@ -212,6 +247,15 @@ test('re-apply is unchanged and setup-owned version drift is re-registered', () 
   expect(applyBrowserTools('/bin/claude', false, drift.runner).status).toBe('applied')
   expect(drift.calls.some((argv) => argv[2] === 'remove')).toBe(true)
   expect(drift.registration()).toEqual(browserToolsServer(false))
+})
+
+test('apply leaves Chromium alone when its install state is unknown', () => {
+  const fake = browserRunner({ installed: 'unknown', registration: browserToolsServer(false) })
+  expect(applyBrowserTools('/bin/claude', false, fake.runner)).toEqual({
+    status: 'unchanged',
+    message: 'Chromium install state could not be established; Chromium was left unchanged',
+  })
+  expect(fake.calls).not.toContainEqual(browserToolsInstallArgv())
 })
 
 test('apply never replaces a foreign registration', () => {

@@ -91,14 +91,16 @@ function mcpGuidance(fact: BrowserToolsPlanFact): BrowserToolsGuidance | null {
     fact.mcp === 'foreign'
       ? `claude mcp remove playwright, then re-run ${PLATFORM_SLUG} machine setup apply`
       : fact.mcp === 'unreadable'
-        ? (fact.mcpDetail ?? 'Claude MCP registration could not be read')
+        ? `claude mcp get playwright, then re-run ${PLATFORM_SLUG} machine setup apply`
         : `${PLATFORM_SLUG} machine setup apply`
   return {
     part: 'mcp',
     message:
       fact.mcp === 'foreign'
         ? `browser tools found an existing ${fact.mcpDetail ?? 'playwright MCP registration'}`
-        : `Playwright MCP registration is ${fact.mcp}`,
+        : fact.mcp === 'unreadable'
+          ? `Playwright MCP registration could not be read: ${fact.mcpDetail ?? 'unknown readback error'}`
+          : `Playwright MCP registration is ${fact.mcp}`,
     fix,
   }
 }
@@ -120,30 +122,30 @@ export function browserToolsServer(sandboxRestricted: boolean): McpRegistration 
 }
 
 export function browserToolsInstallArgv(): string[] {
-  return [
-    'npx',
-    '-y',
-    `playwright@${PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION}`,
-    'install',
-    'chromium',
-    '--only-shell',
-  ]
+  return playwrightCliArgv('install', { onlyShell: true })
 }
 
-export function browserToolsLibraryFix(): string {
-  return `sudo npx -y playwright@${PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION} install-deps chromium`
-}
-
-function browserToolsDryRunArgv(command: 'install' | 'install-deps'): string[] {
+function playwrightCliArgv(
+  command: 'install' | 'install-deps',
+  options: { onlyShell?: boolean; dryRun?: boolean } = {},
+): string[] {
   return [
     'npx',
     '-y',
     `playwright@${PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION}`,
     command,
     'chromium',
-    ...(command === 'install' ? ['--only-shell'] : []),
-    '--dry-run',
+    ...(options.onlyShell ? ['--only-shell'] : []),
+    ...(options.dryRun ? ['--dry-run'] : []),
   ]
+}
+
+export function browserToolsLibraryFix(): string {
+  return ['sudo', ...playwrightCliArgv('install-deps')].join(' ')
+}
+
+function browserToolsDryRunArgv(command: 'install' | 'install-deps'): string[] {
+  return playwrightCliArgv(command, { onlyShell: command === 'install', dryRun: true })
 }
 
 function successful(result: ReturnType<SetupCommandRunner>): boolean {
@@ -271,7 +273,7 @@ export function decideBrowserToolsPlan(fact: BrowserToolsPlanFact): BrowserTools
     fact.sandboxRestricted !== null &&
     fact.mcp !== 'foreign' &&
     fact.mcp !== 'unreadable' &&
-    (fact.chromium !== 'installed' || fact.mcp === 'missing' || fact.mcp === 'drifted')
+    (fact.chromium === 'missing' || fact.mcp === 'missing' || fact.mcp === 'drifted')
   ) {
     return {
       kind: 'install',
@@ -292,12 +294,18 @@ export function browserToolsGuidance(
   if (!fact.enabled) return []
   const guidance: Array<BrowserToolsGuidance | null> = [
     nodeGuidance(fact),
-    fact.chromium === 'installed'
+    fact.node.state !== 'ok' || fact.chromium === 'installed'
       ? null
       : {
           part: 'chromium',
-          message: `Chromium headless shell is ${fact.chromium}`,
-          fix: browserToolsInstallArgv().join(' '),
+          message:
+            fact.chromium === 'unknown'
+              ? 'Chromium install state could not be established'
+              : 'Chromium headless shell is missing',
+          fix:
+            fact.chromium === 'unknown'
+              ? `${browserToolsDryRunArgv('install').join(' ')}, then re-run ${PLATFORM_SLUG} machine ${recheck}`
+              : browserToolsInstallArgv().join(' '),
         },
     librariesGuidance(fact),
     fact.claudeBin
@@ -322,7 +330,7 @@ export function browserToolsGuidance(
 export function browserToolsNotices(fact: BrowserToolsPlanFact): BrowserToolsNotice[] {
   const guidance = browserToolsGuidance(fact, 'setup plan')
   return guidance
-    .filter(({ part }) => part !== 'chromium' && part !== 'mcp')
+    .filter(({ part }) => part !== 'mcp' && (part !== 'chromium' || fact.chromium === 'unknown'))
     .concat(
       guidance.filter(
         ({ part }) => part === 'mcp' && (fact.mcp === 'foreign' || fact.mcp === 'unreadable'),
@@ -380,13 +388,15 @@ export function applyBrowserTools(
   runner: SetupCommandRunner = runSetupCommand,
 ): { status: 'applied' | 'unchanged'; message: string | null } {
   let changed = false
+  let message: string | null = null
   const server = browserToolsServer(sandboxRestricted)
   const current = readMcpRegistration('claude', claudeBin, server.name, runner)
   requireReadableRegistration(current)
   if (current.status === 'registered' && !setupOwnsRegistration(current)) {
     return { status: 'unchanged', message: 'existing playwright registration kept' }
   }
-  if (inspectChromium(runner) !== 'installed') {
+  const chromium = inspectChromium(runner)
+  if (chromium === 'missing') {
     const install = runner(browserToolsInstallArgv(), HARNESS_INSTALL_TIMEOUT_MS)
     if (!successful(install)) {
       throw new Error(
@@ -394,6 +404,8 @@ export function applyBrowserTools(
       )
     }
     changed = true
+  } else if (chromium === 'unknown') {
+    message = 'Chromium install state could not be established; Chromium was left unchanged'
   }
   if (!sameUserRegistration(current, server)) {
     if (setupOwnsRegistration(current)) {
@@ -416,7 +428,7 @@ export function applyBrowserTools(
     }
     changed = true
   }
-  return { status: changed ? 'applied' : 'unchanged', message: null }
+  return { status: changed ? 'applied' : 'unchanged', message }
 }
 
 export function removeBrowserTools(

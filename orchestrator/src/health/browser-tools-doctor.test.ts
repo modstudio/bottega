@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { BrowserToolsPlanFact } from '../setup/browser-tools.ts'
-import { browserToolsInstallArgv, browserToolsLibraryFix } from '../setup/browser-tools.ts'
+import {
+  browserToolsLibraryFix,
+  PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION,
+} from '../setup/browser-tools.ts'
 import { renderBrowserToolsDoctor } from './browser-tools-doctor.ts'
 
 function fact(overrides: Partial<BrowserToolsPlanFact> = {}): BrowserToolsPlanFact {
@@ -51,12 +54,18 @@ test('renders a fix for each failing browser-tools part', () => {
   expect(report.lines).toEqual([
     'browser tools on · node missing · chromium missing · libraries 15 missing · sandbox unknown · mcp drifted',
     '  install Node 20 or later',
-    `  ${browserToolsInstallArgv().join(' ')}`,
     `  ${browserToolsLibraryFix()}`,
     `  check /proc/sys/kernel/apparmor_restrict_unprivileged_userns, then re-run ${PLATFORM_SLUG} machine doctor`,
     `  ${PLATFORM_SLUG} machine setup apply`,
   ])
   expect(report.failed).toBe(true)
+})
+
+test('renders the exact dry-run probe when Chromium state is unknown', () => {
+  expect(renderBrowserToolsDoctor(fact({ chromium: 'unknown' })).lines).toEqual([
+    'browser tools on · node 20.18.0 · chromium unknown · libraries ok · sandbox on · mcp registered',
+    `  npx -y playwright@${PLAYWRIGHT_MCP_BUNDLED_PLAYWRIGHT_VERSION} install chromium --only-shell --dry-run, then re-run ${PLATFORM_SLUG} machine doctor`,
+  ])
 })
 
 test('reports an opted-out integration without failure', () => {
@@ -80,7 +89,7 @@ test('MCP remedies name the condition setup can actually clear', () => {
     ).lines,
   ).toEqual([
     'browser tools on · node 20.18.0 · chromium installed · libraries ok · sandbox on · mcp unreadable',
-    '  parse failure: invalid Claude MCP arguments',
+    `  claude mcp get playwright, then re-run ${PLATFORM_SLUG} machine setup apply`,
   ])
   expect(
     renderBrowserToolsDoctor(

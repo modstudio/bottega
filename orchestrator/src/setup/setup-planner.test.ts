@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { BrowserToolsPlanFact } from './browser-tools.ts'
 import type { SetupPlan } from './setup-engine.ts'
-import { planSetupActions } from './setup-planner.ts'
+import { planSetupActions, type SetupAction } from './setup-planner.ts'
 
 test('install verification follows environment migration and machine value changes', () => {
   const plan: SetupPlan = {
@@ -90,7 +90,7 @@ test('browser-tools facts map to setup actions only when reconciliation is neede
   const rows: Array<{
     name: string
     fact: BrowserToolsPlanFact
-    expected: unknown
+    expected: SetupAction | null
   }> = [
     {
       name: 'off and clean',
@@ -120,6 +120,20 @@ test('browser-tools facts map to setup actions only when reconciliation is neede
     {
       name: 'on and drifted',
       fact: { ...browserTools, mcp: 'drifted' },
+      expected: {
+        kind: 'install-browser-tools',
+        claudeBin: '/bin/claude',
+        sandboxRestricted: false,
+      },
+    },
+    {
+      name: 'on with chromium unknown and mcp registered',
+      fact: { ...browserTools, chromium: 'unknown' },
+      expected: null,
+    },
+    {
+      name: 'on with chromium unknown and mcp missing',
+      fact: { ...browserTools, chromium: 'unknown', mcp: 'missing', registrationOwned: false },
       expected: {
         kind: 'install-browser-tools',
         claudeBin: '/bin/claude',
