@@ -133,7 +133,7 @@ export function dependencyPackages(output: string): string[] {
   const command = output.match(/apt-get\s+install\s+-y(?:\s+--no-install-recommends)?([\s\S]+)/i)?.[1]
   if (!command) return []
   const packages: string[] = []
-  for (const raw of command.replaceAll('\\\n', ' ').split(/\s+/)) {
+  for (const raw of command.replaceAll('\\\n', ' ').trim().split(/\s+/)) {
     const value = raw.replace(/^['"]|['";]$/g, '')
     if (!/^[a-z0-9][a-z0-9+.:~-]*$/i.test(value)) break
     packages.push(value)
@@ -176,9 +176,17 @@ function mcpState(
   if (readback.status === 'absent') return { mcp: 'missing', registrationOwned: false }
   if (readback.status === 'unreadable') return { mcp: 'unreadable', registrationOwned: false }
   const variants = [browserToolsServer(false), browserToolsServer(true)]
-  const owned = variants.some((server) => sameMcpRegistration(readback, server))
-  const desired = sameMcpRegistration(readback, browserToolsServer(restricted === true))
+  const owned = variants.some((server) => sameUserRegistration(readback, server))
+  const desired = sameUserRegistration(readback, browserToolsServer(restricted === true))
   return { mcp: desired ? 'registered' : 'drifted', registrationOwned: owned }
+}
+
+function sameUserRegistration(readback: McpReadback, server: McpRegistration): boolean {
+  return (
+    readback.status === 'registered' &&
+    (readback.scope ?? 'user') === 'user' &&
+    sameMcpRegistration(readback, server)
+  )
 }
 
 export function decideBrowserToolsPlan(fact: BrowserToolsPlanFact): BrowserToolsPlanDecision {
@@ -301,8 +309,8 @@ export function applyBrowserTools(
   const server = browserToolsServer(sandboxRestricted)
   const current = readMcpRegistration('claude', claudeBin, server.name, runner)
   requireReadableRegistration(current)
-  if (!sameMcpRegistration(current, server)) {
-    if (current.status === 'registered') {
+  if (!sameUserRegistration(current, server)) {
+    if (current.status === 'registered' && (current.scope ?? 'user') === 'user') {
       mutateClaudeMcpRegistration({
         port: { bin: claudeBin, runner },
         server,
@@ -317,7 +325,7 @@ export function applyBrowserTools(
       scope: 'user',
     })
     const verified = readMcpRegistration('claude', claudeBin, server.name, runner)
-    if (!sameMcpRegistration(verified, server)) {
+    if (!sameUserRegistration(verified, server)) {
       throw new Error('claude Playwright MCP registration did not match after add')
     }
     changed = true
@@ -332,8 +340,8 @@ export function removeBrowserTools(
   const current = readMcpRegistration('claude', claudeBin, BROWSER_TOOLS_SERVER_NAME, runner)
   requireReadableRegistration(current)
   const owned =
-    sameMcpRegistration(current, browserToolsServer(false)) ||
-    sameMcpRegistration(current, browserToolsServer(true))
+    sameUserRegistration(current, browserToolsServer(false)) ||
+    sameUserRegistration(current, browserToolsServer(true))
   if (!owned) return { status: 'unchanged', message: 'browser cache kept' }
   mutateClaudeMcpRegistration({
     port: { bin: claudeBin, runner },

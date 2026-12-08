@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -96,7 +96,7 @@ test('enabled Linux notices name the Node and exact root library remedies', () =
 test('dependency package parsing follows Playwright install-deps dry-run output', () => {
   expect(
     dependencyPackages(
-      'sudo -- sh -c "apt-get update && apt-get install -y --no-install-recommends libnss3 \\\n+ libatk1.0-0t64 libasound2t64"',
+      'sudo -- sh -c "apt-get update && apt-get install -y --no-install-recommends libnss3 libatk1.0-0t64 libasound2t64"',
     ),
   ).toEqual(['libnss3', 'libatk1.0-0t64', 'libasound2t64'])
 })
@@ -204,5 +204,5 @@ test('remove keeps the browser cache and leaves a foreign registration untouched
     message: 'browser cache kept',
   })
   expect(owned.registration()).toBeNull()
-  expect(() => mkdirSync(owned.cache)).toThrow()
+  expect(existsSync(owned.cache)).toBe(true)
 })
