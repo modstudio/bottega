@@ -8,6 +8,23 @@ type SetupModuleSpec = {
 
 export const setupModuleSpecs: readonly SetupModuleSpec[] = [
   {
+    name: 'claude-signin-boundary',
+    file: 'orchestrator/src/setup/claude-signin.ts',
+    allowed: [
+      'node:fs/promises',
+      'node:path',
+      '../../../shared/brand.ts',
+      '../../../shared/machine-config.ts',
+      '../../../shared/self-spawn.ts',
+      '../../../shared/state-directory.ts',
+      '../agent/claude-oauth-token.ts',
+      '../config/credential-service.ts',
+    ],
+    typeOnlyAllowed: ['../project/projects.ts'],
+    reason:
+      'Keep Claude sign-in rendering and setup-owned file reconciliation independent of setup presentation and command grammar.',
+  },
+  {
     name: 'setup-facts-boundary',
     file: 'orchestrator/src/setup/setup-facts.ts',
     allowed: [
@@ -82,6 +99,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-planner.ts',
       './setup-registration-write.ts',
       './setup-state-file.ts',
+      './claude-signin.ts',
     ],
     typeOnlyAllowed: [],
     reason:
@@ -185,6 +203,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-github-token.ts',
       './setup-mcp.ts',
       './setup-toolchain.ts',
+      './claude-signin.ts',
     ],
     typeOnlyAllowed: [
       '../../../shared/machine-config.ts',
@@ -288,6 +307,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-gh-sign-in.ts',
       './setup-planner.ts',
       './setup-schedule-runtime.ts',
+      './claude-signin.ts',
     ],
     typeOnlyAllowed: [
       '../../../shared/machine-config.ts',

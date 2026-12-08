@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { renderClaudeSigninDoctor } from './claude-signin-doctor.ts'
 
 test('doctor reports the default-off state without a failure', () => {
@@ -35,7 +36,10 @@ test('doctor reports token fallback for a drifted wrapper with the setup remedy'
       loginEnds: null,
     }),
   ).toEqual({
-    lines: ['claude sign-in on · drifted · would use token', '  bottega machine setup apply'],
+    lines: [
+      'claude sign-in on · drifted · would use token',
+      `  ${PLATFORM_SLUG} machine setup apply`,
+    ],
     failed: true,
   })
 })
@@ -51,8 +55,8 @@ test('doctor reports a missing wrapper and token with both remedies', () => {
   ).toEqual({
     lines: [
       'claude sign-in on · missing · would use none',
-      '  bottega machine setup apply',
-      '  bottega credential set anthropic/oauth-token --account',
+      `  ${PLATFORM_SLUG} machine setup apply`,
+      `  ${PLATFORM_SLUG} credential set anthropic/oauth-token --account`,
     ],
     failed: true,
   })

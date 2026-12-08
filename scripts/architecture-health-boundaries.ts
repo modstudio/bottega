@@ -12,6 +12,34 @@ const recipeExecutableDoctorAllowed = [
 
 export const healthModules = [
   {
+    file: 'orchestrator/src/health/claude-signin-doctor.ts',
+    allowed: [
+      'shared/brand.ts',
+      'shared/bounded-process.ts',
+      'shared/machine-config.ts',
+      'orchestrator/src/agent/claude-oauth-token.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/setup/claude-signin.ts',
+      'orchestrator/src/health/doctor-reporter.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/health/installation-doctor.ts',
+    allowed: [
+      'shared/brand.ts',
+      'shared/install-root.ts',
+      'shared/machine-config.ts',
+      'orchestrator/src/agent/cli-version.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/database/migrations.ts',
+      'orchestrator/src/run/run-task-linking.ts',
+      'orchestrator/src/setup/developer-node.ts',
+      'orchestrator/src/health/claude-signin-doctor.ts',
+      'orchestrator/src/health/doctor-reporter.ts',
+      'orchestrator/src/health/launch-agent-doctor.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/health/recipe-executable-doctor.ts',
     allowed: recipeExecutableDoctorAllowed,
   },
@@ -89,10 +117,47 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/health/provider-credential-trust-doctor.ts',
       'orchestrator/src/health/retrieval-doctor.ts',
       'orchestrator/src/health/recipe-executable-doctor.ts',
+      'orchestrator/src/health/installation-doctor.ts',
     ],
     typeOnlyAllowed: [],
     reason:
       'Keep doctor independent of transports, routing, run control, the CLI, and reviews by value.',
+  },
+  {
+    name: 'installation-doctor-boundary',
+    file: 'orchestrator/src/health/installation-doctor.ts',
+    allowed: [
+      'shared/brand.ts',
+      'shared/install-root.ts',
+      'shared/machine-config.ts',
+      'orchestrator/src/agent/cli-version.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/database/migrations.ts',
+      'orchestrator/src/run/run-task-linking.ts',
+      'orchestrator/src/setup/developer-node.ts',
+      'orchestrator/src/health/claude-signin-doctor.ts',
+      'orchestrator/src/health/doctor-reporter.ts',
+      'orchestrator/src/health/launch-agent-doctor.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep installation identity and setup-owned integration reporting separate from the rest of machine doctor.',
+  },
+  {
+    name: 'claude-signin-doctor-boundary',
+    file: 'orchestrator/src/health/claude-signin-doctor.ts',
+    allowed: [
+      'shared/brand.ts',
+      'shared/bounded-process.ts',
+      'shared/machine-config.ts',
+      'orchestrator/src/agent/claude-oauth-token.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/setup/claude-signin.ts',
+      'orchestrator/src/health/doctor-reporter.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep Claude sign-in diagnosis independent of the rest of machine doctor and setup application.',
   },
   {
     name: 'recipe-executable-doctor-boundary',

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { setMachineValue } from '../../../shared/machine-config.ts'
 import type { Project } from '../project/projects.ts'
 import {
@@ -48,8 +49,8 @@ test('managed block insert, replacement, unchanged, and removal preserve surroun
 test('rendered files contain only the credential reference, never a token value', () => {
   const token = 'secret-fixture-token-value'
   const rendered = renderClaudeSignin({
-    bottegaBin: '/opt/bottega/bin/bottega',
-    project: 'bottega',
+    bottegaBin: `/opt/${PLATFORM_SLUG}/bin/${PLATFORM_SLUG}`,
+    project: PLATFORM_SLUG,
     binDirectory: '/state/claude-signin/bin',
     environmentFile: '/state/claude-signin/env.sh',
   })
@@ -68,28 +69,28 @@ test('apply installs, adopts, stays unchanged, and removes setup-owned files', a
     `before\n${CLAUDE_SIGNIN_START}\nclaude() { old; }\n${CLAUDE_SIGNIN_END}\nafter\n`,
   )
   const environment = { HOME: home, SHELL: '/bin/bash', BOTTEGA_STATE_HOME: join(root, 'state') }
-  expect((await applyClaudeSignin('bottega', environment)).status).toBe('applied')
+  expect((await applyClaudeSignin(PLATFORM_SLUG, environment)).status).toBe('applied')
   const paths = claudeSigninPaths(environment)
   expect(readFileSync(bashrc, 'utf8')).toBe(
     `before\n${CLAUDE_SIGNIN_START}\n. "${paths.environmentFile}"\n${CLAUDE_SIGNIN_END}\nafter\n`,
   )
-  expect(readFileSync(paths.shim, 'utf8')).toContain("--project 'bottega'")
+  expect(readFileSync(paths.shim, 'utf8')).toContain(`--project '${PLATFORM_SLUG}'`)
   expect(await inspectClaudeSigninInstallation(null, environment)).toBe('installed')
   writeFileSync(paths.environmentFile, 'drift\n')
-  expect(await inspectClaudeSigninInstallation('bottega', environment)).toBe('drifted')
-  expect((await applyClaudeSignin('bottega', environment)).status).toBe('applied')
-  expect((await applyClaudeSignin('bottega', environment)).status).toBe('unchanged')
+  expect(await inspectClaudeSigninInstallation(PLATFORM_SLUG, environment)).toBe('drifted')
+  expect((await applyClaudeSignin(PLATFORM_SLUG, environment)).status).toBe('applied')
+  expect((await applyClaudeSignin(PLATFORM_SLUG, environment)).status).toBe('unchanged')
   expect((await removeClaudeSignin(environment)).status).toBe('applied')
   expect(readFileSync(bashrc, 'utf8')).toBe('before\n\nafter\n')
 })
 
 test('apply refuses a missing token with the credential set remedy', async () => {
   await expect(applyClaudeSignin(null, { HOME: temporaryRoot() })).rejects.toThrow(
-    'bottega credential set anthropic/oauth-token --account',
+    `${PLATFORM_SLUG} credential set anthropic/oauth-token --account`,
   )
 })
 
-test('plan fact is off by default and selects bottega before another resolvable project', async () => {
+test('plan fact is off by default and selects the platform before another project', async () => {
   const root = temporaryRoot()
   const environment = { HOME: join(root, 'home'), BOTTEGA_CONFIG_HOME: join(root, 'config') }
   mkdirSync(environment.HOME)
@@ -98,7 +99,7 @@ test('plan fact is off by default and selects bottega before another resolvable 
     project: null,
     residue: false,
   })
-  const projects = [{ name: 'zeta' }, { name: 'bottega' }] as Project[]
+  const projects = [{ name: 'zeta' }, { name: PLATFORM_SLUG }] as Project[]
   setMachineValue('machine.claude_token_signin', 'on', environment)
   const enabledEnvironment = environment
   const calls: string[] = []
@@ -110,8 +111,8 @@ test('plan fact is off by default and selects bottega before another resolvable 
       return { state: 'resolved', value: 'not-exposed' }
     },
   )
-  expect(fact.project).toBe('bottega')
-  expect(calls).toEqual(['bottega'])
+  expect(fact.project).toBe(PLATFORM_SLUG)
+  expect(calls).toEqual([PLATFORM_SLUG])
 })
 
 test('planner installs only when opted in and removes only when off with residue', () => {
@@ -137,7 +138,7 @@ test('planner installs only when opted in and removes only when off with residue
 function shimFixture(): {
   shim: string
   realBin: string
-  bottega: string
+  platformBinary: string
   log: string
   run: (args: string[], environment?: Record<string, string>) => ReturnType<typeof Bun.spawnSync>
 } {
@@ -147,11 +148,11 @@ function shimFixture(): {
   mkdirSync(shimBin)
   mkdirSync(realBin)
   const log = join(root, 'calls.log')
-  const bottega = join(root, 'bottega')
+  const platformBinary = join(root, PLATFORM_SLUG)
   const shim = join(shimBin, 'claude')
   const rendered = renderClaudeSignin({
-    bottegaBin: bottega,
-    project: 'bottega',
+    bottegaBin: platformBinary,
+    project: PLATFORM_SLUG,
     binDirectory: shimBin,
     environmentFile: join(root, 'env.sh'),
   })
@@ -167,7 +168,7 @@ exit "\${FAKE_EXIT-0}"
   )
   chmodSync(join(realBin, 'claude'), 0o755)
   writeFileSync(
-    bottega,
+    platformBinary,
     `#!/bin/sh
 while [ "$1" != -- ]; do shift; done
 shift
@@ -175,11 +176,11 @@ CLAUDE_CODE_OAUTH_TOKEN=fixture-token; export CLAUDE_CODE_OAUTH_TOKEN
 exec "$@"
 `,
   )
-  chmodSync(bottega, 0o755)
+  chmodSync(platformBinary, 0o755)
   return {
     shim,
     realBin,
-    bottega,
+    platformBinary,
     log,
     run: (args, environment = {}) =>
       Bun.spawnSync([shim, ...args], {

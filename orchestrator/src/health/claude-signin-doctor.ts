@@ -1,15 +1,17 @@
 // concern: claude-signin-doctor
 /** Diagnoses the setup-owned interactive Claude Code sign-in shim. */
 
+import { startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { claudeOAuthCredentialSetCommand } from '../agent/claude-oauth-token.ts'
-import type { Project } from '../project/projects.ts'
+import { type Project, projects as registeredProjects } from '../project/projects.ts'
 import {
   type ClaudeSigninInstallationState,
   gatherClaudeSigninPlanFact,
   inspectClaudeSigninInstallation,
 } from '../setup/claude-signin.ts'
+import type { DoctorReporter } from './doctor-reporter.ts'
 
 export type ClaudeSigninDoctorFact = {
   enabled: boolean
@@ -42,14 +44,12 @@ function storedLoginProbe(): ReturnType<LoginProbe> {
   delete environment.ANTHROPIC_API_KEY
   delete environment.ANTHROPIC_AUTH_TOKEN
   try {
-    const result = Bun.spawnSync([bin, 'auth', 'status', '--text'], {
+    const result = startBoundedSyncBytes([bin, 'auth', 'status', '--text'], {
+      budget: 'setup-command',
       env: environment,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      timeout: 3_000,
     })
     if (result.exitCode !== 0) return { signedIn: false, ends: null }
-    const output = `${result.stdout.toString()}\n${result.stderr.toString()}`
+    const output = `${result.stdout.toString()}\n${result.stderr}`
     const ends = output.match(/^Sign-in ends:\s*(.+)$/im)?.[1]?.trim() ?? null
     return { signedIn: true, ends }
   } catch {
@@ -78,4 +78,12 @@ export async function claudeSigninDoctorReport(
     signIn: login.signedIn ? 'login' : plan.project ? 'token' : 'none',
     loginEnds: login.ends,
   })
+}
+
+export async function reportClaudeSigninDoctor(
+  presentation: Pick<DoctorReporter, 'log' | 'exitCode'>,
+): Promise<void> {
+  const report = await claudeSigninDoctorReport(registeredProjects())
+  for (const line of report.lines) presentation.log(line)
+  if (report.failed) presentation.exitCode(1)
 }

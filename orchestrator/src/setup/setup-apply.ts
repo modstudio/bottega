@@ -351,7 +351,13 @@ function applySignInOrCloneAction(
   service: SetupProjectService,
   runner: SetupCommandRunner,
   secretStdinRunner?: SetupSecretStdinRunner,
-): ReturnType<typeof applyGitHubSignIn> | ReturnType<typeof applyCloneProject> | null {
+):
+  | ReturnType<typeof applyGitHubSignIn>
+  | ReturnType<typeof applyCloneProject>
+  | ReturnType<typeof applyClaudeSignin>
+  | null {
+  if (action.kind === 'install-claude-signin') return applyClaudeSignin(action.project)
+  if (action.kind === 'remove-claude-signin') return removeClaudeSignin()
   if (action.kind === 'gh-sign-in') return applyGitHubSignIn(action, runner, secretStdinRunner)
   if (action.kind === 'clone-project') return applyCloneProject(action, service, runner)
   return null
@@ -384,8 +390,6 @@ async function applySetupAction(
   if (action.kind === 'migrate-environment') {
     return environment.migrateEnvironment(preparedStateFileMigration)
   }
-  if (action.kind === 'install-claude-signin') return applyClaudeSignin(action.project)
-  if (action.kind === 'remove-claude-signin') return removeClaudeSignin()
   const signInOrClone = applySignInOrCloneAction(action, service, runner, secretStdinRunner)
   if (signInOrClone) return signInOrClone
   const harness = applyHarnessAction(action, runner)
