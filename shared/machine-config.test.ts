@@ -66,6 +66,21 @@ describe('stored machine names', () => {
 })
 
 describe('machine config resolution', () => {
+  test('browser tools default off and accept only on or off', () => {
+    const root = mkdtempSync(join(tmpdir(), 'machine-browser-tools-'))
+    try {
+      const env = { HOME: root, [CONFIG_HOME_ENV]: join(root, 'config') }
+      expect(readMachineValue('machine.browser_tools', env)).toBe('off')
+      setMachineValue('machine.browser_tools', 'on', env)
+      expect(readMachineValue('machine.browser_tools', env)).toBe('on')
+      expect(() => setMachineValue('machine.browser_tools', 'sometimes', env)).toThrow(
+        'must be one of on, off',
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('claude token sign-in defaults off and accepts only on or off', () => {
     const root = mkdtempSync(join(tmpdir(), 'machine-claude-signin-'))
     try {

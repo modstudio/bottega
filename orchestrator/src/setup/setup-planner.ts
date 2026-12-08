@@ -8,6 +8,7 @@ import {
   schedulePlatformSupported,
 } from '../../../shared/schedule-policy.ts'
 import type { ProjectSettings } from '../project/projects.ts'
+import { decideBrowserToolsPlan } from './browser-tools.ts'
 import type { DeclaredAgentRegistration } from './setup-agent-declarations.ts'
 import { probesWithProject } from './setup-agent-declarations.ts'
 import {
@@ -98,6 +99,8 @@ export type SetupAction =
   | { kind: 'gh-sign-in'; bin: string }
   | { kind: 'install-claude-signin'; project: string | null; probeError: string | null }
   | { kind: 'remove-claude-signin' }
+  | { kind: 'install-browser-tools'; claudeBin: string; sandboxRestricted: boolean }
+  | { kind: 'remove-browser-tools'; claudeBin: string }
   | {
       kind: 'clone-project'
       bin: string
@@ -113,7 +116,12 @@ export function setupActionPrerequisiteKinds(
   if (kind === 'add' || kind === 'set') return ['migrate-environment']
   if (kind === 'install-verify') return ['migrate-environment']
   if (kind === 'gh-sign-in') return ['migrate-environment']
-  if (kind === 'install-claude-signin' || kind === 'remove-claude-signin')
+  if (
+    kind === 'install-claude-signin' ||
+    kind === 'remove-claude-signin' ||
+    kind === 'install-browser-tools' ||
+    kind === 'remove-browser-tools'
+  )
     return ['migrate-environment']
   if (kind === 'clone-project') return ['gh-sign-in']
   if (kind === 'install-schedules') return ['set-machine-level']
@@ -133,6 +141,8 @@ export function setupActionChangesMachine(action: SetupAction): boolean {
     case 'gh-sign-in':
     case 'install-claude-signin':
     case 'remove-claude-signin':
+    case 'install-browser-tools':
+    case 'remove-browser-tools':
     case 'clone-project':
     case 'install-verify':
     case 'set-machine-level':
@@ -166,6 +176,10 @@ export function setupActionLine(action: SetupAction): string {
       return 'Install Claude sign-in wrapper'
     case 'remove-claude-signin':
       return 'Remove Claude sign-in wrapper'
+    case 'install-browser-tools':
+      return 'Install Playwright browser tools for Claude Code'
+    case 'remove-browser-tools':
+      return 'Remove Playwright MCP registration (browser cache kept)'
     case 'clone-project':
       return `Clone project ${action.project.name} (${action.path})`
     case 'install-verify':
@@ -416,6 +430,21 @@ function plannedProjects(plan: SetupPlan, answers: SetupAnswers): SetupAction[] 
   })
 }
 
+function plannedBrowserToolsAction(plan: SetupPlan): SetupAction | null {
+  if (!plan.browserTools) return null
+  const decision = decideBrowserToolsPlan(plan.browserTools)
+  if (decision?.kind === 'install') {
+    return {
+      kind: 'install-browser-tools',
+      claudeBin: decision.claudeBin,
+      sandboxRestricted: decision.sandboxRestricted,
+    }
+  }
+  return decision?.kind === 'remove'
+    ? { kind: 'remove-browser-tools', claudeBin: decision.claudeBin }
+    : null
+}
+
 export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupAction[] {
   const selectedLevel = selectedMachineLevel(plan, answers)
   const currentLevel = plan.facts?.machine?.machineLevel
@@ -444,6 +473,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     : plan.claudeSignin?.residue
       ? { kind: 'remove-claude-signin' }
       : null
+  const browserToolsAction = plannedBrowserToolsAction(plan)
   const clones: SetupAction[] = (plan.cloneProjects ?? []).map(({ project, path }) => ({
     kind: 'clone-project',
     bin: gh.path!,
@@ -465,6 +495,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     { kind: 'migrate-environment' },
     ...(ghSignIn ? [ghSignIn] : []),
     ...(claudeSignin ? [claudeSignin] : []),
+    ...(browserToolsAction ? [browserToolsAction] : []),
     ...clones,
     ...(globalUse ? [globalUse] : []),
     ...(machineLevel ? [machineLevel] : []),

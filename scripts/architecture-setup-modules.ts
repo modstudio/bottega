@@ -8,6 +8,20 @@ type SetupModuleSpec = {
 
 export const setupModuleSpecs: readonly SetupModuleSpec[] = [
   {
+    name: 'browser-tools-boundary',
+    file: 'orchestrator/src/setup/browser-tools.ts',
+    allowed: [
+      'node:fs',
+      '../../../shared/brand.ts',
+      '../../../shared/machine-config.ts',
+      '../../../shared/node-requirement.ts',
+      './setup-mcp.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep browser-tool prerequisite inspection and setup-owned MCP reconciliation independent of setup presentation and stores while sharing Node version parsing.',
+  },
+  {
     name: 'claude-signin-boundary',
     file: 'orchestrator/src/setup/claude-signin.ts',
     allowed: [
@@ -100,6 +114,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-planner.ts',
       './setup-registration-write.ts',
       './setup-state-file.ts',
+      './browser-tools.ts',
       './claude-signin.ts',
     ],
     typeOnlyAllowed: [],
@@ -204,6 +219,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-github-token.ts',
       './setup-mcp.ts',
       './setup-toolchain.ts',
+      './browser-tools.ts',
       './claude-signin.ts',
     ],
     typeOnlyAllowed: [
@@ -281,6 +297,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/machine-config.ts',
       '../../../shared/schedule-policy.ts',
       './setup-agent-declarations.ts',
+      './browser-tools.ts',
       './setup-engine.ts',
       './setup-toolchain.ts',
     ],
@@ -308,6 +325,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-gh-sign-in.ts',
       './setup-planner.ts',
       './setup-schedule-runtime.ts',
+      './browser-tools.ts',
       './claude-signin.ts',
     ],
     typeOnlyAllowed: [
