@@ -26,9 +26,7 @@ export function decideSetupClaudeMcpBin(input: {
       directory.realDirectory !== null &&
       directory.realDirectory !== input.wrapperDirectory,
   )
-  return candidate?.realDirectory
-    ? join(candidate.realDirectory, 'claude')
-    : input.resolvedBin
+  return candidate?.realDirectory ? join(candidate.realDirectory, 'claude') : input.resolvedBin
 }
 
 function realDirectory(path: string): string | null {

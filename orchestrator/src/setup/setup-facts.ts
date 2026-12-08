@@ -22,8 +22,8 @@ import {
 import { localReachable } from '../agent/model-host.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
 import { harnessInstallPrerequisiteAvailability } from './harness-install-prerequisites.ts'
-import { classifyGitHubAuthStatus } from './setup-gh-sign-in.ts'
 import { resolveSetupClaudeMcpBin } from './setup-claude-mcp-bin.ts'
+import { classifyGitHubAuthStatus } from './setup-gh-sign-in.ts'
 import {
   captureHarnessMcpFacts,
   HARNESS_MCP_CATALOGUE,
