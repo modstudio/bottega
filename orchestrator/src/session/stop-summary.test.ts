@@ -173,6 +173,28 @@ test('session summary renders line one in the cached display time zone', async (
   }
 })
 
+test('session summary appends the stored machine short name to line one', async () => {
+  const state = mkdtempSync(join(tmpdir(), 'stop-summary-machine-'))
+  const stateEnvironment = { BOTTEGA_STATE_HOME: state }
+  try {
+    writeCachedDisplayTimezone('America/New_York', stateEnvironment)
+    const result = await sessionStopSummary(
+      {
+        session: 'machine-name-session',
+        previousBlockKey: null,
+        now: '2026-11-13T12:00:00.000Z',
+        stateEnvironment,
+        machineName: 'gx10-e5d9',
+      },
+      db(),
+    )
+
+    expect(result.lines[0]).toMatch(/^\d{1,2}:\d{2} [AP]M (?:EST|EDT) · gx10-e5d9$/)
+  } finally {
+    rmSync(state, { recursive: true, force: true })
+  }
+})
+
 test('an open cursor branch with a missing ref keeps its verdict failure line', async () => {
   const missingCursor = {
     ...cursor,

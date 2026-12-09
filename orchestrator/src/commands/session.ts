@@ -38,9 +38,10 @@ function registerStatus(session: Command): void {
     .option('--json', 'write the summary as JSON')
     .allowExcessArguments(false)
     .action(async (options) => {
-      const [{ sessionId }, { sessionStopSummary }] = await Promise.all([
+      const [{ sessionId }, { sessionStopSummary }, { storedMachineNames }] = await Promise.all([
         import('../database/db.ts'),
         import('../session/stop-summary.ts'),
+        import('../../../shared/machine-config.ts'),
       ])
       if (options.blockKey && !options.stop)
         throw new Error('--block-key is only meaningful with --stop')
@@ -49,6 +50,7 @@ function registerStatus(session: Command): void {
       const report = await sessionStopSummary({
         session: selectedSession,
         previousBlockKey: options.stop ? (options.blockKey ?? null) : null,
+        machineName: storedMachineNames(process.env)?.shortName ?? null,
       })
       log(options.json ? JSON.stringify(report) : report.lines.join('\n'))
     })

@@ -123,6 +123,7 @@ export async function sessionStopSummary(
     now?: string
     reviewVerdictGatherer?: SessionReviewVerdictGatherer
     stateEnvironment?: StateEnvironment
+    machineName?: string | null
   },
   database: Database = db(),
 ): Promise<StopSummaryDecision> {
@@ -189,6 +190,7 @@ export async function sessionStopSummary(
   return decideStopSummary({
     now,
     displayTimezone: readCachedDisplayTimezone(options.stateEnvironment ?? process.env),
+    machineName: options.machineName ?? null,
     questionCounts,
     epicWork,
     cursors: cursors
