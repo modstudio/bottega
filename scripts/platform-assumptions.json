@@ -9,7 +9,7 @@
     "ops/install.sh": "macOS launchd installer by design",
     "orchestrator/src/setup/setup-schedules.ts": "darwin schedule adapter selected by the platform dispatch",
     "scripts/check-brand.ts": "brand path inventory, not a user-facing remedy",
-    "scripts/check-launchd-templates.ts": "macOS launchd template validator by design",
+    "scripts/check-launchd-templates.ts": "names macOS plutil by design and also validates through plistutil on Linux",
     "scripts/platform-assumptions.json": "the manifest names the exempt macOS-only files",
     "scripts/smoke-release-install.ts": "cross-platform installer smoke harness stubs macOS tools",
     "shared/launch-agent-liveness.ts": "darwin launch-agent adapter by design",

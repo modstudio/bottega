@@ -222,9 +222,29 @@ describe('plistutil validation', () => {
       })),
     ).toEqual([`${input.name}: QueueDirectories must be an array of strings`])
   })
+
+  test('a nonexistent first program argument fails validation', () => {
+    expect(
+      checkRenderedPlist(input, () => ({
+        exitCode: 0,
+        stdout: JSON.stringify({ ProgramArguments: ['/nonexistent/program'] }),
+        stderr: '',
+      })),
+    ).toEqual([`${input.name}: launchd program does not exist: /nonexistent/program`])
+  })
+
+  test('an absent first program argument fails validation', () => {
+    expect(
+      checkRenderedPlist(input, () => ({
+        exitCode: 0,
+        stdout: JSON.stringify({}),
+        stderr: '',
+      })),
+    ).toEqual([`${input.name}: launchd template has no first program argument`])
+  })
 })
 
-test('plutil keeps its JSON conversion command on macOS', () => {
+test('plutil keeps lint, conversion, and extraction in order', () => {
   const commands: string[][] = []
   expect(
     checkRenderedPlist(
@@ -235,17 +255,48 @@ test('plutil keeps its JSON conversion command on macOS', () => {
       },
       (command) => {
         commands.push([...command])
+        if (command.includes('-convert')) {
+          return {
+            exitCode: 0,
+            stdout: JSON.stringify({ QueueDirectories: { '/tmp/queue': true } }),
+            stderr: '',
+          }
+        }
+        if (command.includes('-extract')) {
+          return { exitCode: 0, stdout: '/nonexistent/program\n', stderr: '' }
+        }
         return {
           exitCode: 0,
-          stdout: JSON.stringify({ ProgramArguments: ['/bin/true'] }),
+          stdout: '',
           stderr: '',
         }
       },
     ),
-  ).toEqual([])
-  expect(commands).toEqual([
-    ['/usr/bin/plutil', '-convert', 'json', '-o', '-', '/tmp/example.plist'],
+  ).toEqual([
+    'ops/launchd/com.user.example.plist.template: QueueDirectories must be an array of strings',
+    'ops/launchd/com.user.example.plist.template: launchd program does not exist: /nonexistent/program',
   ])
+  expect(commands).toEqual([
+    ['/usr/bin/plutil', '-lint', '/tmp/example.plist'],
+    ['/usr/bin/plutil', '-convert', 'json', '-o', '-', '/tmp/example.plist'],
+    ['/usr/bin/plutil', '-extract', 'ProgramArguments.0', 'raw', '/tmp/example.plist'],
+  ])
+})
+
+test('a plutil lint failure stops before conversion', () => {
+  const commands: string[][] = []
+  const input = {
+    name: 'ops/launchd/com.user.example.plist.template',
+    path: '/tmp/example.plist',
+    tool: { kind: 'plutil', path: '/usr/bin/plutil' } as const,
+  }
+  expect(
+    checkRenderedPlist(input, (command) => {
+      commands.push([...command])
+      return { exitCode: 1, stdout: '', stderr: 'invalid plist' }
+    }),
+  ).toEqual([`${input.name}: launchd template failed plutil -lint`, 'invalid plist'])
+  expect(commands).toEqual([['/usr/bin/plutil', '-lint', '/tmp/example.plist']])
 })
 
 describe('clockParts', () => {

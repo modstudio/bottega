@@ -88,13 +88,13 @@ export function launchdPreflight(
   tools: { plutil: string | null; plistutil: string | null },
 ):
   | { kind: 'coverage-errors'; errors: string[] }
-  | { kind: 'plutil-unavailable' }
+  | { kind: 'validator-unavailable' }
   | { kind: 'ready'; tool: PlistTool } {
   const errors = launchdCoverageErrors(labels, systemdLabels, launchdOnlyLabels)
   if (errors.length > 0) return { kind: 'coverage-errors', errors }
   if (tools.plutil) return { kind: 'ready', tool: { kind: 'plutil', path: tools.plutil } }
   if (tools.plistutil) return { kind: 'ready', tool: { kind: 'plistutil', path: tools.plistutil } }
-  return { kind: 'plutil-unavailable' }
+  return { kind: 'validator-unavailable' }
 }
 
 const stateHomeExemptions = new Map<string, string>([
@@ -299,7 +299,8 @@ function discoverTemplates(): TemplateFact[] {
 
 export type PlistTool = { kind: 'plutil' | 'plistutil'; path: string }
 
-type PlistConversionRunner = (argv: readonly string[]) => BoundedResult
+type PlistRunner = (argv: readonly string[]) => BoundedResult
+type RenderedPlistInput = { name: string; path: string; tool: PlistTool }
 
 function plistConversionArgv(tool: PlistTool, path: string): string[] {
   return tool.kind === 'plutil'
@@ -307,11 +308,38 @@ function plistConversionArgv(tool: PlistTool, path: string): string[] {
     : [tool.path, '-i', path, '-f', 'json', '-o', '-']
 }
 
-/** Convert one rendered plist to JSON, then run every format-independent plist check. */
-export function checkRenderedPlist(
-  input: { name: string; path: string; tool: PlistTool },
-  run: PlistConversionRunner = (argv) => startBoundedSync(argv, { budget: 'process-table' }),
-): string[] {
+function checkRenderedPlutil(input: RenderedPlistInput, run: PlistRunner): string[] {
+  const errors: string[] = []
+  const lint = run([input.tool.path, '-lint', input.path])
+  if (lint.exitCode !== 0) {
+    errors.push(`${input.name}: launchd template failed plutil -lint`)
+    const detail = lint.stdout.toString() + lint.stderr.toString()
+    if (detail.trim()) errors.push(detail.trim())
+    return errors
+  }
+  const jsonResult = run(plistConversionArgv(input.tool, input.path))
+  if (jsonResult.exitCode !== 0) {
+    errors.push(`${input.name}: rendered launchd template could not be parsed as JSON`)
+  } else {
+    try {
+      errors.push(
+        ...launchdFieldTypeViolations(JSON.parse(jsonResult.stdout.toString()), input.name),
+      )
+    } catch {
+      errors.push(`${input.name}: rendered launchd template produced invalid JSON`)
+    }
+  }
+  const programResult = run([input.tool.path, '-extract', 'ProgramArguments.0', 'raw', input.path])
+  const program = programResult.stdout.toString().trim()
+  if (programResult.exitCode !== 0 || !program) {
+    errors.push(`${input.name}: launchd template has no first program argument`)
+  } else if (!existsSync(program)) {
+    errors.push(`${input.name}: launchd program does not exist: ${program}`)
+  }
+  return errors
+}
+
+function checkRenderedPlistutil(input: RenderedPlistInput, run: PlistRunner): string[] {
   const errors: string[] = []
   const conversion = run(plistConversionArgv(input.tool, input.path))
   if (conversion.exitCode !== 0) {
@@ -339,6 +367,16 @@ export function checkRenderedPlist(
     errors.push(`${input.name}: launchd program does not exist: ${program}`)
   }
   return errors
+}
+
+/** Validate one rendered plist and check that its first program argument exists. */
+export function checkRenderedPlist(
+  input: RenderedPlistInput,
+  run: PlistRunner = (argv) => startBoundedSync(argv, { budget: 'process-table' }),
+): string[] {
+  return input.tool.kind === 'plutil'
+    ? checkRenderedPlutil(input, run)
+    : checkRenderedPlistutil(input, run)
 }
 
 /**
@@ -435,10 +473,12 @@ function main(): void {
     for (const error of preflight.errors) console.error(error)
     process.exit(1)
   }
-  if (preflight.kind === 'plutil-unavailable') {
+  if (preflight.kind === 'validator-unavailable') {
     const install =
       process.platform === 'linux' ? 'sudo apt install libplist-utils' : 'xcode-select --install'
-    exitUnchecked(`plutil is not available; install a plist validator with: ${install}`)
+    exitUnchecked(
+      `no plist validator (plutil or plistutil) on PATH; install a plist validator with: ${install}`,
+    )
   }
 
   const tool = preflight.tool
