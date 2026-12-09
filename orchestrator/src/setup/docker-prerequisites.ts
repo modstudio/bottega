@@ -5,9 +5,11 @@ import { userInfo } from 'node:os'
 import { type BoundedResult, startBounded } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
-import type { SetupNotice } from './setup-engine.ts'
 
 const DOCKER_GROUP = DOCKER_EXECUTABLE
+
+/** A non-blocking setup notice; structurally a setup-engine SetupNotice, declared here so this module imports nothing from it. */
+export type DockerSetupNotice = { message: string; fix: string; blocking: false }
 
 export type DockerOsRelease = {
   id: string | null
@@ -152,7 +154,7 @@ type DockerNoticeContext = DockerNoticeInput & {
   neededBy: string
 }
 
-function engineNotice(context: DockerNoticeContext): SetupNotice | null {
+function engineNotice(context: DockerNoticeContext): DockerSetupNotice | null {
   if (context.docker.engine) return null
   return {
     message: `Docker Engine is missing on ${context.platform}/${context.arch}; ${context.neededBy}`,
@@ -161,7 +163,7 @@ function engineNotice(context: DockerNoticeContext): SetupNotice | null {
   }
 }
 
-function composeNotice(context: DockerNoticeContext): SetupNotice | null {
+function composeNotice(context: DockerNoticeContext): DockerSetupNotice | null {
   if (context.docker.composePlugin) return null
   return {
     message: `the Docker Compose plugin is missing on ${context.platform}/${context.arch}; ${context.neededBy}`,
@@ -173,7 +175,7 @@ function composeNotice(context: DockerNoticeContext): SetupNotice | null {
   }
 }
 
-function daemonNotice(context: DockerNoticeContext): SetupNotice | null {
+function daemonNotice(context: DockerNoticeContext): DockerSetupNotice | null {
   const permissionFailure =
     context.platform === 'linux' && context.docker.engine && !context.docker.userInGroup
   if (context.docker.daemon || permissionFailure) return null
@@ -189,7 +191,7 @@ function daemonNotice(context: DockerNoticeContext): SetupNotice | null {
   }
 }
 
-function groupNotice(context: DockerNoticeContext): SetupNotice | null {
+function groupNotice(context: DockerNoticeContext): DockerSetupNotice | null {
   if (context.platform !== 'linux' || context.docker.userInGroup !== false) return null
   return {
     message: `${context.docker.user} is not in the docker group; ${context.neededBy}`,
@@ -199,7 +201,7 @@ function groupNotice(context: DockerNoticeContext): SetupNotice | null {
 }
 
 /** Return one non-blocking notice for each unavailable Docker prerequisite. */
-export function dockerPrerequisiteNotices(input: DockerNoticeInput): SetupNotice[] {
+export function dockerPrerequisiteNotices(input: DockerNoticeInput): DockerSetupNotice[] {
   if (input.projects.length === 0) return []
   const { docker, platform } = input
   if (
@@ -222,5 +224,5 @@ export function dockerPrerequisiteNotices(input: DockerNoticeInput): SetupNotice
     composeNotice(context),
     daemonNotice(context),
     groupNotice(context),
-  ].filter((notice): notice is SetupNotice => notice !== null)
+  ].filter((notice): notice is DockerSetupNotice => notice !== null)
 }
