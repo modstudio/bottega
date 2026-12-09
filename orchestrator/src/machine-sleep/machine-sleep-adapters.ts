@@ -6,14 +6,11 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
-import { pidAlive } from '../../../shared/process-identity.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import { db } from '../database/db.ts'
 import { capacityWaitSinceForRun } from '../events.ts'
 import { inboxQuestionGroups, waitingQuestions } from '../question-store/question-store-read.ts'
-import { recordedRunLivenessFacts, runAlive } from '../run/run-alive.ts'
-import { runLeaseState } from '../run/run-lease.ts'
-import { recordedOwnerProcess } from '../run/run-owner-session-liveness.ts'
+import { liveRunIds } from '../run/run-liveness.ts'
 import type { MachineSleepFact, MachineSleepFactName } from './machine-sleep-decision.ts'
 
 const LAST_BUSY_FILE = 'machine-sleep-last-busy.json'
@@ -34,38 +31,8 @@ async function observedFact(
   }
 }
 
-type LiveRunRow = {
-  record_id: string
-  status: string
-  pid: number | null
-  executor: 'external' | 'harness'
-  session_id: string | null
-  started_at: string
-  session_last_seen: string | null
-  harness_wall_bound_ms: number | null
-}
-
 function hasLiveRun(database: Database, nowMs: number): boolean {
-  const rows = database
-    .query(
-      `SELECT record_id,status,pid,executor,session_id,started_at,harness_wall_bound_ms,
-              (SELECT last_seen FROM session_seen WHERE session_id=run.session_id) session_last_seen
-         FROM run WHERE status IN ('running','asking')`,
-    )
-    .all() as LiveRunRow[]
-  return rows.some((row) =>
-    runAlive({
-      status: row.status,
-      lease: runLeaseState(row.record_id),
-      pidAlive: pidAlive(row.pid),
-      ...recordedRunLivenessFacts(
-        row,
-        nowMs,
-        60 * 60_000,
-        recordedOwnerProcess(database, row.session_id, nowMs),
-      ),
-    }),
-  )
+  return liveRunIds(database, nowMs).size > 0
 }
 
 async function hasOpenOrWaitingQuestion(database: Database): Promise<boolean> {
@@ -126,10 +93,11 @@ function hasArchitectPresence(database: Database, nowMs: number, idleMinutes: nu
 }
 
 export async function gatherMachineSleepFacts(
-  database: Database = db(),
-  nowMs = Date.now(),
-  idleMinutes = 30,
+  database: Database | undefined,
+  nowMs: number,
+  idleMinutes: number,
 ): Promise<MachineSleepFact[]> {
+  database ??= db()
   return Promise.all([
     observedFact('live runs', () => hasLiveRun(database, nowMs), 'a run is running or asking'),
     observedFact(

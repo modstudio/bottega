@@ -39,6 +39,7 @@ export { sandboxDirectoryInventory } from '../resources/resource-inventory.ts'
 import type { ReclaimKind } from '../reclaim/reclaim-kind.ts'
 import { recordedRunLivenessFacts, runAlive } from '../run/run-alive.ts'
 import { abandonedBootstrap, PENDING_BOOTSTRAP_MS } from '../run/run-bootstrap.ts'
+import { liveRunIds } from '../run/run-liveness.ts'
 import { runLeaseState } from '../run/run-lease.ts'
 import { recordedOwnerProcess } from '../run/run-owner-session-liveness.ts'
 import {
@@ -700,43 +701,6 @@ export function dockerConditions(clock: number): {
     ]
   })
   return { conditions, errors: [] }
-}
-
-function liveRunIds(database: ReturnType<typeof db>): Set<string> {
-  const rows = database
-    .query(
-      `SELECT record_id,status,pid,executor,session_id,started_at,job,harness_wall_bound_ms,
-              (SELECT last_seen FROM session_seen WHERE session_id=run.session_id) session_last_seen
-         FROM run WHERE status IN ('running','asking')`,
-    )
-    .all() as {
-    record_id: string
-    status: string
-    pid: number | null
-    executor: 'external' | 'harness'
-    session_id: string | null
-    started_at: string
-    job: string
-    session_last_seen: string | null
-    harness_wall_bound_ms: number | null
-  }[]
-  return new Set(
-    rows
-      .filter((row) =>
-        runAlive({
-          status: row.status,
-          lease: runLeaseState(row.record_id),
-          pidAlive: Boolean(row.pid && pidAlive(row.pid)),
-          ...recordedRunLivenessFacts(
-            row,
-            Date.now(),
-            SESSION_LIVE_MS,
-            recordedOwnerProcess(db(), row.session_id),
-          ),
-        }),
-      )
-      .map((row) => row.record_id),
-  )
 }
 
 export function worktreeDatabaseConditions(clock: number): {

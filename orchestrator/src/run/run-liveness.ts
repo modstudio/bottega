@@ -43,6 +43,45 @@ import {
 /** The common bound for callers following a detached run to its terminal state. */
 export const RUN_FOLLOW_TIMEOUT_MS = STALE_AFTER_MS + 60_000
 
+type LiveRunRow = {
+  record_id: string
+  status: string
+  pid: number | null
+  executor: 'external' | 'harness'
+  session_id: string | null
+  started_at: string
+  session_last_seen: string | null
+  harness_wall_bound_ms: number | null
+}
+
+/** Return the ids of runs whose shared process and session facts say they are alive. */
+export function liveRunIds(database: Database, now = Date.now()): Set<string> {
+  const rows = database
+    .query(
+      `SELECT record_id,status,pid,executor,session_id,started_at,harness_wall_bound_ms,
+              (SELECT last_seen FROM session_seen WHERE session_id=run.session_id) session_last_seen
+         FROM run WHERE status IN ('running','asking')`,
+    )
+    .all() as LiveRunRow[]
+  return new Set(
+    rows
+      .filter((row) =>
+        runAlive({
+          status: row.status,
+          lease: runLeaseState(row.record_id),
+          pidAlive: pidAlive(row.pid),
+          ...recordedRunLivenessFacts(
+            row,
+            now,
+            SESSION_LIVE_MS,
+            recordedOwnerProcess(database, row.session_id, now),
+          ),
+        }),
+      )
+      .map((row) => row.record_id),
+  )
+}
+
 /**
  * When the terminal outcome of a conversation chain became observable.
  *

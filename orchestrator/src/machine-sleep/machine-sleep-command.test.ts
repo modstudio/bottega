@@ -74,3 +74,18 @@ test('active facts refresh the last-busy stamp', async () => {
   expect(verdict).toMatchObject({ verdict: 'keep', fact: 'live runs' })
   expect(written).toEqual([NOW])
 })
+
+test('clear facts and an expired readable stamp reach sleep without rewriting the stamp', async () => {
+  const written: number[] = []
+  const verdict = await machineSleepDryRun(
+    dependencies({
+      readLastBusy: () => NOW - 31 * 60_000,
+      writeLastBusy: (atMs) => {
+        written.push(atMs)
+        return true
+      },
+    }),
+  )
+  expect(verdict).toMatchObject({ verdict: 'sleep' })
+  expect(written).toEqual([])
+})

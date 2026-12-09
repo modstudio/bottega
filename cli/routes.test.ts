@@ -173,6 +173,12 @@ test('machine load routes the reader and sampler to their owner entry', () => {
   })
 })
 
+test('machine sleep dry run routes to its owner entry', () => {
+  expect(resolveRoute(['machine', 'sleep', '--dry-run'])).toMatchObject({
+    route: { owner: 'orch', argv: ['sleep'] },
+  })
+})
+
 test('every public route through the agent owner declares a supported verb', () => {
   for (const route of ROUTES) {
     if (route.owner !== 'orch' || route.argv?.[0] !== 'agent') continue
