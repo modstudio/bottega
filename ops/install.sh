@@ -4,7 +4,14 @@
 set -euo pipefail
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "refusing to install macOS launchd agents on this host; run bottega machine setup apply" >&2
+  SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  if [[ -f "$SCRIPT_ROOT/bin/bottega" && -x "$SCRIPT_ROOT/bin/bottega" ]]; then
+    exec "$SCRIPT_ROOT/bin/bottega" machine setup apply
+  fi
+  if PRODUCT_BIN="$(command -v bottega)"; then
+    exec "$PRODUCT_BIN" machine setup apply
+  fi
+  echo "refusing to install macOS launchd agents on this host: missing bottega binary; run bottega machine setup apply" >&2
   exit 1
 fi
 
