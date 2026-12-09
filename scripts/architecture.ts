@@ -18,6 +18,7 @@ import {
   cliRouteInspectionRule,
   concernIsolationRule,
 } from './architecture-cli.ts'
+import { configStoreModules, configStoreOnePlaceRule } from './architecture-config-store-modules.ts'
 import { confinementModules } from './architecture-confinement-modules.ts'
 import { contextHealthModules } from './architecture-context-health-modules.ts'
 import { coreModuleSpecs } from './architecture-core-modules.ts'
@@ -115,6 +116,7 @@ const concerns = {
 }
 
 const declaredModules: ArchitectureModule[] = [
+  ...configStoreModules,
   ...questionCallerModules,
   module('orchestrator/src/outcome-line.ts', []),
   module('orchestrator/src/workflow/task-flow-store.ts', [
@@ -864,6 +866,8 @@ const concernCycleRule: ArchitectureRule = {
   to: { circular: true },
 }
 
+const standaloneArchitectureRules = [activeSpaceResolverRule, recordPoolInstallerRule]
+
 const declaredModuleRules: ArchitectureRule[] = modules.map((entry) => ({
   name: `module-${entry.file.replace(/[^a-z0-9]+/gi, '-')}`,
   severity: 'error' as const,
@@ -944,8 +948,8 @@ export function architectureRules() {
       from: { path: '^orchestrator/src/(?:program\\.ts|commands/)' },
       to: { path: exactArchitecturePath('orchestrator/src/run/run.ts') },
     },
-    activeSpaceResolverRule,
-    recordPoolInstallerRule,
+    ...standaloneArchitectureRules,
+    configStoreOnePlaceRule(exactArchitecturePath),
     sqliteAdapterImportRule,
     commandStaticHeavyImportRule,
     treeRunScriptArchitectureRule(exactArchitecturePath),

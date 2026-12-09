@@ -177,6 +177,7 @@ export const recordApiBoundaries: ImportBoundary[] = [
       './record-credential.ts',
       './record-api-credential-routes.ts',
       './record-api-config-contract.ts',
+      './record-api-config-value-routes.ts',
       './record-api-config-schema.ts',
       './record-api-context-items.ts',
       './record-api-space-agents.ts',
@@ -256,6 +257,7 @@ export const recordApiBoundaries: ImportBoundary[] = [
       'bun:sqlite',
       '../postgres/postgres-migrate.ts',
       './record-config.ts',
+      './record-config-value.ts',
       './record-machine-key-registration.ts',
       './record-machine-credentials.ts',
       './record-context-items.ts',
@@ -862,7 +864,7 @@ export const recordSchemaBoundaries: ImportBoundary[] = [
   boundary(
     'postgres-schema-config-boundary',
     'shared/record/schema-config.ts',
-    ['drizzle-orm', 'drizzle-orm/pg-core', '../credential.ts', './schema.ts'],
+    ['drizzle-orm', 'drizzle-orm/pg-core', '../config-store.ts', '../credential.ts', './schema.ts'],
     'Enforce the hosted config schema concern boundary.',
   ),
   boundary(

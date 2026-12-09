@@ -25,6 +25,7 @@ export const hostedTableLifecycles: readonly TableLifecycle[] = [
       'hook_emission',
       'config_entry',
       'config_secret',
+      'config_value',
       'context_item',
       'credential_payer_preference',
       'doc',
