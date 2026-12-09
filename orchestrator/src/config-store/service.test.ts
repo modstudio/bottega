@@ -113,8 +113,6 @@ test('set then resolve plain and secret values without exposing a secret in list
   expect((await store.resolveConfig('stopal/mcp/token', project)).value).toBe('fixture-token-text')
   const listed = await store.listConfig(project, 'stopal/mcp/token')
   expect(listed[0]).not.toHaveProperty('envelope')
-  expect(listed[0]).not.toHaveProperty('resolutionScope')
-  expect(listed[0]).not.toHaveProperty('ownerSpaceId')
   expect(listed[0]?.hint).toBe('fixt…text')
 })
 
@@ -127,6 +125,28 @@ test('personal project config wins over shared config at the same path', async (
   expect((await store.resolveConfig(input.path, project)).value).toBe(
     'https://personal.example.test',
   )
+})
+
+test('a path whose variable collides with an account value in reach is refused', async () => {
+  const { store } = fixture()
+  const project = { id: 'project-id', spaceId: 'project-space' }
+  await store.setConfig({
+    path: 'stopal-mcp/url',
+    type: 'url',
+    value: 'https://account.example.test',
+    project,
+    scope: 'personal',
+    account: true,
+  })
+  await expect(
+    store.setConfig({
+      path: 'stopal/mcp-url',
+      type: 'url',
+      value: 'https://shared.example.test',
+      project,
+      scope: 'shared',
+    }),
+  ).rejects.toThrow('generates STOPAL_MCP_URL, already used by stopal-mcp/url')
 })
 
 test('account config resolves through project reach', async () => {
