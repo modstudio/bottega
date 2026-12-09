@@ -189,7 +189,7 @@ export async function readRecordChanges(
 ) {
   return client.begin(async (tx) => {
     await tx`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`
-    await bindTenant(tx, { ...principal, spaceIds: principal.spaceIds ?? [principal.spaceId] })
+    await bindTenant(tx, principal)
     const page = await readRecordChangesInTransaction(tx, after, limit, tables)
     return materialize ? materialize(tx, page) : page
   })
