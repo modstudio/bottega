@@ -19,6 +19,7 @@ import { registerRecordAccessRoutes, registerRecordCors } from './record-api-acc
 import type { RecordBoardDeps } from './record-api-board.ts'
 import { type RecordChangeRouteDeps, registerRecordChangeRoute } from './record-api-changes.ts'
 import type { RecordConfigRouteDeps } from './record-api-config-contract.ts'
+import { registerRecordConfigValueRoutes } from './record-api-config-value-routes.ts'
 import { configSecretPutBody } from './record-api-config-schema.ts'
 import { registerRecordContextItemRoutes } from './record-api-context-items.ts'
 import {
@@ -611,6 +612,7 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
     if (refusal) return refusal
     throw error
   }
+  registerRecordConfigValueRoutes(app, deps, { scope, noSpace, writeError })
   registerRecordWriteRoutes(app, deps, { scope, docScope, noSpace, writeError })
   registerRecordDocReadRoutes(app, deps, { scope, docIdScope, noSpace, writeError })
   for (const register of catalogueRoutes) register(app, deps, { scope, noSpace })

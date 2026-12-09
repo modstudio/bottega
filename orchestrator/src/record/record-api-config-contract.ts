@@ -12,9 +12,30 @@ import type {
 } from './record-config.ts'
 import type { MachineJoinMailbox } from './record-machine-join.ts'
 import type { MachineKey } from './record-machine-key-registration.ts'
+import type { ConfigValueRecord, ConfigValueWrite } from './record-config-value.ts'
 
 type Tenant = Omit<ConfigTenant, 'spaceIds'> & { spaceIds: string[] }
 export type RecordConfigRouteDeps = {
+  listConfigValues(
+    input: Tenant & {
+      projectId?: string | null
+      path?: string
+      mode?: string
+      environment?: string
+      limit: number
+      after: string | null
+    },
+  ): Promise<ConfigValueRecord[]>
+  getConfigValue(
+    input: Tenant & Pick<ConfigValueWrite, 'path' | 'mode' | 'environment' | 'scope' | 'projectId'>,
+  ): Promise<ConfigValueRecord | null>
+  putConfigValue(input: Tenant & ConfigValueWrite): Promise<ConfigValueRecord>
+  deleteConfigValue(
+    input: Tenant &
+      Pick<ConfigValueWrite, 'path' | 'mode' | 'environment' | 'scope' | 'projectId'> & {
+        expectedRowVersion: number
+      },
+  ): Promise<void>
   listConfigEntries(input: Tenant & { environment?: string }): Promise<ConfigEntry[]>
   getConfigEntry(
     input: Tenant & { key: string; environment: string; scope: ConfigScope },

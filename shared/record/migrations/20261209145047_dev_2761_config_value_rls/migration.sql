@@ -1,0 +1,1 @@
+ALTER TABLE "config_value" FORCE ROW LEVEL SECURITY;

@@ -79,6 +79,12 @@ import {
   withdrawSpaceConfigAccess,
 } from './record-config.ts'
 import {
+  deleteConfigValue,
+  getConfigValue,
+  listConfigValues,
+  putConfigValue,
+} from './record-config-value.ts'
+import {
   deleteRecordContextItem,
   readRecordContextHolders,
   readRecordContextItems,
@@ -520,6 +526,10 @@ function recordSpaceAgentDependencies() {
 function recordConfigDependencies() {
   return {
     listConfigEntries,
+    listConfigValues,
+    getConfigValue,
+    putConfigValue,
+    deleteConfigValue,
     getConfigEntry,
     putConfigEntry,
     deleteConfigEntry,

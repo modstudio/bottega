@@ -7,6 +7,7 @@ import {
   bytea,
   check,
   foreignKey,
+  index,
   integer,
   pgPolicy,
   pgTable,
@@ -15,6 +16,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { CONFIG_PLAIN_TYPES, CONFIG_SECRET_TYPES } from '../config-store/core.ts'
 import {
   CREDENTIAL_BINDINGS,
   CREDENTIAL_ENVIRONMENTS,
@@ -171,6 +173,74 @@ export const configSecret = pgTable.withRLS(
     }),
     ...actorPolicies('config_secret', table.spaceId, table.userId),
     pgPolicy('config_secret_owner_select', {
+      for: 'select',
+      to: RECORD_OWNER_ROLE,
+      using: sql`true`,
+    }),
+  ],
+)
+
+export const configValue = pgTable.withRLS(
+  'config_value',
+  {
+    id: identity(),
+    spaceId: spaceIdentity(),
+    userId: uuid('user_id').references(() => user.id),
+    projectId: uuid('project_id').references(() => project.id),
+    reachSpaceIds: uuid('reach_space_ids').array(),
+    path: text().notNull(),
+    variable: text().notNull(),
+    type: text().notNull(),
+    mode: text().notNull().default('default'),
+    environment: text().notNull().default('local'),
+    plainValue: text('plain_value'),
+    envelope: bytea(),
+    dekId: uuid('dek_id'),
+    hint: text(),
+    rowVersion: integer('row_version').notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique('config_value_scope_path_unique')
+      .on(
+        table.spaceId,
+        table.userId,
+        table.projectId,
+        table.path,
+        table.mode,
+        table.environment,
+      )
+      .nullsNotDistinct(),
+    index('config_value_space_variable_idx').on(table.spaceId, table.variable),
+    check(
+      'config_value_path_variable_check',
+      sql`${table.path} ~ '^[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?$' AND ${table.variable} ~ '^[A-Z0-9_]+$'`,
+    ),
+    check(
+      'config_value_mode_environment_check',
+      sql`${table.mode} IN ${sql.raw(`(${CREDENTIAL_MODES.map((value) => `'${value}'`).join(',')})`)} AND ${table.environment} IN ${sql.raw(`(${CREDENTIAL_ENVIRONMENTS.map((value) => `'${value}'`).join(',')})`)}`,
+    ),
+    check(
+      'config_value_storage_class_check',
+      sql`(
+        ${table.type} IN ${sql.raw(`(${CONFIG_PLAIN_TYPES.map((value) => `'${value}'`).join(',')})`)} AND
+        ${table.plainValue} IS NOT NULL AND ${table.envelope} IS NULL AND ${table.dekId} IS NULL AND ${table.hint} IS NULL
+      ) OR (
+        ${table.type} IN ${sql.raw(`(${CONFIG_SECRET_TYPES.map((value) => `'${value}'`).join(',')})`)} AND
+        ${table.plainValue} IS NULL AND ${table.envelope} IS NOT NULL AND ${table.dekId} IS NOT NULL AND ${table.hint} IS NOT NULL
+      )`,
+    ),
+    check(
+      'config_value_reach_check',
+      sql`${table.reachSpaceIds} IS NULL OR (${table.userId} IS NOT NULL AND ${table.projectId} IS NULL)`,
+    ),
+    foreignKey({
+      columns: [table.spaceId, table.dekId],
+      foreignColumns: [secretDek.spaceId, secretDek.id],
+      name: 'config_value_space_dek_fk',
+    }),
+    ...actorPolicies('config_value', table.spaceId, table.userId),
+    pgPolicy('config_value_owner_select', {
       for: 'select',
       to: RECORD_OWNER_ROLE,
       using: sql`true`,

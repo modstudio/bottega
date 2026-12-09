@@ -115,6 +115,12 @@ export const STATE_CLASSES: readonly StateClassDeclaration[] = [
     "This machine's collector change cursor",
     PORTABLE_RULING,
   ),
+  planned(
+    'orchestrator',
+    'config_value',
+    'DEV-2761',
+    'Hosted config values are read live from the record and have no local copy',
+  ),
   machine(
     'orchestrator',
     'agent',

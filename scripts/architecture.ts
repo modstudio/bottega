@@ -900,6 +900,44 @@ const declaredImportBoundaryRules: ArchitectureRule[] = [
   ),
 ]
 
+/** DEV-2761 P1: existing lookup paths shrink to empty when P4 moves their consumers. */
+export const configStorePrimitiveImportAllowance = [
+  'hub/src/typed-question-service.ts',
+  'orchestrator/src/config/config-service-entry-operations.ts',
+  'orchestrator/src/config/config-service.ts',
+  'orchestrator/src/config/credential-service.ts',
+  'orchestrator/src/config/data-key-access.ts',
+  'orchestrator/src/config/named-space-config.ts',
+  'orchestrator/src/config/secret-write-target.ts',
+  'orchestrator/src/record/record-api-machine-key-claim-routes.ts',
+  'orchestrator/src/record/record-config.ts',
+] as const
+
+const configStoreOnePlaceRule: ArchitectureRule = {
+  name: 'config-values-have-one-service',
+  severity: 'error',
+  comment:
+    'Config lookup, sealing, opening, and config_value record calls belong to config-store; the named DEV-2761 P1 allowance only shrinks.',
+  from: {
+    path: '^(?:orchestrator|hub)/',
+    pathNot: [
+      exactArchitecturePath('orchestrator/src/config-store/service.ts'),
+      '(?:\\.test|\\.fixture)\\.ts$|^orchestrator/test/',
+      ...configStorePrimitiveImportAllowance.map(exactArchitecturePath),
+    ],
+  },
+  to: {
+    path: [
+      'shared/secret-envelope.ts',
+      'shared/hosted-secret-opening.ts',
+      'shared/credential-value.ts',
+      'shared/config-store/record-client.ts',
+    ]
+      .map(exactArchitecturePath)
+      .join('|'),
+  },
+}
+
 export function architectureRules() {
   const forbidden: ArchitectureRule[] = [
     concernIsolationRule(concerns.roots),
@@ -945,6 +983,7 @@ export function architectureRules() {
       to: { path: exactArchitecturePath('orchestrator/src/run/run.ts') },
     },
     activeSpaceResolverRule,
+    configStoreOnePlaceRule,
     recordPoolInstallerRule,
     sqliteAdapterImportRule,
     commandStaticHeavyImportRule,
