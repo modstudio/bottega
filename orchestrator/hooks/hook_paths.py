@@ -1,6 +1,32 @@
 """Paths shared by harness hooks."""
+from __future__ import annotations
 
 import os
+import shlex
+
+
+def heartbeat_path() -> str:
+    return os.path.abspath(os.path.join(os.path.dirname(__file__), "orch-heartbeat.sh"))
+
+
+def checkout_hooks() -> bool:
+    return os.path.exists(os.path.join(os.path.dirname(__file__), "..", "..", ".git"))
+
+
+def arm_context(session_id: str, checkout: bool | None = None) -> str:
+    # Distribution text mirrors shared/heartbeat-guidance.ts.
+    is_checkout = checkout_hooks() if checkout is None else checkout
+    arm = f"{heartbeat_path()} {session_id}"
+    if is_checkout:
+        return f"Arm under Monitor from the main checkout: {arm}"
+    executable = os.environ.get("BOTTEGA_BIN")
+    if executable:
+        return f"Arm under Monitor: BOTTEGA_BIN={shlex.quote(executable)} {arm}"
+    return (
+        f"Arm under Monitor from the main checkout: {arm}\n"
+        "Heartbeat needs BOTTEGA_BIN on this install; "
+        "run bottega machine settings apply"
+    )
 
 
 def bottega_bin():

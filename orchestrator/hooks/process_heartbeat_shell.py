@@ -125,6 +125,45 @@ class GuardedChildTest(unittest.TestCase):
 class HeartbeatShellProcessTest(GuardedChildTest):
     """Cases that drive the heartbeat shell and the children it starts."""
 
+    def test_distribution_copy_uses_configured_bottega_without_a_git_checkout(self):
+        with tempfile.TemporaryDirectory() as root:
+            distribution = Path(root)
+            hooks = distribution / "orchestrator" / "hooks"
+            binary = distribution / "installed-bottega"
+            hooks.mkdir(parents=True)
+            stage_heartbeat_sources(hooks)
+            binary.write_text(
+                '''#!/bin/sh
+case "$*" in
+  "board presence") exit 0 ;;
+  "question inbox --all --active --json") printf '[]\\n' ;;
+  "run list --live --json") exit 0 ;;
+  "machine monitor --notices --json"|"machine monitor --notices --json --skip-board-refresh") printf '[]\\n' ;;
+  *) exit 0 ;;
+esac
+''',
+                encoding="utf-8",
+            )
+            binary.chmod(0o755)
+            environment = {
+                **os.environ,
+                "BOTTEGA_BIN": str(binary),
+                "BOTTEGA_ORCHESTRATOR_DB": str(distribution / "absent.db"),
+            }
+            environment.pop("BOTTEGA_MAIN_CHECKOUT", None)
+            completed = self.run_shell(
+                "the installed-runtime heartbeat tick",
+                ["bash", str(hooks / "orch-heartbeat.sh"), "fixture-session", "0.01", "1"],
+                cwd=distribution,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+
+            self.assertNotIn("DEGRADED", completed.stdout)
+            self.assertNotIn("fatal: not a git repository", completed.stderr)
+
     def run_observation_failure_fixture(self, failing_call, stderr_line):
         with tempfile.TemporaryDirectory() as root:
             checkout = Path(root)
