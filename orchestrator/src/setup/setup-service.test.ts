@@ -31,7 +31,7 @@ test('a registered main stack marks its matching repository as Docker-run', () =
   const registered = {
     path: repository.path,
     settings: { mainStack: { consumers: [] } },
-  } as Project
+  } as unknown as Project
   expect(includeRegisteredMainStackDockerUse([repository], [registered])).toEqual([
     { ...repository, runsThroughDocker: true },
   ])
