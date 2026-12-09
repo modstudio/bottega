@@ -147,6 +147,8 @@ export function idleRecordApiDeps() {
     ...idleIdentityAndSpaceDeps(),
     ...idleConfigAuthorizationDeps(),
     ...idleBoardDeps(),
+    listBoardReach: async (): Promise<never> =>
+      Promise.reject(new Error('hosted board reach is unused in this fixture')),
     ...idleLensDeps(),
     ...idleWorkflowDeps(),
     ...idleCatalogueDeps(),
