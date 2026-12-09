@@ -23,7 +23,8 @@ const MACOS_CONSTRUCTS = [
   /\bopen\s+-/i,
   /(?:~\/|\$HOME\/|__HOME__\/|\/)Library\//i,
 ] as const
-const WRONG_PLATFORM_REMEDY = /\b(?:ops\/install\.sh|hub\/bin\/install-launchd\.sh)\b/
+const WRONG_PLATFORM_REMEDY =
+  /\b(?:(?:ops\/install\.sh|hub\/bin\/install-launchd\.sh)\b|launchdOwnerCommand\s*\()/
 const PLATFORM_GUARD =
   /process\.platform|\b(?:os\.)?platform\s*\(|\buname\b|\bcase\b[^\n]*(?:darwin|linux)|\b(?:darwin|linux)\b\s*:|(?:===?|!==?)\s*['"](?:darwin|linux)['"]|['"](?:darwin|linux)['"]\s*(?:===?|!==?)|\b(?:darwin|linux)\b\s*\)/i
 
@@ -179,7 +180,7 @@ function candidateFiles(): string[] {
       '-l',
       '-0',
       '-i',
-      String.raw`\blaunchctl\b|\bbrew\s+install\b|\bplutil\b|\bosascript\b|\bstat\s+-f\b|\bopen\s+-|(?:~\/|\$HOME\/|__HOME__\/|\/)Library\/|\b(?:ops\/install\.sh|hub\/bin\/install-launchd\.sh)\b`,
+      String.raw`\blaunchctl\b|\bbrew\s+install\b|\bplutil\b|\bosascript\b|\bstat\s+-f\b|\bopen\s+-|(?:~\/|\$HOME\/|__HOME__\/|\/)Library\/|\b(?:ops\/install\.sh|hub\/bin\/install-launchd\.sh)\b|\blaunchdOwnerCommand\s*\(`,
       '.',
     ],
     { budget: 'process-table', cwd: ROOT },

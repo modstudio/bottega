@@ -28,6 +28,25 @@ describe('platform assumptions', () => {
     ])
   })
 
+  test('a seeded unguarded launchd owner command fails', () => {
+    const findings = platformAssumptionFindings(
+      { 'orchestrator/src/remedy.ts': `const remedy = launchdOwnerCommand('ops')` },
+      {},
+    )
+    expect(platformAssumptionViolations(findings, emptyManifest, emptyManifest)).toEqual([
+      "orchestrator/src/remedy.ts:1: unguarded wrong-platform installer remedy: const remedy = launchdOwnerCommand('ops')",
+    ])
+  })
+
+  test('a launchd owner command within eight lines of a platform check passes', () => {
+    const source = [
+      `if (process.platform === 'darwin') {`,
+      ...Array(7).fill(''),
+      `const remedy = launchdOwnerCommand('ops')`,
+    ].join('\n')
+    expect(platformAssumptionFindings({ 'orchestrator/src/remedy.ts': source }, {})).toEqual([])
+  })
+
   test('a nearby platform branch guards a construct but a distant one does not', () => {
     const nearby = [`if (process.platform === 'darwin') {`, ...Array(7).fill(''), 'run launchctl']
     const distant = [`if (process.platform === 'darwin') {`, ...Array(8).fill(''), 'run launchctl']
