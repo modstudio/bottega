@@ -223,6 +223,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'machine setup plan',
   'machine setup restore',
   'machine setup-ask',
+  'machine sleep',
   'machine spare',
   'machine spare help',
   'machine spare run',

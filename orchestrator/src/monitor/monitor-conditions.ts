@@ -39,8 +39,8 @@ export { sandboxDirectoryInventory } from '../resources/resource-inventory.ts'
 import type { ReclaimKind } from '../reclaim/reclaim-kind.ts'
 import { recordedRunLivenessFacts, runAlive } from '../run/run-alive.ts'
 import { abandonedBootstrap, PENDING_BOOTSTRAP_MS } from '../run/run-bootstrap.ts'
-import { liveRunIds } from '../run/run-liveness.ts'
 import { runLeaseState } from '../run/run-lease.ts'
+import { liveRunIds } from '../run/run-liveness.ts'
 import { recordedOwnerProcess } from '../run/run-owner-session-liveness.ts'
 import {
   HOOK_TREE_JOB,
