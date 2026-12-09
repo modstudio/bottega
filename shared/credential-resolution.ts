@@ -2,10 +2,7 @@
 /** Pure payer-resolution rules and the refusal shape for a credential that must be set. */
 
 import { PLATFORM_SLUG } from './brand.ts'
-import {
-  configResolutionOrder,
-  type ResolutionScope,
-} from './config-store/core.ts'
+import { configResolutionOrder, type ResolutionScope } from './config-store/core.ts'
 import {
   type CredentialEnvironment,
   type CredentialIdentity,

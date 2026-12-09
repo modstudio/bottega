@@ -95,10 +95,8 @@ export function configResolutionScope(
     if (row.projectId === null) return 'shared-space'
     return row.projectId === project.id ? 'shared-project' : null
   }
-  if (row.projectId !== null)
-    return row.projectId === project.id ? 'personal-project' : null
-  if (fromPersonalSpace && row.reachSpaceIds?.includes(project.spaceId))
-    return 'personal-account'
+  if (row.projectId !== null) return row.projectId === project.id ? 'personal-project' : null
+  if (fromPersonalSpace && row.reachSpaceIds?.includes(project.spaceId)) return 'personal-account'
   return fromPersonalSpace ? null : 'personal-space'
 }
 

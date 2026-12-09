@@ -155,10 +155,14 @@ export function createHostedConfigStoreCrypto(client: HostedConfigClient): Confi
 
 async function candidates(deps: ConfigStoreDeps, path: string | undefined, project: ConfigProject) {
   const identity = await deps.identity()
-  const destination = await deps.record.list(path ? { path } : {}, { destinationSpaceId: project.spaceId })
+  const destination = await deps.record.list(path ? { path } : {}, {
+    destinationSpaceId: project.spaceId,
+  })
   const personal =
     identity.personalSpaceId && identity.personalSpaceId !== project.spaceId
-      ? await deps.record.list(path ? { path } : {}, { destinationSpaceId: identity.personalSpaceId })
+      ? await deps.record.list(path ? { path } : {}, {
+          destinationSpaceId: identity.personalSpaceId,
+        })
       : []
   return [
     ...destination.map((row) => ({ row, fromPersonalSpace: false })),

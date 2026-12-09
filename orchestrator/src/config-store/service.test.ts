@@ -153,9 +153,9 @@ test('project resolution includes a space-wide shared config', async () => {
     project: space,
     scope: 'shared',
   })
-  expect(
-    (await store.resolveConfig('stopal/mcp/url', { ...space, id: 'project-id' })).value,
-  ).toBe('https://space.example.test')
+  expect((await store.resolveConfig('stopal/mcp/url', { ...space, id: 'project-id' })).value).toBe(
+    'https://space.example.test',
+  )
 })
 
 test('a secret that does not open on read-back is removed', async () => {
