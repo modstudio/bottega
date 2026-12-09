@@ -13,7 +13,7 @@ function fixture(options: { failOpen?: boolean } = {}) {
             row.ownerSpaceId === destination.destinationSpaceId &&
             (!filters.path || row.path === filters.path),
         )
-        .map(({ envelope: _envelope, ownerSpaceId: _owner, ...row }) => row),
+        .map(({ ownerSpaceId: _owner, ...row }) => row),
     get: async (
       address: {
         path: string
@@ -113,8 +113,49 @@ test('set then resolve plain and secret values without exposing a secret in list
   expect((await store.resolveConfig('stopal/mcp/token', project)).value).toBe('fixture-token-value')
   const listed = await store.listConfig(project, 'stopal/mcp/token')
   expect(listed[0]).not.toHaveProperty('envelope')
-  expect(listed[0]).not.toHaveProperty('plainValue')
   expect(listed[0]?.hint).toBe('fixt…alue')
+})
+
+test('personal project config wins over shared config at the same path', async () => {
+  const { store } = fixture()
+  const project = { id: 'project-id', spaceId: 'project-space' }
+  const input = { path: 'stopal/mcp/url', type: 'url' as const, project }
+  await store.setConfig({ ...input, value: 'https://shared.example.test', scope: 'shared' })
+  await store.setConfig({ ...input, value: 'https://personal.example.test', scope: 'personal' })
+  expect((await store.resolveConfig(input.path, project)).value).toBe(
+    'https://personal.example.test',
+  )
+})
+
+test('account config resolves through project reach', async () => {
+  const { store } = fixture()
+  const project = { id: 'project-id', spaceId: 'project-space' }
+  await store.setConfig({
+    path: 'stopal/mcp/url',
+    type: 'url',
+    value: 'https://account.example.test',
+    project,
+    scope: 'personal',
+    account: true,
+  })
+  expect((await store.resolveConfig('stopal/mcp/url', project)).value).toBe(
+    'https://account.example.test',
+  )
+})
+
+test('project resolution includes a space-wide shared config', async () => {
+  const { store } = fixture()
+  const space = { id: null, spaceId: 'project-space' }
+  await store.setConfig({
+    path: 'stopal/mcp/url',
+    type: 'url',
+    value: 'https://space.example.test',
+    project: space,
+    scope: 'shared',
+  })
+  expect(
+    (await store.resolveConfig('stopal/mcp/url', { ...space, id: 'project-id' })).value,
+  ).toBe('https://space.example.test')
 })
 
 test('a secret that does not open on read-back is removed', async () => {

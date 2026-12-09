@@ -4,10 +4,10 @@
 import type { DataKey, ConfigClient as HostedConfigClient } from '../../../shared/config-client.ts'
 import {
   type ConfigType,
+  configResolutionScope,
   configVariable,
   configVariableCollision,
   isSecretConfigType,
-  type ConfigScope as ResolutionScope,
   resolveConfigCandidate,
   validateConfigValue,
 } from '../../../shared/config-store/core.ts'
@@ -102,7 +102,7 @@ export function createHostedConfigStoreCrypto(client: HostedConfigClient): Confi
             valueContext: {
               spaceId: input.spaceId,
               userId: input.address.scope === 'user' ? identity.userId : null,
-              keyName: input.address.path,
+              keyName: `${input.address.path}#${input.address.mode}@${input.address.environment}`,
               environment: input.address.environment,
               dekId: key.id,
               rowVersion: input.rowVersion,
@@ -130,7 +130,7 @@ export function createHostedConfigStoreCrypto(client: HostedConfigClient): Confi
       ])
       const plaintext = await openHostedSecret({
         row: {
-          key: input.row.path,
+          key: `${input.row.path}#${input.row.mode}@${input.row.environment}`,
           scope: input.row.scope,
           environment: input.row.environment,
           dekId: input.row.dekId,
@@ -142,7 +142,7 @@ export function createHostedConfigStoreCrypto(client: HostedConfigClient): Confi
         machine,
         trust,
         expected: {
-          key: input.row.path,
+          key: `${input.row.path}#${input.row.mode}@${input.row.environment}`,
           scope: input.row.scope,
           environment: input.row.environment,
         },
@@ -153,32 +153,18 @@ export function createHostedConfigStoreCrypto(client: HostedConfigClient): Confi
   }
 }
 
-function resolutionScope(
-  row: ConfigValue,
-  project: ConfigProject,
-  fromPersonalSpace: boolean,
-): ResolutionScope | null {
-  if (row.scope === 'space')
-    return row.projectId === project.id ? (row.projectId ? 'shared-project' : 'shared-space') : null
-  if (row.projectId === project.id && row.projectId !== null) return 'personal-project'
-  if (row.projectId === null && fromPersonalSpace && row.reachSpaceIds?.includes(project.spaceId))
-    return 'personal-account'
-  if (row.projectId === null && !fromPersonalSpace) return 'personal-space'
-  return null
-}
-
-async function candidates(deps: ConfigStoreDeps, path: string, project: ConfigProject) {
+async function candidates(deps: ConfigStoreDeps, path: string | undefined, project: ConfigProject) {
   const identity = await deps.identity()
-  const destination = await deps.record.list({ path }, { destinationSpaceId: project.spaceId })
+  const destination = await deps.record.list(path ? { path } : {}, { destinationSpaceId: project.spaceId })
   const personal =
     identity.personalSpaceId && identity.personalSpaceId !== project.spaceId
-      ? await deps.record.list({ path }, { destinationSpaceId: identity.personalSpaceId })
+      ? await deps.record.list(path ? { path } : {}, { destinationSpaceId: identity.personalSpaceId })
       : []
   return [
     ...destination.map((row) => ({ row, fromPersonalSpace: false })),
     ...personal.map((row) => ({ row, fromPersonalSpace: true })),
   ].flatMap(({ row, fromPersonalSpace }) => {
-    const scope = resolutionScope(row, project, fromPersonalSpace)
+    const scope = configResolutionScope(row, project, fromPersonalSpace)
     return scope
       ? [
           {
@@ -202,7 +188,7 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
   if (!destinationSpaceId)
     throw new Error('personal config space is unavailable; sign in again and retry')
   const projectId = input.account ? null : input.project.id
-  const reachable = await deps.record.list({}, { destinationSpaceId })
+  const reachable = await candidates(deps, undefined, input.project)
   const collision = configVariableCollision(input.path, reachable)
   if (collision)
     throw new Error(

@@ -3,6 +3,10 @@
 
 import { PLATFORM_SLUG } from './brand.ts'
 import {
+  configResolutionOrder,
+  type ResolutionScope,
+} from './config-store/core.ts'
+import {
   type CredentialEnvironment,
   type CredentialIdentity,
   type CredentialMode,
@@ -50,6 +54,20 @@ export function credentialPayerFromScope(scope: 'user' | 'space'): CredentialPay
 
 export function credentialScopeFromPayer(payer: CredentialPayer): 'user' | 'space' {
   return payer === 'personal' ? 'user' : 'space'
+}
+
+function credentialOrderSlot(
+  scope: ResolutionScope,
+  projectId: string | null,
+): readonly [CredentialPayer, string | null, boolean] {
+  const slots: Record<ResolutionScope, readonly [CredentialPayer, string | null, boolean]> = {
+    'personal-project': ['personal', projectId, false],
+    'personal-space': ['personal', null, false],
+    'personal-account': ['personal', null, true],
+    'shared-project': ['shared', projectId, false],
+    'shared-space': ['shared', null, false],
+  }
+  return slots[scope]
 }
 
 /** Where a credential set is aimed; a project binding wins over its space. */
@@ -190,20 +208,9 @@ export function resolveCredential<Candidate extends CredentialCandidate>(
         reason: preferredReason(preferred, input.projectId, preference),
       }
   }
-  const order: readonly [CredentialPayer, string | null, boolean][] =
-    input.projectId === null
-      ? [
-          ['personal', null, false],
-          ['personal', null, true],
-          ['shared', null, false],
-        ]
-      : [
-          ['personal', input.projectId, false],
-          ['personal', null, false],
-          ['personal', null, true],
-          ['shared', input.projectId, false],
-          ['shared', null, false],
-        ]
+  const order = configResolutionOrder(input.projectId).map((scope) =>
+    credentialOrderSlot(scope, input.projectId),
+  )
   for (const [payer, projectId, account] of order) {
     const credential = candidates.find(
       (row) =>

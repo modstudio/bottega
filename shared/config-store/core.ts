@@ -23,7 +23,7 @@ export const CONFIG_PLAIN_TYPES = [
 export const CONFIG_TYPES = [...CONFIG_SECRET_TYPES, ...CONFIG_PLAIN_TYPES] as const
 
 export type ConfigType = (typeof CONFIG_TYPES)[number]
-export type ConfigScope =
+export type ResolutionScope =
   | 'personal-project'
   | 'personal-space'
   | 'personal-account'
@@ -76,9 +76,33 @@ export function validateConfigValue(type: ConfigType, value: string): boolean {
   return /^[^\s]+$/.test(value)
 }
 
-export type ConfigCandidate = { scope: ConfigScope }
+export type ConfigCandidate = { scope: ResolutionScope }
 
-export function configResolutionOrder(projectId: string | null): readonly ConfigScope[] {
+export type ConfigResolutionRow = {
+  scope: 'user' | 'space'
+  projectId: string | null
+  reachSpaceIds?: readonly string[] | null
+}
+
+export type ConfigResolutionProject = { id: string | null; spaceId: string }
+
+export function configResolutionScope(
+  row: ConfigResolutionRow,
+  project: ConfigResolutionProject,
+  fromPersonalSpace: boolean,
+): ResolutionScope | null {
+  if (row.scope === 'space') {
+    if (row.projectId === null) return 'shared-space'
+    return row.projectId === project.id ? 'shared-project' : null
+  }
+  if (row.projectId !== null)
+    return row.projectId === project.id ? 'personal-project' : null
+  if (fromPersonalSpace && row.reachSpaceIds?.includes(project.spaceId))
+    return 'personal-account'
+  return fromPersonalSpace ? null : 'personal-space'
+}
+
+export function configResolutionOrder(projectId: string | null): readonly ResolutionScope[] {
   return projectId === null
     ? ['personal-space', 'personal-account', 'shared-space']
     : ['personal-project', 'personal-space', 'personal-account', 'shared-project', 'shared-space']

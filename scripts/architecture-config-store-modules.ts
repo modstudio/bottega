@@ -40,6 +40,11 @@ const primitiveImportAllowance = [
   'orchestrator/src/config/secret-write-target.ts',
   'orchestrator/src/record/record-api-machine-key-claim-routes.ts',
   'orchestrator/src/record/record-config.ts',
+  'shared/hosted-secret-opening.ts',
+  'shared/hosted-secret-row.ts',
+  'shared/hosted-secrets.ts',
+  'shared/machine-key-store.ts',
+  'shared/typed-question/client.ts',
 ] as const
 
 export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
@@ -49,7 +54,7 @@ export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
     comment:
       'Config lookup, sealing, opening, and config_value record calls belong to config-store; the named DEV-2761 P1 allowance only shrinks.',
     from: {
-      path: '^(?:orchestrator|hub)/',
+      path: '^(?:orchestrator|hub|shared)/',
       pathNot: [
         exactPath('orchestrator/src/config-store/service.ts'),
         '(?:\\.test|\\.fixture)\\.ts$|^orchestrator/test/',

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   CONFIG_PLAIN_TYPES,
   configResolutionOrder,
+  configResolutionScope,
   configVariable,
   configVariableCollision,
   parseConfigPath,
@@ -44,6 +45,44 @@ test('resolution follows the existing credential scope order', () => {
     expect(resolveConfigCandidate(candidates.slice(index), 'project')?.value).toBe(
       candidates[index]?.value,
     )
+})
+
+test('stored config rows classify into resolution scopes', () => {
+  const project = { id: 'project', spaceId: 'project-space' }
+  expect(
+    configResolutionScope(
+      { scope: 'user', projectId: 'project', reachSpaceIds: null },
+      project,
+      false,
+    ),
+  ).toBe('personal-project')
+  expect(
+    configResolutionScope({ scope: 'user', projectId: null, reachSpaceIds: null }, project, false),
+  ).toBe('personal-space')
+  expect(
+    configResolutionScope(
+      { scope: 'user', projectId: null, reachSpaceIds: ['project-space'] },
+      project,
+      true,
+    ),
+  ).toBe('personal-account')
+  expect(
+    configResolutionScope(
+      { scope: 'space', projectId: 'project', reachSpaceIds: null },
+      project,
+      false,
+    ),
+  ).toBe('shared-project')
+  expect(
+    configResolutionScope({ scope: 'space', projectId: null, reachSpaceIds: null }, project, false),
+  ).toBe('shared-space')
+  expect(
+    configResolutionScope(
+      { scope: 'space', projectId: 'other-project', reachSpaceIds: null },
+      project,
+      false,
+    ),
+  ).toBeNull()
 })
 
 describe('plain config type validation', () => {
