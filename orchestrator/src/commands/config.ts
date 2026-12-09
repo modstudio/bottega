@@ -538,8 +538,9 @@ function registerConfigList(config: Command): void {
 export function register(
   program: Command,
   typedCredentialPathLookup?: TypedCredentialPathLookup,
+  commandName = 'config',
 ): void {
-  const config = program.command('config').description('manage scoped configuration values')
+  const config = program.command(commandName).description('manage scoped configuration values')
   registerMachineCommands(config)
   registerConfigGet(config)
   registerConfigSet(config)

@@ -3,7 +3,12 @@
 
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-import { CONFIG_TYPES, configVariable, parseConfigPath } from '../../../shared/config-store.ts'
+import {
+  CONFIG_PLAIN_TYPES,
+  CONFIG_SECRET_TYPES,
+  configVariable,
+  parseConfigPath,
+} from '../../../shared/config-store.ts'
 import { CREDENTIAL_ENVIRONMENTS, CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { CONFIG_VALUES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { RecordConfigRouteDeps } from './record-api-config-contract.ts'
@@ -38,16 +43,27 @@ const address = z.object({
   mode: z.enum(CREDENTIAL_MODES).default('default'),
   environment: z.enum(CREDENTIAL_ENVIRONMENTS).default('local'),
 })
-const write = address.extend({
-  type: z.enum(CONFIG_TYPES),
+const writeCommon = address.extend({
   variable: z.string(),
   reachSpaceIds: z.array(z.string().uuid()).nullable().optional(),
-  plainValue: z.string().nullable().optional(),
-  envelope: z.string().base64url().nullable().optional(),
-  dekId: z.string().uuid().nullable().optional(),
-  hint: z.string().min(1).nullable().optional(),
   expectedRowVersion: z.number().int().positive().nullable(),
 })
+const write = z.discriminatedUnion('type', [
+  writeCommon.extend({
+    type: z.enum(CONFIG_PLAIN_TYPES),
+    plainValue: z.string(),
+    envelope: z.never().optional(),
+    dekId: z.never().optional(),
+    hint: z.never().optional(),
+  }),
+  writeCommon.extend({
+    type: z.enum(CONFIG_SECRET_TYPES),
+    plainValue: z.never().optional(),
+    envelope: z.string().base64url(),
+    dekId: z.string().uuid(),
+    hint: z.string().min(1),
+  }),
+])
 
 export function registerRecordConfigValueRoutes(
   app: Hono<Environment>,

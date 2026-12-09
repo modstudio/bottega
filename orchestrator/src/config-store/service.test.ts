@@ -4,6 +4,7 @@ import { type ConfigStoreDeps, createConfigStore } from './service.ts'
 
 function fixture(options: { failOpen?: boolean } = {}) {
   const rows: Array<ConfigValue & { ownerSpaceId: string }> = []
+  const expectedVersions: Array<number | null> = []
   let next = 0
   const record = {
     list: async (filters: { path?: string }, destination: { destinationSpaceId: string }) =>
@@ -43,6 +44,7 @@ function fixture(options: { failOpen?: boolean } = {}) {
       },
       destination: { destinationSpaceId: string },
     ) => {
+      expectedVersions.push(value.expectedRowVersion)
       const existing = rows.find(
         (row) =>
           row.ownerSpaceId === destination.destinationSpaceId &&
@@ -89,7 +91,7 @@ function fixture(options: { failOpen?: boolean } = {}) {
       },
     },
   }
-  return { store: createConfigStore(deps), rows }
+  return { store: createConfigStore(deps), rows, expectedVersions }
 }
 
 test('set then resolve plain and secret values without exposing a secret in list output', async () => {
@@ -218,6 +220,35 @@ test('a secret that does not open on read-back is removed', async () => {
       project: { id: 'project-id', spaceId: 'project-space' },
       scope: 'shared',
     }),
-  ).rejects.toThrow('did not open after write and was removed')
+  ).rejects.toThrow('failed read-back after write and was removed')
   expect(rows).toHaveLength(0)
+})
+
+test('an existing row in another owner space never supplies the write version', async () => {
+  const { store, rows, expectedVersions } = fixture()
+  rows.push({
+    id: crypto.randomUUID(),
+    path: 'stopal/mcp/url',
+    variable: 'STOPAL_MCP_URL',
+    type: 'url',
+    mode: 'default',
+    environment: 'local',
+    scope: 'user',
+    projectId: 'project-id',
+    reachSpaceIds: null,
+    plainValue: 'https://other.example.test',
+    dekId: null,
+    hint: null,
+    rowVersion: 7,
+    updatedAt: new Date(0).toISOString(),
+    ownerSpaceId: 'personal-space',
+  })
+  await store.setConfig({
+    path: 'stopal/mcp/url',
+    type: 'url',
+    value: 'https://project.example.test',
+    project: { id: 'project-id', spaceId: 'project-space' },
+    scope: 'personal',
+  })
+  expect(expectedVersions.at(-1)).toBeNull()
 })

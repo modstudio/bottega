@@ -94,3 +94,41 @@ test('config value writes refuse a caller-chosen variable', async () => {
   })
   expect(response.status).toBe(422)
 })
+
+test('config value writes reject storage fields that do not match the type', async () => {
+  const app = new Hono()
+  registerRecordConfigValueRoutes(
+    app as never,
+    {
+      listConfigValues: async () => [],
+      getConfigValue: async () => null,
+      putConfigValue: async () => {
+        throw new Error('must not write')
+      },
+      deleteConfigValue: async () => undefined,
+    },
+    {
+      scope: () => ({ url: '', userId: '', spaceId: '', spaceIds: [] }),
+      noSpace: () => new Response(null, { status: 403 }),
+      writeError: (_context, error) => {
+        throw error
+      },
+    },
+  )
+  const response = await app.request('/v1/config/value', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      path: 'stopal/mcp/token',
+      variable: 'STOPAL_MCP_TOKEN',
+      type: 'token',
+      scope: 'space',
+      projectId: null,
+      mode: 'default',
+      environment: 'local',
+      plainValue: 'not-sealed',
+      expectedRowVersion: null,
+    }),
+  })
+  expect(response.status).toBe(422)
+})
