@@ -9,6 +9,7 @@ export const recordBoardReachModules = [
     file,
     allowed: [
       'bun',
+      '../../../shared/record/tenant.ts',
       '../../../shared/record-timestamp.ts',
       './record-board-contract.ts',
       './record-board-tx.ts',

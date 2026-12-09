@@ -2,6 +2,7 @@
 /** Reads bounded hosted receipt facts for the board delivery-delay measure. */
 
 import type { SQL } from 'bun'
+import { tenantSpaceIds } from '../../../shared/record/tenant.ts'
 import { nullableRecordIso, recordIso } from '../../../shared/record-timestamp.ts'
 import {
   BOARD_REACH_PAGE_LIMIT,
@@ -10,7 +11,7 @@ import {
   parseBoardPurpose,
 } from './record-board-contract.ts'
 import { type BoardTenant, boardUuidArray, withBoardTenant } from './record-board-tx.ts'
-import { encodeRecordCursor, type RecordCursor } from './record-cursor.ts'
+import { pageRecordItems, type RecordCursor } from './record-cursor.ts'
 
 type ReachRow = Record<string, unknown> & { id: string; posted_at: unknown }
 
@@ -72,20 +73,15 @@ export async function listHostedBoardReach(
   const limit = input.limit ?? BOARD_REACH_PAGE_LIMIT
   return withBoardTenant(input, false, async (tx) => {
     const rows = await readReachRows(tx, {
-      spaceIds: input.spaceIds ?? [input.spaceId],
+      spaceIds: tenantSpaceIds(input),
       userId: input.userId,
       since: input.since,
       after: input.after,
       limit,
     })
-    const page = rows.slice(0, limit)
-    const last = page.at(-1)
-    return {
-      items: page.map(reachReceipt),
-      nextCursor:
-        rows.length > limit && last
-          ? encodeRecordCursor({ at: recordIso(last.posted_at), id: String(last.id) })
-          : null,
-    }
+    return pageRecordItems(rows.map(reachReceipt), limit, (receipt) => ({
+      at: receipt.postedAt,
+      id: receipt.id,
+    }))
   })
 }

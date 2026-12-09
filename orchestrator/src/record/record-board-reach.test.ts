@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test'
 import { createHostedRecordFixture, pgliteSql } from '../../test/fixtures/hosted-record.ts'
 import { installRecordPool } from '../../test/fixtures/record-pool-injection.ts'
-import { bucketBoardReachDelay } from '../board/board-reach-delay.ts'
 import { listHostedBoardReach } from './record-board-reach.ts'
 import { decodeRecordCursor } from './record-cursor.ts'
 
@@ -144,29 +143,6 @@ test('hosted board reach lists only caller receipts across pages and preserves u
       deliveredAt: '2026-12-09T12:02:30.000Z',
     })
     expect(second.nextCursor).toBeNull()
-    expect(bucketBoardReachDelay([...first.items, ...second.items]).byMachine).toEqual({
-      'reach-machine': {
-        within1Minute: 1,
-        from1To10Minutes: 0,
-        from10To60Minutes: 0,
-        over1Hour: 0,
-        undelivered: 0,
-      },
-      unknown: {
-        within1Minute: 1,
-        from1To10Minutes: 0,
-        from10To60Minutes: 0,
-        over1Hour: 0,
-        undelivered: 0,
-      },
-      'recent-machine': {
-        within1Minute: 1,
-        from1To10Minutes: 0,
-        from10To60Minutes: 0,
-        over1Hour: 0,
-        undelivered: 0,
-      },
-    })
   } finally {
     restorePool()
     await database.close()

@@ -730,6 +730,7 @@ export const recordReadBoundariesAfterPublish: ImportBoundary[] = [
     'orchestrator/src/record/record-board-reach.ts',
     [
       'bun',
+      '../../../shared/record/tenant.ts',
       '../../../shared/record-timestamp.ts',
       './record-board-contract.ts',
       './record-board-tx.ts',
