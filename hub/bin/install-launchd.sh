@@ -10,6 +10,18 @@
 # nothing loaded to remove.
 set -euo pipefail
 
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+  if [[ -f "$SCRIPT_ROOT/bin/bottega" && -x "$SCRIPT_ROOT/bin/bottega" ]]; then
+    exec "$SCRIPT_ROOT/bin/bottega" machine setup apply
+  fi
+  if PRODUCT_BIN="$(command -v bottega)"; then
+    exec "$PRODUCT_BIN" machine setup apply
+  fi
+  echo "refusing to install macOS launchd agents on this host: missing bottega binary; run bottega machine setup apply" >&2
+  exit 1
+fi
+
 SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 INSTALL_ROOT="$(bun --no-env-file "$SCRIPT_ROOT/shared/install-root.ts" root "$SCRIPT_ROOT/hub")"
 CONCERN="$INSTALL_ROOT/hub"

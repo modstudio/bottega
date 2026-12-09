@@ -43,7 +43,9 @@ const ALLOWED = new Set([
   // The checkout-free installer must name the private repository before it can load brand code.
   'install.sh',
   'bin/bottega',
-  // The launchd shell installer must render the ruled checkout executable path literally.
+  // The ops installer hands off to the front door on non-macOS before brand code can load.
+  'ops/install.sh',
+  // The launchd shell installer must name both its executable path and Linux hand-off command literally.
   'hub/bin/install-launchd.sh',
   // This policy test intentionally uses a project whose name happens to match the platform slug.
   'orchestrator/src/run/run-mcp-attachment.test.ts',
