@@ -244,6 +244,9 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   script('scripts/check-runtime-assets.ts', run),
   script('scripts/check-rehearsal-image-imports.ts', run),
   script('scripts/check-launchd-templates.ts', run),
+  script('scripts/check-platform-assumptions.ts', run, {
+    extra: (qualityBase) => [qualityBase],
+  }),
   script('scripts/check-hook-binary.ts', run),
   script('scripts/check-gitleaks.ts', run),
   script('scripts/check-write-transaction-site.ts', run),

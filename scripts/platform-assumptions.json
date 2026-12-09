@@ -1,0 +1,32 @@
+{
+  "exemptions": {
+    "hub/bin/install-launchd.sh": "macOS launchd installer by design",
+    "knip.jsonc": "production entry declaration, not a user-facing remedy",
+    "knip.production.jsonc": "production entry declaration, not a user-facing remedy",
+    "ops/bin/brew-auto-upgrade.sh": "macOS maintenance job by design",
+    "ops/bin/docker-prune.sh": "macOS launchd job implementation by design",
+    "ops/bin/projects-morning-refresh.sh": "macOS desktop maintenance job by design",
+    "ops/install.sh": "macOS launchd installer by design",
+    "orchestrator/src/setup/setup-schedules.ts": "darwin schedule adapter selected by the platform dispatch",
+    "scripts/check-brand.ts": "brand path inventory, not a user-facing remedy",
+    "scripts/check-launchd-templates.ts": "macOS launchd template validator by design",
+    "scripts/platform-assumptions.json": "the manifest names the exempt macOS-only files",
+    "scripts/smoke-release-install.ts": "cross-platform installer smoke harness stubs macOS tools",
+    "shared/launch-agent-liveness.ts": "darwin launch-agent adapter by design",
+    "shared/launchd-owners.ts": "launchd installer ownership metadata, not a user-facing remedy"
+  },
+  "baseline": {
+    "hub/src/doctor.ts": { "wrongPlatformRemedy": 1 },
+    "orchestrator/src/agent/model-host.ts": { "macosConstruct": 1 },
+    "orchestrator/src/failure/failure.ts": { "macosConstruct": 2 },
+    "orchestrator/src/health/doctor.ts": { "macosConstruct": 2 },
+    "orchestrator/src/health/launch-agent-doctor.ts": { "macosConstruct": 4 },
+    "orchestrator/src/record/record-tunnel-error.ts": { "wrongPlatformRemedy": 1 },
+    "orchestrator/src/sandbox/sandbox.ts": { "macosConstruct": 2 },
+    "orchestrator/src/setup/launchd-owners.ts": { "wrongPlatformRemedy": 1 },
+    "scripts/architecture-setup-modules.ts": { "macosConstruct": 1 },
+    "scripts/check-gitleaks.ts": { "macosConstruct": 1 },
+    "scripts/sync/main": { "macosConstruct": 2 },
+    "shared/operator-notification.ts": { "macosConstruct": 1 }
+  }
+}
