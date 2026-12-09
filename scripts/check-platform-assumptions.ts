@@ -7,9 +7,10 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { startBoundedSync } from '../shared/bounded-process.ts'
 import { gitAt } from '../shared/git.ts'
 
-export const PLATFORM_GUARD_WINDOW_LINES = 8
+const PLATFORM_GUARD_WINDOW_LINES = 8
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const MANIFEST_PATH = 'scripts/platform-assumptions.json'
@@ -26,8 +27,13 @@ const WRONG_PLATFORM_REMEDY = /\b(?:ops\/install\.sh|hub\/bin\/install-launchd\.
 const PLATFORM_GUARD =
   /process\.platform|\b(?:os\.)?platform\s*\(|\buname\b|\bcase\b[^\n]*(?:darwin|linux)|\b(?:darwin|linux)\b\s*:|(?:===?|!==?)\s*['"](?:darwin|linux)['"]|['"](?:darwin|linux)['"]\s*(?:===?|!==?)|\b(?:darwin|linux)\b\s*\)/i
 
-export type PlatformFindingKind = 'macosConstruct' | 'wrongPlatformRemedy'
-export type PlatformFinding = { file: string; line: number; kind: PlatformFindingKind; text: string }
+type PlatformFindingKind = 'macosConstruct' | 'wrongPlatformRemedy'
+export type PlatformFinding = {
+  file: string
+  line: number
+  kind: PlatformFindingKind
+  text: string
+}
 export type PlatformAssumptionsManifest = {
   exemptions: Record<string, string>
   baseline: Record<string, Partial<Record<PlatformFindingKind, number>>>
@@ -80,39 +86,44 @@ export function platformAssumptionFindings(
 function findingCounts(findings: readonly PlatformFinding[]) {
   const counts: Record<string, Partial<Record<PlatformFindingKind, number>>> = {}
   for (const finding of findings) {
-    const file = (counts[finding.file] ??= {})
+    if (!counts[finding.file]) counts[finding.file] = {}
+    const file = counts[finding.file]!
     file[finding.kind] = (file[finding.kind] ?? 0) + 1
   }
   return counts
 }
 
-/** Refuse new findings, stale baseline counts, empty exemptions, and baseline growth. */
-export function platformAssumptionViolations(
+function exemptionViolations(manifest: PlatformAssumptionsManifest): string[] {
+  return Object.entries(manifest.exemptions).flatMap(([file, reason]) =>
+    reason.trim() ? [] : [`${file}: macOS-only exemption reason must not be empty`],
+  )
+}
+
+function newFindingViolations(
   findings: readonly PlatformFinding[],
   manifest: PlatformAssumptionsManifest,
-  baseManifest: PlatformAssumptionsManifest | null,
 ): string[] {
   const violations: string[] = []
-  const counts = findingCounts(findings)
-  for (const [file, reason] of Object.entries(manifest.exemptions)) {
-    if (!reason.trim()) violations.push(`${file}: macOS-only exemption reason must not be empty`)
-  }
+  const seen = new Map<string, number>()
   for (const finding of findings) {
     const allowed = manifest.baseline[finding.file]?.[finding.kind] ?? 0
-    const ordinal = findings
-      .filter(
-        (candidate) =>
-          candidate.file === finding.file &&
-          candidate.kind === finding.kind &&
-          candidate.line <= finding.line,
-      )
-      .length
+    const identity = `${finding.file}\0${finding.kind}`
+    const ordinal = (seen.get(identity) ?? 0) + 1
+    seen.set(identity, ordinal)
     if (ordinal > allowed) {
       violations.push(
         `${finding.file}:${finding.line}: unguarded ${finding.kind === 'macosConstruct' ? 'macOS-only construct' : 'wrong-platform installer remedy'}: ${finding.text}`,
       )
     }
   }
+  return violations
+}
+
+function staleBaselineViolations(
+  counts: ReturnType<typeof findingCounts>,
+  manifest: PlatformAssumptionsManifest,
+): string[] {
+  const violations: string[] = []
   for (const [file, baseline] of Object.entries(manifest.baseline)) {
     for (const kind of ['macosConstruct', 'wrongPlatformRemedy'] as const) {
       const allowed = baseline[kind] ?? 0
@@ -124,24 +135,45 @@ export function platformAssumptionViolations(
       }
     }
   }
-  if (baseManifest) {
-    for (const [file, baseline] of Object.entries(manifest.baseline)) {
-      for (const kind of ['macosConstruct', 'wrongPlatformRemedy'] as const) {
-        const previous = baseManifest.baseline[file]?.[kind] ?? 0
-        const candidate = baseline[kind] ?? 0
-        if (candidate > previous) {
-          violations.push(
-            `${file}: ${kind} baseline may only shrink; candidate ${candidate} exceeds base ${previous}`,
-          )
-        }
+  return violations
+}
+
+function baselineGrowthViolations(
+  manifest: PlatformAssumptionsManifest,
+  baseManifest: PlatformAssumptionsManifest | null,
+): string[] {
+  if (!baseManifest) return []
+  const violations: string[] = []
+  for (const [file, baseline] of Object.entries(manifest.baseline)) {
+    for (const kind of ['macosConstruct', 'wrongPlatformRemedy'] as const) {
+      const previous = baseManifest.baseline[file]?.[kind] ?? 0
+      const candidate = baseline[kind] ?? 0
+      if (candidate > previous) {
+        violations.push(
+          `${file}: ${kind} baseline may only shrink; candidate ${candidate} exceeds base ${previous}`,
+        )
       }
     }
   }
   return violations
 }
 
+/** Refuse new findings, stale baseline counts, empty exemptions, and baseline growth. */
+export function platformAssumptionViolations(
+  findings: readonly PlatformFinding[],
+  manifest: PlatformAssumptionsManifest,
+  baseManifest: PlatformAssumptionsManifest | null,
+): string[] {
+  return [
+    ...exemptionViolations(manifest),
+    ...newFindingViolations(findings, manifest),
+    ...staleBaselineViolations(findingCounts(findings), manifest),
+    ...baselineGrowthViolations(manifest, baseManifest),
+  ]
+}
+
 function candidateFiles(): string[] {
-  const result = Bun.spawnSync(
+  const result = startBoundedSync(
     [
       'rg',
       '-l',
@@ -150,13 +182,14 @@ function candidateFiles(): string[] {
       String.raw`\blaunchctl\b|\bbrew\s+install\b|\bplutil\b|\bosascript\b|\bstat\s+-f\b|\bopen\s+-|(?:~\/|\$HOME\/|__HOME__\/|\/)Library\/|\b(?:ops\/install\.sh|hub\/bin\/install-launchd\.sh)\b`,
       '.',
     ],
-    { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' },
+    { budget: 'process-table', cwd: ROOT },
   )
   if (result.exitCode !== 0 && result.exitCode !== 1) {
-    throw new Error(`could not search production files: ${result.stderr.toString().trim()}`)
+    throw new Error(
+      `could not search production files: ${result.stderr.trim()}; cleared by: bun run check after installing ripgrep`,
+    )
   }
   return result.stdout
-    .toString()
     .split('\0')
     .map((path) => path.replace(/^\.\//, ''))
     .filter((path) => path && productionFile(path))

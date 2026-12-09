@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  type PlatformAssumptionsManifest,
   platformAssumptionFindings,
   platformAssumptionViolations,
-  type PlatformAssumptionsManifest,
 } from './check-platform-assumptions.ts'
 
 const emptyManifest: PlatformAssumptionsManifest = { exemptions: {}, baseline: {} }
