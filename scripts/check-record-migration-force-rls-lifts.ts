@@ -9,6 +9,15 @@ const migrationsFolder = join(root, 'shared', 'record', 'migrations')
 
 const EXEMPTIONS: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
   [
+    '20261209150336_dev_2761_config_value_project_move',
+    new Map([
+      [
+        '*',
+        'EXECUTE replaces the record_move_project_space function definition and does not read or write table rows',
+      ],
+    ]),
+  ],
+  [
     '20261120033811_dev_2479_hub_applied_change_prune',
     new Map([
       [

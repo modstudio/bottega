@@ -1,10 +1,10 @@
 // concern: config-store-record-client
 /** The only client surface for config_value record routes. */
 
-import type { ConfigType } from './core.ts'
 import type { ConfigScope } from '../config-client.ts'
 import { CONFIG_VALUES_PAGE_LIMIT } from '../record-paging-contract.ts'
 import { recordRequestHeaders } from '../record-request-headers.ts'
+import type { ConfigType } from './core.ts'
 
 export type ConfigValue = {
   id: string
@@ -56,7 +56,8 @@ export function createConfigValueRecordClient(input: {
     if (init.body) headers.set('content-type', 'application/json')
     const response = await transport(`${input.baseUrl}${path}`, { ...init, headers })
     const body = (await response.json()) as T & { error?: string }
-    if (!response.ok) throw new Error(body.error ?? `config value route returned HTTP ${response.status}`)
+    if (!response.ok)
+      throw new Error(body.error ?? `config value route returned HTTP ${response.status}`)
     return body
   }
   const query = (values: Record<string, string | null | undefined>) => {
@@ -82,7 +83,10 @@ export function createConfigValueRecordClient(input: {
       return items
     },
     get(address: ConfigValueAddress, destination: ConfigValueDestination) {
-      return request<ConfigValue>(`/v1/config/value${query({ ...address, projectId: address.projectId ?? '' })}`, destination)
+      return request<ConfigValue>(
+        `/v1/config/value${query({ ...address, projectId: address.projectId ?? '' })}`,
+        destination,
+      )
     },
     put(value: ConfigValueWrite, destination: ConfigValueDestination) {
       return request<ConfigValue>('/v1/config/value', {
@@ -91,7 +95,10 @@ export function createConfigValueRecordClient(input: {
         body: JSON.stringify(value),
       })
     },
-    delete(address: ConfigValueAddress & { expectedRowVersion: number }, destination: ConfigValueDestination) {
+    delete(
+      address: ConfigValueAddress & { expectedRowVersion: number },
+      destination: ConfigValueDestination,
+    ) {
       return request<{ deleted: true }>('/v1/config/value', {
         ...destination,
         method: 'DELETE',

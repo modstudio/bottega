@@ -3,15 +3,11 @@
 
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-import {
-  CONFIG_TYPES,
-  configVariable,
-  parseConfigPath,
-} from '../../../shared/config-store/core.ts'
+import { CONFIG_TYPES, configVariable, parseConfigPath } from '../../../shared/config-store/core.ts'
 import { CREDENTIAL_ENVIRONMENTS, CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { CONFIG_VALUES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
-import type { RecordIdentity } from './record-auth.ts'
 import type { RecordConfigRouteDeps } from './record-api-config-contract.ts'
+import type { RecordIdentity } from './record-auth.ts'
 import { CONFIG_SCOPES, type ConfigTenant } from './record-config.ts'
 import { pageRecordItems } from './record-cursor.ts'
 
@@ -55,23 +51,40 @@ const write = address.extend({
 
 export function registerRecordConfigValueRoutes(
   app: Hono<Environment>,
-  deps: Pick<RecordConfigRouteDeps, 'listConfigValues' | 'getConfigValue' | 'putConfigValue' | 'deleteConfigValue'>,
+  deps: Pick<
+    RecordConfigRouteDeps,
+    'listConfigValues' | 'getConfigValue' | 'putConfigValue' | 'deleteConfigValue'
+  >,
   helpers: Helpers,
 ): void {
   app.get('/v1/config/values', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
-    const query = z.object({
-      projectId: optionalProject,
-      path: path.optional(),
-      mode: z.enum(CREDENTIAL_MODES).optional(),
-      environment: z.enum(CREDENTIAL_ENVIRONMENTS).optional(),
-      limit: z.coerce.number().int().min(1).max(CONFIG_VALUES_PAGE_LIMIT),
-      after: z.string().uuid().optional(),
-    }).safeParse(context.req.query())
+    const query = z
+      .object({
+        projectId: optionalProject,
+        path: path.optional(),
+        mode: z.enum(CREDENTIAL_MODES).optional(),
+        environment: z.enum(CREDENTIAL_ENVIRONMENTS).optional(),
+        limit: z.coerce.number().int().min(1).max(CONFIG_VALUES_PAGE_LIMIT),
+        after: z.string().uuid().optional(),
+      })
+      .safeParse(context.req.query())
     if (!query.success) return context.json({ error: 'invalid config value list query' }, 400)
-    const items = await deps.listConfigValues({ ...tenant, ...query.data, after: query.data.after ?? null })
-    return context.json(pageRecordItems(items, query.data.limit, (item) => item.id, false, (id) => id))
+    const items = await deps.listConfigValues({
+      ...tenant,
+      ...query.data,
+      after: query.data.after ?? null,
+    })
+    return context.json(
+      pageRecordItems(
+        items,
+        query.data.limit,
+        (item) => item.id,
+        false,
+        (id) => id,
+      ),
+    )
   })
   app.get('/v1/config/value', async (context) => {
     const tenant = helpers.scope(context)
@@ -80,7 +93,10 @@ export function registerRecordConfigValueRoutes(
     if (!query.success) return context.json({ error: 'invalid config value address' }, 422)
     const item = await deps.getConfigValue({ ...tenant, ...query.data })
     if (!item) return context.json({ error: 'config value not found' }, 404)
-    return context.json({ ...item, envelope: item.envelope ? Buffer.from(item.envelope).toString('base64url') : undefined })
+    return context.json({
+      ...item,
+      envelope: item.envelope ? Buffer.from(item.envelope).toString('base64url') : undefined,
+    })
   })
   app.put('/v1/config/value', async (context) => {
     const tenant = helpers.scope(context)
@@ -92,7 +108,9 @@ export function registerRecordConfigValueRoutes(
       const item = await deps.putConfigValue({
         ...tenant,
         ...body.data,
-        envelope: body.data.envelope ? new Uint8Array(Buffer.from(body.data.envelope, 'base64url')) : body.data.envelope,
+        envelope: body.data.envelope
+          ? new Uint8Array(Buffer.from(body.data.envelope, 'base64url'))
+          : body.data.envelope,
       })
       return context.json({ ...item, envelope: undefined })
     } catch (error) {
@@ -102,7 +120,9 @@ export function registerRecordConfigValueRoutes(
   app.delete('/v1/config/value', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
-    const body = address.extend({ expectedRowVersion: z.number().int().positive() }).safeParse(await context.req.json().catch(() => null))
+    const body = address
+      .extend({ expectedRowVersion: z.number().int().positive() })
+      .safeParse(await context.req.json().catch(() => null))
     if (!body.success) return context.json({ error: 'invalid config value delete body' }, 422)
     try {
       await deps.deleteConfigValue({ ...tenant, ...body.data })

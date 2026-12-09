@@ -21,7 +21,9 @@ test('variable collisions name the existing reachable path', () => {
     path: 'a-b/c',
     variable: 'A_B_C',
   })
-  expect(configVariableCollision('a/b/c', [{ path: 'other/token', variable: 'OTHER_TOKEN' }])).toBeNull()
+  expect(
+    configVariableCollision('a/b/c', [{ path: 'other/token', variable: 'OTHER_TOKEN' }]),
+  ).toBeNull()
 })
 
 test('resolution follows the existing credential scope order', () => {
@@ -32,10 +34,16 @@ test('resolution follows the existing credential scope order', () => {
     'shared-project',
     'shared-space',
   ])
-  expect(configResolutionOrder(null)).toEqual(['personal-space', 'personal-account', 'shared-space'])
+  expect(configResolutionOrder(null)).toEqual([
+    'personal-space',
+    'personal-account',
+    'shared-space',
+  ])
   const candidates = configResolutionOrder('project').map((scope) => ({ scope, value: scope }))
   for (let index = 0; index < candidates.length; index++)
-    expect(resolveConfigCandidate(candidates.slice(index), 'project')?.value).toBe(candidates[index]?.value)
+    expect(resolveConfigCandidate(candidates.slice(index), 'project')?.value).toBe(
+      candidates[index]?.value,
+    )
 })
 
 describe('plain config type validation', () => {

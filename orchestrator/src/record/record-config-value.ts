@@ -6,8 +6,8 @@ import type { ConfigType } from '../../../shared/config-store/core.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { CONFIG_VALUES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
-import { ConfigServiceError } from './record-config-error.ts'
 import { type ConfigScope, type ConfigTenant, tenant } from './record-config.ts'
+import { ConfigServiceError } from './record-config-error.ts'
 
 export type ConfigValueRecord = {
   id: string
@@ -62,12 +62,12 @@ const row = (value: Record<string, unknown>): ConfigValueRecord => ({
   updatedAt: recordIso(value.updated_at),
 })
 
-const userId = (input: ConfigTenant, scope: ConfigScope) =>
-  scope === 'user' ? input.userId : null
+const userId = (input: ConfigTenant, scope: ConfigScope) => (scope === 'user' ? input.userId : null)
 
 async function selected(
   tx: SQL,
-  input: ConfigTenant & Pick<ConfigValueWrite, 'path' | 'mode' | 'environment' | 'scope' | 'projectId'>,
+  input: ConfigTenant &
+    Pick<ConfigValueWrite, 'path' | 'mode' | 'environment' | 'scope' | 'projectId'>,
   lock = false,
 ) {
   const rows = await tx.unsafe(
@@ -75,7 +75,14 @@ async function selected(
      WHERE space_id=$1::uuid AND user_id IS NOT DISTINCT FROM $2::uuid
        AND project_id IS NOT DISTINCT FROM $3::uuid AND path=$4 AND mode=$5 AND environment=$6
      ${lock ? 'FOR UPDATE' : ''}`,
-    [input.spaceId, userId(input, input.scope), input.projectId ?? null, input.path, input.mode, input.environment],
+    [
+      input.spaceId,
+      userId(input, input.scope),
+      input.projectId ?? null,
+      input.path,
+      input.mode,
+      input.environment,
+    ],
   )
   return rows[0] as Record<string, unknown> | undefined
 }
@@ -109,7 +116,8 @@ export async function listConfigValues(
 }
 
 export async function getConfigValue(
-  input: ConfigTenant & Pick<ConfigValueWrite, 'path' | 'mode' | 'environment' | 'scope' | 'projectId'>,
+  input: ConfigTenant &
+    Pick<ConfigValueWrite, 'path' | 'mode' | 'environment' | 'scope' | 'projectId'>,
 ): Promise<ConfigValueRecord | null> {
   return tenant(input, async (tx) => {
     const value = await selected(tx, input)
@@ -123,9 +131,15 @@ export async function putConfigValue(
   return tenant(input, async (tx) => {
     const existing = await selected(tx, input, true)
     if (!existing && input.expectedRowVersion !== null)
-      throw new ConfigServiceError('config value is missing; PUT with expectedRowVersion null to create it', 404)
+      throw new ConfigServiceError(
+        'config value is missing; PUT with expectedRowVersion null to create it',
+        404,
+      )
     if (existing && Number(existing.row_version) !== input.expectedRowVersion)
-      throw new ConfigServiceError(`config value row version conflict: current rowVersion is ${Number(existing.row_version)}; GET the config value and retry`, 409)
+      throw new ConfigServiceError(
+        `config value row version conflict: current rowVersion is ${Number(existing.row_version)}; GET the config value and retry`,
+        409,
+      )
     if (!existing) {
       const rows = await tx`
         INSERT INTO config_value
@@ -152,13 +166,20 @@ export async function putConfigValue(
 }
 
 export async function deleteConfigValue(
-  input: ConfigTenant & Pick<ConfigValueWrite, 'path' | 'mode' | 'environment' | 'scope' | 'projectId'> & { expectedRowVersion: number },
+  input: ConfigTenant &
+    Pick<ConfigValueWrite, 'path' | 'mode' | 'environment' | 'scope' | 'projectId'> & {
+      expectedRowVersion: number
+    },
 ): Promise<void> {
   return tenant(input, async (tx) => {
     const existing = await selected(tx, input, true)
-    if (!existing) throw new ConfigServiceError('config value is missing; list config values and retry', 404)
+    if (!existing)
+      throw new ConfigServiceError('config value is missing; list config values and retry', 404)
     if (Number(existing.row_version) !== input.expectedRowVersion)
-      throw new ConfigServiceError(`config value row version conflict: current rowVersion is ${Number(existing.row_version)}; GET the config value and retry`, 409)
+      throw new ConfigServiceError(
+        `config value row version conflict: current rowVersion is ${Number(existing.row_version)}; GET the config value and retry`,
+        409,
+      )
     await tx`DELETE FROM config_value WHERE id=${String(existing.id)}::uuid`
   })
 }

@@ -19,8 +19,8 @@ import { registerRecordAccessRoutes, registerRecordCors } from './record-api-acc
 import type { RecordBoardDeps } from './record-api-board.ts'
 import { type RecordChangeRouteDeps, registerRecordChangeRoute } from './record-api-changes.ts'
 import type { RecordConfigRouteDeps } from './record-api-config-contract.ts'
-import { registerRecordConfigValueRoutes } from './record-api-config-value-routes.ts'
 import { configSecretPutBody } from './record-api-config-schema.ts'
+import { registerRecordConfigValueRoutes } from './record-api-config-value-routes.ts'
 import { registerRecordContextItemRoutes } from './record-api-context-items.ts'
 import {
   type RecordCredentialRouteDeps,
@@ -382,6 +382,11 @@ function registerRecordCoreRoutes(
     noSpace: typeof noSpace
   },
 ): void {
+  registerRecordConfigValueRoutes(app, deps, {
+    scope: ports.scope,
+    noSpace: ports.noSpace,
+    writeError: recordWriteError,
+  })
   registerRecordContextItemRoutes(app, deps, ports)
   registerRecordSpaceAgentRoutes(app, deps, ports)
   registerSignedDocSearchRoute(app, deps, ports)
@@ -395,6 +400,13 @@ function maskedRecordApiApp(): Hono<ApiEnvironment> {
   registerRecordMaskWarnings(app)
   return app
 }
+
+function recordWriteError(context: Context<ApiEnvironment>, error: unknown): Response {
+  const refusal = renderRecordApiRefusal(context, error)
+  if (refusal) return refusal
+  throw error
+}
+const writeError = recordWriteError
 
 function registerConfigSecretListRoute(
   app: Hono<ApiEnvironment>,
@@ -607,14 +619,13 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
     const review = await deps.readReview({ ...tenant, id: id.data })
     return review ? context.json(review) : context.json({ error: 'review not found' }, 404)
   })
-  const writeError = (context: Context<ApiEnvironment>, error: unknown) => {
-    const refusal = renderRecordApiRefusal(context, error)
-    if (refusal) return refusal
-    throw error
-  }
-  registerRecordConfigValueRoutes(app, deps, { scope, noSpace, writeError })
-  registerRecordWriteRoutes(app, deps, { scope, docScope, noSpace, writeError })
-  registerRecordDocReadRoutes(app, deps, { scope, docIdScope, noSpace, writeError })
+  registerRecordWriteRoutes(app, deps, { scope, docScope, noSpace, writeError: recordWriteError })
+  registerRecordDocReadRoutes(app, deps, {
+    scope,
+    docIdScope,
+    noSpace,
+    writeError: recordWriteError,
+  })
   for (const register of catalogueRoutes) register(app, deps, { scope, noSpace })
   app.get('/v1/config/entries', async (context) => {
     const active = scope(context)
@@ -653,7 +664,7 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
         }),
       )
     } catch (error) {
-      return writeError(context, error)
+      return recordWriteError(context, error)
     }
   })
   app.delete('/v1/config/entries/:key', async (context) => {
@@ -669,7 +680,7 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
       })
       return context.json({ deleted: true })
     } catch (error) {
-      return writeError(context, error)
+      return recordWriteError(context, error)
     }
   })
   registerConfigSecretListRoute(app, deps, scope)
@@ -706,7 +717,7 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
         }),
       )
     } catch (error) {
-      return writeError(context, error)
+      return recordWriteError(context, error)
     }
   })
   app.delete('/v1/config/secrets/:key', async (context) => {
@@ -725,7 +736,7 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
       })
       return context.json({ deleted: true })
     } catch (error) {
-      return writeError(context, error)
+      return recordWriteError(context, error)
     }
   })
   registerRecordCredentialRoutes(app, deps, { scope, noSpace })

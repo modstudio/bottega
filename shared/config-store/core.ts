@@ -23,19 +23,29 @@ export const CONFIG_PLAIN_TYPES = [
 export const CONFIG_TYPES = [...CONFIG_SECRET_TYPES, ...CONFIG_PLAIN_TYPES] as const
 
 export type ConfigType = (typeof CONFIG_TYPES)[number]
-export type ConfigScope = 'personal-project' | 'personal-space' | 'personal-account' | 'shared-project' | 'shared-space'
+export type ConfigScope =
+  | 'personal-project'
+  | 'personal-space'
+  | 'personal-account'
+  | 'shared-project'
+  | 'shared-space'
 
 const SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 export function parseConfigPath(value: string): readonly string[] {
   const segments = value.split('/')
-  if ((segments.length !== 2 && segments.length !== 3) || segments.some((part) => !SEGMENT.test(part)))
+  if (
+    (segments.length !== 2 && segments.length !== 3) ||
+    segments.some((part) => !SEGMENT.test(part))
+  )
     throw new Error('config path must have two or three lower-case slug segments')
   return segments
 }
 
 export function configVariable(path: string): string {
-  return parseConfigPath(path).map((segment) => segment.replaceAll('-', '_').toUpperCase()).join('_')
+  return parseConfigPath(path)
+    .map((segment) => segment.replaceAll('-', '_').toUpperCase())
+    .join('_')
 }
 
 export function configVariableCollision(

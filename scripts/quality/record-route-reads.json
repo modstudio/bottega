@@ -62,6 +62,13 @@
     "reason": "legacy config entry list has no paging contract"
   },
   { "route": "GET /v1/config/entries/:key", "kind": "point" },
+  { "route": "GET /v1/config/value", "kind": "point" },
+  {
+    "route": "GET /v1/config/values",
+    "kind": "list",
+    "cap": "CONFIG_VALUES_PAGE_LIMIT",
+    "cursor": "after"
+  },
   {
     "route": "GET /v1/config/join/nameplates/:nameplate/messages",
     "kind": "unbounded",

@@ -10,9 +10,9 @@ import type {
   ConfigWrapInput,
   DataKey,
 } from './record-config.ts'
+import type { ConfigValueRecord, ConfigValueWrite } from './record-config-value.ts'
 import type { MachineJoinMailbox } from './record-machine-join.ts'
 import type { MachineKey } from './record-machine-key-registration.ts'
-import type { ConfigValueRecord, ConfigValueWrite } from './record-config-value.ts'
 
 type Tenant = Omit<ConfigTenant, 'spaceIds'> & { spaceIds: string[] }
 export type RecordConfigRouteDeps = {

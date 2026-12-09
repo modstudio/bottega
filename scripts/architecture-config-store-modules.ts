@@ -1,0 +1,58 @@
+// concern: architecture-config-store
+/** Declares the one config-store module and the P1 allowance that must shrink to empty in P4. */
+
+import { dirname, normalize } from 'node:path'
+
+const module = (file: string, allowed: string[]) => ({
+  file,
+  allowed: allowed.map((target) =>
+    target.startsWith('.') ? normalize(`${dirname(file)}/${target}`) : target,
+  ),
+})
+
+export const configStoreModules = [
+  module('orchestrator/src/config-store/service.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/config-store/core.ts',
+    '../../../shared/config-store/record-client.ts',
+  ]),
+]
+
+const primitiveImportAllowance = [
+  'hub/src/typed-question-service.ts',
+  'orchestrator/src/config/config-service-entry-operations.ts',
+  'orchestrator/src/config/config-service.ts',
+  'orchestrator/src/config/credential-service.ts',
+  'orchestrator/src/config/data-key-access.ts',
+  'orchestrator/src/config/named-space-config.ts',
+  'orchestrator/src/config/secret-write-target.ts',
+  'orchestrator/src/record/record-api-machine-key-claim-routes.ts',
+  'orchestrator/src/record/record-config.ts',
+] as const
+
+export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
+  return {
+    name: 'config-values-have-one-service',
+    severity: 'error' as const,
+    comment:
+      'Config lookup, sealing, opening, and config_value record calls belong to config-store; the named DEV-2761 P1 allowance only shrinks.',
+    from: {
+      path: '^(?:orchestrator|hub)/',
+      pathNot: [
+        exactPath('orchestrator/src/config-store/service.ts'),
+        '(?:\\.test|\\.fixture)\\.ts$|^orchestrator/test/',
+        ...primitiveImportAllowance.map(exactPath),
+      ],
+    },
+    to: {
+      path: [
+        'shared/secret-envelope.ts',
+        'shared/hosted-secret-opening.ts',
+        'shared/credential-value.ts',
+        'shared/config-store/record-client.ts',
+      ]
+        .map(exactPath)
+        .join('|'),
+    },
+  }
+}

@@ -22,6 +22,11 @@ export const RECORD_PROJECT_SPACE_OWNERSHIP = [
   { table: 'branch_disposal', kind: 'project', ownerColumns: ['project_id'] },
   { table: 'board_presence', kind: 'project', ownerColumns: ['project_id'] },
   { table: 'config_entry', kind: 'space', reason: 'space configuration' },
+  {
+    table: 'config_value',
+    kind: 'space',
+    reason: 'typed config stays under its space data key and resolves across declared reach',
+  },
   { table: 'context_item', kind: 'space', reason: 'space-scoped working context' },
   { table: 'space_agent', kind: 'space', reason: 'space-scoped agent declarations' },
   {
@@ -319,6 +324,7 @@ export const NON_OWNING_PROJECT_REFERENCES = [
   { table: 'board_claim', column: 'project_id' },
   { table: 'board_message', column: 'author_project_id' },
   { table: 'config_secret', column: 'project_id' },
+  { table: 'config_value', column: 'project_id' },
   { table: 'hub_report_subscription_project', column: 'project_id' },
   { table: 'port_pair', column: 'source_project_id' },
   { table: 'port_ref_source', column: 'source_project_id' },

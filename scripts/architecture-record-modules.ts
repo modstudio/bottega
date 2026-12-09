@@ -6,6 +6,7 @@ import { recordBindingModules } from './architecture-record-binding-modules.ts'
 import { recordBoardClientModules } from './architecture-record-board-client-modules.ts'
 import { recordCacheModules } from './architecture-record-cache-modules.ts'
 import { recordChangeModules } from './architecture-record-change-modules.ts'
+import { recordConfigModules } from './architecture-record-config-modules.ts'
 import { recordInvariantModules } from './architecture-record-invariant-modules.ts'
 import { recordMachineModules } from './architecture-record-machine-modules.ts'
 import { recordMigrationModules } from './architecture-record-migration-modules.ts'
@@ -33,6 +34,7 @@ export const recordModules: RecordModule[] = [
   ...recordBoardClientModules,
   ...recordCacheModules,
   ...recordChangeModules,
+  ...recordConfigModules,
   ...recordInvariantModules,
   ...recordMigrationModules,
   ...recordTokenModules,
@@ -759,6 +761,7 @@ export const recordModules: RecordModule[] = [
   ]),
   module('orchestrator/src/record/record-api-config-contract.ts', [
     './record-config.ts',
+    './record-config-value.ts',
     './record-machine-key-registration.ts',
     './record-machine-join.ts',
   ]),

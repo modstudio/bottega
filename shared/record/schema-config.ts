@@ -202,14 +202,7 @@ export const configValue = pgTable.withRLS(
   },
   (table) => [
     unique('config_value_scope_path_unique')
-      .on(
-        table.spaceId,
-        table.userId,
-        table.projectId,
-        table.path,
-        table.mode,
-        table.environment,
-      )
+      .on(table.spaceId, table.userId, table.projectId, table.path, table.mode, table.environment)
       .nullsNotDistinct(),
     index('config_value_space_variable_idx').on(table.spaceId, table.variable),
     check(
