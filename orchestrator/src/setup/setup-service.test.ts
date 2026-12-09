@@ -83,6 +83,7 @@ const declarationWith = (overrides: Partial<RecordSpaceAgent> = {}): RecordSpace
   jobs: null,
   preferredJobs: null,
   maxConcurrent: null,
+  contextTokens: null,
   routeMetered: false,
   trainsOnInputs: false,
   operatedBy: 'vendor',

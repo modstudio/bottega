@@ -46,6 +46,14 @@ export type AgentRow = {
 }
 
 export function agentRowDeclaration(row: AgentRow) {
+  const caps = JSON.parse(row.caps) as Caps & { contextTokens?: number | null }
+  const probe = row.probe_result ? (JSON.parse(row.probe_result) as RegistrationProbeResult) : null
+  const contextTokens =
+    typeof caps.contextTokens === 'number' &&
+    caps.contextTokens > 0 &&
+    (probe?.contextSource === 'declared' || probe?.contextSource == null)
+      ? caps.contextTokens
+      : null
   return {
     name: row.name,
     harness: row.harness,
@@ -59,6 +67,7 @@ export function agentRowDeclaration(row: AgentRow) {
     jobs: row.jobs ? JSON.parse(row.jobs) : null,
     preferredJobs: row.preferred_jobs ? JSON.parse(row.preferred_jobs) : null,
     maxConcurrent: row.max_concurrent,
+    contextTokens,
     routeMetered: Boolean(row.route_metered),
     trainsOnInputs: Boolean(row.trains_on_inputs),
     operatedBy: row.operated_by,

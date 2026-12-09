@@ -55,13 +55,13 @@ test('shared declaration carries declared enablement but no probe state', () => 
     provider: 'openai',
     request_settings: '{"reasoning":"high"}',
     transport: 'cli',
-    caps: '{"readsRepo":true}',
+    caps: '{"readsRepo":true,"contextTokens":200000}',
     billing: 'subscription',
     operated_by: 'vendor',
     enabled: 0,
     disabled_reason: 'machine-only',
     probed_at: '2026-11-23T00:00:00Z',
-    probe_result: '{"ok":true}',
+    probe_result: '{"ok":true,"contextSource":"declared"}',
     jobs: '["implement"]',
     preferred_jobs: '["implement"]',
     max_concurrent: 2,
@@ -83,6 +83,7 @@ test('shared declaration carries declared enablement but no probe state', () => 
     jobs: ['implement'],
     preferredJobs: ['implement'],
     maxConcurrent: 2,
+    contextTokens: 200000,
     routeMetered: false,
     trainsOnInputs: false,
     enabled: false,
@@ -90,6 +91,34 @@ test('shared declaration carries declared enablement but no probe state', () => 
   })
   expect(declaration).not.toHaveProperty('caps')
   expect(declaration).not.toHaveProperty('probeResult')
+})
+
+test('shared declaration omits a window discovered by the harness', () => {
+  const declaration = sharedAgentDeclaration({
+    name: 'local',
+    harness: 'goose',
+    backend: 'vllm',
+    model: 'fixture',
+    base_url: 'http://127.0.0.1:8000/v1',
+    api_key_secret: null,
+    provider: null,
+    request_settings: null,
+    transport: 'acp',
+    caps: '{"contextTokens":131072}',
+    billing: 'none',
+    operated_by: 'self',
+    enabled: 1,
+    disabled_reason: null,
+    probed_at: '2026-11-23T00:00:00Z',
+    probe_result: '{"ok":true,"contextTokens":131072,"contextSource":"harness"}',
+    jobs: null,
+    preferred_jobs: null,
+    max_concurrent: null,
+    route_metered: 0,
+    trains_on_inputs: 0,
+  })
+
+  expect(declaration.contextTokens).toBeNull()
 })
 
 test('share refusal names an unknown local agent and the listing remedy', async () => {

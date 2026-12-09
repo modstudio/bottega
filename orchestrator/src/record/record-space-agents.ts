@@ -20,6 +20,7 @@ export type RecordSpaceAgent = {
   jobs: unknown | null
   preferredJobs: unknown | null
   maxConcurrent: number | null
+  contextTokens: number | null
   routeMetered: boolean
   trainsOnInputs: boolean
   operatedBy: string
@@ -54,6 +55,7 @@ function output(row: Record<string, unknown>): RecordSpaceAgent {
     jobs: row.jobs,
     preferredJobs: row.preferred_jobs,
     maxConcurrent: row.max_concurrent === null ? null : Number(row.max_concurrent),
+    contextTokens: row.context_tokens === null ? null : Number(row.context_tokens),
     routeMetered: Boolean(row.route_metered),
     trainsOnInputs: Boolean(row.trains_on_inputs),
     operatedBy: String(row.operated_by),
@@ -83,20 +85,21 @@ export async function upsertRecordSpaceAgent(
     const rows = (await tx`
       INSERT INTO space_agent(
         id,space_id,name,harness,backend,model,base_url,transport,provider,api_key_secret,
-        request_settings,jobs,preferred_jobs,max_concurrent,route_metered,trains_on_inputs,
+        request_settings,jobs,preferred_jobs,max_concurrent,context_tokens,route_metered,trains_on_inputs,
         operated_by,billing,enabled,disabled_reason
       ) VALUES (
         ${newRecordId()}::uuid,${input.spaceId}::uuid,${input.name},${input.harness},
         ${input.backend},${input.model},${input.baseUrl},${input.transport},${input.provider},
         ${input.apiKeySecret},${input.requestSettings},${input.jobs},${input.preferredJobs},
-        ${input.maxConcurrent},${input.routeMetered},${input.trainsOnInputs},${input.operatedBy},
+        ${input.maxConcurrent},${input.contextTokens},${input.routeMetered},${input.trainsOnInputs},${input.operatedBy},
         ${input.billing},${enabled},${disabledReason}
       ) ON CONFLICT (space_id,name) DO UPDATE SET
         harness=excluded.harness,backend=excluded.backend,model=excluded.model,
         base_url=excluded.base_url,transport=excluded.transport,provider=excluded.provider,
         api_key_secret=excluded.api_key_secret,request_settings=excluded.request_settings,
         jobs=excluded.jobs,preferred_jobs=excluded.preferred_jobs,
-        max_concurrent=excluded.max_concurrent,route_metered=excluded.route_metered,
+        max_concurrent=excluded.max_concurrent,context_tokens=excluded.context_tokens,
+        route_metered=excluded.route_metered,
         trains_on_inputs=excluded.trains_on_inputs,operated_by=excluded.operated_by,
         billing=excluded.billing,
         enabled=CASE WHEN ${enablementStated} THEN excluded.enabled ELSE space_agent.enabled END,

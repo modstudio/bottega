@@ -55,6 +55,9 @@ function registration(declaration: RecordSpaceAgent): DeclaredAgentRegistration 
       jobs: declaration.jobs as AgentMutation['jobs'],
       preferredJobs: declaration.preferredJobs as AgentMutation['preferredJobs'],
       maxConcurrent: declaration.maxConcurrent,
+      ...(typeof declaration.contextTokens === 'number' && declaration.contextTokens > 0
+        ? { contextTokens: declaration.contextTokens }
+        : {}),
       routeMetered: declaration.routeMetered,
       trainsOnInputs: declaration.trainsOnInputs,
       billing: declaration.billing as AgentMutation['billing'],
@@ -124,6 +127,7 @@ const DECLARED_FIELDS = [
   'jobs',
   'preferredJobs',
   'maxConcurrent',
+  'contextTokens',
   'routeMetered',
   'trainsOnInputs',
   'operatedBy',

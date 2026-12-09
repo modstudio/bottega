@@ -1,5 +1,17 @@
 import { expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { db, writableDb } from '../database/db.ts'
+import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
+import { missingDeclaration } from '../setup/setup-agent-declarations.ts'
+import {
+  type AgentTransport,
+  registerTransport,
+  type TransportResult,
+  type TransportStartOpts,
+} from '../transport/transport.ts'
+import { registerCliTransport } from '../transport/transport-cli.ts'
+import { EMPTY_VENDOR_USAGE } from '../transport/vendor-usage.ts'
 import {
   carryRegistrationProbeAudit,
   probeAgent,
@@ -16,6 +28,52 @@ import {
   type RegistrationProbeResult,
   setAgent,
 } from './agent-registry.ts'
+
+function passingCliTransport(): AgentTransport {
+  return {
+    name: 'cli',
+    canInjectMidTurn: false,
+    configuredAsk: () => null,
+    async start(opts: TransportStartOpts) {
+      if (opts.prompt.includes('$BOTTEGA_SCRATCH/reply.json'))
+        writeFileSync(join(opts.env.BOTTEGA_SCRATCH!, 'reply.json'), '{"status":"ok"}')
+      const result: TransportResult = {
+        output: 'ok',
+        stdout: '',
+        stderr: '',
+        raw: '',
+        parsed: { text: 'ok', tokens: null, costUsd: null },
+        tokens: null,
+        costUsd: null,
+        vendorUsage: EMPTY_VENDOR_USAGE,
+        sessionId: null,
+        stopReason: 'end_turn',
+        error: null,
+        exitCode: 0,
+        pid: null,
+        events: [],
+        asking: false,
+        failureKind: null,
+        status: 'ok',
+        questions: [],
+      }
+      return {
+        pid: null,
+        kill() {},
+        prompt: async () => {},
+        async *events() {},
+        cancel: async () => {},
+        collect: async () => result,
+      }
+    },
+    prompt: (turn, text) => turn.prompt(text),
+    events: (turn) => turn.events(),
+    cancel: (turn) => turn.cancel(),
+    resume: async () => {
+      throw new Error('CLI registration probe does not resume')
+    },
+  }
+}
 
 test('a file-question registration probe always requires the reply file but not native schema', () => {
   expect(registrationProbeRequirements(['file-question'])).toEqual({
@@ -193,6 +251,50 @@ test('a provider agent refuses an unregistered probe cwd before returning a cach
       cwd: '/tmp/not-a-registered-project',
     }),
   ).rejects.toThrow('provider-backed agent requires a registered project')
+})
+
+test('an adopted vendor declaration passes the probe window clause with its declared window', async () => {
+  const name = 'adopted-vendor-window-fixture'
+  const declaration = {
+    name,
+    harness: 'codex',
+    backend: 'vendor',
+    model: 'fixture',
+    baseUrl: 'https://vendor.example.test/v1',
+    transport: 'cli',
+    provider: null,
+    apiKeySecret: null,
+    requestSettings: null,
+    jobs: [],
+    preferredJobs: null,
+    maxConcurrent: null,
+    contextTokens: 200_000,
+    routeMetered: false,
+    trainsOnInputs: false,
+    operatedBy: 'vendor',
+    billing: 'subscription',
+    enabled: true,
+    disabledReason: null,
+  } satisfies RecordSpaceAgent
+  const decision = missingDeclaration(declaration, undefined)
+  expect(decision.kind).toBe('register')
+  if (decision.kind !== 'register') throw new Error('expected a registration')
+  addAgent(decision.registration.name, decision.registration.mutation)
+
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => new Response('', { status: 503 })) as typeof fetch
+  registerTransport('cli', () => passingCliTransport())
+  try {
+    const result = await probeAgent(name, { environment: {}, path: process.env.PATH })
+    expect(result).toMatchObject({
+      ok: true,
+      contextTokens: 200_000,
+      contextSource: 'declared',
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+    registerCliTransport()
+  }
 })
 
 test('changing an agent identity resets a probed writing capability', () => {

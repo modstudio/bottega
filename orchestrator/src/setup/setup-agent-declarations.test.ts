@@ -22,6 +22,7 @@ const declared = (overrides: Partial<RecordSpaceAgent> = {}): RecordSpaceAgent =
   jobs: ['writing'],
   preferredJobs: null,
   maxConcurrent: 2,
+  contextTokens: null,
   routeMetered: false,
   trainsOnInputs: false,
   operatedBy: 'vendor',
@@ -45,6 +46,13 @@ test('missing table offers valid rows and copies only the secret name', () => {
       name: 'worker',
       mutation: expect.objectContaining({ apiKeySecret: 'provider-key' }),
     },
+  })
+})
+
+test('missing table registers a declared context window', () => {
+  expect(missingDeclaration(declared({ contextTokens: 200_000 }), undefined)).toMatchObject({
+    kind: 'register',
+    registration: { mutation: { contextTokens: 200_000 } },
   })
 })
 
@@ -74,6 +82,10 @@ test('drift table names declared fields and ignores probe state', () => {
   expect(declarationDrift(declared(), local({ model: 'other', probedAt: 'now' }))).toEqual([
     'model',
   ])
+})
+
+test('drift table names a differing declared context window', () => {
+  expect(declarationDrift(declared({ contextTokens: 200_000 }), local())).toEqual(['contextTokens'])
 })
 
 test('drift table ignores request settings object key order', () => {
