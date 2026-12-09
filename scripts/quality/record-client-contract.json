@@ -1192,6 +1192,15 @@
     "status": 200
   },
   {
+    "sample": "record.listBoardReach",
+    "method": "GET",
+    "path": "/v1/board/reach",
+    "query": [["since", "2026-12-09T00:00:00.000Z"]],
+    "body": null,
+    "recordSpace": false,
+    "status": 200
+  },
+  {
     "sample": "record.listChanges",
     "method": "GET",
     "path": "/v1/changes",

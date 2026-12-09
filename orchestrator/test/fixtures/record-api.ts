@@ -2,7 +2,6 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { planCanonImport } from '../../src/canon/canon-import-policy.ts'
 import { consumeDocBody, refuseDocWrite } from '../../src/doc/doc-write-allowed.ts'
-import type { RecordBoardDeps } from '../../src/record/record-api-board.ts'
 import type {
   RecordApiClient,
   RecordCanonImportInput,
@@ -90,7 +89,7 @@ function idleWorkflowDeps() {
     retireWorkflow: unused,
   }
 }
-function idleBoardDeps(): RecordBoardDeps {
+function idleBoardDeps() {
   const unused = async () => {
     throw new RecordBoardError('hosted board is not configured', 400)
   }
@@ -109,6 +108,7 @@ function idleBoardDeps(): RecordBoardDeps {
     readBoardThread: unused,
     boardStatus: unused,
     putBoardReceipt: unused,
+    listBoardReach: unused,
     listBoardChanges: unused,
     takeBoardSuccessor: unused,
     takeBoardClaim: unused,
@@ -260,7 +260,7 @@ export function unusedBoardClientMethods(): Pick<
   | 'completeBoardFilingLease'
   | 'failBoardFilingLease'
   | 'getBoardThread'
-  | 'getBoardStatus'
+  | keyof Pick<RecordApiClient, 'getBoardStatus' | 'listBoardReach'>
   | 'putBoardReceipt'
   | 'listBoardChanges'
   | 'takeBoardSuccessor'
@@ -304,6 +304,7 @@ export function unusedBoardClientMethods(): Pick<
     failBoardFilingLease: unusedBoard,
     getBoardThread: unusedBoard,
     getBoardStatus: unusedBoard,
+    listBoardReach: unusedBoard,
     putBoardReceipt: unusedBoard,
     listBoardChanges: unusedBoard,
     takeBoardSuccessor: unusedBoard,

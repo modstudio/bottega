@@ -42,6 +42,7 @@ import {
   withdrawHostedBoardMessage,
 } from './record-board-messages.ts'
 import { listHostedBoardOverview } from './record-board-overview.ts'
+import { listHostedBoardReach } from './record-board-reach.ts'
 import { hostedBoardStatus, putHostedBoardReceipt } from './record-board-receipts.ts'
 import { createBoardStreamRegistry } from './record-board-stream.ts'
 import { takeHostedBoardSuccessor } from './record-board-successor.ts'
@@ -503,6 +504,7 @@ function recordBoardDependencies() {
     readBoardThread: readHostedBoardThread,
     putBoardReceipt: putHostedBoardReceipt,
     boardStatus: hostedBoardStatus,
+    listBoardReach: listHostedBoardReach,
     readBoardHead: readHostedBoardHead,
     listBoardChanges: listHostedBoardChanges,
     takeBoardSuccessor: takeHostedBoardSuccessor,

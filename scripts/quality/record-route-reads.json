@@ -31,6 +31,12 @@
     "cursor": "after"
   },
   { "route": "GET /v1/board/messages/:id/status", "kind": "point" },
+  {
+    "route": "GET /v1/board/reach",
+    "kind": "list",
+    "cap": "BOARD_REACH_PAGE_LIMIT",
+    "cursor": "after"
+  },
   { "route": "GET /v1/board/stream", "kind": "point" },
   { "route": "GET /v1/board/threads/:id", "kind": "point" },
   {

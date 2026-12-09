@@ -4,6 +4,7 @@ import {
   BOARD_PURPOSES,
   type BoardPurpose,
   defaultBoardPurpose,
+  parseBoardPurpose,
 } from '../../../shared/board-purpose.ts'
 import {
   type ReplyAudienceOption,
@@ -11,11 +12,12 @@ import {
 } from '../../../shared/board-reply-audience-options.ts'
 import type { HostedBoardWriteResponse } from '../../../shared/board-write-result.ts'
 
-export { BOARD_PURPOSES, defaultBoardPurpose }
+export { BOARD_PURPOSES, defaultBoardPurpose, parseBoardPurpose }
 
 export const BOARD_CHANGES_PAGE_LIMIT = 100
 export const BOARD_CLAIMS_PAGE_LIMIT = 100
 export const BOARD_MESSAGES_PAGE_LIMIT = 100
+export const BOARD_REACH_PAGE_LIMIT = 100
 export const BOARD_MESSAGE_REVISION_LOCK_KEY = 968_000_002
 
 export class RecordBoardError extends Error {
@@ -141,6 +143,24 @@ export type HostedBoardChanges = {
 export type HostedBoardStatus = {
   message: HostedBoardMessage
   receipts: HostedBoardReceipt[]
+}
+
+export type HostedBoardReachReceipt = {
+  id: string
+  messageId: string
+  kind: string
+  purpose: BoardPurpose | null
+  authorSession: string | null
+  readerSession: string
+  readerMachine: string | null
+  postedAt: string
+  sessionStartedAt: string
+  deliveredAt: string | null
+}
+
+export type HostedBoardReachPage = {
+  items: HostedBoardReachReceipt[]
+  nextCursor: string | null
 }
 
 type HostedBoardOverviewBase = {

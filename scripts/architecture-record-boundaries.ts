@@ -237,6 +237,7 @@ export const recordApiBoundaries: ImportBoundary[] = [
       './record-storage.ts',
       './record-subjects.ts',
       './record-api-board.ts',
+      './record-api-board-reach.ts',
       './record-board-contract.ts',
       './record-public-docs.ts',
       '../doc/doc-generator.ts',
@@ -303,6 +304,7 @@ export const recordApiBoundaries: ImportBoundary[] = [
       './record-board-claims.ts',
       './record-board-overview.ts',
       './record-board-receipts.ts',
+      './record-board-reach.ts',
       './record-board-successor.ts',
       './record-subjects.ts',
       './record-pending-invitations.ts',
@@ -724,6 +726,18 @@ export const recordReadBoundariesAfterPublish: ImportBoundary[] = [
     'Keep hosted board receipts independent of HTTP and local stores.',
   ),
   boundary(
+    'record-board-reach-boundary',
+    'orchestrator/src/record/record-board-reach.ts',
+    [
+      'bun',
+      '../../../shared/record-timestamp.ts',
+      './record-board-contract.ts',
+      './record-board-tx.ts',
+      './record-cursor.ts',
+    ],
+    'Keep the hosted board reach query independent of HTTP and local stores.',
+  ),
+  boundary(
     'record-board-changes-boundary',
     'orchestrator/src/record/record-board-changes.ts',
     [
@@ -809,6 +823,19 @@ export const recordReadBoundariesAfterPublish: ImportBoundary[] = [
       './record-cursor.ts',
     ],
     'Keep hosted board routes independent of SQL and local execution.',
+  ),
+  boundary(
+    'record-api-board-reach-boundary',
+    'orchestrator/src/record/record-api-board-reach.ts',
+    [
+      'hono',
+      'zod',
+      './record-auth.ts',
+      './record-board-contract.ts',
+      './record-board-tx.ts',
+      './record-cursor.ts',
+    ],
+    'Keep the hosted board reach route independent of SQL and local execution.',
   ),
 ]
 

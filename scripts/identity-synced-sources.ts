@@ -78,6 +78,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'listChanges',
     'listBoardClaims',
     'listBoardMessages',
+    'listBoardReach',
     'listConfigAccess',
     'listContextHolders',
     'listContextItems',

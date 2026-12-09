@@ -236,10 +236,17 @@ test('an empty reach window has no pushes or worst messages', () => {
         deliveredToNobody: [],
         rows: [],
       },
+      deliveryDelay: {
+        receipts: 0,
+        excludedStanding: 0,
+        excludedOwn: 0,
+        byKind: {},
+        byMachine: {},
+      },
       rows: [],
     }),
   ).toBe(
-    'Covered 2026-10-13T12:00:00.000Z to 2026-10-13T13:00:00.000Z (partial window). Recording failures: 2.\nNo board pushes recorded in this window. Recording has existed since 2026-10-13T12:00:00.000Z.\nReply delivery:\nReplies with a session-authored root: 0\nDelivered to the root author: 0\nDelivered to a successor instead: 0\nFirst-delivery latency: median none, worst none\nReplies delivered to nobody: 0',
+    'Covered 2026-10-13T12:00:00.000Z to 2026-10-13T13:00:00.000Z (partial window). Recording failures: 2.\nNo board pushes recorded in this window. Recording has existed since 2026-10-13T12:00:00.000Z.\nReply delivery:\nReplies with a session-authored root: 0\nDelivered to the root author: 0\nDelivered to a successor instead: 0\nFirst-delivery latency: median none, worst none\nReplies delivered to nobody: 0\nDelivery delay:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy message kind:\nBy reader machine:',
   )
 })
 
@@ -419,6 +426,9 @@ test('hosted reply reach distinguishes sessions belonging to the same author use
     await boardReachReport(1, clock + 4_000, db(), {
       env: { BOTTEGA_RECORD_API_URL: 'https://record.test' },
       refresh: async () => ({ status: 'success', applied: 0 }),
+      client: {
+        listBoardReach: async () => ({ items: [], nextCursor: null }),
+      },
     })
   ).replies
   expect(replies).toMatchObject({

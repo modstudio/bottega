@@ -6,7 +6,11 @@ import { type BoardPurpose, parseBoardPurpose } from '../../../shared/board-purp
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db } from '../database/db.ts'
 import { projectForTaskKey, projects } from '../project/projects.ts'
-import type { HostedBoardMessage } from '../record/record-board-contract.ts'
+import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
+import type {
+  HostedBoardMessage,
+  HostedBoardReachReceipt,
+} from '../record/record-board-contract.ts'
 import { BOARD_READ_REFRESH_BUDGET_MS, refreshHostedBoard } from './board-hosted-cache.ts'
 import {
   HOSTED_BOARD_PRODUCT_STOPPED_REMEDY,
@@ -15,6 +19,7 @@ import {
 import { requireLocalBoardRead } from './board-local-read-guard.ts'
 import { type BoardLocality, boardMode } from './board-mode.ts'
 import { type Audience, parseAudience } from './board-policy.ts'
+import { BOARD_REACH_DELAY_BUCKETS, bucketBoardReachDelay } from './board-reach-delay.ts'
 import { BOARD_MESSAGE_COLUMNS, type MessageRow } from './board-store.ts'
 
 export const BOARD_REACH_DEFAULT_HOURS = 24
@@ -520,6 +525,7 @@ export async function boardReachReport(
   options: {
     env?: Record<string, string | undefined>
     refresh?: typeof refreshHostedBoard
+    client?: Pick<RecordApiClient, 'listBoardReach'>
   } = {},
 ) {
   const env = options.env ?? process.env
@@ -579,6 +585,20 @@ export async function boardReachReport(
     mode === 'local'
       ? localReplyReachRows(windowStart, database)
       : hostedReplyReachRows(windowStart, database)
+  const delayRows: HostedBoardReachReceipt[] = []
+  if (mode === 'hosted') {
+    const client = options.client ?? recordApiClient()
+    let after: string | undefined
+    do {
+      const page = await client.listBoardReach({
+        since: windowStart,
+        after,
+        signal: AbortSignal.timeout(15_000),
+      })
+      delayRows.push(...page.items)
+      after = page.nextCursor ?? undefined
+    } while (after)
+  }
   return {
     windowHours: hours,
     windowStart,
@@ -598,6 +618,7 @@ export async function boardReachReport(
       ...countBoardReplyReach(replyRows),
       rows: replyRows,
     },
+    deliveryDelay: bucketBoardReachDelay(delayRows),
     rows,
   }
 }
@@ -641,5 +662,29 @@ export function renderBoardReach(report: Awaited<ReturnType<typeof boardReachRep
   )
   for (const message of reply.deliveredToNobody)
     lines.push(`${message.replyId}${message.title ? ` — ${message.title}` : ''}`)
+  lines.push(...renderDeliveryDelay(report.deliveryDelay))
   return lines.join('\n')
+}
+
+function renderDeliveryDelay(delay: ReturnType<typeof bucketBoardReachDelay>): string[] {
+  return [
+    'Delivery delay:',
+    `Receipts measured: ${delay.receipts}; excluded standing: ${delay.excludedStanding}; excluded reader-owned: ${delay.excludedOwn}`,
+    'By message kind:',
+    ...Object.entries(delay.byKind).map(([kind, buckets]) => renderDelayBuckets(kind, buckets)),
+    'By reader machine:',
+    ...Object.entries(delay.byMachine).map(([machine, buckets]) =>
+      renderDelayBuckets(machine, buckets),
+    ),
+  ]
+}
+
+function renderDelayBuckets(
+  label: string,
+  buckets: ReturnType<typeof bucketBoardReachDelay>['byKind'][string],
+): string {
+  const delivered = BOARD_REACH_DELAY_BUCKETS.map(
+    (bucket) => `${bucket.label} ${buckets[bucket.bucket]}`,
+  )
+  return `${label}: ${[...delivered, `undelivered ${buckets.undelivered}`].join(', ')}`
 }

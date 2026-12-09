@@ -99,6 +99,7 @@ export const recordBindingModules: RecordModule[] = [
     'hono',
     './record-api-board-refusal.ts',
     './record-api-board.ts',
+    './record-api-board-reach.ts',
     './record-api-config-access-routes.ts',
     './record-api-doc-order.ts',
     './record-api-doc-counts.ts',
@@ -114,6 +115,14 @@ export const recordBindingModules: RecordModule[] = [
     './record-api-projects.ts',
     './record-api-settings.ts',
     './record-auth.ts',
+  ]),
+  module('orchestrator/src/record/record-api-board-reach.ts', [
+    'hono',
+    'zod',
+    './record-auth.ts',
+    './record-board-contract.ts',
+    './record-board-tx.ts',
+    './record-cursor.ts',
   ]),
   module('orchestrator/src/record/record-api-machine-trust-log-routes.ts', [
     '../../../shared/record-paging-contract.ts',
