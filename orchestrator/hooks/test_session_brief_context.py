@@ -13,6 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 import registered_scope
+import hook_paths
 
 spec = importlib.util.spec_from_file_location(
     "session_brief", Path(__file__).with_name("session-brief.py")
@@ -73,6 +74,55 @@ class AssembleAdditionalContext(unittest.TestCase):
 
     def test_budget_constant_stays_under_the_harness_cap(self):
         self.assertEqual(session_brief.HOOK_CONTEXT_MAX_CHARS, 9000)
+
+    def test_startup_heartbeat_uses_the_shared_checkout_decision(self):
+        heartbeat = str(Path(session_brief.__file__).with_name("orch-heartbeat.sh"))
+        for checkout, expected in (
+            (
+                True,
+                f"Arm under Monitor from the main checkout: {heartbeat} session-a",
+            ),
+            (
+                False,
+                f"Arm under Monitor: BOTTEGA_BIN=/installed/bottega {heartbeat} session-a",
+            ),
+        ):
+            with self.subTest(checkout=checkout):
+                stdin = io.StringIO(json.dumps({
+                    "cwd": "/tmp",
+                    "session_id": "session-a",
+                    "source": "startup",
+                }))
+                stdout = io.StringIO()
+                start, wait = stubbed_session_brief_commands(self, {})
+                environment = {"HOME": "/tmp", "BOTTEGA_BIN": "/installed/bottega"}
+                with mock.patch.dict(session_brief.os.environ, environment, clear=True):
+                    with mock.patch.object(session_brief.sys, "stdin", stdin):
+                        with mock.patch.object(session_brief.sys, "stdout", stdout):
+                            with mock.patch.object(session_brief, "_start", side_effect=start):
+                                with mock.patch.object(session_brief, "_wait", side_effect=wait):
+                                    with mock.patch.object(
+                                        session_brief,
+                                        "_start_settings_apply",
+                                        return_value=(None, None, None),
+                                    ):
+                                        with mock.patch.object(session_brief.os, "access", return_value=True):
+                                            with mock.patch.object(
+                                                hook_paths, "checkout_hooks", return_value=checkout
+                                            ):
+                                                with mock.patch.object(
+                                                    session_brief.subprocess, "run"
+                                                ):
+                                                    with mock.patch.object(
+                                                        session_brief.subprocess, "Popen"
+                                                    ):
+                                                        code = session_brief.main()
+
+                self.assertEqual(code, 0)
+                context = json.loads(stdout.getvalue())["hookSpecificOutput"][
+                    "additionalContext"
+                ]
+                self.assertIn(expected, context)
 
     def test_session_start_context_cap_is_shared_and_appends_only_the_pointer(self):
         cap = json.loads(

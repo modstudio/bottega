@@ -23,7 +23,12 @@ import uuid
 sys.path.insert(0, os.path.dirname(__file__))
 from registered_scope import should_hook_act
 from hook_emission import record_emission
-from hook_paths import bottega_bin
+from hook_paths import (
+    arm_context,
+    bottega_bin,
+    configured_bottega_bin,
+    heartbeat_arm_command,
+)
 
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
@@ -42,10 +47,6 @@ def load_hook_module(name: str, filename: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def heartbeat_path() -> str:
-    return os.path.abspath(os.path.join(os.path.dirname(__file__), "orch-heartbeat.sh"))
 
 
 def uuid_string(value) -> bool:
@@ -190,7 +191,10 @@ def main() -> int:
         if not run_ids and not landings:
             return 0
 
-        arm = f"{heartbeat_path()} {sid}"
+        executable = configured_bottega_bin()
+        arm = heartbeat_arm_command(sid, executable=executable)
+        if arm is None:
+            arm = arm_context(sid, checkout=False, executable=executable)
 
         armed = heartbeat_armed(sid)
         if armed is not False:

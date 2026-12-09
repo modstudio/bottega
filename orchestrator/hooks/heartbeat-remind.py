@@ -17,6 +17,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from registered_scope import should_hook_act
 from hook_emission import record_emission
+from hook_paths import arm_context, configured_bottega_bin
 
 PROCESS_LIST_PS_TIMEOUT_SECONDS = 2
 
@@ -24,24 +25,6 @@ DETACHED_DISPATCHES = {
     ("bottega", "run", "start"): ("run start", 3),
     ("bottega", "board", "ask"): ("board ask", 3),
 }
-
-
-def heartbeat_path() -> str:
-    return os.path.abspath(os.path.join(os.path.dirname(__file__), "orch-heartbeat.sh"))
-
-
-def checkout_hooks() -> bool:
-    return os.path.exists(os.path.join(os.path.dirname(__file__), "..", "..", ".git"))
-
-
-def arm_context(session_id: str, checkout: bool | None = None) -> str:
-    # Distribution text mirrors shared/heartbeat-guidance.ts.
-    is_checkout = checkout_hooks() if checkout is None else checkout
-    arm = f"{heartbeat_path()} {session_id}"
-    if is_checkout:
-        return f"Arm under Monitor from the main checkout: {arm}"
-    executable = os.environ["BOTTEGA_BIN"]
-    return f"Arm under Monitor: BOTTEGA_BIN={shlex.quote(executable)} {arm}"
 
 
 def heartbeat_armed(session_id: str) -> bool | None:
@@ -145,7 +128,7 @@ def main() -> int:
         armed = heartbeat_armed(sid)
         if armed is not False:
             return 0
-        context = arm_context(sid)
+        context = arm_context(sid, executable=configured_bottega_bin())
         record_emission(payload, "additionalContext", context)
         sys.stdout.write(json.dumps({
             "hookSpecificOutput": {

@@ -23,7 +23,13 @@ from notice_transport import (
 from registered_scope import orch_worker_session
 from registered_scope import should_hook_act
 from hook_emission import launch_detached, record_emission, text_stats
-from hook_paths import bottega_bin, state_root as _state_root
+from hook_paths import (
+    arm_context,
+    bottega_bin,
+    configured_bottega_bin,
+    heartbeat_path,
+    state_root as _state_root,
+)
 
 with open(
     os.path.join(os.path.dirname(__file__), "session-start-context.json"),
@@ -869,9 +875,7 @@ def main() -> int:
         # it would send output nowhere while the session looked covered.
         # Compact/clear/fork already had their chance; re-handing is wallpaper.
         if payload.get("source") in ("startup", "resume"):
-            heartbeat = os.path.abspath(
-                os.path.join(os.path.dirname(__file__), "orch-heartbeat.sh")
-            )
+            heartbeat = heartbeat_path()
             if not os.access(heartbeat, os.X_OK):
                 msg = f"Heartbeat missing or not executable: {heartbeat}"
                 extra_section = _join_sections(extra_section, msg)
@@ -881,7 +885,7 @@ def main() -> int:
                 if sid:
                     extra_section = _join_sections(
                         extra_section,
-                        f"Arm under Monitor from the main checkout: {heartbeat} {sid}",
+                        arm_context(sid, executable=configured_bottega_bin()),
                     )
 
         # Health is complete and retained before notice work begins. Notice delivery is

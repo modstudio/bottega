@@ -70,7 +70,7 @@ else
   main_checkout=${BOTTEGA_MAIN_CHECKOUT:-}
   if [ -z "$main_checkout" ]; then
     common_dir=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir) || {
-      echo "DEGRADED: cannot resolve the main checkout; re-arm from the main checkout"
+      echo "DEGRADED: cannot resolve the main checkout; set BOTTEGA_BIN to the installed bottega executable, or arm the copy in the main checkout"
       exit 2
     }
     main_checkout=$(dirname "$common_dir")
