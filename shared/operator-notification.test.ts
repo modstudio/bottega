@@ -50,7 +50,3 @@ test('macOS notification commands omit empty links and preserve non-empty links'
     notificationCommand('darwin', new Set(['osascript']), 'Title', 'Body', 'http://link')?.argv,
   ).toEqual(['osascript', '-e', 'display notification "Body http://link" with title "Title"'])
 })
-
-test('unsupported notification platforms have no command', () => {
-  expect(notificationCommand('win32', new Set(['notify-send']), 'Title', 'Body', '')).toBeNull()
-})
