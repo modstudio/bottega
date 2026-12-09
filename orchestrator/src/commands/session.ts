@@ -12,6 +12,19 @@ async function repairAskingTurnsBeforeServiceRead(): Promise<void> {
   repairAskingTurns(db(), new Date().toISOString())
 }
 
+/**
+ * A cosmetic label must never cost the Stop summary: an unreadable machine config yields no name,
+ * as readCachedDisplayTimezone yields no zone.
+ */
+export async function readMachineShortName(env: Record<string, string | undefined>) {
+  try {
+    const { storedMachineNames } = await import('../../../shared/machine-config.ts')
+    return storedMachineNames(env)?.shortName ?? null
+  } catch {
+    return null
+  }
+}
+
 function stopSummaryBlockKey(value: string): string {
   if (!/^[0-9a-f]+$/i.test(value)) throw new InvalidArgumentError('block key must be hexadecimal')
   return value
@@ -38,10 +51,9 @@ function registerStatus(session: Command): void {
     .option('--json', 'write the summary as JSON')
     .allowExcessArguments(false)
     .action(async (options) => {
-      const [{ sessionId }, { sessionStopSummary }, { storedMachineNames }] = await Promise.all([
+      const [{ sessionId }, { sessionStopSummary }] = await Promise.all([
         import('../database/db.ts'),
         import('../session/stop-summary.ts'),
-        import('../../../shared/machine-config.ts'),
       ])
       if (options.blockKey && !options.stop)
         throw new Error('--block-key is only meaningful with --stop')
@@ -50,7 +62,7 @@ function registerStatus(session: Command): void {
       const report = await sessionStopSummary({
         session: selectedSession,
         previousBlockKey: options.stop ? (options.blockKey ?? null) : null,
-        machineName: storedMachineNames(process.env)?.shortName ?? null,
+        machineShortName: await readMachineShortName(process.env),
       })
       log(options.json ? JSON.stringify(report) : report.lines.join('\n'))
     })
