@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import signal
 import sqlite3
 import subprocess
@@ -20,8 +21,10 @@ import tempfile
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from heartbeat_decision_fixture import PATH, stage_heartbeat_sources
+import hook_paths
 
 SUCCESSOR = {"number": 900, "agent": "grok"}
 
@@ -147,22 +150,47 @@ esac
             binary.chmod(0o755)
             environment = {
                 **os.environ,
-                "BOTTEGA_BIN": str(binary),
                 "BOTTEGA_ORCHESTRATOR_DB": str(distribution / "absent.db"),
             }
+            environment.pop("BOTTEGA_BIN", None)
             environment.pop("BOTTEGA_MAIN_CHECKOUT", None)
-            completed = self.run_shell(
+            degraded = self.run_shell(
                 "the installed-runtime heartbeat tick",
                 ["bash", str(hooks / "orch-heartbeat.sh"), "fixture-session", "0.01", "1"],
                 cwd=distribution,
                 env=environment,
                 capture_output=True,
                 text=True,
-                check=True,
             )
 
-            self.assertNotIn("DEGRADED", completed.stdout)
-            self.assertNotIn("fatal: not a git repository", completed.stderr)
+            self.assertEqual(degraded.returncode, 2)
+            self.assertIn(
+                "DEGRADED: cannot resolve the main checkout; set BOTTEGA_BIN to the "
+                "installed bottega executable, or arm the copy in the main checkout",
+                degraded.stdout,
+            )
+
+            with (
+                patch.dict(os.environ, {"BOTTEGA_BIN": str(binary)}, clear=True),
+                patch.object(hook_paths, "heartbeat_path", return_value=str(hooks / "orch-heartbeat.sh")),
+            ):
+                printed = hook_paths.heartbeat_arm_command(
+                    "fixture-session 0.01 1", checkout=False
+                )
+            words = shlex.split(printed)
+            name, value = words.pop(0).split("=", 1)
+            armed = self.run_shell(
+                "the printed installed-runtime heartbeat arm command",
+                words,
+                cwd=distribution,
+                env={**environment, name: value},
+                capture_output=True,
+                text=True,
+            )
+
+            self.assertEqual(armed.returncode, 0)
+            self.assertNotIn("DEGRADED", armed.stdout)
+            self.assertNotIn("fatal: not a git repository", armed.stderr)
 
     def run_observation_failure_fixture(self, failing_call, stderr_line):
         with tempfile.TemporaryDirectory() as root:

@@ -9,6 +9,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+import hook_paths
+
 
 os.environ.setdefault("BOTTEGA_ORCHESTRATOR_DB", os.path.join(tempfile.gettempdir(), "heartbeat-guard-test.db"))
 SPEC = importlib.util.spec_from_file_location(
@@ -79,7 +81,7 @@ class HeartbeatGuardRunIdentityTest(unittest.TestCase):
         self.assertEqual(
             message["reason"],
             f"Heartbeat off: 1 run · 0 landings · 1 worker question. Arm: "
-            f"{heartbeat_guard.heartbeat_path()} session",
+            f"{hook_paths.heartbeat_path()} session",
         )
         self.assertNotIn("Need a ruling", message["reason"])
 
@@ -98,7 +100,28 @@ class HeartbeatGuardRunIdentityTest(unittest.TestCase):
         self.assertEqual(
             message["systemMessage"],
             f"Heartbeat off: 0 runs · landings unknown · 0 worker questions. Arm: "
-            f"{heartbeat_guard.heartbeat_path()} session",
+            f"{hook_paths.heartbeat_path()} session",
+        )
+
+    def test_distribution_arm_uses_the_configured_installed_binary(self):
+        output = io.StringIO()
+        rows = [("00000000-0000-4000-8000-000000000001", "running")]
+        with (
+            patch.dict(os.environ, {"BOTTEGA_BIN": "/installed/executable"}),
+            patch.object(hook_paths, "checkout_hooks", return_value=False),
+            patch.object(heartbeat_guard, "live_runs", return_value=rows),
+            patch.object(heartbeat_guard, "live_landing_ids", return_value=[]),
+            patch.object(heartbeat_guard, "heartbeat_armed", return_value=False),
+            patch.object(heartbeat_guard, "first_observation", return_value=True),
+            patch.object(sys, "stdin", io.StringIO('{"session_id":"session"}')),
+            redirect_stdout(output),
+        ):
+            self.assertEqual(heartbeat_guard.main(), 0)
+        message = json.loads(output.getvalue())
+        self.assertIn(
+            "Arm: BOTTEGA_BIN=/installed/executable "
+            f"{hook_paths.heartbeat_path()} session",
+            message["reason"],
         )
 
     def test_unresolved_landing_store_is_unknowable(self):

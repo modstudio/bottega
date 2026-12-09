@@ -34,10 +34,18 @@ class DetachedDispatchTest(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(
                 hook_paths.arm_context("session-1", checkout=False),
-                "Arm under Monitor from the main checkout: "
-                f"{hook_paths.heartbeat_path()} session-1\n"
                 "Heartbeat needs BOTTEGA_BIN on this install; "
-                "run bottega machine settings apply",
+                "run bottega machine settings apply, then arm under Monitor: "
+                f"{hook_paths.heartbeat_path()} session-1",
+            )
+
+    def test_distribution_arm_text_treats_a_relative_binary_as_unset(self):
+        with patch.dict(os.environ, {"BOTTEGA_BIN": "bin/bottega"}, clear=True):
+            self.assertEqual(
+                hook_paths.arm_context("session-1", checkout=False),
+                "Heartbeat needs BOTTEGA_BIN on this install; "
+                "run bottega machine settings apply, then arm under Monitor: "
+                f"{hook_paths.heartbeat_path()} session-1",
             )
 
     def test_recognizes_front_door_dispatch_spellings(self):

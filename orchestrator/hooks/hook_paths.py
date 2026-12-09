@@ -1,4 +1,4 @@
-"""Paths shared by harness hooks."""
+"""Shared hook paths and the heartbeat arm command."""
 from __future__ import annotations
 
 import os
@@ -13,19 +13,28 @@ def checkout_hooks() -> bool:
     return os.path.exists(os.path.join(os.path.dirname(__file__), "..", "..", ".git"))
 
 
-def arm_context(session_id: str, checkout: bool | None = None) -> str:
-    # Distribution text mirrors shared/heartbeat-guidance.ts.
+def heartbeat_arm_command(session_id: str, checkout: bool | None = None) -> str:
     is_checkout = checkout_hooks() if checkout is None else checkout
     arm = f"{heartbeat_path()} {session_id}"
+    executable = os.environ.get("BOTTEGA_BIN")
+    if not is_checkout and executable and os.path.isabs(executable):
+        return f"BOTTEGA_BIN={shlex.quote(executable)} {arm}"
+    return arm
+
+
+def arm_context(session_id: str, checkout: bool | None = None) -> str:
+    # The distribution cases mirror shared/heartbeat-guidance.ts; Python also
+    # renders the no-BOTTEGA_BIN install state, which that producer never needs.
+    is_checkout = checkout_hooks() if checkout is None else checkout
+    arm = heartbeat_arm_command(session_id, checkout=is_checkout)
     if is_checkout:
         return f"Arm under Monitor from the main checkout: {arm}"
     executable = os.environ.get("BOTTEGA_BIN")
-    if executable:
-        return f"Arm under Monitor: BOTTEGA_BIN={shlex.quote(executable)} {arm}"
+    if executable and os.path.isabs(executable):
+        return f"Arm under Monitor: {arm}"
     return (
-        f"Arm under Monitor from the main checkout: {arm}\n"
         "Heartbeat needs BOTTEGA_BIN on this install; "
-        "run bottega machine settings apply"
+        f"run bottega machine settings apply, then arm under Monitor: {arm}"
     )
 
 
