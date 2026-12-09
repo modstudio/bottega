@@ -1,10 +1,10 @@
 // concern: config-store-record-client
 /** The only client surface for config_value record routes. */
 
-import type { ConfigScope } from '../config-client.ts'
-import { CONFIG_VALUES_PAGE_LIMIT } from '../record-paging-contract.ts'
-import { recordRequestHeaders } from '../record-request-headers.ts'
-import type { ConfigType } from './core.ts'
+import type { ConfigScope } from '../../../shared/config-client.ts'
+import type { ConfigType } from '../../../shared/config-store/core.ts'
+import { CONFIG_VALUES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
+import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
 
 export type ConfigValue = {
   id: string

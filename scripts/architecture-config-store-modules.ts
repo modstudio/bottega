@@ -11,10 +11,16 @@ const module = (file: string, allowed: string[]) => ({
 })
 
 export const configStoreModules = [
+  module('orchestrator/src/config-store/record-client.ts', [
+    '../../../shared/config-client.ts',
+    '../../../shared/config-store/core.ts',
+    '../../../shared/record-paging-contract.ts',
+    '../../../shared/record-request-headers.ts',
+  ]),
   module('orchestrator/src/config-store/service.ts', [
     '../../../shared/config-client.ts',
     '../../../shared/config-store/core.ts',
-    '../../../shared/config-store/record-client.ts',
+    './record-client.ts',
     '../../../shared/hosted-secret-opening.ts',
     '../../../shared/hosted-secret-row.ts',
     '../../../shared/secret-envelope.ts',
@@ -55,7 +61,7 @@ export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
         'shared/secret-envelope.ts',
         'shared/hosted-secret-opening.ts',
         'shared/credential-value.ts',
-        'shared/config-store/record-client.ts',
+        'orchestrator/src/config-store/record-client.ts',
       ]
         .map(exactPath)
         .join('|'),

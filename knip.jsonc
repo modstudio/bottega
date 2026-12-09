@@ -18,7 +18,7 @@
     "shared/record-session.ts": ["exports"],
     // DEV-2761 P1 lands the one config-store seam before P2/P4 add its command and consumers.
     "shared/config-store/core.ts": ["exports"],
-    "shared/config-store/record-client.ts": ["files", "exports", "types"],
+    "orchestrator/src/config-store/record-client.ts": ["files", "exports", "types"],
     "orchestrator/src/config-store/service.ts": ["files", "exports", "types"],
     // Public signed trust-log API includes direct encoding before its join caller lands.
     "shared/trust-log.ts": ["exports"],

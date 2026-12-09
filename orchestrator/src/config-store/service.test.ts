@@ -1,8 +1,5 @@
 import { expect, test } from 'bun:test'
-import type {
-  ConfigValue,
-  ConfigValueRecordClient,
-} from '../../../shared/config-store/record-client.ts'
+import type { ConfigValue, ConfigValueRecordClient } from './record-client.ts'
 import { type ConfigStoreDeps, createConfigStore } from './service.ts'
 
 function fixture(options: { failOpen?: boolean } = {}) {

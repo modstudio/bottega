@@ -11,11 +11,6 @@ import {
   resolveConfigCandidate,
   validateConfigValue,
 } from '../../../shared/config-store/core.ts'
-import type {
-  ConfigValue,
-  ConfigValueAddress,
-  ConfigValueRecordClient,
-} from '../../../shared/config-store/record-client.ts'
 import { hostedSecretIdentity, openHostedSecret } from '../../../shared/hosted-secret-opening.ts'
 import { localMachine } from '../../../shared/hosted-secret-row.ts'
 import { generateDataKey, sealValue } from '../../../shared/secret-envelope.ts'
@@ -28,6 +23,7 @@ import {
   wrapRecipientKeyIds,
   wrapsForRecipients,
 } from '../config/data-key-access.ts'
+import type { ConfigValue, ConfigValueAddress, ConfigValueRecordClient } from './record-client.ts'
 
 export type ConfigProject = { id: string | null; spaceId: string }
 export type ConfigSetScope = 'personal' | 'shared'
