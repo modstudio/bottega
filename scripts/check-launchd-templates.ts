@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MAINTENANCE_SCHEDULE_PLACEHOLDERS } from '../orchestrator/src/setup/setup-schedule-policy.ts'
 import { minutesOfDay } from '../orchestrator/src/spare/spare-decisions.ts'
-import { startBoundedSync } from '../shared/bounded-process.ts'
+import { type BoundedResult, startBoundedSync } from '../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { exitUnchecked } from '../shared/check-execution.ts'
 import {
@@ -85,14 +85,16 @@ export function launchdPreflight(
   labels: readonly string[],
   systemdLabels: ReadonlySet<string>,
   launchdOnlyLabels: Readonly<Record<string, string>>,
-  plutil: string | null,
+  tools: { plutil: string | null; plistutil: string | null },
 ):
   | { kind: 'coverage-errors'; errors: string[] }
-  | { kind: 'plutil-unavailable' }
-  | { kind: 'ready'; plutil: string } {
+  | { kind: 'validator-unavailable' }
+  | { kind: 'ready'; tool: PlistTool } {
   const errors = launchdCoverageErrors(labels, systemdLabels, launchdOnlyLabels)
   if (errors.length > 0) return { kind: 'coverage-errors', errors }
-  return plutil ? { kind: 'ready', plutil } : { kind: 'plutil-unavailable' }
+  if (tools.plutil) return { kind: 'ready', tool: { kind: 'plutil', path: tools.plutil } }
+  if (tools.plistutil) return { kind: 'ready', tool: { kind: 'plistutil', path: tools.plistutil } }
+  return { kind: 'validator-unavailable' }
 }
 
 const stateHomeExemptions = new Map<string, string>([
@@ -295,19 +297,27 @@ function discoverTemplates(): TemplateFact[] {
   )
 }
 
-/** Lint one rendered plist and check that its first program argument exists. */
-function checkRenderedPlist(input: { name: string; path: string; plutil: string }): string[] {
+export type PlistTool = { kind: 'plutil' | 'plistutil'; path: string }
+
+type PlistRunner = (argv: readonly string[]) => BoundedResult
+type RenderedPlistInput = { name: string; path: string; tool: PlistTool }
+
+function plistConversionArgv(tool: PlistTool, path: string): string[] {
+  return tool.kind === 'plutil'
+    ? [tool.path, '-convert', 'json', '-o', '-', path]
+    : [tool.path, '-i', path, '-f', 'json', '-o', '-']
+}
+
+function checkRenderedPlutil(input: RenderedPlistInput, run: PlistRunner): string[] {
   const errors: string[] = []
-  const lint = startBoundedSync([input.plutil, '-lint', input.path], { budget: 'process-table' })
+  const lint = run([input.tool.path, '-lint', input.path])
   if (lint.exitCode !== 0) {
     errors.push(`${input.name}: launchd template failed plutil -lint`)
     const detail = lint.stdout.toString() + lint.stderr.toString()
     if (detail.trim()) errors.push(detail.trim())
     return errors
   }
-  const jsonResult = startBoundedSync([input.plutil, '-convert', 'json', '-o', '-', input.path], {
-    budget: 'process-table',
-  })
+  const jsonResult = run(plistConversionArgv(input.tool, input.path))
   if (jsonResult.exitCode !== 0) {
     errors.push(`${input.name}: rendered launchd template could not be parsed as JSON`)
   } else {
@@ -319,10 +329,7 @@ function checkRenderedPlist(input: { name: string; path: string; plutil: string 
       errors.push(`${input.name}: rendered launchd template produced invalid JSON`)
     }
   }
-  const programResult = startBoundedSync(
-    [input.plutil, '-extract', 'ProgramArguments.0', 'raw', input.path],
-    { budget: 'process-table' },
-  )
+  const programResult = run([input.tool.path, '-extract', 'ProgramArguments.0', 'raw', input.path])
   const program = programResult.stdout.toString().trim()
   if (programResult.exitCode !== 0 || !program) {
     errors.push(`${input.name}: launchd template has no first program argument`)
@@ -332,6 +339,46 @@ function checkRenderedPlist(input: { name: string; path: string; plutil: string 
   return errors
 }
 
+function checkRenderedPlistutil(input: RenderedPlistInput, run: PlistRunner): string[] {
+  const errors: string[] = []
+  const conversion = run(plistConversionArgv(input.tool, input.path))
+  if (conversion.exitCode !== 0) {
+    errors.push(`${input.name}: launchd template failed ${input.tool.kind} JSON conversion`)
+    const detail = conversion.stdout + conversion.stderr
+    if (detail.trim()) errors.push(detail.trim())
+    return errors
+  }
+  let plist: unknown
+  try {
+    plist = JSON.parse(conversion.stdout)
+  } catch {
+    return [`${input.name}: rendered launchd template produced invalid JSON`]
+  }
+  errors.push(...launchdFieldTypeViolations(plist, input.name))
+  const program =
+    objectValue(plist) &&
+    Array.isArray(plist.ProgramArguments) &&
+    typeof plist.ProgramArguments[0] === 'string'
+      ? plist.ProgramArguments[0].trim()
+      : ''
+  if (!program) {
+    errors.push(`${input.name}: launchd template has no first program argument`)
+  } else if (!existsSync(program)) {
+    errors.push(`${input.name}: launchd program does not exist: ${program}`)
+  }
+  return errors
+}
+
+/** Validate one rendered plist and check that its first program argument exists. */
+export function checkRenderedPlist(
+  input: RenderedPlistInput,
+  run: PlistRunner = (argv) => startBoundedSync(argv, { budget: 'process-table' }),
+): string[] {
+  return input.tool.kind === 'plutil'
+    ? checkRenderedPlutil(input, run)
+    : checkRenderedPlistutil(input, run)
+}
+
 /**
  * Check one template against the installer that renders it: the state-home
  * entry, a substitution rule for every placeholder, and the lint of the render
@@ -339,7 +386,7 @@ function checkRenderedPlist(input: { name: string; path: string; plutil: string 
  */
 function checkTemplate(input: {
   fact: TemplateFact
-  plutil: string
+  tool: PlistTool
   renderedDirectory: string
 }): string[] {
   const { concern, installer, name } = input.fact
@@ -388,7 +435,7 @@ function checkTemplate(input: {
   }
   const path = join(input.renderedDirectory, name.replaceAll('/', '-').replace(/\.template$/, ''))
   writeFileSync(path, rendered)
-  if (!systemd) errors.push(...checkRenderedPlist({ name, path, plutil: input.plutil }))
+  if (!systemd) errors.push(...checkRenderedPlist({ name, path, tool: input.tool }))
   return errors
 }
 
@@ -420,20 +467,26 @@ function main(): void {
     launchdLabels,
     new Set(Object.keys(SYSTEMD_UNITS)),
     LAUNCHD_ONLY_LABELS,
-    Bun.which('plutil'),
+    { plutil: Bun.which('plutil'), plistutil: Bun.which('plistutil') },
   )
   if (preflight.kind === 'coverage-errors') {
     for (const error of preflight.errors) console.error(error)
     process.exit(1)
   }
-  if (preflight.kind === 'plutil-unavailable') exitUnchecked('plutil is not available')
+  if (preflight.kind === 'validator-unavailable') {
+    const install =
+      process.platform === 'linux' ? 'sudo apt install libplist-utils' : 'xcode-select --install'
+    exitUnchecked(
+      `no plist validator (plutil or plistutil) on PATH; install a plist validator with: ${install}`,
+    )
+  }
 
-  const plutil = preflight.plutil
+  const tool = preflight.tool
   const renderedDirectory = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-launchd-lint-`))
   let errors: string[] = []
   try {
     for (const fact of templates) {
-      errors = errors.concat(checkTemplate({ fact, plutil, renderedDirectory }))
+      errors = errors.concat(checkTemplate({ fact, tool, renderedDirectory }))
     }
     errors = errors.concat(
       systemdTemplateMappingErrors(readdirSync(join(repositoryRoot, SYSTEMD_TEMPLATE_DIRECTORY))),

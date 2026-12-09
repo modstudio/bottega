@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import {
+  checkRenderedPlist,
   clockParts,
   installerPlaceholders,
   installerPlaceholderValues,
@@ -166,13 +167,136 @@ describe('launchdCoverageErrors', () => {
   })
 })
 
-test('launchd coverage failures are reported when plutil is unavailable', () => {
-  expect(launchdPreflight(['com.user.missing'], new Set(), {}, null)).toEqual({
+test('launchd coverage failures are reported when plist validators are unavailable', () => {
+  expect(
+    launchdPreflight(['com.user.missing'], new Set(), {}, { plutil: null, plistutil: null }),
+  ).toEqual({
     kind: 'coverage-errors',
     errors: [
       'com.user.missing: launchd template has no Linux disposition; add a SYSTEMD_UNITS entry or a LAUNCHD_ONLY_LABELS entry with a reason',
     ],
   })
+})
+
+test('launchd preflight selects an available plist validator', () => {
+  expect(
+    launchdPreflight([], new Set(), {}, { plutil: '/usr/bin/plutil', plistutil: null }),
+  ).toEqual({ kind: 'ready', tool: { kind: 'plutil', path: '/usr/bin/plutil' } })
+  expect(
+    launchdPreflight([], new Set(), {}, { plutil: null, plistutil: '/usr/bin/plistutil' }),
+  ).toEqual({ kind: 'ready', tool: { kind: 'plistutil', path: '/usr/bin/plistutil' } })
+})
+
+describe('plistutil validation', () => {
+  const input = {
+    name: 'ops/launchd/com.user.example.plist.template',
+    path: '/tmp/example.plist',
+    tool: { kind: 'plistutil', path: '/usr/bin/plistutil' } as const,
+  }
+
+  test('a malformed rendered template fails conversion without spawning', () => {
+    const argv: string[][] = []
+    expect(
+      checkRenderedPlist(input, (command) => {
+        argv.push([...command])
+        return { exitCode: 1, stdout: '', stderr: 'ERROR: malformed plist' }
+      }),
+    ).toEqual([
+      `${input.name}: launchd template failed plistutil JSON conversion`,
+      'ERROR: malformed plist',
+    ])
+    expect(argv).toEqual([
+      ['/usr/bin/plistutil', '-i', '/tmp/example.plist', '-f', 'json', '-o', '-'],
+    ])
+  })
+
+  test('a rendered template with a wrong field type fails the shared JSON checks', () => {
+    expect(
+      checkRenderedPlist(input, () => ({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          ProgramArguments: ['/bin/true'],
+          QueueDirectories: { '/tmp/queue': true },
+        }),
+        stderr: '',
+      })),
+    ).toEqual([`${input.name}: QueueDirectories must be an array of strings`])
+  })
+
+  test('a nonexistent first program argument fails validation', () => {
+    expect(
+      checkRenderedPlist(input, () => ({
+        exitCode: 0,
+        stdout: JSON.stringify({ ProgramArguments: ['/nonexistent/program'] }),
+        stderr: '',
+      })),
+    ).toEqual([`${input.name}: launchd program does not exist: /nonexistent/program`])
+  })
+
+  test('an absent first program argument fails validation', () => {
+    expect(
+      checkRenderedPlist(input, () => ({
+        exitCode: 0,
+        stdout: JSON.stringify({}),
+        stderr: '',
+      })),
+    ).toEqual([`${input.name}: launchd template has no first program argument`])
+  })
+})
+
+test('plutil keeps lint, conversion, and extraction in order', () => {
+  const commands: string[][] = []
+  expect(
+    checkRenderedPlist(
+      {
+        name: 'ops/launchd/com.user.example.plist.template',
+        path: '/tmp/example.plist',
+        tool: { kind: 'plutil', path: '/usr/bin/plutil' },
+      },
+      (command) => {
+        commands.push([...command])
+        if (command.includes('-convert')) {
+          return {
+            exitCode: 0,
+            stdout: JSON.stringify({ QueueDirectories: { '/tmp/queue': true } }),
+            stderr: '',
+          }
+        }
+        if (command.includes('-extract')) {
+          return { exitCode: 0, stdout: '/nonexistent/program\n', stderr: '' }
+        }
+        return {
+          exitCode: 0,
+          stdout: '',
+          stderr: '',
+        }
+      },
+    ),
+  ).toEqual([
+    'ops/launchd/com.user.example.plist.template: QueueDirectories must be an array of strings',
+    'ops/launchd/com.user.example.plist.template: launchd program does not exist: /nonexistent/program',
+  ])
+  expect(commands).toEqual([
+    ['/usr/bin/plutil', '-lint', '/tmp/example.plist'],
+    ['/usr/bin/plutil', '-convert', 'json', '-o', '-', '/tmp/example.plist'],
+    ['/usr/bin/plutil', '-extract', 'ProgramArguments.0', 'raw', '/tmp/example.plist'],
+  ])
+})
+
+test('a plutil lint failure stops before conversion', () => {
+  const commands: string[][] = []
+  const input = {
+    name: 'ops/launchd/com.user.example.plist.template',
+    path: '/tmp/example.plist',
+    tool: { kind: 'plutil', path: '/usr/bin/plutil' } as const,
+  }
+  expect(
+    checkRenderedPlist(input, (command) => {
+      commands.push([...command])
+      return { exitCode: 1, stdout: '', stderr: 'invalid plist' }
+    }),
+  ).toEqual([`${input.name}: launchd template failed plutil -lint`, 'invalid plist'])
+  expect(commands).toEqual([['/usr/bin/plutil', '-lint', '/tmp/example.plist']])
 })
 
 describe('clockParts', () => {
