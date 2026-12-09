@@ -46,7 +46,7 @@ export type MachineConfigEntry = {
 
 export const MACHINE_LEVELS = ['record', 'full'] as const
 export type MachineLevel = (typeof MACHINE_LEVELS)[number]
-export const MACHINE_SLEEP_PROVIDER_VALUES = ['', 'hetzner'] as const
+const MACHINE_SLEEP_PROVIDER_VALUES = ['', 'hetzner'] as const
 
 const MACHINE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
