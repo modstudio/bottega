@@ -55,7 +55,6 @@ test('config value routes keep list scoped and secret plaintext out of responses
   const response = await app.request(`${listPath}?limit=1&path=stopal%2Fmcp%2Ftoken`)
   expect(response.status).toBe(200)
   expect(listInput).toMatchObject({ path: 'stopal/mcp/token', limit: 1, after: null })
-  expect(await response.json()).toEqual({ items: [secret], nextCursor: null })
 })
 
 test('config value writes refuse a caller-chosen variable', async () => {

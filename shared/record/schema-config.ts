@@ -16,7 +16,12 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core'
-import { CONFIG_PLAIN_TYPES, CONFIG_SECRET_TYPES } from '../config-store/core.ts'
+import {
+  CONFIG_PATH_SQL_PATTERN,
+  CONFIG_PLAIN_TYPES,
+  CONFIG_SECRET_TYPES,
+  CONFIG_VARIABLE_SQL_PATTERN,
+} from '../config-store.ts'
 import {
   CREDENTIAL_BINDINGS,
   CREDENTIAL_ENVIRONMENTS,
@@ -207,7 +212,7 @@ export const configValue = pgTable.withRLS(
     index('config_value_space_variable_idx').on(table.spaceId, table.variable),
     check(
       'config_value_path_variable_check',
-      sql`${table.path} ~ '^[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?$' AND ${table.variable} ~ '^[A-Z0-9_]+$'`,
+      sql`${table.path} ~ ${sql.raw(`'${CONFIG_PATH_SQL_PATTERN}'`)} AND ${table.variable} ~ ${sql.raw(`'${CONFIG_VARIABLE_SQL_PATTERN}'`)}`,
     ),
     check(
       'config_value_mode_environment_check',

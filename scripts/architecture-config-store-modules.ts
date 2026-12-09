@@ -13,13 +13,13 @@ const module = (file: string, allowed: string[]) => ({
 export const configStoreModules = [
   module('orchestrator/src/config-store/record-client.ts', [
     '../../../shared/config-client.ts',
-    '../../../shared/config-store/core.ts',
+    '../../../shared/config-store.ts',
     '../../../shared/record-paging-contract.ts',
     '../../../shared/record-request-headers.ts',
   ]),
   module('orchestrator/src/config-store/service.ts', [
     '../../../shared/config-client.ts',
-    '../../../shared/config-store/core.ts',
+    '../../../shared/config-store.ts',
     './record-client.ts',
     '../../../shared/hosted-secret-opening.ts',
     '../../../shared/hosted-secret-row.ts',

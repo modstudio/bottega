@@ -1,6 +1,8 @@
 // concern: config-store-core
 /** Pure path, type, naming, validation, and resolution decisions for the one config store. */
 
+import { CREDENTIAL_SLUG_SOURCE } from './credential.ts'
+
 export const CONFIG_SECRET_TYPES = [
   'api-key',
   'access-key',
@@ -30,7 +32,11 @@ export type ResolutionScope =
   | 'shared-project'
   | 'shared-space'
 
-const SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+export const CONFIG_SEGMENT_SOURCE = CREDENTIAL_SLUG_SOURCE
+export const CONFIG_PATH_SQL_PATTERN = `^${CONFIG_SEGMENT_SOURCE.slice(1, -1)}/${CONFIG_SEGMENT_SOURCE.slice(1, -1)}(?:/${CONFIG_SEGMENT_SOURCE.slice(1, -1)})?$`
+export const CONFIG_VARIABLE_SQL_PATTERN = '^[A-Z0-9_]+$'
+
+const SEGMENT = new RegExp(CONFIG_SEGMENT_SOURCE)
 
 export function parseConfigPath(value: string): readonly string[] {
   const segments = value.split('/')
@@ -76,7 +82,7 @@ export function validateConfigValue(type: ConfigType, value: string): boolean {
   return /^[^\s]+$/.test(value)
 }
 
-export type ConfigCandidate = { scope: ResolutionScope }
+export type ConfigCandidate = { resolutionScope: ResolutionScope }
 
 export type ConfigResolutionRow = {
   scope: 'user' | 'space'
@@ -92,7 +98,7 @@ export function configResolutionScope(
   fromPersonalSpace: boolean,
 ): ResolutionScope | null {
   if (row.scope === 'space') {
-    if (row.projectId === null) return 'shared-space'
+    if (row.projectId === null) return fromPersonalSpace ? null : 'shared-space'
     return row.projectId === project.id ? 'shared-project' : null
   }
   if (row.projectId !== null) return row.projectId === project.id ? 'personal-project' : null
@@ -111,7 +117,7 @@ export function resolveConfigCandidate<T extends ConfigCandidate>(
   projectId: string | null,
 ): T | null {
   for (const scope of configResolutionOrder(projectId)) {
-    const match = candidates.find((candidate) => candidate.scope === scope)
+    const match = candidates.find((candidate) => candidate.resolutionScope === scope)
     if (match) return match
   }
   return null

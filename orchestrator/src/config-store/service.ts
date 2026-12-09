@@ -10,7 +10,7 @@ import {
   isSecretConfigType,
   resolveConfigCandidate,
   validateConfigValue,
-} from '../../../shared/config-store/core.ts'
+} from '../../../shared/config-store.ts'
 import { hostedSecretIdentity, openHostedSecret } from '../../../shared/hosted-secret-opening.ts'
 import { localMachine } from '../../../shared/hosted-secret-row.ts'
 import { generateDataKey, sealValue } from '../../../shared/secret-envelope.ts'
@@ -168,13 +168,12 @@ async function candidates(deps: ConfigStoreDeps, path: string | undefined, proje
     ...destination.map((row) => ({ row, fromPersonalSpace: false })),
     ...personal.map((row) => ({ row, fromPersonalSpace: true })),
   ].flatMap(({ row, fromPersonalSpace }) => {
-    const scope = configResolutionScope(row, project, fromPersonalSpace)
-    return scope
+    const resolutionScope = configResolutionScope(row, project, fromPersonalSpace)
+    return resolutionScope
       ? [
           {
             ...row,
-            scopeOrder: scope,
-            scope: row.scope,
+            resolutionScope,
             ownerSpaceId: fromPersonalSpace ? identity.personalSpaceId! : project.spaceId,
           },
         ]
@@ -255,19 +254,31 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
 }
 
 export function createConfigStore(deps: ConfigStoreDeps) {
+  const listedConfig = (row: ConfigValue): ListedConfig => ({
+    id: row.id,
+    path: row.path,
+    variable: row.variable,
+    type: row.type,
+    mode: row.mode,
+    environment: row.environment,
+    scope: row.scope,
+    projectId: row.projectId,
+    reachSpaceIds: row.reachSpaceIds,
+    plainValue: row.plainValue,
+    dekId: row.dekId,
+    hint: row.hint,
+    rowVersion: row.rowVersion,
+    updatedAt: row.updatedAt,
+  })
+
   const listConfig = async (project: ConfigProject, path?: string): Promise<ListedConfig[]> => {
-    const rows = path
-      ? await candidates(deps, path, project)
-      : await deps.record.list({}, { destinationSpaceId: project.spaceId })
-    return rows.map(({ envelope: _envelope, ...row }) => row)
+    const rows = await candidates(deps, path, project)
+    return rows.map(listedConfig)
   }
 
   const resolveConfig = async (path: string, project: ConfigProject): Promise<ResolvedConfig> => {
     const rows = await candidates(deps, path, project)
-    const selected = resolveConfigCandidate(
-      rows.map((row) => ({ ...row, recordScope: row.scope, scope: row.scopeOrder })),
-      project.id,
-    )
+    const selected = resolveConfigCandidate(rows, project.id)
     if (!selected)
       throw new Error(`config ${path} is missing; call setConfig for ${path} and retry`)
     const value = isSecretConfigType(selected.type)
@@ -275,7 +286,7 @@ export function createConfigStore(deps: ConfigStoreDeps) {
           row: await deps.record.get(
             {
               path: selected.path,
-              scope: selected.recordScope,
+              scope: selected.scope,
               projectId: selected.projectId,
               mode: selected.mode,
               environment: selected.environment,
@@ -321,7 +332,7 @@ export const resolveConfig = (deps: ConfigStoreDeps, path: string, project: Conf
   createConfigStore(deps).resolveConfig(path, project)
 export const setConfig = (
   deps: ConfigStoreDeps,
-  input: Parameters<ReturnType<typeof createConfigStore>['setConfig']>[0],
+  input: SetConfigInput,
 ) => createConfigStore(deps).setConfig(input)
 export const listConfig = (deps: ConfigStoreDeps, project: ConfigProject, path?: string) =>
   createConfigStore(deps).listConfig(project, path)

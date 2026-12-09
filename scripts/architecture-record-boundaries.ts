@@ -867,7 +867,7 @@ export const recordSchemaBoundaries: ImportBoundary[] = [
     [
       'drizzle-orm',
       'drizzle-orm/pg-core',
-      '../config-store/core.ts',
+      '../config-store.ts',
       '../credential.ts',
       './schema.ts',
     ],

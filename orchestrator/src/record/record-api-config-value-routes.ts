@@ -3,7 +3,7 @@
 
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-import { CONFIG_TYPES, configVariable, parseConfigPath } from '../../../shared/config-store/core.ts'
+import { CONFIG_TYPES, configVariable, parseConfigPath } from '../../../shared/config-store.ts'
 import { CREDENTIAL_ENVIRONMENTS, CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { CONFIG_VALUES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import type { RecordConfigRouteDeps } from './record-api-config-contract.ts'

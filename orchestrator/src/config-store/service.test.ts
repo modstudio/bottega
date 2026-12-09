@@ -113,6 +113,8 @@ test('set then resolve plain and secret values without exposing a secret in list
   expect((await store.resolveConfig('stopal/mcp/token', project)).value).toBe('fixture-token-text')
   const listed = await store.listConfig(project, 'stopal/mcp/token')
   expect(listed[0]).not.toHaveProperty('envelope')
+  expect(listed[0]).not.toHaveProperty('resolutionScope')
+  expect(listed[0]).not.toHaveProperty('ownerSpaceId')
   expect(listed[0]?.hint).toBe('fixt…text')
 })
 
@@ -156,6 +158,34 @@ test('project resolution includes a space-wide shared config', async () => {
   expect((await store.resolveConfig('stopal/mcp/url', { ...space, id: 'project-id' })).value).toBe(
     'https://space.example.test',
   )
+})
+
+test('runWithConfig passes resolved values under their stored variables', async () => {
+  const { store } = fixture()
+  const project = { id: 'project-id', spaceId: 'project-space' }
+  await store.setConfig({
+    path: 'stopal/mcp/url',
+    type: 'url',
+    value: 'https://example.test',
+    project,
+    scope: 'shared',
+  })
+  await store.setConfig({
+    path: 'stopal/login/username',
+    type: 'username',
+    value: 'fixture-user',
+    project,
+    scope: 'shared',
+  })
+  const environment = await store.runWithConfig(
+    ['stopal/mcp/url', 'stopal/login/username'],
+    project,
+    async (values) => values,
+  )
+  expect(environment).toEqual({
+    STOPAL_MCP_URL: 'https://example.test',
+    STOPAL_LOGIN_USERNAME: 'fixture-user',
+  })
 })
 
 test('a secret that does not open on read-back is removed', async () => {

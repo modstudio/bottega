@@ -18,7 +18,7 @@ export const recordConfigModules = [
     './record-config.ts',
   ]),
   module('orchestrator/src/record/record-api-config-value-routes.ts', [
-    '../../../shared/config-store/core.ts',
+    '../../../shared/config-store.ts',
     '../../../shared/credential.ts',
     '../../../shared/record-paging-contract.ts',
     'hono',
@@ -30,7 +30,7 @@ export const recordConfigModules = [
   ]),
   module('orchestrator/src/record/record-config-value.ts', [
     'bun',
-    '../../../shared/config-store/core.ts',
+    '../../../shared/config-store.ts',
     '../../../shared/record/schema.ts',
     '../../../shared/record-paging-contract.ts',
     '../../../shared/record-timestamp.ts',

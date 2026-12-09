@@ -8,7 +8,7 @@ import {
   parseConfigPath,
   resolveConfigCandidate,
   validateConfigValue,
-} from './core.ts'
+} from './config-store.ts'
 
 test('config paths generate their only variable name', () => {
   expect(parseConfigPath('stopal/mcp/token')).toEqual(['stopal', 'mcp', 'token'])
@@ -40,7 +40,10 @@ test('resolution follows the existing credential scope order', () => {
     'personal-account',
     'shared-space',
   ])
-  const candidates = configResolutionOrder('project').map((scope) => ({ scope, value: scope }))
+  const candidates = configResolutionOrder('project').map((resolutionScope) => ({
+    resolutionScope,
+    value: resolutionScope,
+  }))
   for (let index = 0; index < candidates.length; index++)
     expect(resolveConfigCandidate(candidates.slice(index), 'project')?.value).toBe(
       candidates[index]?.value,
@@ -76,6 +79,9 @@ test('stored config rows classify into resolution scopes', () => {
   expect(
     configResolutionScope({ scope: 'space', projectId: null, reachSpaceIds: null }, project, false),
   ).toBe('shared-space')
+  expect(
+    configResolutionScope({ scope: 'space', projectId: null, reachSpaceIds: null }, project, true),
+  ).toBeNull()
   expect(
     configResolutionScope(
       { scope: 'space', projectId: 'other-project', reachSpaceIds: null },

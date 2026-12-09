@@ -2,7 +2,7 @@
 /** The only client surface for config_value record routes. */
 
 import type { ConfigScope } from '../../../shared/config-client.ts'
-import type { ConfigType } from '../../../shared/config-store/core.ts'
+import type { ConfigType } from '../../../shared/config-store.ts'
 import { CONFIG_VALUES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
 

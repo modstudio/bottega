@@ -2,7 +2,7 @@
 /** Owns tenant-bound config_value persistence. Plaintext secret values never reach this adapter. */
 
 import type { SQL } from 'bun'
-import type { ConfigType } from '../../../shared/config-store/core.ts'
+import type { ConfigType } from '../../../shared/config-store.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { CONFIG_VALUES_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'

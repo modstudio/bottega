@@ -42,7 +42,7 @@ export const sharedModules: ArchitectureModule[] = [
   ]),
   module('shared/credential-resolution.ts', [
     './brand.ts',
-    './config-store/core.ts',
+    './config-store.ts',
     './credential.ts',
   ]),
   module('shared/credential-value.ts', [
