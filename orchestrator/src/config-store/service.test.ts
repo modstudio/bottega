@@ -80,7 +80,7 @@ function fixture(options: { failOpen?: boolean } = {}) {
       seal: async ({ value }) => ({
         envelope: `sealed:${value}`,
         dekId: crypto.randomUUID(),
-        hint: 'fixt…alue',
+        hint: 'fixt…text',
       }),
       open: async ({ row }) => {
         if (options.failOpen) throw new Error('cannot open')
@@ -105,15 +105,15 @@ test('set then resolve plain and secret values without exposing a secret in list
   await store.setConfig({
     path: 'stopal/mcp/token',
     type: 'token',
-    value: 'fixture-token-value',
+    value: 'fixture-token-text',
     project,
     scope: 'personal',
   })
   expect((await store.resolveConfig('stopal/mcp/url', project)).value).toBe('https://example.test')
-  expect((await store.resolveConfig('stopal/mcp/token', project)).value).toBe('fixture-token-value')
+  expect((await store.resolveConfig('stopal/mcp/token', project)).value).toBe('fixture-token-text')
   const listed = await store.listConfig(project, 'stopal/mcp/token')
   expect(listed[0]).not.toHaveProperty('envelope')
-  expect(listed[0]?.hint).toBe('fixt…alue')
+  expect(listed[0]?.hint).toBe('fixt…text')
 })
 
 test('personal project config wins over shared config at the same path', async () => {
@@ -164,7 +164,7 @@ test('a secret that does not open on read-back is removed', async () => {
     store.setConfig({
       path: 'stopal/mcp/token',
       type: 'token',
-      value: 'fixture-token-value',
+      value: 'fixture-token-text',
       project: { id: 'project-id', spaceId: 'project-space' },
       scope: 'shared',
     }),
