@@ -26,10 +26,10 @@ const serverSchema = z.object({
   status: z.string(),
   labels: labelsSchema,
   server_type: z.object({ name: z.string() }),
-  datacenter: z.object({ location: z.object({ name: z.string() }) }),
+  location: z.object({ name: z.string() }),
   public_net: z.object({
-    primary_ipv4: z.number().nullable(),
-    primary_ipv6: z.number().nullable(),
+    ipv4: z.object({ id: z.number() }).nullable(),
+    ipv6: z.object({ id: z.number() }).nullable(),
   }),
 })
 const imageSchema = z.object({

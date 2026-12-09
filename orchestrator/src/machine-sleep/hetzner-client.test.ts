@@ -22,8 +22,38 @@ const server = {
   status: 'running',
   labels: { [machineLabel]: 'linux-1' },
   server_type: { name: 'ccx33' },
-  datacenter: { location: { name: 'ash' } },
-  public_net: { primary_ipv4: 33, primary_ipv6: 44 },
+  location: { name: 'ash' },
+  public_net: { ipv4: { id: 33 }, ipv6: { id: 44 } },
+}
+const serverResponse = {
+  ...server,
+  location: {
+    id: 4,
+    name: 'ash',
+    city: 'Ashburn, VA',
+    country: 'US',
+    description: 'Ashburn, VA',
+    network_zone: 'us-east',
+  },
+  public_net: {
+    ipv4: { id: 33, ip: '192.0.2.1', blocked: false, dns_ptr: 'box.example.com' },
+    ipv6: { id: 44, ip: '2001:db8::/64', blocked: false, dns_ptr: [] },
+  },
+}
+const serverWithoutIpv4 = {
+  ...server,
+  id: 23,
+  name: 'ipv6-only-box',
+  public_net: { ipv4: null, ipv6: { id: 45 } },
+}
+const serverWithoutIpv4Response = {
+  ...serverResponse,
+  id: 23,
+  name: 'ipv6-only-box',
+  public_net: {
+    ipv4: null,
+    ipv6: { id: 45, ip: '2001:db8:1::/64', blocked: false, dns_ptr: [] },
+  },
 }
 const image = {
   id: 55,
@@ -57,15 +87,20 @@ test('issues every Hetzner call with the account token and declared request shap
     if (url.pathname === '/v1/images/55') return json({ image })
     if (url.pathname === '/v1/images') return json({ images: [image] })
     if (url.pathname === '/v1/primary_ips/33') return json({ primary_ip: { id: 33 } })
-    if (url.pathname === '/v1/servers' && request.method === 'POST') return json({ server, action })
-    if (url.pathname === '/v1/servers') return json({ servers: [server] })
-    if (url.pathname === '/v1/servers/22') return json({ server })
+    if (url.pathname === '/v1/servers' && request.method === 'POST')
+      return json({ server: serverResponse, action })
+    if (url.pathname === '/v1/servers')
+      return json({ servers: [serverResponse, serverWithoutIpv4Response] })
+    if (url.pathname === '/v1/servers/22') return json({ server: serverResponse })
     throw new Error(`unexpected request ${request.method} ${url}`)
   }) as typeof fetch
 
   const client = await createHetznerClient({ resolveCredential: resolveToken })
   expect(await client.getServer(22)).toEqual(server)
-  expect(await client.getServersByLabel(`${machineLabel}=linux-1`)).toEqual([server])
+  expect(await client.getServersByLabel(`${machineLabel}=linux-1`)).toEqual([
+    server,
+    serverWithoutIpv4,
+  ])
   expect(await client.powerOnServer(22)).toEqual(action)
   expect(
     await client.createImage(22, {
