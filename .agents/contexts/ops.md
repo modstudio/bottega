@@ -12,8 +12,9 @@ Project refresh touches main checkouts only and never worktrees. It selects the 
 mode advertised by each project's `scripts/sync/main`, and one project failing does not
 abort the remaining projects.
 
-Every launchd template must render to a plist accepted by `plutil`. A host without
-`plutil` reports that validation as unavailable rather than treating it as a gate.
+Every launchd template must render to a plist accepted by `plutil` on macOS or
+`plistutil` (libplist-utils) on Linux. A host with neither reports that validation as
+unavailable rather than treating it as a gate.
 
 Operational monitors keep their queryable record in the owning store; launchd output is
 only a process log. Canon evaluation produces probe runs and never routing evidence.
