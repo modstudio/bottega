@@ -46,6 +46,7 @@ export type MachineConfigEntry = {
 
 export const MACHINE_LEVELS = ['record', 'full'] as const
 export type MachineLevel = (typeof MACHINE_LEVELS)[number]
+export const MACHINE_SLEEP_PROVIDER_VALUES = ['', 'hetzner'] as const
 
 const MACHINE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -105,7 +106,11 @@ export const MACHINE_CONFIG = {
     default: KEYSTORE_DEFAULT,
     values: KEYSTORE_VALUES,
   },
-  'machine.sleep.provider': { type: 'string', default: '' },
+  'machine.sleep.provider': {
+    type: 'string',
+    default: '',
+    values: MACHINE_SLEEP_PROVIDER_VALUES,
+  },
   'machine.sleep.idle_minutes': { type: 'integer', default: 30 },
   'machine.sleep.keep_snapshots': { type: 'integer', default: 2 },
   ...DELEGATION_MACHINE_CONFIG,
