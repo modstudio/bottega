@@ -114,7 +114,26 @@ async function responseError(response: Response): Promise<Error> {
 function parseBody<T>(schema: z.ZodType<T>, value: unknown, endpoint: string): T {
   const parsed = schema.safeParse(value)
   if (parsed.success) return parsed.data
-  throw new Error(`Hetzner API response from ${endpoint} did not match its declared shape`)
+  const issue = parsed.error.issues[0]
+  const issuePath = issue?.path.length ? issue.path.join('.') : '(root)'
+  const issueDetail = issue ? `${issuePath}: ${issue.message}` : 'unknown validation issue'
+  throw new Error(
+    renderRefusal(
+      refusal(
+        'hetzner.api-shape',
+        `Hetzner API response from ${endpoint} did not match its declared shape (${issueDetail})`,
+        {
+          kind: 'edit',
+          text: `check the Hetzner API version and retry the ${PLATFORM_SLUG} command`,
+        },
+      ),
+    ),
+  )
+}
+
+type HetznerRequest = {
+  (path: string, schema: undefined, init?: RequestInit): Promise<void>
+  <T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T>
 }
 
 /** Resolve the account token once and return the bounded provider client. */
@@ -142,11 +161,13 @@ export async function createHetznerClient(
   const apiOrigin = options.apiOrigin ?? HETZNER_API_ORIGIN
   const metadataInstanceIdUrl = options.metadataInstanceIdUrl ?? HETZNER_METADATA_INSTANCE_ID
 
+  async function request(path: string, schema: undefined, init?: RequestInit): Promise<void>
+  async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T>
   async function request<T>(
     path: string,
-    schema: z.ZodType<T>,
+    schema: z.ZodType<T> | undefined,
     init: RequestInit = {},
-  ): Promise<T> {
+  ): Promise<T | void> {
     const response = await transport(`${apiOrigin}${path}`, {
       ...init,
       headers: {
@@ -156,23 +177,15 @@ export async function createHetznerClient(
       },
     })
     if (!response.ok) throw await responseError(response)
+    if (schema === undefined) return
     return parseBody(schema, await response.json(), path)
   }
 
-  async function remove(path: string): Promise<void> {
-    const response = await transport(`${apiOrigin}${path}`, {
-      method: 'DELETE',
-      headers: { authorization: `Bearer ${token}` },
-    })
-    if (!response.ok) throw await responseError(response)
-  }
-
-  return clientMethods(request, remove, transport, metadataInstanceIdUrl)
+  return clientMethods(request, transport, metadataInstanceIdUrl)
 }
 
 function clientMethods(
-  request: <T>(path: string, schema: z.ZodType<T>, init?: RequestInit) => Promise<T>,
-  remove: (path: string) => Promise<void>,
+  request: HetznerRequest,
   transport: typeof fetch,
   metadataInstanceIdUrl: string,
 ): HetznerClient {
@@ -213,7 +226,7 @@ function clientMethods(
       return (await request(`/images?${query}`, z.object({ images: z.array(imageSchema) }))).images
     },
     deleteImage(imageId) {
-      return remove(`/images/${imageId}`)
+      return request(`/images/${imageId}`, undefined, { method: 'DELETE' })
     },
     async updatePrimaryIp(primaryIpId, input) {
       await request(`/primary_ips/${primaryIpId}`, z.object({ primary_ip: z.unknown() }), {
@@ -236,7 +249,7 @@ function clientMethods(
       })
     },
     deleteServer(serverId) {
-      return remove(`/servers/${serverId}`)
+      return request(`/servers/${serverId}`, undefined, { method: 'DELETE' })
     },
     async readOwnServerId() {
       const response = await transport(metadataInstanceIdUrl)
@@ -255,7 +268,18 @@ function clientMethods(
         )
       const value = (await response.text()).trim()
       if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
-        throw new Error('Hetzner metadata instance-id was not a positive integer')
+        throw new Error(
+          renderRefusal(
+            refusal(
+              'hetzner.metadata-shape',
+              'Hetzner metadata instance-id was not a positive integer',
+              {
+                kind: 'edit',
+                text: 'run this command on the Hetzner server and retry',
+              },
+            ),
+          ),
+        )
       return Number(value)
     },
   }

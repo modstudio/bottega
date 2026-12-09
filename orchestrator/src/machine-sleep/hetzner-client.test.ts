@@ -196,6 +196,15 @@ test('429 refusal reports the provider allowance and reset remedy', async () => 
   )
 })
 
+test('malformed API body reports the endpoint, issue path, and shape remedy', async () => {
+  globalThis.fetch = (async () =>
+    json({ server: { id: 'not-a-number' } })) as unknown as typeof fetch
+  const client = await createHetznerClient({ resolveCredential: resolveToken })
+  await expect(client.getServer(22)).rejects.toThrow(
+    `Hetzner API response from /servers/22 did not match its declared shape (server.id: Invalid input: expected number, received string)\nrefusal: hetzner.api-shape\ncleared by: check the Hetzner API version and retry the ${PLATFORM_SLUG} command`,
+  )
+})
+
 test('setting the account token clears the missing-token refusal', async () => {
   let called = false
   globalThis.fetch = (async () => {
