@@ -452,10 +452,8 @@ export const boardModules: BoardModule[] = [
     '../board/board-suggestions.ts',
   ]),
   module('orchestrator/src/run/run-board-prompt.ts', [
-    'node:fs',
     '../board/board-delivery.ts',
     '../board/board-render.ts',
-    '../database/db.ts',
-    './prompt-sha.ts',
+    './run-prompt-record.ts',
   ]),
 ]

@@ -76,7 +76,7 @@ import * as acpWriter from './run-acp-writer.ts'
 import { capacityStartupFailure, selectAgentWithCapacityEvents } from './run-agent-capacity.ts'
 import { pruneRuns, RUNS_DIR, unclaimedPaths } from './run-artifacts.ts'
 import { resolveRunBase, shouldResolveRunBase } from './run-base-resolution.ts'
-import { prepareRunBoard as board, persistBoundPrompt } from './run-board-prompt.ts'
+import { prepareRunBoard as board } from './run-board-prompt.ts'
 import { claimRun } from './run-claim.ts'
 import { inheritedRunBinding } from './run-claim-inheritance.ts'
 import { closeRun } from './run-close.ts'
@@ -118,6 +118,7 @@ import {
 import { completeRunStartup } from './run-process.ts'
 import { runProjectAttribution } from './run-project-attribution.ts'
 import { readOnlyBaseProjectPath, repoOf } from './run-project-context.ts'
+import { recordRunPrompt } from './run-prompt-record.ts'
 import { runInfrastructurePrompt } from './run-readonly-infrastructure.ts'
 import {
   prepareRecordedWorkerHome,
@@ -793,7 +794,7 @@ export async function run(
     }
     if (requiresCanonSource) {
       prompt += `\n\n${canonSourceInstruction(canonSourceFor(true, mcpConnection, repoJob))}`
-      persistBoundPrompt(promptPath, prompt, claim.id)
+      recordRunPrompt(promptPath, prompt, claim.id)
     }
     startupComplete = completeRunStartup()
   } finally {
@@ -812,10 +813,9 @@ export async function run(
   let timer: ReturnType<typeof setTimeout> | null = null
   let checkpointTimer: ReturnType<typeof setInterval> | null = null
   let resourceObserver: RunResourceObserver | null = null
-  let idleUnkillable = false
+  let [idleUnkillable, toolBurstUnkillable] = [false, false]
   let terminalTreePids: number[] = []
   let terminalTreePgid: number | null = null
-  let toolBurstUnkillable = false
   let exitCode = -1
   let output = '',
     vendorTokens: number | null = null,

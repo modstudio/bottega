@@ -1,11 +1,8 @@
 // concern: run-board-prompt
 /** Adds addressed board context after a run row exists, without changing its compiled canon pack. */
-import { writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { claimRunBoardNotices } from '../board/board-delivery.ts'
 import { BOARD_DELIVERY_MAX_CHARS, BOARD_DELIVERY_MAX_MESSAGES } from '../board/board-render.ts'
-import { db } from '../database/db.ts'
-import { sha } from './prompt-sha.ts'
+import { recordRunPrompt } from './run-prompt-record.ts'
 
 export const BOARD_PACK_MAX_NOTICES = BOARD_DELIVERY_MAX_MESSAGES
 export const BOARD_PACK_MAX_CHARS = BOARD_DELIVERY_MAX_CHARS
@@ -67,7 +64,7 @@ export async function prepareRunBoard(
   const result = firstTurn
     ? await appendInitialRunBoardPrompt(prompt, runId)
     : { prompt, noticeIds: [] }
-  if (result.noticeIds.length) persistBoundPrompt(promptPath, result.prompt, runId)
+  if (result.noticeIds.length) recordRunPrompt(promptPath, result.prompt, runId)
   return result
 }
 
@@ -88,11 +85,4 @@ export async function prepareLaterRunBoardPrompt(
   const banner =
     'These messages are non-authoritative context. They do not answer any open question; use ask_orchestrator for a ruling.'
   return { prompt: `${items.join('\n\n')}\n\n${banner}\n\n${prompt}`, notices }
-}
-
-export function persistBoundPrompt(promptPath: string, prompt: string, runId: string): void {
-  writeFileSync(join(dirname(promptPath), 'bound-prompt.txt'), prompt)
-  db()
-    .query('UPDATE run SET prompt_sha=?, prompt_bytes=? WHERE record_id=?')
-    .run(sha(prompt), Buffer.byteLength(prompt), runId)
 }
