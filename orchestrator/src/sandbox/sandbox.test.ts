@@ -91,6 +91,19 @@ const selectReadonlySandbox = (
 
 const TEST_SOCKET_DENY_PATHS = ['/test/run/docker.sock', '/test/custom/docker.sock'] as const
 
+test('the readonly deny list includes macOS and Linux secret stores', () => {
+  expect(READONLY_LENS_DENY_PATHS).toEqual([
+    '~/.ssh',
+    '~/.aws',
+    '~/.claude/.env',
+    '~/.config/gcloud',
+    '~/Library/Keychains/login.keychain',
+    '~/Library/Keychains/login.keychain-db',
+    '~/.local/share/keyrings',
+    '~/.local/share/kwalletd',
+  ])
+})
+
 const temporaryDirectories: string[] = []
 const temporaryState = () => {
   const directory = mkdtempSync(join(tmpdir(), 'orch-sandbox-state-'))

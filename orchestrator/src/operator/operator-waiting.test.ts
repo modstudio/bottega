@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { notificationCommand } from '../../../shared/operator-notification.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fixtures/workflow.ts'
 import { db } from '../database/db.ts'
@@ -272,26 +271,4 @@ test('a no-project question lists and notifies without a project label', async (
 
   expect(await operatorWaiting()).toMatchObject([{ id: question.number, project: null }])
   expect((await claimOperatorNotifications(db()))[0]?.notification.title).toBe('Ruling needed')
-})
-
-test('notification command prefers the platform adapter without spawning', () => {
-  const all = new Set(['terminal-notifier', 'osascript', 'notify-send'])
-  expect(notificationCommand('darwin', all, 'Title', 'Body', 'http://link')?.argv).toEqual([
-    'terminal-notifier',
-    '-title',
-    'Title',
-    '-message',
-    'Body',
-    '-open',
-    'http://link',
-  ])
-  expect(
-    notificationCommand('darwin', new Set(['osascript']), 'Title', 'Body', 'http://link')?.argv,
-  ).toEqual(['osascript', '-e', 'display notification "Body http://link" with title "Title"'])
-  expect(notificationCommand('linux', all, 'Title', 'Body', 'http://link')?.argv).toEqual([
-    'notify-send',
-    'Title',
-    'Body',
-  ])
-  expect(notificationCommand('win32', all, 'Title', 'Body', 'http://link')).toBeNull()
 })

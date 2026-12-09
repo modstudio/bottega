@@ -1,4 +1,5 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { sendOperatorNotification } from '../../../shared/operator-notification.ts'
 import { isCodexThrottleNotice } from '../transport/codex-throttle.ts'
 
 /**
@@ -541,24 +542,9 @@ export function pendingAgentVoidAllowed(failureKind: string | null): boolean {
   return failureKind === 'stopped' || isNotEvidenceFailure(failureKind)
 }
 
-/**
- * Raise a macOS banner. Detached and never awaited: a notification that could
- * delay or fail a run would be worse than no notification.
- */
+/** Raise a desktop banner without delaying or failing a run. */
 export function notify(title: string, message: string): void {
-  try {
-    const esc = (s: string) => s.replace(/["\\]/g, '\\$&').slice(0, 200)
-    Bun.spawn(
-      [
-        'osascript',
-        '-e',
-        `display notification "${esc(message)}" with title "orch" subtitle "${esc(title)}"`,
-      ],
-      { stdout: 'ignore', stderr: 'ignore', stdin: 'ignore' },
-    ).unref()
-  } catch {
-    /* a missing osascript must not fail a run */
-  }
+  sendOperatorNotification({ title: `orch: ${title}`, body: message.slice(0, 200), link: '' })
 }
 
 /**

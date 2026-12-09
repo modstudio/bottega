@@ -93,6 +93,8 @@ export const READONLY_LENS_DENY_PATHS = [
   READONLY_LENS_OPERATOR_ENV_FILE, // MCP and service tokens
   '~/.config/gcloud', // Google Cloud application credentials
   ...READONLY_LENS_LOGIN_KEYCHAIN_PATHS,
+  '~/.local/share/keyrings', // Linux Secret Service keyrings
+  '~/.local/share/kwalletd', // KDE Wallet stores
 ] as const
 
 /**
