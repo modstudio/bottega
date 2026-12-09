@@ -53,8 +53,8 @@ export async function machineSleepDryRun(
     return decideMachineSleep({ facts, lastBusyAtMs: 'unreadable', nowMs, idleMinutes })
   }
   const hasActivity = facts.some((fact) => fact.state === 'active')
-  let lastBusyAtMs = observedStamp
-  if (lastBusyAtMs === null || hasActivity) {
+  let lastBusyAtMs: number | 'unreadable' = observedStamp ?? nowMs
+  if (observedStamp === null || hasActivity) {
     lastBusyAtMs = dependencies.writeLastBusy(nowMs) ? nowMs : 'unreadable'
   }
   return decideMachineSleep({ facts, lastBusyAtMs, nowMs, idleMinutes })
