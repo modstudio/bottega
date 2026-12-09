@@ -19,7 +19,7 @@ import {
 import { requireLocalBoardRead } from './board-local-read-guard.ts'
 import { type BoardLocality, boardMode } from './board-mode.ts'
 import { type Audience, parseAudience } from './board-policy.ts'
-import { bucketBoardReachDelay } from './board-reach-delay.ts'
+import { BOARD_REACH_DELAY_BUCKETS, bucketBoardReachDelay } from './board-reach-delay.ts'
 import { BOARD_MESSAGE_COLUMNS, type MessageRow } from './board-store.ts'
 
 export const BOARD_REACH_DEFAULT_HOURS = 24
@@ -683,5 +683,8 @@ function renderDelayBuckets(
   label: string,
   buckets: ReturnType<typeof bucketBoardReachDelay>['byKind'][string],
 ): string {
-  return `${label}: <=1 min ${buckets.within1Minute}, 1-10 min ${buckets.from1To10Minutes}, 10-60 min ${buckets.from10To60Minutes}, >1 h ${buckets.over1Hour}, undelivered ${buckets.undelivered}`
+  const delivered = BOARD_REACH_DELAY_BUCKETS.map(
+    (bucket) => `${bucket.label} ${buckets[bucket.bucket]}`,
+  )
+  return `${label}: ${[...delivered, `undelivered ${buckets.undelivered}`].join(', ')}`
 }

@@ -7,6 +7,7 @@ import {
   BOARD_REACH_PAGE_LIMIT,
   type HostedBoardReachPage,
   type HostedBoardReachReceipt,
+  parseBoardPurpose,
 } from './record-board-contract.ts'
 import { type BoardTenant, withBoardTenant } from './record-board-tx.ts'
 import { encodeRecordCursor, type RecordCursor } from './record-cursor.ts'
@@ -17,7 +18,7 @@ const reachReceipt = (row: ReachRow): HostedBoardReachReceipt => ({
   id: String(row.id),
   messageId: String(row.message_id),
   kind: String(row.kind),
-  purpose: String(row.purpose) as HostedBoardReachReceipt['purpose'],
+  purpose: row.purpose == null ? null : parseBoardPurpose(String(row.purpose)),
   authorSession: row.author_session === null ? null : String(row.author_session),
   readerSession: String(row.reader_session),
   readerMachine: row.reader_machine === null ? null : String(row.reader_machine),
@@ -28,7 +29,7 @@ const reachReceipt = (row: ReachRow): HostedBoardReachReceipt => ({
 
 async function readReachRows(
   tx: SQL,
-  input: { since: string; after?: RecordCursor; limit: number },
+  input: { spaceId: string; userId: string; since: string; after?: RecordCursor; limit: number },
 ): Promise<ReachRow[]> {
   const afterAt = input.after?.at ?? input.since
   const afterId = input.after?.id ?? '00000000-0000-0000-0000-000000000000'
@@ -36,14 +37,18 @@ async function readReachRows(
     SELECT receipt.id, receipt.message_id, message.kind, message.purpose,
       message.author_session, receipt.reader_session,
       COALESCE(machine.short_name, machine.display_name, machine.name) AS reader_machine,
-      message.created_at AS posted_at, presence.first_seen AS session_started_at,
+      message.created_at AS posted_at,
+      COALESCE(presence.first_seen, message.created_at) AS session_started_at,
       receipt.delivered_at
     FROM board_receipt receipt
     JOIN board_message message ON message.id=receipt.message_id
-    JOIN board_presence presence
-      ON presence.space_id=message.space_id AND presence.session=receipt.reader_session
+    LEFT JOIN board_presence presence
+      ON presence.space_id=${input.spaceId}::uuid
+      AND presence.user_id=receipt.reader_user_id
+      AND presence.session=receipt.reader_session
     LEFT JOIN machine ON machine.id=presence.machine_id
     WHERE message.created_at >= ${input.since}::timestamptz
+      AND receipt.reader_user_id = ${input.userId}::uuid
       AND (message.created_at, receipt.id) > (${afterAt}::timestamptz, ${afterId}::uuid)
     ORDER BY message.created_at, receipt.id
     LIMIT ${input.limit + 1}
@@ -55,7 +60,13 @@ export async function listHostedBoardReach(
 ): Promise<HostedBoardReachPage> {
   const limit = input.limit ?? BOARD_REACH_PAGE_LIMIT
   return withBoardTenant(input, false, async (tx) => {
-    const rows = await readReachRows(tx, { since: input.since, after: input.after, limit })
+    const rows = await readReachRows(tx, {
+      spaceId: input.spaceId,
+      userId: input.userId,
+      since: input.since,
+      after: input.after,
+      limit,
+    })
     const page = rows.slice(0, limit)
     const last = page.at(-1)
     return {

@@ -3,11 +3,16 @@
 
 import type { HostedBoardReachReceipt } from '../record/record-board-contract.ts'
 
-export type BoardDelayBuckets = {
-  within1Minute: number
-  from1To10Minutes: number
-  from10To60Minutes: number
-  over1Hour: number
+export const BOARD_REACH_DELAY_BUCKETS = [
+  { bucket: 'within1Minute', maximumSeconds: 60, label: '<=1 min' },
+  { bucket: 'from1To10Minutes', maximumSeconds: 600, label: '1-10 min' },
+  { bucket: 'from10To60Minutes', maximumSeconds: 3_600, label: '10-60 min' },
+  { bucket: 'over1Hour', maximumSeconds: null, label: '>1 h' },
+] as const
+
+type BoardDelayBucketKey = (typeof BOARD_REACH_DELAY_BUCKETS)[number]['bucket']
+
+export type BoardDelayBuckets = Record<BoardDelayBucketKey, number> & {
   undelivered: number
 }
 
@@ -26,10 +31,10 @@ function addDelay(buckets: BoardDelayBuckets, row: HostedBoardReachReceipt): voi
   }
   const start = Math.max(Date.parse(row.postedAt), Date.parse(row.sessionStartedAt))
   const seconds = Math.max(0, Date.parse(row.deliveredAt) - start) / 1_000
-  if (seconds <= 60) buckets.within1Minute++
-  else if (seconds <= 600) buckets.from1To10Minutes++
-  else if (seconds <= 3_600) buckets.from10To60Minutes++
-  else buckets.over1Hour++
+  const bucket = BOARD_REACH_DELAY_BUCKETS.find(
+    ({ maximumSeconds }) => maximumSeconds === null || seconds <= maximumSeconds,
+  )
+  if (bucket) buckets[bucket.bucket]++
 }
 
 const groupedBuckets = (

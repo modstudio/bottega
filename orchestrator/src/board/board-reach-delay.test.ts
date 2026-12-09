@@ -80,3 +80,19 @@ test('board reach delay starts at the reader session when it is later than posti
   expect(result.byKind.reply?.within1Minute).toBe(1)
   expect(result.byKind.reply?.over1Hour).toBe(0)
 })
+
+test.each([
+  [60, 'within1Minute'],
+  [61, 'from1To10Minutes'],
+  [600, 'from1To10Minutes'],
+  [601, 'from10To60Minutes'],
+  [3_600, 'from10To60Minutes'],
+  [3_601, 'over1Hour'],
+] as const)('board reach delay assigns %i seconds to %s', (seconds, expectedBucket) => {
+  const deliveredAt = new Date(Date.parse('2026-12-09T12:00:00.000Z') + seconds * 1_000)
+  const result = bucketBoardReachDelay([
+    receipt(`boundary-${seconds}`, { deliveredAt: deliveredAt.toISOString() }),
+  ])
+
+  expect(result.byKind.reply?.[expectedBucket]).toBe(1)
+})

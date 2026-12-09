@@ -30,6 +30,11 @@ import type {
 import { hostedBoardReplyBody } from './record-board-contract.ts'
 
 type BoardRootClient = {
+  listBoardReach(query: {
+    since: string
+    after?: string
+    signal?: AbortSignal
+  }): Promise<HostedBoardReachPage>
   listBoardChanges(
     query: {
       after?: string
@@ -59,6 +64,11 @@ type BoardRootClient = {
 
 function recordBoardRootClient(request: RecordClientRequest): BoardRootClient {
   return {
+    listBoardReach: (query) => {
+      const search = new URLSearchParams({ since: query.since })
+      if (query.after) search.set('after', query.after)
+      return request<HostedBoardReachPage>(`/v1/board/reach?${search}`, { signal: query.signal })
+    },
     listBoardChanges: (query, destination) => {
       const search = new URLSearchParams()
       if (query.after) search.set('after', query.after)
@@ -99,11 +109,6 @@ function recordBoardRootClient(request: RecordClientRequest): BoardRootClient {
 
 function recordBoardMessageClient(request: RecordClientRequest) {
   return {
-    listBoardReach: (query: { since: string; after?: string; signal?: AbortSignal }) => {
-      const search = new URLSearchParams({ since: query.since })
-      if (query.after) search.set('after', query.after)
-      return request<HostedBoardReachPage>(`/v1/board/reach?${search}`, { signal: query.signal })
-    },
     replyBoardMessage: (
       rootId: string,
       input: HostedBoardReplyInput,

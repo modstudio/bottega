@@ -108,7 +108,6 @@ function idleBoardDeps(): RecordBoardDeps {
     failBoardFilingLease: unused,
     readBoardThread: unused,
     boardStatus: unused,
-    listBoardReach: unused,
     putBoardReceipt: unused,
     listBoardChanges: unused,
     takeBoardSuccessor: unused,
