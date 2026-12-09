@@ -30,11 +30,10 @@ import {
   type StoredDoc,
   type StoredRevision,
 } from './record-api-docs.ts'
-import { idleCredentialDeps, idlePortDeps } from './record-api-idle-catalogues.ts'
+import { idleCatalogueDeps } from './record-api-idle-catalogues.ts'
 import { type MemoryQuestionInput, memoryQuestionClient } from './record-api-question.ts'
 import { idleSpaceAgentDeps, memorySpaceAgentClient } from './record-api-space-agents.ts'
 import { type MemoryTaskFlowInput, memoryTaskFlowClient } from './record-api-task-flow.ts'
-import { idleConfigValueDeps } from './record-config-value.ts'
 
 const idleIdentityAndSpaceDeps = () => ({ listInvitations: async () => [] })
 
@@ -150,9 +149,7 @@ export function idleRecordApiDeps() {
     ...idleBoardDeps(),
     ...idleLensDeps(),
     ...idleWorkflowDeps(),
-    ...idlePortDeps(),
-    ...idleCredentialDeps(),
-    ...idleConfigValueDeps(),
+    ...idleCatalogueDeps(),
   }
 }
 
