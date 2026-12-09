@@ -23,7 +23,7 @@ test('config value routes keep list scoped and secret plaintext out of responses
     projectId: null,
     reachSpaceIds: null,
     dekId: crypto.randomUUID(),
-    hint: 'fixt…alue',
+    hint: 'fixt…text',
     rowVersion: 1,
     updatedAt: new Date(0).toISOString(),
   }

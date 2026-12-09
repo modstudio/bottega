@@ -330,10 +330,8 @@ export function createConfigStore(deps: ConfigStoreDeps) {
 
 export const resolveConfig = (deps: ConfigStoreDeps, path: string, project: ConfigProject) =>
   createConfigStore(deps).resolveConfig(path, project)
-export const setConfig = (
-  deps: ConfigStoreDeps,
-  input: SetConfigInput,
-) => createConfigStore(deps).setConfig(input)
+export const setConfig = (deps: ConfigStoreDeps, input: SetConfigInput) =>
+  createConfigStore(deps).setConfig(input)
 export const listConfig = (deps: ConfigStoreDeps, project: ConfigProject, path?: string) =>
   createConfigStore(deps).listConfig(project, path)
 export const deleteConfig = (
