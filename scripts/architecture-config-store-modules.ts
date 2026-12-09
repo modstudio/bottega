@@ -74,6 +74,7 @@ export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
       path: '^(?:orchestrator|hub|shared)/',
       pathNot: [
         exactPath('orchestrator/src/config-store/service.ts'),
+        exactPath('orchestrator/src/config-store/runtime.ts'),
         '(?:\\.test|\\.fixture)\\.ts$|^orchestrator/test/',
         ...primitiveImportAllowance.map(exactPath),
       ],
