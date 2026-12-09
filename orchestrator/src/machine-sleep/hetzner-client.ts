@@ -136,6 +136,7 @@ export async function createHetznerClient(
         ),
       ),
     )
+  const token = credential.value
 
   const transport = options.fetch ?? boundedFetch('hetzner-api')
   const apiOrigin = options.apiOrigin ?? HETZNER_API_ORIGIN
@@ -149,7 +150,7 @@ export async function createHetznerClient(
     const response = await transport(`${apiOrigin}${path}`, {
       ...init,
       headers: {
-        authorization: `Bearer ${credential.value}`,
+        authorization: `Bearer ${token}`,
         ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
         ...init.headers,
       },
@@ -161,7 +162,7 @@ export async function createHetznerClient(
   async function remove(path: string): Promise<void> {
     const response = await transport(`${apiOrigin}${path}`, {
       method: 'DELETE',
-      headers: { authorization: `Bearer ${credential.value}` },
+      headers: { authorization: `Bearer ${token}` },
     })
     if (!response.ok) throw await responseError(response)
   }

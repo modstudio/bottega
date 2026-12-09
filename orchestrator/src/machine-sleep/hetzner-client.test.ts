@@ -15,7 +15,7 @@ const resolveToken: OptionalCredentialResolver = async (identity) => {
   return { state: 'resolved', value: 'test-token' }
 }
 
-const action = { id: 11, status: 'running' }
+const action = { id: 11, status: 'running' as const }
 const server = {
   id: 22,
   name: 'box',
@@ -154,7 +154,7 @@ test('429 refusal reports the provider allowance and reset remedy', async () => 
       'ratelimit-limit': '3600',
       'ratelimit-remaining': '0',
       'ratelimit-reset': '1796821200',
-    })) as typeof fetch
+    })) as unknown as typeof fetch
   const client = await createHetznerClient({ resolveCredential: resolveToken })
   await expect(client.getServer(22)).rejects.toThrow(
     'Hetzner API rate limit reached (0 of 3600 requests remain)\nrefusal: hetzner.rate-limit\ncleared by: retry after 1796821200',
@@ -166,7 +166,7 @@ test('setting the account token clears the missing-token refusal', async () => {
   globalThis.fetch = (async () => {
     called = true
     return json({})
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   await expect(
     createHetznerClient({ resolveCredential: async () => ({ state: 'absent' }) }),
   ).rejects.toThrow(
