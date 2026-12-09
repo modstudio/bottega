@@ -39,6 +39,7 @@ import {
 } from './architecture-hub-packages.ts'
 import { identityModules } from './architecture-identity-modules.ts'
 import { landingTreeModules } from './architecture-landing-tree.ts'
+import { machineSleepModules } from './architecture-machine-sleep-modules.ts'
 import { mailModules } from './architecture-mail-modules.ts'
 import { mcpModules } from './architecture-mcp-modules.ts'
 import { metricModules } from './architecture-metric-modules.ts'
@@ -612,6 +613,7 @@ const declaredModules: ArchitectureModule[] = [
   ...confinementModules,
   ...setupModuleSpecs.map((spec) => module(spec.file, [...spec.allowed, ...spec.typeOnlyAllowed])),
   ...spareModules,
+  ...machineSleepModules,
   module('orchestrator/src/runtime/standard-calibration.ts', [
     './calibration-port.ts',
     '../review/review-calibration.ts',

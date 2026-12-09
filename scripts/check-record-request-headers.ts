@@ -25,6 +25,8 @@ const THIRD_PARTY_BEARER_HEADER_FILES = {
     'external model provider endpoint, not the record API or hosted hub',
   'orchestrator/src/transport/transport-acp.ts':
     'agent transport authentication, not the record API or hosted hub',
+  'orchestrator/src/machine-sleep/hetzner-client.ts':
+    'Hetzner Cloud provider authentication, not the record API or hosted hub',
   'shared/typed-question/client.ts':
     'external typed-question provider endpoint, not the record API or hosted hub',
 } as const
@@ -33,6 +35,8 @@ const NON_RECORD_FETCH_FILES = {
   'orchestrator/src/agent/model-host.ts': 'model host endpoint, not the record API',
   'orchestrator/src/agent/openrouter-key-budget.ts':
     'external model provider endpoint, not the record API',
+  'orchestrator/src/machine-sleep/hetzner-client.ts':
+    'Hetzner Cloud and instance-metadata endpoints, not the record API',
   'scripts/record-rehearse.ts': 'Fly Machines API, not the record API',
   'scripts/smoke-binary.ts': 'ephemeral smoke-test servers, not the record API',
   'shared/bounded-fetch.ts': 'defines the transport passed into tracedRecordFetch',
