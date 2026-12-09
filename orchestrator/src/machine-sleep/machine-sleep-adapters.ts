@@ -2,22 +2,15 @@
 /** Gathers machine-local idle facts and owns the durable last-busy observation. */
 
 import type { Database } from 'bun:sqlite'
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
-import { pidAlive } from '../../../shared/process-identity.ts'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import { pidAlive } from '../../../shared/process-identity.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import { db } from '../database/db.ts'
 import { capacityWaitSinceForRun } from '../events.ts'
-import { operatorWaiting } from '../operator/operator-waiting.ts'
+import { inboxQuestionGroups, waitingQuestions } from '../question-store/question-store-read.ts'
 import { recordedRunLivenessFacts, runAlive } from '../run/run-alive.ts'
 import { runLeaseState } from '../run/run-lease.ts'
 import { recordedOwnerProcess } from '../run/run-owner-session-liveness.ts'
@@ -76,12 +69,11 @@ function hasLiveRun(database: Database, nowMs: number): boolean {
 }
 
 async function hasOpenOrWaitingQuestion(database: Database): Promise<boolean> {
-  if ((await operatorWaiting(database)).length > 0) return true
-  return Boolean(
-    database
-      .query('SELECT 1 FROM question WHERE answered_at IS NULL AND closed_at IS NULL LIMIT 1')
-      .get(),
-  )
+  const [waiting, inbox] = await Promise.all([
+    waitingQuestions(database),
+    inboxQuestionGroups(database),
+  ])
+  return waiting.length > 0 || inbox.run.length > 0
 }
 
 function hasCapacityWait(database: Database): boolean {
@@ -94,22 +86,25 @@ function hasCapacityWait(database: Database): boolean {
 function hasTerminalSession(): boolean {
   const loginctl = Bun.which('loginctl')
   if (!loginctl) throw new Error('loginctl is not installed')
-  const listed = startBoundedSync(
-    [loginctl, 'list-sessions', '--no-legend', '--no-pager'],
-    { budget: 'process-table' },
-  )
-  if (listed.exitCode !== 0) throw new Error(listed.stderr.trim() || 'loginctl list-sessions failed')
+  const listed = startBoundedSync([loginctl, 'list-sessions', '--no-legend', '--no-pager'], {
+    budget: 'process-table',
+  })
+  if (listed.exitCode !== 0)
+    throw new Error(
+      'loginctl list-sessions failed; inspect it with `loginctl list-sessions --no-legend --no-pager`',
+    )
   const sessionIds = listed.stdout
     .split('\n')
     .map((line) => line.trim().split(/\s+/, 1)[0])
     .filter((id): id is string => Boolean(id))
   for (const id of sessionIds) {
-    const shown = startBoundedSync(
-      [loginctl, 'show-session', id, '-p', 'Type', '-p', 'Remote'],
-      { budget: 'process-table' },
-    )
+    const shown = startBoundedSync([loginctl, 'show-session', id, '-p', 'Type', '-p', 'Remote'], {
+      budget: 'process-table',
+    })
     if (shown.exitCode !== 0)
-      throw new Error(shown.stderr.trim() || `loginctl show-session ${id} failed`)
+      throw new Error(
+        `loginctl show-session ${id} failed; inspect it with \`loginctl show-session ${id} -p Type -p Remote\``,
+      )
     const values = new Map(
       shown.stdout
         .trim()
@@ -125,9 +120,7 @@ function hasArchitectPresence(database: Database, nowMs: number, idleMinutes: nu
   const cutoff = new Date(nowMs - idleMinutes * 60_000).toISOString()
   return Boolean(
     database
-      .query(
-        "SELECT 1 FROM presence WHERE role='architect' AND machine=? AND last_seen>=? LIMIT 1",
-      )
+      .query("SELECT 1 FROM presence WHERE role='architect' AND machine=? AND last_seen>=? LIMIT 1")
       .get(hostname(), cutoff),
   )
 }
@@ -162,7 +155,7 @@ export async function gatherMachineSleepFacts(
   ])
 }
 
-export function machineSleepLastBusyPath(env: NodeJS.ProcessEnv = process.env): string {
+function machineSleepLastBusyPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(concernStateDirectory('orchestrator', env), LAST_BUSY_FILE)
 }
 
@@ -190,9 +183,13 @@ export function writeMachineSleepLastBusy(
   const temporary = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`
   try {
     mkdirSync(directory, { recursive: true, mode: 0o700 })
-    writeFileSync(temporary, `${JSON.stringify({ last_busy_at: new Date(atMs).toISOString() })}\n`, {
-      mode: 0o600,
-    })
+    writeFileSync(
+      temporary,
+      `${JSON.stringify({ last_busy_at: new Date(atMs).toISOString() })}\n`,
+      {
+        mode: 0o600,
+      },
+    )
     renameSync(temporary, path)
     chmodSync(path, 0o600)
     return true

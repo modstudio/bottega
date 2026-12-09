@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import type { MachineConfigKey } from '../../../shared/machine-config.ts'
 import {
-  machineSleepDryRun,
   type MachineSleepCommandDependencies,
+  machineSleepDryRun,
 } from './machine-sleep-command.ts'
 import { MACHINE_SLEEP_FACT_NAMES, type MachineSleepFact } from './machine-sleep-decision.ts'
 
@@ -16,7 +16,9 @@ function dependencies(
   return {
     readFileValue: () => 'hetzner',
     readValue: ((key: MachineConfigKey) =>
-      key === 'machine.sleep.idle_minutes' ? 30 : '') as MachineSleepCommandDependencies['readValue'],
+      key === 'machine.sleep.idle_minutes'
+        ? 30
+        : '') as MachineSleepCommandDependencies['readValue'],
     gatherFacts: async () => clearFacts(),
     readLastBusy: () => NOW - 30 * 60_000,
     writeLastBusy: () => true,

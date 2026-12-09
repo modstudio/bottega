@@ -417,8 +417,7 @@ function registerMachineInspectionCommands(program: Command): void {
   registerLaunchAgentRefreshCommand(program, { log })
 }
 
-function registerMachineAttentionCommands(program: Command): void {
-  registerMachineInspectionCommands(program)
+function registerMachineSleepCommand(program: Command): void {
   program
     .command('sleep')
     .description('report whether this machine is idle enough to sleep')
@@ -431,6 +430,11 @@ function registerMachineAttentionCommands(program: Command): void {
       )
       log(formatMachineSleepVerdict(await machineSleepDryRun()))
     })
+}
+
+function registerMachineAttentionCommands(program: Command): void {
+  registerMachineInspectionCommands(program)
+  registerMachineSleepCommand(program)
   program
     .command('rename')
     .description('change this machine name')

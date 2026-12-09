@@ -3,9 +3,9 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  type MachineConfigKey,
   readMachineFileValue,
   readMachineValue,
-  type MachineConfigKey,
 } from '../../../shared/machine-config.ts'
 import {
   gatherMachineSleepFacts,
