@@ -7,33 +7,52 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startBoundedSync } from '../shared/bounded-process.ts'
 import { gitAt } from '../shared/git.ts'
+import { splitNulPaths } from '../shared/git-path-list.ts'
 import { LAUNCHD_TEMPLATE_OWNERS } from '../shared/launchd-owners.ts'
 
 const PLATFORM_GUARD_WINDOW_LINES = 8
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const MANIFEST_PATH = 'scripts/platform-assumptions.json'
-const MACOS_CONSTRUCT_SOURCES = [
-  String.raw`\blaunchctl\b`,
-  String.raw`\bbrew\s+install\b`,
-  String.raw`\bplutil\b`,
-  String.raw`\bosascript\b`,
-  String.raw`\bstat\s+-f\b`,
-  String.raw`\bopen\s+-`,
-  String.raw`(?:~\/|\$HOME\/|__HOME__\/|\/)Library\/`,
+const MACOS_CONSTRUCT_DEFINITIONS = [
+  { source: String.raw`\blaunchctl\b`, tokenParts: ['launch', 'ctl'], sampleAffixes: ['', ''] },
+  {
+    source: String.raw`\bbrew\s+install\b`,
+    tokenParts: ['brew', ' install'],
+    sampleAffixes: ['', ''],
+  },
+  { source: String.raw`\bplutil\b`, tokenParts: ['plu', 'til'], sampleAffixes: ['', ''] },
+  { source: String.raw`\bosascript\b`, tokenParts: ['osa', 'script'], sampleAffixes: ['', ''] },
+  { source: String.raw`\bstat\s+-f\b`, tokenParts: ['stat', ' -f'], sampleAffixes: ['', ''] },
+  { source: String.raw`\bopen\s+-`, tokenParts: ['open', ' -'], sampleAffixes: ['', 'a'] },
+  {
+    source: String.raw`(?:~\/|\$HOME\/|__HOME__\/|\/)Library\/`,
+    tokenParts: ['Library', '/'],
+    sampleAffixes: ['/', ''],
+  },
 ] as const
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const WRONG_PLATFORM_REMEDY_SOURCE = String.raw`\b(?:(?:${LAUNCHD_TEMPLATE_OWNERS.map(
   ({ command }) => escapeRegex(command),
 ).join('|')})\b|launchdOwnerCommand\s*\()`
-const MACOS_CONSTRUCTS = MACOS_CONSTRUCT_SOURCES.map((source) => new RegExp(source, 'i'))
+const MACOS_CONSTRUCTS = MACOS_CONSTRUCT_DEFINITIONS.map(({ source }) => new RegExp(source, 'i'))
 const WRONG_PLATFORM_REMEDY = new RegExp(WRONG_PLATFORM_REMEDY_SOURCE)
-export const PLATFORM_ASSUMPTION_DETECTORS = [...MACOS_CONSTRUCTS, WRONG_PLATFORM_REMEDY]
-export const PLATFORM_ASSUMPTION_SEARCH_PATTERN = PLATFORM_ASSUMPTION_DETECTORS.map(
-  ({ source }) => source,
-).join('|')
+const PLATFORM_ASSUMPTION_DETECTORS = [...MACOS_CONSTRUCTS, WRONG_PLATFORM_REMEDY]
+const LAUNCHD_OWNER_COMMAND_TOKEN = ['launchdOwner', 'Command'].join('')
+const PLATFORM_ASSUMPTION_DETECTOR_SAMPLES = [
+  ...MACOS_CONSTRUCT_DEFINITIONS.map(
+    ({ tokenParts, sampleAffixes }) =>
+      `${sampleAffixes[0]}${tokenParts.join('')}${sampleAffixes[1]}`,
+  ),
+  ...LAUNCHD_TEMPLATE_OWNERS.map(({ command }) => command),
+  `${LAUNCHD_OWNER_COMMAND_TOKEN}(`,
+] as const
+const PLATFORM_ASSUMPTION_PREFILTER_TOKENS = [
+  ...MACOS_CONSTRUCT_DEFINITIONS.map(({ tokenParts }) => tokenParts.join('')),
+  ...LAUNCHD_TEMPLATE_OWNERS.map(({ command }) => command),
+  LAUNCHD_OWNER_COMMAND_TOKEN,
+] as const
 const PLATFORM_GUARD =
   /process\.platform|\b(?:os\.)?platform\s*\(|\buname\b|\bcase\b[^\n]*(?:darwin|linux)|\b(?:darwin|linux)\b\s*:|(?:===?|!==?)\s*['"](?:darwin|linux)['"]|['"](?:darwin|linux)['"]\s*(?:===?|!==?)|\b(?:darwin|linux)\b\s*\)/i
 
@@ -111,11 +130,11 @@ function findingCounts(findings: readonly PlatformFinding[]) {
 
 function exemptionViolations(
   manifest: PlatformAssumptionsManifest,
-  coveredFiles: ReadonlySet<string>,
+  filesWithCoveredTokens: ReadonlySet<string>,
 ): string[] {
   return Object.entries(manifest.exemptions).flatMap(([file, reason]) => {
     if (!reason.trim()) return [`${file}: macOS-only exemption reason must not be empty`]
-    if (!coveredFiles.has(file)) {
+    if (!filesWithCoveredTokens.has(file)) {
       return [`${file}: macOS-only exemption is stale; remove it from ${MANIFEST_PATH}`]
     }
     return []
@@ -186,29 +205,51 @@ export function platformAssumptionViolations(
   findings: readonly PlatformFinding[],
   manifest: PlatformAssumptionsManifest,
   baseManifest: PlatformAssumptionsManifest | null,
-  coveredFiles: ReadonlySet<string> = new Set(),
+  filesWithCoveredTokens: ReadonlySet<string> = new Set(),
 ): string[] {
   return [
-    ...exemptionViolations(manifest, coveredFiles),
+    ...exemptionViolations(manifest, filesWithCoveredTokens),
     ...newFindingViolations(findings, manifest),
     ...staleBaselineViolations(findingCounts(findings), manifest),
     ...baselineGrowthViolations(manifest, baseManifest),
   ]
 }
 
-function candidateFiles(): string[] {
-  const result = startBoundedSync(
-    ['rg', '-l', '-0', '-i', PLATFORM_ASSUMPTION_SEARCH_PATTERN, '.'],
-    { budget: 'process-table', cwd: ROOT },
-  )
-  if (result.exitCode !== 0 && result.exitCode !== 1) {
-    throw new Error('could not search production files; install ripgrep, then rerun bun run check')
+export function candidateFiles(): string[] {
+  if (!PLATFORM_ASSUMPTION_DETECTOR_SAMPLES.every(platformAssumptionPrefilterAdmits)) {
+    throw new Error('platform-assumption detector sample is missing from the fixed-token prefilter')
   }
-  return result.stdout
-    .split('\0')
-    .map((path) => path.replace(/^\.\//, ''))
-    .filter((path) => path && productionFile(path))
-    .sort()
+  const result = gitAt(ROOT, [
+    'grep',
+    '-l',
+    '-z',
+    '-i',
+    '-F',
+    ...PLATFORM_ASSUMPTION_PREFILTER_TOKENS.flatMap((token) => ['-e', token]),
+    '--',
+  ])
+  if (result.code !== 0 && result.code !== 1) {
+    const detail = result.timedOut
+      ? 'git grep exceeded its bounded-call deadline'
+      : result.stderr.trim() || `git grep exited ${result.code}`
+    throw new Error(`could not search tracked production files: ${detail}`)
+  }
+  return splitNulPaths(result.stdout).filter(productionFile).sort()
+}
+
+function platformAssumptionPrefilterAdmits(text: string): boolean {
+  const normalized = text.toLowerCase()
+  return PLATFORM_ASSUMPTION_PREFILTER_TOKENS.some((token) =>
+    normalized.includes(token.toLowerCase()),
+  )
+}
+
+export function filesWithCoveredTokens(files: Readonly<Record<string, string>>): Set<string> {
+  return new Set(
+    Object.entries(files)
+      .filter(([, text]) => PLATFORM_ASSUMPTION_DETECTORS.some((pattern) => pattern.test(text)))
+      .map(([file]) => file),
+  )
 }
 
 export function manifestAtBase(base: string): PlatformAssumptionsManifest | null {
@@ -256,7 +297,7 @@ if (import.meta.main) {
       findings,
       manifest,
       manifestAtBase(base),
-      new Set(Object.keys(files)),
+      filesWithCoveredTokens(files),
     )
     for (const violation of violations) console.error(violation)
     if (violations.length) process.exit(1)

@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import {
+  candidateFiles,
+  filesWithCoveredTokens,
   manifestAtBase,
-  PLATFORM_ASSUMPTION_DETECTORS,
-  PLATFORM_ASSUMPTION_SEARCH_PATTERN,
   type PlatformAssumptionsManifest,
   platformAssumptionFindings,
   platformAssumptionViolations,
@@ -84,10 +85,14 @@ describe('platform assumptions', () => {
     )
   })
 
-  test('the search pattern admits every detector pattern', () => {
-    for (const detector of PLATFORM_ASSUMPTION_DETECTORS) {
-      expect(PLATFORM_ASSUMPTION_SEARCH_PATTERN).toContain(detector.source)
-    }
+  test('file selection uses tracked files without spawning ripgrep', () => {
+    const source = readFileSync(new URL('./check-platform-assumptions.ts', import.meta.url), 'utf8')
+    expect(source).not.toMatch(/startBoundedSync\(\s*\[\s*['"]rg['"]/)
+    expect(candidateFiles()).toContain('scripts/check-platform-assumptions.ts')
+  })
+
+  test('the fixed-token prefilter admits every detector sample', () => {
+    expect(() => candidateFiles()).not.toThrow()
   })
 
   test('an existing base without the manifest has no base manifest', () => {
@@ -107,6 +112,23 @@ describe('platform assumptions', () => {
     }
     expect(platformAssumptionViolations([], manifest, manifest, new Set())).toContain(
       'shared/old.ts: macOS-only exemption is stale; remove it from scripts/platform-assumptions.json',
+    )
+  })
+
+  test('an exemption is stale when its file has no covered token', () => {
+    const manifest: PlatformAssumptionsManifest = {
+      exemptions: { 'shared/plain.ts': 'macOS-only by design' },
+      baseline: {},
+    }
+    expect(
+      platformAssumptionViolations(
+        [],
+        manifest,
+        manifest,
+        filesWithCoveredTokens({ 'shared/plain.ts': 'export const plain = true' }),
+      ),
+    ).toContain(
+      'shared/plain.ts: macOS-only exemption is stale; remove it from scripts/platform-assumptions.json',
     )
   })
 })
