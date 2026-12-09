@@ -16,10 +16,19 @@ export function notificationCommand(
   link: string,
 ): NotificationCommand {
   if (platform === 'darwin' && available.has('terminal-notifier')) {
-    return { argv: ['terminal-notifier', '-title', title, '-message', body, '-open', link] }
+    return {
+      argv: [
+        'terminal-notifier',
+        '-title',
+        title,
+        '-message',
+        body,
+        ...(link ? ['-open', link] : []),
+      ],
+    }
   }
   if (platform === 'darwin' && available.has('osascript')) {
-    const message = `${body} ${link}`
+    const message = link ? `${body} ${link}` : body
     return {
       argv: [
         'osascript',
