@@ -59,6 +59,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-claude-mcp-bin.ts',
       './setup-gh-sign-in.ts',
       './harness-install-prerequisites.ts',
+      './docker-prerequisites.ts',
       './setup-schedule-policy.ts',
       './setup-schedule-runtime.ts',
       './setup-settings-fact.ts',
@@ -66,6 +67,20 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     ],
     typeOnlyAllowed: [],
     reason: 'Keep read-only machine setup facts independent of stores, agents, routing, and CLI.',
+  },
+  {
+    name: 'setup-docker-prerequisites-boundary',
+    file: 'orchestrator/src/setup/docker-prerequisites.ts',
+    allowed: [
+      'node:fs',
+      'node:os',
+      '../../../shared/bounded-process.ts',
+      '../../../shared/brand.ts',
+      '../resources/docker-executable.ts',
+    ],
+    typeOnlyAllowed: ['./setup-engine.ts'],
+    reason:
+      'Keep bounded Docker prerequisite probes and their pure notice policy independent of setup stores and command presentation.',
   },
   {
     name: 'setup-claude-mcp-bin-boundary',
@@ -223,6 +238,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/brand.ts',
       '../../../shared/schedule-policy.ts',
       './developer-node.ts',
+      './docker-prerequisites.ts',
       './harness-install-prerequisites.ts',
       './provider-credential-trust-notice.ts',
       './setup-github-token.ts',

@@ -3,7 +3,11 @@
 import { readFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { type BoundedResult, startBounded } from '../../../shared/bounded-process.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import type { SetupNotice } from './setup-engine.ts'
+
+const DOCKER_GROUP = DOCKER_EXECUTABLE
 
 export type DockerOsRelease = {
   id: string | null
@@ -79,9 +83,9 @@ export async function gatherDockerSetupFact(
   osRelease: DockerOsRelease | null = platform === 'linux' ? readDockerOsRelease() : null,
 ): Promise<DockerSetupFact> {
   const [engine, composePlugin, daemon, groups] = await Promise.all([
-    probe(runner, ['docker', '--version']),
-    probe(runner, ['docker', 'compose', 'version']),
-    probe(runner, ['docker', 'info']),
+    probe(runner, [DOCKER_EXECUTABLE, '--version']),
+    probe(runner, [DOCKER_EXECUTABLE, 'compose', 'version']),
+    probe(runner, [DOCKER_EXECUTABLE, 'info']),
     platform === 'linux' ? probe(runner, ['id', '-nG']) : Promise.resolve(null),
   ])
   return {
@@ -90,7 +94,7 @@ export async function gatherDockerSetupFact(
     daemon: daemon?.exitCode === 0,
     userInGroup:
       platform === 'linux'
-        ? groups?.exitCode === 0 && groups.stdout.split(/\s+/).includes('docker')
+        ? groups?.exitCode === 0 && groups.stdout.split(/\s+/).includes(DOCKER_GROUP)
         : null,
     user: username,
     osRelease,
@@ -126,7 +130,7 @@ function dockerInstallFix(family: 'ubuntu' | 'debian'): string {
     `printf 'Types: deb\\nURIs: https://download.docker.com/linux/${family}\\nSuites: %s\\nComponents: stable\\nArchitectures: %s\\nSigned-By: /etc/apt/keyrings/docker.asc\\n' "$docker_codename" "$(dpkg --print-architecture)" | sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null`,
     'sudo apt-get update',
     'sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin',
-    'rerun bottega machine setup plan',
+    `rerun ${PLATFORM_SLUG} machine setup plan`,
   ].join('\n')
 }
 
@@ -136,16 +140,68 @@ function shellQuote(value: string): string {
 
 function manualInstallFix(platform: NodeJS.Platform, family: 'ubuntu' | 'debian' | null): string {
   if (platform === 'darwin') {
-    return 'Install Docker Desktop from https://docs.docker.com/desktop/setup/install/mac-install/, start it, then rerun bottega machine setup plan'
+    return `Install Docker Desktop from https://docs.docker.com/desktop/setup/install/mac-install/, start it, then rerun ${PLATFORM_SLUG} machine setup plan`
   }
   if (platform === 'linux' && family) return dockerInstallFix(family)
-  return 'Install Docker Engine and the Compose plugin for this distribution from https://docs.docker.com/engine/install/, then rerun bottega machine setup plan'
+  return `Install Docker Engine and the Compose plugin for this distribution from https://docs.docker.com/engine/install/, then rerun ${PLATFORM_SLUG} machine setup plan`
+}
+
+type DockerNoticeContext = DockerNoticeInput & {
+  family: 'ubuntu' | 'debian' | null
+  installFix: string
+  neededBy: string
+}
+
+function engineNotice(context: DockerNoticeContext): SetupNotice | null {
+  if (context.docker.engine) return null
+  return {
+    message: `Docker Engine is missing on ${context.platform}/${context.arch}; ${context.neededBy}`,
+    fix: context.installFix,
+    blocking: false,
+  }
+}
+
+function composeNotice(context: DockerNoticeContext): SetupNotice | null {
+  if (context.docker.composePlugin) return null
+  return {
+    message: `the Docker Compose plugin is missing on ${context.platform}/${context.arch}; ${context.neededBy}`,
+    fix:
+      context.platform === 'linux' && context.family && context.docker.engine
+        ? `sudo apt-get update\nsudo apt-get install -y docker-compose-plugin\nrerun ${PLATFORM_SLUG} machine setup plan`
+        : context.installFix,
+    blocking: false,
+  }
+}
+
+function daemonNotice(context: DockerNoticeContext): SetupNotice | null {
+  const permissionFailure =
+    context.platform === 'linux' && context.docker.engine && !context.docker.userInGroup
+  if (context.docker.daemon || permissionFailure) return null
+  return {
+    message: `the Docker daemon is not running; ${context.neededBy}`,
+    fix:
+      context.platform === 'darwin'
+        ? `Start Docker Desktop, then rerun ${PLATFORM_SLUG} machine setup plan`
+        : context.platform === 'linux'
+          ? `sudo systemctl enable --now docker\nrerun ${PLATFORM_SLUG} machine setup plan`
+          : context.installFix,
+    blocking: false,
+  }
+}
+
+function groupNotice(context: DockerNoticeContext): SetupNotice | null {
+  if (context.platform !== 'linux' || context.docker.userInGroup !== false) return null
+  return {
+    message: `${context.docker.user} is not in the docker group; ${context.neededBy}`,
+    fix: `The docker group is root-equivalent. Run sudo usermod -aG docker ${shellQuote(context.docker.user)}, then log in again (or run newgrp docker) before rerunning ${PLATFORM_SLUG} machine setup plan`,
+    blocking: false,
+  }
 }
 
 /** Return one non-blocking notice for each unavailable Docker prerequisite. */
 export function dockerPrerequisiteNotices(input: DockerNoticeInput): SetupNotice[] {
   if (input.projects.length === 0) return []
-  const { docker, platform, arch } = input
+  const { docker, platform } = input
   if (
     docker.engine &&
     docker.composePlugin &&
@@ -154,46 +210,17 @@ export function dockerPrerequisiteNotices(input: DockerNoticeInput): SetupNotice
   ) {
     return []
   }
-  const projects = input.projects.join(', ')
-  const neededBy = `needed by Docker-run project(s) ${projects}`
   const family = platform === 'linux' ? linuxFamily(docker.osRelease) : null
-  const installFix = manualInstallFix(platform, family)
-  const notices: SetupNotice[] = []
-  if (!docker.engine) {
-    notices.push({
-      message: `Docker Engine is missing on ${platform}/${arch}; ${neededBy}`,
-      fix: installFix,
-      blocking: false,
-    })
+  const context: DockerNoticeContext = {
+    ...input,
+    family,
+    installFix: manualInstallFix(platform, family),
+    neededBy: `needed by Docker-run project(s) ${input.projects.join(', ')}`,
   }
-  if (!docker.composePlugin) {
-    notices.push({
-      message: `the Docker Compose plugin is missing on ${platform}/${arch}; ${neededBy}`,
-      fix:
-        platform === 'linux' && family && docker.engine
-          ? 'sudo apt-get update\nsudo apt-get install -y docker-compose-plugin\nrerun bottega machine setup plan'
-          : installFix,
-      blocking: false,
-    })
-  }
-  if (!docker.daemon && (platform !== 'linux' || docker.engine === false || docker.userInGroup)) {
-    notices.push({
-      message: `the Docker daemon is not running; ${neededBy}`,
-      fix:
-        platform === 'darwin'
-          ? 'Start Docker Desktop, then rerun bottega machine setup plan'
-          : platform === 'linux'
-            ? 'sudo systemctl enable --now docker\nrerun bottega machine setup plan'
-            : installFix,
-      blocking: false,
-    })
-  }
-  if (platform === 'linux' && docker.userInGroup === false) {
-    notices.push({
-      message: `${docker.user} is not in the docker group; ${neededBy}`,
-      fix: `The docker group is root-equivalent. Run sudo usermod -aG docker ${shellQuote(docker.user)}, then log in again (or run newgrp docker) before rerunning bottega machine setup plan`,
-      blocking: false,
-    })
-  }
-  return notices
+  return [
+    engineNotice(context),
+    composeNotice(context),
+    daemonNotice(context),
+    groupNotice(context),
+  ].filter((notice): notice is SetupNotice => notice !== null)
 }

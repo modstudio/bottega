@@ -415,6 +415,19 @@ function systemdLingerMessage(schedules: SetupFacts['schedules']): string {
     : 'systemd user timers stop at logout because linger is off'
 }
 
+function dockerNotices(machine: SetupFacts, repositories: RepositoryFacts[]): SetupNotice[] {
+  if ((machine.machineLevel !== 'full' && machine.machineLevel !== null) || !machine.docker)
+    return []
+  return dockerPrerequisiteNotices({
+    platform: machine.os.platform,
+    arch: machine.os.arch,
+    docker: machine.docker,
+    projects: repositories
+      .filter(({ runsThroughDocker }) => runsThroughDocker)
+      .map(({ name }) => name),
+  })
+}
+
 function machineNotices(
   machine: SetupFacts,
   githubTokenProbe: GitHubTokenProbe,
@@ -449,18 +462,7 @@ function machineNotices(
       })
     }
   }
-  if ((machine.machineLevel === 'full' || machine.machineLevel === null) && machine.docker) {
-    notices.push(
-      ...dockerPrerequisiteNotices({
-        platform: machine.os.platform,
-        arch: machine.os.arch,
-        docker: machine.docker,
-        projects: repositories
-          .filter(({ runsThroughDocker }) => runsThroughDocker)
-          .map(({ name }) => name),
-      }),
-    )
-  }
+  notices.push(...dockerNotices(machine, repositories))
   if (machine.installationKind === 'distribution' && machine.os?.platform === 'linux') {
     const schedulesRequired =
       (machine.schedules ?? []).some(({ installed }) => installed) ||
