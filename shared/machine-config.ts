@@ -105,6 +105,9 @@ export const MACHINE_CONFIG = {
     default: KEYSTORE_DEFAULT,
     values: KEYSTORE_VALUES,
   },
+  'machine.sleep.provider': { type: 'string', default: '' },
+  'machine.sleep.idle_minutes': { type: 'integer', default: 30 },
+  'machine.sleep.keep_snapshots': { type: 'integer', default: 2 },
   ...DELEGATION_MACHINE_CONFIG,
   'model_host.url': {
     environment: 'BOTTEGA_MODEL_HOST_URL',
