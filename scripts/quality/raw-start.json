@@ -15,7 +15,6 @@
     "orchestrator/src/agent/model-host.ts": 1,
     "orchestrator/src/check/check-commands.ts": 1,
     "orchestrator/src/database/release-update.ts": 2,
-    "orchestrator/src/failure/failure.ts": 1,
     "orchestrator/src/focused-test/focused-test-broker.ts": 1,
     "orchestrator/src/gate/gate-broker.ts": 3,
     "orchestrator/src/gate/gate-run.ts": 3,
