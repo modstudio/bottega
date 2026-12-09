@@ -70,7 +70,6 @@ import {
   writeDispatchState,
   writeGeneratedSchema,
 } from './run-artifacts.ts'
-import { persistBoundPrompt } from './run-board-prompt.ts'
 import { executorClaimFacts, installExecutorPushGuard } from './run-claim-executor.ts'
 import { admitFreshRepositoryRun, type HostCapacityWaitDeps } from './run-claim-host-capacity.ts'
 import type { RunWorkflowBinding } from './run-claim-inheritance.ts'
@@ -100,6 +99,7 @@ import { HARNESS_AGENT } from './run-executor.ts'
 import { nextRunNumber } from './run-number.ts'
 import { carriedRefusalFailure } from './run-prelaunch-refusal.ts'
 import { errorTail } from './run-process.ts'
+import { recordRunPrompt } from './run-prompt-record.ts'
 import { readOnlyWorktreeStepRecorder, recordRunWorktree } from './run-resource-step-recording.ts'
 import { prepareResumeBranchIfNeeded, restoreResumeIfNeeded } from './run-resume-claim.ts'
 import { claimIdentity, resumeFacts } from './run-resume-kind.ts'
@@ -598,7 +598,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
   mkdirSync(scratchDir, { recursive: true })
   prompt = bindRunBound(prompt, resume.isFirstTurn, opts.job, timeoutMs, scratchDir)
   prompt = `${replyFileInstruction(replySchemaName, scratchDir)}\n\n${prompt}`
-  persistBoundPrompt(promptPath, prompt, claim.id)
+  recordRunPrompt(promptPath, prompt, claim.id)
   writeDispatchState(claim.id, {
     deliverables: declaredDeliverables,
     timeoutMinutes: timeoutMinutes ?? null,
@@ -970,7 +970,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
       // The original file remains the caller's resumable spec. The bound file
       // and row describe what was actually sent after the worktree had an
       // address, which is the evidence an audit needs.
-      persistBoundPrompt(promptPath, prompt, claim.id)
+      recordRunPrompt(promptPath, prompt, claim.id)
       installExecutorPushGuard(execution.harness, worktree, claim.id)
       await bindRecordedRunCursor(claim.id)
     }

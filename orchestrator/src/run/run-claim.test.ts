@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
@@ -12,13 +13,13 @@ import {
   recordMigrationDispatchRefusal,
   setMigrationDrain,
 } from '../database/migration-drain.ts'
-import { upsertProject } from '../project/projects.ts'
 import { delegationMode } from '../jobs/delegation.ts'
 import { job } from '../jobs/jobs.ts'
+import { upsertProject } from '../project/projects.ts'
+import { sha } from './prompt-sha.ts'
 import { claimRun } from './run-claim.ts'
 import { harnessHandoff } from './run-control.ts'
 import { harnessAgent } from './run-harness-launch.ts'
-import { sha } from './prompt-sha.ts'
 import { runProjectAttribution } from './run-project-attribution.ts'
 import { RUN_REFERENCE_REFUSAL } from './run-task-reference.ts'
 
@@ -88,7 +89,7 @@ test('an in-process harness claim records its prompt for handoff', async () => {
       record_id: claimed.claim.id,
       prompt_path: join(dirname(claimed.promptPath), 'bound-prompt.txt'),
       working_directory: claimed.cwd,
-      finish_command: `bottega run finish ${claimed.claim.id}`,
+      finish_command: `${PLATFORM_SLUG} run finish ${claimed.claim.id}`,
     })
   } finally {
     rmSync(runsDir, { recursive: true, force: true })
