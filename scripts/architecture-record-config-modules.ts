@@ -11,6 +11,12 @@ const module = (file: string, allowed: string[]) => ({
 })
 
 export const recordConfigModules = [
+  module('orchestrator/src/record/record-api-config-access-routes.ts', [
+    'hono',
+    'zod',
+    './record-auth.ts',
+    './record-config.ts',
+  ]),
   module('orchestrator/src/record/record-api-config-value-routes.ts', [
     '../../../shared/config-store/core.ts',
     '../../../shared/credential.ts',

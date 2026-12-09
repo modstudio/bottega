@@ -1,6 +1,7 @@
 // concern: config-store-service
 /** The one config read/write service. It alone composes record calls with secret sealing/opening. */
 
+import type { DataKey, ConfigClient as HostedConfigClient } from '../../../shared/config-client.ts'
 import {
   type ConfigType,
   configVariable,
@@ -15,6 +16,18 @@ import type {
   ConfigValueAddress,
   ConfigValueRecordClient,
 } from '../../../shared/config-store/record-client.ts'
+import { hostedSecretIdentity, openHostedSecret } from '../../../shared/hosted-secret-opening.ts'
+import { localMachine } from '../../../shared/hosted-secret-row.ts'
+import { generateDataKey, sealValue } from '../../../shared/secret-envelope.ts'
+import { trustedKeysForSpace } from '../../../shared/trust-log-keys.ts'
+import { credentialHint } from '../config/credential-presentation.ts'
+import {
+  encoded,
+  isNotFound,
+  openDataKey,
+  wrapRecipientKeyIds,
+  wrapsForRecipients,
+} from '../config/data-key-access.ts'
 
 export type ConfigProject = { id: string | null; spaceId: string }
 export type ConfigSetScope = 'personal' | 'shared'
@@ -44,6 +57,104 @@ export type SetConfigInput = {
   account?: boolean
   mode?: 'live' | 'test' | 'default'
   environment?: 'local'
+}
+
+async function writableDataKey(
+  client: HostedConfigClient,
+  spaceId: string,
+  machine: Awaited<ReturnType<typeof localMachine>>,
+) {
+  const destination = { destinationSpaceId: spaceId }
+  const trust = await trustedKeysForSpace(client, spaceId)
+  let key: DataKey
+  try {
+    key = await client.currentDataKey(machine.keyId, destination)
+  } catch (error) {
+    if (!isNotFound(error)) throw error
+    const dek = generateDataKey()
+    const dekId = crypto.randomUUID()
+    const registered = await client.listMachineKeys(destination)
+    const wraps = await wrapsForRecipients(
+      dek,
+      { spaceId, dekId, dekVersion: 1 },
+      machine,
+      trust,
+      wrapRecipientKeyIds(registered, trust),
+    )
+    await client.createDataKey({ dekId, version: 1, wraps }, destination)
+    key = await client.getDataKey(dekId, machine.keyId, destination)
+    return { key, dek, trust }
+  }
+  return { key, dek: await openDataKey(key, spaceId, machine, trust), trust }
+}
+
+export function createHostedConfigStoreCrypto(client: HostedConfigClient): ConfigStoreCrypto {
+  return {
+    async seal(input) {
+      const machine = await localMachine()
+      const identity = await hostedSecretIdentity(
+        client,
+        { destinationSpaceId: input.spaceId },
+        machine,
+      )
+      const { key, dek } = await writableDataKey(client, input.spaceId, machine)
+      return {
+        envelope: encoded(
+          sealValue({
+            dek,
+            plaintext: new TextEncoder().encode(input.value),
+            valueContext: {
+              spaceId: input.spaceId,
+              userId: input.address.scope === 'user' ? identity.userId : null,
+              keyName: input.address.path,
+              environment: input.address.environment,
+              dekId: key.id,
+              rowVersion: input.rowVersion,
+            },
+          }),
+        ),
+        dekId: key.id,
+        hint: credentialHint(input.value),
+      }
+    },
+    async open(input) {
+      if (!input.row.envelope || !input.row.dekId)
+        throw new Error('config secret response has no envelope or data key')
+      const machine = await localMachine()
+      const identity = await hostedSecretIdentity(
+        client,
+        { destinationSpaceId: input.spaceId },
+        machine,
+      )
+      const [key, trust] = await Promise.all([
+        client.getDataKey(input.row.dekId, machine.keyId, {
+          destinationSpaceId: input.spaceId,
+        }),
+        trustedKeysForSpace(client, input.spaceId),
+      ])
+      const plaintext = await openHostedSecret({
+        row: {
+          key: input.row.path,
+          scope: input.row.scope,
+          environment: input.row.environment,
+          dekId: input.row.dekId,
+          rowVersion: input.row.rowVersion,
+          updatedAt: input.row.updatedAt,
+          envelope: input.row.envelope,
+        },
+        key,
+        machine,
+        trust,
+        expected: {
+          key: input.row.path,
+          scope: input.row.scope,
+          environment: input.row.environment,
+        },
+        identity,
+      })
+      return new TextDecoder('utf-8', { fatal: true }).decode(plaintext)
+    },
+  }
 }
 
 function resolutionScope(
@@ -172,9 +283,7 @@ export function createConfigStore(deps: ConfigStoreDeps) {
       project.id,
     )
     if (!selected)
-      throw new Error(
-        `config ${path} is missing; call setConfig for ${path} and retry`,
-      )
+      throw new Error(`config ${path} is missing; call setConfig for ${path} and retry`)
     const value = isSecretConfigType(selected.type)
       ? await deps.crypto.open({
           row: await deps.record.get(
@@ -191,9 +300,7 @@ export function createConfigStore(deps: ConfigStoreDeps) {
         })
       : selected.plainValue
     if (value === undefined)
-      throw new Error(
-        `config ${path} has no readable value; call setConfig for ${path} and retry`,
-      )
+      throw new Error(`config ${path} has no readable value; call setConfig for ${path} and retry`)
     return { path, variable: selected.variable, type: selected.type, value }
   }
 

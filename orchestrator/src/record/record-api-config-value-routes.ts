@@ -105,12 +105,13 @@ export function registerRecordConfigValueRoutes(
     if (!body.success || body.data.variable !== configVariable(body.data.path))
       return context.json({ error: 'invalid config value body' }, 422)
     try {
+      const envelope: Uint8Array | null | undefined = body.data.envelope
+        ? new Uint8Array(Buffer.from(body.data.envelope, 'base64url'))
+        : (body.data.envelope ?? undefined)
       const item = await deps.putConfigValue({
         ...tenant,
         ...body.data,
-        envelope: body.data.envelope
-          ? new Uint8Array(Buffer.from(body.data.envelope, 'base64url'))
-          : body.data.envelope,
+        envelope,
       })
       return context.json({ ...item, envelope: undefined })
     } catch (error) {

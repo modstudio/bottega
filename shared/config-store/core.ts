@@ -60,10 +60,6 @@ export function isSecretConfigType(type: ConfigType): boolean {
   return (CONFIG_SECRET_TYPES as readonly string[]).includes(type)
 }
 
-export function isConfigType(value: string): value is ConfigType {
-  return (CONFIG_TYPES as readonly string[]).includes(value)
-}
-
 export function validateConfigValue(type: ConfigType, value: string): boolean {
   if (isSecretConfigType(type) || type === 'text') return value.length > 0
   if (type === 'url') {

@@ -34,6 +34,7 @@ import { idleCredentialDeps, idlePortDeps } from './record-api-idle-catalogues.t
 import { type MemoryQuestionInput, memoryQuestionClient } from './record-api-question.ts'
 import { idleSpaceAgentDeps, memorySpaceAgentClient } from './record-api-space-agents.ts'
 import { type MemoryTaskFlowInput, memoryTaskFlowClient } from './record-api-task-flow.ts'
+import { idleConfigValueDeps } from './record-config-value.ts'
 
 const idleIdentityAndSpaceDeps = () => ({ listInvitations: async () => [] })
 
@@ -151,6 +152,7 @@ export function idleRecordApiDeps() {
     ...idleWorkflowDeps(),
     ...idlePortDeps(),
     ...idleCredentialDeps(),
+    ...idleConfigValueDeps(),
   }
 }
 

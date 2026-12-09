@@ -73,7 +73,10 @@ export function createConfigValueRecordClient(input: {
       const items: ConfigValue[] = []
       let after: string | null = null
       do {
-        const page = await request<{ items: ConfigValue[]; nextCursor: string | null }>(
+        const page: { items: ConfigValue[]; nextCursor: string | null } = await request<{
+          items: ConfigValue[]
+          nextCursor: string | null
+        }>(
           `/v1/config/values${query({ ...filters, projectId: filters.projectId === null ? '' : filters.projectId, limit: String(CONFIG_VALUES_PAGE_LIMIT), after })}`,
           destination,
         )
