@@ -3,12 +3,13 @@
 
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   CONFIG_PLAIN_TYPES,
   CONFIG_SECRET_TYPES,
   CONFIG_TYPES,
-  parseConfigPath,
   type ConfigType,
+  parseConfigPath,
 } from '../../../shared/config-store.ts'
 import { runtimeConfigProject, runtimeConfigStore } from '../config-store/runtime.ts'
 import type { ListedConfig } from '../config-store/service.ts'
@@ -75,7 +76,7 @@ export function registerConfigTools(
     async ({ path, type, value, project, scope }) => {
       if ((CONFIG_SECRET_TYPES as readonly string[]).includes(type))
         throw new Error(
-          `secret type ${type} must be set with bottega config set ${path} --type ${type}`,
+          `secret type ${type} must be set with ${PLATFORM_SLUG} config set ${path} --type ${type}`,
         )
       if (!(CONFIG_PLAIN_TYPES as readonly string[]).includes(type))
         throw new Error('invalid plain config type')

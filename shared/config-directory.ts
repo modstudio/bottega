@@ -48,7 +48,7 @@ export function resolveConfigRoot(env: ConfigEnvironment): string {
   const home = env.HOME
   if (!home) {
     throw new Error(
-      `cannot resolve ${PLATFORM_SLUG} config directory: set HOME, or set ${CONFIG_HOME_ENV} to an absolute config root`,
+      `cannot resolve the ${PLATFORM_SLUG} configuration directory: set HOME, or set ${CONFIG_HOME_ENV} to an absolute config root`,
     )
   }
   return join(home, '.config', PLATFORM_SLUG)

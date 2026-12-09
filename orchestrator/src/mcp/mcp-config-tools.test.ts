@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { McpServer } from '@modelcontextprotocol/server'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { registerConfigTools } from './mcp-config-tools.ts'
 
 const plain = {
@@ -65,7 +66,7 @@ test('config MCP tools list/get plain data or hints and refuse secret writes', a
       arguments: { path: 'fixture/token', type: 'token', value: 'fixture-secret' },
     })
     expect(refused.isError).toBe(true)
-    expect(JSON.stringify(refused.content)).toContain('bottega config set')
+    expect(JSON.stringify(refused.content)).toContain(`${PLATFORM_SLUG} config set`)
     expect(JSON.stringify(refused.content)).not.toContain('fixture-secret')
   })
 })

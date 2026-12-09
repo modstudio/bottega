@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Command } from 'commander'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { registerConfigValueCommands } from './config-values.ts'
 
 const project = { id: 'project-id', spaceId: 'space-id' }
@@ -69,7 +70,7 @@ function fixture() {
 async function invoke(argv: string[], state: ReturnType<typeof fixture>) {
   const program = new Command().exitOverride().enablePositionalOptions()
   registerConfigValueCommands(program, state.ports as never)
-  await program.parseAsync(['bun', 'bottega', ...argv])
+  await program.parseAsync(['bun', PLATFORM_SLUG, ...argv])
 }
 
 test('every config verb delegates to the factory service and secrets cannot travel on set argv', async () => {

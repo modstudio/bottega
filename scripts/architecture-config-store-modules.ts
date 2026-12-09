@@ -18,6 +18,7 @@ export const configStoreModules = [
     '../../../shared/record-request-headers.ts',
   ]),
   module('orchestrator/src/config-store/service.ts', [
+    '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
     '../../../shared/config-store.ts',
     './record-client.ts',
@@ -27,6 +28,22 @@ export const configStoreModules = [
     '../../../shared/trust-log-keys.ts',
     '../config/credential-presentation.ts',
     '../config/data-key-access.ts',
+    './provider-check.ts',
+  ]),
+  module('orchestrator/src/config-store/provider-check.ts', [
+    '../../../shared/record-request-headers.ts',
+  ]),
+  module('orchestrator/src/config-store/runtime.ts', [
+    '../../../shared/bounded-fetch.ts',
+    '../../../shared/config-client.ts',
+    '../../../shared/record-api-url.ts',
+    '../../../shared/record-remedies.ts',
+    '../../../shared/record-session.ts',
+    '../../../shared/record-space-membership.ts',
+    '../config/credential-service.ts',
+    '../project/projects.ts',
+    './record-client.ts',
+    './service.ts',
   ]),
 ]
 

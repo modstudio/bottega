@@ -9,6 +9,8 @@ export type ConfigCheckResult = {
 
 export type ConfigCheckTransport = (url: string, init: RequestInit) => Promise<Response>
 
+import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
+
 export function declaredConfigCheck(
   path: string,
   siblingUrl?: string,
@@ -42,7 +44,9 @@ export async function runDeclaredConfigCheck(input: {
   try {
     const response = await input.transport(declaration.url, {
       method: 'GET',
-      headers: declaration.authorization ? { authorization: `Bearer ${input.value}` } : undefined,
+      headers: declaration.authorization
+        ? recordRequestHeaders({ bearerToken: input.value })
+        : undefined,
       signal: AbortSignal.timeout(10_000),
     })
     if (response.status === 401 || response.status === 403)

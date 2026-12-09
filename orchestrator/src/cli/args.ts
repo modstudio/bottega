@@ -501,6 +501,7 @@ export const CLI_COMMANDS = new Set([
   'lens',
   'link-tasks',
   'load',
+  'machine-config',
   'mcp',
   'metric',
   'typed-question',

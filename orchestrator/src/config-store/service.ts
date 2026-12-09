@@ -1,6 +1,7 @@
 // concern: config-store-service
 /** The one config read/write service. It alone composes record calls with secret sealing/opening. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { DataKey, ConfigClient as HostedConfigClient } from '../../../shared/config-client.ts'
 import {
   type ConfigType,
@@ -23,8 +24,8 @@ import {
   wrapRecipientKeyIds,
   wrapsForRecipients,
 } from '../config/data-key-access.ts'
-import type { ConfigValue, ConfigValueAddress, ConfigValueRecordClient } from './record-client.ts'
 import { type ConfigCheckTransport, runDeclaredConfigCheck } from './provider-check.ts'
+import type { ConfigValue, ConfigValueAddress, ConfigValueRecordClient } from './record-client.ts'
 
 export type ConfigProject = { id: string | null; spaceId: string }
 export type ConfigSetScope = 'personal' | 'shared'
@@ -56,6 +57,50 @@ export type SetConfigInput = {
   mode?: 'live' | 'test' | 'default'
   environment?: 'local'
 }
+
+async function checkConfigValues(
+  listConfig: (project: ConfigProject) => Promise<ListedConfig[]>,
+  resolveConfig: (path: string, project: ConfigProject) => Promise<ResolvedConfig>,
+  project: ConfigProject,
+  transport: ConfigCheckTransport,
+) {
+  const paths = [...new Set((await listConfig(project)).map((row) => row.path))]
+  return Promise.all(
+    paths.map(async (path) => {
+      const resolved = await resolveConfig(path, project)
+      const siblingPath = path.endsWith('/api-key')
+        ? `${path.slice(0, -'/api-key'.length)}/url`
+        : null
+      let siblingUrl: string | undefined
+      if (siblingPath) {
+        try {
+          siblingUrl = (await resolveConfig(siblingPath, project)).value
+        } catch {
+          siblingUrl = undefined
+        }
+      }
+      return runDeclaredConfigCheck({ path, value: resolved.value, siblingUrl, transport })
+    }),
+  )
+}
+
+const listedConfig = (row: ConfigValue & { ownerSpaceId: string }): ListedConfig => ({
+  id: row.id,
+  path: row.path,
+  variable: row.variable,
+  type: row.type,
+  mode: row.mode,
+  environment: row.environment,
+  scope: row.scope,
+  projectId: row.projectId,
+  reachSpaceIds: row.reachSpaceIds,
+  plainValue: row.plainValue,
+  dekId: row.dekId,
+  hint: row.hint,
+  rowVersion: row.rowVersion,
+  updatedAt: row.updatedAt,
+  ownerSpaceId: row.ownerSpaceId,
+})
 
 async function writableDataKey(
   client: HostedConfigClient,
@@ -248,8 +293,8 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
       { destinationSpaceId },
     )
     const remedy = isSecretConfigType(input.type)
-      ? `repair machine trust, then run bottega config set ${input.path} --type ${input.type}`
-      : `run bottega config set ${input.path} --type ${input.type} again`
+      ? `repair machine trust, then run ${PLATFORM_SLUG} config set ${input.path} --type ${input.type}`
+      : `run ${PLATFORM_SLUG} config set ${input.path} --type ${input.type} again`
     throw new Error(
       `config ${input.path} failed read-back after write and was removed; ${remedy}`,
       {
@@ -262,24 +307,6 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
 }
 
 export function createConfigStore(deps: ConfigStoreDeps) {
-  const listedConfig = (row: ConfigValue & { ownerSpaceId: string }): ListedConfig => ({
-    id: row.id,
-    path: row.path,
-    variable: row.variable,
-    type: row.type,
-    mode: row.mode,
-    environment: row.environment,
-    scope: row.scope,
-    projectId: row.projectId,
-    reachSpaceIds: row.reachSpaceIds,
-    plainValue: row.plainValue,
-    dekId: row.dekId,
-    hint: row.hint,
-    rowVersion: row.rowVersion,
-    updatedAt: row.updatedAt,
-    ownerSpaceId: row.ownerSpaceId,
-  })
-
   const listConfig = async (
     project: ConfigProject,
     pathPrefix?: string,
@@ -292,7 +319,9 @@ export function createConfigStore(deps: ConfigStoreDeps) {
     const rows = await candidates(deps, path, project)
     const selected = resolveConfigCandidate(rows, project.id)
     if (!selected)
-      throw new Error(`config ${path} is missing; run bottega config set ${path} --type <type>`)
+      throw new Error(
+        `config ${path} is missing; run ${PLATFORM_SLUG} config set ${path} --type <type>`,
+      )
     const value = isSecretConfigType(selected.type)
       ? await deps.crypto.open({
           row: await deps.record.get(
@@ -310,7 +339,7 @@ export function createConfigStore(deps: ConfigStoreDeps) {
       : selected.plainValue
     if (value === undefined)
       throw new Error(
-        `config ${path} has no readable value; run bottega config set ${path} --type ${selected.type}`,
+        `config ${path} has no readable value; run ${PLATFORM_SLUG} config set ${path} --type ${selected.type}`,
       )
     return { path, variable: selected.variable, type: selected.type, value }
   }
@@ -319,7 +348,9 @@ export function createConfigStore(deps: ConfigStoreDeps) {
     const rows = await candidates(deps, path, project)
     const selected = resolveConfigCandidate(rows, project.id)
     if (!selected)
-      throw new Error(`config ${path} is missing; run bottega config set ${path} --type <type>`)
+      throw new Error(
+        `config ${path} is missing; run ${PLATFORM_SLUG} config set ${path} --type <type>`,
+      )
     return listedConfig(selected)
   }
 
@@ -348,26 +379,8 @@ export function createConfigStore(deps: ConfigStoreDeps) {
     return run(Object.fromEntries(values.map((value) => [value.variable, value.value])))
   }
 
-  const checkConfig = async (project: ConfigProject, transport: ConfigCheckTransport = fetch) => {
-    const paths = [...new Set((await listConfig(project)).map((row) => row.path))]
-    return Promise.all(
-      paths.map(async (path) => {
-        const resolved = await resolveConfig(path, project)
-        const siblingPath = path.endsWith('/api-key')
-          ? `${path.slice(0, -'/api-key'.length)}/url`
-          : null
-        let siblingUrl: string | undefined
-        if (siblingPath) {
-          try {
-            siblingUrl = (await resolveConfig(siblingPath, project)).value
-          } catch {
-            siblingUrl = undefined
-          }
-        }
-        return runDeclaredConfigCheck({ path, value: resolved.value, siblingUrl, transport })
-      }),
-    )
-  }
+  const checkConfig = (project: ConfigProject, transport: ConfigCheckTransport = fetch) =>
+    checkConfigValues(listConfig, resolveConfig, project, transport)
 
   return {
     resolveConfig,

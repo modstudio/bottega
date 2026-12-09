@@ -2,7 +2,7 @@
 /** Owns only the public config grammar and presentation. */
 
 import type { Command } from 'commander'
-import { CONFIG_TYPES, parseConfigPath, type ConfigType } from '../../../shared/config-store.ts'
+import { CONFIG_TYPES, type ConfigType, parseConfigPath } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
 import {

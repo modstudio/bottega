@@ -330,6 +330,15 @@ export const settingsModules: SettingsModule[] = [
     './machine-name-options.ts',
     './machine-join-commands.ts',
   ]),
+  module('orchestrator/src/commands/config-values.ts', [
+    'commander',
+    '../../../shared/config-store.ts',
+    '../../../shared/credential.ts',
+    '../config/secret-run.ts',
+    '../config-store/runtime.ts',
+    '../config-store/service.ts',
+    './support.ts',
+  ]),
   module('orchestrator/src/commands/hidden-prompt.ts', ['node:readline/promises', 'node:stream']),
   module('orchestrator/src/commands/machine-join-commands.ts', [
     'node:readline/promises',

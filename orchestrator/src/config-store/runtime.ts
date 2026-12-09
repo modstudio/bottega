@@ -13,7 +13,7 @@ import {
 import { projectCredentialBinding } from '../config/credential-service.ts'
 import { projectByName } from '../project/projects.ts'
 import { createConfigValueRecordClient } from './record-client.ts'
-import { createConfigStore, createHostedConfigStoreCrypto, type ConfigProject } from './service.ts'
+import { type ConfigProject, createConfigStore, createHostedConfigStoreCrypto } from './service.ts'
 
 export function runtimeConfigStore() {
   const token = readRecordSessionToken()
