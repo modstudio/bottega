@@ -9,7 +9,7 @@ import {
   type HostedBoardReachReceipt,
   parseBoardPurpose,
 } from './record-board-contract.ts'
-import { type BoardTenant, withBoardTenant } from './record-board-tx.ts'
+import { type BoardTenant, boardUuidArray, withBoardTenant } from './record-board-tx.ts'
 import { encodeRecordCursor, type RecordCursor } from './record-cursor.ts'
 
 type ReachRow = Record<string, unknown> & { id: string; posted_at: unknown }
@@ -29,7 +29,13 @@ const reachReceipt = (row: ReachRow): HostedBoardReachReceipt => ({
 
 async function readReachRows(
   tx: SQL,
-  input: { spaceId: string; userId: string; since: string; after?: RecordCursor; limit: number },
+  input: {
+    spaceIds: readonly string[]
+    userId: string
+    since: string
+    after?: RecordCursor
+    limit: number
+  },
 ): Promise<ReachRow[]> {
   const afterAt = input.after?.at ?? input.since
   const afterId = input.after?.id ?? '00000000-0000-0000-0000-000000000000'
@@ -42,10 +48,15 @@ async function readReachRows(
       receipt.delivered_at
     FROM board_receipt receipt
     JOIN board_message message ON message.id=receipt.message_id
-    LEFT JOIN board_presence presence
-      ON presence.space_id=${input.spaceId}::uuid
-      AND presence.user_id=receipt.reader_user_id
-      AND presence.session=receipt.reader_session
+    LEFT JOIN LATERAL (
+      SELECT candidate.machine_id, candidate.first_seen
+      FROM board_presence candidate
+      WHERE candidate.user_id=receipt.reader_user_id
+        AND candidate.session=receipt.reader_session
+        AND candidate.space_id = ANY(${boardUuidArray(tx, input.spaceIds)})
+      ORDER BY candidate.last_seen DESC
+      LIMIT 1
+    ) presence ON true
     LEFT JOIN machine ON machine.id=presence.machine_id
     WHERE message.created_at >= ${input.since}::timestamptz
       AND receipt.reader_user_id = ${input.userId}::uuid
@@ -61,7 +72,7 @@ export async function listHostedBoardReach(
   const limit = input.limit ?? BOARD_REACH_PAGE_LIMIT
   return withBoardTenant(input, false, async (tx) => {
     const rows = await readReachRows(tx, {
-      spaceId: input.spaceId,
+      spaceIds: input.spaceIds ?? [input.spaceId],
       userId: input.userId,
       since: input.since,
       after: input.after,
