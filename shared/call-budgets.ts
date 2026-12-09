@@ -10,6 +10,7 @@ export type CallBudgetName =
   | 'machine-update'
   | 'hosted-api'
   | 'hosted-close-out'
+  | 'hetzner-api'
   | 'release-download'
   | 'release-publish'
   | 'agent-cli'
@@ -62,6 +63,12 @@ export const CALL_BUDGETS: Readonly<Record<CallBudgetName, CallBudget>> = Object
     deadlineMs: 2_000,
     totalMs: 2_000,
     outputBytes: 16 * MIB,
+    graceMs: 0,
+  },
+  'hetzner-api': {
+    deadlineMs: 30_000,
+    totalMs: 30_000,
+    outputBytes: 4 * MIB,
     graceMs: 0,
   },
   'release-download': {

@@ -1,0 +1,177 @@
+import { afterEach, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { OptionalCredentialResolver } from '../config/credential-service.ts'
+import { createHetznerClient } from './hetzner-client.ts'
+
+const originalFetch = globalThis.fetch
+const machineLabel = `${PLATFORM_SLUG}-machine`
+
+afterEach(() => {
+  globalThis.fetch = originalFetch
+})
+
+const resolveToken: OptionalCredentialResolver = async (identity) => {
+  expect(identity).toEqual({ provider: 'hetzner', name: null, type: 'token' })
+  return { state: 'resolved', value: 'test-token' }
+}
+
+const action = { id: 11, status: 'running' }
+const server = {
+  id: 22,
+  name: 'box',
+  status: 'running',
+  labels: { [machineLabel]: 'linux-1' },
+  server_type: { name: 'ccx33' },
+  datacenter: { location: { name: 'ash' } },
+  public_net: { primary_ipv4: 33, primary_ipv6: 44 },
+}
+const image = {
+  id: 55,
+  status: 'available',
+  created: '2026-12-09T12:00:00Z',
+  labels: { [machineLabel]: 'linux-1' },
+}
+
+function requestParts(input: RequestInfo | URL, init?: RequestInit) {
+  const request = input instanceof Request ? input : new Request(input, init)
+  return { request, url: new URL(request.url) }
+}
+
+function json(value: unknown, status = 200, headers?: HeadersInit): Response {
+  return Response.json(value, { status, headers })
+}
+
+test('issues every Hetzner call with the account token and declared request shapes', async () => {
+  const seen: Array<{ method: string; path: string; query: string; body: unknown }> = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { request, url } = requestParts(input, init)
+    if (url.hostname === '169.254.169.254') return new Response('22\n')
+    expect(request.headers.get('authorization')).toBe('Bearer test-token')
+    const body = request.body ? await request.clone().json() : null
+    seen.push({ method: request.method, path: url.pathname, query: url.search, body })
+
+    if (request.method === 'DELETE') return new Response(null, { status: 204 })
+    if (url.pathname.endsWith('/actions/poweron')) return json({ action })
+    if (url.pathname.endsWith('/actions/create_image')) return json({ action, image })
+    if (url.pathname === '/v1/actions/11') return json({ action })
+    if (url.pathname === '/v1/images/55') return json({ image })
+    if (url.pathname === '/v1/images') return json({ images: [image] })
+    if (url.pathname === '/v1/primary_ips/33') return json({ primary_ip: { id: 33 } })
+    if (url.pathname === '/v1/servers' && request.method === 'POST') return json({ server, action })
+    if (url.pathname === '/v1/servers') return json({ servers: [server] })
+    if (url.pathname === '/v1/servers/22') return json({ server })
+    throw new Error(`unexpected request ${request.method} ${url}`)
+  }) as typeof fetch
+
+  const client = await createHetznerClient({ resolveCredential: resolveToken })
+  expect(await client.getServer(22)).toEqual(server)
+  expect(await client.getServersByLabel(`${machineLabel}=linux-1`)).toEqual([server])
+  expect(await client.powerOnServer(22)).toEqual(action)
+  expect(
+    await client.createImage(22, {
+      description: 'sleep snapshot',
+      labels: { [machineLabel]: 'linux-1' },
+    }),
+  ).toEqual({ action, image })
+  expect(await client.getAction(11)).toEqual(action)
+  expect(await client.getImage(55)).toEqual(image)
+  expect(await client.listImagesByLabel(`${machineLabel}=linux-1`)).toEqual([image])
+  await client.deleteImage(55)
+  await client.updatePrimaryIp(33, {
+    autoDelete: false,
+    labels: { [machineLabel]: 'linux-1' },
+  })
+  expect(
+    await client.createServer({
+      name: 'box',
+      serverType: 'ccx33',
+      location: 'ash',
+      imageId: 55,
+      ipv4Id: 33,
+      ipv6Id: 44,
+      sshKeyIds: [66],
+      labels: { [machineLabel]: 'linux-1' },
+    }),
+  ).toEqual({ server, action })
+  await client.deleteServer(22)
+  expect(await client.readOwnServerId()).toBe(22)
+
+  expect(seen).toEqual([
+    { method: 'GET', path: '/v1/servers/22', query: '', body: null },
+    {
+      method: 'GET',
+      path: '/v1/servers',
+      query: `?label_selector=${PLATFORM_SLUG}-machine%3Dlinux-1`,
+      body: null,
+    },
+    { method: 'POST', path: '/v1/servers/22/actions/poweron', query: '', body: null },
+    {
+      method: 'POST',
+      path: '/v1/servers/22/actions/create_image',
+      query: '',
+      body: {
+        type: 'snapshot',
+        description: 'sleep snapshot',
+        labels: { [machineLabel]: 'linux-1' },
+      },
+    },
+    { method: 'GET', path: '/v1/actions/11', query: '', body: null },
+    { method: 'GET', path: '/v1/images/55', query: '', body: null },
+    {
+      method: 'GET',
+      path: '/v1/images',
+      query: `?label_selector=${PLATFORM_SLUG}-machine%3Dlinux-1&type=snapshot`,
+      body: null,
+    },
+    { method: 'DELETE', path: '/v1/images/55', query: '', body: null },
+    {
+      method: 'PUT',
+      path: '/v1/primary_ips/33',
+      query: '',
+      body: { auto_delete: false, labels: { [machineLabel]: 'linux-1' } },
+    },
+    {
+      method: 'POST',
+      path: '/v1/servers',
+      query: '',
+      body: {
+        name: 'box',
+        server_type: 'ccx33',
+        location: 'ash',
+        image: 55,
+        ssh_keys: [66],
+        labels: { [machineLabel]: 'linux-1' },
+        public_net: { ipv4: 33, ipv6: 44 },
+      },
+    },
+    { method: 'DELETE', path: '/v1/servers/22', query: '', body: null },
+  ])
+})
+
+test('429 refusal reports the provider allowance and reset remedy', async () => {
+  globalThis.fetch = (async () =>
+    json({ error: { code: 'rate_limit_exceeded', message: 'rate limit exceeded' } }, 429, {
+      'ratelimit-limit': '3600',
+      'ratelimit-remaining': '0',
+      'ratelimit-reset': '1796821200',
+    })) as typeof fetch
+  const client = await createHetznerClient({ resolveCredential: resolveToken })
+  await expect(client.getServer(22)).rejects.toThrow(
+    'Hetzner API rate limit reached (0 of 3600 requests remain)\nrefusal: hetzner.rate-limit\ncleared by: retry after 1796821200',
+  )
+})
+
+test('setting the account token clears the missing-token refusal', async () => {
+  let called = false
+  globalThis.fetch = (async () => {
+    called = true
+    return json({})
+  }) as typeof fetch
+  await expect(
+    createHetznerClient({ resolveCredential: async () => ({ state: 'absent' }) }),
+  ).rejects.toThrow(
+    `credential hetzner/token does not resolve on this machine\nrefusal: hetzner.token-missing\ncleared by: ${PLATFORM_SLUG} credential set hetzner/token --account`,
+  )
+  expect(called).toBe(false)
+  await createHetznerClient({ resolveCredential: resolveToken })
+})
