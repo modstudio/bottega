@@ -481,6 +481,8 @@ POST /v1/workflow-catalogue/promote
 POST /v1/workflow-catalogue/retire
 PUT /v1/config/entries/:key
 DELETE /v1/config/entries/:key
+PUT /v1/config/value
+DELETE /v1/config/value
 PUT /v1/config/secrets/:key
 DELETE /v1/config/secrets/:key
 PUT /v1/config/credential-preferences
