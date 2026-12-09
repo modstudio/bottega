@@ -3,6 +3,11 @@
 # templates with absolute paths and (re)bootstrapping them. Idempotent.
 set -euo pipefail
 
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "refusing to install macOS launchd agents on this host; run bottega machine setup apply" >&2
+  exit 1
+fi
+
 SCRIPT_CONCERN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_ROOT="$(cd "$SCRIPT_CONCERN/.." && pwd)"
 INSTALL_ROOT="$(bun --no-env-file "$SCRIPT_ROOT/shared/install-root.ts" root "$SCRIPT_CONCERN")"
