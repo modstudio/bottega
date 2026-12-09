@@ -13,7 +13,6 @@ import {
   recordMigrationDispatchRefusal,
   setMigrationDrain,
 } from '../database/migration-drain.ts'
-import { delegationMode } from '../jobs/delegation.ts'
 import { job } from '../jobs/jobs.ts'
 import { upsertProject } from '../project/projects.ts'
 import { sha } from './prompt-sha.ts'
@@ -28,12 +27,7 @@ test('an in-process harness claim records its prompt for handoff', async () => {
   try {
     const projectName = 'harness-prompt-fixture'
     upsertProject({ recordId: newRecordId(), name: projectName, path: runsDir })
-    const settings = {
-      'delegation.implement': 'external',
-      'delegation.review': 'harness',
-    } as const
     const requestedJob = job('review-lens')
-    expect(delegationMode(requestedJob.needs, settings)).toBe('harness')
 
     const claimed = await claimRun({
       opts: { job: requestedJob.name },

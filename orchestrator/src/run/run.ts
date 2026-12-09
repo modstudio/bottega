@@ -808,6 +808,7 @@ export async function run(
   })
   recordSharedGitConfigSnapshotFailure(claim.id, sharedGitConfigSnapshot)
   // Keep this handle visible to signals/finally so a running row can terminate.
+  // A full Subprocess would widen the narrowed `p` streams.
   let proc: { pid?: number | null; kill(sig?: number | string): void } | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let checkpointTimer: ReturnType<typeof setInterval> | null = null
