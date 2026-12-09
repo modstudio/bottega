@@ -95,6 +95,7 @@ import type {
   HostedBoardOverview,
   HostedBoardOverviewFilters,
   HostedBoardReceipt,
+  HostedBoardReachPage,
   HostedBoardReceiptInput,
   HostedBoardSessionInput,
   HostedBoardStatus,
@@ -448,6 +449,11 @@ export type RecordApiClient = ProjectIdentityClient &
     ): Promise<HostedBoardMessage>
     getBoardThread(id: string): Promise<HostedBoardThread>
     getBoardStatus(id: string): Promise<HostedBoardStatus>
+    listBoardReach(query: {
+      since: string
+      after?: string
+      signal?: AbortSignal
+    }): Promise<HostedBoardReachPage>
     putBoardReceipt(
       input: HostedBoardReceiptInput,
       destination: RecordWriteDestination,

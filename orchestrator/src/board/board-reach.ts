@@ -6,7 +6,11 @@ import { type BoardPurpose, parseBoardPurpose } from '../../../shared/board-purp
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db } from '../database/db.ts'
 import { projectForTaskKey, projects } from '../project/projects.ts'
-import type { HostedBoardMessage } from '../record/record-board-contract.ts'
+import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
+import type {
+  HostedBoardMessage,
+  HostedBoardReachReceipt,
+} from '../record/record-board-contract.ts'
 import { BOARD_READ_REFRESH_BUDGET_MS, refreshHostedBoard } from './board-hosted-cache.ts'
 import {
   HOSTED_BOARD_PRODUCT_STOPPED_REMEDY,
@@ -16,6 +20,7 @@ import { requireLocalBoardRead } from './board-local-read-guard.ts'
 import { type BoardLocality, boardMode } from './board-mode.ts'
 import { type Audience, parseAudience } from './board-policy.ts'
 import { BOARD_MESSAGE_COLUMNS, type MessageRow } from './board-store.ts'
+import { bucketBoardReachDelay } from './board-reach-delay.ts'
 
 export const BOARD_REACH_DEFAULT_HOURS = 24
 export const BOARD_REACH_MAX_HOURS = 7 * 24
@@ -520,6 +525,7 @@ export async function boardReachReport(
   options: {
     env?: Record<string, string | undefined>
     refresh?: typeof refreshHostedBoard
+    client?: Pick<RecordApiClient, 'listBoardReach'>
   } = {},
 ) {
   const env = options.env ?? process.env
@@ -579,6 +585,20 @@ export async function boardReachReport(
     mode === 'local'
       ? localReplyReachRows(windowStart, database)
       : hostedReplyReachRows(windowStart, database)
+  const delayRows: HostedBoardReachReceipt[] = []
+  if (mode === 'hosted') {
+    const client = options.client ?? recordApiClient()
+    let after: string | undefined
+    do {
+      const page = await client.listBoardReach({
+        since: windowStart,
+        after,
+        signal: AbortSignal.timeout(15_000),
+      })
+      delayRows.push(...page.items)
+      after = page.nextCursor ?? undefined
+    } while (after)
+  }
   return {
     windowHours: hours,
     windowStart,
@@ -598,6 +618,7 @@ export async function boardReachReport(
       ...countBoardReplyReach(replyRows),
       rows: replyRows,
     },
+    deliveryDelay: bucketBoardReachDelay(delayRows),
     rows,
   }
 }
@@ -641,5 +662,23 @@ export function renderBoardReach(report: Awaited<ReturnType<typeof boardReachRep
   )
   for (const message of reply.deliveredToNobody)
     lines.push(`${message.replyId}${message.title ? ` — ${message.title}` : ''}`)
+  const delay = report.deliveryDelay
+  lines.push(
+    'Delivery delay:',
+    `Receipts measured: ${delay.receipts}; excluded standing: ${delay.excludedStanding}; excluded reader-owned: ${delay.excludedOwn}`,
+    'By message kind:',
+  )
+  for (const [kind, buckets] of Object.entries(delay.byKind))
+    lines.push(renderDelayBuckets(kind, buckets))
+  lines.push('By reader machine:')
+  for (const [machine, buckets] of Object.entries(delay.byMachine))
+    lines.push(renderDelayBuckets(machine, buckets))
   return lines.join('\n')
+}
+
+function renderDelayBuckets(
+  label: string,
+  buckets: ReturnType<typeof bucketBoardReachDelay>['byKind'][string],
+): string {
+  return `${label}: <=1 min ${buckets.within1Minute}, 1-10 min ${buckets.from1To10Minutes}, 10-60 min ${buckets.from10To60Minutes}, >1 h ${buckets.over1Hour}, undelivered ${buckets.undelivered}`
 }

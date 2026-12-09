@@ -3,6 +3,7 @@
 
 import type { Hono } from 'hono'
 import { registerRecordBoardRoutes } from './record-api-board.ts'
+import { registerRecordBoardReachRoute } from './record-api-board-reach.ts'
 import { boardNoSpace } from './record-api-board-refusal.ts'
 import { registerRecordConfigAccessRoutes } from './record-api-config-access-routes.ts'
 import { registerRecordDocCountsRoute } from './record-api-doc-counts.ts'
@@ -29,6 +30,7 @@ type ApiEnvironment = {
 type Deps = Parameters<typeof registerRecordProjectRoutes>[1] & {
   renameDocSubject: Parameters<typeof registerRecordDocRenameRoute>[1]
 } & Parameters<typeof registerRecordSettingsRoutes>[1] &
+  Parameters<typeof registerRecordBoardReachRoute>[1] &
   Parameters<typeof registerRecordMachineJoinRoutes>[1] &
   Parameters<typeof registerRecordMachineTrustLogRoutes>[1] &
   Parameters<typeof registerRecordBoardRoutes>[1] &
@@ -42,6 +44,7 @@ type Deps = Parameters<typeof registerRecordProjectRoutes>[1] & {
   Parameters<typeof registerRecordDocOrderRoute>[1] &
   Parameters<typeof registerRecordDocCountsRoute>[1]
 type Ports = Parameters<typeof registerRecordProjectRoutes>[2] &
+  Parameters<typeof registerRecordBoardReachRoute>[2] &
   Parameters<typeof registerRecordSettingsRoutes>[2] &
   Parameters<typeof registerRecordMachineJoinRoutes>[2] &
   Parameters<typeof registerRecordMachineTrustLogRoutes>[2] &
@@ -63,6 +66,7 @@ export function registerRecordWriteRoutes(
   registerRecordProjectRoutes(app, deps, ports)
   registerRecordSettingsRoutes(app, deps, ports)
   registerRecordBoardRoutes(app, deps, { ...ports, noSpace: boardNoSpace })
+  registerRecordBoardReachRoute(app, deps, { ...ports, noSpace: boardNoSpace })
   registerRecordMachineCredentialRoutes(app, deps)
   registerRecordMachineKeyClaimRoutes(app, deps, ports)
   registerRecordMachineJoinRoutes(app, deps, ports)

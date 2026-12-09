@@ -147,6 +147,9 @@ export function idleRecordApiDeps() {
     ...idleIdentityAndSpaceDeps(),
     ...idleConfigAuthorizationDeps(),
     ...idleBoardDeps(),
+    listBoardReach: async () => {
+      throw new RecordBoardError('hosted board is not configured', 400)
+    },
     ...idleLensDeps(),
     ...idleWorkflowDeps(),
     ...idleCatalogueDeps(),
