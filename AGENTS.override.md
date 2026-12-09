@@ -233,6 +233,33 @@ person scans.
 A surface without a declared shape is a defect: name it and give it one rather
 than writing to it freely.
 
+## Every action has one way in
+
+Each action has one entry: one service owns its decision and its effects, and
+every verb, hook, sweep, workflow step and tool calls it. A second path that
+decides the same question again is a defect: name it and replace it rather
+than extending it. Logic that several surfaces need moves into the service;
+a surface only validates, calls and presents.
+
+## Verbs, help and docs serve the agent
+
+A verb is named for the intent an agent has, and one verb serves one intent.
+A refusal names the verb that clears it, and no two verbs refuse each other
+and name each other as the remedy. Every verb's help says what it does, when
+to use it, what it refuses and the remedy for each refusal, with one example.
+Docs teach tasks and leave usage to help, so a reader finds each fact in one
+place.
+
+## Projects plug into Bottega
+
+Bottega owns the whole lifecycle of every workspace and run: create,
+provision, run, hold, release, remove and sweep. A project declares the facts
+Bottega cannot know through one plug contract and runs none of those steps
+itself. Every project conforms to Bottega; Bottega does not bend to a project.
+
+These principles hold for every concern and every project. Work that does not
+conform is a defect to name and replace, not a case to except.
+
 ---
 description: Vocabulary shared by orchestration prompts and canon
 always: true
