@@ -80,6 +80,7 @@ set up and maintain this machine
 - [bottega machine setup plan](#bottega-machine-setup-plan)
 - [bottega machine setup restore](#bottega-machine-setup-restore)
 - [bottega machine setup-ask](#bottega-machine-setup-ask)
+- [bottega machine sleep](#bottega-machine-sleep)
 - [bottega machine spare](#bottega-machine-spare)
 - [bottega machine spare help](#bottega-machine-spare-help)
 - [bottega machine spare run](#bottega-machine-spare-run)
@@ -119,6 +120,7 @@ set up and maintain this machine
 - [bottega machine settings](./machine.md#bottega-machine-settings)
 - [bottega machine setup](./machine.md#bottega-machine-setup)
 - [bottega machine setup-ask](./machine.md#bottega-machine-setup-ask)
+- [bottega machine sleep](./machine.md#bottega-machine-sleep)
 - [bottega machine spare](./machine.md#bottega-machine-spare)
 - [bottega machine storage](./machine.md#bottega-machine-storage)
 - [bottega machine sweep](./machine.md#bottega-machine-sweep)
@@ -1213,6 +1215,20 @@ restore a reversible environment migration backup
 **Synopsis:** `bottega machine setup-ask`
 
 install the live worker question channel
+
+### Related
+
+- [bottega machine](./machine.md#bottega-machine)
+
+## bottega machine sleep
+
+**Synopsis:** `bottega machine sleep [--dry-run]`
+
+report whether this machine is idle enough to sleep
+
+### Options
+
+- `--dry-run`: print the verdict without taking provider action
 
 ### Related
 

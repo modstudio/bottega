@@ -52,6 +52,7 @@ export const monitorModules: MonitorModule[] = [
     '../run/run-alive.ts',
     '../run/run-status.ts',
     '../run/run-bootstrap.ts',
+    '../run/run-liveness.ts',
     '../run/run-liveness-policy.ts',
     '../run/live-run-member.ts',
     '../run/run-lease.ts',

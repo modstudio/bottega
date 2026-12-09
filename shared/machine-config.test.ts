@@ -81,6 +81,21 @@ describe('machine config resolution', () => {
     }
   })
 
+  test('sleep provider defaults unset and accepts only a known provider', () => {
+    const root = mkdtempSync(join(tmpdir(), 'machine-sleep-provider-'))
+    try {
+      const env = { HOME: root, [CONFIG_HOME_ENV]: join(root, 'config') }
+      expect(readMachineValue('machine.sleep.provider', env)).toBe('')
+      setMachineValue('machine.sleep.provider', 'hetzner', env)
+      expect(readMachineValue('machine.sleep.provider', env)).toBe('hetzner')
+      expect(() => setMachineValue('machine.sleep.provider', 'hetzenr', env)).toThrow(
+        'key machine.sleep.provider must be one of , hetzner',
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('claude token sign-in defaults off and accepts only on or off', () => {
     const root = mkdtempSync(join(tmpdir(), 'machine-claude-signin-'))
     try {

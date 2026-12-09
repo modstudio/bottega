@@ -543,6 +543,7 @@ export const CLI_COMMANDS = new Set([
   'settings',
   'setup',
   'setup-ask',
+  'sleep',
   'spare',
   'spawns',
   'state',

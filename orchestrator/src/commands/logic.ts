@@ -417,8 +417,24 @@ function registerMachineInspectionCommands(program: Command): void {
   registerLaunchAgentRefreshCommand(program, { log })
 }
 
+function registerMachineSleepCommand(program: Command): void {
+  program
+    .command('sleep')
+    .description('report whether this machine is idle enough to sleep')
+    .option('--dry-run', 'print the verdict without taking provider action')
+    .allowExcessArguments(false)
+    .action(async (options) => {
+      if (!options.dryRun) throw new Error('machine sleep currently requires --dry-run')
+      const { formatMachineSleepVerdict, machineSleepDryRun } = await import(
+        '../machine-sleep/machine-sleep-command.ts'
+      )
+      log(formatMachineSleepVerdict(await machineSleepDryRun()))
+    })
+}
+
 function registerMachineAttentionCommands(program: Command): void {
   registerMachineInspectionCommands(program)
+  registerMachineSleepCommand(program)
   program
     .command('rename')
     .description('change this machine name')
