@@ -43,6 +43,8 @@ const ALLOWED = new Set([
   // The checkout-free installer must name the private repository before it can load brand code.
   'install.sh',
   'bin/bottega',
+  // This wrong-platform refusal must name the front-door remedy before brand code can load.
+  'ops/install.sh',
   // The launchd shell installer must render the ruled checkout executable path literally.
   'hub/bin/install-launchd.sh',
   // This policy test intentionally uses a project whose name happens to match the platform slug.
