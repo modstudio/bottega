@@ -107,7 +107,11 @@ class HeartbeatGuardRunIdentityTest(unittest.TestCase):
         output = io.StringIO()
         rows = [("00000000-0000-4000-8000-000000000001", "running")]
         with (
-            patch.dict(os.environ, {"BOTTEGA_BIN": "/installed/executable"}),
+            patch.object(
+                heartbeat_guard,
+                "configured_bottega_bin",
+                return_value="/installed/executable",
+            ),
             patch.object(hook_paths, "checkout_hooks", return_value=False),
             patch.object(heartbeat_guard, "live_runs", return_value=rows),
             patch.object(heartbeat_guard, "live_landing_ids", return_value=[]),
@@ -123,6 +127,36 @@ class HeartbeatGuardRunIdentityTest(unittest.TestCase):
             f"{hook_paths.heartbeat_path()} session",
             message["reason"],
         )
+
+    def test_distribution_arm_without_installed_binary_prints_only_the_remedy(self):
+        output = io.StringIO()
+        rows = [("00000000-0000-4000-8000-000000000001", "running")]
+        with (
+            patch.object(
+                heartbeat_guard,
+                "configured_bottega_bin",
+                return_value=None,
+            ),
+            patch.object(hook_paths, "checkout_hooks", return_value=False),
+            patch.object(heartbeat_guard, "live_runs", return_value=rows),
+            patch.object(heartbeat_guard, "live_landing_ids", return_value=[]),
+            patch.object(heartbeat_guard, "heartbeat_armed", return_value=False),
+            patch.object(heartbeat_guard, "first_observation", return_value=True),
+            patch.object(sys, "stdin", io.StringIO('{"session_id":"session"}')),
+            redirect_stdout(output),
+        ):
+            self.assertEqual(heartbeat_guard.main(), 0)
+        message = json.loads(output.getvalue())
+        self.assertIn(
+            "Arm: "
+            + hook_paths.arm_context(
+                "session",
+                checkout=False,
+                executable=None,
+            ),
+            message["reason"],
+        )
+        self.assertNotIn(hook_paths.heartbeat_path(), message["reason"])
 
     def test_unresolved_landing_store_is_unknowable(self):
         with patch.object(heartbeat_guard, "landing_db_path", return_value=""):

@@ -17,7 +17,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from registered_scope import should_hook_act
 from hook_emission import record_emission
-from hook_paths import arm_context
+from hook_paths import arm_context, configured_bottega_bin
 
 PROCESS_LIST_PS_TIMEOUT_SECONDS = 2
 
@@ -128,7 +128,7 @@ def main() -> int:
         armed = heartbeat_armed(sid)
         if armed is not False:
             return 0
-        context = arm_context(sid)
+        context = arm_context(sid, executable=configured_bottega_bin())
         record_emission(payload, "additionalContext", context)
         sys.stdout.write(json.dumps({
             "hookSpecificOutput": {

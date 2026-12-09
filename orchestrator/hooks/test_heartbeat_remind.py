@@ -2,7 +2,6 @@ import importlib.util
 import os
 import sys
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 import hook_paths
@@ -17,36 +16,65 @@ SPEC.loader.exec_module(heartbeat_remind)
 class DetachedDispatchTest(unittest.TestCase):
     def test_checkout_arm_text_stays_on_the_main_checkout(self):
         self.assertEqual(
-            hook_paths.arm_context("session-1", checkout=True),
+            hook_paths.arm_context("session-1", checkout=True, executable=None),
             "Arm under Monitor from the main checkout: "
             f"{hook_paths.heartbeat_path()} session-1",
         )
 
     def test_distribution_arm_text_carries_the_installed_binary(self):
-        with patch.dict(os.environ, {"BOTTEGA_BIN": "/install dir/bottega's"}):
-            self.assertEqual(
-                hook_paths.arm_context("session-1", checkout=False),
-                "Arm under Monitor: BOTTEGA_BIN='/install dir/bottega'\"'\"'s' "
-                f"{hook_paths.heartbeat_path()} session-1",
-            )
+        self.assertEqual(
+            hook_paths.arm_context(
+                "session-1",
+                checkout=False,
+                executable="/install dir/bottega's",
+            ),
+            "Arm under Monitor: BOTTEGA_BIN='/install dir/bottega'\"'\"'s' "
+            f"{hook_paths.heartbeat_path()} session-1",
+        )
 
     def test_distribution_arm_text_explains_how_to_restore_the_installed_binary(self):
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(
-                hook_paths.arm_context("session-1", checkout=False),
-                "Heartbeat needs BOTTEGA_BIN on this install; "
-                "run bottega machine settings apply, then arm under Monitor: "
-                f"{hook_paths.heartbeat_path()} session-1",
-            )
+        self.assertEqual(
+            hook_paths.arm_context("session-1", checkout=False, executable=None),
+            "Heartbeat needs BOTTEGA_BIN on this install; "
+            "run bottega machine settings apply, then start a new session "
+            "to get the arm command",
+        )
 
     def test_distribution_arm_text_treats_a_relative_binary_as_unset(self):
-        with patch.dict(os.environ, {"BOTTEGA_BIN": "bin/bottega"}, clear=True):
-            self.assertEqual(
-                hook_paths.arm_context("session-1", checkout=False),
-                "Heartbeat needs BOTTEGA_BIN on this install; "
-                "run bottega machine settings apply, then arm under Monitor: "
-                f"{hook_paths.heartbeat_path()} session-1",
-            )
+        self.assertIsNone(
+            hook_paths.configured_bottega_bin({"BOTTEGA_BIN": "bin/bottega"})
+        )
+        self.assertEqual(
+            hook_paths.arm_context(
+                "session-1",
+                checkout=False,
+                executable=hook_paths.configured_bottega_bin(
+                    {"BOTTEGA_BIN": "bin/bottega"}
+                ),
+            ),
+            "Heartbeat needs BOTTEGA_BIN on this install; "
+            "run bottega machine settings apply, then start a new session "
+            "to get the arm command",
+        )
+
+    def test_configured_bottega_bin_accepts_an_absolute_path(self):
+        self.assertEqual(
+            hook_paths.configured_bottega_bin(
+                {"BOTTEGA_BIN": "/installed/bottega"}
+            ),
+            "/installed/bottega",
+        )
+
+    def test_arm_command_quotes_the_script_path_and_session(self):
+        self.assertEqual(
+            hook_paths.heartbeat_arm_command(
+                "session id; exit 9",
+                checkout=False,
+                executable="/install dir/bottega's",
+            ),
+            "BOTTEGA_BIN='/install dir/bottega'\"'\"'s' "
+            f"{hook_paths.heartbeat_path()} 'session id; exit 9'",
+        )
 
     def test_recognizes_front_door_dispatch_spellings(self):
         self.assertIsNotNone(

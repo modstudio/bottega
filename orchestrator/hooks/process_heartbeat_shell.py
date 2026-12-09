@@ -170,13 +170,17 @@ esac
                 degraded.stdout,
             )
 
-            with (
-                patch.dict(os.environ, {"BOTTEGA_BIN": str(binary)}, clear=True),
-                patch.object(hook_paths, "heartbeat_path", return_value=str(hooks / "orch-heartbeat.sh")),
+            with patch.object(
+                hook_paths,
+                "heartbeat_path",
+                return_value=str(hooks / "orch-heartbeat.sh"),
             ):
                 printed = hook_paths.heartbeat_arm_command(
-                    "fixture-session 0.01 1", checkout=False
+                    "fixture-session 0.01 1",
+                    checkout=False,
+                    executable=str(binary),
                 )
+            self.assertIsNotNone(printed)
             words = shlex.split(printed)
             name, value = words.pop(0).split("=", 1)
             armed = self.run_shell(

@@ -23,7 +23,13 @@ from notice_transport import (
 from registered_scope import orch_worker_session
 from registered_scope import should_hook_act
 from hook_emission import launch_detached, record_emission, text_stats
-from hook_paths import arm_context, bottega_bin, heartbeat_path, state_root as _state_root
+from hook_paths import (
+    arm_context,
+    bottega_bin,
+    configured_bottega_bin,
+    heartbeat_path,
+    state_root as _state_root,
+)
 
 with open(
     os.path.join(os.path.dirname(__file__), "session-start-context.json"),
@@ -879,7 +885,7 @@ def main() -> int:
                 if sid:
                     extra_section = _join_sections(
                         extra_section,
-                        arm_context(sid),
+                        arm_context(sid, executable=configured_bottega_bin()),
                     )
 
         # Health is complete and retained before notice work begins. Notice delivery is
