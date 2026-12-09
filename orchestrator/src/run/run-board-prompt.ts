@@ -93,6 +93,6 @@ export async function prepareLaterRunBoardPrompt(
 export function persistBoundPrompt(promptPath: string, prompt: string, runId: string): void {
   writeFileSync(join(dirname(promptPath), 'bound-prompt.txt'), prompt)
   db()
-    .query('UPDATE run SET prompt_sha=?, prompt_bytes=? WHERE record_id=?')
-    .run(sha(prompt), Buffer.byteLength(prompt), runId)
+    .query('UPDATE run SET prompt_sha=?, prompt_bytes=?, prompt_path=? WHERE record_id=?')
+    .run(sha(prompt), Buffer.byteLength(prompt), promptPath, runId)
 }

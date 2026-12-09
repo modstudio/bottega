@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
@@ -13,10 +13,87 @@ import {
   setMigrationDrain,
 } from '../database/migration-drain.ts'
 import { upsertProject } from '../project/projects.ts'
+import { delegationMode } from '../jobs/delegation.ts'
+import { job } from '../jobs/jobs.ts'
 import { claimRun } from './run-claim.ts'
+import { harnessHandoff } from './run-control.ts'
 import { harnessAgent } from './run-harness-launch.ts'
+import { sha } from './prompt-sha.ts'
 import { runProjectAttribution } from './run-project-attribution.ts'
 import { RUN_REFERENCE_REFUSAL } from './run-task-reference.ts'
+
+test('an in-process harness claim records its prompt for handoff', async () => {
+  const runsDir = mkdtempSync(join(tmpdir(), 'harness-prompt-claim-'))
+  try {
+    const projectName = 'harness-prompt-fixture'
+    upsertProject({ recordId: newRecordId(), name: projectName, path: runsDir })
+    const settings = {
+      'delegation.implement': 'external',
+      'delegation.review': 'harness',
+    } as const
+    const requestedJob = job('review-lens')
+    expect(delegationMode(requestedJob.needs, settings)).toBe('harness')
+
+    const claimed = await claimRun({
+      opts: { job: requestedJob.name },
+      runsDir,
+      stamp: 'harness-prompt-claim',
+      name: 'harness',
+      generatedSchema: null,
+      originalPrompt: 'review the change',
+      prompt: 'review the change',
+      callerCwd: runsDir,
+      seed: undefined,
+      writesJob: false,
+      repoJob: false,
+      runProjectName: projectName,
+      ...runProjectAttribution(projectName),
+      reason: 'test',
+      vendorSession: null,
+      pack: null,
+      mcpRequest: undefined,
+      transportName: 'cli',
+      a: harnessAgent(),
+      mcpConnection: null,
+      mcpMode: null,
+      declaredDeliverables: [],
+      timeoutMinutes: undefined,
+      timeoutMs: 60_000,
+      forbidsRepo: true,
+      reviewTarget: null,
+      implicitReview: { branch: null, findings: true },
+      coverageBase: null,
+      readOnlyBase: null,
+      deferredCwdMcpPlan: [],
+      usingMcp: false,
+      startedByUserId: null,
+      replySchemaName: 'WORKER_SCHEMA',
+      carriedContext: { questionIds: [], attachmentWarnings: [] },
+      endpointKeySource: 'project',
+      credential: { credentialId: newRecordId(), payer: 'shared', binding: 'project' },
+      assertDispatchAllowed: () => {},
+    })
+
+    expect(
+      db()
+        .query('SELECT prompt_path,prompt_sha,prompt_bytes FROM run WHERE record_id=?')
+        .get(claimed.claim.id),
+    ).toEqual({
+      prompt_path: claimed.promptPath,
+      prompt_sha: sha(claimed.prompt),
+      prompt_bytes: Buffer.byteLength(claimed.prompt),
+    })
+    expect(harnessHandoff(db(), claimed.claim.id)).toEqual({
+      run: claimed.claim.number,
+      record_id: claimed.claim.id,
+      prompt_path: join(dirname(claimed.promptPath), 'bound-prompt.txt'),
+      working_directory: claimed.cwd,
+      finish_command: `bottega run finish ${claimed.claim.id}`,
+    })
+  } finally {
+    rmSync(runsDir, { recursive: true, force: true })
+  }
+})
 
 test('a later claim records a UUID ruling identity and never resurrects a failed reservation', async () => {
   const root = addRun({ agent: 'codex', job: 'review-lens', status: 'asking' })
