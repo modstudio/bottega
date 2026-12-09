@@ -1,5 +1,5 @@
 // concern: architecture-manifest
-/** Machine-sleep policy, machine-local adapters, and its command service. */
+/** Machine-sleep module allowlists, kept beside the root manifest to preserve its ceiling. */
 import { dirname, normalize } from 'node:path'
 
 type MachineSleepModule = { file: string; allowed: string[] }
@@ -11,7 +11,14 @@ const module = (file: string, allowed: string[]): MachineSleepModule => ({
   ),
 })
 
-export const machineSleepModules = [
+export const machineSleepModules: MachineSleepModule[] = [
+  module('orchestrator/src/machine-sleep/hetzner-client.ts', [
+    'zod',
+    '../../../shared/bounded-fetch.ts',
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../config/credential-service.ts',
+  ]),
   module('orchestrator/src/machine-sleep/machine-sleep-decision.ts', []),
   module('orchestrator/src/machine-sleep/machine-sleep-adapters.ts', [
     'bun:sqlite',

@@ -115,7 +115,6 @@ const concerns = {
 }
 
 const declaredModules: ArchitectureModule[] = [
-  ...machineSleepModules,
   ...questionCallerModules,
   module('orchestrator/src/outcome-line.ts', []),
   module('orchestrator/src/workflow/task-flow-store.ts', [
@@ -614,6 +613,7 @@ const declaredModules: ArchitectureModule[] = [
   ...confinementModules,
   ...setupModuleSpecs.map((spec) => module(spec.file, [...spec.allowed, ...spec.typeOnlyAllowed])),
   ...spareModules,
+  ...machineSleepModules,
   module('orchestrator/src/runtime/standard-calibration.ts', [
     './calibration-port.ts',
     '../review/review-calibration.ts',

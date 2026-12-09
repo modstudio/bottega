@@ -177,6 +177,9 @@
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
+    "orchestrator/src/machine-sleep/hetzner-client.ts#createHetznerClient": {
+      "test": "orchestrator/src/machine-sleep/hetzner-client.test.ts: setting the account token clears the missing-token refusal"
+    },
     "orchestrator/src/agent/agent-auth.ts#CLAUDE_OAUTH_ABSENT_DETAIL": {
       "test": "orchestrator/src/agent/agent-auth.test.ts: claude-code probe does not spawn without a stored token"
     },
