@@ -282,7 +282,7 @@ test('an adopted vendor declaration passes the probe window clause with its decl
   addAgent(decision.registration.name, decision.registration.mutation)
 
   const originalFetch = globalThis.fetch
-  globalThis.fetch = (async () => new Response('', { status: 503 })) as typeof fetch
+  globalThis.fetch = (async () => new Response('', { status: 503 })) as unknown as typeof fetch
   registerTransport('cli', () => passingCliTransport())
   try {
     const result = await probeAgent(name, { environment: {}, path: process.env.PATH })
