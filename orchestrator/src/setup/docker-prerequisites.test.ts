@@ -124,7 +124,7 @@ test('usable Docker and projects that do not need Docker produce no notices', ()
   ).toEqual([])
 })
 
-test('a timed-out Docker probe is bounded and classified unavailable without throwing', async () => {
+test('Docker probes are bounded and the no-sudo proof covers every probe argv', async () => {
   const calls: string[] = []
   const gathered = await gatherDockerSetupFact(
     'linux',
@@ -142,6 +142,7 @@ test('a timed-out Docker probe is bounded and classified unavailable without thr
     'dev',
     ubuntu,
   )
+  expect(calls.every((argv) => !argv.split(/\s+/).includes('sudo'))).toBe(true)
   expect(calls).toEqual(['docker --version', 'docker compose version', 'docker info', 'id -nG'])
   expect(gathered).toEqual(
     expect.objectContaining({
@@ -151,4 +152,32 @@ test('a timed-out Docker probe is bounded and classified unavailable without thr
       userInGroup: true,
     }),
   )
+})
+
+test('a failed group probe stays unknown, emits no group notice, and keeps the daemon notice', async () => {
+  for (const groupFailure of ['timeout', 'nonzero'] as const) {
+    const gathered = await gatherDockerSetupFact(
+      'linux',
+      async (argv) => {
+        if (argv[0] === 'id') {
+          if (groupFailure === 'timeout') {
+            throw new BoundExceededError('id -nG', 'docker-probe', 'deadline', 10_000)
+          }
+          return { exitCode: 1, stdout: '', stderr: 'group lookup failed' }
+        }
+        return {
+          exitCode: argv.join(' ') === 'docker info' ? 1 : 0,
+          stdout: '',
+          stderr: '',
+        }
+      },
+      'dev',
+      ubuntu,
+    )
+
+    expect(gathered.userInGroup).toBeNull()
+    expect(notices(gathered).map(({ message }) => message)).toEqual([
+      expect.stringContaining('daemon is not running'),
+    ])
+  }
 })

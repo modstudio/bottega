@@ -44,7 +44,10 @@ import {
   sameMcpRegistration,
 } from './setup-mcp.ts'
 import type { McpConfigMigration } from './setup-mcp-config.ts'
+import type { SetupNotice } from './setup-notice-types.ts'
 import { INFERRED_RECIPE_PATH, inferredRecipeContent, proposedGate } from './setup-toolchain.ts'
+
+export type { SetupNotice } from './setup-notice-types.ts'
 
 export type SetupQuestion = {
   id: string
@@ -60,12 +63,6 @@ export type SetupQuestion = {
   why: string
 }
 
-export type SetupNotice = {
-  message: string
-  fix: string | null
-  blocking: boolean
-  folderPath?: string
-}
 export type SetupCloneCandidate = {
   name: string
   repository: string | null

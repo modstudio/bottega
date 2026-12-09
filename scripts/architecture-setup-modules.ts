@@ -78,7 +78,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/brand.ts',
       '../resources/docker-executable.ts',
     ],
-    typeOnlyAllowed: ['./setup-engine.ts'],
+    typeOnlyAllowed: ['./setup-notice-types.ts'],
     reason:
       'Keep bounded Docker prerequisite probes and their pure notice policy independent of setup stores and command presentation.',
   },
@@ -212,6 +212,13 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       'Keep linked-worktree persistence refusal independent of setup planning and harness CLI grammar.',
   },
   {
+    name: 'setup-notice-types-boundary',
+    file: 'orchestrator/src/setup/setup-notice-types.ts',
+    allowed: [],
+    typeOnlyAllowed: [],
+    reason: 'Keep setup notice values shared without coupling producers to setup policy.',
+  },
+  {
     name: 'setup-repository-facts-types-boundary',
     file: 'orchestrator/src/setup/repository-facts-types.ts',
     allowed: [],
@@ -228,7 +235,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../project/projects.ts',
       './repository-toolchain.ts',
     ],
-    typeOnlyAllowed: ['./repository-facts-types.ts', './setup-engine.ts'],
+    typeOnlyAllowed: ['./repository-facts-types.ts', './setup-notice-types.ts'],
     reason: 'Keep repository detection independent of stores, setup policy, and CLI grammar.',
   },
   {
@@ -256,6 +263,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-agent-declarations.ts',
       './setup-gh-sign-in.ts',
       './setup-mcp-config.ts',
+      './setup-notice-types.ts',
     ],
     reason:
       'Keep setup proposals pure and independent of stores, filesystems, commands, and processes.',

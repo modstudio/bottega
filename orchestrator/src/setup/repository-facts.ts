@@ -6,7 +6,7 @@ import { type GitProbeRunner, runGitProbe } from '../../../shared/git.ts'
 import { readOriginHeadBranch, sniffStack } from '../project/projects.ts'
 import type { RepositoryFacts } from './repository-facts-types.ts'
 import { detectRepositoryToolchain } from './repository-toolchain.ts'
-import type { SetupNotice } from './setup-engine.ts'
+import type { SetupNotice } from './setup-notice-types.ts'
 
 export type { RepositoryFacts } from './repository-facts-types.ts'
 

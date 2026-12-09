@@ -51,15 +51,3 @@ test('setup emits Docker notices only for a Docker-run project with unusable Doc
     false,
   )
 })
-
-test('setup emits no Docker notice when every prerequisite is usable', () => {
-  const notices = plan({
-    engine: true,
-    composePlugin: true,
-    daemon: true,
-    userInGroup: true,
-    user: 'dev',
-    osRelease: null,
-  }).notices
-  expect(notices.some(({ message }) => /docker/i.test(message))).toBe(false)
-})
