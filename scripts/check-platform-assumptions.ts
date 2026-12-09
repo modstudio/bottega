@@ -185,9 +185,7 @@ function candidateFiles(): string[] {
     { budget: 'process-table', cwd: ROOT },
   )
   if (result.exitCode !== 0 && result.exitCode !== 1) {
-    throw new Error(
-      `could not search production files: ${result.stderr.trim()}; cleared by: bun run check after installing ripgrep`,
-    )
+    throw new Error('could not search production files; install ripgrep, then rerun bun run check')
   }
   return result.stdout
     .split('\0')
