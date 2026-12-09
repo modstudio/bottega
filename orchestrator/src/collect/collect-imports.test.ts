@@ -17,6 +17,7 @@ const DEGRADED_COLLECTION_GRAPH = [
   '../../../shared/machine-config.ts',
   '../../../shared/machine-label.ts',
   '../../../shared/orch-contract.ts',
+  '../../../shared/operator-notification.ts',
   '../../../shared/process-identity.ts',
   '../../../shared/question-vocabulary.ts',
   '../question-store/question-text-refusal.ts',
