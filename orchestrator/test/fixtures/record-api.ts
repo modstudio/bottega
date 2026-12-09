@@ -108,6 +108,7 @@ function idleBoardDeps(): RecordBoardDeps {
     failBoardFilingLease: unused,
     readBoardThread: unused,
     boardStatus: unused,
+    listBoardReach: unused,
     putBoardReceipt: unused,
     listBoardChanges: unused,
     takeBoardSuccessor: unused,
@@ -147,9 +148,6 @@ export function idleRecordApiDeps() {
     ...idleIdentityAndSpaceDeps(),
     ...idleConfigAuthorizationDeps(),
     ...idleBoardDeps(),
-    listBoardReach: async () => {
-      throw new RecordBoardError('hosted board is not configured', 400)
-    },
     ...idleLensDeps(),
     ...idleWorkflowDeps(),
     ...idleCatalogueDeps(),
@@ -263,7 +261,7 @@ export function unusedBoardClientMethods(): Pick<
   | 'completeBoardFilingLease'
   | 'failBoardFilingLease'
   | 'getBoardThread'
-  | 'getBoardStatus'
+  | keyof Pick<RecordApiClient, 'getBoardStatus' | 'listBoardReach'>
   | 'putBoardReceipt'
   | 'listBoardChanges'
   | 'takeBoardSuccessor'
@@ -307,6 +305,7 @@ export function unusedBoardClientMethods(): Pick<
     failBoardFilingLease: unusedBoard,
     getBoardThread: unusedBoard,
     getBoardStatus: unusedBoard,
+    listBoardReach: unusedBoard,
     putBoardReceipt: unusedBoard,
     listBoardChanges: unusedBoard,
     takeBoardSuccessor: unusedBoard,

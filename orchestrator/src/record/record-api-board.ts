@@ -27,6 +27,7 @@ import {
   type HostedBoardOverview,
   type HostedBoardOverviewFilters,
   type HostedBoardPostInput,
+  type HostedBoardReachPage,
   type HostedBoardReceipt,
   type HostedBoardReceiptInput,
   type HostedBoardReplyInput,
@@ -259,6 +260,9 @@ export type RecordBoardDeps = {
   readBoardThread(input: BoardTenant & { id: string }): Promise<HostedBoardThread>
   boardStatus(input: BoardTenant & { id: string }): Promise<HostedBoardStatus>
   putBoardReceipt(input: BoardTenant & HostedBoardReceiptInput): Promise<HostedBoardReceipt>
+  listBoardReach(
+    input: BoardTenant & { since: string; after?: RecordCursor; limit?: number },
+  ): Promise<HostedBoardReachPage>
   listBoardChanges(
     input: BoardTenant & {
       after: string

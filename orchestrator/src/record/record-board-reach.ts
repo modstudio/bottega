@@ -8,8 +8,8 @@ import {
   type HostedBoardReachPage,
   type HostedBoardReachReceipt,
 } from './record-board-contract.ts'
-import { encodeRecordCursor, type RecordCursor } from './record-cursor.ts'
 import { type BoardTenant, withBoardTenant } from './record-board-tx.ts'
+import { encodeRecordCursor, type RecordCursor } from './record-cursor.ts'
 
 type ReachRow = Record<string, unknown> & { id: string; posted_at: unknown }
 

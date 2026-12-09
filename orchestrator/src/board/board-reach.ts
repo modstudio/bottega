@@ -19,8 +19,8 @@ import {
 import { requireLocalBoardRead } from './board-local-read-guard.ts'
 import { type BoardLocality, boardMode } from './board-mode.ts'
 import { type Audience, parseAudience } from './board-policy.ts'
-import { BOARD_MESSAGE_COLUMNS, type MessageRow } from './board-store.ts'
 import { bucketBoardReachDelay } from './board-reach-delay.ts'
+import { BOARD_MESSAGE_COLUMNS, type MessageRow } from './board-store.ts'
 
 export const BOARD_REACH_DEFAULT_HOURS = 24
 export const BOARD_REACH_MAX_HOURS = 7 * 24
@@ -662,18 +662,21 @@ export function renderBoardReach(report: Awaited<ReturnType<typeof boardReachRep
   )
   for (const message of reply.deliveredToNobody)
     lines.push(`${message.replyId}${message.title ? ` — ${message.title}` : ''}`)
-  const delay = report.deliveryDelay
-  lines.push(
+  lines.push(...renderDeliveryDelay(report.deliveryDelay))
+  return lines.join('\n')
+}
+
+function renderDeliveryDelay(delay: ReturnType<typeof bucketBoardReachDelay>): string[] {
+  return [
     'Delivery delay:',
     `Receipts measured: ${delay.receipts}; excluded standing: ${delay.excludedStanding}; excluded reader-owned: ${delay.excludedOwn}`,
     'By message kind:',
-  )
-  for (const [kind, buckets] of Object.entries(delay.byKind))
-    lines.push(renderDelayBuckets(kind, buckets))
-  lines.push('By reader machine:')
-  for (const [machine, buckets] of Object.entries(delay.byMachine))
-    lines.push(renderDelayBuckets(machine, buckets))
-  return lines.join('\n')
+    ...Object.entries(delay.byKind).map(([kind, buckets]) => renderDelayBuckets(kind, buckets)),
+    'By reader machine:',
+    ...Object.entries(delay.byMachine).map(([machine, buckets]) =>
+      renderDelayBuckets(machine, buckets),
+    ),
+  ]
 }
 
 function renderDelayBuckets(

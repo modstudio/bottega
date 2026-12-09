@@ -4,10 +4,7 @@
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { RecordIdentity } from './record-auth.ts'
-import {
-  BOARD_REACH_PAGE_LIMIT,
-  type HostedBoardReachPage,
-} from './record-board-contract.ts'
+import { BOARD_REACH_PAGE_LIMIT, type HostedBoardReachPage } from './record-board-contract.ts'
 import type { BoardTenant } from './record-board-tx.ts'
 import { decodeRecordCursor, type RecordCursor } from './record-cursor.ts'
 

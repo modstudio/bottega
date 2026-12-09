@@ -112,6 +112,7 @@ const RECORD_SAMPLE_NAMES = [
   'listBoardChanges',
   'listBoardClaims',
   'listBoardMessages',
+  'listBoardReach',
   'listChanges',
   'listConfigAccess',
   'listContextHolders',
@@ -263,6 +264,7 @@ export function recordClientContractApp() {
         key: 'fixture-machine-key',
       }),
       listBoardChanges: async () => ({ changes: [], cursor: '0' }),
+      listBoardReach: async () => ({ items: [], nextCursor: null }),
       readSpaceAgents: async () => [],
       upsertSpaceAgent: async ({
         url: _url,
@@ -602,6 +604,7 @@ const SAMPLE_ARGUMENTS = {
   listBoardClaims: () => ['sample', SAMPLE_ID],
   listBoardChanges: () => [{ after: '0' }, SAMPLE_DESTINATION],
   listBoardMessages: () => [{ kind: 'notice' }],
+  listBoardReach: () => [{ since: '2026-12-09T00:00:00.000Z' }],
   listChanges: () => [{ wait: 0 }],
   blockOutsideAuthor: () => [{ message: SAMPLE_ID, hours: 1 }, 'space-a'],
   listContextItems: () => [['task:DEV-1'], SAMPLE_DESTINATION],

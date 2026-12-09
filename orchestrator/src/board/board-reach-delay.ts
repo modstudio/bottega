@@ -39,10 +39,13 @@ const groupedBuckets = (
   const groups: Record<string, BoardDelayBuckets> = {}
   for (const row of rows) {
     const key = keyOf(row)
-    const buckets = (groups[key] ??= emptyBuckets())
+    if (!groups[key]) groups[key] = emptyBuckets()
+    const buckets = groups[key]
     addDelay(buckets, row)
   }
-  return Object.fromEntries(Object.entries(groups).sort(([left], [right]) => left.localeCompare(right)))
+  return Object.fromEntries(
+    Object.entries(groups).sort(([left], [right]) => left.localeCompare(right)),
+  )
 }
 
 export function bucketBoardReachDelay(rows: HostedBoardReachReceipt[]) {

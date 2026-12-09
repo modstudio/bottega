@@ -4,6 +4,7 @@ import { dirname, normalize } from 'node:path'
 import { recordApiErrorModules } from './architecture-record-api-error-modules.ts'
 import { recordBindingModules } from './architecture-record-binding-modules.ts'
 import { recordBoardClientModules } from './architecture-record-board-client-modules.ts'
+import { recordBoardReachModules } from './architecture-record-board-reach-modules.ts'
 import { recordCacheModules } from './architecture-record-cache-modules.ts'
 import { recordChangeModules } from './architecture-record-change-modules.ts'
 import { recordConfigModules } from './architecture-record-config-modules.ts'
@@ -32,6 +33,7 @@ const cacheDeleteImports = ['bun:sqlite', '../database/db.ts', '../database/tole
 export const recordModules: RecordModule[] = [
   ...recordApiErrorModules,
   ...recordBoardClientModules,
+  ...recordBoardReachModules,
   ...recordCacheModules,
   ...recordChangeModules,
   ...recordConfigModules,
