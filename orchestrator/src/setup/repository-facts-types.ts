@@ -9,5 +9,6 @@ export type RepositoryFacts = ToolchainFacts & {
   originHost: string | null
   remoteDefaultBranch: string | null
   stack: string | null
+  runsThroughDocker: boolean
   inspectionTimedOut: boolean
 }

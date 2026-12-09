@@ -95,6 +95,20 @@ test('detects facts from a temporary git repository', async () => {
       originHost: null,
       remoteDefaultBranch: null,
       stack: 'node-react',
+      runsThroughDocker: false,
     }),
   ])
+})
+
+test('detects root Compose files as Docker-run project facts', async () => {
+  for (const name of ['docker-compose.worktree.yml', 'compose.yaml']) {
+    writeFileSync(join(directory, name), 'services: {}\n')
+    try {
+      expect(
+        (await gatherRepositoryFactsReport([directory])).repositories[0]?.runsThroughDocker,
+      ).toBe(true)
+    } finally {
+      rmSync(join(directory, name))
+    }
+  }
 })

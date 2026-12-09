@@ -12,6 +12,7 @@ import type { Project, ProjectSettings } from '../project/projects.ts'
 import type { BrowserToolsPlanFact } from './browser-tools.ts'
 import type { ClaudeSigninPlanFact } from './claude-signin.ts'
 import { developerNodeNotice } from './developer-node.ts'
+import { dockerPrerequisiteNotices } from './docker-prerequisites.ts'
 import {
   harnessInstallPrerequisiteNotice,
   missingHarnessInstallPrerequisites,
@@ -414,7 +415,11 @@ function systemdLingerMessage(schedules: SetupFacts['schedules']): string {
     : 'systemd user timers stop at logout because linger is off'
 }
 
-function machineNotices(machine: SetupFacts, githubTokenProbe: GitHubTokenProbe): SetupNotice[] {
+function machineNotices(
+  machine: SetupFacts,
+  githubTokenProbe: GitHubTokenProbe,
+  repositories: RepositoryFacts[],
+): SetupNotice[] {
   const notices: SetupNotice[] = []
   const nodeNotice = developerNodeNotice({
     installationKind: machine.installationKind,
@@ -443,6 +448,18 @@ function machineNotices(machine: SetupFacts, githubTokenProbe: GitHubTokenProbe)
         blocking: false,
       })
     }
+  }
+  if ((machine.machineLevel === 'full' || machine.machineLevel === null) && machine.docker) {
+    notices.push(
+      ...dockerPrerequisiteNotices({
+        platform: machine.os.platform,
+        arch: machine.os.arch,
+        docker: machine.docker,
+        projects: repositories
+          .filter(({ runsThroughDocker }) => runsThroughDocker)
+          .map(({ name }) => name),
+      }),
+    )
   }
   if (machine.installationKind === 'distribution' && machine.os?.platform === 'linux') {
     const schedulesRequired =
@@ -883,7 +900,7 @@ export function proposeSetup(
   )
   const questions: SetupQuestion[] = [globalUseQuestion(machine), machineLevelQuestion(machine)]
   const notices = [
-    ...machineNotices(machine, githubTokenProbe),
+    ...machineNotices(machine, githubTokenProbe, repositories),
     ...agentNotices(machine, agents),
     ...repositoryNotices,
     ...providerCredentialTrustNotices(credentialTrustFacts),

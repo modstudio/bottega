@@ -52,6 +52,17 @@ function originHost(url: string | null): string | null {
   return url.match(/^([^:]+):/)?.[1] ?? null
 }
 
+function hasRootComposeFile(path: string): boolean {
+  try {
+    return readdirSync(path).some(
+      (name) =>
+        name === 'compose.yml' || name === 'compose.yaml' || /^docker-compose.*\.ya?ml$/.test(name),
+    )
+  } catch {
+    return false
+  }
+}
+
 async function inspectRepository(
   path: string,
   runGit: GitProbeRunner,
@@ -74,6 +85,7 @@ async function inspectRepository(
     originHost: originHost(originUrl),
     remoteDefaultBranch: !remoteHead.timedOut ? remoteHead.branch : null,
     stack: sniff(path),
+    runsThroughDocker: hasRootComposeFile(path),
     inspectionTimedOut: [branch, status, origin, remoteHead].some((capture) => capture.timedOut),
     ...(await detectRepositoryToolchain(path)),
   }

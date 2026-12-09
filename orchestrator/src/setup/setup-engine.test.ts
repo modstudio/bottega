@@ -377,6 +377,7 @@ function repository(overrides: Partial<RepositoryFacts> = {}): RepositoryFacts {
     originHost: 'github.com',
     remoteDefaultBranch: 'main',
     stack: 'node',
+    runsThroughDocker: false,
     inspectionTimedOut: false,
     packageManager: null,
     lint: null,

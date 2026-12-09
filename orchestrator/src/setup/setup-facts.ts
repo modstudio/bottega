@@ -21,6 +21,7 @@ import {
 } from '../agent/cli-version.ts'
 import { localReachable } from '../agent/model-host.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
+import { type DockerSetupFact, gatherDockerSetupFact } from './docker-prerequisites.ts'
 import { harnessInstallPrerequisiteAvailability } from './harness-install-prerequisites.ts'
 import { resolveSetupClaudeMcpBin } from './setup-claude-mcp-bin.ts'
 import { classifyGitHubAuthStatus } from './setup-gh-sign-in.ts'
@@ -84,6 +85,7 @@ export type SetupFactsCapture = {
   harnessInstallPrerequisites?: Record<string, boolean>
   localModelHost: Awaited<ReturnType<typeof localReachable>>
   sandboxRuntime: Awaited<ReturnType<typeof sandboxRuntimeAvailability>>
+  docker?: DockerSetupFact | null
   settings?: SetupSettingsFact
 }
 
@@ -119,6 +121,7 @@ export type SetupFacts = {
   harnessInstallPrerequisites: Record<string, boolean>
   localModelHost: Awaited<ReturnType<typeof localReachable>>
   sandboxRuntime: Awaited<ReturnType<typeof sandboxRuntimeAvailability>>
+  docker: DockerSetupFact | null
   settings: SetupSettingsFact
 }
 
@@ -166,6 +169,7 @@ export function classifySetupFacts(capture: SetupFactsCapture): SetupFacts {
     harnessInstallPrerequisites: capture.harnessInstallPrerequisites ?? {},
     localModelHost: capture.localModelHost,
     sandboxRuntime: capture.sandboxRuntime,
+    docker: capture.docker ?? null,
     settings: capture.settings ?? {
       state: 'waiting-for-sign-in',
       hooks: [],
@@ -249,6 +253,13 @@ export function gatherKeystoreSetupFact(
   }
 }
 
+export async function gatherDockerFactWhenRequired(
+  required: boolean,
+  gather: () => Promise<DockerSetupFact> = gatherDockerSetupFact,
+): Promise<DockerSetupFact | null> {
+  return required ? gather() : null
+}
+
 /** The running installation's kind, or null when its identity is unreadable; doctor reports why. */
 function readInstallationKind(): InstallationKind | null {
   try {
@@ -260,6 +271,7 @@ function readInstallationKind(): InstallationKind | null {
 
 export async function gatherSetupFacts(
   registrationRunner?: SetupCommandRunner,
+  dockerRequired = false,
 ): Promise<SetupFacts> {
   const gitPath = which('git', { PATH: process.env.PATH })
   const ghPath = which('gh', { PATH: process.env.PATH })
@@ -320,6 +332,7 @@ export async function gatherSetupFacts(
     harnessInstallPrerequisites,
     localModelHost: await localReachable(),
     sandboxRuntime: await sandboxRuntimeAvailability(),
+    docker: await gatherDockerFactWhenRequired(dockerRequired),
     settings: await gatherSetupSettingsFact(),
   })
 }

@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LEGACY_ORCHESTRATOR_DATABASE } from '../../../shared/state-directory.ts'
+import type { Project } from '../project/projects.ts'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
+import type { RepositoryFacts } from './repository-facts-types.ts'
 import type { LocalAgentDeclaration } from './setup-agent-declarations.ts'
 import type { SetupPlan } from './setup-engine.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
@@ -13,11 +15,26 @@ import {
   addDeclaredAgentsToPlan,
   addMcpConfigMigrations,
   createSetupService,
+  includeRegisteredMainStackDockerUse,
 } from './setup-service.ts'
 
 const temporary: string[] = []
 afterEach(() => {
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true })
+})
+
+test('a registered main stack marks its matching repository as Docker-run', () => {
+  const repository = {
+    path: '/work/compose-project',
+    runsThroughDocker: false,
+  } as RepositoryFacts
+  const registered = {
+    path: repository.path,
+    settings: { mainStack: { consumers: [] } },
+  } as Project
+  expect(includeRegisteredMainStackDockerUse([repository], [registered])).toEqual([
+    { ...repository, runsThroughDocker: true },
+  ])
 })
 
 test('a malformed project MCP configuration becomes a notice while valid siblings still migrate', () => {

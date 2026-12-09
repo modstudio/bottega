@@ -18,7 +18,7 @@ import {
   registerClonedHostedProject,
 } from '../project/project-checkout-adoption.ts'
 import { addProject, fillAbsentProjectSettings } from '../project/project-commands.ts'
-import { projectAmong, projectByName, projects } from '../project/projects.ts'
+import { type Project, projectAmong, projectByName, projects } from '../project/projects.ts'
 import {
   readActiveSpaceAgentDeclarations,
   requireRecordSpaceMembership,
@@ -27,7 +27,7 @@ import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { browserToolsNotices, gatherBrowserToolsPlanFact } from './browser-tools.ts'
 import { gatherClaudeSigninPlanFact } from './claude-signin.ts'
 import { gatherProviderCredentialTrustFacts } from './provider-credential-trust.ts'
-import { gatherRepositoryFactsReport } from './repository-facts.ts'
+import { gatherRepositoryFactsReport, type RepositoryFacts } from './repository-facts.ts'
 import {
   declarationDrift,
   type LocalAgentDeclaration,
@@ -132,12 +132,34 @@ export type SetupServiceAdapters = {
   ): Promise<SetupActionResult[]>
 }
 
+export function includeRegisteredMainStackDockerUse(
+  repositories: RepositoryFacts[],
+  registeredProjects: Project[],
+): RepositoryFacts[] {
+  const registeredDockerPaths = new Set(
+    registeredProjects
+      .filter(({ settings }) => settings.mainStack !== undefined)
+      .map(({ path }) => path),
+  )
+  return repositories.map((repository) => ({
+    ...repository,
+    runsThroughDocker: repository.runsThroughDocker || registeredDockerPaths.has(repository.path),
+  }))
+}
+
 async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
-  const [machine, state] = await Promise.all([
-    gatherSetupFacts(),
+  const [repositories, state] = await Promise.all([
+    gatherRepositoryFactsReport(folders),
     Promise.resolve(readSetupState()),
   ])
-  const repositories = await gatherRepositoryFactsReport(folders)
+  repositories.repositories = includeRegisteredMainStackDockerUse(
+    repositories.repositories,
+    state.projects,
+  )
+  const machine = await gatherSetupFacts(
+    undefined,
+    repositories.repositories.some(({ runsThroughDocker }) => runsThroughDocker),
+  )
   let hostedProjectNames: string[] = []
   let hostedCloneProjects: Awaited<
     ReturnType<typeof readHostedProjectCloneCandidates>
