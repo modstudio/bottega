@@ -59,6 +59,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-claude-mcp-bin.ts',
       './setup-gh-sign-in.ts',
       './harness-install-prerequisites.ts',
+      './docker-prerequisites.ts',
       './setup-schedule-policy.ts',
       './setup-schedule-runtime.ts',
       './setup-settings-fact.ts',
@@ -66,6 +67,20 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     ],
     typeOnlyAllowed: [],
     reason: 'Keep read-only machine setup facts independent of stores, agents, routing, and CLI.',
+  },
+  {
+    name: 'setup-docker-prerequisites-boundary',
+    file: 'orchestrator/src/setup/docker-prerequisites.ts',
+    allowed: [
+      'node:fs',
+      'node:os',
+      '../../../shared/bounded-process.ts',
+      '../../../shared/brand.ts',
+      '../resources/docker-executable.ts',
+    ],
+    typeOnlyAllowed: ['./setup-notice-types.ts'],
+    reason:
+      'Keep bounded Docker prerequisite probes and their pure notice policy independent of setup stores and command presentation.',
   },
   {
     name: 'setup-claude-mcp-bin-boundary',
@@ -197,6 +212,13 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       'Keep linked-worktree persistence refusal independent of setup planning and harness CLI grammar.',
   },
   {
+    name: 'setup-notice-types-boundary',
+    file: 'orchestrator/src/setup/setup-notice-types.ts',
+    allowed: [],
+    typeOnlyAllowed: [],
+    reason: 'Keep setup notice values shared without coupling producers to setup policy.',
+  },
+  {
     name: 'setup-repository-facts-types-boundary',
     file: 'orchestrator/src/setup/repository-facts-types.ts',
     allowed: [],
@@ -213,7 +235,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../project/projects.ts',
       './repository-toolchain.ts',
     ],
-    typeOnlyAllowed: ['./repository-facts-types.ts', './setup-engine.ts'],
+    typeOnlyAllowed: ['./repository-facts-types.ts', './setup-notice-types.ts'],
     reason: 'Keep repository detection independent of stores, setup policy, and CLI grammar.',
   },
   {
@@ -223,6 +245,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/brand.ts',
       '../../../shared/schedule-policy.ts',
       './developer-node.ts',
+      './docker-prerequisites.ts',
       './harness-install-prerequisites.ts',
       './provider-credential-trust-notice.ts',
       './setup-github-token.ts',
@@ -240,6 +263,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-agent-declarations.ts',
       './setup-gh-sign-in.ts',
       './setup-mcp-config.ts',
+      './setup-notice-types.ts',
     ],
     reason:
       'Keep setup proposals pure and independent of stores, filesystems, commands, and processes.',

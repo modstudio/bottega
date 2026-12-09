@@ -12,6 +12,7 @@ import type { Project, ProjectSettings } from '../project/projects.ts'
 import type { BrowserToolsPlanFact } from './browser-tools.ts'
 import type { ClaudeSigninPlanFact } from './claude-signin.ts'
 import { developerNodeNotice } from './developer-node.ts'
+import { dockerPrerequisiteNotices } from './docker-prerequisites.ts'
 import {
   harnessInstallPrerequisiteNotice,
   missingHarnessInstallPrerequisites,
@@ -43,7 +44,10 @@ import {
   sameMcpRegistration,
 } from './setup-mcp.ts'
 import type { McpConfigMigration } from './setup-mcp-config.ts'
+import type { SetupNotice } from './setup-notice-types.ts'
 import { INFERRED_RECIPE_PATH, inferredRecipeContent, proposedGate } from './setup-toolchain.ts'
+
+export type { SetupNotice } from './setup-notice-types.ts'
 
 export type SetupQuestion = {
   id: string
@@ -59,12 +63,6 @@ export type SetupQuestion = {
   why: string
 }
 
-export type SetupNotice = {
-  message: string
-  fix: string | null
-  blocking: boolean
-  folderPath?: string
-}
 export type SetupCloneCandidate = {
   name: string
   repository: string | null
@@ -414,7 +412,24 @@ function systemdLingerMessage(schedules: SetupFacts['schedules']): string {
     : 'systemd user timers stop at logout because linger is off'
 }
 
-function machineNotices(machine: SetupFacts, githubTokenProbe: GitHubTokenProbe): SetupNotice[] {
+function dockerNotices(machine: SetupFacts, repositories: RepositoryFacts[]): SetupNotice[] {
+  if ((machine.machineLevel !== 'full' && machine.machineLevel !== null) || !machine.docker)
+    return []
+  return dockerPrerequisiteNotices({
+    platform: machine.os.platform,
+    arch: machine.os.arch,
+    docker: machine.docker,
+    projects: repositories
+      .filter(({ runsThroughDocker }) => runsThroughDocker)
+      .map(({ name }) => name),
+  })
+}
+
+function machineNotices(
+  machine: SetupFacts,
+  githubTokenProbe: GitHubTokenProbe,
+  repositories: RepositoryFacts[],
+): SetupNotice[] {
   const notices: SetupNotice[] = []
   const nodeNotice = developerNodeNotice({
     installationKind: machine.installationKind,
@@ -444,6 +459,7 @@ function machineNotices(machine: SetupFacts, githubTokenProbe: GitHubTokenProbe)
       })
     }
   }
+  notices.push(...dockerNotices(machine, repositories))
   if (machine.installationKind === 'distribution' && machine.os?.platform === 'linux') {
     const schedulesRequired =
       (machine.schedules ?? []).some(({ installed }) => installed) ||
@@ -883,7 +899,7 @@ export function proposeSetup(
   )
   const questions: SetupQuestion[] = [globalUseQuestion(machine), machineLevelQuestion(machine)]
   const notices = [
-    ...machineNotices(machine, githubTokenProbe),
+    ...machineNotices(machine, githubTokenProbe, repositories),
     ...agentNotices(machine, agents),
     ...repositoryNotices,
     ...providerCredentialTrustNotices(credentialTrustFacts),

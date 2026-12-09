@@ -17,6 +17,7 @@ export type CallBudgetName =
   | 'curator-run'
   | 'sandbox-probe'
   | 'setup-command'
+  | 'docker-probe'
   | 'keychain'
   | 'docker'
   | 'gh'
@@ -82,6 +83,7 @@ export const CALL_BUDGETS: Readonly<Record<CallBudgetName, CallBudget>> = Object
   'curator-run': { deadlineMs: 31 * 60_000, outputBytes: 16 * MIB, graceMs: 5_000 },
   'sandbox-probe': { deadlineMs: 3_000, outputBytes: 1 * MIB, graceMs: 1_000 },
   'setup-command': { deadlineMs: 5_000, outputBytes: 4 * MIB, graceMs: 1_000 },
+  'docker-probe': { deadlineMs: 10_000, outputBytes: 1 * MIB, graceMs: 1_000 },
   keychain: { deadlineMs: 120_000, outputBytes: 16 * MIB, graceMs: 5_000 },
   docker: { deadlineMs: 120_000, outputBytes: 16 * MIB, graceMs: 5_000 },
   gh: { deadlineMs: 60_000, outputBytes: 16 * MIB, graceMs: 5_000 },

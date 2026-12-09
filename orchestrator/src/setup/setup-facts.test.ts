@@ -7,6 +7,7 @@ import { setMachineValue } from '../../../shared/machine-config.ts'
 import {
   type CommandCapture,
   classifySetupFacts,
+  gatherDockerFactWhenRequired,
   gatherKeystoreSetupFact,
   type HarnessName,
   KNOWN_HARNESSES,
@@ -72,6 +73,17 @@ test('classifies missing binaries, versions, gh login, and WSL from captures', (
     facts({ gh: { path: '/bin/gh', version: command('gh 2.80.0'), auth: command('', 1) } }).gh
       .loggedIn,
   ).toBe(false)
+})
+
+test('does not probe Docker when no discovered repository needs it', async () => {
+  let probed = false
+  expect(
+    await gatherDockerFactWhenRequired(false, async () => {
+      probed = true
+      throw new Error('must not run')
+    }),
+  ).toBeNull()
+  expect(probed).toBe(false)
 })
 
 test('harnesses without an auth strategy remain unknown', () => {
