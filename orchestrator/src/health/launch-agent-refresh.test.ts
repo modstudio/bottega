@@ -215,7 +215,6 @@ test("distribution refresh and doctor's schedule expectation use one maintenance
               requiredMaintenanceLabels(
                 {
                   platform: 'linux',
-                  modelHostAlias: '',
                   recordTunnelApp: 'record-app',
                   flyctlOnPath: true,
                   machineSleepProvider: 'hetzner',

@@ -11,7 +11,7 @@ The orchestrator consumes the OpenAI-compatible Responses endpoint selected by
 The model server stays bound to localhost on its host, because the SSH tunnel is the
 security boundary. A service change must verify `/v1/responses` through that tunnel.
 
-The machine config key `model_host.ssh_alias` names the SSH config alias that `ops/install.sh` renders. Facts about a
+The machine config key `model_host.ssh_alias` names an SSH config alias for a user-configured connection. Facts about a
 particular host belong in the machine docs `local-model-host-hardware`,
 `local-model-host-network`, and `local-model-host-tunnel` rather than in this tree.
 

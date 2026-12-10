@@ -24,9 +24,6 @@ STATE_HOME_ENV="$(bun --no-env-file "$INSTALL_ROOT/shared/state-directory.ts" en
 STATE_HOME="$(bun --no-env-file "$INSTALL_ROOT/shared/state-directory.ts" root)"
 RECORD_SYNC_QUEUE="$(bun --no-env-file "$INSTALL_ROOT/shared/state-directory.ts" orchestrator record-sync-queue)"
 RECORD_SYNC_MARKER="$(bun --no-env-file "$INSTALL_ROOT/shared/state-directory.ts" orchestrator record-sync-marker)"
-MODEL_HOST="$(bun --no-env-file "$INSTALL_ROOT/shared/machine-config.ts" get model_host.ssh_alias)"
-TUNNEL_LOCAL_PORT="$(bun --no-env-file "$INSTALL_ROOT/shared/machine-config.ts" get model_host.tunnel_local_port)"
-TUNNEL_REMOTE_PORT="$(bun --no-env-file "$INSTALL_ROOT/shared/machine-config.ts" get model_host.tunnel_remote_port)"
 RECORD_TUNNEL_APP="$(bun --no-env-file "$INSTALL_ROOT/shared/machine-config.ts" get record.tunnel_app)"
 RECORD_TUNNEL_LOCAL_PORT="$(bun --no-env-file "$INSTALL_ROOT/shared/machine-config.ts" get record.tunnel_local_port)"
 RECORD_TUNNEL_REMOTE_PORT="$(bun --no-env-file "$INSTALL_ROOT/shared/machine-config.ts" get record.tunnel_remote_port)"
@@ -103,6 +100,8 @@ mkdir -p "$AGENTS_DIR" "$HOME/Library/Logs/brew-upgrade" "$HOME/Library/Logs/doc
   "$HOME/Library/Logs/orch-spare" "$RECORD_SYNC_QUEUE"
 
 remove_skipped_agent "com.user.orch-settings-apply" "retired; settings apply runs at session start"
+# shared/schedule-policy.ts owns the retired launchd schedule label list.
+remove_skipped_agent "com.user.local-model-tunnel" "not installed by this release"
 
 if [[ -z "${BOTTEGA_HOSTED_URL:-}" ]]; then
   hosted_labels="$(grep -l "__HUB_HOSTED_URL__" "$CONCERN"/launchd/*.plist.template | xargs -n1 basename | sed 's/\.plist\.template$//' | paste -sd ' ' -)"
@@ -116,9 +115,6 @@ for tmpl in "$CONCERN"/launchd/*.plist.template; do
   if [[ -n "$skip_reason" ]]; then
     remove_skipped_agent "$label" "$skip_reason"
     continue
-  fi
-  if [[ "$label" == "com.user.local-model-tunnel" ]]; then
-    mkdir -p "$HOME/Library/Logs/local-model-tunnel"
   fi
   if [[ "$label" == "com.user.record-tunnel" ]]; then
     mkdir -p "$HOME/Library/Logs/record-tunnel"
@@ -141,7 +137,6 @@ for tmpl in "$CONCERN"/launchd/*.plist.template; do
   #   __BOTTEGA_BIN__ -> this checkout's command-line executable,
   #   __CONCERN__ -> the installed template owner's directory,
   #   __HOME__ -> this user's home,
-  #   __MODEL_HOST__ -> the configured SSH alias, tunnel port placeholders,
   #   __SPARE_START_HOUR__/__SPARE_START_MINUTE__ -> the hour and minute parsed
   #     from the spare.start_time configuration value.
   bun --no-env-file "$INSTALL_ROOT/shared/launch-agent-render.ts" "$tmpl" "$target" \
@@ -150,8 +145,7 @@ for tmpl in "$CONCERN"/launchd/*.plist.template; do
       "__STATE_HOME_ENV__" "$STATE_HOME_ENV" "__STATE_HOME__" "$STATE_HOME" \
       "__RECORD_SYNC_QUEUE__" "$RECORD_SYNC_QUEUE" \
       "__RECORD_SYNC_MARKER__" "$RECORD_SYNC_MARKER" \
-      "__MODEL_HOST__" "$MODEL_HOST" "__TUNNEL_LOCAL_PORT__" "$TUNNEL_LOCAL_PORT" \
-      "__TUNNEL_REMOTE_PORT__" "$TUNNEL_REMOTE_PORT" "__FLYCTL__" "$FLYCTL" \
+      "__FLYCTL__" "$FLYCTL" \
       "__SPARE_START_HOUR__" "$SPARE_START_HOUR" \
       "__SPARE_START_MINUTE__" "$SPARE_START_MINUTE" \
       "__RECORD_TUNNEL_APP__" "$RECORD_TUNNEL_APP" \
@@ -175,7 +169,7 @@ done
 
 echo
 echo "Active agents:"
-launchctl list | grep -E 'brew-auto-upgrade|docker-prune|projects-morning-refresh|local-model-tunnel|record-tunnel|orch-sweep|orch-monitor|orch-load-sample|orch-fix-defect|orch-canon-eval|orch-canon-audit|orch-canon-mirror|orch-record-sync|orch-board-watch|hub-note-maintenance|orch-spare' \
+launchctl list | grep -E 'brew-auto-upgrade|docker-prune|projects-morning-refresh|record-tunnel|orch-sweep|orch-monitor|orch-load-sample|orch-fix-defect|orch-canon-eval|orch-canon-audit|orch-canon-mirror|orch-record-sync|orch-board-watch|hub-note-maintenance|orch-spare' \
   || echo "  (none found)"
 
 if ((${#FAILED_LABELS[@]})); then

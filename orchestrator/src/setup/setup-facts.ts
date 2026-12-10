@@ -36,6 +36,7 @@ import {
 } from './setup-mcp.ts'
 import type { ScheduleSetupFact } from './setup-schedule-policy.ts'
 import {
+  gatherInstalledRetiredScheduleLabels,
   gatherScheduleLingerFact,
   gatherScheduleSetupFacts,
   gatherScheduleUserFact,
@@ -61,6 +62,7 @@ export type SetupFactsCapture = {
   }
   installationKind?: InstallationKind | null
   schedules?: ScheduleSetupFact[]
+  installedRetiredScheduleLabels?: string[]
   scheduleLinger?: boolean | null
   scheduleUser?: string | null
   recordApiUrl: string
@@ -99,6 +101,7 @@ export type SetupFacts = {
   }
   installationKind: InstallationKind | null
   schedules: ScheduleSetupFact[]
+  installedRetiredScheduleLabels: string[]
   scheduleLinger: boolean | null
   scheduleUser: string | null
   recordApiUrl: string
@@ -136,6 +139,7 @@ export function classifySetupFacts(capture: SetupFactsCapture): SetupFacts {
     },
     installationKind: capture.installationKind ?? null,
     schedules: capture.schedules ?? [],
+    installedRetiredScheduleLabels: capture.installedRetiredScheduleLabels ?? [],
     scheduleLinger: capture.scheduleLinger ?? null,
     scheduleUser: capture.scheduleUser ?? null,
     recordApiUrl: capture.recordApiUrl,
@@ -313,6 +317,7 @@ export async function gatherSetupFacts(
     keystore: gatherKeystoreSetupFact(),
     installationKind,
     schedules: installationKind === 'distribution' ? gatherScheduleSetupFacts() : [],
+    installedRetiredScheduleLabels: gatherInstalledRetiredScheduleLabels(),
     scheduleLinger: installationKind === 'distribution' ? gatherScheduleLingerFact() : null,
     scheduleUser: installationKind === 'distribution' ? gatherScheduleUserFact() : null,
     recordApiUrl: resolveRecordApiUrl(),

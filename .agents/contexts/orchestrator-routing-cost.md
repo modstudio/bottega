@@ -40,6 +40,6 @@ A vendor **content refusal** fails over immediately, but neither cools the agent
 
 **`unreachable` tells a person but does not cool the agent down.** A cooldown is for a condition that cannot be observed without spending a run (`COOLS_DOWN`). Reachability is measured directly before every routing decision. `NEEDS_HUMAN`, `COOLS_DOWN` and `NOT_EVIDENCE` are three separate lists.
 
-**Reachability is a routing input, not a run outcome.** `bottega run start` probes the local endpoint before it routes. The probe is cached per process; longer-lived processes refresh it. **`bottega machine doctor` is where you look** — box, tunnel, server, in that order.
+**Reachability is a routing input, not a run outcome.** `bottega run start` probes the local endpoint before it routes. The probe is cached per process; longer-lived processes refresh it. **`bottega machine doctor` is where you look** — local endpoint and server reachability.
 
 **An agent's window must hold the working set and a reply.** Eligibility requires `OUTPUT_RESERVE` on top of the job's `contextTokens`.

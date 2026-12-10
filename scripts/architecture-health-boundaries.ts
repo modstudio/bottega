@@ -12,10 +12,6 @@ const recipeExecutableDoctorAllowed = [
 
 export const healthModules = [
   {
-    file: 'orchestrator/src/health/local-model-tunnel-remedy.ts',
-    allowed: ['shared/brand.ts'],
-  },
-  {
     file: 'orchestrator/src/health/browser-tools-doctor.ts',
     allowed: [
       'shared/brand.ts',
@@ -122,7 +118,6 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/health/doctor-record.ts',
       'orchestrator/src/health/doctor-reporter.ts',
       'orchestrator/src/health/launch-agent-doctor.ts',
-      'orchestrator/src/health/local-model-tunnel-remedy.ts',
       'orchestrator/src/focused-test/focused-test-decision.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/project/main-checkout-invariant.ts',

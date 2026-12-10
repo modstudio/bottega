@@ -76,7 +76,6 @@ import { configuredDelegationDoctorLines } from './delegation-doctor.ts'
 import { reportRecordDoctor } from './doctor-record.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
 import { reportInstallationStatus } from './installation-doctor.ts'
-import { localModelTunnelDiagnosis } from './local-model-tunnel-remedy.ts'
 import { reportProviderCredentialTrustDoctor } from './provider-credential-trust-doctor.ts'
 import { reportProjectLifecycles } from './recipe-executable-doctor.ts'
 import { type RetrievalCheckResult, reportRetrieval } from './retrieval-doctor.ts'
@@ -855,13 +854,6 @@ export async function doctorCommand(
           (last ? `  (last attempt ${last.toISOString()})` : ''),
       )
     }
-  }
-  if (!r.ok && configuredUrl) {
-    // The endpoint is a tunnel to another machine, so "not reachable" has a
-    // short list of causes and they are checked in a fixed order. Printed
-    // here because this is where somebody looks when the local model goes
-    // quiet, and the alternative is rediscovering the list each time.
-    log(localModelTunnelDiagnosis(process.platform))
   }
   // Where someone looks when an agent has gone quiet, so it is where the way
   // out belongs. A cooldown clears on the agent's next success, and routing

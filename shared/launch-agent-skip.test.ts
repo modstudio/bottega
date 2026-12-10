@@ -3,7 +3,6 @@ import { type LaunchAgentSkipFacts, launchAgentSkipReason } from './launch-agent
 
 const configured: LaunchAgentSkipFacts = {
   platform: 'linux',
-  modelHostAlias: 'model-host',
   recordTunnelApp: 'record-app',
   flyctlOnPath: true,
   machineSleepProvider: 'hetzner',
@@ -11,12 +10,6 @@ const configured: LaunchAgentSkipFacts = {
 
 describe('launch agent installer skip decision', () => {
   test('uses the installer reasons for every conditional agent', () => {
-    expect(
-      launchAgentSkipReason('com.user.local-model-tunnel', {
-        ...configured,
-        modelHostAlias: '',
-      }),
-    ).toBe('model_host.ssh_alias is unset')
     expect(
       launchAgentSkipReason('com.user.record-tunnel', { ...configured, recordTunnelApp: '' }),
     ).toBe('record.tunnel_app is unset')

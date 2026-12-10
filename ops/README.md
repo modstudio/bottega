@@ -9,7 +9,6 @@ On Linux, setup installs systemd user units for the labels in `SYSTEMD_UNITS`.
 | Docker prune | 05:30 | build cache older than seven days and dangling images |
 | Homebrew upgrade | 06:00 | `brew update`, `upgrade`, then `cleanup`, non-interactively |
 | Projects refresh | 06:30 | each project's own `scripts/sync/main` |
-| Local model tunnel | always, when configured | SSH local forwarding, kept alive |
 | Record tunnel | always, when configured | Fly Postgres local proxy, kept alive |
 | Orch monitor | every 4 hours (provisional) | record and report stuck operational state |
 | Orch canon eval | 07:00 | behavioral canon probes (`bottega doc canon eval`), routing-neutral |
@@ -34,31 +33,6 @@ no change here.
 Exit codes from `scripts/sync/main` are honored: `0` ok, `2` nothing enabled,
 `3` needs first-time setup, anything else a failure. One project failing never
 aborts the rest.
-
-## The local model tunnel
-
-Set `model_host.ssh_alias` in machine config to an SSH config alias before running
-`./install.sh` to install `com.user.local-model-tunnel`. When the key is unset, installation
-skips that job and prints that it was skipped.
-
-The launchd job forwards a local port to a model server bound to localhost on
-the remote host. `KeepAlive` restarts it when the link drops, and
-`ThrottleInterval` prevents a tight respawn loop while the host is unreachable.
-Binding the server to localhost keeps an unauthenticated inference endpoint off
-routable networks.
-
-The template uses a dedicated key at `~/.ssh/local-model-tunnel`, with
-`IdentitiesOnly=yes` and `IdentityAgent=none`, so the unattended job does not
-depend on an interactive signing agent. Restrict that key on the remote end to
-the one required port forward and no commands. Facts about a particular host,
-key restriction or network belong in machine docs:
-
-```
-bottega doc list --scope machine
-```
-
-`BOTTEGA_MODEL_HOST_URL` and `BOTTEGA_MODEL_HOST_MODEL` must be available to
-non-interactive shells, because that is how `bottega` runs.
 
 ## Docker preflight
 

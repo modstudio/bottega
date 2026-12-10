@@ -107,10 +107,6 @@ const stateHomeExemptions = new Map<string, string>([
     'runs Docker only; never opens a platform store',
   ],
   [
-    'ops/launchd/com.user.local-model-tunnel.plist.template',
-    'runs ssh only; never opens a platform store',
-  ],
-  [
     'ops/launchd/com.user.record-tunnel.plist.template',
     'runs flyctl only; never opens a platform store',
   ],
@@ -262,9 +258,6 @@ function lintValues(concern: string): Record<LaunchAgentPlaceholder, string | nu
     __RECORD_SYNC_MARKER__: RECORD_SYNC_PENDING_MARKER,
     __MONITOR_BACKSTOP_SECONDS__: String(MONITOR_BACKSTOP_SECONDS),
     __FIX_DEFECT_BACKSTOP_SECONDS__: String(FIX_DEFECT_BACKSTOP_SECONDS),
-    __MODEL_HOST__: 'example',
-    __TUNNEL_LOCAL_PORT__: '8010',
-    __TUNNEL_REMOTE_PORT__: '8000',
     __FLYCTL__: '/usr/bin/true',
     __SPARE_START_HOUR__: spare ? String(spare.hour) : null,
     __SPARE_START_MINUTE__: spare ? String(spare.minute) : null,
