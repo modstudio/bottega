@@ -291,7 +291,7 @@ function initializeProtocolVersion(message: Record<string, unknown>): string | n
 }
 
 /**
- * Credentials, resolved from the configured environment sources at use time.
+ * Credentials, resolved from the signed-in config store at use time.
  *
  * Never cached at import and never written to hub.db: the settings UI shows
  * whether a token resolves, never the token.
