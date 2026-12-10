@@ -215,8 +215,18 @@ test('a ceiling ruling records an emptied-round architect-read posture', () => {
 
   expect(overrideId).not.toBeNull()
   expect(
-    database.query('SELECT record_id FROM refusal_override WHERE record_id=?').get(overrideId!),
-  ).toEqual({ record_id: overrideId })
+    database
+      .query(
+        'SELECT record_id,code,type,disposition,attribution FROM refusal_override WHERE record_id=?',
+      )
+      .get(overrideId!),
+  ).toEqual({
+    record_id: overrideId,
+    code: 'pull-request.override-without-operator',
+    type: 'bypass',
+    disposition: 'accepted',
+    attribution: 'architect-ceiling',
+  })
 })
 
 test('a ceiling ruling below the completed-round ceiling refuses in process', () => {

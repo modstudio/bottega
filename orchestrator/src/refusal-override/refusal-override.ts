@@ -3,7 +3,7 @@
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
-import { nowIso } from '../database/db.ts'
+import { nowIso, writeTransaction } from '../database/db.ts'
 import { enqueueRefusalOverride } from '../record/landing-outbox.ts'
 
 const REFUSAL_OVERRIDE_TYPES = ['user', 'bypass'] as const
@@ -79,35 +79,38 @@ export function recordRefusalOverride(
   if (refused) throw new Error(refused)
   const landing = input.landing
   const recordId = newRecordId()
-  database
-    .query(
-      `INSERT INTO refusal_override
+  // The row and its outbox entry are one unit; a caller's own transaction nests as a savepoint.
+  writeTransaction(() => {
+    database
+      .query(
+        `INSERT INTO refusal_override
          (record_id,code,type,who,session_id,subject_kind,subject_id,reason,disposition,at,project,
           project_record_id,branch,tip,tree,patch_id,zero_context_patch_id,path_set,attribution,missing_lenses)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    )
-    .run(
-      recordId,
-      input.code,
-      input.type,
-      input.who,
-      input.sessionId,
-      input.subjectKind,
-      input.subjectId,
-      input.reason.trim(),
-      input.disposition,
-      at,
-      landing?.project ?? null,
-      landing?.projectRecordId ?? null,
-      landing?.branch ?? null,
-      landing?.tip ?? null,
-      landing?.tree ?? null,
-      landing?.patchId ?? null,
-      landing?.zeroContextPatchId ?? null,
-      landing?.pathSet ?? null,
-      landing?.attribution ?? null,
-      landing ? JSON.stringify(landing.missingLenses) : null,
-    )
-  enqueueRefusalOverride(database, recordId, at)
+      )
+      .run(
+        recordId,
+        input.code,
+        input.type,
+        input.who,
+        input.sessionId,
+        input.subjectKind,
+        input.subjectId,
+        input.reason.trim(),
+        input.disposition,
+        at,
+        landing?.project ?? null,
+        landing?.projectRecordId ?? null,
+        landing?.branch ?? null,
+        landing?.tip ?? null,
+        landing?.tree ?? null,
+        landing?.patchId ?? null,
+        landing?.zeroContextPatchId ?? null,
+        landing?.pathSet ?? null,
+        landing?.attribution ?? null,
+        landing ? JSON.stringify(landing.missingLenses) : null,
+      )
+    enqueueRefusalOverride(database, recordId, at)
+  }, database)
   return recordId
 }
