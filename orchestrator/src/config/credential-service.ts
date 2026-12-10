@@ -2,11 +2,7 @@
 /** Seals and addresses typed credentials without exposing plaintext to the hosted record. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  ConfigClientError,
-  type ConfigWriteDestination,
-  configClient,
-} from '../../../shared/config-client.ts'
+import { ConfigClientError, configClient } from '../../../shared/config-client.ts'
 import {
   CREDENTIAL_ENVIRONMENTS,
   type CredentialEnvironment,
@@ -15,11 +11,6 @@ import {
   type CredentialPayer,
 } from '../../../shared/credential.ts'
 import {
-  missingDataKeyWrapRemedy,
-  spaceHasNoDataKeyRemedy,
-} from '../../../shared/credential-machine-trust.ts'
-import { readCredentialMachineTrustFactsOrUnchecked } from '../../../shared/credential-machine-trust-reader.ts'
-import {
   type CredentialResolutionAddress,
   isAccountCredentialRow,
   listCredentials as listHostedCredentials,
@@ -27,7 +18,6 @@ import {
   resolveHostedCredential,
   resolveHostedCredentialValue,
 } from '../../../shared/credential-value.ts'
-import { localMachine } from '../../../shared/hosted-secret-row.ts'
 import type { OperatorCredentialIdentity } from '../../../shared/operator-credentials.ts'
 import { recordSpaceMembershipRefusal } from '../../../shared/record-remedies.ts'
 import {
@@ -99,14 +89,6 @@ export async function resolveOptionalCredential(
   } catch (error) {
     return optionalCredentialResolutionDecision({ kind: 'error', error })
   }
-}
-
-function _personalOnlyCredentialRefusal(
-  address: Pick<CredentialAddress, 'provider' | 'name' | 'type'>,
-): Error {
-  return new Error(
-    `credential ${address.provider}/${address.type} is personal only: a subscription sign-in token is one person's seat; store it with \`${PLATFORM_SLUG} credential set anthropic/oauth-token --account\``,
-  )
 }
 
 export function projectRecordIdentityRefusal(project: string): string {
@@ -216,61 +198,6 @@ export function operatorProjectCredentialAddress(
   identity: OperatorCredentialIdentity,
 ): CredentialAddress {
   return { ...address, ...identity }
-}
-
-const _destination = (address: CredentialAddress): ConfigWriteDestination => ({
-  destinationSpaceId: address.destinationSpaceId,
-  projectId: address.projectId,
-})
-async function missingWrapTrustRemedy(
-  address: CredentialAddress,
-  client: ReturnType<typeof configClient>,
-): Promise<string> {
-  return missingDataKeyWrapRemedy(
-    await readCredentialMachineTrustFactsOrUnchecked(client, {
-      space: { kind: 'known', spaceId: address.destinationSpaceId, slug: address.spaceName },
-      machine: localMachine,
-    }),
-  )
-}
-
-function credentialBinding(address: CredentialAddress): string {
-  if (address.account) return 'account'
-  return address.projectName
-    ? `project ${address.projectName} in space ${address.spaceName}`
-    : `space ${address.spaceName}`
-}
-
-async function missingProjectWrapRefusal(
-  address: CredentialAddress,
-  client: ReturnType<typeof configClient>,
-): Promise<Error> {
-  return new Error(
-    `cannot access credentials for ${credentialBinding(address)}: ${await missingWrapTrustRemedy(address, client)}`,
-  )
-}
-
-async function missingAccountWrapRefusal(
-  address: CredentialAddress,
-  client: ReturnType<typeof configClient>,
-): Promise<Error> {
-  return new Error(
-    `cannot access account credentials: ${await missingWrapTrustRemedy(address, client)}`,
-  )
-}
-
-const _missingWrapRefusal = (
-  address: CredentialAddress,
-  client: ReturnType<typeof configClient>,
-) =>
-  address.account
-    ? missingAccountWrapRefusal(address, client)
-    : missingProjectWrapRefusal(address, client)
-
-function _noDataKeyRefusal(address: CredentialAddress): Error {
-  return new Error(
-    `cannot access credentials for ${credentialBinding(address)}: ${spaceHasNoDataKeyRemedy(address.spaceName)}`,
-  )
 }
 
 export async function listCredentials(
