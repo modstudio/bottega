@@ -305,16 +305,17 @@ export function credentialRefusalText(
   for (const name of [urlName, tokenName]) {
     if (sealedEmpty.includes(name)) {
       parts.push(
-        `${name} is sealed but blank (replace it with: ${PLATFORM_SLUG} machine config secret set ${name})`,
+        `${name} is sealed but blank (replace it with: ${PLATFORM_SLUG} config set <path> --project ${projectName} --type token)`,
       )
     } else if (absent.includes(name)) {
       parts.push(
         name === urlName
           ? `${name} is not set (set it as ${name}=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory)`
-          : `${name} is not set (set it with: ${PLATFORM_SLUG} machine config secret set ${name})`,
+          : `${name} is not set (store it with: ${PLATFORM_SLUG} config set <path> --project ${projectName} --type token)`,
       )
     }
   }
+  if (parts.length === 0) return `credentials for ${projectName} tracker do not resolve`
   return `credentials for ${projectName} tracker do not resolve: ${parts.join('; ')}`
 }
 

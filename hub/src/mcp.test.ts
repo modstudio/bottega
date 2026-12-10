@@ -26,7 +26,7 @@ describe('tracker credential refusal', () => {
 
   test('names an absent token and its secret command', () => {
     expect(credentialRefusalText('starship', 'STARSHIP', ['STARSHIP_MCP_TOKEN'], [])).toBe(
-      `credentials for starship tracker do not resolve: STARSHIP_MCP_TOKEN is not set (set it with: ${PLATFORM_SLUG} machine config secret set STARSHIP_MCP_TOKEN)`,
+      `credentials for starship tracker do not resolve: STARSHIP_MCP_TOKEN is not set (store it with: ${PLATFORM_SLUG} config set <path> --project starship --type token)`,
     )
   })
 
@@ -34,13 +34,19 @@ describe('tracker credential refusal', () => {
     expect(
       credentialRefusalText('starship', 'STARSHIP', ['STARSHIP_MCP_TOKEN', 'STARSHIP_MCP_URL'], []),
     ).toBe(
-      `credentials for starship tracker do not resolve: STARSHIP_MCP_URL is not set (set it as STARSHIP_MCP_URL=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory); STARSHIP_MCP_TOKEN is not set (set it with: ${PLATFORM_SLUG} machine config secret set STARSHIP_MCP_TOKEN)`,
+      `credentials for starship tracker do not resolve: STARSHIP_MCP_URL is not set (set it as STARSHIP_MCP_URL=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory); STARSHIP_MCP_TOKEN is not set (store it with: ${PLATFORM_SLUG} config set <path> --project starship --type token)`,
     )
   })
 
   test('distinguishes a sealed blank token from an absent one', () => {
     expect(credentialRefusalText('starship', 'STARSHIP', [], ['STARSHIP_MCP_TOKEN'])).toBe(
-      `credentials for starship tracker do not resolve: STARSHIP_MCP_TOKEN is sealed but blank (replace it with: ${PLATFORM_SLUG} machine config secret set STARSHIP_MCP_TOKEN)`,
+      `credentials for starship tracker do not resolve: STARSHIP_MCP_TOKEN is sealed but blank (replace it with: ${PLATFORM_SLUG} config set <path> --project starship --type token)`,
+    )
+  })
+
+  test('keeps the bare refusal when a second read finds both credentials', () => {
+    expect(credentialRefusalText('starship', 'STARSHIP', [], [])).toBe(
+      'credentials for starship tracker do not resolve',
     )
   })
 
