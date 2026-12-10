@@ -13,7 +13,9 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { configVariable } from '../../../shared/config-store.ts'
 import { setMachineValue } from '../../../shared/machine-config.ts'
+import { CLAUDE_OAUTH_ENV_NAME } from '../agent/claude-oauth-token.ts'
 import type { Project } from '../project/projects.ts'
 import {
   applyClaudeSignin,
@@ -64,12 +66,23 @@ test('rendered files reference the credential and prepend the shim directory', (
     environmentFile: '/state/claude-signin/env.sh',
   })
   expect(rendered.shim).toContain(
-    `config run --project '${PLATFORM_SLUG}' --path claude-code/oauth/token`,
-  )
-  expect(rendered.shim).toContain(
-    'export CLAUDE_CODE_OAUTH_TOKEN="$ANTHROPIC_OAUTH_TOKEN"; unset ANTHROPIC_OAUTH_TOKEN',
+    `config run --project '${PLATFORM_SLUG}' --path claude-code/oauth/token -- "$real_claude" "$@"`,
   )
   expect(rendered.environment).toContain("PATH='/state/claude-signin/bin'")
+})
+
+test('rendered shim uses the config path variable without reassigning it', () => {
+  const rendered = renderClaudeSignin({
+    bottegaBin: `/opt/${PLATFORM_SLUG}/bin/${PLATFORM_SLUG}`,
+    project: PLATFORM_SLUG,
+    binDirectory: '/state/claude-signin/bin',
+    environmentFile: '/state/claude-signin/env.sh',
+  })
+  const path = rendered.shim.match(/--path ([^ ]+) --/)?.[1]
+
+  expect(path).toBeDefined()
+  expect(configVariable(path!)).toBe(CLAUDE_OAUTH_ENV_NAME)
+  expect(rendered.shim).not.toContain(`export ${CLAUDE_OAUTH_ENV_NAME}=`)
 })
 
 function expectEnvironmentReordersPath(shell: string): void {
@@ -506,7 +519,7 @@ exit "\${FAKE_EXIT-0}"
     `#!/bin/sh
 while [ "$1" != -- ]; do shift; done
 shift
-ANTHROPIC_OAUTH_TOKEN=fixture-token; export ANTHROPIC_OAUTH_TOKEN
+${CLAUDE_OAUTH_ENV_NAME}=fixture-token; export ${CLAUDE_OAUTH_ENV_NAME}
 exec "$@"
 `,
   )

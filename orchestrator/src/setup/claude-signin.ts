@@ -152,7 +152,7 @@ if "$real_claude" auth status >/dev/null 2>&1; then
   exec "$real_claude" "$@"
 fi
 
-exec ${platformBin} config run --project ${project} --path ${credential} -- sh -c 'export ${CLAUDE_OAUTH_ENV_NAME}="$ANTHROPIC_OAUTH_TOKEN"; unset ANTHROPIC_OAUTH_TOKEN; exec "$@"' sh "$real_claude" "$@"
+exec ${platformBin} config run --project ${project} --path ${credential} -- "$real_claude" "$@"
 `,
   }
 }
