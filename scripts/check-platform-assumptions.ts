@@ -33,8 +33,8 @@ const MACOS_CONSTRUCT_DEFINITIONS = [
   },
   {
     source: String.raw`['"]cp['"]\s*,\s*(?:\[\s*)?['"]-[A-Za-z]*c[A-Za-z]*['"]`,
-    tokenParts: ['c', 'p'],
-    sampleAffixes: ["'", "', ['-c'"],
+    tokenParts: ["'c", "p'"],
+    sampleAffixes: ['', ", ['-c'"],
   },
   {
     source: String.raw`(?:~\/|\$HOME\/|__HOME__\/|\/)Library\/`,
