@@ -118,6 +118,7 @@ test('malformed spare start time skips only the spare schedule with the clearing
   }
   const plan = maintenanceSchedulePlan(
     {
+      platform: 'linux',
       modelHostAlias: 'model-host',
       recordTunnelApp: 'record-app',
       flyctlOnPath: true,
