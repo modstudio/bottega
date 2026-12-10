@@ -7,6 +7,15 @@ test('recognizes WSL from simulated proc versions', () => {
   expect(isWslProcVersion(null)).toBe(false)
 })
 
+test('names every required WSL systemd enablement step', () => {
+  const steps = wslSystemdSteps()
+
+  expect(steps).toContain('/etc/wsl.conf')
+  expect(steps).toContain('systemd=true')
+  expect(steps).toContain('wsl.exe --shutdown')
+  expect(steps).toContain('WSL 2')
+})
+
 test('returns WSL systemd steps only when the user manager is unreachable', () => {
   const facts = (wsl: boolean, scheduleManager: boolean | null) => ({
     os: { platform: 'linux' as const, arch: 'x64' as const, wsl },
