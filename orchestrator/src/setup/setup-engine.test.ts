@@ -219,6 +219,15 @@ test('plans release schedules for full Darwin and Linux distributions when defin
     'install-schedules',
   )
   expect(actionsFor({})).not.toContain('install-schedules')
+  const retired = {
+    installedRetiredScheduleLabels: ['com.user.local-model-tunnel'],
+  } as Partial<SetupFacts>
+  expect(actionsFor(retired)).toContain('install-schedules')
+  expect(actionsFor({ installedRetiredScheduleLabels: [] })).not.toContain('install-schedules')
+  expect(actionsFor({ ...retired, installationKind: 'checkout' })).not.toContain(
+    'install-schedules',
+  )
+  expect(actionsFor({ ...retired, machineLevel: 'record' })).not.toContain('install-schedules')
   expect(
     actionsFor({
       os: { platform: 'linux', arch: 'x64', wsl: false },

@@ -180,7 +180,8 @@ async function removeSkippedSystemdSchedule(
   directory: string,
 ): Promise<void> {
   const names = SYSTEMD_UNITS[label]
-  const decision = decideSkippedScheduleRemoval(label, skipReason, {
+  const decision = decideSkippedScheduleRemoval(skipReason, {
+    retired: false,
     activationUnits:
       label === 'com.user.machine-sleep'
         ? systemdActivationUnits(label).map((name) => ({

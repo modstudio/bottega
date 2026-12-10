@@ -11,8 +11,10 @@ import { launchAgentLoaded } from '../../../shared/launch-agent-liveness.ts'
 import { gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import {
   LAUNCHD_TEMPLATE_PATHS,
+  MACHINE_SLEEP_SCHEDULE_LABEL,
   type MaintenanceScheduleLabel,
   RESTART_ON_UPDATE_MAINTENANCE_LABELS,
+  RETIRED_LAUNCHD_SCHEDULE_LABELS,
 } from '../../../shared/schedule-policy.ts'
 import { recordSyncQueueDirectory, STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { plistStandardOutPath } from './launchd-owners.ts'
@@ -95,6 +97,14 @@ export function gatherLaunchdScheduleSetupFacts(values: ScheduleRenderValues): S
   })
 }
 
+/** List retired launchd schedules whose plist is still installed. */
+export function gatherInstalledRetiredLaunchdScheduleLabels(home: string): string[] {
+  const agents = join(home, 'Library', 'LaunchAgents')
+  return RETIRED_LAUNCHD_SCHEDULE_LABELS.filter((label) =>
+    existsSync(join(agents, `${label}.plist`)),
+  )
+}
+
 async function waitUntilUnloaded(launchctl: string, uid: number, label: string): Promise<void> {
   for (let attempt = 0; attempt < 20; attempt += 1) {
     if (!launchctlLoaded(launchctl, uid, label)) return
@@ -118,16 +128,18 @@ async function bootstrapWithRetry(launchctl: string, uid: number, target: string
 }
 
 async function removeSkippedLaunchdSchedule(
-  label: MaintenanceScheduleLabel,
+  label: string,
   skipReason: string,
   launchctl: string,
   uid: number,
   agents: string,
 ): Promise<void> {
   const target = join(agents, `${label}.plist`)
-  const ownsRemoval = label === 'com.user.machine-sleep'
+  const retired = RETIRED_LAUNCHD_SCHEDULE_LABELS.some((candidate) => candidate === label)
+  const ownsRemoval = label === MACHINE_SLEEP_SCHEDULE_LABEL || retired
   const loaded = ownsRemoval && launchctlLoaded(launchctl, uid, label)
-  const decision = decideSkippedScheduleRemoval(label, skipReason, {
+  const decision = decideSkippedScheduleRemoval(skipReason, {
+    retired,
     activationUnits: ownsRemoval ? [{ name: label, enabled: false, active: loaded }] : [],
     installedUnits: ownsRemoval && existsSync(target) ? [target] : [],
   })
@@ -152,6 +164,15 @@ export async function applyLaunchdMaintenanceSchedules(
   await mkdir(recordSyncQueueDirectory({ [STATE_HOME_ENV]: values.stateHome }), { recursive: true })
   const skipFacts = gatherLaunchAgentSkipFacts()
   const results: ScheduleApplyResult[] = []
+  for (const label of RETIRED_LAUNCHD_SCHEDULE_LABELS) {
+    await removeSkippedLaunchdSchedule(
+      label,
+      'not installed by this release',
+      launchctl,
+      uid,
+      agents,
+    )
+  }
   for (const item of maintenanceSchedulePlan(skipFacts, values)) {
     if (item.skipReason) {
       await removeSkippedLaunchdSchedule(item.label, item.skipReason, launchctl, uid, agents)

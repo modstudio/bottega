@@ -3,7 +3,6 @@ import { MACHINE_SLEEP_SCHEDULE_LABEL, RECORD_TUNNEL_SCHEDULE_LABEL } from './sc
 
 export type LaunchAgentSkipFacts = {
   platform: NodeJS.Platform
-  modelHostAlias: string
   recordTunnelApp: string
   flyctlOnPath: boolean
   machineSleepProvider: string
@@ -13,9 +12,6 @@ export type LaunchAgentSkipFacts = {
 export function launchAgentSkipReason(label: string, facts: LaunchAgentSkipFacts): string | null {
   if (label === MACHINE_SLEEP_SCHEDULE_LABEL && facts.platform === 'darwin') {
     return 'machine sleep is installed only on Linux'
-  }
-  if (label === 'com.user.local-model-tunnel' && !facts.modelHostAlias) {
-    return 'model_host.ssh_alias is unset'
   }
   if (label === RECORD_TUNNEL_SCHEDULE_LABEL && !facts.recordTunnelApp) {
     return 'record.tunnel_app is unset'
@@ -33,7 +29,6 @@ export function launchAgentSkipReason(label: string, facts: LaunchAgentSkipFacts
 export function gatherLaunchAgentSkipFacts(): LaunchAgentSkipFacts {
   return {
     platform: process.platform,
-    modelHostAlias: readMachineValue('model_host.ssh_alias'),
     recordTunnelApp: readMachineValue('record.tunnel_app'),
     flyctlOnPath: Bun.which('flyctl') !== null,
     machineSleepProvider: readMachineValue('machine.sleep.provider'),

@@ -305,15 +305,21 @@ function selectedMachineLevel(plan: SetupPlan, answers: SetupAnswers): MachineLe
 
 function plannedScheduleActions(plan: SetupPlan, selectedLevel: MachineLevel): SetupAction[] {
   const machine = plan.facts?.machine
-  return machine?.os?.platform !== undefined &&
-    schedulePlatformSupported(machine.os.platform) &&
+  const platform = machine?.os?.platform
+  const hasInstalledRetiredSchedule =
+    platform === 'darwin' &&
+    machine.installationKind === 'distribution' &&
+    selectedLevel === 'full' &&
+    (machine.installedRetiredScheduleLabels?.length ?? 0) > 0
+  const hasDriftedSchedule =
+    platform !== undefined &&
+    schedulePlatformSupported(platform) &&
     machine.installationKind === 'distribution' &&
     selectedLevel === 'full' &&
     (machine.schedules ?? []).some(
       (schedule) => !schedule.installed || !schedule.loaded || !schedule.definitionMatches,
     )
-    ? [{ kind: 'install-schedules' }]
-    : []
+  return hasInstalledRetiredSchedule || hasDriftedSchedule ? [{ kind: 'install-schedules' }] : []
 }
 
 export function plannedKeystoreAction(machine: SetupPlan['facts']['machine']): SetupAction | null {

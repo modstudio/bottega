@@ -2,6 +2,7 @@
 /** Decides cleanup actions from observed activation and installation facts. */
 
 export type ScheduleRemovalFacts = {
+  retired: boolean
   activationUnits: readonly { name: string; enabled: boolean; active: boolean }[]
   installedUnits: readonly string[]
 }
@@ -23,13 +24,13 @@ export function decideScheduleRemoval(facts: ScheduleRemovalFacts): ScheduleRemo
   }
 }
 
-/** Remove only the opted-out machine sleep schedule; other skip reasons preserve prior installs. */
+/** Remove retired launchd schedules and the opted-out machine sleep schedule. */
 export function decideSkippedScheduleRemoval(
-  label: string,
   skipReason: string,
   facts: ScheduleRemovalFacts,
 ): ScheduleRemovalDecision {
-  if (label !== 'com.user.machine-sleep' || skipReason !== 'machine.sleep.provider is unset') {
+  const optedOutMachineSleep = skipReason === 'machine.sleep.provider is unset'
+  if (!facts.retired && !optedOutMachineSleep) {
     return { disableUnits: [], removeUnits: [], daemonReload: false }
   }
   return decideScheduleRemoval(facts)

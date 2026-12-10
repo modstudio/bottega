@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
@@ -24,12 +25,14 @@ import {
 } from './setup-schedule-policy.ts'
 import { decideScheduleRemoval, decideSkippedScheduleRemoval } from './setup-schedule-removal.ts'
 import { spareStartRenderValues } from './setup-schedule-runtime.ts'
-import { restartLongRunningLaunchdSchedules } from './setup-schedules.ts'
+import {
+  gatherInstalledRetiredLaunchdScheduleLabels,
+  restartLongRunningLaunchdSchedules,
+} from './setup-schedules.ts'
 import { restartLongRunningSystemdSchedules } from './setup-systemd-schedules.ts'
 
 const skipFacts = {
   platform: 'linux' as const,
-  modelHostAlias: '',
   recordTunnelApp: '',
   flyctlOnPath: false,
   machineSleepProvider: '',
@@ -38,6 +41,7 @@ const skipFacts = {
 test('skipped schedule removal disables enabled or active units before removing definitions', () => {
   expect(
     decideScheduleRemoval({
+      retired: false,
       activationUnits: [
         { name: 'enabled.timer', enabled: true, active: false },
         { name: 'active.path', enabled: false, active: true },
@@ -55,6 +59,7 @@ test('skipped schedule removal disables enabled or active units before removing 
 test('skipped schedule removal owes no reload when no definitions are installed', () => {
   expect(
     decideScheduleRemoval({
+      retired: false,
       activationUnits: [{ name: 'stale.timer', enabled: true, active: false }],
       installedUnits: [],
     }),
@@ -63,20 +68,45 @@ test('skipped schedule removal owes no reload when no definitions are installed'
 
 test('systemd preserves installed units for skipped schedules other than machine sleep', () => {
   expect(
-    decideSkippedScheduleRemoval('com.user.record-tunnel', 'record.tunnel_app is unset', {
+    decideSkippedScheduleRemoval('record.tunnel_app is unset', {
+      retired: false,
       activationUnits: [{ name: 'record-tunnel.service', enabled: true, active: true }],
       installedUnits: ['record-tunnel.service'],
     }),
   ).toEqual({ disableUnits: [], removeUnits: [], daemonReload: false })
 })
 
-test('launchd preserves an installed plist for skipped schedules other than machine sleep', () => {
+test('launchd removes an installed plist for a retired schedule', () => {
   expect(
-    decideSkippedScheduleRemoval('com.user.local-model-tunnel', 'model host alias is unset', {
+    decideSkippedScheduleRemoval('not installed by this release', {
+      retired: true,
       activationUnits: [{ name: 'com.user.local-model-tunnel', enabled: false, active: true }],
       installedUnits: ['/Library/LaunchAgents/com.user.local-model-tunnel.plist'],
     }),
-  ).toEqual({ disableUnits: [], removeUnits: [], daemonReload: false })
+  ).toEqual({
+    disableUnits: ['com.user.local-model-tunnel'],
+    removeUnits: ['/Library/LaunchAgents/com.user.local-model-tunnel.plist'],
+    daemonReload: true,
+  })
+})
+
+test('launchd setup finds only installed retired schedule plists', () => {
+  const root = mkdtempSync(join(tmpdir(), 'setup-retired-launchd-'))
+  try {
+    const installedHome = join(root, 'installed')
+    const currentHome = join(root, 'current')
+    const agents = join(installedHome, 'Library', 'LaunchAgents')
+    mkdirSync(agents, { recursive: true })
+    mkdirSync(currentHome)
+    writeFileSync(join(agents, 'com.user.local-model-tunnel.plist'), '')
+
+    expect(gatherInstalledRetiredLaunchdScheduleLabels(installedHome)).toEqual([
+      'com.user.local-model-tunnel',
+    ])
+    expect(gatherInstalledRetiredLaunchdScheduleLabels(currentHome)).toEqual([])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 test('schedule install plan uses the canonical labels and shared skip decision', () => {
@@ -119,7 +149,6 @@ test('malformed spare start time skips only the spare schedule with the clearing
   const plan = maintenanceSchedulePlan(
     {
       platform: 'linux',
-      modelHostAlias: 'model-host',
       recordTunnelApp: 'record-app',
       flyctlOnPath: true,
       machineSleepProvider: 'hetzner',

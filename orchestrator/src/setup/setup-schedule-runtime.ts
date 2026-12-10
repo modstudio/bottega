@@ -17,6 +17,7 @@ import type {
 } from './setup-schedule-policy.ts'
 import {
   applyLaunchdMaintenanceSchedules,
+  gatherInstalledRetiredLaunchdScheduleLabels,
   gatherLaunchdScheduleSetupFacts,
   restartLongRunningLaunchdSchedules,
 } from './setup-schedules.ts'
@@ -83,6 +84,10 @@ export function gatherScheduleSetupFacts(): ScheduleSetupFact[] {
     default:
       throw new Error(`maintenance schedule adapter missing for ${process.platform}`)
   }
+}
+
+export function gatherInstalledRetiredScheduleLabels(): string[] {
+  return process.platform === 'darwin' ? gatherInstalledRetiredLaunchdScheduleLabels(homedir()) : []
 }
 
 export async function applyMaintenanceSchedules(): Promise<ScheduleApplyResult[]> {

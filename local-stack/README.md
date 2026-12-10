@@ -8,15 +8,13 @@ Responses endpoint exposed on a local port and selected with
 
 ## Declaring a host
 
-Define an SSH config alias for the model host, choose the remote model-server
-port and an unused local forwarding port, and install the launchd tunnel from
-`ops/launchd/com.user.local-model-tunnel.plist.template`.
+Define an SSH config alias for the model host and choose the remote model-server
+port. The `com.user.local-model-tunnel` unit is retired; reach the host through
+whatever connection you configure.
 
-Set `LOCAL_MODEL_HOST` to the SSH alias when running `ops/install.sh`. The
-template uses that alias and the current home directory; edit its `-L` argument
-if the chosen ports differ from the template. Set `BOTTEGA_MODEL_HOST_URL` to the
-forwarded local `/v1` URL and set `BOTTEGA_MODEL_HOST_MODEL` to the served model
-name. These variables must be visible to non-interactive shells that run `bottega`.
+Set `BOTTEGA_MODEL_HOST_URL` to the forwarded local `/v1` URL and set
+`BOTTEGA_MODEL_HOST_MODEL` to the served model name. These variables must be
+visible to non-interactive shells that run `bottega`.
 The legacy names `BOTTEGA_LOCAL_BASE_URL` and `BOTTEGA_LOCAL_MODEL` remain accepted
 temporarily and emit deprecation warnings on stderr.
 

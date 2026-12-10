@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from './brand.ts'
 export const COLLECT_SCHEDULE_LABEL = 'com.user.hub-collect' as const
 export const RECORD_TUNNEL_SCHEDULE_LABEL = 'com.user.record-tunnel' as const
 export const MACHINE_SLEEP_SCHEDULE_LABEL = 'com.user.machine-sleep' as const
+export const RETIRED_LAUNCHD_SCHEDULE_LABELS = ['com.user.local-model-tunnel'] as const
 
 export const MAINTENANCE_SCHEDULE_LABELS = [
   'com.user.orch-sweep',
@@ -43,7 +44,6 @@ export const LAUNCHD_ONLY_LABELS: Record<string, string> = {
   'com.user.brew-auto-upgrade': 'macOS tooling',
   'com.user.projects-morning-refresh': 'macOS tooling',
   'com.user.hub-serve': 'macOS tooling',
-  'com.user.local-model-tunnel': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
   'com.user.orch-canon-eval': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
   'com.user.orch-canon-audit': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
   'com.user.orch-canon-mirror': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,

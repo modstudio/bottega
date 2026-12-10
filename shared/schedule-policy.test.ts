@@ -6,6 +6,7 @@ import {
   MAINTENANCE_SCHEDULE_LABELS,
   NOT_SCHEDULED_BY_THIS_INSTALL,
   RESTART_ON_UPDATE_MAINTENANCE_LABELS,
+  RETIRED_LAUNCHD_SCHEDULE_LABELS,
   SYSTEMD_TEMPLATE_DIRECTORY,
   SYSTEMD_UNITS,
   scheduleExpectation,
@@ -13,6 +14,13 @@ import {
 } from './schedule-policy.ts'
 
 const checkoutOwners = [{ label: 'com.user.hub-collect', checkoutOnly: true }] as const
+
+test('the checkout installer removes every retired launchd schedule', () => {
+  const installScript = readFileSync(resolve(import.meta.dir, '..', 'ops', 'install.sh'), 'utf8')
+  for (const label of RETIRED_LAUNCHD_SCHEDULE_LABELS) {
+    expect(installScript).toContain(`remove_skipped_agent "${label}"`)
+  }
+})
 
 test('collector expectation follows platform and installation ownership', () => {
   const label = 'com.user.hub-collect'
