@@ -133,12 +133,11 @@ describe('tracker capabilities', () => {
     })
   })
 
-  test('status capability preserves a source-construction refusal', () => {
+  test('status capability does not depend on the retired credential envPrefix', () => {
     const missingEnv = project('workspace', 'workspace-mcp')
     delete missingEnv.settings.tracker!.envPrefix
     expect(trackerCapabilities({ source: 'mcp', project: missingEnv }).setStatus).toEqual({
-      allowed: false,
-      reason: 'project workspace tracker is missing envPrefix',
+      allowed: true,
     })
   })
 
