@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  CONFIG_PLAIN_TYPES,
   assertConfigTypeFitsPath,
+  CONFIG_PLAIN_TYPES,
   configResolutionOrder,
   configResolutionScope,
   configVariable,

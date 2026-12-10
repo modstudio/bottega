@@ -5,11 +5,11 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  assertConfigTypeFitsPath,
   CONFIG_PLAIN_TYPES,
   CONFIG_SECRET_TYPES,
   CONFIG_TYPES,
   type ConfigType,
-  assertConfigTypeFitsPath,
   presentConfigValue,
 } from '../../../shared/config-store.ts'
 import { runtimeConfigProject, runtimeConfigStore } from '../config-store/runtime.ts'

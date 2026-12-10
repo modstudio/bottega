@@ -2,7 +2,6 @@
 /** Adapts the one config-store factory to the signed-in record and project register. */
 
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { configClient } from '../../../shared/config-client.ts'
 import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
 import {
@@ -16,8 +15,8 @@ import {
 } from '../../../shared/record-space-membership.ts'
 import { recordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
 import { recordWriteSpace } from '../../../shared/record-write-space.ts'
-import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
 import { parseCredentialReach, projectCredentialBinding } from '../config/credential-service.ts'
+import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
 import { projectByName } from '../project/projects.ts'
 import { createConfigValueRecordClient } from './record-client.ts'
 import { type ConfigProject, createConfigStore, createHostedConfigStoreCrypto } from './service.ts'
@@ -60,14 +59,13 @@ export async function runtimeConfigProject(input: {
   const memberships = parseRecordSpaceMemberships(who.memberships)
   if (input.space) {
     const decision = recordSpaceOwnerDestination(
-      `${PLATFORM_SLUG} config`,
+      'bottega config set',
       { space: input.space },
       [],
       memberships,
     )
     if (decision.kind === 'refused') throw new Error(decision.remedy)
-    if (decision.kind === 'other-owner')
-      throw new Error(`${PLATFORM_SLUG} config owner was not resolved`)
+    if (decision.kind === 'other-owner') throw new Error('config owner was not resolved')
     return { id: null, spaceId: decision.spaceId }
   }
   const decision = recordWriteSpace(

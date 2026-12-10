@@ -4,9 +4,9 @@
 import { type Command, Option } from 'commander'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import {
+  assertConfigTypeFitsPath,
   CONFIG_TYPES,
   type ConfigType,
-  assertConfigTypeFitsPath,
   presentConfigValue,
 } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
