@@ -1,17 +1,60 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../shared/brand.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
 import {
+  credentialRefusalText,
   failureDetail,
   MCP_PROTOCOL_VERSION,
   Mcp,
   type McpExchange,
   mcpClientOptions,
+  trackerCredentialRefusal,
 } from './mcp.ts'
 
 const originalFetch = globalThis.fetch
 
 afterEach(() => {
   globalThis.fetch = originalFetch
+})
+
+describe('tracker credential refusal', () => {
+  test('names an absent URL and its config file', () => {
+    expect(credentialRefusalText('starship', 'STARSHIP', ['STARSHIP_MCP_URL'], [])).toBe(
+      `credentials for starship tracker do not resolve: STARSHIP_MCP_URL is not set (set it as STARSHIP_MCP_URL=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory)`,
+    )
+  })
+
+  test('names an absent token and its secret command', () => {
+    expect(credentialRefusalText('starship', 'STARSHIP', ['STARSHIP_MCP_TOKEN'], [])).toBe(
+      `credentials for starship tracker do not resolve: STARSHIP_MCP_TOKEN is not set (set it with: ${PLATFORM_SLUG} machine config secret set STARSHIP_MCP_TOKEN)`,
+    )
+  })
+
+  test('names both absent credentials in URL then token order', () => {
+    expect(
+      credentialRefusalText('starship', 'STARSHIP', ['STARSHIP_MCP_TOKEN', 'STARSHIP_MCP_URL'], []),
+    ).toBe(
+      `credentials for starship tracker do not resolve: STARSHIP_MCP_URL is not set (set it as STARSHIP_MCP_URL=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory); STARSHIP_MCP_TOKEN is not set (set it with: ${PLATFORM_SLUG} machine config secret set STARSHIP_MCP_TOKEN)`,
+    )
+  })
+
+  test('distinguishes a sealed blank token from an absent one', () => {
+    expect(credentialRefusalText('starship', 'STARSHIP', [], ['STARSHIP_MCP_TOKEN'])).toBe(
+      `credentials for starship tracker do not resolve: STARSHIP_MCP_TOKEN is sealed but blank (replace it with: ${PLATFORM_SLUG} machine config secret set STARSHIP_MCP_TOKEN)`,
+    )
+  })
+
+  test('re-reads the failed credentials without exposing the resolved token', async () => {
+    const refusal = await trackerCredentialRefusal('starship', 'STARSHIP', async () => ({
+      values: { STARSHIP_MCP_TOKEN: 'resolved-token-value' },
+      sealedEmpty: [],
+    }))
+
+    expect(refusal).toBe(
+      `credentials for starship tracker do not resolve: STARSHIP_MCP_URL is not set (set it as STARSHIP_MCP_URL=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory)`,
+    )
+    expect(refusal).not.toContain('resolved-token-value')
+  })
 })
 
 describe('Mcp tool discovery', () => {
