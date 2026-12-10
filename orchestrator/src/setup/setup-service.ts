@@ -62,6 +62,7 @@ import { gatherSetupFacts } from './setup-facts.ts'
 import { nonInteractiveSetupFolders, selectSetupFolders } from './setup-folder-selection.ts'
 import { probeGitHubToken } from './setup-gh-sign-in.ts'
 import { captureLegacyPathSymlinks, pathDirectories } from './setup-legacy-path.ts'
+import { gatherSshWakePlanFact } from './ssh-wake.ts'
 import { stableMcpServers } from './setup-mcp.ts'
 import { captureMcpConfigMigrations } from './setup-mcp-config-migration.ts'
 import {
@@ -210,6 +211,7 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   })
   plan.notices.push(...browserToolsNotices(plan.browserTools))
   plan.claudeSignin = await gatherClaudeSigninPlanFact(state.projects)
+  plan.sshWake = await gatherSshWakePlanFact()
   if (hostedReadNotice) plan.notices.push(hostedReadNotice)
   await addDeclaredAgentsToPlan(
     plan,

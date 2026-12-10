@@ -14,6 +14,7 @@ import { applyGitHubSignIn, type SetupSecretStdinRunner } from './setup-gh-sign-
 import { installHarness, skippedHarnessInstall } from './setup-harness-install.ts'
 import { applySetupInstallVerify } from './setup-install-verify-runtime.ts'
 import { removableLegacyPathTarget } from './setup-legacy-path.ts'
+import { applySshWake } from './ssh-wake.ts'
 import {
   commandFailureReason,
   mcpAddArgv,
@@ -362,10 +363,13 @@ function applySignInOrCloneAction(
   | ReturnType<typeof applyCloneProject>
   | ReturnType<typeof applyClaudeSignin>
   | ReturnType<typeof applyBrowserTools>
+  | ReturnType<typeof applySshWake>
   | null {
   if (action.kind === 'install-claude-signin')
     return applyClaudeSignin(action.project, process.env, action.probeError)
   if (action.kind === 'remove-claude-signin') return removeClaudeSignin()
+  if (action.kind === 'install-ssh-wake') return applySshWake(action.hosts)
+  if (action.kind === 'remove-ssh-wake') return applySshWake([])
   if (action.kind === 'install-browser-tools')
     return applyBrowserTools(action.claudeBin, action.sandboxRestricted, runner)
   if (action.kind === 'remove-browser-tools') return removeBrowserTools(action.claudeBin, runner)

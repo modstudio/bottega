@@ -1,0 +1,91 @@
+// concern: setup ssh wake hook
+/** Renders and owns the opt-in machine-wake block in the user's SSH config. */
+
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
+import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
+import { managedTextBlockPlan } from '../recipe/env-file.ts'
+
+export const SSH_WAKE_START = `# >>> ${PLATFORM_SLUG} machine wake >>>`
+export const SSH_WAKE_END = `# <<< ${PLATFORM_SLUG} machine wake <<<`
+
+export type SshWakeHost = { alias: string; machineName: string }
+export type SshWakePlanFact = { hosts: SshWakeHost[]; residue: boolean }
+
+function readIfPresent(path: string): Promise<string | null> {
+  return readFile(path, 'utf8').catch((error) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  })
+}
+
+export function parseSshWakeHosts(value: string): SshWakeHost[] {
+  if (!value.trim()) return []
+  return value.split(',').map((entry) => {
+    const [alias, machineName, ...rest] = entry.split('=').map((part) => part.trim())
+    if (rest.length || !alias || !machineName || !/^[A-Za-z0-9._-]+$/.test(alias) || !/^[A-Za-z0-9._-]+$/.test(machineName)) {
+      throw new Error(
+        `machine.wake.ssh_hosts entry ${JSON.stringify(entry)} must be <ssh-alias>=<short-name>; edit the key, then retry ${PLATFORM_SLUG} machine setup`,
+      )
+    }
+    return { alias, machineName }
+  })
+}
+
+export function renderSshWakeBlock(hosts: readonly SshWakeHost[], bottegaBin: string): string {
+  return [
+    ...hosts.map(
+      ({ alias, machineName }) =>
+        `Match originalhost ${alias} exec ${JSON.stringify(`${bottegaBin} machine wake ${machineName} --quiet`)}`,
+    ),
+    'Match all',
+  ].join('\n')
+}
+
+export function planSshWakeText(
+  current: string,
+  hosts: readonly SshWakeHost[],
+  bottegaBin: string,
+): string {
+  const planned = managedTextBlockPlan(
+    current,
+    SSH_WAKE_START,
+    SSH_WAKE_END,
+    hosts.length ? renderSshWakeBlock(hosts, bottegaBin) : null,
+  )
+  if (!planned.ok)
+    throw new Error(`${planned.reason}; repair ~/.ssh/config, then retry ${PLATFORM_SLUG} machine setup`)
+  return planned.text
+}
+
+export function sshConfigPath(environment: Record<string, string | undefined> = process.env): string {
+  const home = environment.HOME
+  if (!home) throw new Error(`HOME is unset; set HOME, then retry ${PLATFORM_SLUG} machine setup`)
+  return join(home, '.ssh', 'config')
+}
+
+export async function gatherSshWakePlanFact(
+  environment: Record<string, string | undefined> = process.env,
+): Promise<SshWakePlanFact> {
+  const hosts = parseSshWakeHosts(readMachineValue('machine.wake.ssh_hosts', environment))
+  const current = await readIfPresent(sshConfigPath(environment))
+  return { hosts, residue: current?.includes(SSH_WAKE_START) ?? false }
+}
+
+export async function applySshWake(
+  hosts: readonly SshWakeHost[],
+  environment: Record<string, string | undefined> = process.env,
+  bottegaBin = bottegaEntryArgv(PLATFORM_SLUG)[0]!,
+): Promise<{ status: 'applied' | 'unchanged'; message: string | null }> {
+  const path = sshConfigPath(environment)
+  const current = (await readIfPresent(path)) ?? ''
+  const next = planSshWakeText(current, hosts, bottegaBin)
+  if (next === current) return { status: 'unchanged', message: null }
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+  const temporary = `${path}.bottega-${process.pid}-${Date.now()}`
+  await writeFile(temporary, next, { encoding: 'utf8', mode: 0o600, flag: 'wx' })
+  await rename(temporary, path)
+  return { status: 'applied', message: null }
+}

@@ -11,6 +11,7 @@ import {
 import type { Project, ProjectSettings } from '../project/projects.ts'
 import type { BrowserToolsPlanFact } from './browser-tools.ts'
 import type { ClaudeSigninPlanFact } from './claude-signin.ts'
+import type { SshWakePlanFact } from './ssh-wake.ts'
 import { developerNodeNotice } from './developer-node.ts'
 import { dockerPrerequisiteNotices } from './docker-prerequisites.ts'
 import {
@@ -129,6 +130,7 @@ export type SetupPlan = {
   githubTokenProbe?: GitHubTokenProbe
   browserTools?: BrowserToolsPlanFact
   claudeSignin?: ClaudeSigninPlanFact
+  sshWake?: SshWakePlanFact
   cloneProjects?: Array<{ project: SetupCloneCandidate & { repository: string }; path: string }>
   folderSelection: { options: Array<{ path: string; name: string }>; defaults: string[] }
   mcpConfigMigrations?: McpConfigMigration[]
