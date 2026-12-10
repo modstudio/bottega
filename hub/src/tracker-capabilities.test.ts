@@ -133,15 +133,6 @@ describe('tracker capabilities', () => {
     })
   })
 
-  test('status capability preserves a source-construction refusal', () => {
-    const missingEnv = project('workspace', 'workspace-mcp')
-    delete missingEnv.settings.tracker!.envPrefix
-    expect(trackerCapabilities({ source: 'mcp', project: missingEnv }).setStatus).toEqual({
-      allowed: false,
-      reason: 'project workspace tracker is missing envPrefix',
-    })
-  })
-
   test('unknown tracker provenance is read-only with its exact reason', () => {
     for (const unknown of [
       trackerCapabilities({ source: 'mcp', project: null }),

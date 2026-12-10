@@ -12,13 +12,13 @@ const { applyHostedPushChangesInTransaction } = await import('../hosted-push-cha
 const { loadOutboxChange } = await import('../outbox-row.ts')
 const { parseHostedPushItem } = await import('../push-contract.ts')
 const { ingestTrackers, writeTrackerCache } = await import('./trackers.ts')
+const fixtureCredentials = async () => ({
+  url: 'https://tracker.invalid/mcp',
+  token: 'fixture',
+})
 
 test('tracker backfill never queues or overwrites a local row with a missing update time', async () => {
   const originalFetch = globalThis.fetch
-  const originalUrl = process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-  const originalToken = process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = 'https://tracker.invalid/mcp'
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = 'fixture'
   globalThis.fetch = (async (_input, init) => {
     if (init?.method === 'DELETE') return new Response(null)
     const message = JSON.parse(String(init?.body)) as {
@@ -156,7 +156,7 @@ test('tracker backfill never queues or overwrites a local row with a missing upd
         )
     })
 
-    await ingestTrackers()
+    await ingestTrackers(null, undefined, fixtureCredentials)
 
     const pointers = db()
       .query<{ table_name: string; row_id: string; operation: 'upsert' | 'delete' }, []>(
@@ -194,19 +194,11 @@ test('tracker backfill never queues or overwrites a local row with a missing upd
   } finally {
     await database.close()
     globalThis.fetch = originalFetch
-    if (originalUrl === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = originalUrl
-    if (originalToken === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = originalToken
   }
 })
 
 test('collect retires cached out-of-scope rows before any vanished-key lookup', async () => {
   const originalFetch = globalThis.fetch
-  const originalUrl = process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-  const originalToken = process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = 'https://tracker.invalid/mcp'
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = 'fixture'
   const lookedUp: string[] = []
   globalThis.fetch = (async (_input, init) => {
     if (init?.method === 'DELETE') return new Response(null)
@@ -286,7 +278,7 @@ test('collect retires cached out-of-scope rows before any vanished-key lookup', 
       )
     })
 
-    const results = await ingestTrackers()
+    const results = await ingestTrackers(null, undefined, fixtureCredentials)
     expect(results.find((result) => result.project === 'alpha')).toMatchObject({ retired: 1 })
     expect(
       db()
@@ -309,19 +301,11 @@ test('collect retires cached out-of-scope rows before any vanished-key lookup', 
     expect(lookedUp).not.toContain('OPS-1')
   } finally {
     globalThis.fetch = originalFetch
-    if (originalUrl === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = originalUrl
-    if (originalToken === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = originalToken
   }
 })
 
 test('collect resolves a child read before its parent and counts omissions', async () => {
   const originalFetch = globalThis.fetch
-  const originalUrl = process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-  const originalToken = process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = 'https://tracker.invalid/mcp'
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = 'fixture'
   let pass = 0
   globalThis.fetch = (async (_input, init) => {
     if (init?.method === 'DELETE') return new Response(null)
@@ -405,7 +389,7 @@ test('collect resolves a child read before its parent and counts omissions', asy
       )
     })
 
-    const firstResults = await ingestTrackers()
+    const firstResults = await ingestTrackers(null, undefined, fixtureCredentials)
     expect(firstResults.find((result) => result.project === 'alpha')).toMatchObject({
       tasks: 2,
       unreportedParents: 1,
@@ -421,7 +405,7 @@ test('collect resolves a child read before its parent and counts omissions', asy
       parent_record_id: null,
     })
 
-    const secondResults = await ingestTrackers()
+    const secondResults = await ingestTrackers(null, undefined, fixtureCredentials)
     expect(secondResults.find((result) => result.project === 'alpha')).toMatchObject({
       tasks: 2,
       unreportedParents: 1,
@@ -450,10 +434,6 @@ test('collect resolves a child read before its parent and counts omissions', asy
     ])
   } finally {
     globalThis.fetch = originalFetch
-    if (originalUrl === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = originalUrl
-    if (originalToken === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = originalToken
   }
 })
 

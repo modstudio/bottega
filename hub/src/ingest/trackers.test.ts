@@ -91,7 +91,6 @@ describe('tracker register', () => {
     project = 'alpha',
   ): TrackerSource => ({
     project,
-    env: 'FIXTURE',
     supportsUpdatedSince,
     fetch,
   })
@@ -352,7 +351,6 @@ describe('tracker register', () => {
     cacheTrackerTask(existing, '2026-11-20T10:00:00.000Z')
     const source: TrackerSource = {
       project,
-      env: 'FIXTURE',
       supportsUpdatedSince: false,
       fetch: async () => {
         throw new Error('list unavailable')
@@ -571,7 +569,7 @@ describe('tracker register', () => {
   test('only projects that declare a usable tracker are polled', async () => {
     const results = await ingestTrackers()
     expect(results.map((result) => result.project)).toEqual(['alpha'])
-    expect(results[0]!.skipped).toContain('FIXTURE_NO_CREDENTIALS_MCP_URL')
+    expect(results[0]!.skipped).toContain('alpha/mcp/url')
     expect(settingValue('collect.trackers.at')).toBeString()
     expect(trackerLegError(results)).toBeNull()
   })
@@ -611,7 +609,7 @@ describe('tracker register', () => {
     const registrations = trackerRegistrations(rows)
 
     expect(registrations).toHaveLength(2)
-    expect(registrations[0]).toMatchObject({ project: 'working', source: { env: 'WORKING' } })
+    expect(registrations[0]).toMatchObject({ project: 'working', source: { project: 'working' } })
     expect(registrations[1]).toEqual({
       project: 'broken',
       error: 'project broken tracker has unrecognized protocol future-mcp',
@@ -619,19 +617,19 @@ describe('tracker register', () => {
   })
 
   test('a hosted credential refusal stays with its tracker while another resolves', async () => {
-    const read = async (env: string) => {
-      if (env === 'BROKEN') throw new Error('hosted secret BROKEN_MCP_TOKEN refused: missing-wrap')
+    const read = async (project: string) => {
+      if (project === 'broken') throw new Error('config broken/mcp/token refused: missing-wrap')
       return { url: 'https://tracker.example/mcp', token: 'token' }
     }
     const results = await Promise.all([
-      trackerCredentials('broken', 'BROKEN', read),
-      trackerCredentials('working', 'WORKING', read),
+      trackerCredentials('broken', read),
+      trackerCredentials('working', read),
     ])
 
     expect(results).toEqual([
       {
         project: 'broken',
-        error: 'hosted secret BROKEN_MCP_TOKEN refused: missing-wrap',
+        error: 'config broken/mcp/token refused: missing-wrap',
       },
       {
         project: 'working',
@@ -640,15 +638,7 @@ describe('tracker register', () => {
     ])
   })
 
-  test('presentation distinguishes configured, unusable, and absent trackers', () => {
-    expect(
-      trackerPresentation({
-        name: 'working',
-        settings: {
-          tracker: { protocol: 'array-mcp', envPrefix: 'WORKING' },
-        },
-      }),
-    ).toEqual({ state: 'configured', label: 'array-mcp', error: null })
+  test('presentation formats the tracker kind and protocol in its label', () => {
     expect(
       trackerPresentation({
         name: 'adanim',
@@ -656,16 +646,7 @@ describe('tracker register', () => {
           tracker: { kind: 'adanim', protocol: 'array-mcp' },
         },
       }),
-    ).toEqual({
-      state: 'unusable',
-      label: 'adanim',
-      error: 'project adanim tracker is missing envPrefix',
-    })
-    expect(trackerPresentation({ name: 'untracked', settings: {} })).toEqual({
-      state: 'not-configured',
-      label: 'none',
-      error: null,
-    })
+    ).toMatchObject({ label: 'adanim (array-mcp)' })
   })
 })
 

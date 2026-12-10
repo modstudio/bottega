@@ -13,7 +13,7 @@ import {
 import { db, nowIso, type Project, writeTransaction } from '../db.ts'
 import { resolveHostedUrl } from '../hosted-url.ts'
 import { hostedWriteMode } from '../hosted-write-mode.ts'
-import { credentials, Mcp } from '../mcp.ts'
+import { credentials, Mcp, trackerCredentialPaths } from '../mcp.ts'
 import { queueHostedChange } from '../outbox.ts'
 import { projectRecordIdFor } from '../project-record-id.ts'
 import { projects } from '../projects.ts'
@@ -107,14 +107,13 @@ export function trackerRegistrations(rows: ReturnType<typeof projects>): Tracker
 
 export async function trackerCredentials(
   project: Project,
-  env: string,
   read: typeof credentials = credentials,
 ): Promise<
   | { project: Project; credentials: { url: string; token: string } | null }
   | { project: Project; error: string }
 > {
   try {
-    return { project, credentials: await read(env) }
+    return { project, credentials: await read(project) }
   } catch (cause) {
     return {
       project,
@@ -969,6 +968,7 @@ async function collectTracker(
   missing: { task_key: string; project: string }[],
   at: string,
   listHostedTrackerCandidates?: Parameters<typeof fetchTrackerTasks>[5],
+  readCredentials: typeof credentials = credentials,
 ): Promise<CollectedTracker> {
   if ('error' in tracker)
     return {
@@ -976,22 +976,24 @@ async function collectTracker(
       filled: 0,
     }
   const s = tracker.source
-  const resolved = await trackerCredentials(s.project, s.env)
+  const resolved = await trackerCredentials(s.project, readCredentials)
   if ('error' in resolved)
     return {
       result: { project: s.project, tasks: 0, changed: 0, error: resolved.error },
       filled: 0,
     }
-  if (!resolved.credentials)
+  if (!resolved.credentials) {
+    const [url, token] = trackerCredentialPaths(s.project)
     return {
       result: {
         project: s.project,
         tasks: 0,
         changed: 0,
-        skipped: `no ${s.env}_MCP_URL / _TOKEN in the environment, either env file, or hosted secrets`,
+        skipped: `no ${url.path} and ${token.path} in the config store`,
       },
       filled: 0,
     }
+  }
   const m = new Mcp(resolved.credentials.url, resolved.credentials.token)
   let collected: CollectedTracker
   try {
@@ -1012,12 +1014,15 @@ async function collectTracker(
 export async function ingestTrackers(
   only: ReadonlySet<Project> | null = null,
   listHostedTrackerCandidates?: Parameters<typeof fetchTrackerTasks>[5],
+  readCredentials: typeof credentials = credentials,
 ) {
   const at = nowIso()
   const { trackers, registeredProjects, missing } = trackerIngestInputs(only)
   return finishTrackerResults(
     await Promise.all(
-      trackers.map((tracker) => collectTracker(tracker, missing, at, listHostedTrackerCandidates)),
+      trackers.map((tracker) =>
+        collectTracker(tracker, missing, at, listHostedTrackerCandidates, readCredentials),
+      ),
     ),
     at,
     registeredProjects,

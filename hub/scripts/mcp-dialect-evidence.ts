@@ -30,16 +30,13 @@ type DialectResult = {
   exchanges: McpExchange[]
 }
 
-function trackerEnvironment(project: RegisteredProject, target: Target): string {
+function assertTrackerProtocol(project: RegisteredProject, target: Target): void {
   const tracker = project.settings.tracker
   if (tracker?.protocol !== target.protocol) {
     throw new Error(
       `project ${target.project} must declare tracker protocol ${target.protocol}; found ${tracker?.protocol ?? '(missing)'}`,
     )
   }
-  const prefix = tracker.envPrefix ?? project.settings.envPrefix
-  if (!prefix) throw new Error(`project ${target.project} tracker is missing envPrefix`)
-  return prefix
 }
 
 function readOnlyCall(project: RegisteredProject, protocol: Target['protocol']) {
@@ -58,10 +55,10 @@ async function inspect(
 ): Promise<DialectResult> {
   const project = registered.find((candidate) => candidate.name === target.project)
   if (!project) throw new Error(`project ${target.project} is absent from the register`)
-  const env = trackerEnvironment(project, target)
+  assertTrackerProtocol(project, target)
   const call = readOnlyCall(project, target.protocol)
   const exchanges: McpExchange[] = []
-  const auth = await credentials(env)
+  const auth = await credentials(project.name)
   if (!auth) {
     return {
       project: target.project,

@@ -253,12 +253,6 @@ export type TrackerProject = {
   }
 }
 
-export function trackerEnvPrefix(project: TrackerProject): string {
-  const env = project.settings.tracker?.envPrefix ?? project.settings.envPrefix
-  if (!env) throw new Error(`project ${project.name} tracker is missing envPrefix`)
-  return env
-}
-
 export const CURSOR_CREATE_REFUSAL =
   'cursor-mcp create refused: required projectId has no value in the tracker register'
 export const workspaceScopeRefusal = (verb: 'create' | 'collect', project: string): string =>
@@ -295,8 +289,6 @@ export type AssigneeResolver = (
 
 export type TrackerSource = {
   project: string
-  /** The env-source name prefix, e.g. STARSHIP for STARSHIP_MCP_URL. */
-  env: string
   /** The register declares that this source accepts its protocol's updated-since filter. */
   supportsUpdatedSince: boolean
   fetch: (m: ToolCaller, updatedSince?: string, pageSize?: number) => Promise<TrackerFetchResult>
@@ -618,7 +610,6 @@ async function fetchWorkspaceStatus(
 
 function workspaceSource(
   project: string,
-  env: string,
   supportsUpdatedSince: boolean,
   openStatuses: string[],
   states: TrackerSettings['states'],
@@ -633,7 +624,6 @@ function workspaceSource(
   const assignees = workspaceAssignees(project, getAction, lookup, resolveAssignees)
   return {
     project,
-    env,
     supportsUpdatedSince,
     async fetch(m, updatedSince, startingPageSize = TRACKER_DEFAULT_PAGE_SIZE) {
       if (!team) {
@@ -876,7 +866,6 @@ async function fetchCursorPages(input: {
 /** Underscore tool names with a `{data:{items,nextCursor}}` envelope, paged by cursor. */
 function cursorMcpSource(
   project: string,
-  env: string,
   supportsUpdatedSince: boolean,
   openStatuses: string[],
   states: TrackerSettings['states'],
@@ -890,7 +879,6 @@ function cursorMcpSource(
     actions?.['list-comments'] ?? trackerWireAction('cursor-mcp', 'list-comments')
   return {
     project,
-    env,
     supportsUpdatedSince,
     async fetch(m, updatedSince, startingPageSize = TRACKER_DEFAULT_PAGE_SIZE) {
       if (!projectId) {
@@ -959,7 +947,6 @@ type ArrayMcpTask = {
 
 function arrayMcpSource(
   project: string,
-  env: string,
   openStatuses: string[],
   states: TrackerSettings['states'],
   actions: TrackerSettings['actions'],
@@ -969,7 +956,6 @@ function arrayMcpSource(
   const statusAction = actions?.status ?? trackerWireAction('array-mcp', 'status')
   return {
     project,
-    env,
     supportsUpdatedSince: false,
     async fetch(m) {
       const out: TrackerTask[] = []
@@ -1052,12 +1038,10 @@ export function trackerSourceFor(
       `project ${project.name} tracker has unrecognized protocol ${tracker.protocol ?? '(missing)'}`,
     )
   }
-  const env = trackerEnvPrefix(project)
   const statuses = tracker.openStatuses ?? []
   if (tracker.protocol === 'workspace-mcp') {
     return workspaceSource(
       project.name,
-      env,
       tracker.updatedSince === true,
       statuses,
       tracker.states,
@@ -1070,7 +1054,6 @@ export function trackerSourceFor(
   if (tracker.protocol === 'cursor-mcp') {
     return cursorMcpSource(
       project.name,
-      env,
       tracker.updatedSince === true,
       statuses,
       tracker.states,
@@ -1079,7 +1062,7 @@ export function trackerSourceFor(
     )
   }
   if (tracker.protocol === 'array-mcp') {
-    return arrayMcpSource(project.name, env, statuses, tracker.states, tracker.actions)
+    return arrayMcpSource(project.name, statuses, tracker.states, tracker.actions)
   }
   // Exhaustive above; kept explicit so a future protocol cannot silently build nothing.
   throw new Error(`project ${project.name} tracker has unrecognized protocol ${tracker.protocol}`)

@@ -255,11 +255,9 @@ function registerTaskCreationCommands(task: Command): void {
       )
       if (!project) throw new Error(`unknown project '${options.project}'`)
       const tracker = project.settings.tracker
-      const env = tracker?.envPrefix ?? project.settings.envPrefix
-      if (!tracker || !env)
-        throw new Error(`project ${project.name} has no usable tracker configured`)
-      const auth = await credentials(env)
-      if (!auth) throw new Error(await trackerCredentialRefusal(project.name, env))
+      if (!tracker) throw new Error(`project ${project.name} has no usable tracker configured`)
+      const auth = await credentials(project.name)
+      if (!auth) throw new Error(await trackerCredentialRefusal(project.name))
       const status = tracker.openStatuses?.[0]
       if (!status) throw new Error(`project ${project.name} has no open tracker status configured`)
       const client = new Mcp(auth.url, auth.token)

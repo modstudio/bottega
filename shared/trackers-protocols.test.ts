@@ -1001,15 +1001,6 @@ describe('tracker source construction', () => {
     expect(fetched.complete).toBeFalse()
   })
 
-  test('names a project whose tracker is missing envPrefix', () => {
-    expect(() =>
-      trackerSourceFor({
-        name: 'adanim',
-        settings: { tracker: { protocol: 'array-mcp' } },
-      }),
-    ).toThrow('project adanim tracker is missing envPrefix')
-  })
-
   test('names an unrecognized protocol', () => {
     expect(() =>
       trackerSourceFor({
@@ -1022,7 +1013,6 @@ describe('tracker source construction', () => {
   test('a correctly configured tracker still builds', () => {
     expect(trackerSourceFor(project('working', 'array-mcp'))).toMatchObject({
       project: 'working',
-      env: 'FIXTURE',
     })
   })
 

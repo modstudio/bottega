@@ -1,5 +1,4 @@
 import type { ToolCaller } from '../../shared/tracker-list-scope.ts'
-import { trackerEnvPrefix } from '../../shared/trackers.ts'
 import { credentials, failureDetail, Mcp, trackerCredentialRefusal } from './mcp.ts'
 import type { RegisteredProject } from './projects.ts'
 
@@ -15,9 +14,8 @@ export async function withTrackerConnection<T>(
   operation: (client: TrackerConnection) => Promise<T>,
   dependencies: TrackerConnectionDependencies = {},
 ): Promise<T> {
-  const env = trackerEnvPrefix(project)
-  const auth = await (dependencies.readCredentials ?? credentials)(env)
-  if (!auth) throw new Error(await trackerCredentialRefusal(project.name, env))
+  const auth = await (dependencies.readCredentials ?? credentials)(project.name)
+  if (!auth) throw new Error(await trackerCredentialRefusal(project.name))
   let client: TrackerConnection | null = null
   let result!: T
   let operationFailure: unknown

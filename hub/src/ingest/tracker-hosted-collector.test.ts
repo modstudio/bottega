@@ -33,7 +33,6 @@ test('a rejected planned row stays local-unapplied while an accepted sibling app
   const result = await applyHostedCollectorPass({
     source: {
       project: 'fixture',
-      env: 'FIXTURE',
       supportsUpdatedSince: false,
       fetch: async () => ({ tasks: [], deletedKeys: [], complete: true }),
     },
@@ -91,7 +90,6 @@ test('an unchanged plan sends no request (mutation: dropping the change filter f
   await applyHostedCollectorPass({
     source: {
       project: 'fixture',
-      env: 'FIXTURE',
       supportsUpdatedSince: false,
       fetch: async () => ({ tasks: [], deletedKeys: [], complete: true }),
     },
@@ -143,7 +141,6 @@ test('an event rejection applies neither row and the next pass resends both stag
     applyHostedCollectorPass({
       source: {
         project: 'fixture',
-        env: 'FIXTURE',
         supportsUpdatedSince: false,
         fetch: async () => ({ tasks: [], deletedKeys: [], complete: true }),
       },
@@ -609,7 +606,6 @@ test('a collector transport failure leaves local tracker state and outbox unchan
     applyHostedCollectorPass({
       source: {
         project: 'fixture',
-        env: 'FIXTURE',
         supportsUpdatedSince: false,
         fetch: async () => ({ tasks: [], deletedKeys: [], complete: true }),
       },
@@ -687,7 +683,6 @@ test('one hosted pass sends and applies deletion, retirement, and backfill rows'
   const result = await applyHostedCollectorPass({
     source: {
       project: 'fixture',
-      env: 'FIXTURE',
       supportsUpdatedSince: false,
       fetch: async () => ({ tasks: [], deletedKeys: [], complete: true }),
     },

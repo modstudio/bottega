@@ -139,6 +139,8 @@ export async function createTrackerOwnedTask(
   options: {
     allowDuplicateReason?: string
     afterDuplicateSearch?: () => void
+    readCredentials?: typeof credentials
+    connect?: (url: string, token: string) => Promise<TrackerConnection>
   } = {},
 ): Promise<string | null> {
   const project = projects().find((candidate) => candidate.name === input.project)
@@ -151,14 +153,15 @@ export async function createTrackerOwnedTask(
   if (candidates.length && options.allowDuplicateReason === undefined)
     throw new DuplicateTaskError(candidates)
 
-  const tracker = project.settings.tracker!
-  const env = tracker.envPrefix ?? project.settings.envPrefix
-  if (!env) throw new Error(`project ${project.name} has no usable tracker configured`)
-  const auth = await credentials(env)
-  if (!auth) throw new Error(await trackerCredentialRefusal(project.name, env))
-  const client = new Mcp(auth.url, auth.token)
+  if (!project.settings.tracker)
+    throw new Error(`project ${project.name} has no usable tracker configured`)
+  const auth = await (options.readCredentials ?? credentials)(project.name)
+  if (!auth) throw new Error(await trackerCredentialRefusal(project.name))
+  const client = options.connect
+    ? await options.connect(auth.url, auth.token)
+    : new Mcp(auth.url, auth.token)
   try {
-    await client.initialize()
+    if (!options.connect) await (client as Mcp).initialize()
     return await createAdvertisedTrackerTaskKey(client, project, task)
   } finally {
     await client.close()

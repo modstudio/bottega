@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { PLATFORM_NAME, PLATFORM_SLUG } from '../../shared/brand.ts'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import type { ConfigClient } from '../../shared/config-client.ts'
+import type { ConfigValue, ConfigValueRecordReadClient } from '../../shared/config-store-read.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
 import {
   credentialRefusalText,
+  credentials,
   failureDetail,
   MCP_PROTOCOL_VERSION,
   Mcp,
@@ -18,52 +21,258 @@ afterEach(() => {
 })
 
 describe('tracker credential refusal', () => {
-  test('names an absent URL and its config file', () => {
-    expect(credentialRefusalText('starship', 'STARSHIP', ['STARSHIP_MCP_URL'], [])).toBe(
-      `credentials for starship tracker do not resolve: STARSHIP_MCP_URL is not set (set it as STARSHIP_MCP_URL=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory)`,
+  const resolution = (
+    statuses: Array<['url' | 'token', 'resolved' | 'missing' | 'blank']>,
+    sessionMissing = false,
+  ) => ({
+    sessionMissing,
+    paths: statuses.map(([type, status]) => ({
+      path: `starship/mcp/${type}`,
+      type,
+      status,
+    })),
+  })
+
+  test('names an absent URL and its config command', () => {
+    expect(
+      credentialRefusalText(
+        'starship',
+        resolution([
+          ['url', 'missing'],
+          ['token', 'resolved'],
+        ]),
+      ),
+    ).toBe(
+      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --type url)`,
     )
   })
 
   test('names an absent token and its secret command', () => {
-    expect(credentialRefusalText('starship', 'STARSHIP', ['STARSHIP_MCP_TOKEN'], [])).toBe(
-      `credentials for starship tracker do not resolve: STARSHIP_MCP_TOKEN is not set (store it with: ${PLATFORM_SLUG} config set <path> --project starship --type token)`,
-    )
-  })
-
-  test('names both absent credentials in URL then token order', () => {
     expect(
-      credentialRefusalText('starship', 'STARSHIP', ['STARSHIP_MCP_TOKEN', 'STARSHIP_MCP_URL'], []),
+      credentialRefusalText(
+        'starship',
+        resolution([
+          ['url', 'resolved'],
+          ['token', 'missing'],
+        ]),
+      ),
     ).toBe(
-      `credentials for starship tracker do not resolve: STARSHIP_MCP_URL is not set (set it as STARSHIP_MCP_URL=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory); STARSHIP_MCP_TOKEN is not set (store it with: ${PLATFORM_SLUG} config set <path> --project starship --type token)`,
+      `credentials for starship tracker do not resolve: starship/mcp/token did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --type token)`,
     )
   })
 
-  test('distinguishes a sealed blank token from an absent one', () => {
-    expect(credentialRefusalText('starship', 'STARSHIP', [], ['STARSHIP_MCP_TOKEN'])).toBe(
-      `credentials for starship tracker do not resolve: STARSHIP_MCP_TOKEN is sealed but blank (replace it with: ${PLATFORM_SLUG} config set <path> --project starship --type token)`,
+  test('names both absent config paths in URL then token order', () => {
+    expect(
+      credentialRefusalText(
+        'starship',
+        resolution([
+          ['url', 'missing'],
+          ['token', 'missing'],
+        ]),
+      ),
+    ).toBe(
+      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --type url); starship/mcp/token did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --type token)`,
+    )
+  })
+
+  test('distinguishes a stored blank token from an absent one', () => {
+    expect(
+      credentialRefusalText(
+        'starship',
+        resolution([
+          ['url', 'resolved'],
+          ['token', 'blank'],
+        ]),
+      ),
+    ).toBe(
+      `credentials for starship tracker do not resolve: starship/mcp/token is stored but blank (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --type token)`,
     )
   })
 
   test('keeps the bare refusal when a second read finds both credentials', () => {
-    expect(credentialRefusalText('starship', 'STARSHIP', [], [])).toBe(
-      'credentials for starship tracker do not resolve',
+    expect(
+      credentialRefusalText(
+        'starship',
+        resolution([
+          ['url', 'resolved'],
+          ['token', 'resolved'],
+        ]),
+      ),
+    ).toBe('credentials for starship tracker do not resolve')
+  })
+
+  test('names the sign-in command when the record session is missing', () => {
+    expect(credentialRefusalText('starship', resolution([], true))).toBe(
+      `credentials for starship tracker do not resolve: record session is missing (sign in with: ${PLATFORM_SLUG} record sign-in)`,
     )
   })
 
-  test('re-reads the failed credentials without exposing the resolved token', async () => {
-    const refusal = await trackerCredentialRefusal('starship', 'STARSHIP', async () => ({
-      values: { STARSHIP_MCP_TOKEN: 'resolved-token-value' },
-      sealedEmpty: [],
-    }))
+  test('re-reads the failed credentials without exposing a value', async () => {
+    const tokenRow: ConfigValue = {
+      id: crypto.randomUUID(),
+      path: 'starship/mcp/token',
+      variable: 'STARSHIP_MCP_TOKEN',
+      type: 'token',
+      mode: 'default',
+      environment: 'local',
+      scope: 'space',
+      projectId: null,
+      reachSpaceIds: null,
+      envelope: 'sealed:resolved-token-value',
+      dekId: crypto.randomUUID(),
+      hint: null,
+      rowVersion: 1,
+      updatedAt: new Date(0).toISOString(),
+    }
+    const refusal = await trackerCredentialRefusal('starship', {
+      readToken: async () => 'session-token',
+      hosted: () =>
+        ({
+          whoami: async () => ({
+            user: { id: 'user-id' },
+            activeSpaceId: 'space-id',
+            personalSpaceId: null,
+            memberships: [{ space_id: 'space-id', slug: 'team', permission: 'write' }],
+          }),
+        }) as ConfigClient,
+      record: () =>
+        ({
+          list: async ({ path }: { path?: string }) => (path === tokenRow.path ? [tokenRow] : []),
+          get: async () => tokenRow,
+        }) as ConfigValueRecordReadClient,
+      project: async () => ({
+        id: null,
+        spaceId: 'space-id',
+        destinationSpaceId: 'space-id',
+      }),
+      opener: () => async () => 'resolved-token-value',
+    })
 
     expect(refusal).toBe(
-      `credentials for starship tracker do not resolve: STARSHIP_MCP_URL is not set (set it as STARSHIP_MCP_URL=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory)`,
+      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --type url)`,
     )
     expect(refusal).not.toContain('resolved-token-value')
   })
 })
 
 describe('Mcp tool discovery', () => {
+  test('resolves the four registered tracker credentials through one config-store setup', async () => {
+    const names = ['stopal', 'starship', 'alephbeis', 'adanim']
+    const listReads: Array<{
+      filters: Parameters<ConfigValueRecordReadClient['list']>[0]
+      destination: Parameters<ConfigValueRecordReadClient['list']>[1]
+    }> = []
+    const getReads: Array<{
+      address: Parameters<ConfigValueRecordReadClient['get']>[0]
+      destination: Parameters<ConfigValueRecordReadClient['get']>[1]
+    }> = []
+    const row = (path: string): ConfigValue => {
+      const name = path.split('/')[0]!
+      return {
+        id: crypto.randomUUID(),
+        path,
+        variable: path.replaceAll('/', '_').toUpperCase(),
+        type: path.endsWith('/url') ? 'url' : 'token',
+        mode: 'default',
+        environment: 'local',
+        scope: 'space',
+        projectId: null,
+        reachSpaceIds: null,
+        ...(path.endsWith('/url')
+          ? { plainValue: `https://${name}.example.test/mcp` }
+          : { envelope: `sealed:${name}-token` }),
+        dekId: path.endsWith('/token') ? crypto.randomUUID() : null,
+        hint: null,
+        rowVersion: 1,
+        updatedAt: new Date(0).toISOString(),
+      }
+    }
+    const record = {
+      list: async (
+        filters: Parameters<ConfigValueRecordReadClient['list']>[0],
+        destination: Parameters<ConfigValueRecordReadClient['list']>[1],
+      ) => {
+        listReads.push({ filters, destination })
+        const { path } = filters
+        if (!path || destination.destinationSpaceId !== 'space-id') return []
+        const { envelope: _envelope, ...listed } = row(path)
+        return [listed]
+      },
+      get: async (
+        address: Parameters<ConfigValueRecordReadClient['get']>[0],
+        destination: Parameters<ConfigValueRecordReadClient['get']>[1],
+      ) => {
+        getReads.push({ address, destination })
+        const expected = {
+          path: address.path,
+          scope: 'space',
+          projectId: null,
+          mode: 'default',
+          environment: 'local',
+        }
+        if (
+          destination.destinationSpaceId !== 'space-id' ||
+          Object.entries(expected).some(
+            ([key, value]) => address[key as keyof typeof address] !== value,
+          )
+        )
+          throw new Error('config value read used a bound or foreign-space address')
+        return row(address.path)
+      },
+    } as ConfigValueRecordReadClient
+    const hosted = {
+      whoami: async () => ({
+        user: { id: 'user-id' },
+        activeSpaceId: 'space-id',
+        personalSpaceId: null,
+        memberships: [{ space_id: 'space-id', slug: 'team', permission: 'write' }],
+      }),
+    } as ConfigClient
+    const dependencies = {
+      readToken: async () => 'session-token',
+      hosted: () => hosted,
+      record: () => record,
+      project: async () => ({
+        id: null,
+        spaceId: 'space-id',
+        destinationSpaceId: 'space-id',
+      }),
+      opener:
+        () =>
+        async ({ row: selected }: { row: ConfigValue }) =>
+          selected.envelope?.replace('sealed:', '') ?? '',
+    }
+
+    for (const name of names)
+      await expect(credentials(name.toUpperCase(), dependencies)).resolves.toEqual({
+        url: `https://${name}.example.test/mcp`,
+        token: `${name}-token`,
+      })
+    const expectedPaths = names.flatMap((name) => [`${name}/mcp/url`, `${name}/mcp/token`])
+    expect(listReads).toHaveLength(expectedPaths.length)
+    expect(getReads).toHaveLength(expectedPaths.length)
+    for (const path of expectedPaths) {
+      expect(listReads).toContainEqual({
+        filters: { path },
+        destination: { destinationSpaceId: 'space-id' },
+      })
+      expect(getReads).toContainEqual({
+        address: {
+          path,
+          scope: 'space',
+          projectId: null,
+          mode: 'default',
+          environment: 'local',
+        },
+        destination: { destinationSpaceId: 'space-id' },
+      })
+    }
+  })
+
+  test('returns no tracker credentials without a signed-in record session', async () => {
+    await expect(credentials('stopal', { readToken: async () => null })).resolves.toBeNull()
+  })
+
   test('selects production auto negotiation and pins only modern evidence requests', () => {
     expect(mcpClientOptions()).toEqual({
       supportedProtocolVersions: [MCP_PROTOCOL_VERSION],

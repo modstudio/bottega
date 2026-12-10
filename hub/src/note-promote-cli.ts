@@ -56,11 +56,10 @@ export async function promoteNoteCommand(id: string, flags: PromotionFlags) {
   let existingTaskKey = target.taskKey
   let created = false
   if (target.taskKey === undefined && taskCreationDestination(project) === 'tracker') {
-    const tracker = project.settings.tracker!
-    const env = tracker.envPrefix ?? project.settings.envPrefix
-    if (!env) throw new Error(`project ${project.name} has no usable tracker configured`)
-    const auth = await credentials(env)
-    if (!auth) throw new Error(await trackerCredentialRefusal(project.name, env))
+    const tracker = project.settings.tracker
+    if (!tracker) throw new Error(`project ${project.name} has no usable tracker configured`)
+    const auth = await credentials(project.name)
+    if (!auth) throw new Error(await trackerCredentialRefusal(project.name))
     const client = new Mcp(auth.url, auth.token)
     try {
       await client.initialize()

@@ -6,8 +6,20 @@ import {
   ProtocolError,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client'
-import { PLATFORM_NAME, PLATFORM_SLUG } from '../../shared/brand.ts'
-import { readEnvValuesWithHosted, resolveEnvValuesWithHosted } from '../../shared/env-source.ts'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { type ConfigClient, configClient } from '../../shared/config-client.ts'
+import {
+  activeConfigProject,
+  type ConfigProject,
+  ConfigValueMissingError,
+  type ConfigValueOpener,
+  type ConfigValueRecordReadClient,
+  createHostedConfigStoreReadDeps,
+  createHostedConfigValueOpener,
+  openSelectedConfigValue,
+  selectConfigValue,
+} from '../../shared/config-store-read.ts'
+import { readRecordSessionTokenAsync } from '../../shared/record-session.ts'
 import { containsSecretShaped } from '../../shared/secret-shaped.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
 
@@ -279,55 +291,113 @@ function initializeProtocolVersion(message: Record<string, unknown>): string | n
 }
 
 /**
- * Credentials, resolved from the configured environment sources at use time.
+ * Credentials, resolved from the signed-in config store at use time.
  *
  * Never cached at import and never written to hub.db: the settings UI shows
  * whether a token resolves, never the token.
  */
-export async function credentials(name: string): Promise<{ url: string; token: string } | null> {
-  const urlName = `${name}_MCP_URL`
-  const tokenName = `${name}_MCP_TOKEN`
-  const values = await readEnvValuesWithHosted([urlName, tokenName])
-  const url = values[urlName]
-  const token = values[tokenName]
+type CredentialDependencies = {
+  readToken?: () => Promise<string | null>
+  hosted?: () => ConfigClient
+  record?: (token: string) => ConfigValueRecordReadClient
+  project?: (client: ConfigClient) => Promise<ConfigProject>
+  opener?: (client: ConfigClient) => ConfigValueOpener
+}
+
+type CredentialPathResolution = {
+  path: string
+  type: 'url' | 'token'
+  status: 'resolved' | 'missing' | 'blank'
+  value?: string
+}
+
+type CredentialResolution = {
+  sessionMissing: boolean
+  paths: CredentialPathResolution[]
+}
+
+export function trackerCredentialPaths(
+  name: string,
+): readonly [{ path: string; type: 'url' }, { path: string; type: 'token' }] {
+  const project = name.toLowerCase()
+  return [
+    { path: `${project}/mcp/url`, type: 'url' },
+    { path: `${project}/mcp/token`, type: 'token' },
+  ]
+}
+
+async function resolveTrackerCredentials(
+  name: string,
+  dependencies: CredentialDependencies,
+): Promise<CredentialResolution> {
+  const paths = trackerCredentialPaths(name)
+  const sessionToken = await (dependencies.readToken ?? readRecordSessionTokenAsync)()
+  if (!sessionToken)
+    return {
+      sessionMissing: true,
+      paths: paths.map((path) => ({ ...path, status: 'missing' })),
+    }
+  const hosted = (dependencies.hosted ?? configClient)()
+  const project = await (dependencies.project ?? activeConfigProject)(hosted)
+  const read = createHostedConfigStoreReadDeps(
+    hosted,
+    sessionToken,
+    dependencies.record ? () => dependencies.record!(sessionToken) : undefined,
+  )
+  const open = (dependencies.opener ?? createHostedConfigValueOpener)(hosted)
+  return {
+    sessionMissing: false,
+    paths: await Promise.all(
+      paths.map(async (path): Promise<CredentialPathResolution> => {
+        try {
+          const selected = await selectConfigValue(read, path.path, project)
+          const value = await openSelectedConfigValue(selected, open)
+          return value ? { ...path, status: 'resolved', value } : { ...path, status: 'blank' }
+        } catch (error) {
+          if (error instanceof ConfigValueMissingError) return { ...path, status: 'missing' }
+          throw error
+        }
+      }),
+    ),
+  }
+}
+
+export async function credentials(
+  name: string,
+  dependencies: CredentialDependencies = {},
+): Promise<{ url: string; token: string } | null> {
+  const resolution = await resolveTrackerCredentials(name, dependencies)
+  if (resolution.sessionMissing || resolution.paths.some((path) => path.status !== 'resolved'))
+    return null
+  const url = resolution.paths.find((path) => path.type === 'url')?.value
+  const token = resolution.paths.find((path) => path.type === 'token')?.value
   return url && token ? { url, token } : null
 }
 
 export function credentialRefusalText(
   projectName: string,
-  env: string,
-  absent: readonly string[],
-  sealedEmpty: readonly string[],
+  resolution: Pick<CredentialResolution, 'sessionMissing' | 'paths'>,
 ): string {
-  const urlName = `${env}_MCP_URL`
-  const tokenName = `${env}_MCP_TOKEN`
+  const prefix = `credentials for ${projectName} tracker do not resolve`
+  if (resolution.sessionMissing)
+    return `${prefix}: record session is missing (sign in with: ${PLATFORM_SLUG} record sign-in)`
   const parts: string[] = []
-  for (const name of [urlName, tokenName]) {
-    if (sealedEmpty.includes(name)) {
-      parts.push(
-        `${name} is sealed but blank (replace it with: ${PLATFORM_SLUG} config set <path> --project ${projectName} --type token)`,
-      )
-    } else if (absent.includes(name)) {
-      parts.push(
-        name === urlName
-          ? `${name} is not set (set it as ${name}=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory)`
-          : `${name} is not set (store it with: ${PLATFORM_SLUG} config set <path> --project ${projectName} --type token)`,
-      )
-    }
+  for (const path of resolution.paths) {
+    if (path.status === 'resolved') continue
+    const state = path.status === 'blank' ? 'is stored but blank' : 'did not resolve'
+    parts.push(
+      `${path.path} ${state} (set it with: ${PLATFORM_SLUG} config set ${path.path} --type ${path.type})`,
+    )
   }
-  if (parts.length === 0) return `credentials for ${projectName} tracker do not resolve`
-  return `credentials for ${projectName} tracker do not resolve: ${parts.join('; ')}`
+  return parts.length === 0 ? prefix : `${prefix}: ${parts.join('; ')}`
 }
 
 export async function trackerCredentialRefusal(
   projectName: string,
-  env: string,
-  read = resolveEnvValuesWithHosted,
+  dependencies: CredentialDependencies = {},
 ): Promise<string> {
-  const names = [`${env}_MCP_URL`, `${env}_MCP_TOKEN`]
-  const resolution = await read(names)
-  const absent = names.filter(
-    (name) => !resolution.values[name] && !resolution.sealedEmpty.includes(name),
+  return credentialRefusalText(
+    projectName,
+    await resolveTrackerCredentials(projectName, dependencies),
   )
-  return credentialRefusalText(projectName, env, absent, resolution.sealedEmpty)
 }
