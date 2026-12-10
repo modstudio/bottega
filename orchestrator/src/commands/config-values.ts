@@ -207,7 +207,10 @@ function registerCheckConfigCommand(config: Command, ports: ConfigCommandPorts):
 function registerMigrateConfigCommand(config: Command, ports: ConfigCommandPorts): void {
   config
     .command('migrate')
-    .requiredOption('--mapping <file>', 'JSON map from legacy variable name to path and type')
+    .requiredOption(
+      '--mapping <file>',
+      'JSON map from legacy variable or typed key to a path and a sealed type',
+    )
     .option('--dry-run', 'open and report every move without writing or deleting')
     .description('move legacy sealed values into typed configuration paths')
     .action(async (options: { mapping: string; dryRun?: boolean }) => {

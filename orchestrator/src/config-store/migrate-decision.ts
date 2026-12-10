@@ -4,6 +4,7 @@
 import type { ConfigSecret } from '../../../shared/config-client.ts'
 import {
   assertConfigTypeFitsPath,
+  CONFIG_SECRET_TYPES,
   CONFIG_TYPES,
   type ConfigType,
   configVariable,
@@ -43,7 +44,7 @@ function mappedTarget(
   if (!entry)
     return `legacy config ${key} has no mapping; add a mapping entry with a sealed type to --mapping and retry`
   if (!CONFIG_TYPES.includes(entry.type as ConfigType))
-    return `mapping ${key} has unknown type ${entry.type}; use one of ${CONFIG_TYPES.join(', ')}`
+    return `mapping ${key} has unknown type ${entry.type}; use a sealed type: ${CONFIG_SECRET_TYPES.join(', ')}`
   if (!isSecretConfigType(entry.type as ConfigType))
     return `mapping ${key} has plain type ${entry.type}; the legacy value is sealed, so use a sealed type`
   try {
@@ -72,12 +73,7 @@ export function legacyConfigSelectors(row: LegacyConfigRow): {
 function typedRowOwnsTarget(
   row: LegacyConfigRow,
 ): row is LegacyConfigRow & { provider: string; type: ConfigType } {
-  return Boolean(
-    row.provider &&
-      row.type &&
-      CONFIG_TYPES.includes(row.type as ConfigType) &&
-      isSecretConfigType(row.type as ConfigType),
-  )
+  return Boolean(row.provider && row.type && isSecretConfigType(row.type as ConfigType))
 }
 
 function rowTarget(
