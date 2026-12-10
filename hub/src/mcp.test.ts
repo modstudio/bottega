@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import type { ConfigClient } from '../../shared/config-client.ts'
+import type { ConfigValue, ConfigValueRecordReadClient } from '../../shared/config-store-read.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
 import {
+  credentials,
   failureDetail,
   MCP_PROTOCOL_VERSION,
   Mcp,
@@ -15,6 +18,73 @@ afterEach(() => {
 })
 
 describe('Mcp tool discovery', () => {
+  test.each(['stopal', 'starship', 'alephbeis', 'adanim'])(
+    'resolves %s tracker credentials through the config store',
+    async (name) => {
+      const paths: string[] = []
+      const row = (path: string): ConfigValue => ({
+        id: crypto.randomUUID(),
+        path,
+        variable: path.replaceAll('/', '_').toUpperCase(),
+        type: path.endsWith('/url') ? 'url' : 'token',
+        mode: 'default',
+        environment: 'local',
+        scope: 'space',
+        projectId: null,
+        reachSpaceIds: null,
+        ...(path.endsWith('/url')
+          ? { plainValue: `https://${name}.example.test/mcp` }
+          : { envelope: `sealed:${name}-token` }),
+        dekId: path.endsWith('/token') ? crypto.randomUUID() : null,
+        hint: null,
+        rowVersion: 1,
+        updatedAt: new Date(0).toISOString(),
+      })
+      const record = {
+        list: async ({ path }: { path?: string }) => {
+          if (!path) return []
+          paths.push(path)
+          const { envelope: _envelope, ...listed } = row(path)
+          return [listed]
+        },
+        get: async ({ path }: { path: string }) => row(path),
+      } as ConfigValueRecordReadClient
+      const hosted = {
+        whoami: async () => ({
+          user: { id: 'user-id' },
+          activeSpaceId: 'space-id',
+          personalSpaceId: null,
+          memberships: [{ space_id: 'space-id', slug: 'team', permission: 'write' }],
+        }),
+      } as ConfigClient
+
+      await expect(
+        credentials(name.toUpperCase(), {
+          readToken: async () => 'session-token',
+          hosted: () => hosted,
+          record: () => record,
+          project: async () => ({
+            id: null,
+            spaceId: 'space-id',
+            destinationSpaceId: 'space-id',
+          }),
+          opener:
+            () =>
+            async ({ row: selected }) =>
+              selected.envelope?.replace('sealed:', '') ?? '',
+        }),
+      ).resolves.toEqual({
+        url: `https://${name}.example.test/mcp`,
+        token: `${name}-token`,
+      })
+      expect(paths.sort()).toEqual([`${name}/mcp/token`, `${name}/mcp/url`])
+    },
+  )
+
+  test('returns no tracker credentials without a signed-in record session', async () => {
+    await expect(credentials('stopal', { readToken: async () => null })).resolves.toBeNull()
+  })
+
   test('selects production auto negotiation and pins only modern evidence requests', () => {
     expect(mcpClientOptions()).toEqual({
       supportedProtocolVersions: [MCP_PROTOCOL_VERSION],

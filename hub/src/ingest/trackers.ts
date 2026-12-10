@@ -107,14 +107,14 @@ export function trackerRegistrations(rows: ReturnType<typeof projects>): Tracker
 
 export async function trackerCredentials(
   project: Project,
-  env: string,
+  _env: string,
   read: typeof credentials = credentials,
 ): Promise<
   | { project: Project; credentials: { url: string; token: string } | null }
   | { project: Project; error: string }
 > {
   try {
-    return { project, credentials: await read(env) }
+    return { project, credentials: await read(project) }
   } catch (cause) {
     return {
       project,

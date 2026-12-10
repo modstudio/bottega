@@ -11,15 +11,27 @@ const module = (file: string, allowed: string[]) => ({
 })
 
 export const configStoreModules = [
+  module('shared/config-store-read.ts', [
+    './brand.ts',
+    './config-client.ts',
+    './config-store.ts',
+    './hosted-secret-opening.ts',
+    './hosted-secret-row.ts',
+    './record-paging-contract.ts',
+    './record-remedies.ts',
+    './record-request-headers.ts',
+    './record-space-membership.ts',
+    './record-write-space.ts',
+    './trust-log-keys.ts',
+  ]),
   module('orchestrator/src/config-store/record-client.ts', [
-    '../../../shared/config-client.ts',
-    '../../../shared/config-store.ts',
-    '../../../shared/record-paging-contract.ts',
+    '../../../shared/config-store-read.ts',
     '../../../shared/record-request-headers.ts',
   ]),
   module('orchestrator/src/config-store/service.ts', [
     '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
+    '../../../shared/config-store-read.ts',
     '../../../shared/config-store.ts',
     './record-client.ts',
     '../../../shared/hosted-secret-opening.ts',
@@ -36,6 +48,7 @@ export const configStoreModules = [
     '../../../shared/bounded-fetch.ts',
     '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
+    '../../../shared/config-store-read.ts',
     '../../../shared/record-api-url.ts',
     '../../../shared/record-remedies.ts',
     '../../../shared/record-session.ts',
@@ -72,10 +85,12 @@ export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
     name: 'config-values-have-one-service',
     severity: 'error' as const,
     comment:
-      'Config lookup, sealing, opening, and config_value record calls belong to config-store; the named DEV-2761 P1 allowance only shrinks.',
+      'Config lookup, sealing, opening, and config_value record calls belong to orchestrator config-store and shared/config-store*.ts; the named DEV-2761 P1 allowance only shrinks.',
     from: {
       path: '^(?:orchestrator|hub|shared)/',
       pathNot: [
+        exactPath('shared/config-store.ts'),
+        exactPath('shared/config-store-read.ts'),
         exactPath('orchestrator/src/config-store/service.ts'),
         exactPath('orchestrator/src/config-store/runtime.ts'),
         '(?:\\.test|\\.fixture)\\.ts$|^orchestrator/test/',
@@ -87,7 +102,7 @@ export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
         'shared/secret-envelope.ts',
         'shared/hosted-secret-opening.ts',
         'shared/credential-value.ts',
-        'orchestrator/src/config-store/record-client.ts',
+        'shared/config-store-read.ts',
       ]
         .map(exactPath)
         .join('|'),

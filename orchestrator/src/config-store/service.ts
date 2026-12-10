@@ -5,15 +5,25 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { DataKey, ConfigClient as HostedConfigClient } from '../../../shared/config-client.ts'
 import {
   type ConfigType,
-  configResolutionScope,
   configVariable,
   configVariableCollision,
   isReservedConfigVariable,
   isSecretConfigType,
-  resolveConfigCandidate,
   validateConfigValue,
 } from '../../../shared/config-store.ts'
-import { hostedSecretIdentity, openHostedSecret } from '../../../shared/hosted-secret-opening.ts'
+import {
+  type ConfigProject,
+  type ConfigReadSelectors,
+  type ConfigValueOpener,
+  configCandidates,
+  createHostedConfigValueOpener,
+  type ListedConfig,
+  loadConfigValue,
+  openSelectedConfigValue,
+  type SelectedConfig,
+  selectConfigValue,
+} from '../../../shared/config-store-read.ts'
+import { hostedSecretIdentity } from '../../../shared/hosted-secret-opening.ts'
 import { localMachine } from '../../../shared/hosted-secret-row.ts'
 import { generateDataKey, sealValue } from '../../../shared/secret-envelope.ts'
 import { trustedKeysForSpace } from '../../../shared/trust-log-keys.ts'
@@ -32,12 +42,8 @@ import {
 } from './provider-check.ts'
 import type { ConfigValue, ConfigValueAddress, ConfigValueRecordClient } from './record-client.ts'
 
-export type ConfigProject = { id: string | null; spaceId: string; destinationSpaceId: string }
 export type ConfigSetScope = 'personal' | 'shared'
-export type ConfigReadSelectors = {
-  mode?: 'live' | 'test' | 'default'
-  environment?: 'local'
-}
+export type { ConfigProject, ConfigReadSelectors }
 export type ConfigStoreCrypto = {
   seal(input: {
     value: string
@@ -45,7 +51,7 @@ export type ConfigStoreCrypto = {
     address: ConfigValueAddress
     spaceId: string
   }): Promise<{ envelope: string; dekId: string; hint: string }>
-  open(input: { row: ConfigValue; spaceId: string }): Promise<string>
+  open: ConfigValueOpener
 }
 export type ConfigStoreDeps = {
   record: ConfigValueRecordClient
@@ -53,7 +59,7 @@ export type ConfigStoreDeps = {
   identity(): Promise<{ userId: string; personalSpaceId: string | null }>
 }
 
-export type ListedConfig = Omit<ConfigValue, 'envelope'> & { ownerSpaceId: string }
+export type { ListedConfig }
 export type ResolvedConfig = { path: string; variable: string; type: ConfigType; value: string }
 export type SetConfigInput = {
   path: string
@@ -135,6 +141,7 @@ async function writableDataKey(
 }
 
 export function createHostedConfigStoreCrypto(client: HostedConfigClient): ConfigStoreCrypto {
+  const open = createHostedConfigValueOpener(client)
   return {
     async seal(input) {
       const machine = await localMachine()
@@ -163,74 +170,8 @@ export function createHostedConfigStoreCrypto(client: HostedConfigClient): Confi
         hint: credentialHint(input.value),
       }
     },
-    async open(input) {
-      if (!input.row.envelope || !input.row.dekId)
-        throw new Error('config secret response has no envelope or data key')
-      const machine = await localMachine()
-      const identity = await hostedSecretIdentity(
-        client,
-        { destinationSpaceId: input.spaceId },
-        machine,
-      )
-      const [key, trust] = await Promise.all([
-        client.getDataKey(input.row.dekId, machine.keyId, {
-          destinationSpaceId: input.spaceId,
-        }),
-        trustedKeysForSpace(client, input.spaceId),
-      ])
-      const plaintext = await openHostedSecret({
-        row: {
-          key: `${input.row.path}#${input.row.mode}@${input.row.environment}`,
-          scope: input.row.scope,
-          environment: input.row.environment,
-          dekId: input.row.dekId,
-          rowVersion: input.row.rowVersion,
-          updatedAt: input.row.updatedAt,
-          envelope: input.row.envelope,
-        },
-        key,
-        machine,
-        trust,
-        expected: {
-          key: `${input.row.path}#${input.row.mode}@${input.row.environment}`,
-          scope: input.row.scope,
-          environment: input.row.environment,
-        },
-        identity,
-      })
-      return new TextDecoder('utf-8', { fatal: true }).decode(plaintext)
-    },
+    open,
   }
-}
-
-async function candidates(deps: ConfigStoreDeps, path: string | undefined, project: ConfigProject) {
-  const identity = await deps.identity()
-  const destination = await deps.record.list(path ? { path } : {}, {
-    destinationSpaceId: project.destinationSpaceId,
-  })
-  const personal =
-    identity.personalSpaceId && identity.personalSpaceId !== project.destinationSpaceId
-      ? await deps.record.list(path ? { path } : {}, {
-          destinationSpaceId: identity.personalSpaceId,
-        })
-      : []
-  return [
-    ...destination.map((row) => ({ row, fromPersonalSpace: false })),
-    ...personal.map((row) => ({ row, fromPersonalSpace: true })),
-  ].flatMap(({ row, fromPersonalSpace }) => {
-    const resolutionScope = configResolutionScope(row, project, fromPersonalSpace)
-    return resolutionScope
-      ? [
-          {
-            ...row,
-            resolutionScope,
-            ownerSpaceId: fromPersonalSpace
-              ? identity.personalSpaceId!
-              : project.destinationSpaceId,
-          },
-        ]
-      : []
-  })
 }
 
 async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Promise<ListedConfig> {
@@ -239,7 +180,7 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
       `config ${input.path} is not a valid ${input.type}; provide a valid value and retry`,
     )
   const destinationSpaceId = input.project.destinationSpaceId
-  const reachable = await candidates(deps, undefined, input.project)
+  const reachable = await configCandidates(deps, undefined, input.project)
   const variable = configVariable(input.path)
   if (isReservedConfigVariable(variable))
     throw new Error(
@@ -316,7 +257,7 @@ async function listConfigValues(
   project: ConfigProject,
   pathPrefix?: string,
 ): Promise<ListedConfig[]> {
-  const rows = await candidates(deps, undefined, project)
+  const rows = await configCandidates(deps, undefined, project)
   return rows.filter((row) => !pathPrefix || row.path.startsWith(pathPrefix)).map(listedConfig)
 }
 
@@ -325,46 +266,8 @@ async function selectedConfigValue(
   path: string,
   project: ConfigProject,
   selectors: ConfigReadSelectors = {},
-): Promise<ListedConfig> {
-  const mode = selectors.mode ?? 'default'
-  const environment = selectors.environment ?? 'local'
-  const selected = resolveConfigCandidate(
-    (await candidates(deps, path, project)).filter(
-      (row) => row.mode === mode && row.environment === environment,
-    ),
-    project.id,
-  )
-  if (!selected)
-    throw new Error(
-      `config ${path} is missing; run ${PLATFORM_SLUG} config set ${path} --type <type>`,
-    )
-  return listedConfig(selected)
-}
-
-async function readSelectedConfigValue(
-  deps: ConfigStoreDeps,
-  selected: ListedConfig,
-): Promise<string> {
-  const value = isSecretConfigType(selected.type)
-    ? await deps.crypto.open({
-        row: await deps.record.get(
-          {
-            path: selected.path,
-            scope: selected.scope,
-            projectId: selected.projectId,
-            mode: selected.mode,
-            environment: selected.environment,
-          },
-          { destinationSpaceId: selected.ownerSpaceId },
-        ),
-        spaceId: selected.ownerSpaceId,
-      })
-    : selected.plainValue
-  if (value === undefined)
-    throw new Error(
-      `config ${selected.path} has no readable value; run ${PLATFORM_SLUG} config set ${selected.path} --type ${selected.type}`,
-    )
-  return value
+): Promise<SelectedConfig> {
+  return selectConfigValue(deps, path, project, selectors)
 }
 
 async function resolveConfigValue(
@@ -374,14 +277,14 @@ async function resolveConfigValue(
   selectors: ConfigReadSelectors = {},
 ): Promise<ResolvedConfig> {
   const selected = await selectedConfigValue(deps, path, project, selectors)
-  const value = await readSelectedConfigValue(deps, selected)
+  const value = await openSelectedConfigValue(selected, deps.crypto.open)
   return { path, variable: selected.variable, type: selected.type, value }
 }
 
 async function deleteConfigValue(deps: ConfigStoreDeps, input: DeleteConfigInput) {
   const destinationSpaceId = input.project.destinationSpaceId
   const address = configValueAddress(input)
-  const matching = (await candidates(deps, input.path, input.project)).filter(
+  const matching = (await configCandidates(deps, input.path, input.project)).filter(
     (row) =>
       row.ownerSpaceId === destinationSpaceId &&
       row.path === address.path &&
@@ -464,11 +367,11 @@ async function checkOneConfigValue(
 ) {
   const declaration = declaredConfigCheck(path)
   if (!declaration) return unchecked(path, 'no check is declared')
-  let selected: ListedConfig
+  let selected: SelectedConfig
   let value: string
   try {
     selected = await selectedConfigValue(deps, path, project, selectors)
-    value = await readSelectedConfigValue(deps, selected)
+    value = await openSelectedConfigValue(selected, deps.crypto.open)
   } catch (error) {
     return unchecked(path, error)
   }
@@ -481,7 +384,7 @@ async function checkOneConfigValue(
       mode: selected.mode as 'live' | 'test' | 'default',
       environment: selected.environment as 'local',
     })
-    const sibling = (await candidates(deps, declaration.siblingPath, project)).find((row) => {
+    const sibling = (await configCandidates(deps, declaration.siblingPath, project)).find((row) => {
       const rowAddress = configValueAddress({
         path: row.path,
         scope: row.scope === 'user' ? 'personal' : 'shared',
@@ -499,7 +402,10 @@ async function checkOneConfigValue(
     if (!sibling)
       return unchecked(path, `same-address sibling ${declaration.siblingPath} is missing`)
     try {
-      siblingUrl = await readSelectedConfigValue(deps, listedConfig(sibling))
+      siblingUrl = await openSelectedConfigValue(
+        await loadConfigValue(deps, sibling),
+        deps.crypto.open,
+      )
     } catch (error) {
       return unchecked(path, error)
     }
@@ -522,7 +428,7 @@ async function checkConfigValues(
 export function createConfigStore(deps: ConfigStoreDeps) {
   return {
     getConfig: (path: string, project: ConfigProject, selectors: ConfigReadSelectors = {}) =>
-      selectedConfigValue(deps, path, project, selectors),
+      selectedConfigValue(deps, path, project, selectors).then(listedConfig),
     setConfig: (input: SetConfigInput) => setConfigValue(deps, input),
     listConfig: (project: ConfigProject, pathPrefix?: string) =>
       listConfigValues(deps, project, pathPrefix),

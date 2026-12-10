@@ -4,16 +4,11 @@
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { configClient } from '../../../shared/config-client.ts'
+import { activeConfigProject } from '../../../shared/config-store-read.ts'
 import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
-import {
-  RECORD_SIGN_IN_REMEDY,
-  recordSpaceMembershipRefusal,
-} from '../../../shared/record-remedies.ts'
+import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
-import {
-  parseRecordSpaceMemberships,
-  recordSpaceMembership,
-} from '../../../shared/record-space-membership.ts'
+import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { recordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
 import { recordWriteSpace } from '../../../shared/record-write-space.ts'
 import { parseCredentialReach, projectCredentialBinding } from '../config/credential-service.ts'
@@ -74,26 +69,16 @@ export async function runtimeConfigProject(input: {
       destinationSpaceId: destination.destinationSpaceId,
     }
   }
-  const who = await hosted.whoami()
-  const memberships = parseRecordSpaceMemberships(who.memberships)
-  if (input.space) {
-    const decision = recordSpaceOwnerDestination(
-      `${PLATFORM_SLUG} config set`,
-      { space: input.space },
-      [],
-      memberships,
-    )
-    if (decision.kind === 'refused') throw new Error(decision.remedy)
-    if (decision.kind === 'other-owner') throw new Error('config owner was not resolved')
-    return { id: null, spaceId: decision.spaceId, destinationSpaceId: decision.spaceId }
-  }
-  const decision = recordWriteSpace(
-    { kind: 'space', value: who.activeSpaceId },
-    { declaredSpaces: {}, personalSpaceId: who.personalSpaceId, memberships },
+  if (!input.space) return activeConfigProject(hosted)
+  const memberships = parseRecordSpaceMemberships((await hosted.whoami()).memberships)
+  const decision = recordSpaceOwnerDestination(
+    `${PLATFORM_SLUG} config set`,
+    { space: input.space },
+    [],
+    memberships,
   )
-  if ('refused' in decision) throw new Error(decision.remedy)
-  const membership = recordSpaceMembership(decision.spaceId, memberships)
-  if (!membership) throw new Error(recordSpaceMembershipRefusal(decision.spaceId))
+  if (decision.kind === 'refused') throw new Error(decision.remedy)
+  if (decision.kind === 'other-owner') throw new Error('config owner was not resolved')
   return { id: null, spaceId: decision.spaceId, destinationSpaceId: decision.spaceId }
 }
 

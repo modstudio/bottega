@@ -6,7 +6,20 @@ import {
   ProtocolError,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client'
-import { readEnvValuesWithHosted } from '../../shared/env-source.ts'
+import { hostedApiFetch } from '../../shared/bounded-fetch.ts'
+import { type ConfigClient, configClient } from '../../shared/config-client.ts'
+import {
+  activeConfigProject,
+  type ConfigProject,
+  type ConfigValueOpener,
+  type ConfigValueRecordReadClient,
+  createConfigValueRecordReadClient,
+  createHostedConfigValueOpener,
+  openSelectedConfigValue,
+  selectConfigValue,
+} from '../../shared/config-store-read.ts'
+import { resolveRecordApiUrl } from '../../shared/record-api-url.ts'
+import { readRecordSessionTokenAsync } from '../../shared/record-session.ts'
 import { containsSecretShaped } from '../../shared/secret-shaped.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
 
@@ -283,11 +296,40 @@ function initializeProtocolVersion(message: Record<string, unknown>): string | n
  * Never cached at import and never written to hub.db: the settings UI shows
  * whether a token resolves, never the token.
  */
-export async function credentials(name: string): Promise<{ url: string; token: string } | null> {
-  const urlName = `${name}_MCP_URL`
-  const tokenName = `${name}_MCP_TOKEN`
-  const values = await readEnvValuesWithHosted([urlName, tokenName])
-  const url = values[urlName]
-  const token = values[tokenName]
+type CredentialDependencies = {
+  readToken?: () => Promise<string | null>
+  hosted?: () => ConfigClient
+  record?: (token: string) => ConfigValueRecordReadClient
+  project?: (client: ConfigClient) => Promise<ConfigProject>
+  opener?: (client: ConfigClient) => ConfigValueOpener
+}
+
+export async function credentials(
+  name: string,
+  dependencies: CredentialDependencies = {},
+): Promise<{ url: string; token: string } | null> {
+  const sessionToken = await (dependencies.readToken ?? readRecordSessionTokenAsync)()
+  if (!sessionToken) return null
+  const hosted = (dependencies.hosted ?? configClient)()
+  const record = dependencies.record
+    ? dependencies.record(sessionToken)
+    : createConfigValueRecordReadClient({
+        baseUrl: resolveRecordApiUrl().replace(/\/$/, ''),
+        token: sessionToken,
+        transport: hostedApiFetch,
+      })
+  const project = await (dependencies.project ?? activeConfigProject)(hosted)
+  let identity: ReturnType<ConfigClient['whoami']> | undefined
+  const read = { record, identity: () => (identity ??= hosted.whoami()) }
+  const projectName = name.toLowerCase()
+  const [urlRow, tokenRow] = await Promise.all([
+    selectConfigValue(read, `${projectName}/mcp/url`, project),
+    selectConfigValue(read, `${projectName}/mcp/token`, project),
+  ])
+  const open = (dependencies.opener ?? createHostedConfigValueOpener)(hosted)
+  const [url, token] = await Promise.all([
+    openSelectedConfigValue(urlRow, open),
+    openSelectedConfigValue(tokenRow, open),
+  ])
   return url && token ? { url, token } : null
 }
