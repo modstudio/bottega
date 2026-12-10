@@ -123,9 +123,7 @@ test('a destination where this machine is not a recipient refuses with a typed m
     whoami: async () => ({
       user: { id: user },
       activeSpaceId: space,
-      memberships: [
-        { space_id: space, slug: membership.slug, permission: membership.permission },
-      ],
+      memberships: [{ space_id: space, slug: membership.slug, permission: membership.permission }],
     }),
     listMachineKeys: async () => [],
     readTrustLog: async () => [],

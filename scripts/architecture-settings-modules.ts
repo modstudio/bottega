@@ -336,6 +336,7 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/config-store.ts',
     '../../../shared/credential.ts',
     '../config/secret-run.ts',
+    '../config-store/migrate-decision.ts',
     '../config-store/presentation.ts',
     '../config-store/runtime.ts',
     '../config-store/service.ts',

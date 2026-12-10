@@ -2,8 +2,10 @@
 /** Reads, opens, and deletes the legacy config_secret rows without config-service imports. */
 
 import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
-import { HostedOpenError } from '../../../shared/hosted-secret-opening.ts'
-import { openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
+import {
+  isHostedSecretNotOpenableHere,
+  openHostedSecretRow,
+} from '../../../shared/hosted-secret-row.ts'
 import type { LegacyConfigRow } from './migrate-decision.ts'
 
 export type UnreachableLegacySpace = { spaceId: string; slug: string; reason: string }
@@ -56,7 +58,7 @@ export function createLegacyConfigReader(client: ConfigClient): LegacyConfigRead
         const value = await openHostedSecretRow(client, row, destination)
         return { kind: 'opened', value: new TextDecoder('utf-8', { fatal: true }).decode(value) }
       } catch (error) {
-        if (error instanceof HostedOpenError && error.reason === 'missing-wrap') {
+        if (isHostedSecretNotOpenableHere(error)) {
           return { kind: 'not-openable-here' }
         }
         throw error

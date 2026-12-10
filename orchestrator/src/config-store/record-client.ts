@@ -42,12 +42,12 @@ export type ConfigValueDestination = { destinationSpaceId: string }
 type Transport = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
 export class ConfigValueRecordClientError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
+  readonly status: number
+
+  constructor(status: number, message: string) {
     super(message)
     this.name = 'ConfigValueRecordClientError'
+    this.status = status
   }
 }
 

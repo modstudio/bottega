@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import {
   type ConfigValue,
-  ConfigValueRecordClientError,
   type ConfigValueRecordClient,
+  ConfigValueRecordClientError,
 } from './record-client.ts'
 import { type ConfigStoreDeps, createConfigStore } from './service.ts'
 

@@ -33,8 +33,8 @@ import {
 import {
   type ConfigValue,
   type ConfigValueAddress,
-  ConfigValueRecordClientError,
   type ConfigValueRecordClient,
+  ConfigValueRecordClientError,
 } from './record-client.ts'
 
 export type ConfigProject = { id: string | null; spaceId: string; destinationSpaceId: string }

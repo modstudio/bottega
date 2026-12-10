@@ -51,3 +51,7 @@ export async function openHostedSecretRow(
     throw error
   }
 }
+
+export function isHostedSecretNotOpenableHere(error: unknown): boolean {
+  return error instanceof HostedOpenError && error.reason === 'missing-wrap'
+}
