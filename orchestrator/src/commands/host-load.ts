@@ -29,6 +29,13 @@ function parseQuantiles(value: string | undefined): number[] {
   return quantiles
 }
 
+/** Render the platform-specific command that keeps host-load samples flowing. */
+export function hostLoadSamplerRemedy(platform: NodeJS.Platform): string {
+  return platform === 'linux'
+    ? 'keep the orch-load-sample timer running (systemctl --user status orch-load-sample.timer)'
+    : 'keep its launchd sampler job running'
+}
+
 export async function hostLoadCommand(
   database: ReturnType<typeof db>,
   options: { since?: string; quantiles?: string; json: boolean },
@@ -58,7 +65,7 @@ export async function hostLoadCommand(
       presentation.env ?? process.env,
     )
     throw new Error(
-      `host load window has no samples in ${path}\ncleared by: run ${PLATFORM_SLUG} machine load sample and keep its launchd sampler job running`,
+      `host load window has no samples in ${path}\ncleared by: run ${PLATFORM_SLUG} machine load sample and ${hostLoadSamplerRemedy(process.platform)}`,
     )
   }
   const rawHorizon = contention.contentionRawHorizon(database, now)

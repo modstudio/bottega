@@ -3,7 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { runningInstallationKind } from '../../../shared/install-root.ts'
-import { launchdOwnerCommand } from '../../../shared/launchd-owners.ts'
+import { launchdOwnerCommand, scheduleInstallerCommand } from '../../../shared/launchd-owners.ts'
 import { recordTunnelUnitName } from '../../../shared/record-tunnel.ts'
 import { installerRemedy } from '../health/launch-agent-doctor.ts'
 
@@ -19,11 +19,12 @@ export function recordTunnelDownRemedy(platform: NodeJS.Platform): string {
 
 /** Render the configuration and installation remedy for this running installation. */
 export function recordTunnelUnconfiguredRemedy(platform: NodeJS.Platform): string {
-  const installCommand = installerRemedy(
+  const ownerInstallCommand = installerRemedy(
     runningInstallationKind(import.meta.dir, process.env),
     launchdOwnerCommand('ops'),
   )
-  if (!installCommand) throw new Error('record tunnel remedy has no installer command')
+  if (!ownerInstallCommand) throw new Error('record tunnel remedy has no installer command')
+  const installCommand = scheduleInstallerCommand(platform, ownerInstallCommand)
   return `run ${PLATFORM_SLUG} machine config set --machine record.tunnel_app <fly-app>, then re-run ${installCommand} to install ${recordTunnelUnitName(platform)}`
 }
 

@@ -1,5 +1,22 @@
 import { describe, expect, test } from 'bun:test'
-import { decideGitleaksScan, planGitleaksScans } from './check-gitleaks-plan'
+import {
+  decideGitleaksScan,
+  missingGitleaksMessage,
+  planGitleaksScans,
+} from './check-gitleaks-plan'
+
+test('the missing-gitleaks remedy follows the running platform', () => {
+  const linux = missingGitleaksMessage('linux')
+  expect(linux).toBe(
+    'check-gitleaks: gitleaks is required; install a release binary from https://github.com/gitleaks/gitleaks/releases into ~/.local/bin',
+  )
+  for (const macosTerm of ['brew', 'launchctl', 'Library', 'ops/install.sh', 'launchd']) {
+    expect(linux).not.toContain(macosTerm)
+  }
+  expect(missingGitleaksMessage('darwin')).toBe(
+    'check-gitleaks: gitleaks is required; install it with: brew install gitleaks',
+  )
+})
 
 const input = {
   range: 'landing..HEAD',
