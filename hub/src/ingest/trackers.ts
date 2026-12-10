@@ -13,7 +13,7 @@ import {
 import { db, nowIso, type Project, writeTransaction } from '../db.ts'
 import { resolveHostedUrl } from '../hosted-url.ts'
 import { hostedWriteMode } from '../hosted-write-mode.ts'
-import { credentials, Mcp } from '../mcp.ts'
+import { credentials, Mcp, trackerCredentialPaths } from '../mcp.ts'
 import { queueHostedChange } from '../outbox.ts'
 import { projectRecordIdFor } from '../project-record-id.ts'
 import { projects } from '../projects.ts'
@@ -107,7 +107,6 @@ export function trackerRegistrations(rows: ReturnType<typeof projects>): Tracker
 
 export async function trackerCredentials(
   project: Project,
-  _env: string,
   read: typeof credentials = credentials,
 ): Promise<
   | { project: Project; credentials: { url: string; token: string } | null }
@@ -977,22 +976,24 @@ async function collectTracker(
       filled: 0,
     }
   const s = tracker.source
-  const resolved = await trackerCredentials(s.project, s.env, readCredentials)
+  const resolved = await trackerCredentials(s.project, readCredentials)
   if ('error' in resolved)
     return {
       result: { project: s.project, tasks: 0, changed: 0, error: resolved.error },
       filled: 0,
     }
-  if (!resolved.credentials)
+  if (!resolved.credentials) {
+    const [url, token] = trackerCredentialPaths(s.project)
     return {
       result: {
         project: s.project,
         tasks: 0,
         changed: 0,
-        skipped: `no ${s.project.toLowerCase()}/mcp/url and /mcp/token in the config store`,
+        skipped: `no ${url.path} and ${token.path} in the config store`,
       },
       filled: 0,
     }
+  }
   const m = new Mcp(resolved.credentials.url, resolved.credentials.token)
   let collected: CollectedTracker
   try {

@@ -318,15 +318,22 @@ type CredentialResolution = {
   paths: CredentialPathResolution[]
 }
 
+export function trackerCredentialPaths(name: string): Array<{
+  path: string
+  type: 'url' | 'token'
+}> {
+  const project = name.toLowerCase()
+  return (['url', 'token'] as const).map((type) => ({
+    path: `${project}/mcp/${type}`,
+    type,
+  }))
+}
+
 async function resolveTrackerCredentials(
   name: string,
   dependencies: CredentialDependencies,
 ): Promise<CredentialResolution> {
-  const projectName = name.toLowerCase()
-  const paths = (['url', 'token'] as const).map((type) => ({
-    path: `${projectName}/mcp/${type}`,
-    type,
-  }))
+  const paths = trackerCredentialPaths(name)
   const sessionToken = await (dependencies.readToken ?? readRecordSessionTokenAsync)()
   if (!sessionToken)
     return {
@@ -384,7 +391,6 @@ export function credentialRefusalText(
   projectName: string,
   resolution: Pick<CredentialResolution, 'sessionMissing' | 'paths'>,
 ): string {
-  const normalizedProject = projectName.toLowerCase()
   const prefix = `credentials for ${projectName} tracker do not resolve`
   if (resolution.sessionMissing)
     return `${prefix}: record session is missing (sign in with: ${PLATFORM_SLUG} record sign-in)`
@@ -393,7 +399,7 @@ export function credentialRefusalText(
     if (path.status === 'resolved') continue
     const state = path.status === 'blank' ? 'is stored but blank' : 'did not resolve'
     parts.push(
-      `${path.path} ${state} (set it with: ${PLATFORM_SLUG} config set ${path.path} --project ${normalizedProject} --type ${path.type})`,
+      `${path.path} ${state} (set it with: ${PLATFORM_SLUG} config set ${path.path} --type ${path.type})`,
     )
   }
   return parts.length === 0 ? prefix : `${prefix}: ${parts.join('; ')}`

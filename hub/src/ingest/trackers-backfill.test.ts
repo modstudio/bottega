@@ -19,10 +19,6 @@ const fixtureCredentials = async () => ({
 
 test('tracker backfill never queues or overwrites a local row with a missing update time', async () => {
   const originalFetch = globalThis.fetch
-  const originalUrl = process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-  const originalToken = process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = 'https://tracker.invalid/mcp'
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = 'fixture'
   globalThis.fetch = (async (_input, init) => {
     if (init?.method === 'DELETE') return new Response(null)
     const message = JSON.parse(String(init?.body)) as {
@@ -198,19 +194,11 @@ test('tracker backfill never queues or overwrites a local row with a missing upd
   } finally {
     await database.close()
     globalThis.fetch = originalFetch
-    if (originalUrl === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = originalUrl
-    if (originalToken === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = originalToken
   }
 })
 
 test('collect retires cached out-of-scope rows before any vanished-key lookup', async () => {
   const originalFetch = globalThis.fetch
-  const originalUrl = process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-  const originalToken = process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = 'https://tracker.invalid/mcp'
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = 'fixture'
   const lookedUp: string[] = []
   globalThis.fetch = (async (_input, init) => {
     if (init?.method === 'DELETE') return new Response(null)
@@ -313,19 +301,11 @@ test('collect retires cached out-of-scope rows before any vanished-key lookup', 
     expect(lookedUp).not.toContain('OPS-1')
   } finally {
     globalThis.fetch = originalFetch
-    if (originalUrl === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = originalUrl
-    if (originalToken === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = originalToken
   }
 })
 
 test('collect resolves a child read before its parent and counts omissions', async () => {
   const originalFetch = globalThis.fetch
-  const originalUrl = process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-  const originalToken = process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = 'https://tracker.invalid/mcp'
-  process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = 'fixture'
   let pass = 0
   globalThis.fetch = (async (_input, init) => {
     if (init?.method === 'DELETE') return new Response(null)
@@ -454,10 +434,6 @@ test('collect resolves a child read before its parent and counts omissions', asy
     ])
   } finally {
     globalThis.fetch = originalFetch
-    if (originalUrl === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_URL
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_URL = originalUrl
-    if (originalToken === undefined) delete process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN
-    else process.env.FIXTURE_NO_CREDENTIALS_MCP_TOKEN = originalToken
   }
 })
 

@@ -91,7 +91,6 @@ describe('tracker register', () => {
     project = 'alpha',
   ): TrackerSource => ({
     project,
-    env: 'FIXTURE',
     supportsUpdatedSince,
     fetch,
   })
@@ -352,7 +351,6 @@ describe('tracker register', () => {
     cacheTrackerTask(existing, '2026-11-20T10:00:00.000Z')
     const source: TrackerSource = {
       project,
-      env: 'FIXTURE',
       supportsUpdatedSince: false,
       fetch: async () => {
         throw new Error('list unavailable')
@@ -611,7 +609,7 @@ describe('tracker register', () => {
     const registrations = trackerRegistrations(rows)
 
     expect(registrations).toHaveLength(2)
-    expect(registrations[0]).toMatchObject({ project: 'working', source: { env: 'WORKING' } })
+    expect(registrations[0]).toMatchObject({ project: 'working', source: { project: 'working' } })
     expect(registrations[1]).toEqual({
       project: 'broken',
       error: 'project broken tracker has unrecognized protocol future-mcp',
@@ -624,8 +622,8 @@ describe('tracker register', () => {
       return { url: 'https://tracker.example/mcp', token: 'token' }
     }
     const results = await Promise.all([
-      trackerCredentials('broken', 'BROKEN', read),
-      trackerCredentials('working', 'WORKING', read),
+      trackerCredentials('broken', read),
+      trackerCredentials('working', read),
     ])
 
     expect(results).toEqual([
@@ -640,7 +638,7 @@ describe('tracker register', () => {
     ])
   })
 
-  test('presentation distinguishes configured, unusable, and absent trackers', () => {
+  test('presentation treats trackers without the retired credential envPrefix as configured', () => {
     expect(
       trackerPresentation({
         name: 'working',
@@ -656,11 +654,7 @@ describe('tracker register', () => {
           tracker: { kind: 'adanim', protocol: 'array-mcp' },
         },
       }),
-    ).toEqual({
-      state: 'unusable',
-      label: 'adanim',
-      error: 'project adanim tracker is missing envPrefix',
-    })
+    ).toEqual({ state: 'configured', label: 'adanim (array-mcp)', error: null })
     expect(trackerPresentation({ name: 'untracked', settings: {} })).toEqual({
       state: 'not-configured',
       label: 'none',

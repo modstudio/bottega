@@ -63,6 +63,16 @@ export class ConfigValueMissingError extends Error {
 
 type Transport = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
+export class ConfigValueRequestError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ConfigValueRequestError'
+    this.status = status
+  }
+}
+
 export function createConfigValueRecordReadClient(input: {
   baseUrl: string
   token: string
@@ -78,7 +88,10 @@ export function createConfigValueRecordReadClient(input: {
     })
     const body = (await response.json()) as T & { error?: string }
     if (!response.ok)
-      throw new Error(body.error ?? `config value route returned HTTP ${response.status}`)
+      throw new ConfigValueRequestError(
+        response.status,
+        body.error ?? `config value route returned HTTP ${response.status}`,
+      )
     return body
   }
   const query = (values: Record<string, string | null | undefined>) => {

@@ -288,7 +288,7 @@ async function selectedConfigValue(
 }
 
 async function openStoredValue(deps: ConfigStoreDeps, row: ConfigValue, spaceId: string) {
-  return isSecretConfigType(row.type) ? deps.crypto.open({ row, spaceId }) : row.plainValue
+  return openSelectedConfigValue({ ...row, ownerSpaceId: spaceId }, deps.crypto.open)
 }
 
 async function resolveConfigValue(

@@ -43,7 +43,7 @@ describe('tracker credential refusal', () => {
         ]),
       ),
     ).toBe(
-      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --project starship --type url)`,
+      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --type url)`,
     )
   })
 
@@ -57,7 +57,7 @@ describe('tracker credential refusal', () => {
         ]),
       ),
     ).toBe(
-      `credentials for starship tracker do not resolve: starship/mcp/token did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --project starship --type token)`,
+      `credentials for starship tracker do not resolve: starship/mcp/token did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --type token)`,
     )
   })
 
@@ -71,7 +71,7 @@ describe('tracker credential refusal', () => {
         ]),
       ),
     ).toBe(
-      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --project starship --type url); starship/mcp/token did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --project starship --type token)`,
+      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --type url); starship/mcp/token did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --type token)`,
     )
   })
 
@@ -85,7 +85,7 @@ describe('tracker credential refusal', () => {
         ]),
       ),
     ).toBe(
-      `credentials for starship tracker do not resolve: starship/mcp/token is stored but blank (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --project starship --type token)`,
+      `credentials for starship tracker do not resolve: starship/mcp/token is stored but blank (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --type token)`,
     )
   })
 
@@ -149,18 +149,19 @@ describe('tracker credential refusal', () => {
     })
 
     expect(refusal).toBe(
-      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --project starship --type url)`,
+      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --type url)`,
     )
     expect(refusal).not.toContain('resolved-token-value')
   })
 })
 
 describe('Mcp tool discovery', () => {
-  test.each(['stopal', 'starship', 'alephbeis', 'adanim'])(
-    'resolves %s tracker credentials through the config store',
-    async (name) => {
-      const paths: string[] = []
-      const row = (path: string): ConfigValue => ({
+  test('resolves the four registered tracker credentials through one config-store setup', async () => {
+    const names = ['stopal', 'starship', 'alephbeis', 'adanim']
+    const paths: string[] = []
+    const row = (path: string): ConfigValue => {
+      const name = path.split('/')[0]!
+      return {
         id: crypto.randomUUID(),
         path,
         variable: path.replaceAll('/', '_').toUpperCase(),
@@ -177,47 +178,49 @@ describe('Mcp tool discovery', () => {
         hint: null,
         rowVersion: 1,
         updatedAt: new Date(0).toISOString(),
-      })
-      const record = {
-        list: async ({ path }: { path?: string }) => {
-          if (!path) return []
-          paths.push(path)
-          const { envelope: _envelope, ...listed } = row(path)
-          return [listed]
-        },
-        get: async ({ path }: { path: string }) => row(path),
-      } as ConfigValueRecordReadClient
-      const hosted = {
-        whoami: async () => ({
-          user: { id: 'user-id' },
-          activeSpaceId: 'space-id',
-          personalSpaceId: null,
-          memberships: [{ space_id: 'space-id', slug: 'team', permission: 'write' }],
-        }),
-      } as ConfigClient
+      }
+    }
+    const record = {
+      list: async ({ path }: { path?: string }) => {
+        if (!path) return []
+        paths.push(path)
+        const { envelope: _envelope, ...listed } = row(path)
+        return [listed]
+      },
+      get: async ({ path }: { path: string }) => row(path),
+    } as ConfigValueRecordReadClient
+    const hosted = {
+      whoami: async () => ({
+        user: { id: 'user-id' },
+        activeSpaceId: 'space-id',
+        personalSpaceId: null,
+        memberships: [{ space_id: 'space-id', slug: 'team', permission: 'write' }],
+      }),
+    } as ConfigClient
+    const dependencies = {
+      readToken: async () => 'session-token',
+      hosted: () => hosted,
+      record: () => record,
+      project: async () => ({
+        id: null,
+        spaceId: 'space-id',
+        destinationSpaceId: 'space-id',
+      }),
+      opener:
+        () =>
+        async ({ row: selected }: { row: ConfigValue }) =>
+          selected.envelope?.replace('sealed:', '') ?? '',
+    }
 
-      await expect(
-        credentials(name.toUpperCase(), {
-          readToken: async () => 'session-token',
-          hosted: () => hosted,
-          record: () => record,
-          project: async () => ({
-            id: null,
-            spaceId: 'space-id',
-            destinationSpaceId: 'space-id',
-          }),
-          opener:
-            () =>
-            async ({ row: selected }) =>
-              selected.envelope?.replace('sealed:', '') ?? '',
-        }),
-      ).resolves.toEqual({
+    for (const name of names)
+      await expect(credentials(name.toUpperCase(), dependencies)).resolves.toEqual({
         url: `https://${name}.example.test/mcp`,
         token: `${name}-token`,
       })
-      expect(paths.sort()).toEqual([`${name}/mcp/token`, `${name}/mcp/url`])
-    },
-  )
+    expect(paths.sort()).toEqual(
+      names.flatMap((name) => [`${name}/mcp/token`, `${name}/mcp/url`]).sort(),
+    )
+  })
 
   test('returns no tracker credentials without a signed-in record session', async () => {
     await expect(credentials('stopal', { readToken: async () => null })).resolves.toBeNull()

@@ -4,6 +4,7 @@ import {
   type ConfigValue,
   type ConfigValueRecordClient,
   ConfigValueRecordClientError,
+  createConfigValueRecordClient,
 } from './record-client.ts'
 import { type ConfigStoreDeps, createConfigStore } from './service.ts'
 
@@ -182,6 +183,36 @@ test('exact comparison returns absent, equal, and different without exposing pla
   expect(await store.compareConfigValue({ ...account, reachSpaceIds: ['other-space'] })).toBe(
     'different',
   )
+})
+
+test('the real record client classifies a missing comparison as absent', async () => {
+  const record = createConfigValueRecordClient({
+    baseUrl: 'https://record.example.test',
+    token: 'fixture-token',
+    transport: async () => Response.json({ error: 'config value not found' }, { status: 404 }),
+  })
+  const store = createConfigStore({
+    record,
+    identity: async () => ({ userId: 'user', personalSpaceId: 'personal-space' }),
+    crypto: {
+      seal: async () => {
+        throw new Error('not reached')
+      },
+      open: async () => {
+        throw new Error('not reached')
+      },
+    },
+  })
+
+  await expect(
+    store.compareConfigValue({
+      path: 'fixture/url',
+      type: 'url',
+      value: 'https://example.test',
+      project: project(),
+      scope: 'shared',
+    }),
+  ).resolves.toBe('absent')
 })
 
 test('set then resolve plain and secret values without exposing a secret in list output', async () => {

@@ -36,7 +36,6 @@ const task: TrackerTask = {
 
 const source = (lookup: TrackerSource['lookup']): TrackerSource => ({
   project: 'fixture',
-  env: 'FIXTURE',
   supportsUpdatedSince: false,
   fetch: async () => ({ tasks: [], complete: true, deletedKeys: [] }),
   lookup,
