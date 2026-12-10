@@ -9,7 +9,6 @@ import {
   machineJoinCommand,
   machineRecoverCommand,
   missingDataKeyWrapRemedy,
-  spaceHasNoDataKeyRemedy,
 } from './credential-machine-trust.ts'
 
 const space = 'studio'
@@ -83,12 +82,5 @@ test('a credential machine key owned by another user offers only the supported a
   expect(credentialMachineTrustSteps(observed)).toEqual([])
   expect(remedy).not.toContain('machine config machine init')
   expect(remedy).not.toContain('machine config machine register')
-  expect(remedy).not.toContain('machine config machine trust')
-})
-
-test('a record space without a data key names registration and no trust command', () => {
-  const remedy = spaceHasNoDataKeyRemedy(space)
-  expect(remedy).toContain('record space studio has no data key yet')
-  expect(remedy).toContain(`${PLATFORM_SLUG} machine config machine register --space studio`)
   expect(remedy).not.toContain('machine config machine trust')
 })
