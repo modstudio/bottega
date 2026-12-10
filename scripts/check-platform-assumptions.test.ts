@@ -22,6 +22,22 @@ describe('platform assumptions', () => {
     ])
   })
 
+  test('seeded shell and array cp clone flags fail only when the flag is standalone', () => {
+    const findings = platformAssumptionFindings(
+      {
+        'shared/shell.ts': 'cp -c -R source target',
+        'shared/array.ts': "Bun.spawnSync(['cp', '-c', '-R', source, target])",
+        'shared/other.ts': "Bun.spawnSync(['cp', '-cache', source, target])",
+      },
+      {},
+    )
+
+    expect(findings.map(({ file, text }) => ({ file, text }))).toEqual([
+      { file: 'shared/array.ts', text: "Bun.spawnSync(['cp', '-c', '-R', source, target])" },
+      { file: 'shared/shell.ts', text: 'cp -c -R source target' },
+    ])
+  })
+
   test('a seeded wrong-platform remedy fails', () => {
     const findings = platformAssumptionFindings(
       { 'orchestrator/src/remedy.ts': `const remedy = 'run ops/install.sh'` },
