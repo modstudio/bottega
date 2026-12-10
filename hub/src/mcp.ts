@@ -318,15 +318,14 @@ type CredentialResolution = {
   paths: CredentialPathResolution[]
 }
 
-export function trackerCredentialPaths(name: string): Array<{
-  path: string
-  type: 'url' | 'token'
-}> {
+export function trackerCredentialPaths(
+  name: string,
+): readonly [{ path: string; type: 'url' }, { path: string; type: 'token' }] {
   const project = name.toLowerCase()
-  return (['url', 'token'] as const).map((type) => ({
-    path: `${project}/mcp/${type}`,
-    type,
-  }))
+  return [
+    { path: `${project}/mcp/url`, type: 'url' },
+    { path: `${project}/mcp/token`, type: 'token' },
+  ]
 }
 
 async function resolveTrackerCredentials(
