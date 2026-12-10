@@ -29,7 +29,7 @@ type ConfigMigrationItem = {
   mode: string | null
   environment: string
   hint: string | null
-  status: 'move' | 'already-moved' | 'not-openable-here' | 'refused'
+  status: 'move' | 'already-moved' | 'not-openable-here' | 'refused' | 'skipped'
 }
 export type ConfigMigrationReport = {
   items: ConfigMigrationItem[]
@@ -38,6 +38,7 @@ export type ConfigMigrationReport = {
   refusals: string[]
   moved: number
   deleted: number
+  skipped: number
   dryRun: boolean
 }
 
@@ -67,6 +68,11 @@ const refusedRowItem = (row: MigrationTarget['row']): ConfigMigrationItem => ({
   ...legacyConfigSelectors(row),
   hint: row.hint ?? null,
   status: 'refused',
+})
+
+const skippedRowItem = (row: MigrationTarget['row']): ConfigMigrationItem => ({
+  ...refusedRowItem(row),
+  status: 'skipped',
 })
 
 async function openPlannedTargets(
@@ -175,13 +181,19 @@ export function createConfigMigrationService(input: MigrationDeps) {
       const decision = decideConfigMigrationTargets(listing.rows, mapping)
       const report: ConfigMigrationReport = {
         items: listing.rows
-          .filter((row) => !decision.targets.some((target) => target.row === row))
-          .map(refusedRowItem),
+          .filter(
+            (row) =>
+              !decision.targets.some((target) => target.row === row) &&
+              !decision.skippedRows.includes(row),
+          )
+          .map(refusedRowItem)
+          .concat(decision.skippedRows.map(skippedRowItem)),
         unreachableSpaces: listing.unreachableSpaces,
         unusedMappings: decision.unusedMappings,
         refusals: [...decision.refusals],
         moved: 0,
         deleted: 0,
+        skipped: decision.skippedRows.length,
         dryRun: options.dryRun,
       }
       const opened = await openPlannedTargets(input, decision.targets, report)

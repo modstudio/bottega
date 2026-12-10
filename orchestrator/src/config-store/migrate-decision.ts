@@ -8,12 +8,15 @@ import {
   CONFIG_TYPES,
   type ConfigType,
   configVariable,
+  configVariableCollision,
   isSecretConfigType,
 } from '../../../shared/config-store.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
 import type { ConfigProject, ConfigSetScope, SetConfigInput } from './service.ts'
 
-export type ConfigMigrationMapping = Record<string, { path: string; type: string }>
+export type ConfigMigrationMapping = Record<string, { path: string; type: string } | { skip: true }>
+type ConfigMigrationMappingEntry = ConfigMigrationMapping[string]
+type ConfigMigrationTargetEntry = Exclude<ConfigMigrationMappingEntry, { skip: true }>
 export type LegacyConfigRow = ConfigSecret & { destinationSpaceId: string }
 export type MigrationTarget = {
   row: LegacyConfigRow
@@ -22,6 +25,7 @@ export type MigrationTarget = {
 }
 export type MigrationTargetDecision = {
   targets: MigrationTarget[]
+  skippedRows: LegacyConfigRow[]
   refusals: string[]
   unusedMappings: string[]
 }
@@ -38,9 +42,8 @@ const targetAddress = (target: MigrationTarget) =>
 
 function mappedTarget(
   key: string,
-  mapping: ConfigMigrationMapping,
+  entry: ConfigMigrationTargetEntry | undefined,
 ): { path: string; type: ConfigType } | string {
-  const entry = mapping[key]
   if (!entry)
     return `legacy config ${key} has no mapping; add a mapping entry with a sealed type to --mapping and retry`
   if (!CONFIG_TYPES.includes(entry.type as ConfigType))
@@ -55,8 +58,14 @@ function mappedTarget(
   return { path: entry.path, type: entry.type as ConfigType }
 }
 
+const isSkipMappingEntry = (
+  entry: ConfigMigrationMappingEntry | undefined,
+): entry is { skip: true } => Boolean(entry && 'skip' in entry)
+
 function mappingRefusal(key: string, mapping: ConfigMigrationMapping): string | null {
-  const target = mappedTarget(key, mapping)
+  const entry = mapping[key]
+  if (isSkipMappingEntry(entry)) return null
+  const target = mappedTarget(key, entry)
   return typeof target === 'string' ? target : null
 }
 
@@ -78,7 +87,7 @@ function typedRowOwnsTarget(
 
 function rowTarget(
   row: LegacyConfigRow,
-  mapping: ConfigMigrationMapping,
+  mappingEntry: ConfigMigrationTargetEntry | undefined,
 ): MigrationTarget | string {
   let target: { path: string; type: ConfigType } | string
   if (typedRowOwnsTarget(row)) {
@@ -86,7 +95,7 @@ function rowTarget(
       path: credentialIdentityPath(row.provider, row.name ?? null, row.type),
       type: row.type,
     }
-  } else target = mappedTarget(row.key, mapping)
+  } else target = mappedTarget(row.key, mappingEntry)
   if (typeof target === 'string') return target
   try {
     assertConfigTypeFitsPath(target.path, target.type)
@@ -116,18 +125,29 @@ function rowTarget(
 function planRows(rows: readonly LegacyConfigRow[], mapping: ConfigMigrationMapping) {
   const targets: MigrationTarget[] = []
   const refusals: string[] = []
+  const skippedRows: LegacyConfigRow[] = []
   const usedMappings = new Set<string>()
   const referencedMappings = new Set<string>()
   for (const row of rows) {
-    if (!typedRowOwnsTarget(row)) referencedMappings.add(row.key)
-    const decision = rowTarget(row, mapping)
+    let mappingEntry: ConfigMigrationTargetEntry | undefined
+    if (!typedRowOwnsTarget(row)) {
+      referencedMappings.add(row.key)
+      const entry = mapping[row.key]
+      if (isSkipMappingEntry(entry)) {
+        skippedRows.push(row)
+        usedMappings.add(row.key)
+        continue
+      }
+      mappingEntry = entry
+    }
+    const decision = rowTarget(row, mappingEntry)
     if (typeof decision === 'string') refusals.push(decision)
     else {
       targets.push(decision)
       if (!typedRowOwnsTarget(row)) usedMappings.add(row.key)
     }
   }
-  return { targets, refusals, usedMappings, referencedMappings }
+  return { targets, skippedRows, refusals, usedMappings, referencedMappings }
 }
 
 function duplicateAddressConflicts(targets: readonly MigrationTarget[], refusals: string[]) {
@@ -151,7 +171,8 @@ function variableConflicts(
   const eligible = targets.filter((target) => !conflicting.has(target))
   const groups = Map.groupBy(eligible, (target) => configVariable(target.input.path))
   for (const [variable, group] of groups) {
-    if (group.length < 2) continue
+    const reachable = group.map((target) => ({ path: target.input.path, variable }))
+    if (!group.some((target) => configVariableCollision(target.input.path, reachable))) continue
     for (const target of group) conflicting.add(target)
     refusals.push(
       `legacy config paths ${group.map((target) => target.input.path).join(', ')} generate the same variable ${variable}; give each a non-colliding path and retry`,
@@ -163,7 +184,10 @@ export function decideConfigMigrationTargets(
   rows: readonly LegacyConfigRow[],
   mapping: ConfigMigrationMapping,
 ): MigrationTargetDecision {
-  const { targets, refusals, usedMappings, referencedMappings } = planRows(rows, mapping)
+  const { targets, skippedRows, refusals, usedMappings, referencedMappings } = planRows(
+    rows,
+    mapping,
+  )
   for (const key of Object.keys(mapping).filter((key) => !referencedMappings.has(key))) {
     const refusal = mappingRefusal(key, mapping)
     if (refusal) refusals.push(refusal)
@@ -172,6 +196,7 @@ export function decideConfigMigrationTargets(
   variableConflicts(targets, conflicting, refusals)
   return {
     targets: targets.filter((target) => !conflicting.has(target)),
+    skippedRows,
     refusals,
     unusedMappings: Object.keys(mapping)
       .filter((key) => !usedMappings.has(key))
