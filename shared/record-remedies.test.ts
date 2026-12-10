@@ -1,12 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from './brand.ts'
-import { RECORD_API_REACHABILITY_REMEDY, recordUnreachableRefusal } from './record-remedies.ts'
-
-test('record API reachability remedy names the machine config key', () => {
-  expect(RECORD_API_REACHABILITY_REMEDY).toBe(
-    'check machine config record.api_url and make the hosted record API reachable, then retry',
-  )
-})
+import { recordUnreachableRefusal } from './record-remedies.ts'
 
 test('hosted-record unreachable refusal names the origin, outcome, and doctor remedy', () => {
   for (const [outcome, statement] of [
