@@ -102,7 +102,7 @@ export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
         'shared/secret-envelope.ts',
         'shared/hosted-secret-opening.ts',
         'shared/credential-value.ts',
-        'shared/config-store-read.ts',
+        'orchestrator/src/config-store/record-client.ts',
       ]
         .map(exactPath)
         .join('|'),

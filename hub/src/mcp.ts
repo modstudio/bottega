@@ -319,8 +319,14 @@ export async function credentials(
         transport: hostedApiFetch,
       })
   const project = await (dependencies.project ?? activeConfigProject)(hosted)
-  let identity: ReturnType<ConfigClient['whoami']> | undefined
-  const read = { record, identity: () => (identity ??= hosted.whoami()) }
+  let identity: Promise<{ userId: string; personalSpaceId: string | null }> | undefined
+  const read = {
+    record,
+    identity: () =>
+      (identity ??= hosted
+        .whoami()
+        .then((who) => ({ userId: who.user.id, personalSpaceId: who.personalSpaceId }))),
+  }
   const projectName = name.toLowerCase()
   const [urlRow, tokenRow] = await Promise.all([
     selectConfigValue(read, `${projectName}/mcp/url`, project),

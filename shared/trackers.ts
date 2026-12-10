@@ -253,7 +253,7 @@ export type TrackerProject = {
   }
 }
 
-export function trackerEnvPrefix(project: TrackerProject): string {
+function trackerEnvPrefix(project: TrackerProject): string {
   const env = project.settings.tracker?.envPrefix ?? project.settings.envPrefix
   if (!env) throw new Error(`project ${project.name} tracker is missing envPrefix`)
   return env

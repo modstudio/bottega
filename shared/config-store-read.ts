@@ -4,6 +4,7 @@
 import { PLATFORM_SLUG } from './brand.ts'
 import type { ConfigClient, ConfigScope } from './config-client.ts'
 import {
+  type ConfigCandidate,
   type ConfigType,
   configResolutionScope,
   isSecretConfigType,
@@ -48,6 +49,7 @@ export type ConfigReadSelectors = {
 }
 export type ListedConfig = Omit<ConfigValue, 'envelope'> & { ownerSpaceId: string }
 export type SelectedConfig = ConfigValue & { ownerSpaceId: string }
+type ResolvedConfigCandidate = SelectedConfig & ConfigCandidate
 
 type Transport = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
@@ -114,7 +116,7 @@ export async function configCandidates(
   deps: ConfigStoreReadDeps,
   path: string | undefined,
   project: ConfigProject,
-): Promise<SelectedConfig[]> {
+): Promise<ResolvedConfigCandidate[]> {
   const identity = await deps.identity()
   const destination = await deps.record.list(path ? { path } : {}, {
     destinationSpaceId: project.destinationSpaceId,
