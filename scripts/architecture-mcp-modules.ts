@@ -17,6 +17,7 @@ export const mcpModules: McpModule[] = [
     'zod',
     '../../../shared/brand.ts',
     '../../../shared/config-store.ts',
+    '../config-store/presentation.ts',
     '../config-store/runtime.ts',
     '../config-store/service.ts',
   ]),

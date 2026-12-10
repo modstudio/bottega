@@ -11,12 +11,12 @@ import {
 } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
+import { presentConfigValue } from '../config-store/presentation.ts'
 import {
   runtimeConfigProject,
   runtimeConfigStore,
   runtimeReachSpaceIds,
 } from '../config-store/runtime.ts'
-import { presentConfigValue } from '../config-store/presentation.ts'
 import { collect, log } from './support.ts'
 
 type BindingOptions = {
