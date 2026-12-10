@@ -68,9 +68,8 @@ async function checkConfigValues(
   return Promise.all(
     paths.map(async (path) => {
       const resolved = await resolveConfig(path, project)
-      const siblingPath = path.endsWith('/api-key')
-        ? `${path.slice(0, -'/api-key'.length)}/url`
-        : null
+      const parts = path.split('/')
+      const siblingPath = parts.length === 2 && parts[1] === 'api-key' ? `${parts[0]}/url` : null
       let siblingUrl: string | undefined
       if (siblingPath) {
         try {

@@ -1,6 +1,8 @@
 // concern: config-store-provider-check
 /** Pure provider-check declarations and their bounded HTTP adapter. */
 
+import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
+
 export type ConfigCheckResult = {
   path: string
   status: 'ok' | 'refused' | 'unchecked'
@@ -9,7 +11,10 @@ export type ConfigCheckResult = {
 
 export type ConfigCheckTransport = (url: string, init: RequestInit) => Promise<Response>
 
-import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
+const openAiCompatiblePath = (path: string) => {
+  const segments = path.split('/')
+  return segments.length === 2 && segments[1] === 'api-key'
+}
 
 export function declaredConfigCheck(
   path: string,
@@ -20,7 +25,7 @@ export function declaredConfigCheck(
     return { url: 'https://api.hetzner.cloud/v1/servers?per_page=1', authorization: true }
   if (path === 'openrouter/api-key')
     return { url: 'https://openrouter.ai/api/v1/key', authorization: true }
-  if (path.endsWith('/api-key') && siblingUrl)
+  if (openAiCompatiblePath(path) && siblingUrl)
     return {
       url: new URL('models', siblingUrl.replace(/\/?$/, '/')).toString(),
       authorization: true,
@@ -39,7 +44,7 @@ export async function runDeclaredConfigCheck(input: {
     return {
       path: input.path,
       status: 'unchecked',
-      reason: input.path.endsWith('/api-key') ? 'sibling url is missing' : 'no check is declared',
+      reason: openAiCompatiblePath(input.path) ? 'sibling url is missing' : 'no check is declared',
     }
   try {
     const response = await input.transport(declaration.url, {

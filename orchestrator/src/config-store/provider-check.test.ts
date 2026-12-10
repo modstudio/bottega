@@ -10,6 +10,7 @@ test('declares provider checks and classifies bounded responses without exposing
   expect(declaredConfigCheck('fixture/api-key', 'https://models.example/v1')?.url).toBe(
     'https://models.example/v1/models',
   )
+  expect(declaredConfigCheck('fixture/team/api-key', 'https://models.example/v1')).toBeNull()
   const refused = await runDeclaredConfigCheck({
     path: 'github/token',
     value: 'fixture-secret',
