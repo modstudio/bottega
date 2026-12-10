@@ -50,11 +50,11 @@ test('required schedules are the unskipped canonical labels only at full level',
 
 test('malformed spare start time skips only the spare schedule with the clearing command', () => {
   const values = {
-    bottegaBin: '/opt/bottega',
+    bottegaBin: `/opt/${PLATFORM_SLUG}`,
     installationRoot: '/opt',
     home: '/home/operator',
     stateHomeEnvironment: STATE_HOME_ENV,
-    stateHome: '/home/operator/.local/state/bottega',
+    stateHome: `/home/operator/.local/state/${PLATFORM_SLUG}`,
     hostedUrl: '',
     ...spareStartRenderValues('5pm'),
     flyctl: '',
@@ -67,7 +67,7 @@ test('malformed spare start time skips only the spare schedule with the clearing
     values,
   )
   expect(plan.find(({ label }) => label === 'com.user.orch-spare')?.skipReason).toBe(
-    'spare.start_time is not HH:MM — run bottega machine config set spare.start_time HH:MM',
+    `spare.start_time is not HH:MM — run ${PLATFORM_SLUG} machine config set spare.start_time HH:MM`,
   )
   expect(plan.filter(({ skipReason }) => skipReason).map(({ label }) => label)).toEqual([
     'com.user.orch-spare',
@@ -206,10 +206,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
     ],
     [
       'orch-load-sample.service',
-      [
-        `ExecStart="${values.bottegaBin}" machine load sample`,
-        ...servicePolicy,
-      ],
+      [`ExecStart="${values.bottegaBin}" machine load sample`, ...servicePolicy],
     ],
     [
       'orch-load-sample.timer',
@@ -233,10 +230,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
     ],
     [
       'orch-spare.service',
-      [
-        `ExecStart="${values.bottegaBin}" machine spare run --job docs-drift`,
-        ...servicePolicy,
-      ],
+      [`ExecStart="${values.bottegaBin}" machine spare run --job docs-drift`, ...servicePolicy],
     ],
     [
       'orch-spare.timer',

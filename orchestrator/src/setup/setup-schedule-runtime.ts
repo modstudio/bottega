@@ -2,6 +2,7 @@
 /** Routes maintenance schedule facts and application to the host platform adapter. */
 
 import { homedir } from 'node:os'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readEnvValues } from '../../../shared/env-values.ts'
 import { runningInstallationIdentity } from '../../../shared/install-root.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
@@ -34,10 +35,9 @@ export function scheduleUserManagerAvailable(platform: NodeJS.Platform): boolean
   return platform === 'linux' ? systemdUserManagerAvailable() : true
 }
 
-export function spareStartRenderValues(value: string): Pick<
-  ScheduleRenderValues,
-  'spareStartHour' | 'spareStartMinute' | 'spareSkipReason'
-> {
+export function spareStartRenderValues(
+  value: string,
+): Pick<ScheduleRenderValues, 'spareStartHour' | 'spareStartMinute' | 'spareSkipReason'> {
   try {
     const minutes = minutesOfDay(value)
     return {
@@ -49,8 +49,7 @@ export function spareStartRenderValues(value: string): Pick<
     return {
       spareStartHour: 0,
       spareStartMinute: 0,
-      spareSkipReason:
-        'spare.start_time is not HH:MM — run bottega machine config set spare.start_time HH:MM',
+      spareSkipReason: `spare.start_time is not HH:MM — run ${PLATFORM_SLUG} machine config set spare.start_time HH:MM`,
     }
   }
 }
