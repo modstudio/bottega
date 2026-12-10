@@ -30,6 +30,7 @@ const body = z
     jobs: z.unknown().nullable(),
     preferredJobs: z.unknown().nullable(),
     maxConcurrent: z.number().int().positive().nullable(),
+    contextTokens: z.number().int().positive().nullable().optional(),
     routeMetered: z.boolean(),
     trainsOnInputs: z.boolean(),
     operatedBy: z.string().min(1),
@@ -88,7 +89,12 @@ export function registerRecordSpaceAgentRoutes(
         },
         400,
       )
-    return context.json(await deps.upsertSpaceAgent({ ...tenant, ...parsed.data }))
+    return context.json(
+      await deps.upsertSpaceAgent({
+        ...tenant,
+        ...parsed.data,
+      }),
+    )
   })
   app.delete(RECORD_SPACE_AGENTS_ROUTE, async (context) => {
     const tenant = ports.scope(context)

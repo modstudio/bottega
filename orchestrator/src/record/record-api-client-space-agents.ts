@@ -6,12 +6,12 @@ import type {
   RecordWriteDestination,
 } from './record-api-client-paths.ts'
 import { RECORD_SPACE_AGENTS_ROUTE } from './record-api-client-paths.ts'
-import type { RecordSpaceAgent } from './record-space-agents.ts'
+import type { RecordSpaceAgent, RecordSpaceAgentWrite } from './record-space-agents.ts'
 
 export type RecordSpaceAgentClient = {
   listSpaceAgents(destination: RecordRequestDestination): Promise<RecordSpaceAgent[]>
   upsertSpaceAgent(
-    input: RecordSpaceAgent,
+    input: RecordSpaceAgentWrite,
     destination: RecordWriteDestination,
   ): Promise<RecordSpaceAgent>
   deleteSpaceAgent(name: string, destination: RecordWriteDestination): Promise<{ removed: boolean }>

@@ -9,7 +9,10 @@ import {
 } from '../../../shared/schedule-policy.ts'
 import type { ProjectSettings } from '../project/projects.ts'
 import { decideBrowserToolsPlan } from './browser-tools.ts'
-import type { DeclaredAgentRegistration } from './setup-agent-declarations.ts'
+import type {
+  DeclaredAgentContextUpdate,
+  DeclaredAgentRegistration,
+} from './setup-agent-declarations.ts'
 import { probesWithProject } from './setup-agent-declarations.ts'
 import {
   APPLY_SPACE_DISABLED_QUESTION_ID,
@@ -88,6 +91,7 @@ export type SetupAction =
       agents: DeclaredAgentRegistration[]
       spaceSlug: string
     }
+  | { kind: 'set-agent-contexts'; agents: DeclaredAgentContextUpdate[] }
   | { kind: 'disable-agents'; agents: Array<{ name: string; reason: string }> }
   | { kind: 'probe-agents'; names: string[]; projectPath: string }
   | {
@@ -149,6 +153,7 @@ export function setupActionChangesMachine(action: SetupAction): boolean {
     case 'set-global-use':
     case 'set-keystore':
     case 'register-agents':
+    case 'set-agent-contexts':
     case 'disable-agents':
     case 'probe-agents':
       return true
@@ -198,6 +203,8 @@ export function setupActionLine(action: SetupAction): string {
       return 'Set keystore to file'
     case 'register-agents':
       return `Register ${action.agents.length} declared agents`
+    case 'set-agent-contexts':
+      return `Set declared context windows on ${action.agents.length} agents`
     case 'disable-agents':
       return `Disable ${action.agents.length} agents from the space declaration`
     case 'probe-agents':
@@ -357,6 +364,9 @@ function plannedAgentActions(plan: SetupPlan, answers: SetupAnswers): SetupActio
             spaceSlug: declarationPlan.spaceSlug,
           },
         ]
+      : []),
+    ...(declarationPlan?.contextUpdates?.length
+      ? [{ kind: 'set-agent-contexts' as const, agents: declarationPlan.contextUpdates }]
       : []),
     ...(declarationPlan?.projectPath &&
     answers[PROBE_AGENTS_QUESTION_ID] === 'probe' &&

@@ -20,6 +20,7 @@ export const spaceAgent = pgTable.withRLS(
     jobs: jsonb(),
     preferredJobs: jsonb('preferred_jobs'),
     maxConcurrent: integer('max_concurrent'),
+    contextTokens: integer('context_tokens'),
     routeMetered: boolean('route_metered').notNull(),
     trainsOnInputs: boolean('trains_on_inputs').notNull(),
     operatedBy: text('operated_by').notNull(),

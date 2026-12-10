@@ -23,7 +23,10 @@ import {
   type SetupCredentialTrustFact,
 } from './provider-credential-trust-notice.ts'
 import type { RepositoryFacts } from './repository-facts-types.ts'
-import type { DeclaredAgentRegistration } from './setup-agent-declarations.ts'
+import type {
+  DeclaredAgentContextUpdate,
+  DeclaredAgentRegistration,
+} from './setup-agent-declarations.ts'
 import type { SetupFacts } from './setup-facts.ts'
 import type { GitHubTokenProbe } from './setup-gh-sign-in.ts'
 import { githubTokenSetRemedy } from './setup-github-token.ts'
@@ -132,6 +135,7 @@ export type SetupPlan = {
   legacyPathSymlinks?: LegacyPathSymlink[]
   agentDeclarations?: {
     registrations: DeclaredAgentRegistration[]
+    contextUpdates?: DeclaredAgentContextUpdate[]
     disablements: Array<{ name: string; reason: string }>
     existingProbeNames: string[]
     projectPath: string | null

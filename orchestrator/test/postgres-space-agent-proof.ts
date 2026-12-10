@@ -94,6 +94,7 @@ export function registerSpaceAgentServiceProof(input: {
     jobs: ['initial-job', { ordinal: 1 }],
     preferredJobs: { preferred: 'initial-preferred-job' },
     maxConcurrent: 17,
+    contextTokens: 200_000,
     routeMetered: true,
     trainsOnInputs: false,
     operatedBy: 'service-proof-operator-initial',
@@ -114,6 +115,7 @@ export function registerSpaceAgentServiceProof(input: {
     jobs: ['changed-job', { ordinal: 2 }],
     preferredJobs: { preferred: 'changed-preferred-job' },
     maxConcurrent: 29,
+    contextTokens: 256_000,
     routeMetered: false,
     trainsOnInputs: true,
     operatedBy: 'service-proof-operator-changed',
@@ -134,6 +136,7 @@ export function registerSpaceAgentServiceProof(input: {
     jobs: { kind: 'nullable-jobs' },
     preferredJobs: ['nullable-preferred-job'],
     maxConcurrent: null,
+    contextTokens: null,
     routeMetered: false,
     trainsOnInputs: false,
     operatedBy: 'service-proof-operator-nullable',
@@ -169,6 +172,7 @@ export function registerSpaceAgentServiceProof(input: {
     const {
       enabled: _enabled,
       disabledReason: _disabledReason,
+      contextTokens: _contextTokens,
       ...legacyChanged
     } = {
       ...changed,
@@ -177,6 +181,7 @@ export function registerSpaceAgentServiceProof(input: {
     expect(await upsertRecordSpaceAgent({ ...spaceA, ...initial })).toEqual(initial)
     expect(await upsertRecordSpaceAgent({ ...spaceA, ...legacyChanged })).toEqual({
       ...legacyChanged,
+      contextTokens: initial.contextTokens,
       enabled: false,
       disabledReason: initial.disabledReason,
     })

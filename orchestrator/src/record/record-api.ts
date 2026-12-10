@@ -118,7 +118,7 @@ import type {
   RecordRunsWindowInput,
 } from './record-runs.ts'
 import { runsWindowQuery } from './record-runs-window-query.ts'
-import type { RecordSpaceAgent } from './record-space-agents.ts'
+import type { RecordSpaceAgent, RecordSpaceAgentWrite } from './record-space-agents.ts'
 import type { RecordScore } from './record-verdicts.ts'
 
 type ApiEnvironment = RecordWriteTelemetryEnvironment
@@ -151,7 +151,7 @@ type RecordApiDeps = RecordSessionRouteDeps &
       input: Tenant & { id: string; expectedRevision?: string },
     ): Promise<{ removed: boolean }>
     readSpaceAgents(input: Tenant): Promise<RecordSpaceAgent[]>
-    upsertSpaceAgent(input: Tenant & RecordSpaceAgent): Promise<RecordSpaceAgent>
+    upsertSpaceAgent(input: Tenant & RecordSpaceAgentWrite): Promise<RecordSpaceAgent>
     deleteSpaceAgent(input: Tenant & { name: string }): Promise<{ removed: boolean }>
     clientAddresses: RecordClientAddresses
     recordUrl: string

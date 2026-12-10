@@ -3,6 +3,7 @@
 
 import { canonicalJson } from '../../../shared/canonical-json.ts'
 import { type AgentMutation, BACKENDS, HARNESSES, TRANSPORTS } from '../agent/agent-registry.ts'
+import { declaredContextTokens } from '../agent/capabilities.ts'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
 import { AGENT_BILLINGS } from '../transport/vendor-usage.ts'
 
@@ -11,7 +12,12 @@ export type DeclaredAgentRegistration = {
   mutation: AgentMutation
 }
 
-export type LocalAgentDeclaration = RecordSpaceAgent & { probedAt: string | null }
+export type DeclaredAgentContextUpdate = { name: string; contextTokens: number }
+
+export type LocalAgentDeclaration = Omit<RecordSpaceAgent, 'contextTokens'> & {
+  contextTokens?: number | null
+  probedAt: string | null
+}
 
 type ProjectedSetupAgent = {
   name: string
@@ -41,6 +47,7 @@ function unregistrableField(declaration: RecordSpaceAgent): string | null {
 }
 
 function registration(declaration: RecordSpaceAgent): DeclaredAgentRegistration {
+  const contextTokens = declaredContextTokens({ contextTokens: declaration.contextTokens })
   return {
     name: declaration.name,
     mutation: {
@@ -55,6 +62,7 @@ function registration(declaration: RecordSpaceAgent): DeclaredAgentRegistration 
       jobs: declaration.jobs as AgentMutation['jobs'],
       preferredJobs: declaration.preferredJobs as AgentMutation['preferredJobs'],
       maxConcurrent: declaration.maxConcurrent,
+      ...(contextTokens === null ? {} : { contextTokens }),
       routeMetered: declaration.routeMetered,
       trainsOnInputs: declaration.trainsOnInputs,
       billing: declaration.billing as AgentMutation['billing'],
@@ -124,6 +132,7 @@ const DECLARED_FIELDS = [
   'jobs',
   'preferredJobs',
   'maxConcurrent',
+  'contextTokens',
   'routeMetered',
   'trainsOnInputs',
   'operatedBy',
@@ -137,8 +146,22 @@ export function declarationDrift(
 ): string[] {
   if (!local) return []
   return DECLARED_FIELDS.filter(
-    (field) => canonicalJson(local[field]) !== canonicalJson(declaration[field]),
+    (field) =>
+      !(field === 'contextTokens' && declaredContextUpdate(declaration, local)) &&
+      canonicalJson(local[field]) !== canonicalJson(declaration[field]),
   )
+}
+
+/** A hosted declared window fills a local row that has no declared window of its own. */
+export function declaredContextUpdate(
+  declaration: RecordSpaceAgent,
+  local: LocalAgentDeclaration | undefined,
+): DeclaredAgentContextUpdate | null {
+  const hosted = declaredContextTokens({ contextTokens: declaration.contextTokens })
+  const localWindow = declaredContextTokens({ contextTokens: local?.contextTokens })
+  return local && hosted !== null && localWindow === null
+    ? { name: declaration.name, contextTokens: hosted }
+    : null
 }
 
 type ProbeCandidates = {

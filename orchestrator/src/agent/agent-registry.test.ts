@@ -4,13 +4,16 @@ import { job, jobContextBudget, OUTPUT_RESERVE, PROMPT_BYTES_PER_TOKEN } from '.
 import {
   type AgentRow,
   addAgent,
+  agentRowDeclaration,
   GOOSE_CONTEXT_CEILING,
   GOOSE_MAX_OUTPUT_TOKENS,
   GOOSE_READING_MAX_TURNS,
   gooseContextLimit,
   gooseContextManagementEnvironment,
   identityChangeProbeAttempts,
+  removeAgent,
   rowAgent,
+  setAgent,
 } from './agent-registry.ts'
 import { type Agent, assertResumableAgent } from './agents.ts'
 
@@ -194,6 +197,81 @@ test('a registered agent is created with a version-seven record id', () => {
     record_id: string
   }
   expect(row.record_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/)
+})
+
+test('setting a context window marks caps declared without rewriting probe authority', () => {
+  const name = 'declared-context-set-fixture'
+  addAgent(name, { harness: 'codex', backend: 'vendor', model: 'fixture' })
+  try {
+    db()
+      .query('UPDATE agent SET probe_result=? WHERE name=?')
+      .run(JSON.stringify({ ok: true, contextSource: 'harness' }), name)
+
+    const row = setAgent(name, { contextTokens: 200_000 })
+
+    expect(JSON.parse(row.caps)).toMatchObject({
+      contextTokens: 200_000,
+      contextDeclared: true,
+    })
+    expect(JSON.parse(row.probe_result!).contextSource).toBe('harness')
+    expect(agentRowDeclaration(row).contextTokens).toBe(200_000)
+  } finally {
+    removeAgent(name)
+  }
+})
+
+test('an explicit window stays declared and shared through an identity change', () => {
+  const name = 'declared-context-identity-fixture'
+  addAgent(name, { harness: 'codex', backend: 'vendor', model: 'before' })
+  try {
+    const row = setAgent(name, { model: 'after', contextTokens: 200_000 })
+
+    expect(JSON.parse(row.caps)).toMatchObject({
+      contextTokens: 200_000,
+      contextDeclared: true,
+    })
+    expect(agentRowDeclaration(row).contextTokens).toBe(200_000)
+  } finally {
+    removeAgent(name)
+  }
+})
+
+test('a probed declared window stays shared through a model-only identity change', () => {
+  const name = 'probed-declared-context-identity-fixture'
+  addAgent(name, {
+    harness: 'codex',
+    backend: 'vendor',
+    model: 'before',
+    contextTokens: 200_000,
+  })
+  try {
+    db()
+      .query('UPDATE agent SET probe_result=? WHERE name=?')
+      .run(JSON.stringify({ ok: true, contextSource: 'declared' }), name)
+
+    const row = setAgent(name, { model: 'after' })
+
+    expect(agentRowDeclaration(row).contextTokens).toBe(200_000)
+  } finally {
+    removeAgent(name)
+  }
+})
+
+test('a never-probed adopted window stays shared through a model-only identity change', () => {
+  const name = 'unprobed-declared-context-identity-fixture'
+  addAgent(name, {
+    harness: 'codex',
+    backend: 'vendor',
+    model: 'before',
+    contextTokens: 200_000,
+  })
+  try {
+    const row = setAgent(name, { model: 'after' })
+
+    expect(agentRowDeclaration(row).contextTokens).toBe(200_000)
+  } finally {
+    removeAgent(name)
+  }
 })
 
 test('a resumable ACP registry row loads with its session/load adapter facility', () => {

@@ -298,6 +298,7 @@ const INTEGER_VALUES: readonly ManifestColumn[] = [
     'config_secret.row_version',
     'config_value.row_version',
     'machine_trust_log.seq',
+    'space_agent.context_tokens',
     'space_agent.max_concurrent',
     'review.tier',
     'review.tier_risk',

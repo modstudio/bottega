@@ -9,7 +9,7 @@ import { DB_PATH, db as dbForAgents, writableDb } from '../database/db.ts'
 import { jobContextBudget, OUTPUT_RESERVE, PROMPT_BYTES_PER_TOKEN } from '../jobs/jobs.ts'
 import { AGENT_BILLINGS } from '../transport/vendor-usage.ts'
 import { type Agent, assertResumableAgent, BUILTIN_AGENTS } from './agents.ts'
-import type { Caps } from './capabilities.ts'
+import { type Caps, declaredContextTokens } from './capabilities.ts'
 import type { RequestSettings } from './goose-provider.ts'
 import type { OpenRouterRecordedBudget } from './openrouter-key-budget.ts'
 
@@ -45,7 +45,17 @@ export type AgentRow = {
   trains_on_inputs: number
 }
 
+function storedDeclaredContext(
+  caps: { contextTokens?: unknown; contextDeclared?: unknown },
+  contextSource: unknown,
+): number | null {
+  return declaredContextTokens({ ...caps, contextSource })
+}
+
 export function agentRowDeclaration(row: AgentRow) {
+  const caps = JSON.parse(row.caps) as Caps & { contextTokens?: number | null }
+  const probe = row.probe_result ? (JSON.parse(row.probe_result) as RegistrationProbeResult) : null
+  const contextTokens = storedDeclaredContext(caps, probe?.contextSource)
   return {
     name: row.name,
     harness: row.harness,
@@ -59,6 +69,7 @@ export function agentRowDeclaration(row: AgentRow) {
     jobs: row.jobs ? JSON.parse(row.jobs) : null,
     preferredJobs: row.preferred_jobs ? JSON.parse(row.preferred_jobs) : null,
     maxConcurrent: row.max_concurrent,
+    ...(contextTokens === null ? {} : { contextTokens }),
     routeMetered: Boolean(row.route_metered),
     trainsOnInputs: Boolean(row.trains_on_inputs),
     operatedBy: row.operated_by,
@@ -458,7 +469,7 @@ export function addAgent(name: string, input: AgentMutation): AgentRow {
     replyFile: false,
     writesRepo: false,
     resumable: false,
-    ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}),
+    ...(input.contextTokens ? { contextTokens: input.contextTokens, contextDeclared: true } : {}),
   }
   writableDb()
     .query(
@@ -608,8 +619,7 @@ export function setAgent(
     const previous = current.probe_result ? JSON.parse(current.probe_result) : null
     const attempts = identityChangeProbeAttempts(previous, current.harness)
     const declaredContext =
-      input.contextTokens ??
-      (previous?.contextSource === 'declared' ? Number(caps.contextTokens) : undefined)
+      input.contextTokens ?? storedDeclaredContext(caps, previous?.contextSource) ?? undefined
     caps = {
       readsRepo: false,
       mcp: false,
@@ -617,7 +627,7 @@ export function setAgent(
       schema: false,
       writesRepo: false,
       resumable: false,
-      ...(declaredContext ? { contextTokens: declaredContext } : {}),
+      ...(declaredContext ? { contextTokens: declaredContext, contextDeclared: true } : {}),
     }
     probedAt = null
     probeResult = JSON.stringify({
@@ -634,6 +644,7 @@ export function setAgent(
     })
   } else if (input.contextTokens !== undefined) {
     caps.contextTokens = input.contextTokens
+    caps.contextDeclared = true
   }
   const pendingCapabilities = identityChanged ? null : pendingCapabilityProbe(current, input)
   if (pendingCapabilities) {

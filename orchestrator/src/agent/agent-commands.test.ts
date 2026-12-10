@@ -86,6 +86,7 @@ test('space agent JSON presentation emits the declaration array', () => {
     jobs: null,
     preferredJobs: null,
     maxConcurrent: null,
+    contextTokens: null,
     routeMetered: false,
     trainsOnInputs: false,
     operatedBy: 'vendor',

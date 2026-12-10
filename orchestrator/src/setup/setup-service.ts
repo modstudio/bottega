@@ -30,6 +30,7 @@ import { gatherProviderCredentialTrustFacts } from './provider-credential-trust.
 import { gatherRepositoryFactsReport, type RepositoryFacts } from './repository-facts.ts'
 import {
   declarationDrift,
+  declaredContextUpdate,
   type LocalAgentDeclaration,
   missingDeclaration,
   probesWithoutProject,
@@ -307,6 +308,10 @@ export async function addDeclaredAgentsToPlan(
     .map(({ name }) => name)
   plan.agentDeclarations = {
     registrations,
+    contextUpdates: read.agents.flatMap((declaration) => {
+      const update = declaredContextUpdate(declaration, localByName.get(declaration.name))
+      return update ? [update] : []
+    }),
     disablements,
     existingProbeNames,
     projectPath,
@@ -405,7 +410,12 @@ function declaredAgentRegistrations(
     if (fields.length)
       plan.notices.push({
         message: `space agent ${declaration.name} differs from its local row: ${fields.join(', ')}`,
-        fix: `${PLATFORM_SLUG} agent share ${declaration.name} --space ${read.space.slug}`,
+        fix:
+          fields.includes('contextTokens') &&
+          typeof declaration.contextTokens === 'number' &&
+          typeof local?.contextTokens === 'number'
+            ? `${PLATFORM_SLUG} agent set ${declaration.name} --context-tokens ${declaration.contextTokens}, or ${PLATFORM_SLUG} agent share ${declaration.name} --space ${read.space.slug}`
+            : `${PLATFORM_SLUG} agent share ${declaration.name} --space ${read.space.slug}`,
         blocking: false,
       })
   }
@@ -424,6 +434,7 @@ function setupProjectService(): SetupProjectService {
 function setupAgentService(): SetupAgentService {
   return {
     add: addAgent,
+    setContextTokens: (name, contextTokens) => setAgent(name, { contextTokens }),
     disable: (name, reason) => setAgent(name, { enabled: false, reason }),
     probe: (name, projectPath) =>
       probeAgent(name, {

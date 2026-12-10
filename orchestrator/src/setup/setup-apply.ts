@@ -34,6 +34,7 @@ type AddAction = Extract<SetupAction, { kind: 'add' }>
 type SetAction = Extract<SetupAction, { kind: 'set' }>
 type RegistrationAction = Extract<SetupAction, { kind: 'register-mcp' }>
 type LegacySymlinkAction = Extract<SetupAction, { kind: 'remove-legacy-symlink' }>
+type AgentContextUpdate = Extract<SetupAction, { kind: 'set-agent-contexts' }>['agents'][number]
 
 export const SETUP_ACTION_STATUSES = [
   'applied',
@@ -81,6 +82,10 @@ export type SetupEnvironmentService = {
 
 export type SetupAgentService = {
   add(name: string, mutation: AgentMutation): void
+  setContextTokens?(
+    name: AgentContextUpdate['name'],
+    contextTokens: AgentContextUpdate['contextTokens'],
+  ): void
   disable?(name: string, reason: string): void
   probe(name: string, projectPath: string): Promise<{ ok: boolean | null; refusal?: string | null }>
 }
@@ -497,9 +502,31 @@ async function applyAgentAction(
   agents?: SetupAgentService,
 ): Promise<{ status: SetupAppliedActionStatus; message: string | null } | null> {
   if (action.kind === 'register-agents') return applyAgentRegistrations(action, agents)
+  if (action.kind === 'set-agent-contexts') return applyAgentContextUpdates(action, agents)
   if (action.kind === 'disable-agents') return applyAgentDisablements(action, agents)
   if (action.kind === 'probe-agents') return applyAgentProbes(action, agents)
   return null
+}
+
+function applyAgentContextUpdates(
+  action: Extract<SetupAction, { kind: 'set-agent-contexts' }>,
+  agents?: SetupAgentService,
+): { status: SetupAppliedActionStatus; message: string } {
+  if (!agents?.setContextTokens) throw new Error('agent context-window adapter is unavailable')
+  const lines: string[] = []
+  let failed = false
+  for (const declaration of action.agents) {
+    try {
+      agents.setContextTokens(declaration.name, declaration.contextTokens)
+      lines.push(`${declaration.name}: context window set to ${declaration.contextTokens}`)
+    } catch (error) {
+      failed = true
+      lines.push(
+        `${declaration.name}: failed; fix: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+  }
+  return { status: failed ? 'follow-up' : 'applied', message: lines.join('; ') }
 }
 
 function applyAgentDisablements(

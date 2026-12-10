@@ -316,6 +316,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     file: 'orchestrator/src/setup/setup-agent-declarations.ts',
     allowed: [
       '../../../shared/canonical-json.ts',
+      '../agent/capabilities.ts',
       '../agent/agent-registry.ts',
       '../transport/vendor-usage.ts',
     ],
