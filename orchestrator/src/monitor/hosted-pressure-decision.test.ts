@@ -193,7 +193,7 @@ describe('hosted pressure decision', () => {
       expect.objectContaining({
         kind: 'hosted-metrics-unconfigured',
         severity: 'informational',
-        action: `pipe the value on stdin to ${PLATFORM_SLUG} credential set fly/metrics/token --project ${PLATFORM_SLUG}`,
+        action: `pipe the value on stdin to ${PLATFORM_SLUG} config set fly/metrics/token --project ${PLATFORM_SLUG}`,
       }),
     ])
   })

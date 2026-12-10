@@ -27,6 +27,8 @@ function fixture() {
   const setInputs: unknown[] = []
   const deleteInputs: unknown[] = []
   const runSelections: unknown[] = []
+  const runProjects: unknown[] = []
+  const projectInputs: unknown[] = []
   const store = {
     setConfig: async (input: unknown) => {
       setInputs.push(input)
@@ -37,7 +39,7 @@ function fixture() {
     deleteConfig: async (input: unknown) => void deleteInputs.push(input),
     runWithConfig: async (
       paths: unknown,
-      _project: unknown,
+      selectedProject: unknown,
       _selectors: unknown,
       environment: Record<string, string | undefined>,
       run: (
@@ -46,13 +48,17 @@ function fixture() {
       ) => Promise<number>,
     ) => {
       runSelections.push(paths)
+      runProjects.push(selectedProject)
       return run({ ...environment, FIXTURE_URL: 'https://example.test' }, [])
     },
     checkConfig: async () => [{ path: 'fixture/url', status: 'ok' as const }],
   }
   const ports = {
     store: () => store,
-    project: async () => project,
+    project: async (input: unknown) => {
+      projectInputs.push(input)
+      return project
+    },
     reach: async () => null,
     stdin: async () => 'https://example.test',
     stdinIsTTY: () => false,
@@ -64,7 +70,7 @@ function fixture() {
     present: (value: string) => output.push(value),
     warn: (value: string) => output.push(value),
   }
-  return { output, ports, setInputs, deleteInputs, runSelections }
+  return { output, ports, setInputs, deleteInputs, runSelections, runProjects, projectInputs }
 }
 
 async function invoke(argv: string[], state: ReturnType<typeof fixture>) {
@@ -123,6 +129,17 @@ test('config verbs pass parsed inputs and present service results without secret
   await expect(
     invoke(['config', 'set', 'fixture/token', 'fixture-secret', '--type', 'token'], fixture()),
   ).rejects.toThrow()
+})
+
+test('config run combines project context with exact path selection', async () => {
+  const state = fixture()
+  await invoke(
+    ['config', 'run', '--project', 'fixture', '--path', 'fixture/url', '--', 'fixture-command'],
+    state,
+  )
+  expect(state.runSelections).toEqual([['fixture/url']])
+  expect(state.runProjects).toEqual([project])
+  expect(state.projectInputs).toEqual([{ project: 'fixture' }])
 })
 
 test('an empty config listing names what was searched', async () => {

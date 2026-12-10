@@ -19,6 +19,10 @@ import { generateDataKey, sealValue } from '../../../shared/secret-envelope.ts'
 import { trustedKeysForSpace } from '../../../shared/trust-log-keys.ts'
 import { credentialHint } from '../config/credential-presentation.ts'
 import {
+  RECORD_CONNECTION_ENV_NAMES,
+  RECORD_CONNECTION_WORKER_REFUSAL,
+} from '../sandbox/record-connection-env.ts'
+import {
   encoded,
   isNotFound,
   openDataKey,
@@ -418,6 +422,11 @@ async function runWithConfigValues<T>(
   ) => Promise<T>,
 ) {
   const selectedPaths = paths ?? (await selectedConfigPaths(deps, project, selectors))
+  if (
+    callerEnvironment.BOTTEGA_DEPTH !== undefined &&
+    selectedPaths.some((path) => RECORD_CONNECTION_ENV_NAMES.has(configVariable(path)))
+  )
+    throw new Error(RECORD_CONNECTION_WORKER_REFUSAL)
   const values = await Promise.all(
     selectedPaths.map((path) => resolveConfigValue(deps, path, project, selectors)),
   )

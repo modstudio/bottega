@@ -63,7 +63,12 @@ test('rendered files reference the credential and prepend the shim directory', (
     binDirectory: '/state/claude-signin/bin',
     environmentFile: '/state/claude-signin/env.sh',
   })
-  expect(rendered.shim).toContain('credential resolve anthropic/oauth-token')
+  expect(rendered.shim).toContain(
+    `config run --project '${PLATFORM_SLUG}' --path anthropic/oauth-token`,
+  )
+  expect(rendered.shim).toContain(
+    'export CLAUDE_CODE_OAUTH_TOKEN="$ANTHROPIC_OAUTH_TOKEN"; unset ANTHROPIC_OAUTH_TOKEN',
+  )
   expect(rendered.environment).toContain("PATH='/state/claude-signin/bin'")
 })
 
@@ -315,7 +320,7 @@ test('bash login resolves claude to the shim after an Ubuntu-style profile finis
 
 test('apply refuses a missing token with the credential set remedy', async () => {
   await expect(applyClaudeSignin(null, { HOME: temporaryRoot() })).rejects.toThrow(
-    `${PLATFORM_SLUG} credential set anthropic/oauth-token --account`,
+    `${PLATFORM_SLUG} config set anthropic/oauth-token --account`,
   )
 })
 
@@ -501,7 +506,7 @@ exit "\${FAKE_EXIT-0}"
     `#!/bin/sh
 while [ "$1" != -- ]; do shift; done
 shift
-CLAUDE_CODE_OAUTH_TOKEN=fixture-token; export CLAUDE_CODE_OAUTH_TOKEN
+ANTHROPIC_OAUTH_TOKEN=fixture-token; export ANTHROPIC_OAUTH_TOKEN
 exec "$@"
 `,
   )

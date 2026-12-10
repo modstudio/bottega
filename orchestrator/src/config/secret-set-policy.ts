@@ -9,11 +9,13 @@ function secretScopeFlag(scope: ConfigScope, spaceSlug?: string): string {
 }
 
 export function secretSetRemedy(key: string, scope: ConfigScope, spaceSlug?: string): string {
-  return `${PLATFORM_SLUG} machine config secret set ${key}${secretScopeFlag(scope, spaceSlug)}`
+  void key
+  return `${PLATFORM_SLUG} config set <path>${secretScopeFlag(scope, spaceSlug)}`
 }
 
 export function secretDeleteRemedy(key: string, scope: ConfigScope, spaceSlug?: string): string {
-  return `${PLATFORM_SLUG} machine config secret delete ${key}${secretScopeFlag(scope, spaceSlug)}`
+  void key
+  return `${PLATFORM_SLUG} config delete <path>${secretScopeFlag(scope, spaceSlug)}`
 }
 
 export function sealedEmptyRefusal(key: string, scope: ConfigScope, spaceSlug?: string): string {

@@ -141,7 +141,7 @@ test('an unresolved named key refuses with the setting command', async () => {
       async () => ({ MISSING_KEY: undefined }),
     ),
   ).rejects.toThrow(
-    `agent endpoint API key MISSING_KEY could not be resolved\ncleared by: ${PLATFORM_SLUG} machine config secret set MISSING_KEY`,
+    `agent endpoint API key MISSING_KEY could not be resolved\ncleared by: ${PLATFORM_SLUG} config set <path>`,
   )
 })
 
@@ -155,7 +155,7 @@ test('an unresolved project key refusal names the project and both secret names'
       },
     ),
   ).rejects.toThrow(
-    `project starship maps agent secret BOTTEGA_OPENROUTER to project secret OPENROUTER_STARSHIP, but OPENROUTER_STARSHIP could not be resolved\ncleared by: ${PLATFORM_SLUG} machine config secret set OPENROUTER_STARSHIP`,
+    `project starship maps agent secret BOTTEGA_OPENROUTER to project secret OPENROUTER_STARSHIP, but OPENROUTER_STARSHIP could not be resolved\ncleared by: ${PLATFORM_SLUG} config set <path>`,
   )
 })
 

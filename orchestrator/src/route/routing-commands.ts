@@ -374,7 +374,7 @@ export function guideCommand(flags: RoutingFlags, presentation: RoutingPresentat
       `\n  Routing and latency evidence are separated at the provisional 16 KiB prompt boundary.`,
   )
   log(
-    `Named secrets are resolved with ${PLATFORM_SLUG} machine config secret run --name KEY -- <command>. ${PLATFORM_SLUG} machine config secret list shows hosted key names. Local keys live in the env files the resolver reads.`,
+    `Configuration values are resolved with ${PLATFORM_SLUG} config run --path <path> -- <command>. ${PLATFORM_SLUG} config list shows stored paths.`,
   )
 }
 

@@ -2,6 +2,7 @@
 /** Canonical identities, overrides, and operator commands for Bottega's own credentials. */
 
 import { PLATFORM_SLUG } from './brand.ts'
+import { configVariable } from './config-store.ts'
 import { type CredentialMetadataFields, credentialIdentityPath } from './credential.ts'
 import { RECORD_MIGRATE_SECRET_NAME } from './record-migrate-secret.ts'
 
@@ -32,33 +33,36 @@ export const RECORD_REHEARSAL_OPERATOR_CREDENTIAL = {
 
 export function operatorCredentialSetCommand(definition: OperatorCredentialDefinition): string {
   const { provider, name, type } = definition.identity
-  return `${PLATFORM_SLUG} credential set ${credentialIdentityPath(provider, name, type)} --project ${PLATFORM_SLUG}`
+  return `${PLATFORM_SLUG} config set ${credentialIdentityPath(provider, name, type)} --project ${PLATFORM_SLUG}`
 }
 
-function operatorCredentialResolveArgv(definition: OperatorCredentialDefinition): string[] {
+function operatorCredentialPath(definition: OperatorCredentialDefinition): string {
   const { provider, name, type } = definition.identity
-  return [
-    'credential',
-    'resolve',
-    credentialIdentityPath(provider, name, type),
-    '--project',
-    PLATFORM_SLUG,
-  ]
+  return credentialIdentityPath(provider, name, type)
 }
 
 export function operatorCredentialResolveCommand(definition: OperatorCredentialDefinition): string {
-  return [PLATFORM_SLUG, ...operatorCredentialResolveArgv(definition)].join(' ')
+  return `${PLATFORM_SLUG} config get ${operatorCredentialPath(definition)} --project ${PLATFORM_SLUG}`
 }
 
 export function operatorCredentialRevealArgv(
   definition: OperatorCredentialDefinition,
   argv: readonly string[],
 ): string[] {
+  const path = operatorCredentialPath(definition)
+  const variable = configVariable(path)
   return [
-    ...operatorCredentialResolveArgv(definition),
-    '--reveal-to-env',
-    definition.overrideVariable,
+    'config',
+    'run',
+    '--project',
+    PLATFORM_SLUG,
+    '--path',
+    path,
     '--',
+    'sh',
+    '-c',
+    `export ${definition.overrideVariable}="$${variable}"; unset ${variable}; exec "$@"`,
+    'sh',
     ...argv,
   ]
 }

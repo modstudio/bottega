@@ -161,7 +161,7 @@ export async function createHetznerClient(
           'credential hetzner/token does not resolve on this machine',
           {
             kind: 'command',
-            argv: [PLATFORM_SLUG, 'credential', 'set', 'hetzner/token', '--account'],
+            argv: [PLATFORM_SLUG, 'config', 'set', 'hetzner/token', '--account'],
           },
         ),
       ),

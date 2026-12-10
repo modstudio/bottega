@@ -206,7 +206,7 @@ function assertPlainSettingsEnvSet(input: {
     renderRefusal(
       uncodedRefusal(`refusing settings env set: ${input.name} has a secret-shaped value`, {
         kind: 'command',
-        argv: [PLATFORM_SLUG, 'machine', 'config', 'secret', 'set', input.name],
+        argv: [PLATFORM_SLUG, 'config', 'set', '<path>'],
       }),
     ),
   )

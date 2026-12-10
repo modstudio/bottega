@@ -149,7 +149,7 @@ if "$real_claude" auth status >/dev/null 2>&1; then
   exec "$real_claude" "$@"
 fi
 
-exec ${platformBin} credential resolve ${credential} --project ${project} --reveal-to-env ${CLAUDE_OAUTH_ENV_NAME} -- "$real_claude" "$@"
+exec ${platformBin} config run --project ${project} --path ${credential} -- sh -c 'export ${CLAUDE_OAUTH_ENV_NAME}="$ANTHROPIC_OAUTH_TOKEN"; unset ANTHROPIC_OAUTH_TOKEN; exec "$@"' sh "$real_claude" "$@"
 `,
   }
 }
@@ -378,7 +378,7 @@ export async function inspectClaudeSigninInstallation(
       return 'missing'
     }
     const renderedProject =
-      project ?? shim.match(/--project\s+'((?:[^']|'"'"')+)'\s+--reveal-to-env/)?.[1] ?? null
+      project ?? shim.match(/--project\s+'((?:[^']|'"'"')+)'\s+--path/)?.[1] ?? null
     if (!renderedProject) return 'drifted'
     const rendered = renderClaudeSignin({
       bottegaBin: bottegaEntryArgv(PLATFORM_SLUG)[0]!,

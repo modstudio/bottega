@@ -27,7 +27,7 @@ export const CLAUDE_OAUTH_IDENTITY = {
 export const CLAUDE_OAUTH_ENV_NAME = 'CLAUDE_CODE_OAUTH_TOKEN'
 
 export function claudeOAuthCredentialSetCommand(): string {
-  return `${PLATFORM_SLUG} credential set anthropic/oauth-token --account`
+  return `${PLATFORM_SLUG} config set anthropic/oauth-token --account`
 }
 
 export type ClaudeOAuthResolver = OptionalCredentialResolver

@@ -627,7 +627,7 @@ export type SecretEnvironmentDecision =
 
 function legacySecretNamedSpaceRefusal(name: string, scope: ConfigScope): Error {
   return new Error(
-    `refusing setup sealed-secret migration for ${name} in ${scope} scope: setup only writes user-scope secrets to the personal space; write the secret into a named space with \`${PLATFORM_SLUG} machine config secret set ${name} --space <slug>\``,
+    `refusing setup sealed-secret migration for ${name} in ${scope} scope: setup only writes user-scope secrets to the personal space; write the secret into a named space with \`${PLATFORM_SLUG} config set <path> --space <slug>\``,
   )
 }
 

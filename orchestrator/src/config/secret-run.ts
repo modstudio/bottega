@@ -1,9 +1,6 @@
 // concern: config-secret-run
 /** Runs a requested command with an already-resolved environment. */
 
-type TypedCredentialPath = { path: string; mode: 'live' | 'test' | 'default' }
-export type TypedCredentialPathLookup = () => Promise<readonly TypedCredentialPath[]>
-
 /** Run argv with an already-resolved child environment and inherited terminal streams. */
 export async function runWithEnvironment(
   argv: readonly string[],

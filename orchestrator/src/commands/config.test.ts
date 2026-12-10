@@ -33,7 +33,7 @@ import { drainStdout } from './support.ts'
 
 async function runRetiredSecret(argv: string[]): Promise<void> {
   const program = new Command().enablePositionalOptions().exitOverride()
-  register(program, undefined, 'machine-config')
+  register(program, 'machine-config')
   await program.parseAsync(['machine-config', 'secret', ...argv], { from: 'user' })
 }
 
@@ -63,6 +63,11 @@ test('machine config secret run exits non-zero with its config run remedy', asyn
   ).rejects.toThrow(
     `${PLATFORM_SLUG} machine config secret run is retired; use ${PLATFORM_SLUG} config run --path <path> -- <command>`,
   )
+})
+
+test('retired secret verbs reach their remedy without former required keys', async () => {
+  await expect(runRetiredSecret(['set'])).rejects.toThrow('config set <path>')
+  await expect(runRetiredSecret(['delete'])).rejects.toThrow('config delete <path>')
 })
 
 const row = {
@@ -303,7 +308,7 @@ test('config get accepts flag-first active space and key-first active or named s
 test('config space selection refuses empty and bare write slugs with the supplied remedy', () => {
   const remedy = () =>
     `${PLATFORM_SLUG} machine config set autonomy.preset autonomous --space <slug>`
-  for (const verb of ['delete', 'get', 'list', 'secret delete', 'secret set', 'set'] as const) {
+  for (const verb of ['delete', 'get', 'list', 'set'] as const) {
     expect(() => configSpaceSelection(verb, '', verb === 'get' || verb === 'list', remedy)).toThrow(
       `refusing machine config ${verb}: --space requires a slug; retry \`${remedy()}\``,
     )

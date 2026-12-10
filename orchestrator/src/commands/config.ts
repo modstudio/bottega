@@ -16,7 +16,6 @@ import {
   storedShipToLevel,
 } from '../../../shared/ship-to.ts'
 import type { getConfigEntry, setConfigEntry } from '../config/config-service.ts'
-import type { TypedCredentialPathLookup } from '../config/secret-run.ts'
 import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
 import { subscriptionMonthlyUsdKey } from '../run/run-subscription-cost.ts'
 import { registerMachineJoinCommands } from './machine-join-commands.ts'
@@ -201,7 +200,7 @@ export async function configReadDestination(
 }
 
 export function configSpaceSelection(
-  verb: 'delete' | 'get' | 'list' | 'secret delete' | 'secret set' | 'set',
+  verb: 'delete' | 'get' | 'list' | 'set',
   requested: true | string | undefined,
   allowActive: boolean,
   remedy: () => string,
@@ -468,11 +467,7 @@ function registerConfigList(config: Command): void {
     })
 }
 
-export function register(
-  program: Command,
-  _typedCredentialPathLookup?: TypedCredentialPathLookup,
-  commandName = 'config',
-): void {
+export function register(program: Command, commandName = 'config'): void {
   const config = program.command(commandName).description('manage scoped configuration values')
   registerMachineCommands(config)
   registerConfigGet(config)
@@ -488,22 +483,22 @@ export function register(
 
   const secret = config.command('secret').description('manage sealed configuration values')
   secret
-    .command('set <key>')
-    .description('set a sealed value from standard input')
+    .command('set [key]')
+    .description(`retired; use ${PLATFORM_SLUG} config set <path>`)
     .option('--space <slug>', 'write the value in this record space')
     .action(() => retiredConfigSecret('set', `${PLATFORM_SLUG} config set <path>`))
   secret
     .command('list')
-    .description('list sealed configuration keys')
+    .description(`retired; use ${PLATFORM_SLUG} config list`)
     .action(() => retiredConfigSecret('list', `${PLATFORM_SLUG} config list`))
   secret
-    .command('delete <key>')
-    .description('delete one sealed configuration value')
+    .command('delete [key]')
+    .description(`retired; use ${PLATFORM_SLUG} config delete <path>`)
     .option('--space <slug>', 'delete the value from this record space')
     .action(() => retiredConfigSecret('delete', `${PLATFORM_SLUG} config delete <path>`))
   secret
     .command('run')
-    .description('run a command with named secrets resolved')
+    .description(`retired; use ${PLATFORM_SLUG} config run --path <path> -- <command>`)
     // The child's own -h and --help belong to the child.
     .helpOption(false)
     .allowUnknownOption()

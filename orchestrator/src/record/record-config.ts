@@ -419,7 +419,7 @@ export async function putConfigSecret(
     (input.scope !== 'user' || input.projectId != null || input.spaceId !== input.personalSpaceId)
   if (invalidReach)
     throw new ConfigServiceError(
-      `credential reach is only valid for a user credential in the personal space; use \`${PLATFORM_SLUG} credential set ${input.key.split('#')[0]} --account --reach all\``,
+      `credential reach is only valid for a user credential in the personal space; use \`${PLATFORM_SLUG} config set ${input.key.split('#')[0]} --account --reach all\``,
       422,
     )
   try {

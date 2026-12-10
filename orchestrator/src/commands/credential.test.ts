@@ -1,11 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  registerCredentialCommands,
-  typedCredentialPathsForSpaces,
-  validateBindingExclusivity,
-} from './credential.ts'
+import { registerCredentialCommands } from './credential.ts'
 
 async function runCredential(argv: string[]): Promise<void> {
   const program = new Command().enablePositionalOptions().exitOverride()
@@ -76,52 +72,14 @@ test('credential resolve exits non-zero with config get or config run according 
   )
 })
 
-test('binding exclusivity refuses --project combined with --account or --space', () => {
-  for (const options of [
-    { project: 'project-one', account: true },
-    { project: 'project-one', space: 'space-one' },
-  ]) {
-    expect(() => validateBindingExclusivity(options), JSON.stringify(options)).toThrow(
-      '--account, --project, and --space are mutually exclusive',
-    )
+test('retired credential verbs reach their remedy without former required arguments', async () => {
+  for (const [verb, remedy] of [
+    ['set', 'config set <path>'],
+    ['delete', 'config delete <path>'],
+    ['prefer', 'config set <path>'],
+    ['reach', 'config set <path>'],
+    ['resolve', 'config get <path>'],
+  ] as const) {
+    await expect(runCredential([verb]), verb).rejects.toThrow(remedy)
   }
-})
-
-test('typed credential paths include the active space and account in parallel', async () => {
-  await expect(
-    typedCredentialPathsForSpaces('active-space', 'personal-space', async (spaceId) => [
-      {
-        provider: spaceId === 'active-space' ? 'openrouter' : 'vercel',
-        name: null,
-        type: 'api-key',
-        mode: 'default',
-      },
-    ]),
-  ).resolves.toEqual([
-    { path: 'openrouter/api-key', mode: 'default' },
-    { path: 'vercel/api-key', mode: 'default' },
-  ])
-})
-
-test('typed credential paths reject the whole lookup when either space read fails', async () => {
-  await expect(
-    typedCredentialPathsForSpaces('active-space', 'personal-space', async (spaceId) => {
-      if (spaceId === 'personal-space') throw new Error('fixture account listing unavailable')
-      return [{ provider: 'openrouter', name: null, type: 'api-key', mode: 'default' }]
-    }),
-  ).rejects.toThrow('fixture account listing unavailable')
-})
-
-test('typed credential paths list once when the active space is personal', async () => {
-  let read = 0
-  await expect(
-    typedCredentialPathsForSpaces('personal-space', 'personal-space', async () => [
-      {
-        provider: ++read === 1 ? 'openrouter' : 'vercel',
-        name: null,
-        type: 'api-key',
-        mode: 'default',
-      },
-    ]),
-  ).resolves.toEqual([{ path: 'openrouter/api-key', mode: 'default' }])
 })

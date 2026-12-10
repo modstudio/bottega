@@ -139,7 +139,7 @@ export function decideEndpointApiKey(
     ok: false,
     refusal:
       `agent endpoint API key ${name} could not be resolved\n` +
-      `cleared by: ${PLATFORM_SLUG} machine config secret set ${name}`,
+      `cleared by: ${PLATFORM_SLUG} config set <path>`,
   }
 }
 
@@ -153,7 +153,7 @@ function projectEndpointApiKeyRefusal(input: {
   return (
     `project ${input.projectName} maps agent secret ${input.agentSecretName} to project secret ${input.projectSecretName}, but ${input.projectSecretName} could not be resolved` +
     `${input.cause ? `: ${input.cause}` : ''}\n` +
-    `cleared by: ${PLATFORM_SLUG} machine config secret set ${input.projectSecretName}`
+    `cleared by: ${PLATFORM_SLUG} config set <path>`
   )
 }
 

@@ -87,7 +87,7 @@ function credentialSetRemedy(target: CredentialSetTarget): string {
   const payerOption = target.payer === 'shared' ? ' --shared' : ''
   const modeOption = target.mode === 'default' ? '' : ` --mode ${target.mode}`
   const environmentOption = target.environment === 'local' ? '' : ` --env ${target.environment}`
-  return `${PLATFORM_SLUG} credential set ${name}${bindOption}${payerOption}${modeOption}${environmentOption}`
+  return `${PLATFORM_SLUG} config set ${name}${bindOption}${payerOption}${modeOption}${environmentOption}`
 }
 
 /** One refusal shape for every credential that must be set: names the binding and the exact set command. */

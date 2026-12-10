@@ -27,10 +27,7 @@ import { register as registerCode } from '../commands/code.ts'
 import { register as registerConfig } from '../commands/config.ts'
 import { registerConfigValueCommands } from '../commands/config-values.ts'
 import { register as registerContext } from '../commands/context.ts'
-import {
-  registerCredentialCommands,
-  typedCredentialPathsForCaller,
-} from '../commands/credential.ts'
+import { registerCredentialCommands } from '../commands/credential.ts'
 import { register as registerDocs } from '../commands/docs.ts'
 import { register as registerHealth } from '../commands/health.ts'
 import { register as registerHubImport } from '../commands/hub-import.ts'
@@ -95,7 +92,7 @@ registerHubImport(program)
 registerInbox(program)
 registerCleanup(program)
 registerConfigValueCommands(program)
-registerConfig(program, typedCredentialPathsForCaller, 'machine-config')
+registerConfig(program, 'machine-config')
 registerCredentialCommands(program)
 registerContext(program)
 registerJudgment(program)
