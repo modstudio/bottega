@@ -448,9 +448,27 @@ function registerMachineSleepCommand(program: Command): void {
     })
 }
 
+function registerMachineWakeCommand(program: Command): void {
+  program
+    .command('wake <short-name>')
+    .description('bring a sleeping machine back and wait for SSH')
+    .option('--quiet', 'print nothing on success and one stderr line on refusal')
+    .allowExcessArguments(false)
+    .action(async (shortName, options) => {
+      const { machineWakeCommand } = await import('../machine-sleep/machine-wake-command.ts')
+      await machineWakeCommand(String(shortName), Boolean(options.quiet), {
+        wake: (await import('../machine-sleep/machine-wake-run.ts')).machineWake,
+        log,
+        error: presentation.error,
+        setExitCode: presentation.setExitCode,
+      })
+    })
+}
+
 function registerMachineAttentionCommands(program: Command): void {
   registerMachineInspectionCommands(program)
   registerMachineSleepCommand(program)
+  registerMachineWakeCommand(program)
   program
     .command('rename')
     .description('change this machine name')

@@ -42,9 +42,12 @@ function closingLineEnding(base: string, close: Line): string {
   return source.endsWith('\n') ? '\n' : ''
 }
 
-export function managedBlockPlan(base: string, treeName: string, body: string): EnvTextPlan {
-  const opening = `# >>> orch-worktree ${treeName}`
-  const closing = `# <<< orch-worktree ${treeName}`
+export function managedTextBlockPlan(
+  base: string,
+  opening: string,
+  closing: string,
+  body: string | null,
+): EnvTextPlan {
   const lines = linesIn(base)
   const openingLines = lines.filter((line) => line.text === opening)
   const blocks = openingLines.flatMap((open) => {
@@ -66,8 +69,14 @@ export function managedBlockPlan(base: string, treeName: string, body: string): 
       reason: `more than one managed block opens on lines ${blocks.map(({ open }) => open.number).join(', ')}`,
     }
   }
-  const replacement = blockText(opening, closing, body)
   const block = blocks[0]
+  if (body === null) {
+    if (!block) return { ok: true, text: base }
+    const { open, close } = block
+    const before = base.slice(0, open.start).replace(/\n\n$/, '\n')
+    return { ok: true, text: `${before}${base.slice(close.end)}` }
+  }
+  const replacement = blockText(opening, closing, body)
   if (!block) {
     return { ok: true, text: `${base}${appendSeparator(base)}${replacement}` }
   }
@@ -76,6 +85,15 @@ export function managedBlockPlan(base: string, treeName: string, body: string): 
     ok: true,
     text: `${base.slice(0, open.start)}${replacement}${closingLineEnding(base, close)}${base.slice(close.end)}`,
   }
+}
+
+export function managedBlockPlan(base: string, treeName: string, body: string): EnvTextPlan {
+  return managedTextBlockPlan(
+    base,
+    `# >>> orch-worktree ${treeName}`,
+    `# <<< orch-worktree ${treeName}`,
+    body,
+  )
 }
 
 function assignmentKey(line: string): string | null {

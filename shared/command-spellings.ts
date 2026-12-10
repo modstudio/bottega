@@ -238,6 +238,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'machine storage',
   'machine sweep',
   'machine update',
+  'machine wake',
   'mcp',
   'mcp ask-server',
   'mcp serve',

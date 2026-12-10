@@ -49,6 +49,7 @@ import {
 import type { McpConfigMigration } from './setup-mcp-config.ts'
 import type { SetupNotice } from './setup-notice-types.ts'
 import { INFERRED_RECIPE_PATH, inferredRecipeContent, proposedGate } from './setup-toolchain.ts'
+import type { SshWakePlanFact } from './ssh-wake.ts'
 
 export type { SetupNotice } from './setup-notice-types.ts'
 
@@ -129,6 +130,7 @@ export type SetupPlan = {
   githubTokenProbe?: GitHubTokenProbe
   browserTools?: BrowserToolsPlanFact
   claudeSignin?: ClaudeSigninPlanFact
+  sshWake?: SshWakePlanFact
   cloneProjects?: Array<{ project: SetupCloneCandidate & { repository: string }; path: string }>
   folderSelection: { options: Array<{ path: string; name: string }>; defaults: string[] }
   mcpConfigMigrations?: McpConfigMigration[]

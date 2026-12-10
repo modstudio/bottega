@@ -38,10 +38,18 @@ const imageSchema = z.object({
   created: z.string(),
   labels: labelsSchema,
 })
+const primaryIpSchema = z.object({
+  id: z.number(),
+  type: z.enum(['ipv4', 'ipv6']),
+  ip: z.string(),
+  labels: labelsSchema,
+})
+const sshKeySchema = z.object({ id: z.number() })
 
 type HetznerAction = z.infer<typeof actionSchema>
-type HetznerServer = z.infer<typeof serverSchema>
+export type HetznerServer = z.infer<typeof serverSchema>
 export type HetznerImage = z.infer<typeof imageSchema>
+export type HetznerPrimaryIp = z.infer<typeof primaryIpSchema>
 
 type CreateServerInput = {
   name: string
@@ -52,6 +60,7 @@ type CreateServerInput = {
   ipv6Id: number
   sshKeyIds: number[]
   labels?: Record<string, string>
+  userData?: string
 }
 
 export type HetznerClient = {
@@ -65,6 +74,8 @@ export type HetznerClient = {
   getAction(actionId: number): Promise<HetznerAction>
   getImage(imageId: number): Promise<HetznerImage>
   listImagesByLabel(labelSelector: string): Promise<HetznerImage[]>
+  listPrimaryIpsByLabel(labelSelector: string): Promise<HetznerPrimaryIp[]>
+  listSshKeyIds(): Promise<number[]>
   deleteImage(imageId: number): Promise<void>
   updatePrimaryIp(
     primaryIpId: number,
@@ -225,6 +236,7 @@ function clientMethods(
       const query = new URLSearchParams({ label_selector: labelSelector, type: 'snapshot' })
       return (await request(`/images?${query}`, z.object({ images: z.array(imageSchema) }))).images
     },
+    ...wakeClientMethods(request),
     deleteImage(imageId) {
       return request(`/images/${imageId}`, undefined, { method: 'DELETE' })
     },
@@ -244,6 +256,7 @@ function clientMethods(
           image: input.imageId,
           ssh_keys: input.sshKeyIds,
           labels: input.labels,
+          user_data: input.userData,
           public_net: { ipv4: input.ipv4Id, ipv6: input.ipv6Id },
         }),
       })
@@ -281,6 +294,24 @@ function clientMethods(
           ),
         )
       return Number(value)
+    },
+  }
+}
+
+function wakeClientMethods(
+  request: HetznerRequest,
+): Pick<HetznerClient, 'listPrimaryIpsByLabel' | 'listSshKeyIds'> {
+  return {
+    async listPrimaryIpsByLabel(labelSelector) {
+      const query = new URLSearchParams({ label_selector: labelSelector })
+      return (
+        await request(`/primary_ips?${query}`, z.object({ primary_ips: z.array(primaryIpSchema) }))
+      ).primary_ips
+    },
+    async listSshKeyIds() {
+      return (
+        await request('/ssh_keys', z.object({ ssh_keys: z.array(sshKeySchema) }))
+      ).ssh_keys.map(({ id }) => id)
     },
   }
 }

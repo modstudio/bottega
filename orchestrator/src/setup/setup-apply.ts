@@ -29,6 +29,7 @@ import {
 import { migrateMcpConfigText } from './setup-mcp-config.ts'
 import { type SetupAction, setupActionLine, setupActionPrerequisiteKinds } from './setup-planner.ts'
 import { applyMaintenanceSchedules } from './setup-schedule-runtime.ts'
+import { applySshWake } from './ssh-wake.ts'
 
 type AddAction = Extract<SetupAction, { kind: 'add' }>
 type SetAction = Extract<SetupAction, { kind: 'set' }>
@@ -362,10 +363,13 @@ function applySignInOrCloneAction(
   | ReturnType<typeof applyCloneProject>
   | ReturnType<typeof applyClaudeSignin>
   | ReturnType<typeof applyBrowserTools>
+  | ReturnType<typeof applySshWake>
   | null {
   if (action.kind === 'install-claude-signin')
     return applyClaudeSignin(action.project, process.env, action.probeError)
   if (action.kind === 'remove-claude-signin') return removeClaudeSignin()
+  if (action.kind === 'install-ssh-wake') return applySshWake(action.hosts)
+  if (action.kind === 'remove-ssh-wake') return applySshWake([])
   if (action.kind === 'install-browser-tools')
     return applyBrowserTools(action.claudeBin, action.sandboxRestricted, runner)
   if (action.kind === 'remove-browser-tools') return removeBrowserTools(action.claudeBin, runner)
