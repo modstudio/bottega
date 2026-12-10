@@ -49,6 +49,7 @@ test('list records permission-refused spaces and keeps rows from reachable membe
     const reader = createLegacyConfigReader(
       client({
         listSecrets: async (_environment, destination) => {
+          if (!destination) throw new Error('expected a destination space')
           if (destination.destinationSpaceId === 'space-b')
             throw new ConfigClientError('response', '/v1/config/secrets', status)
           return [legacyRow()] as ConfigSecret[]
