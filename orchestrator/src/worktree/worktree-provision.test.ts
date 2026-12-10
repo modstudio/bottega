@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   assertInstallTargetSafe,
+  type CloneProvisionMeasurement,
   copyDirectoryArgv,
   decideProvision,
   decideProvisionGroup,
@@ -116,7 +117,7 @@ test.skipIf(process.platform !== 'linux')(
     mkdirSync(join(source, 'nested'), { recursive: true })
     writeFileSync(join(source, 'nested', 'file.txt'), 'nested contents')
     symlinkSync('nested/file.txt', join(source, 'file-link'))
-    const measurements: Array<{ mechanism: string }> = []
+    const measurements: CloneProvisionMeasurement[] = []
 
     provisionWorktree(
       main,
