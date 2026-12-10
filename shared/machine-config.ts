@@ -432,8 +432,9 @@ export type MachineValueSource =
   | { kind: 'machine-file' }
   | { kind: 'default' }
 
-type MachineConfigEntryValue<Entry extends MachineConfigEntry> =
-  Entry['type'] extends 'integer' ? number : string
+type MachineConfigEntryValue<Entry extends MachineConfigEntry> = Entry['type'] extends 'integer'
+  ? number
+  : string
 
 function resolveMachineEnvironmentValue<Entry extends MachineConfigEntry>(
   entry: Entry,

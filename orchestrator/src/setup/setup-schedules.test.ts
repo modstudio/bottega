@@ -8,13 +8,13 @@ import {
   FIX_DEFECT_BACKSTOP_SECONDS,
   MONITOR_BACKSTOP_SECONDS,
 } from '../../../shared/launch-agent-render.ts'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import {
   LAUNCHD_TEMPLATE_PATHS,
   MAINTENANCE_SCHEDULE_LABELS,
   RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   SYSTEMD_UNITS,
 } from '../../../shared/schedule-policy.ts'
-import { setMachineValue } from '../../../shared/machine-config.ts'
 import {
   RECORD_SYNC_PENDING_MARKER,
   recordSyncQueueDirectory,

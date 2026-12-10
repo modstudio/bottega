@@ -4,7 +4,6 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { runningInstallationIdentity } from '../../../shared/install-root.ts'
 import { gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
@@ -68,9 +67,7 @@ export function scheduleConcernDirectory(environment: StateEnvironment = process
   return runtimeOpsDirectory(environment)
 }
 
-export function scheduleValues(
-  environment: ConfigEnvironment = process.env,
-): ScheduleRenderValues {
+export function scheduleValues(environment: NodeJS.ProcessEnv = process.env): ScheduleRenderValues {
   const identity = runningInstallationIdentity(import.meta.dir, environment)
   const spareStart = spareStartRenderValues(readMachineValue('spare.start_time', environment))
   return {
