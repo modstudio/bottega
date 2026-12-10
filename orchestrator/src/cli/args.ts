@@ -545,6 +545,7 @@ export const CLI_COMMANDS = new Set([
   'setup',
   'setup-ask',
   'sleep',
+  'wake',
   'spare',
   'spawns',
   'state',
