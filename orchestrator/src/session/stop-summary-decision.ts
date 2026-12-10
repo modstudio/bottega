@@ -35,6 +35,7 @@ export type StopSummaryOwedItem = {
 export type StopSummaryFacts = {
   now: string
   displayTimezone?: string | null
+  machineShortName?: string | null
   questionCounts: QuestionInboxCounts | null
   cursors: StopSummaryCursor[]
   epicWork?: Array<{ epic: string; queue: string[]; open: string[]; cursor: number }>
@@ -140,7 +141,9 @@ export function decideStopSummary(facts: StopSummaryFacts): StopSummaryDecision 
     : [`Could not read question inbox → ${PLATFORM_SLUG} question inbox --all --active`]
   if (facts.questionCounts && !questionLines.length) questionLines.push('Nothing waiting on you')
   const lines = [
-    `${formatStopTime(facts.now, facts.displayTimezone)}`,
+    facts.machineShortName
+      ? `${formatStopTime(facts.now, facts.displayTimezone)} · ${facts.machineShortName}`
+      : formatStopTime(facts.now, facts.displayTimezone),
     ...questionLines,
     ...(facts.epicWork ?? []).flatMap(epicWorkLines),
     ...facts.cursors.map(cursorLine),

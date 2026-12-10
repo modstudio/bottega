@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Command, CommanderError } from 'commander'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
-import { register } from './session.ts'
+import { readMachineShortName, register } from './session.ts'
 import { drainStdout } from './support.ts'
 
 async function runRegisteredCommand(argv: readonly string[]) {
@@ -84,4 +87,26 @@ test('session losses requires an explicit transcript selection', async () => {
   expect(result.code).toBe(1)
   expect(result.output).toContain('--session <id>')
   expect(result.output).toContain('--all')
+})
+
+async function shortNameFromConfig(machineToml: string | null): Promise<string | null> {
+  const config = mkdtempSync(join(tmpdir(), 'session-short-name-'))
+  try {
+    if (machineToml !== null) writeFileSync(join(config, 'machine.toml'), machineToml)
+    return await readMachineShortName({ BOTTEGA_CONFIG_HOME: config })
+  } finally {
+    rmSync(config, { recursive: true, force: true })
+  }
+}
+
+test('the Stop line reads the stored machine short name', async () => {
+  expect(await shortNameFromConfig('[machine]\nshort_name = "gx10-e5d9"\n')).toBe('gx10-e5d9')
+})
+
+test('no machine config gives no short name', async () => {
+  expect(await shortNameFromConfig(null)).toBeNull()
+})
+
+test('a malformed machine config gives no short name instead of failing the Stop summary', async () => {
+  expect(await shortNameFromConfig('[machine\nshort_name = ')).toBeNull()
 })
