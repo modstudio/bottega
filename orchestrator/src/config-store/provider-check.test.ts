@@ -6,7 +6,10 @@ test('declares provider checks and classifies bounded responses without exposing
     url: 'https://api.github.com/user',
     authorization: true,
   })
-  expect(declaredConfigCheck('hetzner/token')?.url).toContain('/v1/servers?per_page=1')
+  expect(declaredConfigCheck('hetzner/token')).toEqual({
+    url: 'https://api.hetzner.cloud/v1/servers?per_page=1',
+    authorization: true,
+  })
   expect(declaredConfigCheck('fixture/api-key')).toEqual({
     siblingPath: 'fixture/url',
     authorization: true,
