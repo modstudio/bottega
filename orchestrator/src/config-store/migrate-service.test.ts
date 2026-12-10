@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { configVariable, configVariableCollision } from '../../../shared/config-store.ts'
 import type { LegacyConfigReader, UnreachableLegacySpace } from './legacy-reader.ts'
 import type { ConfigMigrationMapping, LegacyConfigRow } from './migrate-decision.ts'
 import { createConfigMigrationService } from './migrate-service.ts'
@@ -35,6 +36,7 @@ function fixture(
     unopenable?: boolean
     failComparisonAfterWrite?: boolean
     checkError?: Error
+    checkCollision?: boolean
     omitFreshListing?: boolean
     unreachableSpaces?: UnreachableLegacySpace[]
   } = {},
@@ -43,6 +45,7 @@ function fixture(
   const values = new Map<string, string>()
   const writes: SetConfigInput[] = []
   const deletes: LegacyConfigRow[] = []
+  const checkedTargets: { path: string; variable: string }[] = []
   let wrote = false
   const legacy: LegacyConfigReader = {
     list: async () => ({
@@ -60,8 +63,16 @@ function fixture(
     },
   }
   const store = {
-    checkConfigValue: async () => {
+    checkConfigValue: async (input: SetConfigInput) => {
       if (options.checkError) throw options.checkError
+      if (options.checkCollision) {
+        const collision = configVariableCollision(input.path, checkedTargets)
+        if (collision)
+          throw new Error(
+            `config ${input.path} generates ${configVariable(input.path)}, already used by ${collision.path}; choose a non-colliding path`,
+          )
+        checkedTargets.push({ path: input.path, variable: configVariable(input.path) })
+      }
     },
     compareConfigValue: async (input: SetConfigInput) => {
       if (options.failComparisonAfterWrite && wrote) return 'different' as const
@@ -77,14 +88,23 @@ function fixture(
     listConfig: async () =>
       options.omitFreshListing
         ? []
-        : [...values.keys()].map((path) => ({
-            path,
-            ownerSpaceId: 'space-id',
-            scope: 'user',
-            projectId: null,
-            mode: 'default',
-            environment: 'local',
-          })),
+        : writes.length
+          ? writes.map((input) => ({
+              path: input.path,
+              ownerSpaceId: input.project.destinationSpaceId,
+              scope: input.scope === 'personal' ? ('user' as const) : ('space' as const),
+              projectId: input.project.id ?? null,
+              mode: input.mode ?? 'default',
+              environment: input.environment ?? 'local',
+            }))
+          : [...values.keys()].map((path) => ({
+              path,
+              ownerSpaceId: 'space-id',
+              scope: 'user' as const,
+              projectId: null,
+              mode: 'default' as const,
+              environment: 'local' as const,
+            })),
   } as unknown as ReturnType<typeof createConfigStore>
   return {
     service: createConfigMigrationService({ store, legacy }),
@@ -139,6 +159,39 @@ test('an unopenable row is listed and left in place', async () => {
   expect(state.writes).toEqual([])
   expect(state.deletes).toEqual([])
   expect(state.legacyRows).toHaveLength(1)
+})
+
+test('a skipped row is reported in dry and live runs and never written or deleted', async () => {
+  for (const dryRun of [true, false]) {
+    const state = fixture()
+    const report = await state.service.migrate({ LEGACY_TOKEN: { skip: true } }, { dryRun })
+    expect(report.items).toEqual([
+      expect.objectContaining({ legacyKey: 'LEGACY_TOKEN', status: 'skipped' }),
+    ])
+    expect(report.skipped).toBe(1)
+    expect(report.refusals).toEqual([])
+    expect(state.writes).toEqual([])
+    expect(state.deletes).toEqual([])
+    expect(state.legacyRows).toHaveLength(1)
+  }
+})
+
+test('one path in two destination spaces passes the store collision rule and migrates both', async () => {
+  const state = fixture({
+    rows: [row(), { ...row(), id: 'other-legacy-id', destinationSpaceId: 'other-space-id' }],
+    checkCollision: true,
+  })
+  const report = await state.service.migrate(mapping, { dryRun: false })
+  expect(report.refusals).toEqual([])
+  expect(report.items).toEqual([
+    expect.objectContaining({ destinationSpaceId: 'space-id', status: 'move' }),
+    expect.objectContaining({ destinationSpaceId: 'other-space-id', status: 'move' }),
+  ])
+  expect(state.writes.map((input) => input.project.destinationSpaceId)).toEqual([
+    'space-id',
+    'other-space-id',
+  ])
+  expect(state.deletes).toHaveLength(2)
 })
 
 test('open or post-write verification failure stops before every delete', async () => {

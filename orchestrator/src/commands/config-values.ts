@@ -98,19 +98,26 @@ export function parseConfigMigrationMapping(source: string): ConfigMigrationMapp
     )
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-    throw new Error('--mapping must be a JSON object from variable name to {"path","type"}')
+    throw new Error(
+      '--mapping must be a JSON object from variable name to {"path":string,"type":string} or {"skip":true}',
+    )
   const mapping: ConfigMigrationMapping = {}
   for (const [name, entry] of Object.entries(parsed)) {
-    if (
-      !entry ||
-      typeof entry !== 'object' ||
-      Array.isArray(entry) ||
-      Object.keys(entry).some((key) => key !== 'path' && key !== 'type') ||
-      typeof (entry as { path?: unknown }).path !== 'string' ||
-      typeof (entry as { type?: unknown }).type !== 'string'
-    )
-      throw new Error(`--mapping entry ${name} must contain only string path and type fields`)
-    mapping[name] = entry as { path: string; type: string }
+    const keys =
+      entry && typeof entry === 'object' && !Array.isArray(entry) ? Object.keys(entry) : []
+    const targetEntry =
+      keys.length === 2 &&
+      keys.includes('path') &&
+      keys.includes('type') &&
+      typeof (entry as { path?: unknown }).path === 'string' &&
+      typeof (entry as { type?: unknown }).type === 'string'
+    const skipEntry =
+      keys.length === 1 && keys[0] === 'skip' && (entry as { skip?: unknown }).skip === true
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || (!targetEntry && !skipEntry))
+      throw new Error(
+        `--mapping entry ${name} must be exactly {"path":string,"type":string} or {"skip":true}`,
+      )
+    mapping[name] = entry as ConfigMigrationMapping[string]
   }
   return mapping
 }
@@ -212,7 +219,7 @@ function registerMigrateConfigCommand(config: Command, ports: ConfigCommandPorts
     .command('migrate')
     .requiredOption(
       '--mapping <file>',
-      'JSON map from legacy variable or typed key to a path and a sealed type',
+      'JSON map to {"path":"provider/name/type","type":"token"} or {"skip":true}; skip leaves the row unmigrated and undeleted until the legacy table retires; skipped counts rows left in place and migrated covers rows moved',
     )
     .option('--dry-run', 'open and report every move without writing or deleting')
     .description('move legacy sealed values into typed configuration paths')
@@ -231,6 +238,7 @@ function registerMigrateConfigCommand(config: Command, ports: ConfigCommandPorts
           status: report.refusals.length ? 'refused' : options.dryRun ? 'dry-run' : 'migrated',
           moved: report.moved,
           deleted: report.deleted,
+          skipped: report.skipped,
         }),
       )
       if (report.refusals.length) ports.refuse()
