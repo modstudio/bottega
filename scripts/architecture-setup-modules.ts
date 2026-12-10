@@ -488,6 +488,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/env-values.ts',
       '../../../shared/install-root.ts',
       '../../../shared/machine-config.ts',
+      '../../../shared/runtime-assets.ts',
       '../../../shared/schedule-policy.ts',
       '../../../shared/state-directory.ts',
       '../spare/spare-decisions.ts',

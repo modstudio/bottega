@@ -4,7 +4,6 @@
     "knip.jsonc": "production entry declaration, not a user-facing remedy",
     "knip.production.jsonc": "production entry declaration, not a user-facing remedy",
     "ops/bin/brew-auto-upgrade.sh": "macOS maintenance job by design",
-    "ops/bin/docker-prune.sh": "macOS launchd job implementation by design",
     "ops/bin/projects-morning-refresh.sh": "macOS desktop maintenance job by design",
     "ops/install.sh": "macOS launchd installer by design",
     "orchestrator/src/setup/setup-schedules.ts": "darwin schedule adapter selected by the platform dispatch",

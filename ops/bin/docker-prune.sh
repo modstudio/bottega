@@ -1,14 +1,24 @@
 #!/bin/bash
-# Reclaim old Docker build cache and dangling images, run daily by launchd.
+# Reclaim old Docker build cache and dangling images, run daily by the platform scheduler.
 set -euo pipefail
 
-export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  docker_prune_log_directory="$HOME/Library/Logs/docker-prune"
+else
+  if [[ -z "${DOCKER_PRUNE_LOG_DIRECTORY:-}" ]]; then
+    echo "DOCKER_PRUNE_LOG_DIRECTORY is required on Linux; the systemd unit sets it." >&2
+    exit 64
+  fi
+  docker_prune_log_directory="$DOCKER_PRUNE_LOG_DIRECTORY"
+fi
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib-logrotate.sh"
-start_dated_log "$HOME/Library/Logs/docker-prune" 30
+start_dated_log "$docker_prune_log_directory" 30
 
 echo "===== $(date '+%Y-%m-%d %H:%M:%S') : starting ====="
 
+# Docker availability is intentionally a run-time self-skip, not a setup-time condition.
 if ! command -v docker >/dev/null 2>&1; then
   echo "Docker prune skipped because Docker was unavailable: no docker command on PATH."
   echo "===== $(date '+%Y-%m-%d %H:%M:%S') : skipped ====="

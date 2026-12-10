@@ -1,0 +1,10 @@
+[Unit]
+Description=Prune old Docker build cache and dangling images daily
+
+[Timer]
+OnCalendar=*-*-* 05:30:00
+Persistent=true
+Unit=orch-docker-prune.service
+
+[Install]
+WantedBy=timers.target

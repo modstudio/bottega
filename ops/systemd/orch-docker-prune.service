@@ -1,0 +1,13 @@
+[Unit]
+Description=Prune old Docker build cache and dangling images
+
+[Service]
+Type=oneshot
+ExecStart="__CONCERN__/bin/docker-prune.sh"
+Nice=10
+IOSchedulingClass=idle
+Environment="PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:__HOME__/.local/bin"
+Environment="HOME=__HOME__"
+Environment="__STATE_HOME_ENV__=__STATE_HOME__"
+Environment="DOCKER_PRUNE_LOG_DIRECTORY=__STATE_HOME__/logs/docker-prune"
+WorkingDirectory=%h

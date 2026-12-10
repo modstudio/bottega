@@ -6,8 +6,13 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readEnvValues } from '../../../shared/env-values.ts'
 import { runningInstallationIdentity } from '../../../shared/install-root.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
+import { runtimeOpsDirectory } from '../../../shared/runtime-assets.ts'
 import { schedulePlatformSupported } from '../../../shared/schedule-policy.ts'
-import { resolveStateRoot, STATE_HOME_ENV } from '../../../shared/state-directory.ts'
+import {
+  resolveStateRoot,
+  STATE_HOME_ENV,
+  type StateEnvironment,
+} from '../../../shared/state-directory.ts'
 import { minutesOfDay } from '../spare/spare-decisions.ts'
 import type {
   LongRunningScheduleRestartResult,
@@ -55,12 +60,18 @@ export function spareStartRenderValues(
   }
 }
 
+/** Resolve the ops concern containing the shipped docker-prune runtime assets. */
+export function scheduleConcernDirectory(environment: StateEnvironment = process.env): string {
+  return runtimeOpsDirectory(environment)
+}
+
 function scheduleValues(): ScheduleRenderValues {
   const identity = runningInstallationIdentity(import.meta.dir, process.env)
   const spareStart = spareStartRenderValues(readMachineValue('spare.start_time'))
   return {
     bottegaBin: process.execPath,
     installationRoot: identity.root,
+    concernDirectory: scheduleConcernDirectory(),
     home: homedir(),
     stateHomeEnvironment: STATE_HOME_ENV,
     stateHome: resolveStateRoot(process.env),

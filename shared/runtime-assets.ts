@@ -62,6 +62,11 @@ export function runtimeAssetRoot(environment: StateEnvironment = process.env): s
   return realpathSync(extractedRuntimeRoot(environment))
 }
 
+/** Resolve the ops directory shared by its declared runtime assets. */
+export function runtimeOpsDirectory(environment: StateEnvironment = process.env): string {
+  return join(runtimeAssetRoot(environment), 'ops')
+}
+
 /** Resolve a declared runtime asset to a verified, ordinary filesystem path. */
 export function runtimeAssetPath(
   packagePath: string,

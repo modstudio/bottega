@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from './brand.ts'
 export const COLLECT_SCHEDULE_LABEL = 'com.user.hub-collect' as const
 export const RECORD_TUNNEL_SCHEDULE_LABEL = 'com.user.record-tunnel' as const
 export const MACHINE_SLEEP_SCHEDULE_LABEL = 'com.user.machine-sleep' as const
+const DOCKER_PRUNE_SCHEDULE_LABEL = 'com.user.docker-prune' as const
 export const RETIRED_LAUNCHD_SCHEDULE_LABELS = ['com.user.local-model-tunnel'] as const
 
 export const MAINTENANCE_SCHEDULE_LABELS = [
@@ -14,6 +15,7 @@ export const MAINTENANCE_SCHEDULE_LABELS = [
   'com.user.orch-load-sample',
   'com.user.orch-fix-defect',
   'com.user.orch-spare',
+  DOCKER_PRUNE_SCHEDULE_LABEL,
   'com.user.orch-record-sync',
   RECORD_TUNNEL_SCHEDULE_LABEL,
   'com.user.orch-board-watch',
@@ -33,6 +35,7 @@ export const LAUNCHD_TEMPLATE_PATHS: Record<MaintenanceScheduleLabel, string> = 
   'com.user.orch-load-sample': 'ops/launchd/com.user.orch-load-sample.plist.template',
   'com.user.orch-fix-defect': 'ops/launchd/com.user.orch-fix-defect.plist.template',
   'com.user.orch-spare': 'ops/launchd/com.user.orch-spare.plist.template',
+  [DOCKER_PRUNE_SCHEDULE_LABEL]: 'ops/launchd/com.user.docker-prune.plist.template',
   'com.user.orch-record-sync': 'ops/launchd/com.user.orch-record-sync.plist.template',
   'com.user.orch-board-watch': 'ops/launchd/com.user.orch-board-watch.plist.template',
   [RECORD_TUNNEL_SCHEDULE_LABEL]: 'ops/launchd/com.user.record-tunnel.plist.template',
@@ -48,7 +51,6 @@ export const LAUNCHD_ONLY_LABELS: Record<string, string> = {
   'com.user.orch-canon-audit': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
   'com.user.orch-canon-mirror': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
   'com.user.hub-note-maintenance': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
-  'com.user.docker-prune': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
 }
 
 export const SYSTEMD_TEMPLATE_DIRECTORY = 'ops/systemd'
@@ -61,6 +63,7 @@ export const SYSTEMD_UNITS: Record<MaintenanceScheduleLabel, readonly string[]> 
   'com.user.orch-load-sample': ['orch-load-sample.service', 'orch-load-sample.timer'],
   'com.user.orch-fix-defect': ['orch-fix-defect.service', 'orch-fix-defect.timer'],
   'com.user.orch-spare': ['orch-spare.service', 'orch-spare.timer'],
+  [DOCKER_PRUNE_SCHEDULE_LABEL]: ['orch-docker-prune.service', 'orch-docker-prune.timer'],
   'com.user.orch-record-sync': [
     'orch-record-sync.service',
     'orch-record-sync.timer',
@@ -96,7 +99,7 @@ export const NOT_SCHEDULED_BY_THIS_INSTALL = 'not scheduled by this install' as 
 export const SCHEDULED_BY_THIS_INSTALL = { scheduled: true, reason: null } as const
 
 export const MAINTENANCE_SCHEDULE_DESCRIPTION =
-  'scheduled sweep, monitor, load sampling, defect repair, spare work, record sync, board watching, hub collection, machine sleep, and the record tunnel' as const
+  'scheduled sweep, monitor, load sampling, defect repair, spare work, Docker prune, record sync, board watching, hub collection, machine sleep, and the record tunnel' as const
 
 export type CheckoutScheduleOwnerFact = {
   label: string
