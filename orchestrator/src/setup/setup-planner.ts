@@ -33,6 +33,7 @@ import type {
 } from './setup-mcp.ts'
 import type { McpConfigMigration } from './setup-mcp-config.ts'
 import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
+import { scheduleGaps } from './linux-host-notices.ts'
 import type { SshWakeHost } from './ssh-wake.ts'
 
 export type SetupAnswers = Record<string, string>
@@ -316,9 +317,7 @@ function plannedScheduleActions(plan: SetupPlan, selectedLevel: MachineLevel): S
     schedulePlatformSupported(platform) &&
     machine.installationKind === 'distribution' &&
     selectedLevel === 'full' &&
-    (machine.schedules ?? []).some(
-      (schedule) => !schedule.installed || !schedule.loaded || !schedule.definitionMatches,
-    )
+    scheduleGaps(machine.schedules ?? []).length > 0
   return hasInstalledRetiredSchedule || hasDriftedSchedule ? [{ kind: 'install-schedules' }] : []
 }
 

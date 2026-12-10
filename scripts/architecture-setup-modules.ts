@@ -91,7 +91,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './wsl-systemd-remedy.ts',
       '../../../shared/bounded-process.ts',
     ],
-    typeOnlyAllowed: [],
+    typeOnlyAllowed: ['./linux-host-notices.ts'],
     reason: 'Keep read-only machine setup facts independent of stores, agents, routing, and CLI.',
   },
   {
@@ -266,6 +266,23 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     reason: 'Keep repository detection independent of stores, setup policy, and CLI grammar.',
   },
   {
+    name: 'linux-host-notices-boundary',
+    file: 'orchestrator/src/setup/linux-host-notices.ts',
+    allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/schedule-policy.ts',
+      './wsl-systemd-remedy.ts',
+    ],
+    typeOnlyAllowed: [
+      '../../../shared/install-root.ts',
+      '../../../shared/machine-config.ts',
+      './setup-notice-types.ts',
+      './setup-schedule-policy.ts',
+    ],
+    reason:
+      'Keep Linux host notice and schedule-gap decisions pure and shared by setup and doctor.',
+  },
+  {
     name: 'setup-engine-boundary',
     file: 'orchestrator/src/setup/setup-engine.ts',
     allowed: [
@@ -274,6 +291,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './developer-node.ts',
       './docker-prerequisites.ts',
       './harness-install-prerequisites.ts',
+      './linux-host-notices.ts',
       './provider-credential-trust-notice.ts',
       './setup-github-token.ts',
       './setup-mcp.ts',
@@ -362,6 +380,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-agent-declarations.ts',
       './browser-tools.ts',
       './setup-engine.ts',
+      './linux-host-notices.ts',
       './setup-toolchain.ts',
     ],
     typeOnlyAllowed: [

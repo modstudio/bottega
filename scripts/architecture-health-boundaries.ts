@@ -34,6 +34,13 @@ export const healthModules = [
     ],
   },
   {
+    file: 'orchestrator/src/health/linux-host-doctor.ts',
+    allowed: [
+      'orchestrator/src/setup/linux-host-notices.ts',
+      'orchestrator/src/setup/setup-facts.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/health/installation-doctor.ts',
     allowed: [
       'shared/brand.ts',
@@ -48,6 +55,7 @@ export const healthModules = [
       'orchestrator/src/health/claude-signin-doctor.ts',
       'orchestrator/src/health/doctor-reporter.ts',
       'orchestrator/src/health/launch-agent-doctor.ts',
+      'orchestrator/src/health/linux-host-doctor.ts',
     ],
   },
   {
@@ -135,6 +143,17 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'Keep doctor independent of transports, routing, run control, the CLI, and reviews by value.',
   },
   {
+    name: 'linux-host-doctor-boundary',
+    file: 'orchestrator/src/health/linux-host-doctor.ts',
+    allowed: [
+      'orchestrator/src/setup/linux-host-notices.ts',
+      'orchestrator/src/setup/setup-facts.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep Linux doctor on the shared notice decision and sole setup fact gatherer, with no second host reader.',
+  },
+  {
     name: 'installation-doctor-boundary',
     file: 'orchestrator/src/health/installation-doctor.ts',
     allowed: [
@@ -150,6 +169,7 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/health/claude-signin-doctor.ts',
       'orchestrator/src/health/doctor-reporter.ts',
       'orchestrator/src/health/launch-agent-doctor.ts',
+      'orchestrator/src/health/linux-host-doctor.ts',
     ],
     typeOnlyAllowed: [],
     reason:

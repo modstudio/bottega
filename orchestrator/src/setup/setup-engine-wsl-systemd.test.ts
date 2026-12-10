@@ -46,3 +46,34 @@ test('names the WSL systemd steps only when schedules need an unreachable manage
     ),
   ).toBe(false)
 })
+
+test('characterizes the Linux host notices before they are shared with doctor', () => {
+  const notices = noticesFor({
+    scheduleLinger: false,
+    scheduleUser: 'operator',
+    schedules: [
+      {
+        label: 'com.user.record-tunnel',
+        installed: true,
+        loaded: true,
+        definitionMatches: true,
+      },
+    ],
+  }).filter(
+    ({ message }) =>
+      message.startsWith('systemd user manager') || message.includes('linger is off'),
+  )
+
+  expect(notices).toEqual([
+    {
+      message: 'systemd user manager is unavailable in WSL',
+      fix: wslSystemdSteps(),
+      blocking: false,
+    },
+    {
+      message: 'systemd user timers and the record tunnel stop at logout because linger is off',
+      fix: 'loginctl enable-linger operator',
+      blocking: false,
+    },
+  ])
+})

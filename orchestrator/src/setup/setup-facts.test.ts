@@ -9,6 +9,7 @@ import {
   classifySetupFacts,
   gatherDockerFactWhenRequired,
   gatherKeystoreSetupFact,
+  gatherLinuxHostFacts,
   type HarnessName,
   KNOWN_HARNESSES,
 } from './setup-facts.ts'
@@ -85,6 +86,23 @@ test('keeps non-Linux WSL and schedule manager facts absent', () => {
 
   expect(captured.os.wsl).toBe(false)
   expect(captured.scheduleManager).toBeNull()
+})
+
+test('keeps unreadable Linux schedule facts unknown', () => {
+  const captured = gatherLinuxHostFacts({
+    platform: 'linux',
+    procVersion: () => 'Linux version 6.1.0',
+    installationKind: () => 'distribution',
+    machineLevel: () => 'full',
+    schedules: () => {
+      throw new Error('systemctl output unreadable')
+    },
+    scheduleManager: () => true,
+    scheduleLinger: () => true,
+    scheduleUser: () => 'operator',
+  })
+
+  expect(captured.schedules).toBeNull()
 })
 
 test('does not probe Docker when no discovered repository needs it', async () => {

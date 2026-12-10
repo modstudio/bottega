@@ -5,7 +5,6 @@ import { PLATFORM_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../s
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import {
   MAINTENANCE_SCHEDULE_DESCRIPTION,
-  RECORD_TUNNEL_SCHEDULE_LABEL,
   schedulePlatformSupported,
 } from '../../../shared/schedule-policy.ts'
 import type { Project, ProjectSettings } from '../project/projects.ts'
@@ -31,6 +30,7 @@ import type { SetupFacts } from './setup-facts.ts'
 import type { GitHubTokenProbe } from './setup-gh-sign-in.ts'
 import { githubTokenSetRemedy } from './setup-github-token.ts'
 import type { LegacyPathSymlink } from './setup-legacy-path.ts'
+import { linuxHostNotices } from './linux-host-notices.ts'
 import {
   HARNESS_MCP_CATALOGUE,
   type HarnessInstallRoute,
@@ -50,7 +50,6 @@ import type { McpConfigMigration } from './setup-mcp-config.ts'
 import type { SetupNotice } from './setup-notice-types.ts'
 import { INFERRED_RECIPE_PATH, inferredRecipeContent, proposedGate } from './setup-toolchain.ts'
 import type { SshWakePlanFact } from './ssh-wake.ts'
-import { wslSystemdRemedy } from './wsl-systemd-remedy.ts'
 
 export type { SetupNotice } from './setup-notice-types.ts'
 
@@ -411,14 +410,6 @@ function ghSignedOutFix(probe: GitHubTokenProbe): string {
     : `gh auth login --hostname github.com; or ${githubTokenSetRemedy()}`
 }
 
-function systemdLingerMessage(schedules: SetupFacts['schedules']): string {
-  return schedules.some(
-    ({ label, installed }) => label === RECORD_TUNNEL_SCHEDULE_LABEL && installed,
-  )
-    ? 'systemd user timers and the record tunnel stop at logout because linger is off'
-    : 'systemd user timers stop at logout because linger is off'
-}
-
 function dockerNotices(machine: SetupFacts, repositories: RepositoryFacts[]): SetupNotice[] {
   if ((machine.machineLevel !== 'full' && machine.machineLevel !== null) || !machine.docker)
     return []
@@ -430,13 +421,6 @@ function dockerNotices(machine: SetupFacts, repositories: RepositoryFacts[]): Se
       .filter(({ runsThroughDocker }) => runsThroughDocker)
       .map(({ name }) => name),
   })
-}
-
-function wslSystemdNotices(machine: SetupFacts, schedulesRequired: boolean): SetupNotice[] {
-  const fix = schedulesRequired ? wslSystemdRemedy(machine) : null
-  return fix
-    ? [{ message: 'systemd user manager is unavailable in WSL', fix, blocking: false }]
-    : []
 }
 
 function machineNotices(
@@ -474,20 +458,19 @@ function machineNotices(
     }
   }
   notices.push(...dockerNotices(machine, repositories))
-  if (machine.installationKind === 'distribution' && machine.os?.platform === 'linux') {
-    const schedulesRequired =
-      (machine.schedules ?? []).some(({ installed }) => installed) ||
-      machine.machineLevel === 'full' ||
-      machine.machineLevel === null
-    notices.push(...wslSystemdNotices(machine, schedulesRequired))
-    if (machine.scheduleLinger === false && schedulesRequired) {
-      notices.push({
-        message: systemdLingerMessage(machine.schedules ?? []),
-        fix: `loginctl enable-linger ${machine.scheduleUser ?? '<user>'}`,
-        blocking: false,
-      })
-    }
-  } else if (
+  notices.push(
+    ...linuxHostNotices({
+      platform: machine.os.platform,
+      wsl: machine.os.wsl,
+      installationKind: machine.installationKind,
+      machineLevel: machine.machineLevel,
+      schedules: machine.schedules,
+      scheduleManager: machine.scheduleManager,
+      scheduleLinger: machine.scheduleLinger,
+      scheduleUser: machine.scheduleUser,
+    }),
+  )
+  if (
     machine.installationKind === 'distribution' &&
     (machine.os?.platform === undefined || !schedulePlatformSupported(machine.os.platform))
   ) {
