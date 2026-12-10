@@ -389,6 +389,26 @@ test('macOS nightly workflow requires every proof job', () => {
   )
 })
 
+test('macOS nightly workflow requires the launchd templates job', () => {
+  const workflow = readMacosNightlyWorkflow()
+  const start = workflow.indexOf('  launchd-templates:')
+  const end = workflow.indexOf('  migration-compatibility:', start)
+  expect(() => checkMacosNightlyWorkflow(workflow.slice(0, start) + workflow.slice(end))).toThrow(
+    'is missing the launchd-templates job; add the launchd-templates macOS proof',
+  )
+})
+
+test('macOS nightly launchd templates job runs its check command', () => {
+  expect(() =>
+    checkMacosNightlyWorkflow(
+      readMacosNightlyWorkflow().replace(
+        'run: bun scripts/check-launchd-templates.ts',
+        'run: bun scripts/check-launchd-templates.ts --stale-flag',
+      ),
+    ),
+  ).toThrow('launchd-templates job must run bun scripts/check-launchd-templates.ts')
+})
+
 test('macOS nightly workflow requires macos-15', () => {
   expect(() =>
     checkMacosNightlyWorkflow(
