@@ -119,6 +119,48 @@ test('a mapping for a typed row is unused because typed columns own its target',
   expect(decision.unusedMappings).toEqual([typed.key])
 })
 
+test('a plain-typed row without a mapping is refused with a sealed-type remedy', () => {
+  const typed = row({
+    key: 'postgres/owner/url#default@local',
+    provider: 'postgres',
+    name: 'owner',
+    type: 'url',
+  })
+  const decision = decideConfigMigrationTargets([typed], {})
+  expect(decision.targets).toEqual([])
+  expect(decision.refusals).toEqual([
+    'legacy config postgres/owner/url#default@local has no mapping; add a mapping entry with a sealed type to --mapping and retry',
+  ])
+})
+
+test('a plain-typed row uses its legacy-key mapping to a sealed type', () => {
+  const typed = row({
+    key: 'postgres/owner/url#default@local',
+    provider: 'postgres',
+    name: 'owner',
+    type: 'url',
+  })
+  const decision = decideConfigMigrationTargets([typed], {
+    [typed.key]: { path: 'postgres/owner/connection-url', type: 'connection-url' },
+  })
+  expect(decision.refusals).toEqual([])
+  expect(decision.targets[0]?.input).toMatchObject({
+    path: 'postgres/owner/connection-url',
+    type: 'connection-url',
+  })
+  expect(decision.unusedMappings).toEqual([])
+})
+
+test('a mapping entry with a plain type is refused by entry name', () => {
+  const decision = decideConfigMigrationTargets([row()], {
+    LEGACY_TOKEN: { path: 'fixture/url', type: 'url' },
+  })
+  expect(decision.targets).toEqual([])
+  expect(decision.refusals).toEqual([
+    'mapping LEGACY_TOKEN has plain type url; the legacy value is sealed, so use a sealed type',
+  ])
+})
+
 test('count comparison reports only mismatched personal, shared, project, and account scopes', () => {
   const decision = decideConfigMigrationTargets(
     [
