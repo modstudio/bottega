@@ -1,6 +1,59 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import { CALLER_HEADER_NAME, recordCallerToken } from '../../../shared/record-caller.ts'
 import { createWorkerRecordClient, workerRecordBaseUrl } from './worker-record-client.ts'
+
+test('a worker task read resolves the hub address from machine config', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'worker-record-machine-config-'))
+  const previousConfigHome = process.env.BOTTEGA_CONFIG_HOME
+  const previousHostedUrl = process.env.BOTTEGA_HOSTED_URL
+  const requests: string[] = []
+  try {
+    process.env.BOTTEGA_CONFIG_HOME = root
+    delete process.env.BOTTEGA_HOSTED_URL
+    setMachineValue('hub.url', 'https://hub.example.test')
+    const client = createWorkerRecordClient({
+      recordApiBaseUrl: 'https://record-api.test',
+      credential: async () => 'host-token',
+      fetch: (async (input: RequestInfo | URL) => {
+        requests.push(String(input))
+        return Response.json({ task: {}, comments: [], documents: [] })
+      }) as unknown as typeof fetch,
+    })
+
+    await client.task('DEV-2790', '01990000-0000-7000-8000-000000002790')
+
+    expect(requests).toEqual(['https://hub.example.test/v1/tasks/DEV-2790'])
+  } finally {
+    if (previousConfigHome === undefined) delete process.env.BOTTEGA_CONFIG_HOME
+    else process.env.BOTTEGA_CONFIG_HOME = previousConfigHome
+    if (previousHostedUrl === undefined) delete process.env.BOTTEGA_HOSTED_URL
+    else process.env.BOTTEGA_HOSTED_URL = previousHostedUrl
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a worker record client refuses an unset hub address with the machine config remedy', () => {
+  const root = mkdtempSync(join(tmpdir(), 'worker-record-machine-config-unset-'))
+  const previousConfigHome = process.env.BOTTEGA_CONFIG_HOME
+  const previousHostedUrl = process.env.BOTTEGA_HOSTED_URL
+  try {
+    process.env.BOTTEGA_CONFIG_HOME = root
+    delete process.env.BOTTEGA_HOSTED_URL
+    expect(() => createWorkerRecordClient({ recordApiBaseUrl: 'https://record-api.test' })).toThrow(
+      'machine config set --machine hub.url <url>',
+    )
+  } finally {
+    if (previousConfigHome === undefined) delete process.env.BOTTEGA_CONFIG_HOME
+    else process.env.BOTTEGA_CONFIG_HOME = previousConfigHome
+    if (previousHostedUrl === undefined) delete process.env.BOTTEGA_HOSTED_URL
+    else process.env.BOTTEGA_HOSTED_URL = previousHostedUrl
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 test.each([
   ['/v1/task-flow/texts/text-id', 'https://record-api.test'],

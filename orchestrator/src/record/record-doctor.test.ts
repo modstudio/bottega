@@ -1,22 +1,72 @@
 import { Database } from 'bun:sqlite'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
+import { installRecordToken } from '../../test/fixtures/record-session.ts'
 import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fixtures/workflow.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { seedWorkflows } from '../workflow/workflow-seeds.ts'
 import {
   agentSecretChecks,
   decideRecordDoctorChecks,
+  diagnoseRecord,
   hostedHubDestinationlessWriteFacts,
   localQuestionCountForSpace,
   recordDoctorExitCode,
   redactRecordPasswords,
   unattributedShare,
 } from './record-doctor.ts'
+
+test('record doctor resolves the hosted hub address from machine config', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'record-doctor-machine-config-'))
+  const previousConfigHome = process.env.BOTTEGA_CONFIG_HOME
+  const previousHostedUrl = process.env.BOTTEGA_HOSTED_URL
+  const previousRecordApiUrl = process.env.BOTTEGA_RECORD_API_URL
+  const requests: string[] = []
+  const fetchMock = spyOn(globalThis, 'fetch').mockImplementation((async (input) => {
+    requests.push(String(input))
+    return Response.json({
+      windowStart: '2026-12-01T00:00:00.000Z',
+      unrecorded: 0,
+      counts: [],
+    })
+  }) as typeof fetch)
+  try {
+    process.env.BOTTEGA_CONFIG_HOME = root
+    delete process.env.BOTTEGA_HOSTED_URL
+    delete process.env.BOTTEGA_RECORD_API_URL
+    setMachineValue('hub.url', 'https://hub.example.test')
+    setMachineValue('record.api_url', 'https://record-api.example.test')
+    installRecordToken('record-token')
+
+    const checks = await diagnoseRecord()
+
+    expect(requests).toContain('https://hub.example.test/v1/health/no-destination-writes')
+    expect(checks.find((check) => check.name === 'destination-less hosted hub writes')).toEqual({
+      name: 'destination-less hosted hub writes',
+      status: 'pass',
+      detail: '0 since 2026-12-01T00:00:00.000Z, last at none',
+      section: 'customer',
+    })
+  } finally {
+    installRecordToken(null)
+    fetchMock.mockRestore()
+    if (previousConfigHome === undefined) delete process.env.BOTTEGA_CONFIG_HOME
+    else process.env.BOTTEGA_CONFIG_HOME = previousConfigHome
+    if (previousHostedUrl === undefined) delete process.env.BOTTEGA_HOSTED_URL
+    else process.env.BOTTEGA_HOSTED_URL = previousHostedUrl
+    if (previousRecordApiUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+    else process.env.BOTTEGA_RECORD_API_URL = previousRecordApiUrl
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 describe('record doctor decisions', () => {
   const healthyFacts = {
