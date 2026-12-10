@@ -13,7 +13,7 @@ import type {
 } from '../workflow/task-flow-store-types.ts'
 import { compareQuestionsByAsk } from './question-order.ts'
 import { questionStore } from './question-store.ts'
-import type { QuestionStore } from './question-store-types.ts'
+import type { QueriedInboxQuestion, QuestionStore } from './question-store-types.ts'
 
 export async function questionProjectSpace(
   database: Database,
@@ -112,12 +112,12 @@ export async function openQuestionStages(
 
 export async function inboxQuestionGroups(database: Database): Promise<{
   workflow: TaskFlowInboxQuestionRow[]
-  run: Record<string, unknown>[]
+  run: QueriedInboxQuestion[]
 }> {
   const items = (await questionStore(database).read({ read: 'inbox' })).items
   return {
     workflow: items.filter((row) => 'cursor_record_id' in row) as TaskFlowInboxQuestionRow[],
-    run: items.filter((row) => 'run_record_id' in row) as Record<string, unknown>[],
+    run: items.filter((row) => 'run_record_id' in row) as QueriedInboxQuestion[],
   }
 }
 

@@ -180,6 +180,7 @@ export type TaskFlowWaitingQuestionRow = {
   workflow_cursor_record_id: string
   project: string
   question_record_id: string
+  machine_id: string
   task_key: string | null
   question: string
   waiting_since: string
@@ -225,6 +226,7 @@ export type TaskFlowKeylessSessionCursorRow = {
 export type TaskFlowInboxQuestionRow = {
   number: number
   record_id: string
+  machine_id: string
   asked_at: string
   question: string
   cursor_record_id: number

@@ -22,28 +22,82 @@ import {
   renderMaintenanceSchedule,
   requiredMaintenanceLabels,
 } from './setup-schedule-policy.ts'
+import { decideScheduleRemoval, decideSkippedScheduleRemoval } from './setup-schedule-removal.ts'
 import { spareStartRenderValues } from './setup-schedule-runtime.ts'
 import { restartLongRunningLaunchdSchedules } from './setup-schedules.ts'
 import { restartLongRunningSystemdSchedules } from './setup-systemd-schedules.ts'
 
 const skipFacts = {
+  platform: 'linux' as const,
   modelHostAlias: '',
   recordTunnelApp: '',
   flyctlOnPath: false,
+  machineSleepProvider: '',
 }
+
+test('skipped schedule removal disables enabled or active units before removing definitions', () => {
+  expect(
+    decideScheduleRemoval({
+      activationUnits: [
+        { name: 'enabled.timer', enabled: true, active: false },
+        { name: 'active.path', enabled: false, active: true },
+        { name: 'absent.timer', enabled: false, active: false },
+      ],
+      installedUnits: ['enabled.timer', 'enabled.service'],
+    }),
+  ).toEqual({
+    disableUnits: ['enabled.timer', 'active.path'],
+    removeUnits: ['enabled.timer', 'enabled.service'],
+    daemonReload: true,
+  })
+})
+
+test('skipped schedule removal owes no reload when no definitions are installed', () => {
+  expect(
+    decideScheduleRemoval({
+      activationUnits: [{ name: 'stale.timer', enabled: true, active: false }],
+      installedUnits: [],
+    }),
+  ).toEqual({ disableUnits: ['stale.timer'], removeUnits: [], daemonReload: false })
+})
+
+test('systemd preserves installed units for skipped schedules other than machine sleep', () => {
+  expect(
+    decideSkippedScheduleRemoval('com.user.record-tunnel', 'record.tunnel_app is unset', {
+      activationUnits: [{ name: 'record-tunnel.service', enabled: true, active: true }],
+      installedUnits: ['record-tunnel.service'],
+    }),
+  ).toEqual({ disableUnits: [], removeUnits: [], daemonReload: false })
+})
+
+test('launchd preserves an installed plist for skipped schedules other than machine sleep', () => {
+  expect(
+    decideSkippedScheduleRemoval('com.user.local-model-tunnel', 'model host alias is unset', {
+      activationUnits: [{ name: 'com.user.local-model-tunnel', enabled: false, active: true }],
+      installedUnits: ['/Library/LaunchAgents/com.user.local-model-tunnel.plist'],
+    }),
+  ).toEqual({ disableUnits: [], removeUnits: [], daemonReload: false })
+})
 
 test('schedule install plan uses the canonical labels and shared skip decision', () => {
   expect(maintenanceSchedulePlan(skipFacts)).toEqual(
     MAINTENANCE_SCHEDULE_LABELS.map((label) => ({
       label,
-      skipReason: label === 'com.user.record-tunnel' ? 'record.tunnel_app is unset' : null,
+      skipReason:
+        label === 'com.user.record-tunnel'
+          ? 'record.tunnel_app is unset'
+          : label === 'com.user.machine-sleep'
+            ? 'machine.sleep.provider is unset'
+            : null,
     })),
   )
 })
 
 test('required schedules are the unskipped canonical labels only at full level', () => {
   expect(requiredMaintenanceLabels(skipFacts, 'full')).toEqual(
-    MAINTENANCE_SCHEDULE_LABELS.filter((label) => label !== 'com.user.record-tunnel'),
+    MAINTENANCE_SCHEDULE_LABELS.filter(
+      (label) => label !== 'com.user.record-tunnel' && label !== 'com.user.machine-sleep',
+    ),
   )
   expect(requiredMaintenanceLabels(skipFacts, 'record')).toEqual([])
 })
@@ -63,7 +117,12 @@ test('malformed spare start time skips only the spare schedule with the clearing
     recordTunnelRemotePort: 5432,
   }
   const plan = maintenanceSchedulePlan(
-    { modelHostAlias: 'model-host', recordTunnelApp: 'record-app', flyctlOnPath: true },
+    {
+      modelHostAlias: 'model-host',
+      recordTunnelApp: 'record-app',
+      flyctlOnPath: true,
+      machineSleepProvider: 'hetzner',
+    },
     values,
   )
   expect(plan.find(({ label }) => label === 'com.user.orch-spare')?.skipReason).toBe(
@@ -90,6 +149,12 @@ test('spare start time renders valid hours and minutes', () => {
     spareStartMinute: 7,
     spareSkipReason: null,
   })
+})
+
+test('machine sleep schedule follows the provider opt-in and is removed from the desired set when unset', () => {
+  expect(
+    requiredMaintenanceLabels({ ...skipFacts, machineSleepProvider: 'hetzner' }, 'full'),
+  ).toContain('com.user.machine-sleep')
 })
 
 test('distribution schedule rendering replaces every placeholder for every label', () => {
@@ -258,6 +323,8 @@ test('systemd schedule units render every placeholder and preserve intervals and
         'Unit=orch-spare.service',
       ],
     ],
+    ['machine-sleep.service', ['machine sleep --if-idle']],
+    ['machine-sleep.timer', ['OnStartupSec=300', 'OnUnitActiveSec=300']],
     ['orch-record-sync.service', ['record push', 'record publish']],
     ['orch-record-sync.timer', ['OnStartupSec=60', 'OnUnitActiveSec=300']],
     ['orch-record-sync.path', [`DirectoryNotEmpty=${queue}`]],

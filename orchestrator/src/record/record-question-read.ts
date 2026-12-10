@@ -362,7 +362,7 @@ async function inboxRows(
   )
   const runs = (await tx.unsafe(
     `SELECT q.number,q.id::text record_id,q.space_id::text space_id,q.run_id::text run_record_id,owner.number run_number,
-      q.asked_at::text,q.question,q.options::text,q.recommendation,q.why,q.kind,q.jev_pick,q.jev_confidence,
+      q.asked_at::text,q.question,q.machine_id::text machine_id,q.options::text,q.recommendation,q.why,q.kind,q.jev_pick,q.jev_confidence,
       q.jev_probabilities::text,q.jev_error,q.answered_at::text,q.overturned_at::text,q.overturned_by,
       q.overturn_reason,q.replacement,q.filed_as,q.filed_ref,q.filed_record_id::text,q.filed_label,q.filed_at::text,
       owner.agent,owner.job,
@@ -387,7 +387,7 @@ async function inboxRows(
   const workflowOffset = Math.max(0, offset - runCount)
   const workflowLimit = requested === undefined ? undefined : Math.max(0, requested - runs.length)
   const workflows = (await tx.unsafe(
-    `SELECT q.number,q.id::text record_id,q.asked_at::text,q.question,stage.number cursor_record_id,
+    `SELECT q.number,q.id::text record_id,q.machine_id::text machine_id,q.asked_at::text,q.question,stage.number cursor_record_id,
       project.name project,stage.project_id::text project_record_id,stage.workflow workflow_slug,
       stage.mode mode_slug,stage.arguments::text args,
       ${RECORD_QUESTION_INBOX_STEP_COLUMNS},stage.session_id
@@ -409,7 +409,7 @@ async function rows(tx: SQL, input: QuestionReadInput): Promise<Row[]> {
     return limited(
       (await tx.unsafe(
         `SELECT stage.number id,stage.id::text workflow_cursor_record_id,project.name project,
-        q.id::text question_record_id,q.workflow_key task_key,q.question,q.asked_at::text waiting_since,
+        q.id::text question_record_id,q.workflow_key task_key,q.question,q.machine_id::text machine_id,q.asked_at::text waiting_since,
         stage.workflow workflow_slug,stage.mode mode_slug,stage.arguments::text args,stage.session_id
        FROM task_flow_stage stage JOIN question q ON q.workflow_cursor_record_id=stage.id
        JOIN project ON project.id=stage.project_id

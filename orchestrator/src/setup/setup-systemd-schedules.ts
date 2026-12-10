@@ -3,7 +3,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 /** Renders, observes, and installs Linux systemd user maintenance units. */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { readInstallAsset } from '../../../shared/embedded-assets.ts'
@@ -26,6 +26,7 @@ import {
   type ScheduleSetupFact,
   scheduledMaintenanceLabels,
 } from './setup-schedule-policy.ts'
+import { decideSkippedScheduleRemoval } from './setup-schedule-removal.ts'
 
 function systemdUnitDirectory(values: ScheduleRenderValues): string {
   const configHome = process.env.XDG_CONFIG_HOME || join(values.home, '.config')
@@ -65,6 +66,10 @@ export function systemdUserManagerAvailable(): boolean {
 
 function activeUnit(systemctl: string | null, name: string): boolean {
   return systemctl !== null && commandSucceeded([systemctl, '--user', 'is-active', name])
+}
+
+function enabledUnit(systemctl: string, name: string): boolean {
+  return commandSucceeded([systemctl, '--user', 'is-enabled', name])
 }
 
 /** Gather definition and activation facts without requiring a running user manager. */
@@ -168,6 +173,34 @@ async function writeChangedUnits(
   return changedNames
 }
 
+async function removeSkippedSystemdSchedule(
+  label: MaintenanceScheduleLabel,
+  skipReason: string,
+  systemctl: string,
+  directory: string,
+): Promise<void> {
+  const names = SYSTEMD_UNITS[label]
+  const decision = decideSkippedScheduleRemoval(label, skipReason, {
+    activationUnits:
+      label === 'com.user.machine-sleep'
+        ? systemdActivationUnits(label).map((name) => ({
+            name,
+            enabled: enabledUnit(systemctl, name),
+            active: activeUnit(systemctl, name),
+          }))
+        : [],
+    installedUnits:
+      label === 'com.user.machine-sleep'
+        ? names.filter((name) => existsSync(join(directory, name)))
+        : [],
+  })
+  for (const unit of decision.disableUnits) {
+    runSystemctl(systemctl, ['disable', '--now', unit])
+  }
+  for (const name of decision.removeUnits) await rm(join(directory, name), { force: true })
+  if (decision.daemonReload) runSystemctl(systemctl, ['daemon-reload'])
+}
+
 /** Install changed unit definitions and activate every timer and path unit. */
 export async function applySystemdMaintenanceSchedules(
   values: ScheduleRenderValues,
@@ -187,6 +220,7 @@ export async function applySystemdMaintenanceSchedules(
 
   for (const item of maintenanceSchedulePlan(gatherLaunchAgentSkipFacts(), values)) {
     if (item.skipReason) {
+      await removeSkippedSystemdSchedule(item.label, item.skipReason, systemctl, directory)
       results.push({ label: item.label, status: 'skipped', reason: item.skipReason })
       continue
     }

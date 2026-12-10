@@ -422,13 +422,29 @@ function registerMachineSleepCommand(program: Command): void {
     .command('sleep')
     .description('report whether this machine is idle enough to sleep')
     .option('--dry-run', 'print the verdict without taking provider action')
+    .option('--if-idle', 'sleep the opted-in machine when every idle fact permits it')
     .allowExcessArguments(false)
     .action(async (options) => {
-      if (!options.dryRun) throw new Error('machine sleep currently requires --dry-run')
-      const { formatMachineSleepVerdict, machineSleepDryRun } = await import(
+      if (Boolean(options.dryRun) === Boolean(options.ifIdle)) {
+        throw new Error('machine sleep requires exactly one of --dry-run or --if-idle')
+      }
+      const { formatMachineSleepReport, machineSleepEvaluation } = await import(
         '../machine-sleep/machine-sleep-command.ts'
       )
-      log(formatMachineSleepVerdict(await machineSleepDryRun()))
+      if (options.dryRun) {
+        const evaluation = await machineSleepEvaluation()
+        log(formatMachineSleepReport(evaluation.facts, evaluation.verdict))
+        return
+      }
+      const { machineSleepIfIdle } = await import('../machine-sleep/machine-sleep-run.ts')
+      const { evaluation, execution } = await machineSleepIfIdle()
+      log(formatMachineSleepReport(evaluation.facts, evaluation.verdict))
+      if (!execution) return
+      if (execution.status === 'kept')
+        throw new Error(`machine sleep kept the server up: ${execution.error}`)
+      log(
+        `deleted: snapshot ${execution.snapshotId} is available and the server delete was accepted`,
+      )
     })
 }
 

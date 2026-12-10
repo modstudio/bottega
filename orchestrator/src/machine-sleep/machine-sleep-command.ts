@@ -12,6 +12,7 @@ import {
   readMachineSleepLastBusy,
   writeMachineSleepLastBusy,
 } from './machine-sleep-adapters.ts'
+import { requireValidSnapshotRetention } from './machine-sleep-config.ts'
 import {
   decideMachineSleep,
   type MachineSleepFact,
@@ -36,30 +37,49 @@ const defaults: MachineSleepCommandDependencies = {
   now: Date.now,
 }
 
-export async function machineSleepDryRun(
+export async function machineSleepEvaluation(
   dependencies: MachineSleepCommandDependencies = defaults,
-): Promise<MachineSleepVerdict> {
+): Promise<{ facts: MachineSleepFact[]; verdict: MachineSleepVerdict }> {
   const provider = dependencies.readFileValue('machine.sleep.provider')
   if (typeof provider !== 'string' || provider.trim() === '') {
     throw new Error(
       `refusing machine sleep: machine.sleep.provider is not set; set it with \`${PLATFORM_SLUG} machine config set --machine machine.sleep.provider hetzner\``,
     )
   }
+  requireValidSnapshotRetention(Number(dependencies.readValue('machine.sleep.keep_snapshots')))
   const nowMs = dependencies.now()
   const idleMinutes = Number(dependencies.readValue('machine.sleep.idle_minutes'))
   const facts = await dependencies.gatherFacts(nowMs, idleMinutes)
   const observedStamp = dependencies.readLastBusy()
   if (observedStamp === 'unreadable') {
-    return decideMachineSleep({ facts, lastBusyAtMs: 'unreadable', nowMs, idleMinutes })
+    return {
+      facts,
+      verdict: decideMachineSleep({ facts, lastBusyAtMs: 'unreadable', nowMs, idleMinutes }),
+    }
   }
   const hasActivity = facts.some((fact) => fact.state === 'active')
   let lastBusyAtMs: number | 'unreadable' = observedStamp ?? nowMs
   if (observedStamp === null || hasActivity) {
     lastBusyAtMs = dependencies.writeLastBusy(nowMs) ? nowMs : 'unreadable'
   }
-  return decideMachineSleep({ facts, lastBusyAtMs, nowMs, idleMinutes })
+  return { facts, verdict: decideMachineSleep({ facts, lastBusyAtMs, nowMs, idleMinutes }) }
 }
 
-export function formatMachineSleepVerdict(verdict: MachineSleepVerdict): string {
+function formatMachineSleepVerdict(verdict: MachineSleepVerdict): string {
   return `${verdict.verdict}: ${verdict.reason}`
+}
+
+export function formatMachineSleepReport(
+  facts: readonly MachineSleepFact[],
+  verdict: MachineSleepVerdict,
+): string {
+  const lines = facts.map(
+    (fact) => `${fact.name}: ${fact.state}${fact.detail ? ` (${fact.detail})` : ''}`,
+  )
+  if (verdict.verdict === 'keep') {
+    const deciding = facts.find((fact) => fact.name === verdict.fact)
+    if (deciding?.ids?.length) lines.push(`deciding ids: ${deciding.ids.join(', ')}`)
+  }
+  lines.push(formatMachineSleepVerdict(verdict))
+  return lines.join('\n')
 }

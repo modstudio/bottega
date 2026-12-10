@@ -451,6 +451,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/state-directory.ts',
       './launchd-owners.ts',
       './setup-schedule-policy.ts',
+      './setup-schedule-removal.ts',
       '../../../shared/bounded-process.ts',
     ],
     typeOnlyAllowed: [],
@@ -490,6 +491,13 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     reason: 'Keep maintenance schedule identities, rendering, and setup-level rulings pure.',
   },
   {
+    name: 'setup-schedule-removal-boundary',
+    file: 'orchestrator/src/setup/setup-schedule-removal.ts',
+    allowed: [],
+    typeOnlyAllowed: [],
+    reason: 'Keep skipped schedule cleanup decisions independent of host process adapters.',
+  },
+  {
     name: 'setup-systemd-schedules-boundary',
     file: 'orchestrator/src/setup/setup-systemd-schedules.ts',
     allowed: [
@@ -504,6 +512,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/schedule-policy.ts',
       '../../../shared/state-directory.ts',
       './setup-schedule-policy.ts',
+      './setup-schedule-removal.ts',
     ],
     typeOnlyAllowed: [],
     reason:

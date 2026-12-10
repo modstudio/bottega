@@ -20,6 +20,7 @@ export const machineSleepModules: MachineSleepModule[] = [
     '../config/credential-service.ts',
   ]),
   module('orchestrator/src/machine-sleep/machine-sleep-decision.ts', []),
+  module('orchestrator/src/machine-sleep/machine-sleep-config.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/machine-sleep/machine-sleep-adapters.ts', [
     'bun:sqlite',
     'node:fs',
@@ -30,6 +31,7 @@ export const machineSleepModules: MachineSleepModule[] = [
     '../database/db.ts',
     '../events.ts',
     '../question-store/question-store-read.ts',
+    '../record/machine-identity.ts',
     '../run/run-liveness.ts',
     './machine-sleep-decision.ts',
   ]),
@@ -37,6 +39,31 @@ export const machineSleepModules: MachineSleepModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',
     './machine-sleep-adapters.ts',
+    './machine-sleep-config.ts',
     './machine-sleep-decision.ts',
+  ]),
+  module('orchestrator/src/machine-sleep/machine-sleep-plan.ts', [
+    './hetzner-client.ts',
+    './machine-sleep-config.ts',
+  ]),
+  module('orchestrator/src/machine-sleep/machine-sleep-executor.ts', [
+    '../../../shared/brand.ts',
+    './hetzner-client.ts',
+    './machine-sleep-config.ts',
+    './machine-sleep-plan.ts',
+  ]),
+  module('orchestrator/src/machine-sleep/machine-sleep-quiesce.ts', [
+    '../../../shared/bounded-process.ts',
+    '../../../shared/schedule-policy.ts',
+    '../resources/docker-executable.ts',
+    './machine-sleep-executor.ts',
+  ]),
+  module('orchestrator/src/machine-sleep/machine-sleep-run.ts', [
+    '../../../shared/machine-config.ts',
+    '../record/machine-identity.ts',
+    './hetzner-client.ts',
+    './machine-sleep-command.ts',
+    './machine-sleep-executor.ts',
+    './machine-sleep-quiesce.ts',
   ]),
 ]

@@ -1222,13 +1222,14 @@ install the live worker question channel
 
 ## bottega machine sleep
 
-**Synopsis:** `bottega machine sleep [--dry-run]`
+**Synopsis:** `bottega machine sleep [--dry-run] [--if-idle]`
 
 report whether this machine is idle enough to sleep
 
 ### Options
 
 - `--dry-run`: print the verdict without taking provider action
+- `--if-idle`: sleep the opted-in machine when every idle fact permits it
 
 ### Related
 

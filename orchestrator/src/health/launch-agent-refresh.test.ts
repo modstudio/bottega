@@ -213,7 +213,13 @@ test("distribution refresh and doctor's schedule expectation use one maintenance
             },
             requiredMaintenanceLabels: () =>
               requiredMaintenanceLabels(
-                { modelHostAlias: '', recordTunnelApp: 'record-app', flyctlOnPath: true },
+                {
+                  platform: 'linux',
+                  modelHostAlias: '',
+                  recordTunnelApp: 'record-app',
+                  flyctlOnPath: true,
+                  machineSleepProvider: 'hetzner',
+                },
                 level,
               ),
             readMachineLevel: () => level,

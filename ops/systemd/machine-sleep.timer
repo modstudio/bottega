@@ -1,0 +1,10 @@
+[Unit]
+Description=Check whether this Bottega machine should sleep
+
+[Timer]
+OnStartupSec=300
+OnUnitActiveSec=300
+Unit=machine-sleep.service
+
+[Install]
+WantedBy=timers.target

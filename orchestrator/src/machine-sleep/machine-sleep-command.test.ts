@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { MachineConfigKey } from '../../../shared/machine-config.ts'
 import {
+  formatMachineSleepReport,
   type MachineSleepCommandDependencies,
-  machineSleepDryRun,
+  machineSleepEvaluation,
 } from './machine-sleep-command.ts'
 import { MACHINE_SLEEP_FACT_NAMES, type MachineSleepFact } from './machine-sleep-decision.ts'
 
@@ -18,7 +20,9 @@ function dependencies(
     readValue: ((key: MachineConfigKey) =>
       key === 'machine.sleep.idle_minutes'
         ? 30
-        : '') as MachineSleepCommandDependencies['readValue'],
+        : key === 'machine.sleep.keep_snapshots'
+          ? 2
+          : '') as MachineSleepCommandDependencies['readValue'],
     gatherFacts: async () => clearFacts(),
     readLastBusy: () => NOW - 30 * 60_000,
     writeLastBusy: () => true,
@@ -30,7 +34,7 @@ function dependencies(
 test('dry run refuses before gathering facts when the provider key is absent', async () => {
   let gathered = false
   await expect(
-    machineSleepDryRun(
+    machineSleepEvaluation(
       dependencies({
         readFileValue: () => undefined,
         gatherFacts: async () => {
@@ -43,9 +47,28 @@ test('dry run refuses before gathering facts when the provider key is absent', a
   expect(gathered).toBe(false)
 })
 
+test('dry run reports invalid snapshot retention before gathering facts', async () => {
+  let gathered = false
+  await expect(
+    machineSleepEvaluation(
+      dependencies({
+        readValue: ((key: MachineConfigKey) =>
+          key === 'machine.sleep.keep_snapshots'
+            ? 1.5
+            : 30) as MachineSleepCommandDependencies['readValue'],
+        gatherFacts: async () => {
+          gathered = true
+          return clearFacts()
+        },
+      }),
+    ),
+  ).rejects.toThrow(`${PLATFORM_SLUG} machine config set --machine machine.sleep.keep_snapshots 2`)
+  expect(gathered).toBe(false)
+})
+
 test('first clear dry run starts the idle window without taking provider action', async () => {
   const written: number[] = []
-  const verdict = await machineSleepDryRun(
+  const { verdict } = await machineSleepEvaluation(
     dependencies({
       readLastBusy: () => null,
       writeLastBusy: (atMs) => {
@@ -62,7 +85,7 @@ test('active facts refresh the last-busy stamp', async () => {
   const written: number[] = []
   const facts = clearFacts()
   facts[0] = { name: 'live runs', state: 'active' }
-  const verdict = await machineSleepDryRun(
+  const { verdict } = await machineSleepEvaluation(
     dependencies({
       gatherFacts: async () => facts,
       writeLastBusy: (atMs) => {
@@ -77,7 +100,7 @@ test('active facts refresh the last-busy stamp', async () => {
 
 test('clear facts and an expired readable stamp reach sleep without rewriting the stamp', async () => {
   const written: number[] = []
-  const verdict = await machineSleepDryRun(
+  const { verdict } = await machineSleepEvaluation(
     dependencies({
       readLastBusy: () => NOW - 31 * 60_000,
       writeLastBusy: (atMs) => {
@@ -88,4 +111,15 @@ test('clear facts and an expired readable stamp reach sleep without rewriting th
   )
   expect(verdict).toMatchObject({ verdict: 'sleep' })
   expect(written).toEqual([])
+})
+
+test('verdict report prints every fact and the ids that decide a keep', () => {
+  const facts = clearFacts()
+  facts[1] = { name: 'open questions', state: 'active', detail: 'a question is open', ids: ['q12'] }
+  const output = formatMachineSleepReport(facts, {
+    verdict: 'keep',
+    fact: 'open questions',
+    reason: 'a question is open',
+  })
+  expect(output).toContain('deciding ids: q12')
 })
