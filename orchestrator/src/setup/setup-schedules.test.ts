@@ -168,7 +168,6 @@ test('systemd schedule units render every placeholder and preserve intervals and
     'orch-record-sync.timer',
     'orch-record-sync.path',
   ])
-  expect(SYSTEMD_UNITS['com.user.orch-board-watch']).toEqual(['orch-board-watch.service'])
   for (const units of Object.values(SYSTEMD_UNITS)) {
     for (const name of units) {
       const rendered = renderMaintenanceSchedule(

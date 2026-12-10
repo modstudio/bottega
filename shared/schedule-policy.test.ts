@@ -68,12 +68,14 @@ test('declared restart-on-update labels exclude the deploy-critical record tunne
     ),
   )
   const launchdLongRunning = MAINTENANCE_SCHEDULE_LABELS.filter((label) =>
-    /<key>KeepAlive<\/key>\s*(?:<true\/>|<dict>[\s\S]*?<key>SuccessfulExit<\/key>\s*<false\/>)/.test(
+    /<key>KeepAlive<\/key>\s*<true\/>/.test(
       readFileSync(resolve(root, LAUNCHD_TEMPLATE_PATHS[label]), 'utf8'),
     ),
   )
   expect(systemdLongRunning).toEqual([
     'com.user.record-tunnel',
+    // Its macOS KeepAlive does not respawn a clean SIGTERM exit; it adopts builds via non-zero exit.
+    'com.user.orch-board-watch',
     ...RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   ])
   expect(launchdLongRunning).toEqual([

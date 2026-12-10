@@ -17,7 +17,6 @@ export const MAINTENANCE_SCHEDULE_LABELS = [
 export type MaintenanceScheduleLabel = (typeof MAINTENANCE_SCHEDULE_LABELS)[number]
 
 export const RESTART_ON_UPDATE_MAINTENANCE_LABELS = [
-  'com.user.orch-board-watch',
   COLLECT_SCHEDULE_LABEL,
 ] as const satisfies readonly MaintenanceScheduleLabel[]
 

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
+import { SYSTEMD_UNITS } from '../shared/schedule-policy.ts'
 import {
   checkRenderedPlist,
   clockParts,
@@ -105,15 +106,7 @@ describe('the checked-in templates', () => {
 })
 
 describe('systemdTemplateMappingErrors', () => {
-  const mappedNames = [
-    'orch-sweep.service',
-    'orch-sweep.timer',
-    'orch-record-sync.service',
-    'orch-record-sync.timer',
-    'orch-record-sync.path',
-    'hub-collect.service',
-    'record-tunnel.service',
-  ]
+  const mappedNames = Object.values(SYSTEMD_UNITS).flat()
 
   test('accepts exactly the mapped units', () => {
     expect(systemdTemplateMappingErrors(mappedNames)).toEqual([])
