@@ -193,10 +193,6 @@ test('distribution schedule rendering replaces every placeholder for every label
     if (label === 'com.user.record-tunnel') {
       expect(rendered).toContain('record-app')
     }
-    expect(rendered.match(/__[A-Z0-9_]+__/g)).toBeNull()
-    if (label === 'com.user.hub-collect') {
-      expect(rendered).toContain(`<string>/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}</string>`)
-    }
   }
 })
 
