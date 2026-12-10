@@ -17,6 +17,13 @@ type GitleaksScanInput = {
   config: string
 }
 
+/** Render the platform-specific remedy for a missing gitleaks binary. */
+export function missingGitleaksMessage(platform: NodeJS.Platform): string {
+  return platform === 'linux'
+    ? 'check-gitleaks: gitleaks is required; install a release binary from https://github.com/gitleaks/gitleaks/releases into ~/.local/bin'
+    : 'check-gitleaks: gitleaks is required; install it with: brew install gitleaks'
+}
+
 export function planGitleaksScans(input: GitleaksScanInput): GitleaksScan[] {
   const commonArgs = [
     'git',

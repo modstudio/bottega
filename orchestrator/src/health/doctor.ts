@@ -76,6 +76,7 @@ import { configuredDelegationDoctorLines } from './delegation-doctor.ts'
 import { reportRecordDoctor } from './doctor-record.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
 import { reportInstallationStatus } from './installation-doctor.ts'
+import { localModelTunnelDiagnosis } from './local-model-tunnel-remedy.ts'
 import { reportProviderCredentialTrustDoctor } from './provider-credential-trust-doctor.ts'
 import { reportProjectLifecycles } from './recipe-executable-doctor.ts'
 import { type RetrievalCheckResult, reportRetrieval } from './retrieval-doctor.ts'
@@ -860,14 +861,7 @@ export async function doctorCommand(
     // short list of causes and they are checked in a fixed order. Printed
     // here because this is where somebody looks when the local model goes
     // quiet, and the alternative is rediscovering the list each time.
-    log(
-      '\nthe local model is out of routing until this clears. In order:\n' +
-        '  1. is the box up?      ping <host-alias>\n' +
-        '  2. is the tunnel up?   launchctl list com.user.local-model-tunnel\n' +
-        '     and its log:        ~/Library/Logs/local-model-tunnel/launchd.err.log\n' +
-        "  3. is the server up?   ssh <host-alias> 'docker ps'\n" +
-        'Routing has already excluded it, so nothing is being sent at it meanwhile.',
-    )
+    log(localModelTunnelDiagnosis(process.platform))
   }
   // Where someone looks when an agent has gone quiet, so it is where the way
   // out belongs. A cooldown clears on the agent's next success, and routing

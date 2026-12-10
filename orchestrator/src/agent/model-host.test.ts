@@ -6,6 +6,7 @@ import {
   registeredContextTokens,
   registeredLocalAgent,
   unavailableReason,
+  wakeDecision,
 } from './model-host.ts'
 
 const addedAgents: string[] = []
@@ -38,6 +39,15 @@ const row = (overrides: Partial<AgentRow> = {}): AgentRow => ({
   route_metered: 0,
   trains_on_inputs: 0,
   ...overrides,
+})
+
+test('the missing wakeonlan remedy follows the running platform', () => {
+  const input = { mac: '00:11:22:33:44:55', haveBinary: false, last: null, now: 0 }
+  const linux = wakeDecision({ ...input, platform: 'linux' }).detail
+  expect(linux).toBe('wakeonlan not installed (sudo apt install wakeonlan)')
+  expect(wakeDecision({ ...input, platform: 'darwin' }).detail).toBe(
+    'wakeonlan not installed (brew install wakeonlan)',
+  )
 })
 
 test('local host identity and window come from the matching registry row', () => {

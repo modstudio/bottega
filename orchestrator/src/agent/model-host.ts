@@ -90,14 +90,26 @@ export function lastWakeAttempt(): Date | null {
  * rather than by powering a machine off to see what happens — which is the only
  * way the real thing can be exercised.
  */
-function wakeDecision(o: { mac: string; haveBinary: boolean; last: Date | null; now: number }): {
+export function wakeDecision(o: {
+  mac: string
+  haveBinary: boolean
+  last: Date | null
+  now: number
+  platform: NodeJS.Platform
+}): {
   send: boolean
   detail: string
 } {
   if (!o.mac)
     return { send: false, detail: 'BOTTEGA_MODEL_HOST_WOL_MAC not set — waking is opt-in' }
   if (!o.haveBinary) {
-    return { send: false, detail: 'wakeonlan not installed (brew install wakeonlan)' }
+    return {
+      send: false,
+      detail:
+        o.platform === 'linux'
+          ? 'wakeonlan not installed (sudo apt install wakeonlan)'
+          : 'wakeonlan not installed (brew install wakeonlan)',
+    }
   }
   if (o.last) {
     const ago = o.now - o.last.getTime()
@@ -125,6 +137,7 @@ export function wakeStatus(now = Date.now()): { send: boolean; detail: string } 
     haveBinary: which('wakeonlan', { PATH: process.env.PATH }) !== null,
     last: lastWakeAttempt(),
     now,
+    platform: process.platform,
   })
 }
 

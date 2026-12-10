@@ -1,12 +1,16 @@
 import { fileURLToPath } from 'node:url'
 import { gitAt } from '../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../shared/git-path-list.ts'
-import { decideGitleaksScan, planGitleaksScans } from './check-gitleaks-plan'
+import {
+  decideGitleaksScan,
+  missingGitleaksMessage,
+  planGitleaksScans,
+} from './check-gitleaks-plan'
 import { resolveLandingBase } from './landing-base'
 
 const gitleaks = Bun.which('gitleaks')
 if (!gitleaks) {
-  console.error('check-gitleaks: gitleaks is required; install it with: brew install gitleaks')
+  console.error(missingGitleaksMessage(process.platform))
   process.exit(1)
 }
 
