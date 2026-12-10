@@ -24,7 +24,11 @@ import {
   wrapRecipientKeyIds,
   wrapsForRecipients,
 } from '../config/data-key-access.ts'
-import { type ConfigCheckTransport, runDeclaredConfigCheck } from './provider-check.ts'
+import {
+  type ConfigCheckTransport,
+  declaredConfigCheck,
+  runDeclaredConfigCheck,
+} from './provider-check.ts'
 import type { ConfigValue, ConfigValueAddress, ConfigValueRecordClient } from './record-client.ts'
 
 export type ConfigProject = { id: string | null; spaceId: string }
@@ -67,13 +71,23 @@ async function checkConfigValues(
   const paths = [...new Set((await listConfig(project)).map((row) => row.path))]
   return Promise.all(
     paths.map(async (path) => {
-      const resolved = await resolveConfig(path, project)
-      const parts = path.split('/')
-      const siblingPath = parts.length === 2 && parts[1] === 'api-key' ? `${parts[0]}/url` : null
+      const declaration = declaredConfigCheck(path)
+      if (!declaration)
+        return { path, status: 'unchecked' as const, reason: 'no check is declared' }
+      let resolved: ResolvedConfig
+      try {
+        resolved = await resolveConfig(path, project)
+      } catch (error) {
+        return {
+          path,
+          status: 'unchecked' as const,
+          reason: error instanceof Error ? error.message : String(error),
+        }
+      }
       let siblingUrl: string | undefined
-      if (siblingPath) {
+      if ('siblingPath' in declaration) {
         try {
-          siblingUrl = (await resolveConfig(siblingPath, project)).value
+          siblingUrl = (await resolveConfig(declaration.siblingPath, project)).value
         } catch {
           siblingUrl = undefined
         }

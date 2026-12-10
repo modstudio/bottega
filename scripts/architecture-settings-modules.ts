@@ -332,6 +332,7 @@ export const settingsModules: SettingsModule[] = [
   ]),
   module('orchestrator/src/commands/config-values.ts', [
     'commander',
+    '../../../shared/cli-repeat-guard.ts',
     '../../../shared/config-store.ts',
     '../../../shared/credential.ts',
     '../config/secret-run.ts',

@@ -7,10 +7,11 @@ test('declares provider checks and classifies bounded responses without exposing
     authorization: true,
   })
   expect(declaredConfigCheck('hetzner/token')?.url).toContain('/v1/servers?per_page=1')
-  expect(declaredConfigCheck('fixture/api-key', 'https://models.example/v1')?.url).toBe(
-    'https://models.example/v1/models',
-  )
-  expect(declaredConfigCheck('fixture/team/api-key', 'https://models.example/v1')).toBeNull()
+  expect(declaredConfigCheck('fixture/api-key')).toEqual({
+    siblingPath: 'fixture/url',
+    authorization: true,
+  })
+  expect(declaredConfigCheck('fixture/team/api-key')).toBeNull()
   const refused = await runDeclaredConfigCheck({
     path: 'github/token',
     value: 'fixture-secret',
@@ -21,4 +22,19 @@ test('declares provider checks and classifies bounded responses without exposing
   })
   expect(refused).toEqual({ path: 'github/token', status: 'refused', reason: 'HTTP 401' })
   expect(JSON.stringify(refused)).not.toContain('fixture-secret')
+})
+
+test('an OpenAI-compatible check builds its URL only after receiving its sibling', async () => {
+  const seen: string[] = []
+  const result = await runDeclaredConfigCheck({
+    path: 'fixture/api-key',
+    value: 'fixture-secret',
+    siblingUrl: 'https://models.example/v1',
+    transport: async (url) => {
+      seen.push(url)
+      return new Response(null, { status: 200 })
+    },
+  })
+  expect(seen).toEqual(['https://models.example/v1/models'])
+  expect(result).toEqual({ path: 'fixture/api-key', status: 'ok' })
 })

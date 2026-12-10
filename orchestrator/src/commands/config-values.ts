@@ -1,7 +1,8 @@
 // concern: config-value-commands
 /** Owns only the public config grammar and presentation. */
 
-import type { Command } from 'commander'
+import { type Command, Option } from 'commander'
+import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import { CONFIG_TYPES, type ConfigType, parseConfigPath } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
@@ -70,6 +71,7 @@ type ConfigCommandPorts = {
   project: typeof runtimeConfigProject
   reach: typeof runtimeReachSpaceIds
   stdin(): Promise<string>
+  stdinIsTTY(): boolean
   environment: Record<string, string | undefined>
   run: typeof runWithEnvironment
   present(value: string): void
@@ -80,9 +82,37 @@ const defaultPorts: ConfigCommandPorts = {
   project: runtimeConfigProject,
   reach: runtimeReachSpaceIds,
   stdin: () => Bun.stdin.text(),
+  stdinIsTTY: () => process.stdin.isTTY === true,
   environment: process.env,
   run: runWithEnvironment,
   present: log,
+}
+
+async function deleteConfigValue(
+  path: string,
+  options: BindingOptions,
+  ports: ConfigCommandPorts,
+): Promise<void> {
+  validateBinding(options)
+  const project = await ports.project(options)
+  const rows = await ports.store().listConfig(project, path)
+  const matching = rows.filter(
+    (item) =>
+      item.ownerSpaceId === project.spaceId &&
+      item.path === path &&
+      item.scope === (options.shared ? 'space' : 'user') &&
+      item.projectId === (options.account ? null : project.id) &&
+      item.mode === (options.mode ?? 'default') &&
+      item.environment === (options.env ?? 'local'),
+  )
+  if (!matching.length) throw new Error(`config ${path} was not found at the selected address`)
+  if (matching.length > 1)
+    throw new Error(
+      `config ${path} matched more than one row at the selected address: ${matching
+        .map((row) => `${row.id} (space ${row.ownerSpaceId})`)
+        .join(', ')}`,
+    )
+  await ports.store().deleteConfig(matching[0]!)
 }
 
 export function registerConfigValueCommands(
@@ -98,10 +128,10 @@ export function registerConfigValueCommands(
       validateBinding(options)
       const type = typeFrom(options.type)
       assertTypeFitsPath(path, type)
+      if (!options.fromEnv && ports.stdinIsTTY())
+        throw new Error('config value must be provided on stdin')
       const value = options.fromEnv ? ports.environment[options.fromEnv] : await ports.stdin()
       if (value === undefined) throw new Error(`environment variable ${options.fromEnv} is not set`)
-      if (!options.fromEnv && process.stdin.isTTY)
-        throw new Error('config value must be provided on stdin')
       const project = await ports.project(options)
       const row = await ports.store().setConfig({
         path,
@@ -144,19 +174,14 @@ export function registerConfigValueCommands(
     })
   bindingOptions(config.command('delete <path>'))
     .description('delete one typed value')
-    .action(async (path: string, options: BindingOptions) => {
-      validateBinding(options)
-      const project = await ports.project(options)
-      const rows = await ports.store().listConfig(project, path)
-      const row = rows.find(
-        (item) => item.path === path && item.scope === (options.shared ? 'space' : 'user'),
-      )
-      if (!row) throw new Error(`config ${path} was not found in the selected scope`)
-      await ports.store().deleteConfig(row)
-    })
+    .action((path: string, options: BindingOptions) => deleteConfigValue(path, options, ports))
   config
     .command('run [argv...]')
-    .option('--path <path>', 'inject one requested path', collect, [])
+    .addOption(
+      repeatable(
+        new Option('--path <path>', 'inject one requested path').argParser(collect).default([]),
+      ),
+    )
     .option('--project <name>', 'inject every value bound to a project')
     .description('run a command with requested config values')
     .action(async (argv: string[], options: { path: string[]; project?: string }) => {

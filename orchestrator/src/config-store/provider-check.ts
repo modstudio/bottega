@@ -11,25 +11,23 @@ export type ConfigCheckResult = {
 
 export type ConfigCheckTransport = (url: string, init: RequestInit) => Promise<Response>
 
+export type ConfigCheckDeclaration =
+  | { url: string; authorization: true }
+  | { siblingPath: string; authorization: true }
+
 const openAiCompatiblePath = (path: string) => {
   const segments = path.split('/')
   return segments.length === 2 && segments[1] === 'api-key'
 }
 
-export function declaredConfigCheck(
-  path: string,
-  siblingUrl?: string,
-): { url: string; authorization: boolean } | null {
+export function declaredConfigCheck(path: string): ConfigCheckDeclaration | null {
   if (path === 'github/token') return { url: 'https://api.github.com/user', authorization: true }
   if (path === 'hetzner/token')
     return { url: 'https://api.hetzner.cloud/v1/servers?per_page=1', authorization: true }
   if (path === 'openrouter/api-key')
     return { url: 'https://openrouter.ai/api/v1/key', authorization: true }
-  if (openAiCompatiblePath(path) && siblingUrl)
-    return {
-      url: new URL('models', siblingUrl.replace(/\/?$/, '/')).toString(),
-      authorization: true,
-    }
+  if (openAiCompatiblePath(path))
+    return { siblingPath: `${path.split('/')[0]}/url`, authorization: true }
   return null
 }
 
@@ -39,15 +37,21 @@ export async function runDeclaredConfigCheck(input: {
   siblingUrl?: string
   transport: ConfigCheckTransport
 }): Promise<ConfigCheckResult> {
-  const declaration = declaredConfigCheck(input.path, input.siblingUrl)
+  const declaration = declaredConfigCheck(input.path)
   if (!declaration)
     return {
       path: input.path,
       status: 'unchecked',
-      reason: openAiCompatiblePath(input.path) ? 'sibling url is missing' : 'no check is declared',
+      reason: 'no check is declared',
     }
+  if ('siblingPath' in declaration && !input.siblingUrl)
+    return { path: input.path, status: 'unchecked', reason: 'sibling url is missing' }
   try {
-    const response = await input.transport(declaration.url, {
+    const url =
+      'url' in declaration
+        ? declaration.url
+        : new URL('models', input.siblingUrl!.replace(/\/?$/, '/')).toString()
+    const response = await input.transport(url, {
       method: 'GET',
       headers: declaration.authorization
         ? recordRequestHeaders({ bearerToken: input.value })

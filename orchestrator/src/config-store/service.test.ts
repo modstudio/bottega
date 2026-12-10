@@ -252,3 +252,40 @@ test('an existing row in another owner space never supplies the write version', 
   })
   expect(expectedVersions.at(-1)).toBeNull()
 })
+
+test('check resolves only declared paths and reports an unreadable declared value', async () => {
+  const { store, rows } = fixture({ failOpen: true })
+  const base = {
+    variable: 'FIXTURE_TOKEN',
+    type: 'token' as const,
+    mode: 'default' as const,
+    environment: 'local' as const,
+    scope: 'space' as const,
+    projectId: 'project-id',
+    reachSpaceIds: null,
+    plainValue: undefined,
+    dekId: crypto.randomUUID(),
+    hint: 'fixt…oken',
+    rowVersion: 1,
+    updatedAt: new Date(0).toISOString(),
+    ownerSpaceId: 'project-space',
+    envelope: 'sealed:fixture-token',
+  }
+  rows.push(
+    { ...base, id: crypto.randomUUID(), path: 'github/token', variable: 'GITHUB_TOKEN' },
+    { ...base, id: crypto.randomUUID(), path: 'fixture/token' },
+  )
+  let transports = 0
+  const results = await store.checkConfig(
+    { id: 'project-id', spaceId: 'project-space' },
+    async () => {
+      transports += 1
+      return new Response(null, { status: 200 })
+    },
+  )
+  expect(results).toEqual([
+    { path: 'github/token', status: 'unchecked', reason: 'cannot open' },
+    { path: 'fixture/token', status: 'unchecked', reason: 'no check is declared' },
+  ])
+  expect(transports).toBe(0)
+})

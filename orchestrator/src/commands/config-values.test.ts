@@ -57,6 +57,7 @@ function fixture() {
     project: async () => project,
     reach: async () => null,
     stdin: async () => 'https://example.test',
+    stdinIsTTY: () => false,
     environment: { PATH: '/bin' },
     run: async (_argv: readonly string[], env: Record<string, string | undefined>) => {
       expect(env).toEqual({ PATH: '/bin', FIXTURE_URL: 'https://example.test' })
@@ -95,5 +96,51 @@ test('an empty config listing names what was searched', async () => {
   await invoke(['config', 'list', '--project', 'fixture'], state)
   expect(state.output[0]).toContain(
     'searched project fixture, space space-id, personal and shared scopes',
+  )
+})
+
+test('config set refuses a terminal before reading stdin', async () => {
+  const state = fixture()
+  let read = false
+  state.ports.stdinIsTTY = () => true
+  state.ports.stdin = async () => {
+    read = true
+    return 'https://example.test'
+  }
+  await expect(invoke(['config', 'set', 'fixture/url', '--type', 'url'], state)).rejects.toThrow(
+    'config value must be provided on stdin',
+  )
+  expect(read).toBeFalse()
+  expect(state.calls).toEqual([])
+})
+
+test('config delete matches the complete set address and refuses duplicate candidates', async () => {
+  const state = fixture()
+  const deleted: string[] = []
+  const candidates = [
+    row,
+    { ...row, id: 'wrong-mode', mode: 'live' as const },
+    { ...row, id: 'wrong-environment', environment: 'remote' },
+    { ...row, id: 'wrong-project', projectId: 'other-project' },
+    { ...row, id: 'wrong-space', ownerSpaceId: 'other-space' },
+    { ...row, id: 'wrong-scope', scope: 'space' as const },
+  ]
+  const original = state.ports.store()
+  state.ports.store = () =>
+    ({
+      ...original,
+      listConfig: async () => candidates,
+      deleteConfig: async (selected: typeof row) => void deleted.push(selected.id),
+    }) as never
+  await invoke(['config', 'delete', 'fixture/url'], state)
+  expect(deleted).toEqual(['row-id'])
+
+  state.ports.store = () =>
+    ({
+      ...original,
+      listConfig: async () => [row, { ...row, id: 'duplicate-row' }],
+    }) as never
+  await expect(invoke(['config', 'delete', 'fixture/url'], state)).rejects.toThrow(
+    /row-id \(space space-id\).*duplicate-row \(space space-id\)/,
   )
 })
