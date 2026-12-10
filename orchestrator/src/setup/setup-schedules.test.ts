@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { RUNTIME_ASSETS, registerEmbeddedAssets } from '../../../shared/embedded-assets.ts'
 import {
   FIX_DEFECT_BACKSTOP_SECONDS,
   MONITOR_BACKSTOP_SECONDS,
@@ -24,7 +25,7 @@ import {
   requiredMaintenanceLabels,
 } from './setup-schedule-policy.ts'
 import { decideScheduleRemoval, decideSkippedScheduleRemoval } from './setup-schedule-removal.ts'
-import { spareStartRenderValues } from './setup-schedule-runtime.ts'
+import { scheduleConcernDirectory, spareStartRenderValues } from './setup-schedule-runtime.ts'
 import {
   gatherInstalledRetiredLaunchdScheduleLabels,
   restartLongRunningLaunchdSchedules,
@@ -136,6 +137,7 @@ test('malformed spare start time skips only the spare schedule with the clearing
   const values = {
     bottegaBin: `/opt/${PLATFORM_SLUG}`,
     installationRoot: '/opt',
+    concernDirectory: '/opt/ops',
     home: '/home/operator',
     stateHomeEnvironment: STATE_HOME_ENV,
     stateHome: `/home/operator/.local/state/${PLATFORM_SLUG}`,
@@ -198,6 +200,7 @@ test('distribution schedule rendering replaces every placeholder for every label
     const rendered = renderMaintenanceSchedule(template, {
       bottegaBin,
       installationRoot: `/Applications/${PLATFORM_NAME}`,
+      concernDirectory: `/Applications/${PLATFORM_NAME}/ops`,
       home: '/Users/operator',
       stateHomeEnvironment: 'BOTTEGA_STATE_HOME',
       stateHome: `/Users/operator/.local/state/${PLATFORM_SLUG}`,
@@ -217,11 +220,75 @@ test('distribution schedule rendering replaces every placeholder for every label
         ? '/bin/sh'
         : label === 'com.user.record-tunnel'
           ? flyctl
-          : bottegaBin
+          : label === 'com.user.docker-prune'
+            ? `/Applications/${PLATFORM_NAME}/ops/bin/docker-prune.sh`
+            : bottegaBin
     expect(program).toBe(expectedProgram)
     if (label === 'com.user.record-tunnel') {
       expect(rendered).toContain('record-app')
     }
+  }
+})
+
+test('hub-owned maintenance templates cannot consume the setup ops concern', () => {
+  const repositoryRoot = join(import.meta.dir, '..', '..', '..')
+  for (const templatePath of Object.values(LAUNCHD_TEMPLATE_PATHS)) {
+    if (!templatePath.startsWith('hub/')) continue
+    expect(readFileSync(join(repositoryRoot, templatePath), 'utf8')).not.toContain('__CONCERN__')
+  }
+})
+
+test('distribution docker prune rendering uses the shipped ops runtime assets', () => {
+  const repositoryRoot = join(import.meta.dir, '..', '..', '..')
+  const stateRoot = mkdtempSync(join(tmpdir(), 'docker-prune-runtime-'))
+  const declared = new Map(RUNTIME_ASSETS.map((asset) => [asset.packagePath, asset]))
+  expect(declared.get('ops/bin/docker-prune.sh')?.mode).toBe(0o755)
+  expect(declared.get('ops/bin/lib-logrotate.sh')?.mode).toBe(0o644)
+  expect(statSync(join(repositoryRoot, 'ops/bin/docker-prune.sh')).isFile()).toBe(true)
+  expect(statSync(join(repositoryRoot, 'ops/bin/lib-logrotate.sh')).isFile()).toBe(true)
+
+  try {
+    registerEmbeddedAssets({
+      assets: Object.fromEntries(
+        RUNTIME_ASSETS.map((asset) => [
+          asset.packagePath,
+          readFileSync(join(repositoryRoot, asset.packagePath), 'utf8'),
+        ]),
+      ),
+      files: {},
+      manifest: {
+        name: PLATFORM_NAME,
+        version: '1.2.3',
+        built: '2026-12-10T00:00:00.000Z',
+        commit: 'abcdef1234567890',
+      },
+    })
+    const concernDirectory = scheduleConcernDirectory({ BOTTEGA_STATE_HOME: stateRoot })
+    const template = readFileSync(
+      join(repositoryRoot, 'ops/launchd/com.user.docker-prune.plist.template'),
+      'utf8',
+    )
+    const rendered = renderMaintenanceSchedule(template, {
+      bottegaBin: `/opt/${PLATFORM_SLUG}/bin/${PLATFORM_SLUG}`,
+      installationRoot: `/opt/${PLATFORM_SLUG}`,
+      concernDirectory,
+      home: '/home/operator',
+      stateHomeEnvironment: STATE_HOME_ENV,
+      stateHome: stateRoot,
+      hostedUrl: 'https://hub.example',
+      spareStartHour: 22,
+      spareStartMinute: 5,
+      flyctl: '/home/operator/.local/bin/flyctl',
+      recordTunnelApp: 'record-app',
+      recordTunnelLocalPort: 15432,
+      recordTunnelRemotePort: 5432,
+    })
+    expect(rendered).toContain(`<string>${concernDirectory}/bin/docker-prune.sh</string>`)
+    expect(statSync(join(concernDirectory, 'bin/docker-prune.sh')).mode & 0o777).toBe(0o755)
+    expect(statSync(join(concernDirectory, 'bin/lib-logrotate.sh')).mode & 0o777).toBe(0o644)
+  } finally {
+    registerEmbeddedAssets(null)
+    rmSync(stateRoot, { recursive: true, force: true })
   }
 })
 
@@ -241,6 +308,7 @@ test('record sync schedule drains the queue before record push', () => {
   const rendered = renderMaintenanceSchedule(template, {
     bottegaBin: `/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}`,
     installationRoot: `/Applications/${PLATFORM_NAME}`,
+    concernDirectory: `/Applications/${PLATFORM_NAME}/ops`,
     home: '/Users/operator',
     stateHomeEnvironment: 'BOTTEGA_STATE_HOME',
     stateHome: `/Users/operator/.local/state/${PLATFORM_SLUG}`,
@@ -271,6 +339,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
   const values = {
     bottegaBin: `/opt/${PLATFORM_SLUG}/bin/${PLATFORM_SLUG}`,
     installationRoot: `/opt/${PLATFORM_SLUG}`,
+    concernDirectory: `/opt/${PLATFORM_SLUG}/ops`,
     home: '/home/operator',
     stateHomeEnvironment: STATE_HOME_ENV,
     stateHome: `/home/operator/.local/state/${PLATFORM_SLUG}`,
@@ -348,6 +417,19 @@ test('systemd schedule units render every placeholder and preserve intervals and
         'Persistent=true',
         'Unit=orch-spare.service',
       ],
+    ],
+    [
+      'orch-docker-prune.service',
+      [
+        `ExecStart="${values.concernDirectory}/bin/docker-prune.sh"`,
+        `Environment="PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin:${values.home}/.local/bin"`,
+        `Environment="DOCKER_PRUNE_LOG_DIRECTORY=${values.stateHome}/logs/docker-prune"`,
+        ...servicePolicy.filter((fragment) => !fragment.startsWith('Environment="PATH=')),
+      ],
+    ],
+    [
+      'orch-docker-prune.timer',
+      ['OnCalendar=*-*-* 05:30:00', 'Persistent=true', 'Unit=orch-docker-prune.service'],
     ],
     ['machine-sleep.service', ['machine sleep --if-idle']],
     ['machine-sleep.timer', ['OnStartupSec=300', 'OnUnitActiveSec=300']],

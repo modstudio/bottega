@@ -275,6 +275,16 @@ export const RUNTIME_ASSETS: readonly RuntimeAsset[] = [
     mode: executableHooks.has(file) ? (0o755 as const) : (0o644 as const),
   })),
   {
+    packagePath: 'ops/bin/docker-prune.sh',
+    destination: 'ops/bin/docker-prune.sh',
+    mode: 0o755,
+  },
+  {
+    packagePath: 'ops/bin/lib-logrotate.sh',
+    destination: 'ops/bin/lib-logrotate.sh',
+    mode: 0o644,
+  },
+  {
     packagePath: 'shared/store-write-lock.c',
     destination: 'shared/store-write-lock.c',
     mode: 0o644,

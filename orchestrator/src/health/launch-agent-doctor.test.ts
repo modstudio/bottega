@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { RUNTIME_ASSETS, registerEmbeddedAssets } from '../../../shared/embedded-assets.ts'
+import { resolveInstallationPaths } from '../../../shared/install-root.ts'
+import { renderLaunchAgentTemplate } from '../../../shared/launch-agent-render.ts'
+import { COLLECT_SCHEDULE_LABEL, LAUNCHD_TEMPLATE_PATHS } from '../../../shared/schedule-policy.ts'
+import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
+import { renderMaintenanceSchedule } from '../setup/setup-schedule-policy.ts'
+import { scheduleConcernDirectory } from '../setup/setup-schedule-runtime.ts'
 import {
+  currentRenderValues,
   decideLaunchAgentDoctor,
   launchAgentComparisonAvailability,
   launchAgentDefinitionSource,
@@ -22,6 +33,72 @@ const skipReasons = {
 }
 
 describe('launch agent doctor decision', () => {
+  test('distribution rendering shares the setup ops concern and preserves the hub concern', () => {
+    const repositoryRoot = join(import.meta.dir, '..', '..', '..')
+    const stateRoot = mkdtempSync(join(tmpdir(), 'doctor-runtime-ops-'))
+    const environment = { [STATE_HOME_ENV]: stateRoot }
+    try {
+      registerEmbeddedAssets({
+        assets: Object.fromEntries(
+          RUNTIME_ASSETS.map((asset) => [
+            asset.packagePath,
+            readFileSync(join(repositoryRoot, asset.packagePath), 'utf8'),
+          ]),
+        ),
+        files: {},
+        manifest: {
+          name: PLATFORM_NAME,
+          version: '1.2.3',
+          built: '2026-12-10T00:00:00.000Z',
+          commit: 'abcdef1234567890',
+        },
+      })
+      const templatePath = LAUNCHD_TEMPLATE_PATHS['com.user.docker-prune']
+      const template = readFileSync(join(repositoryRoot, templatePath), 'utf8')
+      const owner = {
+        label: 'com.user.docker-prune',
+        command: 'ops/install.sh',
+        templatePath,
+      }
+      const doctorValues = currentRenderValues(owner, repositoryRoot, 0, '', '', environment)
+      const setupRendered = renderMaintenanceSchedule(template, {
+        bottegaBin: doctorValues.__BOTTEGA_BIN__,
+        installationRoot: doctorValues.__INSTALL_ROOT__,
+        concernDirectory: scheduleConcernDirectory(environment),
+        home: doctorValues.__HOME__,
+        stateHomeEnvironment: doctorValues.__STATE_HOME_ENV__,
+        stateHome: doctorValues.__STATE_HOME__,
+        hostedUrl: doctorValues.__HUB_HOSTED_URL__,
+        spareStartHour: Number(doctorValues.__SPARE_START_HOUR__),
+        spareStartMinute: Number(doctorValues.__SPARE_START_MINUTE__),
+        flyctl: doctorValues.__FLYCTL__,
+        recordTunnelApp: doctorValues.__RECORD_TUNNEL_APP__,
+        recordTunnelLocalPort: Number(doctorValues.__RECORD_TUNNEL_LOCAL_PORT__),
+        recordTunnelRemotePort: Number(doctorValues.__RECORD_TUNNEL_REMOTE_PORT__),
+      })
+      expect(renderLaunchAgentTemplate(template, doctorValues)).toBe(setupRendered)
+
+      const hubValues = currentRenderValues(
+        {
+          label: COLLECT_SCHEDULE_LABEL,
+          command: 'hub/bin/install-launchd.sh',
+          templatePath: LAUNCHD_TEMPLATE_PATHS[COLLECT_SCHEDULE_LABEL],
+        },
+        repositoryRoot,
+        0,
+        '',
+        '',
+        environment,
+      )
+      expect(hubValues.__CONCERN__).toBe(
+        resolveInstallationPaths(repositoryRoot, environment).hubAssets,
+      )
+    } finally {
+      registerEmbeddedAssets(null)
+      rmSync(stateRoot, { recursive: true, force: true })
+    }
+  })
+
   test('a checkout linked worktree renders definitions for its owning main checkout', () => {
     expect(
       launchAgentOwningRoot({

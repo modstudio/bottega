@@ -71,6 +71,10 @@ Dated, pruned after 30 days:
 ~/Library/Logs/projects-refresh/YYYY-MM-DD.log
 ```
 
+On Linux, the systemd unit writes Docker prune logs beneath the state home:
+`$BOTTEGA_STATE_HOME/logs/docker-prune/YYYY-MM-DD.log` (or the resolved default state home
+when `BOTTEGA_STATE_HOME` is unset).
+
 A small `launchd.log` in each directory captures launch-level failures only,
 where the script could not start at all.
 

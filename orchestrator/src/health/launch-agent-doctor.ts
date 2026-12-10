@@ -34,6 +34,7 @@ import {
   SETUP_APPLY_COMMAND,
 } from '../../../shared/launchd-owners.ts'
 import { type MachineLevel, readMachineValue } from '../../../shared/machine-config.ts'
+import { runtimeOpsDirectory } from '../../../shared/runtime-assets.ts'
 import {
   checkoutOnlyOwnerOwnsLabel,
   isMaintenanceScheduleLabel,
@@ -280,17 +281,20 @@ export function launchAgentComparisonAvailability(input: {
     : { kind: 'available', spareStartMinutes }
 }
 
-function currentRenderValues(
+export function currentRenderValues(
   owner: InstalledPlistOwner,
   sourceRoot: string,
   spareStartMinutes: number,
   flyctl: string,
   hostedUrl: string,
+  environment: NodeJS.ProcessEnv = process.env,
 ): LaunchAgentRenderValues {
-  const paths = resolveInstallationPaths(sourceRoot, {})
+  const paths = resolveInstallationPaths(sourceRoot, environment)
   const home = homedir()
-  const concern = owner.templatePath?.startsWith('hub/') ? paths.hubAssets : paths.ops
-  const stateHome = resolveStateRoot(process.env)
+  const concern = owner.templatePath?.startsWith('hub/')
+    ? paths.hubAssets
+    : runtimeOpsDirectory(environment)
+  const stateHome = resolveStateRoot(environment)
   return {
     __INSTALL_ROOT__: paths.root,
     __BOTTEGA_BIN__: paths.executable,

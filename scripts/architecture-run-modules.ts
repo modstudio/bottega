@@ -45,6 +45,7 @@ export const runModuleSpecs = [
       '../../../shared/launch-agent-render.ts',
       '../../../shared/launch-agent-skip.ts',
       '../../../shared/machine-config.ts',
+      '../../../shared/runtime-assets.ts',
       '../../../shared/schedule-policy.ts',
       '../../../shared/state-directory.ts',
       '../spare/spare-decisions.ts',
