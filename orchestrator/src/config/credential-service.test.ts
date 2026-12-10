@@ -15,7 +15,6 @@ import {
 } from '../../../shared/secret-envelope.ts'
 import { pinTrustedMachine } from '../../../shared/trust-list.ts'
 import {
-  accountCredentialBinding,
   type CredentialAddress,
   operatorProjectCredentialAddress,
   parseCredentialReach,
@@ -78,24 +77,6 @@ test('project credential address refuses missing record identity with project pu
   await expect(
     projectCredentialAddress({ name: 'starship', recordId: null, settings: {} }, 'openrouter'),
   ).rejects.toThrow(`${PLATFORM_SLUG} project push`)
-})
-
-test('account credential binding selects the caller personal space', async () => {
-  expect(
-    await accountCredentialBinding({
-      whoami: async () => ({
-        user: { id: 'user-a' },
-        activeSpaceId: 'space-a',
-        personalSpaceId: 'personal-space-a',
-        memberships: [{ space_id: 'personal-space-a', slug: 'personal', permission: 'write' }],
-      }),
-    } as ConfigClient),
-  ).toEqual({
-    projectId: null,
-    projectName: undefined,
-    spaceName: 'personal',
-    destinationSpaceId: 'personal-space-a',
-  })
 })
 
 let root: string

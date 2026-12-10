@@ -3,17 +3,9 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError, configClient } from '../../../shared/config-client.ts'
-import {
-  CREDENTIAL_ENVIRONMENTS,
-  type CredentialEnvironment,
-  type CredentialIdentity,
-  type CredentialMode,
-  type CredentialPayer,
-} from '../../../shared/credential.ts'
+import type { CredentialIdentity, CredentialPayer } from '../../../shared/credential.ts'
 import {
   type CredentialResolutionAddress,
-  isAccountCredentialRow,
-  listCredentials as listHostedCredentials,
   resolveActiveSpaceCredentialValue,
   resolveHostedCredential,
   resolveHostedCredentialValue,
@@ -27,7 +19,6 @@ import {
 import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import type { Project } from '../project/projects.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
-import { personalConfigWriteDestination } from './config-service.ts'
 
 export type CredentialAddress = CredentialResolutionAddress & {
   payer: CredentialPayer
@@ -133,24 +124,6 @@ export async function projectCredentialBinding(
   }
 }
 
-export async function accountCredentialBinding(
-  client = configClient(),
-): Promise<ProjectCredentialBinding> {
-  const { destinationSpaceId } = await personalConfigWriteDestination(client)
-  const who = await client.whoami()
-  const membership = recordSpaceMembership(
-    destinationSpaceId,
-    parseRecordSpaceMemberships(who.memberships),
-  )
-  if (!membership) throw new Error(recordSpaceMembershipRefusal(destinationSpaceId))
-  return {
-    projectId: null,
-    projectName: undefined,
-    spaceName: membership.slug,
-    destinationSpaceId,
-  }
-}
-
 /** Parse the account-reach selector shared by credential and config writes. */
 export async function parseCredentialReach(
   value: string,
@@ -198,25 +171,6 @@ export function operatorProjectCredentialAddress(
   identity: OperatorCredentialIdentity,
 ): CredentialAddress {
   return { ...address, ...identity }
-}
-
-export async function listCredentials(
-  spaceId: string,
-  filters: {
-    mode?: CredentialMode
-    environment?: CredentialEnvironment
-    projectId?: string
-    account?: boolean
-  } = {},
-  client = configClient(),
-) {
-  const environments = filters.environment ? [filters.environment] : CREDENTIAL_ENVIRONMENTS
-  return (await listHostedCredentials(spaceId, client, environments)).filter(
-    (row) =>
-      (filters.mode === undefined || row.mode === filters.mode) &&
-      (filters.projectId === undefined || row.projectId === filters.projectId) &&
-      (!filters.account || isAccountCredentialRow(row)),
-  )
 }
 
 function requireProjectCredentialAddress(

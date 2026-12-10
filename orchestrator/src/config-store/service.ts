@@ -19,16 +19,16 @@ import { generateDataKey, sealValue } from '../../../shared/secret-envelope.ts'
 import { trustedKeysForSpace } from '../../../shared/trust-log-keys.ts'
 import { credentialHint } from '../config/credential-presentation.ts'
 import {
-  RECORD_CONNECTION_ENV_NAMES,
-  RECORD_CONNECTION_WORKER_REFUSAL,
-} from '../sandbox/record-connection-env.ts'
-import {
   encoded,
   isNotFound,
   openDataKey,
   wrapRecipientKeyIds,
   wrapsForRecipients,
 } from '../config/data-key-access.ts'
+import {
+  RECORD_CONNECTION_ENV_NAMES,
+  RECORD_CONNECTION_WORKER_REFUSAL,
+} from '../sandbox/record-connection-env.ts'
 import {
   type ConfigCheckTransport,
   declaredConfigCheck,

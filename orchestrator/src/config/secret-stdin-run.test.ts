@@ -43,9 +43,7 @@ test('an unresolved name refuses with the exact storage remedy without spawning'
       },
       async () => ({ values: {}, sealedEmpty: [] }),
     ),
-  ).rejects.toThrow(
-    `fixture-token does not resolve; run ${PLATFORM_SLUG} config set <path>`,
-  )
+  ).rejects.toThrow(`fixture-token does not resolve; run ${PLATFORM_SLUG} config set <path>`)
   expect(spawned).toBeFalse()
 })
 

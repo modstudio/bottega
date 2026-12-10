@@ -65,6 +65,7 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/hosted-secret-opening.ts',
     '../../../shared/machine-key-id.ts',
     '../../../shared/record-remedies.ts',
+    '../../../shared/sealed-value.ts',
     '../../../shared/secret-envelope.ts',
     '../../../shared/machine-key-store.ts',
     '../../../shared/machine-signing-key.ts',
@@ -103,7 +104,6 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
     '../../../shared/refusal.ts',
-    '../../../shared/sealed-value.ts',
   ]),
   module('orchestrator/src/config/secret-write-verification.ts', [
     '../../../shared/config-client.ts',

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigValue, ConfigValueRecordClient } from './record-client.ts'
 import { type ConfigStoreDeps, createConfigStore } from './service.ts'
 
@@ -359,7 +360,7 @@ test('worker run refuses record connections before resolving them', async () => 
   const { store, rows } = fixture({ failOpen: true })
   rows.push({
     id: 'record-connection-row',
-    path: 'bottega/record/url',
+    path: `${PLATFORM_SLUG}/record/url`,
     variable: 'BOTTEGA_RECORD_URL',
     type: 'url',
     mode: 'default',
@@ -376,7 +377,7 @@ test('worker run refuses record connections before resolving them', async () => 
   })
   await expect(
     store.runWithConfig(
-      ['bottega/record/url'],
+      [`${PLATFORM_SLUG}/record/url`],
       project(),
       {},
       { BOTTEGA_DEPTH: '1' },
