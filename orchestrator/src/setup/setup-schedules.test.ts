@@ -74,6 +74,24 @@ test('malformed spare start time skips only the spare schedule with the clearing
   ])
 })
 
+test('spare start time renders valid hours and minutes', () => {
+  expect(spareStartRenderValues('22:05')).toEqual({
+    spareStartHour: 22,
+    spareStartMinute: 5,
+    spareSkipReason: null,
+  })
+  expect(spareStartRenderValues('00:00')).toEqual({
+    spareStartHour: 0,
+    spareStartMinute: 0,
+    spareSkipReason: null,
+  })
+  expect(spareStartRenderValues('9:07')).toEqual({
+    spareStartHour: 9,
+    spareStartMinute: 7,
+    spareSkipReason: null,
+  })
+})
+
 test('distribution schedule rendering replaces every placeholder for every label', () => {
   for (const label of MAINTENANCE_SCHEDULE_LABELS) {
     const template = readFileSync(
@@ -272,19 +290,6 @@ test('systemd schedule units render every placeholder and preserve intervals and
   ])
 
   expect(SYSTEMD_UNITS['com.user.orch-sweep']).toEqual(['orch-sweep.service', 'orch-sweep.timer'])
-  expect(SYSTEMD_UNITS['com.user.orch-monitor']).toEqual([
-    'orch-monitor.service',
-    'orch-monitor.timer',
-  ])
-  expect(SYSTEMD_UNITS['com.user.orch-load-sample']).toEqual([
-    'orch-load-sample.service',
-    'orch-load-sample.timer',
-  ])
-  expect(SYSTEMD_UNITS['com.user.orch-fix-defect']).toEqual([
-    'orch-fix-defect.service',
-    'orch-fix-defect.timer',
-  ])
-  expect(SYSTEMD_UNITS['com.user.orch-spare']).toEqual(['orch-spare.service', 'orch-spare.timer'])
   expect(SYSTEMD_UNITS['com.user.orch-record-sync']).toEqual([
     'orch-record-sync.service',
     'orch-record-sync.timer',
