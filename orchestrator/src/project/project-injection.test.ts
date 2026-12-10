@@ -886,7 +886,7 @@ describe('project workflow injection', () => {
     ).toEqual([])
   })
 
-  test('substitutes underscore names and keys, and ignores a stored hub override', () => {
+  test('substitutes underscore names and keys, and ignores an override stored for the hub', () => {
     const tracker = resolveInjection(
       {
         name: 'fixture_name',
