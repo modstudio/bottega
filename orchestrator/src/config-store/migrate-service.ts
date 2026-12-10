@@ -1,7 +1,6 @@
 // concern: config-store-migrate-service
 /** Executes the two-phase legacy config_secret to config_value move. */
 
-import { HostedOpenError } from '../../../shared/hosted-secret-opening.ts'
 import type { LegacyConfigReader, UnreachableLegacySpace } from './legacy-reader.ts'
 import {
   type ConfigMigrationMapping,
@@ -19,7 +18,7 @@ type OpenedTarget = {
   existing: 'absent' | 'equal'
 }
 
-export type ConfigMigrationItem = {
+type ConfigMigrationItem = {
   legacyKey: string
   destinationSpaceId: string
   scope: string
@@ -77,16 +76,12 @@ async function openPlannedTargets(
 ): Promise<OpenedTarget[]> {
   const opened: OpenedTarget[] = []
   for (const target of targets) {
-    let value: string
-    try {
-      value = await input.legacy.open(target.row)
-    } catch (error) {
-      if (error instanceof HostedOpenError && error.reason === 'missing-wrap') {
-        report.items.push(reportItem(target, 'not-openable-here'))
-        continue
-      }
-      throw error
+    const result = await input.legacy.open(target.row)
+    if (result.kind === 'not-openable-here') {
+      report.items.push(reportItem(target, 'not-openable-here'))
+      continue
     }
+    const value = result.value
     const existing = await input.store.compareConfigValue({ ...target.input, value })
     if (existing === 'different') {
       report.refusals.push(

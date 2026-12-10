@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import { HostedOpenError } from '../../../shared/hosted-secret-opening.ts'
 import type { LegacyConfigReader } from './legacy-reader.ts'
 import type { ConfigMigrationMapping, LegacyConfigRow } from './migrate-decision.ts'
 import { createConfigMigrationService } from './migrate-service.ts'
@@ -30,7 +29,12 @@ function row(): LegacyConfigRow {
 }
 
 function fixture(
-  options: { rows?: LegacyConfigRow[]; openError?: Error; failComparisonAfterWrite?: boolean } = {},
+  options: {
+    rows?: LegacyConfigRow[]
+    openError?: Error
+    unopenable?: boolean
+    failComparisonAfterWrite?: boolean
+  } = {},
 ) {
   const legacyRows = options.rows ?? [row()]
   const values = new Map<string, string>()
@@ -41,7 +45,8 @@ function fixture(
     list: async () => ({ rows: [...legacyRows], unreachableSpaces: [] }),
     open: async () => {
       if (options.openError) throw options.openError
-      return 'fixture-secret'
+      if (options.unopenable) return { kind: 'not-openable-here' }
+      return { kind: 'opened', value: 'fixture-secret' }
     },
     delete: async (legacyRow) => {
       deletes.push(legacyRow)
@@ -91,9 +96,7 @@ test('dry run reports hints only and writes or deletes nothing, including on ref
 })
 
 test('an unopenable row is listed and left in place', async () => {
-  const state = fixture({
-    openError: new HostedOpenError('missing-wrap', 'no wrap for this machine'),
-  })
+  const state = fixture({ unopenable: true })
   const report = await state.service.migrate(mapping, { dryRun: false })
   expect(report.items).toEqual([
     expect.objectContaining({ legacyKey: 'LEGACY_TOKEN', status: 'not-openable-here' }),

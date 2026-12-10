@@ -5,7 +5,6 @@ import { type ConfigClient, ConfigClientError } from '../../../shared/config-cli
 import {
   HostedOpenError,
   hostedSecretIdentity,
-  missingHostedDataKeyWrapError,
   openHostedSecret,
 } from '../../../shared/hosted-secret-opening.ts'
 import type { LegacyConfigRow } from './migrate-decision.ts'
@@ -17,7 +16,9 @@ type LegacyConfigListing = {
 }
 export type LegacyConfigReader = {
   list(): Promise<LegacyConfigListing>
-  open(row: LegacyConfigRow): Promise<string>
+  open(
+    row: LegacyConfigRow,
+  ): Promise<{ kind: 'opened'; value: string } | { kind: 'not-openable-here' }>
   delete(row: LegacyConfigRow): Promise<void>
 }
 
@@ -78,10 +79,11 @@ export function createLegacyConfigReader(
           expected: { key: row.key, scope: row.scope, environment: row.environment },
           identity,
         })
-        return new TextDecoder('utf-8', { fatal: true }).decode(value)
+        return { kind: 'opened', value: new TextDecoder('utf-8', { fatal: true }).decode(value) }
       } catch (error) {
-        if (error instanceof HostedOpenError && error.reason === 'missing-wrap')
-          throw await missingHostedDataKeyWrapError(client, identity, machine)
+        if (error instanceof HostedOpenError && error.reason === 'missing-wrap') {
+          return { kind: 'not-openable-here' }
+        }
         throw error
       }
     },

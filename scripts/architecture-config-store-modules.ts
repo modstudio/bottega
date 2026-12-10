@@ -44,7 +44,6 @@ export const configStoreModules = [
     './migrate-decision.ts',
   ]),
   module('orchestrator/src/config-store/migrate-service.ts', [
-    '../../../shared/hosted-secret-opening.ts',
     './legacy-reader.ts',
     './migrate-decision.ts',
     './service.ts',
