@@ -6,7 +6,8 @@ import {
   ProtocolError,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client'
-import { readEnvValuesWithHosted } from '../../shared/env-source.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../shared/brand.ts'
+import { readEnvValuesWithHosted, resolveEnvValuesWithHosted } from '../../shared/env-source.ts'
 import { containsSecretShaped } from '../../shared/secret-shaped.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
 
@@ -290,4 +291,43 @@ export async function credentials(name: string): Promise<{ url: string; token: s
   const url = values[urlName]
   const token = values[tokenName]
   return url && token ? { url, token } : null
+}
+
+export function credentialRefusalText(
+  projectName: string,
+  env: string,
+  absent: readonly string[],
+  sealedEmpty: readonly string[],
+): string {
+  const urlName = `${env}_MCP_URL`
+  const tokenName = `${env}_MCP_TOKEN`
+  const parts: string[] = []
+  for (const name of [urlName, tokenName]) {
+    if (sealedEmpty.includes(name)) {
+      parts.push(
+        `${name} is sealed but blank (replace it with: ${PLATFORM_SLUG} config set <path> --project ${projectName} --type token)`,
+      )
+    } else if (absent.includes(name)) {
+      parts.push(
+        name === urlName
+          ? `${name} is not set (set it as ${name}=<url> in ${PLATFORM_SLUG}.env in the ${PLATFORM_NAME} config directory)`
+          : `${name} is not set (store it with: ${PLATFORM_SLUG} config set <path> --project ${projectName} --type token)`,
+      )
+    }
+  }
+  if (parts.length === 0) return `credentials for ${projectName} tracker do not resolve`
+  return `credentials for ${projectName} tracker do not resolve: ${parts.join('; ')}`
+}
+
+export async function trackerCredentialRefusal(
+  projectName: string,
+  env: string,
+  read = resolveEnvValuesWithHosted,
+): Promise<string> {
+  const names = [`${env}_MCP_URL`, `${env}_MCP_TOKEN`]
+  const resolution = await read(names)
+  const absent = names.filter(
+    (name) => !resolution.values[name] && !resolution.sealedEmpty.includes(name),
+  )
+  return credentialRefusalText(projectName, env, absent, resolution.sealedEmpty)
 }

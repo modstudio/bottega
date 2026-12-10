@@ -6,7 +6,7 @@ import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
 import { PresenceOption } from './cli-command.ts'
 import { requireDatabase } from './db.ts'
-import { credentials, Mcp } from './mcp.ts'
+import { credentials, Mcp, trackerCredentialRefusal } from './mcp.ts'
 import { projects } from './projects.ts'
 import {
   createTask,
@@ -259,7 +259,7 @@ function registerTaskCreationCommands(task: Command): void {
       if (!tracker || !env)
         throw new Error(`project ${project.name} has no usable tracker configured`)
       const auth = await credentials(env)
-      if (!auth) throw new Error(`credentials for ${project.name} tracker do not resolve`)
+      if (!auth) throw new Error(await trackerCredentialRefusal(project.name, env))
       const status = tracker.openStatuses?.[0]
       if (!status) throw new Error(`project ${project.name} has no open tracker status configured`)
       const client = new Mcp(auth.url, auth.token)
