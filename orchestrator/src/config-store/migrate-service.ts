@@ -9,7 +9,7 @@ import {
   legacyConfigSelectors,
   type MigrationTarget,
 } from './migrate-decision.ts'
-import type { createConfigStore } from './service.ts'
+import { configValueAddress, type createConfigStore } from './service.ts'
 
 type ConfigStore = ReturnType<typeof createConfigStore>
 type MigrationDeps = { store: ConfigStore; legacy: LegacyConfigReader }
@@ -51,8 +51,8 @@ const reportItem = (
   projectId: target.row.projectId ?? null,
   targetPath: target.input.path,
   type: target.input.type,
-  mode: target.input.mode ?? 'default',
-  environment: target.input.environment ?? 'local',
+  mode: target.input.mode,
+  environment: target.input.environment,
   hint: target.row.hint ?? null,
   status,
 })
@@ -124,15 +124,16 @@ async function listedMigrationTargets(input: MigrationDeps, opened: readonly Ope
   const listed: MigrationTarget[] = []
   for (const item of opened) {
     const target = item.target
+    const address = configValueAddress(target.input)
     const rows = await input.store.listConfig(target.input.project, target.input.path)
     const matches = rows.filter(
       (row) =>
         row.ownerSpaceId === target.input.project.destinationSpaceId &&
-        row.path === target.input.path &&
-        row.scope === (target.input.scope === 'personal' ? 'user' : 'space') &&
-        row.projectId === target.input.project.id &&
-        row.mode === (target.input.mode ?? 'default') &&
-        row.environment === (target.input.environment ?? 'local'),
+        row.path === address.path &&
+        row.scope === address.scope &&
+        row.projectId === address.projectId &&
+        row.mode === address.mode &&
+        row.environment === address.environment,
     )
     listed.push(...matches.map(() => target))
   }

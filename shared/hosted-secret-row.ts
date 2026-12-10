@@ -21,7 +21,6 @@ export function localMachine(env: ConfigEnvironment = process.env) {
     )
   return machineKeyInfo(pair)
 }
-
 /** Open an already-selected secret; plaintext remains in memory. */
 export async function openHostedSecretRow(
   client: ConfigClient,
@@ -50,8 +49,4 @@ export async function openHostedSecretRow(
       throw await missingHostedDataKeyWrapError(client, identity, local)
     throw error
   }
-}
-
-export function isHostedSecretNotOpenableHere(error: unknown): boolean {
-  return error instanceof HostedOpenError && error.reason === 'missing-wrap'
 }

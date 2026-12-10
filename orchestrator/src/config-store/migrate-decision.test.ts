@@ -92,6 +92,33 @@ test('two names cannot map to one target address', () => {
   ])
 })
 
+test('two target paths cannot generate the same config variable', () => {
+  const decision = decideConfigMigrationTargets([row({ key: 'FIRST' }), row({ key: 'SECOND' })], {
+    FIRST: { path: 'a-b/token', type: 'token' },
+    SECOND: { path: 'a/b/token', type: 'token' },
+  })
+  expect(decision.targets).toEqual([])
+  expect(decision.refusals).toEqual([
+    'legacy config paths a-b/token, a/b/token generate the same variable A_B_TOKEN; give each a non-colliding path and retry',
+  ])
+})
+
+test('a mapping for a typed row is unused because typed columns own its target', () => {
+  const typed = row({
+    key: 'github/work/token#live@local',
+    provider: 'github',
+    name: 'work',
+    type: 'token',
+    mode: 'live',
+    environment: 'local',
+  })
+  const decision = decideConfigMigrationTargets([typed], {
+    [typed.key]: { path: 'ignored/token', type: 'token' },
+  })
+  expect(decision.targets[0]?.input.path).toBe('github/work/token')
+  expect(decision.unusedMappings).toEqual([typed.key])
+})
+
 test('count comparison reports only mismatched personal, shared, project, and account scopes', () => {
   const decision = decideConfigMigrationTargets(
     [

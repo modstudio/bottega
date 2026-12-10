@@ -273,12 +273,13 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
     { destinationSpaceId },
   )
   try {
-    const readBack = isSecretConfigType(input.type)
-      ? await deps.crypto.open({
-          row: { ...written, envelope: secret?.envelope },
-          spaceId: destinationSpaceId,
-        })
-      : (await deps.record.get(address, { destinationSpaceId })).plainValue
+    const readBack = await openStoredValue(
+      deps,
+      isSecretConfigType(input.type)
+        ? { ...written, envelope: secret?.envelope }
+        : await deps.record.get(address, { destinationSpaceId }),
+      destinationSpaceId,
+    )
     if (readBack !== input.value) throw new Error('read-back value differs')
   } catch (error) {
     await deps.record.delete(
@@ -357,26 +358,26 @@ async function readSelectedConfigValue(
   deps: ConfigStoreDeps,
   selected: ListedConfig,
 ): Promise<string> {
-  const value = isSecretConfigType(selected.type)
-    ? await deps.crypto.open({
-        row: await deps.record.get(
-          {
-            path: selected.path,
-            scope: selected.scope,
-            projectId: selected.projectId,
-            mode: selected.mode,
-            environment: selected.environment,
-          },
-          { destinationSpaceId: selected.ownerSpaceId },
-        ),
-        spaceId: selected.ownerSpaceId,
-      })
-    : selected.plainValue
+  const row = await deps.record.get(
+    {
+      path: selected.path,
+      scope: selected.scope,
+      projectId: selected.projectId,
+      mode: selected.mode,
+      environment: selected.environment,
+    },
+    { destinationSpaceId: selected.ownerSpaceId },
+  )
+  const value = await openStoredValue(deps, row, selected.ownerSpaceId)
   if (value === undefined)
     throw new Error(
       `config ${selected.path} has no readable value; run ${PLATFORM_SLUG} config set ${selected.path} --type ${selected.type}`,
     )
   return value
+}
+
+async function openStoredValue(deps: ConfigStoreDeps, row: ConfigValue, spaceId: string) {
+  return isSecretConfigType(row.type) ? deps.crypto.open({ row, spaceId }) : row.plainValue
 }
 
 async function resolveConfigValue(
@@ -410,9 +411,7 @@ async function compareConfigValue(
     JSON.stringify(row.reachSpaceIds ?? null) !== JSON.stringify(expectedReach)
   )
     return 'different'
-  const value = isSecretConfigType(row.type)
-    ? await deps.crypto.open({ row, spaceId: input.project.destinationSpaceId })
-    : row.plainValue
+  const value = await openStoredValue(deps, row, input.project.destinationSpaceId)
   return value === input.value ? 'equal' : 'different'
 }
 
