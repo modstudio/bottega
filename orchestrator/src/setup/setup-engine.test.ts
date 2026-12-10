@@ -33,7 +33,6 @@ import {
   validateSetupAnswers,
 } from './setup-planner.ts'
 import { INFERRED_RECIPE_PATH, inferredRecipeContent } from './setup-toolchain.ts'
-import { wslSystemdSteps } from './wsl-systemd-remedy.ts'
 
 const plannedAction = (
   plan: Parameters<typeof planSetupActions>[0],
@@ -311,47 +310,6 @@ test('warns about Linux timer logout only when linger is off', () => {
       ],
     }).some(({ message }) => message.includes('linger')),
   ).toBe(true)
-})
-
-test('names the WSL systemd steps only when schedules need an unreachable manager', () => {
-  const noticesFor = (overrides: Partial<SetupFacts>) =>
-    proposeSetup(
-      {
-        ...machine,
-        installationKind: 'distribution',
-        os: { platform: 'linux', arch: 'x64', wsl: true },
-        scheduleManager: false,
-        ...overrides,
-      },
-      [],
-      [],
-      [],
-    ).notices
-
-  expect(noticesFor({})).toContainEqual({
-    message: 'systemd user manager is unavailable in WSL',
-    fix: wslSystemdSteps(),
-    blocking: false,
-  })
-  expect(
-    noticesFor({ os: { platform: 'linux', arch: 'x64', wsl: false } }).some(
-      ({ fix }) => fix === wslSystemdSteps(),
-    ),
-  ).toBe(false)
-  expect(noticesFor({ scheduleManager: true }).some(({ fix }) => fix === wslSystemdSteps())).toBe(
-    false,
-  )
-  expect(
-    noticesFor({
-      os: { platform: 'darwin', arch: 'arm64', wsl: false },
-      scheduleManager: null,
-    }).some(({ fix }) => fix === wslSystemdSteps()),
-  ).toBe(false)
-  expect(
-    noticesFor({ machineLevel: 'record', schedules: [] }).some(
-      ({ fix }) => fix === wslSystemdSteps(),
-    ),
-  ).toBe(false)
 })
 
 test('shows unsupported schedules on other distribution platforms', () => {

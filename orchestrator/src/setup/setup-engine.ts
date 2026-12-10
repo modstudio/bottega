@@ -432,6 +432,13 @@ function dockerNotices(machine: SetupFacts, repositories: RepositoryFacts[]): Se
   })
 }
 
+function wslSystemdNotices(machine: SetupFacts, schedulesRequired: boolean): SetupNotice[] {
+  const fix = schedulesRequired ? wslSystemdRemedy(machine) : null
+  return fix
+    ? [{ message: 'systemd user manager is unavailable in WSL', fix, blocking: false }]
+    : []
+}
+
 function machineNotices(
   machine: SetupFacts,
   githubTokenProbe: GitHubTokenProbe,
@@ -472,14 +479,7 @@ function machineNotices(
       (machine.schedules ?? []).some(({ installed }) => installed) ||
       machine.machineLevel === 'full' ||
       machine.machineLevel === null
-    const wslRemedy = schedulesRequired ? wslSystemdRemedy(machine) : null
-    if (wslRemedy) {
-      notices.push({
-        message: 'systemd user manager is unavailable in WSL',
-        fix: wslRemedy,
-        blocking: false,
-      })
-    }
+    notices.push(...wslSystemdNotices(machine, schedulesRequired))
     if (machine.scheduleLinger === false && schedulesRequired) {
       notices.push({
         message: systemdLingerMessage(machine.schedules ?? []),
