@@ -49,10 +49,6 @@ export function credentialPayerFromScope(scope: 'user' | 'space'): CredentialPay
   return scope === 'user' ? 'personal' : 'shared'
 }
 
-export function credentialScopeFromPayer(payer: CredentialPayer): 'user' | 'space' {
-  return payer === 'personal' ? 'user' : 'space'
-}
-
 function credentialOrderSlot(
   scope: ResolutionScope,
   projectId: string | null,
@@ -68,7 +64,7 @@ function credentialOrderSlot(
 }
 
 /** Where a credential set is aimed; a project binding wins over its space. */
-export type CredentialSetTarget = {
+type CredentialSetTarget = {
   provider: string
   name: string | null
   type: string
@@ -81,7 +77,7 @@ export type CredentialSetTarget = {
 }
 
 /** One refusal shape for every credential that must be set: names the binding and the exact set command. */
-export function credentialSetRemedy(target: CredentialSetTarget): string {
+function credentialSetRemedy(target: CredentialSetTarget): string {
   const name = credentialIdentityPath(target.provider, target.name, target.type)
   const bindOption = target.account
     ? ' --account'
@@ -95,7 +91,7 @@ export function credentialSetRemedy(target: CredentialSetTarget): string {
 }
 
 /** One refusal shape for every credential that must be set: names the binding and the exact set command. */
-export function credentialSetRefusalText(
+function credentialSetRefusalText(
   target: CredentialSetTarget,
   condition: string,
   action: string,
@@ -122,7 +118,7 @@ type CredentialRequest = {
 }
 
 /** Subscription OAuth tokens represent one person's seat and can never use a shared row. */
-export function credentialIdentityIsPersonalOnly(
+function credentialIdentityIsPersonalOnly(
   identity: Pick<CredentialIdentity, 'provider' | 'name' | 'type'>,
 ): boolean {
   return (

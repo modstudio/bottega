@@ -5,7 +5,6 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   ConfigClientError,
   type ConfigWriteDestination,
-  CURRENT_DATA_KEY_PATH,
   configClient,
 } from '../../../shared/config-client.ts'
 import {
@@ -14,19 +13,12 @@ import {
   type CredentialIdentity,
   type CredentialMode,
   type CredentialPayer,
-  credentialIdentityKey,
 } from '../../../shared/credential.ts'
 import {
   missingDataKeyWrapRemedy,
   spaceHasNoDataKeyRemedy,
 } from '../../../shared/credential-machine-trust.ts'
 import { readCredentialMachineTrustFactsOrUnchecked } from '../../../shared/credential-machine-trust-reader.ts'
-import {
-  credentialIdentityIsPersonalOnly,
-  credentialScopeFromPayer,
-  credentialSetRefusalText,
-  credentialSetRemedy,
-} from '../../../shared/credential-resolution.ts'
 import {
   type CredentialResolutionAddress,
   isAccountCredentialRow,
@@ -43,11 +35,9 @@ import {
   recordSpaceMembership,
 } from '../../../shared/record-space-membership.ts'
 import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
-import { sealedValueIsEmpty, stripTrailingNewline } from '../../../shared/sealed-value.ts'
 import type { Project } from '../project/projects.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
-import { personalConfigWriteDestination, setSecret } from './config-service.ts'
-import { credentialHint } from './credential-presentation.ts'
+import { personalConfigWriteDestination } from './config-service.ts'
 
 export type CredentialAddress = CredentialResolutionAddress & {
   payer: CredentialPayer
@@ -111,20 +101,12 @@ export async function resolveOptionalCredential(
   }
 }
 
-function personalOnlyCredentialRefusal(
+function _personalOnlyCredentialRefusal(
   address: Pick<CredentialAddress, 'provider' | 'name' | 'type'>,
 ): Error {
   return new Error(
     `credential ${address.provider}/${address.type} is personal only: a subscription sign-in token is one person's seat; store it with \`${PLATFORM_SLUG} credential set anthropic/oauth-token --account\``,
   )
-}
-
-export function assertCredentialPayerAllowed(
-  identity: Pick<CredentialAddress, 'provider' | 'name' | 'type'>,
-  payer: CredentialPayer,
-): void {
-  if (payer === 'shared' && credentialIdentityIsPersonalOnly(identity))
-    throw personalOnlyCredentialRefusal(identity)
 }
 
 export function projectRecordIdentityRefusal(project: string): string {
@@ -236,7 +218,7 @@ export function operatorProjectCredentialAddress(
   return { ...address, ...identity }
 }
 
-const destination = (address: CredentialAddress): ConfigWriteDestination => ({
+const _destination = (address: CredentialAddress): ConfigWriteDestination => ({
   destinationSpaceId: address.destinationSpaceId,
   projectId: address.projectId,
 })
@@ -277,65 +259,18 @@ async function missingAccountWrapRefusal(
   )
 }
 
-const missingWrapRefusal = (address: CredentialAddress, client: ReturnType<typeof configClient>) =>
+const _missingWrapRefusal = (
+  address: CredentialAddress,
+  client: ReturnType<typeof configClient>,
+) =>
   address.account
     ? missingAccountWrapRefusal(address, client)
     : missingProjectWrapRefusal(address, client)
 
-function noDataKeyRefusal(address: CredentialAddress): Error {
+function _noDataKeyRefusal(address: CredentialAddress): Error {
   return new Error(
     `cannot access credentials for ${credentialBinding(address)}: ${spaceHasNoDataKeyRemedy(address.spaceName)}`,
   )
-}
-
-function blankCredentialRefusal(address: CredentialAddress): Error {
-  return new Error(credentialSetRefusalText(address, 'blank', 'pipe a non-blank value to'))
-}
-
-export async function setCredential(
-  address: CredentialAddress,
-  value: string,
-  client = configClient(),
-  expectedRowVersion?: number,
-) {
-  assertCredentialPayerAllowed(address, address.payer)
-  if (sealedValueIsEmpty(value)) throw blankCredentialRefusal(address)
-  const plaintext = stripTrailingNewline(value)
-  try {
-    return await setSecret(
-      credentialIdentityKey(address),
-      plaintext,
-      credentialScopeFromPayer(address.payer),
-      client,
-      {
-        destination: destination(address),
-        environment: address.environment,
-        metadata: {
-          projectId: address.projectId,
-          provider: address.provider,
-          name: address.name,
-          type: address.type,
-          hint: credentialHint(plaintext),
-          mode: address.mode,
-          ...(address.account && address.reachSpaceIds !== undefined
-            ? { reachSpaceIds: address.reachSpaceIds }
-            : {}),
-        },
-        createDataKey: false,
-        expectedRowVersion,
-        missingDestinationAccessRefusal: () => missingWrapRefusal(address, client),
-        remedy: credentialSetRemedy(address),
-      },
-    )
-  } catch (error) {
-    if (
-      error instanceof ConfigClientError &&
-      error.status === 404 &&
-      error.route.split('?', 1)[0] === CURRENT_DATA_KEY_PATH
-    )
-      throw noDataKeyRefusal(address)
-    throw error
-  }
 }
 
 export async function listCredentials(

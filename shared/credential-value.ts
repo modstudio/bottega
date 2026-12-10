@@ -143,7 +143,7 @@ export async function resolveHostedCredentialValue(
   }
 }
 
-export async function openHostedCredentialRowValue(
+async function openHostedCredentialRowValue(
   row: CredentialRow,
   ownerSpaceId: string,
   client: ConfigClient = configClient(),

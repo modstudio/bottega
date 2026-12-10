@@ -26,7 +26,7 @@ import { recordRequestHeaders } from './record-request-headers.ts'
 import { RECORD_WHOAMI_ROUTE } from './record-routes.ts'
 import { readRecordSessionToken, sendWithStoredRecordSessionToken } from './record-session.ts'
 
-export const CURRENT_DATA_KEY_PATH = '/v1/config/data-keys/current'
+const CURRENT_DATA_KEY_PATH = '/v1/config/data-keys/current'
 
 export type ConfigClientErrorReason = 'not-configured' | 'unreachable' | 'response'
 
