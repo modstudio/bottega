@@ -37,6 +37,7 @@ export function refusalOverrideValues(row: RecordPayload, projectId: string | nu
     pathSet: row.pathSet,
     attribution: nullableString(row.attribution),
     missingLenses: row.missingLenses,
+    rulingId: nullableString(row.rulingId),
     withheldFields: row.withheldFields,
     createdAt: recordDate(row.createdAt),
     updatedAt: recordDate(row.updatedAt),

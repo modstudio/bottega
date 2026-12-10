@@ -60,6 +60,9 @@ import { classifyRunIdentifier } from '../run/run-identifier.ts'
 export const program = new Command()
   .name(PLATFORM_SLUG)
   .option('--version', 'identify this release or development checkout')
+  .option('--override <code>', 'pass one coded refusal once; needs --reason')
+  .option('--reason <text>', 'why the refusal named by --override does not apply')
+  .option('--ruling <question-id>', 'the question the user answered to confirm --override')
   .enablePositionalOptions()
   .exitOverride()
   .configureOutput({
@@ -73,6 +76,19 @@ export const program = new Command()
     commandUsage: publicCommandUsage,
     optionDescription: (option) => `${option.description}${option.mandatory ? ' (required)' : ''}`,
   })
+
+// The override flags are validated once here; each refusal site then asks `passRefusal`.
+program.hook('preAction', async (root) => {
+  const flags = root.opts<{ override?: string; reason?: string; ruling?: string }>()
+  if (flags.override === undefined && flags.reason === undefined && flags.ruling === undefined)
+    return
+  const [{ buildOverrideRequest }, { installOverrideRequest }, { db }] = await Promise.all([
+    import('../refusal-override/refusal-override-request.ts'),
+    import('../refusal-override/refusal-override-pass.ts'),
+    import('../database/db.ts'),
+  ])
+  installOverrideRequest(await buildOverrideRequest(db(), flags))
+})
 
 registerReview(program)
 registerPullRequest(program)

@@ -252,6 +252,7 @@
     "pathSet",
     "attribution",
     "missingLenses",
+    "rulingId",
     "withheldFields",
     "createdAt",
     "updatedAt"

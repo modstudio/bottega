@@ -12,6 +12,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
 import { machine, project, RECORD_OWNER_ROLE, spaceIdentity, tenantPolicies } from './schema.ts'
@@ -110,12 +111,16 @@ export const refusalOverride = pgTable.withRLS(
     pathSet: jsonb('path_set'),
     attribution: text(),
     missingLenses: jsonb('missing_lenses'),
+    rulingId: text('ruling_id'),
     withheldFields: jsonb('withheld_fields'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [
     ...tenantPolicies('refusal_override', table.spaceId),
+    uniqueIndex('refusal_override_ruling_id_key')
+      .on(table.rulingId)
+      .where(sql`${table.rulingId} IS NOT NULL`),
     index('refusal_override_code_idx').on(table.code, table.type, table.disposition),
     check('refusal_override_type_check', sql`${table.type} IN ('user','bypass')`),
     check(
