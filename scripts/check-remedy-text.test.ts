@@ -29,7 +29,7 @@ test('classifies command citations against the complete registered path', () => 
 test('refuses a registered compatibility shim when cited as a remedy', () => {
   expect(
     remedyCommandCitationFindings(
-      'run \`${PLATFORM_SLUG} credential resolve anthropic/oauth-token --project bottega\`',
+      'run \`${PLATFORM_SLUG} credential resolve anthropic/oauth-token --project platform\`',
       [...known, 'credential', 'credential resolve'],
     ),
   ).toEqual([`${PLATFORM_SLUG} credential resolve`])

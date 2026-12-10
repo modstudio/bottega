@@ -58,7 +58,7 @@ describe('customer guide command mentions', () => {
     ['retired orchestrator mention', '`orch doc get guide`', [{ mention: 'orch doc get guide' }]],
     ['retired hub mention', '`hub task list`', [{ mention: 'hub task list' }]],
     [
-      'registered retired bottega mention',
+      'registered retired platform mention',
       `\`${PLATFORM_SLUG} credential resolve anthropic/oauth-token\``,
       [{ mention: `${PLATFORM_SLUG} credential resolve` }],
     ],
