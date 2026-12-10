@@ -92,7 +92,7 @@ async function openPlannedTargets(
     const existing = await input.store.compareConfigValue({ ...target.input, value })
     if (existing === 'different') {
       report.refusals.push(
-        `config ${target.input.path} already exists with different contents at the target address; delete or remap it, then rerun with --dry-run`,
+        `config ${target.input.path} already exists at the target address with a different value, type or reach; delete or remap it, then rerun with --dry-run`,
       )
       report.items.push(reportItem(target, 'refused'))
       continue

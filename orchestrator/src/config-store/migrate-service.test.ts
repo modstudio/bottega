@@ -154,7 +154,7 @@ test('a different existing target and an unmapped row refuse a real run before w
   conflict.values.set('fixture/token', 'someone-elses-value')
   const conflictReport = await conflict.service.migrate(mapping, { dryRun: false })
   expect(conflictReport.refusals).toContain(
-    'config fixture/token already exists with different contents at the target address; delete or remap it, then rerun with --dry-run',
+    'config fixture/token already exists at the target address with a different value, type or reach; delete or remap it, then rerun with --dry-run',
   )
   expect(conflict.writes).toEqual([])
   expect(conflict.deletes).toEqual([])

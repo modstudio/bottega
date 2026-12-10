@@ -13,8 +13,6 @@ import {
 import { machineKeyInfo, readMachineKey } from './machine-key-store.ts'
 import { trustedKeysForSpace } from './trust-log-keys.ts'
 
-export { HostedOpenError }
-
 export function localMachine(env: ConfigEnvironment = process.env) {
   const pair = readMachineKey(env)
   if (!pair)
@@ -23,6 +21,7 @@ export function localMachine(env: ConfigEnvironment = process.env) {
     )
   return machineKeyInfo(pair)
 }
+
 /** Open an already-selected secret; plaintext remains in memory. */
 export async function openHostedSecretRow(
   client: ConfigClient,
