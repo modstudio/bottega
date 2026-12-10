@@ -219,7 +219,7 @@ function registerMigrateConfigCommand(config: Command, ports: ConfigCommandPorts
     .command('migrate')
     .requiredOption(
       '--mapping <file>',
-      'JSON map to {"path":"provider/name/type","type":"token"} or {"skip":true}',
+      'JSON map to {"path":"provider/name/type","type":"token"} or {"skip":true}; skip leaves the row unmigrated and undeleted until the legacy table retires; skipped counts rows left in place and migrated covers rows moved',
     )
     .option('--dry-run', 'open and report every move without writing or deleting')
     .description('move legacy sealed values into typed configuration paths')

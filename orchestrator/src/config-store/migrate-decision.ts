@@ -15,6 +15,8 @@ import { credentialIdentityPath } from '../../../shared/credential.ts'
 import type { ConfigProject, ConfigSetScope, SetConfigInput } from './service.ts'
 
 export type ConfigMigrationMapping = Record<string, { path: string; type: string } | { skip: true }>
+type ConfigMigrationMappingEntry = ConfigMigrationMapping[string]
+type ConfigMigrationTargetEntry = Exclude<ConfigMigrationMappingEntry, { skip: true }>
 export type LegacyConfigRow = ConfigSecret & { destinationSpaceId: string }
 export type MigrationTarget = {
   row: LegacyConfigRow
@@ -40,12 +42,10 @@ const targetAddress = (target: MigrationTarget) =>
 
 function mappedTarget(
   key: string,
-  mapping: ConfigMigrationMapping,
+  entry: ConfigMigrationTargetEntry | undefined,
 ): { path: string; type: ConfigType } | string {
-  const entry = mapping[key]
   if (!entry)
     return `legacy config ${key} has no mapping; add a mapping entry with a sealed type to --mapping and retry`
-  if ('skip' in entry) return `mapping ${key} skips this legacy config`
   if (!CONFIG_TYPES.includes(entry.type as ConfigType))
     return `mapping ${key} has unknown type ${entry.type}; use a sealed type: ${CONFIG_SECRET_TYPES.join(', ')}`
   if (!isSecretConfigType(entry.type as ConfigType))
@@ -58,10 +58,14 @@ function mappedTarget(
   return { path: entry.path, type: entry.type as ConfigType }
 }
 
+const isSkipMappingEntry = (
+  entry: ConfigMigrationMappingEntry | undefined,
+): entry is { skip: true } => Boolean(entry && 'skip' in entry)
+
 function mappingRefusal(key: string, mapping: ConfigMigrationMapping): string | null {
   const entry = mapping[key]
-  if (entry && 'skip' in entry) return null
-  const target = mappedTarget(key, mapping)
+  if (isSkipMappingEntry(entry)) return null
+  const target = mappedTarget(key, entry)
   return typeof target === 'string' ? target : null
 }
 
@@ -83,7 +87,7 @@ function typedRowOwnsTarget(
 
 function rowTarget(
   row: LegacyConfigRow,
-  mapping: ConfigMigrationMapping,
+  mappingEntry: ConfigMigrationTargetEntry | undefined,
 ): MigrationTarget | string {
   let target: { path: string; type: ConfigType } | string
   if (typedRowOwnsTarget(row)) {
@@ -91,7 +95,7 @@ function rowTarget(
       path: credentialIdentityPath(row.provider, row.name ?? null, row.type),
       type: row.type,
     }
-  } else target = mappedTarget(row.key, mapping)
+  } else target = mappedTarget(row.key, mappingEntry)
   if (typeof target === 'string') return target
   try {
     assertConfigTypeFitsPath(target.path, target.type)
@@ -125,16 +129,18 @@ function planRows(rows: readonly LegacyConfigRow[], mapping: ConfigMigrationMapp
   const usedMappings = new Set<string>()
   const referencedMappings = new Set<string>()
   for (const row of rows) {
+    let mappingEntry: ConfigMigrationTargetEntry | undefined
     if (!typedRowOwnsTarget(row)) {
       referencedMappings.add(row.key)
       const entry = mapping[row.key]
-      if (entry && 'skip' in entry) {
+      if (isSkipMappingEntry(entry)) {
         skippedRows.push(row)
         usedMappings.add(row.key)
         continue
       }
+      mappingEntry = entry
     }
-    const decision = rowTarget(row, mapping)
+    const decision = rowTarget(row, mappingEntry)
     if (typeof decision === 'string') refusals.push(decision)
     else {
       targets.push(decision)
