@@ -11,6 +11,11 @@ export const idleSpaceAgentDeps = () => ({
 
 export const memorySpaceAgentClient = (): RecordSpaceAgentClient => ({
   listSpaceAgents: async () => [],
-  upsertSpaceAgent: async (input) => input,
+  upsertSpaceAgent: async (input) => ({
+    ...input,
+    contextTokens: input.contextTokens ?? null,
+    enabled: input.enabled ?? true,
+    disabledReason: input.disabledReason ?? null,
+  }),
   deleteSpaceAgent: async () => ({ removed: false }),
 })
