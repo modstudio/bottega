@@ -136,7 +136,7 @@ describe('record doctor decisions', () => {
 
   test('an unreachable destination-less write route fails doctor', () => {
     const failure =
-      'hosted route /v1/health/no-destination-writes failed: connection refused; check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry'
+      'hosted route /v1/health/no-destination-writes failed: connection refused; check machine config record.api_url and make the hosted record API reachable, then retry'
     const checks = decideRecordDoctorChecks({
       ...healthyFacts,
       noDestinationWrites: undefined,
@@ -263,7 +263,7 @@ describe('record doctor decisions', () => {
       name: 'last run attribution resolution',
       status: 'fail',
       detail:
-        'record API: connection refused; check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry',
+        'record API: connection refused; check machine config record.api_url and make the hosted record API reachable, then retry',
       section: 'customer',
     })
   })
@@ -273,7 +273,7 @@ describe('record doctor decisions', () => {
       ...healthyFacts,
       apiReachable: false,
       apiFailure:
-        'check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry',
+        'check machine config record.api_url and make the hosted record API reachable, then retry',
       sessionAccepted: false,
       activeSpaceId: null,
       memberships: [],
@@ -281,7 +281,7 @@ describe('record doctor decisions', () => {
     expect(checks[1]).toEqual({
       name: 'hosted API reachable',
       status: 'fail',
-      detail: 'check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry',
+      detail: 'check machine config record.api_url and make the hosted record API reachable, then retry',
       section: 'customer',
     })
     expect(recordDoctorExitCode(checks)).toBe(1)
@@ -471,7 +471,7 @@ describe('record doctor decisions', () => {
 describe('hosted hub destination-less write facts', () => {
   test('reports an unset hosted URL with a remedy', async () => {
     expect(await hostedHubDestinationlessWriteFacts({ token: 'token' })).toEqual({
-      hubNoDestinationWritesFailure: `BOTTEGA_HOSTED_URL is not set; run \`${PLATFORM_SLUG} record use <address>\``,
+      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} record use <address>\``,
     })
   })
 
@@ -498,7 +498,7 @@ describe('hosted hub destination-less write facts', () => {
       }) as unknown as typeof fetch,
     })
     expect(unreachable.hubNoDestinationWritesFailure).toContain('connection refused')
-    expect(unreachable.hubNoDestinationWritesFailure).toContain('check BOTTEGA_HOSTED_URL')
+    expect(unreachable.hubNoDestinationWritesFailure).toContain('check machine config hub.url')
 
     const nonSuccess = await hostedHubDestinationlessWriteFacts({
       hostedUrl: 'https://hub.example.test',
@@ -506,7 +506,7 @@ describe('hosted hub destination-less write facts', () => {
       fetchImpl: (async () => new Response('no', { status: 503 })) as unknown as typeof fetch,
     })
     expect(nonSuccess.hubNoDestinationWritesFailure).toContain('returned 503')
-    expect(nonSuccess.hubNoDestinationWritesFailure).toContain('check BOTTEGA_HOSTED_URL')
+    expect(nonSuccess.hubNoDestinationWritesFailure).toContain('check machine config hub.url')
   })
 
   test('reports a 401 with the record sign-in remedy', async () => {

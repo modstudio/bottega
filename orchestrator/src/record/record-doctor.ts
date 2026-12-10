@@ -4,7 +4,8 @@
 import type { Database } from 'bun:sqlite'
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readEnvValues, resolveEnvValuesWithHosted } from '../../../shared/env-source.ts'
+import { resolveEnvValuesWithHosted } from '../../../shared/env-source.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import {
   operatorCredentialRevealArgv,
   RECORD_MIGRATE_OPERATOR_CREDENTIAL,
@@ -101,9 +102,9 @@ export type RecordDoctorFacts = {
 
 const API_CONFIGURATION_REMEDY = `run \`${PLATFORM_SLUG} record use <address>\``
 const API_REACHABILITY_REMEDY =
-  'check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry'
+  'check machine config record.api_url and make the hosted record API reachable, then retry'
 const HOSTED_APP_REACHABILITY_REMEDY =
-  'check BOTTEGA_HOSTED_URL and make the hosted hub reachable, then retry'
+  'check machine config hub.url and make the hosted hub reachable, then retry'
 export function recordDoctorExitCode(checks: readonly RecordDoctorCheck[]): 0 | 1 {
   return checks.some((check) => check.status === 'fail') ? 1 : 0
 }
@@ -506,7 +507,7 @@ export async function hostedHubDestinationlessWriteFacts(input: {
 }> {
   if (!input.hostedUrl)
     return {
-      hubNoDestinationWritesFailure: `BOTTEGA_HOSTED_URL is not set; run \`${PLATFORM_SLUG} record use <address>\``,
+      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} record use <address>\``,
     }
   try {
     const response = await tracedRecordFetch(
@@ -545,7 +546,7 @@ async function customerFacts(
   let recordCacheChecks: RecordDoctorCheck[] = []
   const hubMeasurement = token
     ? await hostedHubDestinationlessWriteFacts({
-        hostedUrl: readEnvValues(['BOTTEGA_HOSTED_URL']).BOTTEGA_HOSTED_URL,
+        hostedUrl: readMachineValue('hub.url') || undefined,
         token,
       })
     : { hubNoDestinationWritesFailure: RECORD_SIGN_IN_REMEDY }

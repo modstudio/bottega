@@ -1,10 +1,10 @@
 import { RECORD_API_ORIGIN } from './brand.ts'
 import type { ConfigEnvironment } from './config-directory.ts'
-import { readEnvValues } from './env-values.ts'
+import { readMachineValue } from './machine-config.ts'
 
 /** Resolve only an endpoint explicitly chosen by this install. */
 function configuredRecordApiUrl(env: ConfigEnvironment = process.env): string | undefined {
-  return readEnvValues(['BOTTEGA_RECORD_API_URL'], env).BOTTEGA_RECORD_API_URL
+  return readMachineValue('record.api_url', env)
 }
 
 /** Resolve the address to call, using the production record when none was configured. */

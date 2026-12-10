@@ -4,7 +4,6 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readEnvValues } from '../../../shared/env-values.ts'
 import { runningInstallationIdentity } from '../../../shared/install-root.ts'
 import { gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
@@ -79,7 +78,7 @@ function scheduleValues(): ScheduleRenderValues {
     home: homedir(),
     stateHomeEnvironment: STATE_HOME_ENV,
     stateHome: resolveStateRoot(process.env),
-    hostedUrl: readEnvValues(['BOTTEGA_HOSTED_URL'], process.env).BOTTEGA_HOSTED_URL ?? '',
+    hostedUrl: readMachineValue('hub.url'),
     ...spareStart,
     flyctl: Bun.which('flyctl') ?? '',
     recordTunnelApp: readMachineValue('record.tunnel_app'),

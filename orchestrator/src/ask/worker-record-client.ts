@@ -2,12 +2,12 @@
 /** Reads existing hosted task routes with a host-owned credential that never enters the worker. */
 
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
-import { readEnvValues } from '../../../shared/env-values.ts'
 import {
   hostedJsonFailureMessage,
   hostedStatusMessage,
   jsonBody,
 } from '../../../shared/http-json.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
 import { readRecordSessionTokenAsync } from '../../../shared/record-session.ts'
@@ -51,8 +51,11 @@ type WorkerRecordClientDependencies = {
 }
 
 function requiredHubBaseUrl(override?: string): string {
-  const configured = override ?? readEnvValues(['BOTTEGA_HOSTED_URL']).BOTTEGA_HOSTED_URL
-  if (!configured) throw new Error('hosted record is not configured; set BOTTEGA_HOSTED_URL')
+  const configured = override ?? readMachineValue('hub.url')
+  if (!configured)
+    throw new Error(
+      'hosted record is not configured; set it with `bottega machine config set --machine hub.url <url>`',
+    )
   return configured.replace(/\/$/, '')
 }
 

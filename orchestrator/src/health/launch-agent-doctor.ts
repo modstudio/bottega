@@ -7,7 +7,6 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readEnvValues } from '../../../shared/env-values.ts'
 import {
   gitCommonDir,
   type InstallationKind,
@@ -264,7 +263,7 @@ export function launchAgentComparisonAvailability(input: {
   if (input.template.includes('__FLYCTL__') && !input.flyctl)
     details.push('flyctl is not installed')
   if (input.template.includes('__HUB_HOSTED_URL__') && !input.hostedUrl)
-    details.push('BOTTEGA_HOSTED_URL does not resolve')
+    details.push('machine config hub.url does not resolve')
   try {
     spareStartMinutes = minutesOfDay(input.spareStartTime)
   } catch {
@@ -336,7 +335,7 @@ export function installedDefinitionObservations(
     discoveredMainCheckout: discoveredMainCheckout ? dirname(discoveredMainCheckout) : undefined,
   }
   const flyctl = Bun.which('flyctl')
-  const hostedUrl = readEnvValues(['BOTTEGA_HOSTED_URL'], process.env).BOTTEGA_HOSTED_URL
+  const hostedUrl = readMachineValue('hub.url') || undefined
   const spareStartTime = String(readMachineValue('spare.start_time'))
   for (const owner of owners) {
     if (!owner.template) continue

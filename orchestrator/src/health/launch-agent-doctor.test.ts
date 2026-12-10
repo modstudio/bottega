@@ -364,7 +364,7 @@ describe('launch agent doctor decision', () => {
       }),
     ).toEqual({
       kind: 'unavailable',
-      detail: 'flyctl is not installed; BOTTEGA_HOSTED_URL does not resolve',
+      detail: 'flyctl is not installed; machine config hub.url does not resolve',
       command: null,
     })
     expect(
