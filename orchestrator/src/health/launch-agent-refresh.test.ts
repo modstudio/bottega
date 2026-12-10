@@ -558,9 +558,6 @@ test('linux distribution refresh logs unreachable systemd remedies without macOS
   expect(lines).toEqual([
     `${label} could not be restarted because the systemd user manager is unreachable; run systemctl --user restart ${label}.service from a login session`,
   ])
-  for (const macOSInstruction of ['brew', 'launchctl', 'Library', 'ops/install.sh', 'launchd']) {
-    expect(lines.join('\n')).not.toContain(macOSInstruction)
-  }
 })
 
 test('linux restart-only refresh logs one setup remedy when the user manager is unavailable', async () => {

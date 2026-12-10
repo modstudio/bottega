@@ -16,9 +16,11 @@ export function launchdOwnerCommand(concern: string): string {
   return owner.command
 }
 
+export const SETUP_APPLY_COMMAND = `${PLATFORM_SLUG} machine setup apply`
+
 /** Return the schedule installer command appropriate to the running platform. */
 export function scheduleInstallerCommand(platform: NodeJS.Platform, ownerCommand: string): string {
-  return platform === 'linux' ? `${PLATFORM_SLUG} machine setup apply` : ownerCommand
+  return platform === 'linux' ? SETUP_APPLY_COMMAND : ownerCommand
 }
 
 const CHECKOUT_ONLY_INSTALLERS = new Set<string>(

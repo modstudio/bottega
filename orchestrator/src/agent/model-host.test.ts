@@ -45,9 +45,6 @@ test('the missing wakeonlan remedy follows the running platform', () => {
   const input = { mac: '00:11:22:33:44:55', haveBinary: false, last: null, now: 0 }
   const linux = wakeDecision({ ...input, platform: 'linux' }).detail
   expect(linux).toBe('wakeonlan not installed (sudo apt install wakeonlan)')
-  for (const macosTerm of ['brew', 'launchctl', 'Library', 'ops/install.sh', 'launchd']) {
-    expect(linux).not.toContain(macosTerm)
-  }
   expect(wakeDecision({ ...input, platform: 'darwin' }).detail).toBe(
     'wakeonlan not installed (brew install wakeonlan)',
   )

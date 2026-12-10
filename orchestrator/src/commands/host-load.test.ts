@@ -25,9 +25,6 @@ test('the host-load sampler remedy follows the running platform', () => {
   expect(linux).toBe(
     'keep the orch-load-sample timer running (systemctl --user status orch-load-sample.timer)',
   )
-  for (const macosTerm of ['brew', 'launchctl', 'Library', 'ops/install.sh', 'launchd']) {
-    expect(linux).not.toContain(macosTerm)
-  }
   expect(hostLoadSamplerRemedy('darwin')).toBe('keep its launchd sampler job running')
 })
 

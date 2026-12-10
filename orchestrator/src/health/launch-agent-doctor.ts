@@ -31,6 +31,7 @@ import {
 import {
   checkoutScheduleOwnerFacts,
   isCheckoutOnlyLaunchAgentInstaller,
+  SETUP_APPLY_COMMAND,
 } from '../../../shared/launchd-owners.ts'
 import { type MachineLevel, readMachineValue } from '../../../shared/machine-config.ts'
 import {
@@ -124,7 +125,7 @@ export function installerRemedy(
   installationKind: InstallationKind | null,
   ownerCommand: string | null,
 ): string | null {
-  if (installationKind === 'distribution') return `${PLATFORM_SLUG} machine setup apply`
+  if (installationKind === 'distribution') return SETUP_APPLY_COMMAND
   if (installationKind === 'checkout') return ownerCommand
   return null
 }

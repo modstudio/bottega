@@ -48,9 +48,6 @@ test('a Linux tunnel deploy names the machine setup installer', () => {
   expect(remedy).toBe(
     `run ${PLATFORM_SLUG} machine config set --machine record.tunnel_app <fly-app>, then re-run ${PLATFORM_SLUG} machine setup apply to install record-tunnel.service`,
   )
-  for (const macosTerm of ['brew', 'launchctl', 'Library', 'ops/install.sh', 'launchd']) {
-    expect(remedy).not.toContain(macosTerm)
-  }
 })
 
 test('a non-tunnel record path keeps connection failures unchanged when the app is empty', () => {

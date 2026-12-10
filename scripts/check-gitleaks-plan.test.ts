@@ -10,9 +10,6 @@ test('the missing-gitleaks remedy follows the running platform', () => {
   expect(linux).toBe(
     'check-gitleaks: gitleaks is required; install a release binary from https://github.com/gitleaks/gitleaks/releases into ~/.local/bin',
   )
-  for (const macosTerm of ['brew', 'launchctl', 'Library', 'ops/install.sh', 'launchd']) {
-    expect(linux).not.toContain(macosTerm)
-  }
   expect(missingGitleaksMessage('darwin')).toBe(
     'check-gitleaks: gitleaks is required; install it with: brew install gitleaks',
   )

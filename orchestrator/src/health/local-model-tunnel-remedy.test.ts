@@ -11,9 +11,6 @@ test('the local-model tunnel diagnosis follows the running platform', () => {
       "  3. is the server up?   ssh <host-alias> 'docker ps'\n" +
       'Routing has already excluded it, so nothing is being sent at it meanwhile.',
   )
-  for (const macosTerm of ['brew', 'launchctl', 'Library', 'ops/install.sh', 'launchd']) {
-    expect(linux).not.toContain(macosTerm)
-  }
   expect(localModelTunnelDiagnosis('darwin')).toBe(
     '\nthe local model is out of routing until this clears. In order:\n' +
       '  1. is the box up?      ping <host-alias>\n' +
