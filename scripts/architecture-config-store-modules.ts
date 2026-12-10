@@ -32,6 +32,22 @@ export const configStoreModules = [
   ]),
   module('orchestrator/src/config-store/provider-check.ts', []),
   module('orchestrator/src/config-store/presentation.ts', ['../../../shared/config-store.ts']),
+  module('orchestrator/src/config-store/migrate-decision.ts', [
+    '../../../shared/config-client.ts',
+    '../../../shared/config-store.ts',
+    '../../../shared/credential.ts',
+    './service.ts',
+  ]),
+  module('orchestrator/src/config-store/legacy-reader.ts', [
+    '../../../shared/config-client.ts',
+    '../../../shared/hosted-secret-row.ts',
+    './migrate-decision.ts',
+  ]),
+  module('orchestrator/src/config-store/migrate-service.ts', [
+    './legacy-reader.ts',
+    './migrate-decision.ts',
+    './service.ts',
+  ]),
   module('orchestrator/src/config-store/runtime.ts', [
     '../../../shared/bounded-fetch.ts',
     '../../../shared/brand.ts',
@@ -46,6 +62,8 @@ export const configStoreModules = [
     '../config/personal-config-write-destination.ts',
     '../project/projects.ts',
     './record-client.ts',
+    './legacy-reader.ts',
+    './migrate-service.ts',
     './service.ts',
   ]),
 ]

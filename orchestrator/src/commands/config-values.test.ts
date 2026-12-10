@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { registerConfigValueCommands } from './config-values.ts'
+import { parseConfigMigrationMapping, registerConfigValueCommands } from './config-values.ts'
 
 const project = { id: 'project-id', spaceId: 'space-id', destinationSpaceId: 'space-id' }
 const row = {
@@ -27,6 +27,7 @@ function fixture() {
   const setInputs: unknown[] = []
   const deleteInputs: unknown[] = []
   const runSelections: unknown[] = []
+  let refused = false
   const store = {
     setConfig: async (input: unknown) => {
       setInputs.push(input)
@@ -52,6 +53,36 @@ function fixture() {
   }
   const ports = {
     store: () => store,
+    migration: () => ({
+      migrate: async () => ({
+        items: [
+          {
+            legacyKey: 'LEGACY_TOKEN',
+            destinationSpaceId: 'space-id',
+            scope: 'user',
+            projectId: null,
+            targetPath: 'fixture/token',
+            type: 'token',
+            mode: 'default',
+            environment: 'local',
+            hint: 'fixt…cret',
+            status: 'move' as const,
+          },
+        ],
+        unreachableSpaces: [
+          {
+            spaceId: 'unreachable-space-id',
+            slug: 'unreachable-space',
+            reason: 'forbidden',
+          },
+        ],
+        unusedMappings: ['UNUSED_TOKEN'],
+        refusals: [],
+        moved: 0,
+        deleted: 0,
+        dryRun: true,
+      }),
+    }),
     project: async () => project,
     reach: async () => null,
     stdin: async () => 'https://example.test',
@@ -63,8 +94,12 @@ function fixture() {
     },
     present: (value: string) => output.push(value),
     warn: (value: string) => output.push(value),
+    readFile: async () => '{"LEGACY_TOKEN":{"path":"fixture/token","type":"token"}}',
+    refuse: () => {
+      refused = true
+    },
   }
-  return { output, ports, setInputs, deleteInputs, runSelections }
+  return { output, ports, setInputs, deleteInputs, runSelections, refused: () => refused }
 }
 
 async function invoke(argv: string[], state: ReturnType<typeof fixture>) {
@@ -186,4 +221,42 @@ test('get, delete and run refuse an invalid path with its required shape', async
     await expect(invoke(argv, fixture())).rejects.toThrow(
       'config path INVALID is invalid: config path must have two or three lower-case slug segments',
     )
+})
+
+test('config migrate validates mapping shape and presents the migration report', async () => {
+  const state = fixture()
+  await invoke(['config', 'migrate', '--mapping', 'mapping.json', '--dry-run'], state)
+  expect(state.output.join('\n')).toContain('fixt…cret')
+  const output = state.output.map((line) => JSON.parse(line))
+  expect(output).toContainEqual({
+    status: 'not-reachable',
+    spaceId: 'unreachable-space-id',
+    slug: 'unreachable-space',
+    reason: 'forbidden',
+  })
+  expect(output).toContainEqual({ status: 'unused-mapping', name: 'UNUSED_TOKEN' })
+  expect(output).toContainEqual({
+    status: 'dry-run',
+    moved: 0,
+    deleted: 0,
+  })
+  expect(() => parseConfigMigrationMapping('[]')).toThrow('must be a JSON object')
+  expect(() =>
+    parseConfigMigrationMapping('{"LEGACY_TOKEN":{"path":"fixture/token","extra":true}}'),
+  ).toThrow('must contain only string path and type fields')
+})
+
+test('config migrate exits non-zero when the real run would refuse', async () => {
+  const state = fixture()
+  const original = state.ports.migration()
+  state.ports.migration = () =>
+    ({
+      ...original,
+      migrate: async () => ({
+        ...(await original.migrate()),
+        refusals: ['mapping is required'],
+      }),
+    }) as never
+  await invoke(['config', 'migrate', '--mapping', 'mapping.json', '--dry-run'], state)
+  expect(state.refused()).toBeTrue()
 })
