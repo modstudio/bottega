@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { forgetRecordSessionToken } from '../../../shared/record-session.ts'
 import {
@@ -203,21 +204,17 @@ test('member removal posts the email and resolved organization id', async () => 
   ])
 })
 
-test('the record API base URL resolves from configured files', () => {
+test('the record API base URL resolves from machine config', () => {
   const root = mkdtempSync(join(tmpdir(), 'record-api-client-url-'))
   try {
     const config = join(root, 'config')
-    const harness = join(root, 'harness.env')
-    mkdirSync(config)
-    writeFileSync(harness, 'BOTTEGA_RECORD_API_URL=https://file.example.test/\n')
+    const env = {
+      NODE_ENV: 'development',
+      [CONFIG_HOME_ENV]: config,
+    }
+    setMachineValue('record.api_url', 'https://file.example.test/', env)
 
-    expect(
-      recordApiBaseUrl({
-        NODE_ENV: 'development',
-        [CONFIG_HOME_ENV]: config,
-        [HARNESS_ENV_FILE_ENV]: harness,
-      }),
-    ).toBe('https://file.example.test')
+    expect(recordApiBaseUrl(env)).toBe('https://file.example.test')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
