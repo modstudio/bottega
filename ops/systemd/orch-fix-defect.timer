@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the Bottega defect repair workflow periodically
+
+[Timer]
+OnUnitActiveSec=__FIX_DEFECT_BACKSTOP_SECONDS__
+Unit=orch-fix-defect.service
+
+[Install]
+WantedBy=timers.target

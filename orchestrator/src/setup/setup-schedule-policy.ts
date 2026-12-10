@@ -1,7 +1,11 @@
 // concern: setup-schedule-policy
 /** Pure maintenance-schedule identities, rendering, and setup-level rulings. */
 
-import { renderLaunchAgentTemplate } from '../../../shared/launch-agent-render.ts'
+import {
+  FIX_DEFECT_BACKSTOP_SECONDS,
+  MONITOR_BACKSTOP_SECONDS,
+  renderLaunchAgentTemplate,
+} from '../../../shared/launch-agent-render.ts'
 import {
   type LaunchAgentSkipFacts,
   launchAgentSkipReason,
@@ -31,6 +35,9 @@ export type ScheduleRenderValues = {
   home: string
   stateHomeEnvironment: string
   stateHome: string
+  hostedUrl: string
+  spareStartHour: number
+  spareStartMinute: number
   flyctl: string
   recordTunnelApp: string
   recordTunnelLocalPort: number
@@ -43,6 +50,11 @@ const maintenanceSchedulePlaceholderBuilders = {
   __HOME__: (values: ScheduleRenderValues) => values.home,
   __STATE_HOME_ENV__: (values: ScheduleRenderValues) => values.stateHomeEnvironment,
   __STATE_HOME__: (values: ScheduleRenderValues) => values.stateHome,
+  __MONITOR_BACKSTOP_SECONDS__: () => String(MONITOR_BACKSTOP_SECONDS),
+  __FIX_DEFECT_BACKSTOP_SECONDS__: () => String(FIX_DEFECT_BACKSTOP_SECONDS),
+  __SPARE_START_HOUR__: (values: ScheduleRenderValues) => String(values.spareStartHour),
+  __SPARE_START_MINUTE__: (values: ScheduleRenderValues) => String(values.spareStartMinute),
+  __HUB_HOSTED_URL__: (values: ScheduleRenderValues) => values.hostedUrl,
   __FLYCTL__: (values: ScheduleRenderValues) => values.flyctl,
   __RECORD_TUNNEL_APP__: (values: ScheduleRenderValues) => values.recordTunnelApp,
   __RECORD_TUNNEL_LOCAL_PORT__: (values: ScheduleRenderValues) =>

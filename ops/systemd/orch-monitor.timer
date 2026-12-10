@@ -1,0 +1,9 @@
+[Unit]
+Description=Run Bottega orchestration monitor periodically
+
+[Timer]
+OnUnitActiveSec=__MONITOR_BACKSTOP_SECONDS__
+Unit=orch-monitor.service
+
+[Install]
+WantedBy=timers.target

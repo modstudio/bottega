@@ -1,0 +1,13 @@
+[Unit]
+Description=Monitor Bottega orchestration health
+
+[Service]
+Type=oneshot
+ExecStart="__INSTALL_ROOT__/bin/bottega" machine monitor --backstop
+Nice=10
+IOSchedulingClass=idle
+Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin"
+Environment="HOME=__HOME__"
+Environment="__STATE_HOME_ENV__=__STATE_HOME__"
+Environment="BOTTEGA_HOSTED_URL=__HUB_HOSTED_URL__"
+WorkingDirectory=%h

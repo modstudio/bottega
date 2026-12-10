@@ -1,0 +1,9 @@
+[Unit]
+Description=Sample Bottega machine load every minute
+
+[Timer]
+OnUnitActiveSec=60
+Unit=orch-load-sample.service
+
+[Install]
+WantedBy=timers.target
