@@ -5,8 +5,8 @@ import type { ConfigSecret } from '../../../shared/config-client.ts'
 import {
   assertConfigTypeFitsPath,
   CONFIG_TYPES,
-  configVariable,
   type ConfigType,
+  configVariable,
 } from '../../../shared/config-store.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
 import type { ConfigProject, ConfigSetScope, SetConfigInput } from './service.ts'
@@ -102,54 +102,66 @@ function rowTarget(
   }
 }
 
-export function decideConfigMigrationTargets(
-  rows: readonly LegacyConfigRow[],
-  mapping: ConfigMigrationMapping,
-): MigrationTargetDecision {
+const typedRowOwnsTarget = (row: LegacyConfigRow) =>
+  Boolean(row.provider && row.type && CONFIG_TYPES.includes(row.type as ConfigType))
+
+function planRows(rows: readonly LegacyConfigRow[], mapping: ConfigMigrationMapping) {
   const targets: MigrationTarget[] = []
+  const refusals: string[] = []
   const usedMappings = new Set<string>()
   const referencedMappings = new Set<string>()
-  const refusals: string[] = []
   for (const row of rows) {
-    if (!(row.provider && row.type && CONFIG_TYPES.includes(row.type as ConfigType)))
-      referencedMappings.add(row.key)
+    if (!typedRowOwnsTarget(row)) referencedMappings.add(row.key)
     const decision = rowTarget(row, mapping)
     if (typeof decision === 'string') refusals.push(decision)
     else {
       targets.push(decision)
-      if (!(row.provider && row.type && CONFIG_TYPES.includes(row.type as ConfigType)))
-        usedMappings.add(row.key)
+      if (!typedRowOwnsTarget(row)) usedMappings.add(row.key)
     }
   }
-  for (const key of Object.keys(mapping).filter((key) => !referencedMappings.has(key))) {
-    const refusal = mappingRefusal(key, mapping)
-    if (refusal) refusals.push(refusal)
-  }
-  const duplicates = new Map<string, MigrationTarget[]>()
-  for (const target of targets) {
-    const address = targetAddress(target)
-    duplicates.set(address, [...(duplicates.get(address) ?? []), target])
-  }
+  return { targets, refusals, usedMappings, referencedMappings }
+}
+
+function duplicateAddressConflicts(targets: readonly MigrationTarget[], refusals: string[]) {
+  const groups = Map.groupBy(targets, targetAddress)
   const conflicting = new Set<MigrationTarget>()
-  for (const group of duplicates.values()) {
+  for (const group of groups.values()) {
     if (group.length < 2) continue
     for (const target of group) conflicting.add(target)
     refusals.push(
       `legacy configs ${group.map((target) => target.row.key).join(', ')} map to ${group[0]!.input.path} in one scope; give each a distinct path and retry`,
     )
   }
-  const variables = new Map<string, MigrationTarget[]>()
-  for (const target of targets.filter((target) => !conflicting.has(target))) {
-    const variable = configVariable(target.input.path)
-    variables.set(variable, [...(variables.get(variable) ?? []), target])
-  }
-  for (const [variable, group] of variables) {
+  return conflicting
+}
+
+function variableConflicts(
+  targets: readonly MigrationTarget[],
+  conflicting: Set<MigrationTarget>,
+  refusals: string[],
+) {
+  const eligible = targets.filter((target) => !conflicting.has(target))
+  const groups = Map.groupBy(eligible, (target) => configVariable(target.input.path))
+  for (const [variable, group] of groups) {
     if (group.length < 2) continue
     for (const target of group) conflicting.add(target)
     refusals.push(
       `legacy config paths ${group.map((target) => target.input.path).join(', ')} generate the same variable ${variable}; give each a non-colliding path and retry`,
     )
   }
+}
+
+export function decideConfigMigrationTargets(
+  rows: readonly LegacyConfigRow[],
+  mapping: ConfigMigrationMapping,
+): MigrationTargetDecision {
+  const { targets, refusals, usedMappings, referencedMappings } = planRows(rows, mapping)
+  for (const key of Object.keys(mapping).filter((key) => !referencedMappings.has(key))) {
+    const refusal = mappingRefusal(key, mapping)
+    if (refusal) refusals.push(refusal)
+  }
+  const conflicting = duplicateAddressConflicts(targets, refusals)
+  variableConflicts(targets, conflicting, refusals)
   return {
     targets: targets.filter((target) => !conflicting.has(target)),
     refusals,

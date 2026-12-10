@@ -13,6 +13,8 @@ import {
 import { machineKeyInfo, readMachineKey } from './machine-key-store.ts'
 import { trustedKeysForSpace } from './trust-log-keys.ts'
 
+export { HostedOpenError }
+
 export function localMachine(env: ConfigEnvironment = process.env) {
   const pair = readMachineKey(env)
   if (!pair)

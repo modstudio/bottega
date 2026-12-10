@@ -65,7 +65,9 @@ test('list records permission-refused spaces and keeps rows from reachable membe
 
 test('list rethrows a non-permission client failure', async () => {
   const error = new ConfigClientError('response', '/v1/config/secrets', 500)
-  const reader = createLegacyConfigReader(client({ listSecrets: async () => Promise.reject(error) }))
+  const reader = createLegacyConfigReader(
+    client({ listSecrets: async () => Promise.reject(error) }),
+  )
   await expect(reader.list()).rejects.toBe(error)
 })
 
