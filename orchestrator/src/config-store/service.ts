@@ -278,15 +278,6 @@ async function listConfigValues(
   return rows.filter((row) => !pathPrefix || row.path.startsWith(pathPrefix)).map(listedConfig)
 }
 
-async function selectedConfigValue(
-  deps: ConfigStoreDeps,
-  path: string,
-  project: ConfigProject,
-  selectors: ConfigReadSelectors = {},
-): Promise<SelectedConfig> {
-  return selectConfigValue(deps, path, project, selectors)
-}
-
 async function openStoredValue(deps: ConfigStoreDeps, row: ConfigValue, spaceId: string) {
   return openSelectedConfigValue({ ...row, ownerSpaceId: spaceId }, deps.crypto.open)
 }
@@ -297,7 +288,7 @@ async function resolveConfigValue(
   project: ConfigProject,
   selectors: ConfigReadSelectors = {},
 ): Promise<ResolvedConfig> {
-  const selected = await selectedConfigValue(deps, path, project, selectors)
+  const selected = await selectConfigValue(deps, path, project, selectors)
   const value = await openSelectedConfigValue(selected, deps.crypto.open)
   return { path, variable: selected.variable, type: selected.type, value }
 }
@@ -420,7 +411,7 @@ async function checkOneConfigValue(
   let selected: SelectedConfig
   let value: string
   try {
-    selected = await selectedConfigValue(deps, path, project, selectors)
+    selected = await selectConfigValue(deps, path, project, selectors)
     value = await openSelectedConfigValue(selected, deps.crypto.open)
   } catch (error) {
     return unchecked(path, error)
@@ -478,7 +469,7 @@ async function checkConfigValues(
 export function createConfigStore(deps: ConfigStoreDeps) {
   return {
     getConfig: (path: string, project: ConfigProject, selectors: ConfigReadSelectors = {}) =>
-      selectedConfigValue(deps, path, project, selectors).then(listedConfig),
+      selectConfigValue(deps, path, project, selectors).then(listedConfig),
     compareConfigValue: (input: SetConfigInput) => compareConfigValue(deps, input),
     checkConfigValue: (input: SetConfigInput) => checkConfigValueWrite(deps, input).then(() => {}),
     setConfig: (input: SetConfigInput) => setConfigValue(deps, input),

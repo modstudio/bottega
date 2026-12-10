@@ -1,6 +1,7 @@
 // concern: config-store-read
 /** Owns config_value record reads, resolution order, and value opening. */
 
+import { hostedApiFetch } from './bounded-fetch.ts'
 import { PLATFORM_SLUG } from './brand.ts'
 import type { ConfigClient, ConfigScope } from './config-client.ts'
 import {
@@ -13,6 +14,7 @@ import {
 import { hostedSecretIdentity, openHostedSecret } from './hosted-secret-opening.ts'
 import { localMachine } from './hosted-secret-row.ts'
 import { CONFIG_VALUES_PAGE_LIMIT } from './record-paging-contract.ts'
+import { resolveRecordApiUrl } from './record-api-url.ts'
 import { recordSpaceMembershipRefusal } from './record-remedies.ts'
 import { recordRequestHeaders } from './record-request-headers.ts'
 import { parseRecordSpaceMemberships, recordSpaceMembership } from './record-space-membership.ts'
@@ -134,6 +136,30 @@ export type ConfigStoreReadDeps = {
   identity(): Promise<{ userId: string; personalSpaceId: string | null }>
 }
 export type ConfigValueOpener = (input: { row: ConfigValue; spaceId: string }) => Promise<string>
+
+type ConfigValueRecordReadFactory = (
+  input: Parameters<typeof createConfigValueRecordReadClient>[0],
+) => ConfigValueRecordReadClient
+
+/** Compose signed-in hosted record reads and their identity through one shared adapter. */
+export function createHostedConfigStoreReadDeps(
+  client: Pick<ConfigClient, 'whoami'>,
+  token: string,
+  createRecord: ConfigValueRecordReadFactory = createConfigValueRecordReadClient,
+): ConfigStoreReadDeps {
+  let identity: Promise<{ userId: string; personalSpaceId: string | null }> | undefined
+  return {
+    record: createRecord({
+      baseUrl: resolveRecordApiUrl().replace(/\/$/, ''),
+      token,
+      transport: hostedApiFetch,
+    }),
+    identity: () =>
+      (identity ??= client
+        .whoami()
+        .then((who) => ({ userId: who.user.id, personalSpaceId: who.personalSpaceId }))),
+  }
+}
 
 export async function configCandidates(
   deps: ConfigStoreReadDeps,

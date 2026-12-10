@@ -5,10 +5,10 @@ import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { acquireLease, leaseHolder, releaseLease, withLease } from './collect.ts'
 import { db, writeTransaction } from './db.ts'
 import { observeTrackerTask, writeTrackerCache } from './ingest/trackers.ts'
-import type { RegisteredProject } from './projects.ts'
+import { projects, type RegisteredProject } from './projects.ts'
 import { showTask } from './task.ts'
 import { hostedTaskRow } from './task-hosted-record.ts'
-import { refreshTrackerTask } from './tracker-task-cli.ts'
+import { createTrackerOwnedTask, refreshTrackerTask } from './tracker-task-cli.ts'
 
 const project = {
   name: 'fixture',
@@ -64,6 +64,56 @@ const dependencies = (lookup: TrackerSource['lookup']) => ({
 
 describe('fresh tracker task read', () => {
   beforeEach(resetFixtureStore)
+
+  test('creates through injected config-store credentials without an envPrefix', async () => {
+    const trackerProject = projects().find((candidate) => candidate.name === 'alpha')!
+    const originalTracker = trackerProject.settings.tracker
+    trackerProject.settings.tracker = {
+      protocol: 'array-mcp',
+      actions: { create: 'fixture_create' },
+      openStatuses: ['Todo'],
+      states: { Todo: 'open' },
+      writeStates: { open: 'Todo' },
+    }
+    const credentialReads: string[] = []
+    const connections: Array<{ url: string; token: string }> = []
+
+    try {
+      expect(trackerProject.settings.tracker.envPrefix).toBeUndefined()
+      const created = await createTrackerOwnedTask(
+        { project: 'alpha', title: 'Created without an environment prefix' },
+        {
+          readCredentials: async (name) => {
+            credentialReads.push(name)
+            return { url: 'https://tracker.example.test/mcp', token: 'fixture-token' }
+          },
+          connect: async (url, token) => {
+            connections.push({ url, token })
+            return {
+              listTools: async () => [
+                {
+                  name: 'fixture_create',
+                  inputSchema: {
+                    type: 'object',
+                    properties: { title: {}, description: {}, status: {} },
+                  },
+                },
+              ],
+              callTool: async () => ({ key: 'ALP-1' }),
+              close: async () => {},
+            }
+          },
+        },
+      )
+      expect(created).toBe('ALP-1')
+      expect(credentialReads).toEqual(['alpha'])
+      expect(connections).toEqual([
+        { url: 'https://tracker.example.test/mcp', token: 'fixture-token' },
+      ])
+    } finally {
+      trackerProject.settings.tracker = originalTracker
+    }
+  })
 
   test('upserts a task returned by the registered source lookup', async () => {
     const observed: TrackerTask[] = []

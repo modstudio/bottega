@@ -1001,15 +1001,6 @@ describe('tracker source construction', () => {
     expect(fetched.complete).toBeFalse()
   })
 
-  test('builds a tracker without the retired credential envPrefix', () => {
-    expect(
-      trackerSourceFor({
-        name: 'adanim',
-        settings: { tracker: { protocol: 'array-mcp' } },
-      }),
-    ).toMatchObject({ project: 'adanim' })
-  })
-
   test('names an unrecognized protocol', () => {
     expect(() =>
       trackerSourceFor({

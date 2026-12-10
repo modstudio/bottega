@@ -158,7 +158,14 @@ describe('tracker credential refusal', () => {
 describe('Mcp tool discovery', () => {
   test('resolves the four registered tracker credentials through one config-store setup', async () => {
     const names = ['stopal', 'starship', 'alephbeis', 'adanim']
-    const paths: string[] = []
+    const listReads: Array<{
+      filters: Parameters<ConfigValueRecordReadClient['list']>[0]
+      destination: Parameters<ConfigValueRecordReadClient['list']>[1]
+    }> = []
+    const getReads: Array<{
+      address: Parameters<ConfigValueRecordReadClient['get']>[0]
+      destination: Parameters<ConfigValueRecordReadClient['get']>[1]
+    }> = []
     const row = (path: string): ConfigValue => {
       const name = path.split('/')[0]!
       return {
@@ -181,13 +188,37 @@ describe('Mcp tool discovery', () => {
       }
     }
     const record = {
-      list: async ({ path }: { path?: string }) => {
-        if (!path) return []
-        paths.push(path)
+      list: async (
+        filters: Parameters<ConfigValueRecordReadClient['list']>[0],
+        destination: Parameters<ConfigValueRecordReadClient['list']>[1],
+      ) => {
+        listReads.push({ filters, destination })
+        const { path } = filters
+        if (!path || destination.destinationSpaceId !== 'space-id') return []
         const { envelope: _envelope, ...listed } = row(path)
         return [listed]
       },
-      get: async ({ path }: { path: string }) => row(path),
+      get: async (
+        address: Parameters<ConfigValueRecordReadClient['get']>[0],
+        destination: Parameters<ConfigValueRecordReadClient['get']>[1],
+      ) => {
+        getReads.push({ address, destination })
+        const expected = {
+          path: address.path,
+          scope: 'space',
+          projectId: null,
+          mode: 'default',
+          environment: 'local',
+        }
+        if (
+          destination.destinationSpaceId !== 'space-id' ||
+          Object.entries(expected).some(
+            ([key, value]) => address[key as keyof typeof address] !== value,
+          )
+        )
+          throw new Error('config value read used a bound or foreign-space address')
+        return row(address.path)
+      },
     } as ConfigValueRecordReadClient
     const hosted = {
       whoami: async () => ({
@@ -217,9 +248,25 @@ describe('Mcp tool discovery', () => {
         url: `https://${name}.example.test/mcp`,
         token: `${name}-token`,
       })
-    expect(paths.sort()).toEqual(
-      names.flatMap((name) => [`${name}/mcp/token`, `${name}/mcp/url`]).sort(),
-    )
+    const expectedPaths = names.flatMap((name) => [`${name}/mcp/url`, `${name}/mcp/token`])
+    expect(listReads).toHaveLength(expectedPaths.length)
+    expect(getReads).toHaveLength(expectedPaths.length)
+    for (const path of expectedPaths) {
+      expect(listReads).toContainEqual({
+        filters: { path },
+        destination: { destinationSpaceId: 'space-id' },
+      })
+      expect(getReads).toContainEqual({
+        address: {
+          path,
+          scope: 'space',
+          projectId: null,
+          mode: 'default',
+          environment: 'local',
+        },
+        destination: { destinationSpaceId: 'space-id' },
+      })
+    }
   })
 
   test('returns no tracker credentials without a signed-in record session', async () => {

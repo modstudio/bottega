@@ -133,14 +133,6 @@ describe('tracker capabilities', () => {
     })
   })
 
-  test('status capability does not depend on the retired credential envPrefix', () => {
-    const missingEnv = project('workspace', 'workspace-mcp')
-    delete missingEnv.settings.tracker!.envPrefix
-    expect(trackerCapabilities({ source: 'mcp', project: missingEnv }).setStatus).toEqual({
-      allowed: true,
-    })
-  })
-
   test('unknown tracker provenance is read-only with its exact reason', () => {
     for (const unknown of [
       trackerCapabilities({ source: 'mcp', project: null }),

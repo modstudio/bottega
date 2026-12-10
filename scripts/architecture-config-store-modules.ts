@@ -12,12 +12,14 @@ const module = (file: string, allowed: string[]) => ({
 
 export const configStoreModules = [
   module('shared/config-store-read.ts', [
+    './bounded-fetch.ts',
     './brand.ts',
     './config-client.ts',
     './config-store.ts',
     './hosted-secret-opening.ts',
     './hosted-secret-row.ts',
     './record-paging-contract.ts',
+    './record-api-url.ts',
     './record-remedies.ts',
     './record-request-headers.ts',
     './record-space-membership.ts',

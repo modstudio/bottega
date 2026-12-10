@@ -6,7 +6,6 @@ import {
   ProtocolError,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client'
-import { hostedApiFetch } from '../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { type ConfigClient, configClient } from '../../shared/config-client.ts'
 import {
@@ -15,12 +14,11 @@ import {
   ConfigValueMissingError,
   type ConfigValueOpener,
   type ConfigValueRecordReadClient,
-  createConfigValueRecordReadClient,
+  createHostedConfigStoreReadDeps,
   createHostedConfigValueOpener,
   openSelectedConfigValue,
   selectConfigValue,
 } from '../../shared/config-store-read.ts'
-import { resolveRecordApiUrl } from '../../shared/record-api-url.ts'
 import { readRecordSessionTokenAsync } from '../../shared/record-session.ts'
 import { containsSecretShaped } from '../../shared/secret-shaped.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
@@ -340,22 +338,12 @@ async function resolveTrackerCredentials(
       paths: paths.map((path) => ({ ...path, status: 'missing' })),
     }
   const hosted = (dependencies.hosted ?? configClient)()
-  const record = dependencies.record
-    ? dependencies.record(sessionToken)
-    : createConfigValueRecordReadClient({
-        baseUrl: resolveRecordApiUrl().replace(/\/$/, ''),
-        token: sessionToken,
-        transport: hostedApiFetch,
-      })
   const project = await (dependencies.project ?? activeConfigProject)(hosted)
-  let identity: Promise<{ userId: string; personalSpaceId: string | null }> | undefined
-  const read = {
-    record,
-    identity: () =>
-      (identity ??= hosted
-        .whoami()
-        .then((who) => ({ userId: who.user.id, personalSpaceId: who.personalSpaceId }))),
-  }
+  const read = createHostedConfigStoreReadDeps(
+    hosted,
+    sessionToken,
+    dependencies.record ? () => dependencies.record!(sessionToken) : undefined,
+  )
   const open = (dependencies.opener ?? createHostedConfigValueOpener)(hosted)
   return {
     sessionMissing: false,

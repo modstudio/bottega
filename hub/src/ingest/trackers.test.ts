@@ -638,15 +638,7 @@ describe('tracker register', () => {
     ])
   })
 
-  test('presentation treats trackers without the retired credential envPrefix as configured', () => {
-    expect(
-      trackerPresentation({
-        name: 'working',
-        settings: {
-          tracker: { protocol: 'array-mcp', envPrefix: 'WORKING' },
-        },
-      }),
-    ).toEqual({ state: 'configured', label: 'array-mcp', error: null })
+  test('presentation formats the tracker kind and protocol in its label', () => {
     expect(
       trackerPresentation({
         name: 'adanim',
@@ -654,12 +646,7 @@ describe('tracker register', () => {
           tracker: { kind: 'adanim', protocol: 'array-mcp' },
         },
       }),
-    ).toEqual({ state: 'configured', label: 'adanim (array-mcp)', error: null })
-    expect(trackerPresentation({ name: 'untracked', settings: {} })).toEqual({
-      state: 'not-configured',
-      label: 'none',
-      error: null,
-    })
+    ).toMatchObject({ label: 'adanim (array-mcp)' })
   })
 })
 

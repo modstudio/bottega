@@ -1,11 +1,12 @@
 // concern: config-store-runtime
 /** Adapts the one config-store factory to the signed-in record and project register. */
 
-import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { configClient } from '../../../shared/config-client.ts'
-import { activeConfigProject } from '../../../shared/config-store-read.ts'
-import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
+import {
+  activeConfigProject,
+  createHostedConfigStoreReadDeps,
+} from '../../../shared/config-store-read.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
@@ -22,17 +23,10 @@ import { type ConfigProject, createConfigStore, createHostedConfigStoreCrypto } 
 function configStoreFor(hosted: ReturnType<typeof configClient>) {
   const token = readRecordSessionToken()
   if (!token) throw new Error(RECORD_SIGN_IN_REMEDY)
+  const read = createHostedConfigStoreReadDeps(hosted, token, createConfigValueRecordClient)
   return createConfigStore({
-    record: createConfigValueRecordClient({
-      baseUrl: resolveRecordApiUrl().replace(/\/$/, ''),
-      token,
-      transport: hostedApiFetch,
-    }),
+    ...read,
     crypto: createHostedConfigStoreCrypto(hosted),
-    identity: async () => {
-      const who = await hosted.whoami()
-      return { userId: who.user.id, personalSpaceId: who.personalSpaceId }
-    },
   })
 }
 
