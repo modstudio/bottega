@@ -2,8 +2,10 @@
 /** Reads, opens, and deletes the legacy config_secret rows without config-service imports. */
 
 import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
-import { HostedOpenError } from '../../../shared/hosted-secret-opening.ts'
-import { openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
+import {
+  isHostedSecretNotOpenableHere,
+  openHostedSecretRow,
+} from '../../../shared/hosted-secret-row.ts'
 import type { LegacyConfigRow } from './migrate-decision.ts'
 
 export type UnreachableLegacySpace = { spaceId: string; slug: string; reason: string }
@@ -23,9 +25,6 @@ const permissionRefusal = (error: unknown) =>
   error instanceof ConfigClientError &&
   error.reason === 'response' &&
   (error.status === 401 || error.status === 403)
-
-const isHostedSecretNotOpenableHere = (error: unknown) =>
-  error instanceof HostedOpenError && error.reason === 'missing-wrap'
 
 export function createLegacyConfigReader(client: ConfigClient): LegacyConfigReader {
   return {
