@@ -7,7 +7,7 @@ import { fixtureProjectRecordId } from '../database/test-database.fixture.ts'
 import { enqueueReview, enqueueReviewFinding, enqueueReviewRead } from '../review/review-outbox.ts'
 import { enqueueRunRecord } from '../run/run-outbox.ts'
 import { enqueueScoreRecord } from '../score/score-outbox.ts'
-import { enqueueContention, enqueueLandingOverride } from './landing-outbox.ts'
+import { enqueueContention, enqueueRefusalOverride } from './landing-outbox.ts'
 import { outboxRowIsEligible } from './outbox-dependency.ts'
 import {
   firstOutboxEvidenceRule,
@@ -101,7 +101,7 @@ const kinds: KindCase[] = [
     },
   },
   {
-    kind: 'landing_override',
+    kind: 'refusal_override',
     payload: { reason: SAFE, branch: 'DEV-1' },
     path: 'reason',
     plant: (payload) => {
@@ -310,11 +310,11 @@ test('enqueue withholds a planted leaf for score, review, override, and contenti
   enqueueReview(database, 'review-record')
   database
     .query(
-      `INSERT INTO landing_override (record_id,project,branch,tip,tree,reason,at)
-       VALUES ('override-record','fixture','DEV-1','tip','tree',?,'2026-09-15T00:03:00Z')`,
+      `INSERT INTO refusal_override (record_id,code,type,subject_kind,subject_id,disposition,project,branch,tip,tree,reason,at)
+       VALUES ('override-record','c','user','branch','s','accepted','fixture','DEV-1','tip','tree',?,'2026-09-15T00:03:00Z')`,
     )
     .run(SECRET)
-  enqueueLandingOverride(database, 'override-record')
+  enqueueRefusalOverride(database, 'override-record')
   database
     .query(
       `INSERT INTO contention (record_id,at,resource_kind,resource_key,event_kind,cause)
@@ -332,7 +332,7 @@ test('enqueue withholds a planted leaf for score, review, override, and contenti
   expect(byKind.score?.note).toBe(MASKED_SECRET)
   expect(byKind.score?.withheldFields).toEqual(['note'])
   expect(byKind.review?.commitMessage).toBe(MASKED_SECRET)
-  expect(byKind.landing_override?.reason).toBe(MASKED_SECRET)
+  expect(byKind.refusal_override?.reason).toBe(MASKED_SECRET)
   expect(byKind.contention?.cause).toBe(MASKED_SECRET)
   expect(JSON.stringify(byKind)).not.toContain(SECRET)
   database.close()

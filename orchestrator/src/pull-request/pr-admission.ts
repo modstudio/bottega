@@ -14,7 +14,8 @@ import {
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { type Project, projectAt, registeredCheckoutRoots } from '../project/projects.ts'
-import { enqueueLandingOverride, enqueueLandingTriageSnapshot } from '../record/landing-outbox.ts'
+import { enqueueLandingTriageSnapshot } from '../record/landing-outbox.ts'
+import { recordRefusalOverride } from '../refusal-override/refusal-override.ts'
 import type { ApplicableReview, ReviewFunnelPlan } from '../review/review-applicability.ts'
 import { type ChangeGroup, measureChangeGroup, serializePathSet } from '../review/review-group.ts'
 import { gatherPostFixReviewFacts, postFixReviewDecision } from '../review/review-post-fix.ts'
@@ -378,6 +379,8 @@ export function triageRefusal(
   return renderRefusal(refusal('pull-request.triage-incomplete', lines.join('\n')))
 }
 
+const TRIAGE_OVERRIDE_REFUSAL_CODE = 'pull-request.override-without-operator'
+
 function insertOverride(
   change: PullRequestChange,
   reason: string,
@@ -385,49 +388,29 @@ function insertOverride(
   missingLenses: readonly string[],
   database: Database,
 ): string {
-  const row = database
-    .query<
-      { record_id: string },
-      [
-        string,
-        string,
-        string,
-        string,
-        string,
-        string,
-        string,
-        string | null,
-        string,
-        string,
-        string,
-        string,
-        string | null,
-        string,
-      ]
-    >(
-      `INSERT INTO landing_override
-         (record_id,project,project_record_id,branch,tip,tree,patch_id,zero_context_patch_id,path_set,reason,attribution,
-          missing_lenses,session_id,at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING record_id`,
-    )
-    .get(
-      newRecordId(),
-      change.project.name,
-      change.project.recordId,
-      change.branch,
-      change.tip,
-      change.tree,
-      change.group.patchId,
-      change.group.zeroContextPatchId ?? null,
-      serializePathSet(change.group.pathSet),
-      reason,
+  const session = sessionId()
+  return recordRefusalOverride(database, {
+    code: TRIAGE_OVERRIDE_REFUSAL_CODE,
+    type: attribution === 'operator' ? 'user' : 'bypass',
+    who: session,
+    sessionId: session,
+    subjectKind: 'branch',
+    subjectId: `${change.project.name}:${change.branch}@${change.tip}`,
+    reason,
+    disposition: 'accepted',
+    landing: {
+      project: change.project.name,
+      projectRecordId: change.project.recordId,
+      branch: change.branch,
+      tip: change.tip,
+      tree: change.tree,
+      patchId: change.group.patchId,
+      zeroContextPatchId: change.group.zeroContextPatchId ?? null,
+      pathSet: serializePathSet(change.group.pathSet),
       attribution,
-      JSON.stringify(missingLenses),
-      sessionId(),
-      nowIso(),
-    )!
-  enqueueLandingOverride(database, row.record_id)
-  return row.record_id
+      missingLenses,
+    },
+  })
 }
 
 export function recordTriageOverrideForChange(

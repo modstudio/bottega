@@ -7,11 +7,11 @@ import { commonReviewRecordValues, reviewValues } from './record-review-values.t
 import { branchDisposalValues } from './record-sync-branch-disposal.ts'
 import type { RecordPayload } from './record-sync-contract.ts'
 import { pullRequestCiValues } from './record-sync-pull-request-ci.ts'
+import { refusalOverrideValues } from './record-sync-refusal-override.ts'
 import { reviewFunnelDecisionValues } from './record-sync-review-funnel.ts'
 import { runRecordValues } from './record-sync-run-values.ts'
 import {
   contentionValues,
-  landingOverrideValues,
   landingValues,
   reviewFindingValues,
   reviewLensValues,
@@ -211,8 +211,8 @@ const cases: Array<{
     fields: ['pathSet', 'steps', 'withheldFields'],
   },
   {
-    name: 'landing override',
-    values: () => landingOverrideValues(payload, ID),
+    name: 'refusal override',
+    values: () => refusalOverrideValues(payload, ID),
     fields: ['pathSet', 'missingLenses', 'withheldFields'],
   },
   {

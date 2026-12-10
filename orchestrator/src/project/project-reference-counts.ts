@@ -6,7 +6,7 @@ export const PROJECT_REFERENCES = [
   ['resource_claim', 'claim', 'project_record_id'],
   ['canon_pack', 'canon_pack', 'project_record_id'],
   ['landing', 'landing', 'project_record_id'],
-  ['landing_override', 'landing_override', 'project_record_id'],
+  ['refusal_override', 'refusal_override', 'project_record_id'],
   ['landing_review_carry', 'landing_review_carry', 'project_record_id'],
   ['landing_triage_snapshot', 'landing_triage_snapshot', 'project_record_id'],
   ['pull_request_ci', 'pull_request_ci', 'project_record_id'],

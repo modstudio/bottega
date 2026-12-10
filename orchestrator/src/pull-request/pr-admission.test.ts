@@ -132,7 +132,7 @@ test('an undisposed finding at the ceiling refuses without recording a ruling', 
       database,
     ),
   ).toThrow('findings are undisposed')
-  expect(database.query('SELECT count(*) AS count FROM landing_override').get()).toEqual({
+  expect(database.query('SELECT count(*) AS count FROM refusal_override').get()).toEqual({
     count: 0,
   })
 })
@@ -215,7 +215,7 @@ test('a ceiling ruling records an emptied-round architect-read posture', () => {
 
   expect(overrideId).not.toBeNull()
   expect(
-    database.query('SELECT record_id FROM landing_override WHERE record_id=?').get(overrideId!),
+    database.query('SELECT record_id FROM refusal_override WHERE record_id=?').get(overrideId!),
   ).toEqual({ record_id: overrideId })
 })
 

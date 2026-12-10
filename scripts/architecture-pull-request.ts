@@ -1,5 +1,26 @@
 export const pullRequestModuleSpecs = [
   {
+    file: 'orchestrator/src/refusal-override/refusal-override.ts',
+    allowed: [
+      'bun:sqlite',
+      '../../../shared/record-id.ts',
+      '../../../shared/refusal.ts',
+      '../database/db.ts',
+      '../record/landing-outbox.ts',
+    ],
+  },
+  { file: 'orchestrator/src/refusal-override/refusal-override-report.ts', allowed: ['bun:sqlite'] },
+  {
+    file: 'orchestrator/src/commands/override.ts',
+    allowed: [
+      'commander',
+      '../../../shared/brand.ts',
+      '../database/db.ts',
+      '../refusal-override/refusal-override-report.ts',
+      './support.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/pull-request/merge-queue-wait.ts',
     allowed: ['./merge-queue-decision.ts'],
   },
@@ -188,6 +209,7 @@ export const pullRequestModuleSpecs = [
   {
     file: 'orchestrator/src/pull-request/pr-admission.ts',
     allowed: [
+      '../refusal-override/refusal-override.ts',
       '../../../shared/brand.ts',
       '../../../shared/bounded-process.ts',
       '../../../shared/call-budgets.ts',

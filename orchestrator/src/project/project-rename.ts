@@ -9,7 +9,7 @@ const PROJECT_ID_NAME_COLUMNS = [
   ['run', 'repo'],
   ['canon_pack', 'project'],
   ['landing', 'project'],
-  ['landing_override', 'project'],
+  ['refusal_override', 'project'],
   ['landing_review_carry', 'project'],
   ['landing_triage_snapshot', 'project'],
   ['pull_request_ci', 'project'],

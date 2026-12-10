@@ -14,7 +14,7 @@ export type OutboxSanitizeKind =
   | 'review_funnel_decision'
   | 'release'
   | 'landing'
-  | 'landing_override'
+  | 'refusal_override'
   | 'pull_request_ci'
   | 'contention'
   | 'test_flake'
@@ -83,7 +83,7 @@ const LEAVES: Record<OutboxSanitizeKind, readonly SecretLeaf[]> = {
     { at: 'error', style: 'value' },
     { at: 'steps', style: 'walk' },
   ],
-  landing_override: [{ at: 'reason', style: 'value' }],
+  refusal_override: [{ at: 'reason', style: 'value' }],
   pull_request_ci: [
     { at: 'error', style: 'value' },
     { at: 'workflowName', style: 'value' },

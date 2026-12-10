@@ -6,7 +6,7 @@ import { backfillLandingEvidenceRecords } from './landing-outbox.ts'
 import { OUTBOX_PAYLOAD_CONTRACTS } from './outbox-payload-contracts.ts'
 
 const LANDING_RECORD_PAYLOAD_COLUMNS = OUTBOX_PAYLOAD_CONTRACTS.landing.columns
-const LANDING_OVERRIDE_RECORD_PAYLOAD_COLUMNS = OUTBOX_PAYLOAD_CONTRACTS.landing_override.columns
+const REFUSAL_OVERRIDE_RECORD_PAYLOAD_COLUMNS = OUTBOX_PAYLOAD_CONTRACTS.refusal_override.columns
 const LANDING_REVIEW_CARRY_RECORD_PAYLOAD_COLUMNS =
   OUTBOX_PAYLOAD_CONTRACTS.landing_review_carry.columns
 const CONTENTION_RECORD_PAYLOAD_COLUMNS = OUTBOX_PAYLOAD_CONTRACTS.contention.columns
@@ -43,9 +43,10 @@ test('landing evidence backfill enqueues references in order, maps every column,
        '2026-09-15T00:05:00Z','01990000-0000-7000-8000-000000000021')`)
     .run()
   database
-    .query(`INSERT INTO landing_override
-      (record_id,project,branch,tip,tree,patch_id,path_set,reason,session_id,at)
-      VALUES ('01990000-0000-7000-8000-000000000023','fixture','DEV-1','tip','tree','patch',
+    .query(`INSERT INTO refusal_override
+      (record_id,code,type,subject_kind,subject_id,disposition,project,branch,tip,tree,patch_id,path_set,reason,session_id,at)
+      VALUES ('01990000-0000-7000-8000-000000000023','pull-request.override-without-operator','user','branch',
+       'fixture:DEV-1@tip','accepted','fixture','DEV-1','tip','tree','patch',
        '["a.ts"]','reason','session','2026-09-15T00:06:00Z')`)
     .run()
   database
@@ -84,7 +85,7 @@ test('landing evidence backfill enqueues references in order, maps every column,
   expect(rows.map((row) => row.kind)).toEqual([
     'landing',
     'landing',
-    'landing_override',
+    'refusal_override',
     'landing_review_carry',
     'contention',
     'test_flake',
@@ -92,7 +93,7 @@ test('landing evidence backfill enqueues references in order, maps every column,
   const expectedColumns = [
     LANDING_RECORD_PAYLOAD_COLUMNS,
     LANDING_RECORD_PAYLOAD_COLUMNS,
-    LANDING_OVERRIDE_RECORD_PAYLOAD_COLUMNS,
+    REFUSAL_OVERRIDE_RECORD_PAYLOAD_COLUMNS,
     LANDING_REVIEW_CARRY_RECORD_PAYLOAD_COLUMNS,
     CONTENTION_RECORD_PAYLOAD_COLUMNS,
     TEST_FLAKE_RECORD_PAYLOAD_COLUMNS,

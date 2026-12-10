@@ -1,0 +1,57 @@
+import { Database } from 'bun:sqlite'
+import { expect, test } from 'bun:test'
+import { applyMigrations } from '../database/migrations.ts'
+import { recordRefusalOverride } from './refusal-override.ts'
+import { refusalOverrideReport, renderRefusalOverrideReport } from './refusal-override-report.ts'
+
+function store(): Database {
+  const database = new Database(':memory:')
+  database.exec('PRAGMA foreign_keys=ON')
+  applyMigrations(database)
+  database.query("INSERT INTO schema_meta (key,value) VALUES ('machine_id','machine-record')").run()
+  return database
+}
+
+const base = {
+  code: 'pull-request.override-without-operator',
+  type: 'user',
+  who: 'session-1',
+  sessionId: 'session-1',
+  subjectKind: 'branch',
+  subjectId: 'fixture:DEV-1@tip',
+  reason: 'the reviewed risk is accepted',
+  disposition: 'accepted',
+} as const
+
+test('an empty reason is refused with a remedy and leaves no record', () => {
+  const database = store()
+  expect(() => recordRefusalOverride(database, { ...base, reason: '  ' })).toThrow(
+    /empty reason[\s\S]*refusal: refusal-override\.empty-reason[\s\S]*cleared by: rerun the override/,
+  )
+  expect(database.query('SELECT COUNT(*) n FROM refusal_override').get()).toEqual({ n: 0 })
+  expect(database.query('SELECT COUNT(*) n FROM outbox').get()).toEqual({ n: 0 })
+})
+
+test('a passed refusal is one row and one outbox entry, and the report counts it', () => {
+  const database = store()
+  const id = recordRefusalOverride(database, base)
+  recordRefusalOverride(database, { ...base, type: 'bypass', disposition: 'false-positive' })
+  recordRefusalOverride(database, { ...base, type: 'bypass', disposition: 'false-positive' })
+  expect(database.query('SELECT kind FROM outbox WHERE row_id=?').all(id)).toEqual([
+    { kind: 'refusal_override' },
+  ])
+  const report = refusalOverrideReport(database)
+  expect(report.total).toBe(3)
+  expect(report.counts).toEqual([
+    { code: base.code, type: 'bypass', disposition: 'false-positive', count: 2 },
+    { code: base.code, type: 'user', disposition: 'accepted', count: 1 },
+  ])
+  expect(renderRefusalOverrideReport(report)).toContain('3 override(s)')
+})
+
+test('the store refuses a disposition outside the three rulings', () => {
+  const database = store()
+  expect(() =>
+    recordRefusalOverride(database, { ...base, disposition: 'whatever' as 'accepted' }),
+  ).toThrow()
+})

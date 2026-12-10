@@ -192,11 +192,11 @@ test("merge honors create's triage override for the same patch after a rebase", 
   const ceilingOverrideId = newRecordId()
   database
     .query(
-      `INSERT INTO landing_override
-        (record_id,project,project_record_id,branch,tip,tree,patch_id,zero_context_patch_id,path_set,reason,attribution,missing_lenses,session_id,at)
-       SELECT ?,project,project_record_id,branch,tip,tree,patch_id,zero_context_patch_id,path_set,reason,
+      `INSERT INTO refusal_override
+        (record_id,code,type,who,subject_kind,subject_id,disposition,project,project_record_id,branch,tip,tree,patch_id,zero_context_patch_id,path_set,reason,attribution,missing_lenses,session_id,at)
+       SELECT ?,code,'bypass',who,subject_kind,subject_id,disposition,project,project_record_id,branch,tip,tree,patch_id,zero_context_patch_id,path_set,reason,
               'architect-ceiling','["correctness"]',session_id,strftime('%Y-%m-%dT%H:%M:%fZ',at,'+1 second')
-         FROM landing_override WHERE project='merge-override-fixture' AND branch=?`,
+         FROM refusal_override WHERE project='merge-override-fixture' AND branch=?`,
     )
     .run(ceilingOverrideId, headBranch)
   expect(
@@ -217,7 +217,7 @@ test("merge honors create's triage override for the same patch after a rebase", 
       pathSet: '["orchestrator/src/pull-request/pr-merge.ts"]',
     }),
   ).toEqual({ ceilingRuling: false, overriddenLenses: [] })
-  database.query('DELETE FROM landing_override WHERE record_id=?').run(ceilingOverrideId)
+  database.query('DELETE FROM refusal_override WHERE record_id=?').run(ceilingOverrideId)
   const mergedHeads: string[] = []
 
   expect(() =>

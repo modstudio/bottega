@@ -13,7 +13,7 @@ const PROJECT_ID_NAME_COLUMNS = [
   ['run', 'repo'],
   ['canon_pack', 'project'],
   ['landing', 'project'],
-  ['landing_override', 'project'],
+  ['refusal_override', 'project'],
   ['landing_review_carry', 'project'],
   ['landing_triage_snapshot', 'project'],
   ['pull_request_ci', 'project'],
@@ -61,8 +61,8 @@ function seedNameMirrors(projectId: string, otherId: string): void {
      VALUES (?,?,?,?,?,?)`,
   ).run(id(), OLD, 'main', 'queued', 't', projectId)
   d.query(
-    `INSERT INTO landing_override (record_id,project,branch,tip,tree,reason,at,project_record_id)
-     VALUES (?,?,?,?,?,?,?,?)`,
+    `INSERT INTO refusal_override (record_id,code,type,subject_kind,subject_id,disposition,project,branch,tip,tree,reason,at,project_record_id)
+     VALUES (?,'c','user','branch','s','accepted',?,?,?,?,?,?,?)`,
   ).run(id(), OLD, 'main', 'tip', 'tree', 'reason', 't', projectId)
   const review = d
     .query(
@@ -82,8 +82,8 @@ function seedNameMirrors(projectId: string, otherId: string): void {
     .get(id(), OLD, 'main', 'tip', 'p', '[]', 1, 'n', 't', projectId) as { record_id: string }
   const override = d
     .query(
-      `INSERT INTO landing_override (record_id,project,branch,tip,tree,reason,at,project_record_id)
-       VALUES (?,?,?,?,?,?,?,?) RETURNING record_id`,
+      `INSERT INTO refusal_override (record_id,code,type,subject_kind,subject_id,disposition,project,branch,tip,tree,reason,at,project_record_id)
+       VALUES (?,'c','user','branch','s','accepted',?,?,?,?,?,?,?) RETURNING record_id`,
     )
     .get(id(), OTHER, 'side', 'tip', 'tree', 'reason', 't', otherId) as { record_id: string }
   d.query(
@@ -282,7 +282,7 @@ test('a local rename leaves no listed table naming the old project', () => {
     )
   }
   expect(countName('run', 'repo', OTHER)).toBe(1)
-  expect(countName('landing_override', 'project', OTHER)).toBe(1)
+  expect(countName('refusal_override', 'project', OTHER)).toBe(1)
   for (const table of ['doc', 'doc_revision']) {
     const renamed = db()
       .query(
