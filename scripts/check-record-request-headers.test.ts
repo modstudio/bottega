@@ -31,6 +31,12 @@ test('allows server reads and the named third-party bearer clients', () => {
       'hub/src/mcp.ts',
     ),
   ).toEqual([])
+  expect(
+    recordRequestHeaderViolations(
+      `const init = { headers: { authorization: \`Bearer \${token}\` } }`,
+      'orchestrator/src/config-store/provider-check.ts',
+    ),
+  ).toEqual([])
 })
 
 test('refuses shared header-name identifiers in setter, computed-key, and tuple forms', () => {

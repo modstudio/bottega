@@ -1,8 +1,6 @@
 // concern: config-store-provider-check
 /** Pure provider-check declarations and their bounded HTTP adapter. */
 
-import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
-
 export type ConfigCheckResult = {
   path: string
   status: 'ok' | 'refused' | 'unchecked'
@@ -51,11 +49,11 @@ export async function runDeclaredConfigCheck(input: {
       'url' in declaration
         ? declaration.url
         : new URL('models', input.siblingUrl!.replace(/\/?$/, '/')).toString()
+    if ('siblingPath' in declaration && new URL(url).protocol !== 'https:')
+      return { path: input.path, status: 'unchecked', reason: 'sibling url must use https' }
     const response = await input.transport(url, {
       method: 'GET',
-      headers: declaration.authorization
-        ? recordRequestHeaders({ bearerToken: input.value })
-        : undefined,
+      headers: declaration.authorization ? { authorization: `Bearer ${input.value}` } : undefined,
       signal: AbortSignal.timeout(10_000),
     })
     if (response.status === 401 || response.status === 403)

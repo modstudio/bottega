@@ -417,9 +417,7 @@ async function runWithConfigValues<T>(
     skippedVariables: readonly string[],
   ) => Promise<T>,
 ) {
-  const selectedPaths = paths ?? [
-    ...new Set((await listConfigValues(deps, project)).map((row) => row.path)),
-  ]
+  const selectedPaths = paths ?? (await selectedConfigPaths(deps, project, selectors))
   const values = await Promise.all(
     selectedPaths.map((path) => resolveConfigValue(deps, path, project, selectors)),
   )
@@ -433,6 +431,22 @@ async function runWithConfigValues<T>(
     environment[value.variable] = value.value
   }
   return run(environment, skippedVariables)
+}
+
+async function selectedConfigPaths(
+  deps: ConfigStoreDeps,
+  project: ConfigProject,
+  selectors: ConfigReadSelectors,
+) {
+  const mode = selectors.mode ?? 'default'
+  const environment = selectors.environment ?? 'local'
+  return [
+    ...new Set(
+      (await listConfigValues(deps, project))
+        .filter((row) => row.mode === mode && row.environment === environment)
+        .map((row) => row.path),
+    ),
+  ]
 }
 
 const unchecked = (path: string, error: unknown) => ({
@@ -499,7 +513,7 @@ async function checkConfigValues(
   selectors: ConfigReadSelectors,
   transport: ConfigCheckTransport,
 ) {
-  const paths = [...new Set((await listConfigValues(deps, project)).map((row) => row.path))]
+  const paths = await selectedConfigPaths(deps, project, selectors)
   return Promise.all(
     paths.map((path) => checkOneConfigValue(deps, path, project, selectors, transport)),
   )

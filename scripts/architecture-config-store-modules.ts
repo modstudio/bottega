@@ -30,9 +30,7 @@ export const configStoreModules = [
     '../config/data-key-access.ts',
     './provider-check.ts',
   ]),
-  module('orchestrator/src/config-store/provider-check.ts', [
-    '../../../shared/record-request-headers.ts',
-  ]),
+  module('orchestrator/src/config-store/provider-check.ts', []),
   module('orchestrator/src/config-store/presentation.ts', ['../../../shared/config-store.ts']),
   module('orchestrator/src/config-store/runtime.ts', [
     '../../../shared/bounded-fetch.ts',

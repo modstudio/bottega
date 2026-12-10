@@ -249,6 +249,50 @@ test('runWithConfig passes resolved values under their stored variables', async 
   })
 })
 
+test('project run and check enumerate only paths at the selected mode and environment', async () => {
+  const { store } = fixture()
+  const target = project()
+  await store.setConfig({
+    path: 'first/text',
+    type: 'text',
+    value: 'fixture-first',
+    project: target,
+    scope: 'shared',
+  })
+  await store.setConfig({
+    path: 'second/url',
+    type: 'url',
+    value: 'https://second.example.test',
+    project: target,
+    scope: 'shared',
+  })
+  await store.setConfig({
+    path: 'live/text',
+    type: 'text',
+    value: 'fixture-live',
+    project: target,
+    scope: 'shared',
+    mode: 'live',
+  })
+
+  const environment = await store.runWithConfig(
+    null,
+    target,
+    {},
+    { CALLER_VALUE: 'fixture-caller' },
+    async (values) => values,
+  )
+  expect(environment).toEqual({
+    CALLER_VALUE: 'fixture-caller',
+    FIRST_TEXT: 'fixture-first',
+    SECOND_URL: 'https://second.example.test',
+  })
+  expect(await store.checkConfig(target)).toEqual([
+    { path: 'first/text', status: 'unchecked', reason: 'no check is declared' },
+    { path: 'second/url', status: 'unchecked', reason: 'no check is declared' },
+  ])
+})
+
 test('set refuses reserved variables and run skips reserved and caller-owned variables', async () => {
   const { store, rows } = fixture()
   const target = project()
