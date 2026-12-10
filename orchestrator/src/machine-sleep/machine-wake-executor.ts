@@ -171,9 +171,9 @@ export async function executeMachineWake(
   const startedAt = (dependencies.now ?? Date.now)()
   const decision = await decideWakeFromProvider(machineName, dependencies.client)
   if (decision.kind === 'refuse') {
-    if (decision.reason.startsWith('more than one server'))
+    if (decision.cause === 'duplicate-servers')
       refusal(decision.reason, conflictingResourcesRemedy(machineName))
-    if (decision.reason.startsWith('server '))
+    if (decision.cause === 'unsettled-status')
       refusal(decision.reason, `retry machine wake ${machineName} once the server settles`)
     refusal(
       decision.reason,

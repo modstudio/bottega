@@ -43,6 +43,7 @@ test('waits only for settling statuses and refuses other non-running statuses', 
   expect(decideMachineWake({ machineName: 'linux-1', servers: [server(1, 'rebuilding')] })).toEqual(
     {
       kind: 'refuse',
+      cause: 'unsettled-status',
       reason: 'server 1 has status rebuilding',
     },
   )
@@ -64,7 +65,11 @@ test('recreates only from available snapshots', () => {
       servers: [],
       snapshots: [{ ...snapshot(2, '2026-02-01T00:00:00Z'), status: 'creating' }],
     }),
-  ).toEqual({ kind: 'refuse', reason: 'no machine or sleep snapshot is labeled linux-1' })
+  ).toEqual({
+    kind: 'refuse',
+    cause: 'no-snapshot',
+    reason: 'no machine or sleep snapshot is labeled linux-1',
+  })
 })
 
 test('refuses multiple servers and an absent machine without snapshots', () => {
@@ -73,9 +78,14 @@ test('refuses multiple servers and an absent machine without snapshots', () => {
       machineName: 'linux-1',
       servers: [server(11, 'running'), server(12, 'off')],
     }),
-  ).toEqual({ kind: 'refuse', reason: 'more than one server is labeled linux-1: 11, 12' })
+  ).toEqual({
+    kind: 'refuse',
+    cause: 'duplicate-servers',
+    reason: 'more than one server is labeled linux-1: 11, 12',
+  })
   expect(decideMachineWake({ machineName: 'linux-1', servers: [], snapshots: [] })).toEqual({
     kind: 'refuse',
+    cause: 'no-snapshot',
     reason: 'no machine or sleep snapshot is labeled linux-1',
   })
 })

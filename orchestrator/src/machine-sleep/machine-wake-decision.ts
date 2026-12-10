@@ -8,7 +8,9 @@ export type MachineWakeDecision =
   | { kind: 'power-on'; server: HetznerServer }
   | { kind: 'wait'; server: HetznerServer }
   | { kind: 'recreate'; snapshots: HetznerImage[] }
-  | { kind: 'refuse'; reason: string }
+  | { kind: 'refuse'; cause: MachineWakeRefusalCause; reason: string }
+
+export type MachineWakeRefusalCause = 'duplicate-servers' | 'unsettled-status' | 'no-snapshot'
 
 export function decideMachineWake(input: {
   machineName: string
@@ -18,6 +20,7 @@ export function decideMachineWake(input: {
   if (input.servers.length > 1) {
     return {
       kind: 'refuse',
+      cause: 'duplicate-servers',
       reason: `more than one server is labeled ${input.machineName}: ${input.servers
         .map(({ id }) => id)
         .join(', ')}`,
@@ -31,6 +34,7 @@ export function decideMachineWake(input: {
       return { kind: 'wait', server }
     return {
       kind: 'refuse',
+      cause: 'unsettled-status',
       reason: `server ${server.id} has status ${server.status}`,
     }
   }
@@ -41,6 +45,7 @@ export function decideMachineWake(input: {
   if (snapshots.length === 0) {
     return {
       kind: 'refuse',
+      cause: 'no-snapshot',
       reason: `no machine or sleep snapshot is labeled ${input.machineName}`,
     }
   }
