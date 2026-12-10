@@ -50,6 +50,7 @@ import type { McpConfigMigration } from './setup-mcp-config.ts'
 import type { SetupNotice } from './setup-notice-types.ts'
 import { INFERRED_RECIPE_PATH, inferredRecipeContent, proposedGate } from './setup-toolchain.ts'
 import type { SshWakePlanFact } from './ssh-wake.ts'
+import { wslSystemdRemedy } from './wsl-systemd-remedy.ts'
 
 export type { SetupNotice } from './setup-notice-types.ts'
 
@@ -471,6 +472,14 @@ function machineNotices(
       (machine.schedules ?? []).some(({ installed }) => installed) ||
       machine.machineLevel === 'full' ||
       machine.machineLevel === null
+    const wslRemedy = schedulesRequired ? wslSystemdRemedy(machine) : null
+    if (wslRemedy) {
+      notices.push({
+        message: 'systemd user manager is unavailable in WSL',
+        fix: wslRemedy,
+        blocking: false,
+      })
+    }
     if (machine.scheduleLinger === false && schedulesRequired) {
       notices.push({
         message: systemdLingerMessage(machine.schedules ?? []),

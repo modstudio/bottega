@@ -7,6 +7,7 @@ export const FRONT_DOOR = join('/', 'bin', PLATFORM_SLUG)
 
 export const machine = {
   machineLevel: 'full',
+  scheduleManager: null,
   os: { platform: 'darwin', arch: 'arm64', wsl: false },
   recordApiUrl: 'https://api.example.test',
   recordApiConfigured: true,
