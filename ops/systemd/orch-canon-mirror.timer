@@ -1,0 +1,10 @@
+[Unit]
+Description=Publish managed repository canon daily
+
+[Timer]
+OnCalendar=*-*-* 08:30:00
+Persistent=true
+Unit=orch-canon-mirror.service
+
+[Install]
+WantedBy=timers.target

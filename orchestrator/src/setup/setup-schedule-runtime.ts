@@ -1,10 +1,12 @@
 // concern: setup-schedule-runtime
 /** Routes maintenance schedule facts and application to the host platform adapter. */
 
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readEnvValues } from '../../../shared/env-values.ts'
 import { runningInstallationIdentity } from '../../../shared/install-root.ts'
+import { gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { runtimeOpsDirectory } from '../../../shared/runtime-assets.ts'
 import { schedulePlatformSupported } from '../../../shared/schedule-policy.ts'
@@ -13,6 +15,7 @@ import {
   STATE_HOME_ENV,
   type StateEnvironment,
 } from '../../../shared/state-directory.ts'
+import { projects } from '../project/projects.ts'
 import { minutesOfDay } from '../spare/spare-decisions.ts'
 import type {
   LongRunningScheduleRestartResult,
@@ -70,6 +73,7 @@ function scheduleValues(): ScheduleRenderValues {
   const spareStart = spareStartRenderValues(readMachineValue('spare.start_time'))
   return {
     bottegaBin: process.execPath,
+    platformSlug: PLATFORM_SLUG,
     installationRoot: identity.root,
     concernDirectory: scheduleConcernDirectory(),
     home: homedir(),
@@ -84,14 +88,29 @@ function scheduleValues(): ScheduleRenderValues {
   }
 }
 
+function scheduleSkipFacts() {
+  const registered = projects()
+  const managed = registered.filter((project) => project.settings.managedContext === true)
+  return gatherLaunchAgentSkipFacts(
+    {
+      registered: managed.length,
+      unavailable: managed.filter((project) => !existsSync(project.path)).length,
+      canonMirrorKeyConfigured: managed.some((project) =>
+        Boolean(project.settings.canonMirrorKey?.trim()),
+      ),
+    },
+    registered.some((project) => project.name === PLATFORM_SLUG),
+  )
+}
+
 export function gatherScheduleSetupFacts(): ScheduleSetupFact[] {
   if (!schedulePlatformSupported(process.platform)) return []
   const values = scheduleValues()
   switch (process.platform) {
     case 'darwin':
-      return gatherLaunchdScheduleSetupFacts(values)
+      return gatherLaunchdScheduleSetupFacts(values, scheduleSkipFacts())
     case 'linux':
-      return gatherSystemdScheduleSetupFacts(values)
+      return gatherSystemdScheduleSetupFacts(values, scheduleSkipFacts())
     default:
       throw new Error(`maintenance schedule adapter missing for ${process.platform}`)
   }
@@ -106,9 +125,9 @@ export async function applyMaintenanceSchedules(): Promise<ScheduleApplyResult[]
   const values = scheduleValues()
   switch (process.platform) {
     case 'darwin':
-      return applyLaunchdMaintenanceSchedules(values)
+      return applyLaunchdMaintenanceSchedules(values, scheduleSkipFacts())
     case 'linux':
-      return applySystemdMaintenanceSchedules(values)
+      return applySystemdMaintenanceSchedules(values, scheduleSkipFacts())
     default:
       throw new Error(`maintenance schedule adapter missing for ${process.platform}`)
   }

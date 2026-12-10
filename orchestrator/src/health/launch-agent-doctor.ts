@@ -298,6 +298,7 @@ export function currentRenderValues(
   return {
     __INSTALL_ROOT__: paths.root,
     __BOTTEGA_BIN__: paths.executable,
+    __PLATFORM_SLUG__: PLATFORM_SLUG,
     __CONCERN__: concern,
     __HOME__: home,
     __STATE_HOME_ENV__: STATE_HOME_ENV,

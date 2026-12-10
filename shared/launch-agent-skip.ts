@@ -1,11 +1,52 @@
+import { PLATFORM_SLUG } from './brand.ts'
+import { readEnvValues } from './env-values.ts'
 import { readMachineValue } from './machine-config.ts'
 import { MACHINE_SLEEP_SCHEDULE_LABEL, RECORD_TUNNEL_SCHEDULE_LABEL } from './schedule-policy.ts'
+
+export type ManagedCanonCheckoutFacts = {
+  registered: number
+  unavailable: number
+  canonMirrorKeyConfigured?: boolean
+}
 
 export type LaunchAgentSkipFacts = {
   platform: NodeJS.Platform
   recordTunnelApp: string
   flyctlOnPath: boolean
   machineSleepProvider: string
+  hostedUrl: string
+  managedCanonCheckouts: ManagedCanonCheckoutFacts | null
+  platformProjectRegistered: boolean | null
+}
+
+function managedCanonCheckoutSkipReason(facts: LaunchAgentSkipFacts): string | null {
+  if (!facts.managedCanonCheckouts) return null
+  if (facts.managedCanonCheckouts.registered === 0) {
+    return 'no managed project checkout is registered'
+  }
+  if (facts.managedCanonCheckouts.unavailable === 0) return null
+  return `${facts.managedCanonCheckouts.unavailable} managed project checkout${facts.managedCanonCheckouts.unavailable === 1 ? '' : 's'} are unavailable`
+}
+
+function linuxScheduleSkipReason(label: string, facts: LaunchAgentSkipFacts): string | null {
+  if (label === 'com.user.hub-note-maintenance' && !facts.hostedUrl) {
+    return 'BOTTEGA_HOSTED_URL is unset'
+  }
+  if (label === 'com.user.orch-canon-eval' && facts.platformProjectRegistered === false) {
+    return `project ${PLATFORM_SLUG} is not registered`
+  }
+  if (label !== 'com.user.orch-canon-audit' && label !== 'com.user.orch-canon-mirror') {
+    return null
+  }
+  const checkoutReason = managedCanonCheckoutSkipReason(facts)
+  if (checkoutReason) return checkoutReason
+  if (
+    label === 'com.user.orch-canon-mirror' &&
+    facts.managedCanonCheckouts?.canonMirrorKeyConfigured === false
+  ) {
+    return 'no managed project has a non-blank canonMirrorKey setting'
+  }
+  return null
 }
 
 /** Decide whether an installer omits a launch agent from plain machine facts. */
@@ -22,16 +63,23 @@ export function launchAgentSkipReason(label: string, facts: LaunchAgentSkipFacts
   if (label === MACHINE_SLEEP_SCHEDULE_LABEL && !facts.machineSleepProvider) {
     return 'machine.sleep.provider is unset'
   }
+  if (facts.platform === 'linux') return linuxScheduleSkipReason(label, facts)
   return null
 }
 
 /** Read the same machine configuration and PATH sources used by the installer. */
-export function gatherLaunchAgentSkipFacts(): LaunchAgentSkipFacts {
+export function gatherLaunchAgentSkipFacts(
+  managedCanonCheckouts: ManagedCanonCheckoutFacts | null = null,
+  platformProjectRegistered: boolean | null = null,
+): LaunchAgentSkipFacts {
   return {
     platform: process.platform,
     recordTunnelApp: readMachineValue('record.tunnel_app'),
     flyctlOnPath: Bun.which('flyctl') !== null,
     machineSleepProvider: readMachineValue('machine.sleep.provider'),
+    hostedUrl: readEnvValues(['BOTTEGA_HOSTED_URL']).BOTTEGA_HOSTED_URL ?? '',
+    managedCanonCheckouts,
+    platformProjectRegistered,
   }
 }
 

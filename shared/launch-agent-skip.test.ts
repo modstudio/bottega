@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from './brand.ts'
 import { type LaunchAgentSkipFacts, launchAgentSkipReason } from './launch-agent-skip.ts'
 
 const configured: LaunchAgentSkipFacts = {
@@ -6,6 +7,9 @@ const configured: LaunchAgentSkipFacts = {
   recordTunnelApp: 'record-app',
   flyctlOnPath: true,
   machineSleepProvider: 'hetzner',
+  hostedUrl: 'https://hub.example.test',
+  managedCanonCheckouts: { registered: 1, unavailable: 0 },
+  platformProjectRegistered: true,
 }
 
 describe('launch agent installer skip decision', () => {
@@ -25,5 +29,50 @@ describe('launch agent installer skip decision', () => {
     expect(launchAgentSkipReason('com.user.record-tunnel', configured)).toBeNull()
     expect(launchAgentSkipReason('com.user.orch-record-sync', configured)).toBeNull()
     expect(launchAgentSkipReason('com.user.orch-load-sample', configured)).toBeNull()
+  })
+
+  test('skips Linux schedules whose hosted URL or managed checkouts are unavailable', () => {
+    expect(
+      launchAgentSkipReason('com.user.hub-note-maintenance', { ...configured, hostedUrl: '' }),
+    ).toBe('BOTTEGA_HOSTED_URL is unset')
+    expect(
+      launchAgentSkipReason('com.user.orch-canon-eval', {
+        ...configured,
+        platformProjectRegistered: false,
+      }),
+    ).toBe(`project ${PLATFORM_SLUG} is not registered`)
+    expect(
+      launchAgentSkipReason('com.user.orch-canon-audit', {
+        ...configured,
+        managedCanonCheckouts: { registered: 0, unavailable: 0 },
+      }),
+    ).toBe('no managed project checkout is registered')
+    expect(
+      launchAgentSkipReason('com.user.orch-canon-mirror', {
+        ...configured,
+        managedCanonCheckouts: { registered: 3, unavailable: 2 },
+      }),
+    ).toBe('2 managed project checkouts are unavailable')
+    expect(
+      launchAgentSkipReason('com.user.orch-canon-mirror', {
+        ...configured,
+        managedCanonCheckouts: {
+          registered: 1,
+          unavailable: 0,
+          canonMirrorKeyConfigured: false,
+        },
+      }),
+    ).toBe('no managed project has a non-blank canonMirrorKey setting')
+  })
+
+  test('keeps macOS schedules unchanged when Linux-only prerequisites are absent', () => {
+    expect(
+      launchAgentSkipReason('com.user.hub-note-maintenance', {
+        ...configured,
+        platform: 'darwin',
+        hostedUrl: '',
+        managedCanonCheckouts: { registered: 0, unavailable: 0 },
+      }),
+    ).toBeNull()
   })
 })

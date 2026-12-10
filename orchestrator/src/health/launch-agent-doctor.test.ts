@@ -63,6 +63,7 @@ describe('launch agent doctor decision', () => {
       const doctorValues = currentRenderValues(owner, repositoryRoot, 0, '', '', environment)
       const setupRendered = renderMaintenanceSchedule(template, {
         bottegaBin: doctorValues.__BOTTEGA_BIN__,
+        platformSlug: doctorValues.__PLATFORM_SLUG__,
         installationRoot: doctorValues.__INSTALL_ROOT__,
         concernDirectory: scheduleConcernDirectory(environment),
         home: doctorValues.__HOME__,

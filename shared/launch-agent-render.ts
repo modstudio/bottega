@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 export const LAUNCH_AGENT_PLACEHOLDERS = [
   '__INSTALL_ROOT__',
   '__BOTTEGA_BIN__',
+  '__PLATFORM_SLUG__',
   '__CONCERN__',
   '__HOME__',
   '__STATE_HOME_ENV__',

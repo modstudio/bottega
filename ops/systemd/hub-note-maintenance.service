@@ -1,0 +1,13 @@
+[Unit]
+Description=Maintain Bottega hub notes
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c '"__BOTTEGA_BIN__" note stale; stale_status=$$?; "__BOTTEGA_BIN__" note curate --scheduled; curator_status=$$?; if [ "$$stale_status" -ne 0 ] || [ "$$curator_status" -ne 0 ]; then exit 1; fi'
+Nice=10
+IOSchedulingClass=idle
+Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin"
+Environment="HOME=__HOME__"
+Environment="__STATE_HOME_ENV__=__STATE_HOME__"
+Environment="BOTTEGA_HOSTED_URL=__HUB_HOSTED_URL__"
+WorkingDirectory=%h
