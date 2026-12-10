@@ -11,8 +11,10 @@ import {
 } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
+import type { ConfigMigrationMapping } from '../config-store/migrate-decision.ts'
 import { presentConfigValue } from '../config-store/presentation.ts'
 import {
+  runtimeConfigMigration,
   runtimeConfigProject,
   runtimeConfigStore,
   runtimeReachSpaceIds,
@@ -56,6 +58,7 @@ function typeFrom(value: string): ConfigType {
 
 type ConfigCommandPorts = {
   store: typeof runtimeConfigStore
+  migration: typeof runtimeConfigMigration
   project: typeof runtimeConfigProject
   reach: typeof runtimeReachSpaceIds
   stdin(): Promise<string>
@@ -64,10 +67,13 @@ type ConfigCommandPorts = {
   run: typeof runWithEnvironment
   present(value: string): void
   warn(value: string): void
+  readFile(path: string): Promise<string>
+  refuse(): void
 }
 
 const defaultPorts: ConfigCommandPorts = {
   store: runtimeConfigStore,
+  migration: runtimeConfigMigration,
   project: runtimeConfigProject,
   reach: runtimeReachSpaceIds,
   stdin: () => Bun.stdin.text(),
@@ -76,6 +82,37 @@ const defaultPorts: ConfigCommandPorts = {
   run: runWithEnvironment,
   present: log,
   warn: console.error,
+  readFile: (path) => Bun.file(path).text(),
+  refuse: () => {
+    process.exitCode = 1
+  },
+}
+
+export function parseConfigMigrationMapping(source: string): ConfigMigrationMapping {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(source)
+  } catch (error) {
+    throw new Error(
+      `--mapping must contain valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw new Error('--mapping must be a JSON object from variable name to {"path","type"}')
+  const mapping: ConfigMigrationMapping = {}
+  for (const [name, entry] of Object.entries(parsed)) {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      Array.isArray(entry) ||
+      Object.keys(entry).some((key) => key !== 'path' && key !== 'type') ||
+      typeof (entry as { path?: unknown }).path !== 'string' ||
+      typeof (entry as { type?: unknown }).type !== 'string'
+    )
+      throw new Error(`--mapping entry ${name} must contain only string path and type fields`)
+    mapping[name] = entry as { path: string; type: string }
+  }
+  return mapping
 }
 
 function validateConfigPath(path: string): void {
@@ -170,6 +207,36 @@ function registerCheckConfigCommand(config: Command, ports: ConfigCommandPorts):
     )
 }
 
+function registerMigrateConfigCommand(config: Command, ports: ConfigCommandPorts): void {
+  config
+    .command('migrate')
+    .requiredOption(
+      '--mapping <file>',
+      'JSON map from legacy variable or typed key to a path and a sealed type',
+    )
+    .option('--dry-run', 'open and report every move without writing or deleting')
+    .description('move legacy sealed values into typed configuration paths')
+    .action(async (options: { mapping: string; dryRun?: boolean }) => {
+      const mapping = parseConfigMigrationMapping(await ports.readFile(options.mapping))
+      const report = await ports.migration().migrate(mapping, { dryRun: options.dryRun === true })
+      for (const space of report.unreachableSpaces)
+        ports.present(JSON.stringify({ status: 'not-reachable', ...space }))
+      for (const item of report.items) ports.present(JSON.stringify(item))
+      for (const name of report.unusedMappings)
+        ports.present(JSON.stringify({ status: 'unused-mapping', name }))
+      for (const refusal of report.refusals)
+        ports.present(JSON.stringify({ status: 'refused', reason: refusal }))
+      ports.present(
+        JSON.stringify({
+          status: report.refusals.length ? 'refused' : options.dryRun ? 'dry-run' : 'migrated',
+          moved: report.moved,
+          deleted: report.deleted,
+        }),
+      )
+      if (report.refusals.length) ports.refuse()
+    })
+}
+
 export function registerConfigValueCommands(
   program: Command,
   ports: ConfigCommandPorts = defaultPorts,
@@ -247,4 +314,5 @@ export function registerConfigValueCommands(
     .action((path: string, options: BindingOptions) => deleteConfigValue(path, options, ports))
   registerRunConfigCommand(config, ports)
   registerCheckConfigCommand(config, ports)
+  registerMigrateConfigCommand(config, ports)
 }

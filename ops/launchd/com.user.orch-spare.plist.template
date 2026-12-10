@@ -7,7 +7,10 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>__INSTALL_ROOT__/ops/bin/orch-spare.sh</string>
+        <string>__BOTTEGA_BIN__</string>
+        <string>machine</string>
+        <string>spare</string>
+        <string>run</string>
         <string>--job</string>
         <string>docs-drift</string>
     </array>

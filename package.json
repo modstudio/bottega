@@ -1,6 +1,6 @@
 {
   "name": "bottega",
-  "version": "0.5.36",
+  "version": "0.5.38",
   "license": "MIT",
   "private": true,
   "workspaces": [
