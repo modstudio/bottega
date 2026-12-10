@@ -12,6 +12,10 @@ const recipeExecutableDoctorAllowed = [
 
 export const healthModules = [
   {
+    file: 'orchestrator/src/health/local-model-tunnel-remedy.ts',
+    allowed: ['shared/brand.ts'],
+  },
+  {
     file: 'orchestrator/src/health/browser-tools-doctor.ts',
     allowed: [
       'shared/brand.ts',
