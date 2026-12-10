@@ -595,6 +595,19 @@ function pendingCapabilityProbe(current: AgentRow, input: AgentMutation): string
   return JSON.stringify({ ...previous, ok: null, pendingCapabilities: unestablished })
 }
 
+function withDeclaredContextSource(
+  probeResult: string | null,
+  input: AgentMutation,
+  identityChanged: boolean,
+): string | null {
+  if (identityChanged || input.contextTokens === undefined || probeResult === null)
+    return probeResult
+  return JSON.stringify({
+    ...(JSON.parse(probeResult) as Record<string, unknown>),
+    contextSource: 'declared',
+  })
+}
+
 export function setAgent(
   name: string,
   input: AgentMutation,
@@ -649,12 +662,7 @@ export function setAgent(
     probedAt = null
     probeResult = pendingCapabilities
   }
-  if (!identityChanged && input.contextTokens !== undefined && probeResult !== null) {
-    probeResult = JSON.stringify({
-      ...(JSON.parse(probeResult) as Record<string, unknown>),
-      contextSource: 'declared',
-    })
-  }
+  probeResult = withDeclaredContextSource(probeResult, input, identityChanged)
   writableDb()
     .query(
       `UPDATE agent SET harness=?,backend=?,model=?,base_url=?,api_key_secret=?,provider=?,request_settings=?,transport=?,caps=?,billing=?,enabled=?,disabled_reason=?,probed_at=?,probe_result=?,jobs=?,preferred_jobs=?,max_concurrent=?,route_metered=?,trains_on_inputs=? WHERE name=?`,

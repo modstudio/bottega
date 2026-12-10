@@ -87,10 +87,7 @@ test('drift table names declared fields and ignores probe state', () => {
 
 test('drift table names a differing declared context window', () => {
   expect(
-    declarationDrift(
-      declared({ contextTokens: 200_000 }),
-      local({ contextTokens: 100_000 }),
-    ),
+    declarationDrift(declared({ contextTokens: 200_000 }), local({ contextTokens: 100_000 })),
   ).toEqual(['contextTokens'])
 })
 
