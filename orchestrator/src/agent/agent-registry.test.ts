@@ -236,6 +236,44 @@ test('an explicit window stays declared and shared through an identity change', 
   }
 })
 
+test('a probed declared window stays shared through a model-only identity change', () => {
+  const name = 'probed-declared-context-identity-fixture'
+  addAgent(name, {
+    harness: 'codex',
+    backend: 'vendor',
+    model: 'before',
+    contextTokens: 200_000,
+  })
+  try {
+    db()
+      .query('UPDATE agent SET probe_result=? WHERE name=?')
+      .run(JSON.stringify({ ok: true, contextSource: 'declared' }), name)
+
+    const row = setAgent(name, { model: 'after' })
+
+    expect(agentRowDeclaration(row).contextTokens).toBe(200_000)
+  } finally {
+    removeAgent(name)
+  }
+})
+
+test('a never-probed adopted window stays shared through a model-only identity change', () => {
+  const name = 'unprobed-declared-context-identity-fixture'
+  addAgent(name, {
+    harness: 'codex',
+    backend: 'vendor',
+    model: 'before',
+    contextTokens: 200_000,
+  })
+  try {
+    const row = setAgent(name, { model: 'after' })
+
+    expect(agentRowDeclaration(row).contextTokens).toBe(200_000)
+  } finally {
+    removeAgent(name)
+  }
+})
+
 test('a resumable ACP registry row loads with its session/load adapter facility', () => {
   const row = codexRow({ ok: true })
   const caps = { ...JSON.parse(row.caps), resumable: true }
