@@ -1,0 +1,189 @@
+import { expect, test } from 'bun:test'
+import { Command } from 'commander'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { registerConfigValueCommands } from './config-values.ts'
+
+const project = { id: 'project-id', spaceId: 'space-id', destinationSpaceId: 'space-id' }
+const row = {
+  id: 'row-id',
+  path: 'fixture/url',
+  variable: 'FIXTURE_URL',
+  type: 'url' as const,
+  mode: 'default',
+  environment: 'local',
+  scope: 'user' as const,
+  projectId: 'project-id',
+  reachSpaceIds: null,
+  plainValue: 'https://example.test',
+  dekId: null,
+  hint: null,
+  rowVersion: 1,
+  updatedAt: new Date(0).toISOString(),
+  ownerSpaceId: 'space-id',
+}
+
+function fixture() {
+  const output: string[] = []
+  const setInputs: unknown[] = []
+  const deleteInputs: unknown[] = []
+  const runSelections: unknown[] = []
+  const store = {
+    setConfig: async (input: unknown) => {
+      setInputs.push(input)
+      return row
+    },
+    getConfig: async () => row,
+    listConfig: async () => [row],
+    deleteConfig: async (input: unknown) => void deleteInputs.push(input),
+    runWithConfig: async (
+      paths: unknown,
+      _project: unknown,
+      _selectors: unknown,
+      environment: Record<string, string | undefined>,
+      run: (
+        values: Record<string, string | undefined>,
+        skippedVariables: readonly string[],
+      ) => Promise<number>,
+    ) => {
+      runSelections.push(paths)
+      return run({ ...environment, FIXTURE_URL: 'https://example.test' }, [])
+    },
+    checkConfig: async () => [{ path: 'fixture/url', status: 'ok' as const }],
+  }
+  const ports = {
+    store: () => store,
+    project: async () => project,
+    reach: async () => null,
+    stdin: async () => 'https://example.test',
+    stdinIsTTY: () => false,
+    environment: { PATH: '/bin' },
+    run: async (_argv: readonly string[], env: Record<string, string | undefined>) => {
+      expect(env).toEqual({ PATH: '/bin', FIXTURE_URL: 'https://example.test' })
+      return 0
+    },
+    present: (value: string) => output.push(value),
+    warn: (value: string) => output.push(value),
+  }
+  return { output, ports, setInputs, deleteInputs, runSelections }
+}
+
+async function invoke(argv: string[], state: ReturnType<typeof fixture>) {
+  const program = new Command().exitOverride().enablePositionalOptions()
+  registerConfigValueCommands(program, state.ports as never)
+  await program.parseAsync(['bun', PLATFORM_SLUG, ...argv])
+}
+
+test('config verbs pass parsed inputs and present service results without secret argv', async () => {
+  const state = fixture()
+  await invoke(['config', 'set', 'fixture/url', '--type', 'url'], state)
+  await invoke(['config', 'get', 'fixture/url'], state)
+  await invoke(['config', 'list'], state)
+  await invoke(['config', 'delete', 'fixture/url'], state)
+  await invoke(['config', 'run', '--path', 'fixture/url', '--', 'fixture-command'], state)
+  await invoke(['config', 'check'], state)
+  expect(state.setInputs).toEqual([
+    {
+      path: 'fixture/url',
+      type: 'url',
+      value: 'https://example.test',
+      project,
+      scope: 'personal',
+      account: undefined,
+      reachSpaceIds: undefined,
+      mode: 'default',
+      environment: 'local',
+    },
+  ])
+  expect(state.deleteInputs).toEqual([
+    {
+      path: 'fixture/url',
+      project,
+      scope: 'personal',
+      account: undefined,
+      mode: 'default',
+      environment: 'local',
+    },
+  ])
+  expect(state.runSelections).toEqual([['fixture/url']])
+  expect(state.output.map((value) => JSON.parse(value))).toContainEqual({
+    path: 'fixture/url',
+    variable: 'FIXTURE_URL',
+    type: 'url',
+    scope: 'user',
+    projectId: 'project-id',
+    mode: 'default',
+    environment: 'local',
+    value: 'https://example.test',
+  })
+  expect(state.output.map((value) => JSON.parse(value))).toContainEqual({
+    path: 'fixture/url',
+    status: 'ok',
+  })
+  expect(state.output.join('\n')).not.toContain('fixture-secret')
+  await expect(
+    invoke(['config', 'set', 'fixture/token', 'fixture-secret', '--type', 'token'], fixture()),
+  ).rejects.toThrow()
+})
+
+test('an empty config listing names what was searched', async () => {
+  const state = fixture()
+  const original = state.ports.store()
+  state.ports.store = () => ({ ...original, listConfig: async () => [] }) as never
+  await invoke(['config', 'list', '--project', 'fixture'], state)
+  expect(state.output[0]).toContain(
+    'searched project fixture, space space-id, personal and shared scopes',
+  )
+})
+
+test('config set refuses a terminal before reading stdin', async () => {
+  const state = fixture()
+  let read = false
+  state.ports.stdinIsTTY = () => true
+  state.ports.stdin = async () => {
+    read = true
+    return 'https://example.test'
+  }
+  await expect(invoke(['config', 'set', 'fixture/url', '--type', 'url'], state)).rejects.toThrow(
+    'config value must be provided on stdin',
+  )
+  expect(read).toBeFalse()
+  expect(state.setInputs).toEqual([])
+})
+
+test('config delete passes the complete set address to the service', async () => {
+  const state = fixture()
+  await invoke(
+    ['config', 'delete', 'fixture/url', '--shared', '--mode', 'live', '--env', 'local'],
+    state,
+  )
+  expect(state.deleteInputs).toEqual([
+    {
+      path: 'fixture/url',
+      project,
+      scope: 'shared',
+      account: undefined,
+      mode: 'live',
+      environment: 'local',
+    },
+  ])
+})
+
+test('config set and delete refuse account-shared addresses', async () => {
+  await expect(
+    invoke(['config', 'set', 'fixture/url', '--type', 'url', '--account', '--shared'], fixture()),
+  ).rejects.toThrow('--account and --shared are mutually exclusive')
+  await expect(
+    invoke(['config', 'delete', 'fixture/url', '--account', '--shared'], fixture()),
+  ).rejects.toThrow('--account and --shared are mutually exclusive')
+})
+
+test('get, delete and run refuse an invalid path with its required shape', async () => {
+  for (const argv of [
+    ['config', 'get', 'INVALID'],
+    ['config', 'delete', 'INVALID'],
+    ['config', 'run', '--path', 'INVALID', '--', 'fixture-command'],
+  ])
+    await expect(invoke(argv, fixture())).rejects.toThrow(
+      'config path INVALID is invalid: config path must have two or three lower-case slug segments',
+    )
+})

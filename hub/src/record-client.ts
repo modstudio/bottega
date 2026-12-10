@@ -453,7 +453,7 @@ const configEntrySchema = z.object({
   rowVersion: z.number().int().positive(),
   updatedAt: z.string().datetime({ offset: true }),
 })
-/** The environment the hub config entry screens read and write. */
+/** The environment the hub configuration entry screens read and write. */
 const DEFAULT_CONFIG_ENVIRONMENT = 'default'
 /** A sealed secret's metadata; the listing carries no value and no envelope. */
 const configSecretSchema = z.object({

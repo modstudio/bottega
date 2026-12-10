@@ -72,6 +72,7 @@ import { composeWorkflow, listResolvedWorkflows } from '../workflow/workflows.ts
 import { fileNote, hubOutput } from './hub-notes.ts'
 import { registerBoardTools } from './mcp-board-tools.ts'
 import { scopeMcpToolCallers, wrapMcpToolHandlers } from './mcp-caller.ts'
+import { registerConfigTools } from './mcp-config-tools.ts'
 import { registerDocTools } from './mcp-doc-tools.ts'
 import { MCP_SERVER_STALE_EXIT } from './mcp-exit-status.ts'
 import { registerOperatorTools } from './mcp-operator-tools.ts'
@@ -583,6 +584,7 @@ function registerCoreTools(server: McpServer, ports: DocsMcpPorts): void {
   registerSearchTools(server)
   registerOperatorTools(server, ports.contextMomentPorts)
   registerBoardTools(server)
+  registerConfigTools(server)
   registerSetupTools(server)
   registerWorkflowListTool(server)
 }

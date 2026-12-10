@@ -18,6 +18,7 @@ export const configStoreModules = [
     '../../../shared/record-request-headers.ts',
   ]),
   module('orchestrator/src/config-store/service.ts', [
+    '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
     '../../../shared/config-store.ts',
     './record-client.ts',
@@ -27,6 +28,25 @@ export const configStoreModules = [
     '../../../shared/trust-log-keys.ts',
     '../config/credential-presentation.ts',
     '../config/data-key-access.ts',
+    './provider-check.ts',
+  ]),
+  module('orchestrator/src/config-store/provider-check.ts', []),
+  module('orchestrator/src/config-store/presentation.ts', ['../../../shared/config-store.ts']),
+  module('orchestrator/src/config-store/runtime.ts', [
+    '../../../shared/bounded-fetch.ts',
+    '../../../shared/brand.ts',
+    '../../../shared/config-client.ts',
+    '../../../shared/record-api-url.ts',
+    '../../../shared/record-remedies.ts',
+    '../../../shared/record-session.ts',
+    '../../../shared/record-space-owner-destination.ts',
+    '../../../shared/record-space-membership.ts',
+    '../../../shared/record-write-space.ts',
+    '../config/credential-service.ts',
+    '../config/personal-config-write-destination.ts',
+    '../project/projects.ts',
+    './record-client.ts',
+    './service.ts',
   ]),
 ]
 
@@ -57,6 +77,7 @@ export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
       path: '^(?:orchestrator|hub|shared)/',
       pathNot: [
         exactPath('orchestrator/src/config-store/service.ts'),
+        exactPath('orchestrator/src/config-store/runtime.ts'),
         '(?:\\.test|\\.fixture)\\.ts$|^orchestrator/test/',
         ...primitiveImportAllowance.map(exactPath),
       ],

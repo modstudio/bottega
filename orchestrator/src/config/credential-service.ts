@@ -188,6 +188,30 @@ export async function accountCredentialBinding(
   }
 }
 
+/** Parse the account-reach selector shared by credential and config writes. */
+export async function parseCredentialReach(
+  value: string,
+  client = configClient(),
+): Promise<string[] | null> {
+  if (value === 'all') return null
+  const slugs = value.split(',').filter(Boolean)
+  if (slugs.length === 0) throw new Error('reach must be all or a comma-separated space slug list')
+  const memberships = parseRecordSpaceMemberships((await client.whoami()).memberships)
+  const ids: string[] = []
+  for (const slug of slugs) {
+    const membership = recordSpaceMembership(slug, memberships)
+    if (!membership) {
+      const valid = memberships
+        .map((item) => item.slug)
+        .sort()
+        .join(', ')
+      throw new Error(`unknown reach space ${slug}; choose one of: ${valid || '(none)'}`)
+    }
+    if (!ids.includes(membership.spaceId)) ids.push(membership.spaceId)
+  }
+  return ids
+}
+
 /** Build the one canonical credential address used by project-bound consumers. */
 export async function projectCredentialAddress(
   project: ProjectCredentialTarget,

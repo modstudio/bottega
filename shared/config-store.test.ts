@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  assertConfigTypeFitsPath,
   CONFIG_PLAIN_TYPES,
   configResolutionOrder,
   configResolutionScope,
   configVariable,
   configVariableCollision,
+  isReservedConfigVariable,
   parseConfigPath,
   resolveConfigCandidate,
   validateConfigValue,
@@ -15,6 +17,23 @@ test('config paths generate their only variable name', () => {
   expect(configVariable('stopal/mcp/token')).toBe('STOPAL_MCP_TOKEN')
   expect(configVariable('hetzner/token')).toBe('HETZNER_TOKEN')
   expect(() => parseConfigPath('Stopal/token')).toThrow()
+})
+
+test('path type checks are shared by every surface', () => {
+  expect(() => assertConfigTypeFitsPath('fixture/url', 'url')).not.toThrow()
+  expect(() => assertConfigTypeFitsPath('fixture/token', 'url')).toThrow(
+    'type url does not fit config path fixture/token; its type segment is token',
+  )
+})
+
+test('reserved config variables include exact names and dangerous prefixes', () => {
+  expect(isReservedConfigVariable('PATH')).toBeTrue()
+  expect(isReservedConfigVariable('NODE_OPTIONS')).toBeTrue()
+  expect(isReservedConfigVariable('LD_PRELOAD')).toBeTrue()
+  expect(isReservedConfigVariable('DYLD_INSERT_LIBRARIES')).toBeTrue()
+  expect(isReservedConfigVariable('GIT_CONFIG_COUNT')).toBeTrue()
+  expect(isReservedConfigVariable('SSH_AUTH_SOCK')).toBeTrue()
+  expect(isReservedConfigVariable('FIXTURE_PATH')).toBeFalse()
 })
 
 test('variable collisions name the existing reachable path', () => {

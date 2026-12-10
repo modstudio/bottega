@@ -27,6 +27,8 @@ const THIRD_PARTY_BEARER_HEADER_FILES = {
     'agent transport authentication, not the record API or hosted hub',
   'orchestrator/src/machine-sleep/hetzner-client.ts':
     'Hetzner Cloud provider authentication, not the record API or hosted hub',
+  'orchestrator/src/config-store/provider-check.ts':
+    'external config provider endpoint, not the record API or hosted hub',
   'shared/typed-question/client.ts':
     'external typed-question provider endpoint, not the record API or hosted hub',
 } as const

@@ -48,10 +48,49 @@ export function parseConfigPath(value: string): readonly string[] {
   return segments
 }
 
+export function assertConfigTypeFitsPath(path: string, type: ConfigType): void {
+  const pathType = parseConfigPath(path).at(-1)
+  if (pathType !== type)
+    throw new Error(
+      `type ${type} does not fit config path ${path}; its type segment is ${pathType}`,
+    )
+}
+
 export function configVariable(path: string): string {
   return parseConfigPath(path)
     .map((segment) => segment.replaceAll('-', '_').toUpperCase())
     .join('_')
+}
+
+export const RESERVED_CONFIG_VARIABLES = new Set([
+  'PATH',
+  'HOME',
+  'SHELL',
+  'USER',
+  'LOGNAME',
+  'TMPDIR',
+  'IFS',
+  'ENV',
+  'BASH_ENV',
+  'PROMPT_COMMAND',
+  'NODE_OPTIONS',
+  'NODE_PATH',
+  'PYTHONPATH',
+  'PYTHONHOME',
+  'PYTHONSTARTUP',
+  'PERL5OPT',
+  'PERL5LIB',
+  'RUBYOPT',
+  'RUBYLIB',
+])
+
+const RESERVED_CONFIG_VARIABLE_PREFIXES = ['LD_', 'DYLD_', 'GIT_', 'SSH_'] as const
+
+export function isReservedConfigVariable(variable: string): boolean {
+  return (
+    RESERVED_CONFIG_VARIABLES.has(variable) ||
+    RESERVED_CONFIG_VARIABLE_PREFIXES.some((prefix) => variable.startsWith(prefix))
+  )
 }
 
 export function configVariableCollision(

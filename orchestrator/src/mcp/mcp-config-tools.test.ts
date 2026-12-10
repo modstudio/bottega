@@ -1,0 +1,77 @@
+import { expect, test } from 'bun:test'
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
+import { McpServer } from '@modelcontextprotocol/server'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { registerConfigTools } from './mcp-config-tools.ts'
+
+const plain = {
+  id: 'row',
+  path: 'fixture/url',
+  variable: 'FIXTURE_URL',
+  type: 'url' as const,
+  mode: 'default',
+  environment: 'local',
+  scope: 'user' as const,
+  projectId: null,
+  reachSpaceIds: null,
+  plainValue: 'https://example.test',
+  dekId: null,
+  hint: null,
+  rowVersion: 1,
+  updatedAt: new Date(0).toISOString(),
+  ownerSpaceId: 'space',
+}
+
+async function withClient(run: (client: Client) => Promise<void>) {
+  const server = new McpServer({ name: 'config-test', version: '1' })
+  registerConfigTools(server, {
+    project: async () => ({ id: null, spaceId: 'space', destinationSpaceId: 'space' }),
+    store: () =>
+      ({
+        listConfig: async () => [plain],
+        getConfig: async () => ({
+          ...plain,
+          plainValue: undefined,
+          type: 'token' as const,
+          hint: 'fixt…cret',
+        }),
+        setConfig: async () => plain,
+      }) as never,
+  })
+  const client = new Client({ name: 'client', version: '1' })
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  await server.connect(serverTransport)
+  await client.connect(clientTransport)
+  try {
+    await run(client)
+  } finally {
+    await client.close()
+    await server.close()
+  }
+}
+
+test('config MCP tools list/get plain data or hints and refuse secret writes', async () => {
+  await withClient(async (client) => {
+    const listed = await client.callTool({ name: 'list_config', arguments: {} })
+    expect(JSON.stringify(listed.content)).toContain('https://example.test')
+    const got = await client.callTool({ name: 'get_config', arguments: { path: 'fixture/token' } })
+    expect(JSON.stringify(got.content)).toContain('fixt…cret')
+    const set = await client.callTool({
+      name: 'set_config',
+      arguments: { path: 'fixture/url', type: 'url', value: 'https://example.test' },
+    })
+    expect(set.isError).not.toBe(true)
+    const refused = await client.callTool({
+      name: 'set_config',
+      arguments: { path: 'fixture/token', type: 'token', value: 'fixture-secret' },
+    })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain(`${PLATFORM_SLUG} config set`)
+    expect(JSON.stringify(refused.content)).not.toContain('fixture-secret')
+    const invalid = await client.callTool({ name: 'get_config', arguments: { path: 'INVALID' } })
+    expect(invalid.isError).toBe(true)
+    expect(JSON.stringify(invalid.content)).toContain(
+      'config path INVALID is invalid: config path must have two or three lower-case slug segments',
+    )
+  })
+})

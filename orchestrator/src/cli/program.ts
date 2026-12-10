@@ -25,6 +25,7 @@ import { register as registerBranches } from '../commands/branches.ts'
 import { register as registerCleanup } from '../commands/cleanup.ts'
 import { register as registerCode } from '../commands/code.ts'
 import { register as registerConfig } from '../commands/config.ts'
+import { registerConfigValueCommands } from '../commands/config-values.ts'
 import { register as registerContext } from '../commands/context.ts'
 import {
   registerCredentialCommands,
@@ -93,7 +94,8 @@ registerBoardHead(program)
 registerHubImport(program)
 registerInbox(program)
 registerCleanup(program)
-registerConfig(program, typedCredentialPathsForCaller)
+registerConfigValueCommands(program)
+registerConfig(program, typedCredentialPathsForCaller, 'machine-config')
 registerCredentialCommands(program)
 registerContext(program)
 registerJudgment(program)
