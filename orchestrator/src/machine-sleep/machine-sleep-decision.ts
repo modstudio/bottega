@@ -15,6 +15,7 @@ export type MachineSleepFact = {
   name: MachineSleepFactName
   state: 'clear' | 'active' | 'unreadable'
   detail?: string
+  ids?: string[]
 }
 
 export type MachineSleepVerdict =

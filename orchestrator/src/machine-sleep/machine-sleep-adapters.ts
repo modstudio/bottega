@@ -10,6 +10,7 @@ import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import { db } from '../database/db.ts'
 import { capacityWaitSinceForRun } from '../events.ts'
 import { inboxQuestionGroups, waitingQuestions } from '../question-store/question-store-read.ts'
+import { machineId } from '../record/machine-identity.ts'
 import { liveRunIds } from '../run/run-liveness.ts'
 import type { MachineSleepFact, MachineSleepFactName } from './machine-sleep-decision.ts'
 
@@ -19,38 +20,64 @@ const errorDetail = (error: unknown) => (error instanceof Error ? error.message 
 
 async function observedFact(
   name: MachineSleepFactName,
-  observe: () => boolean | Promise<boolean>,
+  observe: () => string[] | Promise<string[]>,
   activeDetail: string,
 ): Promise<MachineSleepFact> {
   try {
-    return (await observe())
-      ? { name, state: 'active', detail: activeDetail }
+    const ids = await observe()
+    return ids.length > 0
+      ? { name, state: 'active', detail: activeDetail, ids }
       : { name, state: 'clear' }
   } catch (error) {
     return { name, state: 'unreadable', detail: `${name} could not be read: ${errorDetail(error)}` }
   }
 }
 
-function hasLiveRun(database: Database, nowMs: number): boolean {
-  return liveRunIds(database, nowMs).size > 0
+function hasLiveRun(database: Database, nowMs: number): string[] {
+  return [...liveRunIds(database, nowMs)]
 }
 
-async function hasOpenOrWaitingQuestion(database: Database): Promise<boolean> {
+export function questionIdsForMachine(
+  waitingRows: readonly Pick<
+    Awaited<ReturnType<typeof waitingQuestions>>[number],
+    'machine_id' | 'question_record_id'
+  >[],
+  inboxRows: readonly Pick<
+    Awaited<ReturnType<typeof inboxQuestionGroups>>['run'][number],
+    'machine_id' | 'number' | 'record_id'
+  >[],
+  localMachineId: string,
+): string[] {
+  return [
+    ...waitingRows.flatMap((row) =>
+      row.machine_id === localMachineId ? [row.question_record_id] : [],
+    ),
+    ...inboxRows.flatMap((row) =>
+      row.machine_id === localMachineId
+        ? [row.number == null ? row.record_id : `q${row.number}`]
+        : [],
+    ),
+  ]
+}
+
+async function hasOpenOrWaitingQuestion(database: Database): Promise<string[]> {
   const [waiting, inbox] = await Promise.all([
     waitingQuestions(database),
     inboxQuestionGroups(database),
   ])
-  return waiting.length > 0 || inbox.run.length > 0
+  return questionIdsForMachine(waiting, inbox.run, machineId())
 }
 
-function hasCapacityWait(database: Database): boolean {
+function hasCapacityWait(database: Database): string[] {
   const runs = database
     .query("SELECT record_id FROM run WHERE status IN ('running','asking')")
     .all() as { record_id: string }[]
-  return runs.some((run) => capacityWaitSinceForRun(run.record_id) !== null)
+  return runs.flatMap((run) =>
+    capacityWaitSinceForRun(run.record_id) !== null ? [run.record_id] : [],
+  )
 }
 
-function hasTerminalSession(): boolean {
+function hasTerminalSession(): string[] {
   const loginctl = Bun.which('loginctl')
   if (!loginctl) throw new Error('loginctl is not installed')
   const listed = startBoundedSync([loginctl, 'list-sessions', '--no-legend', '--no-pager'], {
@@ -78,18 +105,19 @@ function hasTerminalSession(): boolean {
         .split('\n')
         .map((line) => line.split('=', 2) as [string, string]),
     )
-    if (values.get('Type') === 'tty' || values.get('Remote') === 'yes') return true
+    if (values.get('Type') === 'tty' || values.get('Remote') === 'yes') return [id]
   }
-  return false
+  return []
 }
 
-function hasArchitectPresence(database: Database, nowMs: number, idleMinutes: number): boolean {
+function hasArchitectPresence(database: Database, nowMs: number, idleMinutes: number): string[] {
   const cutoff = new Date(nowMs - idleMinutes * 60_000).toISOString()
-  return Boolean(
-    database
-      .query("SELECT 1 FROM presence WHERE role='architect' AND machine=? AND last_seen>=? LIMIT 1")
-      .get(hostname(), cutoff),
-  )
+  return database
+    .query<{ session_id: string }, [string, string]>(
+      "SELECT session_id FROM presence WHERE role='architect' AND machine=? AND last_seen>=?",
+    )
+    .all(hostname(), cutoff)
+    .map((row) => row.session_id)
 }
 
 export async function gatherMachineSleepFacts(

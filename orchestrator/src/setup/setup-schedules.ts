@@ -25,6 +25,7 @@ import {
   type ScheduleSetupFact,
   scheduledMaintenanceLabels,
 } from './setup-schedule-policy.ts'
+import { decideSkippedScheduleRemoval } from './setup-schedule-removal.ts'
 
 function renderedSchedule(label: MaintenanceScheduleLabel, values: ScheduleRenderValues): string {
   const identity = installationIdentity(import.meta.dir, {})
@@ -116,6 +117,29 @@ async function bootstrapWithRetry(launchctl: string, uid: number, target: string
   }
 }
 
+async function removeSkippedLaunchdSchedule(
+  label: MaintenanceScheduleLabel,
+  skipReason: string,
+  launchctl: string,
+  uid: number,
+  agents: string,
+): Promise<void> {
+  const target = join(agents, `${label}.plist`)
+  const ownsRemoval = label === 'com.user.machine-sleep'
+  const loaded = ownsRemoval && launchctlLoaded(launchctl, uid, label)
+  const decision = decideSkippedScheduleRemoval(label, skipReason, {
+    activationUnits: ownsRemoval ? [{ name: label, enabled: false, active: loaded }] : [],
+    installedUnits: ownsRemoval && existsSync(target) ? [target] : [],
+  })
+  if (decision.disableUnits.includes(label)) {
+    startBoundedSync([launchctl, 'bootout', `gui/${uid}/${label}`], {
+      budget: 'process-table',
+    })
+    await waitUntilUnloaded(launchctl, uid, label)
+  }
+  for (const installed of decision.removeUnits) await rm(installed, { force: true })
+}
+
 /** Install the release-owned schedules through launchctl, preserving per-label skip rulings. */
 export async function applyLaunchdMaintenanceSchedules(
   values: ScheduleRenderValues,
@@ -130,6 +154,7 @@ export async function applyLaunchdMaintenanceSchedules(
   const results: ScheduleApplyResult[] = []
   for (const item of maintenanceSchedulePlan(skipFacts, values)) {
     if (item.skipReason) {
+      await removeSkippedLaunchdSchedule(item.label, item.skipReason, launchctl, uid, agents)
       results.push({ label: item.label, status: 'skipped', reason: item.skipReason })
       continue
     }

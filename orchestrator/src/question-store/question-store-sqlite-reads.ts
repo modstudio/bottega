@@ -83,6 +83,7 @@ export function localQuestionHistorySqlite(database: Database, projectId: string
 export type QueriedInboxQuestion = {
   number: number
   record_id: string
+  machine_id: string
   run_record_id: string
   run_number: number
   asked_at: string
@@ -143,7 +144,7 @@ export const closeOutShipTaskStage = (
 export const waitingWorkflowQuestions = (database: Database): TaskFlowWaitingQuestionRow[] =>
   database
     .query<TaskFlowWaitingQuestionRow, []>(
-      `SELECT c.number id,c.record_id workflow_cursor_record_id,c.project,q.record_id question_record_id,q.workflow_key task_key,q.question,q.asked_at waiting_since,
+      `SELECT c.number id,c.record_id workflow_cursor_record_id,c.project,q.record_id question_record_id,(SELECT value FROM schema_meta WHERE key='machine_id') machine_id,q.workflow_key task_key,q.question,q.asked_at waiting_since,
               c.workflow_slug,c.mode_slug,c.args,c.session_id
          FROM workflow_cursor c JOIN question q ON q.workflow_cursor_record_id=c.record_id
         WHERE c.state='awaiting-ruling' AND ${questionOpenSql('q')}`,
@@ -217,7 +218,7 @@ export const workflowInboxQuestions = (
 ): TaskFlowInboxQuestionRow[] =>
   database
     .query<TaskFlowInboxQuestionRow, [number, number]>(
-      `SELECT q.number,q.record_id,q.asked_at,q.question,c.number cursor_record_id,c.project,c.project_record_id,c.workflow_slug,c.mode_slug,c.args,
+      `SELECT q.number,q.record_id,(SELECT value FROM schema_meta WHERE key='machine_id') machine_id,q.asked_at,q.question,c.number cursor_record_id,c.project,c.project_record_id,c.workflow_slug,c.mode_slug,c.args,
               COALESCE(q.workflow_step_ordinal - 1,c.ordinal) ordinal,
               COALESCE(q.workflow_step_slug,c.step_slug) step_slug,c.session_id
          FROM question q JOIN workflow_cursor c ON c.record_id=q.workflow_cursor_record_id
@@ -235,7 +236,7 @@ export function runInboxQuestionRows(
   return database
     .query(
       `SELECT q.number,q.record_id,NULL space_id,q.run_record_id,r.number AS run_number,
-            q.asked_at,q.question,q.options,q.recommendation,q.why,q.kind,
+            q.asked_at,q.question,(SELECT value FROM schema_meta WHERE key='machine_id') machine_id,q.options,q.recommendation,q.why,q.kind,
             q.jev_pick,q.jev_confidence,q.jev_probabilities,q.jev_error,
             q.answered_at,q.overturned_at,q.overturned_by,q.overturn_reason,q.replacement,
             q.filed_as,q.filed_ref,q.filed_record_id,q.filed_label,q.filed_at,

@@ -41,7 +41,7 @@ const imageSchema = z.object({
 
 type HetznerAction = z.infer<typeof actionSchema>
 type HetznerServer = z.infer<typeof serverSchema>
-type HetznerImage = z.infer<typeof imageSchema>
+export type HetznerImage = z.infer<typeof imageSchema>
 
 type CreateServerInput = {
   name: string

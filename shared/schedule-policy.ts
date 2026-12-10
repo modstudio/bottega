@@ -5,6 +5,7 @@ import { PLATFORM_SLUG } from './brand.ts'
 
 export const COLLECT_SCHEDULE_LABEL = 'com.user.hub-collect' as const
 export const RECORD_TUNNEL_SCHEDULE_LABEL = 'com.user.record-tunnel' as const
+export const MACHINE_SLEEP_SCHEDULE_LABEL = 'com.user.machine-sleep' as const
 
 export const MAINTENANCE_SCHEDULE_LABELS = [
   'com.user.orch-sweep',
@@ -16,6 +17,7 @@ export const MAINTENANCE_SCHEDULE_LABELS = [
   RECORD_TUNNEL_SCHEDULE_LABEL,
   'com.user.orch-board-watch',
   COLLECT_SCHEDULE_LABEL,
+  MACHINE_SLEEP_SCHEDULE_LABEL,
 ] as const
 
 export type MaintenanceScheduleLabel = (typeof MAINTENANCE_SCHEDULE_LABELS)[number]
@@ -34,6 +36,7 @@ export const LAUNCHD_TEMPLATE_PATHS: Record<MaintenanceScheduleLabel, string> = 
   'com.user.orch-board-watch': 'ops/launchd/com.user.orch-board-watch.plist.template',
   [RECORD_TUNNEL_SCHEDULE_LABEL]: 'ops/launchd/com.user.record-tunnel.plist.template',
   [COLLECT_SCHEDULE_LABEL]: 'hub/launchd/com.user.hub-collect.plist.template',
+  [MACHINE_SLEEP_SCHEDULE_LABEL]: 'ops/launchd/com.user.machine-sleep.plist.template',
 }
 
 export const LAUNCHD_ONLY_LABELS: Record<string, string> = {
@@ -66,6 +69,7 @@ export const SYSTEMD_UNITS: Record<MaintenanceScheduleLabel, readonly string[]> 
   'com.user.orch-board-watch': ['orch-board-watch.service'],
   [RECORD_TUNNEL_SCHEDULE_LABEL]: ['record-tunnel.service'],
   [COLLECT_SCHEDULE_LABEL]: ['hub-collect.service'],
+  [MACHINE_SLEEP_SCHEDULE_LABEL]: ['machine-sleep.service', 'machine-sleep.timer'],
 }
 
 export function systemdActivationUnits(label: MaintenanceScheduleLabel): string[] {
@@ -92,7 +96,7 @@ export const NOT_SCHEDULED_BY_THIS_INSTALL = 'not scheduled by this install' as 
 export const SCHEDULED_BY_THIS_INSTALL = { scheduled: true, reason: null } as const
 
 export const MAINTENANCE_SCHEDULE_DESCRIPTION =
-  'scheduled sweep, monitor, load sampling, defect repair, spare work, record sync, board watching, hub collection, and the record tunnel' as const
+  'scheduled sweep, monitor, load sampling, defect repair, spare work, record sync, board watching, hub collection, machine sleep, and the record tunnel' as const
 
 export type CheckoutScheduleOwnerFact = {
   label: string
