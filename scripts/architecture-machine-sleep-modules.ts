@@ -77,5 +77,8 @@ export const machineSleepModules: MachineSleepModule[] = [
     './hetzner-client.ts',
     './machine-wake-executor.ts',
   ]),
-  module('orchestrator/src/machine-sleep/machine-wake-command.ts', ['./machine-wake-run.ts']),
+  module('orchestrator/src/machine-sleep/machine-wake-command.ts', [
+    '../record/machine-name.ts',
+    './machine-wake-run.ts',
+  ]),
 ]

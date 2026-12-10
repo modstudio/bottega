@@ -7,6 +7,7 @@ import { decideMachineWake } from './machine-wake-decision.ts'
 
 const POLL_INTERVAL_MS = 5_000
 const POLL_ATTEMPTS = 36
+const SSH_POLL_ATTEMPTS = 23
 const SSH_PROBE_TIMEOUT_MS = 3_000
 const CLOUD_INIT_KEEP_HOST_KEYS = '#cloud-config\nssh_deletekeys: false\n'
 
@@ -45,7 +46,7 @@ async function waitForSsh(
   host: string,
   dependencies: MachineWakeExecutorDependencies,
 ): Promise<boolean> {
-  const attempts = dependencies.pollAttempts ?? POLL_ATTEMPTS
+  const attempts = dependencies.pollAttempts ?? SSH_POLL_ATTEMPTS
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (await dependencies.probePort(host, 22, SSH_PROBE_TIMEOUT_MS)) return true
     if (attempt + 1 < attempts) await dependencies.wait(POLL_INTERVAL_MS)

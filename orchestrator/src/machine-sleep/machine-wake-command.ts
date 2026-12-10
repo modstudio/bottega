@@ -1,6 +1,7 @@
 // concern: machine wake command presentation
 /** Presents wake results and keeps quiet-mode failures to one stderr line. */
 
+import { shortNameRefusal } from '../record/machine-name.ts'
 import { machineWake } from './machine-wake-run.ts'
 
 export type MachineWakeCommandDependencies = {
@@ -23,6 +24,8 @@ export async function machineWakeCommand(
   },
 ): Promise<void> {
   try {
+    const invalid = shortNameRefusal(machineName)
+    if (invalid) throw new Error(invalid)
     const result = await dependencies.wake(machineName)
     if (!quiet) {
       const snapshot = result.snapshotId === undefined ? '' : ` from snapshot ${result.snapshotId}`
