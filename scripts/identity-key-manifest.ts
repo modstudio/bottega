@@ -4,6 +4,7 @@ import type { DisplayLabel, KeyManifests, KeyStore, ManifestColumn } from './ide
 import { PATCH_IDENTIFIERS } from './identity-patch-manifest.ts'
 import { QUESTION_UUID_COLUMNS } from './identity-question-manifest.ts'
 import { RECORD_CACHE_IDENTITIES } from './identity-record-cache-manifest.ts'
+import { REFUSAL_OVERRIDE_IDENTITY } from './identity-refusal-override-manifest.ts'
 import { ROUTING_POOL_IDENTITY } from './identity-routing-pool-manifest.ts'
 import { RULED_REFERENCES } from './identity-ruled-reference-manifest.ts'
 import { RUN_BOOLEAN_VALUES } from './identity-run-manifest.ts'
@@ -30,6 +31,7 @@ const INTEGER_VALUES: readonly ManifestColumn[] = [
   ...manifest('orchestrator', 'source question display number', ['context_item.question_number']),
   ...TELEMETRY_IDENTITY.values,
   ...SESSION_EVENT_IDENTITY.values,
+  ...REFUSAL_OVERRIDE_IDENTITY.values,
   ...manifest('hub', 'file size measurement', ['transcript_fingerprint.size']),
   ...manifest('orchestrator', 'host capacity measurement', ['host_pressure_sample.ncpu']),
   ...manifest('orchestrator', 'display snapshot of a project name', [
@@ -41,7 +43,6 @@ const INTEGER_VALUES: readonly ManifestColumn[] = [
     'doc.subject',
     'doc_revision.subject',
     'landing.project',
-    'landing_override.project',
     'landing_review_carry.project',
     'landing_triage_snapshot.project',
     'pull_request_ci.project',
@@ -522,6 +523,8 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
   ]),
   ...TELEMETRY_IDENTITY.externalIdentifiers,
   ...SESSION_EVENT_IDENTITY.externalIdentifiers,
+  ...REFUSAL_OVERRIDE_IDENTITY.externalIdentifiers,
+  ...REFUSAL_OVERRIDE_IDENTITY.hostedLegacy,
   ...BOARD_READER_EXTERNAL_IDENTIFIERS,
   ...TYPED_QUESTION_IDENTITY.externalIdentifiers,
   ...manifest('hosted', 'workflow instance discriminator, not a row reference', [
@@ -552,7 +555,6 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
     'duel.session_id',
     'gate_execution.session_id',
     'landing.session_id',
-    'landing_override.session_id',
     'landing_review_carry.session_id',
     'landing_triage_snapshot.session_id',
     'landing.claim_session',
@@ -627,7 +629,6 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
     'hub_interval.session_id',
     'hub_note_acknowledgement.session_id',
     'landing.session_id',
-    'landing_override.session_id',
     'landing_review_carry.session_id',
     'landing_triage_snapshot.session_id',
     'release.session_id',
@@ -691,6 +692,7 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
 const UUID_COLUMNS: readonly ManifestColumn[] = [
   ...TELEMETRY_IDENTITY.uuids,
   ...SESSION_EVENT_IDENTITY.uuids,
+  ...REFUSAL_OVERRIDE_IDENTITY.uuids,
   ...RECORD_CACHE_IDENTITIES,
   ...manifest('orchestrator', 'owned or referenced UUID', [
     'collect_change_counter.record_id',
@@ -771,8 +773,6 @@ const UUID_COLUMNS: readonly ManifestColumn[] = [
     'landing.record_id',
     'landing.project_record_id',
     'landing.causing_landing_record_id',
-    'landing_override.record_id',
-    'landing_override.project_record_id',
     'landing_review_carry.record_id',
     'landing_review_carry.project_record_id',
     'landing_review_carry.review_record_id',

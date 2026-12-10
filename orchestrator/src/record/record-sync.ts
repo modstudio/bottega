@@ -310,9 +310,9 @@ function sourceProjectRecordId(local: Database, row: OutboxRow): string | null |
       LEFT JOIN project ON project.record_id=review_funnel_decision.project_record_id WHERE review_funnel_decision.record_id=?`,
     landing: `SELECT project.record_id FROM landing
       LEFT JOIN project ON project.record_id=landing.project_record_id WHERE landing.record_id=?`,
-    landing_override: `SELECT project.record_id FROM landing_override
-      LEFT JOIN project ON project.record_id=landing_override.project_record_id
-      WHERE landing_override.record_id=?`,
+    refusal_override: `SELECT project.record_id FROM refusal_override
+      LEFT JOIN project ON project.record_id=refusal_override.project_record_id
+      WHERE refusal_override.record_id=?`,
     landing_review_carry: `SELECT project.record_id FROM landing_review_carry
       LEFT JOIN project ON project.record_id=landing_review_carry.project_record_id
       WHERE landing_review_carry.record_id=?`,

@@ -206,10 +206,11 @@ export function readLandingOverridesForBranch(
     >(
       `SELECT record_id AS recordId,project,branch,tip,tree,patch_id AS patchId,
               zero_context_patch_id AS zeroContextPatchId,path_set AS pathSet,
-              attribution,reason,missing_lenses AS missingLenses
-       FROM landing_override
+              attribution,reason,COALESCE(missing_lenses,'[]') AS missingLenses
+       FROM refusal_override
        WHERE project_record_id=(SELECT record_id FROM project WHERE name=?)
-         AND branch=? ORDER BY at DESC,record_id DESC`,
+         AND branch=? AND tip IS NOT NULL AND tree IS NOT NULL AND attribution IS NOT NULL
+       ORDER BY at DESC,record_id DESC`,
     )
     .all(project, branch)
     .map((row) => ({

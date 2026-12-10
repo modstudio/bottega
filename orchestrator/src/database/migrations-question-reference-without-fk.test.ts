@@ -16,7 +16,7 @@ function normalizedSql(sql: string): string {
       /\breferences\s+question\s*\(\s*record_id\s*\)(?:\s+on\s+(?:update|delete)\s+cascade)*/gi,
       '',
     )
-    .replace(/[\"`]/g, '')
+    .replace(/["`]/g, '')
     .replace(/\s+/g, ' ')
     .replace(/\s*([(),])\s*/g, '$1')
     .trim()

@@ -48,6 +48,7 @@ export const hostedTableLifecycles: readonly TableLifecycle[] = [
       'landing',
       'landing_override',
       'landing_review_carry',
+      'refusal_override',
       'landing_triage_snapshot',
       'lens',
       'lens_profile',

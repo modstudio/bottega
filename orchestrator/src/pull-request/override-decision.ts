@@ -5,6 +5,9 @@ import {
   ceilingWaivableGaps,
 } from '../review-funnel/review-funnel-admission-evidence.ts'
 
+/** The code the override record carries; the refusal below must raise this same literal (its beside-test proves it). */
+export const TRIAGE_OVERRIDE_REFUSAL_CODE = 'pull-request.override-without-operator'
+
 export type TriageOverrideAttribution = 'operator' | 'architect-ceiling'
 
 export type TriageOverrideDecision =

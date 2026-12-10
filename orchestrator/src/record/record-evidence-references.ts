@@ -11,7 +11,7 @@ export type MachineEvidenceTable =
   | 'review_read'
   | 'review_funnel_decision'
   | 'landing'
-  | 'landing_override'
+  | 'refusal_override'
   | 'landing_review_carry'
   | 'landing_triage_snapshot'
   | 'pull_request_ci'
@@ -108,7 +108,7 @@ export function evidenceReferences(kind: string, row: Payload): EvidenceReferenc
           ? row.reviewIds.flatMap((id) => reference('review', id, 'triage review'))
           : []),
         ...reference('review_read', row.readId, 'triage read'),
-        ...reference('landing_override', row.overrideId, 'triage override'),
+        ...reference('refusal_override', row.overrideId, 'triage override'),
       ]
     case 'contention':
       return [

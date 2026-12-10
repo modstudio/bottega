@@ -102,7 +102,11 @@ test('review and landing UUID-key migration preserves every table, relationship,
 
     const before = new Map(TABLES.map((table) => [table, count(database, table)]))
     expect(applyMigrations(database)).toContain('0126_review_landing_uuid_key')
-    for (const [table, rows] of before) expect(count(database, table), table).toBe(rows)
+    for (const [table, rows] of before) {
+      // The refusal-override migration moved landing overrides into refusal_override.
+      const current = table === 'landing_override' ? 'refusal_override' : table
+      expect(count(database, current), table).toBe(rows)
+    }
     expect(database.query('SELECT record_id,number FROM review').get()).toEqual({
       record_id: ids.review,
       number: 41,

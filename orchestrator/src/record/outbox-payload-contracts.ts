@@ -121,18 +121,10 @@ const LANDING_RECORD_PAYLOAD_CONTRACT = contract(LANDING_RECORD_PAYLOAD_COLUMNS,
   projectId: null,
   withheldFields: null,
 })
-const LANDING_OVERRIDE_RECORD_PAYLOAD_COLUMNS = columns(
-  'id spaceId projectId projectName machineId localId branch tip tree patchId zeroContextPatchId pathSet reason attribution missingLenses sessionId at withheldFields createdAt updatedAt',
+const REFUSAL_OVERRIDE_RECORD_PAYLOAD_COLUMNS = columns(
+  'id spaceId projectId projectName machineId code type who sessionId subjectKind subjectId reason disposition at branch tip tree patchId zeroContextPatchId pathSet attribution missingLenses withheldFields createdAt updatedAt',
 )
-const LANDING_OVERRIDE_RECORD_PAYLOAD_CONTRACT = contract(LANDING_OVERRIDE_RECORD_PAYLOAD_COLUMNS, {
-  projectId: null,
-  patchId: null,
-  zeroContextPatchId: null,
-  pathSet: null,
-  attribution: 'operator',
-  missingLenses: [],
-  withheldFields: null,
-})
+const REFUSAL_OVERRIDE_RECORD_PAYLOAD_CONTRACT = contract(REFUSAL_OVERRIDE_RECORD_PAYLOAD_COLUMNS)
 const LANDING_REVIEW_CARRY_RECORD_PAYLOAD_COLUMNS = columns(
   'id spaceId projectId projectName machineId localId branch tip tree reviewId reviewedCommit reviewedTree patchId zeroContextPatchId oldBase newBase sessionId at createdAt updatedAt',
 )
@@ -200,7 +192,7 @@ export const OUTBOX_PAYLOAD_CONTRACTS = {
   review_funnel_decision: REVIEW_FUNNEL_DECISION_RECORD_PAYLOAD_CONTRACT,
   release: RELEASE_RECORD_PAYLOAD_CONTRACT,
   landing: LANDING_RECORD_PAYLOAD_CONTRACT,
-  landing_override: LANDING_OVERRIDE_RECORD_PAYLOAD_CONTRACT,
+  refusal_override: REFUSAL_OVERRIDE_RECORD_PAYLOAD_CONTRACT,
   landing_review_carry: LANDING_REVIEW_CARRY_RECORD_PAYLOAD_CONTRACT,
   landing_triage_snapshot: LANDING_TRIAGE_SNAPSHOT_RECORD_PAYLOAD_CONTRACT,
   pull_request_ci: PULL_REQUEST_CI_RECORD_PAYLOAD_CONTRACT,

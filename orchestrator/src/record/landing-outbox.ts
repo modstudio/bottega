@@ -68,25 +68,30 @@ function buildLandingRecordPayload(row: LocalRow, machineId: string, at: string)
   }
 }
 
-function buildLandingOverrideRecordPayload(row: LocalRow, machineId: string, at: string) {
+function buildRefusalOverrideRecordPayload(row: LocalRow, machineId: string, at: string) {
   return {
     id: row.record_id,
     spaceId: PLATFORM_SPACE_ID,
     projectId: row.project_record_id,
     projectName: row.project_name,
     machineId,
-    localId: null,
+    code: row.code,
+    type: row.type,
+    who: row.who,
+    sessionId: row.session_id,
+    subjectKind: row.subject_kind,
+    subjectId: row.subject_id,
+    reason: row.reason,
+    disposition: row.disposition,
+    at: row.at,
     branch: row.branch,
     tip: row.tip,
     tree: row.tree,
     patchId: row.patch_id,
     zeroContextPatchId: row.zero_context_patch_id,
     pathSet: json(row.path_set),
-    reason: row.reason,
     attribution: row.attribution,
     missingLenses: json(row.missing_lenses),
-    sessionId: row.session_id,
-    at: row.at,
     createdAt: row.at,
     updatedAt: at,
   }
@@ -258,20 +263,23 @@ function enqueueLanding(database: Database, recordId: string, at = nowIso()): vo
   enqueue(database, 'landing', String(row.record_id), value, at)
 }
 
-export function enqueueLandingOverride(database: Database, recordId: string, at = nowIso()): void {
+export function enqueueRefusalOverride(database: Database, recordId: string, at = nowIso()): void {
   const row = database
     .query<LocalRow, [string]>(
-      `SELECT landing_override.record_id,landing_override.branch,landing_override.tip,landing_override.tree,
-              landing_override.patch_id,landing_override.zero_context_patch_id,landing_override.path_set,landing_override.reason,
-              landing_override.attribution,landing_override.missing_lenses,
-              landing_override.session_id,landing_override.at,
-              project.name AS project_name, project.record_id AS project_record_id FROM landing_override
-       LEFT JOIN project ON project.record_id=landing_override.project_record_id WHERE landing_override.record_id=?`,
+      `SELECT refusal_override.record_id,refusal_override.code,refusal_override.type,refusal_override.who,
+              refusal_override.session_id,refusal_override.subject_kind,refusal_override.subject_id,
+              refusal_override.reason,refusal_override.disposition,refusal_override.at,refusal_override.branch,
+              refusal_override.tip,refusal_override.tree,refusal_override.patch_id,
+              refusal_override.zero_context_patch_id,refusal_override.path_set,refusal_override.attribution,
+              refusal_override.missing_lenses,
+              project.name AS project_name, project.record_id AS project_record_id FROM refusal_override
+       LEFT JOIN project ON project.record_id=refusal_override.project_record_id
+       WHERE refusal_override.record_id=?`,
     )
     .get(recordId)
-  if (!row) throw new Error(`landing override ${recordId} does not exist and cannot be enqueued`)
-  const value = buildLandingOverrideRecordPayload(row, machineId(), at)
-  enqueue(database, 'landing_override', String(row.record_id), value, at)
+  if (!row) throw new Error(`refusal override ${recordId} does not exist and cannot be enqueued`)
+  const value = buildRefusalOverrideRecordPayload(row, machineId(), at)
+  enqueue(database, 'refusal_override', String(row.record_id), value, at)
 }
 
 export function enqueueLandingTriageSnapshot(
@@ -377,8 +385,8 @@ export function backfillLandingEvidenceRecords(
   }
   return {
     enqueuedLandings: backfill('landing', 'landing', (id) => enqueueLanding(database, id)),
-    enqueuedOverrides: backfill('landing_override', 'landing_override', (id) =>
-      enqueueLandingOverride(database, id),
+    enqueuedOverrides: backfill('refusal_override', 'refusal_override', (id) =>
+      enqueueRefusalOverride(database, id),
     ),
     enqueuedCarries: backfill('landing_review_carry', 'landing_review_carry', (id) =>
       enqueueLandingReviewCarry(database, id),

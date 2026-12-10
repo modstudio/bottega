@@ -86,6 +86,54 @@ export const landingOverride = pgTable.withRLS(
   ],
 )
 
+export const refusalOverride = pgTable.withRLS(
+  'refusal_override',
+  {
+    id: recordIdentity(),
+    spaceId: spaceIdentity(),
+    projectId: uuid('project_id').references(() => project.id),
+    machineId: machineIdentity(),
+    code: text().notNull(),
+    type: text().notNull(),
+    who: text(),
+    sessionId: text('session_id'),
+    subjectKind: text('subject_kind').notNull(),
+    subjectId: text('subject_id').notNull(),
+    reason: text().notNull(),
+    disposition: text().notNull(),
+    at: recordedAt('at'),
+    branch: text(),
+    tip: text(),
+    tree: text(),
+    patchId: text('patch_id'),
+    zeroContextPatchId: text('zero_context_patch_id'),
+    pathSet: jsonb('path_set'),
+    attribution: text(),
+    missingLenses: jsonb('missing_lenses'),
+    withheldFields: jsonb('withheld_fields'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    ...tenantPolicies('refusal_override', table.spaceId),
+    index('refusal_override_code_idx').on(table.code, table.type, table.disposition),
+    check('refusal_override_type_check', sql`${table.type} IN ('user','bypass')`),
+    check(
+      'refusal_override_disposition_check',
+      sql`${table.disposition} IN ('false-positive','disproportionate','accepted')`,
+    ),
+    check('refusal_override_reason_check', sql`length(btrim(${table.reason})) > 0`),
+    check(
+      'refusal_override_attribution_check',
+      sql`${table.attribution} IS NULL OR ${table.attribution} IN ('operator','architect-ceiling')`,
+    ),
+    check(
+      'refusal_override_missing_lenses_check',
+      sql`${table.missingLenses} IS NULL OR jsonb_typeof(${table.missingLenses}) = 'array'`,
+    ),
+  ],
+)
+
 export const landingReviewCarry = pgTable.withRLS(
   'landing_review_carry',
   {

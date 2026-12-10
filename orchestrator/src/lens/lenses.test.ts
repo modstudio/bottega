@@ -735,8 +735,8 @@ describe('lens catalogue', () => {
       )
       .run(newRecordId())
     live
-      .query(`INSERT INTO landing_override (record_id,project,branch,tip,tree,reason,at,project_record_id)
-      VALUES (?,'one','branch','tip','tree','test','now',NULL)`)
+      .query(`INSERT INTO refusal_override (record_id,code,type,subject_kind,subject_id,disposition,project,branch,tip,tree,reason,at,project_record_id)
+      VALUES (?,'c','user','branch','one:branch@tip','accepted','one','branch','tip','tree','test','now',NULL)`)
       .run(newRecordId())
     live
       .query(`INSERT INTO landing_review_carry
@@ -767,7 +767,7 @@ describe('lens catalogue', () => {
       ['run', 'repo IS NOT NULL'],
       ['canon_pack', 'project IS NOT NULL'],
       ['landing', '1'],
-      ['landing_override', '1'],
+      ['refusal_override', '1'],
       ['landing_review_carry', '1'],
       ['doc', "scope='project'"],
       ['doc_revision', "scope='project'"],

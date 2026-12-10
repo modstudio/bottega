@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { decideTriageOverride } from './override-decision.ts'
+import { decideTriageOverride, TRIAGE_OVERRIDE_REFUSAL_CODE } from './override-decision.ts'
 
 const triage = (
   values: Partial<NonNullable<Parameters<typeof decideTriageOverride>[0]['triage']>> = {},
@@ -85,6 +85,20 @@ test('an architect ceiling ruling requires review round budget facts', () => {
   ).toEqual({
     kind: 'refuse',
     reason: 'refusing architect ceiling ruling without review round budget facts',
+  })
+})
+
+test('the refusal raised without operator attribution carries the code the override record keys on', () => {
+  const decision = decideTriageOverride({
+    fromOperator: false,
+    commandName,
+    overrideReason: 'ordinary',
+    reviewBudget: { atCeiling: false, roundsUsed: 1, ceiling: 3 },
+    triage: triage(),
+  })
+  expect(decision).toMatchObject({
+    kind: 'refuse',
+    reason: expect.stringContaining(`refusal: ${TRIAGE_OVERRIDE_REFUSAL_CODE}`),
   })
 })
 

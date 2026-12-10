@@ -392,7 +392,7 @@ realPostgres('hosted jsonb sync values', () => {
       })
       const override = Object.assign(
         Object.fromEntries(
-          OUTBOX_PAYLOAD_CONTRACTS.landing_override.columns.map((column) => [column, null]),
+          OUTBOX_PAYLOAD_CONTRACTS.refusal_override.columns.map((column) => [column, null]),
         ),
         {
           id: JSONB_OVERRIDE_ID,
@@ -400,7 +400,11 @@ realPostgres('hosted jsonb sync values', () => {
           projectId: JSONB_PROJECT_ID,
           projectName: 'jsonb-sync-proof',
           machineId: JSONB_MACHINE_ID,
-          localId: 1,
+          code: 'pull-request.override-without-operator',
+          type: 'user',
+          subjectKind: 'branch',
+          subjectId: 'jsonb-sync-proof:DEV-1885-jsonb@tip',
+          disposition: 'accepted',
           branch: 'DEV-1885-jsonb',
           tip: 'tip',
           tree: 'tree',
@@ -433,7 +437,7 @@ realPostgres('hosted jsonb sync values', () => {
               { id: 1, kind: 'run', payload: JSON.stringify(run), spaceHint: null },
               {
                 id: 2,
-                kind: 'landing_override',
+                kind: 'refusal_override',
                 payload: JSON.stringify(override),
                 spaceHint: null,
               },
@@ -475,14 +479,14 @@ realPostgres('hosted jsonb sync values', () => {
         SELECT jsonb_typeof(path_set) AS path_set,
           jsonb_typeof(missing_lenses) AS missing_lenses,
           jsonb_typeof(withheld_fields) AS withheld_fields
-        FROM landing_override WHERE id=${JSONB_OVERRIDE_ID}::uuid`
+        FROM refusal_override WHERE id=${JSONB_OVERRIDE_ID}::uuid`
       expect(overrideTypes).toEqual({
         path_set: 'array',
         missing_lenses: 'array',
         withheld_fields: 'array',
       })
     } finally {
-      await admin`DELETE FROM landing_override WHERE id=${JSONB_OVERRIDE_ID}::uuid`
+      await admin`DELETE FROM refusal_override WHERE id=${JSONB_OVERRIDE_ID}::uuid`
       await admin`DELETE FROM run WHERE id=${JSONB_RUN_ID}::uuid`
       await admin`DELETE FROM project WHERE id=${JSONB_PROJECT_ID}::uuid`
       await admin`DELETE FROM machine_name_claim WHERE machine_id=${JSONB_MACHINE_ID}::uuid`

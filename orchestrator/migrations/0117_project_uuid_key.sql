@@ -637,8 +637,6 @@ UPDATE canon_pack SET project_record_id=(SELECT record_id FROM project WHERE nam
 WHERE project_record_id IS NULL AND (SELECT COUNT(*) FROM project WHERE name=canon_pack.project)=1;
 UPDATE landing SET project_record_id=(SELECT record_id FROM project WHERE name=landing.project)
 WHERE project_record_id IS NULL AND (SELECT COUNT(*) FROM project WHERE name=landing.project)=1;
-UPDATE landing_override SET project_record_id=(SELECT record_id FROM project WHERE name=landing_override.project)
-WHERE project_record_id IS NULL AND (SELECT COUNT(*) FROM project WHERE name=landing_override.project)=1;
 UPDATE landing_review_carry SET project_record_id=(SELECT record_id FROM project WHERE name=landing_review_carry.project)
 WHERE project_record_id IS NULL AND (SELECT COUNT(*) FROM project WHERE name=landing_review_carry.project)=1;
 UPDATE landing_triage_snapshot SET project_record_id=(SELECT record_id FROM project WHERE name=landing_triage_snapshot.project)

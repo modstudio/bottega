@@ -8,7 +8,6 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { hostedTaskIdForReference } from '../../../shared/record/hosted-task-id.ts'
 import {
   contention as contentionRecord,
-  landingOverride as landingOverrideRecord,
   landing as landingRecord,
   landingReviewCarry as landingReviewCarryRecord,
   landingTriageSnapshot as landingTriageSnapshotRecord,
@@ -62,6 +61,7 @@ import { hookEmissionRecordKind } from './record-sync-hook-emission.ts'
 import { bindPrincipal } from './record-sync-principal.ts'
 import { type ProjectResolutionCache, projectRecordId } from './record-sync-project-identity.ts'
 import { pullRequestCiRecordKind } from './record-sync-pull-request-ci.ts'
+import { refusalOverrideRecordKind } from './record-sync-refusal-override.ts'
 import { reviewFunnelDecisionRecordKind } from './record-sync-review-funnel.ts'
 import {
   runProjectTaskIdentityDecision,
@@ -360,25 +360,6 @@ export function landingValues(row: Payload, projectId: string | null) {
   }
 }
 
-export function landingOverrideValues(row: Payload, projectId: string | null) {
-  return {
-    ...landingCommonValues(row),
-    projectId,
-    branch: String(row.branch),
-    tip: String(row.tip),
-    tree: String(row.tree),
-    patchId: nullableString(row.patchId),
-    zeroContextPatchId: nullableString(row.zeroContextPatchId),
-    pathSet: row.pathSet,
-    reason: String(row.reason),
-    attribution: String(row.attribution),
-    missingLenses: row.missingLenses,
-    sessionId: nullableString(row.sessionId),
-    at: recordDate(row.at),
-    withheldFields: row.withheldFields,
-  }
-}
-
 function landingReviewCarryValues(row: Payload, projectId: string | null) {
   return {
     ...landingCommonValues(row),
@@ -464,9 +445,14 @@ export function testFlakeValues(row: Payload) {
   }
 }
 
-export const RETIRED_OUTBOX_KINDS = new Set(['question', 'task_flow', 'task_flow_stage'] as const)
+export const RETIRED_OUTBOX_KINDS = new Set([
+  'question',
+  'task_flow',
+  'task_flow_stage',
+  'landing_override',
+] as const)
 export const RETIRED_OUTBOX_REASON =
-  'this outbox kind no longer syncs by outbox; its rows are written to the record directly'
+  'this outbox kind no longer syncs by outbox; its rows sync under a replacement kind or are written to the record directly'
 
 const recordKinds = {
   run: {
@@ -633,43 +619,7 @@ const recordKinds = {
         requireOwnedUpsert(written, 'landing', values.id)
       }),
   },
-  landing_override: {
-    ...OUTBOX_PAYLOAD_CONTRACTS.landing_override,
-    push: async (
-      postgres: SQL,
-      row: Payload,
-      principal: RecordPrincipal,
-      projectIds?: ProjectResolutionCache,
-    ) =>
-      postgres.begin(async (tx) => {
-        await bindPrincipal(tx, principal)
-        const values = landingOverrideValues(
-          row,
-          await projectRecordId(tx, row, principal, projectIds),
-        )
-        await existingEvidenceOwned(
-          tx,
-          'landing_override',
-          values.id,
-          values.machineId,
-          principal,
-          {
-            scope: 'machine',
-          },
-        )
-        const { id: _id, createdAt: _createdAt, ...updates } = values
-        const written = await drizzle({ client: tx })
-          .insert(landingOverrideRecord)
-          .values(values)
-          .onConflictDoUpdate({
-            target: landingOverrideRecord.id,
-            set: updates,
-            setWhere: eq(landingOverrideRecord.machineId, values.machineId),
-          })
-          .returning({ id: landingOverrideRecord.id })
-        requireOwnedUpsert(written, 'landing_override', values.id)
-      }),
-  },
+  refusal_override: refusalOverrideRecordKind(existingEvidenceOwned, requireOwnedUpsert),
   landing_review_carry: {
     ...OUTBOX_PAYLOAD_CONTRACTS.landing_review_carry,
     push: async (

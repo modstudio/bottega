@@ -26,7 +26,6 @@ import { retireOutboxRow, retryOutboxRow } from './outbox-quarantine.ts'
 import { syncRecord } from './record-sync.ts'
 import { RETIRED_OUTBOX_REASON } from './record-sync-service.ts'
 
-const LANDING_OVERRIDE_RECORD_PAYLOAD_COLUMNS = OUTBOX_PAYLOAD_CONTRACTS.landing_override.columns
 const LANDING_TRIAGE_SNAPSHOT_RECORD_PAYLOAD_COLUMNS =
   OUTBOX_PAYLOAD_CONTRACTS.landing_triage_snapshot.columns
 const PULL_REQUEST_CI_RECORD_PAYLOAD_COLUMNS = OUTBOX_PAYLOAD_CONTRACTS.pull_request_ci.columns
@@ -173,49 +172,6 @@ function localTriageSnapshotOutbox(mutate: (payload: Record<string, unknown>) =>
   local
     .query(
       "INSERT INTO outbox (record_id,id,kind,row_id,payload,created_at) VALUES (?,1,'landing_triage_snapshot',?,?,?)",
-    )
-    .run(newRecordId(), RECORD_ID, JSON.stringify(payload), STAMP)
-  return local
-}
-
-function localLandingOverrideOutbox(mutate: (payload: Record<string, unknown>) => void): Database {
-  const local = new Database(':memory:')
-  local.exec(`CREATE TABLE outbox (
-    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, record_id TEXT NOT NULL, row_id TEXT NOT NULL, payload TEXT NOT NULL,
-    created_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, synced_at TEXT,
-    quarantined_at TEXT, quarantine_reason TEXT, retired_at TEXT, retirement_reason TEXT
-  );
-  CREATE TABLE outbox_quarantine_audit (
-    id INTEGER PRIMARY KEY, outbox_id INTEGER NOT NULL, kind TEXT NOT NULL, record_id TEXT NOT NULL, row_id TEXT NOT NULL,
-    error TEXT, attempts INTEGER NOT NULL, disposition TEXT NOT NULL, actor_session TEXT,
-    at TEXT NOT NULL, reason TEXT
-  ); CREATE TABLE record_install_binding (id INTEGER PRIMARY KEY, bound_at TEXT NOT NULL)`)
-  installOutboxPruneFixtureSchema(local)
-  const payload = Object.fromEntries(
-    LANDING_OVERRIDE_RECORD_PAYLOAD_COLUMNS.map((column) => [column, null]),
-  )
-  Object.assign(payload, {
-    id: RECORD_ID,
-    spaceId: '01990000-0000-7000-8000-000000000001',
-    projectName: PLATFORM_SLUG,
-    projectId: PROJECT_ID,
-    machineId: MACHINE_ID,
-    localId: 42,
-    branch: 'DEV-977-old-shape',
-    tip: 'tip',
-    tree: 'tree',
-    patchId: 'patch',
-    pathSet: ['a.ts'],
-    reason: 'legacy override',
-    sessionId: 'session',
-    at: STAMP,
-    createdAt: STAMP,
-    updatedAt: STAMP,
-  })
-  mutate(payload)
-  local
-    .query(
-      "INSERT INTO outbox (record_id,id,kind,row_id,payload,created_at) VALUES (?,1,'landing_override',?,?,?)",
     )
     .run(newRecordId(), RECORD_ID, JSON.stringify(payload), STAMP)
   return local
@@ -620,43 +576,6 @@ test('an old-shape triage snapshot syncs with declared fills and keeps its overr
   )
   expect(values).toContain('exact_review')
   expect(values).toContain(null)
-  local.close()
-})
-
-test('an old-shape landing override syncs with a null change group', async () => {
-  const local = localLandingOverrideOutbox((payload) => {
-    delete payload.patchId
-    delete payload.pathSet
-    delete payload.attribution
-    delete payload.missingLenses
-  })
-  const remote = fakePostgres()
-
-  expect(await syncRecord(options(local, remote))).toMatchObject({
-    pushed: 1,
-    failed: 0,
-  })
-  const values = remote.parameters.find((parameters) => parameters.includes('legacy override'))
-  expect(values).toContain('operator')
-  expect(values).toContainEqual([])
-  const statementIndex = remote.statements.findIndex((statement) =>
-    statement.includes('insert into "landing_override"'),
-  )
-  const statement = remote.statements[statementIndex] ?? ''
-  const columns = /insert into "landing_override" \(([^)]+)\)/
-    .exec(statement)?.[1]
-    ?.split(',')
-    .map((column) => column.trim().replaceAll('"', ''))
-  const zeroContextIndex = columns?.indexOf('zero_context_patch_id') ?? -1
-  expect(zeroContextIndex).toBeGreaterThanOrEqual(0)
-  const valueExpressions = /values \(([^)]+)\)/i.exec(statement)?.[1]?.split(',') ?? []
-  const parameterIndex =
-    Number.parseInt(
-      /^\$(\d+)$/.exec(valueExpressions[zeroContextIndex]?.trim() ?? '')?.[1] ?? '0',
-      10,
-    ) - 1
-  expect(parameterIndex).toBeGreaterThanOrEqual(0)
-  expect(values?.[parameterIndex]).toBeNull()
   local.close()
 })
 
