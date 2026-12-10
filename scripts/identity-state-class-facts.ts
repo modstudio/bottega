@@ -22,7 +22,7 @@ export const OUTBOX_KIND_SOURCES: Readonly<
     reason: 'release is enqueued from release_ledger by release/release-outbox.ts',
   },
   landing: { source: 'landing' },
-  landing_override: { source: 'landing_override' },
+  refusal_override: { source: 'refusal_override' },
   landing_review_carry: { source: 'landing_review_carry' },
   landing_triage_snapshot: { source: 'landing_triage_snapshot' },
   pull_request_ci: { source: 'pull_request_ci' },

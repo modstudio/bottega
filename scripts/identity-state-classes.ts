@@ -225,7 +225,7 @@ export const STATE_CLASSES: readonly StateClassDeclaration[] = [
     "the user's ruling on DEV-2036 (2026-11-02): a local machine table",
   ),
   synced('orchestrator', 'landing', 'Outbox source for landing'),
-  synced('orchestrator', 'landing_override', 'Outbox source for landing override'),
+  synced('orchestrator', 'refusal_override', 'Outbox source for refusal override'),
   synced('orchestrator', 'landing_review_carry', 'Outbox source for landing review carry'),
   synced('orchestrator', 'landing_triage_snapshot', 'Outbox source for landing triage snapshot'),
   hosted('orchestrator', 'lens', 'lens', 'Local lens write source', RECORD_READ_CACHE),

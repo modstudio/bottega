@@ -388,7 +388,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
       'review_read',
       'release_ledger',
       'landing',
-      'landing_override',
+      'refusal_override',
       'landing_review_carry',
       'landing_triage_snapshot',
       'pull_request_ci',

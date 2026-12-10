@@ -124,6 +124,7 @@ export const RECORD_PROJECT_SPACE_OWNERSHIP = [
   { table: 'invitation', kind: 'space', reason: 'space membership invitation' },
   { table: 'landing', kind: 'project', ownerColumns: ['project_id'] },
   { table: 'landing_override', kind: 'project', ownerColumns: ['project_id'] },
+  { table: 'refusal_override', kind: 'project', ownerColumns: ['project_id'] },
   {
     table: 'landing_review_carry',
     kind: 'project',

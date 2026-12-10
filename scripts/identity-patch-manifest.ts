@@ -4,8 +4,8 @@
 import type { KeyStore, ManifestColumn } from './identity-inventory.ts'
 
 const columns = [
-  'landing_override.patch_id',
-  'landing_override.zero_context_patch_id',
+  'refusal_override.patch_id',
+  'refusal_override.zero_context_patch_id',
   'landing_review_carry.patch_id',
   'landing_review_carry.zero_context_patch_id',
   'landing_triage_snapshot.patch_id',
