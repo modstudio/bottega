@@ -1,9 +1,10 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import { BOARD_HOSTED_ADOPTED_KEY, boardMode, boardModeForId } from './board-mode.ts'
 
 function memoryBoard(): Database {
@@ -12,7 +13,7 @@ function memoryBoard(): Database {
   return database
 }
 
-test('an adopted board is hosted when only a configured file provides the endpoint', () => {
+test('an adopted board is hosted when machine config provides the endpoint', () => {
   const root = mkdtempSync(join(tmpdir(), 'board-mode-url-'))
   const database = memoryBoard()
   try {
@@ -20,13 +21,10 @@ test('an adopted board is hosted when only a configured file provides the endpoi
       .query('INSERT INTO schema_meta (key, value) VALUES (?, ?)')
       .run(BOARD_HOSTED_ADOPTED_KEY, '1')
     const config = join(root, 'config')
-    const harness = join(root, 'harness.env')
-    mkdirSync(config)
-    writeFileSync(harness, 'BOTTEGA_RECORD_API_URL=https://file.example.test\n')
+    const environment = { [CONFIG_HOME_ENV]: config }
+    setMachineValue('record.api_url', 'https://record.example.test', environment)
 
-    expect(
-      boardMode('shared', { [CONFIG_HOME_ENV]: config, [HARNESS_ENV_FILE_ENV]: harness }, database),
-    ).toBe('hosted')
+    expect(boardMode('shared', environment, database)).toBe('hosted')
   } finally {
     database.close()
     rmSync(root, { recursive: true, force: true })
@@ -76,7 +74,7 @@ test('a hosted id on an unadopted install does not read an unavailable environme
   }
 })
 
-test('a hosted id on an adopted install reports an unavailable environment file', () => {
+test('a hosted id on an adopted install reports missing machine configuration', () => {
   const database = memoryBoard()
   try {
     database
@@ -92,7 +90,7 @@ test('a hosted id on an adopted install reports an unavailable environment file'
         },
         database,
       ),
-    ).toThrow('cannot read environment file /dev/null/unavailable')
+    ).toThrow('BOTTEGA_RECORD_API_URL is not configured')
   } finally {
     database.close()
   }
