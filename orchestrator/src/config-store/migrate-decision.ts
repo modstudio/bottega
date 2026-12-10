@@ -133,11 +133,9 @@ export function decideConfigMigrationTargets(
 export type MigrationScopeCount = { scope: string; expected: number; actual: number }
 
 const scopeIdentity = (target: MigrationTarget) =>
-  [
-    target.input.project.destinationSpaceId,
-    target.input.scope,
-    target.input.project.id ?? '',
-  ].join('/')
+  [target.input.project.destinationSpaceId, target.input.scope, target.input.project.id ?? ''].join(
+    '/',
+  )
 
 export function compareMigrationScopeCounts(
   expected: readonly MigrationTarget[],

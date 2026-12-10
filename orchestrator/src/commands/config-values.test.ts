@@ -237,13 +237,14 @@ test('config migrate validates mapping shape and prints hints without secret val
 test('config migrate exits non-zero when the real run would refuse', async () => {
   const state = fixture()
   const original = state.ports.migration()
-  state.ports.migration = () => ({
-    ...original,
-    migrate: async () => ({
-      ...(await original.migrate()),
-      refusals: ['mapping is required'],
-    }),
-  }) as never
+  state.ports.migration = () =>
+    ({
+      ...original,
+      migrate: async () => ({
+        ...(await original.migrate()),
+        refusals: ['mapping is required'],
+      }),
+    }) as never
   await invoke(['config', 'migrate', '--mapping', 'mapping.json', '--dry-run'], state)
   expect(state.refused()).toBeTrue()
 })

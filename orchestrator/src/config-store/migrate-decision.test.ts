@@ -39,10 +39,9 @@ test('typed and named rows preserve their ruled paths, selectors, and scopes', (
     projectId: 'project-id',
   })
   const account = row({ key: 'ACCOUNT_TOKEN', reachSpaceIds: ['project-space'] })
-  const decision = decideConfigMigrationTargets(
-    [typed, account],
-    { ACCOUNT_TOKEN: { path: 'fixture/token', type: 'token' } },
-  )
+  const decision = decideConfigMigrationTargets([typed, account], {
+    ACCOUNT_TOKEN: { path: 'fixture/token', type: 'token' },
+  })
   expect(decision.refusals).toEqual([])
   expect(decision.targets.map((target) => target.input)).toEqual([
     {
@@ -83,13 +82,10 @@ test('all mapping and conversion problems are returned together with unused entr
 })
 
 test('two names cannot map to one target address', () => {
-  const decision = decideConfigMigrationTargets(
-    [row({ key: 'FIRST' }), row({ key: 'SECOND' })],
-    {
-      FIRST: { path: 'fixture/token', type: 'token' },
-      SECOND: { path: 'fixture/token', type: 'token' },
-    },
-  )
+  const decision = decideConfigMigrationTargets([row({ key: 'FIRST' }), row({ key: 'SECOND' })], {
+    FIRST: { path: 'fixture/token', type: 'token' },
+    SECOND: { path: 'fixture/token', type: 'token' },
+  })
   expect(decision.targets).toEqual([])
   expect(decision.refusals).toEqual([
     'legacy configs FIRST, SECOND map to fixture/token in one scope; give each a distinct path and retry',

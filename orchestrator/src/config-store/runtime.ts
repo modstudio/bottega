@@ -21,9 +21,9 @@ import { trustedKeysForSpace } from '../../../shared/trust-log-keys.ts'
 import { parseCredentialReach, projectCredentialBinding } from '../config/credential-service.ts'
 import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
 import { projectByName } from '../project/projects.ts'
-import { createConfigValueRecordClient } from './record-client.ts'
 import { createLegacyConfigReader } from './legacy-reader.ts'
 import { createConfigMigrationService } from './migrate-service.ts'
+import { createConfigValueRecordClient } from './record-client.ts'
 import { type ConfigProject, createConfigStore, createHostedConfigStoreCrypto } from './service.ts'
 
 function configStoreFor(hosted: ReturnType<typeof configClient>) {

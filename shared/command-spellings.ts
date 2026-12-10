@@ -65,6 +65,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'config get',
   'config help',
   'config list',
+  'config migrate',
   'config run',
   'config set',
   'credential',

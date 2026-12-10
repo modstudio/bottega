@@ -1,24 +1,17 @@
 // concern: config-store-legacy-reader
 /** Reads, opens, and deletes the legacy config_secret rows without config-service imports. */
 
-import {
-  type ConfigClient,
-  ConfigClientError,
-  type ConfigSecret,
-  type MachineKey,
-} from '../../../shared/config-client.ts'
+import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
 import {
   HostedOpenError,
   hostedSecretIdentity,
   missingHostedDataKeyWrapError,
   openHostedSecret,
 } from '../../../shared/hosted-secret-opening.ts'
-import type { MachineKeyPair } from '../../../shared/secret-envelope.ts'
-import type { TrustedKeys } from '../../../shared/trust-log-keys.ts'
 import type { LegacyConfigRow } from './migrate-decision.ts'
 
 export type UnreachableLegacySpace = { spaceId: string; slug: string; reason: string }
-export type LegacyConfigListing = {
+type LegacyConfigListing = {
   rows: LegacyConfigRow[]
   unreachableSpaces: UnreachableLegacySpace[]
 }
@@ -29,8 +22,8 @@ export type LegacyConfigReader = {
 }
 
 type LegacyReaderDeps = {
-  machine(): Promise<MachineKey & MachineKeyPair>
-  trust(spaceId: string): Promise<TrustedKeys>
+  machine(): Promise<Parameters<typeof hostedSecretIdentity>[2]>
+  trust(spaceId: string): Promise<Parameters<typeof openHostedSecret>[0]['trust']>
 }
 
 const permissionRefusal = (error: unknown) =>
@@ -52,9 +45,7 @@ export function createLegacyConfigReader(
           const listed = await client.listSecrets(null, {
             destinationSpaceId: membership.space_id,
           })
-          rows.push(
-            ...listed.map((row) => ({ ...row, destinationSpaceId: membership.space_id })),
-          )
+          rows.push(...listed.map((row) => ({ ...row, destinationSpaceId: membership.space_id })))
         } catch (error) {
           if (!permissionRefusal(error)) throw error
           unreachableSpaces.push({

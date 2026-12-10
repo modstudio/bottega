@@ -11,8 +11,8 @@ import {
 } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
-import { presentConfigValue } from '../config-store/presentation.ts'
 import type { ConfigMigrationMapping } from '../config-store/migrate-decision.ts'
+import { presentConfigValue } from '../config-store/presentation.ts'
 import {
   runtimeConfigMigration,
   runtimeConfigProject,

@@ -29,11 +29,9 @@ function row(): LegacyConfigRow {
   }
 }
 
-function fixture(options: {
-  rows?: LegacyConfigRow[]
-  openError?: Error
-  failComparisonAfterWrite?: boolean
-} = {}) {
+function fixture(
+  options: { rows?: LegacyConfigRow[]; openError?: Error; failComparisonAfterWrite?: boolean } = {},
+) {
   const legacyRows = options.rows ?? [row()]
   const values = new Map<string, string>()
   const writes: SetConfigInput[] = []
@@ -76,11 +74,16 @@ test('dry run reports hints only and writes or deletes nothing, including on ref
   const state = fixture({ rows: [row(), { ...row(), id: 'unmapped', key: 'UNMAPPED' }] })
   const report = await state.service.migrate(mapping, { dryRun: true })
   expect(report.refusals).toHaveLength(1)
-  expect(report.items[0]).toMatchObject({
+  expect(report.items.find((item) => item.legacyKey === 'LEGACY_TOKEN')).toMatchObject({
     legacyKey: 'LEGACY_TOKEN',
     targetPath: 'fixture/token',
     hint: 'fixt…cret',
     status: 'move',
+  })
+  expect(report.items.find((item) => item.legacyKey === 'UNMAPPED')).toMatchObject({
+    targetPath: null,
+    hint: 'fixt…cret',
+    status: 'refused',
   })
   expect(state.writes).toEqual([])
   expect(state.deletes).toEqual([])
