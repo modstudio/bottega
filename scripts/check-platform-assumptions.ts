@@ -26,11 +26,15 @@ const MACOS_CONSTRUCT_DEFINITIONS = [
   { source: String.raw`\bosascript\b`, tokenParts: ['osa', 'script'], sampleAffixes: ['', ''] },
   { source: String.raw`\bstat\s+-f\b`, tokenParts: ['stat', ' -f'], sampleAffixes: ['', ''] },
   { source: String.raw`\bopen\s+-`, tokenParts: ['open', ' -'], sampleAffixes: ['', 'a'] },
-  { source: String.raw`\bcp\s+-c(?=\s|$)`, tokenParts: ['cp', ' -c'], sampleAffixes: ['', ''] },
   {
-    source: String.raw`['"]cp['"]\s*,\s*['"]-c['"]`,
-    tokenParts: ["'cp'", ", '-c'"],
-    sampleAffixes: ['', ''],
+    source: String.raw`\bcp\s+-[A-Za-z]*c[A-Za-z]*(?=\s|$)`,
+    tokenParts: ['cp ', '-'],
+    sampleAffixes: ['', 'c'],
+  },
+  {
+    source: String.raw`['"]cp['"]\s*,\s*(?:\[\s*)?['"]-[A-Za-z]*c[A-Za-z]*['"]`,
+    tokenParts: ['c', 'p'],
+    sampleAffixes: ["'", "', ['-c'"],
   },
   {
     source: String.raw`(?:~\/|\$HOME\/|__HOME__\/|\/)Library\/`,

@@ -92,7 +92,7 @@ test('provision decision fails only a missing required source', () => {
   expect(decideProvision({ path: 'vendor', method: 'clone', required: true }, false)).toBe('fail')
 })
 
-test('directory copy argv preserves Darwin cloning and uses Linux reflink fallback', () => {
+test('directory copy argv selects Darwin cloning, Linux reflinks, and portable fallback', () => {
   expect(copyDirectoryArgv('darwin', '/source/tree', '/target/tree')).toEqual([
     'cp',
     '-c',
@@ -103,6 +103,12 @@ test('directory copy argv preserves Darwin cloning and uses Linux reflink fallba
   expect(copyDirectoryArgv('linux', '/source/tree', '/target/tree')).toEqual([
     'cp',
     '--reflink=auto',
+    '-R',
+    '/source/tree',
+    '/target/tree',
+  ])
+  expect(copyDirectoryArgv('freebsd', '/source/tree', '/target/tree')).toEqual([
+    'cp',
     '-R',
     '/source/tree',
     '/target/tree',
