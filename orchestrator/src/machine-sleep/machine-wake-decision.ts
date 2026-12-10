@@ -10,7 +10,7 @@ export type MachineWakeDecision =
   | { kind: 'recreate'; snapshots: HetznerImage[] }
   | { kind: 'refuse'; cause: MachineWakeRefusalCause; reason: string }
 
-export type MachineWakeRefusalCause = 'duplicate-servers' | 'unsettled-status' | 'no-snapshot'
+type MachineWakeRefusalCause = 'duplicate-servers' | 'unsettled-status' | 'no-snapshot'
 
 export function decideMachineWake(input: {
   machineName: string
