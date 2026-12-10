@@ -51,7 +51,8 @@ test('a non-checkout-only owner is not scheduled by a darwin checkout', () => {
   ).toEqual({ scheduled: false, reason: NOT_SCHEDULED_BY_THIS_INSTALL })
 })
 
-test('a service-only systemd label activates its service', () => {
+test('service-only systemd labels activate their services', () => {
+  expect(systemdActivationUnits('com.user.orch-board-watch')).toEqual(['orch-board-watch.service'])
   expect(systemdActivationUnits('com.user.hub-collect')).toEqual(['hub-collect.service'])
 })
 
@@ -73,6 +74,8 @@ test('declared restart-on-update labels exclude the deploy-critical record tunne
   )
   expect(systemdLongRunning).toEqual([
     'com.user.record-tunnel',
+    // Its macOS KeepAlive does not respawn a clean SIGTERM exit; it adopts builds via non-zero exit.
+    'com.user.orch-board-watch',
     ...RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   ])
   expect(launchdLongRunning).toEqual([

@@ -135,6 +135,16 @@ test('systemd schedule units render every placeholder and preserve intervals and
     ['orch-record-sync.timer', ['OnStartupSec=60', 'OnUnitActiveSec=300']],
     ['orch-record-sync.path', [`DirectoryNotEmpty=${queue}`]],
     [
+      'orch-board-watch.service',
+      [
+        `ExecStart="${values.bottegaBin}" board watch`,
+        'Restart=always',
+        'RestartSec=30',
+        `Environment="${STATE_HOME_ENV}=${values.stateHome}"`,
+        'WantedBy=default.target',
+      ],
+    ],
+    [
       'hub-collect.service',
       [
         `ExecStart="${values.bottegaBin}" record pull --watch`,

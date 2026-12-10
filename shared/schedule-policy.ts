@@ -10,6 +10,7 @@ export const MAINTENANCE_SCHEDULE_LABELS = [
   'com.user.orch-sweep',
   'com.user.orch-record-sync',
   RECORD_TUNNEL_SCHEDULE_LABEL,
+  'com.user.orch-board-watch',
   COLLECT_SCHEDULE_LABEL,
 ] as const
 
@@ -22,6 +23,7 @@ export const RESTART_ON_UPDATE_MAINTENANCE_LABELS = [
 export const LAUNCHD_TEMPLATE_PATHS: Record<MaintenanceScheduleLabel, string> = {
   'com.user.orch-sweep': 'ops/launchd/com.user.orch-sweep.plist.template',
   'com.user.orch-record-sync': 'ops/launchd/com.user.orch-record-sync.plist.template',
+  'com.user.orch-board-watch': 'ops/launchd/com.user.orch-board-watch.plist.template',
   [RECORD_TUNNEL_SCHEDULE_LABEL]: 'ops/launchd/com.user.record-tunnel.plist.template',
   [COLLECT_SCHEDULE_LABEL]: 'hub/launchd/com.user.hub-collect.plist.template',
 }
@@ -38,7 +40,6 @@ export const LAUNCHD_ONLY_LABELS: Record<string, string> = {
   'com.user.orch-canon-mirror': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
   'com.user.orch-load-sample': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
   'com.user.orch-fix-defect': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
-  'com.user.orch-board-watch': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
   'com.user.hub-note-maintenance': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
   'com.user.docker-prune': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
 }
@@ -54,6 +55,7 @@ export const SYSTEMD_UNITS: Record<MaintenanceScheduleLabel, readonly string[]> 
     'orch-record-sync.timer',
     'orch-record-sync.path',
   ],
+  'com.user.orch-board-watch': ['orch-board-watch.service'],
   [RECORD_TUNNEL_SCHEDULE_LABEL]: ['record-tunnel.service'],
   [COLLECT_SCHEDULE_LABEL]: ['hub-collect.service'],
 }
@@ -82,7 +84,7 @@ export const NOT_SCHEDULED_BY_THIS_INSTALL = 'not scheduled by this install' as 
 export const SCHEDULED_BY_THIS_INSTALL = { scheduled: true, reason: null } as const
 
 export const MAINTENANCE_SCHEDULE_DESCRIPTION =
-  'scheduled sweep, record sync, hub collection, and the record tunnel' as const
+  'scheduled sweep, record sync, board watching, hub collection, and the record tunnel' as const
 
 export type CheckoutScheduleOwnerFact = {
   label: string
