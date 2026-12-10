@@ -46,12 +46,7 @@ export const settingsModules: SettingsModule[] = [
     './project-settings.ts',
   ]),
   module('orchestrator/src/project/review-record-template.ts', []),
-  module('orchestrator/src/config/secret-run.ts', [
-    '../../../shared/brand.ts',
-    '../../../shared/env-source.ts',
-    '../../../shared/secret-resolution-failure.ts',
-    '../sandbox/record-connection-env.ts',
-  ]),
+  module('orchestrator/src/config/secret-run.ts', []),
   module('orchestrator/src/config/secret-stdin-run.ts', [
     '../../../shared/bounded-process.ts',
     '../../../shared/env-source.ts',
@@ -109,7 +104,6 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
     '../../../shared/refusal.ts',
-    '../../../shared/sealed-value.ts',
   ]),
   module('orchestrator/src/config/secret-write-verification.ts', [
     '../../../shared/config-client.ts',
@@ -280,19 +274,9 @@ export const settingsModules: SettingsModule[] = [
   module('orchestrator/src/config/credential-presentation.ts', ['../../../shared/credential.ts']),
   module('orchestrator/src/commands/credential.ts', [
     'commander',
-    '../../../shared/config-client.ts',
+    '../../../shared/brand.ts',
     '../../../shared/credential.ts',
-    '../../../shared/credential-resolution.ts',
-    '../../../shared/record-remedies.ts',
-    '../../../shared/record-space-owner-destination.ts',
-    '../../../shared/record-space-membership.ts',
-    '../config/credential-service.ts',
     '../config/credential-presentation.ts',
-    '../config/secret-run.ts',
-    '../project/projects.ts',
-    '../record/record-project-destination.ts',
-    '../record/record-project-destination-client.ts',
-    './support.ts',
   ]),
   module('orchestrator/src/config/hosted-config-call-outcome.ts', [
     '../../../shared/bounded-fetch.ts',

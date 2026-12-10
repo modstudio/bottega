@@ -1,9 +1,6 @@
 import { expect, test } from 'bun:test'
 import { ConfigClientError } from '../../../shared/config-client.ts'
-import {
-  assertCredentialPayerAllowed,
-  optionalCredentialResolutionDecision,
-} from './credential-service.ts'
+import { optionalCredentialResolutionDecision } from './credential-service.ts'
 
 test('optional credential resolution distinguishes absence, values, and failures', () => {
   expect(
@@ -36,22 +33,4 @@ test('optional credential resolution distinguishes absence, values, and failures
     new Error('open failed'),
   ])
     expect(() => optionalCredentialResolutionDecision({ kind: 'error', error })).toThrow(error)
-})
-
-test('only the Anthropic subscription token refuses a shared payer', () => {
-  expect(() =>
-    assertCredentialPayerAllowed(
-      { provider: 'anthropic', name: null, type: 'oauth-token' },
-      'shared',
-    ),
-  ).toThrow("a subscription sign-in token is one person's seat")
-  expect(() =>
-    assertCredentialPayerAllowed({ provider: 'github', name: null, type: 'token' }, 'shared'),
-  ).not.toThrow()
-  expect(() =>
-    assertCredentialPayerAllowed(
-      { provider: 'anthropic', name: null, type: 'oauth-token' },
-      'personal',
-    ),
-  ).not.toThrow()
 })

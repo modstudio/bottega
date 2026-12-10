@@ -32,11 +32,11 @@ export type CredentialResolutionAddress = {
 
 export type CredentialRow = ConfigSecret & CompleteCredentialFields
 
-export function isAccountCredentialRow(row: Pick<ConfigSecret, 'scope' | 'projectId'>): boolean {
+function isAccountCredentialRow(row: Pick<ConfigSecret, 'scope' | 'projectId'>): boolean {
   return row.scope === 'user' && row.projectId == null
 }
 
-export async function listCredentials(
+async function listCredentials(
   spaceId: string,
   client: ConfigClient,
   environments: readonly CredentialEnvironment[] = CREDENTIAL_ENVIRONMENTS,
@@ -143,7 +143,7 @@ export async function resolveHostedCredentialValue(
   }
 }
 
-export async function openHostedCredentialRowValue(
+async function openHostedCredentialRowValue(
   row: CredentialRow,
   ownerSpaceId: string,
   client: ConfigClient = configClient(),

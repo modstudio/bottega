@@ -51,7 +51,7 @@ test('a resolved token plans sign-in only while gh is signed out', () => {
   ).not.toContain('gh-sign-in')
   const notice = plan.notices.find(({ message }) => message === 'gh is signed out')
   expect(notice?.fix).toContain('gh auth login --hostname github.com')
-  expect(notice?.fix).toContain(`${PLATFORM_SLUG} credential set github/token --account`)
+  expect(notice?.fix).toContain(`${PLATFORM_SLUG} config set github/token --account`)
   expect(notice?.fix).toContain('github/<owner>/token')
 })
 
@@ -211,7 +211,7 @@ test('a rejected token refuses by name and logs out the partial sign-in', async 
 
   expect(refusal).toContain('github/token was rejected')
   expect(refusal).toContain('[secret] rejected')
-  expect(refusal).toContain(`${PLATFORM_SLUG} credential set github/token --account`)
+  expect(refusal).toContain(`${PLATFORM_SLUG} config set github/token --account`)
   expect(refusal).not.toContain(token)
   expect(commands).toEqual([
     ['/bin/gh', 'auth', 'status', '--hostname', 'github.com'],

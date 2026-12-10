@@ -28,6 +28,7 @@ export const configStoreModules = [
     '../../../shared/trust-log-keys.ts',
     '../config/credential-presentation.ts',
     '../config/data-key-access.ts',
+    '../sandbox/record-connection-env.ts',
     './provider-check.ts',
   ]),
   module('orchestrator/src/config-store/provider-check.ts', []),

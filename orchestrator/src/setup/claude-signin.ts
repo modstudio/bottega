@@ -14,6 +14,7 @@ import {
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { replacementConfigPath } from '../../../shared/config-path-replacements.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
@@ -78,10 +79,12 @@ export function renderClaudeSignin(input: {
   const platformBin = shellQuote(input.bottegaBin)
   const project = shellQuote(input.project)
   const environmentFile = input.environmentFile.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
-  const credential = credentialIdentityPath(
-    CLAUDE_OAUTH_IDENTITY.provider,
-    CLAUDE_OAUTH_IDENTITY.name,
-    CLAUDE_OAUTH_IDENTITY.type,
+  const credential = replacementConfigPath(
+    credentialIdentityPath(
+      CLAUDE_OAUTH_IDENTITY.provider,
+      CLAUDE_OAUTH_IDENTITY.name,
+      CLAUDE_OAUTH_IDENTITY.type,
+    ),
   )
   return {
     environment: `# Managed by ${PLATFORM_SLUG} machine setup.
@@ -149,7 +152,7 @@ if "$real_claude" auth status >/dev/null 2>&1; then
   exec "$real_claude" "$@"
 fi
 
-exec ${platformBin} credential resolve ${credential} --project ${project} --reveal-to-env ${CLAUDE_OAUTH_ENV_NAME} -- "$real_claude" "$@"
+exec ${platformBin} config run --project ${project} --path ${credential} -- "$real_claude" "$@"
 `,
   }
 }
@@ -378,7 +381,7 @@ export async function inspectClaudeSigninInstallation(
       return 'missing'
     }
     const renderedProject =
-      project ?? shim.match(/--project\s+'((?:[^']|'"'"')+)'\s+--reveal-to-env/)?.[1] ?? null
+      project ?? shim.match(/--project\s+'((?:[^']|'"'"')+)'\s+--path/)?.[1] ?? null
     if (!renderedProject) return 'drifted'
     const rendered = renderClaudeSignin({
       bottegaBin: bottegaEntryArgv(PLATFORM_SLUG)[0]!,

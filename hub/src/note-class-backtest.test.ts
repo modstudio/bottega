@@ -106,7 +106,7 @@ test('the backtest includes stale notes, reports unresolved labels, and excludes
 
 test('the backtest refuses with the credential availability reason before reading or asking', async () => {
   let touched = false
-  const unavailableReason = `note_class backtest cannot run: the typesafe/api-key credential is not configured; run ${PLATFORM_SLUG} credential set typesafe/api-key`
+  const unavailableReason = `note_class backtest cannot run: the typesafe/api-key credential is not configured; run ${PLATFORM_SLUG} config set typesafe/api-key`
   const unavailable = noteClassBacktest(
     { project: PLATFORM_SLUG, version: 3, against: 1, seed: 'seed', include: [] },
     {

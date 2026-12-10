@@ -31,9 +31,9 @@ manage typed provider credentials
 
 ## bottega credential delete
 
-**Synopsis:** `bottega credential delete <provider/type> [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>]`
+**Synopsis:** `bottega credential delete [provider/type] [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>]`
 
-delete a credential
+retired; use bottega config delete <path>
 
 ### Options
 
@@ -62,7 +62,7 @@ display help for command
 
 **Synopsis:** `bottega credential list [--project <name>] [--space <slug>] [--account] [--mode <mode>] [--env <environment>]`
 
-list credential metadata and masked hints
+retired; use bottega config list
 
 ### Options
 
@@ -78,9 +78,9 @@ list credential metadata and masked hints
 
 ## bottega credential prefer
 
-**Synopsis:** `bottega credential prefer <provider/type> [--project <name>] [--space <slug>] [--mode <mode>] [--env <environment>] [--use <slot>] [--clear]`
+**Synopsis:** `bottega credential prefer [provider/type] [--project <name>] [--space <slug>] [--mode <mode>] [--env <environment>] [--use <slot>] [--clear]`
 
-set or clear a payer preference
+retired; use bottega config set <path>
 
 ### Options
 
@@ -97,9 +97,9 @@ set or clear a payer preference
 
 ## bottega credential reach
 
-**Synopsis:** `bottega credential reach <provider/type> [--project <name>] [--space <slug>] [--account] [--mode <mode>] [--env <environment>] --spaces <spaces>`
+**Synopsis:** `bottega credential reach [provider/type] [--project <name>] [--space <slug>] [--account] [--mode <mode>] [--env <environment>] [--spaces <spaces>]`
 
-change an account credential reach
+retired; use bottega config set <path> --account --reach <spaces>
 
 ### Options
 
@@ -116,9 +116,9 @@ change an account credential reach
 
 ## bottega credential resolve
 
-**Synopsis:** `bottega credential resolve <provider/type> [argv...]`
+**Synopsis:** `bottega credential resolve [provider/type] [argv...]`
 
-show which credential would pay for a project
+retired; use bottega config get <path> or bottega config run --path <path> -- <command>
 
 ### Options
 
@@ -130,9 +130,9 @@ Options are documented by `--help`.
 
 ## bottega credential set
 
-**Synopsis:** `bottega credential set <provider/type> [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>]`
+**Synopsis:** `bottega credential set [provider/type] [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>]`
 
-set a credential from standard input
+retired; use bottega config set <path>
 
 ### Options
 

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type ConfigValue,
   type ConfigValueRecordClient,
@@ -441,6 +442,38 @@ test('set refuses reserved variables and run skips reserved and caller-owned var
     environment: { FIXTURE_URL: 'https://caller.example.test' },
     skippedVariables: ['LD_PRELOAD_TEXT', 'FIXTURE_URL'],
   })
+})
+
+test('worker run refuses record connections before resolving them', async () => {
+  const { store, rows } = fixture({ failOpen: true })
+  rows.push({
+    id: 'record-connection-row',
+    path: `${PLATFORM_SLUG}/record/url`,
+    variable: 'BOTTEGA_RECORD_URL',
+    type: 'url',
+    mode: 'default',
+    environment: 'local',
+    scope: 'space',
+    projectId: 'project-id',
+    reachSpaceIds: null,
+    plainValue: 'https://record.example.test',
+    dekId: null,
+    hint: null,
+    rowVersion: 1,
+    updatedAt: new Date(0).toISOString(),
+    ownerSpaceId: 'project-space',
+  })
+  await expect(
+    store.runWithConfig(
+      [`${PLATFORM_SLUG}/record/url`],
+      project(),
+      {},
+      { BOTTEGA_DEPTH: '1' },
+      async (environment) => environment,
+    ),
+  ).rejects.toThrow(
+    'record database connections are withheld from workers; the architect session runs work that needs one',
+  )
 })
 
 test('get, run and check resolve the requested mode and environment', async () => {

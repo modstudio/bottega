@@ -65,7 +65,7 @@ test('a setup restore refusal names the repair without a flag the secret delete 
     (error: Error) => error.message,
   )
   expect(refusal).toContain(
-    `run \`${PLATFORM_SLUG} machine config secret delete ${OLD_NAME}\`, then re-run ${PLATFORM_SLUG} machine setup restore`,
+    `run \`${PLATFORM_SLUG} config delete <path>\`, then re-run ${PLATFORM_SLUG} machine setup restore`,
   )
   expect(refusal).not.toContain('--scope')
 })
@@ -152,7 +152,7 @@ test('sealed environment migration refuses a non-user scope before any write', a
   )
 
   expect(refusal).toContain(`${OLD_NAME} in space scope`)
-  expect(refusal).toContain(`${PLATFORM_SLUG} machine config secret set ${OLD_NAME} --space <slug>`)
+  expect(refusal).toContain(`${PLATFORM_SLUG} config set <path> --space <slug>`)
   expect(calls).toEqual([])
 })
 

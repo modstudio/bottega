@@ -127,7 +127,7 @@ move legacy sealed values into typed configuration paths
 
 **Synopsis:** `bottega config run [argv...]`
 
-run a command with requested config values
+run with --path values, all --project values, or named paths in a project
 
 ### Options
 

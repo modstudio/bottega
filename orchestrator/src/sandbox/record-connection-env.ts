@@ -1,8 +1,7 @@
 // concern: record-connection-env
 /**
- * Names of record database connection variables, the child-env forward filter
- * that withholds them, and the worker resolver guard. Must not read values,
- * homes, or the hosted record.
+ * Owns the withheld record-connection variable names and refusal, plus the
+ * child-env forward filter. Must not read values, homes, or the hosted record.
  */
 
 export const RECORD_CONNECTION_ENV_NAMES = new Set([
@@ -46,19 +45,4 @@ export function withheldClassNamesForwardedFrom(envNames: readonly string[]): st
   return envNames
     .filter((name) => RECORD_CONNECTION_ENV_NAMES.has(name) && isForwardedChildEnvName(name))
     .sort()
-}
-
-export function recordConnectionResolverRefusal(name: string, depthSet: boolean): string | null {
-  if (!depthSet || !RECORD_CONNECTION_ENV_NAMES.has(name)) return null
-  return `${name}: ${RECORD_CONNECTION_WORKER_REFUSAL}`
-}
-
-export function assertRecordConnectionResolutionAllowed(
-  names: readonly string[],
-  env: Record<string, string | undefined>,
-): void {
-  for (const name of names) {
-    const refusal = recordConnectionResolverRefusal(name, env.BOTTEGA_DEPTH !== undefined)
-    if (refusal) throw new Error(refusal)
-  }
 }

@@ -2,6 +2,8 @@
 /** Resolves the Claude Code worker token at use time and exposes it only as child environment. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { replacementConfigPath } from '../../../shared/config-path-replacements.ts'
+import { credentialIdentityPath } from '../../../shared/credential.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import {
   classifySecretResolutionFailure,
@@ -27,7 +29,8 @@ export const CLAUDE_OAUTH_IDENTITY = {
 export const CLAUDE_OAUTH_ENV_NAME = 'CLAUDE_CODE_OAUTH_TOKEN'
 
 export function claudeOAuthCredentialSetCommand(): string {
-  return `${PLATFORM_SLUG} credential set anthropic/oauth-token --account`
+  const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
+  return `${PLATFORM_SLUG} config set ${replacementConfigPath(credentialIdentityPath(provider, name, type))} --account`
 }
 
 export type ClaudeOAuthResolver = OptionalCredentialResolver

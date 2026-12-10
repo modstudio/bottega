@@ -740,7 +740,7 @@ export function environmentMigrationMessage(report: EnvironmentMigrationReport):
       ].filter((item): item is string => item !== null)
       const remedies = [
         backup.names.length
-          ? `copy each value into ${backup.livePath} or seal it with ${PLATFORM_SLUG} machine config secret set <NAME>`
+          ? `copy each value into ${backup.livePath} or store it with ${PLATFORM_SLUG} config set <path>`
           : null,
         backup.differingLines ? `copy the differing lines into ${backup.livePath}` : null,
         backup.storeUnread ? 'sign in to the record' : null,

@@ -150,10 +150,13 @@ function registerRunConfigCommand(config: Command, ports: ConfigCommandPorts): v
         new Option('--path <path>', 'inject one requested path').argParser(collect).default([]),
       ),
     )
-    .option('--project <name>', 'inject every value bound to a project')
+    .option(
+      '--project <name>',
+      'resolve in a project; with --path inject those paths, otherwise every bound value',
+    )
     .option('--mode <mode>', CREDENTIAL_MODES.join(' or '), 'default')
     .option('--env <environment>', 'local', 'local')
-    .description('run a command with requested config values')
+    .description('run with --path values, all --project values, or named paths in a project')
     .action(
       async (
         argv: string[],
@@ -164,15 +167,15 @@ function registerRunConfigCommand(config: Command, ports: ConfigCommandPorts): v
           env: 'local'
         },
       ) => {
-        if (Boolean(options.project) === Boolean(options.path.length))
-          throw new Error('choose exactly one of --path or --project')
+        if (!options.project && !options.path.length)
+          throw new Error('choose --path, --project, or both')
         if (!argv.length) throw new Error('config run requires -- <argv>')
         for (const path of options.path) validateConfigPath(path)
         const project = await ports.project({ project: options.project })
         process.exitCode = await ports
           .store()
           .runWithConfig(
-            options.project ? null : options.path,
+            options.path.length ? options.path : null,
             project,
             { mode: options.mode, environment: options.env },
             ports.environment,

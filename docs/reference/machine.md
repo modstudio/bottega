@@ -432,9 +432,9 @@ manage sealed configuration values
 
 ## bottega machine config secret delete
 
-**Synopsis:** `bottega machine config secret delete <key> [--space <slug>]`
+**Synopsis:** `bottega machine config secret delete [key] [--space <slug>]`
 
-delete one sealed configuration value
+retired; use bottega config delete <path>
 
 ### Options
 
@@ -458,7 +458,7 @@ display help for command
 
 **Synopsis:** `bottega machine config secret list`
 
-list sealed configuration keys
+retired; use bottega config list
 
 ### Related
 
@@ -468,7 +468,7 @@ list sealed configuration keys
 
 **Synopsis:** `bottega machine config secret run`
 
-run a command with named secrets resolved
+retired; use bottega config run --path <path> -- <command>
 
 ### Related
 
@@ -476,9 +476,9 @@ run a command with named secrets resolved
 
 ## bottega machine config secret set
 
-**Synopsis:** `bottega machine config secret set <key> [--space <slug>]`
+**Synopsis:** `bottega machine config secret set [key] [--space <slug>]`
 
-set a sealed value from standard input
+retired; use bottega config set <path>
 
 ### Options
 
