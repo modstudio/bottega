@@ -208,6 +208,12 @@ describe('machine config resolution', () => {
     ).toBe('https://record.test')
   })
 
+  test('refuses an invalid environment override without requiring a machine config path', () => {
+    expect(() => readMachineValue('hub.port', { BOTTEGA_HUB_PORT: 'not-an-integer' })).toThrow(
+      'refusing machine config key hub.port: BOTTEGA_HUB_PORT must be an integer; set BOTTEGA_HUB_PORT to an integer or unset it',
+    )
+  })
+
   test('warns once when a legacy environment variable supplies the value', () => {
     const warnings: string[] = []
     const warned = new Set<string>()

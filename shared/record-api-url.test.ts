@@ -56,6 +56,7 @@ test('address readers do not name the retired environment variables', () => {
     'orchestrator/src/ask/worker-record-client.ts',
     'hub/web/scripts/page-probe.ts',
     'orchestrator/src/record/record-doctor.ts',
+    'shared/launch-agent-skip.ts',
   ]
   for (const reader of readers) {
     const source = readFileSync(join(root, reader), 'utf8')

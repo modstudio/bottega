@@ -34,7 +34,7 @@ describe('launch agent installer skip decision', () => {
   test('skips Linux schedules whose hosted URL or managed checkouts are unavailable', () => {
     expect(
       launchAgentSkipReason('com.user.hub-note-maintenance', { ...configured, hostedUrl: '' }),
-    ).toBe('BOTTEGA_HOSTED_URL is unset')
+    ).toBe('machine config hub.url is unset')
     expect(
       launchAgentSkipReason('com.user.orch-canon-eval', {
         ...configured,

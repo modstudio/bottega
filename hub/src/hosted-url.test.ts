@@ -18,3 +18,9 @@ test('hosted URL resolves from machine config', () => {
     rmSync(temporaryRoot, { recursive: true, force: true })
   }
 })
+
+test('hosted URL resolves from its environment override', () => {
+  expect(resolveHostedUrl({ BOTTEGA_HOSTED_URL: 'https://hub.example.test' })).toBe(
+    'https://hub.example.test',
+  )
+})
