@@ -31,7 +31,6 @@ import {
   type CredentialResolutionAddress,
   isAccountCredentialRow,
   listCredentials as listHostedCredentials,
-  openHostedCredentialRowValue,
   resolveActiveSpaceCredentialValue,
   resolveHostedCredential,
   resolveHostedCredentialValue,
@@ -47,7 +46,7 @@ import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { sealedValueIsEmpty, stripTrailingNewline } from '../../../shared/sealed-value.ts'
 import type { Project } from '../project/projects.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
-import { deleteSecret, personalConfigWriteDestination, setSecret } from './config-service.ts'
+import { personalConfigWriteDestination, setSecret } from './config-service.ts'
 import { credentialHint } from './credential-presentation.ts'
 
 export type CredentialAddress = CredentialResolutionAddress & {
@@ -289,10 +288,6 @@ function noDataKeyRefusal(address: CredentialAddress): Error {
   )
 }
 
-function missingCredentialRefusal(address: CredentialAddress): Error {
-  return new Error(credentialSetRefusalText(address, 'missing', 'pipe its value to'))
-}
-
 function blankCredentialRefusal(address: CredentialAddress): Error {
   return new Error(credentialSetRefusalText(address, 'blank', 'pipe a non-blank value to'))
 }
@@ -343,21 +338,6 @@ export async function setCredential(
   }
 }
 
-export async function reachCredential(
-  address: CredentialAddress,
-  reachSpaceIds: string[] | null,
-  client = configClient(),
-) {
-  if (!address.account) throw new Error('credential reach requires --account')
-  const key = credentialIdentityKey(address)
-  const row = (
-    await listHostedCredentials(address.destinationSpaceId, client, [address.environment])
-  ).find((candidate) => candidate.key === key && isAccountCredentialRow(candidate))
-  if (!row) throw missingCredentialRefusal(address)
-  const value = await openHostedCredentialRowValue(row, address.destinationSpaceId, client)
-  return setCredential({ ...address, reachSpaceIds }, value, client, row.rowVersion)
-}
-
 export async function listCredentials(
   spaceId: string,
   filters: {
@@ -384,25 +364,8 @@ function requireProjectCredentialAddress(
     throw new Error('credential value resolution requires a project binding')
 }
 
-export async function deleteCredential(address: CredentialAddress, client = configClient()) {
-  const key = credentialIdentityKey(address)
-  try {
-    return await deleteSecret(key, credentialScopeFromPayer(address.payer), client, {
-      destination: destination(address),
-      environment: address.environment,
-    })
-  } catch (error) {
-    if (error instanceof ConfigClientError && error.status === 404)
-      throw missingCredentialRefusal(address)
-    throw error
-  }
-}
-
 /** Resolve one project credential and retain the selected hosted row without matching it again. */
-export async function resolveProjectCredential(
-  address: CredentialAddress,
-  client = configClient(),
-) {
+async function resolveProjectCredential(address: CredentialAddress, client = configClient()) {
   requireProjectCredentialAddress(address)
   const result = await resolveHostedCredential(address, client)
   if (result.kind === 'refused') throw new Error(result.refusal)

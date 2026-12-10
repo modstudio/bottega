@@ -35,7 +35,14 @@ test('credential list exits non-zero with its config list remedy', async () => {
 
 test('credential prefer exits non-zero and explains config scope precedence', async () => {
   await expect(
-    runCredential(['prefer', 'openrouter/api-key', '--project', PLATFORM_SLUG, '--use', 'personal']),
+    runCredential([
+      'prefer',
+      'openrouter/api-key',
+      '--project',
+      PLATFORM_SLUG,
+      '--use',
+      'personal',
+    ]),
   ).rejects.toThrow(
     `${PLATFORM_SLUG} config set <path> --mode live|test|default; the preference is now expressed by which row exists at the narrower personal-over-shared scope`,
   )
@@ -118,4 +125,3 @@ test('typed credential paths list once when the active space is personal', async
     ]),
   ).resolves.toEqual([{ path: 'openrouter/api-key', mode: 'default' }])
 })
-

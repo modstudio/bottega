@@ -3,7 +3,6 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigScope } from '../../../shared/config-client.ts'
 import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
-import { sealedValueIsEmpty, stripTrailingNewline } from '../../../shared/sealed-value.ts'
 
 function secretScopeFlag(scope: ConfigScope, spaceSlug?: string): string {
   return scope === 'space' ? ` --space ${spaceSlug ?? '<slug>'}` : ''
@@ -27,18 +26,4 @@ export function sealedEmptyRefusal(key: string, scope: ConfigScope, spaceSlug?: 
       },
     ),
   )
-}
-
-export type SealedSecretSetDecision =
-  | { kind: 'seal'; value: string }
-  | { kind: 'refuse'; refusal: string }
-
-export function sealSecretDecision(
-  key: string,
-  piped: string,
-  scope: ConfigScope,
-  spaceSlug?: string,
-): SealedSecretSetDecision {
-  if (!sealedValueIsEmpty(piped)) return { kind: 'seal', value: stripTrailingNewline(piped) }
-  return { kind: 'refuse', refusal: sealedEmptyRefusal(key, scope, spaceSlug) }
 }

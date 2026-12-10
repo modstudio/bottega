@@ -11,14 +11,12 @@ import {
 } from '../../../shared/config-client.ts'
 import { ConfigEntrySchema, MachineConfigFileEntrySchema } from '../../../shared/config-contract.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
-import { writeHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
 import {
   installRecordSessionRunner,
   memoryRecordSession,
 } from '../../test/fixtures/record-session.ts'
 import { setRemedy } from '../config/config-entry-policy.ts'
 import { getConfigEntry, listEntries, setConfigEntry } from '../config/config-service.ts'
-import { secretWriteTarget } from '../config/secret-write-target.ts'
 import {
   assertConfigWriteAllowed,
   configGetRequest,
@@ -60,7 +58,9 @@ test('machine config secret delete exits non-zero with its config delete remedy'
 })
 
 test('machine config secret run exits non-zero with its config run remedy', async () => {
-  await expect(runRetiredSecret(['run', '--name', 'FIXTURE_SECRET', '--', 'command'])).rejects.toThrow(
+  await expect(
+    runRetiredSecret(['run', '--name', 'FIXTURE_SECRET', '--', 'command']),
+  ).rejects.toThrow(
     `${PLATFORM_SLUG} machine config secret run is retired; use ${PLATFORM_SLUG} config run --path <path> -- <command>`,
   )
 })
@@ -422,31 +422,6 @@ test('named-space config reads route to the same destination as the write', asyn
     await listEntries(client, await configReadDestination('machine config list', true, client)),
   ).toEqual([])
   expect(await listEntries(client)).toEqual([])
-})
-
-test('an unflagged secret write uses the machine pinned space instead of personal space', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'secret-write-target-'))
-  try {
-    const pinnedSpaceId = '01990000-0000-7000-8000-000000000011'
-    const userId = '01990000-0000-7000-8000-000000000012'
-    const env = { HOME: root, [CONFIG_HOME_ENV]: join(root, 'config') }
-    writeHostedConfigIdentity({ spaceId: pinnedSpaceId, userId }, env)
-    const client = {
-      whoami: async () => ({
-        user: { id: userId },
-        activeSpaceId: pinnedSpaceId,
-        personalSpaceId: '01990000-0000-7000-8000-000000000099',
-        memberships: [],
-      }),
-    } as unknown as ConfigClient
-
-    await expect(secretWriteTarget(undefined, client, env)).resolves.toEqual({
-      scope: 'user',
-      destination: { destinationSpaceId: pinnedSpaceId },
-    })
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
 })
 
 test('a config write without a personal space names the record sign-in remedy', async () => {

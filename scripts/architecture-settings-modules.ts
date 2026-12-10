@@ -280,6 +280,7 @@ export const settingsModules: SettingsModule[] = [
   module('orchestrator/src/config/credential-presentation.ts', ['../../../shared/credential.ts']),
   module('orchestrator/src/commands/credential.ts', [
     'commander',
+    '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
     '../../../shared/credential.ts',
     '../../../shared/credential-resolution.ts',

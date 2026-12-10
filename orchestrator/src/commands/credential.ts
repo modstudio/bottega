@@ -10,7 +10,10 @@ import {
   type CredentialMode,
   credentialIdentityPath,
 } from '../../../shared/credential.ts'
-import { RECORD_ACTIVE_SPACE_REMEDY, recordSpaceMembershipRefusal } from '../../../shared/record-remedies.ts'
+import {
+  RECORD_ACTIVE_SPACE_REMEDY,
+  recordSpaceMembershipRefusal,
+} from '../../../shared/record-remedies.ts'
 import {
   parseRecordSpaceMemberships,
   recordSpaceMembership,
@@ -110,12 +113,9 @@ export function registerCredentialCommands(program: Command): void {
     )
   retiredBindingOptions(credential.command('reach <provider/type>'), false)
     .description('change an account credential reach')
-    .option('--spaces <spaces>', 'all or comma-separated space slugs')
+    .requiredOption('--spaces <spaces>', 'all or comma-separated space slugs')
     .action(() =>
-      retiredCredential(
-        'reach',
-        `${PLATFORM_SLUG} config set <path> --account --reach <spaces>`,
-      ),
+      retiredCredential('reach', `${PLATFORM_SLUG} config set <path> --account --reach <spaces>`),
     )
   credential
     .command('resolve <provider/type> [argv...]')

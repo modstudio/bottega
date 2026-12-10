@@ -22,7 +22,6 @@ import { pinTrustedMachine } from '../../../shared/trust-list.ts'
 import {
   accountCredentialBinding,
   type CredentialAddress,
-  deleteCredential,
   operatorProjectCredentialAddress,
   parseCredentialReach,
   projectCredentialAddress,
@@ -491,17 +490,6 @@ test('set credential writes a project-bound row with its metadata and hint', asy
     destinationSpaceId: address.destinationSpaceId,
     projectId: null,
   })
-})
-
-test('delete credential explains how to recreate an absent project credential', async () => {
-  const client = {
-    getSecret: async () => {
-      throw new ConfigClientError('response', '/v1/config/secrets/OPENROUTER_API_KEY', 404)
-    },
-  } as unknown as ConfigClient
-  await expect(deleteCredential(address, client)).rejects.toThrow(
-    'credential set openrouter/api-key --project alpha',
-  )
 })
 
 test('service and operator resolution return the selected payer row value', async () => {
