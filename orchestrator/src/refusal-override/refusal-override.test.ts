@@ -48,4 +48,3 @@ test('a passed refusal is one row and one outbox entry, and the report counts it
   ])
   expect(renderRefusalOverrideReport(report)).toContain('3 override(s)')
 })
-
