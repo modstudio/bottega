@@ -24,6 +24,19 @@ jobs:
       - name: Prove source-launch mutation fails
         run: bun run --cwd orchestrator check:checkout-cli-confinement -- --force-source
 
+  launchd-templates:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Install
+        run: bun install --silent
+      - name: Validate launchd templates
+        run: bun scripts/check-launchd-templates.ts
+
   migration-compatibility:
     runs-on: macos-15
     timeout-minutes: 10
