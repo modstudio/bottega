@@ -571,7 +571,7 @@ describe('tracker register', () => {
   test('only projects that declare a usable tracker are polled', async () => {
     const results = await ingestTrackers()
     expect(results.map((result) => result.project)).toEqual(['alpha'])
-    expect(results[0]!.skipped).toContain('FIXTURE_NO_CREDENTIALS_MCP_URL')
+    expect(results[0]!.skipped).toContain('fixture-no-credentials/mcp/url')
     expect(settingValue('collect.trackers.at')).toBeString()
     expect(trackerLegError(results)).toBeNull()
   })
@@ -619,8 +619,8 @@ describe('tracker register', () => {
   })
 
   test('a hosted credential refusal stays with its tracker while another resolves', async () => {
-    const read = async (env: string) => {
-      if (env === 'BROKEN') throw new Error('hosted secret BROKEN_MCP_TOKEN refused: missing-wrap')
+    const read = async (project: string) => {
+      if (project === 'broken') throw new Error('config broken/mcp/token refused: missing-wrap')
       return { url: 'https://tracker.example/mcp', token: 'token' }
     }
     const results = await Promise.all([
@@ -631,7 +631,7 @@ describe('tracker register', () => {
     expect(results).toEqual([
       {
         project: 'broken',
-        error: 'hosted secret BROKEN_MCP_TOKEN refused: missing-wrap',
+        error: 'config broken/mcp/token refused: missing-wrap',
       },
       {
         project: 'working',

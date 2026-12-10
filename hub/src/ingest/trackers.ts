@@ -969,6 +969,7 @@ async function collectTracker(
   missing: { task_key: string; project: string }[],
   at: string,
   listHostedTrackerCandidates?: Parameters<typeof fetchTrackerTasks>[5],
+  readCredentials: typeof credentials = credentials,
 ): Promise<CollectedTracker> {
   if ('error' in tracker)
     return {
@@ -976,7 +977,7 @@ async function collectTracker(
       filled: 0,
     }
   const s = tracker.source
-  const resolved = await trackerCredentials(s.project, s.env)
+  const resolved = await trackerCredentials(s.project, s.env, readCredentials)
   if ('error' in resolved)
     return {
       result: { project: s.project, tasks: 0, changed: 0, error: resolved.error },
@@ -988,7 +989,7 @@ async function collectTracker(
         project: s.project,
         tasks: 0,
         changed: 0,
-        skipped: `no ${s.env}_MCP_URL / _TOKEN in the environment, either env file, or hosted secrets`,
+        skipped: `no ${s.project.toLowerCase()}/mcp/url and /mcp/token in the config store`,
       },
       filled: 0,
     }
@@ -1012,12 +1013,15 @@ async function collectTracker(
 export async function ingestTrackers(
   only: ReadonlySet<Project> | null = null,
   listHostedTrackerCandidates?: Parameters<typeof fetchTrackerTasks>[5],
+  readCredentials: typeof credentials = credentials,
 ) {
   const at = nowIso()
   const { trackers, registeredProjects, missing } = trackerIngestInputs(only)
   return finishTrackerResults(
     await Promise.all(
-      trackers.map((tracker) => collectTracker(tracker, missing, at, listHostedTrackerCandidates)),
+      trackers.map((tracker) =>
+        collectTracker(tracker, missing, at, listHostedTrackerCandidates, readCredentials),
+      ),
     ),
     at,
     registeredProjects,
