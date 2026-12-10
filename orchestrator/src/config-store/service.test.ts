@@ -238,6 +238,46 @@ test('a path whose variable collides with an account value in reach is refused',
   ).rejects.toThrow('generates STOPAL_MCP_URL, already used by stopal-mcp/url')
 })
 
+test('checkConfigValue refuses reserved variables, collisions, and invalid values', async () => {
+  const { store } = fixture()
+  const target = project()
+  await store.setConfig({
+    path: 'stopal-mcp/url',
+    type: 'url',
+    value: 'https://stored.example.test',
+    project: target,
+    scope: 'shared',
+  })
+
+  await expect(
+    store.checkConfigValue({
+      path: 'ld/preload/text',
+      type: 'text',
+      value: 'fixture-library',
+      project: target,
+      scope: 'shared',
+    }),
+  ).rejects.toThrow('reserved variable LD_PRELOAD_TEXT')
+  await expect(
+    store.checkConfigValue({
+      path: 'stopal/mcp-url',
+      type: 'url',
+      value: 'https://candidate.example.test',
+      project: target,
+      scope: 'shared',
+    }),
+  ).rejects.toThrow('generates STOPAL_MCP_URL, already used by stopal-mcp/url')
+  await expect(
+    store.checkConfigValue({
+      path: 'fixture/url',
+      type: 'url',
+      value: 'not a url',
+      project: target,
+      scope: 'shared',
+    }),
+  ).rejects.toThrow('is not a valid url')
+})
+
 test('account config resolves through project reach', async () => {
   const { store } = fixture()
   const target = project()

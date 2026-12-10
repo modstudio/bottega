@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { LegacyConfigReader } from './legacy-reader.ts'
+import type { LegacyConfigReader, UnreachableLegacySpace } from './legacy-reader.ts'
 import type { ConfigMigrationMapping, LegacyConfigRow } from './migrate-decision.ts'
 import { createConfigMigrationService } from './migrate-service.ts'
 import type { createConfigStore, SetConfigInput } from './service.ts'
@@ -36,6 +36,7 @@ function fixture(
     failComparisonAfterWrite?: boolean
     checkError?: Error
     omitFreshListing?: boolean
+    unreachableSpaces?: UnreachableLegacySpace[]
   } = {},
 ) {
   const legacyRows = options.rows ?? [row()]
@@ -44,7 +45,10 @@ function fixture(
   const deletes: LegacyConfigRow[] = []
   let wrote = false
   const legacy: LegacyConfigReader = {
-    list: async () => ({ rows: [...legacyRows], unreachableSpaces: [] }),
+    list: async () => ({
+      rows: [...legacyRows],
+      unreachableSpaces: options.unreachableSpaces ?? [],
+    }),
     open: async () => {
       if (options.openError) throw options.openError
       if (options.unopenable) return { kind: 'not-openable-here' }
@@ -109,6 +113,21 @@ test('dry run reports hints only and writes or deletes nothing, including on ref
   expect(state.writes).toEqual([])
   expect(state.deletes).toEqual([])
   expect(JSON.stringify(report)).not.toContain('fixture-secret')
+})
+
+test('reader reachability and unused mappings are preserved in the report', async () => {
+  const unreachableSpace = {
+    spaceId: 'unreachable-space-id',
+    slug: 'unreachable-space',
+    reason: 'forbidden',
+  }
+  const state = fixture({ unreachableSpaces: [unreachableSpace] })
+  const report = await state.service.migrate(
+    { ...mapping, UNUSED_TOKEN: { path: 'unused/token', type: 'token' } },
+    { dryRun: true },
+  )
+  expect(report.unreachableSpaces).toEqual([unreachableSpace])
+  expect(report.unusedMappings).toEqual(['UNUSED_TOKEN'])
 })
 
 test('an unopenable row is listed and left in place', async () => {

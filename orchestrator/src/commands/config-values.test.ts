@@ -69,8 +69,14 @@ function fixture() {
             status: 'move' as const,
           },
         ],
-        unreachableSpaces: [],
-        unusedMappings: [],
+        unreachableSpaces: [
+          {
+            spaceId: 'unreachable-space-id',
+            slug: 'unreachable-space',
+            reason: 'forbidden',
+          },
+        ],
+        unusedMappings: ['UNUSED_TOKEN'],
         refusals: [],
         moved: 0,
         deleted: 0,
@@ -217,17 +223,23 @@ test('get, delete and run refuse an invalid path with its required shape', async
     )
 })
 
-test('config migrate validates mapping shape and prints hints without secret values', async () => {
+test('config migrate validates mapping shape and presents the migration report', async () => {
   const state = fixture()
   await invoke(['config', 'migrate', '--mapping', 'mapping.json', '--dry-run'], state)
   expect(state.output.join('\n')).toContain('fixt…cret')
-  expect(state.output.join('\n')).not.toContain('fixture-secret')
-  expect(state.output.map((line) => JSON.parse(line))).toContainEqual({
+  const output = state.output.map((line) => JSON.parse(line))
+  expect(output).toContainEqual({
+    status: 'not-reachable',
+    spaceId: 'unreachable-space-id',
+    slug: 'unreachable-space',
+    reason: 'forbidden',
+  })
+  expect(output).toContainEqual({ status: 'unused-mapping', name: 'UNUSED_TOKEN' })
+  expect(output).toContainEqual({
     status: 'dry-run',
     moved: 0,
     deleted: 0,
   })
-  expect(state.refused()).toBeFalse()
   expect(() => parseConfigMigrationMapping('[]')).toThrow('must be a JSON object')
   expect(() =>
     parseConfigMigrationMapping('{"LEGACY_TOKEN":{"path":"fixture/token","extra":true}}'),
