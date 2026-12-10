@@ -10,6 +10,9 @@ export const RECORD_CONNECTION_ENV_NAMES = new Set([
   'BOTTEGA_RECORD_MIGRATE_URL',
 ])
 
+export const RECORD_CONNECTION_WORKER_REFUSAL =
+  'record database connections are withheld from workers; the architect session runs work that needs one'
+
 const ALLOW_ENV_EXACT = new Set([
   'PATH',
   'HOME',
