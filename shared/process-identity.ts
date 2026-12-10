@@ -118,7 +118,7 @@ export function processCommandLine(pid: number): string | null {
   try {
     const { process: inspected } = observeBoundedSubprocess(
       'ps',
-      ['/bin/ps', '-p', String(pid), '-o', 'command='],
+      ['/bin/ps', '-ww', '-p', String(pid), '-o', 'command='],
       {
         stdout: 'pipe',
         stderr: 'pipe',

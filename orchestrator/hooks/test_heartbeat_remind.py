@@ -1,7 +1,9 @@
 import importlib.util
 import os
+import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 import hook_paths
@@ -14,6 +16,26 @@ SPEC.loader.exec_module(heartbeat_remind)
 
 
 class DetachedDispatchTest(unittest.TestCase):
+    def test_real_process_scan_ignores_narrow_columns(self):
+        session_id = "live-heartbeat-session"
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "import time; time.sleep(30)",
+                "padding-" * 20,
+                "/runtime/copy/orch-heartbeat.sh",
+                session_id,
+            ]
+        )
+        try:
+            with patch.dict(os.environ, {"COLUMNS": "40"}, clear=False):
+                os.environ.pop("BOTTEGA_HEARTBEAT_PROCESS_LIST", None)
+                self.assertTrue(heartbeat_remind.heartbeat_armed(session_id))
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+
     def test_checkout_arm_text_stays_on_the_main_checkout(self):
         self.assertEqual(
             hook_paths.arm_context("session-1", checkout=True, executable=None),

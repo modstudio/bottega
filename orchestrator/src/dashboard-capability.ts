@@ -8,9 +8,7 @@ import {
   type DashboardCapability,
 } from '../../shared/dashboard-capability.ts'
 import { PRODUCT_CLI_ENTRYPOINT } from '../../shared/install-root.ts'
-import { observeBoundedSubprocess, pidAlive } from '../../shared/process-identity.ts'
-
-const DASHBOARD_CAPABILITY_PS_TIMEOUT_MS = 10_000
+import { pidAlive, processCommandLine } from '../../shared/process-identity.ts'
 
 export function dashboardServeCommand(command: string): boolean {
   const words = command.trim().split(/\s+/)
@@ -69,17 +67,8 @@ export function dashboardCapabilityAuthorized(): boolean {
       !pidAlive(capability.pid)
     )
       return false
-    const { process: observed } = observeBoundedSubprocess(
-      'ps',
-      ['ps', '-p', String(capability.pid), '-o', 'command='],
-      {
-        stdout: 'pipe',
-        stderr: 'pipe',
-      },
-      DASHBOARD_CAPABILITY_PS_TIMEOUT_MS,
-    )
-    if (observed.exitCode !== 0) return false
-    return dashboardServeCommand(String(observed.stdout ?? ''))
+    const command = processCommandLine(capability.pid)
+    return command !== null && dashboardServeCommand(command)
   } catch {
     return false
   }

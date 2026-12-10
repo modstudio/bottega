@@ -150,7 +150,7 @@ export function processTable(): ProcessInventory {
   try {
     const { process: p, error } = observeBoundedSubprocess(
       'ps',
-      ['ps', '-axo', 'pid=,ppid=,pgid=,command='],
+      ['ps', '-ww', '-axo', 'pid=,ppid=,pgid=,command='],
       {
         stdout: 'pipe',
         stderr: 'pipe',

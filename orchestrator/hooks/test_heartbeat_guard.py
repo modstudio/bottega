@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,26 @@ class Result:
 
 
 class HeartbeatGuardRunIdentityTest(unittest.TestCase):
+    def test_real_process_scan_ignores_narrow_columns(self):
+        session_id = "live-heartbeat-session"
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "import time; time.sleep(30)",
+                "padding-" * 20,
+                "/runtime/copy/orch-heartbeat.sh",
+                session_id,
+            ]
+        )
+        try:
+            with patch.dict(os.environ, {"COLUMNS": "40"}, clear=False):
+                os.environ.pop("BOTTEGA_HEARTBEAT_PROCESS_LIST", None)
+                self.assertTrue(heartbeat_guard.heartbeat_armed(session_id))
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+
     def test_requests_alone_print_nothing(self):
         output = io.StringIO()
         with (
