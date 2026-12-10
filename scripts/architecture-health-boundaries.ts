@@ -118,6 +118,7 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/health/doctor-record.ts',
       'orchestrator/src/health/doctor-reporter.ts',
       'orchestrator/src/health/launch-agent-doctor.ts',
+      'orchestrator/src/health/local-model-tunnel-remedy.ts',
       'orchestrator/src/focused-test/focused-test-decision.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/project/main-checkout-invariant.ts',
