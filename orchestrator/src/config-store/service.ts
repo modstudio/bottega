@@ -70,6 +70,7 @@ export type DeleteConfigInput = Pick<
   SetConfigInput,
   'path' | 'project' | 'scope' | 'account' | 'mode' | 'environment'
 >
+export type ConfigValueComparison = 'absent' | 'equal' | 'different'
 
 export function configValueAddress(input: {
   path: string
@@ -378,6 +379,36 @@ async function resolveConfigValue(
   return { path, variable: selected.variable, type: selected.type, value }
 }
 
+async function compareConfigValue(
+  deps: ConfigStoreDeps,
+  input: SetConfigInput,
+): Promise<ConfigValueComparison> {
+  const address = configValueAddress(input)
+  const rows = await deps.record.list(
+    { path: address.path },
+    { destinationSpaceId: input.project.destinationSpaceId },
+  )
+  const row = rows.find(
+    (candidate) =>
+      candidate.path === address.path &&
+      candidate.scope === address.scope &&
+      candidate.projectId === address.projectId &&
+      candidate.mode === address.mode &&
+      candidate.environment === address.environment,
+  )
+  if (!row) return 'absent'
+  const expectedReach = configReach(input)
+  if (
+    row.type !== input.type ||
+    JSON.stringify(row.reachSpaceIds ?? null) !== JSON.stringify(expectedReach)
+  )
+    return 'different'
+  const value = isSecretConfigType(row.type)
+    ? await deps.crypto.open({ row, spaceId: input.project.destinationSpaceId })
+    : row.plainValue
+  return value === input.value ? 'equal' : 'different'
+}
+
 async function deleteConfigValue(deps: ConfigStoreDeps, input: DeleteConfigInput) {
   const destinationSpaceId = input.project.destinationSpaceId
   const address = configValueAddress(input)
@@ -523,6 +554,7 @@ export function createConfigStore(deps: ConfigStoreDeps) {
   return {
     getConfig: (path: string, project: ConfigProject, selectors: ConfigReadSelectors = {}) =>
       selectedConfigValue(deps, path, project, selectors),
+    compareConfigValue: (input: SetConfigInput) => compareConfigValue(deps, input),
     setConfig: (input: SetConfigInput) => setConfigValue(deps, input),
     listConfig: (project: ConfigProject, pathPrefix?: string) =>
       listConfigValues(deps, project, pathPrefix),

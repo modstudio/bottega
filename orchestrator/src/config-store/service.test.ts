@@ -135,6 +135,34 @@ async function resolvedValue(
   )
 }
 
+test('exact comparison returns absent, equal, and different without exposing plain or secret values', async () => {
+  const { store } = fixture()
+  const target = project()
+  const plain = {
+    path: 'fixture/url',
+    type: 'url' as const,
+    value: 'https://example.test',
+    project: target,
+    scope: 'shared' as const,
+  }
+  const secret = {
+    path: 'fixture/token',
+    type: 'token' as const,
+    value: 'fixture-secret',
+    project: target,
+    scope: 'personal' as const,
+  }
+  expect(await store.compareConfigValue(plain)).toBe('absent')
+  await store.setConfig(plain)
+  await store.setConfig(secret)
+  expect(await store.compareConfigValue(plain)).toBe('equal')
+  expect(await store.compareConfigValue({ ...plain, value: 'https://different.test' })).toBe(
+    'different',
+  )
+  expect(await store.compareConfigValue(secret)).toBe('equal')
+  expect(await store.compareConfigValue({ ...secret, value: 'different-secret' })).toBe('different')
+})
+
 test('set then resolve plain and secret values without exposing a secret in list output', async () => {
   const { store } = fixture()
   const target = project()
