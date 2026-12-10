@@ -2,6 +2,7 @@
 /** Canonical identities, overrides, and operator commands for Bottega's own credentials. */
 
 import { PLATFORM_SLUG } from './brand.ts'
+import { replacementConfigPath } from './config-path-replacements.ts'
 import { configVariable } from './config-store.ts'
 import { type CredentialMetadataFields, credentialIdentityPath } from './credential.ts'
 import { RECORD_MIGRATE_SECRET_NAME } from './record-migrate-secret.ts'
@@ -32,13 +33,12 @@ export const RECORD_REHEARSAL_OPERATOR_CREDENTIAL = {
 } as const satisfies OperatorCredentialDefinition
 
 export function operatorCredentialSetCommand(definition: OperatorCredentialDefinition): string {
-  const { provider, name, type } = definition.identity
-  return `${PLATFORM_SLUG} config set ${credentialIdentityPath(provider, name, type)} --project ${PLATFORM_SLUG}`
+  return `${PLATFORM_SLUG} config set ${operatorCredentialPath(definition)} --project ${PLATFORM_SLUG}`
 }
 
 function operatorCredentialPath(definition: OperatorCredentialDefinition): string {
   const { provider, name, type } = definition.identity
-  return credentialIdentityPath(provider, name, type)
+  return replacementConfigPath(credentialIdentityPath(provider, name, type))
 }
 
 export function operatorCredentialResolveCommand(definition: OperatorCredentialDefinition): string {

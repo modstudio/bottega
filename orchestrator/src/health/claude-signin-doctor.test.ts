@@ -60,7 +60,7 @@ test('doctor reports a missing wrapper and token with both remedies', () => {
     lines: [
       'claude sign-in on · missing · would use none',
       `  ${PLATFORM_SLUG} machine setup apply`,
-      `  ${PLATFORM_SLUG} config set anthropic/oauth-token --account`,
+      `  ${PLATFORM_SLUG} config set claude-code/oauth/token --account`,
     ],
     failed: true,
   })

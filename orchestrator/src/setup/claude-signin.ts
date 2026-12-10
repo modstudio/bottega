@@ -14,6 +14,7 @@ import {
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { replacementConfigPath } from '../../../shared/config-path-replacements.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
@@ -78,10 +79,12 @@ export function renderClaudeSignin(input: {
   const platformBin = shellQuote(input.bottegaBin)
   const project = shellQuote(input.project)
   const environmentFile = input.environmentFile.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
-  const credential = credentialIdentityPath(
-    CLAUDE_OAUTH_IDENTITY.provider,
-    CLAUDE_OAUTH_IDENTITY.name,
-    CLAUDE_OAUTH_IDENTITY.type,
+  const credential = replacementConfigPath(
+    credentialIdentityPath(
+      CLAUDE_OAUTH_IDENTITY.provider,
+      CLAUDE_OAUTH_IDENTITY.name,
+      CLAUDE_OAUTH_IDENTITY.type,
+    ),
   )
   return {
     environment: `# Managed by ${PLATFORM_SLUG} machine setup.

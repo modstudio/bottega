@@ -2,6 +2,7 @@
 /** Pure detection of unknown command mentions in customer guide Markdown. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { RETIRED_COMMAND_WORDS } from '../../../shared/retired-command-spellings.ts'
 
 export type UnknownCommandMention = {
   mention: string
@@ -62,6 +63,11 @@ function markdownCommandLines(body: string): string[] {
 
 function unknownBottegaMention(tokens: string[], known: ReadonlySet<string>): string | null {
   const words = tokens.slice(1)
+  const spelling = words.join(' ')
+  const retired = RETIRED_COMMAND_WORDS.find(
+    (command) => spelling === command || spelling.startsWith(`${command} `),
+  )
+  if (retired) return `${PLATFORM_SLUG} ${retired}`
   let matched = ''
   for (let length = words.length; length > 0; length -= 1) {
     const candidate = `${PLATFORM_SLUG} ${words.slice(0, length).join(' ')}`

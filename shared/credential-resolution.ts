@@ -2,6 +2,7 @@
 /** Pure payer-resolution rules and the refusal shape for a credential that must be set. */
 
 import { PLATFORM_SLUG } from './brand.ts'
+import { replacementConfigPath } from './config-path-replacements.ts'
 import { configResolutionOrder, type ResolutionScope } from './config-store.ts'
 import {
   type CredentialEnvironment,
@@ -78,7 +79,9 @@ type CredentialSetTarget = {
 
 /** One refusal shape for every credential that must be set: names the binding and the exact set command. */
 function credentialSetRemedy(target: CredentialSetTarget): string {
-  const name = credentialIdentityPath(target.provider, target.name, target.type)
+  const name = replacementConfigPath(
+    credentialIdentityPath(target.provider, target.name, target.type),
+  )
   const bindOption = target.account
     ? ' --account'
     : target.projectName

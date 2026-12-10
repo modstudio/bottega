@@ -26,6 +26,15 @@ test('classifies command citations against the complete registered path', () => 
   ).toEqual([`${PLATFORM_SLUG} question ruling lst`])
 })
 
+test('refuses a registered compatibility shim when cited as a remedy', () => {
+  expect(
+    remedyCommandCitationFindings(
+      'run \`${PLATFORM_SLUG} credential resolve anthropic/oauth-token --project bottega\`',
+      [...known, 'credential', 'credential resolve'],
+    ),
+  ).toEqual([`${PLATFORM_SLUG} credential resolve`])
+})
+
 test('skips prose and allowlisted non-command phrases while accepting a registered command', () => {
   expect(remedyCommandCitationFindings('${PLATFORM_SLUG} binary is unavailable', known)).toEqual([])
   expect(remedyCommandCitationFindings('${PLATFORM_SLUG} task client refuses', known)).toEqual([])

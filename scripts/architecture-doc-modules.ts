@@ -236,7 +236,10 @@ export const docModules: DocModule[] = [
     './docs.ts',
     './doc-write-space.ts',
   ]),
-  module('orchestrator/src/doc/doc-command-mentions.ts', ['../../../shared/brand.ts']),
+  module('orchestrator/src/doc/doc-command-mentions.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/retired-command-spellings.ts',
+  ]),
   module('orchestrator/src/doc/doc-hosted-write-operation.ts', [
     '../record/record-write-authority.ts',
     './doc-revision-store.ts',
