@@ -2,6 +2,7 @@
 /** Adapts the one config-store factory to the signed-in record and project register. */
 
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { configClient } from '../../../shared/config-client.ts'
 import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
 import {
@@ -59,7 +60,7 @@ export async function runtimeConfigProject(input: {
   const memberships = parseRecordSpaceMemberships(who.memberships)
   if (input.space) {
     const decision = recordSpaceOwnerDestination(
-      'bottega config set',
+      `${PLATFORM_SLUG} config set`,
       { space: input.space },
       [],
       memberships,

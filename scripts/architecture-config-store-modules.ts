@@ -35,6 +35,7 @@ export const configStoreModules = [
   ]),
   module('orchestrator/src/config-store/runtime.ts', [
     '../../../shared/bounded-fetch.ts',
+    '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
     '../../../shared/record-api-url.ts',
     '../../../shared/record-remedies.ts',
