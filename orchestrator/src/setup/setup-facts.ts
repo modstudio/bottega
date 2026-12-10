@@ -1,6 +1,6 @@
 // concern: setup-facts
 /** Owns read-only machine setup facts. Must not know the store, registered agents, routing, or CLI grammar. */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { which } from 'bun'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { type InstallationKind, installationIdentity } from '../../../shared/install-root.ts'
@@ -40,8 +40,10 @@ import {
   gatherScheduleLingerFact,
   gatherScheduleSetupFacts,
   gatherScheduleUserFact,
+  scheduleUserManagerAvailable,
 } from './setup-schedule-runtime.ts'
 import { gatherSetupSettingsFact, type SetupSettingsFact } from './setup-settings-fact.ts'
+import { isWslProcVersion, procVersion } from './wsl-systemd-remedy.ts'
 
 const COMMAND_TIMEOUT_MS = 3_000
 
@@ -63,6 +65,7 @@ export type SetupFactsCapture = {
   installationKind?: InstallationKind | null
   schedules?: ScheduleSetupFact[]
   installedRetiredScheduleLabels?: string[]
+  scheduleManager?: boolean | null
   scheduleLinger?: boolean | null
   scheduleUser?: string | null
   recordApiUrl: string
@@ -102,6 +105,7 @@ export type SetupFacts = {
   installationKind: InstallationKind | null
   schedules: ScheduleSetupFact[]
   installedRetiredScheduleLabels: string[]
+  scheduleManager: boolean | null
   scheduleLinger: boolean | null
   scheduleUser: string | null
   recordApiUrl: string
@@ -140,6 +144,7 @@ export function classifySetupFacts(capture: SetupFactsCapture): SetupFacts {
     installationKind: capture.installationKind ?? null,
     schedules: capture.schedules ?? [],
     installedRetiredScheduleLabels: capture.installedRetiredScheduleLabels ?? [],
+    scheduleManager: capture.scheduleManager ?? null,
     scheduleLinger: capture.scheduleLinger ?? null,
     scheduleUser: capture.scheduleUser ?? null,
     recordApiUrl: capture.recordApiUrl,
@@ -147,7 +152,7 @@ export function classifySetupFacts(capture: SetupFactsCapture): SetupFacts {
     os: {
       platform: capture.platform,
       arch: capture.arch,
-      wsl: capture.platform === 'linux' && /microsoft|wsl/i.test(capture.procVersion ?? ''),
+      wsl: capture.platform === 'linux' && isWslProcVersion(capture.procVersion),
     },
     bun: capture.bun,
     node: { path: capture.node.path, version: capturedCliVersion(capture.node.version) },
@@ -209,15 +214,6 @@ function runCommand(argv: string[]): CommandCapture {
 
 function versionCapture(path: string | null): CommandCapture | null {
   return path ? captureCliVersion(path) : null
-}
-
-function procVersion(): string | null {
-  if (process.platform !== 'linux') return null
-  try {
-    return readFileSync('/proc/version', 'utf8')
-  } catch {
-    return null
-  }
 }
 
 /** Gather bounded, read-only observations without consulting agent registration rows. */
@@ -318,6 +314,10 @@ export async function gatherSetupFacts(
     installationKind,
     schedules: installationKind === 'distribution' ? gatherScheduleSetupFacts() : [],
     installedRetiredScheduleLabels: gatherInstalledRetiredScheduleLabels(),
+    scheduleManager:
+      installationKind === 'distribution' && process.platform === 'linux'
+        ? scheduleUserManagerAvailable(process.platform)
+        : null,
     scheduleLinger: installationKind === 'distribution' ? gatherScheduleLingerFact() : null,
     scheduleUser: installationKind === 'distribution' ? gatherScheduleUserFact() : null,
     recordApiUrl: resolveRecordApiUrl(),

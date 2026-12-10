@@ -57,6 +57,14 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       'Keep SSH wake-hook rendering and setup-owned file reconciliation independent of setup presentation and stores.',
   },
   {
+    name: 'wsl-systemd-remedy-boundary',
+    file: 'orchestrator/src/setup/wsl-systemd-remedy.ts',
+    allowed: ['node:fs'],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep WSL proc-version classification and systemd remedy text independent of setup presentation and schedule application.',
+  },
+  {
     name: 'setup-facts-boundary',
     file: 'orchestrator/src/setup/setup-facts.ts',
     allowed: [
@@ -80,6 +88,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-schedule-policy.ts',
       './setup-schedule-runtime.ts',
       './setup-settings-fact.ts',
+      './wsl-systemd-remedy.ts',
       '../../../shared/bounded-process.ts',
     ],
     typeOnlyAllowed: [],
@@ -271,6 +280,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-toolchain.ts',
       './browser-tools.ts',
       './claude-signin.ts',
+      './wsl-systemd-remedy.ts',
     ],
     typeOnlyAllowed: [
       '../../../shared/machine-config.ts',
@@ -535,6 +545,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/state-directory.ts',
       './setup-schedule-policy.ts',
       './setup-schedule-removal.ts',
+      './wsl-systemd-remedy.ts',
     ],
     typeOnlyAllowed: [],
     reason:

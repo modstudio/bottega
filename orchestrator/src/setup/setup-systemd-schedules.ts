@@ -27,6 +27,7 @@ import {
   scheduledMaintenanceLabels,
 } from './setup-schedule-policy.ts'
 import { decideSkippedScheduleRemoval } from './setup-schedule-removal.ts'
+import { isWslProcVersion, procVersion, wslSystemdSteps } from './wsl-systemd-remedy.ts'
 
 function systemdUnitDirectory(values: ScheduleRenderValues): string {
   const configHome = process.env.XDG_CONFIG_HOME || join(values.home, '.config')
@@ -114,11 +115,20 @@ export function gatherScheduleUserFact(): string {
   return userInfo().username
 }
 
-function requireSystemdUserManager(): string {
-  const systemctl = systemctlPath()
-  if (systemctl && systemdUserManagerAvailable()) return systemctl
+export function requireSystemdUserManager(
+  deps: {
+    systemctl?: () => string | null
+    managerAvailable?: () => boolean
+    procVersion?: () => string | null
+  } = {},
+): string {
+  const systemctl = (deps.systemctl ?? systemctlPath)()
+  if (systemctl && (deps.managerAvailable ?? systemdUserManagerAvailable)()) return systemctl
+  const wsl = isWslProcVersion((deps.procVersion ?? procVersion)())
   throw new Error(
-    'systemd user manager is unavailable; run setup from a login session that has a systemd user manager',
+    `systemd user manager is unavailable; ${
+      wsl ? wslSystemdSteps() : 'run setup from a login session that has a systemd user manager'
+    }`,
   )
 }
 
