@@ -571,7 +571,7 @@ describe('tracker register', () => {
   test('only projects that declare a usable tracker are polled', async () => {
     const results = await ingestTrackers()
     expect(results.map((result) => result.project)).toEqual(['alpha'])
-    expect(results[0]!.skipped).toContain('fixture-no-credentials/mcp/url')
+    expect(results[0]!.skipped).toContain('alpha/mcp/url')
     expect(settingValue('collect.trackers.at')).toBeString()
     expect(trackerLegError(results)).toBeNull()
   })
