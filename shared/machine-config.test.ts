@@ -202,6 +202,12 @@ describe('machine config resolution', () => {
     ).toEqual({ value: 7778, source: { kind: 'default' } })
   })
 
+  test('reads an environment override without requiring a machine config path', () => {
+    expect(readMachineValue('record.api_url', { BOTTEGA_RECORD_API_URL: 'https://record.test' })).toBe(
+      'https://record.test',
+    )
+  })
+
   test('warns once when a legacy environment variable supplies the value', () => {
     const warnings: string[] = []
     const warned = new Set<string>()

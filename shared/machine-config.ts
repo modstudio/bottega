@@ -201,6 +201,14 @@ export type MachineConfigKey = keyof typeof MACHINE_CONFIG
 type MachineConfigValue<Key extends MachineConfigKey> =
   (typeof MACHINE_CONFIG)[Key]['type'] extends 'integer' ? number : string
 
+function hasMachineEnvironmentValue(key: MachineConfigKey, env: ConfigEnvironment): boolean {
+  const entry: MachineConfigEntry = MACHINE_CONFIG[key]
+  return Boolean(
+    (entry.environment && env[entry.environment] !== undefined) ||
+      (entry.legacyEnvironment && env[entry.legacyEnvironment] !== undefined),
+  )
+}
+
 const warnedMachineConfigMessages = new Set<string>()
 
 function writeWarning(message: string): void {
@@ -800,6 +808,16 @@ export function readMachineValue<Key extends MachineConfigKey>(
   key: Key,
   env: ConfigEnvironment = process.env,
 ): MachineConfigValue<Key> {
+  if (hasMachineEnvironmentValue(key, env))
+    return resolveMachineValue(
+      MACHINE_CONFIG,
+      env,
+      {},
+      key,
+      'process environment',
+      writeWarning,
+      warnedMachineConfigMessages,
+    ).value
   const path = machineConfigPath(env)
   return resolveMachineValue(
     MACHINE_CONFIG,
@@ -816,6 +834,16 @@ export function readMachineValueWithSource<Key extends MachineConfigKey>(
   key: Key,
   env: ConfigEnvironment = process.env,
 ): { value: MachineConfigValue<Key>; source: MachineValueSource } {
+  if (hasMachineEnvironmentValue(key, env))
+    return resolveMachineValue(
+      MACHINE_CONFIG,
+      env,
+      {},
+      key,
+      'process environment',
+      writeWarning,
+      warnedMachineConfigMessages,
+    )
   const path = machineConfigPath(env)
   const parsed = readMachineFile(path)
   return resolveMachineValue(
