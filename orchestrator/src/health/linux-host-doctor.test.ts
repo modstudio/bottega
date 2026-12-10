@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LinuxHostFacts } from '../setup/linux-host-notices.ts'
 import { wslSystemdSteps } from '../setup/wsl-systemd-remedy.ts'
 import { linuxHostDoctorReport } from './linux-host-doctor.ts'
@@ -32,9 +33,7 @@ test('prints one passing Linux host line when setup sees no gaps', () => {
 })
 
 test('prints shared non-blocking WSL and linger notices with their fixes', () => {
-  expect(
-    report({ wsl: true, scheduleManager: false, scheduleLinger: false }).lines,
-  ).toEqual([
+  expect(report({ wsl: true, scheduleManager: false, scheduleLinger: false }).lines).toEqual([
     'linux host',
     `  systemd user manager is unavailable in WSL; run ${wslSystemdSteps()}`,
     '  systemd user timers stop at logout because linger is off; run loginctl enable-linger operator',
@@ -57,9 +56,9 @@ test('prints every schedule gap with the setup fix without failing doctor', () =
   expect(result).toEqual({
     lines: [
       'linux host',
-      '  com.user.orch-sweep missing; run bottega machine setup apply',
-      '  com.user.orch-sweep not-loaded; run bottega machine setup apply',
-      '  com.user.orch-sweep definition-drifted; run bottega machine setup apply',
+      `  com.user.orch-sweep missing; run ${PLATFORM_SLUG} machine setup apply`,
+      `  com.user.orch-sweep not-loaded; run ${PLATFORM_SLUG} machine setup apply`,
+      `  com.user.orch-sweep definition-drifted; run ${PLATFORM_SLUG} machine setup apply`,
     ],
     failed: false,
   })
@@ -69,7 +68,7 @@ test('reports unreadable schedule facts with the reading command', () => {
   expect(report({ schedules: null })).toEqual({
     lines: [
       'linux host',
-      '  could not read schedule units; run systemctl --user list-units bottega-*',
+      `  could not read schedule units; run systemctl --user list-units ${PLATFORM_SLUG}-*`,
     ],
     failed: false,
   })

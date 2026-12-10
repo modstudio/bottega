@@ -17,6 +17,7 @@ import {
   missingHarnessInstallPrerequisites,
   neededHarnesses,
 } from './harness-install-prerequisites.ts'
+import { linuxHostNotices } from './linux-host-notices.ts'
 import {
   providerCredentialTrustNotices,
   type SetupCredentialTrustFact,
@@ -30,7 +31,6 @@ import type { SetupFacts } from './setup-facts.ts'
 import type { GitHubTokenProbe } from './setup-gh-sign-in.ts'
 import { githubTokenSetRemedy } from './setup-github-token.ts'
 import type { LegacyPathSymlink } from './setup-legacy-path.ts'
-import { linuxHostNotices } from './linux-host-notices.ts'
 import {
   HARNESS_MCP_CATALOGUE,
   type HarnessInstallRoute,
@@ -458,18 +458,20 @@ function machineNotices(
     }
   }
   notices.push(...dockerNotices(machine, repositories))
-  notices.push(
-    ...linuxHostNotices({
-      platform: machine.os.platform,
-      wsl: machine.os.wsl,
-      installationKind: machine.installationKind,
-      machineLevel: machine.machineLevel,
-      schedules: machine.schedules,
-      scheduleManager: machine.scheduleManager,
-      scheduleLinger: machine.scheduleLinger,
-      scheduleUser: machine.scheduleUser,
-    }),
-  )
+  if (machine.os) {
+    notices.push(
+      ...linuxHostNotices({
+        platform: machine.os.platform,
+        wsl: machine.os.wsl,
+        installationKind: machine.installationKind,
+        machineLevel: machine.machineLevel,
+        schedules: machine.schedules,
+        scheduleManager: machine.scheduleManager,
+        scheduleLinger: machine.scheduleLinger,
+        scheduleUser: machine.scheduleUser,
+      }),
+    )
+  }
   if (
     machine.installationKind === 'distribution' &&
     (machine.os?.platform === undefined || !schedulePlatformSupported(machine.os.platform))

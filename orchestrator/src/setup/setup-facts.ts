@@ -23,6 +23,7 @@ import { localReachable } from '../agent/model-host.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
 import { type DockerSetupFact, gatherDockerSetupFact } from './docker-prerequisites.ts'
 import { harnessInstallPrerequisiteAvailability } from './harness-install-prerequisites.ts'
+import type { LinuxHostFacts } from './linux-host-notices.ts'
 import { resolveSetupClaudeMcpBin } from './setup-claude-mcp-bin.ts'
 import { classifyGitHubAuthStatus } from './setup-gh-sign-in.ts'
 import {
@@ -44,7 +45,6 @@ import {
 } from './setup-schedule-runtime.ts'
 import { gatherSetupSettingsFact, type SetupSettingsFact } from './setup-settings-fact.ts'
 import { isWslProcVersion, procVersion } from './wsl-systemd-remedy.ts'
-import type { LinuxHostFacts } from './linux-host-notices.ts'
 
 const COMMAND_TIMEOUT_MS = 3_000
 
@@ -292,10 +292,7 @@ function readOrUnknown<T>(read: () => T, unknown: T): T {
 /** Gather only the host observations shared by setup and Linux doctor. */
 export function gatherLinuxHostFacts(readers: LinuxHostFactReaders = {}): LinuxHostFacts {
   const platform = readers.platform ?? process.platform
-  const installationKind = readOrUnknown(
-    readers.installationKind ?? readInstallationKind,
-    null,
-  )
+  const installationKind = readOrUnknown(readers.installationKind ?? readInstallationKind, null)
   const distribution = installationKind === 'distribution'
   return {
     platform,

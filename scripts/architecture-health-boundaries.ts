@@ -36,6 +36,7 @@ export const healthModules = [
   {
     file: 'orchestrator/src/health/linux-host-doctor.ts',
     allowed: [
+      'shared/brand.ts',
       'orchestrator/src/setup/linux-host-notices.ts',
       'orchestrator/src/setup/setup-facts.ts',
     ],
@@ -146,6 +147,7 @@ export const healthBoundarySpecs: ImportBoundary[] = [
     name: 'linux-host-doctor-boundary',
     file: 'orchestrator/src/health/linux-host-doctor.ts',
     allowed: [
+      'shared/brand.ts',
       'orchestrator/src/setup/linux-host-notices.ts',
       'orchestrator/src/setup/setup-facts.ts',
     ],

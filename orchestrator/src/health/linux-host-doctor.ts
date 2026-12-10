@@ -1,6 +1,7 @@
 // concern: linux-host-doctor
 /** Reports shared Linux setup notices without reading host facts a second way. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { linuxHostNotices, scheduleGaps } from '../setup/linux-host-notices.ts'
 import { gatherLinuxHostFacts } from '../setup/setup-facts.ts'
 
@@ -23,7 +24,7 @@ export function linuxHostDoctorReport(
   }
   if (facts.schedules === null) {
     lines.push(
-      '  could not read schedule units; run systemctl --user list-units bottega-*',
+      `  could not read schedule units; run systemctl --user list-units ${PLATFORM_SLUG}-*`,
     )
   }
   for (const gap of gaps) {

@@ -69,7 +69,11 @@ export function scheduleGaps(schedules: ScheduleSetupFact[] | null): ScheduleGap
   return schedules.flatMap((schedule) => {
     const gaps: ScheduleGap[] = []
     if (!schedule.installed)
-      gaps.push({ label: schedule.label, kind: 'missing', fix: `${PLATFORM_SLUG} machine setup apply` })
+      gaps.push({
+        label: schedule.label,
+        kind: 'missing',
+        fix: `${PLATFORM_SLUG} machine setup apply`,
+      })
     if (!schedule.loaded)
       gaps.push({
         label: schedule.label,
