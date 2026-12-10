@@ -61,6 +61,10 @@ const image = {
   created: '2026-12-09T12:00:00Z',
   labels: { [machineLabel]: 'linux-1' },
 }
+const primaryIps = [
+  { id: 33, type: 'ipv4' as const, ip: '192.0.2.1', labels: { [machineLabel]: 'linux-1' } },
+  { id: 44, type: 'ipv6' as const, ip: '2001:db8::/64', labels: { [machineLabel]: 'linux-1' } },
+]
 
 function requestParts(input: RequestInfo | URL, init?: RequestInit) {
   const request = input instanceof Request ? input : new Request(input, init)
@@ -86,6 +90,8 @@ test('issues every Hetzner call with the account token and declared request shap
     if (url.pathname === '/v1/actions/11') return json({ action })
     if (url.pathname === '/v1/images/55') return json({ image })
     if (url.pathname === '/v1/images') return json({ images: [image] })
+    if (url.pathname === '/v1/primary_ips') return json({ primary_ips: primaryIps })
+    if (url.pathname === '/v1/ssh_keys') return json({ ssh_keys: [{ id: 66 }, { id: 77 }] })
     if (url.pathname === '/v1/primary_ips/33') return json({ primary_ip: { id: 33 } })
     if (url.pathname === '/v1/servers' && request.method === 'POST')
       return json({ server: serverResponse, action })
@@ -111,6 +117,8 @@ test('issues every Hetzner call with the account token and declared request shap
   expect(await client.getAction(11)).toEqual(action)
   expect(await client.getImage(55)).toEqual(image)
   expect(await client.listImagesByLabel(`${machineLabel}=linux-1`)).toEqual([image])
+  expect(await client.listPrimaryIpsByLabel(`${machineLabel}=linux-1`)).toEqual(primaryIps)
+  expect(await client.listSshKeyIds()).toEqual([66, 77])
   await client.deleteImage(55)
   await client.updatePrimaryIp(33, {
     autoDelete: false,
@@ -126,6 +134,7 @@ test('issues every Hetzner call with the account token and declared request shap
       ipv6Id: 44,
       sshKeyIds: [66],
       labels: { [machineLabel]: 'linux-1' },
+      userData: '#cloud-config\nssh_deletekeys: false\n',
     }),
   ).toEqual({ server, action })
   await client.deleteServer(22)
@@ -158,6 +167,13 @@ test('issues every Hetzner call with the account token and declared request shap
       query: `?label_selector=${PLATFORM_SLUG}-machine%3Dlinux-1&type=snapshot`,
       body: null,
     },
+    {
+      method: 'GET',
+      path: '/v1/primary_ips',
+      query: `?label_selector=${PLATFORM_SLUG}-machine%3Dlinux-1`,
+      body: null,
+    },
+    { method: 'GET', path: '/v1/ssh_keys', query: '', body: null },
     { method: 'DELETE', path: '/v1/images/55', query: '', body: null },
     {
       method: 'PUT',
@@ -176,6 +192,7 @@ test('issues every Hetzner call with the account token and declared request shap
         image: 55,
         ssh_keys: [66],
         labels: { [machineLabel]: 'linux-1' },
+        user_data: '#cloud-config\nssh_deletekeys: false\n',
         public_net: { ipv4: 33, ipv6: 44 },
       },
     },
@@ -214,7 +231,7 @@ test('setting the account token clears the missing-token refusal', async () => {
   await expect(
     createHetznerClient({ resolveCredential: async () => ({ state: 'absent' }) }),
   ).rejects.toThrow(
-    `credential hetzner/token does not resolve on this machine\nrefusal: hetzner.token-missing\ncleared by: ${PLATFORM_SLUG} credential set hetzner/token --account`,
+    `credential hetzner/token does not resolve on this machine\nrefusal: hetzner.token-missing\ncleared by: ${PLATFORM_SLUG} config set hetzner/token --account`,
   )
   expect(called).toBe(false)
   await createHetznerClient({ resolveCredential: resolveToken })

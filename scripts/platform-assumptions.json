@@ -17,14 +17,11 @@
   },
   "baseline": {
     "hub/src/doctor.ts": { "wrongPlatformRemedy": 1 },
-    "orchestrator/src/agent/model-host.ts": { "macosConstruct": 1 },
-    "orchestrator/src/health/doctor.ts": { "macosConstruct": 2 },
     "orchestrator/src/health/launch-agent-doctor.ts": { "macosConstruct": 4 },
     "orchestrator/src/record/record-tunnel-error.ts": { "wrongPlatformRemedy": 1 },
     "orchestrator/src/sandbox/sandbox.ts": { "macosConstruct": 2 },
     "orchestrator/src/setup/launchd-owners.ts": { "wrongPlatformRemedy": 1 },
     "scripts/architecture-setup-modules.ts": { "macosConstruct": 1 },
-    "scripts/check-gitleaks.ts": { "macosConstruct": 1 },
     "scripts/sync/main": { "macosConstruct": 2 },
     "shared/operator-notification.ts": { "macosConstruct": 1 }
   }

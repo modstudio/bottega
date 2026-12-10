@@ -13,7 +13,9 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { configVariable } from '../../../shared/config-store.ts'
 import { setMachineValue } from '../../../shared/machine-config.ts'
+import { CLAUDE_OAUTH_ENV_NAME } from '../agent/claude-oauth-token.ts'
 import type { Project } from '../project/projects.ts'
 import {
   applyClaudeSignin,
@@ -63,8 +65,24 @@ test('rendered files reference the credential and prepend the shim directory', (
     binDirectory: '/state/claude-signin/bin',
     environmentFile: '/state/claude-signin/env.sh',
   })
-  expect(rendered.shim).toContain('credential resolve anthropic/oauth-token')
+  expect(rendered.shim).toContain(
+    `config run --project '${PLATFORM_SLUG}' --path claude-code/oauth/token -- "$real_claude" "$@"`,
+  )
   expect(rendered.environment).toContain("PATH='/state/claude-signin/bin'")
+})
+
+test('rendered shim uses the config path variable without reassigning it', () => {
+  const rendered = renderClaudeSignin({
+    bottegaBin: `/opt/${PLATFORM_SLUG}/bin/${PLATFORM_SLUG}`,
+    project: PLATFORM_SLUG,
+    binDirectory: '/state/claude-signin/bin',
+    environmentFile: '/state/claude-signin/env.sh',
+  })
+  const path = rendered.shim.match(/--path ([^ ]+) --/)?.[1]
+
+  expect(path).toBeDefined()
+  expect(configVariable(path!)).toBe(CLAUDE_OAUTH_ENV_NAME)
+  expect(rendered.shim).not.toContain(`export ${CLAUDE_OAUTH_ENV_NAME}=`)
 })
 
 function expectEnvironmentReordersPath(shell: string): void {
@@ -315,7 +333,7 @@ test('bash login resolves claude to the shim after an Ubuntu-style profile finis
 
 test('apply refuses a missing token with the credential set remedy', async () => {
   await expect(applyClaudeSignin(null, { HOME: temporaryRoot() })).rejects.toThrow(
-    `${PLATFORM_SLUG} credential set anthropic/oauth-token --account`,
+    `${PLATFORM_SLUG} config set claude-code/oauth/token --account`,
   )
 })
 
@@ -501,7 +519,7 @@ exit "\${FAKE_EXIT-0}"
     `#!/bin/sh
 while [ "$1" != -- ]; do shift; done
 shift
-CLAUDE_CODE_OAUTH_TOKEN=fixture-token; export CLAUDE_CODE_OAUTH_TOKEN
+${CLAUDE_OAUTH_ENV_NAME}=fixture-token; export ${CLAUDE_OAUTH_ENV_NAME}
 exec "$@"
 `,
   )

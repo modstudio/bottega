@@ -536,13 +536,13 @@ describe('record doctor agent secrets', () => {
     )
 
     expect(missing[0]?.detail).toBe(
-      `permanent: secret is not set\ncleared by: ${PLATFORM_SLUG} machine config secret set MISSING_KEY`,
+      `permanent: secret is not set\ncleared by: ${PLATFORM_SLUG} config set <path>`,
     )
     expect(sealedEmpty[0]?.detail).toBe(
-      `permanent: secret is sealed empty\ncleared by: ${PLATFORM_SLUG} machine config secret set SEALED_EMPTY_KEY`,
+      `permanent: secret is sealed empty\ncleared by: ${PLATFORM_SLUG} config set <path>`,
     )
     expect(empty[0]?.detail).toBe(
-      `permanent: secret is set but empty\ncleared by: ${PLATFORM_SLUG} machine config secret set EMPTY_KEY`,
+      `permanent: secret is set but empty\ncleared by: ${PLATFORM_SLUG} config set <path>`,
     )
   })
 

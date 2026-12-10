@@ -1,7 +1,7 @@
 import { type TrackerSource, trackerSourceFor } from '../../shared/trackers.ts'
 import { formatCollectLeaseRefusal, type LeaseGuard, withLease } from './collect.ts'
 import { observeTrackerTask } from './ingest/trackers.ts'
-import { credentials, Mcp } from './mcp.ts'
+import { credentials, Mcp, trackerCredentialRefusal } from './mcp.ts'
 import { projects, type RegisteredProject } from './projects.ts'
 import { DuplicateTaskError, duplicateCandidates, listTasks, showTask } from './task.ts'
 import { projectOwningTaskKey, taskProjectResolutionRefusal } from './task-identity.ts'
@@ -155,7 +155,7 @@ export async function createTrackerOwnedTask(
   const env = tracker.envPrefix ?? project.settings.envPrefix
   if (!env) throw new Error(`project ${project.name} has no usable tracker configured`)
   const auth = await credentials(project.name)
-  if (!auth) throw new Error(`credentials for ${project.name} tracker do not resolve`)
+  if (!auth) throw new Error(await trackerCredentialRefusal(project.name))
   const client = new Mcp(auth.url, auth.token)
   try {
     await client.initialize()

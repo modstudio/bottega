@@ -26,7 +26,7 @@ export function secretScanRefusal(
     .join(', ')
   return (
     `secret scan refused ${addressOf(input)}: ${findings}\n` +
-    `cleared by: remove the credential; keep it with ${PLATFORM_SLUG} machine config secret set, ` +
+    `cleared by: remove the credential; keep it with ${PLATFORM_SLUG} config set <path>, ` +
     'the keychain, or ~/.claude/.env, and reference it by name'
   )
 }

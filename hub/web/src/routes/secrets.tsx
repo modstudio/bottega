@@ -296,7 +296,7 @@ function CredentialsTab({
       {credentials.untypedCount > 0 ? (
         <Callout
           tone="neutral"
-          title={`${credentials.untypedCount} sealed configuration ${credentials.untypedCount === 1 ? 'key is not a typed credential. List it' : 'keys are not typed credentials. List them'} with ${PLATFORM_SLUG} machine config secret list.`}
+          title={`${credentials.untypedCount} sealed configuration ${credentials.untypedCount === 1 ? 'key is not a typed config value. List it' : 'keys are not typed config values. List them'} with ${PLATFORM_SLUG} config list.`}
         />
       ) : null}
     </>

@@ -24,7 +24,7 @@ REHEARSAL RESTORE 123
 REHEARSAL MIGRATE 45
 REHEARSAL PASS ${hash}`
 
-test('re-runs through the main binary with only the credential environment name on argv', () => {
+test('re-runs through config with the operator override only inside the rename script', () => {
   const mainCheckout = `/projects/${PLATFORM_SLUG}`
   const decision = rehearsalCredentialDecision(
     {},
@@ -35,25 +35,24 @@ test('re-runs through the main binary with only the credential environment name 
     kind: 'rerun',
     argv: [
       `${mainCheckout}/bin/${PLATFORM_SLUG}`,
-      'credential',
-      'resolve',
-      'fly/rehearsal/token',
+      'config',
+      'run',
       '--project',
       PLATFORM_SLUG,
-      '--reveal-to-env',
-      'BOTTEGA_RECORD_REHEARSAL_FLY_TOKEN',
+      '--path',
+      'fly/rehearsal/token',
       '--',
+      'sh',
+      '-c',
+      'export BOTTEGA_RECORD_REHEARSAL_FLY_TOKEN="$FLY_REHEARSAL_TOKEN"; unset FLY_REHEARSAL_TOKEN; exec "$@"',
+      'sh',
       '/opt/bun',
       'scripts/record-rehearse.ts',
       '--fixture',
     ],
   })
   if (decision.kind !== 'rerun') throw new Error('expected rerun decision')
-  const reveal = decision.argv.indexOf('--reveal-to-env')
-  expect(decision.argv.filter((value) => value === 'BOTTEGA_RECORD_REHEARSAL_FLY_TOKEN')).toEqual([
-    'BOTTEGA_RECORD_REHEARSAL_FLY_TOKEN',
-  ])
-  expect(decision.argv[reveal + 1]).toBe('BOTTEGA_RECORD_REHEARSAL_FLY_TOKEN')
+  expect(decision.argv.join(' ').match(/BOTTEGA_RECORD_REHEARSAL_FLY_TOKEN/g)).toHaveLength(1)
 })
 
 test('uses a present override without re-running the script', () => {
@@ -81,7 +80,7 @@ test('refuses a missing main binary with both credential remedies', () => {
     ),
   })
   expect(decision.kind === 'refuse' ? decision.message : '').toContain(
-    `pipe the app-scoped token on stdin to: ${PLATFORM_SLUG} credential set fly/rehearsal/token --project ${PLATFORM_SLUG}`,
+    `pipe the app-scoped token on stdin to: ${PLATFORM_SLUG} config set fly/rehearsal/token --project ${PLATFORM_SLUG}`,
   )
 })
 

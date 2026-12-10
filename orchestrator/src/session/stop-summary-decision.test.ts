@@ -32,6 +32,17 @@ const owed = (age = 0) => ({
 })
 
 describe('Stop summary decision', () => {
+  test('the first line names the machine after the time', () => {
+    expect(decideStopSummary(facts({ machineShortName: 'gx10-e5d9' })).lines[0]).toBe(
+      `${SAID} · gx10-e5d9`,
+    )
+  })
+
+  test('no stored or an empty machine name leaves the time alone', () => {
+    expect(decideStopSummary(facts({ machineShortName: null })).lines[0]).toBe(SAID)
+    expect(decideStopSummary(facts({ machineShortName: '' })).lines[0]).toBe(SAID)
+  })
+
   test('nothing pending is exactly the quiet line', () => {
     expect(decideStopSummary(facts())).toEqual({
       lines: [SAID, 'Nothing waiting on you'],

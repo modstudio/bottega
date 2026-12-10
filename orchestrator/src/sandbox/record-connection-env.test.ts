@@ -1,10 +1,7 @@
 import { expect, test } from 'bun:test'
 import {
-  assertRecordConnectionResolutionAllowed,
   isForwardedChildEnvName,
   RECORD_CONNECTION_ENV_NAMES,
-  RECORD_CONNECTION_WORKER_REFUSAL,
-  recordConnectionResolverRefusal,
   withheldClassNamesForwardedFrom,
 } from './record-connection-env.ts'
 
@@ -31,24 +28,4 @@ test('a parent environment holding both record connection names forwards neither
       'PATH',
     ]),
   ).toEqual([])
-})
-
-test('a worker process is refused when resolving a record connection name', () => {
-  expect(recordConnectionResolverRefusal('BOTTEGA_RECORD_URL', true)).toBe(
-    `BOTTEGA_RECORD_URL: ${RECORD_CONNECTION_WORKER_REFUSAL}`,
-  )
-  expect(recordConnectionResolverRefusal('BOTTEGA_RECORD_MIGRATE_URL', true)).toContain(
-    'BOTTEGA_RECORD_MIGRATE_URL',
-  )
-  expect(() =>
-    assertRecordConnectionResolutionAllowed(['BOTTEGA_RECORD_URL'], { BOTTEGA_DEPTH: '1' }),
-  ).toThrow('BOTTEGA_RECORD_URL')
-})
-
-test('other named secrets still resolve in a worker, and the architect session still resolves record URLs', () => {
-  expect(recordConnectionResolverRefusal('OPENAI_API_KEY', true)).toBeNull()
-  expect(recordConnectionResolverRefusal('BOTTEGA_RECORD_URL', false)).toBeNull()
-  expect(() =>
-    assertRecordConnectionResolutionAllowed(['OPENAI_API_KEY', 'BOTTEGA_RECORD_URL'], {}),
-  ).not.toThrow()
 })

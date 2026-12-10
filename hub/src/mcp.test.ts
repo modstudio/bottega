@@ -4,17 +4,155 @@ import type { ConfigValue, ConfigValueRecordReadClient } from '../../shared/conf
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
 import {
   credentials,
+  credentialRefusalText,
   failureDetail,
   MCP_PROTOCOL_VERSION,
   Mcp,
   type McpExchange,
   mcpClientOptions,
+  trackerCredentialRefusal,
 } from './mcp.ts'
 
 const originalFetch = globalThis.fetch
 
 afterEach(() => {
   globalThis.fetch = originalFetch
+})
+
+describe('tracker credential refusal', () => {
+  const resolution = (
+    statuses: Array<['url' | 'token', 'resolved' | 'missing' | 'blank']>,
+    sessionMissing = false,
+  ) => ({
+    sessionMissing,
+    paths: statuses.map(([type, status]) => ({
+      path: `starship/mcp/${type}`,
+      type,
+      status,
+    })),
+  })
+
+  test('names an absent URL and its config command', () => {
+    expect(
+      credentialRefusalText(
+        'starship',
+        resolution([
+          ['url', 'missing'],
+          ['token', 'resolved'],
+        ]),
+      ),
+    ).toBe(
+      'credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: bottega config set starship/mcp/url --project starship --type url)',
+    )
+  })
+
+  test('names an absent token and its secret command', () => {
+    expect(
+      credentialRefusalText(
+        'starship',
+        resolution([
+          ['url', 'resolved'],
+          ['token', 'missing'],
+        ]),
+      ),
+    ).toBe(
+      'credentials for starship tracker do not resolve: starship/mcp/token did not resolve (set it with: bottega config set starship/mcp/token --project starship --type token)',
+    )
+  })
+
+  test('names both absent config paths in URL then token order', () => {
+    expect(
+      credentialRefusalText(
+        'starship',
+        resolution([
+          ['url', 'missing'],
+          ['token', 'missing'],
+        ]),
+      ),
+    ).toBe(
+      'credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: bottega config set starship/mcp/url --project starship --type url); starship/mcp/token did not resolve (set it with: bottega config set starship/mcp/token --project starship --type token)',
+    )
+  })
+
+  test('distinguishes a stored blank token from an absent one', () => {
+    expect(
+      credentialRefusalText(
+        'starship',
+        resolution([
+          ['url', 'resolved'],
+          ['token', 'blank'],
+        ]),
+      ),
+    ).toBe(
+      'credentials for starship tracker do not resolve: starship/mcp/token is stored but blank (set it with: bottega config set starship/mcp/token --project starship --type token)',
+    )
+  })
+
+  test('keeps the bare refusal when a second read finds both credentials', () => {
+    expect(
+      credentialRefusalText(
+        'starship',
+        resolution([
+          ['url', 'resolved'],
+          ['token', 'resolved'],
+        ]),
+      ),
+    ).toBe('credentials for starship tracker do not resolve')
+  })
+
+  test('names the sign-in command when the record session is missing', () => {
+    expect(credentialRefusalText('starship', resolution([], true))).toBe(
+      'credentials for starship tracker do not resolve: record session is missing (sign in with: bottega record sign-in)',
+    )
+  })
+
+  test('re-reads the failed credentials without exposing a value', async () => {
+    const tokenRow: ConfigValue = {
+      id: crypto.randomUUID(),
+      path: 'starship/mcp/token',
+      variable: 'STARSHIP_MCP_TOKEN',
+      type: 'token',
+      mode: 'default',
+      environment: 'local',
+      scope: 'space',
+      projectId: null,
+      reachSpaceIds: null,
+      envelope: 'sealed:resolved-token-value',
+      dekId: crypto.randomUUID(),
+      hint: null,
+      rowVersion: 1,
+      updatedAt: new Date(0).toISOString(),
+    }
+    const refusal = await trackerCredentialRefusal('starship', {
+      readToken: async () => 'session-token',
+      hosted: () =>
+        ({
+          whoami: async () => ({
+            user: { id: 'user-id' },
+            activeSpaceId: 'space-id',
+            personalSpaceId: null,
+            memberships: [{ space_id: 'space-id', slug: 'team', permission: 'write' }],
+          }),
+        }) as ConfigClient,
+      record: () =>
+        ({
+          list: async ({ path }: { path?: string }) =>
+            path === tokenRow.path ? [tokenRow] : [],
+          get: async () => tokenRow,
+        }) as ConfigValueRecordReadClient,
+      project: async () => ({
+        id: null,
+        spaceId: 'space-id',
+        destinationSpaceId: 'space-id',
+      }),
+      opener: () => async () => 'resolved-token-value',
+    })
+
+    expect(refusal).toBe(
+      'credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: bottega config set starship/mcp/url --project starship --type url)',
+    )
+    expect(refusal).not.toContain('resolved-token-value')
+  })
 })
 
 describe('Mcp tool discovery', () => {

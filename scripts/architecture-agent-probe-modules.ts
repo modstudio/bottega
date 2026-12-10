@@ -52,6 +52,8 @@ export const agentProbeModules = [
   ]),
   module('orchestrator/src/agent/claude-oauth-token.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/config-path-replacements.ts',
+    '../../../shared/credential.ts',
     '../../../shared/record-remedies.ts',
     '../../../shared/secret-resolution-failure.ts',
     '../config/credential-service.ts',

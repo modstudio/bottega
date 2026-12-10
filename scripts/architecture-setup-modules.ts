@@ -28,6 +28,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       'node:fs/promises',
       'node:path',
       '../../../shared/brand.ts',
+      '../../../shared/config-path-replacements.ts',
       '../../../shared/credential.ts',
       '../../../shared/machine-config.ts',
       '../../../shared/self-spawn.ts',
@@ -38,6 +39,22 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     typeOnlyAllowed: ['../project/projects.ts'],
     reason:
       'Keep Claude sign-in rendering and setup-owned file reconciliation independent of setup presentation and command grammar.',
+  },
+  {
+    name: 'ssh-wake-boundary',
+    file: 'orchestrator/src/setup/ssh-wake.ts',
+    allowed: [
+      'node:fs/promises',
+      'node:path',
+      '../../../shared/brand.ts',
+      '../../../shared/machine-config.ts',
+      '../../../shared/self-spawn.ts',
+      '../record/machine-name.ts',
+      '../recipe/env-file.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep SSH wake-hook rendering and setup-owned file reconciliation independent of setup presentation and stores.',
   },
   {
     name: 'setup-facts-boundary',
@@ -140,6 +157,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-state-file.ts',
       './browser-tools.ts',
       './claude-signin.ts',
+      './ssh-wake.ts',
     ],
     typeOnlyAllowed: [],
     reason:
@@ -264,6 +282,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-gh-sign-in.ts',
       './setup-mcp-config.ts',
       './setup-notice-types.ts',
+      './ssh-wake.ts',
     ],
     reason:
       'Keep setup proposals pure and independent of stores, filesystems, commands, and processes.',
@@ -341,6 +360,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-facts.ts',
       './setup-mcp.ts',
       './setup-mcp-config.ts',
+      './ssh-wake.ts',
     ],
     reason: 'Keep setup action planning pure and independent of stores, adapters, and commands.',
   },
@@ -361,6 +381,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-schedule-runtime.ts',
       './browser-tools.ts',
       './claude-signin.ts',
+      './ssh-wake.ts',
     ],
     typeOnlyAllowed: [
       '../../../shared/machine-config.ts',

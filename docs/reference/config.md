@@ -10,6 +10,7 @@ typed configuration values
 - [bottega config get](#bottega-config-get)
 - [bottega config help](#bottega-config-help)
 - [bottega config list](#bottega-config-list)
+- [bottega config migrate](#bottega-config-migrate)
 - [bottega config run](#bottega-config-run)
 - [bottega config set](#bottega-config-set)
 
@@ -26,6 +27,7 @@ typed configuration values
 - [bottega config get](./config.md#bottega-config-get)
 - [bottega config help](./config.md#bottega-config-help)
 - [bottega config list](./config.md#bottega-config-list)
+- [bottega config migrate](./config.md#bottega-config-migrate)
 - [bottega config run](./config.md#bottega-config-run)
 - [bottega config set](./config.md#bottega-config-set)
 
@@ -106,11 +108,26 @@ list reachable values across all scopes
 
 - [bottega config](./config.md#bottega-config)
 
+## bottega config migrate
+
+**Synopsis:** `bottega config migrate --mapping <file> [--dry-run]`
+
+move legacy sealed values into typed configuration paths
+
+### Options
+
+- `--mapping <file>`: JSON map from legacy variable or typed key to a path and a sealed type
+- `--dry-run`: open and report every move without writing or deleting
+
+### Related
+
+- [bottega config](./config.md#bottega-config)
+
 ## bottega config run
 
 **Synopsis:** `bottega config run [argv...]`
 
-run a command with requested config values
+run with --path values, all --project values, or named paths in a project
 
 ### Options
 

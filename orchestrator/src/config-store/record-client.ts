@@ -24,6 +24,16 @@ export type ConfigValueWrite = ConfigValueAddress &
 
 type Transport = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
+export class ConfigValueRecordClientError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ConfigValueRecordClientError'
+    this.status = status
+  }
+}
+
 export function createConfigValueRecordClient(input: {
   baseUrl: string
   token: string
@@ -41,7 +51,10 @@ export function createConfigValueRecordClient(input: {
     const response = await transport(`${input.baseUrl}${path}`, { ...init, headers })
     const body = (await response.json()) as T & { error?: string }
     if (!response.ok)
-      throw new Error(body.error ?? `config value route returned HTTP ${response.status}`)
+      throw new ConfigValueRecordClientError(
+        response.status,
+        body.error ?? `config value route returned HTTP ${response.status}`,
+      )
     return body
   }
   return {

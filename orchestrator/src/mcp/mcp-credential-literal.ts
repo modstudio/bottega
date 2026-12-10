@@ -49,8 +49,8 @@ export function literalCredentialLines(
   return findings.map(({ server, key, where }) => {
     const remedy =
       where === 'header'
-        ? `store the value with ${PLATFORM_SLUG} machine config secret set, then serve it from a headersHelper`
-        : `store the value with ${PLATFORM_SLUG} machine config secret set, then launch the server's command through ${PLATFORM_SLUG} machine config secret run --name ${key} -- <command>`
+        ? `store the value with ${PLATFORM_SLUG} config set <path>, then serve it from a headersHelper`
+        : `store the value with ${PLATFORM_SLUG} config set <path>, then launch the server's command through ${PLATFORM_SLUG} config run --path <path> -- <command>`
     return `project ${project} MCP server ${server} holds a literal credential in ${where} ${key}; ${remedy}`
   })
 }

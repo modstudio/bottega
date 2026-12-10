@@ -46,8 +46,13 @@ export async function openHostedSecretRow(
       identity,
     })
   } catch (error) {
-    if (error instanceof HostedOpenError && error.reason === 'missing-wrap')
+    if (isHostedSecretNotOpenableHere(error))
       throw await missingHostedDataKeyWrapError(client, identity, local)
     throw error
   }
+}
+
+/** Whether an open failed because this machine holds no wrap of the row's data key. */
+export function isHostedSecretNotOpenableHere(error: unknown): boolean {
+  return error instanceof HostedOpenError && error.reason === 'missing-wrap'
 }

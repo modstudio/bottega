@@ -113,6 +113,7 @@ export const MACHINE_CONFIG = {
   },
   'machine.sleep.idle_minutes': { type: 'integer', default: 30 },
   'machine.sleep.keep_snapshots': { type: 'integer', default: 2 },
+  'machine.wake.ssh_hosts': { type: 'string', default: '' },
   ...DELEGATION_MACHINE_CONFIG,
   'model_host.url': {
     environment: 'BOTTEGA_MODEL_HOST_URL',

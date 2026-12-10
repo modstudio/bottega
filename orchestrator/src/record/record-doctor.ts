@@ -368,7 +368,7 @@ const DOCTOR_TRANSIENT_REMEDY = {
 
 /** The detail for a name that did not resolve, naming which of the two empties the store held. */
 function unresolvedAgentSecretDetail(name: string, sealedEmpty: boolean): string {
-  return `permanent: secret ${sealedEmpty ? 'is sealed empty' : 'is not set'}\ncleared by: ${PLATFORM_SLUG} machine config secret set ${name}`
+  return `permanent: secret ${sealedEmpty ? 'is sealed empty' : 'is not set'}\ncleared by: ${PLATFORM_SLUG} config set <path>`
 }
 
 /** Resolve each distinct enabled-agent secret once without exposing its value. */
@@ -389,7 +389,7 @@ export async function agentSecretChecks(
       try {
         const { values, sealedEmpty } = await resolver([name])
         const resolved = values[name]
-        const remedy = `\ncleared by: ${PLATFORM_SLUG} machine config secret set ${name}`
+        const remedy = `\ncleared by: ${PLATFORM_SLUG} config set <path>`
         if (resolved === undefined)
           return {
             name: `agent API key secret ${name}`,

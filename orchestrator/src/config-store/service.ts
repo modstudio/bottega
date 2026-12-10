@@ -36,11 +36,20 @@ import {
   wrapsForRecipients,
 } from '../config/data-key-access.ts'
 import {
+  RECORD_CONNECTION_ENV_NAMES,
+  RECORD_CONNECTION_WORKER_REFUSAL,
+} from '../sandbox/record-connection-env.ts'
+import {
   type ConfigCheckTransport,
   declaredConfigCheck,
   runDeclaredConfigCheck,
 } from './provider-check.ts'
-import type { ConfigValue, ConfigValueAddress, ConfigValueRecordClient } from './record-client.ts'
+import {
+  type ConfigValue,
+  type ConfigValueAddress,
+  type ConfigValueRecordClient,
+  ConfigValueRecordClientError,
+} from './record-client.ts'
 
 export type ConfigSetScope = 'personal' | 'shared'
 export type { ConfigProject, ConfigReadSelectors }
@@ -76,6 +85,7 @@ export type DeleteConfigInput = Pick<
   SetConfigInput,
   'path' | 'project' | 'scope' | 'account' | 'mode' | 'environment'
 >
+export type ConfigValueComparison = 'absent' | 'equal' | 'different'
 
 export function configValueAddress(input: {
   path: string
@@ -175,22 +185,9 @@ export function createHostedConfigStoreCrypto(client: HostedConfigClient): Confi
 }
 
 async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Promise<ListedConfig> {
-  if (!validateConfigValue(input.type, input.value))
-    throw new Error(
-      `config ${input.path} is not a valid ${input.type}; provide a valid value and retry`,
-    )
+  const reachable = await checkConfigValueWrite(deps, input)
   const destinationSpaceId = input.project.destinationSpaceId
-  const reachable = await configCandidates(deps, undefined, input.project)
   const variable = configVariable(input.path)
-  if (isReservedConfigVariable(variable))
-    throw new Error(
-      `config ${input.path} generates reserved variable ${variable}; choose another path`,
-    )
-  const collision = configVariableCollision(input.path, reachable)
-  if (collision)
-    throw new Error(
-      `config ${input.path} generates ${collision.variable}, already used by ${collision.path}; choose a non-colliding path`,
-    )
   const address = configValueAddress(input)
   const existing = reachable.find(
     (row) =>
@@ -221,12 +218,13 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
     { destinationSpaceId },
   )
   try {
-    const readBack = isSecretConfigType(input.type)
-      ? await deps.crypto.open({
-          row: { ...written, envelope: secret?.envelope },
-          spaceId: destinationSpaceId,
-        })
-      : (await deps.record.get(address, { destinationSpaceId })).plainValue
+    const readBack = await openStoredValue(
+      deps,
+      isSecretConfigType(input.type)
+        ? { ...written, envelope: secret?.envelope }
+        : await deps.record.get(address, { destinationSpaceId }),
+      destinationSpaceId,
+    )
     if (readBack !== input.value) throw new Error('read-back value differs')
   } catch (error) {
     await deps.record.delete(
@@ -245,6 +243,25 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
   }
   const { envelope: _envelope, ...listed } = written
   return { ...listed, ownerSpaceId: destinationSpaceId }
+}
+
+async function checkConfigValueWrite(deps: ConfigStoreDeps, input: SetConfigInput) {
+  if (!validateConfigValue(input.type, input.value))
+    throw new Error(
+      `config ${input.path} is not a valid ${input.type}; provide a valid value and retry`,
+    )
+  const reachable = await configCandidates(deps, undefined, input.project)
+  const variable = configVariable(input.path)
+  if (isReservedConfigVariable(variable))
+    throw new Error(
+      `config ${input.path} generates reserved variable ${variable}; choose another path`,
+    )
+  const collision = configVariableCollision(input.path, reachable)
+  if (collision)
+    throw new Error(
+      `config ${input.path} generates ${collision.variable}, already used by ${collision.path}; choose a non-colliding path`,
+    )
+  return reachable
 }
 
 function configReach(input: SetConfigInput): string[] | null {
@@ -270,6 +287,10 @@ async function selectedConfigValue(
   return selectConfigValue(deps, path, project, selectors)
 }
 
+async function openStoredValue(deps: ConfigStoreDeps, row: ConfigValue, spaceId: string) {
+  return isSecretConfigType(row.type) ? deps.crypto.open({ row, spaceId }) : row.plainValue
+}
+
 async function resolveConfigValue(
   deps: ConfigStoreDeps,
   path: string,
@@ -279,6 +300,30 @@ async function resolveConfigValue(
   const selected = await selectedConfigValue(deps, path, project, selectors)
   const value = await openSelectedConfigValue(selected, deps.crypto.open)
   return { path, variable: selected.variable, type: selected.type, value }
+}
+
+async function compareConfigValue(
+  deps: ConfigStoreDeps,
+  input: SetConfigInput,
+): Promise<ConfigValueComparison> {
+  const address = configValueAddress(input)
+  let row: ConfigValue
+  try {
+    row = await deps.record.get(address, {
+      destinationSpaceId: input.project.destinationSpaceId,
+    })
+  } catch (error) {
+    if (error instanceof ConfigValueRecordClientError && error.status === 404) return 'absent'
+    throw error
+  }
+  const expectedReach = configReach(input)
+  if (
+    row.type !== input.type ||
+    JSON.stringify(row.reachSpaceIds ?? null) !== JSON.stringify(expectedReach)
+  )
+    return 'different'
+  const value = await openStoredValue(deps, row, input.project.destinationSpaceId)
+  return value === input.value ? 'equal' : 'different'
 }
 
 async function deleteConfigValue(deps: ConfigStoreDeps, input: DeleteConfigInput) {
@@ -321,6 +366,11 @@ async function runWithConfigValues<T>(
   ) => Promise<T>,
 ) {
   const selectedPaths = paths ?? (await selectedConfigPaths(deps, project, selectors))
+  if (
+    callerEnvironment.BOTTEGA_DEPTH !== undefined &&
+    selectedPaths.some((path) => RECORD_CONNECTION_ENV_NAMES.has(configVariable(path)))
+  )
+    throw new Error(RECORD_CONNECTION_WORKER_REFUSAL)
   const values = await Promise.all(
     selectedPaths.map((path) => resolveConfigValue(deps, path, project, selectors)),
   )
@@ -429,6 +479,8 @@ export function createConfigStore(deps: ConfigStoreDeps) {
   return {
     getConfig: (path: string, project: ConfigProject, selectors: ConfigReadSelectors = {}) =>
       selectedConfigValue(deps, path, project, selectors).then(listedConfig),
+    compareConfigValue: (input: SetConfigInput) => compareConfigValue(deps, input),
+    checkConfigValue: (input: SetConfigInput) => checkConfigValueWrite(deps, input).then(() => {}),
     setConfig: (input: SetConfigInput) => setConfigValue(deps, input),
     listConfig: (project: ConfigProject, pathPrefix?: string) =>
       listConfigValues(deps, project, pathPrefix),

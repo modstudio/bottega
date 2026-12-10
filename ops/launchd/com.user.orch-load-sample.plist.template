@@ -7,7 +7,7 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>__INSTALL_ROOT__/bin/bottega</string>
+        <string>__BOTTEGA_BIN__</string>
         <string>machine</string>
         <string>load</string>
         <string>sample</string>

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   credentialLinesFromRead,
   literalCredentialFindings,
@@ -19,6 +20,7 @@ test('reports a literal authorization header without rendering its value', () =>
   expect(lines).toHaveLength(1)
   expect(lines[0]).toContain('project example MCP server tracker')
   expect(lines[0]).toContain('header Authorization')
+  expect(lines[0]).toContain(`${PLATFORM_SLUG} config set <path>`)
   expect(lines[0]).not.toContain('literal-credential')
   expect(lines[0]).not.toContain('${')
 })
@@ -44,7 +46,8 @@ test('reports a literal secret-named environment value', () => {
   const findings = literalCredentialFindings(servers)
   expect(findings).toEqual([{ server: 'tracker', key: 'GITHUB_TOKEN', where: 'env' }])
   const lines = literalCredentialLines('example', findings)
-  expect(lines[0]).toContain('secret run --name GITHUB_TOKEN')
+  expect(lines[0]).toContain(`${PLATFORM_SLUG} config set <path>`)
+  expect(lines[0]).toContain(`${PLATFORM_SLUG} config run --path <path> -- <command>`)
   expect(lines[0]).not.toContain('headersHelper')
   expect(lines[0]).not.toContain('${')
 })

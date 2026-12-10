@@ -233,6 +233,7 @@ function linuxManagerUnavailable(
 }
 
 function restartLongRunningAfterRefresh(
+  platform: NodeJS.Platform,
   identity: InstallationIdentity,
   presentation: { log(value: string): void },
   deps: RefreshDependencies,
@@ -243,7 +244,9 @@ function restartLongRunningAfterRefresh(
   for (const result of results) {
     if (result.status === 'unreachable') {
       presentation.log(
-        `${result.label} could not be restarted because the launchd gui domain is unreachable; run ${result.command} from a login session`,
+        platform === 'linux'
+          ? `${result.label} could not be restarted because the systemd user manager is unreachable; run ${result.command} from a login session`
+          : `${result.label} could not be restarted because the launchd gui domain is unreachable; run ${result.command} from a login session`,
       )
     }
   }
@@ -333,7 +336,7 @@ async function refreshSupportedLaunchAgents(
         presentation,
       )
     : new Set<string>()
-  restartLongRunningAfterRefresh(identity, presentation, deps)
+  restartLongRunningAfterRefresh(platform, identity, presentation, deps)
   if (plan.labels.length === 0) return
   const after = readAfterApply(platform, identity, refresh)
   assertRefreshCompleted(plan, after.observations, refresh.requiredMaintenanceLabels, skippedLabels)

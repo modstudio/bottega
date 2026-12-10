@@ -10,7 +10,7 @@ import { trackedTestResidue } from '../../test/residue.ts'
 import { setContentionRolledThroughDay } from '../database/contention-rollup-state.ts'
 import { db } from '../database/db.ts'
 import { HOST_LOAD_LOG_NAME } from '../host-load-series.ts'
-import { hostLoadCommand } from './host-load.ts'
+import { hostLoadCommand, hostLoadSamplerRemedy } from './host-load.ts'
 
 const trackResidue = trackedTestResidue()
 let env: NodeJS.ProcessEnv
@@ -18,6 +18,14 @@ let env: NodeJS.ProcessEnv
 beforeEach(() => {
   const state = trackResidue(join(suiteDir, `host-load-command-${crypto.randomUUID()}`))
   env = { ...process.env, [STATE_HOME_ENV]: state }
+})
+
+test('the host-load sampler remedy follows the running platform', () => {
+  const linux = hostLoadSamplerRemedy('linux')
+  expect(linux).toBe(
+    'keep the orch-load-sample timer running (systemctl --user status orch-load-sample.timer)',
+  )
+  expect(hostLoadSamplerRemedy('darwin')).toBe('keep its launchd sampler job running')
 })
 
 test('an empty sample window refuses with the canonical log path', async () => {

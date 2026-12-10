@@ -110,11 +110,6 @@ export function credentialMachineTrustRemedy(facts: CredentialMachineTrustFacts)
   return steps.length === 1 ? trust : `on this machine, run \`${steps[0]}\`; then ${trust}`
 }
 
-export function spaceHasNoDataKeyRemedy(space: string): string {
-  const command = credentialMachineTrustCommands({ space }).register
-  return `record space ${space} has no data key yet; on this machine, run \`${command}\` to create it`
-}
-
 export function noDataKeyWrapRemedy(input: {
   space: string
   keyId: string

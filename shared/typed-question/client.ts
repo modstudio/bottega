@@ -20,7 +20,7 @@ const TYPESAFE_CREDENTIAL = {
   environment: 'local',
 } as const
 /** The command that configures the credential this client reads; every remedy names it. */
-export const TYPESAFE_CREDENTIAL_SET_COMMAND = `${PLATFORM_SLUG} credential set ${credentialIdentityPath(
+export const TYPESAFE_CREDENTIAL_SET_COMMAND = `${PLATFORM_SLUG} config set ${credentialIdentityPath(
   TYPESAFE_CREDENTIAL.provider,
   TYPESAFE_CREDENTIAL.name,
   TYPESAFE_CREDENTIAL.type,

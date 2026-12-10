@@ -1,5 +1,5 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { credentials, Mcp } from './mcp.ts'
+import { credentials, Mcp, trackerCredentialRefusal } from './mcp.ts'
 import { promoteNote, promotionTaskInput } from './note.ts'
 import { promotionTitleRefusal, requiredPromotionTitle } from './note-promotion-body.ts'
 import { getNote } from './note-read.ts'
@@ -60,7 +60,7 @@ export async function promoteNoteCommand(id: string, flags: PromotionFlags) {
     const env = tracker.envPrefix ?? project.settings.envPrefix
     if (!env) throw new Error(`project ${project.name} has no usable tracker configured`)
     const auth = await credentials(project.name)
-    if (!auth) throw new Error(`credentials for ${project.name} tracker do not resolve`)
+    if (!auth) throw new Error(await trackerCredentialRefusal(project.name))
     const client = new Mcp(auth.url, auth.token)
     try {
       await client.initialize()

@@ -14,13 +14,14 @@ import { recordWriteSpace } from '../../../shared/record-write-space.ts'
 import { parseCredentialReach, projectCredentialBinding } from '../config/credential-service.ts'
 import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
 import { projectByName } from '../project/projects.ts'
+import { createLegacyConfigReader } from './legacy-reader.ts'
+import { createConfigMigrationService } from './migrate-service.ts'
 import { createConfigValueRecordClient } from './record-client.ts'
 import { type ConfigProject, createConfigStore, createHostedConfigStoreCrypto } from './service.ts'
 
-export function runtimeConfigStore() {
+function configStoreFor(hosted: ReturnType<typeof configClient>) {
   const token = readRecordSessionToken()
   if (!token) throw new Error(RECORD_SIGN_IN_REMEDY)
-  const hosted = configClient()
   return createConfigStore({
     record: createConfigValueRecordClient({
       baseUrl: resolveRecordApiUrl().replace(/\/$/, ''),
@@ -32,6 +33,18 @@ export function runtimeConfigStore() {
       const who = await hosted.whoami()
       return { userId: who.user.id, personalSpaceId: who.personalSpaceId }
     },
+  })
+}
+
+export function runtimeConfigStore() {
+  return configStoreFor(configClient())
+}
+
+export function runtimeConfigMigration() {
+  const hosted = configClient()
+  return createConfigMigrationService({
+    store: configStoreFor(hosted),
+    legacy: createLegacyConfigReader(hosted),
   })
 }
 

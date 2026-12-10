@@ -40,7 +40,12 @@ export const sharedModules: ArchitectureModule[] = [
     './record-space-membership.ts',
     './trust-log-keys.ts',
   ]),
-  module('shared/credential-resolution.ts', ['./brand.ts', './config-store.ts', './credential.ts']),
+  module('shared/credential-resolution.ts', [
+    './brand.ts',
+    './config-path-replacements.ts',
+    './config-store.ts',
+    './credential.ts',
+  ]),
   module('shared/credential-value.ts', [
     './config-client.ts',
     './config-directory.ts',

@@ -40,12 +40,7 @@ import {
 import { rotationFixture } from './config-service-rotation.fixture.ts'
 import { planRotation } from './config-service-rotation-policy.ts'
 import { readCachedDisplayTimezone, writeCachedDisplayTimezone } from './display-timezone-cache.ts'
-import {
-  sealedEmptyRefusal,
-  sealSecretDecision,
-  secretDeleteRemedy,
-  secretSetRemedy,
-} from './secret-set-policy.ts'
+import { sealedEmptyRefusal, secretSetRemedy } from './secret-set-policy.ts'
 
 const roots: string[] = []
 let previousConfigHome: string | undefined, previousKeystore: string | undefined
@@ -367,33 +362,11 @@ test('hosted autonomy get reports the machine value that outranks it locally', a
   })
 })
 
-test('secret set refuses an empty piped value and names the key and both remedies', () => {
-  const decision = sealSecretDecision('EMPTY_KEY', '', 'user')
-  expect(decision.kind).toBe('refuse')
-  const refusal = decision.kind === 'refuse' ? decision.refusal : ''
-  expect(refusal).toContain('EMPTY_KEY')
-  expect(refusal).toContain('no value was sealed')
-  expect(refusal).toContain('stdin')
-  expect(refusal).toContain(secretSetRemedy('EMPTY_KEY', 'user'))
-  expect(refusal).toContain(secretDeleteRemedy('EMPTY_KEY', 'user'))
-  expect(refusal).not.toContain('--space')
-})
-
 test('a space-scope refusal names both repairs in the scope the set would have written', () => {
   expect(sealedEmptyRefusal('EMPTY_KEY', 'space', 'named-space')).toBe(
     `refusing to seal EMPTY_KEY: the value piped on stdin is empty, so no value was sealed\n` +
-      `cleared by: pipe the value on stdin to \`${PLATFORM_SLUG} machine config secret set EMPTY_KEY --space named-space\`, or remove the sealed value with \`${PLATFORM_SLUG} machine config secret delete EMPTY_KEY --space named-space\``,
+      `cleared by: pipe the value on stdin to \`${PLATFORM_SLUG} config set <path> --space named-space\`, or remove the sealed value with \`${PLATFORM_SLUG} config delete <path> --space named-space\``,
   )
-  expect(sealSecretDecision('EMPTY_KEY', '\n', 'space', 'named-space')).toEqual({
-    kind: 'refuse',
-    refusal: sealedEmptyRefusal('EMPTY_KEY', 'space', 'named-space'),
-  })
-})
-
-test('secret set refuses a value that is blank after its trailing newline', () => {
-  for (const piped of ['\n', '\r\n', '   \n', '\t', '   ']) {
-    expect(sealSecretDecision('EMPTY_KEY', piped, 'user').kind).toBe('refuse')
-  }
 })
 
 test('the service refuses a blank value before touching the store', async () => {
@@ -420,17 +393,6 @@ test('the service refuses a blank value before touching the store', async () => 
     }),
   ).rejects.toThrow(sealedEmptyRefusal('EMPTY_KEY', 'user'))
   expect(calls).toEqual([])
-})
-
-test('secret set seals the value without one trailing newline and keeps its other characters', () => {
-  expect(sealSecretDecision('TOKEN', 'fixture-token\n', 'user')).toEqual({
-    kind: 'seal',
-    value: 'fixture-token',
-  })
-  expect(sealSecretDecision('TOKEN', ' fixture-token ', 'user')).toEqual({
-    kind: 'seal',
-    value: ' fixture-token ',
-  })
 })
 
 test('the next secret operation rotates once only when a machine revocation is newer', async () => {
@@ -652,7 +614,7 @@ test('a sealed environment migration refusal names the repair in the scope it wo
     (error: Error) => error.message,
   )
   expect(refusal).toContain(
-    `run \`${PLATFORM_SLUG} machine config secret delete ORCH_RECORD_URL --space <slug>\`, then re-run ${PLATFORM_SLUG} machine setup apply`,
+    `run \`${PLATFORM_SLUG} config delete <path> --space <slug>\`, then re-run ${PLATFORM_SLUG} machine setup apply`,
   )
   expect(refusal).not.toContain('--scope')
 })

@@ -6,6 +6,7 @@ import {
   ProtocolError,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { hostedApiFetch } from '../../shared/bounded-fetch.ts'
 import { type ConfigClient, configClient } from '../../shared/config-client.ts'
 import {
@@ -13,6 +14,7 @@ import {
   type ConfigProject,
   type ConfigValueOpener,
   type ConfigValueRecordReadClient,
+  ConfigValueMissingError,
   createConfigValueRecordReadClient,
   createHostedConfigValueOpener,
   openSelectedConfigValue,
@@ -304,12 +306,33 @@ type CredentialDependencies = {
   opener?: (client: ConfigClient) => ConfigValueOpener
 }
 
-export async function credentials(
+type CredentialPathResolution = {
+  path: string
+  type: 'url' | 'token'
+  status: 'resolved' | 'missing' | 'blank'
+  value?: string
+}
+
+type CredentialResolution = {
+  sessionMissing: boolean
+  paths: CredentialPathResolution[]
+}
+
+async function resolveTrackerCredentials(
   name: string,
-  dependencies: CredentialDependencies = {},
-): Promise<{ url: string; token: string } | null> {
+  dependencies: CredentialDependencies,
+): Promise<CredentialResolution> {
+  const projectName = name.toLowerCase()
+  const paths = (['url', 'token'] as const).map((type) => ({
+    path: `${projectName}/mcp/${type}`,
+    type,
+  }))
   const sessionToken = await (dependencies.readToken ?? readRecordSessionTokenAsync)()
-  if (!sessionToken) return null
+  if (!sessionToken)
+    return {
+      sessionMissing: true,
+      paths: paths.map((path) => ({ ...path, status: 'missing' })),
+    }
   const hosted = (dependencies.hosted ?? configClient)()
   const record = dependencies.record
     ? dependencies.record(sessionToken)
@@ -327,15 +350,58 @@ export async function credentials(
         .whoami()
         .then((who) => ({ userId: who.user.id, personalSpaceId: who.personalSpaceId }))),
   }
-  const projectName = name.toLowerCase()
-  const [urlRow, tokenRow] = await Promise.all([
-    selectConfigValue(read, `${projectName}/mcp/url`, project),
-    selectConfigValue(read, `${projectName}/mcp/token`, project),
-  ])
   const open = (dependencies.opener ?? createHostedConfigValueOpener)(hosted)
-  const [url, token] = await Promise.all([
-    openSelectedConfigValue(urlRow, open),
-    openSelectedConfigValue(tokenRow, open),
-  ])
+  return {
+    sessionMissing: false,
+    paths: await Promise.all(
+      paths.map(async (path): Promise<CredentialPathResolution> => {
+        try {
+          const selected = await selectConfigValue(read, path.path, project)
+          const value = await openSelectedConfigValue(selected, open)
+          return value ? { ...path, status: 'resolved', value } : { ...path, status: 'blank' }
+        } catch (error) {
+          if (error instanceof ConfigValueMissingError) return { ...path, status: 'missing' }
+          throw error
+        }
+      }),
+    ),
+  }
+}
+
+export async function credentials(
+  name: string,
+  dependencies: CredentialDependencies = {},
+): Promise<{ url: string; token: string } | null> {
+  const resolution = await resolveTrackerCredentials(name, dependencies)
+  if (resolution.sessionMissing || resolution.paths.some((path) => path.status !== 'resolved'))
+    return null
+  const url = resolution.paths.find((path) => path.type === 'url')?.value
+  const token = resolution.paths.find((path) => path.type === 'token')?.value
   return url && token ? { url, token } : null
+}
+
+export function credentialRefusalText(
+  projectName: string,
+  resolution: Pick<CredentialResolution, 'sessionMissing' | 'paths'>,
+): string {
+  const normalizedProject = projectName.toLowerCase()
+  const prefix = `credentials for ${projectName} tracker do not resolve`
+  if (resolution.sessionMissing)
+    return `${prefix}: record session is missing (sign in with: ${PLATFORM_SLUG} record sign-in)`
+  const parts: string[] = []
+  for (const path of resolution.paths) {
+    if (path.status === 'resolved') continue
+    const state = path.status === 'blank' ? 'is stored but blank' : 'did not resolve'
+    parts.push(
+      `${path.path} ${state} (set it with: ${PLATFORM_SLUG} config set ${path.path} --project ${normalizedProject} --type ${path.type})`,
+    )
+  }
+  return parts.length === 0 ? prefix : `${prefix}: ${parts.join('; ')}`
+}
+
+export async function trackerCredentialRefusal(
+  projectName: string,
+  dependencies: CredentialDependencies = {},
+): Promise<string> {
+  return credentialRefusalText(projectName, await resolveTrackerCredentials(projectName, dependencies))
 }

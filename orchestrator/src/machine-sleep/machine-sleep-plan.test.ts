@@ -105,6 +105,8 @@ function stubClient(failAt?: string): {
           ),
         )
       },
+      listPrimaryIpsByLabel: async () => [],
+      listSshKeyIds: async () => [],
       deleteImage: async (id) => {
         deletedImageIds.push(id)
         return call('deleteImage', undefined)

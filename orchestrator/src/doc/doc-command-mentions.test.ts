@@ -10,6 +10,8 @@ const known = [
   `${PLATFORM_SLUG} doc canon hydrate`,
   `${PLATFORM_SLUG} score`,
   `${PLATFORM_SLUG} score pending`,
+  `${PLATFORM_SLUG} credential`,
+  `${PLATFORM_SLUG} credential resolve`,
 ]
 
 describe('customer guide command mentions', () => {
@@ -55,6 +57,11 @@ describe('customer guide command mentions', () => {
     ['table cell containing a known command', `| command | \`${PLATFORM_SLUG} task show\` |`, []],
     ['retired orchestrator mention', '`orch doc get guide`', [{ mention: 'orch doc get guide' }]],
     ['retired hub mention', '`hub task list`', [{ mention: 'hub task list' }]],
+    [
+      'registered retired platform mention',
+      `\`${PLATFORM_SLUG} credential resolve anthropic/oauth-token\``,
+      [{ mention: `${PLATFORM_SLUG} credential resolve` }],
+    ],
     ['prose containing the word', `Run ${PLATFORM_SLUG} to inspect the commands.`, []],
   ])('%s', (_name, body, expected) => {
     expect(unknownCommandMentions(body, known)).toEqual(expected)

@@ -43,6 +43,13 @@ test('a tunnel deploy adds its unconfigured remedy when the app is empty', () =>
   )
 })
 
+test('a Linux tunnel deploy names the machine setup installer', () => {
+  const remedy = recordTunnelUnconfiguredRemedy('linux')
+  expect(remedy).toBe(
+    `run ${PLATFORM_SLUG} machine config set --machine record.tunnel_app <fly-app>, then re-run ${PLATFORM_SLUG} machine setup apply to install record-tunnel.service`,
+  )
+})
+
 test('a non-tunnel record path keeps connection failures unchanged when the app is empty', () => {
   expect(
     recordTunnelFailure('Failed to connect', { tunnelApp: '', requiresTunnel: false }, 'linux'),

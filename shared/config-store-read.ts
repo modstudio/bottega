@@ -51,6 +51,13 @@ export type ListedConfig = Omit<ConfigValue, 'envelope'> & { ownerSpaceId: strin
 export type SelectedConfig = ConfigValue & { ownerSpaceId: string }
 type ResolvedConfigCandidate = SelectedConfig & ConfigCandidate
 
+export class ConfigValueMissingError extends Error {
+  constructor(readonly path: string) {
+    super(`config ${path} is missing; run ${PLATFORM_SLUG} config set ${path} --type <type>`)
+    this.name = 'ConfigValueMissingError'
+  }
+}
+
 type Transport = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
 export function createConfigValueRecordReadClient(input: {
@@ -160,10 +167,7 @@ export async function selectConfigValue(
     ),
     project.id,
   )
-  if (!selected)
-    throw new Error(
-      `config ${path} is missing; run ${PLATFORM_SLUG} config set ${path} --type <type>`,
-    )
+  if (!selected) throw new ConfigValueMissingError(path)
   return loadConfigValue(deps, selected)
 }
 

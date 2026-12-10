@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test'
-import type { ConfigValue, ConfigValueRecordClient } from './record-client.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import {
+  type ConfigValue,
+  type ConfigValueRecordClient,
+  ConfigValueRecordClientError,
+} from './record-client.ts'
 import { type ConfigStoreDeps, createConfigStore } from './service.ts'
 
 function fixture(options: { failOpen?: boolean } = {}) {
@@ -33,7 +38,7 @@ function fixture(options: { failOpen?: boolean } = {}) {
           row.mode === address.mode &&
           row.environment === address.environment,
       )
-      if (!found) throw new Error('not found')
+      if (!found) throw new ConfigValueRecordClientError(404, 'config value not found')
       const { ownerSpaceId: _owner, ...row } = found
       return row
     },
@@ -135,6 +140,50 @@ async function resolvedValue(
   )
 }
 
+test('exact comparison returns absent, equal, and different without exposing plain or secret values', async () => {
+  const { store } = fixture()
+  const target = project()
+  const plain = {
+    path: 'fixture/url',
+    type: 'url' as const,
+    value: 'https://example.test',
+    project: target,
+    scope: 'shared' as const,
+  }
+  const secret = {
+    path: 'fixture/token',
+    type: 'token' as const,
+    value: 'fixture-secret',
+    project: target,
+    scope: 'personal' as const,
+  }
+  expect(await store.compareConfigValue(plain)).toBe('absent')
+  await store.setConfig(plain)
+  await store.setConfig(secret)
+  expect(await store.compareConfigValue(plain)).toBe('equal')
+  expect(await store.compareConfigValue({ ...plain, value: 'https://different.test' })).toBe(
+    'different',
+  )
+  expect(await store.compareConfigValue(secret)).toBe('equal')
+  expect(await store.compareConfigValue({ ...secret, value: 'different-secret' })).toBe('different')
+  expect(await store.compareConfigValue({ ...plain, type: 'text' })).toBe('different')
+  expect(await store.compareConfigValue({ ...secret, type: 'password' })).toBe('different')
+
+  const account = {
+    path: 'fixture/account/token',
+    type: 'token' as const,
+    value: 'account-secret',
+    project: accountProject(),
+    scope: 'personal' as const,
+    account: true,
+    reachSpaceIds: ['project-space'],
+  }
+  await store.setConfig(account)
+  expect(await store.compareConfigValue({ ...account, reachSpaceIds: ['other-space'] })).toBe(
+    'different',
+  )
+})
+
 test('set then resolve plain and secret values without exposing a secret in list output', async () => {
   const { store } = fixture()
   const target = project()
@@ -188,6 +237,46 @@ test('a path whose variable collides with an account value in reach is refused',
       scope: 'shared',
     }),
   ).rejects.toThrow('generates STOPAL_MCP_URL, already used by stopal-mcp/url')
+})
+
+test('checkConfigValue refuses reserved variables, collisions, and invalid values', async () => {
+  const { store } = fixture()
+  const target = project()
+  await store.setConfig({
+    path: 'stopal-mcp/url',
+    type: 'url',
+    value: 'https://stored.example.test',
+    project: target,
+    scope: 'shared',
+  })
+
+  await expect(
+    store.checkConfigValue({
+      path: 'ld/preload/text',
+      type: 'text',
+      value: 'fixture-library',
+      project: target,
+      scope: 'shared',
+    }),
+  ).rejects.toThrow('reserved variable LD_PRELOAD_TEXT')
+  await expect(
+    store.checkConfigValue({
+      path: 'stopal/mcp-url',
+      type: 'url',
+      value: 'https://candidate.example.test',
+      project: target,
+      scope: 'shared',
+    }),
+  ).rejects.toThrow('generates STOPAL_MCP_URL, already used by stopal-mcp/url')
+  await expect(
+    store.checkConfigValue({
+      path: 'fixture/url',
+      type: 'url',
+      value: 'not a url',
+      project: target,
+      scope: 'shared',
+    }),
+  ).rejects.toThrow('is not a valid url')
 })
 
 test('account config resolves through project reach', async () => {
@@ -353,6 +442,38 @@ test('set refuses reserved variables and run skips reserved and caller-owned var
     environment: { FIXTURE_URL: 'https://caller.example.test' },
     skippedVariables: ['LD_PRELOAD_TEXT', 'FIXTURE_URL'],
   })
+})
+
+test('worker run refuses record connections before resolving them', async () => {
+  const { store, rows } = fixture({ failOpen: true })
+  rows.push({
+    id: 'record-connection-row',
+    path: `${PLATFORM_SLUG}/record/url`,
+    variable: 'BOTTEGA_RECORD_URL',
+    type: 'url',
+    mode: 'default',
+    environment: 'local',
+    scope: 'space',
+    projectId: 'project-id',
+    reachSpaceIds: null,
+    plainValue: 'https://record.example.test',
+    dekId: null,
+    hint: null,
+    rowVersion: 1,
+    updatedAt: new Date(0).toISOString(),
+    ownerSpaceId: 'project-space',
+  })
+  await expect(
+    store.runWithConfig(
+      [`${PLATFORM_SLUG}/record/url`],
+      project(),
+      {},
+      { BOTTEGA_DEPTH: '1' },
+      async (environment) => environment,
+    ),
+  ).rejects.toThrow(
+    'record database connections are withheld from workers; the architect session runs work that needs one',
+  )
 })
 
 test('get, run and check resolve the requested mode and environment', async () => {

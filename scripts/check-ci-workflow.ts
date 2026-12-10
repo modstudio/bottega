@@ -25,6 +25,7 @@ const checkoutCliConfinementCommands = [
 ] as const
 const nightlyJobNames = [
   'checkout-cli-confinement',
+  'launchd-templates',
   'migration-compatibility',
   'install-proof',
 ] as const
@@ -436,6 +437,14 @@ function checkNightlyCheckoutConfinement(source: string): void {
   }
 }
 
+function checkNightlyLaunchdTemplates(source: string): void {
+  const launchdTemplates = workflowJob(source, 'launchd-templates')
+  const command = 'bun scripts/check-launchd-templates.ts'
+  if (!workflowRunCommands(launchdTemplates).includes(command)) {
+    throw new Error(`launchd-templates job must run ${command}`)
+  }
+}
+
 /** Keeps every macOS proof off the required merge path and runnable on a nightly schedule. */
 export function checkMacosNightlyWorkflow(source: string): void {
   checkMacosNightlyTriggers(source)
@@ -443,6 +452,7 @@ export function checkMacosNightlyWorkflow(source: string): void {
   checkNightlyMigrationCompatibility(source)
   checkNightlyInstallProof(source)
   checkNightlyCheckoutConfinement(source)
+  checkNightlyLaunchdTemplates(source)
   checkNoDirectBunTests(source)
 }
 
