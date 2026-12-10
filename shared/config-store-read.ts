@@ -13,8 +13,8 @@ import {
 } from './config-store.ts'
 import { hostedSecretIdentity, openHostedSecret } from './hosted-secret-opening.ts'
 import { localMachine } from './hosted-secret-row.ts'
-import { CONFIG_VALUES_PAGE_LIMIT } from './record-paging-contract.ts'
 import { resolveRecordApiUrl } from './record-api-url.ts'
+import { CONFIG_VALUES_PAGE_LIMIT } from './record-paging-contract.ts'
 import { recordSpaceMembershipRefusal } from './record-remedies.ts'
 import { recordRequestHeaders } from './record-request-headers.ts'
 import { parseRecordSpaceMemberships, recordSpaceMembership } from './record-space-membership.ts'
@@ -137,16 +137,18 @@ export type ConfigStoreReadDeps = {
 }
 export type ConfigValueOpener = (input: { row: ConfigValue; spaceId: string }) => Promise<string>
 
-type ConfigValueRecordReadFactory = (
+type ConfigValueRecordReadFactory<RecordClient extends ConfigValueRecordReadClient> = (
   input: Parameters<typeof createConfigValueRecordReadClient>[0],
-) => ConfigValueRecordReadClient
+) => RecordClient
 
 /** Compose signed-in hosted record reads and their identity through one shared adapter. */
-export function createHostedConfigStoreReadDeps(
+export function createHostedConfigStoreReadDeps<
+  RecordClient extends ConfigValueRecordReadClient = ConfigValueRecordReadClient,
+>(
   client: Pick<ConfigClient, 'whoami'>,
   token: string,
-  createRecord: ConfigValueRecordReadFactory = createConfigValueRecordReadClient,
-): ConfigStoreReadDeps {
+  createRecord: ConfigValueRecordReadFactory<RecordClient> = createConfigValueRecordReadClient as ConfigValueRecordReadFactory<RecordClient>,
+): Omit<ConfigStoreReadDeps, 'record'> & { record: RecordClient } {
   let identity: Promise<{ userId: string; personalSpaceId: string | null }> | undefined
   return {
     record: createRecord({
