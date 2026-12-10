@@ -278,7 +278,7 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/hosted-url.ts',
-    allowed: ['../../shared/env-values.ts'],
+    allowed: ['../../shared/config-directory.ts', '../../shared/machine-config.ts'],
   },
   {
     file: 'hub/src/project-record-id.ts',

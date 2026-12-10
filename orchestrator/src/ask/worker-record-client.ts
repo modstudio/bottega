@@ -2,6 +2,7 @@
 /** Reads existing hosted task routes with a host-owned credential that never enters the worker. */
 
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   hostedJsonFailureMessage,
   hostedStatusMessage,
@@ -54,7 +55,7 @@ function requiredHubBaseUrl(override?: string): string {
   const configured = override ?? readMachineValue('hub.url')
   if (!configured)
     throw new Error(
-      'hosted record is not configured; set it with `bottega machine config set --machine hub.url <url>`',
+      `hosted record is not configured; set it with \`${PLATFORM_SLUG} machine config set --machine hub.url <url>\``,
     )
   return configured.replace(/\/$/, '')
 }

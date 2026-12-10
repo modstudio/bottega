@@ -281,7 +281,8 @@ describe('record doctor decisions', () => {
     expect(checks[1]).toEqual({
       name: 'hosted API reachable',
       status: 'fail',
-      detail: 'check machine config record.api_url and make the hosted record API reachable, then retry',
+      detail:
+        'check machine config record.api_url and make the hosted record API reachable, then retry',
       section: 'customer',
     })
     expect(recordDoctorExitCode(checks)).toBe(1)
