@@ -11,8 +11,8 @@ import {
   gooseContextLimit,
   gooseContextManagementEnvironment,
   identityChangeProbeAttempts,
-  rowAgent,
   removeAgent,
+  rowAgent,
   setAgent,
 } from './agent-registry.ts'
 import { type Agent, assertResumableAgent } from './agents.ts'

@@ -9,7 +9,7 @@ import { DB_PATH, db as dbForAgents, writableDb } from '../database/db.ts'
 import { jobContextBudget, OUTPUT_RESERVE, PROMPT_BYTES_PER_TOKEN } from '../jobs/jobs.ts'
 import { AGENT_BILLINGS } from '../transport/vendor-usage.ts'
 import { type Agent, assertResumableAgent, BUILTIN_AGENTS } from './agents.ts'
-import { declaredContextTokens, type Caps } from './capabilities.ts'
+import { type Caps, declaredContextTokens } from './capabilities.ts'
 import type { RequestSettings } from './goose-provider.ts'
 import type { OpenRouterRecordedBudget } from './openrouter-key-budget.ts'
 
@@ -45,14 +45,17 @@ export type AgentRow = {
   trains_on_inputs: number
 }
 
+function storedDeclaredContext(
+  caps: { contextTokens?: unknown; contextDeclared?: unknown },
+  contextSource: unknown,
+): number | null {
+  return declaredContextTokens({ ...caps, contextSource })
+}
+
 export function agentRowDeclaration(row: AgentRow) {
   const caps = JSON.parse(row.caps) as Caps & { contextTokens?: number | null }
   const probe = row.probe_result ? (JSON.parse(row.probe_result) as RegistrationProbeResult) : null
-  const contextTokens = declaredContextTokens({
-    contextTokens: caps.contextTokens,
-    contextDeclared: caps.contextDeclared,
-    contextSource: probe?.contextSource,
-  })
+  const contextTokens = storedDeclaredContext(caps, probe?.contextSource)
   return {
     name: row.name,
     harness: row.harness,
@@ -616,13 +619,7 @@ export function setAgent(
     const previous = current.probe_result ? JSON.parse(current.probe_result) : null
     const attempts = identityChangeProbeAttempts(previous, current.harness)
     const declaredContext =
-      input.contextTokens ??
-      declaredContextTokens({
-        contextTokens: caps.contextTokens,
-        contextDeclared: caps.contextDeclared,
-        contextSource: previous?.contextSource,
-      }) ??
-      undefined
+      input.contextTokens ?? storedDeclaredContext(caps, previous?.contextSource) ?? undefined
     caps = {
       readsRepo: false,
       mcp: false,

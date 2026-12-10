@@ -9,7 +9,6 @@ import type { MachineLevel } from '../../../shared/machine-config.ts'
 import type { AgentMutation } from '../agent/agent-registry.ts'
 import { applyBrowserTools, removeBrowserTools } from './browser-tools.ts'
 import { applyClaudeSignin, removeClaudeSignin } from './claude-signin.ts'
-import type { DeclaredAgentContextUpdate } from './setup-agent-declarations.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
 import { applyGitHubSignIn, type SetupSecretStdinRunner } from './setup-gh-sign-in.ts'
 import { installHarness, skippedHarnessInstall } from './setup-harness-install.ts'
@@ -35,6 +34,7 @@ type AddAction = Extract<SetupAction, { kind: 'add' }>
 type SetAction = Extract<SetupAction, { kind: 'set' }>
 type RegistrationAction = Extract<SetupAction, { kind: 'register-mcp' }>
 type LegacySymlinkAction = Extract<SetupAction, { kind: 'remove-legacy-symlink' }>
+type AgentContextUpdate = Extract<SetupAction, { kind: 'set-agent-contexts' }>['agents'][number]
 
 export const SETUP_ACTION_STATUSES = [
   'applied',
@@ -83,8 +83,8 @@ export type SetupEnvironmentService = {
 export type SetupAgentService = {
   add(name: string, mutation: AgentMutation): void
   setContextTokens?(
-    name: DeclaredAgentContextUpdate['name'],
-    contextTokens: DeclaredAgentContextUpdate['contextTokens'],
+    name: AgentContextUpdate['name'],
+    contextTokens: AgentContextUpdate['contextTokens'],
   ): void
   disable?(name: string, reason: string): void
   probe(name: string, projectPath: string): Promise<{ ok: boolean | null; refusal?: string | null }>
