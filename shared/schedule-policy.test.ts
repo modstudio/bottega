@@ -51,7 +51,8 @@ test('a non-checkout-only owner is not scheduled by a darwin checkout', () => {
   ).toEqual({ scheduled: false, reason: NOT_SCHEDULED_BY_THIS_INSTALL })
 })
 
-test('a service-only systemd label activates its service', () => {
+test('service-only systemd labels activate their services', () => {
+  expect(systemdActivationUnits('com.user.orch-board-watch')).toEqual(['orch-board-watch.service'])
   expect(systemdActivationUnits('com.user.hub-collect')).toEqual(['hub-collect.service'])
 })
 
@@ -67,7 +68,7 @@ test('declared restart-on-update labels exclude the deploy-critical record tunne
     ),
   )
   const launchdLongRunning = MAINTENANCE_SCHEDULE_LABELS.filter((label) =>
-    /<key>KeepAlive<\/key>\s*<true\/>/.test(
+    /<key>KeepAlive<\/key>\s*(?:<true\/>|<dict>[\s\S]*?<key>SuccessfulExit<\/key>\s*<false\/>)/.test(
       readFileSync(resolve(root, LAUNCHD_TEMPLATE_PATHS[label]), 'utf8'),
     ),
   )

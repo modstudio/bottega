@@ -63,6 +63,8 @@ test('distribution schedule rendering replaces every placeholder for every label
     if (label === 'com.user.record-tunnel') {
       expect(rendered).toContain('/opt/homebrew/bin/flyctl')
       expect(rendered).toContain('record-app')
+    } else if (label === 'com.user.orch-board-watch') {
+      expect(rendered).toContain(`/Applications/${PLATFORM_NAME}/bin/${PLATFORM_SLUG}`)
     } else {
       expect(rendered).toContain(`/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}`)
     }
@@ -135,6 +137,16 @@ test('systemd schedule units render every placeholder and preserve intervals and
     ['orch-record-sync.timer', ['OnStartupSec=60', 'OnUnitActiveSec=300']],
     ['orch-record-sync.path', [`DirectoryNotEmpty=${queue}`]],
     [
+      'orch-board-watch.service',
+      [
+        `ExecStart="${values.bottegaBin}" board watch`,
+        'Restart=always',
+        'RestartSec=30',
+        `Environment="${STATE_HOME_ENV}=${values.stateHome}"`,
+        'WantedBy=default.target',
+      ],
+    ],
+    [
       'hub-collect.service',
       [
         `ExecStart="${values.bottegaBin}" record pull --watch`,
@@ -158,6 +170,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
     'orch-record-sync.timer',
     'orch-record-sync.path',
   ])
+  expect(SYSTEMD_UNITS['com.user.orch-board-watch']).toEqual(['orch-board-watch.service'])
   for (const units of Object.values(SYSTEMD_UNITS)) {
     for (const name of units) {
       const rendered = renderMaintenanceSchedule(
