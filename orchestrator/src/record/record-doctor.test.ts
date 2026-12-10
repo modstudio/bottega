@@ -288,7 +288,7 @@ describe('record doctor decisions', () => {
     expect(recordDoctorExitCode(checks)).toBe(1)
   })
 
-  test('an unconfigured API directs the customer to record use', () => {
+  test('an unconfigured API directs the customer to machine config', () => {
     const checks = decideRecordDoctorChecks({
       ...healthyFacts,
       apiConfigured: false,
@@ -300,7 +300,7 @@ describe('record doctor decisions', () => {
     expect(checks[0]).toEqual({
       name: 'hosted API address configured',
       status: 'fail',
-      detail: `run \`${PLATFORM_SLUG} record use <address>\``,
+      detail: `run \`${PLATFORM_SLUG} machine config set --machine record.api_url <address>\``,
       section: 'customer',
     })
   })
@@ -472,7 +472,7 @@ describe('record doctor decisions', () => {
 describe('hosted hub destination-less write facts', () => {
   test('reports an unset hosted URL with a remedy', async () => {
     expect(await hostedHubDestinationlessWriteFacts({ token: 'token' })).toEqual({
-      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} record use <address>\``,
+      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} machine config set --machine hub.url <address>\``,
     })
   })
 

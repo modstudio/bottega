@@ -25,6 +25,7 @@ import {
 } from '../../../shared/record-no-destination-write-contract.ts'
 import {
   RECORD_ACTIVE_SPACE_REMEDY,
+  RECORD_API_REACHABILITY_REMEDY,
   RECORD_SIGN_IN_REMEDY,
 } from '../../../shared/record-remedies.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
@@ -100,9 +101,7 @@ export type RecordDoctorFacts = {
   recordCacheChecks?: readonly RecordDoctorCheck[]
 }
 
-const API_CONFIGURATION_REMEDY = `run \`${PLATFORM_SLUG} record use <address>\``
-const API_REACHABILITY_REMEDY =
-  'check machine config record.api_url and make the hosted record API reachable, then retry'
+const API_CONFIGURATION_REMEDY = `run \`${PLATFORM_SLUG} machine config set --machine record.api_url <address>\``
 const HOSTED_APP_REACHABILITY_REMEDY =
   'check machine config hub.url and make the hosted hub reachable, then retry'
 export function recordDoctorExitCode(checks: readonly RecordDoctorCheck[]): 0 | 1 {
@@ -169,7 +168,7 @@ function destinationlessWriteCheck(facts: RecordDoctorFacts): RecordDoctorCheck 
     'destination-less hosted writes',
     facts.noDestinationWrites,
     facts.noDestinationWritesFailure,
-    `hosted route ${NO_DESTINATION_WRITES_ROUTE} was not measured; ${API_REACHABILITY_REMEDY}`,
+    `hosted route ${NO_DESTINATION_WRITES_ROUTE} was not measured; ${RECORD_API_REACHABILITY_REMEDY}`,
   )
 }
 
@@ -191,7 +190,7 @@ function attributionFailureCheck(failure: string | null): RecordDoctorCheck {
     }
   const remedy = failure.startsWith('stored record session:')
     ? RECORD_SIGN_IN_REMEDY
-    : API_REACHABILITY_REMEDY
+    : RECORD_API_REACHABILITY_REMEDY
   return {
     name: 'last run attribution resolution',
     status: 'fail',
@@ -288,7 +287,7 @@ export function decideRecordDoctorChecks(facts: RecordDoctorFacts): RecordDoctor
       : {
           name: 'hosted API reachable',
           status: 'fail',
-          detail: facts.apiFailure ?? API_REACHABILITY_REMEDY,
+          detail: facts.apiFailure ?? RECORD_API_REACHABILITY_REMEDY,
           section: 'customer',
         },
     facts.sessionAccepted
@@ -507,7 +506,7 @@ export async function hostedHubDestinationlessWriteFacts(input: {
 }> {
   if (!input.hostedUrl)
     return {
-      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} record use <address>\``,
+      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} machine config set --machine hub.url <address>\``,
     }
   try {
     const response = await tracedRecordFetch(
@@ -572,7 +571,7 @@ async function customerFacts(
         sessionFailure = `${detail}; ${RECORD_SIGN_IN_REMEDY}`
         measurement = { noDestinationWritesFailure: sessionFailure }
       } else {
-        apiFailure = `${detail}; ${API_REACHABILITY_REMEDY}`
+        apiFailure = `${detail}; ${RECORD_API_REACHABILITY_REMEDY}`
         sessionFailure = RECORD_SIGN_IN_REMEDY
         measurement = { noDestinationWritesFailure: apiFailure }
       }

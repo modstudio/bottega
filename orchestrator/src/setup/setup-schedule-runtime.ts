@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { runningInstallationIdentity } from '../../../shared/install-root.ts'
 import { gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
@@ -67,9 +68,11 @@ export function scheduleConcernDirectory(environment: StateEnvironment = process
   return runtimeOpsDirectory(environment)
 }
 
-function scheduleValues(): ScheduleRenderValues {
-  const identity = runningInstallationIdentity(import.meta.dir, process.env)
-  const spareStart = spareStartRenderValues(readMachineValue('spare.start_time'))
+export function scheduleValues(
+  environment: ConfigEnvironment = process.env,
+): ScheduleRenderValues {
+  const identity = runningInstallationIdentity(import.meta.dir, environment)
+  const spareStart = spareStartRenderValues(readMachineValue('spare.start_time', environment))
   return {
     bottegaBin: process.execPath,
     platformSlug: PLATFORM_SLUG,
@@ -77,13 +80,13 @@ function scheduleValues(): ScheduleRenderValues {
     concernDirectory: scheduleConcernDirectory(),
     home: homedir(),
     stateHomeEnvironment: STATE_HOME_ENV,
-    stateHome: resolveStateRoot(process.env),
-    hostedUrl: readMachineValue('hub.url'),
+    stateHome: resolveStateRoot(environment),
+    hostedUrl: readMachineValue('hub.url', environment),
     ...spareStart,
     flyctl: Bun.which('flyctl') ?? '',
-    recordTunnelApp: readMachineValue('record.tunnel_app'),
-    recordTunnelLocalPort: readMachineValue('record.tunnel_local_port'),
-    recordTunnelRemotePort: readMachineValue('record.tunnel_remote_port'),
+    recordTunnelApp: readMachineValue('record.tunnel_app', environment),
+    recordTunnelLocalPort: readMachineValue('record.tunnel_local_port', environment),
+    recordTunnelRemotePort: readMachineValue('record.tunnel_remote_port', environment),
   }
 }
 

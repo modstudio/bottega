@@ -3,7 +3,10 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
+import {
+  RECORD_API_REACHABILITY_REMEDY,
+  RECORD_SIGN_IN_REMEDY,
+} from '../../../shared/record-remedies.ts'
 import { recordApiClient } from './record-api-client.ts'
 import { RecordApiRequestError } from './record-api-client-response.ts'
 import type { RecordIdentity } from './record-auth.ts'
@@ -28,9 +31,6 @@ export type RecordCacheParityInput = {
 }
 
 const pullRemedy = `run \`${PLATFORM_SLUG} record sync\``
-const apiRemedy =
-  'check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry'
-
 function comparison(local: number, hosted: number): { label: string; gap: boolean } {
   if (local < hosted) return { label: 'missing locally', gap: true }
   if (local > hosted) return { label: 'extra locally', gap: false }
@@ -43,7 +43,7 @@ export function decideRecordCacheParity(input: RecordCacheParityInput): RecordDo
     return {
       name,
       status: 'fail',
-      detail: `could not establish: ${input.failure}; ${input.failureRemedy ?? apiRemedy}`,
+      detail: `could not establish: ${input.failure}; ${input.failureRemedy ?? RECORD_API_REACHABILITY_REMEDY}`,
       section: 'customer',
     }
   if (!input.hosted)

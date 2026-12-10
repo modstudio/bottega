@@ -1,4 +1,5 @@
 import { PLATFORM_SLUG } from './brand.ts'
+import type { ConfigEnvironment } from './config-directory.ts'
 import { readMachineValue } from './machine-config.ts'
 import { MACHINE_SLEEP_SCHEDULE_LABEL, RECORD_TUNNEL_SCHEDULE_LABEL } from './schedule-policy.ts'
 
@@ -70,13 +71,14 @@ export function launchAgentSkipReason(label: string, facts: LaunchAgentSkipFacts
 export function gatherLaunchAgentSkipFacts(
   managedCanonCheckouts: ManagedCanonCheckoutFacts | null = null,
   platformProjectRegistered: boolean | null = null,
+  environment: ConfigEnvironment = process.env,
 ): LaunchAgentSkipFacts {
   return {
     platform: process.platform,
-    recordTunnelApp: readMachineValue('record.tunnel_app'),
+    recordTunnelApp: readMachineValue('record.tunnel_app', environment),
     flyctlOnPath: Bun.which('flyctl') !== null,
-    machineSleepProvider: readMachineValue('machine.sleep.provider'),
-    hostedUrl: readMachineValue('hub.url'),
+    machineSleepProvider: readMachineValue('machine.sleep.provider', environment),
+    hostedUrl: readMachineValue('hub.url', environment),
     managedCanonCheckouts,
     platformProjectRegistered,
   }

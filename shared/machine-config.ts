@@ -432,13 +432,21 @@ export type MachineValueSource =
   | { kind: 'machine-file' }
   | { kind: 'default' }
 
-function resolveMachineEnvironmentValue(
-  entry: MachineConfigEntry,
+type MachineConfigEntryValue<Entry extends MachineConfigEntry> =
+  Entry['type'] extends 'integer' ? number : string
+
+function resolveMachineEnvironmentValue<Entry extends MachineConfigEntry>(
+  entry: Entry,
   env: ConfigEnvironment,
   key: string,
   warn: (message: string) => void,
   warned: Set<string>,
-): { value: string | number; source: { kind: 'environment'; name: string } } | undefined {
+):
+  | {
+      value: MachineConfigEntryValue<Entry>
+      source: { kind: 'environment'; name: string }
+    }
+  | undefined {
   const environmentSource =
     entry.environment && env[entry.environment] !== undefined
       ? entry.environment
@@ -461,7 +469,10 @@ function resolveMachineEnvironmentValue(
     )
   }
   assertAllowedMachineValue(key, entry, result.data)
-  return { value: result.data, source: { kind: 'environment', name: environmentSource } }
+  return {
+    value: result.data as MachineConfigEntryValue<Entry>,
+    source: { kind: 'environment', name: environmentSource },
+  }
 }
 
 export function resolveMachineValue<
@@ -484,11 +495,7 @@ export function resolveMachineValue<
   if (!entry) throw new Error(`refusing machine config ${path}: unknown key ${key}`)
 
   const environmentValue = resolveMachineEnvironmentValue(entry, env, key, warn, warned)
-  if (environmentValue)
-    return environmentValue as {
-      value: Table[Key]['type'] extends 'integer' ? number : string
-      source: MachineValueSource
-    }
+  if (environmentValue) return environmentValue
 
   const stored = fileValue(parsed, key)
   const value = stored ?? resolvedDefault(entry, env, key)
@@ -820,8 +827,7 @@ function readResolvedMachineValue<Key extends MachineConfigKey>(
     writeWarning,
     warnedMachineConfigMessages,
   )
-  if (environmentValue)
-    return environmentValue as { value: MachineConfigValue<Key>; source: MachineValueSource }
+  if (environmentValue) return environmentValue
   const path = machineConfigPath(env)
   return resolveMachineValue(
     MACHINE_CONFIG,

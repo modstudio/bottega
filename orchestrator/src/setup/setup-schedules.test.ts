@@ -14,6 +14,7 @@ import {
   RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   SYSTEMD_UNITS,
 } from '../../../shared/schedule-policy.ts'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import {
   RECORD_SYNC_PENDING_MARKER,
   recordSyncQueueDirectory,
@@ -25,7 +26,11 @@ import {
   requiredMaintenanceLabels,
 } from './setup-schedule-policy.ts'
 import { decideScheduleRemoval, decideSkippedScheduleRemoval } from './setup-schedule-removal.ts'
-import { scheduleConcernDirectory, spareStartRenderValues } from './setup-schedule-runtime.ts'
+import {
+  scheduleConcernDirectory,
+  scheduleValues,
+  spareStartRenderValues,
+} from './setup-schedule-runtime.ts'
 import {
   gatherInstalledRetiredLaunchdScheduleLabels,
   restartLongRunningLaunchdSchedules,
@@ -41,6 +46,20 @@ const skipFacts = {
   managedCanonCheckouts: { registered: 1, unavailable: 0 },
   platformProjectRegistered: true,
 }
+
+test('schedule runtime gathers the hosted URL from machine config', () => {
+  const root = mkdtempSync(join(tmpdir(), 'setup-schedule-machine-config-'))
+  const environment = {
+    BOTTEGA_CONFIG_HOME: join(root, 'config'),
+    HOME: join(root, 'home'),
+  }
+  try {
+    setMachineValue('hub.url', 'https://hub.example.test', environment)
+    expect(scheduleValues(environment).hostedUrl).toBe('https://hub.example.test')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 function expectedLaunchdProgram(label: string, bottegaBin: string, flyctl: string): string {
   if (label === 'com.user.orch-record-sync') return '/bin/sh'
