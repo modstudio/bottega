@@ -42,6 +42,14 @@ test('parses configured alias mappings and plans install or removal through setu
   ).toContain('remove-ssh-wake')
 })
 
+test('uses the machine short-name rule for configured wake targets', () => {
+  expect(() => parseSshWakeHosts('build=Build_1')).toThrow(
+    'short name must be 2-20 characters of [a-z0-9-], starting with a letter',
+  )
+  expect(() => parseSshWakeHosts('build=2office')).toThrow('short name must be')
+  expect(() => parseSshWakeHosts('build=a')).toThrow('short name must be')
+})
+
 test('writes once, rewrites in place, removes when empty, and preserves following text', async () => {
   const root = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-ssh-wake-`))
   roots.push(root)

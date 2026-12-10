@@ -7,6 +7,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { managedTextBlockPlan } from '../recipe/env-file.ts'
+import { shortNameRefusal } from '../record/machine-name.ts'
 
 export const SSH_WAKE_START = `# >>> ${PLATFORM_SLUG} machine wake >>>`
 export const SSH_WAKE_END = `# <<< ${PLATFORM_SLUG} machine wake <<<`
@@ -25,15 +26,16 @@ export function parseSshWakeHosts(value: string): SshWakeHost[] {
   if (!value.trim()) return []
   return value.split(',').map((entry) => {
     const [alias, machineName, ...rest] = entry.split('=').map((part) => part.trim())
+    const invalidMachineName = machineName ? shortNameRefusal(machineName) : null
     if (
       rest.length ||
       !alias ||
       !machineName ||
       !/^[A-Za-z0-9._-]+$/.test(alias) ||
-      !/^[A-Za-z0-9._-]+$/.test(machineName)
+      invalidMachineName
     ) {
       throw new Error(
-        `machine.wake.ssh_hosts entry ${JSON.stringify(entry)} must be <ssh-alias>=<short-name>; edit the key, then retry ${PLATFORM_SLUG} machine setup`,
+        `machine.wake.ssh_hosts entry ${JSON.stringify(entry)} must be <ssh-alias>=<short-name>${invalidMachineName ? ` where the ${invalidMachineName}` : ''}; edit the key, then retry ${PLATFORM_SLUG} machine setup`,
       )
     }
     return { alias, machineName }

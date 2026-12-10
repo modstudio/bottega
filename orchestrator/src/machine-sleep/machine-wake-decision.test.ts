@@ -33,6 +33,40 @@ test('selects running, power-on, and newest-snapshot recreate branches', () => {
   expect(decision.kind === 'recreate' ? decision.snapshots.map(({ id }) => id) : []).toEqual([2, 1])
 })
 
+test('waits only for settling statuses and refuses other non-running statuses', () => {
+  expect(decideMachineWake({ machineName: 'linux-1', servers: [server(1, 'starting')] }).kind).toBe(
+    'wait',
+  )
+  expect(
+    decideMachineWake({ machineName: 'linux-1', servers: [server(1, 'initializing')] }).kind,
+  ).toBe('wait')
+  expect(decideMachineWake({ machineName: 'linux-1', servers: [server(1, 'rebuilding')] })).toEqual(
+    {
+      kind: 'refuse',
+      reason: 'server 1 has status rebuilding',
+    },
+  )
+})
+
+test('recreates only from available snapshots', () => {
+  const decision = decideMachineWake({
+    machineName: 'linux-1',
+    servers: [],
+    snapshots: [
+      { ...snapshot(2, '2026-02-01T00:00:00Z'), status: 'creating' },
+      snapshot(1, '2026-01-01T00:00:00Z'),
+    ],
+  })
+  expect(decision.kind === 'recreate' ? decision.snapshots.map(({ id }) => id) : []).toEqual([1])
+  expect(
+    decideMachineWake({
+      machineName: 'linux-1',
+      servers: [],
+      snapshots: [{ ...snapshot(2, '2026-02-01T00:00:00Z'), status: 'creating' }],
+    }),
+  ).toEqual({ kind: 'refuse', reason: 'no machine or sleep snapshot is labeled linux-1' })
+})
+
 test('refuses multiple servers and an absent machine without snapshots', () => {
   expect(
     decideMachineWake({

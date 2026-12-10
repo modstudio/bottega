@@ -48,6 +48,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/brand.ts',
       '../../../shared/machine-config.ts',
       '../../../shared/self-spawn.ts',
+      '../record/machine-name.ts',
       '../recipe/env-file.ts',
     ],
     typeOnlyAllowed: [],

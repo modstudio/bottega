@@ -2,10 +2,10 @@
 /** Presents wake results and keeps quiet-mode failures to one stderr line. */
 
 import { shortNameRefusal } from '../record/machine-name.ts'
-import { machineWake } from './machine-wake-run.ts'
+import type { MachineWakeExecutionResult } from './machine-wake-executor.ts'
 
 export type MachineWakeCommandDependencies = {
-  wake: typeof machineWake
+  wake: (machineName: string) => Promise<MachineWakeExecutionResult>
   log: (value: string) => void
   error: (value: string) => void
   setExitCode: (code: number) => void
@@ -14,14 +14,7 @@ export type MachineWakeCommandDependencies = {
 export async function machineWakeCommand(
   machineName: string,
   quiet: boolean,
-  dependencies: MachineWakeCommandDependencies = {
-    wake: machineWake,
-    log: console.log,
-    error: console.error,
-    setExitCode: (code) => {
-      process.exitCode = code
-    },
-  },
+  dependencies: MachineWakeCommandDependencies,
 ): Promise<void> {
   try {
     const invalid = shortNameRefusal(machineName)

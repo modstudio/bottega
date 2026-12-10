@@ -6,6 +6,7 @@ import type { HetznerImage, HetznerServer } from './hetzner-client.ts'
 export type MachineWakeDecision =
   | { kind: 'running'; server: HetznerServer }
   | { kind: 'power-on'; server: HetznerServer }
+  | { kind: 'wait'; server: HetznerServer }
   | { kind: 'recreate'; snapshots: HetznerImage[] }
   | { kind: 'refuse'; reason: string }
 
@@ -23,12 +24,20 @@ export function decideMachineWake(input: {
     }
   }
   const server = input.servers[0]
-  if (server)
-    return server.status === 'running' ? { kind: 'running', server } : { kind: 'power-on', server }
+  if (server) {
+    if (server.status === 'running') return { kind: 'running', server }
+    if (server.status === 'off') return { kind: 'power-on', server }
+    if (server.status === 'starting' || server.status === 'initializing')
+      return { kind: 'wait', server }
+    return {
+      kind: 'refuse',
+      reason: `server ${server.id} has status ${server.status}`,
+    }
+  }
 
-  const snapshots = [...(input.snapshots ?? [])].sort(
-    (left, right) => Date.parse(right.created) - Date.parse(left.created),
-  )
+  const snapshots = [...(input.snapshots ?? [])]
+    .filter(({ status }) => status === 'available')
+    .sort((left, right) => Date.parse(right.created) - Date.parse(left.created))
   if (snapshots.length === 0) {
     return {
       kind: 'refuse',
