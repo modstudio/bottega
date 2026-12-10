@@ -534,6 +534,35 @@ test('darwin distribution refresh skips inactive services and logs unreachable g
   }
 })
 
+test('linux distribution refresh logs unreachable systemd remedies without macOS instructions', async () => {
+  const lines: string[] = []
+  const label = RESTART_ON_UPDATE_MAINTENANCE_LABELS[0]
+  await refreshLaunchAgents(
+    'linux',
+    { log: (line) => lines.push(line) },
+    {
+      identity: distributionIdentity,
+      readOwners: async () => [],
+      readScheduleFacts: () => [],
+      scheduleUserManagerAvailable: () => true,
+      restartLongRunning: true,
+      restartLongRunningMaintenance: () => [
+        {
+          label,
+          status: 'unreachable',
+          command: `systemctl --user restart ${label}.service`,
+        },
+      ],
+    },
+  )
+  expect(lines).toEqual([
+    `${label} could not be restarted because the systemd user manager is unreachable; run systemctl --user restart ${label}.service from a login session`,
+  ])
+  for (const macOSInstruction of ['brew', 'launchctl', 'Library', 'ops/install.sh', 'launchd']) {
+    expect(lines.join('\n')).not.toContain(macOSInstruction)
+  }
+})
+
 test('linux restart-only refresh logs one setup remedy when the user manager is unavailable', async () => {
   const lines: string[] = []
   let restarts = 0
