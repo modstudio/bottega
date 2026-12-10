@@ -116,7 +116,7 @@ move legacy sealed values into typed configuration paths
 
 ### Options
 
-- `--mapping <file>`: JSON map from legacy variable name to path and type
+- `--mapping <file>`: JSON map from legacy variable or typed key to a path and a sealed type
 - `--dry-run`: open and report every move without writing or deleting
 
 ### Related

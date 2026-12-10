@@ -4,9 +4,11 @@
 import type { ConfigSecret } from '../../../shared/config-client.ts'
 import {
   assertConfigTypeFitsPath,
+  CONFIG_SECRET_TYPES,
   CONFIG_TYPES,
   type ConfigType,
   configVariable,
+  isSecretConfigType,
 } from '../../../shared/config-store.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
 import type { ConfigProject, ConfigSetScope, SetConfigInput } from './service.ts'
@@ -39,9 +41,12 @@ function mappedTarget(
   mapping: ConfigMigrationMapping,
 ): { path: string; type: ConfigType } | string {
   const entry = mapping[key]
-  if (!entry) return `legacy config ${key} has no mapping; add it to --mapping and retry`
+  if (!entry)
+    return `legacy config ${key} has no mapping; add a mapping entry with a sealed type to --mapping and retry`
   if (!CONFIG_TYPES.includes(entry.type as ConfigType))
-    return `mapping ${key} has unknown type ${entry.type}; use one of ${CONFIG_TYPES.join(', ')}`
+    return `mapping ${key} has unknown type ${entry.type}; use a sealed type: ${CONFIG_SECRET_TYPES.join(', ')}`
+  if (!isSecretConfigType(entry.type as ConfigType))
+    return `mapping ${key} has plain type ${entry.type}; the legacy value is sealed, so use a sealed type`
   try {
     assertConfigTypeFitsPath(entry.path, entry.type as ConfigType)
   } catch (error) {
@@ -65,15 +70,21 @@ export function legacyConfigSelectors(row: LegacyConfigRow): {
   }
 }
 
+function typedRowOwnsTarget(
+  row: LegacyConfigRow,
+): row is LegacyConfigRow & { provider: string; type: ConfigType } {
+  return Boolean(row.provider && row.type && isSecretConfigType(row.type as ConfigType))
+}
+
 function rowTarget(
   row: LegacyConfigRow,
   mapping: ConfigMigrationMapping,
 ): MigrationTarget | string {
   let target: { path: string; type: ConfigType } | string
-  if (row.provider && row.type && CONFIG_TYPES.includes(row.type as ConfigType)) {
+  if (typedRowOwnsTarget(row)) {
     target = {
       path: credentialIdentityPath(row.provider, row.name ?? null, row.type),
-      type: row.type as ConfigType,
+      type: row.type,
     }
   } else target = mappedTarget(row.key, mapping)
   if (typeof target === 'string') return target
@@ -101,9 +112,6 @@ function rowTarget(
     },
   }
 }
-
-const typedRowOwnsTarget = (row: LegacyConfigRow) =>
-  Boolean(row.provider && row.type && CONFIG_TYPES.includes(row.type as ConfigType))
 
 function planRows(rows: readonly LegacyConfigRow[], mapping: ConfigMigrationMapping) {
   const targets: MigrationTarget[] = []
