@@ -164,7 +164,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
     [
       'orch-monitor.service',
       [
-        `ExecStart="${values.installationRoot}/bin/bottega" machine monitor --backstop`,
+        `ExecStart="${values.installationRoot}/bin/${PLATFORM_SLUG}" machine monitor --backstop`,
         ...servicePolicy,
         `Environment="BOTTEGA_HOSTED_URL=${values.hostedUrl}"`,
       ],
@@ -175,13 +175,16 @@ test('systemd schedule units render every placeholder and preserve intervals and
     ],
     [
       'orch-load-sample.service',
-      [`ExecStart="${values.installationRoot}/bin/bottega" machine load sample`, ...servicePolicy],
+      [
+        `ExecStart="${values.installationRoot}/bin/${PLATFORM_SLUG}" machine load sample`,
+        ...servicePolicy,
+      ],
     ],
     ['orch-load-sample.timer', ['OnUnitActiveSec=60', 'Unit=orch-load-sample.service']],
     [
       'orch-fix-defect.service',
       [
-        `ExecStart="${values.installationRoot}/bin/bottega" workflow fix-defect`,
+        `ExecStart="${values.installationRoot}/bin/${PLATFORM_SLUG}" workflow fix-defect`,
         ...servicePolicy,
         `Environment="BOTTEGA_HOSTED_URL=${values.hostedUrl}"`,
       ],
