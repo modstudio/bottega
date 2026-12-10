@@ -159,13 +159,15 @@ test('machine sleep schedule follows the provider opt-in and is removed from the
 })
 
 test('distribution schedule rendering replaces every placeholder for every label', () => {
+  const bottegaBin = `/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}`
+  const flyctl = '/opt/homebrew/bin/flyctl'
   for (const label of MAINTENANCE_SCHEDULE_LABELS) {
     const template = readFileSync(
       join(import.meta.dir, '..', '..', '..', LAUNCHD_TEMPLATE_PATHS[label]),
       'utf8',
     )
     const rendered = renderMaintenanceSchedule(template, {
-      bottegaBin: `/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}`,
+      bottegaBin,
       installationRoot: `/Applications/${PLATFORM_NAME}`,
       home: '/Users/operator',
       stateHomeEnvironment: 'BOTTEGA_STATE_HOME',
@@ -173,25 +175,23 @@ test('distribution schedule rendering replaces every placeholder for every label
       hostedUrl: 'https://hub.example',
       spareStartHour: 22,
       spareStartMinute: 5,
-      flyctl: '/opt/homebrew/bin/flyctl',
+      flyctl,
       recordTunnelApp: 'record-app',
       recordTunnelLocalPort: 15432,
       recordTunnelRemotePort: 5432,
     })
+    const program = rendered.match(
+      /<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]+)<\/string>/,
+    )?.[1]
+    const expectedProgram =
+      label === 'com.user.orch-record-sync'
+        ? '/bin/sh'
+        : label === 'com.user.record-tunnel'
+          ? flyctl
+          : bottegaBin
+    expect(program).toBe(expectedProgram)
     if (label === 'com.user.record-tunnel') {
-      expect(rendered).toContain('/opt/homebrew/bin/flyctl')
       expect(rendered).toContain('record-app')
-    } else if (
-      [
-        'com.user.orch-monitor',
-        'com.user.orch-load-sample',
-        'com.user.orch-fix-defect',
-        'com.user.orch-spare',
-      ].includes(label)
-    ) {
-      expect(rendered).toContain(`/Applications/${PLATFORM_NAME}`)
-    } else {
-      expect(rendered).toContain(`/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}`)
     }
     expect(rendered.match(/__[A-Z0-9_]+__/g)).toBeNull()
     if (label === 'com.user.hub-collect') {
