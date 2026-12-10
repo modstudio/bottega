@@ -22,6 +22,33 @@ describe('platform assumptions', () => {
     ])
   })
 
+  test('seeded shell and array cp clone flags include combined short-flag clusters', () => {
+    const findings = platformAssumptionFindings(
+      {
+        'shared/shell.ts': 'cp -c -R source target',
+        'shared/shell-cR.ts': 'cp -cR source target',
+        'shared/shell-Rc.ts': 'cp -Rc source target',
+        'shared/array.ts': "const argv = ['cp', '-c', '-R', source, target]",
+        'shared/nested-array.ts': "spawnSync('cp', ['-c', '-R', source, target])",
+        'shared/recursive.ts': 'cp -R source target',
+        'shared/archive.ts': 'cp -a source target',
+        'shared/reflink.ts': 'cp --reflink=auto -R source target',
+      },
+      {},
+    )
+
+    expect(findings.map(({ file, text }) => ({ file, text }))).toEqual([
+      { file: 'shared/array.ts', text: "const argv = ['cp', '-c', '-R', source, target]" },
+      {
+        file: 'shared/nested-array.ts',
+        text: "spawnSync('cp', ['-c', '-R', source, target])",
+      },
+      { file: 'shared/shell-cR.ts', text: 'cp -cR source target' },
+      { file: 'shared/shell-Rc.ts', text: 'cp -Rc source target' },
+      { file: 'shared/shell.ts', text: 'cp -c -R source target' },
+    ])
+  })
+
   test('a seeded wrong-platform remedy fails', () => {
     const findings = platformAssumptionFindings(
       { 'orchestrator/src/remedy.ts': `const remedy = 'run ops/install.sh'` },

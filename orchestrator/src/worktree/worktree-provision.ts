@@ -119,6 +119,17 @@ export function decideProvisionGroup(
   }
 }
 
+/** Choose the platform-native directory copy command without consulting the host. */
+export function copyDirectoryArgv(
+  platform: NodeJS.Platform,
+  source: string,
+  target: string,
+): string[] {
+  if (platform === 'darwin') return ['cp', '-c', '-R', source, target]
+  if (platform === 'linux') return ['cp', '--reflink=auto', '-R', source, target]
+  return ['cp', '-R', source, target]
+}
+
 function placeProvision(
   main: string,
   tree: string,
@@ -171,7 +182,7 @@ function placeProvision(
       `could not clone provision "${provision.path}" with clonefile: ${cloned.errnoName} (errno ${cloned.errno}) cloning ${source} to ${target}`,
     )
   }
-  const copy = Bun.spawnSync(['cp', '-c', '-R', source, target], {
+  const copy = Bun.spawnSync(copyDirectoryArgv(process.platform, source, target), {
     stdout: 'pipe',
     stderr: 'pipe',
   })

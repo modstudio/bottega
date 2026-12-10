@@ -15,6 +15,8 @@ import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   assertInstallTargetSafe,
+  type CloneProvisionMeasurement,
+  copyDirectoryArgv,
   decideProvision,
   decideProvisionGroup,
   installEnvironment,
@@ -89,6 +91,57 @@ test('provision decision fails only a missing required source', () => {
   expect(decideProvision({ path: 'vendor', method: 'clone', required: false }, false)).toBe('skip')
   expect(decideProvision({ path: 'vendor', method: 'clone', required: true }, false)).toBe('fail')
 })
+
+test('directory copy argv selects Darwin cloning, Linux reflinks, and portable fallback', () => {
+  expect(copyDirectoryArgv('darwin', '/source/tree', '/target/tree')).toEqual([
+    'cp',
+    '-c',
+    '-R',
+    '/source/tree',
+    '/target/tree',
+  ])
+  expect(copyDirectoryArgv('linux', '/source/tree', '/target/tree')).toEqual([
+    'cp',
+    '--reflink=auto',
+    '-R',
+    '/source/tree',
+    '/target/tree',
+  ])
+  expect(copyDirectoryArgv('freebsd', '/source/tree', '/target/tree')).toEqual([
+    'cp',
+    '-R',
+    '/source/tree',
+    '/target/tree',
+  ])
+})
+
+test.skipIf(process.platform !== 'linux')(
+  'Linux clone provisioning copies nested files and preserves symlinks',
+  () => {
+    const { main, tree } = fixture()
+    const source = join(main, 'vendor')
+    mkdirSync(join(source, 'nested'), { recursive: true })
+    writeFileSync(join(source, 'nested', 'file.txt'), 'nested contents')
+    symlinkSync('nested/file.txt', join(source, 'file-link'))
+    const measurements: CloneProvisionMeasurement[] = []
+
+    provisionWorktree(
+      main,
+      tree,
+      [{ path: 'vendor', method: 'clone' }],
+      undefined,
+      undefined,
+      (measurement) => measurements.push(measurement),
+    )
+
+    expect(readFileSync(join(tree, 'vendor', 'nested', 'file.txt'), 'utf8')).toBe('nested contents')
+    expect(lstatSync(join(tree, 'vendor', 'file-link')).isSymbolicLink()).toBe(true)
+    expect(readlinkSync(join(tree, 'vendor', 'file-link'))).toBe('nested/file.txt')
+    expect(measurements).toEqual([
+      { path: 'vendor', mechanism: 'cp', durationMs: expect.any(Number) },
+    ])
+  },
+)
 
 test('lockfile group decision provisions equal content and installs changed or absent source content', () => {
   const entries = [
