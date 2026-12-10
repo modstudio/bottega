@@ -125,8 +125,8 @@ export function copyDirectoryArgv(
   source: string,
   target: string,
 ): string[] {
-  if (platform === 'darwin') return ['cp', '-c', '-R', source, target]
-  return ['cp', '--reflink=auto', '-R', source, target]
+  if (platform === 'linux') return ['cp', '--reflink=auto', '-R', source, target]
+  return ['cp', '-c', '-R', source, target]
 }
 
 function placeProvision(

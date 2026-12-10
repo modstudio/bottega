@@ -26,14 +26,14 @@ describe('platform assumptions', () => {
     const findings = platformAssumptionFindings(
       {
         'shared/shell.ts': 'cp -c -R source target',
-        'shared/array.ts': "Bun.spawnSync(['cp', '-c', '-R', source, target])",
-        'shared/other.ts': "Bun.spawnSync(['cp', '-cache', source, target])",
+        'shared/array.ts': "const argv = ['cp', '-c', '-R', source, target]",
+        'shared/other.ts': "const argv = ['cp', '-cache', source, target]",
       },
       {},
     )
 
     expect(findings.map(({ file, text }) => ({ file, text }))).toEqual([
-      { file: 'shared/array.ts', text: "Bun.spawnSync(['cp', '-c', '-R', source, target])" },
+      { file: 'shared/array.ts', text: "const argv = ['cp', '-c', '-R', source, target]" },
       { file: 'shared/shell.ts', text: 'cp -c -R source target' },
     ])
   })
