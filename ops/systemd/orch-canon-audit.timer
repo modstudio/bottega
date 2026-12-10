@@ -1,0 +1,10 @@
+[Unit]
+Description=Audit managed repository canon daily
+
+[Timer]
+OnCalendar=*-*-* 08:00:00
+Persistent=true
+Unit=orch-canon-audit.service
+
+[Install]
+WantedBy=timers.target

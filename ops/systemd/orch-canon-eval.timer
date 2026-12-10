@@ -1,0 +1,10 @@
+[Unit]
+Description=Evaluate Bottega behavioral canon daily
+
+[Timer]
+OnCalendar=*-*-* 07:00:00
+Persistent=true
+Unit=orch-canon-eval.service
+
+[Install]
+WantedBy=timers.target

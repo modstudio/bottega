@@ -8,7 +8,7 @@ import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { readInstallAsset } from '../../../shared/embedded-assets.ts'
 import { installationIdentity } from '../../../shared/install-root.ts'
-import { gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
+import type { LaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import {
   type MaintenanceScheduleLabel,
   RESTART_ON_UPDATE_MAINTENANCE_LABELS,
@@ -74,11 +74,14 @@ function enabledUnit(systemctl: string, name: string): boolean {
 }
 
 /** Gather definition and activation facts without requiring a running user manager. */
-export function gatherSystemdScheduleSetupFacts(values: ScheduleRenderValues): ScheduleSetupFact[] {
+export function gatherSystemdScheduleSetupFacts(
+  values: ScheduleRenderValues,
+  skipFacts: LaunchAgentSkipFacts,
+): ScheduleSetupFact[] {
   const directory = systemdUnitDirectory(values)
   const systemctl = systemctlPath()
   const managerAvailable = systemdUserManagerAvailable()
-  return scheduledMaintenanceLabels(gatherLaunchAgentSkipFacts(), values).flatMap((label) => {
+  return scheduledMaintenanceLabels(skipFacts, values).flatMap((label) => {
     const expected = renderedUnits(label, values)
     const installed = expected.every(({ name }) => existsSync(join(directory, name)))
     const definitionMatches = expected.every(({ name, content }) => {
@@ -215,6 +218,7 @@ async function removeSkippedSystemdSchedule(
 /** Install changed unit definitions and activate every timer and path unit. */
 export async function applySystemdMaintenanceSchedules(
   values: ScheduleRenderValues,
+  skipFacts: LaunchAgentSkipFacts,
 ): Promise<ScheduleApplyResult[]> {
   const systemctl = requireSystemdUserManager()
   const directory = systemdUnitDirectory(values)
@@ -229,7 +233,7 @@ export async function applySystemdMaintenanceSchedules(
   }> = []
   const results: ScheduleApplyResult[] = []
 
-  for (const item of maintenanceSchedulePlan(gatherLaunchAgentSkipFacts(), values)) {
+  for (const item of maintenanceSchedulePlan(skipFacts, values)) {
     if (item.skipReason) {
       await removeSkippedSystemdSchedule(item.label, item.skipReason, systemctl, directory)
       results.push({ label: item.label, status: 'skipped', reason: item.skipReason })

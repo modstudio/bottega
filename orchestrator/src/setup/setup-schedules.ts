@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { readInstallAsset } from '../../../shared/embedded-assets.ts'
 import { installationIdentity } from '../../../shared/install-root.ts'
 import { launchAgentLoaded } from '../../../shared/launch-agent-liveness.ts'
-import { gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
+import type { LaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import {
   LAUNCHD_TEMPLATE_PATHS,
   MACHINE_SLEEP_SCHEDULE_LABEL,
@@ -79,10 +79,13 @@ export function restartLongRunningLaunchdSchedules(
 }
 
 /** Gather the two facts the pure setup planner needs for each release-owned schedule. */
-export function gatherLaunchdScheduleSetupFacts(values: ScheduleRenderValues): ScheduleSetupFact[] {
+export function gatherLaunchdScheduleSetupFacts(
+  values: ScheduleRenderValues,
+  skipFacts: LaunchAgentSkipFacts,
+): ScheduleSetupFact[] {
   const launchctl = launchctlPath()
   const uid = process.getuid?.()
-  return scheduledMaintenanceLabels(gatherLaunchAgentSkipFacts(), values).flatMap((label) => {
+  return scheduledMaintenanceLabels(skipFacts, values).flatMap((label) => {
     const target = join(values.home, 'Library', 'LaunchAgents', `${label}.plist`)
     const expected = renderedSchedule(label, values)
     const installed = existsSync(target)
@@ -155,6 +158,7 @@ async function removeSkippedLaunchdSchedule(
 /** Install the release-owned schedules through launchctl, preserving per-label skip rulings. */
 export async function applyLaunchdMaintenanceSchedules(
   values: ScheduleRenderValues,
+  skipFacts: LaunchAgentSkipFacts,
 ): Promise<ScheduleApplyResult[]> {
   const launchctl = launchctlPath()
   const uid = process.getuid?.()
@@ -162,7 +166,6 @@ export async function applyLaunchdMaintenanceSchedules(
   const agents = join(values.home, 'Library', 'LaunchAgents')
   await mkdir(agents, { recursive: true })
   await mkdir(recordSyncQueueDirectory({ [STATE_HOME_ENV]: values.stateHome }), { recursive: true })
-  const skipFacts = gatherLaunchAgentSkipFacts()
   const results: ScheduleApplyResult[] = []
   for (const label of RETIRED_LAUNCHD_SCHEDULE_LABELS) {
     await removeSkippedLaunchdSchedule(

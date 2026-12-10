@@ -1,0 +1,10 @@
+[Unit]
+Description=Maintain Bottega hub notes daily
+
+[Timer]
+OnCalendar=*-*-* 07:30:00
+Persistent=true
+Unit=hub-note-maintenance.service
+
+[Install]
+WantedBy=timers.target

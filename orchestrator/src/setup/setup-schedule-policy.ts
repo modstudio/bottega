@@ -31,6 +31,7 @@ export type ScheduleSetupFact = {
 
 export type ScheduleRenderValues = {
   bottegaBin: string
+  platformSlug: string
   installationRoot: string
   concernDirectory: string
   home: string
@@ -48,6 +49,7 @@ export type ScheduleRenderValues = {
 
 const maintenanceSchedulePlaceholderBuilders = {
   __BOTTEGA_BIN__: (values: ScheduleRenderValues) => values.bottegaBin,
+  __PLATFORM_SLUG__: (values: ScheduleRenderValues) => values.platformSlug,
   __INSTALL_ROOT__: (values: ScheduleRenderValues) => values.installationRoot,
   __CONCERN__: (values: ScheduleRenderValues) => values.concernDirectory,
   __HOME__: (values: ScheduleRenderValues) => values.home,

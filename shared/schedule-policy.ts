@@ -1,8 +1,6 @@
 // concern: schedule-policy
 /** Pure schedule identities and installation expectations shared across concerns. */
 
-import { PLATFORM_SLUG } from './brand.ts'
-
 export const COLLECT_SCHEDULE_LABEL = 'com.user.hub-collect' as const
 export const RECORD_TUNNEL_SCHEDULE_LABEL = 'com.user.record-tunnel' as const
 export const MACHINE_SLEEP_SCHEDULE_LABEL = 'com.user.machine-sleep' as const
@@ -16,6 +14,10 @@ export const MAINTENANCE_SCHEDULE_LABELS = [
   'com.user.orch-fix-defect',
   'com.user.orch-spare',
   DOCKER_PRUNE_SCHEDULE_LABEL,
+  'com.user.orch-canon-eval',
+  'com.user.orch-canon-audit',
+  'com.user.orch-canon-mirror',
+  'com.user.hub-note-maintenance',
   'com.user.orch-record-sync',
   RECORD_TUNNEL_SCHEDULE_LABEL,
   'com.user.orch-board-watch',
@@ -36,6 +38,10 @@ export const LAUNCHD_TEMPLATE_PATHS: Record<MaintenanceScheduleLabel, string> = 
   'com.user.orch-fix-defect': 'ops/launchd/com.user.orch-fix-defect.plist.template',
   'com.user.orch-spare': 'ops/launchd/com.user.orch-spare.plist.template',
   [DOCKER_PRUNE_SCHEDULE_LABEL]: 'ops/launchd/com.user.docker-prune.plist.template',
+  'com.user.orch-canon-eval': 'ops/launchd/com.user.orch-canon-eval.plist.template',
+  'com.user.orch-canon-audit': 'ops/launchd/com.user.orch-canon-audit.plist.template',
+  'com.user.orch-canon-mirror': 'ops/launchd/com.user.orch-canon-mirror.plist.template',
+  'com.user.hub-note-maintenance': 'ops/launchd/com.user.hub-note-maintenance.plist.template',
   'com.user.orch-record-sync': 'ops/launchd/com.user.orch-record-sync.plist.template',
   'com.user.orch-board-watch': 'ops/launchd/com.user.orch-board-watch.plist.template',
   [RECORD_TUNNEL_SCHEDULE_LABEL]: 'ops/launchd/com.user.record-tunnel.plist.template',
@@ -47,10 +53,6 @@ export const LAUNCHD_ONLY_LABELS: Record<string, string> = {
   'com.user.brew-auto-upgrade': 'macOS tooling',
   'com.user.projects-morning-refresh': 'macOS tooling',
   'com.user.hub-serve': 'macOS tooling',
-  'com.user.orch-canon-eval': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
-  'com.user.orch-canon-audit': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
-  'com.user.orch-canon-mirror': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
-  'com.user.hub-note-maintenance': `not ported to Linux yet (${PLATFORM_SLUG}#3359)`,
 }
 
 export const SYSTEMD_TEMPLATE_DIRECTORY = 'ops/systemd'
@@ -64,6 +66,10 @@ export const SYSTEMD_UNITS: Record<MaintenanceScheduleLabel, readonly string[]> 
   'com.user.orch-fix-defect': ['orch-fix-defect.service', 'orch-fix-defect.timer'],
   'com.user.orch-spare': ['orch-spare.service', 'orch-spare.timer'],
   [DOCKER_PRUNE_SCHEDULE_LABEL]: ['orch-docker-prune.service', 'orch-docker-prune.timer'],
+  'com.user.orch-canon-eval': ['orch-canon-eval.service', 'orch-canon-eval.timer'],
+  'com.user.orch-canon-audit': ['orch-canon-audit.service', 'orch-canon-audit.timer'],
+  'com.user.orch-canon-mirror': ['orch-canon-mirror.service', 'orch-canon-mirror.timer'],
+  'com.user.hub-note-maintenance': ['hub-note-maintenance.service', 'hub-note-maintenance.timer'],
   'com.user.orch-record-sync': [
     'orch-record-sync.service',
     'orch-record-sync.timer',
@@ -99,7 +105,7 @@ export const NOT_SCHEDULED_BY_THIS_INSTALL = 'not scheduled by this install' as 
 export const SCHEDULED_BY_THIS_INSTALL = { scheduled: true, reason: null } as const
 
 export const MAINTENANCE_SCHEDULE_DESCRIPTION =
-  'scheduled sweep, monitor, load sampling, defect repair, spare work, Docker prune, record sync, board watching, hub collection, machine sleep, and the record tunnel' as const
+  'scheduled sweep, monitor, load sampling, defect repair, spare work, Docker prune, canon evaluation, canon audit, canon mirror, note maintenance, record sync, board watching, hub collection, machine sleep, and the record tunnel' as const
 
 export type CheckoutScheduleOwnerFact = {
   label: string

@@ -37,6 +37,25 @@ const skipFacts = {
   recordTunnelApp: '',
   flyctlOnPath: false,
   machineSleepProvider: '',
+  hostedUrl: 'https://hub.example',
+  managedCanonCheckouts: { registered: 1, unavailable: 0 },
+  platformProjectRegistered: true,
+}
+
+function expectedLaunchdProgram(label: string, bottegaBin: string, flyctl: string): string {
+  if (label === 'com.user.orch-record-sync') return '/bin/sh'
+  if (label === 'com.user.record-tunnel') return flyctl
+  if (label === 'com.user.docker-prune')
+    return `/Applications/${PLATFORM_NAME}/ops/bin/docker-prune.sh`
+  if (label === 'com.user.orch-canon-audit')
+    return `/Applications/${PLATFORM_NAME}/ops/bin/orch-canon-audit.sh`
+  if (label === 'com.user.orch-canon-mirror')
+    return `/Applications/${PLATFORM_NAME}/ops/bin/orch-canon-mirror.sh`
+  if (label === 'com.user.hub-note-maintenance')
+    return `/Applications/${PLATFORM_NAME}/ops/bin/hub-note-maintenance.sh`
+  if (label === 'com.user.orch-canon-eval')
+    return `/Applications/${PLATFORM_NAME}/bin/${PLATFORM_SLUG}`
+  return bottegaBin
 }
 
 test('skipped schedule removal disables enabled or active units before removing definitions', () => {
@@ -136,6 +155,7 @@ test('required schedules are the unskipped canonical labels only at full level',
 test('malformed spare start time skips only the spare schedule with the clearing command', () => {
   const values = {
     bottegaBin: `/opt/${PLATFORM_SLUG}`,
+    platformSlug: PLATFORM_SLUG,
     installationRoot: '/opt',
     concernDirectory: '/opt/ops',
     home: '/home/operator',
@@ -154,6 +174,9 @@ test('malformed spare start time skips only the spare schedule with the clearing
       recordTunnelApp: 'record-app',
       flyctlOnPath: true,
       machineSleepProvider: 'hetzner',
+      hostedUrl: 'https://hub.example',
+      managedCanonCheckouts: { registered: 1, unavailable: 0 },
+      platformProjectRegistered: true,
     },
     values,
   )
@@ -199,6 +222,7 @@ test('distribution schedule rendering replaces every placeholder for every label
     )
     const rendered = renderMaintenanceSchedule(template, {
       bottegaBin,
+      platformSlug: PLATFORM_SLUG,
       installationRoot: `/Applications/${PLATFORM_NAME}`,
       concernDirectory: `/Applications/${PLATFORM_NAME}/ops`,
       home: '/Users/operator',
@@ -215,15 +239,7 @@ test('distribution schedule rendering replaces every placeholder for every label
     const program = rendered.match(
       /<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]+)<\/string>/,
     )?.[1]
-    const expectedProgram =
-      label === 'com.user.orch-record-sync'
-        ? '/bin/sh'
-        : label === 'com.user.record-tunnel'
-          ? flyctl
-          : label === 'com.user.docker-prune'
-            ? `/Applications/${PLATFORM_NAME}/ops/bin/docker-prune.sh`
-            : bottegaBin
-    expect(program).toBe(expectedProgram)
+    expect(program).toBe(expectedLaunchdProgram(label, bottegaBin, flyctl))
     if (label === 'com.user.record-tunnel') {
       expect(rendered).toContain('record-app')
     }
@@ -270,6 +286,7 @@ test('distribution docker prune rendering uses the shipped ops runtime assets', 
     )
     const rendered = renderMaintenanceSchedule(template, {
       bottegaBin: `/opt/${PLATFORM_SLUG}/bin/${PLATFORM_SLUG}`,
+      platformSlug: PLATFORM_SLUG,
       installationRoot: `/opt/${PLATFORM_SLUG}`,
       concernDirectory,
       home: '/home/operator',
@@ -307,6 +324,7 @@ test('record sync schedule drains the queue before record push', () => {
   )
   const rendered = renderMaintenanceSchedule(template, {
     bottegaBin: `/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}`,
+    platformSlug: PLATFORM_SLUG,
     installationRoot: `/Applications/${PLATFORM_NAME}`,
     concernDirectory: `/Applications/${PLATFORM_NAME}/ops`,
     home: '/Users/operator',
@@ -338,6 +356,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
   const directory = join(import.meta.dir, '..', '..', '..', 'ops', 'systemd')
   const values = {
     bottegaBin: `/opt/${PLATFORM_SLUG}/bin/${PLATFORM_SLUG}`,
+    platformSlug: PLATFORM_SLUG,
     installationRoot: `/opt/${PLATFORM_SLUG}`,
     concernDirectory: `/opt/${PLATFORM_SLUG}/ops`,
     home: '/home/operator',
@@ -430,6 +449,45 @@ test('systemd schedule units render every placeholder and preserve intervals and
     [
       'orch-docker-prune.timer',
       ['OnCalendar=*-*-* 05:30:00', 'Persistent=true', 'Unit=orch-docker-prune.service'],
+    ],
+    [
+      'orch-canon-eval.service',
+      [
+        `ExecStart="${values.bottegaBin}" doc canon eval --project ${values.platformSlug}`,
+        ...servicePolicy,
+      ],
+    ],
+    [
+      'orch-canon-eval.timer',
+      ['OnCalendar=*-*-* 07:00:00', 'Persistent=true', 'Unit=orch-canon-eval.service'],
+    ],
+    [
+      'orch-canon-audit.service',
+      [`ExecStart="${values.bottegaBin}" doc canon audit`, ...servicePolicy],
+    ],
+    [
+      'orch-canon-audit.timer',
+      ['OnCalendar=*-*-* 08:00:00', 'Persistent=true', 'Unit=orch-canon-audit.service'],
+    ],
+    [
+      'orch-canon-mirror.service',
+      [`ExecStart="${values.bottegaBin}" doc canon mirror`, ...servicePolicy],
+    ],
+    [
+      'orch-canon-mirror.timer',
+      ['OnCalendar=*-*-* 08:30:00', 'Persistent=true', 'Unit=orch-canon-mirror.service'],
+    ],
+    [
+      'hub-note-maintenance.service',
+      [
+        `ExecStart=/bin/sh -c '"${values.bottegaBin}" note stale; stale_status=$$?; "${values.bottegaBin}" note curate --scheduled; curator_status=$$?; if [ "$$stale_status" -ne 0 ] || [ "$$curator_status" -ne 0 ]; then exit 1; fi'`,
+        ...servicePolicy,
+        `Environment="BOTTEGA_HOSTED_URL=${values.hostedUrl}"`,
+      ],
+    ],
+    [
+      'hub-note-maintenance.timer',
+      ['OnCalendar=*-*-* 07:30:00', 'Persistent=true', 'Unit=hub-note-maintenance.service'],
     ],
     ['machine-sleep.service', ['machine sleep --if-idle']],
     ['machine-sleep.timer', ['OnStartupSec=300', 'OnUnitActiveSec=300']],

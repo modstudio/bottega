@@ -250,6 +250,7 @@ function lintValues(concern: string): Record<LaunchAgentPlaceholder, string | nu
   return {
     __INSTALL_ROOT__: repositoryRoot,
     __BOTTEGA_BIN__: join(repositoryRoot, 'bin', PLATFORM_SLUG),
+    __PLATFORM_SLUG__: PLATFORM_SLUG,
     __CONCERN__: concern,
     __HOME__: '/tmp',
     __STATE_HOME_ENV__: `${PLATFORM_SLUG.toUpperCase()}_STATE_HOME`,
