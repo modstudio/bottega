@@ -48,6 +48,52 @@ export function parseConfigPath(value: string): readonly string[] {
   return segments
 }
 
+export function assertConfigTypeFitsPath(path: string, type: ConfigType): void {
+  const pathType = parseConfigPath(path).at(-1)
+  if (pathType !== type)
+    throw new Error(
+      `type ${type} does not fit config path ${path}; its type segment is ${pathType}`,
+    )
+}
+
+export function presentConfigValue(
+  row: Pick<
+    ConfigValuePresentationInput,
+    | 'path'
+    | 'variable'
+    | 'type'
+    | 'scope'
+    | 'projectId'
+    | 'mode'
+    | 'environment'
+    | 'plainValue'
+    | 'hint'
+  >,
+): Record<string, unknown> {
+  return {
+    path: row.path,
+    variable: row.variable,
+    type: row.type,
+    scope: row.scope,
+    projectId: row.projectId,
+    mode: row.mode,
+    environment: row.environment,
+    ...(row.plainValue === undefined ? { hint: row.hint } : { value: row.plainValue }),
+  }
+}
+
+type ConfigValuePresentationInput = {
+  path: string
+  variable: string
+  type: ConfigType
+  scope: 'user' | 'space'
+  projectId: string | null
+  mode: string
+  environment: string
+  plainValue?: string
+  hint: string | null
+}
+
 export function configVariable(path: string): string {
   return parseConfigPath(path)
     .map((segment) => segment.replaceAll('-', '_').toUpperCase())

@@ -4,7 +4,6 @@ import { type ConfigStoreDeps, createConfigStore } from './service.ts'
 
 function fixture(options: { failOpen?: boolean } = {}) {
   const rows: Array<ConfigValue & { ownerSpaceId: string }> = []
-  const expectedVersions: Array<number | null> = []
   let next = 0
   const record = {
     list: async (filters: { path?: string }, destination: { destinationSpaceId: string }) =>
@@ -44,13 +43,14 @@ function fixture(options: { failOpen?: boolean } = {}) {
       },
       destination: { destinationSpaceId: string },
     ) => {
-      expectedVersions.push(value.expectedRowVersion)
       const existing = rows.find(
         (row) =>
           row.ownerSpaceId === destination.destinationSpaceId &&
           row.path === value.path &&
           row.scope === value.scope &&
-          row.projectId === value.projectId,
+          row.projectId === value.projectId &&
+          row.mode === value.mode &&
+          row.environment === value.environment,
       )
       const written = {
         ...value,
@@ -67,9 +67,24 @@ function fixture(options: { failOpen?: boolean } = {}) {
       const { ownerSpaceId: _owner, ...result } = written
       return result
     },
-    delete: async (address: { path: string }, destination: { destinationSpaceId: string }) => {
+    delete: async (
+      address: {
+        path: string
+        scope: string
+        projectId: string | null
+        mode: string
+        environment: string
+      },
+      destination: { destinationSpaceId: string },
+    ) => {
       const index = rows.findIndex(
-        (row) => row.ownerSpaceId === destination.destinationSpaceId && row.path === address.path,
+        (row) =>
+          row.ownerSpaceId === destination.destinationSpaceId &&
+          row.path === address.path &&
+          row.scope === address.scope &&
+          row.projectId === address.projectId &&
+          row.mode === address.mode &&
+          row.environment === address.environment,
       )
       if (index >= 0) rows.splice(index, 1)
       return { deleted: true as const }
@@ -91,7 +106,7 @@ function fixture(options: { failOpen?: boolean } = {}) {
       },
     },
   }
-  return { store: createConfigStore(deps), rows, expectedVersions }
+  return { store: createConfigStore(deps), rows }
 }
 
 test('set then resolve plain and secret values without exposing a secret in list output', async () => {
@@ -224,8 +239,8 @@ test('a secret that does not open on read-back is removed', async () => {
   expect(rows).toHaveLength(0)
 })
 
-test('an existing row in another owner space never supplies the write version', async () => {
-  const { store, rows, expectedVersions } = fixture()
+test('an existing row in another owner space remains unchanged by a write', async () => {
+  const { store, rows } = fixture()
   rows.push({
     id: crypto.randomUUID(),
     path: 'stopal/mcp/url',
@@ -250,7 +265,53 @@ test('an existing row in another owner space never supplies the write version', 
     project: { id: 'project-id', spaceId: 'project-space' },
     scope: 'personal',
   })
-  expect(expectedVersions.at(-1)).toBeNull()
+  expect(rows).toHaveLength(2)
+  expect(rows.find((item) => item.ownerSpaceId === 'personal-space')?.rowVersion).toBe(7)
+  expect(rows.find((item) => item.ownerSpaceId === 'project-space')).toMatchObject({
+    plainValue: 'https://project.example.test',
+    rowVersion: 1,
+  })
+})
+
+test('an explicit all-spaces account reach remains null', async () => {
+  const { store, rows } = fixture()
+  await store.setConfig({
+    path: 'stopal/mcp/url',
+    type: 'url',
+    value: 'https://account.example.test',
+    project: { id: 'project-id', spaceId: 'project-space' },
+    scope: 'personal',
+    account: true,
+    reachSpaceIds: null,
+  })
+  expect(rows[0]?.reachSpaceIds).toBeNull()
+})
+
+test('delete owns complete-address matching and reports ambiguous candidates', async () => {
+  const { store, rows } = fixture()
+  const project = { id: 'project-id', spaceId: 'project-space' }
+  const base = await store.setConfig({
+    path: 'fixture/url',
+    type: 'url',
+    value: 'https://default.example.test',
+    project,
+    scope: 'personal',
+  })
+  await store.setConfig({
+    path: 'fixture/url',
+    type: 'url',
+    value: 'https://live.example.test',
+    project,
+    scope: 'personal',
+    mode: 'live',
+  })
+  await store.deleteConfig({ path: 'fixture/url', project, scope: 'personal' })
+  expect(rows.map((item) => item.mode)).toEqual(['live'])
+
+  rows.push({ ...base, id: 'duplicate-one' }, { ...base, id: 'duplicate-two' })
+  await expect(
+    store.deleteConfig({ path: 'fixture/url', project, scope: 'personal' }),
+  ).rejects.toThrow(/duplicate-one.*duplicate-two/)
 })
 
 test('check resolves only declared paths and reports an unreadable declared value', async () => {
@@ -288,4 +349,113 @@ test('check resolves only declared paths and reports an unreadable declared valu
     { path: 'fixture/token', status: 'unchecked', reason: 'no check is declared' },
   ])
   expect(transports).toBe(0)
+})
+
+test('check opens a secret and its same-address sibling before calling transport', async () => {
+  const { store, rows } = fixture()
+  const base = {
+    mode: 'default' as const,
+    environment: 'local' as const,
+    scope: 'user' as const,
+    projectId: 'project-id',
+    reachSpaceIds: null,
+    rowVersion: 1,
+    updatedAt: new Date(0).toISOString(),
+    ownerSpaceId: 'project-space',
+  }
+  rows.push(
+    {
+      ...base,
+      id: 'api-key',
+      path: 'fixture/api-key',
+      variable: 'FIXTURE_API_KEY',
+      type: 'api-key',
+      plainValue: undefined,
+      envelope: 'sealed:fixture-secret',
+      dekId: crypto.randomUUID(),
+      hint: 'fixt…cret',
+    },
+    {
+      ...base,
+      id: 'url',
+      path: 'fixture/url',
+      variable: 'FIXTURE_URL',
+      type: 'url',
+      plainValue: 'https://models.example/v1',
+      envelope: undefined,
+      dekId: null,
+      hint: null,
+    },
+  )
+  const requests: Array<{ url: string; authorization: string | null }> = []
+  const results = await store.checkConfig(
+    { id: 'project-id', spaceId: 'project-space' },
+    async (url, init) => {
+      requests.push({ url, authorization: new Headers(init.headers).get('authorization') })
+      return new Response(null, { status: 200 })
+    },
+  )
+  expect(requests).toEqual([
+    { url: 'https://models.example/v1/models', authorization: 'Bearer fixture-secret' },
+  ])
+  expect(results.find((item) => item.path === 'fixture/api-key')).toEqual({
+    path: 'fixture/api-key',
+    status: 'ok',
+  })
+})
+
+test('check never sends a secret to a sibling url from another owner space', async () => {
+  const { store, rows } = fixture()
+  rows.push(
+    {
+      id: 'api-key',
+      path: 'fixture/api-key',
+      variable: 'FIXTURE_API_KEY',
+      type: 'api-key',
+      mode: 'default',
+      environment: 'local',
+      scope: 'user',
+      projectId: 'project-id',
+      reachSpaceIds: null,
+      plainValue: undefined,
+      envelope: 'sealed:fixture-secret',
+      dekId: crypto.randomUUID(),
+      hint: 'fixt…cret',
+      rowVersion: 1,
+      updatedAt: new Date(0).toISOString(),
+      ownerSpaceId: 'project-space',
+    },
+    {
+      id: 'url',
+      path: 'fixture/url',
+      variable: 'FIXTURE_URL',
+      type: 'url',
+      mode: 'default',
+      environment: 'local',
+      scope: 'user',
+      projectId: null,
+      reachSpaceIds: ['project-space'],
+      plainValue: 'https://wrong-space.example/v1',
+      envelope: undefined,
+      dekId: null,
+      hint: null,
+      rowVersion: 1,
+      updatedAt: new Date(0).toISOString(),
+      ownerSpaceId: 'personal-space',
+    },
+  )
+  let transports = 0
+  const results = await store.checkConfig(
+    { id: 'project-id', spaceId: 'project-space' },
+    async () => {
+      transports += 1
+      return new Response(null, { status: 200 })
+    },
+  )
+  expect(transports).toBe(0)
+  expect(results.find((item) => item.path === 'fixture/api-key')).toEqual({
+    path: 'fixture/api-key',
+    status: 'unchecked',
+    reason: 'same-address sibling fixture/url is missing',
+  })
 })

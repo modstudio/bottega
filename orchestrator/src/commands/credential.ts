@@ -190,27 +190,6 @@ function addBindingOptions(command: Command, includeShared = true, includeAccoun
     .option('--env <environment>', CREDENTIAL_ENVIRONMENTS.join(' or '))
 }
 
-async function parsedReach(value: string): Promise<string[] | null> {
-  if (value === 'all') return null
-  const slugs = value.split(',').filter(Boolean)
-  if (slugs.length === 0) throw new Error('reach must be all or a comma-separated space slug list')
-  const { configClient } = await import('../../../shared/config-client.ts')
-  const memberships = parseRecordSpaceMemberships((await configClient().whoami()).memberships)
-  const ids: string[] = []
-  for (const slug of slugs) {
-    const membership = recordSpaceMembership(slug, memberships)
-    if (!membership) {
-      const valid = memberships
-        .map((item) => item.slug)
-        .sort()
-        .join(', ')
-      throw new Error(`unknown reach space ${slug}; choose one of: ${valid || '(none)'}`)
-    }
-    if (!ids.includes(membership.spaceId)) ids.push(membership.spaceId)
-  }
-  return ids
-}
-
 function validateAccountOptions(options: BindingOptions): void {
   if (options.account && options.shared)
     throw new Error('--account and --shared are mutually exclusive')
@@ -253,8 +232,13 @@ function registerReachCommand(credential: Command): void {
     .requiredOption('--spaces <spaces>', 'all or comma-separated space slugs')
     .action(async (name, options: BindingOptions) => {
       if (!options.account) throw new Error('reach requires --account')
-      const { reachCredential } = await import('../config/credential-service.ts')
-      await reachCredential(await address(name, options), await parsedReach(options.spaces!))
+      const { parseCredentialReach, reachCredential } = await import(
+        '../config/credential-service.ts'
+      )
+      await reachCredential(
+        await address(name, options),
+        await parseCredentialReach(options.spaces!),
+      )
     })
 }
 
@@ -298,12 +282,14 @@ export function registerCredentialCommands(program: Command): void {
     .description('set a credential from standard input')
     .option('--reach <spaces>', 'all or comma-separated space slugs')
     .action(async (name, options: BindingOptions) => {
-      const { setCredential } = await import('../config/credential-service.ts')
+      const { parseCredentialReach, setCredential } = await import(
+        '../config/credential-service.ts'
+      )
       validateAccountOptions(options)
       if (process.stdin.isTTY) throw new Error('credential value must be provided on stdin')
       const target = await address(name, options, 'credential set')
       if (options.account && options.reach !== undefined)
-        target.reachSpaceIds = await parsedReach(options.reach)
+        target.reachSpaceIds = await parseCredentialReach(options.reach)
       await setCredential(target, await Bun.stdin.text())
     })
   addBindingOptions(credential.command('delete <provider/type>'), true)

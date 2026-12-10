@@ -23,34 +23,27 @@ const row = {
 }
 
 function fixture() {
-  const calls: string[] = []
   const output: string[] = []
+  const setInputs: unknown[] = []
+  const deleteInputs: unknown[] = []
+  const runSelections: unknown[] = []
   const store = {
-    setConfig: async () => {
-      calls.push('set')
+    setConfig: async (input: unknown) => {
+      setInputs.push(input)
       return row
     },
-    getConfig: async () => {
-      calls.push('get')
-      return row
-    },
-    listConfig: async () => {
-      calls.push('list')
-      return [row]
-    },
-    deleteConfig: async () => void calls.push('delete'),
+    getConfig: async () => row,
+    listConfig: async () => [row],
+    deleteConfig: async (input: unknown) => void deleteInputs.push(input),
     runWithConfig: async (
-      _paths: unknown,
+      paths: unknown,
       _project: unknown,
       run: (values: Record<string, string>) => Promise<number>,
     ) => {
-      calls.push('run')
+      runSelections.push(paths)
       return run({ FIXTURE_URL: 'https://example.test' })
     },
-    checkConfig: async () => {
-      calls.push('check')
-      return [{ path: 'fixture/url', status: 'ok' as const }]
-    },
+    checkConfig: async () => [{ path: 'fixture/url', status: 'ok' as const }],
   }
   const ports = {
     store: () => store,
@@ -65,7 +58,7 @@ function fixture() {
     },
     present: (value: string) => output.push(value),
   }
-  return { calls, output, ports }
+  return { output, ports, setInputs, deleteInputs, runSelections }
 }
 
 async function invoke(argv: string[], state: ReturnType<typeof fixture>) {
@@ -74,7 +67,7 @@ async function invoke(argv: string[], state: ReturnType<typeof fixture>) {
   await program.parseAsync(['bun', PLATFORM_SLUG, ...argv])
 }
 
-test('every config verb delegates to the factory service and secrets cannot travel on set argv', async () => {
+test('config verbs pass parsed inputs and present service results without secret argv', async () => {
   const state = fixture()
   await invoke(['config', 'set', 'fixture/url', '--type', 'url'], state)
   await invoke(['config', 'get', 'fixture/url'], state)
@@ -82,7 +75,44 @@ test('every config verb delegates to the factory service and secrets cannot trav
   await invoke(['config', 'delete', 'fixture/url'], state)
   await invoke(['config', 'run', '--path', 'fixture/url', '--', 'fixture-command'], state)
   await invoke(['config', 'check'], state)
-  expect(state.calls).toEqual(['set', 'get', 'list', 'list', 'delete', 'run', 'check'])
+  expect(state.setInputs).toEqual([
+    {
+      path: 'fixture/url',
+      type: 'url',
+      value: 'https://example.test',
+      project,
+      scope: 'personal',
+      account: undefined,
+      reachSpaceIds: undefined,
+      mode: 'default',
+      environment: 'local',
+    },
+  ])
+  expect(state.deleteInputs).toEqual([
+    {
+      path: 'fixture/url',
+      project,
+      scope: 'personal',
+      account: undefined,
+      mode: 'default',
+      environment: 'local',
+    },
+  ])
+  expect(state.runSelections).toEqual([['fixture/url']])
+  expect(state.output.map((value) => JSON.parse(value))).toContainEqual({
+    path: 'fixture/url',
+    variable: 'FIXTURE_URL',
+    type: 'url',
+    scope: 'user',
+    projectId: 'project-id',
+    mode: 'default',
+    environment: 'local',
+    value: 'https://example.test',
+  })
+  expect(state.output.map((value) => JSON.parse(value))).toContainEqual({
+    path: 'fixture/url',
+    status: 'ok',
+  })
   expect(state.output.join('\n')).not.toContain('fixture-secret')
   await expect(
     invoke(['config', 'set', 'fixture/token', 'fixture-secret', '--type', 'token'], fixture()),
@@ -111,36 +141,32 @@ test('config set refuses a terminal before reading stdin', async () => {
     'config value must be provided on stdin',
   )
   expect(read).toBeFalse()
-  expect(state.calls).toEqual([])
+  expect(state.setInputs).toEqual([])
 })
 
-test('config delete matches the complete set address and refuses duplicate candidates', async () => {
+test('config delete passes the complete set address to the service', async () => {
   const state = fixture()
-  const deleted: string[] = []
-  const candidates = [
-    row,
-    { ...row, id: 'wrong-mode', mode: 'live' as const },
-    { ...row, id: 'wrong-environment', environment: 'remote' },
-    { ...row, id: 'wrong-project', projectId: 'other-project' },
-    { ...row, id: 'wrong-space', ownerSpaceId: 'other-space' },
-    { ...row, id: 'wrong-scope', scope: 'space' as const },
-  ]
-  const original = state.ports.store()
-  state.ports.store = () =>
-    ({
-      ...original,
-      listConfig: async () => candidates,
-      deleteConfig: async (selected: typeof row) => void deleted.push(selected.id),
-    }) as never
-  await invoke(['config', 'delete', 'fixture/url'], state)
-  expect(deleted).toEqual(['row-id'])
-
-  state.ports.store = () =>
-    ({
-      ...original,
-      listConfig: async () => [row, { ...row, id: 'duplicate-row' }],
-    }) as never
-  await expect(invoke(['config', 'delete', 'fixture/url'], state)).rejects.toThrow(
-    /row-id \(space space-id\).*duplicate-row \(space space-id\)/,
+  await invoke(
+    ['config', 'delete', 'fixture/url', '--shared', '--mode', 'live', '--env', 'local'],
+    state,
   )
+  expect(state.deleteInputs).toEqual([
+    {
+      path: 'fixture/url',
+      project,
+      scope: 'shared',
+      account: undefined,
+      mode: 'live',
+      environment: 'local',
+    },
+  ])
+})
+
+test('config set and delete refuse account-shared addresses', async () => {
+  await expect(
+    invoke(['config', 'set', 'fixture/url', '--type', 'url', '--account', '--shared'], fixture()),
+  ).rejects.toThrow('--account and --shared are mutually exclusive')
+  await expect(
+    invoke(['config', 'delete', 'fixture/url', '--account', '--shared'], fixture()),
+  ).rejects.toThrow('--account and --shared are mutually exclusive')
 })

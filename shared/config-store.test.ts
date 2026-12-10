@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import {
   CONFIG_PLAIN_TYPES,
+  assertConfigTypeFitsPath,
   configResolutionOrder,
   configResolutionScope,
   configVariable,
   configVariableCollision,
   parseConfigPath,
+  presentConfigValue,
   resolveConfigCandidate,
   validateConfigValue,
 } from './config-store.ts'
@@ -15,6 +17,35 @@ test('config paths generate their only variable name', () => {
   expect(configVariable('stopal/mcp/token')).toBe('STOPAL_MCP_TOKEN')
   expect(configVariable('hetzner/token')).toBe('HETZNER_TOKEN')
   expect(() => parseConfigPath('Stopal/token')).toThrow()
+})
+
+test('path type checks and listed-value presentation are shared by every surface', () => {
+  expect(() => assertConfigTypeFitsPath('fixture/url', 'url')).not.toThrow()
+  expect(() => assertConfigTypeFitsPath('fixture/token', 'url')).toThrow(
+    'type url does not fit config path fixture/token; its type segment is token',
+  )
+  expect(
+    presentConfigValue({
+      path: 'fixture/token',
+      variable: 'FIXTURE_TOKEN',
+      type: 'token',
+      scope: 'user',
+      projectId: null,
+      mode: 'default',
+      environment: 'local',
+      plainValue: undefined,
+      hint: 'fixt…oken',
+    }),
+  ).toEqual({
+    path: 'fixture/token',
+    variable: 'FIXTURE_TOKEN',
+    type: 'token',
+    scope: 'user',
+    projectId: null,
+    mode: 'default',
+    environment: 'local',
+    hint: 'fixt…oken',
+  })
 })
 
 test('variable collisions name the existing reachable path', () => {

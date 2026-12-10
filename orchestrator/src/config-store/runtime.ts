@@ -2,15 +2,22 @@
 /** Adapts the one config-store factory to the signed-in record and project register. */
 
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { configClient } from '../../../shared/config-client.ts'
 import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
-import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
+import {
+  RECORD_SIGN_IN_REMEDY,
+  recordSpaceMembershipRefusal,
+} from '../../../shared/record-remedies.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import {
   parseRecordSpaceMemberships,
   recordSpaceMembership,
 } from '../../../shared/record-space-membership.ts'
-import { projectCredentialBinding } from '../config/credential-service.ts'
+import { recordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
+import { recordWriteSpace } from '../../../shared/record-write-space.ts'
+import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
+import { parseCredentialReach, projectCredentialBinding } from '../config/credential-service.ts'
 import { projectByName } from '../project/projects.ts'
 import { createConfigValueRecordClient } from './record-client.ts'
 import { type ConfigProject, createConfigStore, createHostedConfigStoreCrypto } from './service.ts'
@@ -45,33 +52,34 @@ export async function runtimeConfigProject(input: {
     const binding = await projectCredentialBinding(project, hosted)
     return { id: binding.projectId, spaceId: binding.destinationSpaceId }
   }
-  const who = await hosted.whoami()
   if (input.account) {
-    if (!who.personalSpaceId) throw new Error('personal config space is unavailable; sign in again')
-    return { id: null, spaceId: who.personalSpaceId }
+    const destination = await personalConfigWriteDestination(hosted)
+    return { id: null, spaceId: destination.destinationSpaceId }
   }
+  const who = await hosted.whoami()
+  const memberships = parseRecordSpaceMemberships(who.memberships)
   if (input.space) {
-    const membership = recordSpaceMembership(
-      input.space,
-      parseRecordSpaceMemberships(who.memberships),
+    const decision = recordSpaceOwnerDestination(
+      `${PLATFORM_SLUG} config`,
+      { space: input.space },
+      [],
+      memberships,
     )
-    if (!membership) throw new Error(`unknown record space ${input.space}`)
-    return { id: null, spaceId: membership.spaceId }
+    if (decision.kind === 'refused') throw new Error(decision.remedy)
+    if (decision.kind === 'other-owner')
+      throw new Error(`${PLATFORM_SLUG} config owner was not resolved`)
+    return { id: null, spaceId: decision.spaceId }
   }
-  if (!who.activeSpaceId) throw new Error('no active record space; select one and retry')
-  return { id: null, spaceId: who.activeSpaceId }
+  const decision = recordWriteSpace(
+    { kind: 'space', value: who.activeSpaceId },
+    { declaredSpaces: {}, personalSpaceId: who.personalSpaceId, memberships },
+  )
+  if ('refused' in decision) throw new Error(decision.remedy)
+  const membership = recordSpaceMembership(decision.spaceId, memberships)
+  if (!membership) throw new Error(recordSpaceMembershipRefusal(decision.spaceId))
+  return { id: null, spaceId: decision.spaceId }
 }
 
 export async function runtimeReachSpaceIds(value: string): Promise<string[] | null> {
-  if (value === 'all') return null
-  const hosted = configClient()
-  const memberships = parseRecordSpaceMemberships((await hosted.whoami()).memberships)
-  return value
-    .split(',')
-    .filter(Boolean)
-    .map((slug) => {
-      const membership = recordSpaceMembership(slug, memberships)
-      if (!membership) throw new Error(`unknown reach space ${slug}`)
-      return membership.spaceId
-    })
+  return parseCredentialReach(value)
 }

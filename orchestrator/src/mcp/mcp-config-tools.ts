@@ -9,28 +9,15 @@ import {
   CONFIG_SECRET_TYPES,
   CONFIG_TYPES,
   type ConfigType,
-  parseConfigPath,
+  assertConfigTypeFitsPath,
+  presentConfigValue,
 } from '../../../shared/config-store.ts'
 import { runtimeConfigProject, runtimeConfigStore } from '../config-store/runtime.ts'
-import type { ListedConfig } from '../config-store/service.ts'
 
 const output = (value: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
   structuredContent: value as Record<string, unknown>,
 })
-
-function visible(row: ListedConfig) {
-  return {
-    path: row.path,
-    variable: row.variable,
-    type: row.type,
-    scope: row.scope,
-    projectId: row.projectId,
-    mode: row.mode,
-    environment: row.environment,
-    ...(row.plainValue === undefined ? { hint: row.hint } : { value: row.plainValue }),
-  }
-}
 
 type ConfigToolPorts = {
   store: typeof runtimeConfigStore
@@ -49,7 +36,7 @@ export function registerConfigTools(
     },
     async ({ project, path }) => {
       const rows = await ports.store().listConfig(await ports.project({ project }), path)
-      return output({ items: rows.map(visible) })
+      return output({ items: rows.map(presentConfigValue) })
     },
   )
   server.registerTool(
@@ -59,7 +46,9 @@ export function registerConfigTools(
       inputSchema: { path: z.string(), project: z.string().optional() },
     },
     async ({ path, project }) =>
-      output(visible(await ports.store().getConfig(path, await ports.project({ project })))),
+      output(
+        presentConfigValue(await ports.store().getConfig(path, await ports.project({ project }))),
+      ),
   )
   server.registerTool(
     'set_config',
@@ -80,11 +69,10 @@ export function registerConfigTools(
         )
       if (!(CONFIG_PLAIN_TYPES as readonly string[]).includes(type))
         throw new Error('invalid plain config type')
-      const last = parseConfigPath(path).at(-1)
-      if (last !== type) throw new Error(`type ${type} does not fit config path ${path}`)
+      assertConfigTypeFitsPath(path, type as ConfigType)
       const target = await ports.project({ project })
       return output(
-        visible(
+        presentConfigValue(
           await ports.store().setConfig({
             path,
             type: type as ConfigType,

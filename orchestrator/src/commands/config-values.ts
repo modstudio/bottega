@@ -3,7 +3,12 @@
 
 import { type Command, Option } from 'commander'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
-import { CONFIG_TYPES, type ConfigType, parseConfigPath } from '../../../shared/config-store.ts'
+import {
+  CONFIG_TYPES,
+  type ConfigType,
+  assertConfigTypeFitsPath,
+  presentConfigValue,
+} from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
 import {
@@ -11,7 +16,6 @@ import {
   runtimeConfigStore,
   runtimeReachSpaceIds,
 } from '../config-store/runtime.ts'
-import type { ListedConfig } from '../config-store/service.ts'
 import { collect, log } from './support.ts'
 
 type BindingOptions = {
@@ -27,6 +31,8 @@ type BindingOptions = {
 function validateBinding(options: BindingOptions): void {
   if ([options.project, options.space, options.account].filter(Boolean).length > 1)
     throw new Error('--project, --space, and --account are mutually exclusive')
+  if (options.account && options.shared)
+    throw new Error('--account and --shared are mutually exclusive')
   if (options.reach !== undefined && !options.account) throw new Error('--reach requires --account')
 }
 
@@ -45,25 +51,6 @@ function typeFrom(value: string): ConfigType {
   if (!CONFIG_TYPES.includes(value as ConfigType))
     throw new Error(`--type must be ${CONFIG_TYPES.join(', ')}`)
   return value as ConfigType
-}
-
-function assertTypeFitsPath(path: string, type: ConfigType): void {
-  const last = parseConfigPath(path).at(-1)
-  if (last !== type)
-    throw new Error(`--type ${type} does not fit config path ${path}; its type segment is ${last}`)
-}
-
-function present(row: ListedConfig): Record<string, unknown> {
-  return {
-    path: row.path,
-    variable: row.variable,
-    type: row.type,
-    scope: row.scope,
-    projectId: row.projectId,
-    mode: row.mode,
-    environment: row.environment,
-    ...(row.plainValue === undefined ? { hint: row.hint } : { value: row.plainValue }),
-  }
 }
 
 type ConfigCommandPorts = {
@@ -95,24 +82,14 @@ async function deleteConfigValue(
 ): Promise<void> {
   validateBinding(options)
   const project = await ports.project(options)
-  const rows = await ports.store().listConfig(project, path)
-  const matching = rows.filter(
-    (item) =>
-      item.ownerSpaceId === project.spaceId &&
-      item.path === path &&
-      item.scope === (options.shared ? 'space' : 'user') &&
-      item.projectId === (options.account ? null : project.id) &&
-      item.mode === (options.mode ?? 'default') &&
-      item.environment === (options.env ?? 'local'),
-  )
-  if (!matching.length) throw new Error(`config ${path} was not found at the selected address`)
-  if (matching.length > 1)
-    throw new Error(
-      `config ${path} matched more than one row at the selected address: ${matching
-        .map((row) => `${row.id} (space ${row.ownerSpaceId})`)
-        .join(', ')}`,
-    )
-  await ports.store().deleteConfig(matching[0]!)
+  await ports.store().deleteConfig({
+    path,
+    project,
+    scope: options.shared ? 'shared' : 'personal',
+    account: options.account,
+    mode: options.mode,
+    environment: options.env,
+  })
 }
 
 export function registerConfigValueCommands(
@@ -127,7 +104,7 @@ export function registerConfigValueCommands(
     .action(async (path: string, options: BindingOptions & { type: string; fromEnv?: string }) => {
       validateBinding(options)
       const type = typeFrom(options.type)
-      assertTypeFitsPath(path, type)
+      assertConfigTypeFitsPath(path, type)
       if (!options.fromEnv && ports.stdinIsTTY())
         throw new Error('config value must be provided on stdin')
       const value = options.fromEnv ? ports.environment[options.fromEnv] : await ports.stdin()
@@ -144,7 +121,7 @@ export function registerConfigValueCommands(
         mode: options.mode,
         environment: options.env,
       })
-      ports.present(JSON.stringify(present(row)))
+      ports.present(JSON.stringify(presentConfigValue(row)))
     })
 
   config
@@ -153,7 +130,9 @@ export function registerConfigValueCommands(
     .description('get a value or secret hint')
     .action(async (path: string, options: { project?: string }) => {
       ports.present(
-        JSON.stringify(present(await ports.store().getConfig(path, await ports.project(options)))),
+        JSON.stringify(
+          presentConfigValue(await ports.store().getConfig(path, await ports.project(options))),
+        ),
       )
     })
   config
@@ -170,7 +149,7 @@ export function registerConfigValueCommands(
         )
         return
       }
-      for (const row of rows) ports.present(JSON.stringify(present(row)))
+      for (const row of rows) ports.present(JSON.stringify(presentConfigValue(row)))
     })
   bindingOptions(config.command('delete <path>'))
     .description('delete one typed value')
