@@ -75,6 +75,30 @@ test('accepted space disablement becomes one action', () => {
   })
 })
 
+test('a hosted context window for an existing row becomes a set action', () => {
+  const plan = {
+    facts: { machine: { globalUse: null }, repositories: [] },
+    proposals: [],
+    registrations: [],
+    questions: [],
+    notices: [],
+    folderSelection: { options: [], defaults: [] },
+    agentDeclarations: {
+      registrations: [],
+      contextUpdates: [{ name: 'codex-team', contextTokens: 200_000 }],
+      disablements: [],
+      existingProbeNames: [],
+      projectPath: null,
+      spaceSlug: 'team',
+    },
+  } as unknown as SetupPlan
+
+  expect(planSetupActions(plan, {})).toContainEqual({
+    kind: 'set-agent-contexts',
+    agents: [{ name: 'codex-team', contextTokens: 200_000 }],
+  })
+})
+
 test('browser-tools facts map to setup actions only when reconciliation is needed', () => {
   const browserTools: BrowserToolsPlanFact = {
     enabled: true,

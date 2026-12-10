@@ -185,6 +185,47 @@ test('a space-enabled locally disabled agent produces only a notice with the loc
   expect(plan.questions).toEqual([])
 })
 
+test('an existing row without a declared window plans the hosted window without drift', async () => {
+  const plan = emptyPlan()
+  const local: LocalAgentDeclaration = {
+    ...declaration(),
+    contextTokens: null,
+    probedAt: '2026-12-09T00:00:00.000Z',
+  }
+  await addDeclaredAgentsToPlan(plan, [local], [], async () => ({
+    kind: 'read',
+    space: { id: 'space-a', slug: 'team' },
+    agents: [declarationWith({ contextTokens: 200_000 })],
+  }))
+
+  expect(plan.agentDeclarations?.contextUpdates).toEqual([
+    { name: 'codex-team', contextTokens: 200_000 },
+  ])
+  expect(plan.notices).not.toContainEqual(
+    expect.objectContaining({ message: expect.stringContaining('contextTokens') }),
+  )
+})
+
+test('different declared windows offer both reconciliation directions', async () => {
+  const plan = emptyPlan()
+  const local: LocalAgentDeclaration = {
+    ...declaration(),
+    contextTokens: 100_000,
+    probedAt: '2026-12-09T00:00:00.000Z',
+  }
+  await addDeclaredAgentsToPlan(plan, [local], [], async () => ({
+    kind: 'read',
+    space: { id: 'space-a', slug: 'team' },
+    agents: [declarationWith({ contextTokens: 200_000 })],
+  }))
+
+  expect(plan.notices).toContainEqual({
+    message: 'space agent codex-team differs from its local row: contextTokens',
+    fix: `${PLATFORM_SLUG} agent set codex-team --context-tokens 200000, or ${PLATFORM_SLUG} agent share codex-team --space team`,
+    blocking: false,
+  })
+})
+
 test('an unreadable declaration read becomes a non-blocking sign-in notice', async () => {
   const plan = emptyPlan()
   await addDeclaredAgentsToPlan(plan, [], [], async () => ({

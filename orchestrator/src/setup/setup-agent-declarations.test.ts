@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
 import {
   declarationDrift,
+  declaredContextUpdate,
   type LocalAgentDeclaration,
   missingDeclaration,
   probesWithoutProject,
@@ -85,7 +86,23 @@ test('drift table names declared fields and ignores probe state', () => {
 })
 
 test('drift table names a differing declared context window', () => {
-  expect(declarationDrift(declared({ contextTokens: 200_000 }), local())).toEqual(['contextTokens'])
+  expect(
+    declarationDrift(
+      declared({ contextTokens: 200_000 }),
+      local({ contextTokens: 100_000 }),
+    ),
+  ).toEqual(['contextTokens'])
+})
+
+test('a hosted window fills a local row without a declared window and is not drift', () => {
+  const declaration = declared({ contextTokens: 200_000 })
+  const existing = local({ contextTokens: null })
+
+  expect(declaredContextUpdate(declaration, existing)).toEqual({
+    name: 'worker',
+    contextTokens: 200_000,
+  })
+  expect(declarationDrift(declaration, existing)).toEqual([])
 })
 
 test('drift table ignores request settings object key order', () => {

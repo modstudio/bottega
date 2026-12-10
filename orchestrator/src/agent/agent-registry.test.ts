@@ -11,6 +11,7 @@ import {
   gooseContextManagementEnvironment,
   identityChangeProbeAttempts,
   rowAgent,
+  setAgent,
 } from './agent-registry.ts'
 import { type Agent, assertResumableAgent } from './agents.ts'
 
@@ -194,6 +195,19 @@ test('a registered agent is created with a version-seven record id', () => {
     record_id: string
   }
   expect(row.record_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/)
+})
+
+test('setting a context window without an identity change marks it declared', () => {
+  const name = 'declared-context-set-fixture'
+  addAgent(name, { harness: 'codex', backend: 'vendor', model: 'fixture' })
+  db()
+    .query('UPDATE agent SET probe_result=? WHERE name=?')
+    .run(JSON.stringify({ ok: true, contextSource: 'harness' }), name)
+
+  const row = setAgent(name, { contextTokens: 200_000 })
+
+  expect(JSON.parse(row.caps).contextTokens).toBe(200_000)
+  expect(JSON.parse(row.probe_result!).contextSource).toBe('declared')
 })
 
 test('a resumable ACP registry row loads with its session/load adapter facility', () => {

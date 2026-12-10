@@ -93,7 +93,6 @@ export function registerRecordSpaceAgentRoutes(
       await deps.upsertSpaceAgent({
         ...tenant,
         ...parsed.data,
-        contextTokens: parsed.data.contextTokens ?? null,
       }),
     )
   })

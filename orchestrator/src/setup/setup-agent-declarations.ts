@@ -11,6 +11,8 @@ export type DeclaredAgentRegistration = {
   mutation: AgentMutation
 }
 
+export type DeclaredAgentContextUpdate = { name: string; contextTokens: number }
+
 export type LocalAgentDeclaration = RecordSpaceAgent & { probedAt: string | null }
 
 type ProjectedSetupAgent = {
@@ -141,8 +143,23 @@ export function declarationDrift(
 ): string[] {
   if (!local) return []
   return DECLARED_FIELDS.filter(
-    (field) => canonicalJson(local[field]) !== canonicalJson(declaration[field]),
+    (field) =>
+      !(field === 'contextTokens' && declaredContextUpdate(declaration, local)) &&
+      canonicalJson(local[field]) !== canonicalJson(declaration[field]),
   )
+}
+
+/** A hosted declared window fills a local row that has no declared window of its own. */
+export function declaredContextUpdate(
+  declaration: RecordSpaceAgent,
+  local: LocalAgentDeclaration | undefined,
+): DeclaredAgentContextUpdate | null {
+  return local &&
+    typeof declaration.contextTokens === 'number' &&
+    declaration.contextTokens > 0 &&
+    !(typeof local.contextTokens === 'number' && local.contextTokens > 0)
+    ? { name: declaration.name, contextTokens: declaration.contextTokens }
+    : null
 }
 
 type ProbeCandidates = {

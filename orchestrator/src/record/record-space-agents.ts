@@ -29,7 +29,11 @@ export type RecordSpaceAgent = {
   disabledReason: string | null
 }
 
-export type RecordSpaceAgentWrite = Omit<RecordSpaceAgent, 'enabled' | 'disabledReason'> & {
+export type RecordSpaceAgentWrite = Omit<
+  RecordSpaceAgent,
+  'contextTokens' | 'enabled' | 'disabledReason'
+> & {
+  contextTokens?: number | null
   enabled?: boolean
   disabledReason?: string | null
 }
@@ -78,6 +82,7 @@ export async function upsertRecordSpaceAgent(
   original: Tenant & RecordSpaceAgentWrite,
 ): Promise<RecordSpaceAgent> {
   const input = maskHostedTableWrite('space_agent', original)
+  const contextTokensStated = input.contextTokens !== undefined
   const enablementStated = input.enabled !== undefined
   const enabled = input.enabled ?? true
   const disabledReason = enablementStated ? (input.disabledReason ?? null) : null
@@ -91,14 +96,16 @@ export async function upsertRecordSpaceAgent(
         ${newRecordId()}::uuid,${input.spaceId}::uuid,${input.name},${input.harness},
         ${input.backend},${input.model},${input.baseUrl},${input.transport},${input.provider},
         ${input.apiKeySecret},${input.requestSettings},${input.jobs},${input.preferredJobs},
-        ${input.maxConcurrent},${input.contextTokens},${input.routeMetered},${input.trainsOnInputs},${input.operatedBy},
+        ${input.maxConcurrent},${input.contextTokens ?? null},${input.routeMetered},${input.trainsOnInputs},${input.operatedBy},
         ${input.billing},${enabled},${disabledReason}
       ) ON CONFLICT (space_id,name) DO UPDATE SET
         harness=excluded.harness,backend=excluded.backend,model=excluded.model,
         base_url=excluded.base_url,transport=excluded.transport,provider=excluded.provider,
         api_key_secret=excluded.api_key_secret,request_settings=excluded.request_settings,
         jobs=excluded.jobs,preferred_jobs=excluded.preferred_jobs,
-        max_concurrent=excluded.max_concurrent,context_tokens=excluded.context_tokens,
+        max_concurrent=excluded.max_concurrent,
+        context_tokens=CASE WHEN ${contextTokensStated}
+          THEN excluded.context_tokens ELSE space_agent.context_tokens END,
         route_metered=excluded.route_metered,
         trains_on_inputs=excluded.trains_on_inputs,operated_by=excluded.operated_by,
         billing=excluded.billing,

@@ -172,6 +172,7 @@ export function registerSpaceAgentServiceProof(input: {
     const {
       enabled: _enabled,
       disabledReason: _disabledReason,
+      contextTokens: _contextTokens,
       ...legacyChanged
     } = {
       ...changed,
@@ -180,6 +181,7 @@ export function registerSpaceAgentServiceProof(input: {
     expect(await upsertRecordSpaceAgent({ ...spaceA, ...initial })).toEqual(initial)
     expect(await upsertRecordSpaceAgent({ ...spaceA, ...legacyChanged })).toEqual({
       ...legacyChanged,
+      contextTokens: initial.contextTokens,
       enabled: false,
       disabledReason: initial.disabledReason,
     })

@@ -128,5 +128,5 @@ test('space agent route validates stated enablement and preserves omitted fields
   expect(compatible.status).toBe(200)
   expect(parsed).not.toHaveProperty('enabled')
   expect(parsed).not.toHaveProperty('disabledReason')
-  expect(parsed).toHaveProperty('contextTokens', null)
+  expect(parsed).not.toHaveProperty('contextTokens')
 })

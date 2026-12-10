@@ -649,6 +649,12 @@ export function setAgent(
     probedAt = null
     probeResult = pendingCapabilities
   }
+  if (!identityChanged && input.contextTokens !== undefined && probeResult !== null) {
+    probeResult = JSON.stringify({
+      ...(JSON.parse(probeResult) as Record<string, unknown>),
+      contextSource: 'declared',
+    })
+  }
   writableDb()
     .query(
       `UPDATE agent SET harness=?,backend=?,model=?,base_url=?,api_key_secret=?,provider=?,request_settings=?,transport=?,caps=?,billing=?,enabled=?,disabled_reason=?,probed_at=?,probe_result=?,jobs=?,preferred_jobs=?,max_concurrent=?,route_metered=?,trains_on_inputs=? WHERE name=?`,
