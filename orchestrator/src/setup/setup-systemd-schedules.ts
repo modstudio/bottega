@@ -72,7 +72,7 @@ export function gatherSystemdScheduleSetupFacts(values: ScheduleRenderValues): S
   const directory = systemdUnitDirectory(values)
   const systemctl = systemctlPath()
   const managerAvailable = systemdUserManagerAvailable()
-  return scheduledMaintenanceLabels(gatherLaunchAgentSkipFacts()).flatMap((label) => {
+  return scheduledMaintenanceLabels(gatherLaunchAgentSkipFacts(), values).flatMap((label) => {
     const expected = renderedUnits(label, values)
     const installed = expected.every(({ name }) => existsSync(join(directory, name)))
     const definitionMatches = expected.every(({ name, content }) => {
@@ -185,7 +185,7 @@ export async function applySystemdMaintenanceSchedules(
   }> = []
   const results: ScheduleApplyResult[] = []
 
-  for (const item of maintenanceSchedulePlan(gatherLaunchAgentSkipFacts())) {
+  for (const item of maintenanceSchedulePlan(gatherLaunchAgentSkipFacts(), values)) {
     if (item.skipReason) {
       results.push({ label: item.label, status: 'skipped', reason: item.skipReason })
       continue

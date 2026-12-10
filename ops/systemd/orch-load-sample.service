@@ -3,7 +3,7 @@ Description=Sample Bottega machine load
 
 [Service]
 Type=oneshot
-ExecStart="__INSTALL_ROOT__/bin/bottega" machine load sample
+ExecStart="__BOTTEGA_BIN__" machine load sample
 Nice=10
 IOSchedulingClass=idle
 Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin"

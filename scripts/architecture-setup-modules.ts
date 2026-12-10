@@ -461,10 +461,12 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     file: 'orchestrator/src/setup/setup-schedule-runtime.ts',
     allowed: [
       'node:os',
+      '../../../shared/env-values.ts',
       '../../../shared/install-root.ts',
       '../../../shared/machine-config.ts',
       '../../../shared/schedule-policy.ts',
       '../../../shared/state-directory.ts',
+      '../spare/spare-decisions.ts',
       './setup-schedule-policy.ts',
       './setup-schedules.ts',
       './setup-systemd-schedules.ts',

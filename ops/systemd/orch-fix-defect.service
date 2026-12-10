@@ -3,7 +3,7 @@ Description=Run Bottega defect repair workflow
 
 [Service]
 Type=oneshot
-ExecStart="__INSTALL_ROOT__/bin/bottega" workflow fix-defect
+ExecStart="__BOTTEGA_BIN__" workflow fix-defect
 Nice=10
 IOSchedulingClass=idle
 Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin"

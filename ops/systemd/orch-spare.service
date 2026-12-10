@@ -3,7 +3,7 @@ Description=Run Bottega spare work
 
 [Service]
 Type=oneshot
-ExecStart="__INSTALL_ROOT__/ops/bin/orch-spare.sh" --job docs-drift
+ExecStart="__BOTTEGA_BIN__" machine spare run --job docs-drift
 Nice=10
 IOSchedulingClass=idle
 Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin"

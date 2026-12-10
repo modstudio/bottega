@@ -22,6 +22,7 @@ import {
   renderMaintenanceSchedule,
   requiredMaintenanceLabels,
 } from './setup-schedule-policy.ts'
+import { spareStartRenderValues } from './setup-schedule-runtime.ts'
 import { restartLongRunningLaunchdSchedules } from './setup-schedules.ts'
 import { restartLongRunningSystemdSchedules } from './setup-systemd-schedules.ts'
 
@@ -45,6 +46,32 @@ test('required schedules are the unskipped canonical labels only at full level',
     MAINTENANCE_SCHEDULE_LABELS.filter((label) => label !== 'com.user.record-tunnel'),
   )
   expect(requiredMaintenanceLabels(skipFacts, 'record')).toEqual([])
+})
+
+test('malformed spare start time skips only the spare schedule with the clearing command', () => {
+  const values = {
+    bottegaBin: '/opt/bottega',
+    installationRoot: '/opt',
+    home: '/home/operator',
+    stateHomeEnvironment: STATE_HOME_ENV,
+    stateHome: '/home/operator/.local/state/bottega',
+    hostedUrl: '',
+    ...spareStartRenderValues('5pm'),
+    flyctl: '',
+    recordTunnelApp: '',
+    recordTunnelLocalPort: 15432,
+    recordTunnelRemotePort: 5432,
+  }
+  const plan = maintenanceSchedulePlan(
+    { modelHostAlias: 'model-host', recordTunnelApp: 'record-app', flyctlOnPath: true },
+    values,
+  )
+  expect(plan.find(({ label }) => label === 'com.user.orch-spare')?.skipReason).toBe(
+    'spare.start_time is not HH:MM — run bottega machine config set spare.start_time HH:MM',
+  )
+  expect(plan.filter(({ skipReason }) => skipReason).map(({ label }) => label)).toEqual([
+    'com.user.orch-spare',
+  ])
 })
 
 test('distribution schedule rendering replaces every placeholder for every label', () => {
@@ -164,7 +191,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
     [
       'orch-monitor.service',
       [
-        `ExecStart="${values.installationRoot}/bin/${PLATFORM_SLUG}" machine monitor --backstop`,
+        `ExecStart="${values.bottegaBin}" machine monitor --backstop`,
         ...servicePolicy,
         `Environment="BOTTEGA_HOSTED_URL=${values.hostedUrl}"`,
       ],
@@ -180,7 +207,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
     [
       'orch-load-sample.service',
       [
-        `ExecStart="${values.installationRoot}/bin/${PLATFORM_SLUG}" machine load sample`,
+        `ExecStart="${values.bottegaBin}" machine load sample`,
         ...servicePolicy,
       ],
     ],
@@ -191,7 +218,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
     [
       'orch-fix-defect.service',
       [
-        `ExecStart="${values.installationRoot}/bin/${PLATFORM_SLUG}" workflow fix-defect`,
+        `ExecStart="${values.bottegaBin}" workflow fix-defect`,
         ...servicePolicy,
         `Environment="BOTTEGA_HOSTED_URL=${values.hostedUrl}"`,
       ],
@@ -207,7 +234,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
     [
       'orch-spare.service',
       [
-        `ExecStart="${values.installationRoot}/ops/bin/orch-spare.sh" --job docs-drift`,
+        `ExecStart="${values.bottegaBin}" machine spare run --job docs-drift`,
         ...servicePolicy,
       ],
     ],

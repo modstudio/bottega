@@ -79,7 +79,7 @@ export function restartLongRunningLaunchdSchedules(
 export function gatherLaunchdScheduleSetupFacts(values: ScheduleRenderValues): ScheduleSetupFact[] {
   const launchctl = launchctlPath()
   const uid = process.getuid?.()
-  return scheduledMaintenanceLabels(gatherLaunchAgentSkipFacts()).flatMap((label) => {
+  return scheduledMaintenanceLabels(gatherLaunchAgentSkipFacts(), values).flatMap((label) => {
     const target = join(values.home, 'Library', 'LaunchAgents', `${label}.plist`)
     const expected = renderedSchedule(label, values)
     const installed = existsSync(target)
@@ -128,7 +128,7 @@ export async function applyLaunchdMaintenanceSchedules(
   await mkdir(recordSyncQueueDirectory({ [STATE_HOME_ENV]: values.stateHome }), { recursive: true })
   const skipFacts = gatherLaunchAgentSkipFacts()
   const results: ScheduleApplyResult[] = []
-  for (const item of maintenanceSchedulePlan(skipFacts)) {
+  for (const item of maintenanceSchedulePlan(skipFacts, values)) {
     if (item.skipReason) {
       results.push({ label: item.label, status: 'skipped', reason: item.skipReason })
       continue

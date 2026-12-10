@@ -3,7 +3,7 @@ Description=Monitor Bottega orchestration health
 
 [Service]
 Type=oneshot
-ExecStart="__INSTALL_ROOT__/bin/bottega" machine monitor --backstop
+ExecStart="__BOTTEGA_BIN__" machine monitor --backstop
 Nice=10
 IOSchedulingClass=idle
 Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin"

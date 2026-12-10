@@ -5,6 +5,7 @@ import {
   RECORD_API_ORIGIN,
   WORKER_MCP_SERVER_NAME,
 } from '../../../shared/brand.ts'
+import { MAINTENANCE_SCHEDULE_DESCRIPTION } from '../../../shared/schedule-policy.ts'
 import {
   FRONT_DOOR,
   machine,
@@ -314,8 +315,7 @@ test('shows unsupported schedules on other distribution platforms', () => {
     [],
   )
   expect(plan.notices).toContainEqual({
-    message:
-      'scheduled sweep, monitor, load sampling, defect repair, spare work, record sync, board watching, hub collection, and the record tunnel are unsupported on freebsd',
+    message: `${MAINTENANCE_SCHEDULE_DESCRIPTION} are unsupported on freebsd`,
     fix: null,
     blocking: false,
   })

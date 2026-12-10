@@ -38,6 +38,7 @@ export type ScheduleRenderValues = {
   hostedUrl: string
   spareStartHour: number
   spareStartMinute: number
+  spareSkipReason?: string | null
   flyctl: string
   recordTunnelApp: string
   recordTunnelLocalPort: number
@@ -97,10 +98,14 @@ export type MaintenanceSchedulePlanItem = {
 /** Apply the shared skip ruling to the canonical setup label set. */
 export function maintenanceSchedulePlan(
   skipFacts: LaunchAgentSkipFacts,
+  values?: ScheduleRenderValues,
 ): MaintenanceSchedulePlanItem[] {
   return MAINTENANCE_SCHEDULE_LABELS.map((label) => ({
     label,
-    skipReason: launchAgentSkipReason(label, skipFacts),
+    skipReason:
+      label === 'com.user.orch-spare' && values?.spareSkipReason
+        ? values.spareSkipReason
+        : launchAgentSkipReason(label, skipFacts),
   }))
 }
 
@@ -116,8 +121,9 @@ export function requiredMaintenanceLabels(
 /** Return the maintenance labels this install runs: every label the skip ruling does not skip. */
 export function scheduledMaintenanceLabels(
   skipFacts: LaunchAgentSkipFacts,
+  values?: ScheduleRenderValues,
 ): MaintenanceScheduleLabel[] {
-  return maintenanceSchedulePlan(skipFacts).flatMap(({ label, skipReason }) =>
+  return maintenanceSchedulePlan(skipFacts, values).flatMap(({ label, skipReason }) =>
     skipReason ? [] : [label],
   )
 }
