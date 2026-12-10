@@ -58,10 +58,19 @@ export async function runtimeConfigProject(input: {
   }
   if (input.account) {
     const who = await hosted.whoami()
+    const resolution = recordWriteSpace(
+      { kind: 'space', value: who.activeSpaceId },
+      {
+        declaredSpaces: {},
+        personalSpaceId: who.personalSpaceId,
+        memberships: parseRecordSpaceMemberships(who.memberships),
+      },
+    )
+    if ('refused' in resolution) throw new Error(resolution.remedy)
     const destination = await personalConfigWriteDestination(hosted)
     return {
       id: null,
-      spaceId: who.activeSpaceId,
+      spaceId: resolution.spaceId,
       destinationSpaceId: destination.destinationSpaceId,
     }
   }
