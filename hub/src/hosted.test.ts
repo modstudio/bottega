@@ -5,26 +5,25 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from '../../shared/config-directory.ts'
 import { INSTALL_HOME_ENV } from '../../shared/install-root.ts'
+import { setMachineValue } from '../../shared/machine-config.ts'
 import { createNoDestinationWriteCounter } from '../../shared/record-no-destination-write-counter.ts'
 import { hostedRequestHandler, hostedServerConfig, hubTimedResponse } from './hosted.ts'
 import { hostedRouter } from './trpc/hosted-router.ts'
 
 describe('hosted server config', () => {
-  test('resolves the record address from configured files in the supplied environment', () => {
+  test('resolves the record address from machine config in the supplied environment', () => {
     const root = mkdtempSync(join(tmpdir(), 'hosted-record-api-'))
     try {
       const config = join(root, 'config')
-      const harness = join(root, 'harness.env')
-      mkdirSync(config)
-      writeFileSync(harness, 'BOTTEGA_RECORD_API_URL=https://configured-record.example.test\n')
+      const environment = {
+        [CONFIG_HOME_ENV]: config,
+        BOTTEGA_RECORD_DATABASE_URL: 'postgres://example.test/db',
+      }
+      setMachineValue('record.api_url', 'https://configured-record.example.test', environment)
 
-      expect(
-        hostedServerConfig({
-          [CONFIG_HOME_ENV]: config,
-          [HARNESS_ENV_FILE_ENV]: harness,
-          BOTTEGA_RECORD_DATABASE_URL: 'postgres://example.test/db',
-        }).recordApiUrl,
-      ).toBe('https://configured-record.example.test')
+      expect(hostedServerConfig(environment).recordApiUrl).toBe(
+        'https://configured-record.example.test',
+      )
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

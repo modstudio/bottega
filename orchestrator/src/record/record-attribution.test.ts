@@ -95,7 +95,7 @@ describe('run attribution identity resolution', () => {
       name: 'last run attribution resolution',
       status: 'fail',
       detail:
-        'record API: connection refused; check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry',
+        'record API: connection refused; check machine config record.api_url and make the hosted record API reachable, then retry',
       section: 'customer',
     })
   })

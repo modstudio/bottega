@@ -1,5 +1,5 @@
 import { PLATFORM_SLUG } from './brand.ts'
-import { readEnvValues } from './env-values.ts'
+import type { ConfigEnvironment } from './config-directory.ts'
 import { readMachineValue } from './machine-config.ts'
 import { MACHINE_SLEEP_SCHEDULE_LABEL, RECORD_TUNNEL_SCHEDULE_LABEL } from './schedule-policy.ts'
 
@@ -30,7 +30,7 @@ function managedCanonCheckoutSkipReason(facts: LaunchAgentSkipFacts): string | n
 
 function linuxScheduleSkipReason(label: string, facts: LaunchAgentSkipFacts): string | null {
   if (label === 'com.user.hub-note-maintenance' && !facts.hostedUrl) {
-    return 'BOTTEGA_HOSTED_URL is unset'
+    return 'machine config hub.url is unset'
   }
   if (label === 'com.user.orch-canon-eval' && facts.platformProjectRegistered === false) {
     return `project ${PLATFORM_SLUG} is not registered`
@@ -71,13 +71,14 @@ export function launchAgentSkipReason(label: string, facts: LaunchAgentSkipFacts
 export function gatherLaunchAgentSkipFacts(
   managedCanonCheckouts: ManagedCanonCheckoutFacts | null = null,
   platformProjectRegistered: boolean | null = null,
+  environment: ConfigEnvironment = process.env,
 ): LaunchAgentSkipFacts {
   return {
     platform: process.platform,
-    recordTunnelApp: readMachineValue('record.tunnel_app'),
+    recordTunnelApp: readMachineValue('record.tunnel_app', environment),
     flyctlOnPath: Bun.which('flyctl') !== null,
-    machineSleepProvider: readMachineValue('machine.sleep.provider'),
-    hostedUrl: readEnvValues(['BOTTEGA_HOSTED_URL']).BOTTEGA_HOSTED_URL ?? '',
+    machineSleepProvider: readMachineValue('machine.sleep.provider', environment),
+    hostedUrl: readMachineValue('hub.url', environment),
     managedCanonCheckouts,
     platformProjectRegistered,
   }

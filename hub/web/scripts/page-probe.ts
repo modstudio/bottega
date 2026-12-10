@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type Browser, type BrowserContext, chromium, type Page, type Request } from 'playwright'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readEnvValues } from '../../../shared/env-values.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
 import { readRecordSessionTokenAsync } from '../../../shared/record-session.ts'
@@ -309,8 +309,8 @@ try {
         localServer = undefined
       }
     } else {
-      const configured = readEnvValues(['BOTTEGA_HOSTED_URL'], process.env).BOTTEGA_HOSTED_URL
-      if (!configured) throw new Error('BOTTEGA_HOSTED_URL is not configured')
+      const configured = readMachineValue('hub.url')
+      if (!configured) throw new Error('machine config hub.url is not configured')
       const origin = new URL(configured).origin
       const token = await readRecordSessionTokenAsync()
       if (!token) {

@@ -84,6 +84,11 @@ export const MACHINE_CONFIG = {
     type: 'integer',
     default: 7778,
   },
+  'hub.url': {
+    environment: 'BOTTEGA_HOSTED_URL',
+    type: 'string',
+    default: '',
+  },
   'machine.id': { type: 'string', default: '', validator: machineIdValidation },
   'machine.short_name': { type: 'string', default: '' },
   'machine.display_name': { type: 'string', default: '' },
@@ -141,6 +146,11 @@ export const MACHINE_CONFIG = {
   'model_host.tunnel_local_port': { type: 'integer', default: 8010 },
   'model_host.tunnel_remote_port': { type: 'integer', default: 8000 },
   'record.tunnel_app': { type: 'string', default: '' },
+  'record.api_url': {
+    environment: 'BOTTEGA_RECORD_API_URL',
+    type: 'string',
+    default: '',
+  },
   'record.tunnel_local_port': { type: 'integer', default: 15432 },
   'record.tunnel_remote_port': { type: 'integer', default: 5432 },
   'routing.cost_policy': { type: 'string', default: '{}' },
@@ -422,6 +432,50 @@ export type MachineValueSource =
   | { kind: 'machine-file' }
   | { kind: 'default' }
 
+type MachineConfigEntryValue<Entry extends MachineConfigEntry> = Entry['type'] extends 'integer'
+  ? number
+  : string
+
+function resolveMachineEnvironmentValue<Entry extends MachineConfigEntry>(
+  entry: Entry,
+  env: ConfigEnvironment,
+  key: string,
+  warn: (message: string) => void,
+  warned: Set<string>,
+):
+  | {
+      value: MachineConfigEntryValue<Entry>
+      source: { kind: 'environment'; name: string }
+    }
+  | undefined {
+  const environmentSource =
+    entry.environment && env[entry.environment] !== undefined
+      ? entry.environment
+      : entry.legacyEnvironment && env[entry.legacyEnvironment] !== undefined
+        ? entry.legacyEnvironment
+        : undefined
+  if (!environmentSource) return undefined
+
+  if (environmentSource === entry.legacyEnvironment) {
+    if (!warned.has(environmentSource)) {
+      warned.add(environmentSource)
+      warn(`${environmentSource} is deprecated; use ${entry.environment}`)
+    }
+  }
+  const result = valueSchema(entry, true).safeParse(env[environmentSource])
+  if (!result.success) {
+    const expected = entry.type === 'integer' ? 'an integer' : 'a string'
+    throw new Error(
+      `refusing machine config key ${key}: ${environmentSource} must be ${expected}; set ${environmentSource} to ${expected} or unset it`,
+    )
+  }
+  assertAllowedMachineValue(key, entry, result.data)
+  return {
+    value: result.data as MachineConfigEntryValue<Entry>,
+    source: { kind: 'environment', name: environmentSource },
+  }
+}
+
 export function resolveMachineValue<
   Table extends Record<string, MachineConfigEntry>,
   Key extends keyof Table & string,
@@ -441,38 +495,16 @@ export function resolveMachineValue<
   const entry = table[key]
   if (!entry) throw new Error(`refusing machine config ${path}: unknown key ${key}`)
 
-  let value: unknown
-  let environmentValue = false
-  let environmentSource: string | undefined
-  let source: MachineValueSource
-  if (entry.environment && env[entry.environment] !== undefined) {
-    value = env[entry.environment]
-    environmentValue = true
-    environmentSource = entry.environment
-    source = { kind: 'environment', name: entry.environment }
-  } else if (entry.legacyEnvironment && env[entry.legacyEnvironment] !== undefined) {
-    value = env[entry.legacyEnvironment]
-    environmentValue = true
-    environmentSource = entry.legacyEnvironment
-    source = { kind: 'environment', name: entry.legacyEnvironment }
-    if (!warned.has(entry.legacyEnvironment)) {
-      warned.add(entry.legacyEnvironment)
-      warn(`${entry.legacyEnvironment} is deprecated; use ${entry.environment}`)
-    }
-  } else {
-    const stored = fileValue(parsed, key)
-    value = stored ?? resolvedDefault(entry, env, key)
-    source = stored === undefined ? { kind: 'default' } : { kind: 'machine-file' }
-  }
+  const environmentValue = resolveMachineEnvironmentValue(entry, env, key, warn, warned)
+  if (environmentValue) return environmentValue
 
-  const result = valueSchema(entry, environmentValue).safeParse(value)
+  const stored = fileValue(parsed, key)
+  const value = stored ?? resolvedDefault(entry, env, key)
+  const source: MachineValueSource =
+    stored === undefined ? { kind: 'default' } : { kind: 'machine-file' }
+  const result = valueSchema(entry, false).safeParse(value)
   if (!result.success) {
     const expected = entry.type === 'integer' ? 'an integer' : 'a string'
-    if (environmentSource) {
-      throw new Error(
-        `refusing machine config key ${key}: ${environmentSource} must be ${expected}; set ${environmentSource} to ${expected} or unset it`,
-      )
-    }
     throw new Error(`refusing machine config ${path}: key ${key} must be ${expected}`)
   }
   assertAllowedMachineValue(key, entry, result.data)
@@ -785,11 +817,18 @@ export function readMachineAutonomy(
   }
 }
 
-/** Read machine.toml at use time and resolve one machine-valued setting. */
-export function readMachineValue<Key extends MachineConfigKey>(
+function readResolvedMachineValue<Key extends MachineConfigKey>(
   key: Key,
-  env: ConfigEnvironment = process.env,
-): MachineConfigValue<Key> {
+  env: ConfigEnvironment,
+): { value: MachineConfigValue<Key>; source: MachineValueSource } {
+  const environmentValue = resolveMachineEnvironmentValue(
+    MACHINE_CONFIG[key],
+    env,
+    key,
+    writeWarning,
+    warnedMachineConfigMessages,
+  )
+  if (environmentValue) return environmentValue
   const path = machineConfigPath(env)
   return resolveMachineValue(
     MACHINE_CONFIG,
@@ -799,24 +838,22 @@ export function readMachineValue<Key extends MachineConfigKey>(
     path,
     writeWarning,
     warnedMachineConfigMessages,
-  ).value
+  )
+}
+
+/** Resolve one machine-valued setting; a set environment variable wins without reading the file. */
+export function readMachineValue<Key extends MachineConfigKey>(
+  key: Key,
+  env: ConfigEnvironment = process.env,
+): MachineConfigValue<Key> {
+  return readResolvedMachineValue(key, env).value
 }
 
 export function readMachineValueWithSource<Key extends MachineConfigKey>(
   key: Key,
   env: ConfigEnvironment = process.env,
 ): { value: MachineConfigValue<Key>; source: MachineValueSource } {
-  const path = machineConfigPath(env)
-  const parsed = readMachineFile(path)
-  return resolveMachineValue(
-    MACHINE_CONFIG,
-    env,
-    parsed,
-    key,
-    path,
-    writeWarning,
-    warnedMachineConfigMessages,
-  )
+  return readResolvedMachineValue(key, env)
 }
 
 export function readMachineFileValue(

@@ -9,6 +9,8 @@ export function recordSignInRemedy(email: string): Extract<RefusalRemedy, { kind
 }
 
 export const RECORD_SIGN_IN_REMEDY = `record session is missing or expired; run \`${recordSignInRemedy('<email>').argv.join(' ')}\``
+export const RECORD_API_REACHABILITY_REMEDY =
+  'check machine config record.api_url and make the hosted record API reachable, then retry'
 export const RECORD_DOCTOR_REMEDY = renderRefusal(
   uncodedRefusal('', { kind: 'command', argv: [PLATFORM_SLUG, 'record', 'doctor'] }),
 ).slice(1)

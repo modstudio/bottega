@@ -1,22 +1,72 @@
 import { Database } from 'bun:sqlite'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
+import { installRecordToken } from '../../test/fixtures/record-session.ts'
 import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fixtures/workflow.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { seedWorkflows } from '../workflow/workflow-seeds.ts'
 import {
   agentSecretChecks,
   decideRecordDoctorChecks,
+  diagnoseRecord,
   hostedHubDestinationlessWriteFacts,
   localQuestionCountForSpace,
   recordDoctorExitCode,
   redactRecordPasswords,
   unattributedShare,
 } from './record-doctor.ts'
+
+test('record doctor resolves the hosted hub address from machine config', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'record-doctor-machine-config-'))
+  const previousConfigHome = process.env.BOTTEGA_CONFIG_HOME
+  const previousHostedUrl = process.env.BOTTEGA_HOSTED_URL
+  const previousRecordApiUrl = process.env.BOTTEGA_RECORD_API_URL
+  const requests: string[] = []
+  const fetchMock = spyOn(globalThis, 'fetch').mockImplementation((async (input) => {
+    requests.push(String(input))
+    return Response.json({
+      windowStart: '2026-12-01T00:00:00.000Z',
+      unrecorded: 0,
+      counts: [],
+    })
+  }) as typeof fetch)
+  try {
+    process.env.BOTTEGA_CONFIG_HOME = root
+    delete process.env.BOTTEGA_HOSTED_URL
+    delete process.env.BOTTEGA_RECORD_API_URL
+    setMachineValue('hub.url', 'https://hub.example.test')
+    setMachineValue('record.api_url', 'https://record-api.example.test')
+    installRecordToken('record-token')
+
+    const checks = await diagnoseRecord()
+
+    expect(requests).toContain('https://hub.example.test/v1/health/no-destination-writes')
+    expect(checks.find((check) => check.name === 'destination-less hosted hub writes')).toEqual({
+      name: 'destination-less hosted hub writes',
+      status: 'pass',
+      detail: '0 since 2026-12-01T00:00:00.000Z, last at none',
+      section: 'customer',
+    })
+  } finally {
+    installRecordToken(null)
+    fetchMock.mockRestore()
+    if (previousConfigHome === undefined) delete process.env.BOTTEGA_CONFIG_HOME
+    else process.env.BOTTEGA_CONFIG_HOME = previousConfigHome
+    if (previousHostedUrl === undefined) delete process.env.BOTTEGA_HOSTED_URL
+    else process.env.BOTTEGA_HOSTED_URL = previousHostedUrl
+    if (previousRecordApiUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
+    else process.env.BOTTEGA_RECORD_API_URL = previousRecordApiUrl
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 describe('record doctor decisions', () => {
   const healthyFacts = {
@@ -136,7 +186,7 @@ describe('record doctor decisions', () => {
 
   test('an unreachable destination-less write route fails doctor', () => {
     const failure =
-      'hosted route /v1/health/no-destination-writes failed: connection refused; check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry'
+      'hosted route /v1/health/no-destination-writes failed: connection refused; check machine config record.api_url and make the hosted record API reachable, then retry'
     const checks = decideRecordDoctorChecks({
       ...healthyFacts,
       noDestinationWrites: undefined,
@@ -263,7 +313,7 @@ describe('record doctor decisions', () => {
       name: 'last run attribution resolution',
       status: 'fail',
       detail:
-        'record API: connection refused; check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry',
+        'record API: connection refused; check machine config record.api_url and make the hosted record API reachable, then retry',
       section: 'customer',
     })
   })
@@ -273,7 +323,7 @@ describe('record doctor decisions', () => {
       ...healthyFacts,
       apiReachable: false,
       apiFailure:
-        'check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry',
+        'check machine config record.api_url and make the hosted record API reachable, then retry',
       sessionAccepted: false,
       activeSpaceId: null,
       memberships: [],
@@ -281,13 +331,14 @@ describe('record doctor decisions', () => {
     expect(checks[1]).toEqual({
       name: 'hosted API reachable',
       status: 'fail',
-      detail: 'check BOTTEGA_RECORD_API_URL and make the hosted record API reachable, then retry',
+      detail:
+        'check machine config record.api_url and make the hosted record API reachable, then retry',
       section: 'customer',
     })
     expect(recordDoctorExitCode(checks)).toBe(1)
   })
 
-  test('an unconfigured API directs the customer to record use', () => {
+  test('an unconfigured API directs the customer to machine config', () => {
     const checks = decideRecordDoctorChecks({
       ...healthyFacts,
       apiConfigured: false,
@@ -299,7 +350,7 @@ describe('record doctor decisions', () => {
     expect(checks[0]).toEqual({
       name: 'hosted API address configured',
       status: 'fail',
-      detail: `run \`${PLATFORM_SLUG} record use <address>\``,
+      detail: `run \`${PLATFORM_SLUG} machine config set --machine record.api_url <address>\``,
       section: 'customer',
     })
   })
@@ -471,7 +522,7 @@ describe('record doctor decisions', () => {
 describe('hosted hub destination-less write facts', () => {
   test('reports an unset hosted URL with a remedy', async () => {
     expect(await hostedHubDestinationlessWriteFacts({ token: 'token' })).toEqual({
-      hubNoDestinationWritesFailure: `BOTTEGA_HOSTED_URL is not set; run \`${PLATFORM_SLUG} record use <address>\``,
+      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} machine config set --machine hub.url <address>\``,
     })
   })
 
@@ -498,7 +549,7 @@ describe('hosted hub destination-less write facts', () => {
       }) as unknown as typeof fetch,
     })
     expect(unreachable.hubNoDestinationWritesFailure).toContain('connection refused')
-    expect(unreachable.hubNoDestinationWritesFailure).toContain('check BOTTEGA_HOSTED_URL')
+    expect(unreachable.hubNoDestinationWritesFailure).toContain('check machine config hub.url')
 
     const nonSuccess = await hostedHubDestinationlessWriteFacts({
       hostedUrl: 'https://hub.example.test',
@@ -506,7 +557,7 @@ describe('hosted hub destination-less write facts', () => {
       fetchImpl: (async () => new Response('no', { status: 503 })) as unknown as typeof fetch,
     })
     expect(nonSuccess.hubNoDestinationWritesFailure).toContain('returned 503')
-    expect(nonSuccess.hubNoDestinationWritesFailure).toContain('check BOTTEGA_HOSTED_URL')
+    expect(nonSuccess.hubNoDestinationWritesFailure).toContain('check machine config hub.url')
   })
 
   test('reports a 401 with the record sign-in remedy', async () => {

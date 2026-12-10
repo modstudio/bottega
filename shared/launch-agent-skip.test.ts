@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from './brand.ts'
-import { type LaunchAgentSkipFacts, launchAgentSkipReason } from './launch-agent-skip.ts'
+import {
+  gatherLaunchAgentSkipFacts,
+  type LaunchAgentSkipFacts,
+  launchAgentSkipReason,
+} from './launch-agent-skip.ts'
+import { setMachineValue } from './machine-config.ts'
 
 const configured: LaunchAgentSkipFacts = {
   platform: 'linux',
@@ -13,6 +21,19 @@ const configured: LaunchAgentSkipFacts = {
 }
 
 describe('launch agent installer skip decision', () => {
+  test('gathers the hosted URL from machine config', () => {
+    const root = mkdtempSync(join(tmpdir(), 'launch-agent-skip-machine-config-'))
+    const environment = { BOTTEGA_CONFIG_HOME: root }
+    try {
+      setMachineValue('hub.url', 'https://hub.example.test', environment)
+      expect(gatherLaunchAgentSkipFacts(null, null, environment).hostedUrl).toBe(
+        'https://hub.example.test',
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('uses the installer reasons for every conditional agent', () => {
     expect(
       launchAgentSkipReason('com.user.record-tunnel', { ...configured, recordTunnelApp: '' }),
@@ -34,7 +55,7 @@ describe('launch agent installer skip decision', () => {
   test('skips Linux schedules whose hosted URL or managed checkouts are unavailable', () => {
     expect(
       launchAgentSkipReason('com.user.hub-note-maintenance', { ...configured, hostedUrl: '' }),
-    ).toBe('BOTTEGA_HOSTED_URL is unset')
+    ).toBe('machine config hub.url is unset')
     expect(
       launchAgentSkipReason('com.user.orch-canon-eval', {
         ...configured,

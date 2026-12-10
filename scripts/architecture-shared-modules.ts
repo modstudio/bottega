@@ -120,7 +120,11 @@ export const sharedModules: ArchitectureModule[] = [
   module('shared/record-machine-credential.ts', []),
   module('shared/hosted-call-observation.ts', []),
   module('shared/record-call-trace.ts', ['./brand.ts', './hosted-server.ts']),
-  module('shared/record-api-url.ts', ['./brand.ts', './config-directory.ts', './env-values.ts']),
+  module('shared/record-api-url.ts', [
+    './brand.ts',
+    './config-directory.ts',
+    './machine-config.ts',
+  ]),
   module('shared/http-json.ts', []),
   module('shared/autonomy.ts', ['./ship-to.ts']),
   module('shared/user-canon-home.ts', []),

@@ -1,11 +1,13 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+import * as fs from 'node:fs'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { RUNTIME_ASSETS, registerEmbeddedAssets } from '../../../shared/embedded-assets.ts'
 import { resolveInstallationPaths } from '../../../shared/install-root.ts'
 import { renderLaunchAgentTemplate } from '../../../shared/launch-agent-render.ts'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import { COLLECT_SCHEDULE_LABEL, LAUNCHD_TEMPLATE_PATHS } from '../../../shared/schedule-policy.ts'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { renderMaintenanceSchedule } from '../setup/setup-schedule-policy.ts'
@@ -13,6 +15,7 @@ import { scheduleConcernDirectory } from '../setup/setup-schedule-runtime.ts'
 import {
   currentRenderValues,
   decideLaunchAgentDoctor,
+  installedDefinitionObservations,
   launchAgentComparisonAvailability,
   launchAgentDefinitionSource,
   launchAgentDoctorReport,
@@ -31,6 +34,43 @@ const skipReasons = {
   'com.user.loaded': null,
   'com.user.unloaded': null,
 }
+
+test('installed definition comparison resolves the hosted URL from machine config', () => {
+  const root = mkdtempSync(join(tmpdir(), 'launch-agent-doctor-machine-config-'))
+  const previousConfigHome = process.env.BOTTEGA_CONFIG_HOME
+  const previousHostedUrl = process.env.BOTTEGA_HOSTED_URL
+  const label = 'com.user.machine-config-hosted-url'
+  const target = join(homedir(), 'Library', 'LaunchAgents', `${label}.plist`)
+  const originalExistsSync = fs.existsSync
+  const originalReadFileSync = fs.readFileSync
+  const exists = spyOn(fs, 'existsSync').mockImplementation((path) =>
+    String(path) === target ? true : originalExistsSync(path),
+  )
+  const read = spyOn(fs, 'readFileSync').mockImplementation(((path, ...args: unknown[]) =>
+    String(path) === target
+      ? 'https://hub.example.test'
+      : originalReadFileSync(path, ...(args as [BufferEncoding]))) as typeof fs.readFileSync)
+  try {
+    process.env.BOTTEGA_CONFIG_HOME = root
+    delete process.env.BOTTEGA_HOSTED_URL
+    setMachineValue('hub.url', 'https://hub.example.test')
+
+    expect(
+      installedDefinitionObservations(
+        [{ label, command: 'ops/install.sh', template: '__HUB_HOSTED_URL__' }],
+        'distribution',
+      )[label]?.comparison,
+    ).toEqual({ kind: 'compared', plistMatches: true })
+  } finally {
+    read.mockRestore()
+    exists.mockRestore()
+    if (previousConfigHome === undefined) delete process.env.BOTTEGA_CONFIG_HOME
+    else process.env.BOTTEGA_CONFIG_HOME = previousConfigHome
+    if (previousHostedUrl === undefined) delete process.env.BOTTEGA_HOSTED_URL
+    else process.env.BOTTEGA_HOSTED_URL = previousHostedUrl
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 describe('launch agent doctor decision', () => {
   test('distribution rendering shares the setup ops concern and preserves the hub concern', () => {
@@ -364,7 +404,7 @@ describe('launch agent doctor decision', () => {
       }),
     ).toEqual({
       kind: 'unavailable',
-      detail: 'flyctl is not installed; BOTTEGA_HOSTED_URL does not resolve',
+      detail: 'flyctl is not installed; machine config hub.url does not resolve',
       command: null,
     })
     expect(

@@ -98,6 +98,7 @@ describe('record cache parity decision', () => {
     })
     expect(unreachable).toMatchObject({ status: 'fail' })
     expect(unreachable.detail).toContain('connection refused')
+    expect(unreachable.detail).toContain('machine config record.api_url')
     expect(unreachable.detail).toContain('make the hosted record API reachable')
     expect(unreachable.detail).not.toContain('0 hosted')
   })
