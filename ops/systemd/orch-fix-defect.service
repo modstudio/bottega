@@ -1,0 +1,13 @@
+[Unit]
+Description=Run Bottega defect repair workflow
+
+[Service]
+Type=oneshot
+ExecStart="__BOTTEGA_BIN__" workflow fix-defect
+Nice=10
+IOSchedulingClass=idle
+Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin"
+Environment="HOME=__HOME__"
+Environment="__STATE_HOME_ENV__=__STATE_HOME__"
+Environment="BOTTEGA_HOSTED_URL=__HUB_HOSTED_URL__"
+WorkingDirectory=%h

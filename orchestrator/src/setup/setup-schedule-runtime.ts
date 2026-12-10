@@ -2,10 +2,13 @@
 /** Routes maintenance schedule facts and application to the host platform adapter. */
 
 import { homedir } from 'node:os'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { readEnvValues } from '../../../shared/env-values.ts'
 import { runningInstallationIdentity } from '../../../shared/install-root.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { schedulePlatformSupported } from '../../../shared/schedule-policy.ts'
 import { resolveStateRoot, STATE_HOME_ENV } from '../../../shared/state-directory.ts'
+import { minutesOfDay } from '../spare/spare-decisions.ts'
 import type {
   LongRunningScheduleRestartResult,
   ScheduleApplyResult,
@@ -32,14 +35,36 @@ export function scheduleUserManagerAvailable(platform: NodeJS.Platform): boolean
   return platform === 'linux' ? systemdUserManagerAvailable() : true
 }
 
+export function spareStartRenderValues(
+  value: string,
+): Pick<ScheduleRenderValues, 'spareStartHour' | 'spareStartMinute' | 'spareSkipReason'> {
+  try {
+    const minutes = minutesOfDay(value)
+    return {
+      spareStartHour: Math.floor(minutes / 60),
+      spareStartMinute: minutes % 60,
+      spareSkipReason: null,
+    }
+  } catch {
+    return {
+      spareStartHour: 0,
+      spareStartMinute: 0,
+      spareSkipReason: `spare.start_time is not HH:MM — run ${PLATFORM_SLUG} machine config set spare.start_time HH:MM`,
+    }
+  }
+}
+
 function scheduleValues(): ScheduleRenderValues {
   const identity = runningInstallationIdentity(import.meta.dir, process.env)
+  const spareStart = spareStartRenderValues(readMachineValue('spare.start_time'))
   return {
     bottegaBin: process.execPath,
     installationRoot: identity.root,
     home: homedir(),
     stateHomeEnvironment: STATE_HOME_ENV,
     stateHome: resolveStateRoot(process.env),
+    hostedUrl: readEnvValues(['BOTTEGA_HOSTED_URL'], process.env).BOTTEGA_HOSTED_URL ?? '',
+    ...spareStart,
     flyctl: Bun.which('flyctl') ?? '',
     recordTunnelApp: readMachineValue('record.tunnel_app'),
     recordTunnelLocalPort: readMachineValue('record.tunnel_local_port'),

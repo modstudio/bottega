@@ -3,6 +3,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  FIX_DEFECT_BACKSTOP_SECONDS,
+  MONITOR_BACKSTOP_SECONDS,
+} from '../../../shared/launch-agent-render.ts'
+import {
   LAUNCHD_TEMPLATE_PATHS,
   MAINTENANCE_SCHEDULE_LABELS,
   RESTART_ON_UPDATE_MAINTENANCE_LABELS,
@@ -18,6 +22,7 @@ import {
   renderMaintenanceSchedule,
   requiredMaintenanceLabels,
 } from './setup-schedule-policy.ts'
+import { spareStartRenderValues } from './setup-schedule-runtime.ts'
 import { restartLongRunningLaunchdSchedules } from './setup-schedules.ts'
 import { restartLongRunningSystemdSchedules } from './setup-systemd-schedules.ts'
 
@@ -43,6 +48,50 @@ test('required schedules are the unskipped canonical labels only at full level',
   expect(requiredMaintenanceLabels(skipFacts, 'record')).toEqual([])
 })
 
+test('malformed spare start time skips only the spare schedule with the clearing command', () => {
+  const values = {
+    bottegaBin: `/opt/${PLATFORM_SLUG}`,
+    installationRoot: '/opt',
+    home: '/home/operator',
+    stateHomeEnvironment: STATE_HOME_ENV,
+    stateHome: `/home/operator/.local/state/${PLATFORM_SLUG}`,
+    hostedUrl: '',
+    ...spareStartRenderValues('5pm'),
+    flyctl: '',
+    recordTunnelApp: '',
+    recordTunnelLocalPort: 15432,
+    recordTunnelRemotePort: 5432,
+  }
+  const plan = maintenanceSchedulePlan(
+    { modelHostAlias: 'model-host', recordTunnelApp: 'record-app', flyctlOnPath: true },
+    values,
+  )
+  expect(plan.find(({ label }) => label === 'com.user.orch-spare')?.skipReason).toBe(
+    `spare.start_time is not HH:MM — run ${PLATFORM_SLUG} machine config set spare.start_time HH:MM`,
+  )
+  expect(plan.filter(({ skipReason }) => skipReason).map(({ label }) => label)).toEqual([
+    'com.user.orch-spare',
+  ])
+})
+
+test('spare start time renders valid hours and minutes', () => {
+  expect(spareStartRenderValues('22:05')).toEqual({
+    spareStartHour: 22,
+    spareStartMinute: 5,
+    spareSkipReason: null,
+  })
+  expect(spareStartRenderValues('00:00')).toEqual({
+    spareStartHour: 0,
+    spareStartMinute: 0,
+    spareSkipReason: null,
+  })
+  expect(spareStartRenderValues('9:07')).toEqual({
+    spareStartHour: 9,
+    spareStartMinute: 7,
+    spareSkipReason: null,
+  })
+})
+
 test('distribution schedule rendering replaces every placeholder for every label', () => {
   for (const label of MAINTENANCE_SCHEDULE_LABELS) {
     const template = readFileSync(
@@ -55,6 +104,9 @@ test('distribution schedule rendering replaces every placeholder for every label
       home: '/Users/operator',
       stateHomeEnvironment: 'BOTTEGA_STATE_HOME',
       stateHome: `/Users/operator/.local/state/${PLATFORM_SLUG}`,
+      hostedUrl: 'https://hub.example',
+      spareStartHour: 22,
+      spareStartMinute: 5,
       flyctl: '/opt/homebrew/bin/flyctl',
       recordTunnelApp: 'record-app',
       recordTunnelLocalPort: 15432,
@@ -63,6 +115,15 @@ test('distribution schedule rendering replaces every placeholder for every label
     if (label === 'com.user.record-tunnel') {
       expect(rendered).toContain('/opt/homebrew/bin/flyctl')
       expect(rendered).toContain('record-app')
+    } else if (
+      [
+        'com.user.orch-monitor',
+        'com.user.orch-load-sample',
+        'com.user.orch-fix-defect',
+        'com.user.orch-spare',
+      ].includes(label)
+    ) {
+      expect(rendered).toContain(`/Applications/${PLATFORM_NAME}`)
     } else {
       expect(rendered).toContain(`/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}`)
     }
@@ -92,6 +153,9 @@ test('record sync schedule drains the queue before record push', () => {
     home: '/Users/operator',
     stateHomeEnvironment: 'BOTTEGA_STATE_HOME',
     stateHome: `/Users/operator/.local/state/${PLATFORM_SLUG}`,
+    hostedUrl: 'https://hub.example',
+    spareStartHour: 22,
+    spareStartMinute: 5,
     flyctl: '/opt/homebrew/bin/flyctl',
     recordTunnelApp: 'record-app',
     recordTunnelLocalPort: 15432,
@@ -119,18 +183,81 @@ test('systemd schedule units render every placeholder and preserve intervals and
     home: '/home/operator',
     stateHomeEnvironment: STATE_HOME_ENV,
     stateHome: `/home/operator/.local/state/${PLATFORM_SLUG}`,
+    hostedUrl: 'https://hub.example',
+    spareStartHour: 22,
+    spareStartMinute: 5,
     flyctl: '/home/operator/.local/bin/flyctl',
     recordTunnelApp: 'record-app',
     recordTunnelLocalPort: 15432,
     recordTunnelRemotePort: 5432,
   }
   const queue = recordSyncQueueDirectory({ [STATE_HOME_ENV]: values.stateHome })
+  const servicePolicy = [
+    'Nice=10',
+    'IOSchedulingClass=idle',
+    `Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:${values.home}/.local/bin"`,
+    `Environment="HOME=${values.home}"`,
+    `Environment="${STATE_HOME_ENV}=${values.stateHome}"`,
+    'WorkingDirectory=%h',
+  ]
   const expectations = new Map<string, string[]>([
     [
       'orch-sweep.service',
       [`ExecStart="${values.bottegaBin}" machine sweep`, 'Nice=10', 'IOSchedulingClass=idle'],
     ],
     ['orch-sweep.timer', ['OnStartupSec=120', 'OnUnitActiveSec=7200']],
+    [
+      'orch-monitor.service',
+      [
+        `ExecStart="${values.bottegaBin}" machine monitor --backstop`,
+        ...servicePolicy,
+        `Environment="BOTTEGA_HOSTED_URL=${values.hostedUrl}"`,
+      ],
+    ],
+    [
+      'orch-monitor.timer',
+      [
+        'OnStartupSec=60',
+        `OnUnitActiveSec=${MONITOR_BACKSTOP_SECONDS}`,
+        'Unit=orch-monitor.service',
+      ],
+    ],
+    [
+      'orch-load-sample.service',
+      [`ExecStart="${values.bottegaBin}" machine load sample`, ...servicePolicy],
+    ],
+    [
+      'orch-load-sample.timer',
+      ['OnStartupSec=60', 'OnUnitActiveSec=60', 'Unit=orch-load-sample.service'],
+    ],
+    [
+      'orch-fix-defect.service',
+      [
+        `ExecStart="${values.bottegaBin}" workflow fix-defect`,
+        ...servicePolicy,
+        `Environment="BOTTEGA_HOSTED_URL=${values.hostedUrl}"`,
+      ],
+    ],
+    [
+      'orch-fix-defect.timer',
+      [
+        'OnStartupSec=120',
+        `OnUnitActiveSec=${FIX_DEFECT_BACKSTOP_SECONDS}`,
+        'Unit=orch-fix-defect.service',
+      ],
+    ],
+    [
+      'orch-spare.service',
+      [`ExecStart="${values.bottegaBin}" machine spare run --job docs-drift`, ...servicePolicy],
+    ],
+    [
+      'orch-spare.timer',
+      [
+        `OnCalendar=*-*-* ${values.spareStartHour}:${values.spareStartMinute}:00`,
+        'Persistent=true',
+        'Unit=orch-spare.service',
+      ],
+    ],
     ['orch-record-sync.service', ['record push', 'record publish']],
     ['orch-record-sync.timer', ['OnStartupSec=60', 'OnUnitActiveSec=300']],
     ['orch-record-sync.path', [`DirectoryNotEmpty=${queue}`]],
