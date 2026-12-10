@@ -3,6 +3,7 @@ Description=Run Bottega spare work nightly
 
 [Timer]
 OnCalendar=*-*-* __SPARE_START_HOUR__:__SPARE_START_MINUTE__:00
+Persistent=true
 Unit=orch-spare.service
 
 [Install]

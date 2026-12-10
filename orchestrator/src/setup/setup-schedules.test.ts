@@ -171,7 +171,11 @@ test('systemd schedule units render every placeholder and preserve intervals and
     ],
     [
       'orch-monitor.timer',
-      [`OnUnitActiveSec=${MONITOR_BACKSTOP_SECONDS}`, 'Unit=orch-monitor.service'],
+      [
+        'OnStartupSec=60',
+        `OnUnitActiveSec=${MONITOR_BACKSTOP_SECONDS}`,
+        'Unit=orch-monitor.service',
+      ],
     ],
     [
       'orch-load-sample.service',
@@ -180,7 +184,10 @@ test('systemd schedule units render every placeholder and preserve intervals and
         ...servicePolicy,
       ],
     ],
-    ['orch-load-sample.timer', ['OnUnitActiveSec=60', 'Unit=orch-load-sample.service']],
+    [
+      'orch-load-sample.timer',
+      ['OnStartupSec=60', 'OnUnitActiveSec=60', 'Unit=orch-load-sample.service'],
+    ],
     [
       'orch-fix-defect.service',
       [
@@ -191,7 +198,11 @@ test('systemd schedule units render every placeholder and preserve intervals and
     ],
     [
       'orch-fix-defect.timer',
-      [`OnUnitActiveSec=${FIX_DEFECT_BACKSTOP_SECONDS}`, 'Unit=orch-fix-defect.service'],
+      [
+        'OnStartupSec=120',
+        `OnUnitActiveSec=${FIX_DEFECT_BACKSTOP_SECONDS}`,
+        'Unit=orch-fix-defect.service',
+      ],
     ],
     [
       'orch-spare.service',
@@ -204,6 +215,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
       'orch-spare.timer',
       [
         `OnCalendar=*-*-* ${values.spareStartHour}:${values.spareStartMinute}:00`,
+        'Persistent=true',
         'Unit=orch-spare.service',
       ],
     ],

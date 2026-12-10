@@ -2,6 +2,7 @@
 Description=Run Bottega orchestration monitor periodically
 
 [Timer]
+OnStartupSec=60
 OnUnitActiveSec=__MONITOR_BACKSTOP_SECONDS__
 Unit=orch-monitor.service
 

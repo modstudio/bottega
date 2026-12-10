@@ -2,6 +2,7 @@
 Description=Sample Bottega machine load every minute
 
 [Timer]
+OnStartupSec=60
 OnUnitActiveSec=60
 Unit=orch-load-sample.service
 
