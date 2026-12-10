@@ -23,7 +23,7 @@ const healthy: LinuxHostFacts = {
 }
 
 const report = (overrides: Partial<LinuxHostFacts> = {}) =>
-  linuxHostDoctorReport(() => ({ ...healthy, ...overrides }))
+  linuxHostDoctorReport('linux', 'distribution', 'full', () => ({ ...healthy, ...overrides }))
 
 test('prints one passing Linux host line when setup sees no gaps', () => {
   expect(report()).toEqual({
@@ -41,7 +41,7 @@ test('prints shared non-blocking WSL and linger notices with their fixes', () =>
   expect(report({ wsl: true, scheduleManager: false }).failed).toBe(false)
 })
 
-test('prints every schedule gap with the setup fix without failing doctor', () => {
+test('prints the most severe schedule gap with the setup fix without failing doctor', () => {
   const result = report({
     schedules: [
       {
@@ -57,8 +57,6 @@ test('prints every schedule gap with the setup fix without failing doctor', () =
     lines: [
       'linux host',
       `  com.user.orch-sweep missing; run ${PLATFORM_SLUG} machine setup apply`,
-      `  com.user.orch-sweep not-loaded; run ${PLATFORM_SLUG} machine setup apply`,
-      `  com.user.orch-sweep definition-drifted; run ${PLATFORM_SLUG} machine setup apply`,
     ],
     failed: false,
   })
@@ -68,12 +66,51 @@ test('reports unreadable schedule facts with the reading command', () => {
   expect(report({ schedules: null })).toEqual({
     lines: [
       'linux host',
-      `  could not read schedule units; run systemctl --user list-units ${PLATFORM_SLUG}-*`,
+      `  could not read schedule units; run ${PLATFORM_SLUG} machine setup plan`,
     ],
     failed: false,
   })
 })
 
-test('reports nothing and reads no Linux decisions on macOS', () => {
-  expect(report({ platform: 'darwin' })).toEqual({ lines: [], failed: false })
+test('does not gather Linux decisions off Linux', () => {
+  let reads = 0
+  expect(
+    linuxHostDoctorReport('darwin', 'distribution', 'full', () => {
+      reads += 1
+      return healthy
+    }),
+  ).toEqual({ lines: [], failed: false })
+  expect(reads).toBe(0)
+})
+
+test('does not report schedule gaps where setup does not require schedules', () => {
+  expect(
+    report({
+      machineLevel: 'record',
+      schedules: [
+        {
+          label: 'com.user.orch-sweep',
+          installed: false,
+          loaded: false,
+          definitionMatches: false,
+        },
+      ],
+    }),
+  ).toEqual({ lines: ['linux host     pass — setup host notices clear'], failed: false })
+})
+
+test('suppresses not-loaded gaps when the systemd user manager is unreachable', () => {
+  expect(
+    report({
+      scheduleManager: false,
+      schedules: [
+        {
+          label: 'com.user.orch-sweep',
+          installed: true,
+          loaded: false,
+          definitionMatches: true,
+        },
+      ],
+    }),
+  ).toEqual({ lines: ['linux host     pass — setup host notices clear'], failed: false })
 })

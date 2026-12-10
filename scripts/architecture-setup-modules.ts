@@ -268,19 +268,14 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
   {
     name: 'linux-host-notices-boundary',
     file: 'orchestrator/src/setup/linux-host-notices.ts',
-    allowed: [
-      '../../../shared/brand.ts',
-      '../../../shared/schedule-policy.ts',
-      './wsl-systemd-remedy.ts',
-    ],
+    allowed: ['../../../shared/schedule-policy.ts', './wsl-systemd-remedy.ts'],
     typeOnlyAllowed: [
       '../../../shared/install-root.ts',
       '../../../shared/machine-config.ts',
       './setup-notice-types.ts',
       './setup-schedule-policy.ts',
     ],
-    reason:
-      'Keep Linux host notice and schedule-gap decisions pure and shared by setup and doctor.',
+    reason: 'Keep Linux host notice decisions pure and shared by setup and doctor.',
   },
   {
     name: 'setup-engine-boundary',
@@ -380,7 +375,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-agent-declarations.ts',
       './browser-tools.ts',
       './setup-engine.ts',
-      './linux-host-notices.ts',
+      './setup-schedule-policy.ts',
       './setup-toolchain.ts',
     ],
     typeOnlyAllowed: [
@@ -536,6 +531,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     name: 'setup-schedule-policy-boundary',
     file: 'orchestrator/src/setup/setup-schedule-policy.ts',
     allowed: [
+      '../../../shared/brand.ts',
       '../../../shared/launch-agent-render.ts',
       '../../../shared/launch-agent-skip.ts',
       '../../../shared/schedule-policy.ts',

@@ -9,7 +9,6 @@ import {
 } from '../../../shared/schedule-policy.ts'
 import type { ProjectSettings } from '../project/projects.ts'
 import { decideBrowserToolsPlan } from './browser-tools.ts'
-import { scheduleGaps } from './linux-host-notices.ts'
 import type {
   DeclaredAgentContextUpdate,
   DeclaredAgentRegistration,
@@ -33,6 +32,7 @@ import type {
   McpServer,
 } from './setup-mcp.ts'
 import type { McpConfigMigration } from './setup-mcp-config.ts'
+import { scheduleGaps } from './setup-schedule-policy.ts'
 import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
 import type { SshWakeHost } from './ssh-wake.ts'
 

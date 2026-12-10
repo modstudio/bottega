@@ -37,8 +37,11 @@ export const healthModules = [
     file: 'orchestrator/src/health/linux-host-doctor.ts',
     allowed: [
       'shared/brand.ts',
+      'shared/install-root.ts',
+      'shared/machine-config.ts',
       'orchestrator/src/setup/linux-host-notices.ts',
       'orchestrator/src/setup/setup-facts.ts',
+      'orchestrator/src/setup/setup-schedule-policy.ts',
     ],
   },
   {
@@ -150,8 +153,9 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'shared/brand.ts',
       'orchestrator/src/setup/linux-host-notices.ts',
       'orchestrator/src/setup/setup-facts.ts',
+      'orchestrator/src/setup/setup-schedule-policy.ts',
     ],
-    typeOnlyAllowed: [],
+    typeOnlyAllowed: ['shared/install-root.ts', 'shared/machine-config.ts'],
     reason:
       'Keep Linux doctor on the shared notice decision and sole setup fact gatherer, with no second host reader.',
   },

@@ -61,11 +61,9 @@ export async function reportInstallationStatus(
   )
   for (const line of launchAgents.lines) log(line)
   if (launchAgents.failed) exitCode(1)
-  if (process.platform === 'linux') {
-    const linuxHost = linuxHostDoctorReport()
-    for (const line of linuxHost.lines) log(line)
-    if (linuxHost.failed) exitCode(1)
-  }
+  const linuxHost = linuxHostDoctorReport(process.platform, installationKind, machineLevel)
+  for (const line of linuxHost.lines) log(line)
+  if (linuxHost.failed) exitCode(1)
   reportBrowserToolsDoctor(presentation)
   await reportClaudeSigninDoctor(presentation)
 }

@@ -1,6 +1,7 @@
 // concern: setup-schedule-policy
 /** Pure maintenance-schedule identities, rendering, and setup-level rulings. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   FIX_DEFECT_BACKSTOP_SECONDS,
   MONITOR_BACKSTOP_SECONDS,
@@ -27,6 +28,38 @@ export type ScheduleSetupFact = {
   installed: boolean
   loaded: boolean
   definitionMatches: boolean
+}
+
+export type ScheduleGap = {
+  label: ScheduleSetupFact['label']
+  kind: 'missing' | 'not-loaded' | 'definition-drifted'
+  fix: string
+}
+
+export function scheduleGaps(schedules: ScheduleSetupFact[] | null): ScheduleGap[] {
+  if (schedules === null) return []
+  return schedules.flatMap((schedule) => {
+    const gaps: ScheduleGap[] = []
+    if (!schedule.installed)
+      gaps.push({
+        label: schedule.label,
+        kind: 'missing',
+        fix: `${PLATFORM_SLUG} machine setup apply`,
+      })
+    if (!schedule.loaded)
+      gaps.push({
+        label: schedule.label,
+        kind: 'not-loaded',
+        fix: `${PLATFORM_SLUG} machine setup apply`,
+      })
+    if (!schedule.definitionMatches)
+      gaps.push({
+        label: schedule.label,
+        kind: 'definition-drifted',
+        fix: `${PLATFORM_SLUG} machine setup apply`,
+      })
+    return gaps
+  })
 }
 
 export type ScheduleRenderValues = {

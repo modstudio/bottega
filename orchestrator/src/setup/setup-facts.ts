@@ -73,7 +73,7 @@ export type SetupFactsCapture = {
   recordApiConfigured: boolean
   platform: NodeJS.Platform
   arch: NodeJS.Architecture
-  procVersion: string | null
+  wsl: boolean
   bun: { path: string; version: string }
   node: { path: string | null; version: CommandCapture | null }
   git: { path: string | null; version: CommandCapture | null }
@@ -153,7 +153,7 @@ export function classifySetupFacts(capture: SetupFactsCapture): SetupFacts {
     os: {
       platform: capture.platform,
       arch: capture.arch,
-      wsl: capture.platform === 'linux' && isWslProcVersion(capture.procVersion),
+      wsl: capture.wsl,
     },
     bun: capture.bun,
     node: { path: capture.node.path, version: capturedCliVersion(capture.node.version) },
@@ -372,7 +372,7 @@ export async function gatherSetupFacts(
     recordApiConfigured: recordApiConfigured(),
     platform: linuxHost.platform,
     arch: process.arch,
-    procVersion: linuxHost.wsl ? 'microsoft' : null,
+    wsl: linuxHost.wsl,
     bun: { path: process.execPath, version: Bun.version },
     node: { path: nodePath, version: versionCapture(nodePath) },
     git: { path: gitPath, version: versionCapture(gitPath) },

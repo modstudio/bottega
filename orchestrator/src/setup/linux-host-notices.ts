@@ -1,7 +1,6 @@
 // concern: linux-host-notices
-/** Decides Linux host notices and schedule gaps shared by setup and doctor. Pure: no host reads. */
+/** Decides Linux host notices shared by setup and doctor. Pure: no host reads. */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { InstallationKind } from '../../../shared/install-root.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import { RECORD_TUNNEL_SCHEDULE_LABEL } from '../../../shared/schedule-policy.ts'
@@ -20,13 +19,7 @@ export type LinuxHostFacts = {
   scheduleUser: string | null
 }
 
-export type ScheduleGap = {
-  label: ScheduleSetupFact['label']
-  kind: 'missing' | 'not-loaded' | 'definition-drifted'
-  fix: string
-}
-
-function schedulesRequired(facts: LinuxHostFacts): boolean {
+export function schedulesRequired(facts: LinuxHostFacts): boolean {
   return (
     (facts.schedules ?? []).some(({ installed }) => installed) ||
     facts.machineLevel === 'full' ||
@@ -62,30 +55,4 @@ export function linuxHostNotices(facts: LinuxHostFacts): SetupNotice[] {
     })
   }
   return notices
-}
-
-export function scheduleGaps(schedules: ScheduleSetupFact[] | null): ScheduleGap[] {
-  if (schedules === null) return []
-  return schedules.flatMap((schedule) => {
-    const gaps: ScheduleGap[] = []
-    if (!schedule.installed)
-      gaps.push({
-        label: schedule.label,
-        kind: 'missing',
-        fix: `${PLATFORM_SLUG} machine setup apply`,
-      })
-    if (!schedule.loaded)
-      gaps.push({
-        label: schedule.label,
-        kind: 'not-loaded',
-        fix: `${PLATFORM_SLUG} machine setup apply`,
-      })
-    if (!schedule.definitionMatches)
-      gaps.push({
-        label: schedule.label,
-        kind: 'definition-drifted',
-        fix: `${PLATFORM_SLUG} machine setup apply`,
-      })
-    return gaps
-  })
 }

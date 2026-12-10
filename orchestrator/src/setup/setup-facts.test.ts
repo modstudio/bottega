@@ -41,7 +41,7 @@ function facts(overrides: Partial<Parameters<typeof classifySetupFacts>[0]> = {}
     recordApiConfigured: false,
     platform: 'linux',
     arch: 'x64',
-    procVersion: 'Linux version 6.1.0-microsoft-standard-WSL2',
+    wsl: true,
     bun: { path: '/bin/bun', version: '1.3.0' },
     node: { path: '/bin/node', version: command('v24.0.0') },
     git: { path: '/bin/git', version: command('git version 2.51.0') },
@@ -62,7 +62,7 @@ function facts(overrides: Partial<Parameters<typeof classifySetupFacts>[0]> = {}
   })
 }
 
-test('classifies missing binaries, versions, gh login, and WSL from captures', () => {
+test('classifies missing binaries, versions, gh login, and the gathered WSL decision', () => {
   const captured = facts({ git: { path: null, version: null }, scheduleManager: false })
   expect(captured.os.wsl).toBe(true)
   expect(captured.scheduleManager).toBe(false)
@@ -81,7 +81,7 @@ test('keeps non-Linux WSL and schedule manager facts absent', () => {
   const captured = facts({
     platform: 'darwin',
     arch: 'arm64',
-    procVersion: 'Linux version 6.1.0-microsoft-standard-WSL2',
+    wsl: false,
   })
 
   expect(captured.os.wsl).toBe(false)
