@@ -52,9 +52,12 @@ export type SelectedConfig = ConfigValue & { ownerSpaceId: string }
 type ResolvedConfigCandidate = SelectedConfig & ConfigCandidate
 
 export class ConfigValueMissingError extends Error {
-  constructor(readonly path: string) {
+  readonly path: string
+
+  constructor(path: string) {
     super(`config ${path} is missing; run ${PLATFORM_SLUG} config set ${path} --type <type>`)
     this.name = 'ConfigValueMissingError'
+    this.path = path
   }
 }
 
