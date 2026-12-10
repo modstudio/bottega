@@ -23,6 +23,7 @@ import { localReachable } from '../agent/model-host.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
 import { type DockerSetupFact, gatherDockerSetupFact } from './docker-prerequisites.ts'
 import { harnessInstallPrerequisiteAvailability } from './harness-install-prerequisites.ts'
+import type { LinuxHostFacts } from './linux-host-notices.ts'
 import { resolveSetupClaudeMcpBin } from './setup-claude-mcp-bin.ts'
 import { classifyGitHubAuthStatus } from './setup-gh-sign-in.ts'
 import {
@@ -63,7 +64,7 @@ export type SetupFactsCapture = {
     keychainUsable: boolean | null
   }
   installationKind?: InstallationKind | null
-  schedules?: ScheduleSetupFact[]
+  schedules?: ScheduleSetupFact[] | null
   installedRetiredScheduleLabels?: string[]
   scheduleManager?: boolean | null
   scheduleLinger?: boolean | null
@@ -72,7 +73,7 @@ export type SetupFactsCapture = {
   recordApiConfigured: boolean
   platform: NodeJS.Platform
   arch: NodeJS.Architecture
-  procVersion: string | null
+  wsl: boolean
   bun: { path: string; version: string }
   node: { path: string | null; version: CommandCapture | null }
   git: { path: string | null; version: CommandCapture | null }
@@ -103,7 +104,7 @@ export type SetupFacts = {
     keychainUsable: boolean | null
   }
   installationKind: InstallationKind | null
-  schedules: ScheduleSetupFact[]
+  schedules: ScheduleSetupFact[] | null
   installedRetiredScheduleLabels: string[]
   scheduleManager: boolean | null
   scheduleLinger: boolean | null
@@ -142,7 +143,7 @@ export function classifySetupFacts(capture: SetupFactsCapture): SetupFacts {
       keychainUsable: null,
     },
     installationKind: capture.installationKind ?? null,
-    schedules: capture.schedules ?? [],
+    schedules: capture.schedules === undefined ? [] : capture.schedules,
     installedRetiredScheduleLabels: capture.installedRetiredScheduleLabels ?? [],
     scheduleManager: capture.scheduleManager ?? null,
     scheduleLinger: capture.scheduleLinger ?? null,
@@ -152,7 +153,7 @@ export function classifySetupFacts(capture: SetupFactsCapture): SetupFacts {
     os: {
       platform: capture.platform,
       arch: capture.arch,
-      wsl: capture.platform === 'linux' && isWslProcVersion(capture.procVersion),
+      wsl: capture.wsl,
     },
     bun: capture.bun,
     node: { path: capture.node.path, version: capturedCliVersion(capture.node.version) },
@@ -269,10 +270,61 @@ function readInstallationKind(): InstallationKind | null {
   }
 }
 
+type LinuxHostFactReaders = {
+  platform?: NodeJS.Platform
+  procVersion?: () => string | null
+  installationKind?: () => InstallationKind | null
+  machineLevel?: () => MachineLevel | null
+  schedules?: () => ScheduleSetupFact[]
+  scheduleManager?: (platform: NodeJS.Platform) => boolean
+  scheduleLinger?: () => boolean | null
+  scheduleUser?: () => string | null
+}
+
+function readOrUnknown<T>(read: () => T, unknown: T): T {
+  try {
+    return read()
+  } catch {
+    return unknown
+  }
+}
+
+/** Gather only the host observations shared by setup and Linux doctor. */
+export function gatherLinuxHostFacts(readers: LinuxHostFactReaders = {}): LinuxHostFacts {
+  const platform = readers.platform ?? process.platform
+  const installationKind = readOrUnknown(readers.installationKind ?? readInstallationKind, null)
+  const distribution = installationKind === 'distribution'
+  return {
+    platform,
+    wsl:
+      platform === 'linux' &&
+      isWslProcVersion(readOrUnknown(readers.procVersion ?? procVersion, null)),
+    installationKind,
+    machineLevel: readOrUnknown(readers.machineLevel ?? readSetupMachineLevel, null),
+    schedules: distribution
+      ? readOrUnknown(readers.schedules ?? gatherScheduleSetupFacts, null)
+      : [],
+    scheduleManager:
+      distribution && platform === 'linux'
+        ? readOrUnknown(
+            () => (readers.scheduleManager ?? scheduleUserManagerAvailable)(platform),
+            null,
+          )
+        : null,
+    scheduleLinger: distribution
+      ? readOrUnknown(readers.scheduleLinger ?? gatherScheduleLingerFact, null)
+      : null,
+    scheduleUser: distribution
+      ? readOrUnknown(readers.scheduleUser ?? gatherScheduleUserFact, null)
+      : null,
+  }
+}
+
 export async function gatherSetupFacts(
   registrationRunner?: SetupCommandRunner,
   dockerRequired = false,
 ): Promise<SetupFacts> {
+  const linuxHost = gatherLinuxHostFacts()
   const gitPath = which('git', { PATH: process.env.PATH })
   const ghPath = which('gh', { PATH: process.env.PATH })
   const nodePath = which('node', { PATH: process.env.PATH })
@@ -306,25 +358,21 @@ export async function gatherSetupFacts(
     ),
   ) as SetupFactsCapture['harnesses']
   const harnessInstallPrerequisites = harnessInstallPrerequisiteAvailability(process.platform)
-  const installationKind = readInstallationKind()
   return classifySetupFacts({
-    machineLevel: readSetupMachineLevel(),
+    machineLevel: linuxHost.machineLevel,
     globalUse: readSetupGlobalUse(),
     keystore: gatherKeystoreSetupFact(),
-    installationKind,
-    schedules: installationKind === 'distribution' ? gatherScheduleSetupFacts() : [],
+    installationKind: linuxHost.installationKind,
+    schedules: linuxHost.schedules,
     installedRetiredScheduleLabels: gatherInstalledRetiredScheduleLabels(),
-    scheduleManager:
-      installationKind === 'distribution' && process.platform === 'linux'
-        ? scheduleUserManagerAvailable(process.platform)
-        : null,
-    scheduleLinger: installationKind === 'distribution' ? gatherScheduleLingerFact() : null,
-    scheduleUser: installationKind === 'distribution' ? gatherScheduleUserFact() : null,
+    scheduleManager: linuxHost.scheduleManager,
+    scheduleLinger: linuxHost.scheduleLinger,
+    scheduleUser: linuxHost.scheduleUser,
     recordApiUrl: resolveRecordApiUrl(),
     recordApiConfigured: recordApiConfigured(),
-    platform: process.platform,
+    platform: linuxHost.platform,
     arch: process.arch,
-    procVersion: procVersion(),
+    wsl: linuxHost.wsl,
     bun: { path: process.execPath, version: Bun.version },
     node: { path: nodePath, version: versionCapture(nodePath) },
     git: { path: gitPath, version: versionCapture(gitPath) },

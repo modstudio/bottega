@@ -12,6 +12,7 @@ import { reportBrowserToolsDoctor } from './browser-tools-doctor.ts'
 import { reportClaudeSigninDoctor } from './claude-signin-doctor.ts'
 import type { DoctorReporter } from './doctor-reporter.ts'
 import { launchAgentDoctorReport } from './launch-agent-doctor.ts'
+import { linuxHostDoctorReport } from './linux-host-doctor.ts'
 
 async function reportDatabaseStatus(log: DoctorReporter['log']): Promise<void> {
   db()
@@ -60,6 +61,9 @@ export async function reportInstallationStatus(
   )
   for (const line of launchAgents.lines) log(line)
   if (launchAgents.failed) exitCode(1)
+  const linuxHost = linuxHostDoctorReport(process.platform, installationKind, machineLevel)
+  for (const line of linuxHost.lines) log(line)
+  if (linuxHost.failed) exitCode(1)
   reportBrowserToolsDoctor(presentation)
   await reportClaudeSigninDoctor(presentation)
 }
