@@ -34,6 +34,7 @@ import { register as registerHubImport } from '../commands/hub-import.ts'
 import { register as registerInbox } from '../commands/inbox.ts'
 import { register as registerJudgment } from '../commands/judgment.ts'
 import { register as registerLogic } from '../commands/logic.ts'
+import { register as registerOverride } from '../commands/override.ts'
 import { register as registerPullRequest } from '../commands/pull-request.ts'
 import { register as registerRatchet } from '../commands/ratchet.ts'
 import { register as registerRecordAuth } from '../commands/record-auth.ts'
@@ -75,6 +76,7 @@ export const program = new Command()
 
 registerReview(program)
 registerPullRequest(program)
+registerOverride(program)
 registerCode(program)
 registerBranches(program)
 registerBoardCommands(program)

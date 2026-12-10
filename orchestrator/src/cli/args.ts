@@ -508,6 +508,7 @@ export const CLI_COMMANDS = new Set([
   'migrate',
   'post-update',
   'monitor',
+  'override',
   'peek',
   'pending',
   'pick',
