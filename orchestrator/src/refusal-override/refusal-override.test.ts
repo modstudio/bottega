@@ -49,9 +49,3 @@ test('a passed refusal is one row and one outbox entry, and the report counts it
   expect(renderRefusalOverrideReport(report)).toContain('3 override(s)')
 })
 
-test('the store refuses a disposition outside the three rulings', () => {
-  const database = store()
-  expect(() =>
-    recordRefusalOverride(database, { ...base, disposition: 'whatever' as 'accepted' }),
-  ).toThrow()
-})

@@ -63,6 +63,7 @@ import {
 import {
   acceptedOperatorOverride,
   decideTriageOverride,
+  TRIAGE_OVERRIDE_REFUSAL_CODE,
   type TriageOverrideAttribution,
 } from './override-decision.ts'
 import { pullRequestReleaseDecisionAtHead } from './pr-release-admission.ts'
@@ -378,8 +379,6 @@ export function triageRefusal(
   }
   return renderRefusal(refusal('pull-request.triage-incomplete', lines.join('\n')))
 }
-
-const TRIAGE_OVERRIDE_REFUSAL_CODE = 'pull-request.override-without-operator'
 
 function insertOverride(
   change: PullRequestChange,

@@ -1,5 +1,5 @@
 // concern: refusal-override
-/** The one writer of passed refusals. Knows the record's shape; must not know which verb passed the refusal. */
+/** The one writer of the override record. Today only the landing triage override calls it; every other override path joins it in later slices of DEV-2798. Knows the record's shape; must not know which verb passed the refusal. */
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'

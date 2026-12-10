@@ -7,7 +7,7 @@ import { log } from './support.ts'
 export function register(program: Command): void {
   const family = program
     .command('override')
-    .description('inspect the record of passed refusals')
+    .description('inspect the record of recorded overrides (landing overrides today)')
     .allowExcessArguments(false)
   family
     .command('report')
@@ -15,7 +15,8 @@ export function register(program: Command): void {
     .option('--json', 'write the report as JSON')
     .addHelpText(
       'after',
-      `\nUse it to see which refusals are passed most often and how each pass was judged.\n` +
+      `\nUse it to see which recorded overrides are passed most often and how each pass was judged. ` +
+        `It covers landing overrides today; other override paths join the record in later slices.\n` +
         `It only reads; it refuses nothing. Example: ${PLATFORM_SLUG} override report --json`,
     )
     .allowExcessArguments(false)
