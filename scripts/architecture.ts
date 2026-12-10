@@ -481,6 +481,7 @@ const declaredModules: ArchitectureModule[] = [
     '../../../shared/state-directory.ts',
     './agent-registry.ts',
     './agents.ts',
+    './capabilities.ts',
     '../database/db.ts',
     '../../../shared/bounded-process.ts',
     '../../../shared/bounded-fetch.ts',

@@ -45,6 +45,28 @@ export type Caps = {
    * guessing does not get used.
    */
   resumable: boolean
+
+  /** The stored context window came from an operator declaration, not discovery. */
+  contextDeclared?: boolean
+}
+
+export function registeredContextTokens(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
+}
+
+/** A usable window whose authority is a declaration rather than a probe discovery. */
+export function declaredContextTokens(input: {
+  contextTokens?: unknown
+  contextDeclared?: unknown
+  contextSource?: unknown
+}): number | null {
+  const contextTokens = registeredContextTokens(input.contextTokens)
+  return contextTokens !== null &&
+    (input.contextDeclared === true ||
+      input.contextSource === 'declared' ||
+      input.contextSource == null)
+    ? contextTokens
+    : null
 }
 
 /** Names seeded by the registry migration and therefore valid in job preferences. */

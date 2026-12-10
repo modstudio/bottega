@@ -118,7 +118,35 @@ test('shared declaration omits a window discovered by the harness', () => {
     trains_on_inputs: 0,
   })
 
-  expect(declaration.contextTokens).toBeNull()
+  expect(declaration).not.toHaveProperty('contextTokens')
+})
+
+test('shared declaration carries a marker-declared window despite a harness probe', () => {
+  const declaration = sharedAgentDeclaration({
+    name: 'marked',
+    harness: 'codex',
+    backend: 'vendor',
+    model: 'fixture',
+    base_url: 'https://example.test/v1',
+    api_key_secret: null,
+    provider: null,
+    request_settings: null,
+    transport: 'cli',
+    caps: '{"contextTokens":200000,"contextDeclared":true}',
+    billing: 'subscription',
+    operated_by: 'vendor',
+    enabled: 1,
+    disabled_reason: null,
+    probed_at: '2026-11-23T00:00:00Z',
+    probe_result: '{"ok":true,"contextSource":"harness"}',
+    jobs: null,
+    preferred_jobs: null,
+    max_concurrent: null,
+    route_metered: 0,
+    trains_on_inputs: 0,
+  })
+
+  expect(declaration.contextTokens).toBe(200_000)
 })
 
 test('share refusal names an unknown local agent and the listing remedy', async () => {

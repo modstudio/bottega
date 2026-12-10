@@ -9,7 +9,10 @@ import {
 } from '../../../shared/schedule-policy.ts'
 import type { ProjectSettings } from '../project/projects.ts'
 import { decideBrowserToolsPlan } from './browser-tools.ts'
-import type { DeclaredAgentRegistration } from './setup-agent-declarations.ts'
+import type {
+  DeclaredAgentContextUpdate,
+  DeclaredAgentRegistration,
+} from './setup-agent-declarations.ts'
 import { probesWithProject } from './setup-agent-declarations.ts'
 import {
   APPLY_SPACE_DISABLED_QUESTION_ID,
@@ -88,7 +91,7 @@ export type SetupAction =
       agents: DeclaredAgentRegistration[]
       spaceSlug: string
     }
-  | { kind: 'set-agent-contexts'; agents: Array<{ name: string; contextTokens: number }> }
+  | { kind: 'set-agent-contexts'; agents: DeclaredAgentContextUpdate[] }
   | { kind: 'disable-agents'; agents: Array<{ name: string; reason: string }> }
   | { kind: 'probe-agents'; names: string[]; projectPath: string }
   | {

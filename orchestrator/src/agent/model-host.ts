@@ -10,6 +10,7 @@ import { readMachineValue } from '../../../shared/machine-config.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import { AGENTS, type AgentRow } from './agent-registry.ts'
 import type { Agent } from './agents.ts'
+import { registeredContextTokens as usableContextTokens } from './capabilities.ts'
 export function modelHostUrl(): string {
   return readMachineValue('model_host.url')
 }
@@ -28,7 +29,7 @@ export function registeredLocalAgent(rows: AgentRow[], baseUrl: string): AgentRo
 
 export function registeredContextTokens(row: AgentRow): number | null {
   const value = (JSON.parse(row.caps) as { contextTokens?: unknown }).contextTokens
-  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
+  return usableContextTokens(value)
 }
 
 /**

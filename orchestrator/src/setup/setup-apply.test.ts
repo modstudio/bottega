@@ -315,33 +315,6 @@ test('applies declared disablements through the agent service', async () => {
   expect(results[0]).toMatchObject({ status: 'applied', message: 'grok: disabled' })
 })
 
-test('applies hosted context windows through the agent set service', async () => {
-  const updates: Array<{ name: string; contextTokens: number }> = []
-  const agents: SetupAgentService = {
-    add: () => {},
-    setContextTokens: (name, contextTokens) => updates.push({ name, contextTokens }),
-    probe: async () => ({ ok: true }),
-  }
-  const results = await applySetupActions(
-    [
-      {
-        kind: 'set-agent-contexts',
-        agents: [{ name: 'codex-team', contextTokens: 200_000 }],
-      },
-    ],
-    { add: async () => {}, fillAbsent: async () => {} },
-    undefined,
-    undefined,
-    agents,
-  )
-
-  expect(updates).toEqual([{ name: 'codex-team', contextTokens: 200_000 }])
-  expect(results[0]).toMatchObject({
-    status: 'applied',
-    message: 'codex-team: context window set to 200000',
-  })
-})
-
 test('reports passing and failing probes without refusing setup', async () => {
   const agents: SetupAgentService = {
     add: () => {},

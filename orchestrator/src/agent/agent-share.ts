@@ -3,12 +3,12 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
 import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
-import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
+import type { RecordSpaceAgent, RecordSpaceAgentWrite } from '../record/record-space-agents.ts'
 import { requireHostedRecord } from '../record/record-write-authority.ts'
 import { recordWriteDestination } from '../record/record-write-destination.ts'
 import { type AgentRow, agentRowDeclarationWithEnablement, agentRows } from './agent-registry.ts'
 
-export const sharedAgentDeclaration = (row: AgentRow): RecordSpaceAgent =>
+export const sharedAgentDeclaration = (row: AgentRow): RecordSpaceAgentWrite =>
   agentRowDeclarationWithEnablement(row)
 
 function localAgent(name: string): AgentRow {

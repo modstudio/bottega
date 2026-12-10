@@ -3,6 +3,7 @@
 
 import { canonicalJson } from '../../../shared/canonical-json.ts'
 import { type AgentMutation, BACKENDS, HARNESSES, TRANSPORTS } from '../agent/agent-registry.ts'
+import { declaredContextTokens } from '../agent/capabilities.ts'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
 import { AGENT_BILLINGS } from '../transport/vendor-usage.ts'
 
@@ -13,7 +14,10 @@ export type DeclaredAgentRegistration = {
 
 export type DeclaredAgentContextUpdate = { name: string; contextTokens: number }
 
-export type LocalAgentDeclaration = RecordSpaceAgent & { probedAt: string | null }
+export type LocalAgentDeclaration = Omit<RecordSpaceAgent, 'contextTokens'> & {
+  contextTokens?: number | null
+  probedAt: string | null
+}
 
 type ProjectedSetupAgent = {
   name: string
@@ -43,6 +47,7 @@ function unregistrableField(declaration: RecordSpaceAgent): string | null {
 }
 
 function registration(declaration: RecordSpaceAgent): DeclaredAgentRegistration {
+  const contextTokens = declaredContextTokens({ contextTokens: declaration.contextTokens })
   return {
     name: declaration.name,
     mutation: {
@@ -57,9 +62,7 @@ function registration(declaration: RecordSpaceAgent): DeclaredAgentRegistration 
       jobs: declaration.jobs as AgentMutation['jobs'],
       preferredJobs: declaration.preferredJobs as AgentMutation['preferredJobs'],
       maxConcurrent: declaration.maxConcurrent,
-      ...(typeof declaration.contextTokens === 'number' && declaration.contextTokens > 0
-        ? { contextTokens: declaration.contextTokens }
-        : {}),
+      ...(contextTokens === null ? {} : { contextTokens }),
       routeMetered: declaration.routeMetered,
       trainsOnInputs: declaration.trainsOnInputs,
       billing: declaration.billing as AgentMutation['billing'],
@@ -154,11 +157,10 @@ export function declaredContextUpdate(
   declaration: RecordSpaceAgent,
   local: LocalAgentDeclaration | undefined,
 ): DeclaredAgentContextUpdate | null {
-  return local &&
-    typeof declaration.contextTokens === 'number' &&
-    declaration.contextTokens > 0 &&
-    !(typeof local.contextTokens === 'number' && local.contextTokens > 0)
-    ? { name: declaration.name, contextTokens: declaration.contextTokens }
+  const hosted = declaredContextTokens({ contextTokens: declaration.contextTokens })
+  const localWindow = declaredContextTokens({ contextTokens: local?.contextTokens })
+  return local && hosted !== null && localWindow === null
+    ? { name: declaration.name, contextTokens: hosted }
     : null
 }
 

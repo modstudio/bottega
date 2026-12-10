@@ -4,6 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LEGACY_ORCHESTRATOR_DATABASE } from '../../../shared/state-directory.ts'
+import {
+  addAgent,
+  agentRowDeclarationWithEnablement,
+  agentRows,
+  removeAgent,
+} from '../agent/agent-registry.ts'
 import type { Project } from '../project/projects.ts'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
 import type { RepositoryFacts } from './repository-facts-types.ts'
@@ -11,11 +17,13 @@ import type { LocalAgentDeclaration } from './setup-agent-declarations.ts'
 import type { SetupPlan } from './setup-engine.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
 import { LEGACY_MCP_TOOL_PREFIX } from './setup-mcp-config.ts'
+import { planSetupActions } from './setup-planner.ts'
 import {
   addDeclaredAgentsToPlan,
   addMcpConfigMigrations,
   createSetupService,
   includeRegisteredMainStackDockerUse,
+  setupService,
 } from './setup-service.ts'
 
 const temporary: string[] = []
@@ -204,6 +212,37 @@ test('an existing row without a declared window plans the hosted window without 
   expect(plan.notices).not.toContainEqual(
     expect.objectContaining({ message: expect.stringContaining('contextTokens') }),
   )
+})
+
+test('setup applies a hosted window to the existing local agent row', async () => {
+  const name = 'setup-hosted-context-fixture'
+  addAgent(name, { harness: 'codex', backend: 'vendor', model: 'gpt' })
+  try {
+    const current = agentRows().find((row) => row.name === name)!
+    const local: LocalAgentDeclaration = {
+      ...agentRowDeclarationWithEnablement(current),
+      probedAt: current.probed_at,
+    }
+    const plan = emptyPlan()
+    await addDeclaredAgentsToPlan(plan, [local], [], async () => ({
+      kind: 'read',
+      space: { id: 'space-a', slug: 'team' },
+      agents: [declarationWith({ name, contextTokens: 200_000 })],
+    }))
+
+    const results = await setupService.applyPreparedActions(planSetupActions(plan, {}), null)
+    const updated = agentRows().find((row) => row.name === name)!
+
+    expect(results).toContainEqual(
+      expect.objectContaining({ kind: 'set-agent-contexts', status: 'applied' }),
+    )
+    expect(JSON.parse(updated.caps)).toMatchObject({
+      contextTokens: 200_000,
+      contextDeclared: true,
+    })
+  } finally {
+    removeAgent(name)
+  }
 })
 
 test('different declared windows offer both reconciliation directions', async () => {

@@ -4,6 +4,7 @@ import { job, jobContextBudget, OUTPUT_RESERVE, PROMPT_BYTES_PER_TOKEN } from '.
 import {
   type AgentRow,
   addAgent,
+  agentRowDeclaration,
   GOOSE_CONTEXT_CEILING,
   GOOSE_MAX_OUTPUT_TOKENS,
   GOOSE_READING_MAX_TURNS,
@@ -11,6 +12,7 @@ import {
   gooseContextManagementEnvironment,
   identityChangeProbeAttempts,
   rowAgent,
+  removeAgent,
   setAgent,
 } from './agent-registry.ts'
 import { type Agent, assertResumableAgent } from './agents.ts'
@@ -197,17 +199,41 @@ test('a registered agent is created with a version-seven record id', () => {
   expect(row.record_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/)
 })
 
-test('setting a context window without an identity change marks it declared', () => {
+test('setting a context window marks caps declared without rewriting probe authority', () => {
   const name = 'declared-context-set-fixture'
   addAgent(name, { harness: 'codex', backend: 'vendor', model: 'fixture' })
-  db()
-    .query('UPDATE agent SET probe_result=? WHERE name=?')
-    .run(JSON.stringify({ ok: true, contextSource: 'harness' }), name)
+  try {
+    db()
+      .query('UPDATE agent SET probe_result=? WHERE name=?')
+      .run(JSON.stringify({ ok: true, contextSource: 'harness' }), name)
 
-  const row = setAgent(name, { contextTokens: 200_000 })
+    const row = setAgent(name, { contextTokens: 200_000 })
 
-  expect(JSON.parse(row.caps).contextTokens).toBe(200_000)
-  expect(JSON.parse(row.probe_result!).contextSource).toBe('declared')
+    expect(JSON.parse(row.caps)).toMatchObject({
+      contextTokens: 200_000,
+      contextDeclared: true,
+    })
+    expect(JSON.parse(row.probe_result!).contextSource).toBe('harness')
+    expect(agentRowDeclaration(row).contextTokens).toBe(200_000)
+  } finally {
+    removeAgent(name)
+  }
+})
+
+test('an explicit window stays declared and shared through an identity change', () => {
+  const name = 'declared-context-identity-fixture'
+  addAgent(name, { harness: 'codex', backend: 'vendor', model: 'before' })
+  try {
+    const row = setAgent(name, { model: 'after', contextTokens: 200_000 })
+
+    expect(JSON.parse(row.caps)).toMatchObject({
+      contextTokens: 200_000,
+      contextDeclared: true,
+    })
+    expect(agentRowDeclaration(row).contextTokens).toBe(200_000)
+  } finally {
+    removeAgent(name)
+  }
 })
 
 test('a resumable ACP registry row loads with its session/load adapter facility', () => {

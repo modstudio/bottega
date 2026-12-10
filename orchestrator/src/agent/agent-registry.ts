@@ -9,7 +9,7 @@ import { DB_PATH, db as dbForAgents, writableDb } from '../database/db.ts'
 import { jobContextBudget, OUTPUT_RESERVE, PROMPT_BYTES_PER_TOKEN } from '../jobs/jobs.ts'
 import { AGENT_BILLINGS } from '../transport/vendor-usage.ts'
 import { type Agent, assertResumableAgent, BUILTIN_AGENTS } from './agents.ts'
-import type { Caps } from './capabilities.ts'
+import { declaredContextTokens, type Caps } from './capabilities.ts'
 import type { RequestSettings } from './goose-provider.ts'
 import type { OpenRouterRecordedBudget } from './openrouter-key-budget.ts'
 
@@ -48,12 +48,11 @@ export type AgentRow = {
 export function agentRowDeclaration(row: AgentRow) {
   const caps = JSON.parse(row.caps) as Caps & { contextTokens?: number | null }
   const probe = row.probe_result ? (JSON.parse(row.probe_result) as RegistrationProbeResult) : null
-  const contextTokens =
-    typeof caps.contextTokens === 'number' &&
-    caps.contextTokens > 0 &&
-    (probe?.contextSource === 'declared' || probe?.contextSource == null)
-      ? caps.contextTokens
-      : null
+  const contextTokens = declaredContextTokens({
+    contextTokens: caps.contextTokens,
+    contextDeclared: caps.contextDeclared,
+    contextSource: probe?.contextSource,
+  })
   return {
     name: row.name,
     harness: row.harness,
@@ -67,7 +66,7 @@ export function agentRowDeclaration(row: AgentRow) {
     jobs: row.jobs ? JSON.parse(row.jobs) : null,
     preferredJobs: row.preferred_jobs ? JSON.parse(row.preferred_jobs) : null,
     maxConcurrent: row.max_concurrent,
-    contextTokens,
+    ...(contextTokens === null ? {} : { contextTokens }),
     routeMetered: Boolean(row.route_metered),
     trainsOnInputs: Boolean(row.trains_on_inputs),
     operatedBy: row.operated_by,
@@ -467,7 +466,7 @@ export function addAgent(name: string, input: AgentMutation): AgentRow {
     replyFile: false,
     writesRepo: false,
     resumable: false,
-    ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}),
+    ...(input.contextTokens ? { contextTokens: input.contextTokens, contextDeclared: true } : {}),
   }
   writableDb()
     .query(
@@ -595,19 +594,6 @@ function pendingCapabilityProbe(current: AgentRow, input: AgentMutation): string
   return JSON.stringify({ ...previous, ok: null, pendingCapabilities: unestablished })
 }
 
-function withDeclaredContextSource(
-  probeResult: string | null,
-  input: AgentMutation,
-  identityChanged: boolean,
-): string | null {
-  if (identityChanged || input.contextTokens === undefined || probeResult === null)
-    return probeResult
-  return JSON.stringify({
-    ...(JSON.parse(probeResult) as Record<string, unknown>),
-    contextSource: 'declared',
-  })
-}
-
 export function setAgent(
   name: string,
   input: AgentMutation,
@@ -631,7 +617,12 @@ export function setAgent(
     const attempts = identityChangeProbeAttempts(previous, current.harness)
     const declaredContext =
       input.contextTokens ??
-      (previous?.contextSource === 'declared' ? Number(caps.contextTokens) : undefined)
+      declaredContextTokens({
+        contextTokens: caps.contextTokens,
+        contextDeclared: caps.contextDeclared,
+        contextSource: previous?.contextSource,
+      }) ??
+      undefined
     caps = {
       readsRepo: false,
       mcp: false,
@@ -639,7 +630,7 @@ export function setAgent(
       schema: false,
       writesRepo: false,
       resumable: false,
-      ...(declaredContext ? { contextTokens: declaredContext } : {}),
+      ...(declaredContext ? { contextTokens: declaredContext, contextDeclared: true } : {}),
     }
     probedAt = null
     probeResult = JSON.stringify({
@@ -656,13 +647,13 @@ export function setAgent(
     })
   } else if (input.contextTokens !== undefined) {
     caps.contextTokens = input.contextTokens
+    caps.contextDeclared = true
   }
   const pendingCapabilities = identityChanged ? null : pendingCapabilityProbe(current, input)
   if (pendingCapabilities) {
     probedAt = null
     probeResult = pendingCapabilities
   }
-  probeResult = withDeclaredContextSource(probeResult, input, identityChanged)
   writableDb()
     .query(
       `UPDATE agent SET harness=?,backend=?,model=?,base_url=?,api_key_secret=?,provider=?,request_settings=?,transport=?,caps=?,billing=?,enabled=?,disabled_reason=?,probed_at=?,probe_result=?,jobs=?,preferred_jobs=?,max_concurrent=?,route_metered=?,trains_on_inputs=? WHERE name=?`,

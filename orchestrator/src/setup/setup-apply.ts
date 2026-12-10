@@ -9,6 +9,7 @@ import type { MachineLevel } from '../../../shared/machine-config.ts'
 import type { AgentMutation } from '../agent/agent-registry.ts'
 import { applyBrowserTools, removeBrowserTools } from './browser-tools.ts'
 import { applyClaudeSignin, removeClaudeSignin } from './claude-signin.ts'
+import type { DeclaredAgentContextUpdate } from './setup-agent-declarations.ts'
 import type { PreparedStateFileMigration } from './setup-environment.ts'
 import { applyGitHubSignIn, type SetupSecretStdinRunner } from './setup-gh-sign-in.ts'
 import { installHarness, skippedHarnessInstall } from './setup-harness-install.ts'
@@ -81,7 +82,10 @@ export type SetupEnvironmentService = {
 
 export type SetupAgentService = {
   add(name: string, mutation: AgentMutation): void
-  setContextTokens?(name: string, contextTokens: number): void
+  setContextTokens?(
+    name: DeclaredAgentContextUpdate['name'],
+    contextTokens: DeclaredAgentContextUpdate['contextTokens'],
+  ): void
   disable?(name: string, reason: string): void
   probe(name: string, projectPath: string): Promise<{ ok: boolean | null; refusal?: string | null }>
 }
