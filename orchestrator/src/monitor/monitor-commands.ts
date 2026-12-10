@@ -137,7 +137,7 @@ function deliveryAuthorized(): boolean {
       return false
     const { process: observed } = observeBoundedSubprocess(
       'ps',
-      ['/bin/ps', '-p', String(capability.pid), '-o', 'command='],
+      ['/bin/ps', '-ww', '-p', String(capability.pid), '-o', 'command='],
       {
         stdout: 'pipe',
         stderr: 'pipe',

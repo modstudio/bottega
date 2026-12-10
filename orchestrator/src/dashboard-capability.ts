@@ -71,7 +71,7 @@ export function dashboardCapabilityAuthorized(): boolean {
       return false
     const { process: observed } = observeBoundedSubprocess(
       'ps',
-      ['ps', '-p', String(capability.pid), '-o', 'command='],
+      ['ps', '-ww', '-p', String(capability.pid), '-o', 'command='],
       {
         stdout: 'pipe',
         stderr: 'pipe',

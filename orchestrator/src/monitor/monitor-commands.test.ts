@@ -228,6 +228,11 @@ test('the acknowledgement reports its refusals beside the acknowledged ids as JS
       presentation,
     )
 
+    expect(spawn).toHaveBeenCalledWith(
+      ['/bin/ps', '-ww', '-p', String(process.ppid), '-o', 'command='],
+      { stdout: 'pipe', stderr: 'pipe', timeout: 10_000 },
+    )
+
     expect(JSON.parse(output.pop()!)).toEqual({
       acknowledged: ['condition:1'],
       refused: [

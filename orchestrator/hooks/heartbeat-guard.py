@@ -63,7 +63,7 @@ def heartbeat_armed(session_id: str) -> bool | None:
     if process_list is None:
         try:
             observed = subprocess.run(
-                ["ps", "-axo", "pid=,args="],
+                ["ps", "-ww", "-axo", "pid=,args="],
                 capture_output=True,
                 text=True,
                 timeout=PROCESS_LIST_PS_TIMEOUT_SECONDS,
