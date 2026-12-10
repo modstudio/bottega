@@ -466,6 +466,11 @@ function plannedBrowserToolsAction(plan: SetupPlan): SetupAction | null {
     : null
 }
 
+function plannedSshWakeAction(plan: SetupPlan): SetupAction | null {
+  if (plan.sshWake?.hosts.length) return { kind: 'install-ssh-wake', hosts: plan.sshWake.hosts }
+  return plan.sshWake?.residue ? { kind: 'remove-ssh-wake' } : null
+}
+
 export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupAction[] {
   const selectedLevel = selectedMachineLevel(plan, answers)
   const currentLevel = plan.facts?.machine?.machineLevel
@@ -494,11 +499,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     : plan.claudeSignin?.residue
       ? { kind: 'remove-claude-signin' }
       : null
-  const sshWake: SetupAction | null = plan.sshWake?.hosts.length
-    ? { kind: 'install-ssh-wake', hosts: plan.sshWake.hosts }
-    : plan.sshWake?.residue
-      ? { kind: 'remove-ssh-wake' }
-      : null
+  const sshWake = plannedSshWakeAction(plan)
   const browserToolsAction = plannedBrowserToolsAction(plan)
   const clones: SetupAction[] = (plan.cloneProjects ?? []).map(({ project, path }) => ({
     kind: 'clone-project',

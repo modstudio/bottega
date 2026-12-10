@@ -35,7 +35,10 @@ test('selects running, power-on, and newest-snapshot recreate branches', () => {
 
 test('refuses multiple servers and an absent machine without snapshots', () => {
   expect(
-    decideMachineWake({ machineName: 'linux-1', servers: [server(11, 'running'), server(12, 'off')] }),
+    decideMachineWake({
+      machineName: 'linux-1',
+      servers: [server(11, 'running'), server(12, 'off')],
+    }),
   ).toEqual({ kind: 'refuse', reason: 'more than one server is labeled linux-1: 11, 12' })
   expect(decideMachineWake({ machineName: 'linux-1', servers: [], snapshots: [] })).toEqual({
     kind: 'refuse',

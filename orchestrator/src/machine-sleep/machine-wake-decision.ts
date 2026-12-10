@@ -23,7 +23,8 @@ export function decideMachineWake(input: {
     }
   }
   const server = input.servers[0]
-  if (server) return server.status === 'running' ? { kind: 'running', server } : { kind: 'power-on', server }
+  if (server)
+    return server.status === 'running' ? { kind: 'running', server } : { kind: 'power-on', server }
 
   const snapshots = [...(input.snapshots ?? [])].sort(
     (left, right) => Date.parse(right.created) - Date.parse(left.created),

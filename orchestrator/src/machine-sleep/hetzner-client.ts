@@ -236,17 +236,7 @@ function clientMethods(
       const query = new URLSearchParams({ label_selector: labelSelector, type: 'snapshot' })
       return (await request(`/images?${query}`, z.object({ images: z.array(imageSchema) }))).images
     },
-    async listPrimaryIpsByLabel(labelSelector) {
-      const query = new URLSearchParams({ label_selector: labelSelector })
-      return (
-        await request(`/primary_ips?${query}`, z.object({ primary_ips: z.array(primaryIpSchema) }))
-      ).primary_ips
-    },
-    async listSshKeyIds() {
-      return (await request('/ssh_keys', z.object({ ssh_keys: z.array(sshKeySchema) }))).ssh_keys.map(
-        ({ id }) => id,
-      )
-    },
+    ...wakeClientMethods(request),
     deleteImage(imageId) {
       return request(`/images/${imageId}`, undefined, { method: 'DELETE' })
     },
@@ -304,6 +294,24 @@ function clientMethods(
           ),
         )
       return Number(value)
+    },
+  }
+}
+
+function wakeClientMethods(
+  request: HetznerRequest,
+): Pick<HetznerClient, 'listPrimaryIpsByLabel' | 'listSshKeyIds'> {
+  return {
+    async listPrimaryIpsByLabel(labelSelector) {
+      const query = new URLSearchParams({ label_selector: labelSelector })
+      return (
+        await request(`/primary_ips?${query}`, z.object({ primary_ips: z.array(primaryIpSchema) }))
+      ).primary_ips
+    },
+    async listSshKeyIds() {
+      return (
+        await request('/ssh_keys', z.object({ ssh_keys: z.array(sshKeySchema) }))
+      ).ssh_keys.map(({ id }) => id)
     },
   }
 }

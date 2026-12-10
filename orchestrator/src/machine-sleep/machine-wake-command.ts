@@ -32,7 +32,9 @@ export async function machineWakeCommand(
     }
   } catch (error) {
     if (!quiet) throw error
-    dependencies.error((error instanceof Error ? error.message : String(error)).replaceAll('\n', ' '))
+    dependencies.error(
+      (error instanceof Error ? error.message : String(error)).replaceAll('\n', ' '),
+    )
     dependencies.setExitCode(1)
   }
 }

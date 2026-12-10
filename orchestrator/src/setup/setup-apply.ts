@@ -14,7 +14,6 @@ import { applyGitHubSignIn, type SetupSecretStdinRunner } from './setup-gh-sign-
 import { installHarness, skippedHarnessInstall } from './setup-harness-install.ts'
 import { applySetupInstallVerify } from './setup-install-verify-runtime.ts'
 import { removableLegacyPathTarget } from './setup-legacy-path.ts'
-import { applySshWake } from './ssh-wake.ts'
 import {
   commandFailureReason,
   mcpAddArgv,
@@ -30,6 +29,7 @@ import {
 import { migrateMcpConfigText } from './setup-mcp-config.ts'
 import { type SetupAction, setupActionLine, setupActionPrerequisiteKinds } from './setup-planner.ts'
 import { applyMaintenanceSchedules } from './setup-schedule-runtime.ts'
+import { applySshWake } from './ssh-wake.ts'
 
 type AddAction = Extract<SetupAction, { kind: 'add' }>
 type SetAction = Extract<SetupAction, { kind: 'set' }>

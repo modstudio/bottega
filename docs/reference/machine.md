@@ -87,6 +87,7 @@ set up and maintain this machine
 - [bottega machine storage](#bottega-machine-storage)
 - [bottega machine sweep](#bottega-machine-sweep)
 - [bottega machine update](#bottega-machine-update)
+- [bottega machine wake](#bottega-machine-wake)
 
 ## bottega machine
 
@@ -125,6 +126,7 @@ set up and maintain this machine
 - [bottega machine storage](./machine.md#bottega-machine-storage)
 - [bottega machine sweep](./machine.md#bottega-machine-sweep)
 - [bottega machine update](./machine.md#bottega-machine-update)
+- [bottega machine wake](./machine.md#bottega-machine-wake)
 
 ## bottega machine anchor
 
@@ -1308,6 +1310,20 @@ release terminal runs and reclaim safe stale resources
 **Synopsis:** `bottega machine update [version]`
 
 update the installed release, or update a checkout after draining runs
+
+### Related
+
+- [bottega machine](./machine.md#bottega-machine)
+
+## bottega machine wake
+
+**Synopsis:** `bottega machine wake <short-name> [--quiet]`
+
+bring a sleeping machine back and wait for SSH
+
+### Options
+
+- `--quiet`: print nothing on success and one stderr line on refusal
 
 ### Related
 

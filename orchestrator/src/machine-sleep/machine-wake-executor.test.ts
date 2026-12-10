@@ -12,8 +12,18 @@ const runningServer = (id: number): HetznerServer => ({
   public_net: { ipv4: { id: 3 }, ipv6: { id: 4 } },
 })
 const snapshots: HetznerImage[] = [
-  { id: 20, status: 'available', created: '2026-02-01T00:00:00Z', labels: { 'server-type': 'ccx33', location: 'ash' } },
-  { id: 10, status: 'available', created: '2026-01-01T00:00:00Z', labels: { 'server-type': 'ccx22', location: 'hil' } },
+  {
+    id: 20,
+    status: 'available',
+    created: '2026-02-01T00:00:00Z',
+    labels: { 'server-type': 'ccx33', location: 'ash' },
+  },
+  {
+    id: 10,
+    status: 'available',
+    created: '2026-01-01T00:00:00Z',
+    labels: { 'server-type': 'ccx22', location: 'hil' },
+  },
 ]
 const primaryIps = [
   { id: 3, type: 'ipv4' as const, ip: '192.0.2.3', labels: {} },
@@ -106,33 +116,64 @@ test('recreates on both kept IPs with every SSH key and retries only the new ser
     now: () => 100,
   })
   expect(result).toMatchObject({ branch: 'recreated', serverId: 100, snapshotId: 10 })
-  expect(created.map(({ imageId, ipv4Id, ipv6Id, sshKeyIds, userData }) => ({ imageId, ipv4Id, ipv6Id, sshKeyIds, userData }))).toEqual([
-    { imageId: 20, ipv4Id: 3, ipv6Id: 4, sshKeyIds: [8, 9], userData: '#cloud-config\nssh_deletekeys: false\n' },
-    { imageId: 10, ipv4Id: 3, ipv6Id: 4, sshKeyIds: [8, 9], userData: '#cloud-config\nssh_deletekeys: false\n' },
+  expect(
+    created.map(({ imageId, ipv4Id, ipv6Id, sshKeyIds, userData }) => ({
+      imageId,
+      ipv4Id,
+      ipv6Id,
+      sshKeyIds,
+      userData,
+    })),
+  ).toEqual([
+    {
+      imageId: 20,
+      ipv4Id: 3,
+      ipv6Id: 4,
+      sshKeyIds: [8, 9],
+      userData: '#cloud-config\nssh_deletekeys: false\n',
+    },
+    {
+      imageId: 10,
+      ipv4Id: 3,
+      ipv6Id: 4,
+      sshKeyIds: [8, 9],
+      userData: '#cloud-config\nssh_deletekeys: false\n',
+    },
   ])
   expect(deletedServers).toEqual([200])
 })
 
 test('refuses a missing kept IP and names both snapshots after the retry fails', async () => {
-  const base = { getServersByLabel: async () => [], listImagesByLabel: async () => snapshots, listSshKeyIds: async () => [] }
-  await expect(executeMachineWake('linux-1', {
-    client: fakeClient({ ...base, listPrimaryIpsByLabel: async () => [primaryIps[0]!] }),
-    wait: async () => {},
-    probePort: async () => false,
-  })).rejects.toThrow('missing its kept IPv6 primary IP')
+  const base = {
+    getServersByLabel: async () => [],
+    listImagesByLabel: async () => snapshots,
+    listSshKeyIds: async () => [],
+  }
+  await expect(
+    executeMachineWake('linux-1', {
+      client: fakeClient({ ...base, listPrimaryIpsByLabel: async () => [primaryIps[0]!] }),
+      wait: async () => {},
+      probePort: async () => false,
+    }),
+  ).rejects.toThrow('missing its kept IPv6 primary IP')
 
   const deleted: number[] = []
-  await expect(executeMachineWake('linux-1', {
-    client: fakeClient({
-      ...base,
-      listPrimaryIpsByLabel: async () => primaryIps,
-      createServer: async (input) => ({ server: runningServer(input.imageId * 10), action: { id: 1, status: 'running' } }),
-      getServer: async (id) => runningServer(id),
-      deleteServer: async (id) => void deleted.push(id),
+  await expect(
+    executeMachineWake('linux-1', {
+      client: fakeClient({
+        ...base,
+        listPrimaryIpsByLabel: async () => primaryIps,
+        createServer: async (input) => ({
+          server: runningServer(input.imageId * 10),
+          action: { id: 1, status: 'running' },
+        }),
+        getServer: async (id) => runningServer(id),
+        deleteServer: async (id) => void deleted.push(id),
+      }),
+      wait: async () => {},
+      probePort: async () => false,
+      pollAttempts: 1,
     }),
-    wait: async () => {},
-    probePort: async () => false,
-    pollAttempts: 1,
-  })).rejects.toThrow('snapshots 20 and 10')
+  ).rejects.toThrow('snapshots 20 and 10')
   expect(deleted).toEqual([200, 100])
 })

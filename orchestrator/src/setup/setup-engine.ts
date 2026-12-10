@@ -11,7 +11,6 @@ import {
 import type { Project, ProjectSettings } from '../project/projects.ts'
 import type { BrowserToolsPlanFact } from './browser-tools.ts'
 import type { ClaudeSigninPlanFact } from './claude-signin.ts'
-import type { SshWakePlanFact } from './ssh-wake.ts'
 import { developerNodeNotice } from './developer-node.ts'
 import { dockerPrerequisiteNotices } from './docker-prerequisites.ts'
 import {
@@ -50,6 +49,7 @@ import {
 import type { McpConfigMigration } from './setup-mcp-config.ts'
 import type { SetupNotice } from './setup-notice-types.ts'
 import { INFERRED_RECIPE_PATH, inferredRecipeContent, proposedGate } from './setup-toolchain.ts'
+import type { SshWakePlanFact } from './ssh-wake.ts'
 
 export type { SetupNotice } from './setup-notice-types.ts'
 

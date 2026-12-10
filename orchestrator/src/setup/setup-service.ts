@@ -62,7 +62,6 @@ import { gatherSetupFacts } from './setup-facts.ts'
 import { nonInteractiveSetupFolders, selectSetupFolders } from './setup-folder-selection.ts'
 import { probeGitHubToken } from './setup-gh-sign-in.ts'
 import { captureLegacyPathSymlinks, pathDirectories } from './setup-legacy-path.ts'
-import { gatherSshWakePlanFact } from './ssh-wake.ts'
 import { stableMcpServers } from './setup-mcp.ts'
 import { captureMcpConfigMigrations } from './setup-mcp-config-migration.ts'
 import {
@@ -74,6 +73,7 @@ import {
 } from './setup-planner.ts'
 import { assertMcpRegistrationWriteAllowed } from './setup-registration-write.ts'
 import { decideStateFileMove, defaultStateFilePair } from './setup-state-file.ts'
+import { gatherSshWakePlanFact } from './ssh-wake.ts'
 
 type SetupApplyOutcome = {
   plan: SetupPlan

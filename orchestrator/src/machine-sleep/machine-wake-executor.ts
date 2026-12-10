@@ -98,19 +98,21 @@ async function recreateFromSnapshot(
   }
 }
 
+async function decideWakeFromProvider(machineName: string, client: HetznerClient) {
+  const servers = await client.getServersByLabel(`${MACHINE_LABEL_KEY}=${machineName}`)
+  if (servers.length !== 0) return decideMachineWake({ machineName, servers })
+  const snapshots = await client.listImagesByLabel(
+    `${MACHINE_LABEL_KEY}=${machineName},${PURPOSE_LABEL_KEY}=sleep`,
+  )
+  return decideMachineWake({ machineName, servers, snapshots })
+}
+
 export async function executeMachineWake(
   machineName: string,
   dependencies: MachineWakeExecutorDependencies,
 ): Promise<MachineWakeExecutionResult> {
   const startedAt = (dependencies.now ?? Date.now)()
-  const servers = await dependencies.client.getServersByLabel(`${MACHINE_LABEL_KEY}=${machineName}`)
-  let decision = decideMachineWake({ machineName, servers })
-  if (servers.length === 0) {
-    const snapshots = await dependencies.client.listImagesByLabel(
-      `${MACHINE_LABEL_KEY}=${machineName},${PURPOSE_LABEL_KEY}=sleep`,
-    )
-    decision = decideMachineWake({ machineName, servers, snapshots })
-  }
+  const decision = await decideWakeFromProvider(machineName, dependencies.client)
   if (decision.kind === 'refuse') refusal(decision.reason)
   if (decision.kind === 'running') {
     return {
@@ -124,7 +126,9 @@ export async function executeMachineWake(
     await waitForRunning(decision.server.id, dependencies)
     const ipv4 = decision.server.public_net.ipv4
     if (!ipv4) refusal(`server ${decision.server.id} is missing its IPv4 primary IP`)
-    const ips = await dependencies.client.listPrimaryIpsByLabel(`${MACHINE_LABEL_KEY}=${machineName}`)
+    const ips = await dependencies.client.listPrimaryIpsByLabel(
+      `${MACHINE_LABEL_KEY}=${machineName}`,
+    )
     const address = ips.find(({ id }) => id === ipv4.id)?.ip
     if (!address) refusal(`machine ${machineName} is missing its kept IPv4 primary IP`)
     if (!(await waitForSsh(address, dependencies)))
@@ -156,6 +160,10 @@ export async function executeMachineWake(
     if (!created.deleted) await dependencies.client.deleteServer(created.serverId)
   }
   if (attempted.length < 2)
-    refusal(`server recreated from snapshot ${attempted[0]} did not answer on port 22 and no previous snapshot exists`)
-  refusal(`servers recreated from snapshots ${attempted[0]} and ${attempted[1]} did not answer on port 22`)
+    refusal(
+      `server recreated from snapshot ${attempted[0]} did not answer on port 22 and no previous snapshot exists`,
+    )
+  refusal(
+    `servers recreated from snapshots ${attempted[0]} and ${attempted[1]} did not answer on port 22`,
+  )
 }
