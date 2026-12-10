@@ -8,6 +8,7 @@ Every command accepts `--help`.
 - [session](./session.md) — architect session lifecycle
 - [question](./question.md) — open worker questions and rulings
 - [score](./score.md) — verdicts on runs
+- [override](./override.md) — recorded overrides and their report
 - [review](./review.md) — review runs, lenses, tiers, and confinement
 - [workflow](./workflow.md) — workflows and their cursors
 - [task](./task.md) — tasks and task documents
