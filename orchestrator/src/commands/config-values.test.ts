@@ -3,7 +3,7 @@ import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { registerConfigValueCommands } from './config-values.ts'
 
-const project = { id: 'project-id', spaceId: 'space-id' }
+const project = { id: 'project-id', spaceId: 'space-id', destinationSpaceId: 'space-id' }
 const row = {
   id: 'row-id',
   path: 'fixture/url',
@@ -38,10 +38,15 @@ function fixture() {
     runWithConfig: async (
       paths: unknown,
       _project: unknown,
-      run: (values: Record<string, string>) => Promise<number>,
+      _selectors: unknown,
+      environment: Record<string, string | undefined>,
+      run: (
+        values: Record<string, string | undefined>,
+        skippedVariables: readonly string[],
+      ) => Promise<number>,
     ) => {
       runSelections.push(paths)
-      return run({ FIXTURE_URL: 'https://example.test' })
+      return run({ ...environment, FIXTURE_URL: 'https://example.test' }, [])
     },
     checkConfig: async () => [{ path: 'fixture/url', status: 'ok' as const }],
   }
@@ -57,6 +62,7 @@ function fixture() {
       return 0
     },
     present: (value: string) => output.push(value),
+    warn: (value: string) => output.push(value),
   }
   return { output, ports, setInputs, deleteInputs, runSelections }
 }
@@ -169,4 +175,15 @@ test('config set and delete refuse account-shared addresses', async () => {
   await expect(
     invoke(['config', 'delete', 'fixture/url', '--account', '--shared'], fixture()),
   ).rejects.toThrow('--account and --shared are mutually exclusive')
+})
+
+test('get, delete and run refuse an invalid path with its required shape', async () => {
+  for (const argv of [
+    ['config', 'get', 'INVALID'],
+    ['config', 'delete', 'INVALID'],
+    ['config', 'run', '--path', 'INVALID', '--', 'fixture-command'],
+  ])
+    await expect(invoke(argv, fixture())).rejects.toThrow(
+      'config path INVALID is invalid: config path must have two or three lower-case slug segments',
+    )
 })

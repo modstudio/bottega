@@ -7,7 +7,7 @@ import {
   assertConfigTypeFitsPath,
   CONFIG_TYPES,
   type ConfigType,
-  presentConfigValue,
+  parseConfigPath,
 } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
@@ -16,6 +16,7 @@ import {
   runtimeConfigStore,
   runtimeReachSpaceIds,
 } from '../config-store/runtime.ts'
+import { presentConfigValue } from '../config-store/presentation.ts'
 import { collect, log } from './support.ts'
 
 type BindingOptions = {
@@ -62,6 +63,7 @@ type ConfigCommandPorts = {
   environment: Record<string, string | undefined>
   run: typeof runWithEnvironment
   present(value: string): void
+  warn(value: string): void
 }
 
 const defaultPorts: ConfigCommandPorts = {
@@ -73,6 +75,16 @@ const defaultPorts: ConfigCommandPorts = {
   environment: process.env,
   run: runWithEnvironment,
   present: log,
+  warn: console.error,
+}
+
+function validateConfigPath(path: string): void {
+  try {
+    parseConfigPath(path)
+  } catch (error) {
+    const shape = error instanceof Error ? error.message : String(error)
+    throw new Error(`config path ${path} is invalid: ${shape}`)
+  }
 }
 
 async function deleteConfigValue(
@@ -81,6 +93,7 @@ async function deleteConfigValue(
   ports: ConfigCommandPorts,
 ): Promise<void> {
   validateBinding(options)
+  validateConfigPath(path)
   const project = await ports.project(options)
   await ports.store().deleteConfig({
     path,
@@ -90,6 +103,68 @@ async function deleteConfigValue(
     mode: options.mode,
     environment: options.env,
   })
+}
+
+function registerRunConfigCommand(config: Command, ports: ConfigCommandPorts): void {
+  config
+    .command('run [argv...]')
+    .addOption(
+      repeatable(
+        new Option('--path <path>', 'inject one requested path').argParser(collect).default([]),
+      ),
+    )
+    .option('--project <name>', 'inject every value bound to a project')
+    .option('--mode <mode>', CREDENTIAL_MODES.join(' or '), 'default')
+    .option('--env <environment>', 'local', 'local')
+    .description('run a command with requested config values')
+    .action(
+      async (
+        argv: string[],
+        options: {
+          path: string[]
+          project?: string
+          mode: 'live' | 'test' | 'default'
+          env: 'local'
+        },
+      ) => {
+        if (Boolean(options.project) === Boolean(options.path.length))
+          throw new Error('choose exactly one of --path or --project')
+        if (!argv.length) throw new Error('config run requires -- <argv>')
+        for (const path of options.path) validateConfigPath(path)
+        const project = await ports.project({ project: options.project })
+        process.exitCode = await ports
+          .store()
+          .runWithConfig(
+            options.project ? null : options.path,
+            project,
+            { mode: options.mode, environment: options.env },
+            ports.environment,
+            (environment, skippedVariables) => {
+              if (skippedVariables.length)
+                ports.warn(`skipped config variables: ${skippedVariables.join(', ')}`)
+              return ports.run(argv, environment)
+            },
+          )
+      },
+    )
+}
+
+function registerCheckConfigCommand(config: Command, ports: ConfigCommandPorts): void {
+  config
+    .command('check')
+    .option('--project <name>', 'check values for a registered project')
+    .option('--mode <mode>', CREDENTIAL_MODES.join(' or '), 'default')
+    .option('--env <environment>', 'local', 'local')
+    .description('check declared provider credentials')
+    .action(
+      async (options: { project?: string; mode: 'live' | 'test' | 'default'; env: 'local' }) => {
+        for (const result of await ports.store().checkConfig(await ports.project(options), {
+          mode: options.mode,
+          environment: options.env,
+        }))
+          ports.present(JSON.stringify(result))
+      },
+    )
 }
 
 export function registerConfigValueCommands(
@@ -127,14 +202,27 @@ export function registerConfigValueCommands(
   config
     .command('get <path>')
     .option('--project <name>', 'resolve for a registered project')
+    .option('--mode <mode>', CREDENTIAL_MODES.join(' or '), 'default')
+    .option('--env <environment>', 'local', 'local')
     .description('get a value or secret hint')
-    .action(async (path: string, options: { project?: string }) => {
-      ports.present(
-        JSON.stringify(
-          presentConfigValue(await ports.store().getConfig(path, await ports.project(options))),
-        ),
-      )
-    })
+    .action(
+      async (
+        path: string,
+        options: { project?: string; mode: 'live' | 'test' | 'default'; env: 'local' },
+      ) => {
+        validateConfigPath(path)
+        ports.present(
+          JSON.stringify(
+            presentConfigValue(
+              await ports.store().getConfig(path, await ports.project(options), {
+                mode: options.mode,
+                environment: options.env,
+              }),
+            ),
+          ),
+        )
+      },
+    )
   config
     .command('list')
     .option('--project <name>', 'resolve for a registered project')
@@ -154,32 +242,6 @@ export function registerConfigValueCommands(
   bindingOptions(config.command('delete <path>'))
     .description('delete one typed value')
     .action((path: string, options: BindingOptions) => deleteConfigValue(path, options, ports))
-  config
-    .command('run [argv...]')
-    .addOption(
-      repeatable(
-        new Option('--path <path>', 'inject one requested path').argParser(collect).default([]),
-      ),
-    )
-    .option('--project <name>', 'inject every value bound to a project')
-    .description('run a command with requested config values')
-    .action(async (argv: string[], options: { path: string[]; project?: string }) => {
-      if (Boolean(options.project) === Boolean(options.path.length))
-        throw new Error('choose exactly one of --path or --project')
-      if (!argv.length) throw new Error('config run requires -- <argv>')
-      const project = await ports.project({ project: options.project })
-      process.exitCode = await ports
-        .store()
-        .runWithConfig(options.project ? null : options.path, project, (values) =>
-          ports.run(argv, { ...ports.environment, ...values }),
-        )
-    })
-  config
-    .command('check')
-    .option('--project <name>', 'check values for a registered project')
-    .description('check declared provider credentials')
-    .action(async (options: { project?: string }) => {
-      for (const result of await ports.store().checkConfig(await ports.project(options)))
-        ports.present(JSON.stringify(result))
-    })
+  registerRunConfigCommand(config, ports)
+  registerCheckConfigCommand(config, ports)
 }

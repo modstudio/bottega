@@ -31,13 +31,15 @@ typed configuration values
 
 ## bottega config check
 
-**Synopsis:** `bottega config check [--project <name>]`
+**Synopsis:** `bottega config check [--project <name>] [--mode <mode>] [--env <environment>]`
 
 check declared provider credentials
 
 ### Options
 
 - `--project <name>`: check values for a registered project
+- `--mode <mode>`: live or test or default (default: default)
+- `--env <environment>`: local (default: local)
 
 ### Related
 
@@ -65,13 +67,15 @@ delete one typed value
 
 ## bottega config get
 
-**Synopsis:** `bottega config get <path> [--project <name>]`
+**Synopsis:** `bottega config get <path> [--project <name>] [--mode <mode>] [--env <environment>]`
 
 get a value or secret hint
 
 ### Options
 
 - `--project <name>`: resolve for a registered project
+- `--mode <mode>`: live or test or default (default: default)
+- `--env <environment>`: local (default: local)
 
 ### Related
 

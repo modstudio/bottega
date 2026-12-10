@@ -25,7 +25,7 @@ const plain = {
 async function withClient(run: (client: Client) => Promise<void>) {
   const server = new McpServer({ name: 'config-test', version: '1' })
   registerConfigTools(server, {
-    project: async () => ({ id: null, spaceId: 'space' }),
+    project: async () => ({ id: null, spaceId: 'space', destinationSpaceId: 'space' }),
     store: () =>
       ({
         listConfig: async () => [plain],
@@ -68,5 +68,10 @@ test('config MCP tools list/get plain data or hints and refuse secret writes', a
     expect(refused.isError).toBe(true)
     expect(JSON.stringify(refused.content)).toContain(`${PLATFORM_SLUG} config set`)
     expect(JSON.stringify(refused.content)).not.toContain('fixture-secret')
+    const invalid = await client.callTool({ name: 'get_config', arguments: { path: 'INVALID' } })
+    expect(invalid.isError).toBe(true)
+    expect(JSON.stringify(invalid.content)).toContain(
+      'config path INVALID is invalid: config path must have two or three lower-case slug segments',
+    )
   })
 })

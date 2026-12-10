@@ -24,12 +24,34 @@ import {
   type CredentialAddress,
   deleteCredential,
   operatorProjectCredentialAddress,
+  parseCredentialReach,
   projectCredentialAddress,
   projectHasCredential,
   resolveCredentialValue,
   resolveProjectOperatorCredential,
   setCredential,
 } from './credential-service.ts'
+
+test('credential reach parses all and ordered unique member space slugs', async () => {
+  const client = {
+    whoami: async () => ({
+      user: { id: 'user-a' },
+      activeSpaceId: 'space-a',
+      memberships: [
+        { space_id: 'space-a', slug: 'alpha', permission: 'write' },
+        { space_id: 'space-b', slug: 'beta', permission: 'write' },
+      ],
+    }),
+  } as ConfigClient
+  expect(await parseCredentialReach('all', client)).toBeNull()
+  expect(await parseCredentialReach('beta,alpha,beta', client)).toEqual(['space-b', 'space-a'])
+  await expect(parseCredentialReach('missing', client)).rejects.toThrow(
+    'unknown reach space missing; choose one of: alpha, beta',
+  )
+  await expect(parseCredentialReach(',', client)).rejects.toThrow(
+    'reach must be all or a comma-separated space slug list',
+  )
+})
 
 test('project credential address matches credential resolve project defaults', async () => {
   const projectId = crypto.randomUUID()

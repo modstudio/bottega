@@ -50,11 +50,20 @@ export async function runtimeConfigProject(input: {
     const project = projectByName(input.project)
     if (!project) throw new Error(`no project ${input.project}`)
     const binding = await projectCredentialBinding(project, hosted)
-    return { id: binding.projectId, spaceId: binding.destinationSpaceId }
+    return {
+      id: binding.projectId,
+      spaceId: binding.destinationSpaceId,
+      destinationSpaceId: binding.destinationSpaceId,
+    }
   }
   if (input.account) {
+    const who = await hosted.whoami()
     const destination = await personalConfigWriteDestination(hosted)
-    return { id: null, spaceId: destination.destinationSpaceId }
+    return {
+      id: null,
+      spaceId: who.activeSpaceId,
+      destinationSpaceId: destination.destinationSpaceId,
+    }
   }
   const who = await hosted.whoami()
   const memberships = parseRecordSpaceMemberships(who.memberships)
@@ -67,7 +76,7 @@ export async function runtimeConfigProject(input: {
     )
     if (decision.kind === 'refused') throw new Error(decision.remedy)
     if (decision.kind === 'other-owner') throw new Error('config owner was not resolved')
-    return { id: null, spaceId: decision.spaceId }
+    return { id: null, spaceId: decision.spaceId, destinationSpaceId: decision.spaceId }
   }
   const decision = recordWriteSpace(
     { kind: 'space', value: who.activeSpaceId },
@@ -76,7 +85,7 @@ export async function runtimeConfigProject(input: {
   if ('refused' in decision) throw new Error(decision.remedy)
   const membership = recordSpaceMembership(decision.spaceId, memberships)
   if (!membership) throw new Error(recordSpaceMembershipRefusal(decision.spaceId))
-  return { id: null, spaceId: decision.spaceId }
+  return { id: null, spaceId: decision.spaceId, destinationSpaceId: decision.spaceId }
 }
 
 export async function runtimeReachSpaceIds(value: string): Promise<string[] | null> {

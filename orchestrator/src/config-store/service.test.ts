@@ -109,49 +109,73 @@ function fixture(options: { failOpen?: boolean } = {}) {
   return { store: createConfigStore(deps), rows }
 }
 
+const project = (id: string | null = 'project-id', spaceId = 'project-space') => ({
+  id,
+  spaceId,
+  destinationSpaceId: spaceId,
+})
+
+const accountProject = () => ({
+  id: null,
+  spaceId: 'project-space',
+  destinationSpaceId: 'personal-space',
+})
+
+async function resolvedValue(
+  store: ReturnType<typeof createConfigStore>,
+  path: string,
+  target = project(),
+) {
+  return store.runWithConfig(
+    [path],
+    target,
+    {},
+    {},
+    async (environment) => Object.values(environment)[0],
+  )
+}
+
 test('set then resolve plain and secret values without exposing a secret in list output', async () => {
   const { store } = fixture()
-  const project = { id: 'project-id', spaceId: 'project-space' }
+  const target = project()
   await store.setConfig({
     path: 'stopal/mcp/url',
     type: 'url',
     value: 'https://example.test',
-    project,
+    project: target,
     scope: 'shared',
   })
   await store.setConfig({
     path: 'stopal/mcp/token',
     type: 'token',
     value: 'fixture-token-text',
-    project,
+    project: target,
     scope: 'personal',
   })
-  expect((await store.resolveConfig('stopal/mcp/url', project)).value).toBe('https://example.test')
-  expect((await store.resolveConfig('stopal/mcp/token', project)).value).toBe('fixture-token-text')
-  const listed = await store.listConfig(project, 'stopal/mcp/token')
+  expect(await resolvedValue(store, 'stopal/mcp/url', target)).toBe('https://example.test')
+  expect(await resolvedValue(store, 'stopal/mcp/token', target)).toBe('fixture-token-text')
+  const listed = await store.listConfig(target, 'stopal/mcp/token')
   expect(listed[0]).not.toHaveProperty('envelope')
   expect(listed[0]?.hint).toBe('fixt…text')
 })
 
 test('personal project config wins over shared config at the same path', async () => {
   const { store } = fixture()
-  const project = { id: 'project-id', spaceId: 'project-space' }
-  const input = { path: 'stopal/mcp/url', type: 'url' as const, project }
+  const target = project()
+  const input = { path: 'stopal/mcp/url', type: 'url' as const, project: target }
   await store.setConfig({ ...input, value: 'https://shared.example.test', scope: 'shared' })
   await store.setConfig({ ...input, value: 'https://personal.example.test', scope: 'personal' })
-  expect((await store.resolveConfig(input.path, project)).value).toBe(
-    'https://personal.example.test',
-  )
+  expect(await resolvedValue(store, input.path, target)).toBe('https://personal.example.test')
 })
 
 test('a path whose variable collides with an account value in reach is refused', async () => {
   const { store } = fixture()
-  const project = { id: 'project-id', spaceId: 'project-space' }
+  const target = project()
   await store.setConfig({
     path: 'stopal-mcp/url',
     type: 'url',
     value: 'https://account.example.test',
-    project,
+    project: accountProject(),
     scope: 'personal',
     account: true,
   })
@@ -160,7 +184,7 @@ test('a path whose variable collides with an account value in reach is refused',
       path: 'stopal/mcp-url',
       type: 'url',
       value: 'https://shared.example.test',
-      project,
+      project: target,
       scope: 'shared',
     }),
   ).rejects.toThrow('generates STOPAL_MCP_URL, already used by stopal-mcp/url')
@@ -168,23 +192,21 @@ test('a path whose variable collides with an account value in reach is refused',
 
 test('account config resolves through project reach', async () => {
   const { store } = fixture()
-  const project = { id: 'project-id', spaceId: 'project-space' }
+  const target = project()
   await store.setConfig({
     path: 'stopal/mcp/url',
     type: 'url',
     value: 'https://account.example.test',
-    project,
+    project: accountProject(),
     scope: 'personal',
     account: true,
   })
-  expect((await store.resolveConfig('stopal/mcp/url', project)).value).toBe(
-    'https://account.example.test',
-  )
+  expect(await resolvedValue(store, 'stopal/mcp/url', target)).toBe('https://account.example.test')
 })
 
 test('project resolution includes a space-wide shared config', async () => {
   const { store } = fixture()
-  const space = { id: null, spaceId: 'project-space' }
+  const space = project(null)
   await store.setConfig({
     path: 'stopal/mcp/url',
     type: 'url',
@@ -192,37 +214,136 @@ test('project resolution includes a space-wide shared config', async () => {
     project: space,
     scope: 'shared',
   })
-  expect((await store.resolveConfig('stopal/mcp/url', { ...space, id: 'project-id' })).value).toBe(
+  expect(await resolvedValue(store, 'stopal/mcp/url', { ...space, id: 'project-id' })).toBe(
     'https://space.example.test',
   )
 })
 
 test('runWithConfig passes resolved values under their stored variables', async () => {
   const { store } = fixture()
-  const project = { id: 'project-id', spaceId: 'project-space' }
+  const target = project()
   await store.setConfig({
     path: 'stopal/mcp/url',
     type: 'url',
     value: 'https://example.test',
-    project,
+    project: target,
     scope: 'shared',
   })
   await store.setConfig({
     path: 'stopal/login/username',
     type: 'username',
     value: 'fixture-user',
-    project,
+    project: target,
     scope: 'shared',
   })
   const environment = await store.runWithConfig(
     ['stopal/mcp/url', 'stopal/login/username'],
-    project,
+    target,
+    {},
+    {},
     async (values) => values,
   )
   expect(environment).toEqual({
     STOPAL_MCP_URL: 'https://example.test',
     STOPAL_LOGIN_USERNAME: 'fixture-user',
   })
+})
+
+test('set refuses reserved variables and run skips reserved and caller-owned variables', async () => {
+  const { store, rows } = fixture()
+  const target = project()
+  await expect(
+    store.setConfig({
+      path: 'ld/preload/text',
+      type: 'text',
+      value: 'fixture-library',
+      project: target,
+      scope: 'shared',
+    }),
+  ).rejects.toThrow('reserved variable LD_PRELOAD_TEXT; choose another path')
+
+  rows.push(
+    {
+      id: 'reserved-row',
+      path: 'ld/preload/text',
+      variable: 'LD_PRELOAD_TEXT',
+      type: 'text',
+      mode: 'default',
+      environment: 'local',
+      scope: 'space',
+      projectId: 'project-id',
+      reachSpaceIds: null,
+      plainValue: 'fixture-library',
+      dekId: null,
+      hint: null,
+      rowVersion: 1,
+      updatedAt: new Date(0).toISOString(),
+      ownerSpaceId: 'project-space',
+    },
+    {
+      id: 'caller-row',
+      path: 'fixture/url',
+      variable: 'FIXTURE_URL',
+      type: 'url',
+      mode: 'default',
+      environment: 'local',
+      scope: 'space',
+      projectId: 'project-id',
+      reachSpaceIds: null,
+      plainValue: 'https://stored.example.test',
+      dekId: null,
+      hint: null,
+      rowVersion: 1,
+      updatedAt: new Date(0).toISOString(),
+      ownerSpaceId: 'project-space',
+    },
+  )
+  const result = await store.runWithConfig(
+    ['ld/preload/text', 'fixture/url'],
+    target,
+    {},
+    { FIXTURE_URL: 'https://caller.example.test' },
+    async (environment, skippedVariables) => ({ environment, skippedVariables }),
+  )
+  expect(result).toEqual({
+    environment: { FIXTURE_URL: 'https://caller.example.test' },
+    skippedVariables: ['LD_PRELOAD_TEXT', 'FIXTURE_URL'],
+  })
+})
+
+test('get, run and check resolve the requested mode and environment', async () => {
+  const { store } = fixture()
+  const target = project()
+  for (const [mode, value] of [
+    ['default', 'fixture-default-token'],
+    ['live', 'fixture-live-token'],
+  ] as const)
+    await store.setConfig({
+      path: 'github/token',
+      type: 'token',
+      value,
+      project: target,
+      scope: 'personal',
+      mode,
+      environment: 'local',
+    })
+
+  expect((await store.getConfig('github/token', target, { mode: 'live' })).mode).toBe('live')
+  expect(
+    await store.runWithConfig(
+      ['github/token'],
+      target,
+      { mode: 'live', environment: 'local' },
+      {},
+      async (environment) => environment.GITHUB_TOKEN,
+    ),
+  ).toBe('fixture-live-token')
+  const authorizations: Array<string | null> = []
+  await store.checkConfig(target, { mode: 'live', environment: 'local' }, async (_url, init) => {
+    authorizations.push(new Headers(init.headers).get('authorization'))
+    return new Response(null, { status: 200 })
+  })
+  expect(authorizations).toEqual(['Bearer fixture-live-token'])
 })
 
 test('a secret that does not open on read-back is removed', async () => {
@@ -232,7 +353,7 @@ test('a secret that does not open on read-back is removed', async () => {
       path: 'stopal/mcp/token',
       type: 'token',
       value: 'fixture-token-text',
-      project: { id: 'project-id', spaceId: 'project-space' },
+      project: project(),
       scope: 'shared',
     }),
   ).rejects.toThrow('failed read-back after write and was removed')
@@ -262,7 +383,7 @@ test('an existing row in another owner space remains unchanged by a write', asyn
     path: 'stopal/mcp/url',
     type: 'url',
     value: 'https://project.example.test',
-    project: { id: 'project-id', spaceId: 'project-space' },
+    project: project(),
     scope: 'personal',
   })
   expect(rows).toHaveLength(2)
@@ -279,7 +400,7 @@ test('an explicit all-spaces account reach remains null', async () => {
     path: 'stopal/mcp/url',
     type: 'url',
     value: 'https://account.example.test',
-    project: { id: 'project-id', spaceId: 'project-space' },
+    project: accountProject(),
     scope: 'personal',
     account: true,
     reachSpaceIds: null,
@@ -289,28 +410,28 @@ test('an explicit all-spaces account reach remains null', async () => {
 
 test('delete owns complete-address matching and reports ambiguous candidates', async () => {
   const { store, rows } = fixture()
-  const project = { id: 'project-id', spaceId: 'project-space' }
+  const target = project()
   const base = await store.setConfig({
     path: 'fixture/url',
     type: 'url',
     value: 'https://default.example.test',
-    project,
+    project: target,
     scope: 'personal',
   })
   await store.setConfig({
     path: 'fixture/url',
     type: 'url',
     value: 'https://live.example.test',
-    project,
+    project: target,
     scope: 'personal',
     mode: 'live',
   })
-  await store.deleteConfig({ path: 'fixture/url', project, scope: 'personal' })
+  await store.deleteConfig({ path: 'fixture/url', project: target, scope: 'personal' })
   expect(rows.map((item) => item.mode)).toEqual(['live'])
 
   rows.push({ ...base, id: 'duplicate-one' }, { ...base, id: 'duplicate-two' })
   await expect(
-    store.deleteConfig({ path: 'fixture/url', project, scope: 'personal' }),
+    store.deleteConfig({ path: 'fixture/url', project: target, scope: 'personal' }),
   ).rejects.toThrow(/duplicate-one.*duplicate-two/)
 })
 
@@ -337,13 +458,10 @@ test('check resolves only declared paths and reports an unreadable declared valu
     { ...base, id: crypto.randomUUID(), path: 'fixture/token' },
   )
   let transports = 0
-  const results = await store.checkConfig(
-    { id: 'project-id', spaceId: 'project-space' },
-    async () => {
-      transports += 1
-      return new Response(null, { status: 200 })
-    },
-  )
+  const results = await store.checkConfig(project(), {}, async () => {
+    transports += 1
+    return new Response(null, { status: 200 })
+  })
   expect(results).toEqual([
     { path: 'github/token', status: 'unchecked', reason: 'cannot open' },
     { path: 'fixture/token', status: 'unchecked', reason: 'no check is declared' },
@@ -388,13 +506,10 @@ test('check opens a secret and its same-address sibling before calling transport
     },
   )
   const requests: Array<{ url: string; authorization: string | null }> = []
-  const results = await store.checkConfig(
-    { id: 'project-id', spaceId: 'project-space' },
-    async (url, init) => {
-      requests.push({ url, authorization: new Headers(init.headers).get('authorization') })
-      return new Response(null, { status: 200 })
-    },
-  )
+  const results = await store.checkConfig(project(), {}, async (url, init) => {
+    requests.push({ url, authorization: new Headers(init.headers).get('authorization') })
+    return new Response(null, { status: 200 })
+  })
   expect(requests).toEqual([
     { url: 'https://models.example/v1/models', authorization: 'Bearer fixture-secret' },
   ])
@@ -445,13 +560,10 @@ test('check never sends a secret to a sibling url from another owner space', asy
     },
   )
   let transports = 0
-  const results = await store.checkConfig(
-    { id: 'project-id', spaceId: 'project-space' },
-    async () => {
-      transports += 1
-      return new Response(null, { status: 200 })
-    },
-  )
+  const results = await store.checkConfig(project(), {}, async () => {
+    transports += 1
+    return new Response(null, { status: 200 })
+  })
   expect(transports).toBe(0)
   expect(results.find((item) => item.path === 'fixture/api-key')).toEqual({
     path: 'fixture/api-key',

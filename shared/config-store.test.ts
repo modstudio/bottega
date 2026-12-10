@@ -6,8 +6,8 @@ import {
   configResolutionScope,
   configVariable,
   configVariableCollision,
+  isReservedConfigVariable,
   parseConfigPath,
-  presentConfigValue,
   resolveConfigCandidate,
   validateConfigValue,
 } from './config-store.ts'
@@ -19,33 +19,21 @@ test('config paths generate their only variable name', () => {
   expect(() => parseConfigPath('Stopal/token')).toThrow()
 })
 
-test('path type checks and listed-value presentation are shared by every surface', () => {
+test('path type checks are shared by every surface', () => {
   expect(() => assertConfigTypeFitsPath('fixture/url', 'url')).not.toThrow()
   expect(() => assertConfigTypeFitsPath('fixture/token', 'url')).toThrow(
     'type url does not fit config path fixture/token; its type segment is token',
   )
-  expect(
-    presentConfigValue({
-      path: 'fixture/token',
-      variable: 'FIXTURE_TOKEN',
-      type: 'token',
-      scope: 'user',
-      projectId: null,
-      mode: 'default',
-      environment: 'local',
-      plainValue: undefined,
-      hint: 'fixt…oken',
-    }),
-  ).toEqual({
-    path: 'fixture/token',
-    variable: 'FIXTURE_TOKEN',
-    type: 'token',
-    scope: 'user',
-    projectId: null,
-    mode: 'default',
-    environment: 'local',
-    hint: 'fixt…oken',
-  })
+})
+
+test('reserved config variables include exact names and dangerous prefixes', () => {
+  expect(isReservedConfigVariable('PATH')).toBeTrue()
+  expect(isReservedConfigVariable('NODE_OPTIONS')).toBeTrue()
+  expect(isReservedConfigVariable('LD_PRELOAD')).toBeTrue()
+  expect(isReservedConfigVariable('DYLD_INSERT_LIBRARIES')).toBeTrue()
+  expect(isReservedConfigVariable('GIT_CONFIG_COUNT')).toBeTrue()
+  expect(isReservedConfigVariable('SSH_AUTH_SOCK')).toBeTrue()
+  expect(isReservedConfigVariable('FIXTURE_PATH')).toBeFalse()
 })
 
 test('variable collisions name the existing reachable path', () => {

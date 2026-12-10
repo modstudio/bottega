@@ -33,6 +33,7 @@ export const configStoreModules = [
   module('orchestrator/src/config-store/provider-check.ts', [
     '../../../shared/record-request-headers.ts',
   ]),
+  module('orchestrator/src/config-store/presentation.ts', ['../../../shared/config-store.ts']),
   module('orchestrator/src/config-store/runtime.ts', [
     '../../../shared/bounded-fetch.ts',
     '../../../shared/brand.ts',

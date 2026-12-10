@@ -56,48 +56,41 @@ export function assertConfigTypeFitsPath(path: string, type: ConfigType): void {
     )
 }
 
-export function presentConfigValue(
-  row: Pick<
-    ConfigValuePresentationInput,
-    | 'path'
-    | 'variable'
-    | 'type'
-    | 'scope'
-    | 'projectId'
-    | 'mode'
-    | 'environment'
-    | 'plainValue'
-    | 'hint'
-  >,
-): Record<string, unknown> {
-  return {
-    path: row.path,
-    variable: row.variable,
-    type: row.type,
-    scope: row.scope,
-    projectId: row.projectId,
-    mode: row.mode,
-    environment: row.environment,
-    ...(row.plainValue === undefined ? { hint: row.hint } : { value: row.plainValue }),
-  }
-}
-
-type ConfigValuePresentationInput = {
-  path: string
-  variable: string
-  type: ConfigType
-  scope: 'user' | 'space'
-  projectId: string | null
-  mode: string
-  environment: string
-  plainValue?: string
-  hint: string | null
-}
-
 export function configVariable(path: string): string {
   return parseConfigPath(path)
     .map((segment) => segment.replaceAll('-', '_').toUpperCase())
     .join('_')
+}
+
+export const RESERVED_CONFIG_VARIABLES = new Set([
+  'PATH',
+  'HOME',
+  'SHELL',
+  'USER',
+  'LOGNAME',
+  'TMPDIR',
+  'IFS',
+  'ENV',
+  'BASH_ENV',
+  'PROMPT_COMMAND',
+  'NODE_OPTIONS',
+  'NODE_PATH',
+  'PYTHONPATH',
+  'PYTHONHOME',
+  'PYTHONSTARTUP',
+  'PERL5OPT',
+  'PERL5LIB',
+  'RUBYOPT',
+  'RUBYLIB',
+])
+
+const RESERVED_CONFIG_VARIABLE_PREFIXES = ['LD_', 'DYLD_', 'GIT_', 'SSH_'] as const
+
+export function isReservedConfigVariable(variable: string): boolean {
+  return (
+    RESERVED_CONFIG_VARIABLES.has(variable) ||
+    RESERVED_CONFIG_VARIABLE_PREFIXES.some((prefix) => variable.startsWith(prefix))
+  )
 }
 
 export function configVariableCollision(
