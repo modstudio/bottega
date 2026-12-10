@@ -17,7 +17,7 @@ import {
   MONITOR_CAPABILITY_TOKEN_ENV,
   type MonitorCapability,
 } from '../../../shared/monitor-capability.ts'
-import { observeBoundedSubprocess, pidAlive } from '../../../shared/process-identity.ts'
+import { pidAlive, processCommandLine } from '../../../shared/process-identity.ts'
 import { runtimeAssetPath } from '../../../shared/runtime-assets.ts'
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { failingCanonEvalSlugs } from '../canon/evals.ts'
@@ -51,8 +51,6 @@ import {
   type MonitorNotice,
   type MonitorResult,
 } from './monitor-types.ts'
-
-const MONITOR_CAPABILITY_PS_TIMEOUT_MS = 10_000
 
 export function formatHostLoadLine(
   hostLoad: MonitorHostLoad,
@@ -135,19 +133,9 @@ function deliveryAuthorized(): boolean {
       !pidAlive(capability.pid)
     )
       return false
-    const { process: observed } = observeBoundedSubprocess(
-      'ps',
-      ['/bin/ps', '-ww', '-p', String(capability.pid), '-o', 'command='],
-      {
-        stdout: 'pipe',
-        stderr: 'pipe',
-      },
-      MONITOR_CAPABILITY_PS_TIMEOUT_MS,
-    )
-    if (observed.exitCode !== 0) return false
-    const words = String(observed.stdout ?? '')
-      .trim()
-      .split(/\s+/)
+    const command = processCommandLine(capability.pid)
+    if (command === null) return false
+    const words = command.split(/\s+/)
     let executable = words[0]
     if (/^(?:python(?:3(?:\.\d+)?)?|ba?sh|zsh|dash)$/i.test(executable ? basename(executable) : ''))
       executable = words[1]

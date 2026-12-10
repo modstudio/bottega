@@ -179,7 +179,7 @@ export function closeOutFixture(
   const spawnCommands: string[][] = []
   spyOn(Bun, 'spawnSync').mockImplementation(((command: string[]) => {
     spawnCommands.push(command)
-    if (command.join(' ') === 'ps -axo pid=,ppid=,pgid=,command=') observeBeforeLock?.(tree)
+    if (command.join(' ') === 'ps -ww -axo pid=,ppid=,pgid=,command=') observeBeforeLock?.(tree)
     const args = normalizedGitArgs(command)
     return (
       observedFixtureResult({
