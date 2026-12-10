@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import type { ConfigClient } from '../../shared/config-client.ts'
 import type { ConfigValue, ConfigValueRecordReadClient } from '../../shared/config-store-read.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
 import {
-  credentials,
   credentialRefusalText,
+  credentials,
   failureDetail,
   MCP_PROTOCOL_VERSION,
   Mcp,
@@ -42,7 +43,7 @@ describe('tracker credential refusal', () => {
         ]),
       ),
     ).toBe(
-      'credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: bottega config set starship/mcp/url --project starship --type url)',
+      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --project starship --type url)`,
     )
   })
 
@@ -56,7 +57,7 @@ describe('tracker credential refusal', () => {
         ]),
       ),
     ).toBe(
-      'credentials for starship tracker do not resolve: starship/mcp/token did not resolve (set it with: bottega config set starship/mcp/token --project starship --type token)',
+      `credentials for starship tracker do not resolve: starship/mcp/token did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --project starship --type token)`,
     )
   })
 
@@ -70,7 +71,7 @@ describe('tracker credential refusal', () => {
         ]),
       ),
     ).toBe(
-      'credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: bottega config set starship/mcp/url --project starship --type url); starship/mcp/token did not resolve (set it with: bottega config set starship/mcp/token --project starship --type token)',
+      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --project starship --type url); starship/mcp/token did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --project starship --type token)`,
     )
   })
 
@@ -84,7 +85,7 @@ describe('tracker credential refusal', () => {
         ]),
       ),
     ).toBe(
-      'credentials for starship tracker do not resolve: starship/mcp/token is stored but blank (set it with: bottega config set starship/mcp/token --project starship --type token)',
+      `credentials for starship tracker do not resolve: starship/mcp/token is stored but blank (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --project starship --type token)`,
     )
   })
 
@@ -102,7 +103,7 @@ describe('tracker credential refusal', () => {
 
   test('names the sign-in command when the record session is missing', () => {
     expect(credentialRefusalText('starship', resolution([], true))).toBe(
-      'credentials for starship tracker do not resolve: record session is missing (sign in with: bottega record sign-in)',
+      `credentials for starship tracker do not resolve: record session is missing (sign in with: ${PLATFORM_SLUG} record sign-in)`,
     )
   })
 
@@ -136,8 +137,7 @@ describe('tracker credential refusal', () => {
         }) as ConfigClient,
       record: () =>
         ({
-          list: async ({ path }: { path?: string }) =>
-            path === tokenRow.path ? [tokenRow] : [],
+          list: async ({ path }: { path?: string }) => (path === tokenRow.path ? [tokenRow] : []),
           get: async () => tokenRow,
         }) as ConfigValueRecordReadClient,
       project: async () => ({
@@ -149,7 +149,7 @@ describe('tracker credential refusal', () => {
     })
 
     expect(refusal).toBe(
-      'credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: bottega config set starship/mcp/url --project starship --type url)',
+      `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --project starship --type url)`,
     )
     expect(refusal).not.toContain('resolved-token-value')
   })

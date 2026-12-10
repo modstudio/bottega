@@ -6,15 +6,15 @@ import {
   ProtocolError,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client'
-import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { hostedApiFetch } from '../../shared/bounded-fetch.ts'
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { type ConfigClient, configClient } from '../../shared/config-client.ts'
 import {
   activeConfigProject,
   type ConfigProject,
+  ConfigValueMissingError,
   type ConfigValueOpener,
   type ConfigValueRecordReadClient,
-  ConfigValueMissingError,
   createConfigValueRecordReadClient,
   createHostedConfigValueOpener,
   openSelectedConfigValue,
@@ -403,5 +403,8 @@ export async function trackerCredentialRefusal(
   projectName: string,
   dependencies: CredentialDependencies = {},
 ): Promise<string> {
-  return credentialRefusalText(projectName, await resolveTrackerCredentials(projectName, dependencies))
+  return credentialRefusalText(
+    projectName,
+    await resolveTrackerCredentials(projectName, dependencies),
+  )
 }
