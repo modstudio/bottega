@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test'
-import type { ConfigValue, ConfigValueRecordClient } from './record-client.ts'
+import {
+  type ConfigValue,
+  ConfigValueRecordClientError,
+  type ConfigValueRecordClient,
+} from './record-client.ts'
 import { type ConfigStoreDeps, createConfigStore } from './service.ts'
 
 function fixture(options: { failOpen?: boolean } = {}) {
@@ -33,7 +37,7 @@ function fixture(options: { failOpen?: boolean } = {}) {
           row.mode === address.mode &&
           row.environment === address.environment,
       )
-      if (!found) throw new Error('not found')
+      if (!found) throw new ConfigValueRecordClientError(404, 'config value not found')
       const { ownerSpaceId: _owner, ...row } = found
       return row
     },
@@ -161,6 +165,22 @@ test('exact comparison returns absent, equal, and different without exposing pla
   )
   expect(await store.compareConfigValue(secret)).toBe('equal')
   expect(await store.compareConfigValue({ ...secret, value: 'different-secret' })).toBe('different')
+  expect(await store.compareConfigValue({ ...plain, type: 'text' })).toBe('different')
+  expect(await store.compareConfigValue({ ...secret, type: 'password' })).toBe('different')
+
+  const account = {
+    path: 'fixture/account/token',
+    type: 'token' as const,
+    value: 'account-secret',
+    project: accountProject(),
+    scope: 'personal' as const,
+    account: true,
+    reachSpaceIds: ['project-space'],
+  }
+  await store.setConfig(account)
+  expect(await store.compareConfigValue({ ...account, reachSpaceIds: ['other-space'] })).toBe(
+    'different',
+  )
 })
 
 test('set then resolve plain and secret values without exposing a secret in list output', async () => {

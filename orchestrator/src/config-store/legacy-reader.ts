@@ -2,11 +2,8 @@
 /** Reads, opens, and deletes the legacy config_secret rows without config-service imports. */
 
 import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
-import {
-  HostedOpenError,
-  hostedSecretIdentity,
-  openHostedSecret,
-} from '../../../shared/hosted-secret-opening.ts'
+import { HostedOpenError } from '../../../shared/hosted-secret-opening.ts'
+import { openHostedSecretRow } from '../../../shared/hosted-secret-row.ts'
 import type { LegacyConfigRow } from './migrate-decision.ts'
 
 export type UnreachableLegacySpace = { spaceId: string; slug: string; reason: string }
@@ -22,20 +19,12 @@ export type LegacyConfigReader = {
   delete(row: LegacyConfigRow): Promise<void>
 }
 
-type LegacyReaderDeps = {
-  machine(): Promise<Parameters<typeof hostedSecretIdentity>[2]>
-  trust(spaceId: string): Promise<Parameters<typeof openHostedSecret>[0]['trust']>
-}
-
 const permissionRefusal = (error: unknown) =>
   error instanceof ConfigClientError &&
   error.reason === 'response' &&
   (error.status === 401 || error.status === 403)
 
-export function createLegacyConfigReader(
-  client: ConfigClient,
-  deps: LegacyReaderDeps,
-): LegacyConfigReader {
+export function createLegacyConfigReader(client: ConfigClient): LegacyConfigReader {
   return {
     async list() {
       const identity = await client.whoami()
@@ -63,22 +52,8 @@ export function createLegacyConfigReader(
         destinationSpaceId: row.destinationSpaceId,
         projectId: row.projectId ?? null,
       }
-      const machine = await deps.machine()
-      const identity = await hostedSecretIdentity(client, destination, machine)
-      const [full, key, trust] = await Promise.all([
-        client.getSecret(row.key, row.scope, row.environment, destination),
-        client.getDataKey(row.dekId, machine.keyId, destination),
-        deps.trust(row.destinationSpaceId),
-      ])
       try {
-        const value = await openHostedSecret({
-          row: full,
-          key,
-          machine,
-          trust,
-          expected: { key: row.key, scope: row.scope, environment: row.environment },
-          identity,
-        })
+        const value = await openHostedSecretRow(client, row, destination)
         return { kind: 'opened', value: new TextDecoder('utf-8', { fatal: true }).decode(value) }
       } catch (error) {
         if (error instanceof HostedOpenError && error.reason === 'missing-wrap') {

@@ -30,7 +30,12 @@ import {
   declaredConfigCheck,
   runDeclaredConfigCheck,
 } from './provider-check.ts'
-import type { ConfigValue, ConfigValueAddress, ConfigValueRecordClient } from './record-client.ts'
+import {
+  type ConfigValue,
+  type ConfigValueAddress,
+  ConfigValueRecordClientError,
+  type ConfigValueRecordClient,
+} from './record-client.ts'
 
 export type ConfigProject = { id: string | null; spaceId: string; destinationSpaceId: string }
 export type ConfigSetScope = 'personal' | 'shared'
@@ -235,22 +240,9 @@ async function candidates(deps: ConfigStoreDeps, path: string | undefined, proje
 }
 
 async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Promise<ListedConfig> {
-  if (!validateConfigValue(input.type, input.value))
-    throw new Error(
-      `config ${input.path} is not a valid ${input.type}; provide a valid value and retry`,
-    )
+  const reachable = await checkConfigValueWrite(deps, input)
   const destinationSpaceId = input.project.destinationSpaceId
-  const reachable = await candidates(deps, undefined, input.project)
   const variable = configVariable(input.path)
-  if (isReservedConfigVariable(variable))
-    throw new Error(
-      `config ${input.path} generates reserved variable ${variable}; choose another path`,
-    )
-  const collision = configVariableCollision(input.path, reachable)
-  if (collision)
-    throw new Error(
-      `config ${input.path} generates ${collision.variable}, already used by ${collision.path}; choose a non-colliding path`,
-    )
   const address = configValueAddress(input)
   const existing = reachable.find(
     (row) =>
@@ -305,6 +297,25 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
   }
   const { envelope: _envelope, ...listed } = written
   return { ...listed, ownerSpaceId: destinationSpaceId }
+}
+
+async function checkConfigValueWrite(deps: ConfigStoreDeps, input: SetConfigInput) {
+  if (!validateConfigValue(input.type, input.value))
+    throw new Error(
+      `config ${input.path} is not a valid ${input.type}; provide a valid value and retry`,
+    )
+  const reachable = await candidates(deps, undefined, input.project)
+  const variable = configVariable(input.path)
+  if (isReservedConfigVariable(variable))
+    throw new Error(
+      `config ${input.path} generates reserved variable ${variable}; choose another path`,
+    )
+  const collision = configVariableCollision(input.path, reachable)
+  if (collision)
+    throw new Error(
+      `config ${input.path} generates ${collision.variable}, already used by ${collision.path}; choose a non-colliding path`,
+    )
+  return reachable
 }
 
 function configReach(input: SetConfigInput): string[] | null {
@@ -384,19 +395,15 @@ async function compareConfigValue(
   input: SetConfigInput,
 ): Promise<ConfigValueComparison> {
   const address = configValueAddress(input)
-  const rows = await deps.record.list(
-    { path: address.path },
-    { destinationSpaceId: input.project.destinationSpaceId },
-  )
-  const row = rows.find(
-    (candidate) =>
-      candidate.path === address.path &&
-      candidate.scope === address.scope &&
-      candidate.projectId === address.projectId &&
-      candidate.mode === address.mode &&
-      candidate.environment === address.environment,
-  )
-  if (!row) return 'absent'
+  let row: ConfigValue
+  try {
+    row = await deps.record.get(address, {
+      destinationSpaceId: input.project.destinationSpaceId,
+    })
+  } catch (error) {
+    if (error instanceof ConfigValueRecordClientError && error.status === 404) return 'absent'
+    throw error
+  }
   const expectedReach = configReach(input)
   if (
     row.type !== input.type ||
@@ -555,6 +562,7 @@ export function createConfigStore(deps: ConfigStoreDeps) {
     getConfig: (path: string, project: ConfigProject, selectors: ConfigReadSelectors = {}) =>
       selectedConfigValue(deps, path, project, selectors),
     compareConfigValue: (input: SetConfigInput) => compareConfigValue(deps, input),
+    checkConfigValue: (input: SetConfigInput) => checkConfigValueWrite(deps, input).then(() => {}),
     setConfig: (input: SetConfigInput) => setConfigValue(deps, input),
     listConfig: (project: ConfigProject, pathPrefix?: string) =>
       listConfigValues(deps, project, pathPrefix),

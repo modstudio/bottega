@@ -104,7 +104,8 @@ export async function destinationHostedIdentity(
     machine: machines.find((machine) => machine.keyId === destination.machine.keyId),
   })
   if (decision.allowed) return decision.identity
-  throw new Error(
+  throw new HostedOpenError(
+    'missing-wrap',
     missingDataKeyWrapRemedy(
       await readCredentialMachineTrustFactsOrUnchecked(client, {
         space: { kind: 'membership', spaceId: destination.spaceId },

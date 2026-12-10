@@ -6,6 +6,7 @@ import {
   type ConfigMigrationMapping,
   compareMigrationScopeCounts,
   decideConfigMigrationTargets,
+  legacyConfigSelectors,
   type MigrationTarget,
 } from './migrate-decision.ts'
 import type { createConfigStore } from './service.ts'
@@ -63,8 +64,7 @@ const refusedRowItem = (row: MigrationTarget['row']): ConfigMigrationItem => ({
   projectId: row.projectId ?? null,
   targetPath: null,
   type: null,
-  mode: row.mode ?? 'default',
-  environment: row.environment === 'default' ? 'local' : row.environment,
+  ...legacyConfigSelectors(row),
   hint: row.hint ?? null,
   status: 'refused',
 })
@@ -82,6 +82,13 @@ async function openPlannedTargets(
       continue
     }
     const value = result.value
+    try {
+      await input.store.checkConfigValue({ ...target.input, value })
+    } catch (error) {
+      report.refusals.push(error instanceof Error ? error.message : String(error))
+      report.items.push(reportItem(target, 'refused'))
+      continue
+    }
     const existing = await input.store.compareConfigValue({ ...target.input, value })
     if (existing === 'different') {
       report.refusals.push(
@@ -101,7 +108,6 @@ async function writeAndVerifyTargets(input: MigrationDeps, opened: readonly Open
     if (item.existing === 'absent')
       await input.store.setConfig({ ...item.target.input, value: item.value })
   }
-  const verified: MigrationTarget[] = []
   for (const item of opened) {
     const result = await input.store.compareConfigValue({
       ...item.target.input,
@@ -111,18 +117,33 @@ async function writeAndVerifyTargets(input: MigrationDeps, opened: readonly Open
       throw new Error(
         `config ${item.target.input.path} did not verify after migration; repair the target and rerun with --dry-run`,
       )
-    verified.push(item.target)
   }
-  return verified
 }
 
-function assertMatchingScopeCounts(
-  opened: readonly OpenedTarget[],
-  verified: readonly MigrationTarget[],
-) {
+async function listedMigrationTargets(input: MigrationDeps, opened: readonly OpenedTarget[]) {
+  const listed: MigrationTarget[] = []
+  for (const item of opened) {
+    const target = item.target
+    const rows = await input.store.listConfig(target.input.project, target.input.path)
+    const matches = rows.filter(
+      (row) =>
+        row.ownerSpaceId === target.input.project.destinationSpaceId &&
+        row.path === target.input.path &&
+        row.scope === (target.input.scope === 'personal' ? 'user' : 'space') &&
+        row.projectId === target.input.project.id &&
+        row.mode === (target.input.mode ?? 'default') &&
+        row.environment === (target.input.environment ?? 'local'),
+    )
+    listed.push(...matches.map(() => target))
+  }
+  return listed
+}
+
+async function assertMatchingScopeCounts(input: MigrationDeps, opened: readonly OpenedTarget[]) {
+  const listed = await listedMigrationTargets(input, opened)
   const mismatches = compareMigrationScopeCounts(
     opened.map((item) => item.target),
-    verified,
+    listed,
   )
   if (mismatches.length)
     throw new Error(
@@ -165,8 +186,8 @@ export function createConfigMigrationService(input: MigrationDeps) {
       const opened = await openPlannedTargets(input, decision.targets, report)
       if (report.refusals.length || options.dryRun) return report
 
-      const verified = await writeAndVerifyTargets(input, opened)
-      assertMatchingScopeCounts(opened, verified)
+      await writeAndVerifyTargets(input, opened)
+      await assertMatchingScopeCounts(input, opened)
       report.moved = opened.length
       await deleteLegacyTargets(input, opened, report)
       return report

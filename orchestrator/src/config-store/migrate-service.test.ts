@@ -34,6 +34,8 @@ function fixture(
     openError?: Error
     unopenable?: boolean
     failComparisonAfterWrite?: boolean
+    checkError?: Error
+    omitFreshListing?: boolean
   } = {},
 ) {
   const legacyRows = options.rows ?? [row()]
@@ -54,6 +56,9 @@ function fixture(
     },
   }
   const store = {
+    checkConfigValue: async () => {
+      if (options.checkError) throw options.checkError
+    },
     compareConfigValue: async (input: SetConfigInput) => {
       if (options.failComparisonAfterWrite && wrote) return 'different' as const
       const value = values.get(input.path)
@@ -65,6 +70,17 @@ function fixture(
       values.set(input.path, input.value)
       return {}
     },
+    listConfig: async () =>
+      options.omitFreshListing
+        ? []
+        : [...values.keys()].map((path) => ({
+            path,
+            ownerSpaceId: 'space-id',
+            scope: 'user',
+            projectId: null,
+            mode: 'default',
+            environment: 'local',
+          })),
   } as unknown as ReturnType<typeof createConfigStore>
   return {
     service: createConfigMigrationService({ store, legacy }),
@@ -131,4 +147,47 @@ test('an equal existing target is skipped, deleted after verification, and rerun
   const rerun = await state.service.migrate(mapping, { dryRun: false })
   expect(rerun.items).toEqual([])
   expect(rerun.moved).toBe(0)
+})
+
+test('a different existing target and an unmapped row refuse a real run before writes or deletes', async () => {
+  const conflict = fixture()
+  conflict.values.set('fixture/token', 'someone-elses-value')
+  const conflictReport = await conflict.service.migrate(mapping, { dryRun: false })
+  expect(conflictReport.refusals).toContain(
+    'config fixture/token already exists with different contents at the target address; delete or remap it, then rerun with --dry-run',
+  )
+  expect(conflict.writes).toEqual([])
+  expect(conflict.deletes).toEqual([])
+  expect(conflict.legacyRows).toHaveLength(1)
+  expect(conflict.values.get('fixture/token')).toBe('someone-elses-value')
+
+  const unmapped = fixture({ rows: [{ ...row(), key: 'UNMAPPED' }] })
+  const unmappedReport = await unmapped.service.migrate(mapping, { dryRun: false })
+  expect(unmappedReport.refusals).toHaveLength(1)
+  expect(unmapped.writes).toEqual([])
+  expect(unmapped.deletes).toEqual([])
+  expect(unmapped.legacyRows).toHaveLength(1)
+})
+
+test('dry run refuses a value collision before writing', async () => {
+  const state = fixture({
+    checkError: new Error(
+      'config fixture/token generates FIXTURE_TOKEN, already used by fixture-token; choose a non-colliding path',
+    ),
+  })
+  const report = await state.service.migrate(mapping, { dryRun: true })
+  expect(report.refusals).toEqual([
+    'config fixture/token generates FIXTURE_TOKEN, already used by fixture-token; choose a non-colliding path',
+  ])
+  expect(state.writes).toEqual([])
+  expect(state.deletes).toEqual([])
+})
+
+test('fresh target counts stop deletion when a written address is absent from the store listing', async () => {
+  const state = fixture({ omitFreshListing: true })
+  await expect(state.service.migrate(mapping, { dryRun: false })).rejects.toThrow(
+    'config migration counts do not match per scope',
+  )
+  expect(state.writes).toHaveLength(1)
+  expect(state.deletes).toEqual([])
 })

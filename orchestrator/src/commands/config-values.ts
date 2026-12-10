@@ -12,6 +12,7 @@ import {
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
 import { presentConfigValue } from '../config-store/presentation.ts'
+import type { ConfigMigrationMapping } from '../config-store/migrate-decision.ts'
 import {
   runtimeConfigMigration,
   runtimeConfigProject,
@@ -86,8 +87,6 @@ const defaultPorts: ConfigCommandPorts = {
     process.exitCode = 1
   },
 }
-
-type ConfigMigrationMapping = Record<string, { path: string; type: string }>
 
 export function parseConfigMigrationMapping(source: string): ConfigMigrationMapping {
   let parsed: unknown

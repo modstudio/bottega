@@ -53,6 +53,16 @@ function mappingRefusal(key: string, mapping: ConfigMigrationMapping): string | 
   return typeof target === 'string' ? target : null
 }
 
+export function legacyConfigSelectors(row: LegacyConfigRow): {
+  mode: 'live' | 'test' | 'default'
+  environment: 'local'
+} {
+  return {
+    mode: (row.mode ?? 'default') as 'live' | 'test' | 'default',
+    environment: 'local',
+  }
+}
+
 function rowTarget(
   row: LegacyConfigRow,
   mapping: ConfigMigrationMapping,
@@ -85,8 +95,7 @@ function rowTarget(
       scope,
       account: row.scope === 'user' && row.projectId == null && row.reachSpaceIds != null,
       reachSpaceIds: row.reachSpaceIds ?? null,
-      mode: (row.mode ?? 'default') as 'live' | 'test' | 'default',
-      environment: 'local',
+      ...legacyConfigSelectors(row),
     },
   }
 }

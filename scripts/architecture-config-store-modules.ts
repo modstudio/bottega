@@ -41,6 +41,7 @@ export const configStoreModules = [
   module('orchestrator/src/config-store/legacy-reader.ts', [
     '../../../shared/config-client.ts',
     '../../../shared/hosted-secret-opening.ts',
+    '../../../shared/hosted-secret-row.ts',
     './migrate-decision.ts',
   ]),
   module('orchestrator/src/config-store/migrate-service.ts', [
@@ -52,14 +53,12 @@ export const configStoreModules = [
     '../../../shared/bounded-fetch.ts',
     '../../../shared/brand.ts',
     '../../../shared/config-client.ts',
-    '../../../shared/hosted-secret-row.ts',
     '../../../shared/record-api-url.ts',
     '../../../shared/record-remedies.ts',
     '../../../shared/record-session.ts',
     '../../../shared/record-space-owner-destination.ts',
     '../../../shared/record-space-membership.ts',
     '../../../shared/record-write-space.ts',
-    '../../../shared/trust-log-keys.ts',
     '../config/credential-service.ts',
     '../config/personal-config-write-destination.ts',
     '../project/projects.ts',
@@ -98,7 +97,6 @@ export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
       pathNot: [
         exactPath('orchestrator/src/config-store/service.ts'),
         exactPath('orchestrator/src/config-store/runtime.ts'),
-        exactPath('orchestrator/src/config-store/legacy-reader.ts'),
         '(?:\\.test|\\.fixture)\\.ts$|^orchestrator/test/',
         ...primitiveImportAllowance.map(exactPath),
       ],

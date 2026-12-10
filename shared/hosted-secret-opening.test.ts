@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import {
   decideHostedSpaceOpen,
   destinationHostedIdentity,
+  HostedOpenError,
   hostedSecretIdentityKind,
 } from './hosted-secret-opening.ts'
 
@@ -115,4 +116,32 @@ test('a destination machine key owned by another user gives only the supported a
   expect(refusal).not.toContain('machine config machine register')
   expect(refusal).not.toContain('machine config machine trust')
   expect(refusal).not.toContain(space)
+})
+
+test('a destination where this machine is not a recipient refuses with a typed missing-wrap error', async () => {
+  const client = {
+    whoami: async () => ({
+      user: { id: user },
+      activeSpaceId: space,
+      memberships: [
+        { space_id: space, slug: membership.slug, permission: membership.permission },
+      ],
+    }),
+    listMachineKeys: async () => [],
+    readTrustLog: async () => [],
+  } as never
+  const error = await destinationHostedIdentity(
+    client,
+    {
+      spaceId: space,
+      machine: {
+        keyId: 'missing-machine',
+        publicKey: new Uint8Array([1]),
+        privateKey: new Uint8Array([2]),
+      },
+    },
+    { spaceId: space, userId: user },
+  ).catch((failure) => failure)
+  expect(error).toBeInstanceOf(HostedOpenError)
+  expect(error.reason).toBe('missing-wrap')
 })
