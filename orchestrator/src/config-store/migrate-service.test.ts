@@ -141,6 +141,21 @@ test('an unopenable row is listed and left in place', async () => {
   expect(state.legacyRows).toHaveLength(1)
 })
 
+test('a skipped row is reported in dry and live runs and never written or deleted', async () => {
+  for (const dryRun of [true, false]) {
+    const state = fixture()
+    const report = await state.service.migrate({ LEGACY_TOKEN: { skip: true } }, { dryRun })
+    expect(report.items).toEqual([
+      expect.objectContaining({ legacyKey: 'LEGACY_TOKEN', status: 'skipped' }),
+    ])
+    expect(report.skipped).toBe(1)
+    expect(report.refusals).toEqual([])
+    expect(state.writes).toEqual([])
+    expect(state.deletes).toEqual([])
+    expect(state.legacyRows).toHaveLength(1)
+  }
+})
+
 test('open or post-write verification failure stops before every delete', async () => {
   const opening = fixture({ openError: new Error('authentication failed') })
   await expect(opening.service.migrate(mapping, { dryRun: false })).rejects.toThrow(

@@ -103,6 +103,34 @@ test('two target paths cannot generate the same config variable', () => {
   ])
 })
 
+test('one target path can migrate at two space addresses', () => {
+  const decision = decideConfigMigrationTargets(
+    [row(), row({ id: crypto.randomUUID(), destinationSpaceId: 'other-space-id' })],
+    { LEGACY_TOKEN: { path: 'fixture/token', type: 'token' } },
+  )
+  expect(decision.refusals).toEqual([])
+  expect(decision.targets.map((target) => target.input.path)).toEqual([
+    'fixture/token',
+    'fixture/token',
+  ])
+})
+
+test('a skip mapping yields no target or refusal and counts as used', () => {
+  const decision = decideConfigMigrationTargets([row()], { LEGACY_TOKEN: { skip: true } })
+  expect(decision.targets).toEqual([])
+  expect(decision.skippedRows).toHaveLength(1)
+  expect(decision.refusals).toEqual([])
+  expect(decision.unusedMappings).toEqual([])
+})
+
+test('a skip mapping with no legacy row is unused', () => {
+  const decision = decideConfigMigrationTargets([], { MISSING: { skip: true } })
+  expect(decision.targets).toEqual([])
+  expect(decision.skippedRows).toEqual([])
+  expect(decision.refusals).toEqual([])
+  expect(decision.unusedMappings).toEqual(['MISSING'])
+})
+
 test('a mapping for a typed row is unused because typed columns own its target', () => {
   const typed = row({
     key: 'github/work/token#live@local',

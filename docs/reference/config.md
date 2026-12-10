@@ -116,7 +116,7 @@ move legacy sealed values into typed configuration paths
 
 ### Options
 
-- `--mapping <file>`: JSON map from legacy variable or typed key to a path and a sealed type
+- `--mapping <file>`: JSON map to {"path":"provider/name/type","type":"token"} or {"skip":true}
 - `--dry-run`: open and report every move without writing or deleting
 
 ### Related

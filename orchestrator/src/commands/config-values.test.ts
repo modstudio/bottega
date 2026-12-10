@@ -83,6 +83,7 @@ function fixture() {
         refusals: [],
         moved: 0,
         deleted: 0,
+        skipped: 0,
         dryRun: true,
       }),
     }),
@@ -265,11 +266,23 @@ test('config migrate validates mapping shape and presents the migration report',
     status: 'dry-run',
     moved: 0,
     deleted: 0,
+    skipped: 0,
   })
   expect(() => parseConfigMigrationMapping('[]')).toThrow('must be a JSON object')
   expect(() =>
     parseConfigMigrationMapping('{"LEGACY_TOKEN":{"path":"fixture/token","extra":true}}'),
-  ).toThrow('must contain only string path and type fields')
+  ).toThrow('must be exactly')
+  expect(parseConfigMigrationMapping('{"LEGACY_TOKEN":{"skip":true}}')).toEqual({
+    LEGACY_TOKEN: { skip: true },
+  })
+  expect(() => parseConfigMigrationMapping('{"LEGACY_TOKEN":{"skip":false}}')).toThrow(
+    'must be exactly',
+  )
+  expect(() =>
+    parseConfigMigrationMapping(
+      '{"LEGACY_TOKEN":{"path":"fixture/token","type":"token","skip":true}}',
+    ),
+  ).toThrow('must be exactly')
 })
 
 test('config migrate exits non-zero when the real run would refuse', async () => {
