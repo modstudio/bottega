@@ -21,7 +21,6 @@ import { getConfigEntry, listEntries, setConfigEntry } from '../config/config-se
 import { secretWriteTarget } from '../config/secret-write-target.ts'
 import {
   assertConfigWriteAllowed,
-  assertSecretValueOnStdin,
   configGetRequest,
   configListPresentation,
   configReadDestination,
@@ -31,13 +30,39 @@ import {
   configWriteTarget,
   deleteSelectedConfig,
   register,
-  secretListPresentation,
 } from './config.ts'
 import { drainStdout } from './support.ts'
 
-test('secret set refuses a terminal value instead of accepting it on argv', () => {
-  expect(() => assertSecretValueOnStdin(true)).toThrow('secret value must be provided on stdin')
-  expect(() => assertSecretValueOnStdin(false)).not.toThrow()
+async function runRetiredSecret(argv: string[]): Promise<void> {
+  const program = new Command().enablePositionalOptions().exitOverride()
+  register(program, undefined, 'machine-config')
+  await program.parseAsync(['machine-config', 'secret', ...argv], { from: 'user' })
+}
+
+test('machine config secret set exits non-zero with its config set remedy', async () => {
+  await expect(runRetiredSecret(['set', 'FIXTURE_SECRET', '--space', 'fixture'])).rejects.toThrow(
+    `${PLATFORM_SLUG} machine config secret set is retired; use ${PLATFORM_SLUG} config set <path>`,
+  )
+})
+
+test('machine config secret list exits non-zero with its config list remedy', async () => {
+  await expect(runRetiredSecret(['list'])).rejects.toThrow(
+    `${PLATFORM_SLUG} machine config secret list is retired; use ${PLATFORM_SLUG} config list`,
+  )
+})
+
+test('machine config secret delete exits non-zero with its config delete remedy', async () => {
+  await expect(
+    runRetiredSecret(['delete', 'FIXTURE_SECRET', '--space', 'fixture']),
+  ).rejects.toThrow(
+    `${PLATFORM_SLUG} machine config secret delete is retired; use ${PLATFORM_SLUG} config delete <path>`,
+  )
+})
+
+test('machine config secret run exits non-zero with its config run remedy', async () => {
+  await expect(runRetiredSecret(['run', '--name', 'FIXTURE_SECRET', '--', 'command'])).rejects.toThrow(
+    `${PLATFORM_SLUG} machine config secret run is retired; use ${PLATFORM_SLUG} config run --path <path> -- <command>`,
+  )
 })
 
 const row = {
@@ -64,26 +89,6 @@ const operatorInventory = {
 
 test('config list --json presents the structured rows', () => {
   expect(JSON.parse(configListPresentation([row], true)[0]!)).toEqual([row])
-})
-
-test('an empty secret list points to typed credentials without writing stdout', () => {
-  expect(secretListPresentation([], 'fixture-space')).toEqual({
-    stdout: [],
-    stderr: [
-      `no config secrets in space fixture-space (environment default); typed provider credentials: ${PLATFORM_SLUG} credential list`,
-    ],
-  })
-})
-
-test('a non-empty secret list keeps its existing stdout rows without a note', () => {
-  expect(
-    secretListPresentation([
-      { scope: 'user', key: 'FIXTURE_SECRET', updatedAt: '2026-11-26T12:00:00.000Z' },
-    ]),
-  ).toEqual({
-    stdout: ['user\tFIXTURE_SECRET\t2026-11-26T12:00:00.000Z'],
-    stderr: [],
-  })
 })
 
 test('machine credentials shows credential times and preserves the JSON array', async () => {

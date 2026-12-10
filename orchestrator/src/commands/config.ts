@@ -2,7 +2,7 @@
 /** Owns only the `bottega machine config` grammar and presentation. */
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { ConfigClient, ConfigDestination, ConfigScope } from '../../../shared/config-client.ts'
+import type { ConfigClient, ConfigDestination } from '../../../shared/config-client.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
 import { isDelegationKey } from '../../../shared/delegation-mode.ts'
 import { KEYSTORE_ENV } from '../../../shared/key-store-constants.ts'
@@ -17,11 +17,10 @@ import {
 } from '../../../shared/ship-to.ts'
 import type { getConfigEntry, setConfigEntry } from '../config/config-service.ts'
 import type { TypedCredentialPathLookup } from '../config/secret-run.ts'
-import type { pinnedConfigDestination } from '../config/secret-write-target.ts'
 import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
 import { subscriptionMonthlyUsdKey } from '../run/run-subscription-cost.ts'
 import { registerMachineJoinCommands } from './machine-join-commands.ts'
-import { log, rawArgv } from './support.ts'
+import { log } from './support.ts'
 
 const SUBSCRIPTION_PRICE_HELP = `\nSubscription monthly prices are user-scope keys named subscription.<harness>.monthly_usd, for example ${subscriptionMonthlyUsdKey('codex')} and ${subscriptionMonthlyUsdKey('grok')}.\nExamples:\n  ${PLATFORM_SLUG} machine config set ${subscriptionMonthlyUsdKey('codex')} <usd>\n  ${PLATFORM_SLUG} machine config set ${subscriptionMonthlyUsdKey('grok')} <usd>\n`
 const KEYSTORE_HELP = `\nmachine.keystore selects keychain or file storage for the record session and the machine key. ${KEYSTORE_ENV} overrides it, and ${PLATFORM_SLUG} machine setup chooses file on Linux when no usable keychain is found.\n`
@@ -218,24 +217,6 @@ export function configSpaceSelection(
   return requested
 }
 
-async function resolveSecretWriteTarget(
-  verb: string,
-  requested: string | undefined,
-  client: ConfigClient,
-  env: Parameters<typeof pinnedConfigDestination>[1] = process.env,
-): Promise<{
-  scope: ConfigScope
-  destination: { destinationSpaceId: string }
-  spaceSlug?: string
-}> {
-  const selected = requested ? await selectedMachineSpace(verb, requested, client) : undefined
-  return {
-    ...(await (
-      await import('../config/secret-write-target.ts')
-    ).secretWriteTarget(selected?.spaceId, client, env)),
-    ...(selected ? { spaceSlug: selected.slug } : {}),
-  }
-}
 function expectedRowVersion(value: string | undefined): number | null | undefined {
   if (value === undefined) return undefined
   if (value === 'null') return null
@@ -457,54 +438,6 @@ async function selectedMachineSpace(
   return destination
 }
 
-/** Read the piped value, refuse a blank one, and seal the rest in the requested scope. */
-export function assertSecretValueOnStdin(stdinIsTTY: boolean | undefined): void {
-  if (stdinIsTTY) throw new Error('secret value must be provided on stdin')
-}
-
-async function sealPipedSecret(key: string, options: { space?: string }): Promise<void> {
-  const [{ hostedConfigClient }, { sealSecretDecision, secretSetRemedy }, { setSecret }] =
-    await Promise.all([
-      import('../config/hosted-config-call-outcome.ts'),
-      import('../config/secret-set-policy.ts'),
-      import('../config/config-service.ts'),
-    ])
-  const space = configSpaceSelection('secret set', options.space, false, () =>
-    secretSetRemedy(key, 'space', '<slug>'),
-  )
-  assertSecretValueOnStdin(process.stdin.isTTY)
-  const client = hostedConfigClient()
-  const target = await resolveSecretWriteTarget(
-    'machine config secret set',
-    typeof space === 'string' ? space : undefined,
-    client,
-  )
-  const decision = sealSecretDecision(key, await Bun.stdin.text(), target.scope, target.spaceSlug)
-  if (decision.kind === 'refuse') throw new Error(decision.refusal)
-  await setSecret(key, decision.value, target.scope, client, {
-    destination: target.destination,
-    remedy: secretSetRemedy(key, target.scope, target.spaceSlug),
-  })
-}
-
-async function deleteSelectedSecret(key: string, options: { space?: string }): Promise<void> {
-  const [{ hostedConfigClient }, { secretDeleteRemedy }, { deleteSecret }] = await Promise.all([
-    import('../config/hosted-config-call-outcome.ts'),
-    import('../config/secret-set-policy.ts'),
-    import('../config/config-service.ts'),
-  ])
-  const space = configSpaceSelection('secret delete', options.space, false, () =>
-    secretDeleteRemedy(key, 'space', '<slug>'),
-  )
-  const client = hostedConfigClient()
-  const target = await resolveSecretWriteTarget(
-    'machine config secret delete',
-    typeof space === 'string' ? space : undefined,
-    client,
-  )
-  await deleteSecret(key, target.scope, client, { destination: target.destination })
-}
-
 function registerConfigList(config: Command): void {
   config
     .command('list')
@@ -537,7 +470,7 @@ function registerConfigList(config: Command): void {
 
 export function register(
   program: Command,
-  typedCredentialPathLookup?: TypedCredentialPathLookup,
+  _typedCredentialPathLookup?: TypedCredentialPathLookup,
   commandName = 'config',
 ): void {
   const config = program.command(commandName).description('manage scoped configuration values')
@@ -558,24 +491,16 @@ export function register(
     .command('set <key>')
     .description('set a sealed value from standard input')
     .option('--space <slug>', 'write the value in this record space')
-    .action(async (key, options) => sealPipedSecret(key, options))
+    .action(() => retiredConfigSecret('set', `${PLATFORM_SLUG} config set <path>`))
   secret
     .command('list')
     .description('list sealed configuration keys')
-    .action(async () => {
-      const [{ listSecrets }, { pinnedConfigSpaceId }] = await Promise.all([
-        import('../config/config-service.ts'),
-        import('../config/secret-write-target.ts'),
-      ])
-      const output = secretListPresentation(await listSecrets(), pinnedConfigSpaceId())
-      for (const line of output.stdout) log(line)
-      for (const line of output.stderr) console.error(line)
-    })
+    .action(() => retiredConfigSecret('list', `${PLATFORM_SLUG} config list`))
   secret
     .command('delete <key>')
     .description('delete one sealed configuration value')
     .option('--space <slug>', 'delete the value from this record space')
-    .action(deleteSelectedSecret)
+    .action(() => retiredConfigSecret('delete', `${PLATFORM_SLUG} config delete <path>`))
   secret
     .command('run')
     .description('run a command with named secrets resolved')
@@ -584,30 +509,13 @@ export function register(
     .allowUnknownOption()
     .allowExcessArguments()
     .passThroughOptions()
-    .action(async (_options, command: Command) => {
-      const { parseSecretRunArgs, runNamedSecrets } = await import('../config/secret-run.ts')
-      process.exitCode = await runNamedSecrets(
-        parseSecretRunArgs(rawArgv(command).slice(3)),
-        typedCredentialPathLookup,
-      )
-    })
+    .action(() =>
+      retiredConfigSecret('run', `${PLATFORM_SLUG} config run --path <path> -- <command>`),
+    )
 }
 
-export function secretListPresentation(
-  rows: readonly { scope: string; key: string; updatedAt: string }[],
-  space = '<unknown>',
-): { stdout: string[]; stderr: string[] } {
-  if (rows.length === 0)
-    return {
-      stdout: [],
-      stderr: [
-        `no config secrets in space ${space} (environment default); typed provider credentials: ${PLATFORM_SLUG} credential list`,
-      ],
-    }
-  return {
-    stdout: rows.map((row) => `${row.scope}\t${row.key}\t${row.updatedAt}`),
-    stderr: [],
-  }
+function retiredConfigSecret(verb: string, remedy: string): never {
+  throw new Error(`${PLATFORM_SLUG} machine config secret ${verb} is retired; use ${remedy}`)
 }
 
 export async function deleteSelectedConfig(
