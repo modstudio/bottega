@@ -3,16 +3,19 @@
 import type { Database } from 'bun:sqlite'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { BYPASS_POLICIES, type BypassPolicy } from '../../../shared/refusal-bypass-policy.ts'
 import { sessionId, writableDb } from '../database/db.ts'
 import { recordRefusalOverride } from './refusal-override.ts'
 import {
-  BYPASS_POLICIES,
-  type BypassPolicy,
   DECLARED_BYPASS_POLICY,
   decideRefusalPass,
   type PassableRefusalCode,
 } from './refusal-override-policy.ts'
-import type { OverrideRequest } from './refusal-override-request.ts'
+import {
+  buildOverrideRequest,
+  type OverrideFlags,
+  type OverrideRequest,
+} from './refusal-override-request.ts'
 
 /** The one thing a pass is spent on: a task, run, commit, branch or document. */
 export type RefusalSubject = { kind: string; id: string }
@@ -22,6 +25,16 @@ let ambient: { request: OverrideRequest; spent: boolean } | null = null
 /** Installs the validated request for this invocation; the root command calls it once. */
 export function installOverrideRequest(request: OverrideRequest | null): void {
   ambient = request ? { request, spent: false } : null
+}
+
+/** Installs this invocation's request, or clears the pass when no override flag is present. */
+export async function applyOverrideFlags(
+  flags: OverrideFlags,
+  openDatabase: () => Database,
+): Promise<void> {
+  const asked =
+    flags.override !== undefined || flags.reason !== undefined || flags.ruling !== undefined
+  installOverrideRequest(asked ? await buildOverrideRequest(openDatabase(), flags) : null)
 }
 
 function configuredBypassDefault(): BypassPolicy {
@@ -38,8 +51,8 @@ function configuredBypassDefault(): BypassPolicy {
 export function passRefusal(
   code: PassableRefusalCode,
   subject: RefusalSubject,
-  database: Database = writableDb(),
-  bypassDefault: BypassPolicy = configuredBypassDefault(),
+  database?: Database,
+  bypassDefault?: BypassPolicy,
 ): boolean {
   if (!ambient || ambient.request.code !== code) return false
   const { request } = ambient
@@ -56,15 +69,18 @@ export function passRefusal(
         ),
       ),
     )
+  const declared = DECLARED_BYPASS_POLICY[code]
   const decision = decideRefusalPass({
     code,
     type: request.type,
-    declared: DECLARED_BYPASS_POLICY[code],
-    bypassDefault,
+    declared,
+    bypassDefault:
+      declared === undefined ? (bypassDefault ?? configuredBypassDefault()) : 'bypassable',
   })
   if (!decision.pass) throw new Error(renderRefusal(decision.refusal))
-  const session = sessionId(database)
-  recordRefusalOverride(database, {
+  const store = database ?? writableDb()
+  const session = sessionId(store)
+  recordRefusalOverride(store, {
     code,
     type: request.type,
     who: session,

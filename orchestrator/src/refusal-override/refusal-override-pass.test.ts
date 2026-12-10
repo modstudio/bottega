@@ -1,14 +1,12 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, beforeAll, expect, test } from 'bun:test'
 import { setMachineValue } from '../../../shared/machine-config.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
+import { addRun } from '../../test/fixtures/store.ts'
+import { closeDatabaseForFixture, db, fenceStoreAfterCheckoutMove } from '../database/db.ts'
 import { applyMigrations } from '../database/migrations.ts'
-import { SqliteQuestionStore } from '../question-store/question-store-sqlite.ts'
-import { installOverrideRequest, passRefusal } from './refusal-override-pass.ts'
-import {
-  decideRefusalPass,
-  PASSABLE_REFUSAL_CODES,
-  unknownCodeRefusal,
-} from './refusal-override-policy.ts'
+import { applyOverrideFlags, installOverrideRequest, passRefusal } from './refusal-override-pass.ts'
+import { PASSABLE_REFUSAL_CODES, unknownCodeRefusal } from './refusal-override-policy.ts'
 import {
   buildOverrideRequest,
   type OverrideRequest,
@@ -34,20 +32,28 @@ function store(): Database {
   return database
 }
 
+/** Seeds one run question in the test store and returns its record id. */
 function seedQuestion(
-  database: Database,
   number: number,
-  recordId: string,
-  answerer: string | null,
-  answer: string | null = 'yes',
-): void {
-  database
+  over: { answerer?: string | null; answer?: string | null; overturned?: boolean } = {},
+): string {
+  const recordId = newRecordId()
+  const answered = over.answer !== null
+  db()
     .query(
-      `INSERT INTO question
-        (number,record_id,workflow_cursor_record_id,asked_at,question,asked_via,answered_at,answer,answerer_kind,workflow_step_ordinal,workflow_step_slug)
-       VALUES (?,?,'cursor-1','2026-09-01','Q?','workflow','2026-09-01',?,?,1,'ship')`,
+      `INSERT INTO question (record_id,number,run_record_id,asked_at,question,answered_at,answer,answerer_kind,overturned_at)
+       VALUES (?,?,?,'2026-09-01','Q?',?,?,?,?)`,
     )
-    .run(number, recordId, answer, answerer)
+    .run(
+      recordId,
+      number,
+      addRun({ agent: 'codex', job: 'file-question', status: 'asking' }),
+      answered ? '2026-09-01' : null,
+      answered ? 'yes' : null,
+      over.answerer === undefined ? 'operator' : over.answerer,
+      over.overturned ? '2026-09-02' : null,
+    )
+  return recordId
 }
 
 const request = (over: Partial<OverrideRequest> = {}): OverrideRequest => ({
@@ -118,13 +124,6 @@ test('a user override passes a user-only refusal, and a ruling passes exactly on
   expect(rows(database)).toHaveLength(1)
 })
 
-test('the policy is a pure decision over plain values', () => {
-  const base = { code: USER_ONLY, declared: undefined, bypassDefault: 'user-only' } as const
-  expect(decideRefusalPass({ ...base, type: 'user' })).toEqual({ pass: true })
-  expect(decideRefusalPass({ ...base, type: 'bypass' }).pass).toBe(false)
-  expect(decideRefusalPass({ ...base, type: 'bypass', declared: 'bypassable' }).pass).toBe(true)
-})
-
 test('an unknown code is refused and the refusal lists the valid codes', () => {
   const refused = overrideFlagsRefusal({ override: 'no.such-code', reason: 'because' })
   expect(refused?.code).toBe('refusal-override.unknown-code')
@@ -155,24 +154,70 @@ test('a request without a ruling is an agent bypass', async () => {
   })
 })
 
+test('a reason without an override is refused at the edge, with the remedy', () => {
+  const refused = overrideFlagsRefusal({ reason: 'why' })
+  expect(refused?.code).toBe('refusal-override.reason-without-override')
+  expect(refused?.condition).toBe(
+    'refusing --reason without --override: the reason belongs to the refusal named by --override',
+  )
+  expect(refused?.remedies).toEqual([
+    {
+      kind: 'edit',
+      text: 'rerun with --override <code> --reason <why>, or drop --reason',
+    },
+  ])
+})
+
+test('an invocation without override flags clears a pass installed earlier', async () => {
+  installOverrideRequest(request())
+  await applyOverrideFlags({}, () => {
+    throw new Error('no flags means the store is never opened')
+  })
+  expect(passRefusal(BYPASSABLE, subject, store(), 'bypassable')).toBe(false)
+})
+
+test('a call that is not the request opens nothing, not even a fenced store', () => {
+  fenceStoreAfterCheckoutMove('test fence')
+  try {
+    expect(passRefusal(BYPASSABLE, subject)).toBe(false)
+    installOverrideRequest(request({ code: UNDECLARED }))
+    expect(passRefusal(BYPASSABLE, subject)).toBe(false)
+  } finally {
+    closeDatabaseForFixture()
+  }
+})
+
+const askFor = async (ruling: string) =>
+  buildOverrideRequest(db(), { override: USER_ONLY, reason: 'user confirmed', ruling })
+
 test('a ruling proves a user override only when the user answered it', async () => {
-  const database = store()
-  seedQuestion(database, 1, 'rec-user', 'operator')
-  seedQuestion(database, 2, 'rec-agent', 'agent')
-  seedQuestion(database, 3, 'rec-open', null, null)
-  const flags = { override: USER_ONLY, reason: 'user confirmed' }
-  const local = new SqliteQuestionStore(database)
-  expect(await buildOverrideRequest(database, { ...flags, ruling: '1' }, local)).toMatchObject({
-    type: 'user',
-    rulingId: 'rec-user',
-  })
-  expect(
-    await buildOverrideRequest(database, { ...flags, ruling: 'rec-user' }, local),
-  ).toMatchObject({
-    rulingId: 'rec-user',
-  })
-  for (const ruling of ['2', '3', '99'])
-    await expect(buildOverrideRequest(database, { ...flags, ruling }, local)).rejects.toThrow(
-      /refusal: refusal-override\.ruling-unproven/,
-    )
+  const id = seedQuestion(81001)
+  expect(await askFor(id)).toMatchObject({ type: 'user', rulingId: id })
+})
+
+test('a ruling that names no question is refused', async () => {
+  await expect(askFor(newRecordId())).rejects.toThrow(/refusal-override\.ruling-unproven/)
+  await expect(askFor('not-a-question')).rejects.toThrow(/refusal-override\.ruling-unproven/)
+})
+
+test('a question with no answer is refused', async () => {
+  await expect(askFor(seedQuestion(81003, { answer: null, answerer: null }))).rejects.toThrow(
+    /has no answer yet/,
+  )
+})
+
+test('an overturned ruling is refused', async () => {
+  await expect(askFor(seedQuestion(81004, { overturned: true }))).rejects.toThrow(/was overturned/)
+})
+
+test('a question the user did not answer is refused', async () => {
+  await expect(askFor(seedQuestion(81002, { answerer: 'agent' }))).rejects.toThrow(
+    /the user did not answer it/,
+  )
+})
+
+test('a question number resolves through the identity owner, and an unplaced number is refused', async () => {
+  const id = seedQuestion(81005)
+  expect(await askFor('81005')).toMatchObject({ rulingId: id })
+  await expect(askFor('81999')).rejects.toThrow(/refusal-override\.ruling-unproven/)
 })

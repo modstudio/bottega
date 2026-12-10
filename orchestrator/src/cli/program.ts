@@ -80,14 +80,11 @@ export const program = new Command()
 // The override flags are validated once here; each refusal site then asks `passRefusal`.
 program.hook('preAction', async (root) => {
   const flags = root.opts<{ override?: string; reason?: string; ruling?: string }>()
-  if (flags.override === undefined && flags.reason === undefined && flags.ruling === undefined)
-    return
-  const [{ buildOverrideRequest }, { installOverrideRequest }, { db }] = await Promise.all([
-    import('../refusal-override/refusal-override-request.ts'),
+  const [{ applyOverrideFlags }, { db }] = await Promise.all([
     import('../refusal-override/refusal-override-pass.ts'),
     import('../database/db.ts'),
   ])
-  installOverrideRequest(await buildOverrideRequest(db(), flags))
+  await applyOverrideFlags(flags, db)
 })
 
 registerReview(program)

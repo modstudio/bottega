@@ -5,10 +5,9 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { nowIso, writeTransaction } from '../database/db.ts'
 import { enqueueRefusalOverride } from '../record/landing-outbox.ts'
+import type { OverrideType } from './refusal-override-vocabulary.ts'
 
-const REFUSAL_OVERRIDE_TYPES = ['user', 'bypass'] as const
 const REFUSAL_OVERRIDE_DISPOSITIONS = ['false-positive', 'disproportionate', 'accepted'] as const
-type RefusalOverrideType = (typeof REFUSAL_OVERRIDE_TYPES)[number]
 type RefusalOverrideDisposition = (typeof REFUSAL_OVERRIDE_DISPOSITIONS)[number]
 
 /** Facts only a landing override carries; every other override leaves them null. */
@@ -27,7 +26,7 @@ type LandingOverrideFacts = {
 
 export type RefusalOverrideInput = {
   code: string
-  type: RefusalOverrideType
+  type: OverrideType
   who: string | null
   sessionId: string | null
   subjectKind: string

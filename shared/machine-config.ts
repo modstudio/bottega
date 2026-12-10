@@ -22,6 +22,7 @@ import {
   type DelegationSettings,
 } from './delegation-mode.ts'
 import { KEYSTORE_DEFAULT, KEYSTORE_ENV, KEYSTORE_VALUES } from './key-store-constants.ts'
+import { BYPASS_POLICIES } from './refusal-bypass-policy.ts'
 import { containsSecretShaped } from './secret-shaped.ts'
 import {
   SETTINGS_PERMISSION_LISTS,
@@ -168,7 +169,7 @@ export const MACHINE_CONFIG = {
   'refusal.bypass-default': {
     type: 'string',
     default: 'bypassable',
-    values: ['bypassable', 'user-only'],
+    values: BYPASS_POLICIES,
   },
   'prose.check': { type: 'string', default: 'on', values: ['on', 'off'] },
   // The spare-hands lane: best-effort nightly jobs for free-tier agents only.

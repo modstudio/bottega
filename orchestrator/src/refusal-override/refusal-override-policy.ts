@@ -2,6 +2,8 @@
 /** Decides whether an override may pass a coded refusal. Knows the passable codes and the bypass policy; must not know the database, the command line or the clock. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
+import type { BypassPolicy } from '../../../shared/refusal-bypass-policy.ts'
+import type { OverrideType } from './refusal-override-vocabulary.ts'
 
 /** Every refusal an override can pass. A site adopts the pass by adding its code here. */
 export const PASSABLE_REFUSAL_CODES = [
@@ -11,12 +13,6 @@ export const PASSABLE_REFUSAL_CODES = [
 ] as const
 
 export type PassableRefusalCode = (typeof PASSABLE_REFUSAL_CODES)[number]
-
-export const BYPASS_POLICIES = ['user-only', 'bypassable'] as const
-export type BypassPolicy = (typeof BYPASS_POLICIES)[number]
-
-const OVERRIDE_TYPES = ['user', 'bypass'] as const
-export type OverrideType = (typeof OVERRIDE_TYPES)[number]
 
 /** The one table of declared policy; a passable code left out follows `refusal.bypass-default`. */
 export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode, BypassPolicy>>> =

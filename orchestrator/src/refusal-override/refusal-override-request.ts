@@ -4,14 +4,14 @@ import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ANSWERER_KIND_OPERATOR } from '../../../shared/question-vocabulary.ts'
 import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
-import { questionStore } from '../question-store/question-store.ts'
-import type { QuestionStore } from '../question-store/question-store-types.ts'
+import { questionById } from '../question-store/question-store-read.ts'
+import { parseQuestionIdentifier, resolveQuestionIdentifier } from '../run/question-identifier.ts'
 import {
   isPassableRefusalCode,
-  type OverrideType,
   type PassableRefusalCode,
   unknownCodeRefusal,
 } from './refusal-override-policy.ts'
+import type { OverrideType } from './refusal-override-vocabulary.ts'
 
 export type OverrideFlags = { override?: string; reason?: string; ruling?: string }
 
@@ -26,6 +26,12 @@ export type OverrideRequest = {
 /** Names the first flag combination that cannot form a request, or null when the flags are whole. */
 export function overrideFlagsRefusal(flags: OverrideFlags): Refusal | null {
   if (flags.override === undefined) {
+    if (flags.reason !== undefined)
+      return refusal(
+        'refusal-override.reason-without-override',
+        'refusing --reason without --override: the reason belongs to the refusal named by --override',
+        { kind: 'edit', text: 'rerun with --override <code> --reason <why>, or drop --reason' },
+      )
     return flags.ruling === undefined
       ? null
       : refusal(
@@ -56,47 +62,34 @@ const unprovenRuling = (ruling: string, why: string): Error =>
     ),
   )
 
-type RulingRow = {
-  record_id?: unknown
-  answer?: unknown
-  answerer_kind?: unknown
-  overturned_at?: unknown
-  closed_at?: unknown
-}
-
-/** Resolves a question number or record id to the one question that proves a user override. */
-async function resolveUserRuling(store: QuestionStore, ruling: string): Promise<string> {
-  const items = (
-    /^\d+$/.test(ruling)
-      ? await store.read({ read: 'by-number', number: Number(ruling) })
-      : await store.read({ read: 'by-id', ids: [ruling] })
-  ).items as RulingRow[]
-  const live = items.filter((row) => !(row.closed_at != null && row.answer == null))
-  if (live.length === 0) throw unprovenRuling(ruling, 'no such question')
-  if (live.length > 1)
-    throw unprovenRuling(ruling, 'the number names questions in more than one record space')
-  const row = live[0]!
-  if (row.answer == null) throw unprovenRuling(ruling, 'the question has no answer yet')
+/** Resolves a question number or record id through the identity owner to the one question that proves a user override. */
+async function resolveUserRuling(database: Database, ruling: string): Promise<string> {
+  let recordId: string
+  try {
+    parseQuestionIdentifier(ruling)
+    recordId = await resolveQuestionIdentifier(database, ruling)
+  } catch (error) {
+    throw unprovenRuling(ruling, error instanceof Error ? error.message : String(error))
+  }
+  const row = await questionById(database, recordId)
+  if (!row) throw unprovenRuling(ruling, 'no such question')
+  if (row.answered_at == null) throw unprovenRuling(ruling, 'the question has no answer yet')
   if (row.overturned_at != null) throw unprovenRuling(ruling, 'the ruling was overturned')
   if (row.answerer_kind !== ANSWERER_KIND_OPERATOR)
     throw unprovenRuling(ruling, 'the user did not answer it')
-  return String(row.record_id)
+  return recordId
 }
 
 /** Validates the flags and returns the request, or null when no override was asked for. */
 export async function buildOverrideRequest(
   database: Database,
   flags: OverrideFlags,
-  /** Reads the ruling; the question store of `database` unless a test supplies one. */
-  store?: QuestionStore,
 ): Promise<OverrideRequest | null> {
   const refused = overrideFlagsRefusal(flags)
   if (refused) throw new Error(renderRefusal(refused))
   if (flags.override === undefined) return null
   const rulingId =
-    flags.ruling === undefined
-      ? null
-      : await resolveUserRuling(store ?? questionStore(database), flags.ruling)
+    flags.ruling === undefined ? null : await resolveUserRuling(database, flags.ruling)
   return {
     code: flags.override as PassableRefusalCode,
     reason: flags.reason!.trim(),

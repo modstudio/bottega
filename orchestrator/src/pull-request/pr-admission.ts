@@ -16,6 +16,7 @@ import { targetGitEnvironment } from '../git/git-environment.ts'
 import { type Project, projectAt, registeredCheckoutRoots } from '../project/projects.ts'
 import { enqueueLandingTriageSnapshot } from '../record/landing-outbox.ts'
 import { recordRefusalOverride } from '../refusal-override/refusal-override.ts'
+import type { OverrideType } from '../refusal-override/refusal-override-vocabulary.ts'
 import type { ApplicableReview, ReviewFunnelPlan } from '../review/review-applicability.ts'
 import { type ChangeGroup, measureChangeGroup, serializePathSet } from '../review/review-group.ts'
 import { gatherPostFixReviewFacts, postFixReviewDecision } from '../review/review-post-fix.ts'
@@ -390,7 +391,7 @@ function insertOverride(
   const session = sessionId()
   return recordRefusalOverride(database, {
     code: TRIAGE_OVERRIDE_REFUSAL_CODE,
-    type: attribution === 'operator' ? 'user' : 'bypass',
+    type: (attribution === 'operator' ? 'user' : 'bypass') satisfies OverrideType,
     who: session,
     sessionId: session,
     subjectKind: 'branch',
