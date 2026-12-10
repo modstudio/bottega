@@ -315,7 +315,7 @@ test('shows unsupported schedules on other distribution platforms', () => {
   )
   expect(plan.notices).toContainEqual({
     message:
-      'scheduled sweep, record sync, hub collection, and the record tunnel are unsupported on freebsd',
+      'scheduled sweep, record sync, board watching, hub collection, and the record tunnel are unsupported on freebsd',
     fix: null,
     blocking: false,
   })

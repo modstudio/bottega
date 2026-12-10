@@ -85,7 +85,7 @@ export const NOT_SCHEDULED_BY_THIS_INSTALL = 'not scheduled by this install' as 
 export const SCHEDULED_BY_THIS_INSTALL = { scheduled: true, reason: null } as const
 
 export const MAINTENANCE_SCHEDULE_DESCRIPTION =
-  'scheduled sweep, record sync, hub collection, and the record tunnel' as const
+  'scheduled sweep, record sync, board watching, hub collection, and the record tunnel' as const
 
 export type CheckoutScheduleOwnerFact = {
   label: string

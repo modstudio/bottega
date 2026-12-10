@@ -63,8 +63,6 @@ test('distribution schedule rendering replaces every placeholder for every label
     if (label === 'com.user.record-tunnel') {
       expect(rendered).toContain('/opt/homebrew/bin/flyctl')
       expect(rendered).toContain('record-app')
-    } else if (label === 'com.user.orch-board-watch') {
-      expect(rendered).toContain(`/Applications/${PLATFORM_NAME}/bin/${PLATFORM_SLUG}`)
     } else {
       expect(rendered).toContain(`/Applications/${PLATFORM_NAME}/${PLATFORM_SLUG}`)
     }
