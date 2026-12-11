@@ -140,7 +140,7 @@ describe('Claude home canon files', () => {
       `${USER_CANON_MANAGED_MARKER}${rows[1]!.body}`,
     )
     expect(readFileSync(join(claudeHome.path, 'CLAUDE.md'), 'utf8')).toContain(
-      `- \`${join(claudeHome.path, 'reference/servers.md')}\` — Server inventory`,
+      '- `~/.claude/reference/servers.md` — Server inventory',
     )
     expect(collectUserCanonHome(claudeHome).map(({ slug }) => slug)).toEqual([
       'AGENTS.md',
@@ -563,7 +563,7 @@ describe('Codex and Grok home canon files', () => {
     expect(existsSync(join(homes[2]!.path, 'AGENTS.md'))).toBe(false)
   })
 
-  test('hydrates references with each home own absolute index path', () => {
+  test('hydrates references with each home own user-relative index path', () => {
     const root = mkdtempSync(join(tmpdir(), 'user-canon-reference-harnesses-'))
     roots.push(root)
     const rows = [
@@ -580,7 +580,7 @@ describe('Codex and Grok home canon files', () => {
       applyUserCanonHomePlans([plan])
       const entry = join(home.path, home.mapping.entry.home)
       expect(readFileSync(entry, 'utf8')).toContain(
-        `- \`${join(home.path, 'reference/servers.md')}\` — Servers`,
+        `- \`~/${home.mapping.defaultDirectory}/reference/servers.md\` — Servers`,
       )
       expect(readFileSync(join(home.path, 'reference/servers.md'), 'utf8')).toContain(
         'Current inventory.',

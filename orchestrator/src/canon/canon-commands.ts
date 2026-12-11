@@ -5,7 +5,6 @@ import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Finding } from '../../../shared/ratchet.ts'
-import { agentRows } from '../agent/agent-registry.ts'
 import { workerHarnessName, workerLaunchEnv } from '../agent/worker-launch-env.ts'
 import { importCanon } from '../doc/canon-import.ts'
 import { nonCurrentCanonCollisionRefusal } from '../doc/canon-import-collision.ts'
@@ -21,7 +20,7 @@ import {
   projectByName,
   projectRepositoryRefusal,
 } from '../project/projects.ts'
-import { neededHarnesses } from '../setup/harness-install-prerequisites.ts'
+import { currentInUseHarnesses } from '../settings/settings-machine-apply-runtime.ts'
 import { productionWorkflowTree } from '../workflow/workflow-tree-store.ts'
 import {
   acceptPackDiff,
@@ -290,7 +289,7 @@ async function canonHydrateCommand(
       flags,
       presentation,
       undefined,
-      neededHarnesses(agentRows()).map(({ harness }) => harness),
+      currentInUseHarnesses(),
     )
     return
   }

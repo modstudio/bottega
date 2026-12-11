@@ -1,10 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { mapUserCanonHomePath, USER_CANON_HOME_MAPPINGS } from '../../../shared/user-canon-home.ts'
 import {
-  appendUserCanonReferenceIndex,
+  mapUserCanonHomePath,
+  mapUserCanonSlug,
+  USER_CANON_HOME_MAPPINGS,
+  userCanonSlugTier,
+  userCanonTierAlwaysOn,
+} from '../../../shared/user-canon-home.ts'
+import {
+  assertUserCanonRenderedEntrySize,
   decideUserCanonHydration,
   mapUserCanonPath,
+  renderUserCanonEntry,
   stripUserCanonManagedMarker,
   stripUserCanonReferenceIndex,
   USER_CANON_MANAGED_MARKER,
@@ -56,6 +63,12 @@ describe('mapUserCanonPath', () => {
         mapUserCanonHomePath(mapping, '.agents/reference/servers.md'),
       ),
     ).toEqual(['reference/servers.md', 'reference/servers.md', 'reference/servers.md'])
+    expect(mapUserCanonSlug(USER_CANON_HOME_MAPPINGS[1], 'reference/servers.md')).toBe(
+      '.agents/reference/servers.md',
+    )
+    expect(userCanonSlugTier('.agents/reference/servers.md')).toBe('reference')
+    expect(userCanonTierAlwaysOn('reference')).toBe(false)
+    expect(userCanonTierAlwaysOn('entry')).toBe(true)
   })
 
   test('an import deletes only absent rows that map to the Claude home', () => {
@@ -91,7 +104,18 @@ describe('mapUserCanonPath', () => {
         '- `/operator/.codex/reference/alpha.md` — Alpha reference\n' +
         '- `/operator/.codex/reference/zulu.md`',
     )
-    expect(stripUserCanonReferenceIndex(appendUserCanonReferenceIndex(stored, index))).toBe(stored)
+    const rendered = renderUserCanonEntry({
+      body: stored,
+      rows: [
+        { slug: 'AGENTS.md', body: stored },
+        { slug: '.agents/reference/alpha.md', body: '# Alpha' },
+      ],
+      mapping: USER_CANON_HOME_MAPPINGS[1],
+      homePath: '/operator/.codex',
+      userHome: '/operator',
+    })
+    expect(rendered).toContain('- `~/.codex/reference/alpha.md`')
+    expect(stripUserCanonReferenceIndex(rendered)).toBe(stored)
   })
 
   test('preserves a hand-written on-demand references section on import', () => {
@@ -101,7 +125,16 @@ describe('mapUserCanonPath', () => {
   })
 
   test('an oversized rendered entry names how to move content on demand', () => {
-    expect(() => appendUserCanonReferenceIndex('a'.repeat(16 * 1024), 'index')).toThrow(
+    expect(() => {
+      const rendered = renderUserCanonEntry({
+        body: 'a'.repeat(16 * 1024),
+        rows: [{ slug: '.agents/reference/index.md', body: 'index' }],
+        mapping: USER_CANON_HOME_MAPPINGS[0],
+        homePath: '/operator/.claude',
+        userHome: '/operator',
+      })
+      assertUserCanonRenderedEntrySize(rendered)
+    }).toThrow(
       `move content into a .agents/reference/ row with \`${PLATFORM_SLUG} doc set --scope canon --user\``,
     )
   })

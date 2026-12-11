@@ -12,6 +12,7 @@ import {
   decideDocRevisionWrite,
   docWriteProjectName,
   globalCanonWriteTargets,
+  forcedDocDelivery,
   injectPackBudgetRefusal,
   MISSING_HOSTED_REVISION_REMEDY,
   referenceWriteRefusal,
@@ -22,6 +23,16 @@ import {
   refuseSettingsAddress,
   userCanonWriteTargets,
 } from './doc-write-allowed.ts'
+
+test('user canon delivery follows its shared path tier while project canon stays demand', () => {
+  const user = { scope: 'canon', subject: null, owner: 'user' }
+  expect(forcedDocDelivery({ ...user, slug: 'AGENTS.md' })).toBe('inject')
+  expect(forcedDocDelivery({ ...user, slug: '.agents/rules/style.md' })).toBe('inject')
+  expect(forcedDocDelivery({ ...user, slug: '.agents/reference/servers.md' })).toBe('demand')
+  expect(
+    forcedDocDelivery({ scope: 'canon', subject: 'bottega', owner: null, slug: 'AGENTS.md' }),
+  ).toBe('demand')
+})
 
 test('inject pack budget decision includes canon and replaces the addressed document', () => {
   const base = {

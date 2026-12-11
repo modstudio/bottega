@@ -9,6 +9,7 @@ import {
   docScopeHasProjectSubject,
 } from '../../../shared/docs.ts'
 import { type Refusal, refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { userCanonSlugTier, userCanonTierAlwaysOn } from '../../../shared/user-canon-home.ts'
 import { composeCanonRows } from '../canon/canon-hydrate.ts'
 import {
   type CanonFinding,
@@ -138,8 +139,19 @@ export function importedDocDelivery(scope: string): 'demand' | undefined {
 }
 
 /** Canon and settings never pack into prompts, whatever the caller asked. */
-export function forcedDocDelivery(scope: string): 'demand' | null {
-  return scope === 'canon' || scope === 'settings' ? 'demand' : null
+export function forcedDocDelivery(input: {
+  scope: string
+  subject: string | null
+  owner: string | null
+  slug: string
+}): 'inject' | 'demand' | null {
+  if (input.scope === 'settings') return 'demand'
+  if (input.scope !== 'canon') return null
+  if (input.owner !== null && input.subject === null) {
+    const tier = userCanonSlugTier(input.slug)
+    if (tier) return userCanonTierAlwaysOn(tier) ? 'inject' : 'demand'
+  }
+  return 'demand'
 }
 
 /** Articles are discovered on demand and never participate in canon or prompt injection. */

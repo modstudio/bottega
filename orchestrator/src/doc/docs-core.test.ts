@@ -212,6 +212,31 @@ describe('scoped operator docs', () => {
     expect(listDocRevisions('canon', null, created.slug, owner)).toHaveLength(1)
   })
 
+  test('owned canon stores delivery from its user-canon tier', async () => {
+    const owner = '01990000-0000-7000-8000-000000000092'
+    const entry = await writeDoc({
+      scope: 'canon',
+      subject: null,
+      owner,
+      slug: 'AGENTS.md',
+      title: 'Personal instructions',
+      body: 'Personal instructions.\n',
+      reason: 'prove entry delivery',
+      allowCanonBootstrap: true,
+    })
+    const reference = await writeDoc({
+      scope: 'canon',
+      subject: null,
+      owner,
+      slug: '.agents/reference/servers.md',
+      title: 'Servers',
+      body: '---\ndescription: Servers\n---\n\n# Servers\n',
+      reason: 'prove reference delivery',
+    })
+    expect(entry.delivery).toBe('inject')
+    expect(reference.delivery).toBe('demand')
+  })
+
   test('canon updates compare the exposed hosted revision in both local write checks', async () => {
     const created = await writeDoc({
       scope: 'canon',

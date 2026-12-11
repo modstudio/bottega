@@ -18,6 +18,8 @@ import { canonFrontmatter } from '../../../../shared/canon-frontmatter.ts'
 import {
   mapUserCanonHomePath,
   USER_CANON_HOME_MAPPINGS,
+  userCanonSlugTier,
+  userCanonTierAlwaysOn,
 } from '../../../../shared/user-canon-home.ts'
 
 const hosted = isHostedMode()
@@ -56,16 +58,18 @@ function instructionReach(slug: string, paths: readonly string[] = []): Instruct
  */
 export function instructionItem(row: CanonRow): InstructionItem {
   const frontmatter = canonFrontmatter(row.body)
-  const rule = USER_CANON_HOME_MAPPINGS.some((mapping) => {
-    const homePath = mapUserCanonHomePath(mapping, row.slug)
-    return Boolean(mapping.rules && homePath?.startsWith(`${mapping.rules.homeDirectory}/`))
-  })
+  const tier = userCanonSlugTier(row.slug)
+  const rule = tier === 'rule'
   const pathScoped = rule && frontmatter?.declaresPaths === true
   const reach = instructionReach(row.slug, pathScoped ? frontmatter.paths : [])
   return {
     slug: row.slug,
     title: row.title,
-    delivery: pathScoped ? 'path' : reach.length ? 'inject' : 'demand',
+    delivery: pathScoped
+      ? 'path'
+      : tier !== null && userCanonTierAlwaysOn(tier)
+        ? 'inject'
+        : 'demand',
     updatedAt: row.updated_at,
     reach,
   }

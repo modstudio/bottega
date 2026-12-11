@@ -16,6 +16,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { StateEnvironment } from '../../../shared/state-directory.ts'
 import {
   mapUserCanonHomePath,
+  mapUserCanonSlug,
   USER_CANON_HOME_MAPPINGS,
   type UserCanonHomeMapping,
 } from '../../../shared/user-canon-home.ts'
@@ -28,11 +29,11 @@ import {
   writeNewSettingsFileAtomically,
 } from '../settings/settings-write.ts'
 import {
-  appendUserCanonReferenceIndex,
+  assertUserCanonRenderedEntrySize,
   decideUserCanonHydration,
+  renderUserCanonEntry,
   USER_CANON_MANAGED_MARKER,
   userCanonHarnessInUse,
-  userCanonReferenceIndex,
 } from './user-canon-home.ts'
 
 export type UserCanonHomeFile = { slug: string; path: string; text: string; mode: number }
@@ -41,6 +42,7 @@ export type UserCanonHomeTarget = {
   path: string
   installed: boolean
   ignoredRunOverride: boolean
+  userHome: string
 }
 export type UserCanonHomePlan = {
   home: UserCanonHomeTarget
@@ -113,7 +115,7 @@ export function userCanonHomesFromEnvironment(
       resolvedOverride && !ignoredRunOverride
         ? resolvedOverride
         : resolve(join(home, mapping.defaultDirectory))
-    return { mapping, path, installed: pathState(path) !== null, ignoredRunOverride }
+    return { mapping, path, installed: pathState(path) !== null, ignoredRunOverride, userHome: home }
   })
 }
 
@@ -194,16 +196,22 @@ export function planUserCanonHome(input: {
   files: UserCanonHomeFile[]
   adopt?: boolean
 }): UserCanonHomePlan {
-  const referenceIndex = userCanonReferenceIndex({
-    homePath: input.home.path,
-    reference: input.home.mapping.reference,
-    rows: input.rows,
-  })
   const renderedRows = input.rows.map((row) =>
     row.slug === input.home.mapping.entry.canon
-      ? { ...row, body: appendUserCanonReferenceIndex(row.body, referenceIndex) }
+      ? {
+          ...row,
+          body: renderUserCanonEntry({
+            body: row.body,
+            rows: input.rows,
+            mapping: input.home.mapping,
+            homePath: input.home.path,
+            userHome: input.home.userHome,
+          }),
+        }
       : row,
   )
+  const entry = renderedRows.find(({ slug }) => slug === input.home.mapping.entry.canon)
+  if (entry) assertUserCanonRenderedEntrySize(entry.body)
   const rows = new Map(
     renderedRows.flatMap((row) => {
       const relativePath = mapUserCanonHomePath(input.home.mapping, row.slug)
@@ -654,15 +662,7 @@ function pathState(path: string): ReturnType<typeof lstatSync> | null {
 }
 
 function mapHomePathToSlug(mapping: UserCanonHomeMapping, path: string): string | null {
-  if (path === mapping.entry.home) return mapping.entry.canon
-  for (const tier of [mapping.rules, mapping.reference]) {
-    if (!tier) continue
-    const prefix = `${tier.homeDirectory}/`
-    if (!path.startsWith(prefix)) continue
-    const name = path.slice(prefix.length)
-    return /^[^/]+\.md$/.test(name) ? `${tier.canonPrefix}${name}` : null
-  }
-  return null
+  return mapUserCanonSlug(mapping, path)
 }
 
 function pathIsWithin(parent: string, path: string): boolean {

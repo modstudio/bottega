@@ -272,8 +272,8 @@ function packBudgetRefusalFor(
 }
 
 async function assertPackSize(input: PackSizeInput): Promise<void> {
-  assertIndividualInjectSize(input)
   if (input.scope === 'canon' && input.owner) return
+  assertIndividualInjectSize(input)
   const measuresPack =
     input.scope === 'canon' ||
     (input.delivery === 'inject' && ['global', 'job', 'project'].includes(input.scope))
@@ -488,7 +488,11 @@ async function writeDocWithOp(
 ): Promise<WrittenDoc> {
   const [secretScan, identity] = docWritePrelude(input)
   const { owner, target, prior } = await resolvedDocWriteState(input, suppliedState)
-  const delivery = forcedDocDelivery(input.scope) ?? input.delivery ?? prior?.delivery ?? 'inject'
+  const delivery =
+    forcedDocDelivery({ scope: input.scope, subject: input.subject, owner, slug: input.slug }) ??
+    input.delivery ??
+    prior?.delivery ??
+    'inject'
   const kind = input.kind ?? prior?.kind ?? 'working'
   const projectName = docWriteProjectName(input.scope, input.subject)
   const articleFields = resolveLocalDocArticleFields(input, prior, kind, projectName)

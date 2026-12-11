@@ -27,3 +27,14 @@ test('nested and non-markdown rule slugs stay on demand', () => {
     expect(instructionItem({ ...row, slug })).toMatchObject({ delivery: 'demand', reach: [] })
   }
 })
+
+test('user canon references stay on demand while listing every harness home path', () => {
+  expect(instructionItem({ ...row, slug: '.agents/reference/servers.md' })).toMatchObject({
+    delivery: 'demand',
+    reach: [
+      { agent: 'Claude Code', path: '~/.claude/reference/servers.md' },
+      { agent: 'Codex', path: '~/.codex/reference/servers.md' },
+      { agent: 'Grok', path: '~/.grok/reference/servers.md' },
+    ],
+  })
+})
