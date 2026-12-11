@@ -25,7 +25,7 @@ const BASELINE_PATH = resolve(ROOT, 'scripts/quality/override-paths.json')
 const BASELINE_FILE = 'scripts/quality/override-paths.json'
 const POLICY_FILE = 'orchestrator/src/refusal-override/refusal-override-policy.ts'
 const OVERRIDE_COMMAND_FILE = 'orchestrator/src/commands/override.ts'
-export const OVERRIDE_SHAPE = /override|bypass|allow-|force-/
+const OVERRIDE_SHAPE = /override|bypass|allow-|force-/
 
 /** Files whose option names are not counted: the entry, or a removed-flag refusal that passes nothing. A `.command('override')` is counted in every file but the override entry. */
 const ALLOWED_FILES: readonly string[] = [
@@ -39,8 +39,8 @@ const ALLOWED_FILES: readonly string[] = [
 ]
 const ALLOWED_PREFIXES: readonly string[] = ['orchestrator/src/refusal-override/']
 
-export type OverridePathFinding = { file: string; line: number; name: string }
-export type OverridePathFindings = {
+type OverridePathFinding = { file: string; line: number; name: string }
+type OverridePathFindings = {
   options: OverridePathFinding[]
   remedies: OverridePathFinding[]
 }
