@@ -104,7 +104,6 @@
     "orchestrator/src/database/database-commands.ts": 1,
     "orchestrator/src/jobs/jobs.ts": 1,
     "orchestrator/src/porting/porting-import-contract.ts": 1,
-    "orchestrator/src/pull-request/override-decision.ts": 1,
     "orchestrator/src/pull-request/pr-admission.ts": 1,
     "orchestrator/src/pull-request/pr-class-guard.ts": 7,
     "orchestrator/src/pull-request/pr-merge.ts": 1,
