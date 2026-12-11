@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  DOC_SHAPE_REFUSALS,
   DOC_SCOPE_ALLOWS_OWNER,
   type DocKind,
   type DocScope,
@@ -367,11 +368,17 @@ function revisionRemedy(
 
 /** Hosted services have no checkout inventory, so they enforce every pure rule except references. */
 export function recordDocLintRefusal(
-  next: Pick<LintableDoc, 'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status'>,
-  current?: Pick<LintableDoc, 'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status'>,
+  next: Pick<LintableDoc, 'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status' | 'form'>,
+  current?: Pick<
+    LintableDoc,
+    'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status' | 'form'
+  >,
 ): string | null {
-  const findings = lintDoc(next)
-  const introduced = current ? introducedDocFindings(lintDoc(current), findings) : findings
+  const shapeRules: ReadonlySet<string> = new Set(Object.keys(DOC_SHAPE_REFUSALS))
+  const lintHostedDoc = (doc: LintableDoc) =>
+    lintDoc(doc).filter(({ rule }) => !shapeRules.has(rule))
+  const findings = lintHostedDoc(next)
+  const introduced = current ? introducedDocFindings(lintHostedDoc(current), findings) : findings
   return docLintRefusal(next, introduced)
 }
 

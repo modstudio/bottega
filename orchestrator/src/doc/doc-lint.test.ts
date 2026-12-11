@@ -63,19 +63,21 @@ describe('stored document lint', () => {
       level: 'error',
       message: 'document body exceeds its form word limit',
       remedy: 'shorten the body to fit its form word limit',
+      wordLimit: 600,
+      wordCount: 601,
     })
   })
 
   test('the word-limit ratchet refuses new and grown violations but allows unchanged and shrunk ones', () => {
     const body = (words: number) =>
       Array.from({ length: words }, (_, index) => `word${index}`).join(' ')
-    const current = doc(body(601), { kind: 'article', form: 'feature' })
+    const current = doc(body(610), { kind: 'article', form: 'feature' })
     expect(storedDocLintRefusal(current, null)).toMatchObject({ code: 'doc.word-limit' })
     expect(storedDocLintRefusal(current, current)).toBeNull()
-    expect(storedDocLintRefusal({ ...current, body: body(602) }, current)).toMatchObject({
+    expect(storedDocLintRefusal({ ...current, body: body(611) }, current)).toMatchObject({
       code: 'doc.word-limit',
     })
-    expect(storedDocLintRefusal({ ...current, body: body(600) }, current)).toBeNull()
+    expect(storedDocLintRefusal({ ...current, body: body(605) }, current)).toBeNull()
   })
 
   test('an article without a written summary gets a non-refusing warning', () => {

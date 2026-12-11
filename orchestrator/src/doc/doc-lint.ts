@@ -20,6 +20,8 @@ export type DocLintFinding = {
   line: number
   message: string
   remedy: string
+  wordLimit?: number
+  wordCount?: number
 }
 
 export type LintableDoc = {
@@ -250,6 +252,8 @@ export function lintDoc(doc: LintableDoc): DocLintFinding[] {
             level: 'error',
             message: 'document body exceeds its form word limit',
             remedy: 'shorten the body to fit its form word limit',
+            wordLimit,
+            wordCount: docWordCount(doc.body),
           },
         ]
       : []
@@ -328,6 +332,25 @@ export function introducedDocFindings(
     remaining.set(fingerprint, count - 1)
     return false
   })
+}
+
+/** Applies the word-limit growth ratchet after the stable finding-tuple comparison. */
+export function introducedDocUpdateFindings(
+  baseline: DocLintFinding[],
+  findings: DocLintFinding[],
+  currentBody: string,
+  nextBody: string,
+): DocLintFinding[] {
+  const introduced = introducedDocFindings(baseline, findings)
+  const wordLimitFinding = findings.find(({ rule }) => rule === 'doc/word-limit')
+  if (
+    wordLimitFinding &&
+    !introduced.includes(wordLimitFinding) &&
+    docWordCount(nextBody) > docWordCount(currentBody)
+  ) {
+    introduced.push(wordLimitFinding)
+  }
+  return introduced
 }
 
 export function docLintRefusal(

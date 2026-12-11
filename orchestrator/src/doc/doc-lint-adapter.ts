@@ -2,14 +2,13 @@
 /** Gathers registered checkout trees for the pure stored-document lint decision. */
 import { existsSync } from 'node:fs'
 import {
-  DOC_WORD_LIMITS,
+  DOC_SHAPE_REFUSALS,
   type DocForm,
   type DocKind,
   type DocStatus,
-  docWordCount,
 } from '../../../shared/docs.ts'
 import { gitAt } from '../../../shared/git.ts'
-import { type Refusal, refusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { canonGitRoot, collectCanonLintInput } from '../canon/canon-files.ts'
 import { type Project, projects } from '../project/projects.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
@@ -18,7 +17,7 @@ import {
   type DocReferenceProject,
   docHasRepositoryReferences,
   docLintRefusal,
-  introducedDocFindings,
+  introducedDocUpdateFindings,
   lintDoc,
 } from './doc-lint.ts'
 import type { CanonWriteTree } from './doc-write-allowed.ts'
@@ -119,7 +118,7 @@ export function storedDocLintRefusal(
   },
   current: StoredDoc | null,
   selectedTree?: CanonWriteTree,
-): string | Refusal | null {
+): Refusal | null {
   const doc = {
     ...next,
     kind: next.kind ?? current?.kind ?? 'working',
@@ -135,39 +134,35 @@ export function storedDocLintRefusal(
       ? collectDocReferenceProjects(current, selectedTree)
       : undefined
   const introduced = current
-    ? introducedDocFindings(lintStoredDoc(current, currentProjects), findings)
+    ? introducedDocUpdateFindings(
+        lintStoredDoc(current, currentProjects),
+        findings,
+        current.body,
+        doc.body,
+      )
     : findings
-  const wordLimitFinding = findings.find(({ rule }) => rule === 'doc/word-limit')
-  if (
-    current &&
-    wordLimitFinding &&
-    !introduced.includes(wordLimitFinding) &&
-    docWordCount(doc.body) > docWordCount(current.body)
-  ) {
-    introduced.push(wordLimitFinding)
-  }
+  const shapeRules: ReadonlySet<string> = new Set(Object.keys(DOC_SHAPE_REFUSALS))
   const otherErrors = introduced.filter(
-    ({ level, rule }) =>
-      level === 'error' && rule !== 'doc/form-missing' && rule !== 'doc/word-limit',
+    ({ level, rule }) => level === 'error' && !shapeRules.has(rule),
   )
-  if (otherErrors.length) return docLintRefusal(doc, introduced)
-  const passable = introduced.find(
-    ({ rule }) => rule === 'doc/form-missing' || rule === 'doc/word-limit',
-  )
+  if (otherErrors.length) return uncodedRefusal(docLintRefusal(doc, introduced)!)
+  const passable = introduced.find(({ rule }) => shapeRules.has(rule))
   if (passable) {
     const address = `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
-    if (passable.rule === 'doc/word-limit') {
+    const code = DOC_SHAPE_REFUSALS[passable.rule as keyof typeof DOC_SHAPE_REFUSALS]
+    if (code === 'doc.word-limit') {
       return refusal(
-        'doc.word-limit',
-        `refusing doc ${address}: ${doc.form} form limit is ${DOC_WORD_LIMITS[doc.form!]} words, but the body has ${docWordCount(doc.body)} words`,
-        overrideRemedy('doc.word-limit'),
+        code,
+        `refusing doc ${address}: ${doc.form} form limit is ${passable.wordLimit} words, but the body has ${passable.wordCount} words`,
+        overrideRemedy(code),
       )
     }
     return refusal(
-      'doc.form-missing',
+      code,
       `refusing doc ${address}: project article has no form`,
-      overrideRemedy('doc.form-missing'),
+      overrideRemedy(code),
     )
   }
-  return docLintRefusal(doc, introduced)
+  const lintRefusal = docLintRefusal(doc, introduced)
+  return lintRefusal ? uncodedRefusal(lintRefusal) : null
 }

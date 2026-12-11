@@ -50,3 +50,37 @@ test('an over-limit write has a coded refusal and a recorded override passes it'
     subject_id: 'project/known/large-feature',
   })
 })
+
+test('clearing a project article form is refused and leaves the stored doc unchanged', async () => {
+  upsertProject({
+    recordId: newRecordId(),
+    name: 'known',
+    path: process.cwd(),
+    settings: {},
+  })
+  const created = await setDoc({
+    scope: 'project',
+    subject: 'known',
+    slug: 'formed-article',
+    title: 'Formed article',
+    body: 'Current prose.',
+    kind: 'article',
+    form: 'feature',
+    audiences: ['technical'],
+    summary: 'An article whose form must not be cleared unnoticed.',
+  })
+
+  const refused = await setDoc({
+    ...created,
+    form: null,
+    body: 'Updated prose.',
+    expectedRevision: created.revision!,
+  }).catch((error: unknown) => error)
+  expect(refused).toBeInstanceOf(RefusalError)
+  expect((refused as RefusalError).refusalDetail).toMatchObject({ code: 'doc.form-missing' })
+  expect(getDoc('project', 'known', created.slug)).toMatchObject({
+    body: 'Current prose.',
+    form: 'feature',
+    revision: created.revision,
+  })
+})

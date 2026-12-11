@@ -427,7 +427,6 @@ function assertDocLint(input: DocWriteInput, prior: Doc | null): void {
   if (skipsProseLint(prior, input)) return
   const refusal = storedDocLintRefusal(input, prior, input.canonTree)
   if (!refusal) return
-  if (typeof refusal === 'string') throw new Error(refusal)
   const code = refusal.code
   const subject = { kind: 'doc', id: `${input.scope}/${input.subject ?? '_'}/${input.slug}` }
   if (code && isPassableRefusalCode(code) && passRefusal(code, subject)) return

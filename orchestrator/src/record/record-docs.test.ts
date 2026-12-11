@@ -24,6 +24,24 @@ describe('record service doc lint', () => {
     expect(recordDocLintRefusal({ ...doc('There are 2 prices.'), kind: 'article' })).toBeNull()
   })
 
+  test('leaves shape guards out of hosted lint decisions', () => {
+    const article = {
+      ...doc('Current prose.'),
+      scope: 'project',
+      subject: PLATFORM_SLUG,
+      kind: 'article' as const,
+      form: null,
+    }
+    expect(recordDocLintRefusal(article)).toBeNull()
+    expect(
+      recordDocLintRefusal({
+        ...article,
+        body: Array.from({ length: 601 }, (_, index) => `word${index}`).join(' '),
+        form: 'feature',
+      }),
+    ).toBeNull()
+  })
+
   test('allows a clean append to a legacy document', () => {
     expect(
       recordDocLintRefusal(
