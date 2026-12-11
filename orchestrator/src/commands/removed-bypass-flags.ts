@@ -1,7 +1,7 @@
 // concern: cli
 /** Refuses the dedicated bypass flags the override entry replaced on doc set, machine migrate and project add|set. Knows their names and the entry form; must not pass or record anything. */
 import { type Command, Option } from 'commander'
-import { refusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { RefusalError } from '../refusal-error.ts'
 import {
   overrideRemedy,
@@ -78,10 +78,26 @@ export function refuseRemovedBypassFlags(options: Record<string, unknown>, verb:
   if (!first) return
   const names = used.map((removed) => optionOf(removed).long).join(' and ')
   throw new RefusalError(
-    refusal(
+    removedFlagRefusal(
       first.removedCode,
       `refusing ${names} on ${verb}: ${used.length === 1 ? 'it was' : 'they were'} removed and pass nothing`,
       overrideRemedy(first.passes),
     ),
   )
+}
+
+/** One literal site per code; the switch has no default, so a new `RemovedCode` fails to compile until it is added. */
+function removedFlagRefusal(
+  code: RemovedCode,
+  condition: string,
+  remedy: ReturnType<typeof overrideRemedy>,
+): Refusal {
+  switch (code) {
+    case 'doc.force-inject-removed':
+      return refusal('doc.force-inject-removed', condition, remedy)
+    case 'database.force-in-flight-removed':
+      return refusal('database.force-in-flight-removed', condition, remedy)
+    case 'project.allow-incomplete-removed':
+      return refusal('project.allow-incomplete-removed', condition, remedy)
+  }
 }
