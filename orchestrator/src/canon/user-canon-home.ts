@@ -77,7 +77,8 @@ export function userCanonReferenceIndex(input: {
 
 function displayUserCanonHomePath(homePath: string, userHome: string): string {
   const fromHome = relative(userHome, homePath)
-  return fromHome === '' || (!isAbsolute(fromHome) && fromHome !== '..' && !fromHome.startsWith('../'))
+  return fromHome === '' ||
+    (!isAbsolute(fromHome) && fromHome !== '..' && !fromHome.startsWith('../'))
     ? posix.join('~', fromHome)
     : homePath
 }

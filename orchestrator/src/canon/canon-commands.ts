@@ -285,12 +285,7 @@ async function canonHydrateCommand(
   presentation: CanonPresentation,
 ): Promise<void> {
   if (flags.has('user')) {
-    await userCanonHydrateCommand(
-      flags,
-      presentation,
-      undefined,
-      currentInUseHarnesses(),
-    )
+    await userCanonHydrateCommand(flags, presentation, undefined, currentInUseHarnesses())
     return
   }
   const project = requestedRepositoryProject(flags)

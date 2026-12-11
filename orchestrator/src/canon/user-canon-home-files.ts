@@ -115,7 +115,13 @@ export function userCanonHomesFromEnvironment(
       resolvedOverride && !ignoredRunOverride
         ? resolvedOverride
         : resolve(join(home, mapping.defaultDirectory))
-    return { mapping, path, installed: pathState(path) !== null, ignoredRunOverride, userHome: home }
+    return {
+      mapping,
+      path,
+      installed: pathState(path) !== null,
+      ignoredRunOverride,
+      userHome: home,
+    }
   })
 }
 

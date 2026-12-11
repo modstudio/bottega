@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { DOC_SCOPES } from '../../../shared/docs.ts'
 import { renderRefusal } from '../../../shared/refusal.ts'
 import { decideUserCanonImport } from '../canon/canon-write-gate.ts'
@@ -11,8 +11,8 @@ import {
   canonRemovalRefusal,
   decideDocRevisionWrite,
   docWriteProjectName,
-  globalCanonWriteTargets,
   forcedDocDelivery,
+  globalCanonWriteTargets,
   injectPackBudgetRefusal,
   MISSING_HOSTED_REVISION_REMEDY,
   referenceWriteRefusal,
@@ -30,7 +30,7 @@ test('user canon delivery follows its shared path tier while project canon stays
   expect(forcedDocDelivery({ ...user, slug: '.agents/rules/style.md' })).toBe('inject')
   expect(forcedDocDelivery({ ...user, slug: '.agents/reference/servers.md' })).toBe('demand')
   expect(
-    forcedDocDelivery({ scope: 'canon', subject: 'bottega', owner: null, slug: 'AGENTS.md' }),
+    forcedDocDelivery({ scope: 'canon', subject: PLATFORM_NAME, owner: null, slug: 'AGENTS.md' }),
   ).toBe('demand')
 })
 

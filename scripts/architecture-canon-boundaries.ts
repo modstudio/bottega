@@ -131,6 +131,7 @@ const canonCommandBoundarySpecs: ImportBoundary[] = [
       `${source}canon-mirror.ts`,
       `${source}user-canon-commands.ts`,
       'orchestrator/src/agent/worker-launch-env.ts',
+      'orchestrator/src/agent/agent-registry.ts',
       'orchestrator/src/settings/settings-machine-apply-runtime.ts',
       'orchestrator/src/doc/docs.ts',
       'orchestrator/src/doc/doc-authoritative-read.ts',
