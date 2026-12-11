@@ -44,7 +44,7 @@ export type PresenceFact = {
 }
 export type Audience =
   | { kind: 'operator' }
-  | { kind: 'architects'; value?: string; all?: true }
+  | { kind: 'architects'; value?: string; all?: true; machine?: string }
   | { kind: 'spaces' }
   | { kind: 'project'; value: string }
   | { kind: 'workers'; value: string }
@@ -57,6 +57,13 @@ export function parseAudience(expression: string): Audience {
   if (expression === 'operator') return { kind: 'operator' }
   if (expression === 'architects') return { kind: 'architects' }
   if (expression === 'architects:all') return { kind: 'architects', all: true }
+  const qualifiedArchitects = /^architects:([^@]+)@([^@]+)$/.exec(expression)
+  if (qualifiedArchitects?.[1]?.trim() && qualifiedArchitects[2]?.trim())
+    return {
+      kind: 'architects',
+      value: qualifiedArchitects[1],
+      machine: qualifiedArchitects[2],
+    }
   if (expression.startsWith('architects:') && expression.slice('architects:'.length).trim())
     return { kind: 'architects', value: expression.slice('architects:'.length) }
   if (expression === 'spaces') return { kind: 'spaces' }
@@ -155,6 +162,17 @@ export function architectsPostingRefusal(
   return null
 }
 
+export function architectMachineRefusal(
+  audience: Audience,
+  registeredMachineNames: readonly string[],
+): string | null {
+  if (audience.kind !== 'architects' || !audience.machine) return null
+  const names = [...new Set(registeredMachineNames)].sort()
+  if (names.includes(audience.machine)) return null
+  const registered = names.length > 0 ? names.join(', ') : 'none'
+  return `unknown board machine ${audience.machine}; registered machines: ${registered}; use architects:<project>@<registered-machine>`
+}
+
 export function runAudienceRefusal(
   audience: Audience,
   author: 'operator' | 'architect',
@@ -188,7 +206,10 @@ export function resolveAudience(
     const project = audience.all ? null : (audience.value ?? postingProject)
     return readers(
       live.filter(
-        (row) => row.role === 'architect' && (project === null || row.project === project),
+        (row) =>
+          row.role === 'architect' &&
+          (project === null || row.project === project) &&
+          (!audience.machine || row.machine === audience.machine),
       ),
     )
   }

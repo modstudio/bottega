@@ -28,6 +28,7 @@ import {
   type Audience,
   acknowledgementRefusal,
   architectIdentity,
+  architectMachineRefusal,
   architectsPostingRefusal,
   BOARD_DUPLICATE_WINDOW_MS,
   BOARD_POST_RATE_WINDOW_MS,
@@ -434,6 +435,7 @@ function validateArchitectAudience(
   project: string | null,
   cwd: string,
   database: ReturnType<typeof writableDb>,
+  postingMachine: string,
 ): void {
   if (actor.kind === 'architect' && !project && audience.kind !== 'architects')
     throw new Error(
@@ -441,6 +443,11 @@ function validateArchitectAudience(
     )
   const refusal = architectsPostingRefusal(audience, project)
   if (refusal) throw new Error(refusal)
+  const machineRefusal = architectMachineRefusal(audience, [
+    postingMachine,
+    ...presenceFacts(database).map((fact) => fact.machine),
+  ])
+  if (machineRefusal) throw new Error(machineRefusal)
   if (audience.kind !== 'architects') return
   if (audience.value && !projects(undefined, database).some((item) => item.name === audience.value))
     throw new Error(
@@ -653,7 +660,7 @@ export function insertRootMessage(
   const locality = rootMessageLocality(input, audienceExpression)
   validateRunAudience(audience, actor, database)
   const origin = resolvePostOrigin(actor, env, cwd, database)
-  validateArchitectAudience(actor, audience, origin.project, cwd, database)
+  validateArchitectAudience(actor, audience, origin.project, cwd, database, postingMachine)
   const purpose = rootPurpose(kind, input, audience, actor, origin.project)
   const senderTags = senderBoardTags(input)
   const deadlineMs = input.deadlineMs ?? BOARD_DEFAULT_ACK_DEADLINE_MS

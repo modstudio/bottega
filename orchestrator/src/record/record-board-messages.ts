@@ -13,6 +13,7 @@ import { nullableRecordIso, recordDate } from '../../../shared/record-timestamp.
 import {
   type Audience,
   acknowledgementRefusal,
+  architectMachineRefusal,
   architectsPostingRefusal,
   audienceDescription,
   BOARD_DUPLICATE_WINDOW_MS,
@@ -481,16 +482,16 @@ export async function postHostedBoardMessage(
     tags,
     clock,
   }
-  const message = await withBoardTenant(
-    input,
-    true,
-    async (tx) =>
+  const message = await withBoardTenant(input, true, async (tx) => {
+    await validateHostedMachineAudience(tx, audience)
+    return (
       (await postOutsidePath(tx, values, {
         existing: existingOrConflict,
         insertTags: insertBoardMessageTags,
         view: viewById,
-      })) ?? postMember(tx, values),
-  )
+      })) ?? postMember(tx, values)
+    )
+  })
   return hostedBoardWriteServerResponse(input.id, message)
 }
 
@@ -550,6 +551,22 @@ async function prepareHostedPost(
   }
 }
 
+async function validateHostedMachineAudience(tx: SQL, audience: Audience): Promise<void> {
+  if (audience.kind !== 'architects' || !audience.machine) return
+  const rows = (await tx`
+    SELECT DISTINCT COALESCE(short_name, display_name, name) AS name
+    FROM machine
+    WHERE user_id=nullif(current_setting('app.user_id', true), '')::uuid
+      AND retired_at IS NULL
+    ORDER BY name
+  `) as { name: string }[]
+  const refusal = architectMachineRefusal(
+    audience,
+    rows.map((row) => String(row.name)),
+  )
+  if (refusal) throw new RecordBoardError(refusal, 400)
+}
+
 export async function postHostedBoardNoticeInTransaction(
   tx: SQL,
   input: HostedBoardPostInput & { userId: string },
@@ -566,6 +583,7 @@ export async function postHostedBoardNoticeInTransaction(
     ...senderTags,
     ...inferredBoardTags(input.body, senderTags, input.currentTaskKey ?? null),
   ]
+  await validateHostedMachineAudience(tx, audience)
   const prepared = await prepareHostedPost(
     tx,
     audience,
