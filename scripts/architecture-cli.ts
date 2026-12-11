@@ -17,6 +17,7 @@ export const cliConcernEntries = [
   'orchestrator/src/database/db.ts',
   'orchestrator/src/refusal-override/refusal-override-pass.ts',
   'orchestrator/src/refusal-override/refusal-override-policy.ts',
+  'orchestrator/src/refusal-override/refusal-override-vocabulary.ts',
   'orchestrator/src/release/release-rung-runner.ts',
   'orchestrator/src/run/exec.ts',
   'orchestrator/src/workflow/workflow-text.ts',
@@ -89,7 +90,14 @@ export const cliModules = [
       'cli/storage-report.ts',
     ],
   },
-  { file: 'cli/override-flags.ts', allowed: ['shared/brand.ts', 'shared/refusal.ts'] },
+  {
+    file: 'cli/override-flags.ts',
+    allowed: [
+      'orchestrator/src/refusal-override/refusal-override-vocabulary.ts',
+      'shared/brand.ts',
+      'shared/refusal.ts',
+    ],
+  },
   {
     file: 'cli/refusal-pass-adapter.ts',
     allowed: [

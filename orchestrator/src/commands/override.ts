@@ -8,6 +8,12 @@ export function register(program: Command): void {
   const family = program
     .command('override')
     .description('inspect and prepare recorded overrides')
+    .addHelpText(
+      'after',
+      `\nAn agent bypass states how the refusal was judged with ${PLATFORM_SLUG} --override <code> --reason <why> --disposition <false-positive|disproportionate|accepted> before the command; the default is accepted. ` +
+        `The first bypass of a code judged false-positive or disproportionate files one note for it and each later one adds a sighting to that note. ` +
+        `An accepted bypass and any user override file no note, and a user override ignores --disposition. A note that cannot be filed prints one line naming the remedy and never undoes the pass.`,
+    )
     .allowExcessArguments(false)
   family
     .command('report')

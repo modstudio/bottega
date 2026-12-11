@@ -193,6 +193,7 @@ test('a request without a ruling is an agent bypass', async () => {
     code: BYPASSABLE,
     reason: 'why',
     type: 'bypass',
+    disposition: 'accepted',
     rulingId: null,
   })
 })
@@ -263,4 +264,38 @@ test('a question number resolves through the identity owner, and an unplaced num
   const id = seedQuestion(81005)
   expect(await askFor('81005')).toMatchObject({ rulingId: id })
   await expect(askFor('81999')).rejects.toThrow(/refusal-override\.ruling-unproven/)
+})
+
+test('a stated disposition is recorded on the row, and a user override ignores it', async () => {
+  const database = store()
+  const flags = { override: BYPASSABLE, reason: 'the tier is out of proportion' }
+  installOverrideRequest(
+    await buildOverrideRequest(database, { ...flags, disposition: 'disproportionate' }),
+    { list: async () => [], file: async () => undefined },
+  )
+  passRefusal(BYPASSABLE, subject, database, 'bypassable')
+  const ruling = seedQuestion(90210)
+  installOverrideRequest(
+    await buildOverrideRequest(db(), {
+      ...flags,
+      ruling,
+      disposition: 'false-positive',
+    }),
+  )
+  passRefusal(BYPASSABLE, { kind: 'branch', id: 'second' }, database, 'bypassable')
+  expect(
+    database.query('SELECT type,disposition,ruling_id FROM refusal_override ORDER BY rowid').all(),
+  ).toEqual([
+    { type: 'bypass', disposition: 'disproportionate', ruling_id: null },
+    { type: 'user', disposition: 'accepted', ruling_id: ruling },
+  ])
+})
+
+test('an unknown disposition and a disposition without an override are refused at the edge', () => {
+  expect(
+    overrideFlagsRefusal({ override: BYPASSABLE, reason: 'why', disposition: 'nonsense' })?.code,
+  ).toBe('refusal-override.disposition-unknown')
+  expect(overrideFlagsRefusal({ disposition: 'accepted' })?.code).toBe(
+    'refusal-override.disposition-without-override',
+  )
 })

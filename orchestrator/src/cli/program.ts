@@ -63,6 +63,10 @@ export const program = new Command()
   .option('--override <code>', 'pass one coded refusal once; needs --reason')
   .option('--reason <text>', 'why the refusal named by --override does not apply')
   .option('--ruling <question-id>', 'the question the user answered to confirm --override')
+  .option(
+    '--disposition <how>',
+    'how an agent bypass is judged: false-positive, disproportionate or accepted (default)',
+  )
   .enablePositionalOptions()
   .exitOverride()
   .configureOutput({
@@ -79,9 +83,19 @@ export const program = new Command()
 
 // The override flags are validated once here; each refusal site then asks `passRefusal`.
 program.hook('preAction', async (root) => {
-  const flags = root.opts<{ override?: string; reason?: string; ruling?: string }>()
+  const flags = root.opts<{
+    override?: string
+    reason?: string
+    ruling?: string
+    disposition?: string
+  }>()
   // The binary's dispatcher may already have installed a request; only this argv's own flags replace it.
-  if (flags.override === undefined && flags.reason === undefined && flags.ruling === undefined)
+  if (
+    flags.override === undefined &&
+    flags.reason === undefined &&
+    flags.ruling === undefined &&
+    flags.disposition === undefined
+  )
     return
   const [{ applyOverrideFlags }, { db }] = await Promise.all([
     import('../refusal-override/refusal-override-pass.ts'),
