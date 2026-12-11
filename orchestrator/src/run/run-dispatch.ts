@@ -25,7 +25,6 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type MachineLevel, readMachineValue } from '../../../shared/machine-config.ts'
 import { pidAlive } from '../../../shared/process-identity.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
@@ -44,7 +43,6 @@ import { effectiveMcpRequest, type McpRequest, storedMcpRequest } from '../mcp/m
 import { projectByName } from '../project/projects.ts'
 import { signedInRecordUserId } from '../record/record-attribution.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
-import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import type { DetachSpec } from '../route/failover.ts'
 import {
   boardHeartbeatArmCommand,
@@ -158,15 +156,7 @@ function assertHeartbeatAllowsDispatch(): void {
   ) {
     return
   }
-  throw new Error(
-    renderRefusal(
-      refusal(
-        HEARTBEAT_REQUIRED_REFUSAL_CODE,
-        decision.message,
-        overrideRemedy(HEARTBEAT_REQUIRED_REFUSAL_CODE),
-      ),
-    ),
-  )
+  throw new Error(decision.message)
 }
 
 function detachedProject(cwd: string, spec: DetachSpec) {

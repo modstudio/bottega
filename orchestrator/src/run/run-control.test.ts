@@ -63,9 +63,11 @@ beforeEach(() => {
   priorEnv.CLAUDE_CODE_SESSION_ID = process.env.CLAUDE_CODE_SESSION_ID
   priorEnv.BOTTEGA_DEPTH = process.env.BOTTEGA_DEPTH
   priorEnv.BOTTEGA_EXEC_PATH = process.env.BOTTEGA_EXEC_PATH
+  priorEnv.BOTTEGA_HEARTBEAT_PROCESS_LIST = process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
   process.env.CLAUDE_CODE_SESSION_ID = 'orch-test-session'
   delete process.env.BOTTEGA_DEPTH
   process.env.BOTTEGA_EXEC_PATH = '/usr/bin/true'
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = '1 /tmp/orch-heartbeat.sh orch-test-session'
 })
 afterEach(() => {
   if (priorEnv.CLAUDE_CODE_SESSION_ID === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
@@ -74,6 +76,9 @@ afterEach(() => {
   else process.env.BOTTEGA_DEPTH = priorEnv.BOTTEGA_DEPTH
   if (priorEnv.BOTTEGA_EXEC_PATH === undefined) delete process.env.BOTTEGA_EXEC_PATH
   else process.env.BOTTEGA_EXEC_PATH = priorEnv.BOTTEGA_EXEC_PATH
+  if (priorEnv.BOTTEGA_HEARTBEAT_PROCESS_LIST === undefined)
+    delete process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
+  else process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = priorEnv.BOTTEGA_HEARTBEAT_PROCESS_LIST
 })
 
 describe('inherited resume launch', () => {

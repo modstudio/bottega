@@ -5,7 +5,6 @@ import type { Database } from 'bun:sqlite'
 import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { branchVerdictRemedy } from '../branch/branch-prune-remedy.ts'
 import { isPruneSafeLandingState } from '../branch/branch-state.ts'
 import { branchesReport, pruneBranch } from '../branch/branches.ts'
@@ -20,7 +19,6 @@ import { gitResult, repoRootOf, targetGitEnvironment } from '../git/git-environm
 import { projectAt, projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
-import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { currentOrphanProcesses } from '../resources/process-inventory.ts'
 import { refGuardDirectory } from '../resources/ref-guard.ts'
 import { parseRetainedRef } from '../resources/resource-inventory.ts'
@@ -573,15 +571,7 @@ function assertHeartbeatAllowsCloseOut(
   ) {
     return
   }
-  throw new Error(
-    renderRefusal(
-      refusal(
-        HEARTBEAT_REQUIRED_REFUSAL_CODE,
-        decision.message,
-        overrideRemedy(HEARTBEAT_REQUIRED_REFUSAL_CODE),
-      ),
-    ),
-  )
+  throw new Error(decision.message)
 }
 
 const silentPresentation: CleanupPresentation = {

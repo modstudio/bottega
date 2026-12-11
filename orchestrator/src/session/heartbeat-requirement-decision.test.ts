@@ -28,7 +28,9 @@ describe('session heartbeat requirement', () => {
       kind: 'refuse',
       message:
         'no heartbeat is armed for session session-a\n' +
-        'cleared by: Arm under Monitor: heartbeat session-a',
+        'refusal: session.heartbeat-unarmed\n' +
+        'cleared by: Arm under Monitor: heartbeat session-a\n' +
+        'cleared by: rerun with bottega --override session.heartbeat-unarmed --reason <why the refusal does not apply> before the command; add --ruling <question id> when the user confirmed it',
     })
   })
 

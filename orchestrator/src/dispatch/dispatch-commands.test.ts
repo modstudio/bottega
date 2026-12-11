@@ -26,14 +26,19 @@ import { harnessCursorAdapter } from './keyed-run-cursor-admission-adapter.ts'
 function harnessSessionHooks(prefix: string): { session: string } {
   const state = { session: '' }
   let saved: string | undefined
+  let savedProcessList: string | undefined
   beforeEach(() => {
     saved = process.env.CLAUDE_CODE_SESSION_ID
+    savedProcessList = process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
     state.session = `${prefix}-${newRecordId()}`
     process.env.CLAUDE_CODE_SESSION_ID = state.session
+    process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = `1 /tmp/orch-heartbeat.sh ${state.session}`
   })
   afterEach(() => {
     if (saved === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
     else process.env.CLAUDE_CODE_SESSION_ID = saved
+    if (savedProcessList === undefined) delete process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
+    else process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = savedProcessList
   })
   return state
 }

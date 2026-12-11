@@ -2,6 +2,8 @@
 /** Decides whether a session may dispatch or close out without an armed heartbeat. */
 
 import { isOperatorSession } from '../../../shared/caller-classification.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 
 export const HEARTBEAT_REQUIRED_REFUSAL_CODE = 'session.heartbeat-unarmed' as const
 
@@ -27,6 +29,11 @@ export function heartbeatRequirementDecision(input: {
   if (input.point === 'close-out' && !input.liveWork) return { kind: 'allow' }
   return {
     kind: 'refuse',
-    message: `no heartbeat is armed for session ${sessionId}\ncleared by: ${input.armCommand}`,
+    message: renderRefusal(
+      refusal(HEARTBEAT_REQUIRED_REFUSAL_CODE, `no heartbeat is armed for session ${sessionId}`, [
+        { kind: 'edit', text: input.armCommand },
+        overrideRemedy(HEARTBEAT_REQUIRED_REFUSAL_CODE),
+      ]),
+    ),
   }
 }
