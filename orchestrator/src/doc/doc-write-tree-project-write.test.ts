@@ -124,6 +124,8 @@ test('a project doc branch-only citation requires the subject worktree named by 
     'article',
     '--audience',
     'technical',
+    '--form',
+    'feature',
     '--reason',
     'test branch citation',
   ]

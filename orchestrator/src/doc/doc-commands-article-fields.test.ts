@@ -8,6 +8,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { register } from '../commands/docs.ts'
 import { drainStdout } from '../commands/support.ts'
 import { upsertProject } from '../project/projects.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { addSubject } from '../subject/subjects.ts'
 
 async function command(args: string[], stdin = '') {
@@ -176,6 +177,8 @@ test(`${PLATFORM_SLUG} doc commands preserve, clear, and list article fields by 
         'article',
         '--audience',
         'technical',
+        '--form',
+        'feature',
         '--article-subject',
         'Product',
         '--related-subject',
@@ -291,9 +294,18 @@ test(`${PLATFORM_SLUG} doc commands preserve, clear, and list article fields by 
     ],
   ] as const
   for (const [flag, expected] of clearCases) {
-    expect(await command(setArgs('pricing-own', flag), 'Cleared one field.')).toMatchObject({
-      code: 0,
-    })
+    if (flag === '--no-form') {
+      installOverrideRequest({
+        code: 'doc.form-missing',
+        reason: 'this fixture proves the CLI can explicitly clear through the override',
+        type: 'bypass',
+        rulingId: null,
+      })
+    }
+    const result = await command(setArgs('pricing-own', flag), 'Cleared one field.').finally(() =>
+      installOverrideRequest(null),
+    )
+    expect(result).toMatchObject({ code: 0 })
     expect(await show('pricing-own')).toMatchObject(expected)
   }
 })
