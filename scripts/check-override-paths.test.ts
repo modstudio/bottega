@@ -46,7 +46,7 @@ test('an option reports its own line inside a chain', () => {
   expect(find(commandFile(body)).options[0]?.line).toBe(5)
 })
 
-test('MCP input keys are found under ask and the hub mcp file', () => {
+test('MCP input keys are found under ask and the tracker mcp file', () => {
   const shape = `const shape = { force_inject: z.string() }`
   const found = find({ 'orchestrator/src/ask/a.ts': shape, 'hub/src/mcp.ts': shape })
   expect(found.options).toHaveLength(2)
