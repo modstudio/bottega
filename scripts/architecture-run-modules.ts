@@ -65,7 +65,7 @@ export const runModuleSpecs = [
     file: 'orchestrator/src/run/run-subscription-prices.ts',
     allowed: [
       '../../../shared/config-client.ts',
-      '../config/config-service.ts',
+      '../config/machine-settings.ts',
       './run-subscription-cost.ts',
       './run-subscription-cost-store.ts',
     ],

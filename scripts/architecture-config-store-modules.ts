@@ -1,5 +1,5 @@
 // concern: architecture-config-store
-/** Declares the one config-store module and the P1 allowance that must shrink to empty in P4. */
+/** Declares the one config-store module, with no consumer exceptions. */
 
 import { dirname, normalize } from 'node:path'
 
@@ -81,9 +81,10 @@ export const configStoreModules = [
     '../../../shared/record-space-owner-destination.ts',
     '../../../shared/record-space-membership.ts',
     '../../../shared/record-write-space.ts',
-    '../config/credential-service.ts',
+    '../../../shared/refusal.ts',
     '../config/personal-config-write-destination.ts',
     '../project/projects.ts',
+    '../record/record-project-destination-client.ts',
     './record-client.ts',
     './legacy-reader.ts',
     './migrate-service.ts',
@@ -91,20 +92,17 @@ export const configStoreModules = [
   ]),
 ]
 
-const primitiveImportAllowance = [
-  'hub/src/typed-question-service.ts',
-  'orchestrator/src/config/config-service-entry-operations.ts',
-  'orchestrator/src/config/config-service.ts',
-  'orchestrator/src/config/credential-service.ts',
+const configConsumerImportAllowance = [] as const
+
+// These modules implement key custody or legacy key rotation rather than consuming config values.
+const configCryptoLayerImportAllowance = [
   'orchestrator/src/config/data-key-access.ts',
-  'orchestrator/src/config/named-space-config.ts',
-  'orchestrator/src/config/secret-write-target.ts',
+  'orchestrator/src/config/machine-identity.ts',
   'orchestrator/src/record/record-api-machine-key-claim-routes.ts',
   'orchestrator/src/record/record-config.ts',
   'shared/hosted-secret-opening.ts',
   'shared/hosted-secret-row.ts',
   'shared/machine-key-store.ts',
-  'shared/typed-question/client.ts',
 ] as const
 
 export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
@@ -112,7 +110,7 @@ export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
     name: 'config-values-have-one-service',
     severity: 'error' as const,
     comment:
-      'Config lookup, sealing, opening, and config_value record calls belong to orchestrator config-store and shared/config-store*.ts; the named DEV-2761 P1 allowance only shrinks.',
+      'Config consumers use config-store; only named key-custody and legacy-rotation layers may import crypto primitives.',
     from: {
       path: '^(?:orchestrator|hub|shared)/',
       pathNot: [
@@ -121,14 +119,14 @@ export function configStoreOnePlaceRule(exactPath: (path: string) => string) {
         exactPath('orchestrator/src/config-store/service.ts'),
         exactPath('orchestrator/src/config-store/runtime.ts'),
         '(?:\\.test|\\.fixture)\\.ts$|^orchestrator/test/',
-        ...primitiveImportAllowance.map(exactPath),
+        ...configConsumerImportAllowance.map(exactPath),
+        ...configCryptoLayerImportAllowance.map(exactPath),
       ],
     },
     to: {
       path: [
         'shared/secret-envelope.ts',
         'shared/hosted-secret-opening.ts',
-        'shared/credential-value.ts',
         'orchestrator/src/config-store/record-client.ts',
       ]
         .map(exactPath)

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import type { OptionalCredentialResolver, ProjectCredentialTarget } from './credential-service.ts'
+import type { ProjectConfigTarget as ProjectCredentialTarget } from '../config-store/runtime.ts'
+import type { GitHubCredentialResolver as OptionalCredentialResolver } from './github-token.ts'
 import { githubTokenEnvironment, githubTokenEnvironmentForRepository } from './github-token.ts'
 
 const project = (name: string, recordId: string | null): ProjectCredentialTarget => ({
@@ -15,8 +16,7 @@ test('owner token wins, general token falls back, and absence leaves GH_TOKEN un
     { values: {}, expected: undefined },
   ] as const
   for (const { values, expected } of cases) {
-    const environment = await githubTokenEnvironment('Acme', null, async (identity) => {
-      const path = [identity.provider, identity.name, identity.type].filter(Boolean).join('/')
+    const environment = await githubTokenEnvironment('Acme', null, async (path) => {
       const value = values[path as keyof typeof values]
       return value ? { state: 'resolved', value } : { state: 'absent' }
     })
@@ -75,8 +75,8 @@ test('repository origins derive a normalized owner token without spawning', asyn
       '/fixture/repository',
       null,
       () => ({ exitCode: 0, stdout: remote }),
-      async (identity) => {
-        identities.push([identity.provider, identity.name, identity.type].filter(Boolean).join('/'))
+      async (path) => {
+        identities.push(path)
         return { state: 'resolved', value: 'owner-token' }
       },
     )

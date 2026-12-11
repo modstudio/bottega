@@ -9,10 +9,6 @@ import { fileBackedSecretPaths } from '../../../shared/file-backed-secret-paths.
 import { type MachineLevel, setMachineValue } from '../../../shared/machine-config.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { resolveStatePaths } from '../../../shared/state-directory.ts'
-import {
-  migrateLegacyEnvironmentSecrets,
-  restoreLegacyEnvironmentSecrets,
-} from '../config/config-service.ts'
 import { linkedWorktreeDatabaseInitializationMessage } from '../database/database-location.ts'
 import { checkpointAndCloseDatabase, DATABASE_RESOLUTION } from '../database/db.ts'
 import {
@@ -232,8 +228,7 @@ export async function prepareSetupStateFileMigration(): Promise<PreparedStateFil
 
 export async function restoreSetupEnvironment(directory: string): Promise<void> {
   await restoreOperatorEnvironmentBackup(directory, {
-    restoreSecrets: (migrations) =>
-      migrations.length ? restoreLegacyEnvironmentSecrets(migrations) : Promise.resolve(),
+    restoreSecrets: () => Promise.resolve(),
     restoreSettings: (migrations) => restoreStoredSettingsEnvironmentNames(migrations),
     restoreRegister: restoreMigratedProjectRows,
     checkpointAndCloseStore: checkpointAndCloseDatabase,
@@ -322,19 +317,7 @@ export const setupEnvironmentService = {
       const report = await migrateOperatorEnvironmentAfterRecordAuthority(initial, homedir(), {
         platform: process.platform,
         backupRoot: resolveStatePaths(process.env).orchestratorDirectory,
-        migrateSecrets: async (record) => {
-          if (initial.action === 'local-authoritative') {
-            notes.push('no hosted record: nothing to migrate')
-            return []
-          }
-          if (!runSessionRequiredSteps) return []
-          try {
-            return await migrateLegacyEnvironmentSecrets(undefined, { migrated: record })
-          } catch (error) {
-            if (waitOnSessionError(error)) return []
-            throw error
-          }
-        },
+        migrateSecrets: async () => [],
         migrateRegister: () => migrateProjectSettingsText(environmentSettingsDecision),
         migrateSettings: async () => {
           if (!runSessionRequiredSteps || recordSessionUnavailable) return []

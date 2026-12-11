@@ -2,7 +2,6 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { PGlite } from '@electric-sql/pglite'
 import type { SQL } from 'bun'
 import { configClient } from '../../../shared/config-client.ts'
-import { resolveHostedCredential } from '../../../shared/credential-value.ts'
 import { CONFIG_SECRETS_PAGE_LIMIT } from '../../../shared/record-paging-contract.ts'
 import { createHostedRecordFixture, pgliteSql } from '../../test/fixtures/hosted-record.ts'
 import { idleRecordApiDeps, idleSubjectDeps } from '../../test/fixtures/record-api.ts'
@@ -117,63 +116,6 @@ test('config secret client collects 2x cap plus one rows across every page', asy
   expect(paths[0]).toBe('/v1/config/secrets?limit=100&environment=local')
   expect(paths[1]).toContain('after=01990000-0000-7000-8000-000000000100')
   expect(paths[2]).toContain('after=01990000-0000-7000-8000-000000000200')
-})
-
-test('resolveHostedCredential filters secret and preference requests by the complete address', async () => {
-  const paths: string[] = []
-  const transport = async (input: RequestInfo | URL) => {
-    const url = new URL(String(input))
-    paths.push(`${url.pathname}${url.search}`)
-    if (url.pathname === '/v1/whoami')
-      return Response.json({
-        user: { id: userId },
-        activeSpaceId: spaceId,
-        personalSpaceId: spaceId,
-        memberships: [],
-      })
-    if (url.pathname === '/v1/config/credential-preferences') {
-      const expected = {
-        projectId: '',
-        provider: 'typesafe',
-        name: 'worker',
-        type: 'api-key',
-        mode: 'default',
-        environment: 'local',
-      }
-      if (Object.entries(expected).some(([key, value]) => url.searchParams.get(key) !== value))
-        return Response.json({ error: 'unfiltered preference request' }, { status: 500 })
-      return Response.json({ items: [] })
-    }
-    if (url.pathname === '/v1/config/secrets') return Response.json({ items: [], nextCursor: null })
-    return Response.json({ error: 'unexpected route' }, { status: 500 })
-  }
-  const client = configClient(
-    { BOTTEGA_RECORD_API_URL: 'https://record.example.test' },
-    transport,
-    'token',
-  )
-  await resolveHostedCredential(
-    {
-      provider: 'typesafe',
-      name: 'worker',
-      type: 'api-key',
-      mode: 'default',
-      environment: 'local',
-      projectId: null,
-      spaceName: 'config-secrets-paging',
-      destinationSpaceId: spaceId,
-    },
-    client,
-  )
-  const secretPaths = paths.filter((path) => path.startsWith('/v1/config/secrets?'))
-  expect(secretPaths.length).toBeGreaterThan(0)
-  for (const path of secretPaths) {
-    const query = new URL(path, 'https://record.example.test').searchParams
-    expect(query.get('provider')).toBe('typesafe')
-    expect(query.get('name')).toBe('worker')
-  }
-  expect(paths).not.toContain('/v1/config/secrets')
-  expect(paths).not.toContain('/v1/config/credential-preferences')
 })
 
 test('credential preference route and client select only the keyed project preference and fallback', async () => {

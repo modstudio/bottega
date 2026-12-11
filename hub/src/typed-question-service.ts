@@ -2,7 +2,6 @@
 /** Asks and records hub-owned typed questions without exposing failures to callers. */
 
 import type { Database } from 'bun:sqlite'
-import { resolveActiveSpaceCredentialValue } from '../../shared/credential-value.ts'
 import { newRecordId } from '../../shared/record-id.ts'
 import {
   askTypedQuestionClient,
@@ -46,7 +45,7 @@ const dependencies: Dependencies = {
 
 export async function typedQuestionCredentialAvailability(reasonPrefix: string) {
   try {
-    const credential = await resolveTypesafeCredential(resolveActiveSpaceCredentialValue)
+    const credential = await resolveTypesafeCredential()
     return credential.kind === 'resolved'
       ? ({ available: true } as const)
       : ({

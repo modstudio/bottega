@@ -34,7 +34,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/self-spawn.ts',
       '../../../shared/state-directory.ts',
       '../agent/claude-oauth-token.ts',
-      '../config/credential-service.ts',
+      '../config-store/runtime.ts',
     ],
     typeOnlyAllowed: ['../project/projects.ts'],
     reason:
@@ -199,7 +199,6 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './environment-name-migration.ts',
       './launchd-owners.ts',
       './setup-state-file.ts',
-      '../config/config-service.ts',
     ],
     typeOnlyAllowed: [],
     reason:

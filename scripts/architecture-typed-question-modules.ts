@@ -21,7 +21,8 @@ export const typedQuestionModules = [
     '../config-client.ts',
     '../config-read-memo.ts',
     '../credential.ts',
-    '../credential-value.ts',
+    '../config-store-read.ts',
+    '../record-session.ts',
     '../process-memo.ts',
     './registry.ts',
     '../bounded-fetch.ts',
@@ -97,7 +98,6 @@ export const typedQuestionModules = [
   ]),
   module('hub/src/typed-question-service.ts', [
     'bun:sqlite',
-    '../../shared/credential-value.ts',
     '../../shared/record-id.ts',
     '../../shared/typed-question/client.ts',
     '../../shared/typed-question/registry.ts',

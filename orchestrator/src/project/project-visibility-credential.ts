@@ -1,8 +1,8 @@
 // concern: project visibility credential
 /** Resolves the owner-scoped GitHub environment used by project visibility verification. */
 
-import type { ProjectCredentialTarget } from '../config/credential-service.ts'
 import { githubTokenEnvironment } from '../config/github-token.ts'
+import type { ProjectConfigTarget as ProjectCredentialTarget } from '../config-store/runtime.ts'
 import { type ForgeVisibilityLookup, githubForgeVisibilityLookup } from './project-visibility.ts'
 
 export async function projectVisibilityLookup(

@@ -46,15 +46,6 @@ export const sharedModules: ArchitectureModule[] = [
     './config-store.ts',
     './credential.ts',
   ]),
-  module('shared/credential-value.ts', [
-    './config-client.ts',
-    './config-directory.ts',
-    './credential.ts',
-    './credential-resolution.ts',
-    './hosted-secret-row.ts',
-    './record-remedies.ts',
-    './record-space-membership.ts',
-  ]),
   module('shared/record-timestamp.ts', []),
   module('shared/session-liveness.ts', []),
   module('shared/run-process-marker.ts', []),
@@ -180,7 +171,6 @@ export const sharedModules: ArchitectureModule[] = [
     './trust-log-head.ts',
   ]),
   module('shared/hosted-secrets.ts', []),
-  module('shared/sealed-value.ts', []),
   module('shared/secret-envelope.ts', [
     '@hpke/chacha20poly1305',
     '@hpke/core',

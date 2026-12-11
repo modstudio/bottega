@@ -208,7 +208,7 @@ const declaredModules: ArchitectureModule[] = [
     '../../../shared/bounded-process.ts',
   ]),
   module('orchestrator/src/project/project-visibility-credential.ts', [
-    '../config/credential-service.ts',
+    '../config-store/runtime.ts',
     '../config/github-token.ts',
     './project-visibility.ts',
   ]),

@@ -15,7 +15,7 @@ import {
   SHIP_TO_VALUES,
   storedShipToLevel,
 } from '../../../shared/ship-to.ts'
-import type { getConfigEntry, setConfigEntry } from '../config/config-service.ts'
+import type { getConfigEntry, setConfigEntry } from '../config/machine-settings.ts'
 import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
 import { subscriptionMonthlyUsdKey } from '../run/run-subscription-cost.ts'
 import { registerMachineJoinCommands } from './machine-join-commands.ts'
@@ -36,10 +36,10 @@ function registerConfigSet(config: Command): void {
     .option('--expect <rowVersion>', 'row version required before writing')
     .option('--json', 'write the resulting configuration row as JSON')
     .action(async (key, value, options) => {
-      const [{ setRemedy }, { configHome, setConfigEntry }, { hostedConfigClient }] =
+      const [{ configHome, setRemedy }, { setConfigEntry }, { hostedConfigClient }] =
         await Promise.all([
           import('../config/config-entry-policy.ts'),
-          import('../config/config-service.ts'),
+          import('../config/machine-settings.ts'),
           import('../config/hosted-config-call-outcome.ts'),
         ])
       const write = shipToWrite(key, value)
@@ -113,8 +113,9 @@ function registerConfigGet(config: Command): void {
     .option('--machine', 'read the value from machine.toml only')
     .option('--json', 'write the configuration row as JSON')
     .action(async (parsedKey, options) => {
-      const [{ configHome, getConfigEntry }, { hostedConfigClient }] = await Promise.all([
-        import('../config/config-service.ts'),
+      const [{ configHome }, { getConfigEntry }, { hostedConfigClient }] = await Promise.all([
+        import('../config/config-entry-policy.ts'),
+        import('../config/machine-settings.ts'),
         import('../config/hosted-config-call-outcome.ts'),
       ])
       const { key, space } = configGetRequest(parsedKey, options.space)
@@ -183,9 +184,9 @@ export async function configWriteTarget(
   }
   return {
     scope: 'user',
-    destination: await (await import('../config/config-service.ts')).personalConfigWriteDestination(
-      client,
-    ),
+    destination: await (
+      await import('../config/personal-config-write-destination.ts')
+    ).personalConfigWriteDestination(client),
   }
 }
 
@@ -325,7 +326,7 @@ function registerMachineIdentityCommands(machine: Command): void {
     .action(async (options) => {
       const [services, { hostedConfigClient }, { requestedMachineNames }, adoption] =
         await Promise.all([
-          import('../config/config-service.ts'),
+          import('../config/machine-identity.ts'),
           import('../config/hosted-config-call-outcome.ts'),
           import('./machine-name-options.ts'),
           import('../project/project-checkout-adoption.ts'),
@@ -354,7 +355,7 @@ function registerMachineIdentityCommands(machine: Command): void {
     .command('show')
     .description('show this machine public encryption identity')
     .action(async () => {
-      const shown = await (await import('../config/config-service.ts')).machineShow()
+      const shown = await (await import('../config/machine-identity.ts')).machineShow()
       log(`${shown.keyId}\t${shown.publicKey}`)
     })
   machine
@@ -365,7 +366,7 @@ function registerMachineIdentityCommands(machine: Command): void {
     .action(async (options) => {
       const [{ hostedConfigClient }, { machineRegister }] = await Promise.all([
         import('../config/hosted-config-call-outcome.ts'),
-        import('../config/named-space-config.ts'),
+        import('../config/machine-identity.ts'),
       ])
       const client = hostedConfigClient()
       const selected = await selectedMachineSpace(
@@ -415,7 +416,7 @@ function registerMachineTrustCommands(machine: Command): void {
     .command('revoke <keyId>')
     .description('revoke a trusted machine and reseal configuration')
     .action(async (keyId) => {
-      const result = await (await import('../config/config-service.ts')).machineRevoke(keyId)
+      const result = await (await import('../config/machine-identity.ts')).machineRevoke(keyId)
       if (!result.credentialDeleted) console.error(`no machine credential was found for ${keyId}`)
       log(
         `revoked ${keyId}; re-sealed ${result.resealed.length} row(s)${result.resealed.length ? `: ${result.resealed.join(', ')}` : ''}`,
@@ -448,7 +449,7 @@ function registerConfigList(config: Command): void {
       const [{ listMachineEntries }, { hostedConfigClient }, { listEntries }] = await Promise.all([
         import('../../../shared/machine-config.ts'),
         import('../config/hosted-config-call-outcome.ts'),
-        import('../config/config-service.ts'),
+        import('../config/machine-settings.ts'),
       ])
       const space = configSpaceSelection(
         'list',
@@ -520,7 +521,7 @@ export async function deleteSelectedConfig(
 ): Promise<void> {
   const [{ deleteEntry, deleteMachineEntry, listEntries }, { hostedConfigClient }] =
     await Promise.all([
-      import('../config/config-service.ts'),
+      import('../config/machine-settings.ts'),
       import('../config/hosted-config-call-outcome.ts'),
     ])
   assertConfigWriteAllowed(key, undefined)

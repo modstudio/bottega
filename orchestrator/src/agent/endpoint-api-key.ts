@@ -6,14 +6,15 @@ import { credentialPayerFromScope } from '../../../shared/credential-resolution.
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
 import {
-  type ProjectCredentialTarget,
-  providerProjectRequiredRefusal,
-} from '../config/credential-service.ts'
-import { runtimeConfigValue, runtimeConfigValueText } from '../config-store/runtime.ts'
+  type ProjectConfigTarget as ProjectCredentialTarget,
+  runtimeConfigValue,
+  runtimeConfigValueText,
+} from '../config-store/runtime.ts'
 import type { ConfigReadSelectors, ResolvedConfig } from '../config-store/service.ts'
 import type { EffectiveBillingKey } from '../failure/failure.ts'
 import type { ProjectAgentKeys } from '../project/project-agent-keys.ts'
 import type { CredentialPayment } from '../run/run-credential-claim.ts'
+import { providerProjectRequiredRefusal } from './provider-project-refusal.ts'
 import { resolveSecretWithRetry } from './secret-resolution-retry.ts'
 
 type EndpointKeyRow = {

@@ -22,25 +22,22 @@ import {
   verifyTrustLog,
 } from '../../../shared/trust-log.ts'
 import { readRememberedTrustLogHead } from '../../../shared/trust-log-head.ts'
+import { configHome } from './config-entry-policy.ts'
+import { planRotation } from './config-service-rotation-policy.ts'
+import { readCachedDisplayTimezone, writeCachedDisplayTimezone } from './display-timezone-cache.ts'
 import {
-  applyLegacyEnvironmentSecretMigration,
   claimCurrentMachineKey,
-  configHome,
-  deleteEntry,
-  deleteMachineEntry,
-  getConfigEntry,
   machineInit,
   machineRevoke,
   machineTrust,
-  secretEnvironmentDecision,
+} from './machine-identity.ts'
+import { rotationFixture } from './machine-identity-rotation.fixture.ts'
+import {
+  deleteEntry,
+  deleteMachineEntry,
+  getConfigEntry,
   setConfigEntry,
-  setEntry,
-  setSecret,
-} from './config-service.ts'
-import { rotationFixture } from './config-service-rotation.fixture.ts'
-import { planRotation } from './config-service-rotation-policy.ts'
-import { readCachedDisplayTimezone, writeCachedDisplayTimezone } from './display-timezone-cache.ts'
-import { sealedEmptyRefusal, secretSetRemedy } from './secret-set-policy.ts'
+} from './machine-settings.ts'
 
 const roots: string[] = []
 let previousConfigHome: string | undefined, previousKeystore: string | undefined
@@ -361,82 +358,6 @@ test('hosted autonomy get reports the machine value that outranks it locally', a
     outrankingMachineValue: 'autonomous',
   })
 })
-
-test('a space-scope refusal names both repairs in the scope the set would have written', () => {
-  expect(sealedEmptyRefusal('EMPTY_KEY', 'space', 'named-space')).toBe(
-    `refusing to seal EMPTY_KEY: the value piped on stdin is empty, so no value was sealed\n` +
-      `cleared by: pipe the value on stdin to \`${PLATFORM_SLUG} config set <path> --space named-space\`, or remove the sealed value with \`${PLATFORM_SLUG} config delete <path> --space named-space\``,
-  )
-})
-
-test('the service refuses a blank value before touching the store', async () => {
-  const calls: string[] = []
-  const client = {
-    currentDataKey: async () => {
-      calls.push('currentDataKey')
-      throw new Error('unexpected read')
-    },
-    getSecret: async () => {
-      calls.push('getSecret')
-      throw new Error('unexpected read')
-    },
-    putSecret: async () => {
-      calls.push('putSecret')
-      return {}
-    },
-  } as unknown as ConfigClient
-
-  await expect(
-    setSecret('EMPTY_KEY', '   \n', 'user', client, {
-      destination: { destinationSpaceId: 'space-1' },
-      remedy: secretSetRemedy('EMPTY_KEY', 'user'),
-    }),
-  ).rejects.toThrow(sealedEmptyRefusal('EMPTY_KEY', 'user'))
-  expect(calls).toEqual([])
-})
-
-test('the next secret operation rotates once only when a machine revocation is newer', async () => {
-  const newer = await rotationFixture(roots, '2026-06-01T00:00:00.000Z')
-  await setSecret('TOKEN', 'first', 'space', newer.client, {
-    destination: { destinationSpaceId: newer.spaceId },
-    remedy: secretSetRemedy('TOKEN', 'space'),
-  })
-  await setSecret('TOKEN', 'second', 'space', newer.client, {
-    destination: { destinationSpaceId: newer.spaceId },
-    remedy: secretSetRemedy('TOKEN', 'space'),
-  })
-  expect(newer.created).toHaveLength(1)
-  expect(newer.retired).toEqual(['01990000-0000-7000-8000-000000000003'])
-
-  const older = await rotationFixture(roots, '2025-06-01T00:00:00.000Z')
-  await setSecret('TOKEN', 'unchanged', 'space', older.client, {
-    destination: { destinationSpaceId: older.spaceId },
-    remedy: secretSetRemedy('TOKEN', 'space'),
-  })
-  expect(older.created).toEqual([])
-  expect(older.retired).toEqual([])
-})
-
-test('rotation excludes a record-revoked key that remains in the machine trust log', async () => {
-  const fixture = await rotationFixture(
-    roots,
-    '2026-06-01T00:00:00.000Z',
-    false,
-    false,
-    false,
-    true,
-  )
-  await setSecret('TOKEN', 'rotated', 'space', fixture.client, {
-    destination: { destinationSpaceId: fixture.spaceId },
-    remedy: secretSetRemedy('TOKEN', 'space'),
-  })
-
-  expect(fixture.current().wraps.map((wrap) => wrap.recipientKeyId)).not.toContain(
-    fixture.otherKeyId,
-  )
-  expect(fixture.current().wraps).toHaveLength(1)
-})
-
 test('machine revoke rotates through the shared rotation operation', async () => {
   const fixture = await rotationFixture(roots, null)
   await expect(machineRevoke(fixture.otherKeyId, fixture.client)).resolves.toEqual({
@@ -591,64 +512,6 @@ test('machine trust rotation keeps a selected-space user secret bound to its use
   ).toBe('resume-me')
 })
 
-test('sealed environment migration decision covers every resumable store state', () => {
-  expect(secretEnvironmentDecision('old', null)).toEqual({
-    kind: 'write-verify-delete',
-    value: 'old',
-  })
-  expect(secretEnvironmentDecision('same', 'same')).toEqual({ kind: 'delete-old' })
-  expect(secretEnvironmentDecision(null, 'new')).toEqual({ kind: 'done' })
-  expect(secretEnvironmentDecision('old', 'new')).toEqual({ kind: 'refuse' })
-})
-
-test('a sealed environment migration refusal names the repair in the scope it would have migrated', async () => {
-  const store = {
-    scopes: async (oldName: string) => (oldName === 'ORCH_RECORD_URL' ? ['space' as const] : []),
-    read: async (name: string) => (name === 'ORCH_RECORD_URL' ? 'old-value' : 'new-value'),
-    write: async () => {},
-    delete: async () => {},
-  }
-
-  const refusal = await applyLegacyEnvironmentSecretMigration(store).then(
-    () => '',
-    (error: Error) => error.message,
-  )
-  expect(refusal).toContain(
-    `run \`${PLATFORM_SLUG} config delete <path> --space <slug>\`, then re-run ${PLATFORM_SLUG} machine setup apply`,
-  )
-  expect(refusal).not.toContain('--scope')
-})
-
-test('sealed environment migration verifies the decoded write before deleting the old name', async () => {
-  const values = new Map([['user:ORCH_RECORD_URL', 'secret-value']])
-  const calls: string[] = []
-  const store = {
-    scopes: async (oldName: string) => (oldName === 'ORCH_RECORD_URL' ? ['user' as const] : []),
-    read: async (name: string, scope: string) => values.get(`${scope}:${name}`) ?? null,
-    write: async (name: string, value: string, scope: string) => {
-      calls.push(`write ${scope}:${name}`)
-      values.set(`${scope}:${name}`, value)
-    },
-    delete: async (name: string, scope: string) => {
-      calls.push(`delete ${scope}:${name}`)
-      values.delete(`${scope}:${name}`)
-    },
-  }
-  await applyLegacyEnvironmentSecretMigration(store)
-  expect(calls).toEqual(['write user:BOTTEGA_RECORD_URL', 'delete user:ORCH_RECORD_URL'])
-
-  values.set('user:ORCH_RECORD_URL', 'secret-value')
-  values.delete('user:BOTTEGA_RECORD_URL')
-  calls.length = 0
-  store.write = async (name: string, _value: string, scope: string) => {
-    calls.push(`write ${scope}:${name}`)
-    values.set(`${scope}:${name}`, 'failed-readback')
-  }
-  await expect(applyLegacyEnvironmentSecretMigration(store)).rejects.toThrow('did not verify')
-  expect(calls).toEqual(['write user:BOTTEGA_RECORD_URL'])
-  expect(values.get('user:ORCH_RECORD_URL')).toBe('secret-value')
-})
-
 test('rotation plan retires an unreferenced old key and does so on a converged rerun', () => {
   const current = {
     id: 'current',
@@ -683,7 +546,9 @@ test('entry writes and deletes name their destination space and pass explicit ro
   } as unknown as ConfigClient
 
   const destination = { destinationSpaceId: 'space-1' }
-  await setEntry('autonomy.preset', 'guided', 'user', 4, client, destination)
+  await setConfigEntry('autonomy.preset', 'guided', 'user', 4, client, process.env, () => client, {
+    destination,
+  })
   await deleteEntry('autonomy.stage.review', 'user', 7, client, destination)
 
   expect(writes).toEqual([
@@ -726,7 +591,16 @@ test('a hosted ship-to write removes the stored alias with its own row version',
   } as unknown as ConfigClient
 
   const destination = { destinationSpaceId: 'space-1' }
-  await setEntry('autonomy.ship-to', 'production', 'user', null, client, destination)
+  await setConfigEntry(
+    'autonomy.ship-to',
+    'production',
+    'user',
+    null,
+    client,
+    process.env,
+    () => client,
+    { destination },
+  )
 
   expect(writes.at(-1)).toEqual([
     'delete',

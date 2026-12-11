@@ -1,15 +1,47 @@
 // concern: provider credential routing adapter
 /** Gathers project and credential metadata once before a routing pass. */
 
-import { projectCredentialRouteFacts } from '../config/credential-service.ts'
+import { ConfigClientError } from '../../../shared/config-client.ts'
+import { credentialIdentityPath } from '../../../shared/credential.ts'
+import { runtimeConfigValue } from '../config-store/runtime.ts'
 import { type Project, projectAt } from '../project/projects.ts'
 import { AGENTS } from './agent-registry.ts'
+import { providerProjectRequiredRefusal } from './provider-project-refusal.ts'
 
-export async function providerCredentialRouting(project: Project | null) {
-  const facts = await projectCredentialRouteFacts(
-    project,
-    Object.values(AGENTS).flatMap((agent) => (agent.provider ? [agent.provider] : [])),
+type CredentialRouteFact =
+  | { status: 'resolved' }
+  | { status: 'unknown' }
+  | { status: 'refused'; refusal: string }
+
+export async function providerCredentialRouting(
+  project: Project | null,
+  readValue: typeof runtimeConfigValue = runtimeConfigValue,
+  providers: Iterable<string> = Object.values(AGENTS).flatMap((agent) =>
+    agent.provider ? [agent.provider] : [],
+  ),
+) {
+  const distinctProviders = [...new Set(providers)]
+  const entries = await Promise.all(
+    distinctProviders.map(async (provider) => {
+      try {
+        if (!project) throw new Error(providerProjectRequiredRefusal())
+        await readValue(
+          credentialIdentityPath(provider, null, 'api-key'),
+          { project: project.name },
+          { credentialPreference: true },
+        )
+        return [provider, { status: 'resolved' as const }] as const
+      } catch (error) {
+        if (error instanceof ConfigClientError)
+          return [provider, { status: 'unknown' as const }] as const
+        return [
+          provider,
+          { status: 'refused' as const, refusal: String((error as Error)?.message ?? error) },
+        ] as const
+      }
+    }),
   )
+  const facts = new Map<string, CredentialRouteFact>(entries)
   return { project, facts }
 }
 

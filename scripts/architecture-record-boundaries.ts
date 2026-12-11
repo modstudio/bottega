@@ -53,7 +53,7 @@ export const recordAuthCommandBoundaries: ImportBoundary[] = [
       '../../../shared/refusal.ts',
       '../refusal-error.ts',
       '../board/board-auto-adoption.ts',
-      '../config/config-service.ts',
+      '../config/machine-identity.ts',
       '../project/default-local-project-retirement.ts',
       '../project/project-checkout-adoption.ts',
       '../project/project-relink.ts',

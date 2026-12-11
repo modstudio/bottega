@@ -2,27 +2,29 @@
 /** Resolves the credential environment used by GitHub repository child processes. */
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import { credentialIdentityPath } from '../../../shared/credential.ts'
 import { githubRepository } from '../../../shared/github-repository.ts'
+import {
+  type OptionalConfigResolution,
+  type ProjectConfigTarget,
+  runtimeOptionalConfigValue,
+} from '../config-store/runtime.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
-import type {
-  CredentialLookupIdentity,
-  OptionalCredentialResolution,
-  OptionalCredentialResolver,
-  ProjectCredentialTarget,
-} from './credential-service.ts'
-import { resolveOptionalCredential } from './credential-service.ts'
 
-export type GitHubCredentialResolver = OptionalCredentialResolver
+export type GitHubCredentialResolver = (
+  path: string,
+  project?: ProjectConfigTarget | null,
+) => Promise<OptionalConfigResolution>
 export type GitHubTokenEnvironment = Readonly<Partial<Record<'GH_TOKEN', string>>>
 export const GITHUB_TOKEN_PATH = 'github/token'
 
-function githubTokenIdentity(owner?: string): CredentialLookupIdentity {
-  return { provider: 'github', name: owner?.toLowerCase() ?? null, type: 'token' }
+function githubTokenPath(owner?: string): string {
+  return credentialIdentityPath('github', owner?.toLowerCase() ?? null, 'token')
 }
 
 function githubTokenOrderDecision(
-  owner: OptionalCredentialResolution,
-  general: OptionalCredentialResolution,
+  owner: OptionalConfigResolution,
+  general: OptionalConfigResolution,
 ): GitHubTokenEnvironment {
   if (owner.state === 'resolved') return { GH_TOKEN: owner.value }
   if (general.state === 'resolved') return { GH_TOKEN: general.value }
@@ -34,25 +36,26 @@ const memoized = new WeakMap<
   Map<string, Promise<Record<string, string>>>
 >()
 
-function githubTokenMemoKey(owner: string, project: ProjectCredentialTarget | null | undefined) {
+function githubTokenMemoKey(owner: string, project: ProjectConfigTarget | null | undefined) {
   return `${owner}\0${project ? (project.recordId ?? project.name) : ''}`
 }
 
 async function resolveGitHubTokenEnvironment(
   owner: string,
-  project: ProjectCredentialTarget | null | undefined,
+  project: ProjectConfigTarget | null | undefined,
   resolve: GitHubCredentialResolver,
 ): Promise<Record<string, string>> {
-  const ownerResult = await resolve(githubTokenIdentity(owner), project)
+  const ownerResult = await resolve(githubTokenPath(owner), project)
   if (ownerResult.state === 'resolved') return { GH_TOKEN: ownerResult.value }
-  return githubTokenOrderDecision(ownerResult, await resolve(githubTokenIdentity(), project))
+  return githubTokenOrderDecision(ownerResult, await resolve(githubTokenPath(), project))
 }
 
 /** Prefer an owner-scoped token, then the general token, and otherwise leave gh sign-in alone. */
 export function githubTokenEnvironment(
   owner: string,
-  project?: ProjectCredentialTarget | null,
-  resolve: GitHubCredentialResolver = resolveOptionalCredential,
+  project?: ProjectConfigTarget | null,
+  resolve: GitHubCredentialResolver = (path, target) =>
+    runtimeOptionalConfigValue(path, { project: target?.name }),
 ): Promise<GitHubTokenEnvironment> {
   const normalized = owner.toLowerCase()
   let resolverMemo = memoized.get(resolve)
@@ -71,9 +74,10 @@ export function githubTokenEnvironment(
 
 export async function githubTokenEnvironmentForRepository(
   cwd: string,
-  project?: ProjectCredentialTarget | null,
+  project?: ProjectConfigTarget | null,
   readRemote: GitRemoteReader = readOriginRemote,
-  resolve: GitHubCredentialResolver = resolveOptionalCredential,
+  resolve: GitHubCredentialResolver = (path, target) =>
+    runtimeOptionalConfigValue(path, { project: target?.name }),
 ): Promise<GitHubTokenEnvironment> {
   const remote = readRemote(cwd)
   if (remote.exitCode !== 0) return {}

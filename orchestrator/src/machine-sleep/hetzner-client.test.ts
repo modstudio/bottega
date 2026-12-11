@@ -1,6 +1,9 @@
 import { afterEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { OptionalCredentialResolver } from '../config/credential-service.ts'
+import type { OptionalConfigResolution } from '../config-store/runtime.ts'
+
+type OptionalCredentialResolver = (path: string) => Promise<OptionalConfigResolution>
+
 import { createHetznerClient } from './hetzner-client.ts'
 
 const originalFetch = globalThis.fetch
@@ -10,8 +13,8 @@ afterEach(() => {
   globalThis.fetch = originalFetch
 })
 
-const resolveToken: OptionalCredentialResolver = async (identity) => {
-  expect(identity).toEqual({ provider: 'hetzner', name: null, type: 'token' })
+const resolveToken: OptionalCredentialResolver = async (path) => {
+  expect(path).toBe('hetzner/token')
   return { state: 'resolved', value: 'test-token' }
 }
 

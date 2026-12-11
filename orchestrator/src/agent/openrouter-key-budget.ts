@@ -2,7 +2,7 @@
 /** Decides and checks whether a configured OpenRouter key can spend. */
 
 import { boundedFetch } from '../../../shared/bounded-fetch.ts'
-import type { ProjectCredentialTarget } from '../config/credential-service.ts'
+import type { ProjectConfigTarget as ProjectCredentialTarget } from '../config-store/runtime.ts'
 import { endpointApiKeyForProject } from './endpoint-api-key.ts'
 import { isOpenRouterBaseUrl } from './openrouter.ts'
 

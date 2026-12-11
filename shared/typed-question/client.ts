@@ -3,11 +3,18 @@ import { hostedApiFetch } from '../bounded-fetch.ts'
 /** Calls the TypeSafe typed-question API without exposing its credential. */
 
 import { PLATFORM_SLUG } from '../brand.ts'
-import { ConfigClientError } from '../config-client.ts'
+import { ConfigClientError, configClient } from '../config-client.ts'
 import { RECORD_IDENTITY_MEMO_MAX_AGE_MS } from '../config-read-memo.ts'
+import {
+  activeConfigProject,
+  ConfigValueMissingError,
+  createHostedConfigStoreReadDeps,
+  createHostedConfigValueOpener,
+  getConfig,
+} from '../config-store-read.ts'
 import { credentialIdentityPath } from '../credential.ts'
-import { resolveActiveSpaceCredentialValue } from '../credential-value.ts'
 import { processMemo } from '../process-memo.ts'
+import { readRecordSessionToken } from '../record-session.ts'
 import type { TypedQuestion } from './registry.ts'
 
 const TYPED_QUESTION_TIMEOUT_MS = 5_000
@@ -109,7 +116,7 @@ export function typedQuestionClientDependencies(
 }
 
 const clientDependencies = typedQuestionClientDependencies(
-  () => resolveTypesafeCredential(resolveActiveSpaceCredentialValue),
+  () => resolveTypesafeCredential(resolveActiveTypesafeConfig),
   (input, init) => hostedApiFetch(input, init),
 )
 
@@ -118,18 +125,41 @@ export function startTypedQuestionCredentialResolution(): void {
   void clientDependencies.resolveCredential().catch(() => undefined)
 }
 
-type ActiveSpaceCredentialResolver = typeof resolveActiveSpaceCredentialValue
+type ActiveSpaceCredentialResolver = () => Promise<
+  { kind: 'resolved'; value: string } | { kind: 'refused' }
+>
+
+async function resolveActiveTypesafeConfig() {
+  const token = readRecordSessionToken()
+  if (!token) throw new ConfigClientError('not-configured', '/v1/config-values')
+  const hosted = configClient()
+  const project = await activeConfigProject(hosted)
+  const selected = await getConfig(
+    createHostedConfigStoreReadDeps(hosted, token),
+    createHostedConfigValueOpener(hosted),
+    credentialIdentityPath(
+      TYPESAFE_CREDENTIAL.provider,
+      TYPESAFE_CREDENTIAL.name,
+      TYPESAFE_CREDENTIAL.type,
+    ),
+    project,
+  )
+  return { kind: 'resolved' as const, value: selected.value }
+}
 
 export async function resolveTypesafeCredential(
-  resolveActiveSpace: ActiveSpaceCredentialResolver,
+  resolveActiveSpace: ActiveSpaceCredentialResolver = resolveActiveTypesafeConfig,
 ): Promise<{ kind: 'resolved'; value: string } | { kind: 'missing' }> {
   try {
-    const result = await resolveActiveSpace(TYPESAFE_CREDENTIAL)
+    const result = await resolveActiveSpace()
     return result.kind === 'refused'
       ? { kind: 'missing' as const }
       : { kind: 'resolved' as const, value: result.value }
   } catch (error) {
-    if (error instanceof ConfigClientError && error.reason === 'not-configured')
+    if (
+      error instanceof ConfigValueMissingError ||
+      (error instanceof ConfigClientError && error.reason === 'not-configured')
+    )
       return { kind: 'missing' }
     throw error
   }

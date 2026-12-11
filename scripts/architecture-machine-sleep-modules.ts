@@ -17,7 +17,7 @@ export const machineSleepModules: MachineSleepModule[] = [
     '../../../shared/bounded-fetch.ts',
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
-    '../config/credential-service.ts',
+    '../config-store/runtime.ts',
   ]),
   module('orchestrator/src/machine-sleep/machine-sleep-decision.ts', []),
   module('orchestrator/src/machine-sleep/machine-sleep-config.ts', ['../../../shared/brand.ts']),

@@ -25,9 +25,9 @@ import {
   claudeOAuthCredentialSetCommand,
 } from '../agent/claude-oauth-token.ts'
 import {
-  type OptionalCredentialResolver,
-  resolveOptionalCredential,
-} from '../config/credential-service.ts'
+  type OptionalConfigResolution,
+  runtimeOptionalConfigValue,
+} from '../config-store/runtime.ts'
 import type { Project } from '../project/projects.ts'
 
 export const CLAUDE_SIGNIN_START = `# >>> ${PLATFORM_SLUG} claude wrapper >>>`
@@ -51,6 +51,10 @@ export type ClaudeSigninRendered = { shim: string; environment: string; block: s
 
 export type ManagedBlockEdit = { text: string; changed: boolean }
 export type ClaudeSigninInstallationState = 'installed' | 'missing' | 'drifted'
+type OptionalCredentialResolver = (
+  path: string,
+  project?: Project | null,
+) => Promise<OptionalConfigResolution>
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`
@@ -89,27 +93,27 @@ export function renderClaudeSignin(input: {
   return {
     environment: `# Managed by ${PLATFORM_SLUG} machine setup.
 _bottega_path_input=\${PATH-}
-_bottega_path_rest=\$_bottega_path_input
+_bottega_path_rest=$_bottega_path_input
 _bottega_path_kept=
 _bottega_path_has_kept=no
 while :; do
-  case \$_bottega_path_rest in
+  case $_bottega_path_rest in
     *:*) _bottega_path_entry=\${_bottega_path_rest%%:*}; _bottega_path_rest=\${_bottega_path_rest#*:}; _bottega_path_more=yes ;;
-    *) _bottega_path_entry=\$_bottega_path_rest; _bottega_path_rest=; _bottega_path_more=no ;;
+    *) _bottega_path_entry=$_bottega_path_rest; _bottega_path_rest=; _bottega_path_more=no ;;
   esac
-  if [ "\$_bottega_path_entry" != ${bin} ]; then
-    if [ "\$_bottega_path_has_kept" = yes ]; then
-      _bottega_path_kept="\$_bottega_path_kept:\$_bottega_path_entry"
+  if [ "$_bottega_path_entry" != ${bin} ]; then
+    if [ "$_bottega_path_has_kept" = yes ]; then
+      _bottega_path_kept="$_bottega_path_kept:$_bottega_path_entry"
     else
-      _bottega_path_kept=\$_bottega_path_entry
+      _bottega_path_kept=$_bottega_path_entry
       _bottega_path_has_kept=yes
     fi
   fi
-  [ "\$_bottega_path_more" = yes ] || break
+  [ "$_bottega_path_more" = yes ] || break
 done
 PATH=${bin}
-if [ -n "\$_bottega_path_input" ] && [ "\$_bottega_path_has_kept" = yes ]; then
-  PATH="$PATH:\$_bottega_path_kept"
+if [ -n "$_bottega_path_input" ] && [ "$_bottega_path_has_kept" = yes ]; then
+  PATH="$PATH:$_bottega_path_kept"
 fi
 export PATH
 unset _bottega_path_input _bottega_path_rest _bottega_path_kept _bottega_path_has_kept
@@ -407,7 +411,8 @@ export async function inspectClaudeSigninInstallation(
 export async function gatherClaudeSigninPlanFact(
   projects: readonly Project[],
   environment: Record<string, string | undefined> = process.env,
-  resolver: OptionalCredentialResolver = resolveOptionalCredential,
+  resolver: OptionalCredentialResolver = (path, project) =>
+    runtimeOptionalConfigValue(path, { project: project?.name }),
 ): Promise<ClaudeSigninPlanFact> {
   const enabled = readMachineValue('machine.claude_token_signin', environment) === 'on'
   const residue = await hasClaudeSigninResidue(environment)
@@ -419,7 +424,12 @@ export async function gatherClaudeSigninPlanFact(
   let probeError: string | null = null
   for (const project of ordered) {
     try {
-      if ((await resolver(CLAUDE_OAUTH_IDENTITY, project)).state === 'resolved') {
+      const path = credentialIdentityPath(
+        CLAUDE_OAUTH_IDENTITY.provider,
+        CLAUDE_OAUTH_IDENTITY.name,
+        CLAUDE_OAUTH_IDENTITY.type,
+      )
+      if ((await resolver(path, project)).state === 'resolved') {
         return { enabled, project: project.name, probeError: null, residue }
       }
     } catch (error) {
