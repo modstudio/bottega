@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
+import {
+  ConfigValueMissingError,
+  ConfigValueRequestError,
+} from '../../../shared/config-store-read.ts'
 import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
 import { configStoreFixture } from '../config-store/service.fixture.ts'
 import {
@@ -50,8 +54,12 @@ test('provider endpoint resolution wins over the legacy secret and records its p
     { provider: 'openrouter', apiKeySecret: 'LEGACY_KEY' },
     project,
     {
-      readValue: (path, _input, selectors) =>
-        config.store.getConfig(path, config.project, selectors),
+      readValue: (path, input, selectors) =>
+        config.store.getConfig(
+          path,
+          new Map([[project.name, config.project]]).get(input?.project ?? '')!,
+          selectors,
+        ),
     },
   )
   expect(await endpoint.resolve()).toEqual({ OPENAI_API_KEY: 'provider-value' })
@@ -90,7 +98,12 @@ test('provider endpoint records a personal account row as personal space payment
   })
 
   const endpoint = await endpointApiKeyForProject({ provider: 'openrouter' }, project, {
-    readValue: (path, _input, selectors) => config.store.getConfig(path, config.project, selectors),
+    readValue: (path, input, selectors) =>
+      config.store.getConfig(
+        path,
+        new Map([[project.name, config.project]]).get(input?.project ?? '')!,
+        selectors,
+      ),
   })
 
   expect(endpoint.credential).toEqual({
@@ -127,7 +140,12 @@ test('provider endpoint records a project-bound row as shared project payment', 
   })
 
   const endpoint = await endpointApiKeyForProject({ provider: 'openrouter' }, project, {
-    readValue: (path, _input, selectors) => config.store.getConfig(path, target, selectors),
+    readValue: (path, input, selectors) =>
+      config.store.getConfig(
+        path,
+        new Map([[project.name, target]]).get(input?.project ?? '')!,
+        selectors,
+      ),
   })
 
   expect(endpoint.credential).toEqual({
@@ -246,9 +264,11 @@ test('endpoint key reporting distinguishes an absent secret from a store it coul
   expect(await endpointApiKeyResolves('project/key', undefined, async () => 'value')).toEqual({
     status: 'resolves',
   })
-  expect(await endpointApiKeyResolves('project/key', undefined, async () => undefined)).toEqual({
-    status: 'unresolved',
-  })
+  expect(
+    await endpointApiKeyResolves('project/key', undefined, async () => {
+      throw new ConfigValueMissingError('project/key')
+    }),
+  ).toEqual({ status: 'unresolved' })
   expect(
     await endpointApiKeyResolves('project/key', undefined, async () => {
       throw new HostedSecretError('PROJECT_KEY', 'machine-key-missing')
@@ -366,6 +386,50 @@ test('endpoint key resolution succeeds after one transient failure without a rea
   expect(env).toEqual({ OPENAI_API_KEY: 'sealed-value' })
   expect(attempts).toBe(2)
   expect(delays).toEqual([2_000])
+})
+
+test('endpoint key resolution retries a transient config read failure', async () => {
+  let attempts = 0
+  const delays: number[] = []
+  const env = await resolveEndpointApiKeyEnv(
+    { baseUrl: 'https://example.test/v1', apiKeySecret: 'agent/api-key' },
+    {
+      sleep: async (delayMs) => {
+        delays.push(delayMs)
+      },
+      random: () => 0.5,
+    },
+    {
+      readText: async () => {
+        attempts += 1
+        if (attempts === 1) throw new ConfigValueRequestError(503, 'temporary')
+        return 'sealed-value'
+      },
+    },
+  )
+
+  expect(env).toEqual({ OPENAI_API_KEY: 'sealed-value' })
+  expect(attempts).toBe(2)
+  expect(delays).toEqual([2_000])
+})
+
+test('endpoint key resolution does not retry a missing config value', async () => {
+  let attempts = 0
+  await expect(
+    resolveEndpointApiKeyEnv(
+      { baseUrl: 'https://example.test/v1', apiKeySecret: 'agent/api-key' },
+      { sleep: async () => expect.unreachable(), random: () => 0.5 },
+      {
+        readText: async () => {
+          attempts += 1
+          throw new ConfigValueMissingError('agent/api-key')
+        },
+      },
+    ),
+  ).rejects.toThrow(
+    `config agent/api-key is missing; run ${PLATFORM_SLUG} config set agent/api-key --type api-key`,
+  )
+  expect(attempts).toBe(1)
 })
 
 test('an exhausted transient refusal safely names its cause and retry remedy', async () => {
