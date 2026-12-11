@@ -4,7 +4,6 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { concernStateDirectory, type StateEnvironment } from '../../../shared/state-directory.ts'
 
 type HeartbeatStartMarker = {
@@ -13,6 +12,18 @@ type HeartbeatStartMarker = {
 }
 
 const MARKER_DIRECTORY = 'heartbeat-start-markers'
+
+export class HeartbeatStartMarkerWriteError extends Error {
+  readonly path: string
+  readonly directory: string
+
+  constructor(path: string, directory: string, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    this.name = 'HeartbeatStartMarkerWriteError'
+    this.path = path
+    this.directory = directory
+  }
+}
 
 function markerDirectory(env: StateEnvironment): string {
   return join(concernStateDirectory('orchestrator', env), MARKER_DIRECTORY)
@@ -47,17 +58,7 @@ export function writeHeartbeatStartMarker(
     writeFileSync(temporary, `${JSON.stringify(marker)}\n`, { mode: 0o600, flag: 'wx' })
     renameSync(temporary, path)
   } catch (error) {
-    const cause = error instanceof Error ? error.message : String(error)
-    throw new Error(
-      renderRefusal(
-        refusal(
-          'session.heartbeat-marker-unwritable',
-          `heartbeat start marker could not be written: ${path}: ${cause}`,
-          { kind: 'edit', text: `make the state directory writable: ${dirname(path)}` },
-        ),
-      ),
-      { cause: error },
-    )
+    throw new HeartbeatStartMarkerWriteError(path, dirname(path), error)
   }
   return marker
 }

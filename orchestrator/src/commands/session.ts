@@ -131,8 +131,25 @@ function registerHeartbeatStart(session: Command): void {
     )
     .allowExcessArguments(false)
     .action(async (sessionId) => {
-      const { writeHeartbeatStartMarker } = await import('../session/heartbeat-start-marker.ts')
-      writeHeartbeatStartMarker(sessionId)
+      const { HeartbeatStartMarkerWriteError, writeHeartbeatStartMarker } = await import(
+        '../session/heartbeat-start-marker.ts'
+      )
+      try {
+        writeHeartbeatStartMarker(sessionId)
+      } catch (error) {
+        if (!(error instanceof HeartbeatStartMarkerWriteError)) throw error
+        const { refusal, renderRefusal } = await import('../../../shared/refusal.ts')
+        throw new Error(
+          renderRefusal(
+            refusal(
+              'session.heartbeat-marker-unwritable',
+              `heartbeat start marker could not be written: ${error.path}: ${error.message}`,
+              { kind: 'edit', text: `make the state directory writable: ${error.directory}` },
+            ),
+          ),
+          { cause: error },
+        )
+      }
       log(`heartbeat start recorded for session ${sessionId}`)
     })
 }
