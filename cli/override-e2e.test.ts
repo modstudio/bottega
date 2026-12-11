@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyMigrations } from '../orchestrator/src/database/migrations.ts'
+import { PLATFORM_SLUG } from '../shared/brand.ts'
 
 // These run the real binary entry on a migrated writable scratch store, so the order of store
 // open and runtime registration is what they prove; a fake database cannot see it.
@@ -43,7 +44,7 @@ const run = (code: string) => spawn(['bun', '--no-env-file', '-e', code])
 
 /** Runs the real binary entry with these arguments. */
 const binary = (args: string[], overrides: Record<string, string> = {}) =>
-  spawn(['bun', '--no-env-file', 'cli/bottega.ts', ...args], overrides)
+  spawn(['bun', '--no-env-file', `cli/${PLATFORM_SLUG}.ts`, ...args], overrides)
 
 beforeAll(() => {
   mkdirSync(join(root, 'cfg'), { recursive: true })
