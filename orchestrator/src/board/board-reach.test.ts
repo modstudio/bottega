@@ -611,9 +611,8 @@ test('delivery records its point and the reader project in the reach window', as
     clock: clock + 1,
   })
 
-  const measured = (await boardReachReport(1, clock + 2, db())).rows.find(
-    (delivery) => delivery.messageId === String(posted.recordId),
-  )
+  const report = await boardReachReport(1, clock + 2, db())
+  const measured = report.rows.find((delivery) => delivery.messageId === String(posted.recordId))
   expect(measured).toMatchObject({
     readerSession: session,
     readerProject: 'reach-project',
@@ -625,6 +624,25 @@ test('delivery records its point and the reader project in the reach window', as
     postingTiming: 'after-session',
     concern: 'concerned',
   })
+  expect(report.deliveryDelay.thisMachinePushes).toEqual({
+    pushes: 1,
+    excludedStanding: 0,
+    byDeliveryPoint: {
+      stop: {
+        within1Minute: 1,
+        from1To2Minutes: 0,
+        from2To10Minutes: 0,
+        from1To10Minutes: 0,
+        from10To60Minutes: 0,
+        over1Hour: 0,
+        undelivered: 0,
+      },
+    },
+  })
+  expect(renderBoardReach(report)).toContain('By delivery point (this machine pushes):')
+  expect(renderBoardReach(report)).toContain(
+    'stop: <=1 min 1, 1-2 min 0, 2-10 min 0, 10-60 min 0, >1 h 0, undelivered 0',
+  )
 })
 
 test('hosted delivery of a machine notice records reach without preparation failures', async () => {
