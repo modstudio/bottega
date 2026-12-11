@@ -158,7 +158,6 @@ describe('Fly CLI lookup', () => {
         gatherLaunchAgentSkipFacts(null, null, { BOTTEGA_CONFIG_HOME: root }).flyCliOnPath,
       ).toBe(expected)
     })
-
   })
 
   test('keeps direct Fly CLI lookup in one place', () => {
