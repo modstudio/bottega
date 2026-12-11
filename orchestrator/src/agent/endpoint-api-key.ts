@@ -5,7 +5,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
-import { providerProjectRequiredRefusal } from '../config/credential-service.ts'
+import {
+  type ProjectCredentialTarget,
+  providerProjectRequiredRefusal,
+} from '../config/credential-service.ts'
 import { runtimeConfigProject, runtimeConfigStore } from '../config-store/runtime.ts'
 import type { ConfigProject } from '../config-store/service.ts'
 import type { EffectiveBillingKey } from '../failure/failure.ts'
@@ -99,7 +102,7 @@ const providerEndpointDependencies: ProviderEndpointDependencies = {
 /** Choose the provider credential path before the legacy named-secret path. */
 export async function endpointApiKeyForProject<T extends EndpointKeyRow>(
   row: T,
-  project: { name: string; settings: { agentKeys?: ProjectAgentKeys } } | null | undefined,
+  project: ProjectCredentialTarget | null | undefined,
   dependencies: ProviderEndpointDependencies = providerEndpointDependencies,
   legacyResolutionOptions: Parameters<typeof resolveEndpointApiKeyEnv>[2] = {},
 ): Promise<EndpointApiKeyLaunch<T>> {
