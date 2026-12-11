@@ -1,6 +1,11 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { signTrustLogEntry, trustLogEntryHash } from '../../../shared/trust-log.ts'
 
+export function trustLogFixtureSigningKey(value: number) {
+  const privateKey = new Uint8Array(32).fill(value)
+  return { privateKey, publicKey: ed25519.getPublicKey(privateKey) }
+}
+
 type FixtureKey = readonly [
   keyId: string,
   publicKey: Uint8Array,

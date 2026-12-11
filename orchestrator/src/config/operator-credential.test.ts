@@ -1,6 +1,8 @@
-import { expect, test } from 'bun:test'
+import { expect, mock, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
-import { resolveOperatorCredential } from './operator-credential.ts'
+import { FLY_METRICS_OPERATOR_CREDENTIAL } from '../../../shared/operator-credentials.ts'
+import { operatorCredentialPresent, resolveOperatorCredential } from './operator-credential.ts'
 
 const identity = { provider: 'fly', name: 'metrics', type: 'token' } as const
 
@@ -48,4 +50,29 @@ test('any other resolution failure is thrown', async () => {
       },
     }),
   ).rejects.toBe(failure)
+})
+
+test('the caller abort signal reaches stored credential resolution', async () => {
+  const controller = new AbortController()
+  let observedSignal: AbortSignal | undefined
+  await resolveOperatorCredential(identity, 'TOKEN_OVERRIDE', controller.signal, {
+    env: {},
+    resolve: async (_identity, signal) => {
+      observedSignal = signal
+      return 'stored-value'
+    },
+  })
+  expect(observedSignal).toBe(controller.signal)
+})
+
+test('credential presence uses metadata without opening the stored value', async () => {
+  const metadata = mock(async () => ({ path: 'credential/fly/metrics/token' }) as never)
+
+  await expect(
+    operatorCredentialPresent(FLY_METRICS_OPERATOR_CREDENTIAL, {
+      metadata,
+      project: PLATFORM_SLUG,
+    }),
+  ).resolves.toBeTrue()
+  expect(metadata).toHaveBeenCalledTimes(1)
 })

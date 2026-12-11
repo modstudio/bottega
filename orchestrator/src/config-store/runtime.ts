@@ -1,6 +1,7 @@
 // concern: config-store-runtime
-/** Adapts the one config-store factory to the signed-in record and project register. */
+/** Adapts the config-store factory and owns project credential binding. */
 
+import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError, configClient } from '../../../shared/config-client.ts'
 import {
@@ -44,21 +45,35 @@ function configStoreFor(hosted: ReturnType<typeof configClient>) {
   })
 }
 
-export function runtimeConfigStore() {
-  return configStoreFor(configClient())
+type RuntimeConfigInput = { project?: string; signal?: AbortSignal }
+
+export function runtimeConfigStore(input: RuntimeConfigInput = {}) {
+  return configStoreFor(configClient(process.env, hostedApiFetch, undefined, input.signal))
 }
 
 export async function runtimeConfigValue(
   path: string,
-  input: { project?: string } = {},
+  input: RuntimeConfigInput = {},
   selectors: ConfigReadSelectors = {},
 ) {
-  return runtimeConfigStore().getConfig(path, await runtimeConfigProject(input), selectors)
+  return runtimeConfigStore(input).getConfig(path, await runtimeConfigProject(input), selectors)
+}
+
+export async function runtimeConfigMetadata(
+  path: string,
+  input: RuntimeConfigInput = {},
+  selectors: ConfigReadSelectors = {},
+) {
+  return runtimeConfigStore(input).getConfigMetadata(
+    path,
+    await runtimeConfigProject(input),
+    selectors,
+  )
 }
 
 export async function runtimeConfigValueText(
   path: string,
-  input: { project?: string } = {},
+  input: RuntimeConfigInput = {},
   selectors: ConfigReadSelectors = {},
 ): Promise<string> {
   return (await runtimeConfigValue(path, input, selectors)).value
@@ -68,10 +83,11 @@ export type OptionalConfigResolution = { state: 'absent' } | { state: 'resolved'
 
 export async function runtimeOptionalConfigValue(
   path: string,
-  input: { project?: string } = {},
+  input: RuntimeConfigInput = {},
+  resolve: typeof runtimeConfigValueText = runtimeConfigValueText,
 ): Promise<OptionalConfigResolution> {
   try {
-    return { state: 'resolved', value: await runtimeConfigValueText(path, input) }
+    return { state: 'resolved', value: await resolve(path, input) }
   } catch (error) {
     if (
       error instanceof ConfigValueMissingError ||
@@ -144,15 +160,6 @@ export function projectRecordIdentityRefusal(project: string): string {
     uncodedRefusal(`project ${project} has no hosted record identity`, {
       kind: 'command',
       argv: [PLATFORM_SLUG, 'project', 'push'],
-    }),
-  )
-}
-
-export function providerProjectRequiredRefusal(): string {
-  return renderRefusal(
-    uncodedRefusal('provider-backed agent requires a registered project', {
-      kind: 'edit',
-      text: 'run the command from a registered project',
     }),
   )
 }

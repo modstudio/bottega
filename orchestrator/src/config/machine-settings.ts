@@ -107,7 +107,6 @@ export async function getEntry(
   return client.getEntry(key, scope, HOSTED_CONFIG_ENVIRONMENT, destination)
 }
 
-export { configHome } from './config-entry-policy.ts'
 export type ConfigReadResult = {
   key: string
   value: string

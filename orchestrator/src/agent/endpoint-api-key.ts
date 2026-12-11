@@ -7,7 +7,6 @@ import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
 import {
   type ProjectConfigTarget as ProjectCredentialTarget,
-  providerProjectRequiredRefusal,
   runtimeConfigValue,
   runtimeConfigValueText,
 } from '../config-store/runtime.ts'
@@ -15,6 +14,7 @@ import type { ConfigReadSelectors, ResolvedConfig } from '../config-store/servic
 import type { EffectiveBillingKey } from '../failure/failure.ts'
 import type { ProjectAgentKeys } from '../project/project-agent-keys.ts'
 import type { CredentialPayment } from '../run/run-credential-claim.ts'
+import { providerProjectRequiredRefusal } from './provider-credential-routing.ts'
 import { resolveSecretWithRetry } from './secret-resolution-retry.ts'
 
 type EndpointKeyRow = {

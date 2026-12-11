@@ -6,10 +6,7 @@ import { join } from 'node:path'
 import { which } from 'bun'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import {
-  projectRecordIdentityRefusal,
-  providerProjectRequiredRefusal,
-} from '../config-store/runtime.ts'
+import { projectRecordIdentityRefusal } from '../config-store/runtime.ts'
 import { nowIso, writableDb, writeTransaction } from '../database/db.ts'
 import { billingHoldForFailure } from '../failure/failure.ts'
 import { JOBS } from '../jobs/jobs.ts'
@@ -43,6 +40,7 @@ import {
 import type { Caps } from './capabilities.ts'
 import { localReachable } from './model-host.ts'
 import { checkOpenRouterKeyBudget, openRouterProbeBudget } from './openrouter-key-budget.ts'
+import { providerProjectRequiredRefusal } from './provider-credential-routing.ts'
 
 const REGISTRATION_PROBE_FILE = 'probe.txt'
 const REGISTRATION_PROBE_SENTINEL = 'REGISTRATION_PROBE_FILE_OK'
