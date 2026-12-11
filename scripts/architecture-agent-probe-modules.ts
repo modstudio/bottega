@@ -33,6 +33,7 @@ export const agentProbeModules = [
   ]),
   module('orchestrator/src/agent/goose-provider.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/agent/provider-credential-routing.ts', [
+    '../../../shared/credential.ts',
     '../config-store/runtime.ts',
     '../project/projects.ts',
     './agent-registry.ts',

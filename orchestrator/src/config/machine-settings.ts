@@ -10,7 +10,6 @@ import {
   type ConfigWriteDestination,
 } from '../../../shared/config-client.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
-import { HOSTED_CONFIG_ENVIRONMENT } from '../../../shared/hosted-secret-opening.ts'
 import {
   configHomes,
   DISPLAY_TIMEZONE_KEY,
@@ -37,6 +36,8 @@ import { isNotFound } from './data-key-access.ts'
 import { refreshDisplayTimezoneCache } from './display-timezone-cache.ts'
 import { hostedConfigClient } from './hosted-config-call-outcome.ts'
 import { personalConfigWriteDestination } from './personal-config-write-destination.ts'
+
+const HOSTED_CONFIG_ENVIRONMENT = 'local'
 
 function setMachineEntry(key: string, value: string, env: ConfigEnvironment = process.env) {
   if (isMachineConfigKey(key)) {

@@ -25,6 +25,7 @@ test('classifies command citations against the complete registered path', () => 
     remedyCommandCitationFindings('${PLATFORM_SLUG} question ruling lst --json', known),
   ).toEqual([`${PLATFORM_SLUG} question ruling lst`])
 })
+
 test('refuses a registered compatibility shim when cited as a remedy', () => {
   expect(
     remedyCommandCitationFindings(
@@ -62,4 +63,3 @@ test('refuses plain record pull and allows targeted pulls and doc comments', () 
   expect(plainRecordPullCitationFindings(`// run ${placeholder} record pull`)).toEqual([])
   expect(plainRecordPullCitationFindings(` * run ${PLATFORM_SLUG} record pull`)).toEqual([])
 })
-

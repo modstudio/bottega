@@ -37,6 +37,7 @@ function exemptStageStateLine(path: string, line: string): boolean {
       ('path' in exemption && exemption.path === path && exemption.line === line),
   )
 }
+
 function stageStateContext(path: string, line: string): boolean {
   return (
     path.includes('/workflow/') ||
@@ -124,4 +125,3 @@ if (import.meta.main) {
   if (findings.length) process.exit(1)
   console.log('check-task-flow-stage-state-literals: ok')
 }
-

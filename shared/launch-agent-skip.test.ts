@@ -101,6 +101,7 @@ describe('launch agent installer skip decision', () => {
     ).toBeNull()
   })
 })
+
 describe('Fly CLI lookup', () => {
   test.each([
     ['only fly', { fly: '/usr/local/bin/fly' }, '/usr/local/bin/fly'],
@@ -179,4 +180,3 @@ describe('Fly CLI lookup', () => {
     expect(callers).toEqual([])
   })
 })
-

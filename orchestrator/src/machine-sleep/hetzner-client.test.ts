@@ -13,8 +13,8 @@ afterEach(() => {
   globalThis.fetch = originalFetch
 })
 
-const resolveToken: OptionalCredentialResolver = async (identity) => {
-  expect(identity).toEqual({ provider: 'hetzner', name: null, type: 'token' })
+const resolveToken: OptionalCredentialResolver = async (path) => {
+  expect(path).toBe('hetzner/token')
   return { state: 'resolved', value: 'test-token' }
 }
 

@@ -138,4 +138,196 @@ export const runModuleSpecs = [
   {
     file: 'orchestrator/src/route/routing-pool-evidence.ts',
     allowed: [
+      '../failure/failure.ts',
+      './evidence-model.ts',
+      './prompt-size-bucket.ts',
+      './route-selection.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/route/route-candidate-evidence.ts',
+    allowed: [
+      '../database/db.ts',
+      '../failure/failure.ts',
+      './prompt-size-bucket.ts',
+      './route-selection.ts',
+      './routing-pool-evidence.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/route/subscription-pacing.ts',
+    allowed: ['../transport/quota-readings.ts'],
+  },
+  {
+    file: 'orchestrator/src/route/subscription-pacing-store.ts',
+    allowed: [
+      'bun:sqlite',
+      '../run/run-subscription-cost.ts',
+      '../run/run-subscription-cost-store.ts',
+      './subscription-pacing.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/route/subscription-pacing-adapter.ts',
+    allowed: [
+      'bun:sqlite',
+      'node:os',
+      'node:path',
+      '../../../shared/brand.ts',
+      '../agent/agents.ts',
+      '../transport/codex-account.ts',
+      '../transport/codex-quota.ts',
+      './subscription-pacing.ts',
+      './subscription-pacing-store.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/route/route-policy.ts',
+    allowed: [],
+  },
+  {
+    file: 'orchestrator/src/route/route-selection.ts',
+    allowed: ['../score/score.ts', './route-cost-policy.ts', './route-policy.ts'],
+  },
+  {
+    file: 'orchestrator/src/route/route-metered-policy.ts',
+    allowed: [],
+  },
+  {
+    file: 'orchestrator/src/route/route-metered-policy-adapter.ts',
+    allowed: ['../agent/agents.ts', '../jobs/jobs.ts', './route-metered-policy.ts'],
+  },
+  {
+    file: 'orchestrator/src/route/route-cost-policy.ts',
+    allowed: ['./route-policy.ts'],
+  },
+  {
+    file: 'orchestrator/src/route/route-cost-policy-adapter.ts',
+    allowed: ['../../../shared/machine-config.ts', './route-cost-policy.ts'],
+  },
+  {
+    file: 'orchestrator/src/route/route-cost-backtest.ts',
+    allowed: [
+      '../state/statistics.ts',
+      './prompt-size-bucket.ts',
+      './route-cost-policy.ts',
+      './route-selection.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/route/route-cost-backtest-adapter.ts',
+    allowed: [
+      '../agent/agent-registry.ts',
+      '../database/db.ts',
+      '../jobs/job-fidelity.ts',
+      '../jobs/jobs.ts',
+      '../review/review-tier-classifier.ts',
+      '../run/run-subscription-cost.ts',
+      '../state/statistics.ts',
+      './prompt-size-bucket.ts',
+      './route.ts',
+      './route-cost.ts',
+      './route-cost-backtest.ts',
+      './route-cost-policy.ts',
+      './route-selection.ts',
+      './route-statistics.ts',
+      './routing-backtest.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/route/route-statistics.ts',
+    allowed: ['../state/statistics.ts', './evidence-model.ts'],
+  },
+  {
+    file: 'orchestrator/src/route/routing-evidence-query.ts',
+    allowed: [
+      '../database/db.ts',
+      '../failure/failure.ts',
+      './evidence-model.ts',
+      './prompt-size-bucket.ts',
+      './route-selection.ts',
+      './routing-pool-evidence.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/route/route-cost.ts',
+    allowed: [
+      '../agent/agent-registry.ts',
+      '../database/db.ts',
+      '../jobs/job-fidelity.ts',
+      '../run/run-subscription-cost.ts',
+      '../run/run-subscription-cost-store.ts',
+      './prompt-size-bucket.ts',
+      './route-statistics.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/route/routing-refusal.ts',
+    allowed: ['../../../shared/refusal.ts', '../refusal-error.ts'],
+  },
+  {
+    file: 'orchestrator/src/route/harness-delegation.ts',
+    allowed: [
+      '../../../shared/machine-config.ts',
+      '../jobs/delegation.ts',
+      '../jobs/jobs.ts',
+      './routing-refusal.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/route/running-runs.ts',
+    allowed: ['bun:sqlite', '../agent/worker-launch-env.ts', '../database/db.ts'],
+  },
+  {
+    file: 'orchestrator/src/run/run-bootstrap.ts',
+    allowed: ['./run-alive.ts'],
+  },
+  {
+    file: 'orchestrator/src/run/run-coordinator-log.ts',
+    allowed: [
+      'node:fs',
+      'node:path',
+      '../filesystem-identity-plan.ts',
+      '../route/routing-refusal.ts',
+      '../../../shared/secret-shaped.ts',
+      './run-artifacts.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/run/run-terminal-premature.ts',
+    allowed: ['../contract/contract.ts', '../evidence/premature-final.ts', '../outcome.ts'],
+  },
+] as const
 
+export const runModuleBoundarySpecs = [
+  {
+    name: 'run-coordinator-log-boundary',
+    file: 'orchestrator/src/run/run-coordinator-log.ts',
+    allowed: [
+      'node:fs',
+      'node:path',
+      '../filesystem-identity-plan.ts',
+      '../route/routing-refusal.ts',
+      '../../../shared/secret-shaped.ts',
+      './run-artifacts.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason: 'Keep coordinator diagnostics independent of run lifecycle policy and database state.',
+  },
+  {
+    name: 'run-diff-boundary',
+    file: 'orchestrator/src/run/run-diff.ts',
+    allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/bounded-process.ts',
+      '../../../shared/git-path-list.ts',
+      'node:fs',
+      '../database/db.ts',
+      '../git/git-environment.ts',
+      '../project/projects.ts',
+    ],
+    typeOnlyAllowed: ['../synchronous-result.ts'],
+    reason:
+      'Keep run diff independent of run control, transports, routing, the CLI, and worktrees by value.',
+  },
+] as const

@@ -81,6 +81,7 @@ export const configStoreModules = [
     '../../../shared/record-space-owner-destination.ts',
     '../../../shared/record-space-membership.ts',
     '../../../shared/record-write-space.ts',
+    '../../../shared/refusal.ts',
     '../config/personal-config-write-destination.ts',
     '../project/projects.ts',
     '../record/record-project-destination-client.ts',
