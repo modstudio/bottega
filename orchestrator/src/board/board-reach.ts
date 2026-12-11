@@ -19,7 +19,11 @@ import {
 import { requireLocalBoardRead } from './board-local-read-guard.ts'
 import { type BoardLocality, boardMode } from './board-mode.ts'
 import { type Audience, parseAudience } from './board-policy.ts'
-import { BOARD_REACH_DELAY_BUCKETS, bucketBoardReachDelay } from './board-reach-delay.ts'
+import {
+  BOARD_REACH_DELAY_BUCKETS,
+  bucketBoardReachDelay,
+  bucketBoardReachPushDelay,
+} from './board-reach-delay.ts'
 import { BOARD_MESSAGE_COLUMNS, type MessageRow } from './board-store.ts'
 
 export const BOARD_REACH_DEFAULT_HOURS = 24
@@ -618,7 +622,10 @@ export async function boardReachReport(
       ...countBoardReplyReach(replyRows),
       rows: replyRows,
     },
-    deliveryDelay: bucketBoardReachDelay(delayRows),
+    deliveryDelay: {
+      ...bucketBoardReachDelay(delayRows),
+      thisMachinePushes: bucketBoardReachPushDelay(rows),
+    },
     rows,
   }
 }
@@ -666,7 +673,11 @@ export function renderBoardReach(report: Awaited<ReturnType<typeof boardReachRep
   return lines.join('\n')
 }
 
-function renderDeliveryDelay(delay: ReturnType<typeof bucketBoardReachDelay>): string[] {
+type BoardReachDeliveryDelay = ReturnType<typeof bucketBoardReachDelay> & {
+  thisMachinePushes: ReturnType<typeof bucketBoardReachPushDelay>
+}
+
+function renderDeliveryDelay(delay: BoardReachDeliveryDelay): string[] {
   return [
     'Delivery delay:',
     `Receipts measured: ${delay.receipts}; excluded standing: ${delay.excludedStanding}; excluded reader-owned: ${delay.excludedOwn}`,
@@ -675,6 +686,11 @@ function renderDeliveryDelay(delay: ReturnType<typeof bucketBoardReachDelay>): s
     'By reader machine:',
     ...Object.entries(delay.byMachine).map(([machine, buckets]) =>
       renderDelayBuckets(machine, buckets),
+    ),
+    'By delivery point (this machine pushes):',
+    `Pushes measured: ${delay.thisMachinePushes.pushes}; excluded standing: ${delay.thisMachinePushes.excludedStanding}`,
+    ...Object.entries(delay.thisMachinePushes.byDeliveryPoint).map(([point, buckets]) =>
+      renderDelayBuckets(point, buckets),
     ),
   ]
 }

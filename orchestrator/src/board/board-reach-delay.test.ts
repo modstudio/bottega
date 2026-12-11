@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { HostedBoardReachReceipt } from '../record/record-board-contract.ts'
-import { bucketBoardReachDelay } from './board-reach-delay.ts'
+import { bucketBoardReachDelay, bucketBoardReachPushDelay } from './board-reach-delay.ts'
 
 const receipt = (
   id: string,
@@ -22,7 +22,8 @@ const receipt = (
 test('board reach delay buckets hosted receipts and excludes own and standing messages', () => {
   const result = bucketBoardReachDelay([
     receipt('within'),
-    receipt('one-ten', { deliveredAt: '2026-12-09T12:01:01.000Z' }),
+    receipt('one-two', { deliveredAt: '2026-12-09T12:02:00.000Z' }),
+    receipt('two-ten', { deliveredAt: '2026-12-09T12:02:01.000Z' }),
     receipt('ten-sixty', { deliveredAt: '2026-12-09T12:10:01.000Z' }),
     receipt('over-hour', { deliveredAt: '2026-12-09T13:00:01.000Z' }),
     receipt('undelivered', { deliveredAt: null, readerMachine: null, kind: 'notice' }),
@@ -31,12 +32,14 @@ test('board reach delay buckets hosted receipts and excludes own and standing me
   ])
 
   expect(result).toEqual({
-    receipts: 5,
+    receipts: 6,
     excludedStanding: 1,
     excludedOwn: 1,
     byKind: {
       notice: {
         within1Minute: 0,
+        from1To2Minutes: 0,
+        from2To10Minutes: 0,
         from1To10Minutes: 0,
         from10To60Minutes: 0,
         over1Hour: 0,
@@ -44,7 +47,9 @@ test('board reach delay buckets hosted receipts and excludes own and standing me
       },
       reply: {
         within1Minute: 1,
-        from1To10Minutes: 1,
+        from1To2Minutes: 1,
+        from2To10Minutes: 1,
+        from1To10Minutes: 2,
         from10To60Minutes: 1,
         over1Hour: 1,
         undelivered: 0,
@@ -53,13 +58,17 @@ test('board reach delay buckets hosted receipts and excludes own and standing me
     byMachine: {
       'machine-a': {
         within1Minute: 1,
-        from1To10Minutes: 1,
+        from1To2Minutes: 1,
+        from2To10Minutes: 1,
+        from1To10Minutes: 2,
         from10To60Minutes: 1,
         over1Hour: 1,
         undelivered: 0,
       },
       unknown: {
         within1Minute: 0,
+        from1To2Minutes: 0,
+        from2To10Minutes: 0,
         from1To10Minutes: 0,
         from10To60Minutes: 0,
         over1Hour: 0,
@@ -83,8 +92,10 @@ test('board reach delay starts at the reader session when it is later than posti
 
 test.each([
   [60, 'within1Minute'],
-  [61, 'from1To10Minutes'],
-  [600, 'from1To10Minutes'],
+  [61, 'from1To2Minutes'],
+  [120, 'from1To2Minutes'],
+  [121, 'from2To10Minutes'],
+  [600, 'from2To10Minutes'],
   [601, 'from10To60Minutes'],
   [3_600, 'from10To60Minutes'],
   [3_601, 'over1Hour'],
@@ -95,4 +106,34 @@ test.each([
   ])
 
   expect(result.byKind.reply?.[expectedBucket]).toBe(1)
+})
+
+test('board reach push delay splits this machine by every delivery point', () => {
+  const push = (deliveryPoint: string, seconds: number, purpose = 'information') => ({
+    deliveryPoint,
+    purpose,
+    postedAt: '2026-12-09T12:00:00.000Z',
+    sessionStartedAt: '2026-12-09T11:00:00.000Z',
+    recordedAt: new Date(Date.parse('2026-12-09T12:00:00.000Z') + seconds * 1_000).toISOString(),
+  })
+  const result = bucketBoardReachPushDelay([
+    push('heartbeat-monitor', 60),
+    push('heartbeat-monitor', 120),
+    push('after-tool-call', 121),
+    push('after-tool-call', 601),
+    push('socket-relay', 3_601),
+    push('other-point', 30),
+    push('after-tool-call', 30, 'standing'),
+  ])
+
+  expect(result).toMatchObject({
+    pushes: 6,
+    excludedStanding: 1,
+    byDeliveryPoint: {
+      'after-tool-call': { from2To10Minutes: 1, from10To60Minutes: 1 },
+      'heartbeat-monitor': { within1Minute: 1, from1To2Minutes: 1 },
+      'other-point': { within1Minute: 1 },
+      'socket-relay': { over1Hour: 1 },
+    },
+  })
 })
