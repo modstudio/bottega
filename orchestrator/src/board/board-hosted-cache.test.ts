@@ -343,34 +343,9 @@ test('reader routing covers local audiences, context, hosted run ids, nobody her
   expect(await addressed('architects', 'cache-reader')).toBe(true)
   expect(await addressed('architects:all', 'cache-reader')).toBe(true)
   expect(await addressed('architects:cache-project', 'cache-reader')).toBe(true)
-  expect(
-    await cachedMessageAddressed(
-      {
-        message: message({
-          audience: `architects:cache-project@${machineNames().shortName}`,
-          authorUserId: userId,
-        }),
-        tags: [],
-      },
-      'cache-reader',
-      clock,
-      database,
-    ),
-  ).toBe(true)
-  expect(
-    await cachedMessageAddressed(
-      {
-        message: message({
-          audience: 'architects:cache-project@another-machine',
-          authorUserId: userId,
-        }),
-        tags: [],
-      },
-      'cache-reader',
-      clock,
-      database,
-    ),
-  ).toBe(false)
+  const architectsHere = `architects:cache-project@${machineNames().shortName}`
+  expect(await addressed(architectsHere, 'cache-reader')).toBe(true)
+  expect(await addressed('architects:cache-project@another-machine', 'cache-reader')).toBe(false)
   expect(
     await cachedMessageAddressed(
       { message: message({ audience: 'architects', authorUserId: newRecordId() }), tags: [] },
