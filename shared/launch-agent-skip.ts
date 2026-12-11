@@ -19,6 +19,13 @@ export type LaunchAgentSkipFacts = {
   platformProjectRegistered: boolean | null
 }
 
+type CommandLookup = (command: string) => string | null
+
+/** Find Fly's CLI under either name exposed by its installer. */
+export function flyCliPath(which: CommandLookup = Bun.which): string | null {
+  return which('flyctl') ?? which('fly')
+}
+
 function managedCanonCheckoutSkipReason(facts: LaunchAgentSkipFacts): string | null {
   if (!facts.managedCanonCheckouts) return null
   if (facts.managedCanonCheckouts.registered === 0) {
@@ -58,7 +65,7 @@ export function launchAgentSkipReason(label: string, facts: LaunchAgentSkipFacts
     return 'record.tunnel_app is unset'
   }
   if (label === RECORD_TUNNEL_SCHEDULE_LABEL && !facts.flyctlOnPath) {
-    return 'flyctl is not on PATH'
+    return "neither flyctl nor fly is on PATH — install Fly's CLI or link one into a PATH directory"
   }
   if (label === MACHINE_SLEEP_SCHEDULE_LABEL && !facts.machineSleepProvider) {
     return 'machine.sleep.provider is unset'
@@ -76,7 +83,7 @@ export function gatherLaunchAgentSkipFacts(
   return {
     platform: process.platform,
     recordTunnelApp: readMachineValue('record.tunnel_app', environment),
-    flyctlOnPath: Bun.which('flyctl') !== null,
+    flyctlOnPath: flyCliPath() !== null,
     machineSleepProvider: readMachineValue('machine.sleep.provider', environment),
     hostedUrl: readMachineValue('hub.url', environment),
     managedCanonCheckouts,

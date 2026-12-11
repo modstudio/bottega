@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { PLATFORM_SLUG } from './brand.ts'
 import {
+  flyCliPath,
   gatherLaunchAgentSkipFacts,
   type LaunchAgentSkipFacts,
   launchAgentSkipReason,
@@ -40,7 +41,9 @@ describe('launch agent installer skip decision', () => {
     ).toBe('record.tunnel_app is unset')
     expect(
       launchAgentSkipReason('com.user.record-tunnel', { ...configured, flyctlOnPath: false }),
-    ).toBe('flyctl is not on PATH')
+    ).toBe(
+      "neither flyctl nor fly is on PATH — install Fly's CLI or link one into a PATH directory",
+    )
     expect(
       launchAgentSkipReason('com.user.machine-sleep', { ...configured, platform: 'darwin' }),
     ).toBe('machine sleep is installed only on Linux')
@@ -95,5 +98,33 @@ describe('launch agent installer skip decision', () => {
         managedCanonCheckouts: { registered: 0, unavailable: 0 },
       }),
     ).toBeNull()
+  })
+})
+
+describe('Fly CLI lookup', () => {
+  test.each([
+    ['only fly', { fly: '/usr/local/bin/fly' }, '/usr/local/bin/fly'],
+    ['only flyctl', { flyctl: '/opt/homebrew/bin/flyctl' }, '/opt/homebrew/bin/flyctl'],
+    [
+      'both names',
+      { flyctl: '/opt/homebrew/bin/flyctl', fly: '/usr/local/bin/fly' },
+      '/opt/homebrew/bin/flyctl',
+    ],
+    ['neither name', {}, null],
+  ] as const)('finds the CLI with %s on PATH', (_name, paths, expected) => {
+    expect(flyCliPath((command) => paths[command as keyof typeof paths] ?? null)).toBe(expected)
+  })
+
+  test('keeps direct flyctl lookup in one place', () => {
+    const root = resolve(import.meta.dir, '..')
+    const directLookup = new RegExp(String.raw`Bun\.which\(\s*['"]flyctl['"]\s*\)`)
+    const callers = [
+      ...new Bun.Glob('{shared,orchestrator,hub,ops,local-stack,scripts}/**/*.{ts,tsx}').scanSync({
+        cwd: root,
+        onlyFiles: true,
+      }),
+    ].filter((path) => directLookup.test(readFileSync(resolve(root, path), 'utf8')))
+
+    expect(callers).toEqual([])
   })
 })

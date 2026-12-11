@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { runningInstallationIdentity } from '../../../shared/install-root.ts'
-import { gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
+import { flyCliPath, gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { runtimeOpsDirectory } from '../../../shared/runtime-assets.ts'
 import { schedulePlatformSupported } from '../../../shared/schedule-policy.ts'
@@ -80,7 +80,7 @@ export function scheduleValues(environment: NodeJS.ProcessEnv = process.env): Sc
     stateHome: resolveStateRoot(environment),
     hostedUrl: readMachineValue('hub.url', environment),
     ...spareStart,
-    flyctl: Bun.which('flyctl') ?? '',
+    flyctl: flyCliPath() ?? '',
     recordTunnelApp: readMachineValue('record.tunnel_app', environment),
     recordTunnelLocalPort: readMachineValue('record.tunnel_local_port', environment),
     recordTunnelRemotePort: readMachineValue('record.tunnel_remote_port', environment),
