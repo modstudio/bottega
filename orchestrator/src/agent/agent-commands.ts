@@ -86,8 +86,7 @@ function requiredSpace(argv: string[], verb: 'share' | 'unshare'): string {
 
 function setCommand(name: string, argv: string[], presentation: Presentation): void {
   const input = mutation(argv)
-  const allowed = argv.includes('--allow-capacity-loss')
-  const result = setAgentWithCapacityGuard(name, input, allowed)
+  const result = setAgentWithCapacityGuard(name, input)
   presentation.log(JSON.stringify(result.row))
   if (result.capacityLossJobs.length) {
     presentation.log(`capacity loss allowed for jobs: ${result.capacityLossJobs.join(', ')}`)

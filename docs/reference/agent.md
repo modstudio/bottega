@@ -405,7 +405,7 @@ replay historical routing decisions
 
 **Synopsis:** `bottega agent set [args...]`
 
-inspect and change agent registrations
+change one agent registration; a change that leaves a job with no eligible agent is refused, and the user passes it by placing the entry before the verb: --override agent.capacity-loss --reason "<why>" --ruling <question id> agent set ...
 
 ### Options
 

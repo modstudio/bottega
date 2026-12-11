@@ -94,7 +94,8 @@ test('wrapper help prints public orchestrator, hub, and translated usage paths',
     if (argv[0] === 'agent' && argv[1] === 'add') agentHelp = lines.join('')
   }
   for (const option of commandAt(orchProgram, ['agent']).options) {
-    if (option.long) expect(agentHelp, `agent help ${option.long}`).toContain(option.long)
+    if (option.long && !option.hidden)
+      expect(agentHelp, `agent help ${option.long}`).toContain(option.long)
   }
   expect(agentHelp).toContain(`Valid verbs: ${AGENT_COMMAND_VERBS.join(', ')}`)
 })

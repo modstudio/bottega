@@ -31,6 +31,7 @@ import { registerLaunchAgentRefreshCommand } from './launch-agent-refresh.ts'
 import { registerLensCommands } from './lens.ts'
 import { registerMachineJournalCommand } from './machine-journal.ts'
 import { registerMachineStorePathCommand } from './machine-store-path.ts'
+import { refuseRemovedAgentFlags } from './removed-agent-flags.ts'
 import { addRemovedRunFlags, refuseRemovedRunFlags } from './removed-run-flags.ts'
 import {
   answerCommandDefinition,
@@ -635,17 +636,16 @@ function registerAgentCommands(program: Command, runAgentCommand?: typeof agentC
     .option('--max-concurrent <value>', 'limit concurrent runs for this agent')
     .option('--enabled <value>', 'enable or disable the agent')
     .option('--reason <value>', 'record why the agent is disabled')
-    .option(
-      '--allow-capacity-loss',
-      'apply an identity change that leaves a job with no eligible agent',
-    )
+    .addOption(new Option('--allow-capacity-loss').hideHelp())
     .option('--fresh', 'probe again even when a passed probe result is cached')
-    .action(async (args, options) =>
-      (runAgentCommand ?? (await import('../agent/agent-commands.ts')).agentCommand)(
-        productArgv('agent', args, options),
+    .action(async (args, options) => {
+      const argv = productArgv('agent', args, options)
+      refuseRemovedAgentFlags(argv)
+      return (runAgentCommand ?? (await import('../agent/agent-commands.ts')).agentCommand)(
+        argv,
         presentation,
-      ),
-    )
+      )
+    })
 }
 
 function registerMetricCommands(program: Command): void {

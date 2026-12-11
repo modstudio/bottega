@@ -18,6 +18,8 @@ export const PASSABLE_REFUSAL_CODES = [
   'dispatch.unbound-run',
   'session.adopt-owner-unproven',
   'workflow.floor-unmet',
+  'task.possible-duplicate',
+  'agent.capacity-loss',
 ] as const
 
 export type PassableRefusalCode = (typeof PASSABLE_REFUSAL_CODES)[number]
@@ -36,6 +38,8 @@ export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode
     'dispatch.unbound-run': 'user-only',
     'session.adopt-owner-unproven': 'user-only',
     'workflow.floor-unmet': 'user-only',
+    'task.possible-duplicate': 'bypassable',
+    'agent.capacity-loss': 'user-only',
   }
 
 export function isPassableRefusalCode(code: string): code is PassableRefusalCode {

@@ -276,9 +276,9 @@ list tasks from the local record
 
 ## bottega task new
 
-**Synopsis:** `bottega task new [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--allow-duplicate <reason>] [--body <text>] [--body-file <path>]`
+**Synopsis:** `bottega task new [--project <X>] [--title <text>] [--status <Y>] [--parent <key>] [--body <text>] [--body-file <path>]`
 
-create a task in its configured destination
+create a task in its configured destination; a possible duplicate passes only through bottega --override task.possible-duplicate --reason <why> task new ...
 
 ### Options
 
@@ -286,7 +286,6 @@ create a task in its configured destination
 - `--title <text>`: set the task title
 - `--status <Y>`: set the initial task status
 - `--parent <key>`: set the parent task key
-- `--allow-duplicate <reason>`: allow a possible duplicate for this reason
 - `--body <text>`: use this text as the task body
 - `--body-file <path>`: read the task body from this file
 

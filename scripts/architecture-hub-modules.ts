@@ -894,7 +894,7 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/task-duplicate-refusal.ts',
-    allowed: ['../../shared/refusal.ts', './task.ts'],
+    allowed: ['../../shared/refusal.ts', './refusal-pass-port.ts', './task.ts'],
   },
   {
     file: 'hub/src/task-cli.ts',
@@ -909,6 +909,7 @@ export const hubModuleSpecs = [
       './db.ts',
       './mcp.ts',
       './projects.ts',
+      './refusal-pass-port.ts',
       './task.ts',
       './task-close.ts',
       './task-closed-residue.ts',

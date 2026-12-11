@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { renderRefusal } from '../../shared/refusal.ts'
 import { declareFixtureProjectSpace } from '../test/fixture-project-space.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
@@ -9,10 +10,12 @@ import { HOSTED_UNREACHABLE_REMEDY } from './hosted-write-mode.ts'
 import { writeTrackerCache } from './ingest/trackers.ts'
 import { persistInstallBinding } from './install-binding.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
+import { installRefusalPass } from './refusal-pass-port.ts'
 import {
   closeTask,
   commentTask,
   createTask,
+  DuplicateTaskError,
   duplicateCandidates,
   listTasks,
   lookupTasks,
@@ -23,6 +26,7 @@ import {
 } from './task.ts'
 import { UNATTRIBUTED } from './task-attribution.ts'
 import { taskBodyVersion } from './task-detail.ts'
+import { duplicateTaskRefusal } from './task-duplicate-refusal.ts'
 import { hostedTaskWriteOptions } from './task-write-destination.ts'
 
 beforeAll(resetFixtureStore)
@@ -219,24 +223,6 @@ describe('hosted-authoritative existing-row edits', () => {
     await setTask('BET-70', { recordId: id }, { title: 'Local only' }, UNATTRIBUTED, {
       hosted: { baseUrl: '' },
     })
-    expect(db().query(`SELECT 1 FROM hosted_outbox`).all()).toHaveLength(0)
-  })
-
-  test('an unreachable duplicate-reason comment refuses without queuing it', async () => {
-    const fetch = async (input: string, init?: RequestInit) => {
-      if (new URL(input).pathname === '/v1/changes') throw new Error('record unavailable')
-      return hosted.fetch(input, init)
-    }
-
-    await expect(
-      createTask(
-        { project: 'gamma', title: `Duplicate reason ${crypto.randomUUID()}` },
-        {
-          allowDuplicateReason: 'operator confirmed the tasks are distinct',
-          hosted: { ...hosted, fetch },
-        },
-      ),
-    ).rejects.toThrow(HOSTED_UNREACHABLE_REMEDY)
     expect(db().query(`SELECT 1 FROM hosted_outbox`).all()).toHaveLength(0)
   })
 })
@@ -567,6 +553,58 @@ describe('local-authoritative task writes', () => {
   afterAll(() => {
     if (previousHostedUrl === undefined) delete process.env.BOTTEGA_HOSTED_URL
     else process.env.BOTTEGA_HOSTED_URL = previousHostedUrl
+  })
+
+  describe('possible duplicate refusal', () => {
+    const asked: Array<{ code: string; subject: { kind: string; id: string } }> = []
+    const passing = (answer: boolean) =>
+      installRefusalPass({
+        pass: (code, subject) => {
+          asked.push({ code, subject })
+          return answer
+        },
+        remedy: () => ({ kind: 'edit', text: 'rerun with the entry form' }),
+      })
+    afterEach(() => {
+      installRefusalPass(null)
+      asked.length = 0
+    })
+
+    test('refuses by default, naming the match and the entry form', async () => {
+      const first = await createTask({ project: 'beta', title: 'Rotate the signing keys' })
+      const error = await createTask({ project: 'beta', title: 'Rotate the signing keys' }).catch(
+        (caught) => caught,
+      )
+      expect(error).toBeInstanceOf(DuplicateTaskError)
+      expect((error as DuplicateTaskError).candidates.map(({ key }) => key)).toContain(first.key)
+      const text = renderRefusal(duplicateTaskRefusal((error as DuplicateTaskError).candidates))
+      expect(text).toContain(first.key)
+      expect(text).toContain('refusal: task.possible-duplicate')
+      expect(text).toContain(`${PLATFORM_SLUG} --override`)
+      expect(text).toContain('--reason')
+      expect(text).not.toContain('--allow-duplicate')
+    })
+
+    test('creates the task when the port passes the refusal for that title', async () => {
+      passing(true)
+      await createTask({ project: 'beta', title: 'Rotate the signing keys' })
+      const again = await createTask({ project: 'beta', title: 'Rotate the signing keys' })
+      expect(again.key).toMatch(/^BET-/)
+      expect(asked).toEqual([
+        {
+          code: 'task.possible-duplicate',
+          subject: { kind: 'title', id: 'Rotate the signing keys' },
+        },
+      ])
+    })
+
+    test('refuses when the port declines the pass', async () => {
+      await createTask({ project: 'beta', title: 'Rotate the signing keys' })
+      passing(false)
+      await expect(
+        createTask({ project: 'beta', title: 'Rotate the signing keys' }),
+      ).rejects.toBeInstanceOf(DuplicateTaskError)
+    })
   })
 
   test('local lookup returns a deduplicated requested task with its ancestor chain', async () => {

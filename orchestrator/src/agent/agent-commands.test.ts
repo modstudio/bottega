@@ -1,9 +1,10 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { candidates, pick } from '../route/route.ts'
 import {
   agentCommand,
@@ -12,6 +13,8 @@ import {
   spaceAgentPresentation,
 } from './agent-commands.ts'
 import { refreshAgents, removeAgent } from './agent-registry.ts'
+
+afterEach(() => installOverrideRequest(null))
 
 test('agent presentation distinguishes installation, probe, disabled, and ready states', () => {
   const fixed = [
@@ -173,11 +176,31 @@ test('agent set refuses capacity loss and records an allowed override', async ()
   )
   expect(db().query("SELECT model FROM agent WHERE name='codex'").get()).toEqual(current)
 
+  installOverrideRequest({
+    code: 'agent.capacity-loss',
+    reason: 'fixture',
+    type: 'bypass',
+    rulingId: null,
+  })
+  await expect(
+    agentCommand(['agent', 'set', 'codex', '--model', 'replacement-model'], {
+      log: () => {},
+      setExitCode: () => {},
+    }),
+  ).rejects.toThrow('refusal: refusal-override.user-only')
+  expect(db().query("SELECT model FROM agent WHERE name='codex'").get()).toEqual(current)
+
+  installOverrideRequest({
+    code: 'agent.capacity-loss',
+    reason: 'fixture',
+    type: 'user',
+    rulingId: null,
+  })
   const output: string[] = []
-  await agentCommand(
-    ['agent', 'set', 'codex', '--model', 'replacement-model', '--allow-capacity-loss'],
-    { log: (value) => output.push(value), setExitCode: () => {} },
-  )
+  await agentCommand(['agent', 'set', 'codex', '--model', 'replacement-model'], {
+    log: (value) => output.push(value),
+    setExitCode: () => {},
+  })
   const changed = db().query("SELECT model,probe_result FROM agent WHERE name='codex'").get() as {
     model: string
     probe_result: string

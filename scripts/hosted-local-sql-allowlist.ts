@@ -150,7 +150,7 @@ const B2_LOCAL_ONLY_SITES: readonly B2ReasonedSite[] = [
   {
     file: 'hub/src/task.ts',
     functionName: 'createLocalTaskInTransaction',
-    expectedSites: 4,
+    expectedSites: 3,
     detail:
       'createLocalTaskInTransaction is called by createTask and promoteNote only in their local-authoritative arms',
   },

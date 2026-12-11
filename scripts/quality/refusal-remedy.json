@@ -96,7 +96,6 @@
     "shared/test-hub-database.ts": 2
   },
   "missingRemedies": {
-    "hub/src/task-duplicate-refusal.ts": 1,
     "orchestrator/src/board/board-claim-service.ts": 1,
     "orchestrator/src/branch/branch-disposal.ts": 3,
     "orchestrator/src/branch/task-branch.ts": 1,

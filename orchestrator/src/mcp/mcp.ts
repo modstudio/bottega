@@ -389,6 +389,10 @@ export async function fileIssue(
   let stdout: string
   try {
     stdout = await hubOutput([
+      '--override',
+      'task.possible-duplicate',
+      '--reason',
+      'orchestrator file_issue',
       'task',
       'new',
       '--project',
@@ -397,8 +401,6 @@ export async function fileIssue(
       title,
       '--body',
       body,
-      '--allow-duplicate',
-      'orchestrator file_issue',
     ])
   } catch (error) {
     throw new Error(
