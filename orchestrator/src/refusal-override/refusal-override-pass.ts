@@ -46,6 +46,18 @@ export function overrideRequestType(code: PassableRefusalCode): OverrideType | n
   return ambient && ambient.request.code === code ? ambient.request.type : null
 }
 
+/**
+ * Reads the reason and ruling of the override this invocation carries for `code`, or null when no
+ * request names that code. Read-only, so a warning can name what a pass rested on.
+ */
+export function overrideRequestFacts(
+  code: PassableRefusalCode,
+): { type: OverrideType; reason: string; rulingId: string | null } | null {
+  if (!ambient || ambient.request.code !== code) return null
+  const { type, reason, rulingId } = ambient.request
+  return { type, reason, rulingId }
+}
+
 function configuredBypassDefault(): BypassPolicy {
   const value = readMachineValue('refusal.bypass-default')
   return BYPASS_POLICIES.find((policy) => policy === value) ?? 'bypassable'

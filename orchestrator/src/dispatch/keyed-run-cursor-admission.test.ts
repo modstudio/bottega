@@ -4,6 +4,7 @@ import {
   checkKeyedRunCursorAdmission,
   decideKeyedRunCursorAdmission,
   keyedCursorOption,
+  unboundPassWarning,
 } from './keyed-run-cursor-admission.ts'
 
 const base = {
@@ -22,9 +23,7 @@ const base = {
     stepSlug: string
     updatedAt: string
   }>,
-  overrideReason: undefined,
-  fromOperator: false,
-  overridePersonName: null,
+  carriedPass: false,
 }
 
 const keylessCursor = (
@@ -76,28 +75,13 @@ describe('keyed run cursor admission', () => {
       `${PLATFORM_SLUG} workflow compose explore --project ${PLATFORM_SLUG}`,
     )
     expect(decision.message).toContain('workflow compose plan-task')
-    expect(decision.message).toContain('--override-unbound "<reason>" --from-operator')
+    expect(decision.message).not.toContain('--override')
   })
 
   test('an unkeyed continue without a keyless cursor is refused', () => {
     expect(decideKeyedRunCursorAdmission({ ...base, key: undefined, turn: 'continue' })).toEqual({
       kind: 'refuse',
       message: expect.stringContaining('refusing unkeyed run turn'),
-    })
-  })
-
-  test('an unkeyed override is allowed with a warning', () => {
-    expect(
-      decideKeyedRunCursorAdmission({
-        ...base,
-        key: undefined,
-        overrideReason: 'Operator emergency.',
-        fromOperator: true,
-        overridePersonName: 'Dana Example',
-      }),
-    ).toEqual({
-      kind: 'allow-with-override',
-      warning: 'unbound run turn overridden by Dana Example: Operator emergency.',
     })
   })
 
@@ -377,13 +361,16 @@ describe('keyed run cursor admission', () => {
       decision.message.indexOf('ship-task'),
     )
     expect(decision.message.indexOf('ship-task')).toBeLessThan(
-      decision.message.indexOf('--override-unbound'),
+      decision.message.indexOf('--override dispatch.unbound-run'),
     )
+    expect(decision.message).not.toContain('--override-unbound')
+    expect(decision.message).not.toContain('--from-operator')
   })
 
   test('a keyed start without a session refuses unless it carries a cursor binding', () => {
     expect(decideKeyedRunCursorAdmission({ ...base, harnessSession: null })).toEqual({
       kind: 'refuse',
+      unbound: true,
       message: expect.stringMatching(/without a harness session[\s\S]*run from a harness session/),
     })
     expect(
@@ -427,60 +414,17 @@ describe('keyed run cursor admission', () => {
   ])('refuses a harness holding %s', (_name, heldCursors) => {
     expect(decideKeyedRunCursorAdmission({ ...base, heldCursors })).toEqual({
       kind: 'refuse',
+      unbound: true,
       message: expect.stringContaining(
         `harness session session-fixture does not hold an open workflow cursor for project ${PLATFORM_SLUG} and task DEV-2293`,
       ),
     })
   })
 
-  test('allows an attributed override and returns its fixed warning text', () => {
-    expect(
-      decideKeyedRunCursorAdmission({
-        ...base,
-        overrideReason: 'Emergency dispatch approved.',
-        fromOperator: true,
-        overridePersonName: 'Dana Example',
-      }),
-    ).toEqual({
-      kind: 'allow-with-override',
-      warning: 'unbound run turn overridden by Dana Example: Emergency dispatch approved.',
-    })
-  })
-
-  test('refuses an override without operator attribution', () => {
-    expect(
-      decideKeyedRunCursorAdmission({ ...base, overrideReason: 'Emergency dispatch approved.' }),
-    ).toEqual({
-      kind: 'refuse',
-      message: expect.stringContaining('--override-unbound "<reason>" --from-operator'),
-    })
-  })
-
-  test('an attributed override without a resolved person name records the user', () => {
-    expect(
-      decideKeyedRunCursorAdmission({
-        ...base,
-        overrideReason: 'Emergency dispatch approved.',
-        fromOperator: true,
-      }),
-    ).toEqual({
-      kind: 'allow-with-override',
-      warning: 'unbound run turn overridden by the user: Emergency dispatch approved.',
-    })
-  })
-
-  test('refuses an empty override reason', () => {
-    expect(
-      decideKeyedRunCursorAdmission({ ...base, overrideReason: '   ', fromOperator: true }),
-    ).toEqual({
-      kind: 'refuse',
-      message: expect.stringContaining('--override-unbound requires a non-empty reason'),
-    })
-  })
-
   test('refuses outside every registered project with an actionable project remedy', () => {
     expect(decideKeyedRunCursorAdmission({ ...base, project: null })).toEqual({
       kind: 'refuse',
+      unbound: true,
       message: expect.stringMatching(
         /outside every registered project[\s\S]*run the dispatch from inside the project's checkout or pass --repo <project>/,
       ),
@@ -495,7 +439,7 @@ describe('keyed run cursor admission', () => {
       `${PLATFORM_SLUG} workflow compose plan-task --project <project> --arg key=DEV-2293`,
     )
     expect(decision.message).not.toContain('--repo')
-    expect(decision.message).not.toContain('--override-unbound')
+    expect(decision.message).not.toContain('--override')
   })
 
   test('a refused keyed answer names compose remedies but no override', () => {
@@ -505,7 +449,7 @@ describe('keyed run cursor admission', () => {
     expect(decision.message).toContain('workflow compose plan-task')
     expect(decision.message).toContain('workflow compose fix-defect')
     expect(decision.message).toContain('workflow compose ship-task')
-    expect(decision.message).not.toContain('--override-unbound')
+    expect(decision.message).not.toContain('--override')
   })
 
   test('refuses when open cursors cannot be read and names the recovery', async () => {
@@ -525,25 +469,134 @@ describe('keyed run cursor admission', () => {
     }
   })
 
-  test('an attributed override does not require the cursor store to be reachable', async () => {
-    let reads = 0
+  const unreadable = async () => {
+    throw new Error('hosted store unavailable')
+  }
+  const withoutCursors = (over: Partial<typeof base> = {}) =>
+    (({ heldCursors: _heldCursors, ...input }) => input)({ ...base, ...over })
+
+  test('a keyed refusal passes through the entry and names the code and ruling in its warning', async () => {
+    const passed: string[] = []
     const decision = await checkKeyedRunCursorAdmission(
-      {
-        ...(({ heldCursors: _heldCursors, ...input }) => input)(base),
-        overrideReason: 'Emergency dispatch approved.',
-        fromOperator: true,
-        overridePersonName: 'Dana Example',
-      },
-      async () => {
-        reads += 1
-        throw new Error('hosted store unavailable')
+      withoutCursors(),
+      async () => [],
+      (key) => {
+        passed.push(key)
+        return unboundPassWarning({ type: 'user', reason: 'why', rulingId: 'q-1' })
       },
     )
-
+    expect(passed).toEqual(['DEV-2293'])
     expect(decision).toEqual({
       kind: 'allow-with-override',
-      warning: 'unbound run turn overridden by Dana Example: Emergency dispatch approved.',
+      warning: expect.stringMatching(
+        /through the override entry \(dispatch\.unbound-run, user override, ruling q-1\): why/,
+      ),
     })
-    expect(reads).toBe(0)
+  })
+
+  test('a pass that does not apply leaves the refusal with the entry form as its remedy', async () => {
+    const decision = await checkKeyedRunCursorAdmission(
+      withoutCursors(),
+      async () => [],
+      () => null,
+    )
+    expect(decision.kind).toBe('refuse')
+    if (decision.kind !== 'refuse') return
+    expect(decision.message).toContain('--override dispatch.unbound-run --reason')
+    expect(decision.message).not.toContain('--override-unbound')
+    expect(decision.message).not.toContain('--from-operator')
+  })
+
+  test('an unreadable cursor store is still a keyed refusal a pass can clear', async () => {
+    const decision = await checkKeyedRunCursorAdmission(
+      withoutCursors(),
+      unreadable,
+      () => 'passed',
+    )
+    expect(decision).toEqual({ kind: 'allow-with-override', warning: 'passed' })
+  })
+
+  test('the pass is never tried for an answer, an unkeyed turn or a held cursor', async () => {
+    const never = () => {
+      throw new Error('pass must not be tried')
+    }
+    const answer = await checkKeyedRunCursorAdmission(
+      withoutCursors({ turn: 'answer' as never }),
+      async () => [],
+      never,
+    )
+    expect(answer.kind).toBe('refuse')
+    const unkeyed = await checkKeyedRunCursorAdmission(
+      withoutCursors({ key: undefined as never }),
+      async () => [],
+      never,
+    )
+    expect(unkeyed.kind).toBe('refuse')
+    const held = await checkKeyedRunCursorAdmission(
+      withoutCursors(),
+      async () => [
+        {
+          recordId: 'held',
+          number: 3,
+          project: PLATFORM_SLUG,
+          workflowSlug: 'plan-task',
+          workflowKey: 'DEV-2293',
+          stepSlug: 'start',
+          updatedAt: '2026-11-20T12:00:00.000Z',
+        },
+      ],
+      never,
+    )
+    expect(held.kind).toBe('allow')
+  })
+
+  test.each(['answer', 'continue', 'retry'] as const)(
+    'a carried pass admits a %s with no flag and no new pass',
+    async (turn) => {
+      const decision = await checkKeyedRunCursorAdmission(
+        withoutCursors({ turn: turn as never, carriedPass: true }),
+        async () => [],
+        () => {
+          throw new Error('a carried pass spends no new pass')
+        },
+      )
+      expect(decision).toEqual({ kind: 'allow' })
+    },
+  )
+
+  test('a carried pass does not admit a start, an unkeyed turn or an unreadable-store start', async () => {
+    const start = await checkKeyedRunCursorAdmission(
+      withoutCursors({ carriedPass: true }),
+      async () => [],
+    )
+    expect(start.kind).toBe('refuse')
+    const unkeyed = await checkKeyedRunCursorAdmission(
+      withoutCursors({ turn: 'continue' as never, key: undefined as never, carriedPass: true }),
+      async () => [],
+    )
+    expect(unkeyed.kind).toBe('refuse')
+  })
+
+  test('a carried pass admits a later turn when the cursor store cannot be read', async () => {
+    const decision = await checkKeyedRunCursorAdmission(
+      withoutCursors({ turn: 'retry' as never, carriedPass: true }),
+      unreadable,
+    )
+    expect(decision).toEqual({ kind: 'allow' })
+  })
+
+  test('without a carried pass a later turn is refused and an answer offers no override', async () => {
+    const continued = await checkKeyedRunCursorAdmission(
+      withoutCursors({ turn: 'continue' as never }),
+      async () => [],
+    )
+    expect(continued.kind === 'refuse' && continued.message).toContain(
+      '--override dispatch.unbound-run',
+    )
+    const answered = await checkKeyedRunCursorAdmission(
+      withoutCursors({ turn: 'answer' as never }),
+      async () => [],
+    )
+    expect(answered.kind === 'refuse' && answered.message).not.toContain('--override')
   })
 })

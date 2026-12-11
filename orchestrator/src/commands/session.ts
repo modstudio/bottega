@@ -188,7 +188,9 @@ export function register(program: Command): void {
     })
   session
     .command('adopt <session>')
-    .description("take over another session's run chains")
+    .description(
+      "take over another session's run chains; an owner whose process cannot be established is passed only by the override entry",
+    )
     .requiredOption('--reason <text>', 'record why this session is taking ownership')
     .option('--cut-off', 'adopt when every owner process is gone but last_seen is recent')
     .option('--json', 'write the adoption report as JSON')

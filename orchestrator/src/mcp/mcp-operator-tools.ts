@@ -151,7 +151,6 @@ function registerAnswerQuestionsTool(
       const admission = await admitKeyedTurn({
         runId: run.recordId,
         turn: 'answer',
-        overridePersonName: null,
       })
       repairAskingTurns(db(), new Date().toISOString())
       const report = await answerRun(

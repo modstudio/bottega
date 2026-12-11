@@ -377,11 +377,6 @@ function withoutKeyedTurnAdmissionArgs(args: string[]): string[] {
   const filtered: string[] = []
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!
-    if (arg === '--override-unbound') {
-      index += 1
-      continue
-    }
-    if (arg.startsWith('--override-unbound=')) continue
     if (arg === '--cursor') {
       index += 1
       continue
@@ -394,7 +389,7 @@ function withoutKeyedTurnAdmissionArgs(args: string[]): string[] {
 
 /** Parse continue independently of Commander's option ordering and positional assignment. */
 export function parseContinueArgs(args: string[], usage: string): ContinueArgs {
-  const booleans = new Set(['--follow', '--detach', '--quiet', '--findings', '--from-operator'])
+  const booleans = new Set(['--follow', '--detach', '--quiet', '--findings'])
   const positionals: string[] = []
   let commandFile: string | undefined
   const messageArgs = withoutKeyedTurnAdmissionArgs(args)

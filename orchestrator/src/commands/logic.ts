@@ -31,6 +31,7 @@ import { registerLaunchAgentRefreshCommand } from './launch-agent-refresh.ts'
 import { registerLensCommands } from './lens.ts'
 import { registerMachineJournalCommand } from './machine-journal.ts'
 import { registerMachineStorePathCommand } from './machine-store-path.ts'
+import { addRemovedRunFlags, refuseRemovedRunFlags } from './removed-run-flags.ts'
 import {
   answerCommandDefinition,
   continueCommandDefinition,
@@ -166,14 +167,8 @@ const retryCommand = async (
 ) => (await import('../run/run-message-commands.ts')).retryCommand(...args)
 
 const localRunId = (input: string | number) => resolveRunIdentifier(db(), input)
-const CONTINUE_USAGE = `${PLATFORM_SLUG} run continue <id> [--findings] [--follow] [--cursor <number>] [--override-unbound "<reason>" --from-operator] [--file PATH | "<what next>"]`
-const keyedTurnOptions = (options: {
-  overrideUnbound?: string
-  fromOperator?: boolean
-  cursor?: string
-}) => ({
-  overrideReason: options.overrideUnbound,
-  fromOperator: Boolean(options.fromOperator),
+const CONTINUE_USAGE = `${PLATFORM_SLUG} run continue <id> [--findings] [--follow] [--cursor <number>] [--file PATH | "<what next>"]`
+const keyedTurnOptions = (options: { cursor?: string }) => ({
   cursor: keyedCursorOption(options.cursor),
 })
 const displayRunNumber = (recordId: string): number =>
@@ -739,8 +734,10 @@ function registerDoCommand(program: Command): void {
       doVerb.addOption(collectedOption(option.flags, option.description))
     else doVerb.option(option.flags, option.description)
   }
+  addRemovedRunFlags(doVerb)
   doVerb.action(async (_job, _prompt, _options, command) => {
     const argv = rawArgv(command)
+    refuseRemovedRunFlags(argv, 'run start')
     await doCommand(argv, {
       error: console.error,
       printRunId: (id) => write(`${formatReference('run', id)}\n`),
@@ -911,18 +908,20 @@ export function register(program: Command, dependencies: LogicDependencies = {})
   describedCommand(program, 'wait <ids...>', 'wait for runs to reach a terminal state')
     .option('--timeout <value>', 'stop waiting after this duration')
     .action(async (ids, options) => waitByIdentifiers(ids, options))
-  retryCommandDefinition(program).action((id, options) =>
-    retryCommand(
+  retryCommandDefinition(program).action((id, options, command) => {
+    refuseRemovedRunFlags(rawArgv(command), 'run retry')
+    return retryCommand(
       localRunId(id),
       { agent: options.agent, model: options.model, flags: runFlags(options) },
       presentation,
       keyedTurnOptions(options),
-    ),
-  )
+    )
+  })
   answerCommandDefinition(program).action((id, message, options, command) =>
     answerByIdentifier(id, message, command, options),
   )
   continueCommandDefinition(program).action(async (_id, _message, options, command) => {
+    refuseRemovedRunFlags(rawArgv(command), 'run continue')
     const parsed = parseContinueArgs(rawArgv(command).slice(1), CONTINUE_USAGE)
     const defaultFindings = (await import('../review/review-continuation-findings.ts'))
       .continuationFindingsForRun

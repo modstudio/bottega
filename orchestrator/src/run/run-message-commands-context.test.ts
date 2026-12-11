@@ -193,7 +193,7 @@ test('answer admission refusal leaves the question open and does not answer the 
       undefined,
       {
         admitKeyedTurn: async (input) => {
-          expect(input).toEqual({ runId: root, turn: 'answer', overridePersonName: null })
+          expect(input).toEqual({ runId: root, turn: 'answer' })
           throw new Error('refusing unbound keyed answer')
         },
         answerRun: async () => {
@@ -227,15 +227,10 @@ test('retry admission refusal leaves the question open and does not retry the ru
       root,
       { flags },
       { printRunId: () => {} },
-      { fromOperator: false },
+      {},
       {
         admitKeyedTurn: async (input) => {
-          expect(input).toEqual({
-            runId: root,
-            turn: 'retry',
-            fromOperator: false,
-            overridePersonName: null,
-          })
+          expect(input).toEqual({ runId: root, turn: 'retry' })
           throw new Error('refusing unbound keyed retry')
         },
         retryRun: async () => {
@@ -254,7 +249,7 @@ test('retry admission refusal leaves the question open and does not retry the ru
   ).toEqual({ answer: null })
 })
 
-test('retry records its admission override on the new retry root', async () => {
+test('retry records its admission warning on the new retry root', async () => {
   const root = insert('failed')
   const retryRoot = addRun({ agent: 'codex', job: 'implement', status: 'running' })
   const warnings: Array<{ runId: string; warning: string | null }> = []
@@ -265,9 +260,9 @@ test('retry records its admission override on the new retry root', async () => {
     root,
     { flags },
     { printRunId: () => {} },
-    { overrideReason: 'Operator approved.', fromOperator: true },
+    {},
     {
-      admitKeyedTurn: async () => ({ warning: 'operator override warning', binding }),
+      admitKeyedTurn: async () => ({ warning: 'entry override warning', binding }),
       retryRun: async (_id, _options, helpers) => {
         receivedBinding = helpers.binding
         return retryRoot
@@ -276,6 +271,6 @@ test('retry records its admission override on the new retry root', async () => {
     },
   )
 
-  expect(warnings).toEqual([{ runId: retryRoot, warning: 'operator override warning' }])
+  expect(warnings).toEqual([{ runId: retryRoot, warning: 'entry override warning' }])
   expect(receivedBinding).toEqual(binding)
 })

@@ -7,9 +7,38 @@ import { recordRunWarning } from '../events.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import { projectByRecordId } from '../project/project-read.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
+import { hasAcceptedRefusalOverride } from '../refusal-override/refusal-override.ts'
+import { overrideRequestFacts, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { inheritedRunFacts } from '../run/run-claim-inheritance.ts'
 import { rootRunRecordId } from '../run/run-root-record.ts'
-import { checkKeyedRunCursorAdmission, type KeyedRunTurn } from './keyed-run-cursor-admission.ts'
+import {
+  checkKeyedRunCursorAdmission,
+  type KeyedRunTurn,
+  unboundPassWarning,
+} from './keyed-run-cursor-admission.ts'
+
+const UNBOUND_RUN = 'dispatch.unbound-run'
+
+/** Passes one keyed refusal through the override entry; the run warning when it passed, else null. */
+export function passUnboundRun(key: string): string | null {
+  if (!passRefusal(UNBOUND_RUN, { kind: 'task', id: key })) return null
+  const facts = overrideRequestFacts(UNBOUND_RUN)
+  return facts ? unboundPassWarning(facts) : null
+}
+
+/** Asks whether this session already passed the keyed refusal for this task, at an earlier turn. */
+function carriedUnboundPass(key: string | undefined, session: string | null): boolean {
+  return (
+    key !== undefined &&
+    session !== null &&
+    hasAcceptedRefusalOverride(db(), {
+      code: UNBOUND_RUN,
+      subjectKind: 'task',
+      subjectId: key,
+      sessionId: session,
+    })
+  )
+}
 
 /** Read the calling harness identity and its open keyed workflow cursors. */
 export function harnessCursorAdapter() {
@@ -17,6 +46,7 @@ export function harnessCursorAdapter() {
   const identity = caller.kind === 'harness' ? resolveCallerIdentity(caller, null) : null
   return {
     harnessSession: identity?.kind === 'identity' ? identity.session : null,
+    passUnbound: passUnboundRun,
     readOpenCursors: async (session: string) =>
       (await openQuestionStages(db(), session)).map((cursor) => ({
         recordId: cursor.record_id,
@@ -30,39 +60,33 @@ export function harnessCursorAdapter() {
   }
 }
 
-type AdmitKeyedTurnInput =
-  | { runId: string; turn: 'answer'; overridePersonName: null }
-  | {
-      runId: string
-      turn: Exclude<KeyedRunTurn, 'start' | 'answer'>
-      overrideReason?: string
-      fromOperator: boolean
-      overridePersonName: string | null
-      cursor?: number
-    }
+type AdmitKeyedTurnInput = {
+  runId: string
+  turn: Exclude<KeyedRunTurn, 'start'>
+  cursor?: number
+}
 
-/** Admit one later turn using its chain root's key, project, and cursor binding. */
+/** Admit one later turn using its chain root's key, project, cursor binding and carried pass. */
 export async function admitKeyedTurn(input: AdmitKeyedTurnInput) {
   const rootId = rootRunRecordId(input.runId)
   const facts = inheritedRunFacts(rootId)
   const project = facts.project_record_id ? projectByRecordId(facts.project_record_id) : null
-  const fromOperator = input.turn === 'answer' ? false : input.fromOperator
   const adapter = harnessCursorAdapter()
+  const key = facts.launch_key ?? undefined
   const decision = await checkKeyedRunCursorAdmission(
     {
       turn: input.turn,
-      key: facts.launch_key ?? undefined,
+      key,
       project: project?.name ?? null,
       bindingPresent: facts.cursor_record_id !== null,
       writesRepo: JOBS[facts.job]?.needs.writesRepo === true,
       rootCursorRecordId: facts.cursor_record_id,
       harnessSession: adapter.harnessSession,
-      overrideReason: input.turn === 'answer' ? undefined : input.overrideReason,
-      fromOperator,
-      overridePersonName: input.overridePersonName,
       cursor: input.turn === 'answer' ? undefined : input.cursor,
+      carriedPass: carriedUnboundPass(key, adapter.harnessSession),
     },
     adapter.readOpenCursors,
+    adapter.passUnbound,
   )
   if (decision.kind === 'refuse') throw new Error(decision.message)
   return {

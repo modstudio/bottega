@@ -377,7 +377,7 @@ test('continue repairs an orphaned asking turn before invoking the continuation 
   })
 })
 
-test('continue admits the later turn and records an attributed override on its child', async () => {
+test('continue admits the later turn with only its cursor and records the warning on its child', async () => {
   const recordId = addRun({ agent: 'codex', job: 'implement', status: 'ok' })
   const number = db()
     .query<{ number: number }, [string]>('SELECT number FROM run WHERE record_id=?')
@@ -389,41 +389,55 @@ test('continue admits the later turn and records an attributed override on its c
     continueCommandDependencies: {
       admitKeyedTurn: async (input) => {
         admissions.push(input)
-        return { warning: 'operator override warning', binding: undefined }
+        return { warning: 'entry override warning', binding: undefined }
       },
       continueRun: async () => ({ childId: 'child-record-id', job: 'implement', reported: false }),
       reportContinuedRun: async () => {},
       recordKeyedTurnOverride: (runId, warning) => {
         if (warning) warnings.push({ runId, warning })
       },
-      resolvedRulingPersonName: (fromOperator) => (fromOperator ? 'Dana Example' : null),
     },
   })
 
-  const argv = [
-    'node',
-    'orch',
-    'continue',
-    String(number),
-    '--override-unbound',
-    'operator approved',
-    '--from-operator',
-    'Continue.',
-  ]
+  const argv = ['node', 'orch', 'continue', String(number), 'Continue.']
   setRawArgv(argv.slice(2))
   await program.parseAsync(argv)
 
-  expect(admissions).toEqual([
-    {
-      runId: recordId,
-      turn: 'continue',
-      overrideReason: 'operator approved',
-      fromOperator: true,
-      overridePersonName: 'Dana Example',
-      cursor: undefined,
+  expect(admissions).toEqual([{ runId: recordId, turn: 'continue', cursor: undefined }])
+  expect(warnings).toEqual([{ runId: 'child-record-id', warning: 'entry override warning' }])
+})
+
+test.each([
+  ['continue', ['--override-unbound', 'operator approved', 'Continue.']],
+  ['continue', ['--from-operator', 'Continue.']],
+  ['retry', ['--override-unbound=operator approved']],
+  ['retry', ['--from-operator']],
+])('%s refuses the removed flag %j with the entry form and admits nothing', async (verb, flags) => {
+  const recordId = addRun({ agent: 'codex', job: 'implement', status: 'ok' })
+  const number = db()
+    .query<{ number: number }, [string]>('SELECT number FROM run WHERE record_id=?')
+    .get(recordId)!.number
+  let admitted = 0
+  const program = new Command().exitOverride()
+  register(program, {
+    continueCommandDependencies: {
+      admitKeyedTurn: async () => {
+        admitted += 1
+        return { warning: null, binding: undefined }
+      },
+      continueRun: async () => ({ childId: 'child', job: 'implement', reported: false }),
+      reportContinuedRun: async () => {},
     },
-  ])
-  expect(warnings).toEqual([{ runId: 'child-record-id', warning: 'operator override warning' }])
+  })
+  const argv = ['node', 'orch', verb, String(number), ...flags]
+  setRawArgv(argv.slice(2))
+  const refused = await program.parseAsync(argv).then(
+    () => '',
+    (error: Error) => error.message,
+  )
+  expect(refused).toContain('refusal: run.override-unbound-removed')
+  expect(refused).toContain('--override dispatch.unbound-run --reason')
+  expect(admitted).toBe(0)
 })
 
 test('continue refuses an unknown option before --file instead of sending the option text', async () => {

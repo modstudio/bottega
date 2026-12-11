@@ -2,12 +2,8 @@
 /** Registers answer, retry, and continue options without owning their actions. */
 
 import type { Command } from 'commander'
+import { addRemovedRunFlags } from './removed-run-flags.ts'
 import { describedCommand } from './support.ts'
-
-const withKeyedTurnOverride = (command: Command): Command =>
-  command
-    .option('--override-unbound <reason>', 'override keyed cursor admission')
-    .option('--from-operator', 'attest that a person, not an agent, requested the override')
 
 export const answerCommandDefinition = (program: Command): Command =>
   describedCommand(
@@ -28,7 +24,7 @@ export const answerCommandDefinition = (program: Command): Command =>
     .option('--json', 'write the answer result as JSON')
 
 export const retryCommandDefinition = (program: Command): Command =>
-  withKeyedTurnOverride(
+  addRemovedRunFlags(
     describedCommand(program, 'retry <id>', 'retry a failed run with its saved prompt')
       .option('--agent <value>', 'use this agent for the retry')
       .option('--model <value>', 'use this model for the retry')
@@ -39,7 +35,7 @@ export const retryCommandDefinition = (program: Command): Command =>
   ).allowExcessArguments(false)
 
 export const continueCommandDefinition = (program: Command): Command =>
-  withKeyedTurnOverride(
+  addRemovedRunFlags(
     describedCommand(
       program,
       'continue <id> [message...]',

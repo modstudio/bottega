@@ -109,10 +109,7 @@ describe('a keyed run-start dispatch under a held cursor writes its current step
             mcp: undefined,
             agentHarness: null,
           }),
-          harnessCursorAdapter: (fromOperator: boolean) => ({
-            ...harnessCursorAdapter(),
-            overridePersonName: fromOperator ? 'Dana Example' : null,
-          }),
+          harnessCursorAdapter,
           lookupTaskKey: async () => ({ state: 'found' }),
           recordRunWarning: () => {},
           earlierReviewRejections: noEarlierReviewRejections,
@@ -167,7 +164,7 @@ test('an unbound keyed harness dispatch refuses before detach', async () => {
         }),
         harnessCursorAdapter: () => ({
           harnessSession: 'session-fixture',
-          overridePersonName: null,
+          passUnbound: () => null,
           readOpenCursors: async () => [],
         }),
         detach: async () => {
@@ -242,10 +239,7 @@ describe('an unkeyed dispatch refuses writing work and binds non-writing work to
         mcp: undefined,
         agentHarness: null,
       }),
-      harnessCursorAdapter: (fromOperator: boolean) => ({
-        ...harnessCursorAdapter(),
-        overridePersonName: fromOperator ? 'Dana Example' : null,
-      }),
+      harnessCursorAdapter,
       lookupTaskKey: async () => ({ state: 'found' as const }),
       recordRunWarning: () => {},
       earlierReviewRejections: noEarlierReviewRejections,
@@ -279,7 +273,7 @@ describe('an unkeyed dispatch refuses writing work and binds non-writing work to
   })
 })
 
-test('an attributed unbound override detaches and records its warning on the run', async () => {
+test('a keyed refusal passed through the entry detaches and records its warning on the run', async () => {
   const project = `cursor-override-${newRecordId()}`
   upsertProject({ recordId: newRecordId(), name: project, path: import.meta.dir })
   const runId = newRecordId()
@@ -289,15 +283,8 @@ test('an attributed unbound override detaches and records its warning on the run
   await dispatchCommand(
     ['do', 'understand'],
     {
-      has: (name) => ['key', 'from-operator', 'porcelain'].includes(name),
-      flag: (name) =>
-        name === 'key'
-          ? 'DEV-2293'
-          : name === 'repo'
-            ? project
-            : name === 'override-unbound'
-              ? 'Emergency dispatch approved.'
-              : undefined,
+      has: (name) => ['key', 'porcelain'].includes(name),
+      flag: (name) => (name === 'key' ? 'DEV-2293' : name === 'repo' ? project : undefined),
       values: () => [],
     },
     {
@@ -337,7 +324,7 @@ test('an attributed unbound override detaches and records its warning on the run
       }),
       harnessCursorAdapter: () => ({
         harnessSession: 'session-fixture',
-        overridePersonName: 'Dana Example',
+        passUnbound: (key) => `passed ${key} through the entry`,
         readOpenCursors: async () => [],
       }),
       lookupTaskKey: async () => ({ state: 'found' }),
@@ -359,7 +346,7 @@ test('an attributed unbound override detaches and records its warning on the run
   expect(warnings).toEqual([
     {
       runId,
-      warning: 'unbound run turn overridden by Dana Example: Emergency dispatch approved.',
+      warning: 'passed DEV-2293 through the entry',
     },
   ])
 })

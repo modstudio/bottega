@@ -6,7 +6,11 @@ import { addRun } from '../../test/fixtures/store.ts'
 import { closeDatabaseForFixture, db, fenceStoreAfterCheckoutMove } from '../database/db.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { applyOverrideFlags, installOverrideRequest, passRefusal } from './refusal-override-pass.ts'
-import { PASSABLE_REFUSAL_CODES, unknownCodeRefusal } from './refusal-override-policy.ts'
+import {
+  decideRefusalPass,
+  PASSABLE_REFUSAL_CODES,
+  unknownCodeRefusal,
+} from './refusal-override-policy.ts'
 import {
   buildOverrideRequest,
   type OverrideRequest,
@@ -106,12 +110,32 @@ test('a user-only refusal refuses an agent bypass and records nothing', () => {
   expect(rows(database)).toEqual([])
 })
 
-test('an undeclared code follows the bypass default', () => {
-  const database = store()
-  installOverrideRequest(request({ code: UNDECLARED }))
-  expect(() => passRefusal(UNDECLARED, subject, database, 'user-only')).toThrow(/user-only/)
-  expect(passRefusal(UNDECLARED, subject, database, 'bypassable')).toBe(true)
+test('a code with no declared policy follows the bypass default', () => {
+  const undeclared = (bypassDefault: 'user-only' | 'bypassable') =>
+    decideRefusalPass({
+      code: UNDECLARED,
+      type: 'bypass',
+      declared: undefined,
+      bypassDefault,
+    })
+  expect(undeclared('user-only').pass).toBe(false)
+  expect(undeclared('bypassable').pass).toBe(true)
 })
+
+test.each(['dispatch.unbound-run', 'session.adopt-owner-unproven'] as const)(
+  '%s is user-only: a bypass override is refused and records nothing, a user override passes',
+  (code) => {
+    const database = store()
+    installOverrideRequest(request({ code }))
+    expect(() => passRefusal(code, subject, database, 'bypassable')).toThrow(
+      /refusal: refusal-override\.user-only/,
+    )
+    expect(rows(database)).toEqual([])
+    installOverrideRequest(request({ code, type: 'user', rulingId: newRecordId() }))
+    expect(passRefusal(code, subject, database, 'bypassable')).toBe(true)
+    expect(rows(database)).toHaveLength(1)
+  },
+)
 
 test('a user override passes a user-only refusal, and a ruling passes exactly one refusal', () => {
   const database = store()

@@ -16,6 +16,7 @@ export const PASSABLE_REFUSAL_CODES = [
   'pull-request.class-guard-measurement-missing',
   'pull-request.class-guard-after-count-mismatch',
   'dispatch.unbound-run',
+  'session.adopt-owner-unproven',
   'workflow.floor-unmet',
 ] as const
 
@@ -32,6 +33,8 @@ export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode
     'pull-request.class-guard-worktree-missing': 'user-only',
     'pull-request.class-guard-measurement-missing': 'user-only',
     'pull-request.class-guard-after-count-mismatch': 'user-only',
+    'dispatch.unbound-run': 'user-only',
+    'session.adopt-owner-unproven': 'user-only',
     'workflow.floor-unmet': 'user-only',
   }
 
