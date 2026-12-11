@@ -896,7 +896,17 @@ export async function releaseSessionResources(
   const resume = options.resume ?? false
   const database = dryRun ? db() : writableDb()
   const initial = await gather(database, session, dryRun)
-  assertHeartbeatAllowsCloseOut(session, initial, database)
+  return releaseGatheredSessionResources({ session, dryRun, resume, database, initial })
+}
+
+async function releaseGatheredSessionResources(input: {
+  session: string
+  dryRun: boolean
+  resume: boolean
+  database: Database
+  initial: GatheredSessionResources
+}): Promise<SessionCloseOutReport> {
+  const { session, dryRun, resume, database, initial } = input
   const context = await closeOutSessionContext({ session, dryRun, resume, database })
   const report: SessionCloseOutReport = {
     session,
@@ -972,10 +982,28 @@ export async function releaseSessionResources(
 export async function closeOutSession(
   options: ReleaseSessionResourcesOptions = {},
 ): Promise<SessionCloseOutReport> {
-  const report = await releaseSessionResources(options)
-  if (report.dryRun) return report
+  const session = options.session ?? callingSessionId()
+  if (!session) throw new Error(`session identity is unavailable; pass --session <id>`)
+  const dryRun = options.dryRun ?? false
+  if (dryRun) return releaseSessionResources(options)
+  let database: Database
+  let report: SessionCloseOutReport
+  if (session === callingSessionId()) {
+    database = writableDb()
+    const initial = await gather(database, session, false)
+    assertHeartbeatAllowsCloseOut(session, initial, database)
+    report = await releaseGatheredSessionResources({
+      session,
+      dryRun: false,
+      resume: options.resume ?? false,
+      database,
+      initial,
+    })
+  } else {
+    report = await releaseSessionResources(options)
+    database = writableDb()
+  }
   const row = sessionCloseOutRecord(report)
-  const database = writableDb()
   writeTransaction(() => insertSessionCloseOutRecord(row, database), database)
   return report
 }
