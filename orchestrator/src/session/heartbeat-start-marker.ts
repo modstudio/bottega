@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { concernStateDirectory, type StateEnvironment } from '../../../shared/state-directory.ts'
 
 type HeartbeatStartMarker = {
@@ -48,8 +49,13 @@ export function writeHeartbeatStartMarker(
   } catch (error) {
     const cause = error instanceof Error ? error.message : String(error)
     throw new Error(
-      `heartbeat start marker could not be written: ${path}: ${cause}\n` +
-        `cleared by: make the state directory writable: ${dirname(path)}`,
+      renderRefusal(
+        refusal(
+          'session.heartbeat-marker-unwritable',
+          `heartbeat start marker could not be written: ${path}: ${cause}`,
+          { kind: 'edit', text: `make the state directory writable: ${dirname(path)}` },
+        ),
+      ),
       { cause: error },
     )
   }

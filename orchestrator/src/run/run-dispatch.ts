@@ -214,8 +214,10 @@ function claimDetachedRun<T extends SynchronousResult>(
 function settleDetachedResumeClaim(
   inserted: { record_id: string; number: number } | null,
   spec: ResolvedDetachSpec,
+  heartbeatStartMarker: string | null,
 ): void {
   clearResumedQuestionDelivery(inserted, spec)
+  if (inserted && heartbeatStartMarker) consumeHeartbeatStartMarker(heartbeatStartMarker)
   if (!inserted || !spec.resume || spec.resume.kind === 'retry-root') return
   writeTransaction(() => {
     const decisions = supersededAskingTurnDecisions(db(), spec.resume!.parent)
@@ -453,8 +455,7 @@ async function detachResolved(
         identity.parent_run_record_id,
         identity.parent_run_record_id,
       ) as { record_id: string; number: number } | null
-    settleDetachedResumeClaim(inserted, spec)
-    if (inserted && heartbeatStartMarker) consumeHeartbeatStartMarker(heartbeatStartMarker)
+    settleDetachedResumeClaim(inserted, spec, heartbeatStartMarker)
     if (inserted && spec.resume?.kind === 'retry-root' && spec.resume.retireAsking) {
       db()
         .query(
