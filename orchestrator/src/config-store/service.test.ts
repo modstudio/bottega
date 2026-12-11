@@ -99,6 +99,7 @@ function fixture(options: { failOpen?: boolean } = {}) {
   const deps: ConfigStoreDeps = {
     record,
     identity: async () => ({ userId: 'user', personalSpaceId: 'personal-space' }),
+    readCredentialPreferences: async () => [],
     crypto: {
       seal: async ({ value }) => ({
         envelope: `sealed:${value}`,
@@ -194,6 +195,7 @@ test('the real record client classifies a missing comparison as absent', async (
   const store = createConfigStore({
     record,
     identity: async () => ({ userId: 'user', personalSpaceId: 'personal-space' }),
+    readCredentialPreferences: async () => [],
     crypto: {
       seal: async () => {
         throw new Error('not reached')
@@ -213,6 +215,13 @@ test('the real record client classifies a missing comparison as absent', async (
       scope: 'shared',
     }),
   ).resolves.toBe('absent')
+})
+
+test('a missing config remedy names the type declared by its path', async () => {
+  const { store } = fixture()
+  await expect(store.getConfig('github/token', project())).rejects.toThrow(
+    `config github/token is missing; run ${PLATFORM_SLUG} config set github/token --type token`,
+  )
 })
 
 test('set then resolve plain and secret values without exposing a secret in list output', async () => {

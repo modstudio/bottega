@@ -18,8 +18,28 @@ import {
 
 test('provider endpoint resolution wins over the legacy secret and records its payer', async () => {
   const project = { name: 'starship', recordId: crypto.randomUUID(), settings: {} }
-  const config = configStoreFixture()
+  const config = configStoreFixture({
+    preferences: [
+      {
+        projectId: null,
+        provider: 'openrouter',
+        name: null,
+        type: 'api-key',
+        mode: 'default',
+        environment: 'local',
+        payer: 'shared',
+        binding: 'space',
+      },
+    ],
+  })
   await config.store.setConfig({
+    path: 'openrouter/api-key',
+    type: 'api-key',
+    value: 'personal-value',
+    project: config.project,
+    scope: 'personal',
+  })
+  const shared = await config.store.setConfig({
     path: 'openrouter/api-key',
     type: 'api-key',
     value: 'provider-value',
@@ -31,13 +51,16 @@ test('provider endpoint resolution wins over the legacy secret and records its p
     project,
     {
       config: {
-        project: async () => config.project,
-        store: () => config.store,
+        read: (path, _input, selectors) => config.store.getConfig(path, config.project, selectors),
       },
     } as never,
   )
   expect(await endpoint.resolve()).toEqual({ OPENAI_API_KEY: 'provider-value' })
-  expect(endpoint.credential).toMatchObject({ payer: 'shared', binding: 'space' })
+  expect(endpoint.credential).toEqual({
+    credentialId: shared.id,
+    payer: 'shared',
+    binding: 'space',
+  })
   expect(endpoint.key.secretName).toBeNull()
 })
 
@@ -52,9 +75,55 @@ test('an agent config path resolves through the in-process config store', async 
   })
   await expect(
     resolveEndpointApiKeyEnv({ apiKeySecret: 'agent/api-key' }, undefined, {
-      config: { project: async () => config.project, store: () => config.store },
+      config: {
+        read: (path, _input, selectors) => config.store.getConfig(path, config.project, selectors),
+      },
     }),
   ).resolves.toEqual({ OPENAI_API_KEY: 'agent-value' })
+})
+
+test('run endpoint resolution reads the key from the run project destination', async () => {
+  const config = configStoreFixture()
+  const otherProject = {
+    id: crypto.randomUUID(),
+    spaceId: 'other-space',
+    destinationSpaceId: 'other-space',
+  }
+  const runProject = {
+    id: crypto.randomUUID(),
+    spaceId: 'run-space',
+    destinationSpaceId: 'run-space',
+  }
+  await config.store.setConfig({
+    path: 'agent/api-key',
+    type: 'api-key',
+    value: 'other-value',
+    project: otherProject,
+    scope: 'shared',
+  })
+  await config.store.setConfig({
+    path: 'agent/api-key',
+    type: 'api-key',
+    value: 'run-value',
+    project: runProject,
+    scope: 'shared',
+  })
+  const projects = new Map([
+    ['other', otherProject],
+    ['starship', runProject],
+  ])
+  const endpoint = effectiveEndpointApiKeyForRun(
+    { apiKeySecret: 'agent/api-key' },
+    { name: 'starship', settings: {} },
+    {
+      config: {
+        read: (path, input, selectors) =>
+          config.store.getConfig(path, projects.get(input?.project ?? 'other')!, selectors),
+      },
+    },
+  )
+
+  await expect(endpoint.resolve()).resolves.toEqual({ OPENAI_API_KEY: 'run-value' })
 })
 
 test('a project substitutes only a matching named agent secret', () => {

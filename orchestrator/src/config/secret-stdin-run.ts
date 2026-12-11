@@ -3,7 +3,7 @@
 
 import { startBounded } from '../../../shared/bounded-process.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
-import { runtimeConfigProject, runtimeConfigStore } from '../config-store/runtime.ts'
+import { runtimeConfigValue } from '../config-store/runtime.ts'
 
 export type SecretStdinRunResult = { exitCode: number; stdout: string; stderr: string }
 type SecretResolver = (path: string) => Promise<string>
@@ -15,7 +15,7 @@ const spawnSecretStdinChild: SecretStdinSpawn = (argv, stdin) =>
   startBounded(argv, { budget: 'setup-command', stdin })
 
 const resolveConfigPath: SecretResolver = async (path) =>
-  (await runtimeConfigStore().getConfig(path, await runtimeConfigProject({}))).value
+  (await runtimeConfigValue(path)).value
 
 function mask(value: string, secret: string): string {
   return value.replaceAll(secret, '[secret]')

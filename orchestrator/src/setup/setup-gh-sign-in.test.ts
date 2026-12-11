@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
+import { configStoreFixture } from '../config-store/service.fixture.ts'
 import { machine } from '../../test/fixtures/setup-engine.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { proposeSetup } from './setup-engine.ts'
@@ -57,12 +58,20 @@ test('a resolved token plans sign-in only while gh is signed out', () => {
 
 test('token probe distinguishes resolved, not-set, and unreadable secrets', async () => {
   const token = 'fixture-probe-token-2707'
-  await expect(
-    probeGitHubToken(async () => ({ state: 'resolved', value: token })),
-  ).resolves.toEqual({ state: 'resolved' })
-  await expect(probeGitHubToken(async () => ({ state: 'absent' }))).resolves.toEqual({
-    state: 'not-set',
+  const config = configStoreFixture()
+  await config.store.setConfig({
+    path: 'github/token',
+    type: 'token',
+    value: token,
+    project: config.project,
+    scope: 'shared',
   })
+  await expect(
+    probeGitHubToken(async (path) => (await config.store.getConfig(path, config.project)).value),
+  ).resolves.toEqual({ state: 'resolved' })
+  await expect(
+    probeGitHubToken(async (path) => (await configStoreFixture().store.getConfig(path, config.project)).value),
+  ).resolves.toEqual({ state: 'not-set' })
   const unreadable = await probeGitHubToken(async () => {
     throw new Error('credential could not be opened; cleared by: repair trust')
   })

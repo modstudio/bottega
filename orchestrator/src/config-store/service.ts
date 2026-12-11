@@ -14,6 +14,7 @@ import {
 import {
   type ConfigProject,
   type ConfigReadSelectors,
+  type ConfigStoreReadDeps,
   type ConfigValueOpener,
   configCandidates,
   createHostedConfigValueOpener,
@@ -66,6 +67,7 @@ export type ConfigStoreDeps = {
   record: ConfigValueRecordClient
   crypto: ConfigStoreCrypto
   identity(): Promise<{ userId: string; personalSpaceId: string | null }>
+  readCredentialPreferences: ConfigStoreReadDeps['readCredentialPreferences']
 }
 
 export type { ListedConfig }

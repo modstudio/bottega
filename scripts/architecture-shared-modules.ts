@@ -68,12 +68,7 @@ export const sharedModules: ArchitectureModule[] = [
   ...proseModules,
   module('shared/canon-frontmatter.ts', []),
   module('shared/config-directory.ts', ['node:path', './brand.ts']),
-  module('shared/env-source.ts', [
-    './config-client.ts',
-    './config-directory.ts',
-    './env-values.ts',
-    './hosted-secrets.ts',
-  ]),
+  module('shared/env-source.ts', ['./env-values.ts']),
   module('shared/env-values.ts', ['node:fs', 'node:util', './config-directory.ts']),
   module('shared/record-client-addresses.ts', []),
   module('shared/personal-item-space.ts', []),

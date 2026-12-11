@@ -1,11 +1,12 @@
 // concern: config-store-test-fixture
 /** In-process config store used by callers that must prove real path resolution. */
 
+import type { CredentialPreferencePayload } from '../../../shared/credential.ts'
 import type { ConfigValue } from './record-client.ts'
 import { ConfigValueRecordClientError } from './record-client.ts'
 import { createConfigStore } from './service.ts'
 
-export function configStoreFixture() {
+export function configStoreFixture(input: { preferences?: CredentialPreferencePayload[] } = {}) {
   const rows: Array<ConfigValue & { ownerSpaceId: string }> = []
   const record = {
     async list(filters: { path?: string }, destination: { destinationSpaceId: string }) {
@@ -69,6 +70,7 @@ export function configStoreFixture() {
   const store = createConfigStore({
     record: record as never,
     identity: async () => ({ userId: 'fixture-user', personalSpaceId: 'personal-space' }),
+    readCredentialPreferences: async () => input.preferences ?? [],
     crypto: {
       seal: async ({ value }) => ({
         envelope: `sealed:${value}`,

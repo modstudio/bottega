@@ -2,13 +2,11 @@
 /** Resolves and applies GitHub CLI sign-in from the sealed machine configuration. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
-import {
-  type OptionalCredentialResolver,
-  resolveOptionalCredential,
-} from '../config/credential-service.ts'
-import { GITHUB_TOKEN_PATH, githubTokenIdentity } from '../config/github-token.ts'
+import { GITHUB_TOKEN_PATH } from '../config/github-token.ts'
 import { runWithSecretOnStdin, type SecretStdinRunResult } from '../config/secret-stdin-run.ts'
+import { runtimeConfigValue } from '../config-store/runtime.ts'
 import { githubTokenSetRemedy } from './setup-github-token.ts'
 import {
   commandFailureReason,
@@ -18,7 +16,6 @@ import {
   type SetupCommandRunner,
 } from './setup-mcp.ts'
 
-const GITHUB_TOKEN_IDENTITY = githubTokenIdentity()
 const GH_SIGNED_OUT_TEXT = 'not logged into any'
 export type GitHubTokenProbe =
   | { state: 'resolved' }
@@ -29,21 +26,15 @@ export type SetupSecretStdinRunner = (
   argv: readonly string[],
 ) => Promise<SecretStdinRunResult>
 
-async function runWithGitHubTokenOnStdin(
-  credentialName: string,
-  argv: readonly string[],
-): Promise<SecretStdinRunResult> {
-  return runWithSecretOnStdin(credentialName, argv)
-}
-
 export async function probeGitHubToken(
-  resolve: OptionalCredentialResolver = resolveOptionalCredential,
+  resolve: (path: string) => Promise<string> = async (path) =>
+    (await runtimeConfigValue(path)).value,
 ): Promise<GitHubTokenProbe> {
   try {
-    return (await resolve(GITHUB_TOKEN_IDENTITY)).state === 'absent'
-      ? { state: 'not-set' }
-      : { state: 'resolved' }
+    await resolve(GITHUB_TOKEN_PATH)
+    return { state: 'resolved' }
   } catch (error) {
+    if (error instanceof ConfigValueMissingError) return { state: 'not-set' }
     return {
       state: 'unreadable',
       reason:
@@ -71,7 +62,7 @@ export function classifyGitHubAuthStatus(
 export async function applyGitHubSignIn(
   action: { bin: string },
   command: SetupCommandRunner,
-  withSecret: SetupSecretStdinRunner = runWithGitHubTokenOnStdin,
+  withSecret: SetupSecretStdinRunner = runWithSecretOnStdin,
 ): Promise<{ status: 'applied' | 'unchanged'; message: string | null }> {
   const statusArgv = [action.bin, 'auth', 'status', '--hostname', 'github.com']
   const status = command(statusArgv, SETUP_COMMAND_TIMEOUT_MS)

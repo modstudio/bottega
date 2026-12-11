@@ -12,6 +12,7 @@ const module = (file: string, allowed: string[]) => ({
 
 export const configStoreModules = [
   module('orchestrator/src/config-store/service.fixture.ts', [
+    '../../../shared/credential.ts',
     './record-client.ts',
     './service.ts',
   ]),
@@ -20,6 +21,8 @@ export const configStoreModules = [
     './brand.ts',
     './config-client.ts',
     './config-store.ts',
+    './credential.ts',
+    './credential-resolution.ts',
     './hosted-secret-opening.ts',
     './hosted-secret-row.ts',
     './record-paging-contract.ts',

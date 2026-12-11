@@ -45,7 +45,7 @@ test('an unresolved name refuses with the exact storage remedy without spawning'
   let spawned = false
   await expect(
     runWithSecretOnStdin(
-      'fixture-token',
+      'fixture/token',
       ['gh'],
       async () => {
         spawned = true
@@ -56,7 +56,7 @@ test('an unresolved name refuses with the exact storage remedy without spawning'
       },
     ),
   ).rejects.toThrow(
-    `config fixture-token is missing; run ${PLATFORM_SLUG} config set fixture-token`,
+    `config fixture/token is missing; run ${PLATFORM_SLUG} config set fixture/token --type token`,
   )
   expect(spawned).toBeFalse()
 })

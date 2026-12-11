@@ -629,6 +629,7 @@ export const recordModules: RecordModule[] = [
   module('orchestrator/src/record/record-doctor.ts', [
     '../../../shared/brand.ts',
     '../../../shared/config-store-read.ts',
+    '../../../shared/config-store.ts',
     '../../../shared/machine-config.ts',
     '../../../shared/operator-credentials.ts',
     '../../../shared/record-api-url.ts',

@@ -18,7 +18,12 @@ import { projectByName } from '../project/projects.ts'
 import { createLegacyConfigReader } from './legacy-reader.ts'
 import { createConfigMigrationService } from './migrate-service.ts'
 import { createConfigValueRecordClient } from './record-client.ts'
-import { type ConfigProject, createConfigStore, createHostedConfigStoreCrypto } from './service.ts'
+import {
+  type ConfigProject,
+  type ConfigReadSelectors,
+  createConfigStore,
+  createHostedConfigStoreCrypto,
+} from './service.ts'
 
 function configStoreFor(hosted: ReturnType<typeof configClient>) {
   const token = readRecordSessionToken()
@@ -32,6 +37,14 @@ function configStoreFor(hosted: ReturnType<typeof configClient>) {
 
 export function runtimeConfigStore() {
   return configStoreFor(configClient())
+}
+
+export async function runtimeConfigValue(
+  path: string,
+  input: { project?: string } = {},
+  selectors: ConfigReadSelectors = {},
+) {
+  return runtimeConfigStore().getConfig(path, await runtimeConfigProject(input), selectors)
 }
 
 export function runtimeConfigMigration() {

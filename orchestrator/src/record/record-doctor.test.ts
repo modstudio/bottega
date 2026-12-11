@@ -582,7 +582,7 @@ describe('record doctor agent secrets', () => {
       },
     )
     const empty = await agentSecretChecks(
-      [{ enabled: true, apiKeySecret: 'empty/api-key' }],
+      [{ enabled: true, apiKeySecret: 'empty/token' }],
       async () => '',
     )
 
@@ -590,7 +590,7 @@ describe('record doctor agent secrets', () => {
       `permanent: config path is not set\ncleared by: ${PLATFORM_SLUG} config set missing/api-key --type api-key`,
     )
     expect(empty[0]?.detail).toBe(
-      `permanent: secret is set but empty\ncleared by: ${PLATFORM_SLUG} config set empty/api-key --type api-key`,
+      `permanent: secret is set but empty\ncleared by: ${PLATFORM_SLUG} config set empty/token --type token`,
     )
   })
 
