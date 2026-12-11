@@ -6,6 +6,7 @@ import {
 } from '../../test/fixtures/record-api.ts'
 import type { MemoryQuestionReadCounts } from '../../test/fixtures/record-api-question.ts'
 import { installTaskRows } from '../../test/fixtures/task-reader.ts'
+import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { boardClaimTake } from '../board/board-operations.ts'
 import { guardHostedTables } from '../database/hosted-table-guard.ts'
 import { contextBrief } from '../doc/context-brief.ts'
@@ -15,6 +16,7 @@ import { rememberProjectSpace } from '../project-space-cache.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import type { HostedTaskFlowStageById } from '../record/record-task-flow-contract.ts'
 import { TASK_FLOW_STAGE_STATES } from '../record/record-task-flow-contract.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { reviewContext } from '../session/context-review.ts'
 import { sessionStopSummary } from '../session/stop-summary.ts'
 import { taskFlowReadStore } from './task-flow-store.ts'
@@ -124,12 +126,14 @@ const totalCalls = (counts: RecordApiCallCounts) =>
   Object.values(counts).reduce((total, count) => total + count, 0)
 
 afterEach(() => {
+  installOverrideRequest(null)
   installRecordApiClient(null)
   installTaskRows(null)
 })
 
 test('hosted task-flow intents never touch the five local task-flow tables', async () => {
   const raw = cursorDatabase()
+  passEveryFloor()
   const draft = setWorkflowLocal(
     workflow,
     {
@@ -179,7 +183,7 @@ test('hosted task-flow intents never touch the five local task-flow tables', asy
   const database = guardHostedTables(raw, taskFlowTables)
   const taskFlowStages: HostedTaskFlowStageById[] = []
   const memoryInput = {
-    taskFlowComposeEnforcement: 'note-only',
+    taskFlowComposeEnforcement: 'floors',
     taskFlowStages,
     taskFlowProjectSpaces: {
       [raw

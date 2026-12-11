@@ -14,6 +14,7 @@ import { recordApiClient } from '../src/record/record-api-client.ts'
 import { setActiveRecordSpaceForSession } from '../src/record/record-auth.ts'
 import { pullRecordCache } from '../src/record/record-cache.ts'
 import { syncRecord } from '../src/record/record-sync.ts'
+import { installOverrideRequest } from '../src/refusal-override/refusal-override-pass.ts'
 import { composeWorkflowWithCursor } from '../src/workflow/workflow-cursor.ts'
 import {
   abandonCursor,
@@ -25,6 +26,7 @@ import { installWorkflowStoreFixture } from '../src/workflow/workflow-store.fixt
 import { testRecordAuth } from './fixtures/record-auth-postgres.ts'
 import { registerTaskFlowHandoffProof } from './postgres-task-flow-handoff-proof.ts'
 import { proveTaskFlowRecordReads } from './postgres-task-flow-read-proof.ts'
+import { passEveryFloor } from './workflow-floor-pass.ts'
 
 type Input = {
   urls(): { actor: string; auth: string }
@@ -157,7 +159,7 @@ export function registerTaskFlowReadThroughTakeoverProof(input: Input): void {
         closedStepNotes: [],
         question: null,
         autonomy: null,
-        enforcement: 'note-only',
+        enforcement: 'floors',
         totalSteps: 3,
         openedMachineId: machineId,
         takenOverFromMachineId: null,
@@ -184,7 +186,7 @@ export function registerTaskFlowReadThroughTakeoverProof(input: Input): void {
         sessionId: 'direct-client-a',
         question: null,
         autonomy: null,
-        enforcement: 'note-only',
+        enforcement: 'floors',
       })
       expect(
         await client.composeTaskFlow!(
@@ -897,10 +899,9 @@ export function registerTaskFlowReadThroughTakeoverProof(input: Input): void {
         identity: { id: machineB, name: 'Machine B' },
         projectSpaces: { [PROJECT]: input.spaceId() },
       })
-      // The built-in diagnose step has a recorded-artifact floor; this proof exercises takeover.
-      input.admin(
-        `UPDATE task_flow_stage SET enforcement='note-only' WHERE id='${recordIds.stage_id}';`,
-      )
+      // The built-in diagnose step has a recorded-artifact floor; this proof exercises takeover,
+      // so the one close passes that floor through the override entry.
+      passEveryFloor()
       const advanced = await nextWorkflowStep(
         WORKFLOW,
         PROJECT,
@@ -916,7 +917,7 @@ export function registerTaskFlowReadThroughTakeoverProof(input: Input): void {
         databaseB,
         {},
         testPorts,
-      )
+      ).finally(() => installOverrideRequest(null))
       expect(advanced).toStartWith('Took over this workflow stage from Machine A.')
 
       const hostedStage = () =>

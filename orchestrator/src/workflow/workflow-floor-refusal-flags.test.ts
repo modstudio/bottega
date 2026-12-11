@@ -84,7 +84,6 @@ for (const kind of floorKinds) {
             step_slug: 'review',
             state: 'running',
             closed: '[]',
-            enforcement: 'floors',
           },
           [floor],
           { slug: 'review', jobs: [] },

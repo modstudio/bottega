@@ -1,13 +1,15 @@
-import { expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, spyOn, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
+import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { run } from '../cli/program.ts'
 import { db } from '../database/db.ts'
 import { projectAt, upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import { applyWorkflowCatalogueRow } from '../record/record-cache-workflow.fixture.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { productionStepCatalogue } from './step-catalogue.ts'
 import { workflowProjectRefusal } from './workflow-command-project.ts'
 import { commandOutcome } from './workflow-commands.ts'
@@ -34,6 +36,8 @@ import {
   setWorkflowLocal,
   showResolvedWorkflow,
 } from './workflows.ts'
+
+afterEach(() => installOverrideRequest(null))
 
 const repositoryRoot = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 
@@ -915,9 +919,7 @@ test('every CLI cursor verb routes by handle, including handle-only abandon', as
   )
   const firstCursor = first.cursor!.id
   const secondCursor = second.cursor!.id
-  db()
-    .query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number IN (?,?)")
-    .run(firstCursor, secondCursor)
+  passEveryFloor()
   const lines: string[] = []
   const command = (verb: string, cursor: number, ...tail: string[]) =>
     workflowCommand(

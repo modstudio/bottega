@@ -6,8 +6,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { reviewReply } from '../../test/fixtures/replies.ts'
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
+import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { boardClaimList } from '../board/board-operations.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import {
   completeReview,
   gradeReviewLens,
@@ -31,6 +33,8 @@ import { gatherNoAcceptedFindingsFact } from './workflow-dispatch-waiver-evidenc
 import type { Floor } from './workflow-floor.ts'
 import { applyFloorDecision, readDescendantTaskFacts } from './workflow-floor-apply.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
+
+afterEach(() => installOverrideRequest(null))
 
 const floorDatabase = testDatabaseFixture((d) => {
   d.query('INSERT INTO project (record_id,name,path,settings) VALUES (?,?,?,?)').run(
@@ -196,7 +200,7 @@ test.each([
     {},
   )
   const cursor = opened.cursor!.id
-  d.query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(cursor)
+  passEveryFloor()
 
   await expect(
     selectAndNextWorkflowStep(
@@ -240,7 +244,6 @@ test('plan-task start refuses zero dispatches without creating review debt', asy
       step_slug: 'start',
       state: 'running',
       closed: '[{"n":1,"slug":"write","note":"planned","at":"2026-11-19T00:00:00.000Z"}]',
-      enforcement: 'floors',
     },
     [floor('tracker-transition'), floor('descendants-closed')],
     { slug: 'start', jobs: ['implement'], dispatch: 'required' },
@@ -297,7 +300,6 @@ test('apply-findings receives an earlier-step chain and names its confirmation t
       step_slug: 'apply-findings',
       state: 'running',
       closed: '[{"n":1,"slug":"triage-findings","note":"triaged","at":"2026-11-19T01:00:00.000Z"}]',
-      enforcement: 'floors',
     },
     [floor('tracker-transition')],
     {
@@ -354,7 +356,6 @@ test.each([
         step_slug: 'review-lenses',
         state: 'running',
         closed: '[]',
-        enforcement: 'floors',
       },
       [floor('review-owed')],
       {
@@ -389,7 +390,6 @@ test('an unresolvable waiver branch refuses with the required arguments and does
       step_slug: 'apply-findings',
       state: 'running',
       closed: '[]',
-      enforcement: 'floors',
     },
     [],
     {
@@ -662,7 +662,7 @@ test.each([
 test('a foreign keyed advance keeps the recorded taken-over claim behavior', async () => {
   const d = database()
   await composeWorkflowWithCursor('flow', 'fixture', 'default', args, context, d, {}, {})
-  d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+  passEveryFloor()
 
   await selectAndNextWorkflowStep(
     'flow',

@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import {
   Client,
   InMemoryTransport,
@@ -19,6 +19,7 @@ import {
 } from '../../test/fixtures/record-session.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fixtures/workflow.ts'
+import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { db } from '../database/db.ts'
 import { removeProject, upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
@@ -31,6 +32,7 @@ import {
   type HostedTaskFlow,
   RECORD_TASK_FLOW_NOT_FOUND_MESSAGE,
 } from '../record/record-task-flow-contract.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { productionStepCatalogue } from '../workflow/step-catalogue.ts'
 import { attachWorkflowTextByHandle } from '../workflow/workflow-text.ts'
 import { showWorkflowText } from '../workflow/workflow-text-copy.ts'
@@ -43,6 +45,8 @@ import { createDocsMcpServer } from './mcp.ts'
 import { workflowRulingContextFixture } from './mcp-context-reports.fixture.ts'
 import { MCP_SERVER_STALE_EXIT } from './mcp-exit-status.ts'
 import { createMcpTaskFlowMemory, mcpTaskFlowStageIdentity } from './mcp-task-flow.fixture.ts'
+
+afterEach(() => installOverrideRequest(null))
 
 describe('orch MCP', () => {
   test('an incompatible schema reload reports the refusal and exits for supervision', () => {
@@ -556,6 +560,7 @@ describe('orch MCP', () => {
     }
   })
   test('every MCP workflow operation routes by cursor handle', async () => {
+    passEveryFloor()
     const project = 'mcp-cursor-handles'
     upsertProject({
       recordId: newRecordId(),
@@ -591,7 +596,7 @@ describe('orch MCP', () => {
          workflow_version_record_id,catalogue_version_record_id,args,ordinal,step_slug,state,closed,question,
          total_steps,created_at,updated_at,enforcement)
        VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM workflow_cursor),?,'fix-defect','default',?,'',NULL,?,?,?,0,'diagnose','running','[]',NULL,
-               3,'2026-10-01','2026-10-01','note-only') RETURNING number id`,
+               3,'2026-10-01','2026-10-01','floors') RETURNING number id`,
     )
     const first = insert.get(
       newRecordId(),
@@ -734,7 +739,7 @@ describe('orch MCP', () => {
             { n: 1, slug: 'diagnose', note: 'diagnosed remotely', at: '2026-10-01T10:30:00.000Z' },
           ],
           totalSteps: defaultSteps.length,
-          enforcement: 'note-only',
+          enforcement: 'floors',
           openedMachineId: remoteMachine,
           takenOverFromMachineId: null,
           lastAdvancedMachineId: machineId(),

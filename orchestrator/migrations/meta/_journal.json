@@ -1906,6 +1906,14 @@
       "tag": "0247_refusal_override_ruling",
       "breakpoints": true,
       "compatibility": "additive"
+    },
+    {
+      "idx": 248,
+      "version": "6",
+      "when": 1794758400022,
+      "tag": "0248_workflow_floors_only",
+      "breakpoints": true,
+      "compatibility": "additive"
     }
   ]
 }

@@ -6,6 +6,7 @@ import {
 } from '../../test/fixtures/record-api.ts'
 import { hostedStoredDoc } from '../../test/fixtures/record-api-docs.ts'
 import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fixtures/workflow.ts'
+import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { db, sessionId } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
@@ -14,6 +15,7 @@ import {
   type HostedTaskFlow,
   TASK_FLOW_OPEN_STAGE_STATES,
 } from '../record/record-task-flow-contract.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { productionStepCatalogue } from './step-catalogue.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
 import {
@@ -33,6 +35,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  installOverrideRequest(null)
   installRecordApiClient(createMemoryRecordApiClient())
   if (previousRecordUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
   else process.env.BOTTEGA_RECORD_API_URL = previousRecordUrl
@@ -260,9 +263,10 @@ test('cursor verbs parse every documented positional form before flags', async (
   for (const row of rows) {
     db()
       .query(
-        "UPDATE workflow_cursor SET ordinal=0,step_slug=?,state='running',closed='[]',question=NULL,enforcement='note-only' WHERE number=?",
+        "UPDATE workflow_cursor SET ordinal=0,step_slug=?,state='running',closed='[]',question=NULL,enforcement='floors' WHERE number=?",
       )
       .run(currentStep, cursor)
+    passEveryFloor()
     db().query('DELETE FROM workflow_step_text WHERE cursor_record_id=?').run(stored.record_id)
     const lines: string[] = []
     try {

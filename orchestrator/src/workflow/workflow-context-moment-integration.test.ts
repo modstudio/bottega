@@ -1,6 +1,8 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { db } from '../database/db.ts'
 import type { ContextMomentPorts } from '../doc/context-moment-adapter.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import {
   productionStepCatalogue,
   promoteStepCatalogueLocal,
@@ -13,6 +15,8 @@ import {
   registerCurrentWorkflowProject as registerCurrentProject,
   runWorkflowCommand as workflowCommand,
 } from './workflow-store.fixture.ts'
+
+afterEach(() => installOverrideRequest(null))
 
 test('rule and self-ruling write durable decisions through command seams', async () => {
   const slug = 'cursor-context-moments'
@@ -52,7 +56,7 @@ test('rule and self-ruling write durable decisions through command seams', async
     {},
   )
   const cursor = composed.cursor!.id
-  db().query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(cursor)
+  passEveryFloor()
   const items = new Map<string, { kind: string; body: string }>()
   const ports = {
     revision: async () => undefined,

@@ -1,7 +1,9 @@
 import type { Database } from 'bun:sqlite'
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import { TASK_FLOW_CLOSED_STAGE_STATES } from '../record/record-task-flow-contract.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { awaitWorkflowRuling, composeWorkflowWithCursor } from './workflow-cursor.ts'
 import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
 import { selectAndNextWorkflowStep as nextWorkflowStep } from './workflow-cursor-test.fixture.ts'
@@ -9,6 +11,8 @@ import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import { seedWorkflows } from './workflow-seeds.ts'
 import { installWorkflowStoreFixture } from './workflow-store.fixture.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
+
+afterEach(() => installOverrideRequest(null))
 
 const context = { session: 'session-one', taskRecordId: 'task-DEV-822' }
 const ports: FloorEvidencePorts = {
@@ -108,7 +112,7 @@ test('two keyless runs in one session have distinct handles and advance independ
       first.cursor,
     ),
   ).rejects.toThrow(`--mode default --cursor ${first.cursor}`)
-  d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+  passEveryFloor()
   await nextWorkflowStep(
     'keyless-runs',
     'fixture',
@@ -164,7 +168,7 @@ test('step 1 reuses one untouched composed keyless cursor but opens after it adv
     n: 1,
   })
 
-  d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+  passEveryFloor()
   await nextWorkflowStep(
     'compose-then-step',
     'fixture',
@@ -220,7 +224,7 @@ test('step 1 ignores two advanced keyless cursors and opens a third', async () =
       {},
     )
   ).cursor!.id
-  d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+  passEveryFloor()
   for (const cursor of [first, second])
     await nextWorkflowStep(
       'advanced-keyless-runs',
@@ -278,7 +282,7 @@ test('step 1 reuses the untouched cursor when another keyless cursor is advanced
       {},
     )
   ).cursor!.id
-  d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+  passEveryFloor()
   await nextWorkflowStep(
     'mixed-keyless-runs',
     'fixture',
@@ -451,7 +455,7 @@ test('a handle validates supplied identity and serves the active step for an ear
     d,
     {},
   )
-  d.query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(opened.cursor)
+  passEveryFloor()
   await nextWorkflowStep(
     'flow',
     'fixture',
@@ -549,7 +553,7 @@ test('closing with task adopts a key once and rekeys cursor questions', async ()
     () => {},
     opened.cursor,
   )
-  d.query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(opened.cursor)
+  passEveryFloor()
   await nextWorkflowStep(
     'adopt-key',
     'fixture',
@@ -678,7 +682,7 @@ test('adoption refuses a key held by another open cursor', async () => {
     d,
     {},
   )
-  d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+  passEveryFloor()
   await expect(
     nextWorkflowStep(
       'adopt-conflict',
