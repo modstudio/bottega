@@ -66,14 +66,7 @@ function expectedLaunchdProgram(label: string, bottegaBin: string, flyctl: strin
   if (label === 'com.user.record-tunnel') return flyctl
   if (label === 'com.user.docker-prune')
     return `/Applications/${PLATFORM_NAME}/ops/bin/docker-prune.sh`
-  if (label === 'com.user.orch-canon-audit')
-    return `/Applications/${PLATFORM_NAME}/ops/bin/orch-canon-audit.sh`
-  if (label === 'com.user.orch-canon-mirror')
-    return `/Applications/${PLATFORM_NAME}/ops/bin/orch-canon-mirror.sh`
-  if (label === 'com.user.hub-note-maintenance')
-    return `/Applications/${PLATFORM_NAME}/ops/bin/hub-note-maintenance.sh`
-  if (label === 'com.user.orch-canon-eval')
-    return `/Applications/${PLATFORM_NAME}/bin/${PLATFORM_SLUG}`
+  if (label === 'com.user.hub-note-maintenance') return '/bin/sh'
   return bottegaBin
 }
 

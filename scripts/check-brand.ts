@@ -64,9 +64,6 @@ const ALLOWED = new Set([
   // Shell recipes invoke the front-door executable by its PATH name and cannot import the slug.
   'local-stack/bin/gx10-install.sh',
   'ops/bin/projects-morning-refresh.sh',
-  'ops/bin/hub-note-maintenance.sh',
-  'ops/bin/orch-canon-audit.sh',
-  'ops/bin/orch-canon-mirror.sh',
   // Hook programs cannot import the TypeScript brand module; these command-facing hooks
   // must name the front-door executable while the legacy command migration is in flight.
   'orchestrator/hooks/block-agent.py',

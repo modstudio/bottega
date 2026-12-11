@@ -12,10 +12,12 @@
          still matches the last pass for that agent unless invoked with --force. -->
     <key>ProgramArguments</key>
     <array>
-        <string>__INSTALL_ROOT__/bin/bottega</string>
+        <string>__BOTTEGA_BIN__</string>
         <string>doc</string>
         <string>canon</string>
         <string>eval</string>
+        <string>--project</string>
+        <string>__PLATFORM_SLUG__</string>
     </array>
 
     <!-- 07:00: after brew (06:00) and the morning refresh (06:30), so four
@@ -27,7 +29,7 @@
     </dict>
 
     <key>WorkingDirectory</key>
-    <string>__INSTALL_ROOT__</string>
+    <string>__HOME__</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>

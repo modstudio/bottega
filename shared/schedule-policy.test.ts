@@ -91,3 +91,19 @@ test('declared restart-on-update labels exclude the deploy-critical record tunne
     ...RESTART_ON_UPDATE_MAINTENANCE_LABELS,
   ])
 })
+
+test('release-owned launchd programs do not start from checkout-only paths', () => {
+  const root = resolve(import.meta.dir, '..')
+  for (const templatePath of Object.values(LAUNCHD_TEMPLATE_PATHS)) {
+    const template = readFileSync(resolve(root, templatePath), 'utf8')
+    const programArguments =
+      /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(template)?.[1] ?? ''
+    const programArgumentStrings = [...programArguments.matchAll(/<string>([^<]+)<\/string>/g)].map(
+      (match) => match[1] ?? '',
+    )
+    expect(programArgumentStrings.length).toBeGreaterThan(0)
+    expect(programArgumentStrings.some((argument) => argument.includes('__INSTALL_ROOT__'))).toBe(
+      false,
+    )
+  }
+})

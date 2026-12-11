@@ -1,8 +1,0 @@
-#!/bin/bash
-# Audit managed repository canon with the hosted-record environment available.
-set -u
-
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-
-exec bun --no-env-file "$ROOT/shared/env-source.ts" run -- \
-  "$ROOT/bin/bottega" doc canon audit "$@"
