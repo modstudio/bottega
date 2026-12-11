@@ -213,6 +213,7 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   script(HOSTED_REFUSAL_TEXT_CHECK, run),
   script('scripts/check-refusal-remedy.ts', run),
   script('scripts/check-refusal-code.ts', run),
+  script('scripts/check-override-paths.ts', run),
   script('scripts/check-remedy-text.ts', run),
   script('scripts/check-note-evaluation-record-lint.ts', run),
   script('scripts/check-run-schemas-strict.ts', run),
