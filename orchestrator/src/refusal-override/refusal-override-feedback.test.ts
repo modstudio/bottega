@@ -83,7 +83,8 @@ test('a failing note port prints one stderr line and does not throw', async () =
     file: async () => undefined,
   }
   await fileRefusalOverrideFeedback(facts(), process.cwd(), failing)
-  expect(written).toEqual([
-    'override feedback not filed: hub unreachable; file it with bottega note new --project bottega\n',
-  ])
+  expect(written).toHaveLength(1)
+  expect(written[0]).toMatch(
+    /^override feedback not filed: hub unreachable; file it with \S+ note new --project \S+\n$/,
+  )
 })

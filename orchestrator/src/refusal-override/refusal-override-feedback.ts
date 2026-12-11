@@ -47,8 +47,9 @@ export async function fileRefusalOverrideFeedback(
   port: FeedbackNotePort = hubNotePort,
 ): Promise<void> {
   if (facts.type !== 'bypass' || facts.disposition === 'accepted') return
+  let project: string = PLATFORM_SLUG
   try {
-    const project = projectAt(cwd)?.name ?? PLATFORM_SLUG
+    project = projectAt(cwd)?.name ?? project
     const marker = markerFor(facts.code)
     const found = (await port.list(project, cwd)).find((note) => note.text.includes(marker))
     const decision = decideRefusalOverrideFeedback({
@@ -68,7 +69,7 @@ export async function fileRefusalOverrideFeedback(
   } catch (error) {
     const cause = (error instanceof Error ? error.message : String(error)).split('\n')[0]
     process.stderr.write(
-      `override feedback not filed: ${cause}; file it with ${PLATFORM_SLUG} note new --project bottega\n`,
+      `override feedback not filed: ${cause}; file it with ${PLATFORM_SLUG} note new --project ${project}\n`,
     )
   }
 }
