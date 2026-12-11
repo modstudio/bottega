@@ -50,7 +50,6 @@ function decide(
   return decideFloorSatisfaction({
     floors,
     evidence,
-    enforcement: 'floors',
     finishing: false,
     openObligations: [],
     ...extra,
@@ -84,7 +83,6 @@ for (const kind of floorKinds) {
             step_slug: 'review',
             state: 'running',
             closed: '[]',
-            enforcement: 'floors',
           },
           [floor],
           { slug: 'review', jobs: [] },

@@ -1,9 +1,7 @@
 // concern: workflow test infrastructure
 /** Lets a test close a step whose floor it does not exercise, through the one override entry. Knows the ambient request; must not know any workflow or floor. */
-import {
-  installOverrideRequest,
-  type OverrideRequest,
-} from '../src/refusal-override/refusal-override-pass.ts'
+import { installOverrideRequest } from '../src/refusal-override/refusal-override-pass.ts'
+import type { OverrideRequest } from '../src/refusal-override/refusal-override-request.ts'
 
 /**
  * Passes every floor refusal that follows, each as one user override with its own record, until a

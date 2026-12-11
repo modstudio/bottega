@@ -47,7 +47,6 @@ const cursor = (step: string) => ({
   step_slug: step,
   state: 'running',
   closed: '[]',
-  enforcement: 'floors' as const,
 })
 
 const ports = {

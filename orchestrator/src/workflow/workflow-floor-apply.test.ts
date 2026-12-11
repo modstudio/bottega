@@ -244,7 +244,6 @@ test('plan-task start refuses zero dispatches without creating review debt', asy
       step_slug: 'start',
       state: 'running',
       closed: '[{"n":1,"slug":"write","note":"planned","at":"2026-11-19T00:00:00.000Z"}]',
-      enforcement: 'floors',
     },
     [floor('tracker-transition'), floor('descendants-closed')],
     { slug: 'start', jobs: ['implement'], dispatch: 'required' },
@@ -301,7 +300,6 @@ test('apply-findings receives an earlier-step chain and names its confirmation t
       step_slug: 'apply-findings',
       state: 'running',
       closed: '[{"n":1,"slug":"triage-findings","note":"triaged","at":"2026-11-19T01:00:00.000Z"}]',
-      enforcement: 'floors',
     },
     [floor('tracker-transition')],
     {
@@ -358,7 +356,6 @@ test.each([
         step_slug: 'review-lenses',
         state: 'running',
         closed: '[]',
-        enforcement: 'floors',
       },
       [floor('review-owed')],
       {
@@ -393,7 +390,6 @@ test('an unresolvable waiver branch refuses with the required arguments and does
       step_slug: 'apply-findings',
       state: 'running',
       closed: '[]',
-      enforcement: 'floors',
     },
     [],
     {
