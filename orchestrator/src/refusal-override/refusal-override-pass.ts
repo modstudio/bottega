@@ -46,7 +46,7 @@ function configuredBypassDefault(): BypassPolicy {
  * Asks whether the override this invocation carries passes the refusal `code` on `subject`. Returns
  * false when no override was asked for this code, so the site keeps its refusal. A pass that policy
  * or an earlier use forbids throws a refusal that says why. A passed refusal is recorded once.
- * @public Each refusal site adopts it as DEV-2799, DEV-2804, DEV-2805 and DEV-2806 land.
+ * @public Each refusal site adopts it as its own change lands.
  */
 export function passRefusal(
   code: PassableRefusalCode,
