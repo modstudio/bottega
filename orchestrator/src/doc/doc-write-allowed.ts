@@ -373,7 +373,7 @@ function revisionRemedy(
 
 /**
  * Hosted services have no checkout inventory, so they skip reference rules. They also skip shape
- * guards until DEV-2798 gives hosted writes reach into the universal override. Form stays in the
+ * guards until DEV-2801 gives hosted writes reach into the universal override. Form stays in the
  * accepted row shape so this boundary can verify that those otherwise-applicable guards are skipped.
  */
 export function recordDocLintRefusal(
