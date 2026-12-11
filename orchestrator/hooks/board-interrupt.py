@@ -27,6 +27,9 @@ from board_hook_common import (
 )
 
 BOARD_PRESENCE_CALL_TIMEOUT_SECONDS = 1
+# At most the machine-sleep check cadence, so one refresh lands between checks while
+# remaining far below machine.sleep.idle_minutes.
+PRESENCE_STALE_SECONDS = 5 * 60
 WITHDRAWAL_SUPERSESSION_GRACE_DAYS = 0.0020833333333333333
 
 
@@ -90,7 +93,7 @@ def presence_skip_reason(transcript_path: str | None) -> str | None:
     return None
 
 
-def presence_missing(session: str) -> bool:
+def presence_needs_refresh(session: str, now: float) -> bool:
     path = store_path()
     if not os.path.exists(path):
         return False
@@ -98,10 +101,18 @@ def presence_missing(session: str) -> bool:
         connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=0.05)
         try:
             row = connection.execute(
-                "SELECT 1 FROM presence WHERE session_id=? LIMIT 1",
+                "SELECT last_seen FROM presence WHERE session_id=? LIMIT 1",
                 (session,),
             ).fetchone()
-            return row is None
+            if row is None:
+                return True
+            if not isinstance(row[0], str):
+                return True
+            normalized = iso_utc_from_text(row[0])
+            if normalized is None:
+                return True
+            last_seen = datetime.fromisoformat(normalized.replace("Z", "+00:00"))
+            return now - last_seen.timestamp() >= PRESENCE_STALE_SECONDS
         finally:
             connection.close()
     except Exception:
@@ -111,7 +122,7 @@ def presence_missing(session: str) -> bool:
 def refresh_presence(
     session: str, now: float, interval: float, transcript_path: str | None
 ) -> None:
-    if not presence_missing(session):
+    if not presence_needs_refresh(session, now):
         return
     path = marker_path("presence", session)
     marker = read_marker(path)

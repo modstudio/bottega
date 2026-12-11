@@ -706,7 +706,7 @@ test('recently-injected ids do not suppress messages never delivered to the sess
 
 test('PostToolUse does not repair presence without a session start', () => {
   const item = createHookFixture(hookOutput)
-  item.database.exec('CREATE TABLE presence(session_id TEXT PRIMARY KEY)')
+  item.database.exec('CREATE TABLE presence(session_id TEXT PRIMARY KEY, last_seen TEXT)')
   addCandidate(item, 1)
   const result = runHook(interruptHook, JSON.stringify({ session_id: 'reader' }), item)
   expect(result.exitCode).toBe(0)
@@ -732,7 +732,7 @@ test('PostToolUse is silent for workers, malformed input, missing stores, and th
 
 test('PostToolUse injects pending text', () => {
   const item = createHookFixture(hookOutput)
-  item.database.exec('CREATE TABLE presence(session_id TEXT PRIMARY KEY)')
+  item.database.exec('CREATE TABLE presence(session_id TEXT PRIMARY KEY, last_seen TEXT)')
   addCandidate(item, 1)
   const result = runHook(
     interruptHook,
@@ -835,7 +835,7 @@ test('PostToolUse checks an unaddressed candidate only once until a new id arriv
   const item = createHookFixture(
     '{"delivery":[],"overflow":null,"pendingAcknowledgements":[],"stopped":false}',
   )
-  item.database.exec('CREATE TABLE presence(session_id TEXT PRIMARY KEY)')
+  item.database.exec('CREATE TABLE presence(session_id TEXT PRIMARY KEY, last_seen TEXT)')
   addCandidate(item, 1)
   const payload = JSON.stringify({
     session_id: 'reader',

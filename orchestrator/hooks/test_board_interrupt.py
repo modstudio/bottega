@@ -7,6 +7,7 @@ import unittest
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 
 PATH = Path(__file__).with_name("board-interrupt.py")
@@ -29,6 +30,50 @@ def orchestrator_store(path):
 
 
 class BoardInterruptPresenceTest(unittest.TestCase):
+    def test_presence_refreshes_when_missing_or_stale_but_not_when_fresh(self):
+        now = datetime(2026, 10, 13, 12, 0, tzinfo=timezone.utc).timestamp()
+        cases = (
+            ("missing", None, True),
+            ("fresh", now - 20, False),
+            ("stale", now - 6 * 60, True),
+            ("unparsable", "not-an-instant", True),
+        )
+        for name, last_seen, expected_refresh in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "orchestrator.db")
+                connection = sqlite3.connect(path)
+                connection.execute(
+                    "CREATE TABLE presence(session_id TEXT PRIMARY KEY,last_seen TEXT NOT NULL)"
+                )
+                if last_seen is not None:
+                    stamp = (
+                        last_seen
+                        if isinstance(last_seen, str)
+                        else datetime.fromtimestamp(last_seen, timezone.utc).isoformat()
+                    )
+                    connection.execute(
+                        "INSERT INTO presence VALUES (?,?)",
+                        ("architect-session", stamp),
+                    )
+                connection.commit()
+                connection.close()
+                with (
+                    orchestrator_store(path),
+                    patch.object(board_interrupt, "marker_path", return_value="marker"),
+                    patch.object(board_interrupt, "read_marker", return_value=None),
+                    patch.object(board_interrupt, "write_marker"),
+                    patch.object(
+                        board_interrupt,
+                        "session_began_at",
+                        return_value="2026-10-13T10:00:00.000Z",
+                    ),
+                    patch.object(board_interrupt.subprocess, "run") as run,
+                ):
+                    board_interrupt.refresh_presence(
+                        "architect-session", now, 15, "transcript.jsonl"
+                    )
+                self.assertEqual(run.called, expected_refresh)
+
     def test_birth_time_from_stat_becomes_an_iso_instant(self):
         stamp = datetime(2026, 10, 13, 12, 0, 0, 123000, tzinfo=timezone.utc)
         began = board_interrupt.session_began_at_from_stat(

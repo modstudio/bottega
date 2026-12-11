@@ -3,9 +3,7 @@
 
 export const MACHINE_SLEEP_FACT_NAMES = [
   'live runs',
-  'open questions',
   'capacity waits',
-  'terminal sessions',
   'architect presence',
 ] as const
 

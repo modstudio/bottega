@@ -31,6 +31,18 @@ describe('machine sleep idle decision', () => {
     })
   }
 
+  test('a run-less machine sleeps after the idle window regardless of sessions or questions', () => {
+    expect(MACHINE_SLEEP_FACT_NAMES).toEqual(['live runs', 'capacity waits', 'architect presence'])
+    expect(
+      decideMachineSleep({
+        facts: clearFacts(),
+        lastBusyAtMs: NOW - 31 * 60_000,
+        nowMs: NOW,
+        idleMinutes: 30,
+      }),
+    ).toMatchObject({ verdict: 'sleep' })
+  })
+
   test('sleeps at the configured idle boundary', () => {
     expect(
       decideMachineSleep({
