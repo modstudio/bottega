@@ -24,8 +24,8 @@ import {
   parseNoDestinationWriteReport,
 } from '../../../shared/record-no-destination-write-contract.ts'
 import {
-  HUB_CONFIGURATION_REMEDY,
-  HUB_REACHABILITY_REMEDY,
+  HOSTED_HUB_CONFIGURATION_REMEDY,
+  HOSTED_HUB_REACHABILITY_REMEDY,
   RECORD_ACTIVE_SPACE_REMEDY,
   RECORD_API_REACHABILITY_REMEDY,
   RECORD_SIGN_IN_REMEDY,
@@ -178,7 +178,7 @@ function hostedHubDestinationlessWriteCheck(facts: RecordDoctorFacts): RecordDoc
     'destination-less hosted hub writes',
     facts.hubNoDestinationWrites,
     facts.hubNoDestinationWritesFailure,
-    `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} was not measured; ${HUB_REACHABILITY_REMEDY}`,
+    `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} was not measured; ${HOSTED_HUB_REACHABILITY_REMEDY}`,
   )
 }
 
@@ -501,7 +501,7 @@ export async function hostedHubDestinationlessWriteFacts(input: {
 }> {
   if (!input.hostedUrl)
     return {
-      hubNoDestinationWritesFailure: `machine config hub.url is not set; ${HUB_CONFIGURATION_REMEDY}`,
+      hubNoDestinationWritesFailure: `machine config hub.url is not set; ${HOSTED_HUB_CONFIGURATION_REMEDY}`,
     }
   try {
     const response = await tracedRecordFetch(
@@ -511,14 +511,14 @@ export async function hostedHubDestinationlessWriteFacts(input: {
     )
     if (!response.ok)
       return {
-        hubNoDestinationWritesFailure: `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} returned ${response.status}; ${response.status === 401 ? RECORD_SIGN_IN_REMEDY : HUB_REACHABILITY_REMEDY}`,
+        hubNoDestinationWritesFailure: `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} returned ${response.status}; ${response.status === 401 ? RECORD_SIGN_IN_REMEDY : HOSTED_HUB_REACHABILITY_REMEDY}`,
       }
     return {
       hubNoDestinationWrites: parseNoDestinationWriteReport(await response.json(), 'hosted hub'),
     }
   } catch (error) {
     return {
-      hubNoDestinationWritesFailure: `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} failed: ${error instanceof Error ? error.message : String(error)}; ${HUB_REACHABILITY_REMEDY}`,
+      hubNoDestinationWritesFailure: `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} failed: ${error instanceof Error ? error.message : String(error)}; ${HOSTED_HUB_REACHABILITY_REMEDY}`,
     }
   }
 }

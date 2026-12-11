@@ -50,7 +50,7 @@ test('address readers do not name the retired environment variables', () => {
   const root = resolve(import.meta.dir, '..')
   const readers = [
     'shared/record-api-url.ts',
-    'hub/src/hosted-url.ts',
+    'shared/hosted-url.ts',
     'orchestrator/src/setup/setup-schedule-runtime.ts',
     'orchestrator/src/health/launch-agent-doctor.ts',
     'orchestrator/src/ask/worker-record-client.ts',

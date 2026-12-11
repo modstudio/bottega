@@ -9,7 +9,7 @@ import {
   jsonBody,
 } from '../../../shared/http-json.ts'
 import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
-import { HUB_CONFIGURATION_REMEDY } from '../../../shared/record-remedies.ts'
+import { HOSTED_HUB_CONFIGURATION_REMEDY } from '../../../shared/record-remedies.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
 import { readRecordSessionTokenAsync } from '../../../shared/record-session.ts'
 import { RecordApiRequestError, responseCode } from '../record/record-api-client-response.ts'
@@ -53,7 +53,8 @@ type WorkerRecordClientDependencies = {
 
 function requiredHubBaseUrl(override?: string): string {
   const configured = override?.trim() || resolveHostedUrl()
-  if (!configured) throw new Error(`hosted record is not configured; ${HUB_CONFIGURATION_REMEDY}`)
+  if (!configured)
+    throw new Error(`hosted record is not configured; ${HOSTED_HUB_CONFIGURATION_REMEDY}`)
   return configured.replace(/\/$/, '')
 }
 
