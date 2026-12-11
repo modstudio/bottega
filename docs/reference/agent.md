@@ -65,7 +65,7 @@ agents, jobs, and routing
 
 **Synopsis:** `bottega agent add [args...]`
 
-inspect and change agent registrations; an agent set that leaves a job with no eligible agent is refused, and the user passes it with bottega --override agent.capacity-loss --reason "<why>" agent set ...
+inspect and change agent registrations
 
 ### Options
 
@@ -375,7 +375,7 @@ Options are documented by `--help`.
 
 **Synopsis:** `bottega agent remove [args...]`
 
-inspect and change agent registrations; an agent set that leaves a job with no eligible agent is refused, and the user passes it with bottega --override agent.capacity-loss --reason "<why>" agent set ...
+inspect and change agent registrations
 
 ### Options
 
@@ -405,7 +405,7 @@ replay historical routing decisions
 
 **Synopsis:** `bottega agent set [args...]`
 
-inspect and change agent registrations; an agent set that leaves a job with no eligible agent is refused, and the user passes it with bottega --override agent.capacity-loss --reason "<why>" agent set ...
+change one agent registration; a change that leaves a job with no eligible agent is refused, and the user passes it by placing the entry before the verb: --override agent.capacity-loss --reason "<why>" --ruling <question id> agent set ...
 
 ### Options
 
@@ -433,7 +433,7 @@ Options are documented by `--help`.
 
 **Synopsis:** `bottega agent show [args...]`
 
-inspect and change agent registrations; an agent set that leaves a job with no eligible agent is refused, and the user passes it with bottega --override agent.capacity-loss --reason "<why>" agent set ...
+inspect and change agent registrations
 
 ### Options
 
@@ -498,7 +498,7 @@ ask a declared typed question about unanswered historical subjects
 
 **Synopsis:** `bottega agent unshare [args...]`
 
-inspect and change agent registrations; an agent set that leaves a job with no eligible agent is refused, and the user passes it with bottega --override agent.capacity-loss --reason "<why>" agent set ...
+inspect and change agent registrations
 
 ### Options
 

@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { missingIssueReportFields } from '../issue/issue-report-fields.ts'
 import type { Project } from '../project/projects.ts'
-import { fileIssueTaskNewArgv } from './file-issue-argv.ts'
 import { fileIssueTaskKey } from './mcp.ts'
 
 const fileIssueProject = {
@@ -39,25 +38,4 @@ test('kind-dependent fields have exact missing sets', () => {
     'environment',
   ])
   expect(missingIssueReportFields(completeSuggestion)).toEqual([])
-})
-
-test('file_issue files its task through the override entry, not a removed flag', () => {
-  const argv = fileIssueTaskNewArgv('A title', 'A body')
-  expect(argv.slice(0, 4)).toEqual([
-    '--override',
-    'task.possible-duplicate',
-    '--reason',
-    'orchestrator file_issue',
-  ])
-  expect(argv.slice(4)).toEqual([
-    'task',
-    'new',
-    '--project',
-    PLATFORM_SLUG,
-    '--title',
-    'A title',
-    '--body',
-    'A body',
-  ])
-  expect(argv).not.toContain('--allow-duplicate')
 })

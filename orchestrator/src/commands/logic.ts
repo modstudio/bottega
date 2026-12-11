@@ -608,11 +608,7 @@ function registerTreeCommands(program: Command): void {
 }
 
 function registerAgentCommands(program: Command, runAgentCommand?: typeof agentCommand): void {
-  describedCommand(
-    program,
-    'agent [args...]',
-    `inspect and change agent registrations; an agent set that leaves a job with no eligible agent is refused, and the user passes it with ${PLATFORM_SLUG} --override agent.capacity-loss --reason "<why>" agent set ...`,
-  )
+  describedCommand(program, 'agent [args...]', 'inspect and change agent registrations')
     .option('--space <slug>', 'record space for share or unshare')
     .option('--all', 'share every local agent')
     .option('--harness <value>', 'set the agent harness')
