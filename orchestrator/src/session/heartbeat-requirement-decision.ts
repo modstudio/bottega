@@ -1,0 +1,32 @@
+// concern: session heartbeat requirement
+/** Decides whether a session may dispatch or close out without an armed heartbeat. */
+
+import { isOperatorSession } from '../../../shared/caller-classification.ts'
+
+export const HEARTBEAT_REQUIRED_REFUSAL_CODE = 'session.heartbeat-unarmed' as const
+
+export type HeartbeatRequirementDecision = { kind: 'allow' } | { kind: 'refuse'; message: string }
+
+/** A synthetic terminal identity has no harness Monitor and is treated like no session id. */
+export function heartbeatRequiredSessionId(sessionId: string | null): string | null {
+  return sessionId !== null && !isOperatorSession(sessionId) ? sessionId : null
+}
+
+export function heartbeatRequirementDecision(input: {
+  sessionId: string | null
+  armed: boolean | null
+  point: 'dispatch' | 'close-out'
+  liveWork: boolean
+  armCommand: string
+  delegatedWorker: boolean
+}): HeartbeatRequirementDecision {
+  const sessionId = heartbeatRequiredSessionId(input.sessionId)
+  if (sessionId === null || input.delegatedWorker || input.armed !== false) {
+    return { kind: 'allow' }
+  }
+  if (input.point === 'close-out' && !input.liveWork) return { kind: 'allow' }
+  return {
+    kind: 'refuse',
+    message: `no heartbeat is armed for session ${sessionId}\ncleared by: ${input.armCommand}`,
+  }
+}

@@ -17,6 +17,8 @@ import { RUN_REFERENCE_REFUSAL } from './run-task-reference.ts'
 const originalExecPath = process.env.BOTTEGA_EXEC_PATH
 const originalDepth = process.env.BOTTEGA_DEPTH
 const originalConfigHome = process.env.BOTTEGA_CONFIG_HOME
+const originalSession = process.env.CLAUDE_CODE_SESSION_ID
+const originalHeartbeatProcessList = process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
 const temporary: string[] = []
 beforeEach(() => {
   upsertProject({ recordId: newRecordId(), name: 'dispatch-fixture', path: dir })
@@ -35,7 +37,24 @@ afterEach(() => {
   else process.env.BOTTEGA_DEPTH = originalDepth
   if (originalConfigHome === undefined) delete process.env.BOTTEGA_CONFIG_HOME
   else process.env.BOTTEGA_CONFIG_HOME = originalConfigHome
+  if (originalSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+  else process.env.CLAUDE_CODE_SESSION_ID = originalSession
+  if (originalHeartbeatProcessList === undefined) delete process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
+  else process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = originalHeartbeatProcessList
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true })
+})
+
+test('detach refuses an unarmed session before reserving a run row', async () => {
+  delete process.env.BOTTEGA_DEPTH
+  process.env.CLAUDE_CODE_SESSION_ID = 'dispatch-heartbeat-session'
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+  const prompt = 'unarmed heartbeat dispatch refusal fixture'
+
+  await expect(detach('implement', prompt, { cwd: dir })).rejects.toThrow(
+    'no heartbeat is armed for session dispatch-heartbeat-session',
+  )
+
+  expect(db().query('SELECT 1 FROM run WHERE prompt_head=?').get(prompt)).toBeNull()
 })
 
 test('detach refuses at install level record before reserving or spawning', async () => {

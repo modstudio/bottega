@@ -25,6 +25,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type MachineLevel, readMachineValue } from '../../../shared/machine-config.ts'
 import { pidAlive } from '../../../shared/process-identity.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
@@ -42,7 +43,18 @@ import { job, resolveJobTimeoutMs } from '../jobs/jobs.ts'
 import { effectiveMcpRequest, type McpRequest, storedMcpRequest } from '../mcp/mcp-preflight.ts'
 import { projectByName } from '../project/projects.ts'
 import { signedInRecordUserId } from '../record/record-attribution.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import type { DetachSpec } from '../route/failover.ts'
+import {
+  boardHeartbeatArmCommand,
+  observeHeartbeatArmed,
+} from '../session/heartbeat-process-observer.ts'
+import {
+  HEARTBEAT_REQUIRED_REFUSAL_CODE,
+  heartbeatRequiredSessionId,
+  heartbeatRequirementDecision,
+} from '../session/heartbeat-requirement-decision.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
 import { sha } from './prompt-sha.ts'
 import { clearQuestionDeliveryPendingForRuns } from './question-delivery-pending.ts'
@@ -123,6 +135,37 @@ function refuseLiveRetryOwner(spec: DetachSpec): void {
   throw new Error(
     `run ${liveOwner.number} (${liveOwner.status}) is alive on the original chain or retained branch/tree; ` +
       `wait for it or ${PLATFORM_SLUG} run abandon ${spec.resume.parent}`,
+  )
+}
+
+function assertHeartbeatAllowsDispatch(): void {
+  const callerSession = sessionId()
+  const heartbeatSession = heartbeatRequiredSessionId(callerSession)
+  const decision = heartbeatRequirementDecision({
+    sessionId: callerSession,
+    armed: heartbeatSession ? observeHeartbeatArmed(heartbeatSession) : null,
+    point: 'dispatch',
+    liveWork: false,
+    armCommand: heartbeatSession ? boardHeartbeatArmCommand(heartbeatSession) : '',
+    delegatedWorker: Number(process.env.BOTTEGA_DEPTH ?? 0) > 0,
+  })
+  if (
+    decision.kind === 'allow' ||
+    passRefusal(HEARTBEAT_REQUIRED_REFUSAL_CODE, {
+      kind: 'session',
+      id: heartbeatSession!,
+    })
+  ) {
+    return
+  }
+  throw new Error(
+    renderRefusal(
+      refusal(
+        HEARTBEAT_REQUIRED_REFUSAL_CODE,
+        decision.message,
+        overrideRemedy(HEARTBEAT_REQUIRED_REFUSAL_CODE),
+      ),
+    ),
   )
 }
 
@@ -282,6 +325,7 @@ export async function detach(
   const decision = installLevelDispatchDecision(level, jobName)
   if (decision.kind === 'refuse') throw new Error(decision.message)
   assertDispatchDatabase(spec.resume !== undefined)
+  assertHeartbeatAllowsDispatch()
   return detachResolved(
     jobName,
     prompt,

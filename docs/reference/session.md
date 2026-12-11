@@ -53,6 +53,8 @@ take over another session's run chains; an owner whose process cannot be establi
 
 release and verify everything one session owns
 
+Refuses when the session has live runs or queued or running landings but no armed heartbeat. Arm the command supplied at session start, then retry. The refusal can be passed with bottega --override session.heartbeat-unarmed --reason <why> before the command.
+
 ### Options
 
 - `--session <id>`: select a session other than the calling harness session

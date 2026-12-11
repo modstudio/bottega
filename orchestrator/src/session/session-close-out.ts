@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { branchVerdictRemedy } from '../branch/branch-prune-remedy.ts'
 import { isPruneSafeLandingState } from '../branch/branch-state.ts'
 import { branchesReport, pruneBranch } from '../branch/branches.ts'
@@ -18,6 +19,8 @@ import { sessionId as callingSessionId, db, writableDb, writeTransaction } from 
 import { gitResult, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
 import { projectAt, projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { currentOrphanProcesses } from '../resources/process-inventory.ts'
 import { refGuardDirectory } from '../resources/ref-guard.ts'
 import { parseRetainedRef } from '../resources/resource-inventory.ts'
@@ -30,6 +33,12 @@ import {
 } from '../ship-cleanup/ship-cleanup.ts'
 import type { TaskFlowOpenSessionStageRow as OpenCursor } from '../workflow/task-flow-store.ts'
 import { hasAbsentTreeTeardownPlanWithRegisteredRemoveCommand } from '../worktree/worktree-remove.ts'
+import { boardHeartbeatArmCommand, observeHeartbeatArmed } from './heartbeat-process-observer.ts'
+import {
+  HEARTBEAT_REQUIRED_REFUSAL_CODE,
+  heartbeatRequiredSessionId,
+  heartbeatRequirementDecision,
+} from './heartbeat-requirement-decision.ts'
 import { releaseSessionCursors } from './session-close-out-cursors.ts'
 import {
   classifySessionCloseOut,
@@ -543,6 +552,38 @@ async function gather(database: Database, session: string, dryRun: boolean) {
 
 type GatheredSessionResources = Awaited<ReturnType<typeof gather>>
 
+function assertHeartbeatAllowsCloseOut(
+  session: string,
+  inventory: GatheredSessionResources,
+  database: Database,
+): void {
+  const heartbeatSession = heartbeatRequiredSessionId(session)
+  const decision = heartbeatRequirementDecision({
+    sessionId: session,
+    armed: heartbeatSession ? observeHeartbeatArmed(heartbeatSession) : null,
+    point: 'close-out',
+    liveWork:
+      inventory.runs.some((run) => isLiveSessionRun(run.status)) || inventory.landings.length > 0,
+    armCommand: heartbeatSession ? boardHeartbeatArmCommand(heartbeatSession) : '',
+    delegatedWorker: Number(process.env.BOTTEGA_DEPTH ?? 0) > 0,
+  })
+  if (
+    decision.kind === 'allow' ||
+    passRefusal(HEARTBEAT_REQUIRED_REFUSAL_CODE, { kind: 'session', id: session }, database)
+  ) {
+    return
+  }
+  throw new Error(
+    renderRefusal(
+      refusal(
+        HEARTBEAT_REQUIRED_REFUSAL_CODE,
+        decision.message,
+        overrideRemedy(HEARTBEAT_REQUIRED_REFUSAL_CODE),
+      ),
+    ),
+  )
+}
+
 const silentPresentation: CleanupPresentation = {
   log: () => {},
   error: () => {},
@@ -865,6 +906,7 @@ export async function releaseSessionResources(
   const resume = options.resume ?? false
   const database = dryRun ? db() : writableDb()
   const initial = await gather(database, session, dryRun)
+  assertHeartbeatAllowsCloseOut(session, initial, database)
   const context = await closeOutSessionContext({ session, dryRun, resume, database })
   const report: SessionCloseOutReport = {
     session,

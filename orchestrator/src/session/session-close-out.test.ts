@@ -13,11 +13,13 @@ import { db } from '../database/db.ts'
 import { CONTEXT_FACTS_PORTS_KEY, type ContextFactsPorts } from '../doc/context-write-adapter.ts'
 import { upsertProject } from '../project/projects.ts'
 import type { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { workflowTextAttachmentToken } from '../workflow/workflow-text.ts'
 import { showWorkflowText } from '../workflow/workflow-text-copy.ts'
 import { closeOutSession, formatSessionCloseOut } from './session-close-out.ts'
 
 const cleanupPaths: string[] = []
+const originalHeartbeatProcessList = process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
 
 afterEach(() => {
   mock.restore()
@@ -25,6 +27,9 @@ afterEach(() => {
     CONTEXT_FACTS_PORTS_KEY
   ]
   for (const path of cleanupPaths.splice(0)) rmSync(path, { recursive: true, force: true })
+  if (originalHeartbeatProcessList === undefined) delete process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
+  else process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = originalHeartbeatProcessList
+  installOverrideRequest(null)
 })
 
 function spawnResult(stdout = '', exitCode = 0, stderr = ''): ReturnType<typeof Bun.spawnSync> {
@@ -76,6 +81,41 @@ function addCursor(
       state === 'awaiting-ruling' ? 'Which path?' : '',
     )!
 }
+
+test('close-out refuses live work when the selected session has no armed heartbeat', async () => {
+  const session = newRecordId()
+  addRun({ agent: 'codex', job: 'craft', status: 'running', session })
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+
+  await expect(closeOutSession({ session, dryRun: true })).rejects.toThrow(
+    `no heartbeat is armed for session ${session}`,
+  )
+})
+
+test('close-out records and accepts the declared heartbeat override', async () => {
+  const session = newRecordId()
+  addRun({ agent: 'codex', job: 'craft', status: 'running', session })
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+  installOverrideRequest({
+    code: 'session.heartbeat-unarmed',
+    reason: 'operator is watching this short-lived fixture directly',
+    type: 'bypass',
+    rulingId: null,
+  })
+
+  const report = await closeOutSession({ session, dryRun: true })
+
+  expect(report.verdict.clean).toBe(false)
+  expect(
+    db()
+      .query('SELECT code,subject_kind,subject_id FROM refusal_override WHERE code=?')
+      .get('session.heartbeat-unarmed'),
+  ).toEqual({
+    code: 'session.heartbeat-unarmed',
+    subject_kind: 'session',
+    subject_id: session,
+  })
+})
 
 test('dry run reports context drops and refusals while resume keeps every item', async () => {
   const session = newRecordId()

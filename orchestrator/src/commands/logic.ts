@@ -728,7 +728,9 @@ function registerDoCommand(program: Command): void {
   const doVerb = describedCommand(
     program,
     'do <job> [prompt...]',
-    `dispatch a job to a routed agent${unboundEntryHelp('start')}`,
+    `dispatch a job to a routed agent
+
+Refuses before reserving a run when the calling session has no armed heartbeat. Arm the command supplied at session start, then retry. The refusal can be passed with ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason <why> before the command.${unboundEntryHelp('start')}`,
   )
   for (const option of ORCH_DO_OPTIONS) {
     if ('name' in option && option.name === 'deliverable')
