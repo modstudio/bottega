@@ -2,6 +2,7 @@
 /** Owns the deadline and reporting policy for waiting on old-schema processes. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import {
   formatMigrationInFlightRun,
   type MigrationInFlightRun,
@@ -56,8 +57,7 @@ export async function waitForMigrationDrain(input: {
     if (elapsedMs >= MIGRATION_DRAIN_TIMEOUT_MS) {
       throw new Error(
         `migration ${input.migration} drain expired after ${seconds(elapsedMs)}; still waiting on ${report}; ` +
-          `re-run ${PLATFORM_SLUG} machine update when those runs finish, or run ${PLATFORM_SLUG} machine migrate ` +
-          `--force-in-flight "<reason>" --from-operator`,
+          `re-run ${PLATFORM_SLUG} machine update when those runs finish, or ${overrideRemedy('database.runs-in-flight').text} machine migrate`,
       )
     }
     await input.sleep(MIGRATION_DRAIN_POLL_MS)

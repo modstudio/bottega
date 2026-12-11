@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { declaredTrunk } from '../../../shared/project-trunk.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { renderRemovalReport as renderRecordRemovalReport } from '../../../shared/removal-report.ts'
 import { db, tryWriteContention, writeTransaction } from '../database/db.ts'
 import { listLenses, selectProjectProfile } from '../lens/lenses.ts'
@@ -17,6 +18,9 @@ import {
   pullRecordCataloguesForSpace,
   RecordCataloguePullError,
 } from '../record/record-cache-catalogues.ts'
+import { RefusalError } from '../refusal-error.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { migrateCreate } from '../worktree/worktree-template.ts'
 import {
   decideProjectLandingBranch,
@@ -41,6 +45,7 @@ import {
   type SettingsPatchEffect,
   settingsPatchEffect,
 } from './project-settings-patch.ts'
+import { skipLegacyCreateMigration } from './project-settings-refusals.ts'
 import type { ForgeVisibilityLookup } from './project-visibility.ts'
 import { projectVisibilityLookup } from './project-visibility-credential.ts'
 import {
@@ -210,12 +215,24 @@ export type AddProjectInput = {
   stack: string | null
   canon: boolean
   settings: ProjectSettings
-  allowIncomplete: boolean
   stackWasRequested?: boolean
   selectedSpace?: string
 }
 
 type ProjectAddCandidate = Omit<Project, 'settings'> & { settings: ProjectSettings }
+
+/** Refuses a project declaration with incomplete worktree settings unless the entry passes it. */
+function assertCompleteDeclaration(problems: string[], projectName: string): void {
+  if (!problems.length) return
+  if (passRefusal('project.incomplete-declaration', { kind: 'project', id: projectName })) return
+  throw new RefusalError(
+    refusal(
+      'project.incomplete-declaration',
+      problems.join('\n'),
+      overrideRemedy('project.incomplete-declaration'),
+    ),
+  )
+}
 
 function resolveProjectAddLandingBranch(candidate: ProjectAddCandidate): {
   candidate: ProjectAddCandidate
@@ -323,7 +340,7 @@ export async function addProject(
   adoptedMalformed.push(...treeRunScriptProblems(input.name, candidate.settings, 'strict'))
   if (adoptedMalformed.length) throw new Error(adoptedMalformed.join('\n'))
   const incomplete = incompleteWorktreeProblems(candidate)
-  if (incomplete.length && !input.allowIncomplete) throw new Error(incomplete.join('\n'))
+  assertCompleteDeclaration(incomplete, candidate.name)
   assertProjectAddRegisterBranches(candidate, trunkSource)
   const visibilityLookup = await projectVisibilityLookup(
     currentProjectRepository(candidate),
@@ -380,7 +397,6 @@ async function addProjectCommand(
       stack,
       canon: !has('no-canon'),
       settings,
-      allowIncomplete: has('allow-incomplete'),
       stackWasRequested: has('stack'),
       selectedSpace: flag('space'),
     },
@@ -633,21 +649,6 @@ export async function fillAbsentProjectSettings(
   if (!candidate) throw new Error(`project ${input.name} was not updated`)
 }
 
-function skipLegacyCreateMigration(
-  project: ReturnType<typeof projectByName>,
-  candidate: {
-    settings: { worktree?: { create?: unknown } }
-    path: string
-  },
-  problem: string,
-): boolean {
-  return (
-    typeof project?.settings.worktree?.create === 'string' &&
-    candidate.settings.worktree?.create === project.settings.worktree.create &&
-    problem === 'worktree.create is a shell string; migrate it (DEV-308)'
-  )
-}
-
 function incompleteWorktreeProblems(candidate: Parameters<typeof worktreeWarnings>[0]): string[] {
   return worktreeWarnings(candidate).filter(
     (warning) =>
@@ -738,7 +739,6 @@ function validateProjectSetCandidate(
   project: Project,
   candidate: Project,
   settingsPatch: Record<string, unknown> | undefined,
-  flags: ProjectFlags,
   visibilityLookup?: ForgeVisibilityLookup,
 ): void {
   const lensSpaceId = effectiveProjectSpace(db(), project.name)
@@ -759,7 +759,7 @@ function validateProjectSetCandidate(
   }).filter((problem) => !skipLegacyCreateMigration(project, candidate, problem))
   if (malformed.length) throw new Error(malformed.join('\n'))
   const incomplete = incompleteWorktreeProblems(candidate)
-  if (incomplete.length && !flags.has('allow-incomplete')) throw new Error(incomplete.join('\n'))
+  assertCompleteDeclaration(incomplete, candidate.name)
   assertRegisterBranches(candidate)
   verifyWrittenVisibility(settingsPatch, candidate, visibilityLookup)
   verifyAndRecordProjectRepository(candidate)
@@ -809,7 +809,6 @@ async function setProjectCommand(
     project,
     candidate,
     settingsPatch,
-    flags,
     await projectVisibilityLookup(repository, candidate),
   )
   const previousTrunk = typeof project.settings.trunk === 'string' ? project.settings.trunk : null

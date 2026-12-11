@@ -24,6 +24,7 @@ import {
   renderPackBudgetBreach,
   renderPackDocSection,
 } from '../canon/pack-content.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { refuseSettingsBody } from '../settings/settings.ts'
 import { type DocGenerator, REFERENCE_GENERATOR } from './doc-generator.ts'
 import {
@@ -414,10 +415,10 @@ export function refuseOversizedInject(input: {
     `inject document is ${bytes} bytes; threshold is ${MAX_INJECT_DOC_BYTES} bytes; ` +
       `current pack is ${input.packBytes} bytes with ${headroom} bytes headroom\n` +
       'invariant: oversized narrative belongs on demand so an accepted write cannot break the canon pack gate',
-    {
-      kind: 'edit',
-      text: 'use --delivery demand, shorten the document, or pass --force-inject "<reason>"',
-    },
+    [
+      { kind: 'edit', text: 'use --delivery demand or shorten the document' },
+      overrideRemedy('doc.oversized-inject'),
+    ],
   )
 }
 

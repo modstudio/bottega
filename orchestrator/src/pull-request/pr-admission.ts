@@ -6,7 +6,6 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError, budgetForArgv, CALL_BUDGETS } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
-import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
 import {
   type GitHubTokenEnvironment,
   githubTokenEnvironmentForRepository,
@@ -15,13 +14,9 @@ import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { type Project, projectAt, registeredCheckoutRoots } from '../project/projects.ts'
 import { enqueueLandingTriageSnapshot } from '../record/landing-outbox.ts'
-import {
-  type LandingOverrideFacts,
-  recordRefusalOverride,
-} from '../refusal-override/refusal-override.ts'
+import type { LandingOverrideFacts } from '../refusal-override/refusal-override.ts'
 import { overrideRequestType, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
-import type { OverrideType } from '../refusal-override/refusal-override-vocabulary.ts'
 import type { ApplicableReview, ReviewFunnelPlan } from '../review/review-applicability.ts'
 import { type ChangeGroup, measureChangeGroup, serializePathSet } from '../review/review-group.ts'
 import { gatherPostFixReviewFacts, postFixReviewDecision } from '../review/review-post-fix.ts'
@@ -410,27 +405,6 @@ function landingOverrideFacts(
   }
 }
 
-function insertOverride(
-  change: PullRequestChange,
-  reason: string,
-  attribution: TriageOverrideAttribution,
-  missingLenses: readonly string[],
-  database: Database,
-): string {
-  const session = sessionId()
-  return recordRefusalOverride(database, {
-    code: TRIAGE_INCOMPLETE_CODE,
-    type: (attribution === 'operator' ? 'user' : 'bypass') satisfies OverrideType,
-    who: session,
-    sessionId: session,
-    subjectKind: 'branch',
-    subjectId: `${change.project.name}:${change.branch}@${change.tip}`,
-    reason,
-    disposition: 'accepted',
-    landing: landingOverrideFacts(change, attribution, missingLenses),
-  })
-}
-
 /**
  * Passes the triage refusal for this change when the command's override entry names it. The pure
  * decision runs first with the entry's request type, so a bypass that is not valid (before the
@@ -461,48 +435,6 @@ export function passTriageRefusalForChange(
     database,
     undefined,
     landingOverrideFacts(change, decision.attribution, decision.missingLenses),
-  )
-}
-
-/** Records the override `pr override` was asked for ahead of a push; it passes through no entry. */
-export function recordTriageOverrideForChange(
-  change: PullRequestChange,
-  input: { overrideReason: string; fromOperator: boolean },
-  database: Database,
-): string {
-  const override = decideTriageOverride({ ...input, commandName: PLATFORM_SLUG })
-  if (override.kind === 'refuse') throw new Error(override.reason)
-  if (override.kind === 'none') throw new Error('unreachable: pr override carries a reason')
-  return insertOverride(
-    change,
-    input.overrideReason.trim(),
-    override.attribution,
-    override.missingLenses,
-    database,
-  )
-}
-
-function guardTriageOverrideService(reason: string | undefined): void {
-  if (reason === undefined) return
-  if (containsSecretShaped(reason)) {
-    throw new Error('refusing triage override because its reason resembles a secret')
-  }
-  refuseWorkerSessionPass()
-}
-
-export function recordTriageOverride(
-  reason: string | undefined,
-  fromOperator: boolean,
-  cwd = process.cwd(),
-): string {
-  guardTriageOverrideService(reason)
-  if (reason === undefined)
-    throw new Error(`${PLATFORM_SLUG} pr override requires --reason "<reason>"`)
-  const change = resolvePullRequestChange(cwd)
-  const database = writableDb()
-  return writeTransaction(
-    () => recordTriageOverrideForChange(change, { overrideReason: reason, fromOperator }, database),
-    database,
   )
 }
 

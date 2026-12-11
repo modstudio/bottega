@@ -34,7 +34,7 @@ import { recordDocArticleCompatibilityRefusal } from '../record/record-doc-trans
 import { applyRecordReadAuthority } from '../record/record-read-authority.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { RefusalError } from '../refusal-error.ts'
-import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRequestFacts, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { isPassableRefusalCode } from '../refusal-override/refusal-override-policy.ts'
 import {
   assertLocalArticleDelivery,
@@ -81,6 +81,7 @@ import {
   assertLocalStoredReferenceWrite,
   skipsProseLint,
 } from './doc-reference-write.ts'
+import { docRefusalSubject } from './doc-refusal-subject.ts'
 import * as rw from './doc-resume-write.ts'
 import { docRewritePayload } from './doc-rewrite-payload.ts'
 import { addSecretScanWarning, defaultDocSecretScanner, scanDocBody } from './doc-secret-scan.ts'
@@ -180,7 +181,6 @@ type PackSizeInput = {
   title: string
   body: string
   delivery?: 'inject' | 'demand'
-  forceInject?: string
 }
 
 type PackProject = { name: string; path: string; subject: string | null }
@@ -194,10 +194,12 @@ function assertIndividualInjectSize(input: PackSizeInput): void {
     scope: input.scope,
     delivery: 'inject',
     body: input.body,
-    forceInject: input.forceInject,
     packBytes: current.bytes,
   })
-  if (refusal) throw new Error(renderRefusal(refusal))
+  if (!refusal) return
+  const subject = docRefusalSubject(input)
+  if (passRefusal('doc.oversized-inject', subject)) return
+  throw new Error(renderRefusal(refusal))
 }
 
 function affectedPackProjects(input: PackSizeInput, projectRows: PackProject[]): PackProject[] {
@@ -428,7 +430,7 @@ function assertDocLint(input: DocWriteInput, prior: Doc | null): void {
   const refusal = storedDocLintRefusal(input, prior, input.canonTree)
   if (!refusal) return
   const code = refusal.code
-  const subject = { kind: 'doc', id: `${input.scope}/${input.subject ?? '_'}/${input.slug}` }
+  const subject = docRefusalSubject(input)
   if (code && isPassableRefusalCode(code) && passRefusal(code, subject)) return
   throw new RefusalError(refusal)
 }
@@ -555,7 +557,7 @@ async function writeDocWithOp(
         replacementSlug: lifecycle.replacementSlug,
         projectName,
         ...hostedDocWriteIdentity(identity),
-        forceInject: input.forceInject,
+        forceInject: overrideRequestFacts('doc.oversized-inject')?.reason,
         op: hostedDocWriteOperation(requestedOp, prior, input.expectedRevision),
         id: prior?.record_id ?? undefined,
         expectedRevision: input.expectedRevision ?? prior?.revision ?? undefined,

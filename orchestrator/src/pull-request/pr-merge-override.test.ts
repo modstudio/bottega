@@ -5,6 +5,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db } from '../database/db.ts'
 import { projectByName } from '../project/projects.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import type { ReviewFunnelVerdict } from '../review-funnel/decide-review-funnel.ts'
 import {
   overrideFacts,
@@ -12,7 +13,7 @@ import {
 } from '../review-funnel/gather-funnel-facts.ts'
 import type { TriageDecision } from '../review-funnel/review-funnel-admission-evidence.ts'
 import { decideAdmission } from './admission-decision.ts'
-import { type PullRequestChange, recordTriageOverrideForChange } from './pr-admission.ts'
+import { type PullRequestChange, passTriageRefusalForChange } from './pr-admission.ts'
 import {
   mergePullRequest,
   type PullRequestMergeAdapter,
@@ -184,11 +185,22 @@ function adapterFor(
 test("merge honors create's triage override for the same patch after a rebase", () => {
   registerProject()
   const database = db()
-  recordTriageOverrideForChange(
-    changeAt(recordedHead),
-    { overrideReason: 'Dana Example accepts the reviewed risk', fromOperator: true },
-    database,
-  )
+  const recorded = changeAt(recordedHead)
+  installOverrideRequest({
+    code: 'pull-request.triage-incomplete',
+    type: 'user',
+    reason: 'Dana Example accepts the reviewed risk',
+    rulingId: null,
+  })
+  try {
+    passTriageRefusalForChange(
+      recorded,
+      { reviewBudget: { atCeiling: false, roundsUsed: 0, ceiling: 2 }, triage: incompleteTriage },
+      database,
+    )
+  } finally {
+    installOverrideRequest(null)
+  }
   const ceilingOverrideId = newRecordId()
   database
     .query(

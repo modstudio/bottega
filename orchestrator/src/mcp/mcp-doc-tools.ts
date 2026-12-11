@@ -263,14 +263,6 @@ const setDocInputSchema = z.object({
   kind: z.enum(DOC_KINDS).optional(),
   ...articleFieldSchemaShape,
   replacement: z.string().trim().min(1).nullable().optional(),
-  force_inject: z
-    .string()
-    .trim()
-    .min(1)
-    .optional()
-    .describe(
-      'Required justification when an injected document exceeds the write-time size threshold.',
-    ),
   reason: z
     .string({ error: 'reason is required: explain why this operator doc is changing' })
     .trim()
@@ -308,7 +300,6 @@ function registerSetDocTool(server: McpServer, ports: DocToolPorts): void {
       checked_against_commit,
       summary,
       replacement,
-      force_inject,
       reason,
       author,
       expected_revision,
@@ -347,7 +338,6 @@ function registerSetDocTool(server: McpServer, ports: DocToolPorts): void {
               checkedAgainstCommit: checked_against_commit,
               summary,
               replacementSlug: replacement,
-              forceInject: force_inject,
               reason,
               author,
               expectedRevision: expected_revision,

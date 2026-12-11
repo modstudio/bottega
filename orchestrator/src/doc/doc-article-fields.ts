@@ -24,7 +24,6 @@ import {
 export type DocWriteContext = {
   author?: string
   reason: string
-  forceInject?: string
   canonSet?: CanonRow[]
   allowCanonBootstrap?: boolean
   canonRemovalDecision?: 'already-decided-next-set'

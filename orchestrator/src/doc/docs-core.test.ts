@@ -892,7 +892,7 @@ describe('scoped operator docs', () => {
     }
   })
 
-  test('inject estate facts above 8 KiB refuse unless force-inject; demand of any size succeeds', async () => {
+  test('inject estate facts above 8 KiB refuse; demand of any size succeeds', async () => {
     const body = 'x'.repeat(9 * 1024)
     await expect(
       setDoc({
@@ -926,16 +926,6 @@ describe('scoped operator docs', () => {
         delivery: 'inject',
       }),
     ).rejects.toThrow('cleared by: use --delivery demand')
-    const forced = await setDoc({
-      scope: 'job',
-      subject: 'understand',
-      slug: 'inject-forced',
-      title: 'Forced',
-      body,
-      delivery: 'inject',
-      forceInject: 'operator override',
-    })
-    expect(forced.delivery).toBe('inject')
     const demand = await setDoc({
       scope: 'global',
       subject: null,

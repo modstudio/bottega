@@ -576,9 +576,6 @@ async function handleSetDocCommand(
         })()
   const delivery = docDelivery(flag('delivery'))
   const { sourceFileUpdate, ...tree } = setTreeOptions(flags)
-  const forceInject = flag('force-inject')
-  if (has('force-inject') && !forceInject?.trim())
-    throw new Error('--force-inject requires a non-empty reason')
   const doc = await withDocWriteTreeRemedy(canonTree, '--cwd', () =>
     setDocFromCommand(
       {
@@ -590,7 +587,6 @@ async function handleSetDocCommand(
         body,
         reason,
         author: flag('author'),
-        forceInject,
         delivery,
         ...tree,
         expectedRevision: flag('expect'),

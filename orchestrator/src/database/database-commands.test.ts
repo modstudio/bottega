@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { MACHINE_UPDATE_LOCK_HELD_ENV, withMachineUpdateLock } from '../../../shared/update-lock.ts'
 import { PRELOAD_RUNS } from '../../test/preload.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import type { MigrationInFlightRun } from '../run/migration-in-flight-runs.ts'
 import { acquireRunLease, removeFreeRunLease } from '../run/run-lease.ts'
 import {
@@ -318,34 +319,30 @@ test('migrate refuses a non-additive pending range under live runs unless explic
   forced.value.inFlightRuns = async () => [run]
   forced.value.migrationDecision = refused.value.migrationDecision
   const lines: string[] = []
-  await migrateCommand({ log: (line) => lines.push(line) }, forced.value, {
-    forceInFlight: 'emergency maintenance',
-    fromOperator: true,
+  installOverrideRequest({
+    code: 'database.runs-in-flight',
+    reason: 'emergency maintenance',
+    type: 'bypass',
+    rulingId: null,
   })
+  try {
+    await expect(migrateCommand({ log: (line) => lines.push(line) }, forced.value)).rejects.toThrow(
+      'refusal-override.user-only',
+    )
+    installOverrideRequest({
+      code: 'database.runs-in-flight',
+      reason: 'emergency maintenance',
+      type: 'user',
+      rulingId: null,
+    })
+    await migrateCommand({ log: (line) => lines.push(line) }, forced.value)
+  } finally {
+    installOverrideRequest(null)
+  }
   expect(lines).toContain(
     'forcing migration; these orchestrator runs will fail: run-live (running, holder pid 4321)',
   )
   expect(forced.calls).toContain('override:emergency maintenance')
-})
-
-test('the in-flight override requires operator attribution and is unavailable to workers', async () => {
-  const scenario = actions(async () => undefined, true)
-  await expect(
-    migrateCommand({ log: () => {} }, scenario.value, { forceInFlight: 'because' }),
-  ).rejects.toThrow('--from-operator')
-  const prior = process.env.BOTTEGA_DEPTH
-  process.env.BOTTEGA_DEPTH = '1'
-  try {
-    await expect(
-      migrateCommand({ log: () => {} }, scenario.value, {
-        forceInFlight: 'because',
-        fromOperator: true,
-      }),
-    ).rejects.toThrow('BOTTEGA_DEPTH is set')
-  } finally {
-    if (prior === undefined) delete process.env.BOTTEGA_DEPTH
-    else process.env.BOTTEGA_DEPTH = prior
-  }
 })
 
 test('default migrate fences before sampling a held run lease', async () => {

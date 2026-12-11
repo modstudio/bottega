@@ -325,7 +325,6 @@ test('project add records a GitHub origin when the hosted project has no reposit
   await runProject(['project', 'add', path], {
     name: 'origin-recorded-project',
     space: 'space-a',
-    'allow-incomplete': true,
   })
 
   expect(writes).toHaveLength(1)
@@ -457,7 +456,6 @@ test('an unbound store with a configured record pulls catalogues and adds a proj
   const output = await runProject(['project', 'add', path], {
     name: 'unbound-hosted-add',
     space: 'target',
-    'allow-incomplete': true,
   })
   expect(output).toContain('registered unbound-hosted-add')
   expect(projectByName('unbound-hosted-add')?.path).toBe(path)

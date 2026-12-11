@@ -62,7 +62,6 @@ export type SetupProjectService = {
     stack: string | null
     canon: boolean
     settings: AddAction['settings']
-    allowIncomplete: boolean
     selectedSpace?: string
   }): Promise<unknown>
   fillAbsent(input: { name: string; fill: SetAction['fill'] }): Promise<unknown>
@@ -643,7 +642,6 @@ async function applyAddAction(action: AddAction, service: SetupProjectService): 
       stack: action.stack,
       canon: true,
       settings: action.settings,
-      allowIncomplete: false,
     })
   } catch (error) {
     await compensateRecipe(error, createdRecipe)

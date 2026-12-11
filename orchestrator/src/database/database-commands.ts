@@ -9,6 +9,8 @@ import { withMachineUpdateLockUnlessHeld } from '../../../shared/update-lock.ts'
 import { fillProjectRecordIds } from '../project/project-record-identity.ts'
 import { drainDeliveredOutboxPayloads, drainSupersededOutboxRows } from '../record/outbox-prune.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { overrideRequestFacts, passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import {
   formatMigrationInFlightRun,
   type MigrationInFlightRun,
@@ -70,8 +72,6 @@ const RUN_FILESYSTEM_IDENTITY_CUTOVER = '0121_run_filesystem_identity_cutover'
 
 type MigrateCommandOptions = {
   authorityRefusal?: () => string | null
-  forceInFlight?: string
-  fromOperator?: boolean
   lockWaitMs?: number
 }
 
@@ -300,45 +300,29 @@ function defaultMigrateCommandActions(options: MigrateCommandOptions = {}): Migr
   }
 }
 
+/** Whether the runs in flight stop this migration; true when the entry passed `database.runs-in-flight`. */
 function assertInFlightMigrationAllowed(input: {
   decision: ReturnType<typeof decideMigrationDrain> | undefined
   runs: MigrationInFlightRun[]
-  force: boolean
   presentation: DatabaseCommandPresentation
-}): void {
-  if (!input.decision || input.decision.action === 'apply-now' || input.runs.length === 0) return
+}): boolean {
+  if (!input.decision || input.decision.action === 'apply-now' || input.runs.length === 0)
+    return false
   const names = input.runs.map(formatMigrationInFlightRun).join(', ')
-  if (!input.force) {
+  if (!passRefusal('database.runs-in-flight', { kind: 'machine', id: 'migrate' })) {
     throw new MigrationDrainRefusalError(
       refusal(
         'database.runs-in-flight',
         `refusing non-additive migration while orchestrator runs are in flight: ${names}`,
-        {
-          kind: 'command',
-          argv: [PLATFORM_SLUG, 'machine', 'update'],
-        },
+        [
+          { kind: 'command', argv: [PLATFORM_SLUG, 'machine', 'update'] },
+          overrideRemedy('database.runs-in-flight'),
+        ],
       ),
     )
   }
   input.presentation.log(`forcing migration; these orchestrator runs will fail: ${names}`)
-}
-
-function validateMigrationOverride(options: MigrateCommandOptions): string | undefined {
-  const reason = options.forceInFlight
-  if (reason === undefined) return undefined
-  if (!reason.trim()) throw new Error('--force-in-flight requires a non-empty reason')
-  if (!options.fromOperator) {
-    throw new RefusalError(
-      refusal(
-        'database.override-without-operator',
-        'refusing migration override without operator attribution; rerun with --force-in-flight "<reason>" --from-operator',
-      ),
-    )
-  }
-  if (process.env.BOTTEGA_DEPTH !== undefined) {
-    throw new Error('migration overrides are reserved for architect sessions; BOTTEGA_DEPTH is set')
-  }
-  return reason.trim()
+  return true
 }
 
 function reportInFlightRuns(
@@ -353,18 +337,12 @@ async function performMigration(
   presentation: DatabaseCommandPresentation,
   actions: MigrateCommandActions,
   decision: ReturnType<typeof decideMigrationDrain> | undefined,
-  overrideReason: string | undefined,
 ): Promise<void> {
   const inFlight = await actions.inFlightRuns()
   reportInFlightRuns(presentation, inFlight)
-  assertInFlightMigrationAllowed({
-    decision,
-    runs: inFlight,
-    force: overrideReason !== undefined,
-    presentation,
-  })
-  if (overrideReason !== undefined && decision?.action === 'fence' && inFlight.length > 0) {
-    actions.recordOverride?.(overrideReason)
+  const forced = assertInFlightMigrationAllowed({ decision, runs: inFlight, presentation })
+  if (forced && decision?.action === 'fence') {
+    actions.recordOverride?.(overrideRequestFacts('database.runs-in-flight')?.reason ?? '')
   }
   await finishMigration(presentation, actions)
 }
@@ -374,23 +352,20 @@ async function migrateCommandUnderLock(
   actions?: MigrateCommandActions,
   options: MigrateCommandOptions = {},
 ): Promise<void> {
-  const overrideReason = validateMigrationOverride(options)
   actions ??= defaultMigrateCommandActions(options)
   actions.assertAuthority?.()
   const decision = actions.migrationDecision?.()
   if (decision?.action === 'fence' && actions.withMigrationFence) {
     await actions.withMigrationFence(decision.migration, () =>
-      performMigration(presentation, actions!, decision, overrideReason),
+      performMigration(presentation, actions!, decision),
     )
     return
   }
   if (decision?.action === 'apply-now' && actions.withMigrationWindow) {
-    await actions.withMigrationWindow(() =>
-      performMigration(presentation, actions!, decision, overrideReason),
-    )
+    await actions.withMigrationWindow(() => performMigration(presentation, actions!, decision))
     return
   }
-  await performMigration(presentation, actions, decision, overrideReason)
+  await performMigration(presentation, actions, decision)
 }
 
 export async function migrateCommand(

@@ -2,12 +2,7 @@
 /** Decides whether cursor evidence admits a keyed or unkeyed run turn. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  type RefusalRemedy,
-  refusal,
-  renderRefusal,
-  uncodedRefusal,
-} from '../../../shared/refusal.ts'
+import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 
@@ -68,10 +63,11 @@ export function keyedCursorOption(value: string | undefined): number | undefined
   return cursor
 }
 
-const OVERRIDE_REMEDY = overrideRemedy('dispatch.unbound-run').text
-
-const unboundRunRefusal = (condition: string, remedy: RefusalRemedy) =>
-  refusal('dispatch.unbound-run', condition, remedy)
+const unboundRunRefusal = (condition: string, remedy: string, offerOverride: boolean) =>
+  refusal('dispatch.unbound-run', condition, {
+    kind: 'edit',
+    text: offerOverride ? `${remedy}; or ${overrideRemedy('dispatch.unbound-run').text}` : remedy,
+  })
 
 const composeRemedy = (project: string | null, key: string): string => {
   const projectName = project ?? '<project>'
@@ -98,12 +94,7 @@ const keyedRefusal = (
 ): KeyedRunCursorAdmission => ({
   kind: 'refuse',
   unbound: true,
-  message: renderRefusal(
-    unboundRunRefusal(condition, {
-      kind: 'edit',
-      text: canOverride(input.turn) ? `${remedy}; or ${OVERRIDE_REMEDY}` : remedy,
-    }),
-  ),
+  message: renderRefusal(unboundRunRefusal(condition, remedy, canOverride(input.turn))),
 })
 
 const canOverride = (turn: KeyedRunTurn): boolean => turn !== 'answer'

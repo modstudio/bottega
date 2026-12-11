@@ -24,16 +24,22 @@ import {
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const BASELINE_PATH = resolve(ROOT, 'scripts/quality/override-paths.json')
 const BASELINE_FILE = 'scripts/quality/override-paths.json'
-const OVERRIDE_COMMAND_FILE = 'orchestrator/src/commands/override.ts'
+const OVERRIDE_COMMAND_FILES: readonly string[] = [
+  'orchestrator/src/commands/override.ts',
+  // the removed `pr override` verb: a hidden stub that refuses and names the entry form
+  'orchestrator/src/commands/removed-pr-commands.ts',
+]
 const OVERRIDE_SHAPE = /override|bypass|allow-|force-/
 
-/** Files whose option names are not counted; each entry says why. A `.command('override')` is counted in every file but the override entry. */
+/** Files whose option names are not counted; each entry says why. A `.command('override')` is counted in every file but the override entry and the removed-verb stub. */
 const ALLOWED_FILES: readonly string[] = [
   // hidden removed `--allow-duplicate`, declared only to refuse it and pass nothing
   'hub/src/task-cli.ts',
   // removed-flag refusals: declare the retired flag only to refuse it, passing nothing
   'orchestrator/src/commands/removed-run-flags.ts',
   'orchestrator/src/commands/removed-agent-flags.ts',
+  // removed-flag refusals for doc set, machine migrate and project add|set: declare each retired flag only to refuse it
+  'orchestrator/src/commands/removed-bypass-flags.ts',
 ]
 
 type OverridePathFinding = { file: string; line: number; name: string }
@@ -96,7 +102,7 @@ function overrideCommandFinding(
   source: ts.SourceFile,
   node: ts.Node,
 ): OverridePathFinding[] {
-  if (!ts.isCallExpression(node) || file === OVERRIDE_COMMAND_FILE) return []
+  if (!ts.isCallExpression(node) || OVERRIDE_COMMAND_FILES.includes(file)) return []
   const callee = node.expression
   const isCommand = ts.isPropertyAccessExpression(callee) && callee.name.text === 'command'
   return isCommand && stringLiteral(node.arguments[0])?.split(/\s/)[0] === 'override'

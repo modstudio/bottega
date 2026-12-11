@@ -1,5 +1,4 @@
 // concern: pull-request-override-decision
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import type { OverrideType } from '../refusal-override/refusal-override-vocabulary.ts'
@@ -22,9 +21,6 @@ export type TriageOverrideDecision =
 type TriageOverrideInput = {
   /** The type of the override the entry carries for the triage refusal; null or absent when none. */
   requestedType?: OverrideType | null
-  /** The reason `pr override` records; it passes through no entry. */
-  overrideReason?: string
-  fromOperator?: boolean
   commandName: string
   reviewBudget?: { atCeiling: boolean; roundsUsed: number; ceiling: number }
   triage?: CeilingTriageFacts
@@ -108,29 +104,11 @@ function decideCeilingRuling(input: TriageOverrideInput): TriageOverrideDecision
 
 /**
  * Decide the admission override a command asked for from review-budget facts without reaching
- * process or storage. The entry's request type decides `pr create`; `pr override` decides by reason.
+ * process or storage. The entry's request type decides the override.
  */
 export function decideTriageOverride(input: TriageOverrideInput): TriageOverrideDecision {
   if (input.requestedType === 'bypass') return decideCeilingRuling(input)
   if (input.requestedType === 'user')
     return { kind: 'accept', attribution: 'operator', missingLenses: [] }
-  if (input.overrideReason === undefined) return { kind: 'none' }
-  if (!input.overrideReason.trim())
-    return { kind: 'refuse', reason: '--reason requires a non-empty reason' }
-  if (!input.fromOperator) {
-    return {
-      kind: 'refuse',
-      reason: renderRefusal(
-        refusal(
-          'pull-request.override-without-operator',
-          'refusing triage override without operator attribution; pr override needs --from-operator',
-          {
-            kind: 'edit',
-            text: `rerun ${PLATFORM_SLUG} pr override --reason "<reason>" --from-operator, or pass the refusal through the entry: ${overrideRemedy('pull-request.triage-incomplete').text}`,
-          },
-        ),
-      ),
-    }
-  }
-  return { kind: 'accept', attribution: 'operator', missingLenses: [] }
+  return { kind: 'none' }
 }

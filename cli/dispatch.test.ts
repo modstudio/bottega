@@ -623,7 +623,7 @@ Parts:
 migrate the orchestrator and hub stores
 
 Parts:
-  orchestrator migrate: --backfill-spec-sha, --force-in-flight <value>, --from-operator
+  orchestrator migrate: --backfill-spec-sha
   hub migration`,
   },
   {

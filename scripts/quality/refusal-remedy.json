@@ -100,10 +100,8 @@
     "orchestrator/src/branch/branch-disposal.ts": 3,
     "orchestrator/src/branch/task-branch.ts": 1,
     "orchestrator/src/confinement/confinement-ruling.ts": 1,
-    "orchestrator/src/database/database-commands.ts": 1,
     "orchestrator/src/jobs/jobs.ts": 1,
     "orchestrator/src/porting/porting-import-contract.ts": 1,
-    "orchestrator/src/pull-request/pr-class-guard.ts": 7,
     "orchestrator/src/pull-request/pr-merge.ts": 1,
     "orchestrator/src/release/release-decision.ts": 2,
     "orchestrator/src/review/review-finding-restore.ts": 2,
@@ -226,9 +224,6 @@
     },
     "orchestrator/src/record/record-project-space-contract.ts#projectSpaceConflictMessage": {
       "test": "orchestrator/src/record/record-api-client.test.ts: a project-space 409 becomes a typed conflict carrying its remedy"
-    },
-    "orchestrator/src/database/database-commands.ts#assertInFlightMigrationAllowed": {
-      "exemption": "machine update drains live processes and applies migrations, so its effect is not a pure decision"
     },
     "orchestrator/src/jobs/delegation.ts#harnessDelegationRefusal": {
       "test": "orchestrator/src/jobs/delegation.test.ts: the command remedy clears the harness-delegation refusal"

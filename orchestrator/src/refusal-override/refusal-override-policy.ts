@@ -24,6 +24,9 @@ const NON_HOOK_PASSABLE_CODES = [
   'agent.capacity-loss',
   'doc.word-limit',
   'doc.form-missing',
+  'doc.oversized-inject',
+  'database.runs-in-flight',
+  'project.incomplete-declaration',
 ] as const
 
 /** A hook refusal code; the registry in `shared/hook-refusals.json` is the only list of them. */
@@ -55,6 +58,9 @@ export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode
     'agent.capacity-loss': 'user-only',
     'doc.word-limit': 'bypassable',
     'doc.form-missing': 'bypassable',
+    'doc.oversized-inject': 'bypassable',
+    'database.runs-in-flight': 'user-only',
+    'project.incomplete-declaration': 'bypassable',
     ...hookBypassPolicy(),
   }
 

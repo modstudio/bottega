@@ -292,7 +292,7 @@ test('the adapter enforces the class guard from a held fix-defect cursor', async
   try {
     await expect(admission('Summary')).rejects.toThrow('Class guard: <guard name>')
     askToPassClassGuardLine()
-    await expect(admission('Summary')).resolves.toBe(
+    await expect(admission('Summary')).resolves.toStartWith(
       'class guard admitted by override: fix-defect pull request body is missing `Class guard: <guard name> (before <N>, after <M>)`\nrefusal: pull-request.class-guard-line-missing',
     )
     installOverrideRequest(null)

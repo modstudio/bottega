@@ -32,7 +32,6 @@ export function hostedProjectAddInput(project: RecordProject, path: string): Add
     stack: project.stack ?? sniffStack(path),
     canon: project.canon ?? true,
     settings: (project.settings ?? {}) as ProjectSettings,
-    allowIncomplete: false,
     selectedSpace: project.spaceId,
   }
 }
