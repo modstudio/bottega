@@ -1,5 +1,5 @@
 // concern: cli
-/** Registers the override report adapter. Must not own its behavior. */
+/** Registers the override report, check and grant adapters. Must not own their behavior. */
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { log } from './support.ts'
@@ -7,7 +7,7 @@ import { log } from './support.ts'
 export function register(program: Command): void {
   const family = program
     .command('override')
-    .description('inspect the record of recorded overrides (landing overrides today)')
+    .description('inspect and prepare recorded overrides')
     .allowExcessArguments(false)
   family
     .command('report')
@@ -29,5 +29,83 @@ export function register(program: Command): void {
       log(
         options.json ? JSON.stringify(result, null, 2) : report.renderRefusalOverrideReport(result),
       )
+    })
+  registerCheck(family)
+  registerGrant(family)
+}
+
+function registerCheck(family: Command): void {
+  family
+    .command('check')
+    .description('say whether an accepted, unspent override passes a hook refusal for a subject')
+    .requiredOption('--code <code>', 'the hook refusal code, such as hook.main-checkout-guard')
+    .requiredOption('--subject-kind <kind>', 'the kind of subject the hook refused on')
+    .requiredOption('--subject-id <id>', 'the id of that subject')
+    .option('--consume', 'spend the oldest matching row so it admits exactly one refusal')
+    .addHelpText(
+      'after',
+      `\nA hook calls it only when it is about to refuse. It exits 0 and prints the row id when an accepted, ` +
+        `unspent override exists for the code and subject, and exits 1 with one line otherwise. ` +
+        `--consume marks the row spent in the same call. It refuses nothing else and never reaches the network.\n` +
+        `A refused check is cleared by ${PLATFORM_SLUG} --override <code> --reason <why> override grant --code <code> --subject-kind <kind> --subject-id <id>.\n` +
+        `Example: ${PLATFORM_SLUG} override check --code hook.main-checkout-guard --subject-kind checkout --subject-id /repo --consume`,
+    )
+    .allowExcessArguments(false)
+    .action(
+      async (options: {
+        code: string
+        subjectKind: string
+        subjectId: string
+        consume?: boolean
+      }) => {
+        const [{ db, writableDb }, spend] = await Promise.all([
+          import('../database/db.ts'),
+          import('../refusal-override/refusal-override-spend.ts'),
+        ])
+        const lookup = {
+          code: options.code,
+          subjectKind: options.subjectKind,
+          subjectId: options.subjectId,
+        }
+        const recordId = options.consume
+          ? spend.spendRefusalOverride(writableDb(), lookup)
+          : spend.findUnspentRefusalOverride(db(), lookup)
+        if (recordId === null) {
+          log(
+            `no accepted unspent override of ${options.code} for ${options.subjectKind}:${options.subjectId}`,
+          )
+          process.exitCode = 1
+          return
+        }
+        log(recordId)
+      },
+    )
+}
+
+function registerGrant(family: Command): void {
+  family
+    .command('grant')
+    .description('record the pass of a hook refusal for one subject through the override entry')
+    .requiredOption('--code <code>', 'the hook refusal code, such as hook.main-checkout-guard')
+    .requiredOption('--subject-kind <kind>', 'the kind of subject the hook refuses on')
+    .requiredOption('--subject-id <id>', 'the id of that subject')
+    .addHelpText(
+      'after',
+      `\nUse it when a hook refused and the refusal does not apply: put the entry flags before the verb, ` +
+        `and the next refusal of that hook for that subject passes once.\n` +
+        `It refuses a code that is not a passable hook refusal (pass that on the verb that raised it), ` +
+        `and a call without ${PLATFORM_SLUG} --override <code> --reason <why> before it, whose refusal names that form.\n` +
+        `Example: ${PLATFORM_SLUG} --override hook.main-checkout-guard --reason "release from main" override grant ` +
+        `--code hook.main-checkout-guard --subject-kind checkout --subject-id /repo`,
+    )
+    .allowExcessArguments(false)
+    .action(async (options: { code: string; subjectKind: string; subjectId: string }) => {
+      const [grant, { renderRefusal }] = await Promise.all([
+        import('../refusal-override/refusal-override-grant.ts'),
+        import('../../../shared/refusal.ts'),
+      ])
+      const result = grant.grantHookOverride(options)
+      if (!result.granted) throw new Error(renderRefusal(result.refusal))
+      log(`granted one pass of ${options.code} for ${options.subjectKind}:${options.subjectId}`)
     })
 }

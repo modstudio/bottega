@@ -155,6 +155,69 @@ class SpawnIdentityTest(unittest.TestCase):
             ):
                 self.assertEqual(block_agent.harness_delegated_keys(), [])
 
+    def run_denied_candidate(self, block_agent, passes, environ=None):
+        payload = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Agent",
+            "session_id": "session-1",
+            "tool_input": {"description": "implement the change", "prompt": "work"},
+        }
+        with (
+            patch("sys.stdin", io.StringIO(json.dumps(payload))),
+            patch.object(block_agent, "harness_delegated_keys", return_value=[]),
+            patch.object(block_agent, "override_passes", return_value=passes) as lookup,
+            patch.object(block_agent, "log") as logged,
+            patch.dict(os.environ, environ or {}),
+            patch("sys.stdout", new_callable=io.StringIO) as stdout,
+        ):
+            self.assertEqual(block_agent.main(), 0)
+        return stdout.getvalue(), logged, lookup
+
+    def test_denial_names_the_override_entry_for_the_session(self):
+        with tempfile.TemporaryDirectory() as folder:
+            block_agent = self.load_hook(os.path.join(folder, "orchestrator.db"))
+            out, logged, lookup = self.run_denied_candidate(block_agent, False)
+        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("override grant --code hook.delegation-blocked", reason)
+        self.assertIn("--subject-kind session --subject-id session-1", reason)
+        lookup.assert_called_once_with("hook.delegation-blocked", "session", "session-1")
+        self.assertEqual(logged.call_args.args[0], "denied")
+
+    def test_a_recorded_override_allows_and_logs_the_entry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            block_agent = self.load_hook(os.path.join(folder, "orchestrator.db"))
+            out, logged, _ = self.run_denied_candidate(block_agent, True)
+        self.assertEqual(out, "")
+        self.assertEqual(logged.call_args.args[0:2], ("allowed", "override-entry"))
+
+    def test_the_old_environment_bypass_no_longer_allows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            block_agent = self.load_hook(os.path.join(folder, "orchestrator.db"))
+            out, logged, _ = self.run_denied_candidate(
+                block_agent, False, {"BOTTEGA_ALLOW_AGENT": "1"}
+            )
+        self.assertIn("deny", out)
+        self.assertEqual(logged.call_args.args[0], "denied")
+        with open(PATH) as source:
+            self.assertNotIn("os.environ.get(\"BOTTEGA_ALLOW", source.read())
+
+    def test_the_allowlist_and_web_declaration_skip_the_lookup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            block_agent = self.load_hook(os.path.join(folder, "orchestrator.db"))
+            payload = {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Agent",
+                "tool_input": {"subagent_type": "claude-code-guide", "prompt": "x"},
+            }
+            with (
+                patch("sys.stdin", io.StringIO(json.dumps(payload))),
+                patch.object(block_agent, "harness_delegated_keys", return_value=[]),
+                patch.object(block_agent, "override_passes") as lookup,
+                patch.object(block_agent, "log"),
+            ):
+                self.assertEqual(block_agent.main(), 0)
+            lookup.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

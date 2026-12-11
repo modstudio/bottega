@@ -1,5 +1,5 @@
 // concern: refusal-override
-/** The one writer of the override record. An override path records its use through it. Knows the record's shape; must not know which verb passed the refusal. */
+/** The one writer of the override record; `refusal-override-spend.ts` alone writes its `spent_at`. An override path records its use through it. Knows the record's shape; must not know which verb passed the refusal. */
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'

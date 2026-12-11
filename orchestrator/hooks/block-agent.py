@@ -49,7 +49,8 @@ Allowed through:
   - delegation.implement or delegation.review = harness on this machine
   - NEEDS-WEB in the first 200 characters of the prompt or description
   - subagent_type in ALLOW                   Claude-specific knowledge
-  - BOTTEGA_ALLOW_AGENT=1                       the human's override
+  - a recorded override of hook.delegation-blocked for this session, read through
+    `bottega override check --consume` (see hook_override.py)
 
 DENIAL ONLY HAPPENS ON PreToolUse. SubagentStart cannot carry a permission
 decision and has no prompt to judge, so it is audit-only.
@@ -60,6 +61,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from registered_scope import should_hook_act
 from hook_emission import record_emission
 from hook_paths import bottega_bin
+from hook_override import entry_line, override_passes
 
 ALLOW = {"claude-code-guide"}
 
@@ -250,14 +252,17 @@ def main() -> int:
     )
     blob = "\n".join(str(inp.get(k) or "") for k in ("description", "prompt"))
 
-    if os.environ.get("BOTTEGA_ALLOW_AGENT") == "1":
-        log("allowed", "env-override", inp, event, payload)
-        return 0
     if inp.get("subagent_type") in ALLOW:
         log("allowed", "allowlist", inp, event, payload)
         return 0
     if any(DECLARED.search(field) for field in declaration_fields):
         log("allowed", "declared-web", inp, event, payload)
+        return 0
+
+    # The refusal path only: ask the override record whether this session passed it.
+    session = session_id(payload) or ""
+    if override_passes("hook.delegation-blocked", "session", session):
+        log("allowed", "override-entry", inp, event, payload)
         return 0
 
     # A URL is evidence, not a declaration.
@@ -297,7 +302,8 @@ def main() -> int:
                 "IF THIS NEEDS THE WEB, no external agent can do it - they have no "
                 "network. Re-issue the same call with NEEDS-WEB in the prompt and it "
                 "will be allowed. Say it only when it is true: every spawn is logged, "
-                "and declaring web work that is not web work is visible in the log."
+                "and declaring web work that is not web work is visible in the log.\n\n"
+                + entry_line("hook.delegation-blocked", session or "<session id>")
             ),
         }
     }

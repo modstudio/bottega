@@ -264,6 +264,8 @@ export const PLATFORM_COMMAND_WORDS = [
   'note typed-question',
   'note typed-question backtest',
   'override',
+  'override check',
+  'override grant',
   'override help',
   'override report',
   'pr',

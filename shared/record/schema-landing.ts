@@ -112,6 +112,7 @@ export const refusalOverride = pgTable.withRLS(
     attribution: text(),
     missingLenses: jsonb('missing_lenses'),
     rulingId: text('ruling_id'),
+    spentAt: timestamp('spent_at', { withTimezone: true }),
     withheldFields: jsonb('withheld_fields'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

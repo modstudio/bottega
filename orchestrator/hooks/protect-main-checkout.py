@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from registered_scope import should_hook_act
 from hook_emission import record_emission
 from hook_paths import bottega_bin
+from hook_override import entry_line, override_passes
 from registered_scope_decision import path_is_within
 
 from protect_main_checkout import (
@@ -30,6 +31,7 @@ from protect_main_checkout import (
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 EDITOR_TOOLS = {"Write", "Edit", "NotebookEdit"}
+CODE = "hook.main-checkout-guard"
 INVARIANT = "A registered main checkout stays clean; work happens in a worktree"
 GIT_TOKEN = re.compile(r"(?<![A-Za-z0-9_-])git(?![A-Za-z0-9_-])")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -367,14 +369,20 @@ def shell_quote(value):
     return "'" + value.replace("'", "'\\''") + "'"
 
 
-def deny(payload, project, path):
+def pass_recorded(root):
+    """True when the override record passes this refusal once; consulted only on the refusal path."""
+    return override_passes(CODE, "checkout", root)
+
+
+def deny(payload, project, path, root):
     hint = os.path.join(project["path"], ".claude", "worktrees")
     rel = os.path.relpath(path, project["path"])
     reason = (
         f"{project['name']}: refusing edit to tracked file {rel} in main checkout {project['path']}\n"
         f"work from a worktree under {hint} instead\n"
         f"invariant: {INVARIANT}\n"
-        f"cleared by: bottega run start --cwd {shell_quote(hint + '/<tree>')}"
+        f"cleared by: bottega run start --cwd {shell_quote(hint + '/<tree>')}\n"
+        f"{entry_line(CODE, root)}"
     )
     record_emission(payload, "denyReason", reason)
     print(json.dumps({
@@ -396,7 +404,8 @@ def deny_git_mutation(payload, decision):
         f"{project['name']}: refusing git {subcommand} in registered main checkout {root}\n"
         f"run it from a worktree under {hint} instead\n"
         f"invariant: {INVARIANT}\n"
-        f"cleared by: bottega run start --cwd {shell_quote(hint + '/<tree>')}"
+        f"cleared by: bottega run start --cwd {shell_quote(hint + '/<tree>')}\n"
+        f"{entry_line(CODE, root)}"
     )
     record_emission(payload, "denyReason", reason)
     print(json.dumps({
@@ -409,7 +418,7 @@ def deny_git_mutation(payload, decision):
     return 0
 
 
-def deny_commit(project):
+def deny_commit(project, root):
     hint = os.path.join(project["path"], ".claude", "worktrees")
     print(
         f"{project['name']}: refusing commit in registered main checkout {project['path']}",
@@ -417,6 +426,7 @@ def deny_commit(project):
     )
     print(f"invariant: {INVARIANT}", file=sys.stderr)
     print(f"cleared by: commit from a worktree under {hint}", file=sys.stderr)
+    print(entry_line(CODE, root), file=sys.stderr)
     return 1
 
 
@@ -435,7 +445,9 @@ def pre_commit() -> int:
         return fail_open()
     if real(top) != root:
         return fail_open()
-    return deny_commit(project)
+    if pass_recorded(root):
+        return fail_open()
+    return deny_commit(project, root)
 
 
 def main() -> int:
@@ -460,7 +472,11 @@ def main() -> int:
             return fail_open(error)
         projects = normalized_projects(projects)
         decision = decision_for_mutations(mutations, projects)
-        return deny_git_mutation(payload, decision) if decision else fail_open()
+        if not decision:
+            return fail_open()
+        if pass_recorded(decision["root"]):
+            return fail_open()
+        return deny_git_mutation(payload, decision)
     if tool_name not in EDITOR_TOOLS:
         return fail_open()
     path = target_path(payload)
@@ -478,7 +494,9 @@ def main() -> int:
         return fail_open()
     if not tracked_in_main(root, path):
         return fail_open()
-    return deny(payload, project, path)
+    if pass_recorded(root):
+        return fail_open()
+    return deny(payload, project, path, root)
 
 
 if __name__ == "__main__":

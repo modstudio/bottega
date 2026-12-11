@@ -79,3 +79,19 @@ test('the refusal-override migration copies every landing override, keeps its id
   ).toEqual({ n: 0 })
   expect(database.query('PRAGMA foreign_key_check').all()).toEqual([])
 })
+
+test('the spent-state migration adds a null spent_at to every existing override', () => {
+  const database = new Database(':memory:')
+  database.exec('PRAGMA foreign_keys=ON')
+  applyMigrationsBefore(database, '0249_refusal_override_spent')
+  database
+    .query(
+      `INSERT INTO refusal_override (record_id,code,type,subject_kind,subject_id,reason,disposition,at)
+       VALUES (?,'hook.main-checkout-guard','bypass','checkout','/repo','why','accepted','2026-12-01T00:00:00Z')`,
+    )
+    .run(SNAPSHOT)
+  applyMigrations(database)
+  expect(
+    database.query('SELECT spent_at FROM refusal_override WHERE record_id=?').get(SNAPSHOT),
+  ).toEqual({ spent_at: null })
+})
