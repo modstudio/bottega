@@ -6,11 +6,7 @@ const OVERRIDE_TYPES = ['user', 'bypass'] as const
 export type OverrideType = (typeof OVERRIDE_TYPES)[number]
 
 /** The one declaration of how a recorded pass was judged; the flag, the request and the record read it. */
-const REFUSAL_OVERRIDE_DISPOSITIONS = [
-  'false-positive',
-  'disproportionate',
-  'accepted',
-] as const
+const REFUSAL_OVERRIDE_DISPOSITIONS = ['false-positive', 'disproportionate', 'accepted'] as const
 export type RefusalOverrideDisposition = (typeof REFUSAL_OVERRIDE_DISPOSITIONS)[number]
 
 /** Whether a flag value names one of the three dispositions. */
