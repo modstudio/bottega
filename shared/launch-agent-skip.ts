@@ -12,7 +12,7 @@ export type ManagedCanonCheckoutFacts = {
 export type LaunchAgentSkipFacts = {
   platform: NodeJS.Platform
   recordTunnelApp: string
-  flyctlOnPath: boolean
+  flyCliOnPath: boolean
   machineSleepProvider: string
   hostedUrl: string
   managedCanonCheckouts: ManagedCanonCheckoutFacts | null
@@ -64,7 +64,7 @@ export function launchAgentSkipReason(label: string, facts: LaunchAgentSkipFacts
   if (label === RECORD_TUNNEL_SCHEDULE_LABEL && !facts.recordTunnelApp) {
     return 'record.tunnel_app is unset'
   }
-  if (label === RECORD_TUNNEL_SCHEDULE_LABEL && !facts.flyctlOnPath) {
+  if (label === RECORD_TUNNEL_SCHEDULE_LABEL && !facts.flyCliOnPath) {
     return "neither flyctl nor fly is on PATH — install Fly's CLI or link one into a PATH directory"
   }
   if (label === MACHINE_SLEEP_SCHEDULE_LABEL && !facts.machineSleepProvider) {
@@ -83,7 +83,7 @@ export function gatherLaunchAgentSkipFacts(
   return {
     platform: process.platform,
     recordTunnelApp: readMachineValue('record.tunnel_app', environment),
-    flyctlOnPath: flyCliPath() !== null,
+    flyCliOnPath: flyCliPath() !== null,
     machineSleepProvider: readMachineValue('machine.sleep.provider', environment),
     hostedUrl: readMachineValue('hub.url', environment),
     managedCanonCheckouts,

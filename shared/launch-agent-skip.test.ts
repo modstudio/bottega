@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { PLATFORM_SLUG } from './brand.ts'
+import { CONCERNS, PLATFORM_SLUG } from './brand.ts'
 import {
   flyCliPath,
   gatherLaunchAgentSkipFacts,
@@ -14,7 +14,7 @@ import { setMachineValue } from './machine-config.ts'
 const configured: LaunchAgentSkipFacts = {
   platform: 'linux',
   recordTunnelApp: 'record-app',
-  flyctlOnPath: true,
+  flyCliOnPath: true,
   machineSleepProvider: 'hetzner',
   hostedUrl: 'https://hub.example.test',
   managedCanonCheckouts: { registered: 1, unavailable: 0 },
@@ -40,7 +40,7 @@ describe('launch agent installer skip decision', () => {
       launchAgentSkipReason('com.user.record-tunnel', { ...configured, recordTunnelApp: '' }),
     ).toBe('record.tunnel_app is unset')
     expect(
-      launchAgentSkipReason('com.user.record-tunnel', { ...configured, flyctlOnPath: false }),
+      launchAgentSkipReason('com.user.record-tunnel', { ...configured, flyCliOnPath: false }),
     ).toBe(
       "neither flyctl nor fly is on PATH — install Fly's CLI or link one into a PATH directory",
     )
@@ -115,15 +115,41 @@ describe('Fly CLI lookup', () => {
     expect(flyCliPath((command) => paths[command as keyof typeof paths] ?? null)).toBe(expected)
   })
 
+  test.each([
+    ['only fly', true],
+    ['neither name', false],
+  ] as const)('gathers the Fly CLI PATH fact with %s present', (name, expected) => {
+    const root = mkdtempSync(join(tmpdir(), 'launch-agent-skip-path-'))
+    const previousPath = process.env.PATH
+    const originalWhich = Bun.which
+    try {
+      if (name === 'only fly') {
+        const fly = join(root, 'fly')
+        writeFileSync(fly, '#!/bin/sh\n')
+        chmodSync(fly, 0o755)
+      }
+      process.env.PATH = root
+      Bun.which = ((command: string) =>
+        originalWhich(command, { PATH: process.env.PATH })) as typeof Bun.which
+
+      expect(
+        gatherLaunchAgentSkipFacts(null, null, { BOTTEGA_CONFIG_HOME: root }).flyCliOnPath,
+      ).toBe(expected)
+    } finally {
+      Bun.which = originalWhich
+      process.env.PATH = previousPath
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('keeps direct flyctl lookup in one place', () => {
     const root = resolve(import.meta.dir, '..')
-    const directLookup = new RegExp(String.raw`Bun\.which\(\s*['"]flyctl['"]\s*\)`)
-    const callers = [
-      ...new Bun.Glob('{shared,orchestrator,hub,ops,local-stack,scripts}/**/*.{ts,tsx}').scanSync({
-        cwd: root,
-        onlyFiles: true,
-      }),
-    ].filter((path) => directLookup.test(readFileSync(resolve(root, path), 'utf8')))
+    const directLookup = new RegExp(String.raw`Bun\.which\(\s*['"]flyctl['"]\s*[,)]`)
+    const callers = [...CONCERNS, 'shared', 'scripts'].flatMap((concern) =>
+      [...new Bun.Glob(`${concern}/**/*.{ts,tsx}`).scanSync({ cwd: root, onlyFiles: true })].filter(
+        (path) => directLookup.test(readFileSync(resolve(root, path), 'utf8')),
+      ),
+    )
 
     expect(callers).toEqual([])
   })
