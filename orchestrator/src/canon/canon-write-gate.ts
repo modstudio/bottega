@@ -2,6 +2,7 @@
 /** Knows the pure canon write decision. Must not know filesystems, stores, commands, runs, routing, or transports. */
 import { posix } from 'node:path'
 import { generatedLinks } from './canon-hydrate.ts'
+import { USER_CANON_HOME_MAPPINGS } from '../../../shared/user-canon-home.ts'
 import {
   type CanonFinding,
   type CanonLintInput,
@@ -15,7 +16,11 @@ import {
   type HarnessLoadFacts,
   planHarnessLoad,
 } from './canon-load.ts'
-import { mapUserCanonPath } from './user-canon-home.ts'
+import {
+  mapUserCanonPath,
+  renderUserCanonEntry,
+  userCanonReferenceIndex,
+} from './user-canon-home.ts'
 
 type Row = { slug: string; body: string }
 export type WorkflowStepBody = { slug: string; body: string }
@@ -28,8 +33,24 @@ const SYNTHETIC_REPO = '/repo'
 const SYNTHETIC_CLAUDE_HOME = '/home/.claude'
 
 export function userCanonLint(rows: Row[]): ReturnType<typeof lintCanon> {
+  const renderedEntries = USER_CANON_HOME_MAPPINGS.flatMap((mapping) => {
+    const entry = rows.find(({ slug }) => slug === mapping.entry.canon)
+    if (!entry) return []
+    const index = userCanonReferenceIndex({
+      homePath: `/${mapping.defaultDirectory}`,
+      reference: mapping.reference,
+      rows,
+    })
+    return [renderUserCanonEntry(entry.body, index)]
+  })
+  const longestEntry = renderedEntries.sort(
+    (left, right) => Buffer.byteLength(right) - Buffer.byteLength(left),
+  )[0]
   const result = lintCanon({
-    files: rows.map(({ slug, body }) => ({ path: slug, text: body })),
+    files: rows.map(({ slug, body }) => ({
+      path: slug,
+      text: slug === 'AGENTS.md' && longestEntry !== undefined ? longestEntry : body,
+    })),
     trackedPaths: [],
     packageScripts: [],
     sourceTexts: [],

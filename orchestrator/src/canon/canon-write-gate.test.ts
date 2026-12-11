@@ -5,9 +5,21 @@ import {
   decideCanonRemoval,
   decideNextCanonSet,
   decideUserCanonImport,
+  userCanonLint,
 } from './canon-write-gate.ts'
 
 const inputs = { trackedPaths: [], packageScripts: [], sourceTexts: [] }
+
+test('user canon lint measures the entry with its longest generated reference index', () => {
+  const findings = userCanonLint([
+    { slug: 'AGENTS.md', body: 'a'.repeat(16 * 1024 - 100) },
+    {
+      slug: '.agents/reference/long.md',
+      body: '---\ndescription: A reference description long enough to exceed the entry budget\n---\n',
+    },
+  ]).findings
+  expect(findings.map(({ rule }) => rule)).toContain('canon/size-entry')
+})
 
 describe('decideNextCanonSet', () => {
   test('refuses an introduced history line', () => {

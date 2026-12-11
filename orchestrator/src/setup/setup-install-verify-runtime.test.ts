@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
@@ -14,7 +16,10 @@ import {
   withMachineProductHooks,
 } from '../settings/settings-machine-hooks.ts'
 import type { SetupInstallVerifyFacts } from './setup-install-verify.ts'
-import { applySetupInstallVerify } from './setup-install-verify-runtime.ts'
+import {
+  applySetupInstallVerify,
+  gatherSetupInstallVerifyFacts,
+} from './setup-install-verify-runtime.ts'
 
 const current: MachineSettingsApplyResult[] = [
   { target: 'settings user', outcome: 'current', changed: false, subagentHooks: 'on' },
@@ -75,6 +80,18 @@ test('rendered and verified install settings succeed with every named check', as
   expect(result.status).toBe('unchanged')
   expect(result.message).toContain('hooks-present: ok')
   expect(result.message).toContain('user-canon-present: ok')
+})
+
+test('install verification ignores an installed harness that is not in use', () => {
+  const home = mkdtempSync(join(tmpdir(), 'bottega-install-verify-'))
+  try {
+    mkdirSync(join(home, '.claude'))
+    mkdirSync(join(home, '.grok'))
+    const gathered = gatherSetupInstallVerifyFacts({ HOME: home }, undefined, [])
+    expect(gathered.canonEntries.map(({ harness }) => harness)).toEqual(['claude'])
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 test('the rendered success fixture fails when one product hook is removed', async () => {

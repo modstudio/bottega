@@ -8,7 +8,11 @@ import { assetPath } from '../../../shared/install-root.ts'
 import { recordSignInRemedy } from '../../../shared/record-remedies.ts'
 import { runtimeAssetPath, runtimeAssetRoot } from '../../../shared/runtime-assets.ts'
 import { resolveRunsDirectory } from '../../../shared/state-directory.ts'
-import { userCanonHomesFromEnvironment } from '../canon/user-canon-home-files.ts'
+import {
+  targetUserCanonHomes,
+  userCanonHomesFromEnvironment,
+} from '../canon/user-canon-home-files.ts'
+import { agentRows } from '../agent/agent-registry.ts'
 import {
   claudeHomeFromEnvironment,
   managedSettingsPaths,
@@ -31,11 +35,13 @@ import {
   type SetupInstallVerifyFacts,
   verifySetupInstall,
 } from './setup-install-verify.ts'
+import { neededHarnesses } from './harness-install-prerequisites.ts'
 
 export type SetupInstallVerifyAdapters = {
   applySettings?: () => Promise<MachineSettingsApplyResult[]>
   facts?: (subagentHooks: MachineSettingsApplyResult['subagentHooks']) => SetupInstallVerifyFacts
   prepareRuntime?: () => void
+  inUseHarnesses?: () => string[]
 }
 
 const SIGN_IN_FOLLOW_UP =
@@ -60,9 +66,10 @@ function readSettingsFact(
   return { path, kind, required, ...readSettingsJsonLenient(path) }
 }
 
-function gatherSetupInstallVerifyFacts(
+export function gatherSetupInstallVerifyFacts(
   environment: NodeJS.ProcessEnv = process.env,
   subagentHooks: MachineSettingsApplyResult['subagentHooks'],
+  inUseHarnesses: Iterable<string>,
 ): SetupInstallVerifyFacts {
   const installRoot = assetPath()
   const claudeHome = claudeHomeFromEnvironment(environment)
@@ -91,10 +98,11 @@ function gatherSetupInstallVerifyFacts(
       executable,
     }
   })
-  const homes = userCanonHomesFromEnvironment(
-    environment,
-    resolveRunsDirectory(environment),
-  ).filter((home) => home.installed)
+  const { targeted } = targetUserCanonHomes(
+    userCanonHomesFromEnvironment(environment, resolveRunsDirectory(environment)),
+    inUseHarnesses,
+  )
+  const homes = targeted.filter((home) => home.installed)
   const settingsFiles = [
     readSettingsFact(userSettingsPath(claudeHome), 'user', true),
     readSettingsFact(userLocalSettingsPath(claudeHome), 'local-machine', false),
@@ -159,7 +167,12 @@ export async function applySetupInstallVerify(
   const checks = verifySetupInstall(
     adapters.facts
       ? adapters.facts(subagentHooks)
-      : gatherSetupInstallVerifyFacts(process.env, subagentHooks),
+      : gatherSetupInstallVerifyFacts(
+          process.env,
+          subagentHooks,
+          (adapters.inUseHarnesses ??
+            (() => neededHarnesses(agentRows()).map(({ harness }) => harness)))(),
+        ),
   )
   if (checks.some((check) => !check.ok)) throw new Error(renderedChecks(checks, true))
   return {
