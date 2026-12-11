@@ -13,3 +13,8 @@ description = "DEV-2249 machine-signing-key test fixture"
 regexTarget = "match"
 regexes = ['''revoked-x25519-key''']
 
+
+[[allowlists]]
+description = "DEV-2795 ssh-tunnels test fixture: the fake private key file name"
+regexTarget = "match"
+regexes = ['''id_ed25519-gx10''']
