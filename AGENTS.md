@@ -87,7 +87,7 @@ not a rate.
 
 Work in progress is tracked in `hub`, and every task, branch and commit subject
 carries its project task key. Use `bottega task` to manage tasks. Work without a key
-cannot later be attributed to its task. `bottega run start` requires a task or a project, and a writing run requires the task key.
+cannot later be attributed to its task. `bottega run start` requires a task or a project, and a writing run requires the task key when its project's branch template names it.
 
 The project register is authoritative for task-key prefixes and worktree
 recipes. Its project update verbs verify declared branches and refuse a

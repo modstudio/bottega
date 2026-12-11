@@ -57,6 +57,24 @@ test('canon import stores the title derived from the body heading', async () => 
   expect(getDoc('canon', null, '.agents/rules/glossary.md', owner)?.title).toBe('Glossary')
 })
 
+test('re-importing a row titled by its slug replaces the title with the heading', async () => {
+  const slug = '.agents/rules/terms.md'
+  await importCanon({
+    address: { kind: 'user', owner },
+    reason: 'seed a row with no heading',
+    rows: [{ slug, body: 'Shared vocabulary.' }],
+  })
+  expect(getDoc('canon', null, slug, owner)?.title).toBe(slug)
+
+  await importCanon({
+    address: { kind: 'user', owner },
+    reason: 'derive the title on update',
+    rows: [{ slug, body: '# Terms\n\nShared vocabulary.' }],
+  })
+
+  expect(getDoc('canon', null, slug, owner)?.title).toBe('Terms')
+})
+
 test('a finding in one row refuses the whole canon import before either store is written', async () => {
   let hostedWrites = 0
   const client = createMemoryRecordApiClient()
