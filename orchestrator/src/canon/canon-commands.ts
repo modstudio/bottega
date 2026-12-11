@@ -261,7 +261,7 @@ async function canonImportCommand(
 
   const imported = await importCanon({
     address: { kind: 'project', subject: project.name, projectId: project.recordId },
-    rows: rows.map((row) => ({ ...row, title: row.slug })),
+    rows,
     reason,
   })
   const result = {

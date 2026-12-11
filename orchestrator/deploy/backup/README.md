@@ -98,4 +98,4 @@ The driver builds and starts an ephemeral Machine in `bottega-record-backup`, re
 5. Run SQL checks for table count, constraint count, and the five row counts used by `restore-check.sh`. Also test an actor connection and a reader connection so grants and row-level security behavior are not inferred from a successful `pg_restore` exit alone.
 6. Point the API and migration secrets at the replacement database, start the writers, and verify API health plus a read. Keep the previous database intact until those checks pass. If the database must retain the name `record`, perform the final rename or drop/recreate only during the maintenance window, with all connections terminated and a rollback copy available.
 
-The role and schema ownership requirements above come from `.agents/contexts/orchestrator-runs.md`; a restore that omits them can load data while leaving migration, application, or reporting access broken.
+The role and schema ownership requirements above come from `.agents/contexts/orchestrator-record.md`; a restore that omits them can load data while leaving migration, application, or reporting access broken.

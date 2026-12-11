@@ -55,7 +55,7 @@ test('canon import uses hosted expected revisions when the local mirror is empty
 
   await importCanon({
     address: { kind: 'user', owner: '01990000-0000-7000-8000-000000000001' },
-    rows: [{ slug: 'principles', title: 'Principles', body: 'Updated canon.' }],
+    rows: [{ slug: 'principles', body: 'Updated canon.' }],
     reason: 'import hosted canon',
   })
   expect(requests[0]?.expectedRevisions).toEqual({ principles: revisionId })

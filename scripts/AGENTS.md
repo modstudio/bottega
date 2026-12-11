@@ -1,3 +1,5 @@
+# Scripts
+
 ## Purpose
 
 Enforce repository-wide quality and architecture rules.

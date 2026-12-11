@@ -1,3 +1,5 @@
+# Local stack
+
 ## Purpose
 
 Provide the local model service consumed through an OpenAI-compatible endpoint.
