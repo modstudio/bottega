@@ -3,6 +3,7 @@ import { FROZEN_ENV_NAMES, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { PublicCommandInvocation } from '../../../shared/commander-public-path.ts'
 import { installationVersionText } from '../../../shared/install-root.ts'
 import { COLLECTION_COMMANDS, collect } from '../collect/collect.ts'
+import type { OverrideFlags } from '../refusal-override/refusal-override-request.ts'
 
 function versionCommand(): number {
   try {
@@ -126,10 +127,17 @@ export type KeylessCursorIdleCheck =
   | { kind: 'refuse'; message: string }
   | { kind: 'failed'; reason: string; remedy: string }
 
-/** Registers the standard store hooks; the binary entry calls it before it opens a writable store. */
-export async function registerFrontDoorRuntime(): Promise<void> {
+async function registerFrontDoorRuntime(): Promise<void> {
   const { registerStandardRuntime } = await import('../runtime/runtime-registration.ts')
   registerStandardRuntime()
+}
+
+/** Installs the leading override flags; the request reads the store, so the runtime registers first. */
+export async function applyLeadingOverrideFlags(flags: OverrideFlags): Promise<void> {
+  await registerFrontDoorRuntime()
+  const { applyOverrideFlags } = await import('../refusal-override/refusal-override-pass.ts')
+  const { db } = await import('../database/db.ts')
+  await applyOverrideFlags(flags, db)
 }
 
 export async function keylessCursorIdleAdmission(
