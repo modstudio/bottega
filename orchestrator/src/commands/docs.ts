@@ -354,6 +354,7 @@ const canonSpecs: readonly Spec[] = [
     [
       o('--cwd <value>'),
       o('--project <value>'),
+      o('--user'),
       o('--baseline <value>'),
       o('--strict'),
       o('--write-baseline'),

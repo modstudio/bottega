@@ -14,10 +14,16 @@ import { canonFindingWarnings, userCanonWriteTargets } from '../doc/doc-write-al
 import { signedInDocOwner } from '../doc/docs.ts'
 import { packProjects } from '../doc/pack-projects.ts'
 import { projectsIncludingRetired } from '../project/projects.ts'
+import { agentRows } from '../agent/agent-registry.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
+import { neededHarnesses } from '../setup/harness-install-prerequisites.ts'
 import { assertCurrentMachineHomeWriteAuthority } from '../settings/settings-machine-write-authority.ts'
 import { planCanonImport } from './canon-import-policy.ts'
-import { stripUserCanonManagedMarker } from './user-canon-home.ts'
+import {
+  stripUserCanonManagedMarker,
+  stripUserCanonReferenceIndex,
+  userCanonHarnessInUse,
+} from './user-canon-home.ts'
 import {
   applyUserCanonHomePlans,
   collectUserCanonHome,
@@ -96,7 +102,7 @@ export async function userCanonImportCommand(
   }
   const rows = files.map(({ slug, text }) => ({
     slug,
-    body: stripUserCanonManagedMarker(text),
+    body: stripUserCanonReferenceIndex(stripUserCanonManagedMarker(text)),
   }))
   const allUserRows = await listDocs({ scope: 'canon', subject: null, owner })
   const collision = nonCurrentCanonCollisionRefusal({
@@ -193,7 +199,13 @@ export async function userCanonHydrateCommand(
   const overrideStatus = userCanonHomeOverridesStatus(homes)
   if (overrideStatus) presentation.log(overrideStatus)
   const rows = await listDocs({ scope: 'canon', subject: null, owner, status: 'current' })
-  const plans = homes
+  const inUse = neededHarnesses(agentRows()).map(({ harness }) => harness)
+  const targetedHomes = homes.filter((home) => {
+    if (userCanonHarnessInUse(home.mapping.harness, inUse)) return true
+    presentation.log(`${home.mapping.harness} ${home.path}: skipped; harness not in use`)
+    return false
+  })
+  const plans = targetedHomes
     .filter((home) => {
       const status = userCanonHomeInstallationStatus(home)
       if (status) presentation.log(status)

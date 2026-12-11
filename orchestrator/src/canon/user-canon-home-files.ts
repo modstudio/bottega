@@ -27,7 +27,12 @@ import {
   restoreSettingsBackup,
   writeNewSettingsFileAtomically,
 } from '../settings/settings-write.ts'
-import { decideUserCanonHydration, USER_CANON_MANAGED_MARKER } from './user-canon-home.ts'
+import {
+  appendUserCanonReferenceIndex,
+  decideUserCanonHydration,
+  USER_CANON_MANAGED_MARKER,
+  userCanonReferenceIndex,
+} from './user-canon-home.ts'
 
 export type UserCanonHomeFile = { slug: string; path: string; text: string; mode: number }
 export type UserCanonHomeTarget = {
@@ -149,6 +154,15 @@ export function collectUserCanonHome(target: UserCanonHomeTarget): UserCanonHome
         .filter((path) => mapHomePathToSlug(target.mapping, path) !== null),
     )
   }
+  const references = join(target.path, target.mapping.reference.homeDirectory)
+  if (pathState(references)) {
+    assertRegularPath(references, 'directory', target)
+    relativePaths.push(
+      ...readdirSync(references)
+        .map((name) => join(target.mapping.reference.homeDirectory, name))
+        .filter((path) => mapHomePathToSlug(target.mapping, path) !== null),
+    )
+  }
   return relativePaths.flatMap((relativePath) => {
     const path = join(target.path, relativePath)
     const slug = mapHomePathToSlug(target.mapping, relativePath)
@@ -165,8 +179,18 @@ export function planUserCanonHome(input: {
   files: UserCanonHomeFile[]
   adopt?: boolean
 }): UserCanonHomePlan {
+  const referenceIndex = userCanonReferenceIndex({
+    homePath: input.home.path,
+    referenceHomeDirectory: input.home.mapping.reference.homeDirectory,
+    rows: input.rows,
+  })
+  const renderedRows = input.rows.map((row) =>
+    row.slug === input.home.mapping.entry.canon
+      ? { ...row, body: appendUserCanonReferenceIndex(row.body, referenceIndex) }
+      : row,
+  )
   const rows = new Map(
-    input.rows.flatMap((row) => {
+    renderedRows.flatMap((row) => {
       const relativePath = mapUserCanonHomePath(input.home.mapping, row.slug)
       return relativePath ? [[relativePath, row] as const] : []
     }),
@@ -353,8 +377,10 @@ function createUserCanonFile(
 ): void {
   const parent = dirname(row.path)
   if (!pathState(parent)) {
-    const rules = home.mapping.rules
-    if (!rules || parent !== join(home.path, rules.homeDirectory)) {
+    const managedDirectories = [home.mapping.rules, home.mapping.reference]
+      .filter((tier) => tier !== null)
+      .map((tier) => join(home.path, tier.homeDirectory))
+    if (!managedDirectories.includes(parent)) {
       throw new Error(
         `refusing ${home.mapping.harness} home path ${row.path}: parent directory does not exist`,
       )
@@ -614,11 +640,14 @@ function pathState(path: string): ReturnType<typeof lstatSync> | null {
 
 function mapHomePathToSlug(mapping: UserCanonHomeMapping, path: string): string | null {
   if (path === mapping.entry.home) return mapping.entry.canon
-  if (!mapping.rules) return null
-  const prefix = `${mapping.rules.homeDirectory}/`
-  if (!path.startsWith(prefix)) return null
-  const name = path.slice(prefix.length)
-  return /^[^/]+\.md$/.test(name) ? `${mapping.rules.canonPrefix}${name}` : null
+  for (const tier of [mapping.rules, mapping.reference]) {
+    if (!tier) continue
+    const prefix = `${tier.homeDirectory}/`
+    if (!path.startsWith(prefix)) continue
+    const name = path.slice(prefix.length)
+    return /^[^/]+\.md$/.test(name) ? `${tier.canonPrefix}${name}` : null
+  }
+  return null
 }
 
 function pathIsWithin(parent: string, path: string): boolean {

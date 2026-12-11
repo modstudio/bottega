@@ -123,6 +123,33 @@ describe('Claude home canon files', () => {
     ])
   })
 
+  test('hydrates and collects an indexed reference file', () => {
+    const claudeHome = temporaryClaudeHome()
+    const rows = [
+      { slug: 'AGENTS.md', body: 'entry\n' },
+      {
+        slug: '.agents/reference/servers.md',
+        body: '---\ndescription: Server inventory\n---\n\n# Servers\n',
+      },
+    ]
+    const plan = planUserCanonHome({ home: claudeHome, rows, files: [] })
+    applyUserCanonHomePlans([plan])
+
+    expect(readFileSync(join(claudeHome.path, 'reference/servers.md'), 'utf8')).toBe(
+      `${USER_CANON_MANAGED_MARKER}${rows[1]!.body}`,
+    )
+    expect(readFileSync(join(claudeHome.path, 'CLAUDE.md'), 'utf8')).toContain(
+      `- \`${join(claudeHome.path, 'reference/servers.md')}\` — Server inventory`,
+    )
+    expect(collectUserCanonHome(claudeHome).map(({ slug }) => slug)).toEqual([
+      'AGENTS.md',
+      '.agents/reference/servers.md',
+    ])
+    expect(
+      planUserCanonHome({ home: claudeHome, rows, files: collectUserCanonHome(claudeHome) }),
+    ).toMatchObject({ writes: [], adopts: [], deletes: [] })
+  })
+
   test('writes managed content and deletes only a managed stale rule', () => {
     const claudeHome = temporaryClaudeHome()
     mkdirSync(join(claudeHome.path, 'rules'), { recursive: true })
@@ -510,6 +537,31 @@ describe('Claude home canon files', () => {
 })
 
 describe('Codex and Grok home canon files', () => {
+  test('hydrates references with each home own absolute index path', () => {
+    const root = mkdtempSync(join(tmpdir(), 'user-canon-reference-harnesses-'))
+    roots.push(root)
+    const rows = [
+      { slug: 'AGENTS.md', body: 'entry' },
+      {
+        slug: '.agents/reference/servers.md',
+        body: '---\ndescription: Servers\n---\n\nCurrent inventory.\n',
+      },
+    ]
+    for (const home of userCanonHomesFromEnvironment({ HOME: root })) {
+      mkdirSync(home.path)
+      const installed = { ...home, installed: true }
+      const plan = planUserCanonHome({ home: installed, rows, files: [] })
+      applyUserCanonHomePlans([plan])
+      const entry = join(home.path, home.mapping.entry.home)
+      expect(readFileSync(entry, 'utf8')).toContain(
+        `- \`${join(home.path, 'reference/servers.md')}\` — Servers`,
+      )
+      expect(readFileSync(join(home.path, 'reference/servers.md'), 'utf8')).toContain(
+        'Current inventory.',
+      )
+    }
+  })
+
   test('writes each installed harness entry with the Markdown marker', () => {
     const root = mkdtempSync(join(tmpdir(), 'user-canon-harnesses-'))
     roots.push(root)

@@ -2,15 +2,19 @@ import { describe, expect, test } from 'bun:test'
 import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import { mapUserCanonHomePath, USER_CANON_HOME_MAPPINGS } from '../../../shared/user-canon-home.ts'
 import {
+  appendUserCanonReferenceIndex,
   decideUserCanonHydration,
   mapUserCanonPath,
   stripUserCanonManagedMarker,
+  stripUserCanonReferenceIndex,
   USER_CANON_MANAGED_MARKER,
+  userCanonHarnessInUse,
   userCanonHomeImportDeletionSlugs,
+  userCanonReferenceIndex,
 } from './user-canon-home.ts'
 
 describe('mapUserCanonPath', () => {
-  test('maps the entry and rule paths in both directions', () => {
+  test('maps the entry, rule, and reference paths in both directions', () => {
     expect(mapUserCanonPath({ kind: 'canon', path: 'AGENTS.md' })).toBe('CLAUDE.md')
     expect(mapUserCanonPath({ kind: 'claude', path: 'CLAUDE.md' })).toBe('AGENTS.md')
     expect(mapUserCanonPath({ kind: 'canon', path: '.agents/rules/style.md' })).toBe(
@@ -18,6 +22,12 @@ describe('mapUserCanonPath', () => {
     )
     expect(mapUserCanonPath({ kind: 'claude', path: 'rules/style.md' })).toBe(
       '.agents/rules/style.md',
+    )
+    expect(mapUserCanonPath({ kind: 'canon', path: '.agents/reference/servers.md' })).toBe(
+      'reference/servers.md',
+    )
+    expect(mapUserCanonPath({ kind: 'claude', path: 'reference/servers.md' })).toBe(
+      '.agents/reference/servers.md',
     )
     expect(mapUserCanonPath({ kind: 'canon', path: '.agents/contexts/api.md' })).toBeNull()
   })
@@ -40,13 +50,53 @@ describe('mapUserCanonPath', () => {
     ).toEqual(['rules/style.md', null, null])
   })
 
+  test('maps references into every harness home', () => {
+    expect(
+      USER_CANON_HOME_MAPPINGS.map((mapping) =>
+        mapUserCanonHomePath(mapping, '.agents/reference/servers.md'),
+      ),
+    ).toEqual(['reference/servers.md', 'reference/servers.md', 'reference/servers.md'])
+  })
+
   test('an import deletes only absent rows that map to the Claude home', () => {
     expect(
       userCanonHomeImportDeletionSlugs(
-        ['AGENTS.md', '.agents/rules/old.md', '.agents/contexts/keep.md'],
+        [
+          'AGENTS.md',
+          '.agents/rules/old.md',
+          '.agents/reference/old.md',
+          '.agents/contexts/keep.md',
+        ],
         ['AGENTS.md'],
       ),
-    ).toEqual(['.agents/rules/old.md'])
+    ).toEqual(['.agents/rules/old.md', '.agents/reference/old.md'])
+  })
+
+  test('renders a sorted home-specific reference index and strips it exactly on import', () => {
+    const stored = 'Personal instructions.\n'
+    const index = userCanonReferenceIndex({
+      homePath: '/operator/.codex',
+      referenceHomeDirectory: 'reference',
+      rows: [
+        { slug: '.agents/reference/zulu.md', body: '# Zulu\n' },
+        {
+          slug: '.agents/reference/alpha.md',
+          body: '---\ndescription: Alpha reference\n---\n\n# Alpha\n',
+        },
+      ],
+    })
+    expect(index).toBe(
+      '## On-demand references\n\n' +
+        '- `/operator/.codex/reference/alpha.md` — Alpha reference\n' +
+        '- `/operator/.codex/reference/zulu.md`',
+    )
+    expect(stripUserCanonReferenceIndex(appendUserCanonReferenceIndex(stored, index))).toBe(stored)
+  })
+
+  test('targets Claude and only registry-needed additional harnesses', () => {
+    expect(userCanonHarnessInUse('claude', [])).toBe(true)
+    expect(userCanonHarnessInUse('codex', ['codex'])).toBe(true)
+    expect(userCanonHarnessInUse('grok', ['codex'])).toBe(false)
   })
 })
 

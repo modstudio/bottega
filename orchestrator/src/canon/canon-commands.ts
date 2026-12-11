@@ -12,7 +12,10 @@ import {
   authoritativeCanonImportHistory,
   readDocs as listDocs,
 } from '../doc/doc-authoritative-read.ts'
-import { canonFindingsRefusal, canonFindingWarnings } from '../doc/doc-write-allowed.ts'
+import {
+  canonFindingsRefusal,
+  canonFindingWarnings,
+} from '../doc/doc-write-allowed.ts'
 import { signedInDocOwner } from '../doc/docs.ts'
 import {
   isProjectRepository,
@@ -52,6 +55,7 @@ import { HARNESS_NAMES, type HarnessName, type LoadPlan, planHarnessLoad } from 
 import { gatherHarnessLoadFacts, gatherWorkerHarnessLoadFacts } from './canon-load-files.ts'
 import { storedRepositoryCanonRows } from './canon-stored-rows.ts'
 import { userCanonHydrateCommand, userCanonImportCommand } from './user-canon-commands.ts'
+import { userCanonLint } from './canon-write-gate.ts'
 
 type CanonFlags = { has(name: string): boolean; flag(name: string): string | undefined }
 type CanonPresentation = {
@@ -350,13 +354,16 @@ export async function canonLintCommand(
   flags: CanonFlags,
   presentation: CanonPresentation,
 ): Promise<void> {
-  const requestedCwd = resolve(flags.flag('cwd') ?? presentation.cwd())
-  const root = canonGitRoot(requestedCwd)
-  const namedProject = flags.flag('project')
-  const project = namedProject ? projectByName(namedProject) : projectAt(root)
-  if (namedProject && !project) throw new Error(`unknown project ${JSON.stringify(namedProject)}`)
-  if (project) await canonRows(project.name)
-  const result = lintCanon(collectCanonLintInput(root))
+  const result = flags.has('user')
+    ? userCanonLint(
+        await listDocs({
+          scope: 'canon',
+          subject: null,
+          owner: await signedInDocOwner(),
+          status: 'current',
+        }),
+      )
+    : await repositoryCanonLint(flags, presentation)
   const baselineFlag = flags.flag('baseline')
   if ((flags.has('strict') || flags.has('write-baseline')) && !baselineFlag) {
     throw new Error('--strict and --write-baseline require --baseline FILE')
@@ -378,6 +385,19 @@ export async function canonLintCommand(
     printFindings(displayed, presentation.log)
   }
   if (flags.has('strict') && refusingCanonFindings(displayed).length) presentation.exitCode(1)
+}
+
+async function repositoryCanonLint(
+  flags: CanonFlags,
+  presentation: CanonPresentation,
+): Promise<ReturnType<typeof lintCanon>> {
+  const requestedCwd = resolve(flags.flag('cwd') ?? presentation.cwd())
+  const root = canonGitRoot(requestedCwd)
+  const namedProject = flags.flag('project')
+  const project = namedProject ? projectByName(namedProject) : projectAt(root)
+  if (namedProject && !project) throw new Error(`unknown project ${JSON.stringify(namedProject)}`)
+  if (project) await canonRows(project.name)
+  return lintCanon(collectCanonLintInput(root))
 }
 
 async function canonDiffCommand(

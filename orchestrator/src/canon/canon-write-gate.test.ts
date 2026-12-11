@@ -162,6 +162,20 @@ describe('decideUserCanonImport', () => {
     expect(decision.findings.map(({ rule }) => rule)).toContain('canon/history')
   })
 
+  test('refuses an oversized user reference row at write', () => {
+    const decision = decideUserCanonImport({
+      current: [{ slug: 'AGENTS.md', body: 'Current rule.' }],
+      next: [
+        { slug: 'AGENTS.md', body: 'Current rule.' },
+        { slug: '.agents/reference/large.md', body: 'x'.repeat(16 * 1024 + 1) },
+      ],
+    })
+    expect(decision.findings).toContainEqual(
+      expect.objectContaining({ rule: 'canon/size-reference' }),
+    )
+    expect(canonFindingsRefusal(decision.findings)).not.toBeNull()
+  })
+
   test('reports a clock time as a warning without refusing the user canon decision', () => {
     const decision = decideUserCanonImport({
       current: [{ slug: 'AGENTS.md', body: 'Current rule.' }],
