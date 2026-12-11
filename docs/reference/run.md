@@ -315,7 +315,7 @@ report subagent spawn-gate decisions
 
 dispatch a job to a routed agent; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason "<why>" [--ruling <question id>] run start ...
 
-Refuses before reserving a run when the calling session has no armed heartbeat. Arm the command supplied at session start, then retry. The refusal can be passed with bottega --override session.heartbeat-unarmed --reason <why> before the command.
+Refuses before reserving a run when the calling session has no armed heartbeat. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: bottega --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.
 
 ### Options
 

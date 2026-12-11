@@ -53,7 +53,7 @@ take over another session's run chains; an owner whose process cannot be establi
 
 release and verify everything one session owns
 
-Refuses when the session has live runs or queued or running landings but no armed heartbeat. Arm the command supplied at session start, then retry. The refusal can be passed with bottega --override session.heartbeat-unarmed --reason <why> before the command.
+Refuses when the session has live runs or queued or running landings but no armed heartbeat. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: bottega --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.
 
 ### Options
 

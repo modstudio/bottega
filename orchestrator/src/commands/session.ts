@@ -170,7 +170,7 @@ export function register(program: Command): void {
   session
     .command('close-out')
     .description(
-      `release and verify everything one session owns\n\nRefuses when the session has live runs or queued or running landings but no armed heartbeat. Arm the command supplied at session start, then retry. The refusal can be passed with ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason <why> before the command.`,
+      `release and verify everything one session owns\n\nRefuses when the session has live runs or queued or running landings but no armed heartbeat. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.`,
     )
     .option('--session <id>', 'select a session other than the calling harness session')
     .option('--dry-run', 'report releases without changing anything')

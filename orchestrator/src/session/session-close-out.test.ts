@@ -157,8 +157,8 @@ test('close-out records and accepts the declared heartbeat override', async () =
   installOverrideRequest({
     code: 'session.heartbeat-unarmed',
     reason: 'operator is watching this short-lived fixture directly',
-    type: 'bypass',
-    rulingId: null,
+    type: 'user',
+    rulingId: newRecordId(),
   })
 
   const report = await closeOutSession({ session })
