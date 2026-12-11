@@ -101,6 +101,8 @@ const HOSTED_FIXTURE_IMPORTS_WITHOUT_SQL = new Set([
   // Records gate fixture timings and intentionally owns no SQL.
   'orchestrator/test/gate-phase-timing.ts',
   'orchestrator/test/gate-timings-reporter.ts',
+  // Installs an ambient override request so a proof closes a floored step, and intentionally owns no SQL.
+  'orchestrator/test/workflow-floor-pass.ts',
   // Refuses non-loopback test network access and intentionally owns no SQL.
   'orchestrator/test/network-guard.ts',
   'orchestrator/test/preload.ts',
