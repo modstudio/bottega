@@ -27,6 +27,21 @@ export function hasRefusingCanonFindings(findings: CanonFinding[]): boolean {
 const SYNTHETIC_REPO = '/repo'
 const SYNTHETIC_CLAUDE_HOME = '/home/.claude'
 
+/** Rules that inspect tracked paths, source identifiers, or package scripts. */
+const TREE_DEPENDENT_CANON_RULES = [
+  'canon/context-path-glob',
+  'canon/reference-path',
+  'canon/reference-heading',
+  'canon/reference-symbol',
+  'canon/reference-code',
+  'canon/reference-script',
+] as const
+
+// Same-document heading links need no repository.
+const USER_TREE_DEPENDENT_CANON_RULES = TREE_DEPENDENT_CANON_RULES.filter(
+  (rule) => rule !== 'canon/reference-heading',
+)
+
 export function userCanonLint(rows: Row[]): ReturnType<typeof lintCanon> {
   const longestEntry = longestUserCanonRenderedEntry(rows)
   const result = lintCanon({
@@ -38,9 +53,12 @@ export function userCanonLint(rows: Row[]): ReturnType<typeof lintCanon> {
     packageScripts: [],
     sourceTexts: [],
   })
+  const skipped = new Set<string>(USER_TREE_DEPENDENT_CANON_RULES)
   return {
     ...result,
-    findings: result.findings.filter(({ rule }) => rule !== 'canon/size-always-on'),
+    findings: result.findings.filter(
+      ({ rule }) => rule !== 'canon/size-always-on' && !skipped.has(rule),
+    ),
   }
 }
 
@@ -108,16 +126,6 @@ function combinedLoadFindings(
   }
   return introducedCanonFindings(findings(current), findings(next))
 }
-
-/** Rules that inspect tracked paths, source identifiers, or package scripts. */
-const TREE_DEPENDENT_CANON_RULES = [
-  'canon/context-path-glob',
-  'canon/reference-path',
-  'canon/reference-heading',
-  'canon/reference-symbol',
-  'canon/reference-code',
-  'canon/reference-script',
-] as const
 
 function treeFactsSupplied(input: {
   trackedPaths?: string[]
