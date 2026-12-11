@@ -83,7 +83,7 @@ test('rendered and verified install settings succeed with every named check', as
 })
 
 test('install verification ignores an installed harness that is not in use', () => {
-  const home = mkdtempSync(join(tmpdir(), 'bottega-install-verify-'))
+  const home = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-install-verify-`))
   try {
     mkdirSync(join(home, '.claude'))
     mkdirSync(join(home, '.grok'))

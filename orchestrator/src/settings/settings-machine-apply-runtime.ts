@@ -5,8 +5,12 @@ import { agentRows } from '../agent/agent-registry.ts'
 import { neededHarnesses } from '../setup/harness-install-prerequisites.ts'
 import { applyMachineSettings } from './settings-machine-apply.ts'
 
+export function currentInUseHarnesses(): string[] {
+  return neededHarnesses(agentRows()).map(({ harness }) => harness)
+}
+
 export function applyCurrentMachineSettings(input: { check: boolean }) {
   return applyMachineSettings(input, {
-    inUseHarnesses: () => neededHarnesses(agentRows()).map(({ harness }) => harness),
+    inUseHarnesses: currentInUseHarnesses,
   })
 }

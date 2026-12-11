@@ -94,8 +94,26 @@ export function userCanonReferenceIndex(input: {
     : ''
 }
 
-export function renderUserCanonEntry(body: string, index: string): string {
+function renderUserCanonEntry(body: string, index: string): string {
   return index ? `${body}\n\n${index}\n` : body
+}
+
+export function longestUserCanonRenderedEntry(
+  rows: { slug: string; body: string }[],
+): string | null {
+  const entries = USER_CANON_HOME_MAPPINGS.flatMap((mapping) => {
+    const entry = rows.find(({ slug }) => slug === mapping.entry.canon)
+    if (!entry) return []
+    const index = userCanonReferenceIndex({
+      homePath: `/${mapping.defaultDirectory}`,
+      reference: mapping.reference,
+      rows,
+    })
+    return [renderUserCanonEntry(entry.body, index)]
+  })
+  return (
+    entries.sort((left, right) => Buffer.byteLength(right) - Buffer.byteLength(left))[0] ?? null
+  )
 }
 
 export function appendUserCanonReferenceIndex(body: string, index: string): string {
@@ -112,8 +130,7 @@ export function appendUserCanonReferenceIndex(body: string, index: string): stri
 }
 
 export function stripUserCanonReferenceIndex(body: string): string {
-  const generatedSection =
-    `\n\n${USER_CANON_REFERENCE_INDEX_MARKER}\n${USER_CANON_REFERENCE_INDEX_HEADING}\n\n`
+  const generatedSection = `\n\n${USER_CANON_REFERENCE_INDEX_MARKER}\n${USER_CANON_REFERENCE_INDEX_HEADING}\n\n`
   const at = body.lastIndexOf(generatedSection)
   if (at < 0) return body
   const section = body.slice(at + generatedSection.length)

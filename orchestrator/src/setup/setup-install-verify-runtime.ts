@@ -12,7 +12,6 @@ import {
   targetUserCanonHomes,
   userCanonHomesFromEnvironment,
 } from '../canon/user-canon-home-files.ts'
-import { agentRows } from '../agent/agent-registry.ts'
 import {
   claudeHomeFromEnvironment,
   managedSettingsPaths,
@@ -25,7 +24,10 @@ import {
   settingsApplyDecision,
   settingsApplyLockSkipped,
 } from '../settings/settings-machine-apply.ts'
-import { applyCurrentMachineSettings } from '../settings/settings-machine-apply-runtime.ts'
+import {
+  applyCurrentMachineSettings,
+  currentInUseHarnesses,
+} from '../settings/settings-machine-apply-runtime.ts'
 import {
   productHookDeclarationsForSubagentChoice,
   SCRIPT_FILES,
@@ -35,7 +37,6 @@ import {
   type SetupInstallVerifyFacts,
   verifySetupInstall,
 } from './setup-install-verify.ts'
-import { neededHarnesses } from './harness-install-prerequisites.ts'
 
 export type SetupInstallVerifyAdapters = {
   applySettings?: () => Promise<MachineSettingsApplyResult[]>
@@ -170,8 +171,7 @@ export async function applySetupInstallVerify(
       : gatherSetupInstallVerifyFacts(
           process.env,
           subagentHooks,
-          (adapters.inUseHarnesses ??
-            (() => neededHarnesses(agentRows()).map(({ harness }) => harness)))(),
+          (adapters.inUseHarnesses ?? currentInUseHarnesses)(),
         ),
   )
   if (checks.some((check) => !check.ok)) throw new Error(renderedChecks(checks, true))
