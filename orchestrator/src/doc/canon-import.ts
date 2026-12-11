@@ -23,11 +23,13 @@ import {
 } from './doc-secret-scan.ts'
 import { resolvedDocWriteIdentity } from './doc-write-identity.ts'
 
-export type CanonImportRow = { slug: string; title: string; body: string }
+export type CanonImportRow = { slug: string; body: string }
+type TitledCanonImportRow = CanonImportRow & { title: string }
 export type LocalCanonImportAddress =
   | { kind: 'user'; owner: string }
   | { kind: 'project'; subject: string; projectId: string }
 type CanonImportResult = RecordCanonImportResult & { writeWarnings?: string[] }
+type MarkdownFence = { marker: '`' | '~'; length: number }
 
 function canonDocAddress(address: LocalCanonImportAddress, row: CanonImportRow) {
   return {
@@ -55,7 +57,7 @@ function hostedProjectId(projectId: string): string {
 
 function localCanonImportResult(
   address: LocalCanonImportAddress,
-  rows: CanonImportRow[],
+  rows: TitledCanonImportRow[],
   current: Doc[],
 ): RecordCanonImportResult {
   return {
@@ -74,6 +76,51 @@ function localCanonImportResult(
     findings: [],
     bootstrap: !hasCanonImportHistory(address),
   }
+}
+
+function canonBodyStart(lines: string[]): number {
+  if (lines[0]?.trim() !== '---') return 0
+  const closingOffset = lines.slice(1).findIndex((line) => line.trim() === '---')
+  return closingOffset === -1 ? lines.length : closingOffset + 2
+}
+
+function openingMarkdownFence(line: string): MarkdownFence | null {
+  const opening = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1]
+  if (!opening) return null
+  return { marker: opening[0] as MarkdownFence['marker'], length: opening.length }
+}
+
+function closesMarkdownFence(line: string, fence: MarkdownFence): boolean {
+  const closing = line.match(/^ {0,3}(`+|~+)\s*$/)?.[1]
+  return closing?.[0] === fence.marker && closing.length >= fence.length
+}
+
+function canonHeadingTitle(line: string, slug: string): string | null {
+  const heading = line.match(/^ {0,3}#{1,6}(?:[ \t]+|$)(.*)$/)
+  if (!heading) return null
+  const title = (heading[1] ?? '').replace(/[ \t]+#+[ \t]*$/, '').trim()
+  return title || slug
+}
+
+/** Derives the display title for a canon row from its first prose heading. */
+export function canonTitleFromBody(body: string, slug: string): string {
+  const lines = body.split(/\r?\n/)
+  let fence: MarkdownFence | null = null
+  for (const line of lines.slice(canonBodyStart(lines))) {
+    if (fence) {
+      if (closesMarkdownFence(line, fence)) fence = null
+      continue
+    }
+
+    fence = openingMarkdownFence(line)
+    if (fence) {
+      continue
+    }
+
+    const title = canonHeadingTitle(line, slug)
+    if (title !== null) return title
+  }
+  return slug
 }
 
 function assertCurrentCanonRevision(row: Doc, current: string | null, isCreate: boolean): void {
@@ -98,7 +145,11 @@ export async function importCanon(input: {
   const refusal = workerStoreWriteRefusal('document', 'importCanon', process.env)
   if (refusal) throw new Error(refusal)
   writableDb()
-  const unavailableSecretScan = scanCanonImportRows(input.address, input.rows)
+  const rows = input.rows.map((row) => ({
+    ...row,
+    title: canonTitleFromBody(row.body, row.slug),
+  }))
+  const unavailableSecretScan = scanCanonImportRows(input.address, rows)
   const identity = resolvedDocWriteIdentity(input)
   const subject = input.address.kind === 'project' ? input.address.subject : null
   const owner = input.address.kind === 'user' ? input.address.owner : null
@@ -107,7 +158,7 @@ export async function importCanon(input: {
   const allRows = await readDocs({ scope: 'canon', subject, owner })
   const collision = nonCurrentCanonCollisionRefusal({
     rows: allRows,
-    desiredSlugs: input.rows.map((row) => row.slug),
+    desiredSlugs: rows.map((row) => row.slug),
     address: input.address,
   })
   if (collision) throw new Error(collision)
@@ -119,7 +170,7 @@ export async function importCanon(input: {
     current.flatMap((row) => (row.revision ? [[row.slug, row.revision]] : [])),
   )
   const hosted = await applyRecordWriteAuthority<RecordCanonImportResult>({
-    local: () => localCanonImportResult(input.address, input.rows, current),
+    local: () => localCanonImportResult(input.address, rows, current),
     hosted: async () => {
       const subject = input.address.kind === 'project' ? input.address.subject : null
       return (await hostedDocClient('canon', subject)).importCanon({
@@ -131,7 +182,7 @@ export async function importCanon(input: {
                 subject: input.address.subject,
                 projectId: projectRecordId!,
               },
-        rows: input.rows,
+        rows,
         expectedRevisions,
         reason: identity.reason,
         author: identity.author,
@@ -147,7 +198,7 @@ export async function importCanon(input: {
     }
     const at = nowIso()
     for (const result of hosted.rows) {
-      const row = input.rows.find(({ slug }) => slug === result.slug)!
+      const row = rows.find(({ slug }) => slug === result.slug)!
       const existing = liveBySlug.get(row.slug)
       let stored: Doc
       if (existing) {

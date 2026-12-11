@@ -164,7 +164,7 @@ export async function userCanonImportCommand(
   const reason = 'imported from Claude home'
   const imported = await importCanon({
     address: { kind: 'user', owner },
-    rows: rows.map((row) => ({ ...row, title: row.slug })),
+    rows,
     reason,
   })
   const result = {
