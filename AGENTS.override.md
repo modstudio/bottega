@@ -49,7 +49,7 @@ landing branch, never an optional production branch.
 ## Secrets
 
 A secret lives with its owner: Bottega's sealed configuration (ciphertext only),
-login keychain, `~/.claude/.env`, or a deployed app's secret store. Elsewhere store
+login keychain, or a deployed app's secret store. Elsewhere store
 only a reference. Read credentials from owners at use time, never at import; never
 write them to logs or dashboard databases. Report only resolution except this
 masked credential hint: first/last four characters at `CREDENTIAL_HINT_MIN_LENGTH`,
