@@ -36,7 +36,7 @@ function registerConfigSet(config: Command): void {
     .option('--expect <rowVersion>', 'row version required before writing')
     .option('--json', 'write the resulting configuration row as JSON')
     .action(async (key, value, options) => {
-      const [{ setRemedy }, { configHome, setConfigEntry }, { hostedConfigClient }] =
+      const [{ configHome, setRemedy }, { setConfigEntry }, { hostedConfigClient }] =
         await Promise.all([
           import('../config/config-entry-policy.ts'),
           import('../config/machine-settings.ts'),
@@ -113,7 +113,8 @@ function registerConfigGet(config: Command): void {
     .option('--machine', 'read the value from machine.toml only')
     .option('--json', 'write the configuration row as JSON')
     .action(async (parsedKey, options) => {
-      const [{ configHome, getConfigEntry }, { hostedConfigClient }] = await Promise.all([
+      const [{ configHome }, { getConfigEntry }, { hostedConfigClient }] = await Promise.all([
+        import('../config/config-entry-policy.ts'),
         import('../config/machine-settings.ts'),
         import('../config/hosted-config-call-outcome.ts'),
       ])
