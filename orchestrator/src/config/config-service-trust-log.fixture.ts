@@ -1,3 +1,4 @@
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { signTrustLogEntry, trustLogEntryHash } from '../../../shared/trust-log.ts'
 
 type FixtureKey = readonly [

@@ -15,8 +15,6 @@ import type { MachineKeyPair } from './secret-envelope.ts'
 import { openValue, SecretEnvelopeError, unwrapDataKey } from './secret-envelope.ts'
 import type { TrustedKeys } from './trust-log-keys.ts'
 
-export const HOSTED_CONFIG_ENVIRONMENT = 'default'
-
 export type HostedOpenReason = 'missing-wrap' | 'untrusted-sender' | 'authentication-failed'
 
 export class HostedOpenError extends Error {

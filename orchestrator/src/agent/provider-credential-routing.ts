@@ -6,6 +6,8 @@ import { providerProjectRequiredRefusal, runtimeConfigValue } from '../config-st
 import { type Project, projectAt } from '../project/projects.ts'
 import { AGENTS } from './agent-registry.ts'
 
+type CredentialRouteFact = { status: 'resolved' } | { status: 'refused'; refusal: string }
+
 export async function providerCredentialRouting(project: Project | null) {
   const providers = [
     ...new Set(Object.values(AGENTS).flatMap((agent) => (agent.provider ? [agent.provider] : []))),
@@ -28,7 +30,7 @@ export async function providerCredentialRouting(project: Project | null) {
       }
     }),
   )
-  const facts = new Map(entries)
+  const facts = new Map<string, CredentialRouteFact>(entries)
   return { project, facts }
 }
 

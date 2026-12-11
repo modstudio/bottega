@@ -166,6 +166,7 @@ export const settingsModules: SettingsModule[] = [
     './trust-log-append.ts',
   ]),
   module('orchestrator/src/config/config-service-trust-log.fixture.ts', [
+    '@noble/curves/ed25519.js',
     '../../../shared/machine-signing-key.ts',
     '../../../shared/trust-log.ts',
   ]),

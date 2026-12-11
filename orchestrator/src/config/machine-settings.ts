@@ -37,7 +37,7 @@ import { refreshDisplayTimezoneCache } from './display-timezone-cache.ts'
 import { hostedConfigClient } from './hosted-config-call-outcome.ts'
 import { personalConfigWriteDestination } from './personal-config-write-destination.ts'
 
-const HOSTED_CONFIG_ENVIRONMENT = 'local'
+const HOSTED_CONFIG_ENVIRONMENT = 'default'
 
 function setMachineEntry(key: string, value: string, env: ConfigEnvironment = process.env) {
   if (isMachineConfigKey(key)) {

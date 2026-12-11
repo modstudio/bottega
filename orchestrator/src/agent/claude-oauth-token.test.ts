@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
-import { CLAUDE_OAUTH_IDENTITY, claudeOAuthTokenEnvironment } from './claude-oauth-token.ts'
+import { claudeOAuthTokenEnvironment } from './claude-oauth-token.ts'
 
 const resolved = async () => ({ state: 'resolved' as const, value: 'fake_claude_oauth_token' })
 
@@ -30,12 +30,12 @@ test('Claude OAuth resolution carries its identity and project', async () => {
   await claudeOAuthTokenEnvironment(
     { name: 'claude', harness: 'claude-code' },
     project,
-    async (identity, target) => {
-      observed = { identity, target }
+    async (path, target) => {
+      observed = { path, target }
       return { state: 'resolved', value: 'fixture-token' }
     },
   )
-  expect(observed).toEqual({ identity: CLAUDE_OAUTH_IDENTITY, target: project })
+  expect(observed).toEqual({ path: 'anthropic/oauth-token', target: project })
 })
 
 test('an unreadable Claude OAuth token refuses with its resolution remedy', async () => {
