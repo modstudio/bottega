@@ -34,11 +34,52 @@ const doc = (body: string, extra: Partial<Parameters<typeof lintDoc>[0]> = {}) =
   body,
   kind: 'working' as const,
   status: 'current' as const,
+  form: 'rule' as const,
   summary: 'Written summary.',
   ...extra,
 })
 
 describe('stored document lint', () => {
+  test('project articles require a form while other scopes do not', () => {
+    expect(lintDoc(doc('Current prose.', { kind: 'article', form: null }))).toContainEqual({
+      line: 1,
+      rule: 'doc/form-missing',
+      level: 'error',
+      message: 'project article has no form',
+      remedy: 'set the article form',
+    })
+    expect(
+      lintDoc(
+        doc('Current prose.', { scope: 'global', subject: null, kind: 'article', form: null }),
+      ),
+    ).not.toContainEqual(expect.objectContaining({ rule: 'doc/form-missing' }))
+  })
+
+  test('a body over its form limit gets a stable finding', () => {
+    const body = Array.from({ length: 601 }, (_, index) => `word${index}`).join(' ')
+    expect(lintDoc(doc(body, { kind: 'article', form: 'feature' }))).toContainEqual({
+      line: 1,
+      rule: 'doc/word-limit',
+      level: 'error',
+      message: 'document body exceeds its form word limit',
+      remedy: 'shorten the body to fit its form word limit',
+      wordLimit: 600,
+      wordCount: 601,
+    })
+  })
+
+  test('the word-limit ratchet refuses new and grown violations but allows unchanged and shrunk ones', () => {
+    const body = (words: number) =>
+      Array.from({ length: words }, (_, index) => `word${index}`).join(' ')
+    const current = doc(body(610), { kind: 'article', form: 'feature' })
+    expect(storedDocLintRefusal(current, null)).toMatchObject({ code: 'doc.word-limit' })
+    expect(storedDocLintRefusal(current, current)).toBeNull()
+    expect(storedDocLintRefusal({ ...current, body: body(611) }, current)).toMatchObject({
+      code: 'doc.word-limit',
+    })
+    expect(storedDocLintRefusal({ ...current, body: body(605) }, current)).toBeNull()
+  })
+
   test('an article without a written summary gets a non-refusing warning', () => {
     expect(lintDoc(doc('Current prose.', { kind: 'article', summary: null }))).toContainEqual({
       line: 1,

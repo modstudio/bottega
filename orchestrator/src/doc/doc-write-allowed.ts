@@ -26,7 +26,13 @@ import {
 } from '../canon/pack-content.ts'
 import { refuseSettingsBody } from '../settings/settings.ts'
 import { type DocGenerator, REFERENCE_GENERATOR } from './doc-generator.ts'
-import { docLintRefusal, introducedDocFindings, type LintableDoc, lintDoc } from './doc-lint.ts'
+import {
+  docLintRefusal,
+  introducedDocFindings,
+  isDocShapeRule,
+  type LintableDoc,
+  lintDoc,
+} from './doc-lint.ts'
 
 export { refuseSettingsBody }
 
@@ -365,13 +371,19 @@ function revisionRemedy(
     : `re-read the doc, then re-apply the edit with ${command}`
 }
 
-/** Hosted services have no checkout inventory, so they enforce every pure rule except references. */
+/**
+ * Hosted services have no checkout inventory, so they skip reference rules. They also skip shape
+ * guards until hosted writes can pass a refusal through the universal override. Form stays in the
+ * accepted row shape so this boundary can verify that those otherwise-applicable guards are skipped.
+ */
 export function recordDocLintRefusal(
-  next: Pick<LintableDoc, 'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status'>,
-  current?: Pick<LintableDoc, 'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status'>,
+  next: Pick<LintableDoc, 'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status' | 'form'>,
+  current?: Pick<LintableDoc, 'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status' | 'form'>,
 ): string | null {
-  const findings = lintDoc(next)
-  const introduced = current ? introducedDocFindings(lintDoc(current), findings) : findings
+  const lintHostedDoc = (doc: LintableDoc) =>
+    lintDoc(doc).filter(({ rule }) => !isDocShapeRule(rule))
+  const findings = lintHostedDoc(next)
+  const introduced = current ? introducedDocFindings(lintHostedDoc(current), findings) : findings
   return docLintRefusal(next, introduced)
 }
 

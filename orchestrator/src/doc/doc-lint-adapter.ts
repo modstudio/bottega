@@ -1,16 +1,19 @@
 // concern: doc-lint
 /** Gathers registered checkout trees for the pure stored-document lint decision. */
 import { existsSync } from 'node:fs'
-import type { DocKind, DocStatus } from '../../../shared/docs.ts'
+import type { DocForm, DocKind, DocStatus } from '../../../shared/docs.ts'
 import { gitAt } from '../../../shared/git.ts'
+import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { canonGitRoot, collectCanonLintInput } from '../canon/canon-files.ts'
 import { type Project, projects } from '../project/projects.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import {
   type DocLintFinding,
   type DocReferenceProject,
   docHasRepositoryReferences,
   docLintRefusal,
-  introducedDocFindings,
+  docShapeRefusal,
+  introducedDocUpdateFindings,
   lintDoc,
 } from './doc-lint.ts'
 import type { CanonWriteTree } from './doc-write-allowed.ts'
@@ -22,6 +25,7 @@ type StoredDoc = {
   body: string
   kind: DocKind
   status: DocStatus
+  form?: DocForm | null
   summary?: string | null
 }
 
@@ -110,11 +114,12 @@ export function storedDocLintRefusal(
   },
   current: StoredDoc | null,
   selectedTree?: CanonWriteTree,
-): string | null {
+): Refusal | null {
   const doc = {
     ...next,
     kind: next.kind ?? current?.kind ?? 'working',
     status: next.status ?? current?.status ?? 'current',
+    form: next.form === undefined ? (current?.form ?? null) : next.form,
   }
   const projects = docHasRepositoryReferences(doc.body)
     ? collectDocReferenceProjects(doc, selectedTree)
@@ -125,7 +130,20 @@ export function storedDocLintRefusal(
       ? collectDocReferenceProjects(current, selectedTree)
       : undefined
   const introduced = current
-    ? introducedDocFindings(lintStoredDoc(current, currentProjects), findings)
+    ? introducedDocUpdateFindings(
+        lintStoredDoc(current, currentProjects),
+        findings,
+        current.body,
+        doc.body,
+      )
     : findings
-  return docLintRefusal(doc, introduced)
+  const shapeRefusal = docShapeRefusal(doc, introduced)
+  if (shapeRefusal) {
+    return {
+      ...shapeRefusal,
+      remedies: [overrideRemedy(shapeRefusal.code)],
+    }
+  }
+  const lintRefusal = docLintRefusal(doc, introduced)
+  return lintRefusal ? refusal('doc.lint', lintRefusal, []) : null
 }

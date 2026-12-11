@@ -4,6 +4,7 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { getDocRevision, listDocRevisions, listDocs } from '../../test/fixtures/doc-local-read.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { addSubject, retireSubject } from '../subject/subjects.ts'
 import { restoreDoc, setDoc, storedDocWarnings } from './docs.ts'
 import { commitDocRestore, commitDocSet } from './local-doc-write.ts'
@@ -395,6 +396,12 @@ test('article fields validate, keep omitted values, clear explicitly, and restor
     sourceFiles: ['src/one.ts'],
     checkedAgainstCommit: '1111111111111111111111111111111111111111',
   })
+  installOverrideRequest({
+    code: 'doc.form-missing',
+    reason: 'this fixture proves an explicit clear remains available through the override',
+    type: 'bypass',
+    rulingId: null,
+  })
   const cleared = await setDoc({
     scope: 'project',
     subject: 'articles',
@@ -408,7 +415,7 @@ test('article fields validate, keep omitted values, clear explicitly, and restor
     checkedAgainstCommit: null,
     reason: 'clear fields',
     expectedRevision: kept.revision!,
-  })
+  }).finally(() => installOverrideRequest(null))
   expect(cleared).toMatchObject({
     form: null,
     articleSubject: null,
@@ -450,6 +457,7 @@ test('subject filtering lists own-subject documents before related documents', a
     delivery: 'demand',
     kind: 'article',
     audiences: ['technical'],
+    form: 'feature',
     relatedSubjects: [subject.id],
     reason: 'create related',
   })
@@ -462,6 +470,7 @@ test('subject filtering lists own-subject documents before related documents', a
     delivery: 'demand',
     kind: 'article',
     audiences: ['technical'],
+    form: 'feature',
     articleSubject: subject.id,
     reason: 'create own',
   })

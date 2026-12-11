@@ -22,6 +22,8 @@ const NON_HOOK_PASSABLE_CODES = [
   'workflow.floor-unmet',
   'task.possible-duplicate',
   'agent.capacity-loss',
+  'doc.word-limit',
+  'doc.form-missing',
 ] as const
 
 /** A hook refusal code; the registry in `shared/hook-refusals.json` is the only list of them. */
@@ -51,6 +53,8 @@ export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode
     'workflow.floor-unmet': 'user-only',
     'task.possible-duplicate': 'bypassable',
     'agent.capacity-loss': 'user-only',
+    'doc.word-limit': 'bypassable',
+    'doc.form-missing': 'bypassable',
     ...hookBypassPolicy(),
   }
 

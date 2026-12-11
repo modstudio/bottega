@@ -5,9 +5,12 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   DOC_KINDS,
   DOC_STATUSES,
+  DOC_WORD_LIMITS,
+  type DocForm,
   type DocKind,
   type DocScope,
   type DocStatus,
+  docWordCount,
 } from '../../../shared/docs.ts'
 import { lintProse, type ProseFinding } from '../../../shared/prose/prose-lint.ts'
 import { type CanonLintInput, lintCanonReferences } from '../canon/canon-lint.ts'
@@ -17,6 +20,8 @@ export type DocLintFinding = {
   line: number
   message: string
   remedy: string
+  wordLimit?: number
+  wordCount?: number
 }
 
 export type LintableDoc = {
@@ -26,8 +31,53 @@ export type LintableDoc = {
   body: string
   kind: DocKind
   status: DocStatus
+  form?: DocForm | null
   summary?: string | null
   referenceProjects?: DocReferenceProject[]
+}
+
+type DocShapeRule = 'doc/form-missing' | 'doc/word-limit'
+
+const DOC_SHAPE_REFUSALS = {
+  'doc/form-missing': {
+    code: 'doc.form-missing',
+    condition: () => 'project article has no form',
+  },
+  'doc/word-limit': {
+    code: 'doc.word-limit',
+    condition: (doc: LintableDoc, finding: DocLintFinding) =>
+      `${doc.form} form limit is ${finding.wordLimit} words, but the body has ${finding.wordCount} words`,
+  },
+} as const satisfies Readonly<
+  Record<
+    DocShapeRule,
+    {
+      code: 'doc.form-missing' | 'doc.word-limit'
+      condition: (doc: LintableDoc, finding: DocLintFinding) => string
+    }
+  >
+>
+
+export function isDocShapeRule(rule: string): rule is DocShapeRule {
+  return Object.hasOwn(DOC_SHAPE_REFUSALS, rule)
+}
+
+/** Select and render the passable shape refusal when no other error was introduced. */
+export function docShapeRefusal(
+  doc: LintableDoc,
+  introduced: DocLintFinding[],
+): { code: 'doc.form-missing' | 'doc.word-limit'; condition: string } | null {
+  if (introduced.some(({ level, rule }) => level === 'error' && !isDocShapeRule(rule))) {
+    return null
+  }
+  const finding = introduced.find(({ rule }) => isDocShapeRule(rule))
+  if (!finding || !isDocShapeRule(finding.rule)) return null
+  const shape = DOC_SHAPE_REFUSALS[finding.rule]
+  const address = `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
+  return {
+    code: shape.code,
+    condition: `refusing doc ${address}: ${shape.condition(doc, finding)}`,
+  }
 }
 
 export type DocLintSummary = {
@@ -224,6 +274,34 @@ function proseFindingLevel(finding: ProseFinding, profile: DocLintProfile): DocL
 
 export function lintDoc(doc: LintableDoc): DocLintFinding[] {
   if (doc.status === 'archived' || doc.status === 'superseded') return []
+  const formMissingFindings: DocLintFinding[] =
+    doc.scope === 'project' && doc.kind === 'article' && !doc.form
+      ? [
+          {
+            line: 1,
+            rule: 'doc/form-missing',
+            level: 'error',
+            message: 'project article has no form',
+            remedy: 'set the article form',
+          },
+        ]
+      : []
+  const wordLimit = doc.form ? DOC_WORD_LIMITS[doc.form] : undefined
+  const wordLimitFindings: DocLintFinding[] =
+    wordLimit !== undefined && docWordCount(doc.body) > wordLimit
+      ? [
+          {
+            line: 1,
+            rule: 'doc/word-limit',
+            level: 'error',
+            message: 'document body exceeds its form word limit',
+            remedy: 'shorten the body to fit its form word limit',
+            wordLimit,
+            wordCount: docWordCount(doc.body),
+          },
+        ]
+      : []
+  const shapeFindings = [...formMissingFindings, ...wordLimitFindings]
   const articleSummaryFindings: DocLintFinding[] =
     doc.kind === 'article' && !doc.summary
       ? [
@@ -237,7 +315,7 @@ export function lintDoc(doc: LintableDoc): DocLintFinding[] {
         ]
       : []
   if (doc.scope === 'resume' || doc.scope === 'canon' || doc.scope === 'settings') {
-    return articleSummaryFindings
+    return [...shapeFindings, ...articleSummaryFindings]
   }
   const profile = docLintProfile(doc.kind)
   const findings = lintProse(doc.body)
@@ -251,7 +329,7 @@ export function lintDoc(doc: LintableDoc): DocLintFinding[] {
     }))
   if (doc.referenceProjects) findings.push(...referenceFindings(doc))
   if (doc.slug.startsWith('design-')) findings.push(...designHeadingFindings(doc.body))
-  findings.push(...articleSummaryFindings)
+  findings.push(...shapeFindings, ...articleSummaryFindings)
   return findings.sort(
     (a, b) => a.rule.localeCompare(b.rule) || a.line - b.line || a.message.localeCompare(b.message),
   )
@@ -298,6 +376,25 @@ export function introducedDocFindings(
     remaining.set(fingerprint, count - 1)
     return false
   })
+}
+
+/** Applies the word-limit growth ratchet after the stable finding-tuple comparison. */
+export function introducedDocUpdateFindings(
+  baseline: DocLintFinding[],
+  findings: DocLintFinding[],
+  currentBody: string,
+  nextBody: string,
+): DocLintFinding[] {
+  const introduced = introducedDocFindings(baseline, findings)
+  const wordLimitFinding = findings.find(({ rule }) => rule === 'doc/word-limit')
+  if (
+    wordLimitFinding &&
+    !introduced.includes(wordLimitFinding) &&
+    docWordCount(nextBody) > docWordCount(currentBody)
+  ) {
+    introduced.push(wordLimitFinding)
+  }
+  return introduced
 }
 
 export function docLintRefusal(

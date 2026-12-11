@@ -110,6 +110,7 @@ test('setDocCheckedAgainst records the commit and keeps every other field', asyn
     delivery: 'demand',
     kind: 'article',
     audiences: ['technical'],
+    form: 'feature',
     reason: 'create the replacement',
   })
   await setDoc({
