@@ -64,6 +64,8 @@
         "local-stack/bin/*.sh!",
         "ops/install.sh!",
         "ops/bin/*.sh!",
+        // Loaded by the two ops canon shell entrypoints.
+        "shared/env-source.ts!",
         "cli/bottega.ts!",
         "scripts/{build-binary,build-release-artifacts,publish-release,read-hosted-migrate-url,smoke-binary,smoke-release,smoke-release-install}.ts!",
         "scripts/check.ts!",

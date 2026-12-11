@@ -11,6 +11,10 @@ const module = (file: string, allowed: string[]) => ({
 })
 
 export const configStoreModules = [
+  module('orchestrator/src/config-store/service.fixture.ts', [
+    './record-client.ts',
+    './service.ts',
+  ]),
   module('shared/config-store-read.ts', [
     './bounded-fetch.ts',
     './brand.ts',

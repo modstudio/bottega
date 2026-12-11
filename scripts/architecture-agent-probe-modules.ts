@@ -9,6 +9,19 @@ const module = (file: string, allowed: string[]): ArchitectureModule => ({
 })
 
 export const agentProbeModules = [
+  module('orchestrator/src/agent/agent-registry.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/config-store.ts',
+    '../../../shared/credential.ts',
+    '../../../shared/record-id.ts',
+    './agents.ts',
+    './capabilities.ts',
+    './goose-provider.ts',
+    './openrouter-key-budget.ts',
+    '../database/db.ts',
+    '../jobs/jobs.ts',
+    '../transport/vendor-usage.ts',
+  ]),
   module('orchestrator/src/agent/agent-share.ts', [
     '../../../shared/brand.ts',
     '../../../shared/shell-quote.ts',
