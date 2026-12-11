@@ -14,8 +14,7 @@ export type SecretStdinSpawn = (
 const spawnSecretStdinChild: SecretStdinSpawn = (argv, stdin) =>
   startBounded(argv, { budget: 'setup-command', stdin })
 
-const resolveConfigPath: SecretResolver = async (path) =>
-  (await runtimeConfigValue(path)).value
+const resolveConfigPath: SecretResolver = async (path) => (await runtimeConfigValue(path)).value
 
 function mask(value: string, secret: string): string {
   return value.replaceAll(secret, '[secret]')

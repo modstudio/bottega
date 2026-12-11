@@ -19,9 +19,7 @@ import { recordTaskFlowModules } from './architecture-record-task-flow-modules.t
 import { recordTokenModules } from './architecture-record-token-modules.ts'
 import { storageRecordModules } from './architecture-storage-modules.ts'
 
-type RecordModule = { file: string; allowed: string[] }
-
-const module = (file: string, allowed: string[]): RecordModule => ({
+const module = (file: string, allowed: string[]) => ({
   file,
   allowed: allowed.map((target) =>
     target.startsWith('.') ? normalize(`${dirname(file)}/${target}`) : target,
@@ -30,7 +28,7 @@ const module = (file: string, allowed: string[]): RecordModule => ({
 
 const cacheDeleteImports = ['bun:sqlite', '../database/db.ts', '../database/tolerant-delete.ts']
 
-export const recordModules: RecordModule[] = [
+export const recordModules = [
   ...recordApiErrorModules,
   ...recordBoardClientModules,
   ...recordBoardReachModules,

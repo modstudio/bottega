@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
-import { configStoreFixture } from '../config-store/service.fixture.ts'
 import { machine } from '../../test/fixtures/setup-engine.ts'
+import { configStoreFixture } from '../config-store/service.fixture.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { proposeSetup } from './setup-engine.ts'
 import {
@@ -70,7 +70,9 @@ test('token probe distinguishes resolved, not-set, and unreadable secrets', asyn
     probeGitHubToken(async (path) => (await config.store.getConfig(path, config.project)).value),
   ).resolves.toEqual({ state: 'resolved' })
   await expect(
-    probeGitHubToken(async (path) => (await configStoreFixture().store.getConfig(path, config.project)).value),
+    probeGitHubToken(
+      async (path) => (await configStoreFixture().store.getConfig(path, config.project)).value,
+    ),
   ).resolves.toEqual({ state: 'not-set' })
   const unreadable = await probeGitHubToken(async () => {
     throw new Error('credential could not be opened; cleared by: repair trust')

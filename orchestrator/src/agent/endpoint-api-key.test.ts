@@ -53,7 +53,7 @@ test('provider endpoint resolution wins over the legacy secret and records its p
       config: {
         read: (path, _input, selectors) => config.store.getConfig(path, config.project, selectors),
       },
-    } as never,
+    },
   )
   expect(await endpoint.resolve()).toEqual({ OPENAI_API_KEY: 'provider-value' })
   expect(endpoint.credential).toEqual({

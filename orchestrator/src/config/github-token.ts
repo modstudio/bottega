@@ -16,7 +16,7 @@ export type GitHubCredentialResolver = OptionalCredentialResolver
 export type GitHubTokenEnvironment = Readonly<Partial<Record<'GH_TOKEN', string>>>
 export const GITHUB_TOKEN_PATH = 'github/token'
 
-export function githubTokenIdentity(owner?: string): CredentialLookupIdentity {
+function githubTokenIdentity(owner?: string): CredentialLookupIdentity {
   return { provider: 'github', name: owner?.toLowerCase() ?? null, type: 'token' }
 }
 

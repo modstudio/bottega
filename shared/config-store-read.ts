@@ -4,8 +4,6 @@
 import { hostedApiFetch } from './bounded-fetch.ts'
 import { PLATFORM_SLUG } from './brand.ts'
 import type { ConfigClient, ConfigScope } from './config-client.ts'
-import type { CredentialPreferencePayload } from './credential.ts'
-import { resolveCredential } from './credential-resolution.ts'
 import {
   type ConfigCandidate,
   type ConfigType,
@@ -14,6 +12,8 @@ import {
   parseConfigPath,
   resolveConfigCandidate,
 } from './config-store.ts'
+import type { CredentialPreferencePayload } from './credential.ts'
+import { resolveCredential } from './credential-resolution.ts'
 import { hostedSecretIdentity, openHostedSecret } from './hosted-secret-opening.ts'
 import { localMachine } from './hosted-secret-row.ts'
 import { resolveRecordApiUrl } from './record-api-url.ts'
@@ -212,7 +212,7 @@ async function selectCredentialConfigValue(
       payer: row.scope === 'user' ? ('personal' as const) : ('shared' as const),
       provider: provider!,
       name,
-      type,
+      type: row.type,
       mode,
       environment,
       ...(row.resolutionScope === 'personal-account'

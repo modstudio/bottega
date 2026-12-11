@@ -191,8 +191,11 @@ export async function resolveEndpointApiKeyEnv(
   const resolve =
     resolver ??
     (async (path: string) =>
-      (await (options.config ?? endpointConfigDependencies).read(path, { project: options.project }))
-        .value)
+      (
+        await (options.config ?? endpointConfigDependencies).read(path, {
+          project: options.project,
+        })
+      ).value)
   let resolved: string | undefined
   try {
     resolved = name

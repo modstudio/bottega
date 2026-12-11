@@ -4,8 +4,8 @@
 import type { Database } from 'bun:sqlite'
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { parseConfigPath } from '../../../shared/config-store.ts'
+import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import {
   operatorCredentialRevealArgv,
