@@ -7,11 +7,17 @@ const DUPLICATE_STOP_WORDS = new Set(
   ),
 )
 
+// A version such as 0.5.42 or v1.2 names a release, not what the task is about.
+const VERSION_SHAPE = /\bv?\d+(?:\.\d+)+\b/g
+
 export function duplicateTokenSet(title: string): Set<string> {
   return new Set(
-    (title.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
-      (token) => token.length > 1 && !DUPLICATE_STOP_WORDS.has(token),
-    ),
+    (
+      title
+        .toLowerCase()
+        .replace(VERSION_SHAPE, ' ')
+        .match(/[a-z0-9]+/g) ?? []
+    ).filter((token) => token.length > 1 && !DUPLICATE_STOP_WORDS.has(token)),
   )
 }
 

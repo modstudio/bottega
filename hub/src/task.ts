@@ -109,14 +109,18 @@ export class StaleTaskBodyError extends Error {
 const DUPLICATE_THRESHOLD = 0.2
 const DUPLICATE_LIMIT = 3
 
-type DuplicateCandidateTask = Pick<TaskRow, 'key' | 'status' | 'title'>
+type DuplicateCandidateTask = Pick<TaskRow, 'key' | 'status' | 'title'> &
+  Partial<Pick<TaskRow, 'status_category'>>
 
 export function duplicateCandidates(
   tasks: DuplicateCandidateTask[],
   title: string,
 ): DuplicateCandidate[] {
   return tasks
-    .filter((task): task is DuplicateCandidateTask & { title: string } => !!task.title)
+    .filter(
+      (task): task is DuplicateCandidateTask & { title: string } =>
+        !!task.title && task.status !== 'done' && task.status_category !== 'done',
+    )
     .map((task) => ({
       key: task.key,
       status: task.status,
