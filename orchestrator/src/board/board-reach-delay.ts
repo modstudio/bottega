@@ -58,7 +58,7 @@ export function bucketBoardReachPushDelay(rows: BoardReachPushDelay[]) {
   const byDeliveryPoint: Record<string, BoardDelayBuckets> = {}
   for (const row of included) {
     if (!byDeliveryPoint[row.deliveryPoint]) byDeliveryPoint[row.deliveryPoint] = emptyBuckets()
-    const buckets = byDeliveryPoint[row.deliveryPoint]
+    const buckets = byDeliveryPoint[row.deliveryPoint]!
     addDelay(buckets, {
       postedAt: row.postedAt,
       sessionStartedAt: row.sessionStartedAt,
