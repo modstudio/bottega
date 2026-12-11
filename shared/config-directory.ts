@@ -6,9 +6,6 @@ export type ConfigEnvironment = Record<string, string | undefined>
 /** The platform-specific config override is derived from the one canonical slug. */
 export const CONFIG_HOME_ENV = `${PLATFORM_SLUG.toUpperCase()}_CONFIG_HOME`
 
-/** The harness-owned env-file override is derived from the one canonical slug. */
-export const HARNESS_ENV_FILE_ENV = `${PLATFORM_SLUG.toUpperCase()}_HARNESS_ENV_FILE`
-
 /** The platform env-file override is derived from the one canonical slug. */
 export const PLATFORM_ENV_FILE_ENV = `${PLATFORM_SLUG.toUpperCase()}_PLATFORM_ENV_FILE`
 
@@ -67,32 +64,8 @@ export function resolvePlatformEnvFile(env: ConfigEnvironment): string {
   return join(resolveConfigRoot(env), `${PLATFORM_SLUG}.env`)
 }
 
-function resolveHarnessEnvFile(env: ConfigEnvironment): string | null {
-  const override = env[HARNESS_ENV_FILE_ENV]
-  if (override === '') return null
-  if (override !== undefined) {
-    if (!isAbsolute(override)) {
-      throw new Error(
-        `${HARNESS_ENV_FILE_ENV} must be an absolute env-file path; set it to an absolute path or set it to the empty string to disable the harness source`,
-      )
-    }
-    return override
-  }
-  const home = env.HOME
-  if (!home) {
-    throw new Error(
-      `cannot resolve the harness env file: set HOME, set ${HARNESS_ENV_FILE_ENV} to an absolute path, or set ${HARNESS_ENV_FILE_ENV} to the empty string to disable the harness source`,
-    )
-  }
-  return join(home, '.claude', '.env')
-}
-
-/**
- * Env files in increasing specificity: harness first, then platform. Process
- * environment values are more specific than either file and overlay them last.
- */
+/** Platform env file overlaid by process environment values. */
 export function resolveEnvFilePaths(env: ConfigEnvironment): string[] {
-  const harness = resolveHarnessEnvFile(env)
   const platform = env[PLATFORM_ENV_FILE_ENV] === '' ? null : resolvePlatformEnvFile(env)
-  return [...(harness ? [harness] : []), ...(platform ? [platform] : [])]
+  return platform ? [platform] : []
 }

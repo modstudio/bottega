@@ -30,7 +30,6 @@ test('refused record authority stops before environment migration changes files'
           migrateSecrets: async () => [],
           migrateRegister: async () => [],
           migrateSettings: async () => [],
-          sealedValues: async () => ({}),
           rerenderSettings: async () => false,
         },
       ),

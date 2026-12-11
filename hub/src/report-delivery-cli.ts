@@ -4,7 +4,7 @@
 
 import { SQL } from 'bun'
 import { recordServiceUrl } from '../../shared/record/service-connection.ts'
-import { resolveHostedUrl } from './hosted-url.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { runReportDeliveryPass } from './report-delivery.ts'
 import { hostedDeliveryRepository, sesReportMailClient } from './report-delivery-hosted.ts'
 

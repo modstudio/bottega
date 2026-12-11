@@ -11,7 +11,7 @@ import { projectOf } from './attribute.ts'
 import { db, nowIso, writeTransaction } from './db.ts'
 import { pullHostedNoteChanges } from './hosted-change-cache.ts'
 import { applyHostedWriteLocally } from './hosted-local-apply.ts'
-import { resolveHostedUrl } from './hosted-url.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import {
   hostedUnavailableRemedy,
   hostedWriteMode,

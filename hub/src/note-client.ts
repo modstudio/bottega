@@ -13,7 +13,7 @@ import {
   sendHostedSessionRequest,
 } from './hosted-session-send.ts'
 import type { HostedComment, HostedTask } from './hosted-tasks.ts'
-import { resolveHostedUrl } from './hosted-url.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { MISSING_HOSTED_URL_REMEDY } from './hosted-write-mode.ts'
 import type { SlimNote } from './note-slim-list-shape.ts'
 import {

@@ -16,6 +16,7 @@ import {
   type ConfigReadSelectors,
   type ConfigStoreReadDeps,
   type ConfigValueOpener,
+  configSetRemedy,
   configCandidates,
   createHostedConfigValueOpener,
   type ListedConfig,
@@ -234,8 +235,8 @@ async function setConfigValue(deps: ConfigStoreDeps, input: SetConfigInput): Pro
       { destinationSpaceId },
     )
     const remedy = isSecretConfigType(input.type)
-      ? `repair machine trust, then run ${PLATFORM_SLUG} config set ${input.path} --type ${input.type}`
-      : `run ${PLATFORM_SLUG} config set ${input.path} --type ${input.type} again`
+      ? `repair machine trust, then ${configSetRemedy(input.path, input.type)}`
+      : `${configSetRemedy(input.path, input.type)} again`
     throw new Error(
       `config ${input.path} failed read-back after write and was removed; ${remedy}`,
       {

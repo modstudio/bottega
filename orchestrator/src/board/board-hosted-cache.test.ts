@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV, PLATFORM_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
@@ -29,7 +29,7 @@ import { BOARD_HOSTED_ADOPTED_KEY } from './board-mode.ts'
 
 const userId = '01990000-0000-7000-8000-000000000001'
 const createdAt = '2026-10-05T12:00:00.000Z'
-const noRecordEnv = { [CONFIG_HOME_ENV]: '/definitely-missing-config', [HARNESS_ENV_FILE_ENV]: '' }
+const noRecordEnv = { [CONFIG_HOME_ENV]: '/definitely-missing-config', [PLATFORM_ENV_FILE_ENV]: '' }
 
 const message = (overrides: Partial<HostedBoardMessage> = {}): HostedBoardMessage => ({
   id: newRecordId(),

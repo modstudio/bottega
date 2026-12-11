@@ -57,13 +57,24 @@ export type ListedConfig = Omit<ConfigValue, 'envelope'> & { ownerSpaceId: strin
 export type SelectedConfig = ConfigValue & { ownerSpaceId: string }
 type ResolvedConfigCandidate = SelectedConfig & ConfigCandidate
 
+/** Render the one config-set remedy, including legacy references that are not valid paths. */
+export function configSetRemedy(path: string, type?: string): string {
+  let resolvedType = type
+  if (!resolvedType) {
+    try {
+      resolvedType = parseConfigPath(path).at(-1)
+    } catch {
+      return `replace legacy config reference ${path} with a slash-delimited config path`
+    }
+  }
+  return `run ${PLATFORM_SLUG} config set ${path} --type ${resolvedType}`
+}
+
 export class ConfigValueMissingError extends Error {
   readonly path: string
 
   constructor(path: string) {
-    super(
-      `config ${path} is missing; run ${PLATFORM_SLUG} config set ${path} --type ${parseConfigPath(path).at(-1)}`,
-    )
+    super(`config ${path} is missing; ${configSetRemedy(path)}`)
     this.name = 'ConfigValueMissingError'
     this.path = path
   }
@@ -317,7 +328,7 @@ export async function openSelectedConfigValue(
     : selected.plainValue
   if (value === undefined)
     throw new Error(
-      `config ${selected.path} has no readable value; run ${PLATFORM_SLUG} config set ${selected.path} --type ${selected.type}`,
+      `config ${selected.path} has no readable value; ${configSetRemedy(selected.path, selected.type)}`,
     )
   return value
 }

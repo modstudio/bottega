@@ -11,7 +11,7 @@ import { type HostedSessionMethod, sendHostedSessionRequest } from './hosted-ses
 import type { HostedTaskPresencePair } from './hosted-task-prune.ts'
 import type { HostedComment, HostedDocument, HostedTask } from './hosted-tasks.ts'
 import { type HostedTaskLookupRow, TASK_LOOKUP_KEY_LIMIT } from './hosted-tasks.ts'
-import { resolveHostedUrl } from './hosted-url.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { MISSING_HOSTED_URL_REMEDY } from './hosted-write-mode.ts'
 import { parseIdentitySetPage } from './identity-set-contract.ts'
 import {

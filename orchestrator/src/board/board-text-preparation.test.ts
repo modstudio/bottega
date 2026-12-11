@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test'
-import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV, PLATFORM_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
@@ -19,7 +19,7 @@ const SHORT_HASH = FULL_HASH.slice(0, 12)
 const FULL_HASH_64 = '4a'.repeat(32)
 const noRecordEnv = {
   [CONFIG_HOME_ENV]: '/definitely-missing-config',
-  [HARNESS_ENV_FILE_ENV]: '',
+  [PLATFORM_ENV_FILE_ENV]: '',
 }
 const hostedEnv = {
   CLAUDE_CODE_SESSION_ID: 'board-hash-session',

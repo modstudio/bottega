@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from '../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV, PLATFORM_ENV_FILE_ENV } from '../../shared/config-directory.ts'
 import { INSTALL_HOME_ENV } from '../../shared/install-root.ts'
 import { setMachineValue } from '../../shared/machine-config.ts'
 import { createNoDestinationWriteCounter } from '../../shared/record-no-destination-write-counter.ts'
@@ -34,7 +34,7 @@ describe('hosted server config', () => {
       hostedServerConfig({
         PORT: '3000',
         [CONFIG_HOME_ENV]: join(tmpdir(), 'missing-platform-test-config'),
-        [HARNESS_ENV_FILE_ENV]: '',
+        [PLATFORM_ENV_FILE_ENV]: '',
       }),
     ).toThrow('BOTTEGA_RECORD_API_URL is required')
   })

@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { FROZEN_STATE_NAMES } from '../../shared/brand.ts'
 import { WORKER_ENVIRONMENT_MARKERS } from '../../shared/caller-classification.ts'
-import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from '../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV } from '../../shared/config-directory.ts'
 import { recordSessionStampPath, STATE_HOME_ENV } from '../../shared/state-directory.ts'
 import { createTestHubDatabaseGuard, mintTestHubDatabase } from '../../shared/test-hub-database.ts'
 import { DOC_SECRET_SCANNER_KEY } from '../src/doc/doc-secret-scan.ts'
@@ -120,7 +120,6 @@ export const REGISTERED_LIVE_STORE = resolve(
  */
 const originalSandbox = process.env.BOTTEGA_SANDBOX
 const originalConfigHome = process.env[CONFIG_HOME_ENV]
-const originalHarnessEnvFile = process.env[HARNESS_ENV_FILE_ENV]
 const originalRecordApiUrl = process.env.BOTTEGA_RECORD_API_URL
 const originalRunId = process.env.BOTTEGA_RUN_ID
 const originalDepth = process.env.BOTTEGA_DEPTH
@@ -136,7 +135,6 @@ const configDir = mkdtempSync(join(tmpdir(), 'orch-test-config-'))
 const store = join(dir, 'test.db')
 const template = join(dir, 'template.db')
 process.env[CONFIG_HOME_ENV] = configDir
-process.env[HARNESS_ENV_FILE_ENV] = ''
 delete process.env.BOTTEGA_RECORD_API_URL
 process.env.BOTTEGA_ORCHESTRATOR_DB = store
 const { directory: hubDatabaseDir } = mintTestHubDatabase(FROZEN_STATE_NAMES.hubDatabase)
@@ -363,7 +361,6 @@ afterAll(() => {
   restoreEnvironment('PATH', originalPath)
   restoreEnvironment('BOTTEGA_SANDBOX', originalSandbox)
   restoreEnvironment(CONFIG_HOME_ENV, originalConfigHome)
-  restoreEnvironment(HARNESS_ENV_FILE_ENV, originalHarnessEnvFile)
   restoreEnvironment('BOTTEGA_RECORD_API_URL', originalRecordApiUrl)
   restoreEnvironment('BOTTEGA_RUN_ID', originalRunId)
   restoreEnvironment('BOTTEGA_DEPTH', originalDepth)

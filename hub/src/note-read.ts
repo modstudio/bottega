@@ -5,7 +5,7 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { formatNoteLabel } from '../../shared/note-label.ts'
 import { db } from './db.ts'
 import type { HostedAcknowledgement } from './hosted-notes.ts'
-import { resolveHostedUrl } from './hosted-url.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { hostedWriteMode } from './hosted-write-mode.ts'
 import { parseSlimNoteReference } from './identity/note-reference.ts'
 import {

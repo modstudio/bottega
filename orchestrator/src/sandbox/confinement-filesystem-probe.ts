@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { startBounded, startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { HARNESS_ENV_FILE_ENV, PLATFORM_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
+import { PLATFORM_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
 import { installationExecutable } from '../../../shared/install-root.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import {
@@ -837,7 +837,6 @@ function createProbeFixture(root: string) {
     HOME: join(root, 'home'),
     [STATE_HOME_ENV]: stateRoot,
     BOTTEGA_HUB_DB: hubDatabase,
-    [HARNESS_ENV_FILE_ENV]: '',
     [PLATFORM_ENV_FILE_ENV]: '',
   } as Record<string, string>
   if (runningInstall.kind === 'checkout') buildCheckoutCli(runningInstall.root, environment)

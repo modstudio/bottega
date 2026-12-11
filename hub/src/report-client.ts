@@ -8,7 +8,7 @@ import type {
 } from './hosted-reports.ts'
 import { HOSTED_SEND_PAGE_SIZE } from './hosted-reports.ts'
 import { type HostedSessionMethod, sendHostedSessionRequest } from './hosted-session-send.ts'
-import { resolveHostedUrl } from './hosted-url.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { MISSING_HOSTED_URL_REMEDY } from './hosted-write-mode.ts'
 import { personalRecordSpace } from './personal-record-space.ts'
 

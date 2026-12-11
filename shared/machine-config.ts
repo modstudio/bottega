@@ -205,8 +205,8 @@ export const MACHINE_CONFIG = {
 } as const satisfies Record<string, MachineConfigEntry>
 
 export type MachineConfigKey = keyof typeof MACHINE_CONFIG
-type MachineConfigValue<Key extends MachineConfigKey> =
-  (typeof MACHINE_CONFIG)[Key]['type'] extends 'integer' ? number : string
+export type MachineConfigValue<Entry extends MachineConfigEntry> =
+  Entry['type'] extends 'integer' ? number : string
 
 const warnedMachineConfigMessages = new Set<string>()
 
@@ -439,10 +439,6 @@ export type MachineValueSource =
   | { kind: 'machine-file' }
   | { kind: 'default' }
 
-type MachineConfigEntryValue<Entry extends MachineConfigEntry> = Entry['type'] extends 'integer'
-  ? number
-  : string
-
 function resolveMachineEnvironmentValue<Entry extends MachineConfigEntry>(
   entry: Entry,
   env: ConfigEnvironment,
@@ -451,8 +447,8 @@ function resolveMachineEnvironmentValue<Entry extends MachineConfigEntry>(
   warned: Set<string>,
 ):
   | {
-      value: MachineConfigEntryValue<Entry>
-      source: { kind: 'environment'; name: string }
+      value: MachineConfigValue<Entry>
+      source: Extract<MachineValueSource, { kind: 'environment' }>
     }
   | undefined {
   const environmentSource =
@@ -478,7 +474,7 @@ function resolveMachineEnvironmentValue<Entry extends MachineConfigEntry>(
   }
   assertAllowedMachineValue(key, entry, result.data)
   return {
-    value: result.data as MachineConfigEntryValue<Entry>,
+    value: result.data as MachineConfigValue<Entry>,
     source: { kind: 'environment', name: environmentSource },
   }
 }
@@ -495,7 +491,7 @@ export function resolveMachineValue<
   warn: (message: string) => void,
   warned: Set<string>,
 ): {
-  value: Table[Key]['type'] extends 'integer' ? number : string
+  value: MachineConfigValue<Table[Key]>
   source: MachineValueSource
 } {
   validateFile(table, parsed, path, warn, warned)
@@ -516,7 +512,7 @@ export function resolveMachineValue<
   }
   assertAllowedMachineValue(key, entry, result.data)
   return {
-    value: result.data as Table[Key]['type'] extends 'integer' ? number : string,
+    value: result.data as MachineConfigValue<Table[Key]>,
     source,
   }
 }
@@ -827,7 +823,7 @@ export function readMachineAutonomy(
 function readResolvedMachineValue<Key extends MachineConfigKey>(
   key: Key,
   env: ConfigEnvironment,
-): { value: MachineConfigValue<Key>; source: MachineValueSource } {
+): { value: MachineConfigValue<(typeof MACHINE_CONFIG)[Key]>; source: MachineValueSource } {
   const environmentValue = resolveMachineEnvironmentValue(
     MACHINE_CONFIG[key],
     env,
@@ -852,14 +848,14 @@ function readResolvedMachineValue<Key extends MachineConfigKey>(
 export function readMachineValue<Key extends MachineConfigKey>(
   key: Key,
   env: ConfigEnvironment = process.env,
-): MachineConfigValue<Key> {
+): MachineConfigValue<(typeof MACHINE_CONFIG)[Key]> {
   return readResolvedMachineValue(key, env).value
 }
 
 export function readMachineValueWithSource<Key extends MachineConfigKey>(
   key: Key,
   env: ConfigEnvironment = process.env,
-): { value: MachineConfigValue<Key>; source: MachineValueSource } {
+): { value: MachineConfigValue<(typeof MACHINE_CONFIG)[Key]>; source: MachineValueSource } {
   return readResolvedMachineValue(key, env)
 }
 

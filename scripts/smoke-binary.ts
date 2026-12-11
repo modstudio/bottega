@@ -16,7 +16,6 @@ import { join, resolve } from 'node:path'
 import { hostedApiFetch } from '../shared/bounded-fetch.ts'
 import { startBounded } from '../shared/bounded-process.ts'
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../shared/brand.ts'
-import { HARNESS_ENV_FILE_ENV } from '../shared/config-directory.ts'
 import { newRecordId } from '../shared/record-id.ts'
 import { BOTTEGA_ENTRY_PROTOCOL } from '../shared/self-spawn.ts'
 import { buildHostBinary } from './build-binary.ts'
@@ -45,7 +44,6 @@ function smokeEnvironment(stateHome: string): Record<string, string | undefined>
   }
   stripInheritedOverrides(env)
   env.BOTTEGA_STATE_HOME = stateHome
-  env[HARNESS_ENV_FILE_ENV] = ''
   env.CLAUDE_CODE_SESSION_ID = 'DEV-997-binary-smoke'
   env.BOTTEGA_EMBED_URL = 'http://127.0.0.1:1/v1/embeddings'
   env.BOTTEGA_RERANK_URL = 'http://127.0.0.1:1/v1/rerank'

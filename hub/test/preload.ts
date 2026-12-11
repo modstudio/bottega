@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FROZEN_STATE_NAMES } from '../../shared/brand.ts'
-import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from '../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV } from '../../shared/config-directory.ts'
 import { machineId } from '../../shared/machine-config.ts'
 import { STATE_HOME_ENV } from '../../shared/state-directory.ts'
 import { createTestHubDatabaseGuard, mintTestHubDatabase } from '../../shared/test-hub-database.ts'
@@ -26,7 +26,6 @@ process.env.BOTTEGA_ORCH = fixture
 
 const { directory: databaseDir } = mintTestHubDatabase(FROZEN_STATE_NAMES.hubDatabase)
 const originalConfigHome = process.env[CONFIG_HOME_ENV]
-const originalHarnessEnvFile = process.env[HARNESS_ENV_FILE_ENV]
 const originalHostedUrl = process.env.BOTTEGA_HOSTED_URL
 const originalRecordApiUrl = process.env.BOTTEGA_RECORD_API_URL
 const originalStateHome = process.env[STATE_HOME_ENV]
@@ -42,7 +41,6 @@ symlinkSync(
   join(installationHubDirectory, FROZEN_STATE_NAMES.hubDatabase),
 )
 machineId(HUB_MIGRATION_BACKFILL_VALUES.machine_id)
-process.env[HARNESS_ENV_FILE_ENV] = ''
 delete process.env.BOTTEGA_HOSTED_URL
 delete process.env.BOTTEGA_RECORD_API_URL
 const assertTestHubDatabase = createTestHubDatabaseGuard()
@@ -58,8 +56,6 @@ beforeEach(assertTestHubDatabase)
 afterAll(() => {
   if (originalConfigHome === undefined) delete process.env[CONFIG_HOME_ENV]
   else process.env[CONFIG_HOME_ENV] = originalConfigHome
-  if (originalHarnessEnvFile === undefined) delete process.env[HARNESS_ENV_FILE_ENV]
-  else process.env[HARNESS_ENV_FILE_ENV] = originalHarnessEnvFile
   if (originalHostedUrl === undefined) delete process.env.BOTTEGA_HOSTED_URL
   else process.env.BOTTEGA_HOSTED_URL = originalHostedUrl
   if (originalRecordApiUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL

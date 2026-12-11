@@ -35,7 +35,6 @@ const adapters = () => ({
   migrateSecrets: async () => [],
   migrateRegister: async () => [],
   migrateSettings: async () => [],
-  sealedValues: async () => ({}),
   rerenderSettings: async () => false,
   preflight: async () => {},
 })
@@ -371,7 +370,7 @@ test('detects an old environment name in an installed plist without matching pro
   expect(staleInstalledPlistEnvironmentNames('HUB_FOO is owned elsewhere')).toEqual([])
 })
 
-test('the file adapter preserves restrictive modes and removes a covered backup', async () => {
+test('the file adapter preserves restrictive modes without a beside backup', async () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'setup-environment-')))
   temporary.push(home)
   const path = join(home, '.zshenv')
@@ -382,73 +381,28 @@ test('the file adapter preserves restrictive modes and removes a covered backup'
 
   expect(readFileSync(path, 'utf8')).toBe('BOTTEGA_RECORD_URL=secret\n')
   expect(statSync(path).mode & 0o777).toBe(0o600)
-  expect(report.backups).toEqual([
-    { path: report.files[0]!.backup, livePath: path, outcome: 'removed' },
-  ])
-  expect(() => statSync(report.files[0]!.backup)).toThrow()
-  expect(environmentMigrationMessage(report)).not.toContain(`(backup: ${report.files[0]!.backup})`)
+  expect(report.files).toEqual([{ path, names: ['BOTTEGA_RECORD_URL'] }])
+  expect(() => statSync(`${path}.${PLATFORM_SLUG}-env-backup`)).toThrow()
+  expect(environmentMigrationMessage(report)).not.toContain('backup:')
 })
 
-test('inspects and removes a covered settings.env backup', async () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'setup-environment-settings-env-backup-')))
+test('setup leaves the harness environment file and beside backup untouched', async () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'setup-environment-harness-')))
   temporary.push(home)
-  const path = join(home, '.claude', 'settings.env')
+  const path = join(home, '.claude', '.env')
+  const backup = `${path}.${PLATFORM_SLUG}-env-backup`
   mkdirSync(join(home, '.claude'), { recursive: true })
-  writeFileSync(path, 'BOTTEGA_RECORD_URL=same\n')
-  writeFileSync(`${path}.${PLATFORM_SLUG}-env-backup`, 'ORCH_RECORD_URL=same\n')
+  writeFileSync(path, 'ORCH_RECORD_URL=unchanged\n')
+  writeFileSync(backup, 'ORCH_RECORD_URL=backup\n')
 
   const report = await migrateOperatorEnvironment(home, adapters())
 
-  expect(() => statSync(`${path}.${PLATFORM_SLUG}-env-backup`)).toThrow()
-  expect(report.backups).toEqual([
-    { path: `${path}.${PLATFORM_SLUG}-env-backup`, livePath: path, outcome: 'removed' },
-  ])
+  expect(readFileSync(path, 'utf8')).toBe('ORCH_RECORD_URL=unchanged\n')
+  expect(readFileSync(backup, 'utf8')).toBe('ORCH_RECORD_URL=backup\n')
+  expect(report.files).toEqual([])
 })
 
-test('removes covered backups and reports uncovered backups without their values', async () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'setup-environment-backups-')))
-  temporary.push(home)
-  const covered = join(home, '.zshenv')
-  const uncovered = join(home, '.profile')
-  const planted = 'planted-fixture-secret-value'
-  writeFileSync(covered, 'BOTTEGA_RECORD_URL=same\n')
-  writeFileSync(`${covered}.${PLATFORM_SLUG}-env-backup`, 'ORCH_RECORD_URL=same\n')
-  writeFileSync(uncovered, '# current\n')
-  writeFileSync(`${uncovered}.${PLATFORM_SLUG}-env-backup`, `PRIVATE_KEY=${planted}\n`)
-  const storeRequests: string[][] = []
-
-  const report = await migrateOperatorEnvironment(home, {
-    ...adapters(),
-    sealedValues: async (names) => {
-      storeRequests.push(names)
-      return {}
-    },
-  })
-  const message = environmentMigrationMessage(report)!
-
-  expect(() => statSync(`${covered}.${PLATFORM_SLUG}-env-backup`)).toThrow()
-  expect(readFileSync(`${uncovered}.${PLATFORM_SLUG}-env-backup`, 'utf8')).toContain(planted)
-  expect(report.backups).toEqual([
-    {
-      path: `${covered}.${PLATFORM_SLUG}-env-backup`,
-      livePath: covered,
-      outcome: 'removed',
-    },
-    {
-      path: `${uncovered}.${PLATFORM_SLUG}-env-backup`,
-      livePath: uncovered,
-      outcome: 'kept',
-      names: ['PRIVATE_KEY'],
-      differingLines: 0,
-      storeUnread: false,
-    },
-  ])
-  expect(message).toContain('PRIVATE_KEY')
-  expect(message).not.toContain(planted)
-  expect(storeRequests).toEqual([['PRIVATE_KEY']])
-})
-
-test('migrates a symlink target without replacing the symlink and keeps an existing backup', async () => {
+test('migrates a symlink target without replacing the symlink or a beside file', async () => {
   const root = mkdtempSync(join(tmpdir(), 'setup-environment-link-'))
   temporary.push(root)
   const home = join(root, 'home')
@@ -463,7 +417,7 @@ test('migrates a symlink target without replacing the symlink and keeps an exist
   expect(readFileSync(target, 'utf8')).toBe('BOTTEGA_RECORD_URL=first\n')
   expect(readFileSync(`${target}.${PLATFORM_SLUG}-env-backup`, 'utf8')).toBe('earliest\n')
   expect(report.files[0]?.path).toBe(realpathSync(target))
-  expect(report.files[0]?.backup).toContain('(kept existing)')
+  expect(report.files[0]).toEqual({ path: realpathSync(target), names: ['BOTTEGA_RECORD_URL'] })
   expect(lstatSync(join(home, '.zshenv')).isSymbolicLink()).toBe(true)
 })
 

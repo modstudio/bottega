@@ -1,5 +1,5 @@
 import { userInfo } from 'node:os'
-import { resolveHostedUrl } from './hosted-url.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { type Attribution, attributionFromInputs } from './task-attribution.ts'
 import { hostedSignedInUser } from './task-client.ts'
 

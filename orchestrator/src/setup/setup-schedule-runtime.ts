@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
 import { runningInstallationIdentity } from '../../../shared/install-root.ts'
 import { flyCliPath, gatherLaunchAgentSkipFacts } from '../../../shared/launch-agent-skip.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
@@ -78,7 +79,7 @@ export function scheduleValues(environment: NodeJS.ProcessEnv = process.env): Sc
     home: homedir(),
     stateHomeEnvironment: STATE_HOME_ENV,
     stateHome: resolveStateRoot(environment),
-    hostedUrl: readMachineValue('hub.url', environment),
+    hostedUrl: resolveHostedUrl(environment) ?? '',
     ...spareStart,
     flyctl: flyCliPath() ?? '',
     recordTunnelApp: readMachineValue('record.tunnel_app', environment),

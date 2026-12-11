@@ -24,7 +24,7 @@ import {
   hostedChangesLines,
   pullHostedChanges,
 } from './hosted-change-cache.ts'
-import { resolveHostedUrl } from './hosted-url.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { hostedWriteMode } from './hosted-write-mode.ts'
 
 export { resolveHostedUrl }

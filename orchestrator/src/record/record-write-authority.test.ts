@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV, PLATFORM_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
 import {
   ORCHESTRATOR_DATABASE_ENV,
   recordSessionStampPath,
@@ -16,7 +16,7 @@ function unconfiguredEnvironment(stateHome: string): Record<string, string | und
   return {
     HOME: stateHome,
     [CONFIG_HOME_ENV]: stateHome,
-    [HARNESS_ENV_FILE_ENV]: '',
+    [PLATFORM_ENV_FILE_ENV]: '',
     [STATE_HOME_ENV]: stateHome,
     BOTTEGA_RECORD_API_URL: undefined,
   }
