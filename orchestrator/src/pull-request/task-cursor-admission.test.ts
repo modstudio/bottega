@@ -1,9 +1,10 @@
 import { Database } from 'bun:sqlite'
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { CANON_MIRROR_JOB } from '../run/synthetic-lifecycle-job.ts'
 import { renderClassMeasurementCommand } from '../workflow/workflow-class-measured-floor.ts'
 import { evidenceRefs } from '../workflow/workflow-floor-evidence-refs.ts'
@@ -11,6 +12,17 @@ import {
   assertPullRequestTaskCursorAdmission,
   decidePullRequestTaskCursorAdmission,
 } from './task-cursor-admission.ts'
+
+afterEach(() => installOverrideRequest(null))
+
+/** Installs the user override the root `--override` flags would for the missing class guard line. */
+const askToPassClassGuardLine = () =>
+  installOverrideRequest({
+    code: 'pull-request.class-guard-line-missing',
+    type: 'user',
+    reason: 'operator ruling',
+    rulingId: null,
+  })
 
 const input = {
   command: 'pr create' as const,
@@ -181,7 +193,7 @@ test('the adapter reads the harness cursors before admitting a keyed branch', as
 })
 
 test('the adapter refuses a keyed branch when the harness has no cursor', async () => {
-  const admission = (command: 'pr create' | 'pr merge', operatorOverride?: { reason: string }) =>
+  const admission = (command: 'pr create' | 'pr merge') =>
     assertPullRequestTaskCursorAdmission(
       {
         command,
@@ -189,12 +201,12 @@ test('the adapter refuses a keyed branch when the harness has no cursor', async 
         branch: 'DEV-2387-change',
         env: { CLAUDE_CODE_SESSION_ID: 'session-a' },
         checkoutRoots: [],
-        operatorOverride,
       },
       async () => [],
     )
   await expect(admission('pr merge')).rejects.toThrow(`${PLATFORM_SLUG} workflow compose ship-task`)
-  await expect(admission('pr create', { reason: 'operator ruling' })).rejects.toThrow(
+  askToPassClassGuardLine()
+  await expect(admission('pr create')).rejects.toThrow(
     `${PLATFORM_SLUG} workflow compose ship-task`,
   )
 })
@@ -244,7 +256,7 @@ test('the adapter enforces the class guard from a held fix-defect cursor', async
     closed,
     args: JSON.stringify({ worktree }),
   }
-  const admission = (body: string, operatorOverride?: { reason: string }) =>
+  const admission = (body: string) =>
     assertPullRequestTaskCursorAdmission(
       {
         command: 'pr create',
@@ -254,7 +266,7 @@ test('the adapter enforces the class guard from a held fix-defect cursor', async
         database,
         body,
         checkoutRoots: [project.path],
-        operatorOverride,
+        tip: 'tip',
       },
       async () => [held],
     )
@@ -279,8 +291,13 @@ test('the adapter enforces the class guard from a held fix-defect cursor', async
 
   try {
     await expect(admission('Summary')).rejects.toThrow('Class guard: <guard name>')
-    await expect(admission('Summary', { reason: 'operator ruling' })).resolves.toBe(
-      'class guard admitted by operator override (operator ruling): fix-defect pull request body is missing `Class guard: <guard name> (before <N>, after <M>)`\nrefusal: pull-request.class-guard-line-missing',
+    askToPassClassGuardLine()
+    await expect(admission('Summary')).resolves.toBe(
+      'class guard admitted by override: fix-defect pull request body is missing `Class guard: <guard name> (before <N>, after <M>)`\nrefusal: pull-request.class-guard-line-missing',
+    )
+    installOverrideRequest(null)
+    await expect(admission('Summary')).rejects.toThrow(
+      '--override pull-request.class-guard-line-missing',
     )
     await expect(
       admission('Summary\nClass guard: architecture check (before 3, after 0)'),

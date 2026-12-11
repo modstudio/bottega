@@ -43,8 +43,10 @@ export const pullRequestModuleSpecs = [
       '../database/db.ts',
       './refusal-override-policy.ts',
       './refusal-override-request.ts',
+      './refusal-override-vocabulary.ts',
       './refusal-override.ts',
     ],
+    typeOnlyAllowed: ['./refusal-override-vocabulary.ts'],
   },
   { file: 'orchestrator/src/refusal-override/refusal-override-report.ts', allowed: ['bun:sqlite'] },
   {
@@ -75,6 +77,8 @@ export const pullRequestModuleSpecs = [
       '../git/git-environment.ts',
       '../project/projects.ts',
       '../question-store/question-store-read.ts',
+      '../refusal-override/refusal-override-pass.ts',
+      '../refusal-override/refusal-override-policy.ts',
       '../run/synthetic-lifecycle-job.ts',
       '../workflow/workflow-step-action.ts',
       '../workflow/task-flow-store.ts',
@@ -229,7 +233,14 @@ export const pullRequestModuleSpecs = [
   },
   {
     file: 'orchestrator/src/pull-request/override-decision.ts',
-    allowed: ['../../../shared/refusal.ts', '../review-funnel/review-funnel-admission-evidence.ts'],
+    allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/refusal.ts',
+      '../refusal-override/refusal-override-policy.ts',
+      '../refusal-override/refusal-override-vocabulary.ts',
+      '../review-funnel/review-funnel-admission-evidence.ts',
+    ],
+    typeOnlyAllowed: ['../refusal-override/refusal-override-vocabulary.ts'],
   },
   {
     file: 'orchestrator/src/pull-request/admission-decision.ts',
@@ -247,6 +258,7 @@ export const pullRequestModuleSpecs = [
     file: 'orchestrator/src/pull-request/pr-admission.ts',
     allowed: [
       '../refusal-override/refusal-override.ts',
+      '../refusal-override/refusal-override-pass.ts',
       '../refusal-override/refusal-override-vocabulary.ts',
       '../../../shared/brand.ts',
       '../../../shared/bounded-process.ts',

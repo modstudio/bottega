@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { decideTriageOverride, TRIAGE_OVERRIDE_REFUSAL_CODE } from './override-decision.ts'
+import { decideTriageOverride } from './override-decision.ts'
 
 const triage = (
   values: Partial<NonNullable<Parameters<typeof decideTriageOverride>[0]['triage']>> = {},
@@ -20,15 +20,13 @@ const commandName = PLATFORM_SLUG
 test('an architect ceiling ruling records its attribution and remaining lenses', () => {
   expect(
     decideTriageOverride({
-      ceilingRuling: 'remaining findings cannot cause harm',
-      fromOperator: false,
+      requestedType: 'bypass',
       commandName,
       reviewBudget: { atCeiling: true, roundsUsed: 3, ceiling: 3 },
       triage: triage(),
     }),
   ).toEqual({
     kind: 'accept',
-    reason: 'remaining findings cannot cause harm',
     attribution: 'architect-ceiling',
     missingLenses: ['craft', 'safety'],
   })
@@ -37,14 +35,12 @@ test('an architect ceiling ruling records its attribution and remaining lenses',
 test('ordinary triage overrides keep operator attribution below the ceiling', () => {
   expect(
     decideTriageOverride({
-      overrideReason: 'operator accepts the risk',
-      fromOperator: true,
+      requestedType: 'user',
       commandName,
       triage: triage({ missingLenses: ['craft'] }),
     }),
   ).toEqual({
     kind: 'accept',
-    reason: 'operator accepts the risk',
     attribution: 'operator',
     missingLenses: [],
   })
@@ -52,8 +48,7 @@ test('ordinary triage overrides keep operator attribution below the ceiling', ()
 
 test('an architect ceiling ruling refuses unfinished reviews and undisposed findings', () => {
   const input = {
-    ceilingRuling: 'stop here',
-    fromOperator: false,
+    requestedType: 'bypass' as const,
     commandName,
     reviewBudget: { atCeiling: false, roundsUsed: 2, ceiling: 3 },
   }
@@ -77,8 +72,7 @@ test('an architect ceiling ruling refuses unfinished reviews and undisposed find
 test('an architect ceiling ruling requires review round budget facts', () => {
   expect(
     decideTriageOverride({
-      ceilingRuling: 'stop here',
-      fromOperator: false,
+      requestedType: 'bypass',
       commandName,
       triage: triage(),
     }),
@@ -88,7 +82,7 @@ test('an architect ceiling ruling requires review round budget facts', () => {
   })
 })
 
-test('the refusal raised without operator attribution carries the code the override record keys on', () => {
+test('the refusal raised without operator attribution carries its own code', () => {
   const decision = decideTriageOverride({
     fromOperator: false,
     commandName,
@@ -98,11 +92,11 @@ test('the refusal raised without operator attribution carries the code the overr
   })
   expect(decision).toMatchObject({
     kind: 'refuse',
-    reason: expect.stringContaining(`refusal: ${TRIAGE_OVERRIDE_REFUSAL_CODE}`),
+    reason: expect.stringContaining('refusal: pull-request.override-without-operator'),
   })
 })
 
-test('override flag combinations are decided without process or storage', () => {
+test('an override without the operator flag is refused and names the entry form', () => {
   const base = {
     fromOperator: false,
     commandName,
@@ -112,16 +106,18 @@ test('override flag combinations are decided without process or storage', () => 
   expect(decideTriageOverride(base)).toEqual({ kind: 'none' })
   expect(decideTriageOverride({ ...base, overrideReason: 'ordinary' })).toMatchObject({
     kind: 'refuse',
-    reason: expect.stringContaining('--from-operator'),
+    reason: expect.stringContaining('--override pull-request.triage-incomplete'),
   })
-  expect(
-    decideTriageOverride({
-      ...base,
-      overrideReason: 'ordinary',
-      ceilingRuling: 'ceiling',
-    }),
-  ).toEqual({
-    kind: 'refuse',
-    reason: '--override-triage and --ceiling-ruling cannot be combined',
+})
+
+test('a bypass before the ceiling refuses with the entry remedy', () => {
+  const decision = decideTriageOverride({
+    requestedType: 'bypass',
+    commandName,
+    reviewBudget: { atCeiling: false, roundsUsed: 1, ceiling: 3 },
+    triage: triage(),
   })
+  if (decision.kind !== 'refuse') throw new Error('expected a refusal')
+  expect(decision.reason).toContain('refusal: pull-request.ceiling-ruling-before-ceiling')
+  expect(decision.reason).toContain('--override pull-request.triage-incomplete')
 })

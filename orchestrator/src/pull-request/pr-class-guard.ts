@@ -22,11 +22,6 @@ export type ClassGuardExec = {
 }
 
 type AllowedClassGuardDecision = { kind: 'allow' }
-type OverriddenClassGuardDecision = {
-  kind: 'overridden'
-  refusal: Refusal
-  reason: string
-}
 type RefusedClassGuardDecision = {
   kind: 'refuse'
   refusal: Refusal
@@ -40,27 +35,13 @@ type PullRequestClassGuardInput = {
   worktree?: string
   checkoutRoots: readonly string[]
   measurementCwd?: string
-  operatorOverride?: { reason: string }
 }
 
-function classGuardRefusal(
-  input: PullRequestClassGuardInput,
-  denied: Refusal,
-): OverriddenClassGuardDecision | RefusedClassGuardDecision {
-  if (input.operatorOverride) {
-    return {
-      kind: 'overridden',
-      refusal: denied,
-      reason: input.operatorOverride.reason,
-    }
-  }
+function classGuardRefusal(denied: Refusal): RefusedClassGuardDecision {
   return { kind: 'refuse', refusal: denied }
 }
 
-export type ClassGuardDecision =
-  | AllowedClassGuardDecision
-  | OverriddenClassGuardDecision
-  | ReturnType<typeof classGuardRefusal>
+export type ClassGuardDecision = AllowedClassGuardDecision | RefusedClassGuardDecision
 
 const rerun = (cwd: string, command: string) =>
   `${PLATFORM_SLUG} workflow exec --cwd ${shellQuote(cwd)} -- ${command}`
@@ -91,7 +72,6 @@ export function decidePullRequestClassGuard(input: PullRequestClassGuardInput): 
   const line = input.body.split(/\r?\n/).find((candidate) => candidate.startsWith('Class guard:'))
   if (!line)
     return classGuardRefusal(
-      input,
       refusal(
         'pull-request.class-guard-line-missing',
         'fix-defect pull request body is missing `Class guard: <guard name> (before <N>, after <M>)`',
@@ -100,7 +80,6 @@ export function decidePullRequestClassGuard(input: PullRequestClassGuardInput): 
   const parsed = /^Class guard:\s*(.*?)\s*\(before (\d+), after (\d+)\)$/.exec(line)
   if (!parsed)
     return classGuardRefusal(
-      input,
       refusal(
         'pull-request.class-guard-line-malformed',
         'the Class guard line must be exactly `Class guard: <guard name> (before <N>, after <M>)`',
@@ -108,7 +87,6 @@ export function decidePullRequestClassGuard(input: PullRequestClassGuardInput): 
     )
   if (!parsed[1]?.trim())
     return classGuardRefusal(
-      input,
       refusal(
         'pull-request.class-guard-name-missing',
         'the Class guard line is missing the guard name',
@@ -116,7 +94,6 @@ export function decidePullRequestClassGuard(input: PullRequestClassGuardInput): 
     )
   if (Number(parsed[2]) !== measurement.count)
     return classGuardRefusal(
-      input,
       refusal(
         'pull-request.class-guard-before-count-mismatch',
         `the Class guard before count must equal the measure-class count ${measurement.count}`,
@@ -124,7 +101,6 @@ export function decidePullRequestClassGuard(input: PullRequestClassGuardInput): 
     )
   if (!input.worktree)
     return classGuardRefusal(
-      input,
       refusal(
         'pull-request.class-guard-worktree-missing',
         `the Class guard rerun location cannot be established; compose the fix-defect cursor with \`--arg worktree=<path>\`, or run \`${PLATFORM_SLUG} pr create\` from the branch's worktree`,
@@ -147,7 +123,6 @@ export function decidePullRequestClassGuard(input: PullRequestClassGuardInput): 
   const afterExec = matchingExecs.find((entry) => entry.cwd === rerunCwd)
   if (!afterExec)
     return classGuardRefusal(
-      input,
       refusal(
         'pull-request.class-guard-measurement-missing',
         matchingExecs.length
@@ -158,7 +133,6 @@ export function decidePullRequestClassGuard(input: PullRequestClassGuardInput): 
   const afterCount = measuredCountFromOutput(afterExec.output)
   if (afterCount === null || Number(parsed[3]) !== afterCount)
     return classGuardRefusal(
-      input,
       refusal(
         'pull-request.class-guard-after-count-mismatch',
         `the Class guard after count must equal the post-implement measurement${afterCount === null ? '' : ` ${afterCount}`}; rerun \`${rerun(rerunCwd, rerunCommand)}\` and update the line`,

@@ -5,7 +5,7 @@ import { readMachineValue } from '../../../shared/machine-config.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { BYPASS_POLICIES, type BypassPolicy } from '../../../shared/refusal-bypass-policy.ts'
 import { sessionId, writableDb } from '../database/db.ts'
-import { recordRefusalOverride } from './refusal-override.ts'
+import { type LandingOverrideFacts, recordRefusalOverride } from './refusal-override.ts'
 import {
   DECLARED_BYPASS_POLICY,
   decideRefusalPass,
@@ -16,6 +16,7 @@ import {
   type OverrideFlags,
   type OverrideRequest,
 } from './refusal-override-request.ts'
+import type { OverrideType } from './refusal-override-vocabulary.ts'
 
 /** The one thing a pass is spent on: a task, run, commit, branch or document. */
 export type RefusalSubject = { kind: string; id: string }
@@ -37,6 +38,14 @@ export async function applyOverrideFlags(
   installOverrideRequest(asked ? await buildOverrideRequest(openDatabase(), flags) : null)
 }
 
+/**
+ * Reads the type of the override this invocation carries for `code`, or null when no request names
+ * that code. Read-only: it never spends the pass, so a site can decide before it passes.
+ */
+export function overrideRequestType(code: PassableRefusalCode): OverrideType | null {
+  return ambient && ambient.request.code === code ? ambient.request.type : null
+}
+
 function configuredBypassDefault(): BypassPolicy {
   const value = readMachineValue('refusal.bypass-default')
   return BYPASS_POLICIES.find((policy) => policy === value) ?? 'bypassable'
@@ -53,6 +62,7 @@ export function passRefusal(
   subject: RefusalSubject,
   database?: Database,
   bypassDefault?: BypassPolicy,
+  landing?: LandingOverrideFacts,
 ): boolean {
   if (!ambient || ambient.request.code !== code) return false
   const { request } = ambient
@@ -90,6 +100,7 @@ export function passRefusal(
     reason: request.reason,
     disposition: 'accepted',
     rulingId: request.rulingId,
+    landing,
   })
   ambient.spent = true
   return true

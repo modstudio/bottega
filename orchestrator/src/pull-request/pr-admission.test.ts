@@ -1,6 +1,7 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { db } from '../database/db.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { reviewRoundBudgetDecision } from '../review/review-round-budget.ts'
 import { applicableRoundLensPlan } from '../review/review-round-lens-plan.ts'
 import {
@@ -9,14 +10,24 @@ import {
   type TriageEvidence,
 } from '../review-funnel/review-funnel-admission-evidence.ts'
 import {
-  createPullRequest,
   finalizeTriageIntent,
   type PullRequestChange,
+  passTriageRefusalForChange,
   recordMergeAdmission,
   recordTriageIntent,
-  recordTriageOverrideForChange,
   triageRefusal,
 } from './pr-admission.ts'
+
+afterEach(() => installOverrideRequest(null))
+
+/** Installs the one override this command carries, as the root `--override` flags would. */
+const askForOverride = (type: 'user' | 'bypass') =>
+  installOverrideRequest({
+    code: 'pull-request.triage-incomplete',
+    type,
+    reason: 'the remaining gap cannot cause harm',
+    rulingId: null,
+  })
 
 const changeIdentity = (patchId: string) => ({ patchId, zeroContextPatchId: patchId })
 
@@ -54,15 +65,6 @@ const ceilingTriage = (values: Partial<Extract<TriageDecision, { complete: false
     noCompleteReviewRound: false,
     ...values,
   }) as TriageDecision
-
-test('refuses a secret-shaped override reason before resolving the checkout', async () => {
-  await expect(
-    createPullRequest([], {
-      overrideReason: 'token=ghp_123456789012345678901234567890123456',
-      fromOperator: true,
-    }),
-  ).rejects.toThrow('reason resembles a secret')
-})
 
 test('an undisposed finding at the ceiling refuses without recording a ruling', () => {
   const database = db()
@@ -120,15 +122,11 @@ test('an undisposed finding at the ceiling refuses without recording a ruling', 
     branchReviewGroups: [],
     reads: [],
   })
+  askForOverride('bypass')
   expect(() =>
-    recordTriageOverrideForChange(
+    passTriageRefusalForChange(
       change,
-      {
-        ceilingRuling: 'no remaining harm',
-        fromOperator: false,
-        reviewBudget: { atCeiling: true, roundsUsed: 3, ceiling: 3 },
-        triage,
-      },
+      { reviewBudget: { atCeiling: true, roundsUsed: 3, ceiling: 3 }, triage },
       database,
     ),
   ).toThrow('findings are undisposed')
@@ -202,40 +200,40 @@ test('a ceiling ruling records an emptied-round architect-read posture', () => {
     missingLenses: [],
   })
 
-  const overrideId = recordTriageOverrideForChange(
-    change,
-    {
-      ceilingRuling: 'the remaining architect read cannot reveal harm',
-      fromOperator: false,
-      reviewBudget: { atCeiling: true, roundsUsed: 3, ceiling: 3 },
-      triage,
-    },
-    database,
-  )
-
-  expect(overrideId).not.toBeNull()
+  askForOverride('bypass')
+  expect(
+    passTriageRefusalForChange(
+      change,
+      { reviewBudget: { atCeiling: true, roundsUsed: 3, ceiling: 3 }, triage },
+      database,
+    ),
+  ).toBe(true)
   expect(
     database
       .query(
-        'SELECT record_id,code,type,disposition,attribution FROM refusal_override WHERE record_id=?',
+        'SELECT code,type,disposition,attribution,subject_kind,subject_id,branch,tip FROM refusal_override',
       )
-      .get(overrideId!),
-  ).toEqual({
-    record_id: overrideId,
-    code: 'pull-request.override-without-operator',
-    type: 'bypass',
-    disposition: 'accepted',
-    attribution: 'architect-ceiling',
-  })
+      .all(),
+  ).toEqual([
+    {
+      code: 'pull-request.triage-incomplete',
+      type: 'bypass',
+      disposition: 'accepted',
+      attribution: 'architect-ceiling',
+      subject_kind: 'pull-request',
+      subject_id: 'DEV-1641-ceiling-read@tip',
+      branch: 'DEV-1641-ceiling-read',
+      tip: 'tip',
+    },
+  ])
 })
 
 test('a ceiling ruling below the completed-round ceiling refuses in process', () => {
+  askForOverride('bypass')
   expect(() =>
-    recordTriageOverrideForChange(
+    passTriageRefusalForChange(
       ceilingChange,
       {
-        ceilingRuling: 'no remaining harm',
-        fromOperator: false,
         reviewBudget: reviewRoundBudgetDecision({
           tier: 3,
           roundsUsed: 2,
@@ -245,7 +243,7 @@ test('a ceiling ruling below the completed-round ceiling refuses in process', ()
       },
       db(),
     ),
-  ).toThrow('before the review round ceiling is reached; rounds used 2/3; cleared by:')
+  ).toThrow('before the review round ceiling is reached; rounds used 2/3')
 })
 
 test('ceiling rulings refuse non-lens, complete, and no-missing-lenses triage', () => {
@@ -268,12 +266,11 @@ test('ceiling rulings refuse non-lens, complete, and no-missing-lenses triage', 
   ]
 
   for (const [triage, message] of cases) {
+    askForOverride('bypass')
     expect(() =>
-      recordTriageOverrideForChange(
+      passTriageRefusalForChange(
         ceilingChange,
         {
-          ceilingRuling: 'no remaining harm',
-          fromOperator: false,
           reviewBudget: reviewRoundBudgetDecision({
             tier: 3,
             roundsUsed: 3,

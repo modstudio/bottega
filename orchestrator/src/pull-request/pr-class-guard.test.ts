@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import {
+  DECLARED_BYPASS_POLICY,
+  isPassableRefusalCode,
+  type PassableRefusalCode,
+} from '../refusal-override/refusal-override-policy.ts'
 import { renderClassMeasurementCommand } from '../workflow/workflow-class-measured-floor.ts'
 import { decidePullRequestClassGuard } from './pr-class-guard.ts'
 
@@ -24,12 +29,7 @@ const base = {
 
 test('allows a matching class guard', () =>
   expect(decidePullRequestClassGuard(base)).toEqual({ kind: 'allow' }))
-test('an operator override leaves an allowing class guard unchanged', () =>
-  expect(
-    decidePullRequestClassGuard({ ...base, operatorOverride: { reason: 'operator ruling' } }),
-  ).toEqual({ kind: 'allow' }))
-
-test('every class guard refusal yields to an operator override', () => {
+test('every class guard refusal is passable only by a user override', () => {
   const cases = [
     {
       name: 'missing line',
@@ -74,18 +74,8 @@ test('every class guard refusal yields to an operator override', () => {
     if (refused.kind !== 'refuse') continue
     refusalMessages.add(refused.refusal.condition)
     expect(refused.refusal.code, name).toBe(code)
-    expect(
-      decidePullRequestClassGuard({
-        ...base,
-        ...input,
-        operatorOverride: { reason: 'operator ruling' },
-      }),
-      name,
-    ).toEqual({
-      kind: 'overridden',
-      refusal: refused.refusal,
-      reason: 'operator ruling',
-    })
+    expect(isPassableRefusalCode(code), name).toBe(true)
+    expect(DECLARED_BYPASS_POLICY[code as PassableRefusalCode], name).toBe('user-only')
   }
   const source = readFileSync(new URL('./pr-class-guard.ts', import.meta.url), 'utf8')
   const refusalHelper = source.slice(

@@ -150,7 +150,6 @@ function canonMirrorForgePort(
     openPullRequest(path, title, bodyFile, policy) {
       createPullRequestAdmittedWithPolicy(
         ['--title', title, '--body-file', bodyFile],
-        {},
         path,
         policy,
         githubEnvironment,

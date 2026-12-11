@@ -13,7 +13,7 @@ import {
   overrideFlagsRefusal,
 } from './refusal-override-request.ts'
 
-const USER_ONLY = 'pull-request.override-without-operator'
+const USER_ONLY = 'workflow.floor-unmet'
 const BYPASSABLE = 'pull-request.triage-incomplete'
 const UNDECLARED = 'dispatch.unbound-run'
 const subject = { kind: 'branch', id: 'fixture:DEV-1@tip' }

@@ -15,7 +15,11 @@ import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { type Project, projectAt, registeredCheckoutRoots } from '../project/projects.ts'
 import { enqueueLandingTriageSnapshot } from '../record/landing-outbox.ts'
-import { recordRefusalOverride } from '../refusal-override/refusal-override.ts'
+import {
+  type LandingOverrideFacts,
+  recordRefusalOverride,
+} from '../refusal-override/refusal-override.ts'
+import { overrideRequestType, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import type { OverrideType } from '../refusal-override/refusal-override-vocabulary.ts'
 import type { ApplicableReview, ReviewFunnelPlan } from '../review/review-applicability.ts'
 import { type ChangeGroup, measureChangeGroup, serializePathSet } from '../review/review-group.ts'
@@ -61,12 +65,7 @@ import {
   type MergeabilityDecision,
   type MergeabilityFacts,
 } from './mergeability-decision.ts'
-import {
-  acceptedOperatorOverride,
-  decideTriageOverride,
-  TRIAGE_OVERRIDE_REFUSAL_CODE,
-  type TriageOverrideAttribution,
-} from './override-decision.ts'
+import { decideTriageOverride, type TriageOverrideAttribution } from './override-decision.ts'
 import { pullRequestReleaseDecisionAtHead } from './pr-release-admission.ts'
 import { pullRequestReleaseNotice } from './pr-release-notice.ts'
 import { decidePrePush, destinationBranch } from './pre-push-decision.ts'
@@ -381,6 +380,28 @@ export function triageRefusal(
   return renderRefusal(refusal('pull-request.triage-incomplete', lines.join('\n')))
 }
 
+const TRIAGE_INCOMPLETE_CODE = 'pull-request.triage-incomplete'
+
+/** The landing facts a triage override records so admission can credit it for exactly this change. */
+function landingOverrideFacts(
+  change: PullRequestChange,
+  attribution: TriageOverrideAttribution,
+  missingLenses: readonly string[],
+): LandingOverrideFacts {
+  return {
+    project: change.project.name,
+    projectRecordId: change.project.recordId,
+    branch: change.branch,
+    tip: change.tip,
+    tree: change.tree,
+    patchId: change.group.patchId,
+    zeroContextPatchId: change.group.zeroContextPatchId ?? null,
+    pathSet: serializePathSet(change.group.pathSet),
+    attribution,
+    missingLenses,
+  }
+}
+
 function insertOverride(
   change: PullRequestChange,
   reason: string,
@@ -390,7 +411,7 @@ function insertOverride(
 ): string {
   const session = sessionId()
   return recordRefusalOverride(database, {
-    code: TRIAGE_OVERRIDE_REFUSAL_CODE,
+    code: TRIAGE_INCOMPLETE_CODE,
     type: (attribution === 'operator' ? 'user' : 'bypass') satisfies OverrideType,
     who: session,
     sessionId: session,
@@ -398,43 +419,54 @@ function insertOverride(
     subjectId: `${change.project.name}:${change.branch}@${change.tip}`,
     reason,
     disposition: 'accepted',
-    landing: {
-      project: change.project.name,
-      projectRecordId: change.project.recordId,
-      branch: change.branch,
-      tip: change.tip,
-      tree: change.tree,
-      patchId: change.group.patchId,
-      zeroContextPatchId: change.group.zeroContextPatchId ?? null,
-      pathSet: serializePathSet(change.group.pathSet),
-      attribution,
-      missingLenses,
-    },
+    landing: landingOverrideFacts(change, attribution, missingLenses),
   })
 }
 
-export function recordTriageOverrideForChange(
+/**
+ * Passes the triage refusal for this change when the command's override entry names it. The pure
+ * decision runs first with the entry's request type, so a bypass that is not valid (before the
+ * ceiling, or gaps that are not waivable) refuses and spends nothing.
+ */
+export function passTriageRefusalForChange(
   change: PullRequestChange,
   input: {
-    overrideReason?: string
-    ceilingRuling?: string
-    fromOperator: boolean
-    reviewBudget?: Pick<ReviewRoundBudgetDecision, 'atCeiling' | 'roundsUsed' | 'ceiling'>
-    triage?: TriageDecision
-    overrideOption?: string
+    reviewBudget: Pick<ReviewRoundBudgetDecision, 'atCeiling' | 'roundsUsed' | 'ceiling'>
+    triage: TriageDecision
   },
   database: Database,
-): string | null {
-  const override = decideTriageOverride({
-    ...input,
+): boolean {
+  const requestedType = overrideRequestType(TRIAGE_INCOMPLETE_CODE)
+  if (requestedType === null) return false
+  const decision = decideTriageOverride({
+    requestedType,
     commandName: PLATFORM_SLUG,
-    triage: input.triage ? ceilingTriageFacts(input.triage) : undefined,
+    reviewBudget: input.reviewBudget,
+    triage: ceilingTriageFacts(input.triage),
   })
+  if (decision.kind === 'refuse') throw new Error(decision.reason)
+  if (decision.kind === 'none') return false
+  return passRefusal(
+    TRIAGE_INCOMPLETE_CODE,
+    { kind: 'pull-request', id: `${change.branch}@${change.tip}` },
+    database,
+    undefined,
+    landingOverrideFacts(change, decision.attribution, decision.missingLenses),
+  )
+}
+
+/** Records the override `pr override` was asked for ahead of a push; it passes through no entry. */
+export function recordTriageOverrideForChange(
+  change: PullRequestChange,
+  input: { overrideReason: string; fromOperator: boolean },
+  database: Database,
+): string {
+  const override = decideTriageOverride({ ...input, commandName: PLATFORM_SLUG })
   if (override.kind === 'refuse') throw new Error(override.reason)
-  if (override.kind === 'none') return null
+  if (override.kind === 'none') throw new Error('unreachable: pr override carries a reason')
   return insertOverride(
     change,
-    override.reason,
+    input.overrideReason.trim(),
     override.attribution,
     override.missingLenses,
     database,
@@ -462,16 +494,7 @@ export function recordTriageOverride(
   const change = resolvePullRequestChange(cwd)
   const database = writableDb()
   return writeTransaction(
-    () =>
-      recordTriageOverrideForChange(
-        change,
-        {
-          overrideReason: reason,
-          fromOperator,
-          overrideOption: '--reason',
-        },
-        database,
-      )!,
+    () => recordTriageOverrideForChange(change, { overrideReason: reason, fromOperator }, database),
     database,
   )
 }
@@ -673,15 +696,11 @@ function pendingIntent(database: Database, project: string, branch: string): boo
 }
 
 type CreatePullRequestOptions = {
-  overrideReason?: string
-  ceilingRuling?: string
-  fromOperator?: boolean
   body?: string
 }
 
 function createPullRequestAdmittedChange(
   args: string[],
-  options: CreatePullRequestOptions,
   cwd: string,
   change: PullRequestChange,
   policy: VersionedReviewFunnelPolicy,
@@ -697,15 +716,9 @@ function createPullRequestAdmittedChange(
     if (beforeOverride.kind === 'empty') {
       throw new Error(emptyCreateRefusal(change, emptyAdmission(change, beforeOverride)))
     }
-    recordTriageOverrideForChange(
+    passTriageRefusalForChange(
       change,
-      {
-        overrideReason: options.overrideReason,
-        ceilingRuling: options.ceilingRuling,
-        fromOperator: Boolean(options.fromOperator),
-        reviewBudget: beforeOverride.verdict.budget,
-        triage,
-      },
+      { reviewBudget: beforeOverride.verdict.budget, triage },
       database,
     )
     const checkedAdmission = admissionDecisionWithPolicy(change, database, policy)
@@ -808,27 +821,17 @@ function pushPullRequestBranch(
 
 export function createPullRequestAdmittedWithPolicy(
   args: string[],
-  options: CreatePullRequestOptions,
   cwd: string,
   policy: VersionedReviewFunnelPolicy,
   githubEnvironment: GitHubTokenEnvironment = {},
 ): { output: string; overrideId: string | null } {
   return createPullRequestAdmittedChange(
     args,
-    options,
     cwd,
-    preparePullRequestCreate(options, cwd),
+    resolvePullRequestChange(cwd),
     policy,
     githubEnvironment,
   )
-}
-
-function preparePullRequestCreate(
-  options: CreatePullRequestOptions,
-  cwd: string,
-): PullRequestChange {
-  guardTriageOverrideService([options.overrideReason, options.ceilingRuling])
-  return resolvePullRequestChange(cwd)
 }
 
 export async function createPullRequest(
@@ -836,14 +839,8 @@ export async function createPullRequest(
   options: CreatePullRequestOptions,
   cwd = process.cwd(),
 ): Promise<{ output: string; overrideId: string | null }> {
-  const change = preparePullRequestCreate(options, cwd)
+  const change = resolvePullRequestChange(cwd)
   const database = db()
-  const operatorOverride = acceptedOperatorOverride({
-    overrideReason: options.overrideReason,
-    ceilingRuling: options.ceilingRuling,
-    fromOperator: Boolean(options.fromOperator),
-    commandName: PLATFORM_SLUG,
-  })
   const classGuardNotice = await assertPullRequestTaskCursorAdmission({
     command: 'pr create',
     project: change.project,
@@ -852,12 +849,11 @@ export async function createPullRequest(
     cwd,
     database,
     checkoutRoots: registeredCheckoutRoots(database),
-    operatorOverride,
+    tip: change.tip,
   })
   const githubEnvironment = await githubTokenEnvironmentForRepository(cwd, change.project)
   const created = createPullRequestAdmittedChange(
     args,
-    options,
     cwd,
     change,
     await activeReviewFunnelPolicy(),
