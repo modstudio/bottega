@@ -126,7 +126,8 @@ export type KeylessCursorIdleCheck =
   | { kind: 'refuse'; message: string }
   | { kind: 'failed'; reason: string; remedy: string }
 
-async function registerFrontDoorRuntime(): Promise<void> {
+/** Registers the standard store hooks; the binary entry calls it before it opens a writable store. */
+export async function registerFrontDoorRuntime(): Promise<void> {
   const { registerStandardRuntime } = await import('../runtime/runtime-registration.ts')
   registerStandardRuntime()
 }

@@ -1,9 +1,7 @@
-import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { applyMigrations } from '../orchestrator/src/database/migrations.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 
 // These run the real binary entry on a migrated writable scratch store, so the order of store
@@ -46,19 +44,23 @@ const run = (code: string) => spawn(['bun', '--no-env-file', '-e', code])
 const binary = (args: string[], overrides: Record<string, string> = {}) =>
   spawn(['bun', '--no-env-file', `cli/${PLATFORM_SLUG}.ts`, ...args], overrides)
 
-beforeAll(() => {
+beforeAll(async () => {
   mkdirSync(join(root, 'cfg'), { recursive: true })
   mkdirSync(join(root, 'db'), { recursive: true })
-  const database = new Database(databasePath, { create: true })
-  applyMigrations(database)
-  database.exec('PRAGMA foreign_keys=OFF')
-  const insert = database.query(
-    `INSERT INTO question (record_id,number,run_record_id,asked_at,question,answered_at,answer,answerer_kind)
-     VALUES (?,?,?,'2026-09-01','Q?',?,?,?)`,
-  )
-  insert.run(ANSWERED, 1, '01990000-0000-7000-8000-0000000000c2', '2026-09-01', 'yes', 'operator')
-  insert.run(UNANSWERED, 2, '01990000-0000-7000-8000-0000000000c2', null, null, null)
-  database.close()
+  const seeded = await run(`
+    import { Database } from 'bun:sqlite'
+    import { applyMigrations } from './orchestrator/src/database/migrations.ts'
+    const database = new Database(${JSON.stringify(databasePath)}, { create: true })
+    applyMigrations(database)
+    database.exec('PRAGMA foreign_keys=OFF')
+    const insert = database.query(
+      "INSERT INTO question (record_id,number,run_record_id,asked_at,question,answered_at,answer,answerer_kind) VALUES (?,?,?,'2026-09-01','Q?',?,?,?)",
+    )
+    insert.run('${ANSWERED}', 1, '01990000-0000-7000-8000-0000000000c2', '2026-09-01', 'yes', 'operator')
+    insert.run('${UNANSWERED}', 2, '01990000-0000-7000-8000-0000000000c2', null, null, null)
+    database.close()
+  `)
+  if (seeded.exitCode !== 0) throw new Error(`scratch store setup failed: ${seeded.output}`)
 })
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 

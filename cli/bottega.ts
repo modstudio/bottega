@@ -27,13 +27,13 @@ const entries = {
   hubStorage: async () => (await import('../hub/src/cli.ts')).tableStorageEntries(),
   applyOverrideFlags: async (flags: LeadingOverrideFlags) => {
     await installCliTaskReader()
-    const [{ applyOverrideFlags }, { db }, { registerStandardRuntime }] = await Promise.all([
+    const [{ applyOverrideFlags }, { db }, { registerFrontDoorRuntime }] = await Promise.all([
       import('../orchestrator/src/refusal-override/refusal-override-pass.ts'),
       import('../orchestrator/src/database/db.ts'),
-      import('../orchestrator/src/runtime/runtime-registration.ts'),
+      import('../orchestrator/src/cli/orch.ts'),
     ])
     // The override request reads the store, and a writable open refuses until the hooks exist.
-    registerStandardRuntime()
+    await registerFrontDoorRuntime()
     await applyOverrideFlags(flags, db)
   },
   runExec: async (argv: string[]) =>
