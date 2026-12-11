@@ -40,9 +40,7 @@ export const agentProbeModules = [
     './agent-registry.ts',
     './provider-project-refusal.ts',
   ]),
-  module('orchestrator/src/agent/provider-project-refusal.ts', [
-    '../../../shared/refusal.ts',
-  ]),
+  module('orchestrator/src/agent/provider-project-refusal.ts', ['../../../shared/refusal.ts']),
   module('orchestrator/src/agent/openrouter.ts', []),
   module('orchestrator/src/agent/agent-capacity-loss.ts', []),
   module('orchestrator/src/agent/agent-set-capacity.ts', [
