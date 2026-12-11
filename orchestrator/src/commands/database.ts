@@ -2,6 +2,7 @@
 /** Registers machine database verbs without owning their decisions. */
 
 import type { Command } from 'commander'
+import { addRemovedBypassFlags, refuseRemovedBypassFlags } from './removed-bypass-flags.ts'
 
 export function registerDatabaseCommands(
   program: Command,
@@ -57,19 +58,22 @@ export function registerDatabaseCommands(
         })
       },
     )
-  program
-    .command('migrate')
-    .description('apply pending orchestrator store migrations')
-    .option('--backfill-spec-sha', 'backfill missing run specification hashes')
-    .option('--force-in-flight <reason>', 'apply a non-additive migration for this operator reason')
-    .option('--from-operator', 'confirm the override came directly from the operator')
+  addRemovedBypassFlags(
+    program
+      .command('migrate')
+      .description('apply pending orchestrator store migrations')
+      .option('--backfill-spec-sha', 'backfill missing run specification hashes'),
+    'machine migrate',
+  )
     .allowExcessArguments(false)
-    .action(async (options) =>
-      (await import('../database/database-commands.ts')).migrateCommand(presentation, undefined, {
-        forceInFlight: options.forceInFlight,
-        fromOperator: Boolean(options.fromOperator),
-      }),
-    )
+    .action(async (options) => {
+      refuseRemovedBypassFlags(options, 'machine migrate')
+      return (await import('../database/database-commands.ts')).migrateCommand(
+        presentation,
+        undefined,
+        {},
+      )
+    })
   program
     .command('reconcile <id>')
     .description('reconcile a completed run with its saved artifacts')

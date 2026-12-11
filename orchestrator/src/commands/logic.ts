@@ -31,7 +31,7 @@ import { registerLaunchAgentRefreshCommand } from './launch-agent-refresh.ts'
 import { registerLensCommands } from './lens.ts'
 import { registerMachineJournalCommand } from './machine-journal.ts'
 import { registerMachineStorePathCommand } from './machine-store-path.ts'
-import { refuseRemovedAgentFlags } from './removed-agent-flags.ts'
+import { addRemovedAgentFlags, refuseRemovedAgentFlags } from './removed-agent-flags.ts'
 import { addRemovedRunFlags, refuseRemovedRunFlags } from './removed-run-flags.ts'
 import {
   answerCommandDefinition,
@@ -608,44 +608,44 @@ function registerTreeCommands(program: Command): void {
 }
 
 function registerAgentCommands(program: Command, runAgentCommand?: typeof agentCommand): void {
-  describedCommand(program, 'agent [args...]', 'inspect and change agent registrations')
-    .option('--space <slug>', 'record space for share or unshare')
-    .option('--all', 'share every local agent')
-    .option('--harness <value>', 'set the agent harness')
-    .option('--backend <value>', 'set the model backend')
-    .option('--model <value>', 'set the model identifier')
-    .option('--base-url <value>', 'set the model endpoint URL')
-    .option('--api-key-secret <path>', 'set the config path holding the endpoint API key')
-    .option('--clear-api-key-secret', 'clear the endpoint API key reference')
-    .option('--provider <slug>', 'set the credential provider')
-    .option('--clear-provider', 'clear the credential provider')
-    .option('--request-settings <json>', 'set OpenRouter request settings as a JSON object')
-    .option('--clear-request-settings', 'clear OpenRouter request settings')
-    .option('--context-tokens <value>', 'set the served context window')
-    .option('--billing <value>', 'set the billing class')
-    .option(
-      '--route-metered <value>',
-      "allow automatic read-only routing to this metered agent; spend limits live in the provider key's own settings",
-    )
-    .option(
-      '--trains-on-inputs <value>',
-      'declare whether the agent provider may train on submitted inputs',
-    )
-    .option('--jobs <value>', 'allow these comma-separated jobs or any')
-    .option('--prefer <value>', 'prefer these comma-separated jobs')
-    .option('--max-concurrent <value>', 'limit concurrent runs for this agent')
-    .option('--enabled <value>', 'enable or disable the agent')
-    .option('--reason <value>', 'record why the agent is disabled')
-    .addOption(new Option('--allow-capacity-loss').hideHelp())
-    .option('--fresh', 'probe again even when a passed probe result is cached')
-    .action(async (args, options) => {
-      const argv = productArgv('agent', args, options)
-      refuseRemovedAgentFlags(argv)
-      return (runAgentCommand ?? (await import('../agent/agent-commands.ts')).agentCommand)(
-        argv,
-        presentation,
+  addRemovedAgentFlags(
+    describedCommand(program, 'agent [args...]', 'inspect and change agent registrations')
+      .option('--space <slug>', 'record space for share or unshare')
+      .option('--all', 'share every local agent')
+      .option('--harness <value>', 'set the agent harness')
+      .option('--backend <value>', 'set the model backend')
+      .option('--model <value>', 'set the model identifier')
+      .option('--base-url <value>', 'set the model endpoint URL')
+      .option('--api-key-secret <path>', 'set the config path holding the endpoint API key')
+      .option('--clear-api-key-secret', 'clear the endpoint API key reference')
+      .option('--provider <slug>', 'set the credential provider')
+      .option('--clear-provider', 'clear the credential provider')
+      .option('--request-settings <json>', 'set OpenRouter request settings as a JSON object')
+      .option('--clear-request-settings', 'clear OpenRouter request settings')
+      .option('--context-tokens <value>', 'set the served context window')
+      .option('--billing <value>', 'set the billing class')
+      .option(
+        '--route-metered <value>',
+        "allow automatic read-only routing to this metered agent; spend limits live in the provider key's own settings",
       )
-    })
+      .option(
+        '--trains-on-inputs <value>',
+        'declare whether the agent provider may train on submitted inputs',
+      )
+      .option('--jobs <value>', 'allow these comma-separated jobs or any')
+      .option('--prefer <value>', 'prefer these comma-separated jobs')
+      .option('--max-concurrent <value>', 'limit concurrent runs for this agent')
+      .option('--enabled <value>', 'enable or disable the agent')
+      .option('--reason <value>', 'record why the agent is disabled')
+      .option('--fresh', 'probe again even when a passed probe result is cached'),
+  ).action(async (args, options) => {
+    const argv = productArgv('agent', args, options)
+    refuseRemovedAgentFlags(argv)
+    return (runAgentCommand ?? (await import('../agent/agent-commands.ts')).agentCommand)(
+      argv,
+      presentation,
+    )
+  })
 }
 
 function registerMetricCommands(program: Command): void {

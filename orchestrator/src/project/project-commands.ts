@@ -7,12 +7,16 @@ import { existsSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { declaredTrunk } from '../../../shared/project-trunk.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { renderRemovalReport as renderRecordRemovalReport } from '../../../shared/removal-report.ts'
 import { db, tryWriteContention, writeTransaction } from '../database/db.ts'
 import { listLenses, selectProjectProfile } from '../lens/lenses.ts'
 import { credentialLinesFromRead } from '../mcp/mcp-credential-literal.ts'
 import { readMcpConfigResult } from '../mcp/mcp-probe.ts'
 import { effectiveProjectSpace } from '../project-space.ts'
+import { RefusalError } from '../refusal-error.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import {
   pullRecordCataloguesForSpace,
   RecordCataloguePullError,
@@ -210,12 +214,24 @@ export type AddProjectInput = {
   stack: string | null
   canon: boolean
   settings: ProjectSettings
-  allowIncomplete: boolean
   stackWasRequested?: boolean
   selectedSpace?: string
 }
 
 type ProjectAddCandidate = Omit<Project, 'settings'> & { settings: ProjectSettings }
+
+/** Refuses a project declaration with incomplete worktree settings unless the entry passes it. */
+function assertCompleteDeclaration(problems: string[], projectName: string): void {
+  if (!problems.length) return
+  if (passRefusal('project.incomplete-declaration', { kind: 'project', id: projectName })) return
+  throw new RefusalError(
+    refusal(
+      'project.incomplete-declaration',
+      problems.join('\n'),
+      overrideRemedy('project.incomplete-declaration'),
+    ),
+  )
+}
 
 function resolveProjectAddLandingBranch(candidate: ProjectAddCandidate): {
   candidate: ProjectAddCandidate
@@ -323,7 +339,7 @@ export async function addProject(
   adoptedMalformed.push(...treeRunScriptProblems(input.name, candidate.settings, 'strict'))
   if (adoptedMalformed.length) throw new Error(adoptedMalformed.join('\n'))
   const incomplete = incompleteWorktreeProblems(candidate)
-  if (incomplete.length && !input.allowIncomplete) throw new Error(incomplete.join('\n'))
+  assertCompleteDeclaration(incomplete, candidate.name)
   assertProjectAddRegisterBranches(candidate, trunkSource)
   const visibilityLookup = await projectVisibilityLookup(
     currentProjectRepository(candidate),
@@ -380,7 +396,6 @@ async function addProjectCommand(
       stack,
       canon: !has('no-canon'),
       settings,
-      allowIncomplete: has('allow-incomplete'),
       stackWasRequested: has('stack'),
       selectedSpace: flag('space'),
     },
@@ -738,7 +753,6 @@ function validateProjectSetCandidate(
   project: Project,
   candidate: Project,
   settingsPatch: Record<string, unknown> | undefined,
-  flags: ProjectFlags,
   visibilityLookup?: ForgeVisibilityLookup,
 ): void {
   const lensSpaceId = effectiveProjectSpace(db(), project.name)
@@ -759,7 +773,7 @@ function validateProjectSetCandidate(
   }).filter((problem) => !skipLegacyCreateMigration(project, candidate, problem))
   if (malformed.length) throw new Error(malformed.join('\n'))
   const incomplete = incompleteWorktreeProblems(candidate)
-  if (incomplete.length && !flags.has('allow-incomplete')) throw new Error(incomplete.join('\n'))
+  assertCompleteDeclaration(incomplete, candidate.name)
   assertRegisterBranches(candidate)
   verifyWrittenVisibility(settingsPatch, candidate, visibilityLookup)
   verifyAndRecordProjectRepository(candidate)
@@ -809,7 +823,6 @@ async function setProjectCommand(
     project,
     candidate,
     settingsPatch,
-    flags,
     await projectVisibilityLookup(repository, candidate),
   )
   const previousTrunk = typeof project.settings.trunk === 'string' ? project.settings.trunk : null

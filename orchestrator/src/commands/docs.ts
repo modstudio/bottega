@@ -4,6 +4,7 @@ import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
+import { addRemovedBypassFlags, refuseRemovedBypassFlags } from './removed-bypass-flags.ts'
 import { actionCommand, collect, log, optionFlags, values, write, writeStdout } from './support.ts'
 
 type Flags = { has(name: string): boolean }
@@ -52,7 +53,6 @@ const descriptions: Record<string, string> = {
   kind: 'filter or set document kind',
   replacement: 'name the replacement document',
   'include-drafts': 'include draft documents',
-  'force-inject': 'give the reason for overriding inject policy',
   expect: 'require the current revision',
   cwd: 'use this working directory',
   k: 'limit semantic search results',
@@ -86,7 +86,6 @@ const descriptions: Record<string, string> = {
   version: 'select a profile version',
   'no-canon': 'disable canon for the project',
   canon: 'enable canon for the project',
-  'allow-incomplete': 'allow incomplete worktree settings',
   apply: 'apply the proposed migration',
   retired: 'include retired projects',
   undo: 'reverse project retirement',
@@ -125,6 +124,7 @@ export function assertUserCanonHydrateAllowed(
 }
 
 async function runDoc(verb: string, args: string[], command: Command): Promise<void> {
+  refuseRemovedBypassFlags(command.opts(), `doc ${verb}`)
   const [
     { docCommand },
     { selectDocWriteTree },
@@ -227,7 +227,6 @@ const docSpecs: readonly Spec[] = [
       o('--no-checked-at'),
       o('--summary <text>'),
       o('--no-summary'),
-      o('--force-inject <value>'),
       ...json,
     ],
   ],
@@ -292,9 +291,10 @@ function registerDoc(program: Command): void {
     })
   for (const [syntax, description, opts] of docSpecs) {
     const verb = syntax.split(' ')[0]!
-    options(family.command(syntax).description(description), opts).action((...args: unknown[]) =>
-      runDoc(verb, values(args.slice(0, -1)), actionCommand(args)),
-    )
+    addRemovedBypassFlags(
+      options(family.command(syntax).description(description), opts),
+      `doc ${verb}`,
+    ).action((...args: unknown[]) => runDoc(verb, values(args.slice(0, -1)), actionCommand(args)))
   }
 }
 
@@ -501,7 +501,6 @@ const projectSpecs: readonly Spec[] = [
       o('--space <value>'),
       o('--settings <value>'),
       o('--no-canon'),
-      o('--allow-incomplete'),
       ...json,
     ],
   ],
@@ -519,7 +518,6 @@ const projectSpecs: readonly Spec[] = [
       o('--path <value>'),
       o('--canon'),
       o('--no-canon'),
-      o('--allow-incomplete'),
       ...json,
     ],
   ],
@@ -554,6 +552,7 @@ const projectSpecs: readonly Spec[] = [
 ]
 
 async function runProject(verb: string, args: string[], command: Command): Promise<void> {
+  refuseRemovedBypassFlags(command.opts(), `project ${verb}`)
   const [{ projectCommand }, { requireRecordSpaceMembership }] = await Promise.all([
     import('../project/project-commands.ts'),
     import('../record/record-space.ts'),
@@ -585,7 +584,10 @@ function registerProject(program: Command): void {
     })
   for (const [syntax, description, opts] of projectSpecs) {
     const verb = syntax.split(' ')[0]!
-    options(family.command(syntax).description(description), opts).action((...args: unknown[]) =>
+    addRemovedBypassFlags(
+      options(family.command(syntax).description(description), opts),
+      `project ${verb}`,
+    ).action((...args: unknown[]) =>
       runProject(verb, values(args.slice(0, -1)), actionCommand(args)),
     )
   }
