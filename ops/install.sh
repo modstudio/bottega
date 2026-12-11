@@ -27,7 +27,7 @@ RECORD_SYNC_MARKER="$(bun --no-env-file "$INSTALL_ROOT/shared/state-directory.ts
 RECORD_TUNNEL_APP="$(bun --no-env-file "$INSTALL_ROOT/shared/machine-config.ts" get record.tunnel_app)"
 RECORD_TUNNEL_LOCAL_PORT="$(bun --no-env-file "$INSTALL_ROOT/shared/machine-config.ts" get record.tunnel_local_port)"
 RECORD_TUNNEL_REMOTE_PORT="$(bun --no-env-file "$INSTALL_ROOT/shared/machine-config.ts" get record.tunnel_remote_port)"
-FLYCTL="$(command -v flyctl || true)"
+FLYCTL="$(bun --no-env-file "$INSTALL_ROOT/shared/launch-agent-skip.ts" fly-path || true)"
 # The spare night starts when spare.start_time says; the template's start hour
 # and minute are derived from it here so the installed plist follows the same
 # source the runner reads, and never carries a literal placeholder into an

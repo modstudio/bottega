@@ -26,6 +26,11 @@ export function flyCliPath(which: CommandLookup = Bun.which): string | null {
   return which('flyctl') ?? which('fly')
 }
 
+/** Render the Fly CLI path for shell command substitution. */
+export function flyPathOutput(which: CommandLookup = Bun.which): string {
+  return flyCliPath(which) ?? ''
+}
+
 function managedCanonCheckoutSkipReason(facts: LaunchAgentSkipFacts): string | null {
   if (!facts.managedCanonCheckouts) return null
   if (facts.managedCanonCheckouts.registered === 0) {
@@ -93,9 +98,15 @@ export function gatherLaunchAgentSkipFacts(
 
 if (import.meta.main) {
   const [command, label] = process.argv.slice(2)
-  if (command !== 'skip-reason' || !label) {
-    throw new Error('working form: bun shared/launch-agent-skip.ts skip-reason <label>')
+  if (command === 'fly-path') {
+    console.log(flyPathOutput())
+  } else {
+    if (command !== 'skip-reason' || !label) {
+      throw new Error(
+        'working form: bun shared/launch-agent-skip.ts fly-path | skip-reason <label>',
+      )
+    }
+    const reason = launchAgentSkipReason(label, gatherLaunchAgentSkipFacts())
+    if (reason) console.log(reason)
   }
-  const reason = launchAgentSkipReason(label, gatherLaunchAgentSkipFacts())
-  if (reason) console.log(reason)
 }

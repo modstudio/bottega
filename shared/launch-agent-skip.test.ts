@@ -1,10 +1,11 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { CONCERNS, PLATFORM_SLUG } from './brand.ts'
 import {
   flyCliPath,
+  flyPathOutput,
   gatherLaunchAgentSkipFacts,
   type LaunchAgentSkipFacts,
   launchAgentSkipReason,
@@ -116,35 +117,53 @@ describe('Fly CLI lookup', () => {
   })
 
   test.each([
-    ['only fly', true],
-    ['neither name', false],
-  ] as const)('gathers the Fly CLI PATH fact with %s present', (name, expected) => {
-    const root = mkdtempSync(join(tmpdir(), 'launch-agent-skip-path-'))
-    const previousPath = process.env.PATH
-    const originalWhich = Bun.which
-    try {
+    ['only fly', { fly: '/usr/local/bin/fly' }, '/usr/local/bin/fly'],
+    ['only flyctl', { flyctl: '/opt/homebrew/bin/flyctl' }, '/opt/homebrew/bin/flyctl'],
+    ['neither name', {}, ''],
+  ] as const)('renders the working-form output with %s on PATH', (_name, paths, expected) => {
+    expect(flyPathOutput((command) => paths[command as keyof typeof paths] ?? null)).toBe(expected)
+  })
+
+  describe('from PATH', () => {
+    let root: string
+    let previousPath: string | undefined
+    let originalWhich: typeof Bun.which
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), 'launch-agent-skip-path-'))
+      previousPath = process.env.PATH
+      originalWhich = Bun.which
+      process.env.PATH = root
+      Bun.which = ((command: string) =>
+        originalWhich(command, { PATH: process.env.PATH })) as typeof Bun.which
+    })
+
+    afterEach(() => {
+      Bun.which = originalWhich
+      process.env.PATH = previousPath
+      rmSync(root, { recursive: true, force: true })
+    })
+
+    test.each([
+      ['only fly', true],
+      ['neither name', false],
+    ] as const)('gathers the Fly CLI PATH fact with %s present', (name, expected) => {
       if (name === 'only fly') {
         const fly = join(root, 'fly')
         writeFileSync(fly, '#!/bin/sh\n')
         chmodSync(fly, 0o755)
       }
-      process.env.PATH = root
-      Bun.which = ((command: string) =>
-        originalWhich(command, { PATH: process.env.PATH })) as typeof Bun.which
 
       expect(
         gatherLaunchAgentSkipFacts(null, null, { BOTTEGA_CONFIG_HOME: root }).flyCliOnPath,
       ).toBe(expected)
-    } finally {
-      Bun.which = originalWhich
-      process.env.PATH = previousPath
-      rmSync(root, { recursive: true, force: true })
-    }
+    })
+
   })
 
-  test('keeps direct flyctl lookup in one place', () => {
+  test('keeps direct Fly CLI lookup in one place', () => {
     const root = resolve(import.meta.dir, '..')
-    const directLookup = new RegExp(String.raw`Bun\.which\(\s*['"]flyctl['"]\s*[,)]`)
+    const directLookup = new RegExp(String.raw`Bun\.which\(\s*['"](?:fly|flyctl)['"]\s*[,)]`)
     const callers = [...CONCERNS, 'shared', 'scripts'].flatMap((concern) =>
       [...new Bun.Glob(`${concern}/**/*.{ts,tsx}`).scanSync({ cwd: root, onlyFiles: true })].filter(
         (path) => directLookup.test(readFileSync(resolve(root, path), 'utf8')),
