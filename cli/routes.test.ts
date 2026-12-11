@@ -239,13 +239,15 @@ function commandAt(program: Command, path: readonly string[]): Command {
 
 test('each composite part declares exactly the options its owner command accepts', () => {
   // --watch is refused on purpose: a composite must not start a command that never returns.
+  // A hidden option is a removed flag declared only to refuse it, so no composite forwards it.
   const refused = new Set(['--help', '--watch'])
   for (const route of ROUTES) {
     for (const part of route.composite ?? []) {
       const program = part.owner === 'orch' ? orchProgram : hubProgram
       const fixed = new Set(part.fixedArguments ?? [])
       const accepted = commandAt(program, part.argv)
-        .options.map((option) => option.long)
+        .options.filter((option) => !option.hidden)
+        .map((option) => option.long)
         .filter((name): name is string => !!name && !refused.has(name) && !fixed.has(name))
         .sort()
       expect(
