@@ -260,7 +260,7 @@ test('cursor verbs parse every documented positional form before flags', async (
   for (const row of rows) {
     db()
       .query(
-        "UPDATE workflow_cursor SET ordinal=0,step_slug=?,state='running',closed='[]',question=NULL,enforcement='note-only' WHERE number=?",
+        "UPDATE workflow_cursor SET ordinal=0,step_slug=?,state='running',closed='[]',question=NULL,enforcement='floors' WHERE number=?",
       )
       .run(currentStep, cursor)
     db().query('DELETE FROM workflow_step_text WHERE cursor_record_id=?').run(stored.record_id)

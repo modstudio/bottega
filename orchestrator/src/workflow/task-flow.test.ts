@@ -94,7 +94,7 @@ test('cursor commands attach, refuse overlap, finish, re-enter, and abandon task
     composeWorkflowWithCursor(ship, 'fixture', 'default', args, context, d, {}, {}),
   ).rejects.toThrow(`task DEV-FLOW already has open stage cursor ${planCursor} ${plan} default`)
 
-  d.query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(planCursor)
+  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(planCursor)
   await nextWorkflowStep(
     plan,
     'fixture',
@@ -157,7 +157,7 @@ test('task-flow mutations never enqueue flow or stage rows', async () => {
   expect(d.query("SELECT kind FROM outbox WHERE kind LIKE 'task_flow%'").all()).toEqual([])
 
   d.query("DELETE FROM outbox WHERE kind LIKE 'task_flow%'").run()
-  d.query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(cursor)
+  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(cursor)
   await nextWorkflowStep(workflow, 'fixture', 'default', args, 'advance', context, d, {}, testPorts)
   expect(d.query("SELECT kind FROM outbox WHERE kind LIKE 'task_flow%'").all()).toEqual([])
 
@@ -225,7 +225,7 @@ test('keyed advance, await, and rule each restore the owner task claim', async (
     {},
     {},
   )
-  d.query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(
+  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(
     opened.cursor!.id,
   )
 
@@ -256,7 +256,7 @@ test('task adoption attaches a local flow and later advance writes no outbox row
     {},
     {},
   )
-  d.query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(
+  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(
     opened.cursor!.id,
   )
   const adoptedContext = {
@@ -326,7 +326,7 @@ test('task adoption refuses when that task already has another open stage', asyn
     {},
     {},
   )
-  d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+  d.query("UPDATE workflow_cursor SET enforcement='floors'").run()
 
   await expect(
     nextWorkflowStep(
@@ -365,7 +365,7 @@ test('finishing a keyed stage clears the local flow without enqueueing', async (
     {},
     {},
   )
-  d.query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(
+  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(
     opened.cursor!.id,
   )
   await nextWorkflowStep(workflow, 'fixture', 'default', args, 'finish', context, d, {}, testPorts)
@@ -555,7 +555,7 @@ test('a reachable record holder is named in a successful takeover notice', async
   )
   const holder = newRecordId()
   d.query(
-    "UPDATE workflow_cursor SET last_advanced_machine_id=?,enforcement='note-only' WHERE number=?",
+    "UPDATE workflow_cursor SET last_advanced_machine_id=?,enforcement='floors' WHERE number=?",
   ).run(holder, opened.cursor!.id)
 
   const result = await nextWorkflowStep(

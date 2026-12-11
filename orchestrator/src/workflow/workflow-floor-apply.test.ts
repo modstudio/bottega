@@ -196,7 +196,7 @@ test.each([
     {},
   )
   const cursor = opened.cursor!.id
-  d.query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(cursor)
+  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(cursor)
 
   await expect(
     selectAndNextWorkflowStep(
@@ -662,7 +662,7 @@ test.each([
 test('a foreign keyed advance keeps the recorded taken-over claim behavior', async () => {
   const d = database()
   await composeWorkflowWithCursor('flow', 'fixture', 'default', args, context, d, {}, {})
-  d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+  d.query("UPDATE workflow_cursor SET enforcement='floors'").run()
 
   await selectAndNextWorkflowStep(
     'flow',

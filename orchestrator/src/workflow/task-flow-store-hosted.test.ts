@@ -179,7 +179,7 @@ test('hosted task-flow intents never touch the five local task-flow tables', asy
   const database = guardHostedTables(raw, taskFlowTables)
   const taskFlowStages: HostedTaskFlowStageById[] = []
   const memoryInput = {
-    taskFlowComposeEnforcement: 'note-only',
+    taskFlowComposeEnforcement: 'floors',
     taskFlowStages,
     taskFlowProjectSpaces: {
       [raw

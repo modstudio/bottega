@@ -155,14 +155,6 @@ test('the re-entry bound refusal names await and a non-re-entering outcome', () 
   )
 })
 
-test('note-only enforcement closes without evidence', () => {
-  expect(decide({ floors: [ruling], enforcement: 'note-only' })).toEqual({
-    action: 'allow',
-    enforcement: 'note-only',
-    refs: [],
-  })
-})
-
 test('a bound answered ruling satisfies a ruling floor', () => {
   expect(decide({ floors: [ruling], evidence: answeredRuling })).toMatchObject({
     action: 'allow',

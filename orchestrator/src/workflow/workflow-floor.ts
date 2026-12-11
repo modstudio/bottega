@@ -61,7 +61,7 @@ import {
 type TrackerStateCategory = 'backlog' | 'open' | 'active' | 'review' | 'done' | 'dropped'
 type TrackerStates = Record<string, TrackerStateCategory>
 
-export type EnforcementMode = 'note-only' | 'floors'
+export type EnforcementMode = 'floors'
 export type CommandEvidence = 'gate' | 'pull-request'
 
 export const DEFAULT_EXPECTED_EXIT_CODE = 0
@@ -990,8 +990,6 @@ function classMeasuredFor(input: FloorSatisfactionInput): ClassMeasuredDecision 
 }
 
 export function decideFloorSatisfaction(input: FloorSatisfactionInput): FloorDecision {
-  if (input.enforcement === 'note-only')
-    return { action: 'allow', enforcement: 'note-only', refs: [] }
   const rulingRefusal = operatorRulingBindingRefusal(
     input.floors,
     input.evidence,

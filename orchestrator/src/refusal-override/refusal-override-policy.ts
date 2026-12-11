@@ -10,6 +10,7 @@ export const PASSABLE_REFUSAL_CODES = [
   'pull-request.override-without-operator',
   'pull-request.triage-incomplete',
   'dispatch.unbound-run',
+  'workflow.floor-unmet',
 ] as const
 
 export type PassableRefusalCode = (typeof PASSABLE_REFUSAL_CODES)[number]
@@ -19,6 +20,7 @@ export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode
   {
     'pull-request.override-without-operator': 'user-only',
     'pull-request.triage-incomplete': 'bypassable',
+    'workflow.floor-unmet': 'user-only',
   }
 
 export function isPassableRefusalCode(code: string): code is PassableRefusalCode {

@@ -300,7 +300,7 @@ export function registerQuestionTaskRecordSyncProof(
           closedStepNotes: [],
           question: null,
           autonomy: null,
-          enforcement: 'note-only',
+          enforcement: 'floors',
           totalSteps: 1,
           openedMachineId: machineId,
           takenOverFromMachineId: null,

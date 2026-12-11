@@ -591,7 +591,7 @@ describe('orch MCP', () => {
          workflow_version_record_id,catalogue_version_record_id,args,ordinal,step_slug,state,closed,question,
          total_steps,created_at,updated_at,enforcement)
        VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM workflow_cursor),?,'fix-defect','default',?,'',NULL,?,?,?,0,'diagnose','running','[]',NULL,
-               3,'2026-10-01','2026-10-01','note-only') RETURNING number id`,
+               3,'2026-10-01','2026-10-01','floors') RETURNING number id`,
     )
     const first = insert.get(
       newRecordId(),
@@ -734,7 +734,7 @@ describe('orch MCP', () => {
             { n: 1, slug: 'diagnose', note: 'diagnosed remotely', at: '2026-10-01T10:30:00.000Z' },
           ],
           totalSteps: defaultSteps.length,
-          enforcement: 'note-only',
+          enforcement: 'floors',
           openedMachineId: remoteMachine,
           takenOverFromMachineId: null,
           lastAdvancedMachineId: machineId(),

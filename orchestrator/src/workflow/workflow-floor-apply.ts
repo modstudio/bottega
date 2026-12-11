@@ -3,6 +3,8 @@
 
 import type { Database } from 'bun:sqlite'
 import { nowIso } from '../database/db.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { cursorName, workflowCursorTakeoverRemedy } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { currentStepActivatedAt, reentryBoundFloorInput } from './workflow-cursor-trail.ts'
@@ -12,7 +14,6 @@ import { descendantTaskFacts, selectEpicStartFloors } from './workflow-epic-floo
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import {
   decideFloorSatisfaction,
-  type EnforcementMode,
   type Floor,
   type FloorDecision,
 } from './workflow-floor.ts'
@@ -48,7 +49,7 @@ type FloorCursor = Pick<
   | 'step_slug'
   | 'state'
   | 'closed'
-> & { enforcement: EnforcementMode | null }
+>
 
 export function refuseForeignKeylessCursor(row: FloorCursor, callerSession?: string | null): void {
   const foreignOwner = foreignCursorOwner(row, callerSession)
@@ -72,7 +73,7 @@ async function gatherDispatchWaiverFacts(
   const facts: DispatchWaiverFact[] = []
   const checksReviewOwed = floors.some(({ kind }) => kind === 'review-owed')
   const gathersNoLensOwed = step.dispatchWaivedBy?.includes('no-lens-owed') ?? false
-  if (row.enforcement === 'floors' && (checksReviewOwed || gathersNoLensOwed)) {
+  if (checksReviewOwed || gathersNoLensOwed) {
     const reviewOwed = await invokeFloorEvidencePort(
       ports,
       'reviewOwed',
@@ -85,7 +86,7 @@ async function gatherDispatchWaiverFacts(
     if (checksReviewOwed && reviewOwed.action === 'refuse') return { facts, refusal: reviewOwed }
     if (reviewOwed.noLensOwed) facts.push('no-lens-owed')
   }
-  if (row.enforcement === 'floors' && isApplyFindingsStep(step)) {
+  if (isApplyFindingsStep(step)) {
     const gathered = invokeFloorEvidencePort(
       ports,
       'noAcceptedFindings',
@@ -100,7 +101,25 @@ async function gatherDispatchWaiverFacts(
   return { facts }
 }
 
+/** Passes a refusal that blocks a close only through the override entry; otherwise adds the override remedy to it. */
+function passFloorRefusal(row: FloorCursor, decision: FloorDecision): FloorDecision {
+  if (decision.action !== 'refuse') return decision
+  const subject = { kind: 'workflow-step', id: `${row.record_id}/${row.step_slug}` }
+  if (passRefusal('workflow.floor-unmet', subject))
+    return { action: 'allow', enforcement: 'floors', refs: [] }
+  return {
+    action: 'refuse',
+    message: `${decision.message}\n${overrideRemedy('workflow.floor-unmet').text}`,
+  }
+}
+
 export async function applyFloorDecision(
+  ...args: Parameters<typeof decideFloorsForCursor>
+): Promise<FloorDecision> {
+  return passFloorRefusal(args[0], await decideFloorsForCursor(...args))
+}
+
+async function decideFloorsForCursor(
   row: FloorCursor,
   floors: Floor[],
   step: StepRunObligation,
@@ -168,7 +187,7 @@ export async function applyFloorDecision(
   return decideFloorSatisfaction({
     floors: evidenceFloors,
     evidence: validated,
-    enforcement: row.enforcement ?? 'note-only',
+    enforcement: 'floors',
     finishing,
     openObligations: await openWorkflowObligations(row.record_id, database, client),
     workflowKey: row.workflow_key,

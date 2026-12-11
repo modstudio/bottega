@@ -935,7 +935,7 @@ describe('workflow cursor adapter', () => {
     expect(message).toContain('For your review: 1. rebase — closed rebase')
   })
 
-  test('floors enforcement refuses a note-only close and names the flag', async () => {
+  test('a floor refuses a close without evidence and names the flag', async () => {
     const d = database()
     await composeWorkflowWithCursor('flow', 'fixture', 'default', args, context, d, {}, {})
     await expect(
@@ -1011,14 +1011,5 @@ describe('workflow cursor adapter', () => {
     expect(d.query('SELECT ordinal FROM workflow_cursor').get()).toEqual({
       ordinal: 1,
     })
-  })
-
-  test('a pre-change cursor keeps note-only closure', async () => {
-    const d = database()
-    await composeWorkflowWithCursor('flow', 'fixture', 'default', args, context, d, {}, {})
-    d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
-    expect(
-      await nextWorkflowStep('flow', 'fixture', 'default', args, 'rebased', context, d),
-    ).toContain('serves step 3 score')
   })
 })

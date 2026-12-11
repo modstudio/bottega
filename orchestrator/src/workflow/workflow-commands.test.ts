@@ -916,7 +916,7 @@ test('every CLI cursor verb routes by handle, including handle-only abandon', as
   const firstCursor = first.cursor!.id
   const secondCursor = second.cursor!.id
   db()
-    .query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number IN (?,?)")
+    .query("UPDATE workflow_cursor SET enforcement='floors' WHERE number IN (?,?)")
     .run(firstCursor, secondCursor)
   const lines: string[] = []
   const command = (verb: string, cursor: number, ...tail: string[]) =>

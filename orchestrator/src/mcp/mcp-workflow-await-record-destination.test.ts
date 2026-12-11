@@ -164,7 +164,7 @@ async function seedHostedAwait(
        revision,created_at,updated_at)
     VALUES ('${STAGE}','${taskFlowSpace}','${FLOW}','${PROJECT}',566,'plan-task','feature',
       'SEGNA-585','old-session','${WORKFLOW_VERSION}','${CATALOGUE_VERSION}',
-      '{"key":"SEGNA-585"}',0,'design-signoff','running','[]','note-only',1,
+      '{"key":"SEGNA-585"}',0,'design-signoff','running','[]','floors',1,
       '${localMachine}','${localMachine}',1,'2026-11-16T00:00:00Z','2026-11-16T00:00:00Z');
     INSERT INTO question
       (id,space_id,workflow_cursor_record_id,project_id,machine_id,number,revision,

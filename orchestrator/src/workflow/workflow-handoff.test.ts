@@ -199,7 +199,7 @@ test('handoff closes the old stage, opens and links the successor, moves context
     {},
   )
   const oldNumber = opened.cursor!.id
-  d.query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(oldNumber)
+  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(oldNumber)
   await selectAndNextWorkflowStep(
     'handoff-source',
     'fixture',

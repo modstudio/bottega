@@ -157,7 +157,7 @@ export function registerTaskFlowReadThroughTakeoverProof(input: Input): void {
         closedStepNotes: [],
         question: null,
         autonomy: null,
-        enforcement: 'note-only',
+        enforcement: 'floors',
         totalSteps: 3,
         openedMachineId: machineId,
         takenOverFromMachineId: null,
@@ -184,7 +184,7 @@ export function registerTaskFlowReadThroughTakeoverProof(input: Input): void {
         sessionId: 'direct-client-a',
         question: null,
         autonomy: null,
-        enforcement: 'note-only',
+        enforcement: 'floors',
       })
       expect(
         await client.composeTaskFlow!(
@@ -899,7 +899,7 @@ export function registerTaskFlowReadThroughTakeoverProof(input: Input): void {
       })
       // The built-in diagnose step has a recorded-artifact floor; this proof exercises takeover.
       input.admin(
-        `UPDATE task_flow_stage SET enforcement='note-only' WHERE id='${recordIds.stage_id}';`,
+        `UPDATE task_flow_stage SET enforcement='floors' WHERE id='${recordIds.stage_id}';`,
       )
       const advanced = await nextWorkflowStep(
         WORKFLOW,

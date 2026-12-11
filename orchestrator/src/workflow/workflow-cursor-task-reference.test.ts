@@ -88,7 +88,7 @@ describe('workflow cursor task reference', () => {
       unresolved,
       d,
     )
-    d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+    d.query("UPDATE workflow_cursor SET enforcement='floors'").run()
 
     const output = await nextWorkflowStep(
       'flow',
@@ -181,7 +181,7 @@ describe('workflow cursor task reference', () => {
         (number,record_id,workflow_cursor_record_id,workflow_key,asked_at,question,asked_via)
        VALUES ((SELECT COALESCE(MAX(number),0)+1 FROM question),?,?,?,'2026-10-26','rollout?','workflow')`,
     ).run(newRecordId(), cursor.record_id, args.key)
-    d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+    d.query("UPDATE workflow_cursor SET enforcement='floors'").run()
 
     const resolved = await resolveWorkflowCursorContext('fixture', args, context, async () => {
       taskLookups++
@@ -227,7 +227,7 @@ describe('workflow cursor task reference', () => {
         {},
       )
     }
-    d.query("UPDATE workflow_cursor SET enforcement='note-only'").run()
+    d.query("UPDATE workflow_cursor SET enforcement='floors'").run()
 
     expect(() =>
       nextWorkflowStep(

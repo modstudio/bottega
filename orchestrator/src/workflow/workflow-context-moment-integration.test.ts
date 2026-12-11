@@ -52,7 +52,7 @@ test('rule and self-ruling write durable decisions through command seams', async
     {},
   )
   const cursor = composed.cursor!.id
-  db().query("UPDATE workflow_cursor SET enforcement='note-only' WHERE number=?").run(cursor)
+  db().query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(cursor)
   const items = new Map<string, { kind: string; body: string }>()
   const ports = {
     revision: async () => undefined,
