@@ -85,10 +85,7 @@ test('a non-hook code is refused with the remedy to pass it on its own verb', ()
 
 test('a never hook code is refused with its recorded reason and no override form', () => {
   const entry = HOOK_REFUSALS.find((candidate) => candidate.code === 'hook.attribution-refused')!
-  const never = grantHookOverride(
-    { code: entry.code, subjectKind: 'x', subjectId: 'x' },
-    store(),
-  )
+  const never = grantHookOverride({ code: entry.code, subjectKind: 'x', subjectId: 'x' }, store())
   expect(never.granted).toBe(false)
   if (never.granted) return
   const text = renderRefusal(never.refusal)

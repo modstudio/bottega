@@ -47,19 +47,18 @@ function hookRefusal(
 /** Names why a request cannot be granted, or null when it is a hook code with its registered subject kind. */
 function grantRequestRefusal(request: GrantRequest): Refusal | null {
   const entry = HOOK_REFUSALS.find((candidate) => candidate.code === request.code)
-  if (entry && entry.policy === 'never')
+  if (!entry || entry.policy === 'never' || entry.subjectKind === null) {
+    const never = entry?.policy === 'never'
     return refusal(
       'override.grant-not-hook',
-      `refusing to grant ${request.code}: it is never passed by an override`,
-      { kind: 'edit', text: `no override form exists for it; ${entry.reason ?? 'it is never waived'}` },
-    )
-  if (!entry || entry.subjectKind === null) {
-    return refusal(
-      'override.grant-not-hook',
-      `refusing to grant ${request.code}: it is not a passable hook refusal`,
+      never
+        ? `refusing to grant ${request.code}: it is never passed by an override`
+        : `refusing to grant ${request.code}: it is not a passable hook refusal`,
       {
         kind: 'edit',
-        text: `pass it on the verb that raised it: ${PLATFORM_SLUG} --override ${request.code} --reason <why> <that verb>`,
+        text: never
+          ? `no override form exists for it; ${entry.reason ?? 'it is never waived'}`
+          : `pass it on the verb that raised it: ${PLATFORM_SLUG} --override ${request.code} --reason <why> <that verb>`,
       },
     )
   }
