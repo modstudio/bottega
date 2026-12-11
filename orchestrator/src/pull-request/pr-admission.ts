@@ -20,6 +20,7 @@ import {
   recordRefusalOverride,
 } from '../refusal-override/refusal-override.ts'
 import { overrideRequestType, passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import type { OverrideType } from '../refusal-override/refusal-override-vocabulary.ts'
 import type { ApplicableReview, ReviewFunnelPlan } from '../review/review-applicability.ts'
 import { type ChangeGroup, measureChangeGroup, serializePathSet } from '../review/review-group.ts'
@@ -378,7 +379,13 @@ export function triageRefusal(
       `architect-read path failed: no earlier complete review round exists on ${change.branch}; cleared by: run and record the tier ${change.tier} review for ${change.branch}`,
     )
   }
-  return renderRefusal(refusal('pull-request.triage-incomplete', lines.join('\n')))
+  return renderRefusal(
+    refusal(
+      'pull-request.triage-incomplete',
+      lines.join('\n'),
+      overrideRemedy(TRIAGE_INCOMPLETE_CODE),
+    ),
+  )
 }
 
 const TRIAGE_INCOMPLETE_CODE = 'pull-request.triage-incomplete'
@@ -475,14 +482,12 @@ export function recordTriageOverrideForChange(
   )
 }
 
-function guardTriageOverrideService(reasons: readonly (string | undefined)[]): void {
-  if (reasons.every((reason) => reason === undefined)) return
-  if (reasons.some((reason) => reason !== undefined && containsSecretShaped(reason))) {
+function guardTriageOverrideService(reason: string | undefined): void {
+  if (reason === undefined) return
+  if (containsSecretShaped(reason)) {
     throw new Error('refusing triage override because its reason resembles a secret')
   }
-  if (process.env.BOTTEGA_DEPTH !== undefined) {
-    throw new Error('triage overrides are reserved for architect sessions; BOTTEGA_DEPTH is set')
-  }
+  refuseWorkerSessionPass()
 }
 
 export function recordTriageOverride(
@@ -490,7 +495,7 @@ export function recordTriageOverride(
   fromOperator: boolean,
   cwd = process.cwd(),
 ): string {
-  guardTriageOverrideService([reason])
+  guardTriageOverrideService(reason)
   if (reason === undefined)
     throw new Error(`${PLATFORM_SLUG} pr override requires --reason "<reason>"`)
   const change = resolvePullRequestChange(cwd)

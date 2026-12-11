@@ -265,6 +265,7 @@ export const pullRequestModuleSpecs = [
     allowed: [
       '../refusal-override/refusal-override.ts',
       '../refusal-override/refusal-override-pass.ts',
+      '../refusal-override/refusal-override-policy.ts',
       '../refusal-override/refusal-override-vocabulary.ts',
       '../../../shared/brand.ts',
       '../../../shared/bounded-process.ts',
