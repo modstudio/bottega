@@ -1,6 +1,9 @@
 import { afterEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { OptionalCredentialResolver } from '../config/credential-service.ts'
+import type { OptionalConfigResolution } from '../config-store/runtime.ts'
+
+type OptionalCredentialResolver = (path: string) => Promise<OptionalConfigResolution>
+
 import { createHetznerClient } from './hetzner-client.ts'
 
 const originalFetch = globalThis.fetch

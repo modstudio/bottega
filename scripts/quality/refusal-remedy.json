@@ -221,8 +221,8 @@
     "shared/record-remedies.ts#RECORD_DOCTOR_REMEDY": {
       "test": "orchestrator/src/record/record-api-client.test.ts: board server errors report the reached status and body with the doctor remedy"
     },
-    "orchestrator/src/config/credential-service.ts#projectRecordIdentityRefusal": {
-      "test": "orchestrator/src/config/credential-service.test.ts: project credential address refuses missing record identity with project push remedy"
+    "orchestrator/src/config-store/runtime.ts#projectRecordIdentityRefusal": {
+      "test": "orchestrator/src/config-store/runtime.test.ts: missing project record identity names the project push remedy"
     },
     "orchestrator/src/record/record-project-space-contract.ts#projectSpaceConflictMessage": {
       "test": "orchestrator/src/record/record-api-client.test.ts: a project-space 409 becomes a typed conflict carrying its remedy"

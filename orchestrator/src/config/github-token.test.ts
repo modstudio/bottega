@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import type { OptionalCredentialResolver, ProjectCredentialTarget } from './credential-service.ts'
+import type { ProjectConfigTarget as ProjectCredentialTarget } from '../config-store/runtime.ts'
+import type { GitHubCredentialResolver as OptionalCredentialResolver } from './github-token.ts'
 import { githubTokenEnvironment, githubTokenEnvironmentForRepository } from './github-token.ts'
 
 const project = (name: string, recordId: string | null): ProjectCredentialTarget => ({

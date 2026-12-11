@@ -183,9 +183,9 @@ export async function configWriteTarget(
   }
   return {
     scope: 'user',
-    destination: await (await import('../config/personal-config-write-destination.ts')).personalConfigWriteDestination(
-      client,
-    ),
+    destination: await (
+      await import('../config/personal-config-write-destination.ts')
+    ).personalConfigWriteDestination(client),
   }
 }
 

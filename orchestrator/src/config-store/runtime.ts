@@ -2,24 +2,27 @@
 /** Adapts the one config-store factory to the signed-in record and project register. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { configClient } from '../../../shared/config-client.ts'
-import { ConfigClientError } from '../../../shared/config-client.ts'
+import { ConfigClientError, configClient } from '../../../shared/config-client.ts'
 import {
   activeConfigProject,
   ConfigValueMissingError,
   createHostedConfigStoreReadDeps,
 } from '../../../shared/config-store-read.ts'
-import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
+import {
+  RECORD_SIGN_IN_REMEDY,
+  recordSpaceMembershipRefusal,
+} from '../../../shared/record-remedies.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
-import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
+import {
+  parseRecordSpaceMemberships,
+  recordSpaceMembership,
+} from '../../../shared/record-space-membership.ts'
 import { recordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
 import { recordWriteSpace } from '../../../shared/record-write-space.ts'
-import { recordSpaceMembershipRefusal } from '../../../shared/record-remedies.ts'
-import { recordSpaceMembership } from '../../../shared/record-space-membership.ts'
 import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
-import { projectByName } from '../project/projects.ts'
 import type { Project } from '../project/projects.ts'
+import { projectByName } from '../project/projects.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { createLegacyConfigReader } from './legacy-reader.ts'
 import { createConfigMigrationService } from './migrate-service.ts'
@@ -154,10 +157,7 @@ export function providerProjectRequiredRefusal(): string {
   )
 }
 
-export async function projectCredentialBinding(
-  project: ProjectConfigTarget,
-  client = configClient(),
-) {
+async function projectCredentialBinding(project: ProjectConfigTarget, client = configClient()) {
   if (!project.recordId) throw new Error(projectRecordIdentityRefusal(project.name))
   const who = await client.whoami()
   const destinationSpaceId = await requireProjectRecordDestination(project.name, project.settings, {
@@ -171,7 +171,7 @@ export async function projectCredentialBinding(
   return { projectId: project.recordId, destinationSpaceId }
 }
 
-export async function parseCredentialReach(value: string, client = configClient()) {
+async function parseCredentialReach(value: string, client = configClient()) {
   if (value === 'all') return null
   const slugs = value.split(',').filter(Boolean)
   if (slugs.length === 0) throw new Error('reach must be all or a comma-separated space slug list')
@@ -180,7 +180,10 @@ export async function parseCredentialReach(value: string, client = configClient(
   for (const slug of slugs) {
     const membership = recordSpaceMembership(slug, memberships)
     if (!membership) {
-      const valid = memberships.map((item) => item.slug).sort().join(', ')
+      const valid = memberships
+        .map((item) => item.slug)
+        .sort()
+        .join(', ')
       throw new Error(`unknown reach space ${slug}; choose one of: ${valid || '(none)'}`)
     }
     if (!ids.includes(membership.spaceId)) ids.push(membership.spaceId)

@@ -6,7 +6,12 @@ import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { resolveEnvFilePaths } from '../../../shared/config-directory.ts'
-import type { SecretEnvironmentMigration } from '../config/config-service.ts'
+export type SecretEnvironmentMigration = {
+  oldName: string
+  newName: string
+  scope: 'user' | 'space'
+}
+
 import {
   ENVIRONMENT_ASSIGNMENT_PATTERN,
   legacyEnvironmentNameMatches,

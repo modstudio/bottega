@@ -7,7 +7,9 @@ import { type Project, projectAt } from '../project/projects.ts'
 import { AGENTS } from './agent-registry.ts'
 
 export async function providerCredentialRouting(project: Project | null) {
-  const providers = [...new Set(Object.values(AGENTS).flatMap((agent) => (agent.provider ? [agent.provider] : [])))]
+  const providers = [
+    ...new Set(Object.values(AGENTS).flatMap((agent) => (agent.provider ? [agent.provider] : []))),
+  ]
   const entries = await Promise.all(
     providers.map(async (provider) => {
       try {

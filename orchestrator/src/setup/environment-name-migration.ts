@@ -145,8 +145,6 @@ const DYNAMIC_ENVIRONMENT_NAME_FAMILIES = [
   ['ORCH_ALLOC_', 'BOTTEGA_ALLOC_'],
 ] as const
 
-export type LegacyEnvironmentNamePair = (typeof LEGACY_ENVIRONMENT_NAME_PAIRS)[number]
-
 type ProcessEnvironmentNameConflict = {
   legacyNames: string[]
   replacementName: string
@@ -157,16 +155,6 @@ export type ProcessEnvironmentNameMigration = {
   unset: string[]
   conflicts: ProcessEnvironmentNameConflict[]
 }
-
-/** The sealed subset is deliberately selected from the authority table, never restated. */
-export const LEGACY_ENVIRONMENT_SECRET_NAMES = LEGACY_ENVIRONMENT_NAME_PAIRS.filter(
-  (
-    pair,
-  ): pair is Extract<
-    LegacyEnvironmentNamePair,
-    readonly ['ORCH_RECORD_URL' | 'ORCH_RECORD_MIGRATE_URL', string]
-  > => pair[0] === 'ORCH_RECORD_URL' || pair[0] === 'ORCH_RECORD_MIGRATE_URL',
-)
 
 export function replacementEnvironmentName(name: string): string | null {
   const fixed = LEGACY_ENVIRONMENT_NAMES.get(name)

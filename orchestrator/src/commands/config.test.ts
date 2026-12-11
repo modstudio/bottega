@@ -16,7 +16,7 @@ import {
   memoryRecordSession,
 } from '../../test/fixtures/record-session.ts'
 import { setRemedy } from '../config/config-entry-policy.ts'
-import { getConfigEntry, listEntries, setConfigEntry } from '../config/config-service.ts'
+import { getConfigEntry, listEntries, setConfigEntry } from '../config/machine-settings.ts'
 import {
   assertConfigWriteAllowed,
   configGetRequest,

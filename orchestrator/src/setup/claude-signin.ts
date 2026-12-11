@@ -93,27 +93,27 @@ export function renderClaudeSignin(input: {
   return {
     environment: `# Managed by ${PLATFORM_SLUG} machine setup.
 _bottega_path_input=\${PATH-}
-_bottega_path_rest=\$_bottega_path_input
+_bottega_path_rest=$_bottega_path_input
 _bottega_path_kept=
 _bottega_path_has_kept=no
 while :; do
-  case \$_bottega_path_rest in
+  case $_bottega_path_rest in
     *:*) _bottega_path_entry=\${_bottega_path_rest%%:*}; _bottega_path_rest=\${_bottega_path_rest#*:}; _bottega_path_more=yes ;;
-    *) _bottega_path_entry=\$_bottega_path_rest; _bottega_path_rest=; _bottega_path_more=no ;;
+    *) _bottega_path_entry=$_bottega_path_rest; _bottega_path_rest=; _bottega_path_more=no ;;
   esac
-  if [ "\$_bottega_path_entry" != ${bin} ]; then
-    if [ "\$_bottega_path_has_kept" = yes ]; then
-      _bottega_path_kept="\$_bottega_path_kept:\$_bottega_path_entry"
+  if [ "$_bottega_path_entry" != ${bin} ]; then
+    if [ "$_bottega_path_has_kept" = yes ]; then
+      _bottega_path_kept="$_bottega_path_kept:$_bottega_path_entry"
     else
-      _bottega_path_kept=\$_bottega_path_entry
+      _bottega_path_kept=$_bottega_path_entry
       _bottega_path_has_kept=yes
     fi
   fi
-  [ "\$_bottega_path_more" = yes ] || break
+  [ "$_bottega_path_more" = yes ] || break
 done
 PATH=${bin}
-if [ -n "\$_bottega_path_input" ] && [ "\$_bottega_path_has_kept" = yes ]; then
-  PATH="$PATH:\$_bottega_path_kept"
+if [ -n "$_bottega_path_input" ] && [ "$_bottega_path_has_kept" = yes ]; then
+  PATH="$PATH:$_bottega_path_kept"
 fi
 export PATH
 unset _bottega_path_input _bottega_path_rest _bottega_path_kept _bottega_path_has_kept

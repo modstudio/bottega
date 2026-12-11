@@ -205,12 +205,6 @@ function textForLegacyScan(path: string, text: string): string {
   ) {
     scanned = scanned.replaceAll(/\b(?:ORCH|HUB)_[A-Z][A-Z0-9_]*\b/g, '')
   }
-  if (path === 'orchestrator/src/config/config-service.ts') {
-    scanned = scanned.replaceAll('ORCH_RECORD_URL', '').replaceAll('ORCH_RECORD_MIGRATE_URL', '')
-  }
-  if (path === 'orchestrator/src/config/config-service.test.ts') {
-    scanned = scanned.replaceAll('ORCH_RECORD_URL', '').replaceAll('ORCH_RECORD_MIGRATE_URL', '')
-  }
   if (path !== 'orchestrator/src/verdict/verdict-rules.ts') return scanned
   // This exact value is persisted data and must remain readable by unvoid and hosted sync.
   return scanned.replaceAll('voided with orch score --void', 'voided with frozen score --void')

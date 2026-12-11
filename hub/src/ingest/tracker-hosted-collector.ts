@@ -39,7 +39,6 @@ function trackerRetryTarget(
   if (index < 0 || !plan || retried.has(id)) return null
   return { index, change: changes[index] as GuardedTrackerTaskChange, plan }
 }
-
 async function retryTrackerTaskChange(
   change: GuardedTrackerTaskChange,
   plan: TrackerTaskRowPlan,
@@ -268,3 +267,4 @@ export async function applyHostedCollectorPass(input: {
     rejected: sent.rejected,
   }
 }
+

@@ -2,14 +2,14 @@
 /** Resolves the credential environment used by GitHub repository child processes. */
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
-import { githubRepository } from '../../../shared/github-repository.ts'
-import { targetGitEnvironment } from '../git/git-environment.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
+import { githubRepository } from '../../../shared/github-repository.ts'
 import {
   type OptionalConfigResolution,
   type ProjectConfigTarget,
   runtimeOptionalConfigValue,
 } from '../config-store/runtime.ts'
+import { targetGitEnvironment } from '../git/git-environment.ts'
 
 export type GitHubCredentialResolver = (
   path: string,

@@ -5,7 +5,6 @@ import { hostedApiFetch } from '../bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../brand.ts'
 import { ConfigClientError, configClient } from '../config-client.ts'
 import { RECORD_IDENTITY_MEMO_MAX_AGE_MS } from '../config-read-memo.ts'
-import { credentialIdentityPath } from '../credential.ts'
 import {
   activeConfigProject,
   ConfigValueMissingError,
@@ -13,6 +12,7 @@ import {
   createHostedConfigValueOpener,
   getConfig,
 } from '../config-store-read.ts'
+import { credentialIdentityPath } from '../credential.ts'
 import { processMemo } from '../process-memo.ts'
 import { readRecordSessionToken } from '../record-session.ts'
 import type { TypedQuestion } from './registry.ts'

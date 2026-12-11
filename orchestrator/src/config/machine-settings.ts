@@ -13,17 +13,17 @@ import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { HOSTED_CONFIG_ENVIRONMENT } from '../../../shared/hosted-secret-opening.ts'
 import {
   configHomes,
+  DISPLAY_TIMEZONE_KEY,
   deleteMachineAutonomy,
   deleteMachineValue,
+  isDisplayTimezone,
   isMachineConfigKey,
   listMachineAutonomy,
-  setMachineAutonomy,
-  setMachineValue,
-  DISPLAY_TIMEZONE_KEY,
-  isDisplayTimezone,
   type MachineConfigKey,
   readMachineFileValue,
   readMachineValueWithSource,
+  setMachineAutonomy,
+  setMachineValue,
 } from '../../../shared/machine-config.ts'
 import {
   isShipToConfigKey,
@@ -33,12 +33,12 @@ import {
 } from '../../../shared/ship-to.ts'
 import * as configEntryPolicy from './config-entry-policy.ts'
 import { verifyConfigWrite } from './config-write-verification.ts'
+import { isNotFound } from './data-key-access.ts'
 import { refreshDisplayTimezoneCache } from './display-timezone-cache.ts'
 import { hostedConfigClient } from './hosted-config-call-outcome.ts'
 import { personalConfigWriteDestination } from './personal-config-write-destination.ts'
-import { isNotFound } from './data-key-access.ts'
 
-export function setMachineEntry(key: string, value: string, env: ConfigEnvironment = process.env) {
+function setMachineEntry(key: string, value: string, env: ConfigEnvironment = process.env) {
   if (isMachineConfigKey(key)) {
     const stored = setMachineValue(key, value, env)
     return { key, value: String(stored), scope: 'machine' as const }
@@ -81,7 +81,7 @@ async function deleteHostedEntry(
   )
 }
 
-export async function ignoredHostedScopes(
+async function ignoredHostedScopes(
   key: string,
   clientFactory: () => ConfigClient,
 ): Promise<ConfigScope[]> {
@@ -107,7 +107,6 @@ export async function getEntry(
 }
 
 export { configHome } from './config-entry-policy.ts'
-export type { ConfigHome }
 export type ConfigReadResult = {
   key: string
   value: string
@@ -212,7 +211,7 @@ export async function getConfigEntry(
   }
 }
 
-export async function setEntry(
+async function setEntry(
   key: string,
   value: string,
   scope: ConfigScope,
@@ -234,13 +233,24 @@ export async function setEntry(
   }
   const written = await client.putEntry(
     storedKey,
-    { scope, environment: HOSTED_CONFIG_ENVIRONMENT, value: storedValue, expectedRowVersion: version },
+    {
+      scope,
+      environment: HOSTED_CONFIG_ENVIRONMENT,
+      value: storedValue,
+      expectedRowVersion: version,
+    },
     destination,
   )
   if (shipTo) {
     try {
       const alias = await getEntry(STORED_SHIP_TO_CONFIG_ALIAS, scope, client, destination)
-      await deleteHostedEntry(STORED_SHIP_TO_CONFIG_ALIAS, scope, alias.rowVersion, client, destination)
+      await deleteHostedEntry(
+        STORED_SHIP_TO_CONFIG_ALIAS,
+        scope,
+        alias.rowVersion,
+        client,
+        destination,
+      )
     } catch (error) {
       if (!isNotFound(error)) throw error
     }

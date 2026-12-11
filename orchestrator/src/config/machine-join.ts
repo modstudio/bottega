@@ -44,8 +44,8 @@ import {
   trustLogEntryHash,
 } from '../../../shared/trust-log.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
-import { machineTrust } from './machine-identity.ts'
 import { encoded } from './data-key-access.ts'
+import { machineTrust } from './machine-identity.ts'
 import { appendSignedTrustLogEntry } from './trust-log-append.ts'
 
 const MACHINE_JOIN_POLL_MS = 2_000

@@ -13,7 +13,6 @@ export type ClassMeasurement = {
   execId: number
   count: number
 }
-
 export type ClassMeasuredDecision =
   | { met: true; measurement: ClassMeasurement }
   | { met: false; message: string }
@@ -187,3 +186,4 @@ export function decideClassMeasuredFloor(input: {
     measurement: { className, command, execId: exec.id, count },
   }
 }
+

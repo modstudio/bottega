@@ -4,16 +4,16 @@
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError, configClient } from '../../../shared/config-client.ts'
+import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { replacementConfigPath } from '../../../shared/config-path-replacements.ts'
 import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
-import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import type {
   OperatorCredentialDefinition,
   OperatorCredentialIdentity,
 } from '../../../shared/operator-credentials.ts'
-import { projectByName } from '../project/projects.ts'
 import { runtimeConfigValueText } from '../config-store/runtime.ts'
+import { projectByName } from '../project/projects.ts'
 
 type Dependencies = {
   env?: ConfigEnvironment
@@ -34,7 +34,9 @@ async function resolveStoredOperatorCredential(
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   void configClient(process.env, hostedApiFetch, undefined, signal)
-  const path = replacementConfigPath(credentialIdentityPath(identity.provider, identity.name, identity.type))
+  const path = replacementConfigPath(
+    credentialIdentityPath(identity.provider, identity.name, identity.type),
+  )
   try {
     return await runtimeConfigValueText(path, { project: platformProject().name })
   } catch (error) {
