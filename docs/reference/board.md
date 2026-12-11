@@ -107,7 +107,7 @@ ask a question on the architects board
 
 ### Options
 
-- `--audience <expr>`: recipient; architects means this project, architects:all means every project, architects:<project> names one project, architects:<project>@<machine> narrows to a registered machine, and session:<id> names one session; unknown machines list registered names; example: architects:bottega@mac-studio
+- `--audience <expr>`: recipient; architects means this project, architects:all means every project, architects:<project> names one project, architects:<project>@<machine> narrows one project to a registered machine, architects:all@<machine> narrows every project to one registered machine, and session:<id> names one session; project names containing @ cannot use a machine qualifier; unknown machines list registered names; example: architects:bottega@mac-studio
 - `--title <text>`: set the question title
 - `--body <text>`: set the question body
 - `--task <key>`: tag the question with this task
@@ -291,7 +291,7 @@ post a notice to the architects board
 
 ### Options
 
-- `--audience <expr>`: recipient; architects means this project, architects:all means every project, architects:<project> names one project, architects:<project>@<machine> narrows to a registered machine, and session:<id> names one session; unknown machines list registered names; example: architects:bottega@mac-studio
+- `--audience <expr>`: recipient; architects means this project, architects:all means every project, architects:<project> names one project, architects:<project>@<machine> narrows one project to a registered machine, architects:all@<machine> narrows every project to one registered machine, and session:<id> names one session; project names containing @ cannot use a machine qualifier; unknown machines list registered names; example: architects:bottega@mac-studio
 - `--title <text>`: set the notice title
 - `--body <text>`: set the notice body
 - `--purpose <purpose>`: information sends one line, request sends the full body and lives four hours by default (set --expires for longer), standing also reaches later sessions
@@ -417,7 +417,7 @@ post a worker suggestion to the board
 
 ### Options
 
-- `--audience <expr>`: recipient; architects means this project, architects:all means every project, architects:<project> names one project, architects:<project>@<machine> narrows to a registered machine, and session:<id> names one session; unknown machines list registered names; example: architects:bottega@mac-studio
+- `--audience <expr>`: recipient; architects means this project, architects:all means every project, architects:<project> names one project, architects:<project>@<machine> narrows one project to a registered machine, architects:all@<machine> narrows every project to one registered machine, and session:<id> names one session; project names containing @ cannot use a machine qualifier; unknown machines list registered names; example: architects:bottega@mac-studio
 - `--title <text>`: replace the suggested title
 - `--body <text>`: replace the suggested body
 - `--task <key>`: replace the suggested task tag

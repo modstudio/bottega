@@ -231,6 +231,24 @@ test('architect audiences distinguish posting project, all projects, and a named
     'a',
     'b',
   ])
+  expect(parseAudience('architects:all@other-host')).toEqual({
+    kind: 'architects',
+    all: true,
+    machine: 'other-host',
+  })
+  expect(
+    resolveAudience(
+      parseAudience('architects:all@other-host'),
+      [
+        ...facts,
+        { reader: 'c', role: 'architect', project: 'A', machine: 'other-host', live: true },
+        { reader: 'd', role: 'architect', project: 'B', machine: 'other-host', live: true },
+      ],
+      1_000,
+      200,
+      'A',
+    ),
+  ).toEqual(['c', 'd'])
   expect(resolveAudience(parseAudience('architects:B'), facts, 1_000, 200, 'A')).toEqual(['b'])
   expect(parseAudience('architects:B@other-host')).toEqual({
     kind: 'architects',

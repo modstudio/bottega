@@ -56,6 +56,7 @@ export type Audience =
 function qualifiedArchitectAudience(expression: string): Audience | null {
   const match = /^architects:([^@]+)@([^@]+)$/.exec(expression)
   if (!match?.[1]?.trim() || !match[2]?.trim()) return null
+  if (match[1] === 'all') return { kind: 'architects', all: true, machine: match[2] }
   return { kind: 'architects', value: match[1], machine: match[2] }
 }
 

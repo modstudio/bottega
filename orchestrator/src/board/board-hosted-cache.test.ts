@@ -5,6 +5,7 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
 import { fixtureProjectRecordId } from '../database/test-database.fixture.ts'
+import { machineNames } from '../record/machine-identity.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
 import type { HostedBoardChange, HostedBoardMessage } from '../record/record-board-contract.ts'
 import { hostedBoardMessageView } from '../record/record-board-messages.ts'
@@ -342,6 +343,34 @@ test('reader routing covers local audiences, context, hosted run ids, nobody her
   expect(await addressed('architects', 'cache-reader')).toBe(true)
   expect(await addressed('architects:all', 'cache-reader')).toBe(true)
   expect(await addressed('architects:cache-project', 'cache-reader')).toBe(true)
+  expect(
+    await cachedMessageAddressed(
+      {
+        message: message({
+          audience: `architects:cache-project@${machineNames().shortName}`,
+          authorUserId: userId,
+        }),
+        tags: [],
+      },
+      'cache-reader',
+      clock,
+      database,
+    ),
+  ).toBe(true)
+  expect(
+    await cachedMessageAddressed(
+      {
+        message: message({
+          audience: 'architects:cache-project@another-machine',
+          authorUserId: userId,
+        }),
+        tags: [],
+      },
+      'cache-reader',
+      clock,
+      database,
+    ),
+  ).toBe(false)
   expect(
     await cachedMessageAddressed(
       { message: message({ audience: 'architects', authorUserId: newRecordId() }), tags: [] },

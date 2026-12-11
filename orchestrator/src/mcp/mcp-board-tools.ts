@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { BOARD_PURPOSES, defaultBoardPurpose } from '../../../shared/board-purpose.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { renderedBoardHeartbeatGuidance } from '../../../shared/heartbeat-guidance.ts'
 import { runtimeAssetPath } from '../../../shared/runtime-assets.ts'
 import { installedBottegaExecutable } from '../../../shared/self-spawn.ts'
@@ -27,8 +28,7 @@ import { declineBoardSuggestion, postBoardSuggestion } from '../board/board-sugg
 import { db } from '../database/db.ts'
 import { registerBoardClaimTools } from './mcp-board-claim-tools.ts'
 
-const ARCHITECTS_AUDIENCE_HELP =
-  'Audience architects means this project; architects:all means every project; architects:<project> names one project.'
+const ARCHITECTS_AUDIENCE_HELP = `recipient; architects means this project, architects:all means every project, architects:<project> names one project, architects:<project>@<machine> narrows one project to a registered machine, architects:all@<machine> narrows every project to one registered machine, and session:<id> names one session; project names containing @ cannot use a machine qualifier; unknown machines list registered names; example: architects:${PLATFORM_SLUG}@mac-studio`
 
 const result = (value: unknown) => ({
   content: [
