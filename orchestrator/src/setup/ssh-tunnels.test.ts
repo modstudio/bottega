@@ -4,8 +4,14 @@ import { mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { SshTunnel } from '../../../shared/ssh-tunnels.ts'
-import { applySshTunnels, type SshTunnelApplyDependencies } from './ssh-tunnels.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
+import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
+import {
+  applySshTunnels,
+  gatherSshTunnelPlanFact,
+  type SshTunnelApplyDependencies,
+} from './ssh-tunnels.ts'
+import type { SshTunnel } from './ssh-tunnels-policy.ts'
 
 const gx10: SshTunnel = { alias: 'gx10-stopal', name: 'gx10', socksPort: 1081 }
 const hetzner: SshTunnel = { alias: 'hetzner-dev', name: 'hetzner', socksPort: 1082 }
@@ -20,7 +26,6 @@ async function fixture(platform: 'linux' | 'darwin') {
   const loaded = new Set<string>()
   const deps: SshTunnelApplyDependencies = {
     platform,
-    home: root,
     stateRoot,
     systemdDirectory,
     launchdDirectory,
@@ -32,7 +37,7 @@ async function fixture(platform: 'linux' | 'darwin') {
       if (argv[0] === '/bin/ssh-keygen') {
         const path = argv[argv.indexOf('-f') + 1]!
         writeFileSync(path, `private-${path}`)
-        chmodSync(path, 0o600)
+        chmodSync(path, 0o644)
         writeFileSync(`${path}.pub`, `ssh-ed25519 AAAA-${path}\n`)
       }
       if (argv[0] === '/bin/ssh' && argv[1] === '-G') {
@@ -49,6 +54,7 @@ async function fixture(platform: 'linux' | 'darwin') {
         loaded.delete(argv.at(-1)!.split('/').at(-1)!)
       return { exitCode: 0, stdout: '', stderr: '' }
     },
+    systemdUserManagerAvailable: () => true,
   }
   return { root, stateRoot, systemdDirectory, launchdDirectory, commands, loaded, deps }
 }
@@ -147,6 +153,81 @@ test('launchd install is unchanged when the exact agent remains loaded', async (
     const second = await applySshTunnels([gx10], f.deps)
     expect(second.changed).toBe(false)
     expect(f.commands).toEqual([['/bin/ssh', '-G', 'gx10-stopal']])
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('gathers declared tunnels and only exact managed residue', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ssh-tunnel-plan-'))
+  const configRoot = join(root, 'config')
+  const stateRoot = join(root, 'state')
+  const systemdDirectory = join(root, 'xdg', 'systemd', 'user')
+  const launchdDirectory = join(root, 'Library', 'LaunchAgents')
+  const environment = {
+    HOME: root,
+    XDG_CONFIG_HOME: join(root, 'xdg'),
+    [CONFIG_HOME_ENV]: configRoot,
+    [STATE_HOME_ENV]: stateRoot,
+  }
+  try {
+    expect(gatherSshTunnelPlanFact(environment, 'linux')).toEqual({ tunnels: [], residue: false })
+
+    await mkdir(configRoot, { recursive: true })
+    writeFileSync(
+      join(configRoot, 'machine.toml'),
+      '[machine]\ntunnels = "gx10-stopal=gx10:1081"\n',
+    )
+    expect(gatherSshTunnelPlanFact(environment, 'linux')).toEqual({
+      tunnels: [gx10],
+      residue: false,
+    })
+
+    await mkdir(stateRoot, { recursive: true })
+    writeFileSync(join(stateRoot, 'proxy.pac'), 'managed')
+    expect(gatherSshTunnelPlanFact(environment, 'linux').residue).toBe(true)
+    await rm(join(stateRoot, 'proxy.pac'))
+
+    const keyDirectory = join(stateRoot, 'ssh-tunnels')
+    await mkdir(keyDirectory, { recursive: true })
+    writeFileSync(join(keyDirectory, 'id_ed25519-gx10'), 'managed')
+    expect(gatherSshTunnelPlanFact(environment, 'linux').residue).toBe(true)
+    await rm(keyDirectory, { recursive: true })
+
+    await mkdir(systemdDirectory, { recursive: true })
+    writeFileSync(join(systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`), 'managed')
+    expect(gatherSshTunnelPlanFact(environment, 'linux').residue).toBe(true)
+    await rm(join(systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`))
+    writeFileSync(join(systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service.bak`), 'stray')
+    expect(gatherSshTunnelPlanFact(environment, 'linux').residue).toBe(false)
+
+    await mkdir(launchdDirectory, { recursive: true })
+    writeFileSync(join(launchdDirectory, 'com.user.tunnel.gx10.plist'), 'managed')
+    expect(gatherSshTunnelPlanFact(environment, 'darwin').residue).toBe(true)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('dropping one launchd host unloads and removes only its agent and rewrites the PAC', async () => {
+  const f = await fixture('darwin')
+  try {
+    await applySshTunnels([gx10, hetzner], f.deps)
+    writeFileSync(join(f.launchdDirectory, 'unrelated.plist'), 'keep')
+    f.commands.length = 0
+
+    const result = await applySshTunnels([gx10], f.deps)
+
+    expect(result.changed).toBe(true)
+    expect(existsSync(join(f.launchdDirectory, 'com.user.tunnel.hetzner.plist'))).toBe(false)
+    expect(existsSync(join(f.launchdDirectory, 'com.user.tunnel.gx10.plist'))).toBe(true)
+    expect(readFileSync(join(f.launchdDirectory, 'unrelated.plist'), 'utf8')).toBe('keep')
+    expect(readFileSync(join(f.stateRoot, 'proxy.pac'), 'utf8')).not.toContain('hetzner')
+    expect(f.commands).toContainEqual([
+      '/bin/launchctl',
+      'bootout',
+      'gui/501/com.user.tunnel.hetzner',
+    ])
   } finally {
     await rm(f.root, { recursive: true, force: true })
   }

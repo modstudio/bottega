@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from './brand.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   parseTunnels,
   type ResolvedSshTunnel,
@@ -10,7 +10,7 @@ import {
   tunnelLaunchdLabel,
   tunnelRemoteHostsLine,
   tunnelSystemdUnitName,
-} from './ssh-tunnels.ts'
+} from './ssh-tunnels-policy.ts'
 
 const resolved: ResolvedSshTunnel = {
   alias: 'gx10-stopal',

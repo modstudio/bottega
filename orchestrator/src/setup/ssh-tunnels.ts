@@ -8,6 +8,11 @@ import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
+import { resolveStateRoot } from '../../../shared/state-directory.ts'
+import {
+  requireSystemdUserManager,
+  systemdUserManagerAvailable,
+} from './setup-systemd-schedules.ts'
 import {
   parseTunnels,
   type ResolvedSshTunnel,
@@ -21,8 +26,7 @@ import {
   tunnelLaunchdLabel,
   tunnelRemoteHostsLine,
   tunnelSystemdUnitName,
-} from '../../../shared/ssh-tunnels.ts'
-import { resolveStateRoot } from '../../../shared/state-directory.ts'
+} from './ssh-tunnels-policy.ts'
 
 const KEY_PREFIX = 'id_ed25519-'
 const PAC_NAME = 'proxy.pac'
@@ -33,13 +37,13 @@ type CommandResult = { exitCode: number; stdout: string; stderr: string }
 
 export type SshTunnelApplyDependencies = {
   platform: NodeJS.Platform
-  home: string
   stateRoot: string
   systemdDirectory: string
   launchdDirectory: string
   uid: number | undefined
   which(name: string): string | null
   run(argv: string[]): CommandResult
+  systemdUserManagerAvailable(): boolean
   loaded(kind: 'systemd' | 'launchd', identity: string): boolean
 }
 
@@ -51,12 +55,27 @@ function proxyPacPath(stateRoot: string): string {
   return join(stateRoot, PAC_NAME)
 }
 
-function hasManagedNames(directory: string, prefix: string): boolean {
+function isManagedName(name: string, prefix: string, suffix: string): boolean {
+  return name.startsWith(prefix) && name.endsWith(suffix)
+}
+
+function hasManagedNames(directory: string, prefix: string, suffix: string): boolean {
   try {
-    return readdirSync(directory).some((name) => name.startsWith(prefix))
+    return readdirSync(directory).some((name) => isManagedName(name, prefix, suffix))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
     throw error
+  }
+}
+
+function supervisorDirectories(environment: Record<string, string | undefined>): {
+  systemdDirectory: string
+  launchdDirectory: string
+} {
+  const home = environment.HOME ?? homedir()
+  return {
+    systemdDirectory: join(environment.XDG_CONFIG_HOME ?? join(home, '.config'), 'systemd', 'user'),
+    launchdDirectory: join(home, 'Library', 'LaunchAgents'),
   }
 }
 
@@ -66,34 +85,30 @@ export function gatherSshTunnelPlanFact(
 ): SshTunnelPlanFact {
   const tunnels = parseTunnels(readMachineValue('machine.tunnels', environment))
   const stateRoot = resolveStateRoot(environment)
-  const home = environment.HOME ?? homedir()
-  const systemdDirectory = join(
-    environment.XDG_CONFIG_HOME ?? join(home, '.config'),
-    'systemd',
-    'user',
-  )
-  const launchdDirectory = join(home, 'Library', 'LaunchAgents')
+  const { systemdDirectory, launchdDirectory } = supervisorDirectories(environment)
   const residue =
     existsSync(proxyPacPath(stateRoot)) ||
-    hasManagedNames(tunnelStateDirectory(stateRoot), KEY_PREFIX) ||
-    (platform === 'linux' && hasManagedNames(systemdDirectory, SSH_TUNNEL_SYSTEMD_PREFIX)) ||
-    (platform === 'darwin' && hasManagedNames(launchdDirectory, SSH_TUNNEL_LAUNCHD_PREFIX))
+    hasManagedNames(tunnelStateDirectory(stateRoot), KEY_PREFIX, '') ||
+    (platform === 'linux' &&
+      hasManagedNames(systemdDirectory, SSH_TUNNEL_SYSTEMD_PREFIX, '.service')) ||
+    (platform === 'darwin' &&
+      hasManagedNames(launchdDirectory, SSH_TUNNEL_LAUNCHD_PREFIX, '.plist'))
   return { tunnels, residue }
 }
 
 function defaultDependencies(): SshTunnelApplyDependencies {
-  const home = process.env.HOME ?? homedir()
   const stateRoot = resolveStateRoot(process.env)
+  const { systemdDirectory, launchdDirectory } = supervisorDirectories(process.env)
   const run = (argv: string[]): CommandResult => startBoundedSync(argv, { budget: 'process-table' })
   return {
     platform: process.platform,
-    home,
     stateRoot,
-    systemdDirectory: join(process.env.XDG_CONFIG_HOME ?? join(home, '.config'), 'systemd', 'user'),
-    launchdDirectory: join(home, 'Library', 'LaunchAgents'),
+    systemdDirectory,
+    launchdDirectory,
     uid: process.getuid?.(),
     which: (name) => Bun.which(name),
     run,
+    systemdUserManagerAvailable,
     loaded: (kind, identity) => {
       if (kind === 'systemd') {
         const systemctl = Bun.which('systemctl')
@@ -118,15 +133,18 @@ function installOpenSshRemedy(platform: NodeJS.Platform): string {
 }
 
 function requiredTool(
-  name: 'ssh' | 'ssh-keygen' | 'systemctl' | 'launchctl',
+  name: 'ssh' | 'ssh-keygen' | 'launchctl',
   deps: SshTunnelApplyDependencies,
 ): string {
   const path = deps.which(name)
   if (path) return path
-  const remedy =
-    name === 'ssh' || name === 'ssh-keygen'
-      ? installOpenSshRemedy(deps.platform)
-      : `install ${name}`
+  if (name === 'launchctl') {
+    if (deps.platform !== 'darwin') throw new Error('launchctl reconciliation requires macOS')
+    throw new Error(
+      `launchctl is unavailable; restore /bin/launchctl from macOS Recovery, then re-run \`${PLATFORM_SLUG} machine setup apply\``,
+    )
+  }
+  const remedy = installOpenSshRemedy(deps.platform)
   throw new Error(
     `${name} is unavailable; run \`${remedy}\`, then re-run \`${PLATFORM_SLUG} machine setup apply\``,
   )
@@ -243,9 +261,7 @@ async function reconcileFile(path: string, content: string | null): Promise<bool
 
 async function managedNames(directory: string, prefix: string, suffix: string): Promise<string[]> {
   try {
-    return (await readdir(directory)).filter(
-      (name) => name.startsWith(prefix) && name.endsWith(suffix),
-    )
+    return (await readdir(directory)).filter((name) => isManagedName(name, prefix, suffix))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
     throw error
@@ -259,7 +275,10 @@ async function reconcileSystemd(
   const installed = await managedNames(deps.systemdDirectory, SSH_TUNNEL_SYSTEMD_PREFIX, '.service')
   const desired = new Set(tunnels.map(({ name }) => tunnelSystemdUnitName(name)))
   if (!tunnels.length && !installed.length) return false
-  const systemctl = requiredTool('systemctl', deps)
+  const systemctl = requireSystemdUserManager({
+    systemctl: () => deps.which('systemctl'),
+    managerAvailable: deps.systemdUserManagerAvailable,
+  })
   await mkdir(deps.systemdDirectory, { recursive: true })
   let changed = false
   for (const name of installed.filter((candidate) => !desired.has(candidate))) {

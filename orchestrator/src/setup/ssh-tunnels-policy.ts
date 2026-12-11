@@ -1,4 +1,4 @@
-import { PLATFORM_SLUG } from './brand.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 
 export const SSH_TUNNEL_SYSTEMD_PREFIX = `${PLATFORM_SLUG}-tunnel-`
 export const SSH_TUNNEL_LAUNCHD_PREFIX = 'com.user.tunnel.'
