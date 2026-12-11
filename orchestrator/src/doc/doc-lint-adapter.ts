@@ -12,10 +12,7 @@ import { gitAt } from '../../../shared/git.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { canonGitRoot, collectCanonLintInput } from '../canon/canon-files.ts'
 import { type Project, projects } from '../project/projects.ts'
-import {
-  overrideRemedy,
-  type PassableRefusalCode,
-} from '../refusal-override/refusal-override-policy.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import {
   type DocLintFinding,
   type DocReferenceProject,
@@ -159,12 +156,18 @@ export function storedDocLintRefusal(
   )
   if (passable) {
     const address = `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
-    const code = passable.rule.replace('/', '.') as PassableRefusalCode
-    const condition =
-      passable.rule === 'doc/word-limit'
-        ? `refusing doc ${address}: ${doc.form} form limit is ${DOC_WORD_LIMITS[doc.form!]} words, but the body has ${docWordCount(doc.body)} words`
-        : `refusing doc ${address}: project article has no form`
-    return refusal(code, condition, overrideRemedy(code))
+    if (passable.rule === 'doc/word-limit') {
+      return refusal(
+        'doc.word-limit',
+        `refusing doc ${address}: ${doc.form} form limit is ${DOC_WORD_LIMITS[doc.form!]} words, but the body has ${docWordCount(doc.body)} words`,
+        overrideRemedy('doc.word-limit'),
+      )
+    }
+    return refusal(
+      'doc.form-missing',
+      `refusing doc ${address}: project article has no form`,
+      overrideRemedy('doc.form-missing'),
+    )
   }
   return docLintRefusal(doc, introduced)
 }
