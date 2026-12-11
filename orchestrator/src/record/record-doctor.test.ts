@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
+import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
 import { setMachineValue } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { installRecordToken } from '../../test/fixtures/record-session.ts'
 import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fixtures/workflow.ts'
+import { configStoreFixture } from '../config-store/service.fixture.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { seedWorkflows } from '../workflow/workflow-seeds.ts'
 import {
@@ -572,55 +574,58 @@ describe('hosted hub destination-less write facts', () => {
 })
 
 describe('record doctor agent secrets', () => {
-  test('distinguishes a missing secret, a sealed-empty secret, and a set-but-empty secret', async () => {
+  test('distinguishes a missing config path from a set-but-empty path', async () => {
     const missing = await agentSecretChecks(
-      [{ enabled: true, apiKeySecret: 'MISSING_KEY' }],
-      async () => ({ values: { MISSING_KEY: undefined }, sealedEmpty: [] }),
-    )
-    const sealedEmpty = await agentSecretChecks(
-      [{ enabled: true, apiKeySecret: 'SEALED_EMPTY_KEY' }],
-      async () => ({ values: { SEALED_EMPTY_KEY: undefined }, sealedEmpty: ['SEALED_EMPTY_KEY'] }),
+      [{ enabled: true, apiKeySecret: 'missing/api-key' }],
+      async (path) => {
+        throw new ConfigValueMissingError(path)
+      },
     )
     const empty = await agentSecretChecks(
-      [{ enabled: true, apiKeySecret: 'EMPTY_KEY' }],
-      async () => ({ values: { EMPTY_KEY: '' }, sealedEmpty: [] }),
+      [{ enabled: true, apiKeySecret: 'empty/api-key' }],
+      async () => '',
     )
 
     expect(missing[0]?.detail).toBe(
-      `permanent: secret is not set\ncleared by: ${PLATFORM_SLUG} config set <path>`,
-    )
-    expect(sealedEmpty[0]?.detail).toBe(
-      `permanent: secret is sealed empty\ncleared by: ${PLATFORM_SLUG} config set <path>`,
+      `permanent: config path is not set\ncleared by: ${PLATFORM_SLUG} config set missing/api-key --type api-key`,
     )
     expect(empty[0]?.detail).toBe(
-      `permanent: secret is set but empty\ncleared by: ${PLATFORM_SLUG} config set <path>`,
+      `permanent: secret is set but empty\ncleared by: ${PLATFORM_SLUG} config set empty/api-key --type api-key`,
     )
   })
 
   test('checks each distinct enabled-agent secret once without reporting its value', async () => {
+    const { store, project } = configStoreFixture()
+    await store.setConfig({
+      path: 'shared/api-key',
+      type: 'api-key',
+      value: 'SECRET_VALUE_MARKER',
+      project,
+      scope: 'shared',
+    })
     const calls: string[][] = []
     const checks = await agentSecretChecks(
       [
-        { enabled: true, apiKeySecret: 'SHARED_KEY' },
-        { enabled: true, apiKeySecret: 'SHARED_KEY' },
-        { enabled: false, apiKeySecret: 'DISABLED_KEY' },
+        { enabled: true, apiKeySecret: 'shared/api-key' },
+        { enabled: true, apiKeySecret: 'shared/api-key' },
+        { enabled: false, apiKeySecret: 'disabled/api-key' },
       ],
-      async (names) => {
-        calls.push([...names])
-        return { values: { SHARED_KEY: 'SECRET_VALUE_MARKER' }, sealedEmpty: [] }
+      async (path) => {
+        calls.push([path])
+        return (await store.getConfig(path, project)).value
       },
     )
 
-    expect(calls).toEqual([['SHARED_KEY']])
+    expect(calls).toEqual([['shared/api-key']])
     expect(checks).toEqual([
       {
-        name: 'agent API key secret SHARED_KEY',
+        name: 'agent API key secret shared/api-key',
         status: 'pass',
         section: 'customer',
       },
     ])
     expect(JSON.stringify(checks)).not.toContain('SECRET_VALUE_MARKER')
-    expect(JSON.stringify(checks)).not.toContain('DISABLED_KEY')
+    expect(JSON.stringify(checks)).not.toContain('disabled/api-key')
   })
 
   test('classifies a wrapped service failure with only safe cause facts', async () => {

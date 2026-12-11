@@ -69,7 +69,7 @@ export type ConfigStoreDeps = {
 }
 
 export type { ListedConfig }
-export type ResolvedConfig = { path: string; variable: string; type: ConfigType; value: string }
+export type ResolvedConfig = ListedConfig & { value: string }
 export type SetConfigInput = {
   path: string
   type: ConfigType
@@ -290,7 +290,7 @@ async function resolveConfigValue(
 ): Promise<ResolvedConfig> {
   const selected = await selectConfigValue(deps, path, project, selectors)
   const value = await openSelectedConfigValue(selected, deps.crypto.open)
-  return { path, variable: selected.variable, type: selected.type, value }
+  return { ...listedConfig(selected), value }
 }
 
 async function compareConfigValue(
@@ -469,7 +469,7 @@ async function checkConfigValues(
 export function createConfigStore(deps: ConfigStoreDeps) {
   return {
     getConfig: (path: string, project: ConfigProject, selectors: ConfigReadSelectors = {}) =>
-      selectConfigValue(deps, path, project, selectors).then(listedConfig),
+      resolveConfigValue(deps, path, project, selectors),
     compareConfigValue: (input: SetConfigInput) => compareConfigValue(deps, input),
     checkConfigValue: (input: SetConfigInput) => checkConfigValueWrite(deps, input).then(() => {}),
     setConfig: (input: SetConfigInput) => setConfigValue(deps, input),

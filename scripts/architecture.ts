@@ -430,6 +430,7 @@ const declaredModules: ArchitectureModule[] = [
   ]),
   module('orchestrator/src/agent/agent-registry.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/config-store.ts',
     '../../../shared/credential.ts',
     '../../../shared/record-id.ts',
     './agents.ts',

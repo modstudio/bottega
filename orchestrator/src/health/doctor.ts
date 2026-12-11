@@ -518,7 +518,7 @@ async function reportProjectAgentKeys(log: DoctorPresentation['log']): Promise<v
         log(`    ${project.name}: shared ${agentSecret}`)
         continue
       }
-      const resolution = await endpointApiKeyResolves(effective.secretName!)
+      const resolution = await endpointApiKeyResolves(effective.secretName!, project.name)
       const status =
         resolution.status === 'could-not-check'
           ? `could not check: ${resolution.reason}`

@@ -37,17 +37,18 @@ export const agentProbeModules = [
   ]),
   module('orchestrator/src/agent/endpoint-api-key.ts', [
     '../../../shared/brand.ts',
-    '../../../shared/env-source.ts',
+    '../../../shared/config-store-read.ts',
     '../../../shared/record-remedies.ts',
     '../../../shared/secret-resolution-failure.ts',
     '../failure/failure.ts',
     '../config/credential-service.ts',
+    '../config-store/runtime.ts',
+    '../config-store/service.ts',
     '../project/project-agent-keys.ts',
     '../run/run-credential-claim.ts',
     './secret-resolution-retry.ts',
   ]),
   module('orchestrator/src/agent/secret-resolution-retry.ts', [
-    '../../../shared/env-source.ts',
     '../../../shared/secret-resolution-failure.ts',
   ]),
   module('orchestrator/src/agent/claude-oauth-token.ts', [

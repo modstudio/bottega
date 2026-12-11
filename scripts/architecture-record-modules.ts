@@ -628,7 +628,7 @@ export const recordModules: RecordModule[] = [
   module('orchestrator/src/record/record-doctor-check.ts', []),
   module('orchestrator/src/record/record-doctor.ts', [
     '../../../shared/brand.ts',
-    '../../../shared/env-source.ts',
+    '../../../shared/config-store-read.ts',
     '../../../shared/machine-config.ts',
     '../../../shared/operator-credentials.ts',
     '../../../shared/record-api-url.ts',
@@ -641,6 +641,7 @@ export const recordModules: RecordModule[] = [
     '../../../shared/secret-resolution-failure.ts',
     '../agent/agent-registry.ts',
     '../agent/agents.ts',
+    '../config-store/runtime.ts',
     '../database/db.ts',
     '../question-store/question-store-record.ts',
     '../record/record-api-client-question.ts',

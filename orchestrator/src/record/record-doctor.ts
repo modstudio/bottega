@@ -4,7 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { resolveEnvValuesWithHosted } from '../../../shared/env-source.ts'
+import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import {
   operatorCredentialRevealArgv,
@@ -41,6 +41,7 @@ import {
 } from '../../../shared/secret-resolution-failure.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import type { Agent } from '../agent/agents.ts'
+import { runtimeConfigProject, runtimeConfigStore } from '../config-store/runtime.ts'
 import { db } from '../database/db.ts'
 import { appliedRecordMigrationCount, recordMigrationCount } from '../postgres/postgres-migrate.ts'
 import { questionProjects, questionRulingsPaged } from '../question-store/question-store-read.ts'
@@ -367,14 +368,17 @@ const DOCTOR_TRANSIENT_REMEDY = {
 }
 
 /** The detail for a name that did not resolve, naming which of the two empties the store held. */
-function unresolvedAgentSecretDetail(name: string, sealedEmpty: boolean): string {
-  return `permanent: secret ${sealedEmpty ? 'is sealed empty' : 'is not set'}\ncleared by: ${PLATFORM_SLUG} config set <path>`
+function unresolvedAgentSecretDetail(path: string): string {
+  return `permanent: config path is not set\ncleared by: ${PLATFORM_SLUG} config set ${path} --type api-key`
 }
+
+const resolveAgentConfigPath = async (path: string): Promise<string> =>
+  (await runtimeConfigStore().getConfig(path, await runtimeConfigProject({}))).value
 
 /** Resolve each distinct enabled-agent secret once without exposing its value. */
 export async function agentSecretChecks(
   agents: ReadonlyArray<Pick<Agent, 'enabled' | 'apiKeySecret'>>,
-  resolver: typeof resolveEnvValuesWithHosted = resolveEnvValuesWithHosted,
+  resolver: (path: string) => Promise<string> = resolveAgentConfigPath,
 ): Promise<RecordDoctorCheck[]> {
   const names = [
     ...new Set(
@@ -387,16 +391,8 @@ export async function agentSecretChecks(
   return Promise.all(
     names.map(async (name): Promise<RecordDoctorCheck> => {
       try {
-        const { values, sealedEmpty } = await resolver([name])
-        const resolved = values[name]
-        const remedy = `\ncleared by: ${PLATFORM_SLUG} config set <path>`
-        if (resolved === undefined)
-          return {
-            name: `agent API key secret ${name}`,
-            status: 'fail',
-            detail: unresolvedAgentSecretDetail(name, sealedEmpty.includes(name)),
-            section: 'customer',
-          }
+        const resolved = await resolver(name)
+        const remedy = `\ncleared by: ${PLATFORM_SLUG} config set ${name} --type api-key`
         return resolved.length > 0
           ? { name: `agent API key secret ${name}`, status: 'pass', section: 'customer' }
           : {
@@ -406,6 +402,13 @@ export async function agentSecretChecks(
               section: 'customer',
             }
       } catch (error) {
+        if (error instanceof ConfigValueMissingError)
+          return {
+            name: `agent API key secret ${name}`,
+            status: 'fail',
+            detail: unresolvedAgentSecretDetail(name),
+            section: 'customer',
+          }
         const classification = classifySecretResolutionFailure(error)
         const transient = isTransientSecretResolutionFailure(classification)
         return {

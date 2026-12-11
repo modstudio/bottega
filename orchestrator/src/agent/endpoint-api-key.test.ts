@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
-import type { CredentialAddress } from '../config/credential-service.ts'
+import { configStoreFixture } from '../config-store/service.fixture.ts'
 import {
   decideEffectiveEndpointApiKey,
   decideEndpointApiKey,
@@ -18,44 +18,43 @@ import {
 
 test('provider endpoint resolution wins over the legacy secret and records its payer', async () => {
   const project = { name: 'starship', recordId: crypto.randomUUID(), settings: {} }
+  const config = configStoreFixture()
+  await config.store.setConfig({
+    path: 'openrouter/api-key',
+    type: 'api-key',
+    value: 'provider-value',
+    project: config.project,
+    scope: 'shared',
+  })
   const endpoint = await endpointApiKeyForProject(
     { provider: 'openrouter', apiKeySecret: 'LEGACY_KEY' },
     project,
     {
-      address: async () => ({
-        provider: 'openrouter',
-        name: null,
-        type: 'api-key',
-        mode: 'default',
-        environment: 'local',
-        payer: 'personal',
-        projectId: project.recordId,
-        projectName: project.name,
-        spaceName: 'team',
-        destinationSpaceId: crypto.randomUUID(),
-      }),
-      resolve: async (address: CredentialAddress) => ({
-        kind: 'resolved' as const,
-        reason: 'default order',
-        credential: {
-          row: {},
-          spaceId: address.destinationSpaceId,
-          projectId: null,
-          payer: 'shared' as const,
-          provider: 'openrouter',
-          name: null,
-          type: 'api-key',
-          mode: 'default' as const,
-          environment: 'local' as const,
-        },
-        row: { id: crypto.randomUUID(), projectId: null },
-        value: 'provider-value',
-      }),
+      config: {
+        project: async () => config.project,
+        store: () => config.store,
+      },
     } as never,
   )
   expect(await endpoint.resolve()).toEqual({ OPENAI_API_KEY: 'provider-value' })
   expect(endpoint.credential).toMatchObject({ payer: 'shared', binding: 'space' })
   expect(endpoint.key.secretName).toBeNull()
+})
+
+test('an agent config path resolves through the in-process config store', async () => {
+  const config = configStoreFixture()
+  await config.store.setConfig({
+    path: 'agent/api-key',
+    type: 'api-key',
+    value: 'agent-value',
+    project: config.project,
+    scope: 'shared',
+  })
+  await expect(
+    resolveEndpointApiKeyEnv({ apiKeySecret: 'agent/api-key' }, undefined, {
+      config: { project: async () => config.project, store: () => config.store },
+    }),
+  ).resolves.toEqual({ OPENAI_API_KEY: 'agent-value' })
 })
 
 test('a project substitutes only a matching named agent secret', () => {
@@ -101,14 +100,14 @@ test('run endpoint selection returns the effective row and its owning source', (
 })
 
 test('endpoint key reporting distinguishes an absent secret from a store it could not check', async () => {
+  expect(await endpointApiKeyResolves('project/key', undefined, async () => 'value')).toEqual({
+    status: 'resolves',
+  })
+  expect(await endpointApiKeyResolves('project/key', undefined, async () => undefined)).toEqual({
+    status: 'unresolved',
+  })
   expect(
-    await endpointApiKeyResolves('PROJECT_KEY', async () => ({ PROJECT_KEY: 'value' })),
-  ).toEqual({ status: 'resolves' })
-  expect(
-    await endpointApiKeyResolves('PROJECT_KEY', async () => ({ PROJECT_KEY: undefined })),
-  ).toEqual({ status: 'unresolved' })
-  expect(
-    await endpointApiKeyResolves('PROJECT_KEY', async () => {
+    await endpointApiKeyResolves('project/key', undefined, async () => {
       throw new HostedSecretError('PROJECT_KEY', 'machine-key-missing')
     }),
   ).toEqual({
@@ -138,7 +137,7 @@ test('an unresolved named key refuses with the setting command', async () => {
   await expect(
     resolveEndpointApiKeyEnv(
       { baseUrl: 'https://example.test/v1', apiKeySecret: 'MISSING_KEY' },
-      async () => ({ MISSING_KEY: undefined }),
+      async () => undefined,
     ),
   ).rejects.toThrow(
     `agent endpoint API key MISSING_KEY could not be resolved\ncleared by: ${PLATFORM_SLUG} config set <path>`,
@@ -147,13 +146,9 @@ test('an unresolved named key refuses with the setting command', async () => {
 
 test('an unresolved project key refusal names the project and both secret names', async () => {
   await expect(
-    resolveEndpointApiKeyEnv(
-      { apiKeySecret: 'OPENROUTER_STARSHIP' },
-      async () => ({ OPENROUTER_STARSHIP: undefined }),
-      {
-        projectSecret: { project: 'starship', agentSecret: 'BOTTEGA_OPENROUTER' },
-      },
-    ),
+    resolveEndpointApiKeyEnv({ apiKeySecret: 'OPENROUTER_STARSHIP' }, async () => undefined, {
+      projectSecret: { project: 'starship', agentSecret: 'BOTTEGA_OPENROUTER' },
+    }),
   ).rejects.toThrow(
     `project starship maps agent secret BOTTEGA_OPENROUTER to project secret OPENROUTER_STARSHIP, but OPENROUTER_STARSHIP could not be resolved\ncleared by: ${PLATFORM_SLUG} config set <path>`,
   )
@@ -207,7 +202,7 @@ test('endpoint key resolution succeeds after one transient failure without a rea
       attempts += 1
       if (attempts === 1)
         throw new HostedSecretError('SEALED_KEY', 'hosted-failure', new Error('temporary'))
-      return { SEALED_KEY: 'sealed-value' }
+      return 'sealed-value'
     },
     {
       sleep: async (delayMs) => {

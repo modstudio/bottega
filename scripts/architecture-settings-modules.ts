@@ -49,9 +49,8 @@ export const settingsModules: SettingsModule[] = [
   module('orchestrator/src/config/secret-run.ts', []),
   module('orchestrator/src/config/secret-stdin-run.ts', [
     '../../../shared/bounded-process.ts',
-    '../../../shared/env-source.ts',
     '../../../shared/secret-resolution-failure.ts',
-    './secret-set-policy.ts',
+    '../config-store/runtime.ts',
   ]),
   module('orchestrator/src/config/config-service.ts', [
     '../../../shared/brand.ts',

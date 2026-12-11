@@ -1,10 +1,20 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
+import { configStoreFixture } from '../config-store/service.fixture.ts'
 import { runWithSecretOnStdin, type SecretStdinSpawn } from './secret-stdin-run.ts'
 
 test('a named secret reaches the child only on stdin and is masked from captured output', async () => {
   const token = 'fixture-neutral-token-2707'
+  const { store, project } = configStoreFixture()
+  await store.setConfig({
+    path: 'fixture/token',
+    type: 'token',
+    value: token,
+    project,
+    scope: 'shared',
+  })
   const writes: string[] = []
   let capturedArgv: readonly string[] = []
   const spawn: SecretStdinSpawn = async (argv, stdin) => {
@@ -14,10 +24,10 @@ test('a named secret reaches the child only on stdin and is masked from captured
   }
 
   const result = await runWithSecretOnStdin(
-    'fixture-token',
+    'fixture/token',
     ['gh', 'auth', 'login', '--hostname', 'github.com', '--with-token'],
     spawn,
-    async () => ({ values: { 'fixture-token': token }, sealedEmpty: [] }),
+    async (path) => (await store.getConfig(path, project)).value,
   )
 
   expect(capturedArgv).toEqual(['gh', 'auth', 'login', '--hostname', 'github.com', '--with-token'])
@@ -41,9 +51,13 @@ test('an unresolved name refuses with the exact storage remedy without spawning'
         spawned = true
         throw new Error('unreachable')
       },
-      async () => ({ values: {}, sealedEmpty: [] }),
+      async (path) => {
+        throw new ConfigValueMissingError(path)
+      },
     ),
-  ).rejects.toThrow(`fixture-token does not resolve; run ${PLATFORM_SLUG} config set <path>`)
+  ).rejects.toThrow(
+    `config fixture-token is missing; run ${PLATFORM_SLUG} config set fixture-token`,
+  )
   expect(spawned).toBeFalse()
 })
 

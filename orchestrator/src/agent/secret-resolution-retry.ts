@@ -1,7 +1,6 @@
 // concern: secret-resolution-retry
 /** Applies one bounded transient-retry policy to secrets resolved at use time. */
 
-import type { readEnvValuesWithHosted } from '../../../shared/env-source.ts'
 import {
   classifySecretResolutionFailure,
   isTransientSecretResolutionFailure,
@@ -41,14 +40,14 @@ export function decideSecretResolutionRetry(
 export async function resolveSecretWithRetry(input: {
   name: string
   refusalPrefix: string
-  resolver: typeof readEnvValuesWithHosted
+  resolver: (name: string) => Promise<string | undefined>
   sleep: (delayMs: number) => Promise<void>
   random: () => number
   exhaustedRetryCommand: string
 }): Promise<string | undefined> {
   for (let attempt = 1; attempt <= SECRET_RESOLUTION_MAX_ATTEMPTS; attempt += 1) {
     try {
-      return (await input.resolver([input.name]))[input.name]
+      return await input.resolver(input.name)
     } catch (error) {
       const retry = decideSecretResolutionRetry(
         classifySecretResolutionFailure(error),
