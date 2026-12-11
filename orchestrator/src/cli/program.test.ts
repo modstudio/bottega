@@ -13,6 +13,10 @@ import {
   MIGRATION_DRAIN_REFUSAL_EXIT_CODE,
   MigrationDrainRefusalError,
 } from '../database/database-commands.ts'
+import {
+  installOverrideRequest,
+  overrideRequestType,
+} from '../refusal-override/refusal-override-pass.ts'
 import { CLI_COMMANDS } from './args.ts'
 import {
   isHelpShapedInvocation,
@@ -409,4 +413,20 @@ test('the session stamp skips the ask-server invocation so its broker declaratio
 test('session status is read-only lifecycle observation and skips the session stamp', () => {
   expect(invocationSkipsSessionStamp(['session', 'status', '--json'])).toBeTrue()
   expect(invocationSkipsSessionStamp(['session', 'close-out', '--dry-run'])).toBeFalse()
+})
+
+test('the root preAction leaves an installed override alone unless its own argv carries flags', async () => {
+  const code = 'pull-request.triage-incomplete'
+  installOverrideRequest({ code, reason: 'from the dispatcher', type: 'bypass', rulingId: null })
+  try {
+    expect(await run(['load', '--since', '1h', '--json'])).not.toBe(2)
+    expect(overrideRequestType(code)).toBe('bypass')
+    expect(
+      await run(['--override', 'dispatch.unbound-run', '--reason', 'own', 'load', '--since', '1h']),
+    ).not.toBe(2)
+    expect(overrideRequestType(code)).toBeNull()
+    expect(overrideRequestType('dispatch.unbound-run')).toBe('bypass')
+  } finally {
+    installOverrideRequest(null)
+  }
 })

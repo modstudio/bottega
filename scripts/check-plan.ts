@@ -344,6 +344,8 @@ export const ROOT_TEST_FILES = [
   'scripts/publish-release.test.ts',
   'cli/dispatch.test.ts',
   'cli/routes.test.ts',
+  'cli/override-flags.test.ts',
+  'cli/refusal-pass-adapter.test.ts',
   'cli/legacy-calls.test.ts',
   'cli/task-read-adapter.test.ts',
   'cli/worker-record-read.test.ts',

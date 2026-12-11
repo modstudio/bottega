@@ -15,6 +15,9 @@ function entries(calls: string[]): BinaryEntries {
     orchOutbox: async () => [],
     hubOutbox: async () => [],
     hubOutboxSummaryLines: async () => [],
+    applyOverrideFlags: async (flags) => {
+      calls.push(`applyOverrideFlags ${JSON.stringify(flags)}`)
+    },
     runExec: call('runExec'),
     askProxy: call('askProxy'),
     retrievalSearch: async (argv) => {
@@ -651,4 +654,98 @@ Options:
   )
   expect(route).toBeDefined()
   expect(routeHelp(route!)).toBe(help)
+})
+
+const OVERRIDDEN = '{"override":"pull-request.triage-incomplete","reason":"probe"}'
+
+test('leading override flags in both forms reach the entry once and not the orchestrator verb', async () => {
+  const calls: string[] = []
+  expect(
+    await dispatchBinary(
+      ['--override', 'pull-request.triage-incomplete', '--reason=probe', 'pr', '--help'],
+      entries(calls),
+      () => '',
+    ),
+  ).toBe(0)
+  expect(calls[0]).toBe(`applyOverrideFlags ${OVERRIDDEN}`)
+  expect(calls.filter((call) => call.startsWith('applyOverrideFlags'))).toHaveLength(1)
+  expect(calls.join('\n')).not.toContain('--override')
+  expect(calls.join('\n')).not.toContain('--reason')
+})
+
+test('leading override flags reach the entry once and not the hub verb', async () => {
+  const calls: string[] = []
+  expect(
+    await dispatchBinary(
+      ['--override=pull-request.triage-incomplete', '--reason', 'probe', 'task', 'show', 'K-1'],
+      entries(calls),
+      () => '',
+    ),
+  ).toBe(0)
+  expect(calls).toEqual([`applyOverrideFlags ${OVERRIDDEN}`, 'hub: task show K-1'])
+})
+
+test('no leading flag means the entry is never called', async () => {
+  const calls: string[] = []
+  await dispatchBinary(['task', 'show', 'K-1'], entries(calls), () => '')
+  expect(calls.some((call) => call.startsWith('applyOverrideFlags'))).toBe(false)
+})
+
+test('a leading flag with no value exits 2 and names the form', async () => {
+  const calls: string[] = []
+  const errors: string[] = []
+  const originalError = console.error
+  console.error = (value) => errors.push(String(value))
+  try {
+    expect(await dispatchBinary(['--override'], entries(calls), () => '')).toBe(2)
+  } finally {
+    console.error = originalError
+  }
+  expect(errors.join('\n')).toContain('--override <code> --reason <why> [--ruling <question id>]')
+  expect(calls).toEqual([])
+})
+
+test('a throw from the override entry exits 1 with its message and reaches no owner', async () => {
+  const calls: string[] = []
+  const dispatch = entries(calls)
+  dispatch.applyOverrideFlags = async () => {
+    throw new Error('refusing --override nope: unknown code')
+  }
+  const errors: string[] = []
+  const originalError = console.error
+  console.error = (value) => errors.push(String(value))
+  try {
+    expect(
+      await dispatchBinary(
+        ['--override', 'nope', '--reason', 'x', 'task', 'show', 'K'],
+        dispatch,
+        () => '',
+      ),
+    ).toBe(1)
+  } finally {
+    console.error = originalError
+  }
+  expect(errors).toEqual(['refusing --override nope: unknown code'])
+  expect(calls).toEqual([])
+})
+
+test('leading override flags with no command refuse and install nothing', async () => {
+  const errors: string[] = []
+  const calls: string[] = []
+  const originalError = console.error
+  console.error = (value) => errors.push(String(value))
+  try {
+    expect(
+      await dispatchBinary(
+        ['--override', 'pull-request.triage-incomplete', '--reason', 'why'],
+        entries(calls),
+        () => '',
+      ),
+    ).toBe(2)
+  } finally {
+    console.error = originalError
+  }
+  expect(errors[0]).toContain('cli.override-flags-without-command')
+  expect(errors[0]).toContain(`${PLATFORM_SLUG} --override <code> --reason <why>`)
+  expect(calls).toEqual([])
 })

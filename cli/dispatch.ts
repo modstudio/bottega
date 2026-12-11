@@ -8,6 +8,7 @@ import {
   type TableStorageReport,
 } from '../shared/storage-lifecycle.ts'
 import { reportLegacyCalls } from './legacy-calls.ts'
+import { type LeadingOverrideFlags, splitLeadingOverrideFlags } from './override-flags.ts'
 import { type CommandRoute, GROUPS, HAND_PARSED_OWNERS, ROUTES, resolveRoute } from './routes.ts'
 import { formatCompositeStorageReport } from './storage-report.ts'
 
@@ -29,6 +30,8 @@ export type BinaryEntries = {
     declarations: readonly TableLifecycle[]
     measurements: TableStorageMeasurement[]
   }>
+  /** Validates and installs the leading override flags for this invocation; throws a refusal. */
+  applyOverrideFlags(flags: LeadingOverrideFlags): Promise<void>
   runExec(argv: string[]): Promise<number>
   askProxy(argv: string[]): Promise<number>
   retrievalSearch(argv: string[]): Promise<void>
@@ -400,11 +403,28 @@ export async function dispatchBinary(
   entries: BinaryEntries,
   version: () => string,
 ): Promise<number> {
-  const input = argv
-  if (input.length === 1 && input[0] === '--version') {
+  if (argv.length === 1 && argv[0] === '--version') {
     console.log(version())
     return 0
   }
+  if (argv.length === 0) {
+    topHelp()
+    return 0
+  }
+  const split = splitLeadingOverrideFlags(argv)
+  if ('refusal' in split) {
+    console.error(split.refusal)
+    return 2
+  }
+  if (Object.keys(split.flags).length > 0) {
+    try {
+      await entries.applyOverrideFlags(split.flags)
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error))
+      return 1
+    }
+  }
+  const input = split.rest
   if (input.length === 0 || (input.length === 1 && helpRequested(input))) {
     topHelp()
     return 0
