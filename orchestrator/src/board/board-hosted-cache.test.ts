@@ -318,9 +318,7 @@ test('reader routing covers local audiences, context, hosted run ids, nobody her
   const clock = Date.parse('2026-10-05T12:02:00.000Z')
   const addressed = (audience: string, reader: string, tags: HostedBoardChange['tags'] = []) =>
     cachedMessageAddressed({ message: message({ audience }), tags }, reader, clock, database)
-  const matching = [
-    { kind: 'path' as const, value: 'orchestrator/src/board/**', origin: 'sender' as const },
-  ]
+  const matching = [{ kind: 'path' as const, value: 'orchestrator/src/board/**', origin: 'sender' as const }]
   const missing = [{ kind: 'path' as const, value: 'hub/web/**', origin: 'sender' as const }]
   expect(await addressed('project:cache-project', 'cache-reader', matching)).toBe(true)
   expect(await addressed('project:cache-project', 'cache-reader', missing)).toBe(false)

@@ -32,7 +32,8 @@ import { recordPresence } from './board-service.ts'
 import { declineBoardSuggestion, postBoardSuggestion } from './board-suggestions.ts'
 import { watchHostedBoard } from './board-watch.ts'
 
-const ARCHITECTS_AUDIENCE_HELP = `recipient; architects means this project, architects:all means every project, architects:<project> names one project, architects:<project>@<machine> narrows one project to a registered machine, architects:all@<machine> narrows every project to one registered machine, and session:<id> names one session; project names containing @ cannot use a machine qualifier; unknown machines list registered names; example: architects:${PLATFORM_SLUG}@mac-studio`
+const ARCHITECTS_AUDIENCE_HELP =
+  'recipient; architects means this project, architects:all means every project, architects:<project> names one project, architects:<project>@<machine> narrows one project to a registered machine, architects:all@<machine> narrows every project to one registered machine, and session:<id> names one session; project names containing @ cannot use a machine qualifier; unknown machines list registered names; example: architects:example-project@mac-studio'
 
 const collectedOption = (flags: string, description: string, initial?: string[]) => {
   const option = repeatable(new Option(flags, description).argParser(collect))
