@@ -203,7 +203,11 @@ function check(): boolean {
     refusalSourceFiles().map((path) => [path, readFileSync(resolve(ROOT, path), 'utf8')]),
   )
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { count: number }
-  const findings = overridePathFindings(files, new Set<string>(PASSABLE_REFUSAL_CODES))
+  const findings = overridePathFindings(
+    files,
+    new Set<string>(PASSABLE_REFUSAL_CODES.filter((code) => !code.startsWith('hook.'))),
+  )
+  // Hook codes carry the grant entry form (hookGrantCommand), which scripts/check-hook-refusals.ts checks.
   const violations = overridePathViolations(findings, baseline)
   const total = findings.options.length + findings.remedies.length
   if (violations.length) {
