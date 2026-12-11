@@ -21,6 +21,33 @@ test('user canon lint measures the entry with its longest generated reference in
   expect(findings.map(({ rule }) => rule)).toContain('canon/size-entry')
 })
 
+test('user canon lint skips repository rules but keeps other personal canon rules', () => {
+  const findings = userCanonLint([
+    {
+      slug: '.agents/reference/servers.md',
+      body: [
+        '---',
+        'description: Server inventory',
+        '---',
+        '',
+        'Current on 2026-12-11.',
+        '`notes/servers.md` `notes/servers.md:setUp` `notes/servers.md#access`',
+        '`STARSHIP_USER` `bun run deploy-all`',
+      ].join('\n'),
+    },
+  ]).findings
+
+  const rules = findings.map(({ rule }) => rule)
+  expect(rules).not.toContain('canon/context-path-glob')
+  expect(rules).not.toContain('canon/reference-path')
+  expect(rules).not.toContain('canon/line-anchor')
+  expect(rules).not.toContain('canon/reference-heading')
+  expect(rules).not.toContain('canon/reference-symbol')
+  expect(rules).not.toContain('canon/reference-code')
+  expect(rules).not.toContain('canon/reference-script')
+  expect(rules).toContain('canon/date')
+})
+
 describe('decideNextCanonSet', () => {
   test('refuses an introduced history line', () => {
     const findings = decideNextCanonSet({
@@ -163,6 +190,20 @@ describe('decideUserCanonImport', () => {
     expect(decision.bootstrap).toBe(true)
     expect(decision.findings.map(({ rule }) => rule)).toContain('canon/numeral')
     expect(decision.findings.map(({ rule }) => rule)).toContain('canon/history')
+  })
+
+  test('allows a personal reference row to cite repository-shaped names', () => {
+    const decision = decideUserCanonImport({
+      current: [],
+      next: [
+        {
+          slug: '.agents/reference/mcp-scoping.md',
+          body: '---\ndescription: MCP scoping\n---\n\nUse `.mcp.json` with `STARSHIP_USER`.\n',
+        },
+      ],
+    })
+
+    expect(decision.findings).toEqual([])
   })
 
   test('does not bootstrap a non-empty owner and returns introduced findings', () => {
