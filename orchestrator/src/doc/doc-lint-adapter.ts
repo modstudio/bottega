@@ -8,7 +8,7 @@ import {
   type DocStatus,
 } from '../../../shared/docs.ts'
 import { gitAt } from '../../../shared/git.ts'
-import { type Refusal, refusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { canonGitRoot, collectCanonLintInput } from '../canon/canon-files.ts'
 import { type Project, projects } from '../project/projects.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
@@ -145,24 +145,25 @@ export function storedDocLintRefusal(
   const otherErrors = introduced.filter(
     ({ level, rule }) => level === 'error' && !shapeRules.has(rule),
   )
-  if (otherErrors.length) return uncodedRefusal(docLintRefusal(doc, introduced)!)
-  const passable = introduced.find(({ rule }) => shapeRules.has(rule))
-  if (passable) {
-    const address = `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
-    const code = DOC_SHAPE_REFUSALS[passable.rule as keyof typeof DOC_SHAPE_REFUSALS]
-    if (code === 'doc.word-limit') {
+  if (!otherErrors.length) {
+    const passable = introduced.find(({ rule }) => shapeRules.has(rule))
+    if (passable) {
+      const address = `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
+      const code = DOC_SHAPE_REFUSALS[passable.rule as keyof typeof DOC_SHAPE_REFUSALS]
+      if (code === 'doc.word-limit') {
+        return refusal(
+          'doc.word-limit',
+          `refusing doc ${address}: ${doc.form} form limit is ${passable.wordLimit} words, but the body has ${passable.wordCount} words`,
+          overrideRemedy('doc.word-limit'),
+        )
+      }
       return refusal(
-        code,
-        `refusing doc ${address}: ${doc.form} form limit is ${passable.wordLimit} words, but the body has ${passable.wordCount} words`,
-        overrideRemedy(code),
+        'doc.form-missing',
+        `refusing doc ${address}: project article has no form`,
+        overrideRemedy('doc.form-missing'),
       )
     }
-    return refusal(
-      code,
-      `refusing doc ${address}: project article has no form`,
-      overrideRemedy(code),
-    )
   }
   const lintRefusal = docLintRefusal(doc, introduced)
-  return lintRefusal ? uncodedRefusal(lintRefusal) : null
+  return lintRefusal ? refusal('doc.lint', lintRefusal, []) : null
 }

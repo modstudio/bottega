@@ -71,9 +71,15 @@ test('clearing a project article form is refused and leaves the stored doc uncha
   })
 
   const refused = await setDoc({
-    ...created,
+    scope: 'project',
+    subject: 'known',
+    slug: 'formed-article',
+    title: 'Formed article',
     form: null,
     body: 'Updated prose.',
+    kind: 'article',
+    audiences: ['technical'],
+    summary: 'An article whose form must not be cleared unnoticed.',
     expectedRevision: created.revision!,
   }).catch((error: unknown) => error)
   expect(refused).toBeInstanceOf(RefusalError)

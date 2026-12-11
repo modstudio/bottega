@@ -3,8 +3,8 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
-  DOC_SHAPE_REFUSALS,
   DOC_SCOPE_ALLOWS_OWNER,
+  DOC_SHAPE_REFUSALS,
   type DocKind,
   type DocScope,
   docScopeHasProjectSubject,
@@ -369,10 +369,7 @@ function revisionRemedy(
 /** Hosted services have no checkout inventory, so they enforce every pure rule except references. */
 export function recordDocLintRefusal(
   next: Pick<LintableDoc, 'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status' | 'form'>,
-  current?: Pick<
-    LintableDoc,
-    'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status' | 'form'
-  >,
+  current?: Pick<LintableDoc, 'scope' | 'subject' | 'slug' | 'body' | 'kind' | 'status' | 'form'>,
 ): string | null {
   const shapeRules: ReadonlySet<string> = new Set(Object.keys(DOC_SHAPE_REFUSALS))
   const lintHostedDoc = (doc: LintableDoc) =>
