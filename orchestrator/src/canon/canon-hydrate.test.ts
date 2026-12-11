@@ -122,6 +122,23 @@ describe('planHydration', () => {
     ).toThrow('canon path collision')
   })
 
+  test('accepts an on-demand user reference row', () => {
+    expect(
+      composeCanonRows(
+        [],
+        [
+          {
+            subject: null,
+            owner: 'user-1',
+            slug: '.agents/reference/servers.md',
+            body: '# Servers',
+          },
+        ],
+        [],
+      ),
+    ).toHaveLength(1)
+  })
+
   test('global and project rows rendering to one path refuse and name both', () => {
     expect(() =>
       composeCanonRows(

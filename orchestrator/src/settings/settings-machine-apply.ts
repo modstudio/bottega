@@ -17,6 +17,7 @@ import {
   emptyHostedUserCanonStoreRefusal,
   emptyUserCanonStoreRefusal,
   planUserCanonHome,
+  targetUserCanonHomes,
   type UserCanonHomePlan,
   userCanonHomePlanDrift,
   userCanonHomesFromEnvironment,
@@ -123,6 +124,7 @@ type Dependencies = {
   runsDirectory: string
   applySettings: typeof applySettingsWrite
   applyCanon: typeof applyUserCanonHomePlans
+  inUseHarnesses(): string[]
   projectPaths(): string[]
   projectFact: typeof registeredProjectScopeFact
   claudeMcpPort(): ClaudeMcpRegistrationAsyncPort | null
@@ -146,7 +148,9 @@ type ApplyOverrides = Partial<Dependencies> & {
   binaryRepositoryRoot?: string | null
 }
 
-function dependencies(overrides: Partial<Dependencies>): Dependencies {
+function dependencies(
+  overrides: Partial<Dependencies> & Pick<Dependencies, 'inUseHarnesses'>,
+): Dependencies {
   const local = overrides.local ?? db(true)
   return {
     environment: process.env,
@@ -423,11 +427,17 @@ function applyUserCanon(
   check: boolean,
   deps: Dependencies,
 ): MachineSettingsApplyResult[] {
-  const homes = userCanonHomesFromEnvironment(deps.environment, deps.runsDirectory).filter(
-    (home) => home.installed,
-  )
-  const planned: Array<{ target: string; plan?: UserCanonHomePlan; error?: unknown }> = homes.map(
-    (home) => {
+  const homes = userCanonHomesFromEnvironment(deps.environment, deps.runsDirectory)
+  const { targeted, skipped } = targetUserCanonHomes(homes, deps.inUseHarnesses())
+  const skippedResults: MachineSettingsApplyResult[] = skipped.map((home) => ({
+    target: `canon ${home.mapping.harness} ${home.path}`,
+    outcome: 'skipped',
+    detail: 'harness not in use',
+    changed: false,
+  }))
+  const installed = targeted.filter((home) => home.installed)
+  const planned: Array<{ target: string; plan?: UserCanonHomePlan; error?: unknown }> =
+    installed.map((home) => {
       const target = `canon ${home.mapping.harness} ${home.path}`
       try {
         return {
@@ -437,68 +447,79 @@ function applyUserCanon(
       } catch (error) {
         return { target, error }
       }
-    },
-  )
+    })
   if (planned.some((item) => item.error !== undefined)) {
-    return planned.map((item) =>
-      item.error === undefined
-        ? {
-            target: item.target,
-            outcome: 'refused',
-            detail: 'not written: canon batch refused',
-            changed: false,
-          }
-        : refusal(item.target, item.error),
-    )
+    return [
+      ...planned.map<MachineSettingsApplyResult>((item) =>
+        item.error === undefined
+          ? {
+              target: item.target,
+              outcome: 'refused',
+              detail: 'not written: canon batch refused',
+              changed: false,
+            }
+          : refusal(item.target, item.error),
+      ),
+      ...skippedResults,
+    ]
   }
   const plans = planned.map((item) => item.plan!)
   const decision = decideUserCanonHomePlanApplication(rows.length, plans)
   if (decision.action === 'refuse-empty-store') {
-    return planned.map((item) => ({
-      target: item.target,
-      outcome: 'refused',
-      condition: 'empty-user-canon-store',
-      detail:
-        source === 'hosted' ? emptyHostedUserCanonStoreRefusal() : emptyUserCanonStoreRefusal(),
-      changed: false,
-    }))
+    return [
+      ...planned.map<MachineSettingsApplyResult>((item) => ({
+        target: item.target,
+        outcome: 'refused',
+        condition: 'empty-user-canon-store',
+        detail:
+          source === 'hosted' ? emptyHostedUserCanonStoreRefusal() : emptyUserCanonStoreRefusal(),
+        changed: false,
+      })),
+      ...skippedResults,
+    ]
   }
   const drift = new Map(planned.map((item) => [item.target, userCanonHomePlanDrift(item.plan!)]))
   if (check) {
-    return planned.map((item) => ({
-      target: item.target,
-      outcome: drift.get(item.target)! > 0 ? 'applied' : 'current',
-      detail: drift.get(item.target)! > 0 ? 'would apply' : undefined,
-      changed: drift.get(item.target)! > 0,
-    }))
+    return [
+      ...planned.map<MachineSettingsApplyResult>((item) => ({
+        target: item.target,
+        outcome: drift.get(item.target)! > 0 ? 'applied' : 'current',
+        detail: drift.get(item.target)! > 0 ? 'would apply' : undefined,
+        changed: drift.get(item.target)! > 0,
+      })),
+      ...skippedResults,
+    ]
   }
   try {
     const applied = deps.applyCanon(decision.plans, deps.environment)
     let backupOffset = 0
-    return planned.map((item) => {
-      const changed = drift.get(item.target)! > 0
-      if (!changed) return { target: item.target, outcome: 'current', changed: false }
-      const backupCount =
-        item.plan!.deletes.length +
-        item.plan!.adopts.length +
-        item.plan!.writes.filter((write) => write.existing).length
-      const backups = applied.backups.slice(backupOffset, backupOffset + backupCount)
-      backupOffset += backupCount
-      return {
-        target: item.target,
-        outcome: 'applied',
-        detail: backups.length ? `backup ${backups.join(', ')}` : 'created new file',
-        changed: true,
-      }
-    })
+    return [
+      ...planned.map<MachineSettingsApplyResult>((item) => {
+        const changed = drift.get(item.target)! > 0
+        if (!changed) return { target: item.target, outcome: 'current', changed: false }
+        const backupCount =
+          item.plan!.deletes.length +
+          item.plan!.adopts.length +
+          item.plan!.writes.filter((write) => write.existing).length
+        const backups = applied.backups.slice(backupOffset, backupOffset + backupCount)
+        backupOffset += backupCount
+        return {
+          target: item.target,
+          outcome: 'applied',
+          detail: backups.length ? `backup ${backups.join(', ')}` : 'created new file',
+          changed: true,
+        }
+      }),
+      ...skippedResults,
+    ]
   } catch (error) {
-    return planned.map((item) => refusal(item.target, error))
+    return [...planned.map((item) => refusal(item.target, error)), ...skippedResults]
   }
 }
 
 export async function applyMachineSettings(
   input: { check: boolean },
-  overrides: ApplyOverrides = {},
+  overrides: ApplyOverrides & Pick<Dependencies, 'inUseHarnesses'>,
 ): Promise<MachineSettingsApplyResult[]> {
   const workerProcess =
     overrides.workerProcess ?? (() => isOrchWorkerProcess(process.env, process.pid))

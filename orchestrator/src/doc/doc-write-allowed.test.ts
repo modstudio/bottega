@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { DOC_SCOPES } from '../../../shared/docs.ts'
 import { renderRefusal } from '../../../shared/refusal.ts'
 import { decideUserCanonImport } from '../canon/canon-write-gate.ts'
@@ -11,6 +11,7 @@ import {
   canonRemovalRefusal,
   decideDocRevisionWrite,
   docWriteProjectName,
+  forcedDocDelivery,
   globalCanonWriteTargets,
   injectPackBudgetRefusal,
   MISSING_HOSTED_REVISION_REMEDY,
@@ -18,10 +19,31 @@ import {
   refuseArticleDelivery,
   refuseCanonWrite,
   refuseMismatchedDocProject,
+  refuseOversizedInject,
   refuseOwnedDocAddress,
   refuseSettingsAddress,
   userCanonWriteTargets,
 } from './doc-write-allowed.ts'
+
+test('canon rows use canon budgets instead of the generic inject threshold', () => {
+  const oversized = {
+    delivery: 'inject' as const,
+    body: 'x'.repeat(9 * 1024),
+    packBytes: 0,
+  }
+  expect(refuseOversizedInject({ ...oversized, scope: 'canon' })).toBeNull()
+  expect(refuseOversizedInject({ ...oversized, scope: 'machine' })).not.toBeNull()
+})
+
+test('user canon delivery follows its shared path tier while project canon stays demand', () => {
+  const user = { scope: 'canon', subject: null, owner: 'user' }
+  expect(forcedDocDelivery({ ...user, slug: 'AGENTS.md' })).toBe('inject')
+  expect(forcedDocDelivery({ ...user, slug: '.agents/rules/style.md' })).toBe('inject')
+  expect(forcedDocDelivery({ ...user, slug: '.agents/reference/servers.md' })).toBe('demand')
+  expect(
+    forcedDocDelivery({ scope: 'canon', subject: PLATFORM_NAME, owner: null, slug: 'AGENTS.md' }),
+  ).toBe('demand')
+})
 
 test('inject pack budget decision includes canon and replaces the addressed document', () => {
   const base = {

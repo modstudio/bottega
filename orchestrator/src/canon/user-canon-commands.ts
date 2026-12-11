@@ -17,13 +17,14 @@ import { projectsIncludingRetired } from '../project/projects.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
 import { assertCurrentMachineHomeWriteAuthority } from '../settings/settings-machine-write-authority.ts'
 import { planCanonImport } from './canon-import-policy.ts'
-import { stripUserCanonManagedMarker } from './user-canon-home.ts'
+import { stripUserCanonManagedMarker, stripUserCanonReferenceIndex } from './user-canon-home.ts'
 import {
   applyUserCanonHomePlans,
   collectUserCanonHome,
   decideUserCanonHomePlanApplication,
   emptyUserCanonStoreRefusal,
   planUserCanonHome,
+  targetUserCanonHomes,
   type UserCanonHomePlan,
   userCanonHomeInstallationStatus,
   userCanonHomeOverridesStatus,
@@ -96,7 +97,7 @@ export async function userCanonImportCommand(
   }
   const rows = files.map(({ slug, text }) => ({
     slug,
-    body: stripUserCanonManagedMarker(text),
+    body: stripUserCanonReferenceIndex(stripUserCanonManagedMarker(text)),
   }))
   const allUserRows = await listDocs({ scope: 'canon', subject: null, owner })
   const collision = nonCurrentCanonCollisionRefusal({
@@ -184,6 +185,7 @@ export async function userCanonHydrateCommand(
   flags: UserCanonFlags,
   presentation: UserCanonPresentation,
   workerProcess = () => isOrchWorkerProcess(process.env, process.pid),
+  inUseHarnesses: readonly string[],
 ): Promise<void> {
   assertUserCanonHydrateFlags(flags)
   const homes = userCanonHomesFromEnvironment(process.env, resolveRunsDirectory(process.env))
@@ -193,7 +195,11 @@ export async function userCanonHydrateCommand(
   const overrideStatus = userCanonHomeOverridesStatus(homes)
   if (overrideStatus) presentation.log(overrideStatus)
   const rows = await listDocs({ scope: 'canon', subject: null, owner, status: 'current' })
-  const plans = homes
+  const { targeted: targetedHomes, skipped } = targetUserCanonHomes(homes, inUseHarnesses)
+  for (const home of skipped) {
+    presentation.log(`${home.mapping.harness} ${home.path}: skipped; harness not in use`)
+  }
+  const plans = targetedHomes
     .filter((home) => {
       const status = userCanonHomeInstallationStatus(home)
       if (status) presentation.log(status)

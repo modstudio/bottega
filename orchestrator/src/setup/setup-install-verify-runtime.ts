@@ -8,7 +8,10 @@ import { assetPath } from '../../../shared/install-root.ts'
 import { recordSignInRemedy } from '../../../shared/record-remedies.ts'
 import { runtimeAssetPath, runtimeAssetRoot } from '../../../shared/runtime-assets.ts'
 import { resolveRunsDirectory } from '../../../shared/state-directory.ts'
-import { userCanonHomesFromEnvironment } from '../canon/user-canon-home-files.ts'
+import {
+  targetUserCanonHomes,
+  userCanonHomesFromEnvironment,
+} from '../canon/user-canon-home-files.ts'
 import {
   claudeHomeFromEnvironment,
   managedSettingsPaths,
@@ -17,15 +20,16 @@ import {
   userSettingsPath,
 } from '../settings/settings-files.ts'
 import {
-  applyMachineSettings,
   type MachineSettingsApplyResult,
   settingsApplyDecision,
   settingsApplyLockSkipped,
 } from '../settings/settings-machine-apply.ts'
+import { applyCurrentMachineSettings } from '../settings/settings-machine-apply-runtime.ts'
 import {
   productHookDeclarationsForSubagentChoice,
   SCRIPT_FILES,
 } from '../settings/settings-machine-hooks.ts'
+import { currentInUseHarnesses } from './setup-in-use-harnesses-runtime.ts'
 import {
   type SetupInstallSettingsFileFact,
   type SetupInstallVerifyFacts,
@@ -36,6 +40,7 @@ export type SetupInstallVerifyAdapters = {
   applySettings?: () => Promise<MachineSettingsApplyResult[]>
   facts?: (subagentHooks: MachineSettingsApplyResult['subagentHooks']) => SetupInstallVerifyFacts
   prepareRuntime?: () => void
+  inUseHarnesses?: () => string[]
 }
 
 const SIGN_IN_FOLLOW_UP =
@@ -60,9 +65,10 @@ function readSettingsFact(
   return { path, kind, required, ...readSettingsJsonLenient(path) }
 }
 
-function gatherSetupInstallVerifyFacts(
+export function gatherSetupInstallVerifyFacts(
   environment: NodeJS.ProcessEnv = process.env,
   subagentHooks: MachineSettingsApplyResult['subagentHooks'],
+  inUseHarnesses: Iterable<string>,
 ): SetupInstallVerifyFacts {
   const installRoot = assetPath()
   const claudeHome = claudeHomeFromEnvironment(environment)
@@ -91,10 +97,11 @@ function gatherSetupInstallVerifyFacts(
       executable,
     }
   })
-  const homes = userCanonHomesFromEnvironment(
-    environment,
-    resolveRunsDirectory(environment),
-  ).filter((home) => home.installed)
+  const { targeted } = targetUserCanonHomes(
+    userCanonHomesFromEnvironment(environment, resolveRunsDirectory(environment)),
+    inUseHarnesses,
+  )
+  const homes = targeted.filter((home) => home.installed)
   const settingsFiles = [
     readSettingsFact(userSettingsPath(claudeHome), 'user', true),
     readSettingsFact(userLocalSettingsPath(claudeHome), 'local-machine', false),
@@ -135,7 +142,9 @@ export async function applySetupInstallVerify(
   const prepareRuntime =
     adapters.prepareRuntime ?? (() => runtimeAssetPath('orchestrator/hooks/session-start.py'))
   prepareRuntime()
-  const results = await (adapters.applySettings ?? (() => applyMachineSettings({ check: false })))()
+  const results = await (
+    adapters.applySettings ?? (() => applyCurrentMachineSettings({ check: false }))
+  )()
   if (results.some(settingsApplyLockSkipped)) {
     throw new Error(
       `settings apply skipped: another settings apply holds the settings-apply lock; ` +
@@ -157,7 +166,11 @@ export async function applySetupInstallVerify(
   const checks = verifySetupInstall(
     adapters.facts
       ? adapters.facts(subagentHooks)
-      : gatherSetupInstallVerifyFacts(process.env, subagentHooks),
+      : gatherSetupInstallVerifyFacts(
+          process.env,
+          subagentHooks,
+          (adapters.inUseHarnesses ?? currentInUseHarnesses)(),
+        ),
   )
   if (checks.some((check) => !check.ok)) throw new Error(renderedChecks(checks, true))
   return {

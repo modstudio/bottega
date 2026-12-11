@@ -1,6 +1,6 @@
 /** Resolves hosted document fields that an omitted write keeps from the stored row. */
 import type { DocAudiences, DocKind } from '../../../shared/docs.ts'
-import type { DocDelivery } from '../doc/doc-write-allowed.ts'
+import { type DocDelivery, forcedDocDelivery } from '../doc/doc-write-allowed.ts'
 import { recordDocAudiences } from './record-doc-audiences.ts'
 
 type StoredDocRow = Record<string, unknown>
@@ -10,10 +10,23 @@ export function storedDocKind(input: { kind?: DocKind }, existing?: StoredDocRow
 }
 
 export function storedDocDelivery(
-  input: { delivery?: DocDelivery },
+  input: {
+    scope: string
+    subject: string | null
+    owner?: string | null
+    slug: string
+    delivery?: DocDelivery
+  },
   existing?: StoredDocRow,
 ): DocDelivery {
+  const forced = forcedDocDelivery({
+    scope: input.scope,
+    subject: input.subject,
+    owner: input.owner ?? null,
+    slug: input.slug,
+  })
   return (
+    forced ??
     input.delivery ??
     (existing?.delivery == null ? 'inject' : (String(existing.delivery) as DocDelivery))
   )

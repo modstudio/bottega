@@ -18,10 +18,10 @@ import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { addAgent, refreshAgents, removeAgent } from '../agent/agent-registry.ts'
 import { setDoc } from '../doc/docs.ts'
 import { upsertProject } from '../project/projects.ts'
-import { dispatchCanonCommand } from './canon-commands.ts'
+import { canonLintCommand, dispatchCanonCommand } from './canon-commands.ts'
 import { userCanonHydrateCommand } from './user-canon-commands.ts'
 
-test('user canon list reads the hosted row when the local mirror is empty', async () => {
+test('user canon list and lint read the hosted row when the local mirror is empty', async () => {
   const priorRecordApiUrl = process.env.BOTTEGA_RECORD_API_URL
   const owner = newRecordId()
   const session = memoryRecordSession()
@@ -30,9 +30,9 @@ test('user canon list reads the hosted row when the local mirror is empty', asyn
     scope: 'canon',
     subject: null,
     owner,
-    slug: 'AGENTS.md',
-    title: 'User instructions',
-    body: 'Hosted user instructions.',
+    slug: '.agents/reference/large.md',
+    title: 'Large user reference',
+    body: 'x'.repeat(16 * 1024 + 1),
     delivery: 'inject',
     status: 'current',
     kind: 'working',
@@ -65,7 +65,16 @@ test('user canon list reads the hosted row when the local mirror is empty', asyn
       { has: (name) => name === 'user', flag: () => undefined },
       { log: (...parts) => output.push(parts.join(' ')), exitCode: () => {}, cwd: process.cwd },
     )
-    expect(output.filter((line) => line.includes('AGENTS.md'))).toHaveLength(1)
+    expect(output.filter((line) => line.includes('.agents/reference/large.md'))).toHaveLength(1)
+
+    const lintOutput: string[] = []
+    await canonLintCommand(
+      { has: (name) => name === 'user' || name === 'json', flag: () => undefined },
+      { log: (...parts) => lintOutput.push(parts.join(' ')), exitCode: () => {}, cwd: process.cwd },
+    )
+    expect(JSON.parse(lintOutput[0]!).findings).toContainEqual(
+      expect.objectContaining({ rule: 'canon/size-reference' }),
+    )
   } finally {
     installRecordSessionRunner(null)
     installRecordApiClient(createMemoryRecordApiClient())
@@ -80,6 +89,7 @@ test('user canon hydrate refuses writes from a worker process', async () => {
       { has: () => false },
       { log: () => {}, exitCode: () => {} },
       () => true,
+      [],
     ),
   ).rejects.toThrow(
     `refusing doc canon hydrate --user from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} doc canon hydrate --user`,
@@ -100,6 +110,7 @@ test('user canon hydrate with zero rows and no installed home names the empty-st
         { has: (name) => name === 'check' },
         { log: () => {}, exitCode: () => {} },
         () => false,
+        [],
       ),
     ).rejects.toThrow(
       `refusing user canon hydration: no user canon rows have arrived in this store; run \`${PLATFORM_SLUG} record push\``,

@@ -13,11 +13,11 @@ import { reportCheckedOutHostedProjects } from '../project/project-checkout-adop
 import { adoptAllHostedProjectIdentities, formatProjectRelink } from '../project/project-relink.ts'
 import { RefusalError } from '../refusal-error.ts'
 import {
-  applyMachineSettings,
   type MachineSettingsApplyResult,
   printMachineSettingsApplyResults,
   settingsApplyLockSkipped,
 } from '../settings/settings-machine-apply.ts'
+import { applyCurrentMachineSettings } from '../settings/settings-machine-apply-runtime.ts'
 import { activeSpaceInvariant } from './active-space-invariant.ts'
 import { rememberHostedRecord } from './install-binding-write.ts'
 import {
@@ -51,7 +51,7 @@ type SignedInMachineSetupDependencies = {
 }
 
 const signedInMachineSetupDependencies: SignedInMachineSetupDependencies = {
-  applySettings: () => applyMachineSettings({ check: false }),
+  applySettings: () => applyCurrentMachineSettings({ check: false }),
 }
 
 type VerificationEmailAction =

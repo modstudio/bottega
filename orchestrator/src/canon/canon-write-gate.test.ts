@@ -5,9 +5,21 @@ import {
   decideCanonRemoval,
   decideNextCanonSet,
   decideUserCanonImport,
+  userCanonLint,
 } from './canon-write-gate.ts'
 
 const inputs = { trackedPaths: [], packageScripts: [], sourceTexts: [] }
+
+test('user canon lint measures the entry with its longest generated reference index', () => {
+  const findings = userCanonLint([
+    { slug: 'AGENTS.md', body: 'a'.repeat(16 * 1024 - 100) },
+    {
+      slug: '.agents/reference/long.md',
+      body: '---\ndescription: A reference description long enough to exceed the entry budget\n---\n',
+    },
+  ]).findings
+  expect(findings.map(({ rule }) => rule)).toContain('canon/size-entry')
+})
 
 describe('decideNextCanonSet', () => {
   test('refuses an introduced history line', () => {
@@ -160,6 +172,20 @@ describe('decideUserCanonImport', () => {
     })
     expect(decision.bootstrap).toBe(false)
     expect(decision.findings.map(({ rule }) => rule)).toContain('canon/history')
+  })
+
+  test('refuses an oversized user reference row at write', () => {
+    const decision = decideUserCanonImport({
+      current: [{ slug: 'AGENTS.md', body: 'Current rule.' }],
+      next: [
+        { slug: 'AGENTS.md', body: 'Current rule.' },
+        { slug: '.agents/reference/large.md', body: 'x'.repeat(16 * 1024 + 1) },
+      ],
+    })
+    expect(decision.findings).toContainEqual(
+      expect.objectContaining({ rule: 'canon/size-reference' }),
+    )
+    expect(canonFindingsRefusal(decision.findings)).not.toBeNull()
   })
 
   test('reports a clock time as a warning without refusing the user canon decision', () => {

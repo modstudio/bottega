@@ -438,6 +438,7 @@ export const importBoundaries: ImportBoundary[] = [
       '../settings/settings.ts',
       '../../../shared/docs.ts',
       '../../../shared/refusal.ts',
+      '../../../shared/user-canon-home.ts',
       './doc-lint.ts',
       './doc-generator.ts',
     ],

@@ -15,7 +15,7 @@ import {
   type HarnessLoadFacts,
   planHarnessLoad,
 } from './canon-load.ts'
-import { mapUserCanonPath } from './user-canon-home.ts'
+import { longestUserCanonRenderedEntry, mapUserCanonPath } from './user-canon-home.ts'
 
 type Row = { slug: string; body: string }
 export type WorkflowStepBody = { slug: string; body: string }
@@ -27,13 +27,21 @@ export function hasRefusingCanonFindings(findings: CanonFinding[]): boolean {
 const SYNTHETIC_REPO = '/repo'
 const SYNTHETIC_CLAUDE_HOME = '/home/.claude'
 
-function userCanonLint(rows: Row[]): CanonFinding[] {
-  return lintCanon({
-    files: rows.map(({ slug, body }) => ({ path: slug, text: body })),
+export function userCanonLint(rows: Row[]): ReturnType<typeof lintCanon> {
+  const longestEntry = longestUserCanonRenderedEntry(rows)
+  const result = lintCanon({
+    files: rows.map(({ slug, body }) => ({
+      path: slug,
+      text: slug === 'AGENTS.md' && longestEntry !== null ? longestEntry : body,
+    })),
     trackedPaths: [],
     packageScripts: [],
     sourceTexts: [],
-  }).findings.filter(({ rule }) => rule !== 'canon/size-always-on')
+  })
+  return {
+    ...result,
+    findings: result.findings.filter(({ rule }) => rule !== 'canon/size-always-on'),
+  }
 }
 
 function repoLoadCandidates(rows: Row[]): Array<{ path: string; text: string; realPath: string }> {
@@ -222,7 +230,7 @@ export function decideUserCanonImport(input: {
   const bootstrap = input.current.length === 0
   const findings: CanonFinding[] = []
   const changedFindings = (current: Row[], next: Row[]) =>
-    introducedCanonFindings(userCanonLint(current), userCanonLint(next))
+    introducedCanonFindings(userCanonLint(current).findings, userCanonLint(next).findings)
   for (const around of surroundings) {
     if (bootstrap) {
       findings.push(...changedFindings([], input.next))

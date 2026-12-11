@@ -239,7 +239,7 @@ import rendered canon into the store
 
 ## bottega doc canon lint
 
-**Synopsis:** `bottega doc canon lint [--cwd <value>] [--project <value>] [--baseline <value>] [--strict] [--write-baseline] [--json]`
+**Synopsis:** `bottega doc canon lint [--cwd <value>] [--project <value>] [--user] [--baseline <value>] [--strict] [--write-baseline] [--json]`
 
 lint canon files and budgets
 
@@ -247,6 +247,7 @@ lint canon files and budgets
 
 - `--cwd <value>`: use this working directory
 - `--project <value>`: select a project
+- `--user`: address the signed-in user document
 - `--baseline <value>`: use this canon lint baseline
 - `--strict`: fail when canon lint findings remain
 - `--write-baseline`: write the canon lint baseline

@@ -23,11 +23,14 @@ function registerSettingsSources(settings: Command): void {
     .description('apply managed settings and canon to installed harnesses')
     .option('--check', 'report machine settings drift without writing files')
     .action(async (options) => {
-      const { applyMachineSettings, printMachineSettingsApplyResults } = await import(
+      const { printMachineSettingsApplyResults } = await import(
         '../settings/settings-machine-apply.ts'
       )
+      const { applyCurrentMachineSettings } = await import(
+        '../settings/settings-machine-apply-runtime.ts'
+      )
       const check = Boolean(options.check)
-      const results = await applyMachineSettings({ check })
+      const results = await applyCurrentMachineSettings({ check })
       printMachineSettingsApplyResults(results, log)
       if (results.some((result) => result.outcome === 'refused' || (check && result.changed))) {
         process.exitCode = 1

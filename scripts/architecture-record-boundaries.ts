@@ -58,6 +58,7 @@ export const recordAuthCommandBoundaries: ImportBoundary[] = [
       '../project/project-checkout-adoption.ts',
       '../project/project-relink.ts',
       '../settings/settings-machine-apply.ts',
+      '../settings/settings-machine-apply-runtime.ts',
       './install-binding-write.ts',
       './record-api-client.ts',
       './record-email-verification-client.ts',

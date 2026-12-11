@@ -350,6 +350,7 @@ export const settingsModules: SettingsModule[] = [
     '../settings/settings-commands.ts',
     '../settings/settings-env-commands.ts',
     '../settings/settings-machine-apply.ts',
+    '../settings/settings-machine-apply-runtime.ts',
     '../settings/settings-machine-permissions.ts',
     '../settings/settings-subagents.ts',
     './support.ts',
@@ -422,6 +423,10 @@ export const settingsModules: SettingsModule[] = [
     './settings-machine-scope.ts',
     './settings-machine-write-authority.ts',
     './settings-write.ts',
+  ]),
+  module('orchestrator/src/settings/settings-machine-apply-runtime.ts', [
+    '../setup/setup-in-use-harnesses-runtime.ts',
+    './settings-machine-apply.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-projects.ts', [
     'node:fs',

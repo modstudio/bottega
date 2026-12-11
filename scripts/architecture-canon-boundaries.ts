@@ -130,8 +130,9 @@ const canonCommandBoundarySpecs: ImportBoundary[] = [
       `${source}canon-stored-rows.ts`,
       `${source}canon-mirror.ts`,
       `${source}user-canon-commands.ts`,
-      'orchestrator/src/agent/agent-registry.ts',
       'orchestrator/src/agent/worker-launch-env.ts',
+      'orchestrator/src/agent/agent-registry.ts',
+      'orchestrator/src/setup/setup-in-use-harnesses-runtime.ts',
       'orchestrator/src/doc/docs.ts',
       'orchestrator/src/doc/doc-authoritative-read.ts',
       'orchestrator/src/doc/doc-read-store.ts',
@@ -371,7 +372,13 @@ const userCanonBoundarySpecs: ImportBoundary[] = [
   {
     name: 'user-canon-home-boundary',
     file: `${source}user-canon-home.ts`,
-    allowed: ['node:path', 'shared/brand.ts', 'shared/user-canon-home.ts'],
+    allowed: [
+      'node:path',
+      'shared/brand.ts',
+      'shared/canon-frontmatter.ts',
+      'shared/user-canon-home.ts',
+      `${source}canon-budget.ts`,
+    ],
     typeOnlyAllowed: [],
     reason:
       'Keep user canon home mapping and hydration decisions pure and independent of filesystems, stores, commands, and processes.',

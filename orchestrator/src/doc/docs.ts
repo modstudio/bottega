@@ -114,6 +114,7 @@ import {
   canonFindingsRefusal,
   canonFindingWarnings,
   consumeDocBody,
+  type DocDelivery,
   docWriteProjectName,
   forcedDocDelivery,
   globalCanonWriteTargets,
@@ -187,6 +188,7 @@ function assertIndividualInjectSize(input: PackSizeInput): void {
     bytes: number
   }
   const refusal = refuseOversizedInject({
+    scope: input.scope,
     delivery: 'inject',
     body: input.body,
     forceInject: input.forceInject,
@@ -481,6 +483,19 @@ async function resolvedDocWriteState(
   return { owner, target, prior }
 }
 
+function effectiveDocDelivery(
+  input: DocWriteInput,
+  owner: string | null,
+  prior: DocWriteTarget['doc'],
+): DocDelivery {
+  return (
+    forcedDocDelivery({ scope: input.scope, subject: input.subject, owner, slug: input.slug }) ??
+    input.delivery ??
+    prior?.delivery ??
+    'inject'
+  )
+}
+
 async function writeDocWithOp(
   input: DocWriteInput,
   requestedOp?: 'import',
@@ -488,7 +503,7 @@ async function writeDocWithOp(
 ): Promise<WrittenDoc> {
   const [secretScan, identity] = docWritePrelude(input)
   const { owner, target, prior } = await resolvedDocWriteState(input, suppliedState)
-  const delivery = forcedDocDelivery(input.scope) ?? input.delivery ?? prior?.delivery ?? 'inject'
+  const delivery = effectiveDocDelivery(input, owner, prior)
   const kind = input.kind ?? prior?.kind ?? 'working'
   const projectName = docWriteProjectName(input.scope, input.subject)
   const articleFields = resolveLocalDocArticleFields(input, prior, kind, projectName)
