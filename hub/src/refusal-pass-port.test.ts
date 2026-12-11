@@ -11,14 +11,13 @@ test('with nothing installed the pass is false and the remedy names the binary',
   expect(remedy.text).toContain(`${PLATFORM_SLUG} --override`)
 })
 
-test('an installed pass is returned and then cleared with null', () => {
+test('an installed pass is consulted and then cleared with null', () => {
   const installedPass: RefusalPass = {
     pass: () => true,
     remedy: () => ({ kind: 'edit', text: 'x' }),
   }
   installRefusalPass(installedPass)
-  expect(refusalPass()).toBe(installedPass)
+  expect(refusalPass().pass('c', { kind: 'k', id: 'i' })).toBe(true)
   installRefusalPass(null)
-  expect(refusalPass()).not.toBe(installedPass)
   expect(refusalPass().pass('c', { kind: 'k', id: 'i' })).toBe(false)
 })

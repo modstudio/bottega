@@ -1,5 +1,9 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, beforeAll, expect, test } from 'bun:test'
+import { DB_PATH } from '../orchestrator/src/database/db.ts'
+import { applyMigrations } from '../orchestrator/src/database/migrations.ts'
 import { installOverrideRequest } from '../orchestrator/src/refusal-override/refusal-override-pass.ts'
+import { registerStandardRuntime } from '../orchestrator/src/runtime/runtime-registration.ts'
 import { setMachineValue } from '../shared/machine-config.ts'
 import { cliRefusalPass } from './refusal-pass-adapter.ts'
 
@@ -7,6 +11,14 @@ const subject = { kind: 'task', id: 'DEV-1' }
 
 beforeAll(() => {
   setMachineValue('machine.id', '01990000-0000-7000-8000-0000000000aa')
+  registerStandardRuntime()
+  const database = new Database(DB_PATH, { create: true })
+  try {
+    database.exec('PRAGMA foreign_keys = ON;')
+    applyMigrations(database)
+  } finally {
+    database.close()
+  }
 })
 
 afterEach(() => installOverrideRequest(null))

@@ -20,7 +20,9 @@ export function splitLeadingOverrideFlags(
     const flag = FLAG_NAMES.find((candidate) => name === `--${candidate}`)
     if (!flag) break
     if (equals !== -1) {
-      flags[flag] = token.slice(equals + 1)
+      const given = token.slice(equals + 1)
+      if (flags[flag] !== undefined) return repeated(name, flags[flag], given)
+      flags[flag] = given
       index += 1
       continue
     }
@@ -34,6 +36,7 @@ export function splitLeadingOverrideFlags(
           }),
         ),
       }
+    if (flags[flag] !== undefined) return repeated(name, flags[flag], value)
     flags[flag] = value
     index += 2
   }
@@ -48,4 +51,16 @@ export function splitLeadingOverrideFlags(
       ),
     }
   return { flags, rest }
+}
+
+function repeated(name: string, first: string, second: string): { refusal: string } {
+  return {
+    refusal: renderRefusal(
+      refusal(
+        'cli.override-flag-repeated',
+        `${name} may be supplied only once; received ${first} and ${second}`,
+        { kind: 'edit', text: `give ${name} once, before the command` },
+      ),
+    ),
+  }
 }

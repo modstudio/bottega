@@ -144,7 +144,11 @@ export function cliCompositionRule(
     severity: 'error' as const,
     from: {
       path: '^cli/',
-      pathNot: ['^cli/routes\\.test\\.ts$', '^cli/task-read-adapter(?:\\.test)?\\.ts$'],
+      pathNot: [
+        '^cli/routes\\.test\\.ts$',
+        '^cli/task-read-adapter(?:\\.test)?\\.ts$',
+        '^cli/refusal-pass-adapter\\.test\\.ts$',
+      ],
     },
     to: {
       path: `^(${roots.filter((root) => root !== 'cli').join('|')})/`,

@@ -14,10 +14,11 @@ test('no leading flag returns argv unchanged', () => {
   })
 })
 
-test('a repeated flag takes the last value and --ruling is read', () => {
-  expect(
-    splitLeadingOverrideFlags(['--reason', 'one', '--reason=two', '--ruling', 'q1', 'x']),
-  ).toEqual({ flags: { reason: 'two', ruling: 'q1' }, rest: ['x'] })
+test('--ruling is read beside the other flags', () => {
+  expect(splitLeadingOverrideFlags(['--reason=two', '--ruling', 'q1', 'x'])).toEqual({
+    flags: { reason: 'two', ruling: 'q1' },
+    rest: ['x'],
+  })
 })
 
 test('a flag at the end with no value refuses with the form', () => {
@@ -32,4 +33,15 @@ test('flags with no command refuse and name the form', () => {
   const result = splitLeadingOverrideFlags(['--override=a.b'])
   expect(result).toHaveProperty('refusal')
   expect(JSON.stringify(result)).toContain('cli.override-flags-without-command')
+})
+
+test('a repeated leading flag refuses in both forms', () => {
+  for (const argv of [
+    ['--reason', 'a', '--reason', 'b', 'pr'],
+    ['--reason=a', '--reason', 'b', 'pr'],
+    ['--reason', 'a', '--reason=b', 'pr'],
+  ]) {
+    const result = splitLeadingOverrideFlags(argv)
+    expect(JSON.stringify(result)).toContain('cli.override-flag-repeated')
+  }
 })
