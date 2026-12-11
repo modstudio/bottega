@@ -38,7 +38,7 @@ export type LintableDoc = {
 
 type DocShapeRule = 'doc/form-missing' | 'doc/word-limit'
 
-export const DOC_SHAPE_REFUSALS = {
+const DOC_SHAPE_REFUSALS = {
   'doc/form-missing': {
     code: 'doc.form-missing',
     condition: () => 'project article has no form',
