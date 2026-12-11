@@ -428,8 +428,8 @@ describe('local task tracker', () => {
     ).toEqual([])
     expect(
       duplicateCandidates(
-        [{ ...row('DEV-1', 'open', 'x y z w'), status_category: 'done' as const }],
-        'x y z w',
+        [{ ...row('DEV-1', 'open', 'alpha beta gamma'), status_category: 'done' as const }],
+        'alpha beta gamma',
       ),
     ).toEqual([])
   })
