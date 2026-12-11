@@ -1,7 +1,7 @@
-import { expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { afterEach, expect, test } from 'bun:test'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { transferRunMutationOwnership } from '../run/run-authority.ts'
 import { adoptSessionRuns, formatSessionAdoption } from './session-adopt.ts'
 
@@ -90,8 +90,69 @@ test('refuses self, a live owner, and unestablished liveness', () => {
       machine,
     }),
   ).toThrow(
-    `session unknown-owner owner process evidence could not be established (process candidates unknown; last_seen unknown), so neither standard nor cut-off consent can apply; the operator rules the takeover by running ${PLATFORM_SLUG} doc resumes and, if that session has a resume brief, ${PLATFORM_SLUG} doc consume <slug> --scope resume --subject <subject>; otherwise this remains a refusal for the operator`,
+    /session unknown-owner owner process evidence could not be established \(process candidates unknown; last_seen unknown\), so neither standard nor cut-off consent can apply\nrefusal: session\.adopt-owner-unproven\ncleared by: if that session has a resume brief[\s\S]*cleared by: rerun with \S+ --override session\.adopt-owner-unproven --reason/,
   )
+})
+
+const unprovenOwner = {
+  now: Date.parse('2026-10-24T02:00:00.000Z'),
+  probe: () => ({ alive: false, startTime: null }),
+  machine,
+}
+
+afterEach(() => installOverrideRequest(null))
+
+test('an owner whose process cannot be established is adopted only through the override entry', () => {
+  const root = addRun({ agent: 'codex', job: 'implement', status: 'ok', session: 'unproven' })
+  const adopt = () =>
+    adoptSessionRuns('unproven', 'owner is gone', {
+      database: db(),
+      actor: 'successor',
+      ...unprovenOwner,
+    })
+  expect(adopt).toThrow('refusal: session.adopt-owner-unproven')
+
+  installOverrideRequest({
+    code: 'session.adopt-owner-unproven',
+    reason: 'the user confirmed the owner is gone',
+    type: 'user',
+    rulingId: null,
+  })
+  const report = adopt()
+
+  expect(report).toMatchObject({ consent: 'cut-off', totalRuns: 1 })
+  expect(report.runs[0]?.recordId).toBe(root)
+  expect(
+    db()
+      .query(
+        "SELECT code,subject_kind,subject_id,type FROM refusal_override WHERE code LIKE 'session.%'",
+      )
+      .all(),
+  ).toEqual([
+    {
+      code: 'session.adopt-owner-unproven',
+      subject_kind: 'session',
+      subject_id: 'unproven',
+      type: 'user',
+    },
+  ])
+})
+
+test('a bypass override does not adopt an unproven owner', () => {
+  addRun({ agent: 'codex', job: 'implement', status: 'ok', session: 'unproven-bypass' })
+  installOverrideRequest({
+    code: 'session.adopt-owner-unproven',
+    reason: 'an agent wants it',
+    type: 'bypass',
+    rulingId: null,
+  })
+  expect(() =>
+    adoptSessionRuns('unproven-bypass', 'agent attempt', {
+      database: db(),
+      actor: 'successor',
+      ...unprovenOwner,
+    }),
+  ).toThrow('refusal: refusal-override.user-only')
 })
 
 test('cut-off adopts only when recent last_seen is the sole reason liveness is unknown', () => {

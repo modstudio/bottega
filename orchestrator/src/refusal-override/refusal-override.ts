@@ -136,3 +136,19 @@ export function recordRefusalOverride(
   }, database)
   return recordId
 }
+
+/** Asks whether `session` holds an accepted override of `code` for this subject; false when none was recorded. */
+export function hasAcceptedRefusalOverride(
+  database: Database,
+  query: { code: string; subjectKind: string; subjectId: string; sessionId: string },
+): boolean {
+  return (
+    database
+      .query<{ record_id: string }, [string, string, string, string]>(
+        `SELECT record_id FROM refusal_override
+         WHERE code=? AND subject_kind=? AND subject_id=? AND session_id=? AND disposition='accepted'
+         LIMIT 1`,
+      )
+      .get(query.code, query.subjectKind, query.subjectId, query.sessionId) !== null
+  )
+}

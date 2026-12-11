@@ -135,3 +135,7 @@ export function write(value: string): void {
 export async function drainStdout(): Promise<void> {
   while (pending.length) await Promise.all(pending.splice(0))
 }
+
+/** The help sentence that names the user's override entry for a turn refused for lack of an open workflow cursor. */
+export const unboundEntryHelp = (verb: string): string =>
+  `; a turn without its open workflow cursor is refused, and the user passes it with ${PLATFORM_SLUG} --override dispatch.unbound-run --reason "<why>" [--ruling <question id>] run ${verb} ...`

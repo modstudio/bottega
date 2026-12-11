@@ -38,6 +38,7 @@ import {
   checkKeyedRunCursorAdmission,
   keyedCursorOption,
   type OpenKeyedRunCursors,
+  type PassUnboundRun,
 } from './keyed-run-cursor-admission.ts'
 import { decideProbeLaunchOverrides } from './probe-launch-overrides.ts'
 import { type ReviewLensPackInputs, reviewLensPrompt } from './review-lens-prompt.ts'
@@ -197,9 +198,9 @@ type DispatchPresentation = {
     notice: string | null
   }
   resolveDispatchOptions(jobName: string): Promise<DispatchOptions>
-  harnessCursorAdapter(fromOperator: boolean): {
+  harnessCursorAdapter(): {
     harnessSession: string | null
-    overridePersonName: string | null
+    passUnbound: PassUnboundRun
     readOpenCursors: OpenKeyedRunCursors
   }
   lookupTaskKey: TaskKeyLookup
@@ -230,12 +231,10 @@ async function keyedRunCursorWarningForDispatch(input: {
   project: string | null
   bindingPresent: boolean
   writesRepo: boolean
-  overrideReason: string | undefined
-  fromOperator: boolean
   cursor?: number
   adapter: DispatchPresentation['harnessCursorAdapter']
 }) {
-  const { harnessSession, overridePersonName, readOpenCursors } = input.adapter(input.fromOperator)
+  const { harnessSession, passUnbound, readOpenCursors } = input.adapter()
   const decision = await checkKeyedRunCursorAdmission(
     {
       turn: 'start',
@@ -243,13 +242,12 @@ async function keyedRunCursorWarningForDispatch(input: {
       project: input.project,
       bindingPresent: input.bindingPresent,
       writesRepo: input.writesRepo,
-      overrideReason: input.overrideReason,
-      fromOperator: input.fromOperator,
-      overridePersonName,
       harnessSession,
       cursor: input.cursor,
+      carriedPass: false,
     },
     readOpenCursors,
+    passUnbound,
   )
   if (decision.kind === 'refuse') throw new Error(decision.message)
   return {
@@ -270,8 +268,6 @@ async function cursorWarningFor(
     project,
     bindingPresent: Boolean(binding),
     writesRepo,
-    overrideReason: flags.flag('override-unbound'),
-    fromOperator: flags.has('from-operator'),
     cursor: keyedCursorOption(flags.flag('cursor')),
     adapter: presentation.harnessCursorAdapter,
   })

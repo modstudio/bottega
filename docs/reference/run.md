@@ -95,7 +95,7 @@ release a terminal run worktree and its claims
 
 **Synopsis:** `bottega run continue <id> [message...]`
 
-continue a finished run as another turn
+continue a finished run as another turn; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason "<why>" [--ruling <question id>] run continue ...
 
 ### Options
 
@@ -248,9 +248,9 @@ collect a finished run result
 
 ## bottega run retry
 
-**Synopsis:** `bottega run retry <id> [--agent <value>] [--model <value>] [--follow] [--detach] [--quiet] [--cursor <number>] [--override-unbound <reason>] [--from-operator]`
+**Synopsis:** `bottega run retry <id> [--agent <value>] [--model <value>] [--follow] [--detach] [--quiet] [--cursor <number>]`
 
-retry a failed run with its saved prompt
+retry a failed run with its saved prompt; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason "<why>" [--ruling <question id>] run retry ...
 
 ### Options
 
@@ -260,8 +260,6 @@ retry a failed run with its saved prompt
 - `--detach`: return after starting the retry
 - `--quiet`: suppress collection guidance and followed output
 - `--cursor <number>`: select the held workflow cursor for this keyed retry
-- `--override-unbound <reason>`: override keyed cursor admission
-- `--from-operator`: attest that a person, not an agent, requested the override
 
 ### Related
 
@@ -315,7 +313,7 @@ report subagent spawn-gate decisions
 
 **Synopsis:** `bottega run start <job> [prompt...]`
 
-dispatch a job to a routed agent
+dispatch a job to a routed agent; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason "<why>" [--ruling <question id>] run start ...
 
 ### Options
 

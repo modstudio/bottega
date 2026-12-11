@@ -3,9 +3,12 @@
 
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { callerIdentity, db, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { machineId } from '../record/machine-identity.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { transferRunMutationOwnership } from '../run/run-authority.ts'
 import { enqueueRunRecord } from '../run/run-outbox.ts'
 import {
@@ -159,18 +162,21 @@ function currentFailureOwners(
   }))
 }
 
+/** The ruling on the owner's evidence: the consent to proceed under, or an unproven owner only the override entry passes. */
+type AdoptionConsentRuling = { consent: SessionAdoptionConsent } | { passable: Error }
+
 function assertAdoptionConsent(
   target: string,
   evidence: SessionLivenessEvidence,
   consent: SessionAdoptionConsent,
-): void {
+): AdoptionConsentRuling {
   const closeOut = `the owner runs ${PLATFORM_SLUG} session close-out --session ${target}`
   if (evidence.ownerProcess === 'live')
     throw new Error(
       `session ${target} is live (${formatSessionLivenessEvidence(evidence)}); ${closeOut} before adoption`,
     )
-  if (evidence.ownerProcess !== 'unknown' || consent === 'resume-handoff') return
-  if (evidence.unknownCause.kind === 'recently-seen' && consent === 'cut-off') return
+  if (evidence.ownerProcess !== 'unknown' || consent === 'resume-handoff') return { consent }
+  if (evidence.unknownCause.kind === 'recently-seen' && consent === 'cut-off') return { consent }
   if (evidence.unknownCause.kind === 'recently-seen') {
     const opensAt = new Date(evidence.unknownCause.opensAt).toISOString()
     throw new Error(
@@ -178,13 +184,41 @@ function assertAdoptionConsent(
         `wait until ${opensAt}, or use --cut-off now when the session was cut off`,
     )
   }
-  throw new Error(
-    `session ${target} owner process evidence could not be established (${formatSessionLivenessEvidence(evidence)}), ` +
-      `so neither standard nor cut-off consent can apply; the operator rules the takeover by running ` +
-      `${PLATFORM_SLUG} doc resumes and, if that session has a resume brief, ` +
-      `${PLATFORM_SLUG} doc consume <slug> --scope resume --subject <subject>; ` +
-      `otherwise this remains a refusal for the operator`,
-  )
+  return {
+    passable: new Error(
+      renderRefusal(
+        refusal(
+          'session.adopt-owner-unproven',
+          `session ${target} owner process evidence could not be established (${formatSessionLivenessEvidence(evidence)}), ` +
+            `so neither standard nor cut-off consent can apply`,
+          [
+            {
+              kind: 'edit',
+              text:
+                `if that session has a resume brief, run ${PLATFORM_SLUG} doc resumes and ` +
+                `${PLATFORM_SLUG} doc consume <slug> --scope resume --subject <subject>`,
+            },
+            overrideRemedy('session.adopt-owner-unproven'),
+          ],
+        ),
+      ),
+    ),
+  }
+}
+
+/** Applies the ruling: the consent it names, or cut-off when the override entry passes the unproven owner. */
+function applyAdoptionRuling(
+  ruling: AdoptionConsentRuling,
+  target: string,
+  database: Database,
+): SessionAdoptionConsent {
+  if (!('passable' in ruling)) return ruling.consent
+  if (!passAdoptRefusal(target, database)) throw ruling.passable
+  return 'cut-off'
+}
+
+function passAdoptRefusal(target: string, database: Database): boolean {
+  return passRefusal('session.adopt-owner-unproven', { kind: 'session', id: target }, database)
 }
 
 export function adoptSessionRuns(
@@ -206,8 +240,11 @@ export function adoptSessionRuns(
     now,
     probe: options.probe,
   })
-  const consent = options.consent ?? 'standard'
-  assertAdoptionConsent(target, evidence, consent)
+  const consent = applyAdoptionRuling(
+    assertAdoptionConsent(target, evidence, options.consent ?? 'standard'),
+    target,
+    database,
+  )
   const roots = ownedRoots(database, target)
   if (consent === 'resume-handoff' && !options.resumeHandoffRootIds)
     throw new Error('resume handoff adoption requires its owed root selection')

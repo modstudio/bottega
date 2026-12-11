@@ -2,12 +2,8 @@
 /** Registers answer, retry, and continue options without owning their actions. */
 
 import type { Command } from 'commander'
-import { describedCommand } from './support.ts'
-
-const withKeyedTurnOverride = (command: Command): Command =>
-  command
-    .option('--override-unbound <reason>', 'override keyed cursor admission')
-    .option('--from-operator', 'attest that a person, not an agent, requested the override')
+import { addRemovedRunFlags } from './removed-run-flags.ts'
+import { describedCommand, unboundEntryHelp } from './support.ts'
 
 export const answerCommandDefinition = (program: Command): Command =>
   describedCommand(
@@ -28,8 +24,12 @@ export const answerCommandDefinition = (program: Command): Command =>
     .option('--json', 'write the answer result as JSON')
 
 export const retryCommandDefinition = (program: Command): Command =>
-  withKeyedTurnOverride(
-    describedCommand(program, 'retry <id>', 'retry a failed run with its saved prompt')
+  addRemovedRunFlags(
+    describedCommand(
+      program,
+      'retry <id>',
+      `retry a failed run with its saved prompt${unboundEntryHelp('retry')}`,
+    )
       .option('--agent <value>', 'use this agent for the retry')
       .option('--model <value>', 'use this model for the retry')
       .option('--follow', 'wait for the retry and print its result')
@@ -39,11 +39,11 @@ export const retryCommandDefinition = (program: Command): Command =>
   ).allowExcessArguments(false)
 
 export const continueCommandDefinition = (program: Command): Command =>
-  withKeyedTurnOverride(
+  addRemovedRunFlags(
     describedCommand(
       program,
       'continue <id> [message...]',
-      'continue a finished run as another turn',
+      `continue a finished run as another turn${unboundEntryHelp('continue')}`,
     )
       .allowUnknownOption(true)
       .option('--file <value>', 'read the continuation message from this file')
