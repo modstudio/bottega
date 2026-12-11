@@ -30,6 +30,7 @@ import { migrateMcpConfigText } from './setup-mcp-config.ts'
 import { type SetupAction, setupActionLine, setupActionPrerequisiteKinds } from './setup-planner.ts'
 import { applyMaintenanceSchedules } from './setup-schedule-runtime.ts'
 import { applySshWake } from './ssh-wake.ts'
+import { applySshTunnels } from './ssh-tunnels.ts'
 
 type AddAction = Extract<SetupAction, { kind: 'add' }>
 type SetAction = Extract<SetupAction, { kind: 'set' }>
@@ -411,6 +412,10 @@ async function applySetupAction(
   if (harness) return harness
   if (action.kind === 'install-verify') {
     return applySetupInstallVerify(environment.recordSessionPresent())
+  }
+  if (action.kind === 'reconcile-ssh-tunnels') {
+    const result = await applySshTunnels(action.tunnels)
+    return { status: result.changed ? 'applied' : 'unchanged', message: result.message }
   }
   if (
     action.kind === 'unchanged' ||

@@ -74,6 +74,7 @@ import {
 import { assertMcpRegistrationWriteAllowed } from './setup-registration-write.ts'
 import { decideStateFileMove, defaultStateFilePair } from './setup-state-file.ts'
 import { gatherSshWakePlanFact } from './ssh-wake.ts'
+import { gatherSshTunnelPlanFact } from './ssh-tunnels.ts'
 
 type SetupApplyOutcome = {
   plan: SetupPlan
@@ -212,6 +213,7 @@ async function assembleSetupPlan(folders: string[]): Promise<SetupPlan> {
   plan.notices.push(...browserToolsNotices(plan.browserTools))
   plan.claudeSignin = await gatherClaudeSigninPlanFact(state.projects)
   plan.sshWake = await gatherSshWakePlanFact()
+  plan.sshTunnels = gatherSshTunnelPlanFact()
   if (hostedReadNotice) plan.notices.push(hostedReadNotice)
   await addDeclaredAgentsToPlan(
     plan,
