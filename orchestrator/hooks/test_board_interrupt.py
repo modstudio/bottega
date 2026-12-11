@@ -32,11 +32,11 @@ def orchestrator_store(path):
 class BoardInterruptPresenceTest(unittest.TestCase):
     def test_presence_refreshes_when_missing_or_stale_but_not_when_fresh(self):
         now = datetime(2026, 10, 13, 12, 0, tzinfo=timezone.utc).timestamp()
-        interval = 300
         cases = (
             ("missing", None, True),
-            ("stale", now - interval, True),
-            ("fresh", now - interval + 1, False),
+            ("fresh", now - 20, False),
+            ("stale", now - 6 * 60, True),
+            ("unparsable", "not-an-instant", True),
         )
         for name, last_seen, expected_refresh in cases:
             with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
@@ -46,12 +46,14 @@ class BoardInterruptPresenceTest(unittest.TestCase):
                     "CREATE TABLE presence(session_id TEXT PRIMARY KEY,last_seen TEXT NOT NULL)"
                 )
                 if last_seen is not None:
+                    stamp = (
+                        last_seen
+                        if isinstance(last_seen, str)
+                        else datetime.fromtimestamp(last_seen, timezone.utc).isoformat()
+                    )
                     connection.execute(
                         "INSERT INTO presence VALUES (?,?)",
-                        (
-                            "architect-session",
-                            datetime.fromtimestamp(last_seen, timezone.utc).isoformat(),
-                        ),
+                        ("architect-session", stamp),
                     )
                 connection.commit()
                 connection.close()
@@ -68,7 +70,7 @@ class BoardInterruptPresenceTest(unittest.TestCase):
                     patch.object(board_interrupt.subprocess, "run") as run,
                 ):
                     board_interrupt.refresh_presence(
-                        "architect-session", now, interval, "transcript.jsonl"
+                        "architect-session", now, 15, "transcript.jsonl"
                     )
                 self.assertEqual(run.called, expected_refresh)
 
