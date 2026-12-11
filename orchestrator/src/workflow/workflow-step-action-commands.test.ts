@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Command } from 'commander'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { register as registerPullRequestCommands } from '../commands/pull-request.ts'
 import { POST_LANDING_FLAG } from '../pull-request/pr-post-landing-payload.ts'
 import {
@@ -144,12 +145,33 @@ test('workflow land forwards create and merge options without the cursor', async
     'create',
     '--cursor',
     '7',
-    '--override-triage',
-    'why',
-    '--from-operator',
+    '--cwd',
+    '/tree',
     '--title',
     'T',
   ])
-  expect(creates).toEqual([[['--title', 'T'], { overrideTriage: 'why', fromOperator: true }]])
+  expect(creates).toEqual([[['--title', 'T'], { cwd: '/tree' }]])
   expect(creates[0]![1]).not.toHaveProperty('cursor')
+
+  for (const removed of [
+    ['--override-triage', 'why'],
+    ['--ceiling-ruling', 'why'],
+    ['--from-operator'],
+  ]) {
+    await expect(
+      program.parseAsync([
+        'node',
+        'orch',
+        'workflow',
+        'land',
+        'create',
+        '--cursor',
+        '7',
+        ...removed,
+      ]),
+    ).rejects.toThrow(
+      `${PLATFORM_SLUG} --override pull-request.triage-incomplete --reason <why the refusal does not apply>`,
+    )
+  }
+  expect(creates).toHaveLength(1)
 })

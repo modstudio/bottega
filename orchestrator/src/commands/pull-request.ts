@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import type { writableDb } from '../database/db.ts'
 import type { createPullRequest } from '../pull-request/pr-admission.ts'
 import type { PullRequestCiCounts } from '../pull-request/pr-ci-record.ts'
@@ -14,20 +15,44 @@ import {
   POST_LANDING_FLAG,
   type PullRequestPostLandingPayload,
 } from '../pull-request/pr-post-landing-payload.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { log } from './support.ts'
 
 export const PR_CREATE_OPTIONS = [
   { flags: '--cwd <tree>', description: 'verify and create from this worktree' },
-  {
-    flags: '--override-triage <reason>',
-    description: 'admit incomplete review triage for this reason',
-  },
-  {
-    flags: '--ceiling-ruling <reason>',
-    description: 'admit remaining review gaps at the round ceiling',
-  },
-  { flags: '--from-operator', description: 'confirm the override came directly from the operator' },
 ] as const
+
+/** Flags `pr create` once read; each stays declared only so its use earns the refusal below. */
+const REMOVED_CREATE_FLAGS = [
+  { flags: '--override-triage <reason>', description: 'removed: use the override entry' },
+  { flags: '--ceiling-ruling <reason>', description: 'removed: use the override entry' },
+  { flags: '--from-operator', description: 'removed: use the override entry' },
+] as const
+
+export type RemovedCreateFlags = {
+  overrideTriage?: string
+  ceilingRuling?: string
+  fromOperator?: boolean
+}
+
+/** Refuses a removed create flag, naming the entry form that replaces it. Records and passes nothing. */
+export function refuseRemovedCreateFlags(options: RemovedCreateFlags): void {
+  const used = [
+    options.overrideTriage !== undefined ? '--override-triage' : null,
+    options.ceilingRuling !== undefined ? '--ceiling-ruling' : null,
+    options.fromOperator ? '--from-operator' : null,
+  ].filter((flag) => flag !== null)
+  if (used.length === 0) return
+  throw new Error(
+    renderRefusal(
+      refusal(
+        'pull-request.create-flag-removed',
+        `refusing ${used.join(' and ')} on pr create: ${used.length === 1 ? 'it was' : 'they were'} removed and pass nothing`,
+        overrideRemedy('pull-request.triage-incomplete'),
+      ),
+    ),
+  )
+}
 
 export const PR_MERGE_OPTIONS = [
   { flags: '--cwd <tree>', description: 'verify and merge from this worktree' },
@@ -43,6 +68,14 @@ export function addPullRequestOptions(
   options: readonly { flags: string; description: string }[],
 ): Command {
   for (const option of options) command.option(option.flags, option.description)
+  return command
+}
+
+/** Declares the create options, plus the removed flags hidden so their use is refused by name. */
+export function addPullRequestCreateOptions(command: Command): Command {
+  addPullRequestOptions(command, PR_CREATE_OPTIONS)
+  for (const option of REMOVED_CREATE_FLAGS)
+    command.addOption(new Option(option.flags, option.description).hideHelp())
   return command
 }
 
@@ -104,12 +137,7 @@ export function githubArgsWithStdinBody(args: readonly string[], body: string): 
   return rewritten
 }
 
-export type PullRequestCreateOptions = {
-  cwd?: string
-  overrideTriage?: string
-  ceilingRuling?: string
-  fromOperator?: boolean
-}
+export type PullRequestCreateOptions = RemovedCreateFlags & { cwd?: string }
 
 const defaultCreatePullRequest: typeof createPullRequest = async (...args) =>
   (await import('../pull-request/pr-admission.ts')).createPullRequest(...args)
@@ -124,6 +152,7 @@ export async function createPullRequestCommand(
     import('../review/review-command-cwd.ts'),
     import('../prose-service.ts'),
   ])
+  refuseRemovedCreateFlags(options)
   validateGithubArguments(githubArgs)
   const cwd = resolveReviewCommandCwd(options.cwd)
   const title = githubValue(githubArgs, '--title', '-t')
@@ -145,9 +174,6 @@ export async function createPullRequestCommand(
   const result = await create(
     forwardedArgs,
     {
-      overrideReason: options.overrideTriage,
-      ceilingRuling: options.ceilingRuling,
-      fromOperator: options.fromOperator,
       body: body ?? '',
     },
     cwd,
@@ -246,12 +272,11 @@ export async function mergePullRequestCommand(
 export function register(program: Command): void {
   const pr = program.command('pr').allowExcessArguments(false)
 
-  addPullRequestOptions(
+  addPullRequestCreateOptions(
     pr
       .command('create [githubArgs...]')
       .description('create a pull request after review-triage admission')
       .allowUnknownOption(true),
-    PR_CREATE_OPTIONS,
   ).action(createPullRequestCommand)
 
   addPullRequestOptions(

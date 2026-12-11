@@ -13,7 +13,7 @@ import {
   overrideFlagsRefusal,
 } from './refusal-override-request.ts'
 
-const USER_ONLY = 'pull-request.override-without-operator'
+const USER_ONLY = 'workflow.floor-unmet'
 const BYPASSABLE = 'pull-request.triage-incomplete'
 const UNDECLARED = 'dispatch.unbound-run'
 const subject = { kind: 'branch', id: 'fixture:DEV-1@tip' }
@@ -143,6 +143,15 @@ test('the flags are validated once: override needs a reason, ruling needs an ove
     'refusal-override.ruling-without-override',
   )
   expect(overrideFlagsRefusal({ override: BYPASSABLE, reason: 'why' })).toBeNull()
+})
+
+test('a reason that resembles a secret is refused before any request exists', () => {
+  expect(
+    overrideFlagsRefusal({
+      override: BYPASSABLE,
+      reason: 'token=ghp_123456789012345678901234567890123456',
+    })?.code,
+  ).toBe('refusal-override.reason-secret-shaped')
 })
 
 test('a request without a ruling is an agent bypass', async () => {

@@ -51,6 +51,7 @@ export const reviewModuleSpecs = [
     allowed: [
       '../../../shared/brand.ts',
       './review-funnel-admission-evidence.ts',
+      '../refusal-override/refusal-override-policy.ts',
       '../review/review-applicability.ts',
       '../review/review-lens-provenance.ts',
       '../review/review-post-fix.ts',
@@ -377,6 +378,7 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     allowed: [
       '../../../shared/brand.ts',
       './review-funnel-admission-evidence.ts',
+      '../refusal-override/refusal-override-policy.ts',
       '../review/review-applicability.ts',
       '../review/review-lens-provenance.ts',
       '../review/review-post-fix.ts',

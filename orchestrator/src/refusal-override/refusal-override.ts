@@ -11,7 +11,7 @@ const REFUSAL_OVERRIDE_DISPOSITIONS = ['false-positive', 'disproportionate', 'ac
 type RefusalOverrideDisposition = (typeof REFUSAL_OVERRIDE_DISPOSITIONS)[number]
 
 /** Facts only a landing override carries; every other override leaves them null. */
-type LandingOverrideFacts = {
+export type LandingOverrideFacts = {
   project: string
   projectRecordId: string
   branch: string

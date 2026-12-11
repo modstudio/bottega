@@ -7,8 +7,14 @@ import type { OverrideType } from './refusal-override-vocabulary.ts'
 
 /** Every refusal an override can pass. A site adopts the pass by adding its code here. */
 export const PASSABLE_REFUSAL_CODES = [
-  'pull-request.override-without-operator',
   'pull-request.triage-incomplete',
+  'pull-request.class-guard-line-missing',
+  'pull-request.class-guard-line-malformed',
+  'pull-request.class-guard-name-missing',
+  'pull-request.class-guard-before-count-mismatch',
+  'pull-request.class-guard-worktree-missing',
+  'pull-request.class-guard-measurement-missing',
+  'pull-request.class-guard-after-count-mismatch',
   'dispatch.unbound-run',
   'workflow.floor-unmet',
 ] as const
@@ -18,8 +24,14 @@ export type PassableRefusalCode = (typeof PASSABLE_REFUSAL_CODES)[number]
 /** The one table of declared policy; a passable code left out follows `refusal.bypass-default`. */
 export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode, BypassPolicy>>> =
   {
-    'pull-request.override-without-operator': 'user-only',
     'pull-request.triage-incomplete': 'bypassable',
+    'pull-request.class-guard-line-missing': 'user-only',
+    'pull-request.class-guard-line-malformed': 'user-only',
+    'pull-request.class-guard-name-missing': 'user-only',
+    'pull-request.class-guard-before-count-mismatch': 'user-only',
+    'pull-request.class-guard-worktree-missing': 'user-only',
+    'pull-request.class-guard-measurement-missing': 'user-only',
+    'pull-request.class-guard-after-count-mismatch': 'user-only',
     'workflow.floor-unmet': 'user-only',
   }
 

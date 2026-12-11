@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ReviewSettings } from '../project/project-injection.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import {
   applicableReview,
   isDecisionConformanceNotAdmittedReason,
@@ -444,7 +445,7 @@ function remedyForNext(
   if (next.action === 'ask-ceiling-ruling') {
     const ceiling = ceilingGapDecision(facts)
     if (ceiling.waivable)
-      return `${PLATFORM_SLUG} pr create --ceiling-ruling "<why the remaining review gap is safe to waive>"`
+      return `before ${PLATFORM_SLUG} pr create, ${overrideRemedy('pull-request.triage-incomplete').text}`
     if (ceiling.blocker === 'unfinished-reviews')
       return `unfinished-reviews: finish reviews ${facts.admissionGap.unfinishedReviewNumbers.join(', ')}`
     if (ceiling.blocker === 'undisposed-findings')

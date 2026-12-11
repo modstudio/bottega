@@ -112,9 +112,6 @@ export async function dispatchForStep(
 
 export type StepLandCreateOptions = {
   cwd?: string
-  overrideTriage?: string
-  ceilingRuling?: string
-  fromOperator?: boolean
 }
 
 export type StepLandMergeOptions = {

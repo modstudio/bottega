@@ -4,6 +4,7 @@ import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ANSWERER_KIND_OPERATOR } from '../../../shared/question-vocabulary.ts'
 import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
 import { questionById } from '../question-store/question-store-read.ts'
 import { parseQuestionIdentifier, resolveQuestionIdentifier } from '../run/question-identifier.ts'
 import {
@@ -48,6 +49,12 @@ export function overrideFlagsRefusal(flags: OverrideFlags): Refusal | null {
       kind: 'edit',
       text: 'rerun with --reason <why the refusal does not apply>',
     })
+  if (containsSecretShaped(flags.reason))
+    return refusal(
+      'refusal-override.reason-secret-shaped',
+      '--reason resembles a secret, and a reason is recorded and synced',
+      { kind: 'edit', text: 'rerun with a --reason that says why, without the credential' },
+    )
   if (!isPassableRefusalCode(flags.override)) return unknownCodeRefusal(flags.override)
   return null
 }

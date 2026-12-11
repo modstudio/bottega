@@ -6,11 +6,13 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { formatReference } from '../../../shared/reference.ts'
 import { ORCH_DO_OPTIONS } from '../commands/do-options.ts'
 import {
+  addPullRequestCreateOptions,
   addPullRequestOptions,
   createPullRequestCommand,
   mergePullRequestCommand,
-  PR_CREATE_OPTIONS,
   PR_MERGE_OPTIONS,
+  type RemovedCreateFlags,
+  refuseRemovedCreateFlags,
 } from '../commands/pull-request.ts'
 import { productArgv, write } from '../commands/support.ts'
 import { doCommand } from '../dispatch/dispatch-cli-service.ts'
@@ -74,9 +76,10 @@ export async function dispatchForStepCommand(
 
 async function createForStepCommand(
   githubArgs: string[],
-  options: StepLandCreateOptions & { cursor: string },
+  options: StepLandCreateOptions & RemovedCreateFlags & { cursor: string },
   ports: StepActionCommandPorts = {},
 ): Promise<void> {
+  refuseRemovedCreateFlags(options)
   const { cursor, ...createOptions } = options
   await createForStep(
     { cursor: cursorNumber(cursor), args: [githubArgs, createOptions] },
@@ -124,13 +127,12 @@ export function registerWorkflowStepActionCommands(
       throw new Error(`unknown: ${PLATFORM_SLUG} workflow land. Try create | merge`)
     })
 
-  addPullRequestOptions(
+  addPullRequestCreateOptions(
     land
       .command('create [githubArgs...]')
       .description('create a pull request when the current step declares pr-create')
       .allowUnknownOption(true)
       .requiredOption('--cursor <value>', 'select this workflow cursor'),
-    PR_CREATE_OPTIONS,
   ).action((githubArgs, options) => createForStepCommand(githubArgs, options, ports))
 
   addPullRequestOptions(

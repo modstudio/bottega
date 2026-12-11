@@ -1,12 +1,12 @@
 // concern: pull-request-override-decision
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
+import type { OverrideType } from '../refusal-override/refusal-override-vocabulary.ts'
 import {
   type CeilingTriageFacts,
   ceilingWaivableGaps,
 } from '../review-funnel/review-funnel-admission-evidence.ts'
-
-/** The code the override record carries; the refusal below must raise this same literal (its beside-test proves it). */
-export const TRIAGE_OVERRIDE_REFUSAL_CODE = 'pull-request.override-without-operator'
 
 export type TriageOverrideAttribution = 'operator' | 'architect-ceiling'
 
@@ -14,24 +14,23 @@ export type TriageOverrideDecision =
   | { kind: 'none' }
   | {
       kind: 'accept'
-      reason: string
       attribution: TriageOverrideAttribution
       missingLenses: string[]
     }
   | { kind: 'refuse'; reason: string }
 
 type TriageOverrideInput = {
+  /** The type of the override the entry carries for the triage refusal; null or absent when none. */
+  requestedType?: OverrideType | null
+  /** The reason `pr override` records; it passes through no entry. */
   overrideReason?: string
-  ceilingRuling?: string
-  fromOperator: boolean
+  fromOperator?: boolean
   commandName: string
   reviewBudget?: { atCeiling: boolean; roundsUsed: number; ceiling: number }
   triage?: CeilingTriageFacts
-  overrideOption?: string
 }
 
-function decideCeilingRuling(input: TriageOverrideInput, reason: string): TriageOverrideDecision {
-  if (!reason) return { kind: 'refuse', reason: '--ceiling-ruling requires a non-empty reason' }
+function decideCeilingRuling(input: TriageOverrideInput): TriageOverrideDecision {
   if (!input.triage) {
     return { kind: 'refuse', reason: 'refusing architect ceiling ruling without triage facts' }
   }
@@ -91,58 +90,47 @@ function decideCeilingRuling(input: TriageOverrideInput, reason: string): Triage
         refusal(
           'pull-request.ceiling-ruling-before-ceiling',
           'refusing architect ceiling ruling before the review round ceiling is reached; rounds used ' +
-            `${input.reviewBudget.roundsUsed}/${input.reviewBudget.ceiling}; cleared by: run the round ` +
-            `named by \`${input.commandName} review tier <branch>\`, or use \`${input.commandName} pr create ... ` +
-            '--override-triage "<reason>" --from-operator`',
+            `${input.reviewBudget.roundsUsed}/${input.reviewBudget.ceiling}`,
+          {
+            kind: 'edit',
+            text: `run the round named by \`${input.commandName} review tier <branch>\`; or ask the user and ${overrideRemedy('pull-request.triage-incomplete').text}`,
+          },
         ),
       ),
     }
   }
   return {
     kind: 'accept',
-    reason,
     attribution: 'architect-ceiling',
     missingLenses: waivable.missingLenses,
   }
 }
 
-/** Decide admission overrides from review-budget facts without reaching process or storage. */
+/**
+ * Decide the admission override a command asked for from review-budget facts without reaching
+ * process or storage. The entry's request type decides `pr create`; `pr override` decides by reason.
+ */
 export function decideTriageOverride(input: TriageOverrideInput): TriageOverrideDecision {
-  if (input.overrideReason !== undefined && input.ceilingRuling !== undefined) {
-    return { kind: 'refuse', reason: '--override-triage and --ceiling-ruling cannot be combined' }
-  }
-  if (input.ceilingRuling !== undefined) {
-    return decideCeilingRuling(input, input.ceilingRuling.trim())
-  }
+  if (input.requestedType === 'bypass') return decideCeilingRuling(input)
+  if (input.requestedType === 'user')
+    return { kind: 'accept', attribution: 'operator', missingLenses: [] }
   if (input.overrideReason === undefined) return { kind: 'none' }
-  const overrideOption = input.overrideOption ?? '--override-triage'
-  const reason = input.overrideReason.trim()
-  if (!reason) return { kind: 'refuse', reason: `${overrideOption} requires a non-empty reason` }
+  if (!input.overrideReason.trim())
+    return { kind: 'refuse', reason: '--reason requires a non-empty reason' }
   if (!input.fromOperator) {
     return {
       kind: 'refuse',
       reason: renderRefusal(
         refusal(
           'pull-request.override-without-operator',
-          `refusing triage override without operator attribution; rerun with ${overrideOption} ` +
-            '"<reason>" --from-operator',
+          'refusing triage override without operator attribution; pr override needs --from-operator',
+          {
+            kind: 'edit',
+            text: `rerun ${PLATFORM_SLUG} pr override --reason "<reason>" --from-operator, or pass the refusal through the entry: ${overrideRemedy('pull-request.triage-incomplete').text}`,
+          },
         ),
       ),
     }
   }
-  return { kind: 'accept', reason, attribution: 'operator', missingLenses: [] }
-}
-
-export function acceptedOperatorOverride(input: {
-  overrideReason?: string
-  ceilingRuling?: string
-  fromOperator: boolean
-  commandName: string
-}): { reason: string } | undefined {
-  if (input.overrideReason === undefined) return undefined
-  const decision = decideTriageOverride(input)
-  if (decision.kind === 'refuse') throw new Error(decision.reason)
-  return decision.kind === 'accept' && decision.attribution === 'operator'
-    ? { reason: decision.reason }
-    : undefined
+  return { kind: 'accept', attribution: 'operator', missingLenses: [] }
 }

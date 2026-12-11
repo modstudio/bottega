@@ -4,13 +4,18 @@
 import type { Database } from 'bun:sqlite'
 import { realpathSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { taskKeyToken } from '../branch/other-branch-state.ts'
 import { classifyCaller, resolveCallerIdentity } from '../caller-classification.ts'
 import { db } from '../database/db.ts'
 import { gitContext, gitToplevel, repoRootOf } from '../git/git-environment.ts'
 import type { Project } from '../project/projects.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
+import { overrideRequestType, passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import {
+  isPassableRefusalCode,
+  overrideRemedy,
+} from '../refusal-override/refusal-override-policy.ts'
 import { canonMirrorBranchName, isSystemLifecycleJob } from '../run/synthetic-lifecycle-job.ts'
 import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
 import {
@@ -21,6 +26,7 @@ import { classMeasurementFromClosedSteps } from '../workflow/workflow-class-meas
 import { closedStepsFromTrail } from '../workflow/workflow-cursor-trail.ts'
 import type { StepLandAction } from '../workflow/workflow-step-action.ts'
 import { decidePullRequestClassGuard } from './pr-class-guard.ts'
+import { refuseWorkerSessionPass } from './worker-session-guard.ts'
 
 type HeldTaskCursor = {
   number: number
@@ -137,6 +143,21 @@ export function decidePullRequestTaskCursorAdmission(input: {
   }
 }
 
+/** Lets a user override pass one class guard refusal for this change; otherwise throws it with the entry remedy. */
+function passClassGuardRefusal(denied: Refusal, branch: string, tip: string | undefined): void {
+  const code = denied.code
+  const passable = code !== undefined && isPassableRefusalCode(code) ? code : undefined
+  if (passable && tip && overrideRequestType(passable) !== null) refuseWorkerSessionPass()
+  if (passable && tip && passRefusal(passable, { kind: 'pull-request', id: `${branch}@${tip}` }))
+    return
+  throw new Error(
+    renderRefusal({
+      ...denied,
+      remedies: [...denied.remedies, ...(passable ? [overrideRemedy(passable)] : [])],
+    }),
+  )
+}
+
 export async function assertPullRequestTaskCursorAdmission(
   input: {
     command: 'pr create' | 'pr merge'
@@ -148,7 +169,7 @@ export async function assertPullRequestTaskCursorAdmission(
     body?: string
     cwd?: string
     checkoutRoots: readonly string[]
-    operatorOverride?: { reason: string }
+    tip?: string
   },
   readOpenCursors: (database: Database, session: string) => Promise<HeldTaskCursor[]> = async (
     database,
@@ -225,11 +246,10 @@ export async function assertPullRequestTaskCursorAdmission(
     worktree,
     checkoutRoots: input.checkoutRoots,
     measurementCwd: recordedMeasurementCwd ? realpathOrLexical(recordedMeasurementCwd) : undefined,
-    operatorOverride: input.operatorOverride,
   })
-  if (classGuard.kind === 'refuse') throw new Error(renderRefusal(classGuard.refusal))
-  if (classGuard.kind === 'overridden') {
-    return `class guard admitted by operator override (${classGuard.reason}): ${renderRefusal(classGuard.refusal)}`
+  if (classGuard.kind === 'refuse') {
+    passClassGuardRefusal(classGuard.refusal, input.branch, input.tip)
+    return `class guard admitted by override: ${renderRefusal(classGuard.refusal)}`
   }
   return undefined
 }
