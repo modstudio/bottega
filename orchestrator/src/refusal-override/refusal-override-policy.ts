@@ -36,7 +36,7 @@ export function unknownCodeRefusal(code: string): Refusal {
 
 /**
  * The remedy a passable refusal adds so an agent never has to discover the override form.
- * @public Each refusal site adopts it as it adopts `passRefusal`: DEV-2799, DEV-2804, DEV-2805, DEV-2806.
+ * @public Each refusal site adopts it as it adopts `passRefusal`.
  */
 export function overrideRemedy(code: PassableRefusalCode): { kind: 'edit'; text: string } {
   return {
