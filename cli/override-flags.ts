@@ -37,5 +37,15 @@ export function splitLeadingOverrideFlags(
     flags[flag] = value
     index += 2
   }
-  return { flags, rest: argv.slice(index) }
+  const rest = argv.slice(index)
+  if (index > 0 && rest.length === 0)
+    return {
+      refusal: renderRefusal(
+        refusal('cli.override-flags-without-command', 'refusing override flags with no command', {
+          kind: 'edit',
+          text: `${PLATFORM_SLUG} --override <code> --reason <why> [--ruling <question id>] <command>`,
+        }),
+      ),
+    }
+  return { flags, rest }
 }

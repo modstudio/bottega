@@ -28,9 +28,8 @@ test('a flag at the end with no value refuses with the form', () => {
   expect(text).toContain('--override <code> --reason <why> [--ruling <question id>] <command>')
 })
 
-test('flags with no verb return an empty rest', () => {
-  expect(splitLeadingOverrideFlags(['--override=a.b'])).toEqual({
-    flags: { override: 'a.b' },
-    rest: [],
-  })
+test('flags with no command refuse and name the form', () => {
+  const result = splitLeadingOverrideFlags(['--override=a.b'])
+  expect(result).toHaveProperty('refusal')
+  expect(JSON.stringify(result)).toContain('cli.override-flags-without-command')
 })

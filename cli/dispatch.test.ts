@@ -728,3 +728,24 @@ test('a throw from the override entry exits 1 with its message and reaches no ow
   expect(errors).toEqual(['refusing --override nope: unknown code'])
   expect(calls).toEqual([])
 })
+
+test('leading override flags with no command refuse and install nothing', async () => {
+  const errors: string[] = []
+  const calls: string[] = []
+  const originalError = console.error
+  console.error = (value) => errors.push(String(value))
+  try {
+    expect(
+      await dispatchBinary(
+        ['--override', 'pull-request.triage-incomplete', '--reason', 'why'],
+        entries(calls),
+        () => '',
+      ),
+    ).toBe(2)
+  } finally {
+    console.error = originalError
+  }
+  expect(errors[0]).toContain('cli.override-flags-without-command')
+  expect(errors[0]).toContain(`${PLATFORM_SLUG} --override <code> --reason <why>`)
+  expect(calls).toEqual([])
+})
