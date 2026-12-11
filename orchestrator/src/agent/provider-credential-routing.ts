@@ -3,24 +3,15 @@
 
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { runtimeConfigValue } from '../config-store/runtime.ts'
 import { type Project, projectAt } from '../project/projects.ts'
 import { AGENTS } from './agent-registry.ts'
+import { providerProjectRequiredRefusal } from './provider-project-refusal.ts'
 
 type CredentialRouteFact =
   | { status: 'resolved' }
   | { status: 'unknown' }
   | { status: 'refused'; refusal: string }
-
-export function providerProjectRequiredRefusal(): string {
-  return renderRefusal(
-    uncodedRefusal('provider-backed agent requires a registered project', {
-      kind: 'edit',
-      text: 'run the command from a registered project',
-    }),
-  )
-}
 
 export async function providerCredentialRouting(
   project: Project | null,

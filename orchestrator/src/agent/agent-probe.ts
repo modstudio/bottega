@@ -40,7 +40,7 @@ import {
 import type { Caps } from './capabilities.ts'
 import { localReachable } from './model-host.ts'
 import { checkOpenRouterKeyBudget, openRouterProbeBudget } from './openrouter-key-budget.ts'
-import { providerProjectRequiredRefusal } from './provider-credential-routing.ts'
+import { providerProjectRequiredRefusal } from './provider-project-refusal.ts'
 
 const REGISTRATION_PROBE_FILE = 'probe.txt'
 const REGISTRATION_PROBE_SENTINEL = 'REGISTRATION_PROBE_FILE_OK'

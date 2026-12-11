@@ -33,10 +33,15 @@ export const agentProbeModules = [
   ]),
   module('orchestrator/src/agent/goose-provider.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/agent/provider-credential-routing.ts', [
+    '../../../shared/config-client.ts',
     '../../../shared/credential.ts',
     '../config-store/runtime.ts',
     '../project/projects.ts',
     './agent-registry.ts',
+    './provider-project-refusal.ts',
+  ]),
+  module('orchestrator/src/agent/provider-project-refusal.ts', [
+    '../../../shared/refusal.ts',
   ]),
   module('orchestrator/src/agent/openrouter.ts', []),
   module('orchestrator/src/agent/agent-capacity-loss.ts', []),
@@ -64,6 +69,7 @@ export const agentProbeModules = [
     '../project/project-agent-keys.ts',
     '../run/run-credential-claim.ts',
     './secret-resolution-retry.ts',
+    './provider-project-refusal.ts',
   ]),
   module('orchestrator/src/agent/secret-resolution-retry.ts', [
     '../../../shared/secret-resolution-failure.ts',
@@ -111,6 +117,7 @@ export const agentProbeModules = [
     './agent-compaction-probe.ts',
     './agent-probe-turn.ts',
     './openrouter-key-budget.ts',
+    './provider-project-refusal.ts',
   ]),
   module('orchestrator/src/agent/agent-writing-probe.ts', [
     './agent-capability-probe-policy.ts',
