@@ -393,7 +393,7 @@ export const cleanupBoundarySpecs = [
     name: 'heartbeat-start-marker-boundary',
     file: 'orchestrator/src/session/heartbeat-start-marker.ts',
     allowed: ['node:crypto', 'node:fs', 'node:path', '../../../shared/state-directory.ts'],
-    typeOnlyAllowed: ['../../../shared/state-directory.ts'],
+    typeOnlyAllowed: [],
     reason: 'Keep the heartbeat start marker in the per-user state directory behind one adapter.',
   },
   {
