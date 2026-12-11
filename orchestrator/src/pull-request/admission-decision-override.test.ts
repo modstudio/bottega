@@ -1,5 +1,5 @@
-import { afterEach, beforeAll, expect, test } from 'bun:test'
-import { setMachineValue } from '../../../shared/machine-config.ts'
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { db } from '../database/db.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import type { ReviewFunnelVerdict } from '../review-funnel/decide-review-funnel.ts'
@@ -8,8 +8,14 @@ import { decideTriage } from '../review-funnel/review-funnel-admission-evidence.
 import { decideAdmission } from './admission-decision.ts'
 import { type PullRequestChange, passTriageRefusalForChange } from './pr-admission.ts'
 
+let previousMachineId: string | undefined
 beforeAll(() => {
+  previousMachineId = String(readMachineValue('machine.id') ?? '') || undefined
   setMachineValue('machine.id', '01990000-0000-7000-8000-0000000000aa')
+})
+// The identity is process-wide; a later file's fixtures captured the earlier one at import.
+afterAll(() => {
+  if (previousMachineId) setMachineValue('machine.id', previousMachineId)
 })
 afterEach(() => installOverrideRequest(null))
 

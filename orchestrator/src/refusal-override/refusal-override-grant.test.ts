@@ -1,15 +1,21 @@
 import { Database } from 'bun:sqlite'
-import { afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
-import { setMachineValue } from '../../../shared/machine-config.ts'
+import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { renderRefusal } from '../../../shared/refusal.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { grantHookOverride } from './refusal-override-grant.ts'
 import { installOverrideRequest } from './refusal-override-pass.ts'
 import { isPassableRefusalCode, PASSABLE_REFUSAL_CODES } from './refusal-override-policy.ts'
 
+let previousMachineId: string | undefined
 beforeAll(() => {
+  previousMachineId = String(readMachineValue('machine.id') ?? '') || undefined
   setMachineValue('machine.id', '01990000-0000-7000-8000-0000000000aa')
+})
+// The identity is process-wide; a later file's fixtures captured the earlier one at import.
+afterAll(() => {
+  if (previousMachineId) setMachineValue('machine.id', previousMachineId)
 })
 afterEach(() => installOverrideRequest(null))
 

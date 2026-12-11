@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite'
-import { afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { setMachineValue } from '../../../shared/machine-config.ts'
+import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import { installOverrideRequest, passRefusal } from '../refusal-override/refusal-override-pass.ts'
@@ -13,8 +13,14 @@ import { applyFloorDecision } from './workflow-floor-apply.ts'
 
 const CODE = 'workflow.floor-unmet'
 
+let previousMachineId: string | undefined
 beforeAll(() => {
+  previousMachineId = String(readMachineValue('machine.id') ?? '') || undefined
   setMachineValue('machine.id', '01990000-0000-7000-8000-0000000000bb')
+})
+// The identity is process-wide; a later file's fixtures captured the earlier one at import.
+afterAll(() => {
+  if (previousMachineId) setMachineValue('machine.id', previousMachineId)
 })
 
 afterEach(() => installOverrideRequest(null))

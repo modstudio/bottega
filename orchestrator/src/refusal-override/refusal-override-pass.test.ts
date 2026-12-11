@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
-import { afterEach, beforeAll, expect, test } from 'bun:test'
-import { setMachineValue } from '../../../shared/machine-config.ts'
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { closeDatabaseForFixture, db, fenceStoreAfterCheckoutMove } from '../database/db.ts'
@@ -23,8 +23,14 @@ const UNDECLARED = 'dispatch.unbound-run'
 const subject = { kind: 'branch', id: 'fixture:DEV-1@tip' }
 
 // An outbox entry needs a machine identity; the test preload isolates the config it lands in.
+let previousMachineId: string | undefined
 beforeAll(() => {
+  previousMachineId = String(readMachineValue('machine.id') ?? '') || undefined
   setMachineValue('machine.id', '01990000-0000-7000-8000-0000000000aa')
+})
+// The identity is process-wide; a later file's fixtures captured the earlier one at import.
+afterAll(() => {
+  if (previousMachineId) setMachineValue('machine.id', previousMachineId)
 })
 
 function store(): Database {
