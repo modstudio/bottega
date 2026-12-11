@@ -20,9 +20,20 @@ import {
   refuseCanonWrite,
   refuseMismatchedDocProject,
   refuseOwnedDocAddress,
+  refuseOversizedInject,
   refuseSettingsAddress,
   userCanonWriteTargets,
 } from './doc-write-allowed.ts'
+
+test('canon rows use canon budgets instead of the generic inject threshold', () => {
+  const oversized = {
+    delivery: 'inject' as const,
+    body: 'x'.repeat(9 * 1024),
+    packBytes: 0,
+  }
+  expect(refuseOversizedInject({ ...oversized, scope: 'canon' })).toBeNull()
+  expect(refuseOversizedInject({ ...oversized, scope: 'machine' })).not.toBeNull()
+})
 
 test('user canon delivery follows its shared path tier while project canon stays demand', () => {
   const user = { scope: 'canon', subject: null, owner: 'user' }

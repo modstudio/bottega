@@ -24,10 +24,7 @@ import {
   settingsApplyDecision,
   settingsApplyLockSkipped,
 } from '../settings/settings-machine-apply.ts'
-import {
-  applyCurrentMachineSettings,
-  currentInUseHarnesses,
-} from '../settings/settings-machine-apply-runtime.ts'
+import { applyCurrentMachineSettings } from '../settings/settings-machine-apply-runtime.ts'
 import {
   productHookDeclarationsForSubagentChoice,
   SCRIPT_FILES,
@@ -37,6 +34,7 @@ import {
   type SetupInstallVerifyFacts,
   verifySetupInstall,
 } from './setup-install-verify.ts'
+import { currentInUseHarnesses } from './setup-in-use-harnesses-runtime.ts'
 
 export type SetupInstallVerifyAdapters = {
   applySettings?: () => Promise<MachineSettingsApplyResult[]>

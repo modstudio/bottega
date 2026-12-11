@@ -188,6 +188,7 @@ function assertIndividualInjectSize(input: PackSizeInput): void {
     bytes: number
   }
   const refusal = refuseOversizedInject({
+    scope: input.scope,
     delivery: 'inject',
     body: input.body,
     forceInject: input.forceInject,
@@ -273,8 +274,8 @@ function packBudgetRefusalFor(
 }
 
 async function assertPackSize(input: PackSizeInput): Promise<void> {
-  if (input.scope === 'canon' && input.owner) return
   assertIndividualInjectSize(input)
+  if (input.scope === 'canon' && input.owner) return
   const measuresPack =
     input.scope === 'canon' ||
     (input.delivery === 'inject' && ['global', 'job', 'project'].includes(input.scope))

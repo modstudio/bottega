@@ -318,6 +318,13 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     reason: 'Keep harness prerequisite facts, decisions, and notices shared by setup and doctor.',
   },
   {
+    name: 'setup-in-use-harnesses-runtime-boundary',
+    file: 'orchestrator/src/setup/setup-in-use-harnesses-runtime.ts',
+    allowed: ['../agent/agent-registry.ts', './harness-install-prerequisites.ts'],
+    typeOnlyAllowed: [],
+    reason: 'Keep the live harness-in-use answer owned by setup and shared by its consumers.',
+  },
+  {
     name: 'provider-credential-trust-boundary',
     file: 'orchestrator/src/setup/provider-credential-trust.ts',
     allowed: [
@@ -478,6 +485,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../settings/settings-machine-apply-runtime.ts',
       '../settings/settings-machine-hooks.ts',
       '../settings/settings-user-row.ts',
+      './setup-in-use-harnesses-runtime.ts',
       './setup-install-verify.ts',
     ],
     typeOnlyAllowed: [],

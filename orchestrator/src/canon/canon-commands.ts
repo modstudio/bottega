@@ -20,7 +20,7 @@ import {
   projectByName,
   projectRepositoryRefusal,
 } from '../project/projects.ts'
-import { currentInUseHarnesses } from '../settings/settings-machine-apply-runtime.ts'
+import { currentInUseHarnesses } from '../setup/setup-in-use-harnesses-runtime.ts'
 import { productionWorkflowTree } from '../workflow/workflow-tree-store.ts'
 import {
   acceptPackDiff,

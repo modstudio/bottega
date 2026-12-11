@@ -1,13 +1,8 @@
 // concern: settings machine apply runtime
-/** Supplies live agent-registry facts to machine settings application. */
+/** Applies machine settings with the setup-owned live harness fact. */
 
-import { agentRows } from '../agent/agent-registry.ts'
-import { neededHarnesses } from '../setup/harness-install-prerequisites.ts'
+import { currentInUseHarnesses } from '../setup/setup-in-use-harnesses-runtime.ts'
 import { applyMachineSettings } from './settings-machine-apply.ts'
-
-export function currentInUseHarnesses(): string[] {
-  return neededHarnesses(agentRows()).map(({ harness }) => harness)
-}
 
 export function applyCurrentMachineSettings(input: { check: boolean }) {
   return applyMachineSettings(input, {

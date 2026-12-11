@@ -386,11 +386,13 @@ export function refuseProjectOrGlobalInject(scope: string, delivery: DocDelivery
 }
 
 export function refuseOversizedInject(input: {
+  scope: string
   delivery: DocDelivery
   body: string
   forceInject?: string
   packBytes: number
 }): Refusal | null {
+  if (input.scope === 'canon') return null
   if (input.delivery !== 'inject') return null
   const bytes = Buffer.byteLength(input.body)
   if (bytes <= MAX_INJECT_DOC_BYTES || input.forceInject?.trim()) return null

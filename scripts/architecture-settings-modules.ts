@@ -425,8 +425,7 @@ export const settingsModules: SettingsModule[] = [
     './settings-write.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-apply-runtime.ts', [
-    '../agent/agent-registry.ts',
-    '../setup/harness-install-prerequisites.ts',
+    '../setup/setup-in-use-harnesses-runtime.ts',
     './settings-machine-apply.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-projects.ts', [
