@@ -64,7 +64,7 @@ export function registerConfigTools(
       validateConfigPath(path)
       return output(
         presentConfigValue(
-          await ports.store().getConfig(path, await ports.project({ project }), {
+          await ports.store().getConfigMetadata(path, await ports.project({ project }), {
             mode: mode ?? 'default',
             environment: environment ?? 'local',
           }),

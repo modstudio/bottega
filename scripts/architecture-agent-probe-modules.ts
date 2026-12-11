@@ -51,6 +51,8 @@ export const agentProbeModules = [
   module('orchestrator/src/agent/endpoint-api-key.ts', [
     '../../../shared/brand.ts',
     '../../../shared/config-store-read.ts',
+    '../../../shared/config-store.ts',
+    '../../../shared/credential-resolution.ts',
     '../../../shared/record-remedies.ts',
     '../../../shared/secret-resolution-failure.ts',
     '../failure/failure.ts',

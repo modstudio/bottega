@@ -6,8 +6,11 @@ import type { ConfigValue } from './record-client.ts'
 import { ConfigValueRecordClientError } from './record-client.ts'
 import { createConfigStore } from './service.ts'
 
-export function configStoreFixture(input: { preferences?: CredentialPreferencePayload[] } = {}) {
+export function configStoreFixture(
+  input: { preferences?: CredentialPreferencePayload[]; failOpen?: boolean } = {},
+) {
   const rows: Array<ConfigValue & { ownerSpaceId: string }> = []
+  let next = 0
   const record = {
     async list(filters: { path?: string }, destination: { destinationSpaceId: string }) {
       return rows
@@ -63,7 +66,20 @@ export function configStoreFixture(input: { preferences?: CredentialPreferencePa
       const { ownerSpaceId: _owner, ...row } = written
       return row
     },
-    async delete() {
+    async delete(
+      address: Pick<ConfigValue, 'path' | 'scope' | 'projectId' | 'mode' | 'environment'>,
+      destination: { destinationSpaceId: string },
+    ) {
+      const index = rows.findIndex(
+        (row) =>
+          row.ownerSpaceId === destination.destinationSpaceId &&
+          row.path === address.path &&
+          row.scope === address.scope &&
+          row.projectId === address.projectId &&
+          row.mode === address.mode &&
+          row.environment === address.environment,
+      )
+      if (index >= 0) rows.splice(index, 1)
       return { deleted: true as const }
     },
   }
@@ -75,13 +91,18 @@ export function configStoreFixture(input: { preferences?: CredentialPreferencePa
       seal: async ({ value }) => ({
         envelope: `sealed:${value}`,
         dekId: crypto.randomUUID(),
-        hint: 'fixture',
+        hint: 'fixt…text',
       }),
-      open: async ({ row }) => row.envelope?.replace(/^sealed:/, '') ?? '',
+      open: async ({ row }) => {
+        if (input.failOpen) throw new Error('cannot open')
+        next += 1
+        return row.envelope?.replace(/^sealed:/, '') ?? `fixture-${next}`
+      },
     },
   })
   return {
     store,
+    rows,
     project: { id: null, spaceId: 'fixture-space', destinationSpaceId: 'fixture-space' },
   }
 }

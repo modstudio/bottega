@@ -292,7 +292,7 @@ export function registerConfigValueCommands(
         ports.present(
           JSON.stringify(
             presentConfigValue(
-              await ports.store().getConfig(path, await ports.project(options), {
+              await ports.store().getConfigMetadata(path, await ports.project(options), {
                 mode: options.mode,
                 environment: options.env,
               }),

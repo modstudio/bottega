@@ -13,7 +13,7 @@ import {
   resolveConfigCandidate,
 } from './config-store.ts'
 import type { CredentialPreferencePayload } from './credential.ts'
-import { resolveCredential } from './credential-resolution.ts'
+import { credentialPayerFromScope, resolveCredential } from './credential-resolution.ts'
 import { hostedSecretIdentity, openHostedSecret } from './hosted-secret-opening.ts'
 import { localMachine } from './hosted-secret-row.ts'
 import { resolveRecordApiUrl } from './record-api-url.ts'
@@ -209,7 +209,7 @@ async function selectCredentialConfigValue(
     candidates: candidates.map((row) => ({
       ...row,
       spaceId: row.ownerSpaceId,
-      payer: row.scope === 'user' ? ('personal' as const) : ('shared' as const),
+      payer: credentialPayerFromScope(row.scope),
       provider: provider!,
       name,
       type: row.type,

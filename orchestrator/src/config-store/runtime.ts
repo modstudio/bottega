@@ -47,6 +47,14 @@ export async function runtimeConfigValue(
   return runtimeConfigStore().getConfig(path, await runtimeConfigProject(input), selectors)
 }
 
+export async function runtimeConfigValueText(
+  path: string,
+  input: { project?: string } = {},
+  selectors: ConfigReadSelectors = {},
+): Promise<string> {
+  return (await runtimeConfigValue(path, input, selectors)).value
+}
+
 export function runtimeConfigMigration() {
   const hosted = configClient()
   return createConfigMigrationService({

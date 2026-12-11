@@ -42,7 +42,7 @@ import {
 } from '../../../shared/secret-resolution-failure.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import type { Agent } from '../agent/agents.ts'
-import { runtimeConfigValue } from '../config-store/runtime.ts'
+import { runtimeConfigValueText } from '../config-store/runtime.ts'
 import { db } from '../database/db.ts'
 import { appliedRecordMigrationCount, recordMigrationCount } from '../postgres/postgres-migrate.ts'
 import { questionProjects, questionRulingsPaged } from '../question-store/question-store-read.ts'
@@ -373,13 +373,10 @@ function unresolvedAgentSecretDetail(path: string): string {
   return `permanent: config path is not set\ncleared by: ${PLATFORM_SLUG} config set ${path} --type ${parseConfigPath(path).at(-1)}`
 }
 
-const resolveAgentConfigPath = async (path: string): Promise<string> =>
-  (await runtimeConfigValue(path)).value
-
 /** Resolve each distinct enabled-agent secret once without exposing its value. */
 export async function agentSecretChecks(
   agents: ReadonlyArray<Pick<Agent, 'enabled' | 'apiKeySecret'>>,
-  resolver: (path: string) => Promise<string> = resolveAgentConfigPath,
+  resolver: (path: string) => Promise<string> = runtimeConfigValueText,
 ): Promise<RecordDoctorCheck[]> {
   const names = [
     ...new Set(

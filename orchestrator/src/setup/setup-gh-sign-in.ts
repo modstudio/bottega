@@ -6,7 +6,7 @@ import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
 import { GITHUB_TOKEN_PATH } from '../config/github-token.ts'
 import { runWithSecretOnStdin, type SecretStdinRunResult } from '../config/secret-stdin-run.ts'
-import { runtimeConfigValue } from '../config-store/runtime.ts'
+import { runtimeConfigValueText } from '../config-store/runtime.ts'
 import { githubTokenSetRemedy } from './setup-github-token.ts'
 import {
   commandFailureReason,
@@ -27,8 +27,7 @@ export type SetupSecretStdinRunner = (
 ) => Promise<SecretStdinRunResult>
 
 export async function probeGitHubToken(
-  resolve: (path: string) => Promise<string> = async (path) =>
-    (await runtimeConfigValue(path)).value,
+  resolve: (path: string) => Promise<string> = runtimeConfigValueText,
 ): Promise<GitHubTokenProbe> {
   try {
     await resolve(GITHUB_TOKEN_PATH)

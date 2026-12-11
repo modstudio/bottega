@@ -3,13 +3,15 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
+import { parseConfigPath } from '../../../shared/config-store.ts'
+import { credentialPayerFromScope } from '../../../shared/credential-resolution.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
 import {
   type ProjectCredentialTarget,
   providerProjectRequiredRefusal,
 } from '../config/credential-service.ts'
-import { runtimeConfigValue } from '../config-store/runtime.ts'
+import { runtimeConfigValue, runtimeConfigValueText } from '../config-store/runtime.ts'
 import type { ConfigReadSelectors, ResolvedConfig } from '../config-store/service.ts'
 import type { EffectiveBillingKey } from '../failure/failure.ts'
 import type { ProjectAgentKeys } from '../project/project-agent-keys.ts'
@@ -23,15 +25,17 @@ type EndpointKeyRow = {
 }
 
 type EndpointConfigDependencies = {
-  read(
+  readValue?(
     path: string,
     input?: { project?: string },
     selectors?: ConfigReadSelectors,
   ): Promise<ResolvedConfig>
+  readText?(path: string, input?: { project?: string }): Promise<string>
 }
 
 const endpointConfigDependencies: EndpointConfigDependencies = {
-  read: runtimeConfigValue,
+  readValue: runtimeConfigValue,
+  readText: runtimeConfigValueText,
 }
 
 export type EndpointApiKeyLaunch<T extends EndpointKeyRow> = {
@@ -58,7 +62,8 @@ export function decideEffectiveEndpointApiKey(
 export function effectiveEndpointApiKeyForRun<T extends EndpointKeyRow>(
   row: T,
   project?: { name: string; settings: { agentKeys?: ProjectAgentKeys } } | null,
-  resolutionOptions: Parameters<typeof resolveEndpointApiKeyEnv>[2] = {},
+  resolutionOptions: Parameters<typeof resolveEndpointApiKeyEnv>[1] = {},
+  dependencies: EndpointConfigDependencies = endpointConfigDependencies,
 ): {
   row: T
   key: EffectiveBillingKey
@@ -74,38 +79,34 @@ export function effectiveEndpointApiKeyForRun<T extends EndpointKeyRow>(
     row: effectiveRow,
     key,
     resolve: () =>
-      resolveEndpointApiKeyEnv(effectiveRow, undefined, {
-        project: project?.name,
-        ...options,
-        ...resolutionOptions,
-      }),
+      resolveEndpointApiKeyEnv(
+        effectiveRow,
+        {
+          project: project?.name,
+          ...options,
+          ...resolutionOptions,
+        },
+        dependencies,
+      ),
   }
-}
-
-type ProviderEndpointDependencies = {
-  config: EndpointConfigDependencies
-}
-
-const providerEndpointDependencies: ProviderEndpointDependencies = {
-  config: endpointConfigDependencies,
 }
 
 /** Choose the provider credential path before the legacy named-secret path. */
 export async function endpointApiKeyForProject<T extends EndpointKeyRow>(
   row: T,
   project: ProjectCredentialTarget | null | undefined,
-  dependencies: ProviderEndpointDependencies = providerEndpointDependencies,
-  legacyResolutionOptions: Parameters<typeof resolveEndpointApiKeyEnv>[2] = {},
+  dependencies: EndpointConfigDependencies = endpointConfigDependencies,
+  legacyResolutionOptions: Parameters<typeof resolveEndpointApiKeyEnv>[1] = {},
 ): Promise<EndpointApiKeyLaunch<T>> {
   const provider = row.provider?.trim()
   if (!provider)
     return {
-      ...effectiveEndpointApiKeyForRun(row, project, legacyResolutionOptions),
+      ...effectiveEndpointApiKeyForRun(row, project, legacyResolutionOptions, dependencies),
       credential: null,
     }
   if (!project) throw new Error(providerProjectRequiredRefusal())
   const path = `${provider}/api-key`
-  const resolved = await dependencies.config.read(
+  const resolved = await (dependencies.readValue ?? runtimeConfigValue)(
     path,
     { project: project.name },
     { credentialPreference: true },
@@ -117,7 +118,7 @@ export async function endpointApiKeyForProject<T extends EndpointKeyRow>(
     resolve: async () => env,
     credential: {
       credentialId: resolved.id,
-      payer: resolved.scope === 'user' ? 'personal' : 'shared',
+      payer: credentialPayerFromScope(resolved.scope),
       binding: resolved.projectId ? 'project' : 'space',
     },
   }
@@ -156,8 +157,12 @@ export function decideEndpointApiKey(
     ok: false,
     refusal:
       `agent endpoint API key ${name} could not be resolved\n` +
-      `cleared by: ${PLATFORM_SLUG} config set <path>`,
+      `cleared by: ${configSetRemedy(name)}`,
   }
+}
+
+function configSetRemedy(path: string): string {
+  return `${PLATFORM_SLUG} config set ${path} --type ${parseConfigPath(path).at(-1)}`
 }
 
 /** Pure rendering policy for a declared project secret that cannot be used. */
@@ -170,32 +175,25 @@ function projectEndpointApiKeyRefusal(input: {
   return (
     `project ${input.projectName} maps agent secret ${input.agentSecretName} to project secret ${input.projectSecretName}, but ${input.projectSecretName} could not be resolved` +
     `${input.cause ? `: ${input.cause}` : ''}\n` +
-    `cleared by: ${PLATFORM_SLUG} config set <path>`
+    `cleared by: ${configSetRemedy(input.projectSecretName)}`
   )
 }
 
 /** Resolve only at launch; the plaintext is returned solely for the child environment. */
 export async function resolveEndpointApiKeyEnv(
   row: EndpointKeyRow,
-  resolver?: (path: string) => Promise<string | undefined>,
   options: {
     sleep?: (delayMs: number) => Promise<void>
     random?: () => number
     exhaustedRetryCommand?: string
     projectSecret?: { project: string; agentSecret: string }
     project?: string
-    config?: EndpointConfigDependencies
   } = {},
+  dependencies: EndpointConfigDependencies = endpointConfigDependencies,
 ): Promise<Record<string, string>> {
   const name = row.apiKeySecret?.trim() || null
-  const resolve =
-    resolver ??
-    (async (path: string) =>
-      (
-        await (options.config ?? endpointConfigDependencies).read(path, {
-          project: options.project,
-        })
-      ).value)
+  const resolve = (path: string) =>
+    (dependencies.readText ?? runtimeConfigValueText)(path, { project: options.project })
   let resolved: string | undefined
   try {
     resolved = name
@@ -243,8 +241,8 @@ export type EndpointApiKeyResolution =
 export async function endpointApiKeyResolves(
   name: string,
   project?: string,
-  resolver: (path: string) => Promise<string | undefined> = async (path) =>
-    (await runtimeConfigValue(path, { project })).value,
+  resolver: (path: string) => Promise<string | undefined> = (path) =>
+    runtimeConfigValueText(path, { project }),
 ): Promise<EndpointApiKeyResolution> {
   try {
     return (await resolver(name)) !== undefined ? { status: 'resolves' } : { status: 'unresolved' }

@@ -295,6 +295,15 @@ async function resolveConfigValue(
   return { ...listedConfig(selected), value }
 }
 
+async function getConfigMetadata(
+  deps: ConfigStoreDeps,
+  path: string,
+  project: ConfigProject,
+  selectors: ConfigReadSelectors = {},
+): Promise<ListedConfig> {
+  return listedConfig(await selectConfigValue(deps, path, project, selectors))
+}
+
 async function compareConfigValue(
   deps: ConfigStoreDeps,
   input: SetConfigInput,
@@ -472,6 +481,11 @@ export function createConfigStore(deps: ConfigStoreDeps) {
   return {
     getConfig: (path: string, project: ConfigProject, selectors: ConfigReadSelectors = {}) =>
       resolveConfigValue(deps, path, project, selectors),
+    getConfigMetadata: (
+      path: string,
+      project: ConfigProject,
+      selectors: ConfigReadSelectors = {},
+    ) => getConfigMetadata(deps, path, project, selectors),
     compareConfigValue: (input: SetConfigInput) => compareConfigValue(deps, input),
     checkConfigValue: (input: SetConfigInput) => checkConfigValueWrite(deps, input).then(() => {}),
     setConfig: (input: SetConfigInput) => setConfigValue(deps, input),

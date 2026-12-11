@@ -29,7 +29,7 @@ async function withClient(run: (client: Client) => Promise<void>) {
     store: () =>
       ({
         listConfig: async () => [plain],
-        getConfig: async () => ({
+        getConfigMetadata: async () => ({
           ...plain,
           plainValue: undefined,
           type: 'token' as const,

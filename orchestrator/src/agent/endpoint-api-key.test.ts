@@ -50,9 +50,8 @@ test('provider endpoint resolution wins over the legacy secret and records its p
     { provider: 'openrouter', apiKeySecret: 'LEGACY_KEY' },
     project,
     {
-      config: {
-        read: (path, _input, selectors) => config.store.getConfig(path, config.project, selectors),
-      },
+      readValue: (path, _input, selectors) =>
+        config.store.getConfig(path, config.project, selectors),
     },
   )
   expect(await endpoint.resolve()).toEqual({ OPENAI_API_KEY: 'provider-value' })
@@ -62,6 +61,80 @@ test('provider endpoint resolution wins over the legacy secret and records its p
     binding: 'space',
   })
   expect(endpoint.key.secretName).toBeNull()
+})
+
+test('provider endpoint records a personal account row as personal space payment', async () => {
+  const project = { name: 'starship', recordId: crypto.randomUUID(), settings: {} }
+  const config = configStoreFixture({
+    preferences: [
+      {
+        projectId: null,
+        provider: 'openrouter',
+        name: null,
+        type: 'api-key',
+        mode: 'default',
+        environment: 'local',
+        payer: 'personal',
+        binding: 'account',
+      },
+    ],
+  })
+  const account = await config.store.setConfig({
+    path: 'openrouter/api-key',
+    type: 'api-key',
+    value: 'account-value',
+    project: { id: null, spaceId: 'fixture-space', destinationSpaceId: 'personal-space' },
+    scope: 'personal',
+    account: true,
+    reachSpaceIds: null,
+  })
+
+  const endpoint = await endpointApiKeyForProject({ provider: 'openrouter' }, project, {
+    readValue: (path, _input, selectors) => config.store.getConfig(path, config.project, selectors),
+  })
+
+  expect(endpoint.credential).toEqual({
+    credentialId: account.id,
+    payer: 'personal',
+    binding: 'space',
+  })
+})
+
+test('provider endpoint records a project-bound row as shared project payment', async () => {
+  const project = { name: 'starship', recordId: crypto.randomUUID(), settings: {} }
+  const projectId = crypto.randomUUID()
+  const target = { id: projectId, spaceId: 'fixture-space', destinationSpaceId: 'fixture-space' }
+  const config = configStoreFixture({
+    preferences: [
+      {
+        projectId,
+        provider: 'openrouter',
+        name: null,
+        type: 'api-key',
+        mode: 'default',
+        environment: 'local',
+        payer: 'shared',
+        binding: 'project',
+      },
+    ],
+  })
+  const projectKey = await config.store.setConfig({
+    path: 'openrouter/api-key',
+    type: 'api-key',
+    value: 'project-value',
+    project: target,
+    scope: 'shared',
+  })
+
+  const endpoint = await endpointApiKeyForProject({ provider: 'openrouter' }, project, {
+    readValue: (path, _input, selectors) => config.store.getConfig(path, target, selectors),
+  })
+
+  expect(endpoint.credential).toEqual({
+    credentialId: projectKey.id,
+    payer: 'shared',
+    binding: 'project',
+  })
 })
 
 test('an agent config path resolves through the in-process config store', async () => {
@@ -74,11 +147,13 @@ test('an agent config path resolves through the in-process config store', async 
     scope: 'shared',
   })
   await expect(
-    resolveEndpointApiKeyEnv({ apiKeySecret: 'agent/api-key' }, undefined, {
-      config: {
-        read: (path, _input, selectors) => config.store.getConfig(path, config.project, selectors),
+    resolveEndpointApiKeyEnv(
+      { apiKeySecret: 'agent/api-key' },
+      {},
+      {
+        readText: async (path) => (await config.store.getConfig(path, config.project)).value,
       },
-    }),
+    ),
   ).resolves.toEqual({ OPENAI_API_KEY: 'agent-value' })
 })
 
@@ -115,11 +190,10 @@ test('run endpoint resolution reads the key from the run project destination', a
   const endpoint = effectiveEndpointApiKeyForRun(
     { apiKeySecret: 'agent/api-key' },
     { name: 'starship', settings: {} },
+    {},
     {
-      config: {
-        read: (path, input, selectors) =>
-          config.store.getConfig(path, projects.get(input?.project ?? 'other')!, selectors),
-      },
+      readText: async (path, input) =>
+        (await config.store.getConfig(path, projects.get(input?.project ?? 'other')!)).value,
     },
   )
 
@@ -205,21 +279,24 @@ test('a resolved named key becomes the endpoint key without exposing its name as
 test('an unresolved named key refuses with the setting command', async () => {
   await expect(
     resolveEndpointApiKeyEnv(
-      { baseUrl: 'https://example.test/v1', apiKeySecret: 'MISSING_KEY' },
-      async () => undefined,
+      { baseUrl: 'https://example.test/v1', apiKeySecret: 'missing/api-key' },
+      {},
+      { readText: async () => undefined as never },
     ),
   ).rejects.toThrow(
-    `agent endpoint API key MISSING_KEY could not be resolved\ncleared by: ${PLATFORM_SLUG} config set <path>`,
+    `agent endpoint API key missing/api-key could not be resolved\ncleared by: ${PLATFORM_SLUG} config set missing/api-key --type api-key`,
   )
 })
 
 test('an unresolved project key refusal names the project and both secret names', async () => {
   await expect(
-    resolveEndpointApiKeyEnv({ apiKeySecret: 'OPENROUTER_STARSHIP' }, async () => undefined, {
-      projectSecret: { project: 'starship', agentSecret: 'BOTTEGA_OPENROUTER' },
-    }),
+    resolveEndpointApiKeyEnv(
+      { apiKeySecret: 'starship/api-key' },
+      { projectSecret: { project: 'starship', agentSecret: 'openrouter/api-key' } },
+      { readText: async () => undefined as never },
+    ),
   ).rejects.toThrow(
-    `project starship maps agent secret BOTTEGA_OPENROUTER to project secret OPENROUTER_STARSHIP, but OPENROUTER_STARSHIP could not be resolved\ncleared by: ${PLATFORM_SLUG} config set <path>`,
+    `project starship maps agent secret openrouter/api-key to project secret starship/api-key, but starship/api-key could not be resolved\ncleared by: ${PLATFORM_SLUG} config set starship/api-key --type api-key`,
   )
 })
 
@@ -227,8 +304,11 @@ test('a sealed-store failure is not reported as an unset secret', async () => {
   await expect(
     resolveEndpointApiKeyEnv(
       { baseUrl: 'https://example.test/v1', apiKeySecret: 'SEALED_KEY' },
-      async () => {
-        throw new HostedSecretError('SEALED_KEY', 'machine-key-missing')
+      {},
+      {
+        readText: async () => {
+          throw new HostedSecretError('SEALED_KEY', 'machine-key-missing')
+        },
       },
     ),
   ).rejects.toThrow(
@@ -267,17 +347,19 @@ test('endpoint key resolution succeeds after one transient failure without a rea
   const delays: number[] = []
   const env = await resolveEndpointApiKeyEnv(
     { baseUrl: 'https://example.test/v1', apiKeySecret: 'SEALED_KEY' },
-    async () => {
-      attempts += 1
-      if (attempts === 1)
-        throw new HostedSecretError('SEALED_KEY', 'hosted-failure', new Error('temporary'))
-      return 'sealed-value'
-    },
     {
       sleep: async (delayMs) => {
         delays.push(delayMs)
       },
       random: () => 0.5,
+    },
+    {
+      readText: async () => {
+        attempts += 1
+        if (attempts === 1)
+          throw new HostedSecretError('SEALED_KEY', 'hosted-failure', new Error('temporary'))
+        return 'sealed-value'
+      },
     },
   )
 
@@ -300,15 +382,17 @@ test('an exhausted transient refusal safely names its cause and retry remedy', a
   try {
     await resolveEndpointApiKeyEnv(
       { baseUrl: 'https://example.test/v1', apiKeySecret: 'SEALED_KEY' },
-      async () => {
-        attempts += 1
-        throw error
-      },
       {
         sleep: async (delayMs) => {
           delays.push(delayMs)
         },
         random: () => randomValues[randomIndex++]!,
+      },
+      {
+        readText: async () => {
+          attempts += 1
+          throw error
+        },
       },
     )
   } catch (caught) {
@@ -335,11 +419,13 @@ test('a wrapped 403 refuses immediately with the access remedy', async () => {
   await expect(
     resolveEndpointApiKeyEnv(
       { baseUrl: 'https://example.test/v1', apiKeySecret: 'SEALED_KEY' },
-      async () => {
-        attempts += 1
-        throw error
-      },
       { sleep: async () => expect.unreachable() },
+      {
+        readText: async () => {
+          attempts += 1
+          throw error
+        },
+      },
     ),
   ).rejects.toThrow('cleared by: restore hosted secret access, then retry')
   expect(attempts).toBe(1)
@@ -356,13 +442,15 @@ test('a wrapped 503 retries and uses the caller supplied exhausted remedy', asyn
   await expect(
     resolveEndpointApiKeyEnv(
       { baseUrl: 'https://example.test/v1', apiKeySecret: 'SEALED_KEY' },
-      async () => {
-        attempts += 1
-        throw error
-      },
       {
         sleep: async () => {},
         exhaustedRetryCommand: `${PLATFORM_SLUG} agent probe fixture`,
+      },
+      {
+        readText: async () => {
+          attempts += 1
+          throw error
+        },
       },
     ),
   ).rejects.toThrow(`cleared by: ${PLATFORM_SLUG} agent probe fixture`)
