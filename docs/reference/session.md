@@ -7,6 +7,7 @@ architect session lifecycle
 - [bottega session](#bottega-session)
 - [bottega session adopt](#bottega-session-adopt)
 - [bottega session close-out](#bottega-session-close-out)
+- [bottega session heartbeat-start](#bottega-session-heartbeat-start)
 - [bottega session help](#bottega-session-help)
 - [bottega session hold](#bottega-session-hold)
 - [bottega session losses](#bottega-session-losses)
@@ -24,6 +25,7 @@ architect session lifecycle
 
 - [bottega session adopt](./session.md#bottega-session-adopt)
 - [bottega session close-out](./session.md#bottega-session-close-out)
+- [bottega session heartbeat-start](./session.md#bottega-session-heartbeat-start)
 - [bottega session help](./session.md#bottega-session-help)
 - [bottega session hold](./session.md#bottega-session-hold)
 - [bottega session losses](./session.md#bottega-session-losses)
@@ -53,7 +55,7 @@ take over another session's run chains; an owner whose process cannot be establi
 
 release and verify everything one session owns
 
-Refuses when the session has live runs or queued or running landings but no armed heartbeat. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: bottega --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.
+Refuses when the session has live runs or queued or running landings but has neither an armed heartbeat nor a heartbeat start from the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: bottega --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.
 
 ### Options
 
@@ -61,6 +63,20 @@ Refuses when the session has live runs or queued or running landings but no arme
 - `--dry-run`: report releases without changing anything
 - `--resume`: keep session context items for a successor resume brief
 - `--json`: write the close-out report as JSON
+
+### Related
+
+- [bottega session](./session.md#bottega-session)
+
+## bottega session heartbeat-start
+
+**Synopsis:** `bottega session heartbeat-start <session-id>`
+
+record that the heartbeat started for one session
+
+Use when bottega's heartbeat script starts, before it observes session work. Refuses when the per-user state marker cannot be written; repair that state directory and retry.
+
+Example: bottega session heartbeat-start 01234567-89ab-cdef-0123-456789abcdef
 
 ### Related
 

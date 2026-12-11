@@ -19,6 +19,10 @@ import { workflowTextAttachmentToken } from '../workflow/workflow-text.ts'
 import { showWorkflowText } from '../workflow/workflow-text-copy.ts'
 import { heartbeatArmCommand } from './heartbeat-process-observer.ts'
 import {
+  readHeartbeatStartMarkerAgeMs,
+  writeHeartbeatStartMarker,
+} from './heartbeat-start-marker.ts'
+import {
   closeOutSession,
   formatSessionCloseOut,
   releaseSessionResources,
@@ -27,6 +31,7 @@ import {
 const cleanupPaths: string[] = []
 const originalHeartbeatProcessList = process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
 const originalCallingSession = process.env.CLAUDE_CODE_SESSION_ID
+const originalStateHome = process.env.BOTTEGA_STATE_HOME
 const originalWorkerEnvironment = Object.fromEntries(
   WORKER_ENVIRONMENT_MARKERS.map((name) => [name, process.env[name]]),
 )
@@ -41,6 +46,8 @@ afterEach(() => {
   else process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = originalHeartbeatProcessList
   if (originalCallingSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
   else process.env.CLAUDE_CODE_SESSION_ID = originalCallingSession
+  if (originalStateHome === undefined) delete process.env.BOTTEGA_STATE_HOME
+  else process.env.BOTTEGA_STATE_HOME = originalStateHome
   for (const name of WORKER_ENVIRONMENT_MARKERS) {
     const original = originalWorkerEnvironment[name]
     if (original === undefined) delete process.env[name]
@@ -147,6 +154,22 @@ test("close-out refuses the caller's live work when its heartbeat is not armed",
     `no heartbeat is armed for session ${session}`,
   )
   await expect(closeOutSession({ session })).rejects.toThrow(heartbeatArmCommand(session))
+})
+
+test("close-out accepts the caller's recent heartbeat start without consuming it", async () => {
+  const session = newRecordId()
+  const stateHome = join(dir, `heartbeat-close-out-${session}`)
+  cleanupPaths.push(stateHome)
+  process.env.BOTTEGA_STATE_HOME = stateHome
+  setCallingSession(session)
+  addRun({ agent: 'codex', job: 'craft', status: 'running', session })
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+  writeHeartbeatStartMarker(session)
+
+  const report = await closeOutSession({ session })
+
+  expect(report.session).toBe(session)
+  expect(readHeartbeatStartMarkerAgeMs(session)).not.toBeNull()
 })
 
 test('close-out records and accepts the declared heartbeat override', async () => {

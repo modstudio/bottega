@@ -730,7 +730,7 @@ function registerDoCommand(program: Command): void {
     'do <job> [prompt...]',
     `dispatch a job to a routed agent${unboundEntryHelp('start')}
 
-Refuses before reserving a run when the calling session has no armed heartbeat. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.`,
+Refuses before reserving a run when the calling session has neither an armed heartbeat nor an unconsumed heartbeat start from the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.`,
   )
   for (const option of ORCH_DO_OPTIONS) {
     if ('name' in option && option.name === 'deliverable')

@@ -7,6 +7,13 @@ from heartbeat_decision_fixture import HEARTBEAT_SOURCE_NAMES, PATH
 
 
 class HeartbeatDecisionFixtureTest(unittest.TestCase):
+    def test_heartbeat_records_its_start_without_making_startup_depend_on_the_verb(self):
+        source = PATH.with_name("orch-heartbeat.sh").read_text(encoding="utf-8")
+        self.assertRegex(
+            source,
+            r'(?m)^.* session heartbeat-start "\$SID" >/dev/null 2>&1 \|\| true$',
+        )
+
     def test_staged_sources_match_fingerprinted_sources(self):
         source = PATH.with_name("orch-heartbeat.sh").read_text(encoding="utf-8")
         body = re.search(

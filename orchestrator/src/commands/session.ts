@@ -123,11 +123,26 @@ function registerStart(session: Command): void {
     })
 }
 
+function registerHeartbeatStart(session: Command): void {
+  session
+    .command('heartbeat-start <session-id>')
+    .description(
+      `record that the heartbeat started for one session\n\nUse when ${PLATFORM_SLUG}'s heartbeat script starts, before it observes session work. Refuses when the per-user state marker cannot be written; repair that state directory and retry.\n\nExample: ${PLATFORM_SLUG} session heartbeat-start 01234567-89ab-cdef-0123-456789abcdef`,
+    )
+    .allowExcessArguments(false)
+    .action(async (sessionId) => {
+      const { writeHeartbeatStartMarker } = await import('../session/heartbeat-start-marker.ts')
+      writeHeartbeatStartMarker(sessionId)
+      log(`heartbeat start recorded for session ${sessionId}`)
+    })
+}
+
 export function register(program: Command): void {
   const session = program.command('session').description('manage the calling architect session')
   registerStatus(session)
   registerReport(session)
   registerStart(session)
+  registerHeartbeatStart(session)
   session
     .command('losses')
     .description('measure losses around Claude transcript compaction boundaries')
@@ -170,7 +185,7 @@ export function register(program: Command): void {
   session
     .command('close-out')
     .description(
-      `release and verify everything one session owns\n\nRefuses when the session has live runs or queued or running landings but no armed heartbeat. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.`,
+      `release and verify everything one session owns\n\nRefuses when the session has live runs or queued or running landings but has neither an armed heartbeat nor a heartbeat start from the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.`,
     )
     .option('--session <id>', 'select a session other than the calling harness session')
     .option('--dry-run', 'report releases without changing anything')

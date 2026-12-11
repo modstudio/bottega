@@ -37,6 +37,7 @@ import {
   heartbeatRequiredSessionId,
   heartbeatRequirementDecision,
 } from './heartbeat-requirement-decision.ts'
+import { readHeartbeatStartMarkerAgeMs } from './heartbeat-start-marker.ts'
 import { releaseSessionCursors } from './session-close-out-cursors.ts'
 import {
   classifySessionCloseOut,
@@ -559,6 +560,7 @@ function assertHeartbeatAllowsCloseOut(
   const decision = heartbeatRequirementDecision({
     sessionId: session,
     armed: heartbeatSession ? observeHeartbeatArmed(heartbeatSession) : null,
+    markerAgeMs: heartbeatSession ? readHeartbeatStartMarkerAgeMs(heartbeatSession) : null,
     point: 'close-out',
     liveWork:
       inventory.runs.some((run) => isLiveSessionRun(run.status)) || inventory.landings.length > 0,

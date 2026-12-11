@@ -53,6 +53,10 @@ import {
   heartbeatRequiredSessionId,
   heartbeatRequirementDecision,
 } from '../session/heartbeat-requirement-decision.ts'
+import {
+  consumeHeartbeatStartMarker,
+  readHeartbeatStartMarkerAgeMs,
+} from '../session/heartbeat-start-marker.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
 import { sha } from './prompt-sha.ts'
 import { clearQuestionDeliveryPendingForRuns } from './question-delivery-pending.ts'
@@ -142,13 +146,19 @@ function assertHeartbeatAllowsDispatch(): void {
   const decision = heartbeatRequirementDecision({
     sessionId: callerSession,
     armed: heartbeatSession ? observeHeartbeatArmed(heartbeatSession) : null,
+    markerAgeMs: heartbeatSession ? readHeartbeatStartMarkerAgeMs(heartbeatSession) : null,
     point: 'dispatch',
     liveWork: false,
     armCommand: heartbeatSession ? heartbeatArmCommand(heartbeatSession) : '',
     delegatedWorker: Number(process.env.BOTTEGA_DEPTH ?? 0) > 0,
   })
+  if (decision.kind === 'allow') {
+    if (decision.consumeStartMarker && heartbeatSession) {
+      consumeHeartbeatStartMarker(heartbeatSession)
+    }
+    return
+  }
   if (
-    decision.kind === 'allow' ||
     passRefusal(HEARTBEAT_REQUIRED_REFUSAL_CODE, {
       kind: 'session',
       id: heartbeatSession!,

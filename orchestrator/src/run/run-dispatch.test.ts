@@ -13,12 +13,17 @@ import { upsertProject } from '../project/projects.ts'
 import { writeDispatchState } from './run-artifacts.ts'
 import { detach, spawnCwd } from './run-dispatch.ts'
 import { RUN_REFERENCE_REFUSAL } from './run-task-reference.ts'
+import {
+  readHeartbeatStartMarkerAgeMs,
+  writeHeartbeatStartMarker,
+} from '../session/heartbeat-start-marker.ts'
 
 const originalExecPath = process.env.BOTTEGA_EXEC_PATH
 const originalDepth = process.env.BOTTEGA_DEPTH
 const originalConfigHome = process.env.BOTTEGA_CONFIG_HOME
 const originalSession = process.env.CLAUDE_CODE_SESSION_ID
 const originalHeartbeatProcessList = process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
+const originalStateHome = process.env.BOTTEGA_STATE_HOME
 const temporary: string[] = []
 beforeEach(() => {
   upsertProject({ recordId: newRecordId(), name: 'dispatch-fixture', path: dir })
@@ -41,6 +46,8 @@ afterEach(() => {
   else process.env.CLAUDE_CODE_SESSION_ID = originalSession
   if (originalHeartbeatProcessList === undefined) delete process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
   else process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = originalHeartbeatProcessList
+  if (originalStateHome === undefined) delete process.env.BOTTEGA_STATE_HOME
+  else process.env.BOTTEGA_STATE_HOME = originalStateHome
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 
@@ -55,6 +62,37 @@ test('detach refuses an unarmed session before reserving a run row', async () =>
   )
 
   expect(db().query('SELECT 1 FROM run WHERE prompt_head=?').get(prompt)).toBeNull()
+})
+
+test('a marker-only dispatch consumes its start marker and the second dispatch is refused', async () => {
+  const stateHome = mkdtempSync(join(tmpdir(), 'dispatch-heartbeat-marker-'))
+  temporary.push(stateHome)
+  process.env.BOTTEGA_STATE_HOME = stateHome
+  process.env.CLAUDE_CODE_SESSION_ID = 'dispatch-marker-session'
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+  writeHeartbeatStartMarker('dispatch-marker-session')
+
+  await expect(detach('summarize', 'marker admission', { cwd: '/unregistered' })).rejects.toThrow(
+    RUN_REFERENCE_REFUSAL,
+  )
+  expect(readHeartbeatStartMarkerAgeMs('dispatch-marker-session')).toBeNull()
+  await expect(
+    detach('summarize', 'second marker admission', { cwd: '/unregistered' }),
+  ).rejects.toThrow('no heartbeat is armed for session dispatch-marker-session')
+})
+
+test('a live heartbeat admits dispatch without consuming its start marker', async () => {
+  const stateHome = mkdtempSync(join(tmpdir(), 'dispatch-live-heartbeat-marker-'))
+  temporary.push(stateHome)
+  process.env.BOTTEGA_STATE_HOME = stateHome
+  process.env.CLAUDE_CODE_SESSION_ID = 'dispatch-live-session'
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = '1 /tmp/orch-heartbeat.sh dispatch-live-session'
+  writeHeartbeatStartMarker('dispatch-live-session')
+
+  await expect(detach('summarize', 'live admission', { cwd: '/unregistered' })).rejects.toThrow(
+    RUN_REFERENCE_REFUSAL,
+  )
+  expect(readHeartbeatStartMarkerAgeMs('dispatch-live-session')).not.toBeNull()
 })
 
 test('detach refuses at install level record before reserving or spawning', async () => {

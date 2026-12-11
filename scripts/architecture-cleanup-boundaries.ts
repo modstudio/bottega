@@ -390,6 +390,13 @@ export const cleanupBoundarySpecs = [
     reason: 'Keep the heartbeat requirement and its refusal remedy in one pure session decision.',
   },
   {
+    name: 'heartbeat-start-marker-boundary',
+    file: 'orchestrator/src/session/heartbeat-start-marker.ts',
+    allowed: ['node:crypto', 'node:fs', 'node:path', '../../../shared/state-directory.ts'],
+    typeOnlyAllowed: ['../../../shared/state-directory.ts'],
+    reason: 'Keep the heartbeat start marker in the per-user state directory behind one adapter.',
+  },
+  {
     name: 'session-close-out-boundary',
     file: 'orchestrator/src/session/session-close-out.ts',
     allowed: [
@@ -430,6 +437,7 @@ export const cleanupBoundarySpecs = [
       './session-context-lifecycle.ts',
       './heartbeat-process-observer.ts',
       './heartbeat-requirement-decision.ts',
+      './heartbeat-start-marker.ts',
     ],
     typeOnlyAllowed: ['./session-close-out-report.ts'],
     reason:

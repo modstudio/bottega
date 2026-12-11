@@ -7,7 +7,11 @@ import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 
 export const HEARTBEAT_REQUIRED_REFUSAL_CODE = 'session.heartbeat-unarmed' as const
 
-export type HeartbeatRequirementDecision = { kind: 'allow' } | { kind: 'refuse'; message: string }
+export type HeartbeatRequirementDecision =
+  | { kind: 'allow'; consumeStartMarker?: true }
+  | { kind: 'refuse'; message: string }
+
+const HEARTBEAT_START_MARKER_MAX_AGE_MS = 15 * 60 * 1_000
 
 /** A synthetic terminal identity has no harness Monitor and is treated like no session id. */
 export function heartbeatRequiredSessionId(sessionId: string | null): string | null {
@@ -17,6 +21,7 @@ export function heartbeatRequiredSessionId(sessionId: string | null): string | n
 export function heartbeatRequirementDecision(input: {
   sessionId: string | null
   armed: boolean | null
+  markerAgeMs: number | null
   point: 'dispatch' | 'close-out'
   liveWork: boolean
   armCommand: string
@@ -25,6 +30,15 @@ export function heartbeatRequirementDecision(input: {
   const sessionId = heartbeatRequiredSessionId(input.sessionId)
   if (sessionId === null || input.delegatedWorker || input.armed !== false) {
     return { kind: 'allow' }
+  }
+  if (
+    input.markerAgeMs !== null &&
+    input.markerAgeMs >= 0 &&
+    input.markerAgeMs <= HEARTBEAT_START_MARKER_MAX_AGE_MS
+  ) {
+    return input.point === 'dispatch'
+      ? { kind: 'allow', consumeStartMarker: true }
+      : { kind: 'allow' }
   }
   if (input.point === 'close-out' && !input.liveWork) return { kind: 'allow' }
   return {
