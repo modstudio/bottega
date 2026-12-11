@@ -53,17 +53,25 @@ export type Audience =
   | { kind: 'machine'; value: string }
   | { kind: 'session'; value: string }
 
+function qualifiedArchitectAudience(expression: string): Audience | null {
+  const match = /^architects:([^@]+)@([^@]+)$/.exec(expression)
+  if (!match?.[1]?.trim() || !match[2]?.trim()) return null
+  return { kind: 'architects', value: match[1], machine: match[2] }
+}
+
+function parseRunAudience(value: string, expression: string): Audience {
+  const id = Number(value)
+  if (Number.isSafeInteger(id) && id > 0) return { kind: 'run', value: id }
+  if (RUN_UUID.test(value)) return { kind: 'run', value }
+  throw new Error(`invalid run audience ${expression}; use run:<positive id>`)
+}
+
 export function parseAudience(expression: string): Audience {
   if (expression === 'operator') return { kind: 'operator' }
   if (expression === 'architects') return { kind: 'architects' }
   if (expression === 'architects:all') return { kind: 'architects', all: true }
-  const qualifiedArchitects = /^architects:([^@]+)@([^@]+)$/.exec(expression)
-  if (qualifiedArchitects?.[1]?.trim() && qualifiedArchitects[2]?.trim())
-    return {
-      kind: 'architects',
-      value: qualifiedArchitects[1],
-      machine: qualifiedArchitects[2],
-    }
+  const qualifiedArchitects = qualifiedArchitectAudience(expression)
+  if (qualifiedArchitects) return qualifiedArchitects
   if (expression.startsWith('architects:') && expression.slice('architects:'.length).trim())
     return { kind: 'architects', value: expression.slice('architects:'.length) }
   if (expression === 'spaces') return { kind: 'spaces' }
@@ -74,12 +82,7 @@ export function parseAudience(expression: string): Audience {
     )
   if (match[1] === 'session' && (match[2] === OPERATOR_READER || match[2].startsWith('run:')))
     throw new Error(`session:${match[2]} is reserved; use audience ${match[2]}`)
-  if (match[1] === 'run') {
-    const id = Number(match[2])
-    if (Number.isSafeInteger(id) && id > 0) return { kind: 'run', value: id }
-    if (RUN_UUID.test(match[2])) return { kind: 'run', value: match[2] }
-    throw new Error(`invalid run audience ${expression}; use run:<positive id>`)
-  }
+  if (match[1] === 'run') return parseRunAudience(match[2], expression)
   return {
     kind: match[1] as 'project' | 'workers' | 'task' | 'machine' | 'session',
     value: match[2],

@@ -255,12 +255,12 @@ test('architect audiences distinguish posting project, all projects, and a named
 })
 
 test('a machine-qualified architect audience refuses unknown registered names with the remedy', () => {
-  const audience = parseAudience('architects:bottega@missing')
+  const audience = parseAudience(`architects:${PLATFORM_SLUG}@missing`)
   expect(architectMachineRefusal(audience, ['linux-1', 'mac-studio', 'linux-1'])).toBe(
     'unknown board machine missing; registered machines: linux-1, mac-studio; use architects:<project>@<registered-machine>',
   )
   expect(architectMachineRefusal(audience, ['missing'])).toBeNull()
-  expect(architectMachineRefusal(parseAudience('architects:bottega'), [])).toBeNull()
+  expect(architectMachineRefusal(parseAudience(`architects:${PLATFORM_SLUG}`), [])).toBeNull()
 })
 
 test('spaces audience parses and reaches every live local session after hosted visibility', () => {
