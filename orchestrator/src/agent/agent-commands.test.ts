@@ -309,7 +309,7 @@ test('an exhausted OpenRouter probe does not record cooldown-clearing success', 
         '--base-url',
         'https://openrouter.ai/api/v1',
         '--api-key-secret',
-        'OPENROUTER_FIXTURE_KEY',
+        'openrouter/api-key',
         '--billing',
         'metered',
       ],
@@ -407,7 +407,7 @@ test('agent share and unshare require an explicit space', async () => {
   }
 })
 
-test('agent commands store and clear only an endpoint secret name', async () => {
+test('agent commands store and clear only an endpoint config path', async () => {
   const output: string[] = []
   try {
     await agentCommand(
@@ -424,11 +424,11 @@ test('agent commands store and clear only an endpoint secret name', async () => 
         '--base-url',
         'https://example.test/v1',
         '--api-key-secret',
-        'SEALED_ENDPOINT_KEY',
+        'fixture/api-key',
       ],
       { log: (value) => output.push(value), setExitCode: () => {} },
     )
-    expect(JSON.parse(output.pop()!)).toMatchObject({ api_key_secret: 'SEALED_ENDPOINT_KEY' })
+    expect(JSON.parse(output.pop()!)).toMatchObject({ api_key_secret: 'fixture/api-key' })
 
     await agentCommand(['agent', 'set', 'endpoint-key-test', '--clear-api-key-secret'], {
       log: (value) => output.push(value),
@@ -563,7 +563,7 @@ test('a keyed add defaults to metered, stays out of automatic routing, and may b
         '--base-url',
         'https://example.test/v1',
         '--api-key-secret',
-        'SEALED_ENDPOINT_KEY',
+        'fixture/api-key',
         '--context-tokens',
         '200000',
       ],

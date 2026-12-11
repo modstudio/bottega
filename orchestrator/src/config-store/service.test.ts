@@ -1,119 +1,10 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  type ConfigValue,
-  type ConfigValueRecordClient,
-  ConfigValueRecordClientError,
-  createConfigValueRecordClient,
-} from './record-client.ts'
-import { type ConfigStoreDeps, createConfigStore } from './service.ts'
+import { createConfigValueRecordClient } from './record-client.ts'
+import { configStoreFixture } from './service.fixture.ts'
+import { createConfigStore } from './service.ts'
 
-function fixture(options: { failOpen?: boolean } = {}) {
-  const rows: Array<ConfigValue & { ownerSpaceId: string }> = []
-  let next = 0
-  const record = {
-    list: async (filters: { path?: string }, destination: { destinationSpaceId: string }) =>
-      rows
-        .filter(
-          (row) =>
-            row.ownerSpaceId === destination.destinationSpaceId &&
-            (!filters.path || row.path === filters.path),
-        )
-        .map(({ ownerSpaceId: _owner, ...row }) => row),
-    get: async (
-      address: {
-        path: string
-        scope: string
-        projectId: string | null
-        mode: string
-        environment: string
-      },
-      destination: { destinationSpaceId: string },
-    ) => {
-      const found = rows.find(
-        (row) =>
-          row.ownerSpaceId === destination.destinationSpaceId &&
-          row.path === address.path &&
-          row.scope === address.scope &&
-          row.projectId === address.projectId &&
-          row.mode === address.mode &&
-          row.environment === address.environment,
-      )
-      if (!found) throw new ConfigValueRecordClientError(404, 'config value not found')
-      const { ownerSpaceId: _owner, ...row } = found
-      return row
-    },
-    put: async (
-      value: Omit<ConfigValue, 'id' | 'rowVersion' | 'updatedAt'> & {
-        expectedRowVersion: number | null
-      },
-      destination: { destinationSpaceId: string },
-    ) => {
-      const existing = rows.find(
-        (row) =>
-          row.ownerSpaceId === destination.destinationSpaceId &&
-          row.path === value.path &&
-          row.scope === value.scope &&
-          row.projectId === value.projectId &&
-          row.mode === value.mode &&
-          row.environment === value.environment,
-      )
-      const written = {
-        ...value,
-        id: existing?.id ?? crypto.randomUUID(),
-        rowVersion: (existing?.rowVersion ?? 0) + 1,
-        updatedAt: new Date(0).toISOString(),
-        reachSpaceIds: value.reachSpaceIds ?? null,
-        dekId: value.dekId ?? null,
-        hint: value.hint ?? null,
-        ownerSpaceId: destination.destinationSpaceId,
-      } as ConfigValue & { ownerSpaceId: string }
-      if (existing) rows.splice(rows.indexOf(existing), 1, written)
-      else rows.push(written)
-      const { ownerSpaceId: _owner, ...result } = written
-      return result
-    },
-    delete: async (
-      address: {
-        path: string
-        scope: string
-        projectId: string | null
-        mode: string
-        environment: string
-      },
-      destination: { destinationSpaceId: string },
-    ) => {
-      const index = rows.findIndex(
-        (row) =>
-          row.ownerSpaceId === destination.destinationSpaceId &&
-          row.path === address.path &&
-          row.scope === address.scope &&
-          row.projectId === address.projectId &&
-          row.mode === address.mode &&
-          row.environment === address.environment,
-      )
-      if (index >= 0) rows.splice(index, 1)
-      return { deleted: true as const }
-    },
-  } as unknown as ConfigValueRecordClient
-  const deps: ConfigStoreDeps = {
-    record,
-    identity: async () => ({ userId: 'user', personalSpaceId: 'personal-space' }),
-    crypto: {
-      seal: async ({ value }) => ({
-        envelope: `sealed:${value}`,
-        dekId: crypto.randomUUID(),
-        hint: 'fixt…text',
-      }),
-      open: async ({ row }) => {
-        if (options.failOpen) throw new Error('cannot open')
-        next += 1
-        return row.envelope?.replace(/^sealed:/, '') ?? `fixture-${next}`
-      },
-    },
-  }
-  return { store: createConfigStore(deps), rows }
-}
+const fixture = configStoreFixture
 
 const project = (id: string | null = 'project-id', spaceId = 'project-space') => ({
   id,
@@ -194,6 +85,7 @@ test('the real record client classifies a missing comparison as absent', async (
   const store = createConfigStore({
     record,
     identity: async () => ({ userId: 'user', personalSpaceId: 'personal-space' }),
+    readCredentialPreferences: async () => [],
     crypto: {
       seal: async () => {
         throw new Error('not reached')
@@ -213,6 +105,13 @@ test('the real record client classifies a missing comparison as absent', async (
       scope: 'shared',
     }),
   ).resolves.toBe('absent')
+})
+
+test('a missing config remedy names the type declared by its path', async () => {
+  const { store } = fixture()
+  await expect(store.getConfig('github/token', project())).rejects.toThrow(
+    `config github/token is missing; run ${PLATFORM_SLUG} config set github/token --type token`,
+  )
 })
 
 test('set then resolve plain and secret values without exposing a secret in list output', async () => {
@@ -322,6 +221,47 @@ test('account config resolves through project reach', async () => {
     account: true,
   })
   expect(await resolvedValue(store, 'stopal/mcp/url', target)).toBe('https://account.example.test')
+})
+
+test('an all-spaces account config with null reach resolves for a project', async () => {
+  const { store } = fixture()
+  const target = project()
+  await store.setConfig({
+    path: 'github/token',
+    type: 'token',
+    value: 'all-spaces-token',
+    project: accountProject(),
+    scope: 'personal',
+    account: true,
+    reachSpaceIds: null,
+  })
+  expect(await resolvedValue(store, 'github/token', target)).toBe('all-spaces-token')
+})
+
+test('metadata reads return a secret hint without opening the secret', async () => {
+  const { store, rows } = fixture({ failOpen: true })
+  rows.push({
+    id: 'hint-row',
+    path: 'github/token',
+    variable: 'GITHUB_TOKEN',
+    type: 'token',
+    mode: 'default',
+    environment: 'local',
+    scope: 'space',
+    projectId: 'project-id',
+    reachSpaceIds: null,
+    envelope: 'sealed:must-not-open',
+    dekId: 'fixture-dek',
+    hint: 'must…open',
+    rowVersion: 1,
+    updatedAt: new Date(0).toISOString(),
+    ownerSpaceId: 'project-space',
+  })
+
+  await expect(store.getConfigMetadata('github/token', project())).resolves.toMatchObject({
+    path: 'github/token',
+    hint: 'must…open',
+  })
 })
 
 test('project resolution includes a space-wide shared config', async () => {

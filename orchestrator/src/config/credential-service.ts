@@ -188,14 +188,6 @@ async function resolveProjectCredential(address: CredentialAddress, client = con
   return result
 }
 
-/** Resolve and open one project credential; plaintext exists only in the returned memory value. */
-export async function resolveCredentialValue(address: CredentialAddress, client = configClient()) {
-  requireProjectCredentialAddress(address)
-  const result = await resolveHostedCredentialValue(address, client)
-  if (result.kind === 'refused') throw new Error(result.refusal)
-  return result
-}
-
 /** Resolve and open one project-bound operator credential; `refused` is the missing case. */
 export async function resolveProjectOperatorCredential(
   project: ProjectCredentialTarget,

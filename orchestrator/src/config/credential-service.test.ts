@@ -20,7 +20,6 @@ import {
   parseCredentialReach,
   projectCredentialAddress,
   projectHasCredential,
-  resolveCredentialValue,
   resolveProjectOperatorCredential,
 } from './credential-service.ts'
 
@@ -267,7 +266,6 @@ test('service and operator resolution return the selected payer row value', asyn
     ],
   } as unknown as ConfigClient
 
-  expect((await resolveCredentialValue(address, client)).value).toBe('personal-value')
   expect(await resolveProjectOperatorCredential(project, identity, client)).toBe('personal-value')
 
   preferences = [
@@ -282,7 +280,7 @@ test('service and operator resolution return the selected payer row value', asyn
       binding: 'space',
     },
   ]
-  expect((await resolveCredentialValue(address, client)).value).toBe('shared-value')
+  expect(await resolveProjectOperatorCredential(project, identity, client)).toBe('shared-value')
 })
 
 test('operator resolution returns undefined when no credential matches', async () => {

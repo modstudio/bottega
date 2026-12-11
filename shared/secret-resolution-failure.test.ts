@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from './brand.ts'
 import { ConfigClientError } from './config-client.ts'
+import { ConfigValueRequestError } from './config-store-read.ts'
 import { HostedSecretError } from './hosted-secrets.ts'
 import { secretResolutionFailure } from './secret-resolution-failure.ts'
 
@@ -36,6 +37,15 @@ test('a config refusal without display fields keeps the generic remedy', () => {
   expect(detail).toBe(
     'hosted secret service refused the request\ncleared by: restore hosted secret access, then retry',
   )
+})
+
+test('a config value request failure uses the config client retry refusal', () => {
+  const retry = `${PLATFORM_SLUG} run retry fixture`
+  const detail = secretResolutionFailure(new ConfigValueRequestError(503, 'temporary'), {
+    exhaustedRetryCommand: retry,
+  })
+
+  expect(detail).toBe(`hosted secret service refused the request\ncleared by: ${retry}`)
 })
 
 test('an arbitrary cause message is never rendered', () => {

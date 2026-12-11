@@ -141,7 +141,11 @@ export function configResolutionScope(
     return row.projectId === project.id ? 'shared-project' : null
   }
   if (row.projectId !== null) return row.projectId === project.id ? 'personal-project' : null
-  if (fromPersonalSpace && row.reachSpaceIds?.includes(project.spaceId)) return 'personal-account'
+  if (
+    fromPersonalSpace &&
+    (row.reachSpaceIds === null || row.reachSpaceIds?.includes(project.spaceId))
+  )
+    return 'personal-account'
   return fromPersonalSpace ? null : 'personal-space'
 }
 

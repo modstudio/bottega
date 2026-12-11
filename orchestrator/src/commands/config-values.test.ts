@@ -35,7 +35,7 @@ function fixture() {
       setInputs.push(input)
       return row
     },
-    getConfig: async () => row,
+    getConfigMetadata: async () => row,
     listConfig: async () => [row],
     deleteConfig: async (input: unknown) => void deleteInputs.push(input),
     runWithConfig: async (

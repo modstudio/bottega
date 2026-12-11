@@ -618,7 +618,7 @@ function registerAgentCommands(program: Command, runAgentCommand?: typeof agentC
     .option('--backend <value>', 'set the model backend')
     .option('--model <value>', 'set the model identifier')
     .option('--base-url <value>', 'set the model endpoint URL')
-    .option('--api-key-secret <value>', 'set the sealed key holding the endpoint API key')
+    .option('--api-key-secret <path>', 'set the config path holding the endpoint API key')
     .option('--clear-api-key-secret', 'clear the endpoint API key reference')
     .option('--provider <slug>', 'set the credential provider')
     .option('--clear-provider', 'clear the credential provider')

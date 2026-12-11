@@ -3,14 +3,17 @@
 
 import { hostedApiFetch } from './bounded-fetch.ts'
 import { PLATFORM_SLUG } from './brand.ts'
-import type { ConfigClient, ConfigScope } from './config-client.ts'
+import { type ConfigClient, ConfigClientError, type ConfigScope } from './config-client.ts'
 import {
   type ConfigCandidate,
   type ConfigType,
   configResolutionScope,
   isSecretConfigType,
+  parseConfigPath,
   resolveConfigCandidate,
 } from './config-store.ts'
+import type { CredentialPreferencePayload } from './credential.ts'
+import { credentialPayerFromScope, resolveCredential } from './credential-resolution.ts'
 import { hostedSecretIdentity, openHostedSecret } from './hosted-secret-opening.ts'
 import { localMachine } from './hosted-secret-row.ts'
 import { resolveRecordApiUrl } from './record-api-url.ts'
@@ -48,6 +51,7 @@ export type ConfigProject = { id: string | null; spaceId: string; destinationSpa
 export type ConfigReadSelectors = {
   mode?: 'live' | 'test' | 'default'
   environment?: 'local'
+  credentialPreference?: boolean
 }
 export type ListedConfig = Omit<ConfigValue, 'envelope'> & { ownerSpaceId: string }
 export type SelectedConfig = ConfigValue & { ownerSpaceId: string }
@@ -57,7 +61,9 @@ export class ConfigValueMissingError extends Error {
   readonly path: string
 
   constructor(path: string) {
-    super(`config ${path} is missing; run ${PLATFORM_SLUG} config set ${path} --type <type>`)
+    super(
+      `config ${path} is missing; run ${PLATFORM_SLUG} config set ${path} --type ${parseConfigPath(path).at(-1)}`,
+    )
     this.name = 'ConfigValueMissingError'
     this.path = path
   }
@@ -82,13 +88,23 @@ export function createConfigValueRecordReadClient(input: {
 }) {
   const transport = input.transport ?? fetch
   const request = async <T>(path: string, destination: ConfigValueDestination) => {
-    const response = await transport(`${input.baseUrl}${path}`, {
-      headers: recordRequestHeaders({
-        bearerToken: input.token,
-        destinationSpaceId: destination.destinationSpaceId,
-      }),
-    })
-    const body = (await response.json()) as T & { error?: string }
+    let response: Response
+    try {
+      response = await transport(`${input.baseUrl}${path}`, {
+        headers: recordRequestHeaders({
+          bearerToken: input.token,
+          destinationSpaceId: destination.destinationSpaceId,
+        }),
+      })
+    } catch {
+      throw new ConfigClientError('unreachable', path)
+    }
+    let body: T & { error?: string }
+    try {
+      body = (await response.json()) as T & { error?: string }
+    } catch {
+      throw new ConfigClientError('response', path, response.status)
+    }
     if (!response.ok)
       throw new ConfigValueRequestError(
         response.status,
@@ -134,6 +150,13 @@ export type ConfigValueRecordReadClient = ReturnType<typeof createConfigValueRec
 export type ConfigStoreReadDeps = {
   record: ConfigValueRecordReadClient
   identity(): Promise<{ userId: string; personalSpaceId: string | null }>
+  readCredentialPreferences(
+    input: Pick<
+      CredentialPreferencePayload,
+      'projectId' | 'provider' | 'name' | 'type' | 'mode' | 'environment'
+    >,
+    destination: ConfigValueDestination,
+  ): Promise<CredentialPreferencePayload[]>
 }
 export type ConfigValueOpener = (input: { row: ConfigValue; spaceId: string }) => Promise<string>
 
@@ -145,7 +168,7 @@ type ConfigValueRecordReadFactory<RecordClient extends ConfigValueRecordReadClie
 export function createHostedConfigStoreReadDeps<
   RecordClient extends ConfigValueRecordReadClient = ConfigValueRecordReadClient,
 >(
-  client: Pick<ConfigClient, 'whoami'>,
+  client: Pick<ConfigClient, 'whoami' | 'readCredentialPreferences'>,
   token: string,
   createRecord: ConfigValueRecordReadFactory<RecordClient> = createConfigValueRecordReadClient as ConfigValueRecordReadFactory<RecordClient>,
 ): Omit<ConfigStoreReadDeps, 'record'> & { record: RecordClient } {
@@ -160,7 +183,60 @@ export function createHostedConfigStoreReadDeps<
       (identity ??= client
         .whoami()
         .then((who) => ({ userId: who.user.id, personalSpaceId: who.personalSpaceId }))),
+    readCredentialPreferences: (input, destination) =>
+      client.readCredentialPreferences(input, destination),
   }
+}
+
+async function selectCredentialConfigValue(
+  deps: ConfigStoreReadDeps,
+  path: string,
+  project: ConfigProject,
+  mode: 'live' | 'test' | 'default',
+  environment: 'local',
+  candidates: ResolvedConfigCandidate[],
+): Promise<ResolvedConfigCandidate | null> {
+  const [provider, nameOrType, maybeType] = parseConfigPath(path)
+  const name = maybeType ? nameOrType! : null
+  const type = maybeType ?? nameOrType!
+  const [identity, preferences] = await Promise.all([
+    deps.identity(),
+    deps.readCredentialPreferences(
+      { projectId: project.id, provider: provider!, name, type, mode, environment },
+      { destinationSpaceId: project.destinationSpaceId },
+    ),
+  ])
+  const result = resolveCredential({
+    userId: identity.userId,
+    personalSpaceId: identity.personalSpaceId,
+    spaceId: project.destinationSpaceId,
+    projectId: project.id,
+    provider: provider!,
+    name,
+    type,
+    mode,
+    environment,
+    candidates: candidates.map((row) => ({
+      ...row,
+      spaceId: row.ownerSpaceId,
+      payer: credentialPayerFromScope(row.scope),
+      provider: provider!,
+      name,
+      type: row.type,
+      mode,
+      environment,
+      ...(row.resolutionScope === 'personal-account'
+        ? {
+            account: {
+              ownerUserId: identity.userId,
+              reachSpaceIds: row.reachSpaceIds,
+            },
+          }
+        : {}),
+    })),
+    preferences,
+  })
+  return result.kind === 'resolved' ? result.credential : null
 }
 
 export async function configCandidates(
@@ -205,12 +281,12 @@ export async function selectConfigValue(
 ): Promise<SelectedConfig> {
   const mode = selectors.mode ?? 'default'
   const environment = selectors.environment ?? 'local'
-  const selected = resolveConfigCandidate(
-    (await configCandidates(deps, path, project)).filter(
-      (row) => row.mode === mode && row.environment === environment,
-    ),
-    project.id,
+  const candidates = (await configCandidates(deps, path, project)).filter(
+    (row) => row.mode === mode && row.environment === environment,
   )
+  const selected = selectors.credentialPreference
+    ? await selectCredentialConfigValue(deps, path, project, mode, environment, candidates)
+    : resolveConfigCandidate(candidates, project.id)
   if (!selected) throw new ConfigValueMissingError(path)
   return loadConfigValue(deps, selected)
 }

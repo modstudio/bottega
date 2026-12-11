@@ -89,6 +89,9 @@ test('stored config rows classify into resolution scopes', () => {
     ),
   ).toBe('personal-account')
   expect(
+    configResolutionScope({ scope: 'user', projectId: null, reachSpaceIds: null }, project, true),
+  ).toBe('personal-account')
+  expect(
     configResolutionScope(
       { scope: 'space', projectId: 'project', reachSpaceIds: null },
       project,

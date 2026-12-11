@@ -1,5 +1,6 @@
 import { PLATFORM_SLUG } from './brand.ts'
 import { ConfigClientError, type ConfigClientErrorReason } from './config-client.ts'
+import { ConfigValueRequestError } from './config-store-read.ts'
 import { HostedSecretError } from './hosted-secrets.ts'
 import { RECORD_SIGN_IN_REMEDY } from './record-remedies.ts'
 import { renderRefusal, uncodedRefusal } from './refusal.ts'
@@ -69,6 +70,8 @@ export function classifySecretResolutionFailure(
   }
   if (error instanceof ConfigClientError)
     return { kind: 'config-client', reason: error.reason, status: error.status }
+  if (error instanceof ConfigValueRequestError)
+    return { kind: 'config-client', reason: 'response', status: error.status }
   return null
 }
 
@@ -153,10 +156,16 @@ export function secretResolutionFailure(
   options: SecretResolutionFailureOptions = {},
 ): string | null {
   const classification = classifySecretResolutionFailure(error)
-  if (error instanceof ConfigClientError && classification?.kind === 'config-client') {
-    const recordRefusal = displayableConfigRefusal(error, classification, options)
+  if (
+    (error instanceof ConfigClientError || error instanceof ConfigValueRequestError) &&
+    classification?.kind === 'config-client'
+  ) {
+    const recordRefusal =
+      error instanceof ConfigClientError
+        ? displayableConfigRefusal(error, classification, options)
+        : null
     const fallbackCondition =
-      error.reason === 'unreachable'
+      classification.reason === 'unreachable'
         ? 'hosted secret service is unreachable'
         : 'hosted secret service refused the request'
     return renderConfigClientFailure(fallbackCondition, classification, recordRefusal, options)

@@ -3,6 +3,7 @@
 import { Database } from 'bun:sqlite'
 import { existsSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { parseConfigPath } from '../../../shared/config-store.ts'
 import { CREDENTIAL_SLUG_PATTERN } from '../../../shared/credential.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { DB_PATH, db as dbForAgents, writableDb } from '../database/db.ts'
@@ -397,8 +398,14 @@ export type AgentMutation = {
 export type CapacityLossAudit = { jobs: string[]; at: string }
 
 function assertApiKeySecret(value: string | null | undefined): void {
-  if (value !== undefined && value !== null && !value.trim())
-    throw new Error('--api-key-secret must name a non-empty configuration key')
+  if (value === undefined || value === null) return
+  try {
+    parseConfigPath(value)
+  } catch (error) {
+    throw new Error(
+      `--api-key-secret must name a config path: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
 }
 
 function assertProvider(value: string | null | undefined): void {

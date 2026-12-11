@@ -9,6 +9,19 @@ const module = (file: string, allowed: string[]): ArchitectureModule => ({
 })
 
 export const agentProbeModules = [
+  module('orchestrator/src/agent/agent-registry.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/config-store.ts',
+    '../../../shared/credential.ts',
+    '../../../shared/record-id.ts',
+    './agents.ts',
+    './capabilities.ts',
+    './goose-provider.ts',
+    './openrouter-key-budget.ts',
+    '../database/db.ts',
+    '../jobs/jobs.ts',
+    '../transport/vendor-usage.ts',
+  ]),
   module('orchestrator/src/agent/agent-share.ts', [
     '../../../shared/brand.ts',
     '../../../shared/shell-quote.ts',
@@ -37,17 +50,20 @@ export const agentProbeModules = [
   ]),
   module('orchestrator/src/agent/endpoint-api-key.ts', [
     '../../../shared/brand.ts',
-    '../../../shared/env-source.ts',
+    '../../../shared/config-store-read.ts',
+    '../../../shared/config-store.ts',
+    '../../../shared/credential-resolution.ts',
     '../../../shared/record-remedies.ts',
     '../../../shared/secret-resolution-failure.ts',
     '../failure/failure.ts',
     '../config/credential-service.ts',
+    '../config-store/runtime.ts',
+    '../config-store/service.ts',
     '../project/project-agent-keys.ts',
     '../run/run-credential-claim.ts',
     './secret-resolution-retry.ts',
   ]),
   module('orchestrator/src/agent/secret-resolution-retry.ts', [
-    '../../../shared/env-source.ts',
     '../../../shared/secret-resolution-failure.ts',
   ]),
   module('orchestrator/src/agent/claude-oauth-token.ts', [

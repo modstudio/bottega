@@ -420,10 +420,11 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     file: 'orchestrator/src/setup/setup-gh-sign-in.ts',
     allowed: [
       '../../../shared/brand.ts',
+      '../../../shared/config-store-read.ts',
       '../../../shared/secret-resolution-failure.ts',
-      '../config/credential-service.ts',
       '../config/github-token.ts',
       '../config/secret-stdin-run.ts',
+      '../config-store/runtime.ts',
       './setup-github-token.ts',
       './setup-mcp.ts',
     ],
