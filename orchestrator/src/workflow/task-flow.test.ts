@@ -147,17 +147,7 @@ test('task-flow mutations never enqueue flow or stage rows', async () => {
     taskStatusCategory: 'active',
   }
 
-  const opened = await composeWorkflowWithCursor(
-    workflow,
-    'fixture',
-    'default',
-    args,
-    context,
-    d,
-    {},
-    {},
-  )
-  const cursor = opened.cursor!.id
+  await composeWorkflowWithCursor(workflow, 'fixture', 'default', args, context, d, {}, {})
   expect(d.query("SELECT kind FROM outbox WHERE kind LIKE 'task_flow%'").all()).toEqual([])
 
   d.query("DELETE FROM outbox WHERE kind LIKE 'task_flow%'").run()
@@ -219,16 +209,7 @@ test('keyed advance, await, and rule each restore the owner task claim', async (
   const forgetClaim = () => d.query('DELETE FROM board_claim').run()
 
   installTaskFlowLifecycleWorkflow(d, workflow, ['score', 'complete'])
-  const opened = await composeWorkflowWithCursor(
-    workflow,
-    'fixture',
-    'default',
-    args,
-    context,
-    d,
-    {},
-    {},
-  )
+  await composeWorkflowWithCursor(workflow, 'fixture', 'default', args, context, d, {}, {})
   passEveryFloor()
 
   forgetClaim()
@@ -355,16 +336,7 @@ test('finishing a keyed stage clears the local flow without enqueueing', async (
   }
   installTaskFlowLifecycleWorkflow(d, workflow)
 
-  const opened = await composeWorkflowWithCursor(
-    workflow,
-    'fixture',
-    'default',
-    args,
-    context,
-    d,
-    {},
-    {},
-  )
+  await composeWorkflowWithCursor(workflow, 'fixture', 'default', args, context, d, {}, {})
   passEveryFloor()
   await nextWorkflowStep(workflow, 'fixture', 'default', args, 'finish', context, d, {}, testPorts)
 

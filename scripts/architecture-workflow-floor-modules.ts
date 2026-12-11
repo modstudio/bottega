@@ -321,6 +321,8 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   module('orchestrator/src/workflow/workflow-floor-apply.ts', [
     'bun:sqlite',
     '../database/db.ts',
+    '../refusal-override/refusal-override-pass.ts',
+    '../refusal-override/refusal-override-policy.ts',
     './workflow-cursor-format.ts',
     './workflow-cursor-selection.ts',
     './workflow-cursor-trail.ts',
