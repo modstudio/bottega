@@ -15,6 +15,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
@@ -967,7 +968,16 @@ export function prepareWorkerHomeMirror(runDir: string, operatorHome: string): s
   }
   ensurePrivateDirectory(runDir)
   ensurePrivateDirectory(targetHome)
-  ensurePrivateDirectory(join(targetHome, '.claude'))
+  const targetClaudeHome = join(targetHome, '.claude')
+  ensurePrivateDirectory(targetClaudeHome)
+  const legacyEnvFile = join(targetClaudeHome, '.env')
+  const legacyEntry = lstatSync(legacyEnvFile, { throwIfNoEntry: false })
+  if (legacyEntry?.isSymbolicLink() || legacyEntry?.isFile()) unlinkSync(legacyEnvFile)
+  else if (legacyEntry) {
+    throw new Error(
+      `worker home refusal: ${legacyEnvFile} is not a legacy file or symlink; remove it and retry`,
+    )
+  }
   for (const name of entries) {
     if (OMITTED_WORKER_HOME_ENTRIES.has(name)) continue
     if (exposesOmittedWorkerSource(join(operatorHome, name), operatorHome)) continue

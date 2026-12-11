@@ -276,6 +276,27 @@ test('mirrors operator tooling into a worker HOME without harness homes', () => 
   }
 })
 
+test('a resumed worker HOME removes the legacy harness env symlink', () => {
+  const fixture = mkdtempSync(join(tmpdir(), 'orch-worker-legacy-env-'))
+  try {
+    const operatorHome = join(fixture, 'operator')
+    const runDir = join(fixture, 'sandbox-42')
+    mkdirSync(join(operatorHome, '.claude'), { recursive: true })
+    const operatorEnv = join(operatorHome, '.claude', '.env')
+    writeFileSync(operatorEnv, 'MCP_TOKEN=secret\n')
+
+    const workerHome = prepareWorkerHomeMirror(runDir, operatorHome)
+    const legacyEnv = join(workerHome, '.claude', '.env')
+    symlinkSync(operatorEnv, legacyEnv)
+
+    expect(lstatSync(legacyEnv).isSymbolicLink()).toBe(true)
+    expect(prepareWorkerHomeMirror(runDir, operatorHome)).toBe(workerHome)
+    expect(existsSync(legacyEnv)).toBe(false)
+  } finally {
+    rmSync(fixture, { recursive: true, force: true })
+  }
+})
+
 test('harness aliases prepare the Codex and Grok chain homes', () => {
   const fixture = mkdtempSync(join(tmpdir(), 'orch-worker-alias-home-'))
   try {

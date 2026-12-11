@@ -27,7 +27,7 @@ export function secretScanRefusal(
   return (
     `secret scan refused ${addressOf(input)}: ${findings}\n` +
     `cleared by: remove the credential; keep it with ${PLATFORM_SLUG} config set <path>, ` +
-    'the keychain, or the harness-owned environment file, and reference it by name'
+    'or the login keychain, and reference it by name'
   )
 }
 

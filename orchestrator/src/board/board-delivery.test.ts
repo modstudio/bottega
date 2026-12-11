@@ -92,7 +92,7 @@ afterEach(() => {
 test('an adopted install without a record URL posts and delivers its local machine notice', async () => {
   const clock = Date.now()
   const session = 'hosted-machine-no-record-url'
-  const env = { BOTTEGA_CONFIG_HOME: '/tmp/no-record-url', BOTTEGA_HARNESS_ENV_FILE: '' }
+  const env = { BOTTEGA_CONFIG_HOME: '/tmp/no-record-url' }
   delete process.env.BOTTEGA_RECORD_API_URL
   db().query('INSERT INTO schema_meta(key,value) VALUES (?,?)').run(BOARD_HOSTED_ADOPTED_KEY, '1')
   db()
