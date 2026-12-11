@@ -68,10 +68,16 @@ test('a row for another subject or another code is not found', () => {
   expect(spendRefusalOverride(database, lookup)).toBeNull()
 })
 
-test('a row whose disposition is not accepted is not found', () => {
+test('a row judged false-positive or disproportionate is a pass that is found and spent', () => {
   const database = store()
-  grant(database, { disposition: 'false-positive' })
-  grant(database, { disposition: 'disproportionate' })
+  const wrong = grant(database, { disposition: 'false-positive' }, '2026-12-01T00:00:00Z')
+  const heavy = grant(database, { disposition: 'disproportionate' }, '2026-12-02T00:00:00Z')
+  expect(findUnspentRefusalOverride(database, lookup)).toBe(wrong)
+  expect(spendRefusalOverride(database, lookup, '2026-12-03T00:00:00Z')).toBe(wrong)
+  expect(
+    database.query('SELECT spent_at FROM refusal_override WHERE record_id=?').get(wrong),
+  ).toEqual({ spent_at: '2026-12-03T00:00:00Z' })
+  expect(spendRefusalOverride(database, lookup)).toBe(heavy)
   expect(findUnspentRefusalOverride(database, lookup)).toBeNull()
 })
 

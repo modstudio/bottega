@@ -8,6 +8,14 @@ export type FeedbackDecision =
   | { action: 'file' }
   | { action: 'sighting'; note: string }
 
+/** Whether a pass of this type and disposition owes its code a note: only an agent bypass judged wrong or disproportionate. */
+export function refusalOverrideFeedbackApplies(
+  type: OverrideType,
+  disposition: RefusalOverrideDisposition,
+): boolean {
+  return type === 'bypass' && disposition !== 'accepted'
+}
+
 /**
  * Only an agent bypass judged wrong or disproportionate is an observation. The first one files a
  * note and a later one for the same code adds a sighting to the note `existing` names.
@@ -15,10 +23,9 @@ export type FeedbackDecision =
 export function decideRefusalOverrideFeedback(input: {
   type: OverrideType
   disposition: RefusalOverrideDisposition
-  code: string
   existing: { number: string } | null
 }): FeedbackDecision {
-  if (input.type !== 'bypass' || input.disposition === 'accepted') return { action: 'none' }
+  if (!refusalOverrideFeedbackApplies(input.type, input.disposition)) return { action: 'none' }
   return input.existing === null
     ? { action: 'file' }
     : { action: 'sighting', note: input.existing.number }

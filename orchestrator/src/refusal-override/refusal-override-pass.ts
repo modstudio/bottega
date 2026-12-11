@@ -7,6 +7,7 @@ import { BYPASS_POLICIES, type BypassPolicy } from '../../../shared/refusal-bypa
 import { sessionId, writableDb } from '../database/db.ts'
 import { type LandingOverrideFacts, recordRefusalOverride } from './refusal-override.ts'
 import type { FeedbackNotePort } from './refusal-override-feedback.ts'
+import { refusalOverrideFeedbackApplies } from './refusal-override-feedback-decision.ts'
 import {
   DECLARED_BYPASS_POLICY,
   decideRefusalPass,
@@ -143,12 +144,12 @@ function fileFeedback(
   session: string | null,
   notes: FeedbackNotePort | undefined,
 ): void {
-  const { disposition = 'accepted' } = request
-  if (request.type !== 'bypass' || disposition === 'accepted') return
+  const disposition = request.disposition ?? 'accepted'
+  if (!refusalOverrideFeedbackApplies(request.type, disposition)) return
   const facts = {
     code: request.code,
     type: request.type,
-    disposition: request.disposition ?? 'accepted',
+    disposition,
     reason: request.reason,
     subject,
     session,

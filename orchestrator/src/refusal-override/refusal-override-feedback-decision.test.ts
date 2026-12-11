@@ -1,13 +1,21 @@
 import { expect, test } from 'bun:test'
-import { decideRefusalOverrideFeedback } from './refusal-override-feedback-decision.ts'
+import {
+  decideRefusalOverrideFeedback,
+  refusalOverrideFeedbackApplies,
+} from './refusal-override-feedback-decision.ts'
 
-const CODE = 'pull-request.triage-incomplete'
+test('only a bypass judged wrong or disproportionate owes feedback', () => {
+  expect(refusalOverrideFeedbackApplies('bypass', 'false-positive')).toBe(true)
+  expect(refusalOverrideFeedbackApplies('bypass', 'disproportionate')).toBe(true)
+  expect(refusalOverrideFeedbackApplies('bypass', 'accepted')).toBe(false)
+  expect(refusalOverrideFeedbackApplies('user', 'false-positive')).toBe(false)
+})
 
 test('a user override never files, whatever the disposition', () => {
   for (const disposition of ['accepted', 'false-positive', 'disproportionate'] as const)
-    expect(
-      decideRefusalOverrideFeedback({ type: 'user', disposition, code: CODE, existing: null }),
-    ).toEqual({ action: 'none' })
+    expect(decideRefusalOverrideFeedback({ type: 'user', disposition, existing: null })).toEqual({
+      action: 'none',
+    })
 })
 
 test('an accepted bypass never files, with or without a note', () => {
@@ -16,7 +24,6 @@ test('an accepted bypass never files, with or without a note', () => {
       decideRefusalOverrideFeedback({
         type: 'bypass',
         disposition: 'accepted',
-        code: CODE,
         existing,
       }),
     ).toEqual({ action: 'none' })
@@ -24,9 +31,9 @@ test('an accepted bypass never files, with or without a note', () => {
 
 test('the first wrong or disproportionate bypass of a code files a note', () => {
   for (const disposition of ['false-positive', 'disproportionate'] as const)
-    expect(
-      decideRefusalOverrideFeedback({ type: 'bypass', disposition, code: CODE, existing: null }),
-    ).toEqual({ action: 'file' })
+    expect(decideRefusalOverrideFeedback({ type: 'bypass', disposition, existing: null })).toEqual({
+      action: 'file',
+    })
 })
 
 test('a later one with an existing note is a sighting of that note', () => {
@@ -34,7 +41,6 @@ test('a later one with an existing note is a sighting of that note', () => {
     decideRefusalOverrideFeedback({
       type: 'bypass',
       disposition: 'false-positive',
-      code: CODE,
       existing: { number: 'N-7' },
     }),
   ).toEqual({ action: 'sighting', note: 'N-7' })

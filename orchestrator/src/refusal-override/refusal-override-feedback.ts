@@ -3,7 +3,10 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { fileNote, listHubNotes } from '../mcp/hub-notes.ts'
 import { projectAt } from '../project/projects.ts'
-import { decideRefusalOverrideFeedback } from './refusal-override-feedback-decision.ts'
+import {
+  decideRefusalOverrideFeedback,
+  refusalOverrideFeedbackApplies,
+} from './refusal-override-feedback-decision.ts'
 import type { OverrideType, RefusalOverrideDisposition } from './refusal-override-vocabulary.ts'
 
 /** The two note reads and writes feedback needs; a test injects its own. */
@@ -46,7 +49,7 @@ export async function fileRefusalOverrideFeedback(
   cwd: string = process.cwd(),
   port: FeedbackNotePort = hubNotePort,
 ): Promise<void> {
-  if (facts.type !== 'bypass' || facts.disposition === 'accepted') return
+  if (!refusalOverrideFeedbackApplies(facts.type, facts.disposition)) return
   let project: string = PLATFORM_SLUG
   try {
     project = projectAt(cwd)?.name ?? project
@@ -55,7 +58,6 @@ export async function fileRefusalOverrideFeedback(
     const decision = decideRefusalOverrideFeedback({
       type: facts.type,
       disposition: facts.disposition,
-      code: facts.code,
       existing: found ? { number: found.label } : null,
     })
     if (decision.action === 'none') return

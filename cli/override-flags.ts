@@ -2,7 +2,7 @@
 /** Splits the leading override flags off the binary's argv. Knows the four flag names and their two forms; must not know which refusal they pass or read any process state. */
 import {
   isRefusalOverrideDisposition,
-  REFUSAL_OVERRIDE_DISPOSITIONS,
+  unknownDispositionRefusal,
 } from '../orchestrator/src/refusal-override/refusal-override-vocabulary.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { refusal, renderRefusal } from '../shared/refusal.ts'
@@ -82,15 +82,6 @@ function repeated(name: string, first: string, second: string): { refusal: strin
 
 function unknownDisposition(value: string): { refusal: string } {
   return {
-    refusal: renderRefusal(
-      refusal(
-        'cli.override-disposition-unknown',
-        `refusing --disposition ${value}: it is not a disposition; valid values: ${REFUSAL_OVERRIDE_DISPOSITIONS.join(', ')}`,
-        {
-          kind: 'edit',
-          text: 'rerun with --disposition set to one of the valid values, before the command',
-        },
-      ),
-    ),
+    refusal: renderRefusal(unknownDispositionRefusal(value)),
   }
 }

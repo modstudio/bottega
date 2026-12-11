@@ -15,8 +15,8 @@ import {
 import {
   isRefusalOverrideDisposition,
   type OverrideType,
-  REFUSAL_OVERRIDE_DISPOSITIONS,
   type RefusalOverrideDisposition,
+  unknownDispositionRefusal,
 } from './refusal-override-vocabulary.ts'
 
 export type OverrideFlags = {
@@ -77,11 +77,7 @@ export function overrideFlagsRefusal(flags: OverrideFlags): Refusal | null {
       { kind: 'edit', text: 'rerun with a --reason that says why, without the credential' },
     )
   if (flags.disposition !== undefined && !isRefusalOverrideDisposition(flags.disposition))
-    return refusal(
-      'refusal-override.disposition-unknown',
-      `refusing --disposition ${flags.disposition}: it is not a disposition; valid values: ${REFUSAL_OVERRIDE_DISPOSITIONS.join(', ')}`,
-      { kind: 'edit', text: 'rerun with --disposition set to one of the valid values' },
-    )
+    return unknownDispositionRefusal(flags.disposition)
   if (!isPassableRefusalCode(flags.override)) return unknownCodeRefusal(flags.override)
   return null
 }

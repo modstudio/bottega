@@ -20,7 +20,10 @@ export const pullRequestModuleSpecs = [
       './refusal-override-vocabulary.ts',
     ],
   },
-  { file: 'orchestrator/src/refusal-override/refusal-override-vocabulary.ts', allowed: [] },
+  {
+    file: 'orchestrator/src/refusal-override/refusal-override-vocabulary.ts',
+    allowed: ['../../../shared/refusal.ts'],
+  },
   {
     file: 'orchestrator/src/refusal-override/refusal-override-request.ts',
     allowed: [
@@ -44,6 +47,7 @@ export const pullRequestModuleSpecs = [
       '../../../shared/refusal.ts',
       '../database/db.ts',
       './refusal-override-feedback.ts',
+      './refusal-override-feedback-decision.ts',
       './refusal-override-policy.ts',
       './refusal-override-request.ts',
       './refusal-override-vocabulary.ts',

@@ -135,3 +135,25 @@ test('a stated disposition reaches the recorded row, and an unknown one refuses'
   `)
   expect(row.output).toContain('{"type":"bypass","disposition":"false-positive"}')
 })
+
+test('a grant judged disproportionate is checked and consumed once', async () => {
+  const subject = ['--code', 'hook.main-checkout-guard', '--subject-kind', 'checkout']
+  const granted = await binary([
+    '--disposition',
+    'disproportionate',
+    '--override',
+    'hook.main-checkout-guard',
+    '--reason',
+    'the guard is heavy for a scratch clone',
+    'override',
+    'grant',
+    ...subject,
+    '--subject-id',
+    `${root}/scratch`,
+  ])
+  expect(granted.exitCode).toBe(0)
+  const check = ['override', 'check', ...subject, '--subject-id', `${root}/scratch`]
+  expect((await binary(check)).exitCode).toBe(0)
+  expect((await binary([...check, '--consume'])).exitCode).toBe(0)
+  expect((await binary([...check, '--consume'])).exitCode).toBe(1)
+})
