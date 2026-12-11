@@ -418,13 +418,13 @@ describe('local task tracker', () => {
     ])
   })
 
-  test('finished tasks are never duplicate candidates, even with an identical title', () => {
+  test('finished tasks are never duplicate candidates', () => {
     const row = (key: string, status: string, title: string) => ({ key, status, title })
     expect(duplicateCandidates([row('DEV-1', 'done', 'Release 0.5.42')], 'Release 0.5.43')).toEqual(
       [],
     )
     expect(
-      duplicateCandidates([row('DEV-1', 'done', 'fix the login flow')], 'fix the login flow'),
+      duplicateCandidates([row('DEV-1', 'dropped', 'Release 0.5.42')], 'Release 0.5.43'),
     ).toEqual([])
     expect(
       duplicateCandidates(

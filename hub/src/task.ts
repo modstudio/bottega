@@ -3,7 +3,11 @@ import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { missingTaskRecordLine } from '../../shared/task-missing.ts'
-import { type StatusCategory, TASK_STATUSES } from '../../shared/tracker-status-category.ts'
+import {
+  isFinishedTaskStatus,
+  type StatusCategory,
+  TASK_STATUSES,
+} from '../../shared/tracker-status-category.ts'
 import { db, nowIso, writeTransaction } from './db.ts'
 import { duplicateScore } from './duplicate-score.ts'
 import { sendHostedChanges } from './hosted-change-sender.ts'
@@ -119,7 +123,9 @@ export function duplicateCandidates(
   return tasks
     .filter(
       (task): task is DuplicateCandidateTask & { title: string } =>
-        !!task.title && task.status !== 'done' && task.status_category !== 'done',
+        !!task.title &&
+        !isFinishedTaskStatus(task.status) &&
+        !isFinishedTaskStatus(task.status_category),
     )
     .map((task) => ({
       key: task.key,
