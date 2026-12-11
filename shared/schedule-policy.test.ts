@@ -99,7 +99,7 @@ test('release-owned launchd programs do not start from checkout-only paths', () 
     const programArguments =
       /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(template)?.[1] ?? ''
     const programArgumentStrings = [...programArguments.matchAll(/<string>([^<]+)<\/string>/g)].map(
-      (match) => match[1],
+      (match) => match[1] ?? '',
     )
     expect(
       programArgumentStrings.some((argument) => argument.startsWith('__INSTALL_ROOT__/')),
