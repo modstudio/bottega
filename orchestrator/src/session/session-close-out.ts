@@ -31,13 +31,11 @@ import {
 } from '../ship-cleanup/ship-cleanup.ts'
 import type { TaskFlowOpenSessionStageRow as OpenCursor } from '../workflow/task-flow-store.ts'
 import { hasAbsentTreeTeardownPlanWithRegisteredRemoveCommand } from '../worktree/worktree-remove.ts'
-import { heartbeatArmCommand, observeHeartbeatArmed } from './heartbeat-process-observer.ts'
+import { gatherHeartbeatRequirementInput } from './heartbeat-requirement-adapter.ts'
 import {
   HEARTBEAT_REQUIRED_REFUSAL_CODE,
-  heartbeatRequiredSessionId,
   heartbeatRequirementDecision,
 } from './heartbeat-requirement-decision.ts'
-import { readHeartbeatStartMarkerAgeMs } from './heartbeat-start-marker.ts'
 import { releaseSessionCursors } from './session-close-out-cursors.ts'
 import {
   classifySessionCloseOut,
@@ -556,17 +554,13 @@ function assertHeartbeatAllowsCloseOut(
   inventory: GatheredSessionResources,
   database: Database,
 ): void {
-  const heartbeatSession = heartbeatRequiredSessionId(session)
-  const decision = heartbeatRequirementDecision({
-    sessionId: session,
-    armed: heartbeatSession ? observeHeartbeatArmed(heartbeatSession) : null,
-    markerAgeMs: heartbeatSession ? readHeartbeatStartMarkerAgeMs(heartbeatSession) : null,
-    point: 'close-out',
-    liveWork:
+  const decision = heartbeatRequirementDecision(
+    gatherHeartbeatRequirementInput(
+      session,
+      'close-out',
       inventory.runs.some((run) => isLiveSessionRun(run.status)) || inventory.landings.length > 0,
-    armCommand: heartbeatSession ? heartbeatArmCommand(heartbeatSession) : '',
-    delegatedWorker: Number(process.env.BOTTEGA_DEPTH ?? 0) > 0,
-  })
+    ),
+  )
   if (
     decision.kind === 'allow' ||
     passRefusal(HEARTBEAT_REQUIRED_REFUSAL_CODE, { kind: 'session', id: session }, database)

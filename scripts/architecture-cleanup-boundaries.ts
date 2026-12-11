@@ -379,6 +379,17 @@ export const cleanupBoundarySpecs = [
     reason: 'Keep bounded heartbeat process observation behind the session adapter.',
   },
   {
+    name: 'heartbeat-requirement-adapter-boundary',
+    file: 'orchestrator/src/session/heartbeat-requirement-adapter.ts',
+    allowed: [
+      './heartbeat-process-observer.ts',
+      './heartbeat-requirement-decision.ts',
+      './heartbeat-start-marker.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason: 'Keep runtime heartbeat fact gathering behind one session adapter.',
+  },
+  {
     name: 'heartbeat-requirement-decision-boundary',
     file: 'orchestrator/src/session/heartbeat-requirement-decision.ts',
     allowed: [
@@ -435,7 +446,7 @@ export const cleanupBoundarySpecs = [
       './session-close-out-resource-release.ts',
       './session-close-out-store.ts',
       './session-context-lifecycle.ts',
-      './heartbeat-process-observer.ts',
+      './heartbeat-requirement-adapter.ts',
       './heartbeat-requirement-decision.ts',
       './heartbeat-start-marker.ts',
     ],

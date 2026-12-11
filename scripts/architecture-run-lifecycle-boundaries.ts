@@ -196,7 +196,7 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
       '../project/projects.ts',
       '../record/record-attribution.ts',
       '../refusal-override/refusal-override-pass.ts',
-      '../session/heartbeat-process-observer.ts',
+      '../session/heartbeat-requirement-adapter.ts',
       '../session/heartbeat-requirement-decision.ts',
       '../session/heartbeat-start-marker.ts',
       './run-project-context.ts',

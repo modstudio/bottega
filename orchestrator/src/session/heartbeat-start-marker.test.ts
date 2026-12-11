@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -19,6 +19,19 @@ test('heartbeat start markers are written, read, and consumed in the per-user st
 
     consumeHeartbeatStartMarker('session-a', env)
     expect(readHeartbeatStartMarkerAgeMs('session-a', env, startedAt.getTime())).toBeNull()
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('heartbeat marker consumption ignores filesystem failures after dispatch admission', () => {
+  const root = mkdtempSync(join(tmpdir(), 'heartbeat-start-marker-consume-'))
+  const stateHome = join(root, 'state')
+  try {
+    writeFileSync(stateHome, 'not a directory')
+    expect(() =>
+      consumeHeartbeatStartMarker('session-a', { BOTTEGA_STATE_HOME: stateHome }),
+    ).not.toThrow()
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

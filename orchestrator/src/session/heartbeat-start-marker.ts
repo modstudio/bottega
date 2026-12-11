@@ -3,7 +3,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { concernStateDirectory, type StateEnvironment } from '../../../shared/state-directory.ts'
 
 type HeartbeatStartMarker = {
@@ -38,12 +38,21 @@ export function writeHeartbeatStartMarker(
   startedAt = new Date(),
 ): HeartbeatStartMarker {
   const directory = markerDirectory(env)
-  mkdirSync(directory, { recursive: true, mode: 0o700 })
   const path = markerPath(sessionId, env)
-  const temporary = `${path}.${randomUUID()}.tmp`
   const marker = { sessionId, startedAt: startedAt.toISOString() }
-  writeFileSync(temporary, `${JSON.stringify(marker)}\n`, { mode: 0o600, flag: 'wx' })
-  renameSync(temporary, path)
+  try {
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
+    const temporary = `${path}.${randomUUID()}.tmp`
+    writeFileSync(temporary, `${JSON.stringify(marker)}\n`, { mode: 0o600, flag: 'wx' })
+    renameSync(temporary, path)
+  } catch (error) {
+    const cause = error instanceof Error ? error.message : String(error)
+    throw new Error(
+      `heartbeat start marker could not be written: ${path}: ${cause}\n` +
+        `cleared by: make the state directory writable: ${dirname(path)}`,
+      { cause: error },
+    )
+  }
   return marker
 }
 
@@ -66,7 +75,5 @@ export function consumeHeartbeatStartMarker(
 ): void {
   try {
     unlinkSync(markerPath(sessionId, env))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-  }
+  } catch {}
 }

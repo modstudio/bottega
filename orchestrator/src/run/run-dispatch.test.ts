@@ -64,7 +64,7 @@ test('detach refuses an unarmed session before reserving a run row', async () =>
   expect(db().query('SELECT 1 FROM run WHERE prompt_head=?').get(prompt)).toBeNull()
 })
 
-test('a marker-only dispatch consumes its start marker and the second dispatch is refused', async () => {
+test('a marker-only dispatch consumes its start marker only after claiming a run', async () => {
   const stateHome = mkdtempSync(join(tmpdir(), 'dispatch-heartbeat-marker-'))
   temporary.push(stateHome)
   process.env.BOTTEGA_STATE_HOME = stateHome
@@ -75,10 +75,37 @@ test('a marker-only dispatch consumes its start marker and the second dispatch i
   await expect(detach('summarize', 'marker admission', { cwd: '/unregistered' })).rejects.toThrow(
     RUN_REFERENCE_REFUSAL,
   )
+  expect(readHeartbeatStartMarkerAgeMs('dispatch-marker-session')).not.toBeNull()
+
+  const spawnCoordinator = (() => {
+    const child = new EventEmitter() as EventEmitter & { pid: number; unref(): void }
+    child.pid = process.pid
+    child.unref = () => {}
+    queueMicrotask(() => child.emit('spawn'))
+    return child
+  }) as never
+  const runId = await detach(
+    'review-lens',
+    'claimed marker admission',
+    {
+      cwd: import.meta.dir,
+      repo: 'dispatch-repo-fixture',
+      key: 'DEV-2403',
+      lens: 'correctness',
+      resolvedReviewTarget: {
+        branch: 'DEV-2403-marker-fixture',
+        commit: 'a'.repeat(40),
+        base: 'b'.repeat(40),
+      },
+    },
+    'codex',
+    spawnCoordinator,
+  )
   expect(readHeartbeatStartMarkerAgeMs('dispatch-marker-session')).toBeNull()
   await expect(
     detach('summarize', 'second marker admission', { cwd: '/unregistered' }),
   ).rejects.toThrow('no heartbeat is armed for session dispatch-marker-session')
+  db().query("UPDATE run SET status='stopped' WHERE record_id=?").run(runId)
 })
 
 test('a live heartbeat admits dispatch without consuming its start marker', async () => {

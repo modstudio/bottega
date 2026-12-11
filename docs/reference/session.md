@@ -74,7 +74,7 @@ Refuses when the session has live runs or queued or running landings but has nei
 
 record that the heartbeat started for one session
 
-Use when bottega's heartbeat script starts, before it observes session work. Refuses when the per-user state marker cannot be written; repair that state directory and retry.
+Use when bottega's heartbeat script starts, before it observes session work. Refuses with "heartbeat start marker could not be written" when the per-user state marker cannot be written; cleared by making the named state directory writable.
 
 Example: bottega session heartbeat-start 01234567-89ab-cdef-0123-456789abcdef
 

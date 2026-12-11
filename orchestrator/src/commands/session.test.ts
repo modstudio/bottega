@@ -106,6 +106,30 @@ test('session heartbeat-start writes the session marker', async () => {
   }
 })
 
+test('session heartbeat-start refuses with a remedy when the state root is not a directory', async () => {
+  const prior = process.env.BOTTEGA_STATE_HOME
+  const root = mkdtempSync(join(tmpdir(), 'session-heartbeat-start-refusal-'))
+  const stateHome = join(root, 'state')
+  writeFileSync(stateHome, 'not a directory')
+  process.env.BOTTEGA_STATE_HOME = stateHome
+  try {
+    const result = await runRegisteredCommand(['session', 'heartbeat-start', 'session-a'])
+    expect(result).toMatchObject({ code: 1 })
+    expect(result.output).toContain('heartbeat start marker could not be written:')
+    expect(result.output).toContain(
+      `cleared by: make the state directory writable: ${join(
+        stateHome,
+        'orchestrator',
+        'heartbeat-start-markers',
+      )}`,
+    )
+  } finally {
+    if (prior === undefined) delete process.env.BOTTEGA_STATE_HOME
+    else process.env.BOTTEGA_STATE_HOME = prior
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 async function shortNameFromConfig(machineToml: string | null): Promise<string | null> {
   const config = mkdtempSync(join(tmpdir(), 'session-short-name-'))
   try {

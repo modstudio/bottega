@@ -11,6 +11,15 @@ export type HeartbeatRequirementDecision =
   | { kind: 'allow'; consumeStartMarker?: true }
   | { kind: 'refuse'; message: string }
 
+export type HeartbeatRequirementInput = {
+  sessionId: string | null
+  armed: boolean | null
+  markerAgeMs: number | null
+  point: 'dispatch' | 'close-out'
+  liveWork: boolean
+  armCommand: string
+}
+
 const HEARTBEAT_START_MARKER_MAX_AGE_MS = 15 * 60 * 1_000
 
 /** A synthetic terminal identity has no harness Monitor and is treated like no session id. */
@@ -18,17 +27,11 @@ export function heartbeatRequiredSessionId(sessionId: string | null): string | n
   return sessionId !== null && !isOperatorSession(sessionId) ? sessionId : null
 }
 
-export function heartbeatRequirementDecision(input: {
-  sessionId: string | null
-  armed: boolean | null
-  markerAgeMs: number | null
-  point: 'dispatch' | 'close-out'
-  liveWork: boolean
-  armCommand: string
-  delegatedWorker: boolean
-}): HeartbeatRequirementDecision {
+export function heartbeatRequirementDecision(
+  input: HeartbeatRequirementInput,
+): HeartbeatRequirementDecision {
   const sessionId = heartbeatRequiredSessionId(input.sessionId)
-  if (sessionId === null || input.delegatedWorker || input.armed !== false) {
+  if (sessionId === null || input.armed !== false) {
     return { kind: 'allow' }
   }
   if (

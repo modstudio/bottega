@@ -44,19 +44,12 @@ import { projectByName } from '../project/projects.ts'
 import { signedInRecordUserId } from '../record/record-attribution.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import type { DetachSpec } from '../route/failover.ts'
-import {
-  heartbeatArmCommand,
-  observeHeartbeatArmed,
-} from '../session/heartbeat-process-observer.ts'
+import { gatherHeartbeatRequirementInput } from '../session/heartbeat-requirement-adapter.ts'
 import {
   HEARTBEAT_REQUIRED_REFUSAL_CODE,
-  heartbeatRequiredSessionId,
   heartbeatRequirementDecision,
 } from '../session/heartbeat-requirement-decision.ts'
-import {
-  consumeHeartbeatStartMarker,
-  readHeartbeatStartMarkerAgeMs,
-} from '../session/heartbeat-start-marker.ts'
+import { consumeHeartbeatStartMarker } from '../session/heartbeat-start-marker.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
 import { sha } from './prompt-sha.ts'
 import { clearQuestionDeliveryPendingForRuns } from './question-delivery-pending.ts'
@@ -140,31 +133,19 @@ function refuseLiveRetryOwner(spec: DetachSpec): void {
   )
 }
 
-function assertHeartbeatAllowsDispatch(): void {
-  const callerSession = sessionId()
-  const heartbeatSession = heartbeatRequiredSessionId(callerSession)
-  const decision = heartbeatRequirementDecision({
-    sessionId: callerSession,
-    armed: heartbeatSession ? observeHeartbeatArmed(heartbeatSession) : null,
-    markerAgeMs: heartbeatSession ? readHeartbeatStartMarkerAgeMs(heartbeatSession) : null,
-    point: 'dispatch',
-    liveWork: false,
-    armCommand: heartbeatSession ? heartbeatArmCommand(heartbeatSession) : '',
-    delegatedWorker: Number(process.env.BOTTEGA_DEPTH ?? 0) > 0,
-  })
+function assertHeartbeatAllowsDispatch(): string | null {
+  const input = gatherHeartbeatRequirementInput(sessionId(), 'dispatch', false)
+  const decision = heartbeatRequirementDecision(input)
   if (decision.kind === 'allow') {
-    if (decision.consumeStartMarker && heartbeatSession) {
-      consumeHeartbeatStartMarker(heartbeatSession)
-    }
-    return
+    return decision.consumeStartMarker ? input.sessionId : null
   }
   if (
     passRefusal(HEARTBEAT_REQUIRED_REFUSAL_CODE, {
       kind: 'session',
-      id: heartbeatSession!,
+      id: input.sessionId!,
     })
   ) {
-    return
+    return null
   }
   throw new Error(decision.message)
 }
@@ -325,7 +306,7 @@ export async function detach(
   const decision = installLevelDispatchDecision(level, jobName)
   if (decision.kind === 'refuse') throw new Error(decision.message)
   assertDispatchDatabase(spec.resume !== undefined)
-  assertHeartbeatAllowsDispatch()
+  const heartbeatStartMarker = assertHeartbeatAllowsDispatch()
   return detachResolved(
     jobName,
     prompt,
@@ -333,6 +314,7 @@ export async function detach(
     selectedAgent,
     spawnCoordinator,
     beforeClaim,
+    heartbeatStartMarker,
   )
 }
 
@@ -404,6 +386,7 @@ async function detachResolved(
   selectedAgent?: string,
   spawnCoordinator: typeof spawn = spawn,
   beforeClaim: () => void = () => {},
+  heartbeatStartMarker: string | null = null,
 ): Promise<string> {
   const cwd = spec.cwd ?? process.cwd()
   const detachedLinks = await detachedRunLinks(cwd, spec)
@@ -471,6 +454,7 @@ async function detachResolved(
         identity.parent_run_record_id,
       ) as { record_id: string; number: number } | null
     settleDetachedResumeClaim(inserted, spec)
+    if (inserted && heartbeatStartMarker) consumeHeartbeatStartMarker(heartbeatStartMarker)
     if (inserted && spec.resume?.kind === 'retry-root' && spec.resume.retireAsking) {
       db()
         .query(

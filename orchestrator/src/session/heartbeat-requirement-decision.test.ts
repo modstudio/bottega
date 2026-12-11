@@ -12,7 +12,6 @@ const decide = (overrides: Partial<Parameters<typeof heartbeatRequirementDecisio
     point: 'dispatch',
     liveWork: false,
     armCommand: 'Arm under Monitor: heartbeat session-a',
-    delegatedWorker: false,
     ...overrides,
   })
 
@@ -20,7 +19,6 @@ describe('session heartbeat requirement', () => {
   test.each([
     ['without a session id', { sessionId: null }],
     ['for a synthetic operator session', { sessionId: 'operator:machine-id' }],
-    ['for a delegated worker', { delegatedWorker: true }],
     ['when armed', { armed: true }],
     ['when observation is unknowable', { armed: null }],
   ] as const)('allows %s', (_label, overrides) => {
