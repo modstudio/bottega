@@ -3,7 +3,7 @@
 
 import { hostedApiFetch } from './bounded-fetch.ts'
 import { PLATFORM_SLUG } from './brand.ts'
-import type { ConfigClient, ConfigScope } from './config-client.ts'
+import { type ConfigClient, ConfigClientError, type ConfigScope } from './config-client.ts'
 import {
   type ConfigCandidate,
   type ConfigType,
@@ -88,13 +88,23 @@ export function createConfigValueRecordReadClient(input: {
 }) {
   const transport = input.transport ?? fetch
   const request = async <T>(path: string, destination: ConfigValueDestination) => {
-    const response = await transport(`${input.baseUrl}${path}`, {
-      headers: recordRequestHeaders({
-        bearerToken: input.token,
-        destinationSpaceId: destination.destinationSpaceId,
-      }),
-    })
-    const body = (await response.json()) as T & { error?: string }
+    let response: Response
+    try {
+      response = await transport(`${input.baseUrl}${path}`, {
+        headers: recordRequestHeaders({
+          bearerToken: input.token,
+          destinationSpaceId: destination.destinationSpaceId,
+        }),
+      })
+    } catch {
+      throw new ConfigClientError('unreachable', path)
+    }
+    let body: T & { error?: string }
+    try {
+      body = (await response.json()) as T & { error?: string }
+    } catch {
+      throw new ConfigClientError('response', path, response.status)
+    }
     if (!response.ok)
       throw new ConfigValueRequestError(
         response.status,

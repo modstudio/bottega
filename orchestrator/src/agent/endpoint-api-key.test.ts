@@ -4,6 +4,7 @@ import { ConfigClientError } from '../../../shared/config-client.ts'
 import {
   ConfigValueMissingError,
   ConfigValueRequestError,
+  createConfigValueRecordReadClient,
 } from '../../../shared/config-store-read.ts'
 import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
 import { configStoreFixture } from '../config-store/service.fixture.ts'
@@ -411,6 +412,34 @@ test('endpoint key resolution retries a transient config read failure', async ()
   expect(env).toEqual({ OPENAI_API_KEY: 'sealed-value' })
   expect(attempts).toBe(2)
   expect(delays).toEqual([2_000])
+})
+
+test('endpoint key resolution retries a config read transport failure and labels it unreachable', async () => {
+  let attempts = 0
+  const client = createConfigValueRecordReadClient({
+    baseUrl: 'https://record.example',
+    token: 'fixture-token',
+    transport: async () => {
+      attempts += 1
+      throw new Error('connection dropped')
+    },
+  })
+
+  await expect(
+    resolveEndpointApiKeyEnv(
+      { baseUrl: 'https://example.test/v1', apiKeySecret: 'agent/api-key' },
+      { sleep: async () => {}, random: () => 0.5 },
+      {
+        readText: async (path) => {
+          await client.list({ path }, { destinationSpaceId: 'fixture-space' })
+          return expect.unreachable()
+        },
+      },
+    ),
+  ).rejects.toThrow(
+    `agent endpoint API key agent/api-key could not be resolved: hosted secret service is unreachable\nchecked by: ${PLATFORM_SLUG} record doctor\ncleared by: ${PLATFORM_SLUG} run retry <run>`,
+  )
+  expect(attempts).toBe(SECRET_RESOLUTION_MAX_ATTEMPTS)
 })
 
 test('endpoint key resolution does not retry a missing config value', async () => {
