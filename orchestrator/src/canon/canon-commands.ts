@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Finding } from '../../../shared/ratchet.ts'
+import { agentRows } from '../agent/agent-registry.ts'
 import { workerHarnessName, workerLaunchEnv } from '../agent/worker-launch-env.ts'
 import { importCanon } from '../doc/canon-import.ts'
 import { nonCurrentCanonCollisionRefusal } from '../doc/canon-import-collision.ts'
@@ -12,10 +13,7 @@ import {
   authoritativeCanonImportHistory,
   readDocs as listDocs,
 } from '../doc/doc-authoritative-read.ts'
-import {
-  canonFindingsRefusal,
-  canonFindingWarnings,
-} from '../doc/doc-write-allowed.ts'
+import { canonFindingsRefusal, canonFindingWarnings } from '../doc/doc-write-allowed.ts'
 import { signedInDocOwner } from '../doc/docs.ts'
 import {
   isProjectRepository,
@@ -23,6 +21,7 @@ import {
   projectByName,
   projectRepositoryRefusal,
 } from '../project/projects.ts'
+import { neededHarnesses } from '../setup/harness-install-prerequisites.ts'
 import { productionWorkflowTree } from '../workflow/workflow-tree-store.ts'
 import {
   acceptPackDiff,
@@ -54,8 +53,8 @@ import {
 import { HARNESS_NAMES, type HarnessName, type LoadPlan, planHarnessLoad } from './canon-load.ts'
 import { gatherHarnessLoadFacts, gatherWorkerHarnessLoadFacts } from './canon-load-files.ts'
 import { storedRepositoryCanonRows } from './canon-stored-rows.ts'
-import { userCanonHydrateCommand, userCanonImportCommand } from './user-canon-commands.ts'
 import { userCanonLint } from './canon-write-gate.ts'
+import { userCanonHydrateCommand, userCanonImportCommand } from './user-canon-commands.ts'
 
 type CanonFlags = { has(name: string): boolean; flag(name: string): string | undefined }
 type CanonPresentation = {
@@ -287,7 +286,12 @@ async function canonHydrateCommand(
   presentation: CanonPresentation,
 ): Promise<void> {
   if (flags.has('user')) {
-    await userCanonHydrateCommand(flags, presentation)
+    await userCanonHydrateCommand(
+      flags,
+      presentation,
+      undefined,
+      neededHarnesses(agentRows()).map(({ harness }) => harness),
+    )
     return
   }
   const project = requestedRepositoryProject(flags)

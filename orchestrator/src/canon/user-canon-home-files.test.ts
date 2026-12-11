@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { USER_CANON_MANAGED_MARKER } from './user-canon-home.ts'
+import { partitionUserCanonHomes, USER_CANON_MANAGED_MARKER } from './user-canon-home.ts'
 import {
   applyUserCanonHomePlans,
   collectUserCanonHome,
@@ -537,6 +537,31 @@ describe('Claude home canon files', () => {
 })
 
 describe('Codex and Grok home canon files', () => {
+  test('does not write a home whose harness is not in use', () => {
+    const root = mkdtempSync(join(tmpdir(), 'user-canon-targeted-harnesses-'))
+    roots.push(root)
+    const homes = userCanonHomesFromEnvironment({ HOME: root }).map((home) => ({
+      ...home,
+      installed: true,
+    }))
+    for (const home of homes) mkdirSync(home.path)
+    const { targeted, skipped } = partitionUserCanonHomes(homes, ['codex'])
+    const plans = targeted.map((home) =>
+      planUserCanonHome({
+        home,
+        rows: [{ slug: 'AGENTS.md', body: 'targeted' }],
+        files: [],
+      }),
+    )
+    applyUserCanonHomePlans(plans)
+
+    expect(targeted.map(({ mapping }) => mapping.harness)).toEqual(['claude', 'codex'])
+    expect(skipped.map(({ mapping }) => mapping.harness)).toEqual(['grok'])
+    expect(existsSync(join(homes[0]!.path, 'CLAUDE.md'))).toBe(true)
+    expect(existsSync(join(homes[1]!.path, 'AGENTS.md'))).toBe(true)
+    expect(existsSync(join(homes[2]!.path, 'AGENTS.md'))).toBe(false)
+  })
+
   test('hydrates references with each home own absolute index path', () => {
     const root = mkdtempSync(join(tmpdir(), 'user-canon-reference-harnesses-'))
     roots.push(root)

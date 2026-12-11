@@ -105,17 +105,33 @@ export function stripUserCanonReferenceIndex(body: string): string {
   const at = body.lastIndexOf(heading)
   if (at < 0) return body
   const section = body.slice(at + heading.length)
-  if (!section.split(/\r?\n/).filter(Boolean).every((line) => /^- `[^`]+`(?: — .+)?$/.test(line))) {
+  if (
+    !section
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .every((line) => /^- `[^`]+`(?: — .+)?$/.test(line))
+  ) {
     return body
   }
   return body.slice(0, at)
 }
 
-export function userCanonHarnessInUse(
-  harness: string,
-  needed: Iterable<string>,
-): boolean {
+export function userCanonHarnessInUse(harness: string, needed: Iterable<string>): boolean {
   return harness === 'claude' || new Set(needed).has(harness)
+}
+
+export function partitionUserCanonHomes<T extends { mapping: { harness: string } }>(
+  homes: readonly T[],
+  needed: Iterable<string>,
+): { targeted: T[]; skipped: T[] } {
+  const neededHarnesses = new Set(needed)
+  const targeted: T[] = []
+  const skipped: T[] = []
+  for (const home of homes) {
+    if (userCanonHarnessInUse(home.mapping.harness, neededHarnesses)) targeted.push(home)
+    else skipped.push(home)
+  }
+  return { targeted, skipped }
 }
 
 export type UserCanonHydrationDecision =
