@@ -324,7 +324,7 @@ test('a keyed refusal passed through the entry detaches and records its warning 
       }),
       harnessCursorAdapter: () => ({
         harnessSession: 'session-fixture',
-        passUnbound: (key) => `passed ${key} through the entry`,
+        passUnbound: (subject) => `passed ${subject.id} through the entry`,
         readOpenCursors: async () => [],
       }),
       lookupTaskKey: async () => ({ state: 'found' }),

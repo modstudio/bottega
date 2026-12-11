@@ -28,7 +28,7 @@ function passTheStart(key: string, type: 'user' | 'bypass' = 'user'): string | n
     type,
     rulingId: null,
   })
-  const warning = passUnboundRun(key)
+  const warning = passUnboundRun({ kind: 'task', id: key })
   installOverrideRequest(null)
   return warning
 }
@@ -84,6 +84,28 @@ test('an answer refusal offers no override and a continue refusal names the entr
 test('a bypass override cannot pass the keyed refusal and leaves no carried pass', async () => {
   const root = keyedChain('DEV-2805')
   expect(() => passTheStart('DEV-2805', 'bypass')).toThrow('refusal-override.user-only')
+  await expect(admitKeyedTurn({ runId: root, turn: 'continue' })).rejects.toThrow(
+    'dispatch.unbound-run',
+  )
+})
+
+test('an unkeyed chain carries its project-subject pass into later turns of the same session only', async () => {
+  const root = addRun({ agent: 'codex', job: 'implement', status: 'ok' })
+  await expect(admitKeyedTurn({ runId: root, turn: 'continue' })).rejects.toThrow(
+    'dispatch.unbound-run',
+  )
+  installOverrideRequest({
+    code: 'dispatch.unbound-run',
+    reason: 'the user ruled the unkeyed run may start without its cursor',
+    type: 'user',
+    rulingId: null,
+  })
+  const subject = { kind: 'project', id: 'run-fixture' } as const
+  expect(passUnboundRun(subject)).toContain('passed through the override entry')
+  installOverrideRequest(null)
+
+  expect(await admitKeyedTurn({ runId: root, turn: 'continue' })).toMatchObject({ warning: null })
+  process.env.CLAUDE_CODE_SESSION_ID = 'another-session'
   await expect(admitKeyedTurn({ runId: root, turn: 'continue' })).rejects.toThrow(
     'dispatch.unbound-run',
   )

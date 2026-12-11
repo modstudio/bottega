@@ -44,8 +44,19 @@ export type KeyedRunCursorAdmission =
   | { kind: 'allow-with-override'; warning: string }
   | { kind: 'refuse'; message: string; unbound?: true }
 
-/** Passes one keyed refusal through the override entry; returns the run warning when it passed. */
-export type PassUnboundRun = (key: string) => string | null
+/** What an unbound-run pass is recorded against: the task key, or the project when the turn is unkeyed. */
+export type UnboundPassSubject = { kind: 'task' | 'project'; id: string }
+
+/** Passes one unbound refusal through the override entry; returns the run warning when it passed. */
+export type PassUnboundRun = (subject: UnboundPassSubject) => string | null
+
+export function unboundPassSubject(
+  input: Pick<KeyedRunCursorAdmissionInput, 'key' | 'project'>,
+): UnboundPassSubject {
+  return input.key
+    ? { kind: 'task', id: input.key }
+    : { kind: 'project', id: input.project ?? 'unknown' }
+}
 
 export type OpenKeyedRunCursors = (session: string) => Promise<KeyedRunCursor[]>
 
@@ -79,7 +90,7 @@ const unkeyedRemedy = (input: Pick<KeyedRunCursorAdmissionInput, 'project'>): st
   )
 }
 
-/** A keyed refusal the override entry can pass; the answer verb only carries a pass, so it offers none. */
+/** An unbound-run refusal (keyed or unkeyed) the override entry can pass; the answer verb only carries a pass, so it offers none. */
 const keyedRefusal = (
   input: Pick<KeyedRunCursorAdmissionInput, 'turn'>,
   condition: string,
@@ -167,20 +178,12 @@ function decideKeylessCursor(
   if (selection.kind === 'refuse') return selection
   const admitted = selection.cursor
   if (input.writesRepo) {
-    return {
-      kind: 'refuse',
-      message: renderRefusal(
-        unboundRunRefusal(
-          `refusing unkeyed run turn because workflow ${admitted.workflowSlug} cursor ${admitted.number} has no task key and this job writes the repository`,
-          {
-            kind: 'edit',
-            text:
-              `adopt the task key in place with ${PLATFORM_SLUG} workflow step ${admitted.workflowSlug}${workflowCursorReference(admitted.number, admitted.project).cli} --arg key=<KEY>; ` +
-              composeRemedy(input.project, '<key>'),
-          },
-        ),
-      ),
-    }
+    return keyedRefusal(
+      input,
+      `refusing unkeyed run turn because workflow ${admitted.workflowSlug} cursor ${admitted.number} has no task key and this job writes the repository`,
+      `adopt the task key in place with ${PLATFORM_SLUG} workflow step ${admitted.workflowSlug}${workflowCursorReference(admitted.number, admitted.project).cli} --arg key=<KEY>; ` +
+        composeRemedy(input.project, '<key>'),
+    )
   }
   return selection.admission
 }
@@ -200,41 +203,27 @@ function decideBoundRootCursor(
 function decideUnkeyedCursorAdmission(
   input: KeyedRunCursorAdmissionInput,
 ): KeyedRunCursorAdmission {
-  if (!input.harnessSession) {
-    return {
-      kind: 'refuse',
-      message: renderRefusal(
-        unboundRunRefusal('refusing unkeyed run turn without a harness session', {
-          kind: 'edit',
-          text: unkeyedRemedy(input),
-        }),
-      ),
-    }
-  }
-  if (!input.project) {
-    return {
-      kind: 'refuse',
-      message: renderRefusal(
-        unboundRunRefusal(
-          `refusing unkeyed run turn because the dispatch location is outside every registered project, so cursor ownership for harness session ${input.harnessSession} cannot be established`,
-          { kind: 'edit', text: unkeyedRemedy(input) },
-        ),
-      ),
-    }
-  }
+  if (!input.harnessSession)
+    return keyedRefusal(
+      input,
+      'refusing unkeyed run turn without a harness session',
+      unkeyedRemedy(input),
+    )
+  if (!input.project)
+    return keyedRefusal(
+      input,
+      `refusing unkeyed run turn because the dispatch location is outside every registered project, so cursor ownership for harness session ${input.harnessSession} cannot be established`,
+      unkeyedRemedy(input),
+    )
   const matching = input.heldCursors.filter(
     (cursor) => cursor.project === input.project && cursor.workflowKey === '',
   )
   if (matching.length) return decideKeylessCursor(input, matching)
-  return {
-    kind: 'refuse',
-    message: renderRefusal(
-      unboundRunRefusal(
-        `refusing unkeyed run turn because harness session ${input.harnessSession} does not hold an open keyless workflow cursor for project ${input.project}`,
-        { kind: 'edit', text: unkeyedRemedy(input) },
-      ),
-    ),
-  }
+  return keyedRefusal(
+    input,
+    `refusing unkeyed run turn because harness session ${input.harnessSession} does not hold an open keyless workflow cursor for project ${input.project}`,
+    unkeyedRemedy(input),
+  )
 }
 
 /** Admits a later turn of a chain whose start passed the keyed refusal, when this session holds that pass. */
@@ -312,12 +301,11 @@ export function unboundPassWarning(facts: {
 /** Passes a keyed refusal through the injected entry when the turn may carry one. */
 function withPass(
   decision: KeyedRunCursorAdmission,
-  input: Pick<KeyedRunCursorAdmissionInput, 'turn' | 'key'>,
+  input: Pick<KeyedRunCursorAdmissionInput, 'turn' | 'key' | 'project'>,
   pass: PassUnboundRun | undefined,
 ): KeyedRunCursorAdmission {
-  if (decision.kind !== 'refuse' || !decision.unbound || !canOverride(input.turn) || !input.key)
-    return decision
-  const warning = pass?.(input.key) ?? null
+  if (decision.kind !== 'refuse' || !decision.unbound || !canOverride(input.turn)) return decision
+  const warning = pass?.(unboundPassSubject(input)) ?? null
   return warning === null ? decision : { kind: 'allow-with-override', warning }
 }
 
@@ -339,21 +327,15 @@ export async function checkKeyedRunCursorAdmission(
     const reason = error instanceof Error ? error.message : String(error)
     const unreadable = `refusing ${input.key ? 'keyed' : 'unkeyed'} run turn because open workflow cursors for harness session ${input.harnessSession} could not be read: ${reason}`
     const doctor = `rerun after ${PLATFORM_SLUG} machine doctor; `
-    if (!input.key)
-      return {
-        kind: 'refuse',
-        message: renderRefusal(
-          unboundRunRefusal(unreadable, {
-            kind: 'edit',
-            text: doctor + unkeyedRemedy(input),
-          }),
-        ),
-      }
     const unread = keyedRefusal(
       input,
       unreadable,
       doctor +
-        (input.turn === 'start' ? composeRemedy(input.project, input.key) : laterTurnRemedy(input)),
+        (!input.key
+          ? unkeyedRemedy(input)
+          : input.turn === 'start'
+            ? composeRemedy(input.project, input.key)
+            : laterTurnRemedy(input)),
     )
     return withPass(withCarriedPass(unread, input), input, pass)
   }

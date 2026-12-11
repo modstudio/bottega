@@ -43,6 +43,7 @@ import {
   log,
   productArgv,
   rawArgv,
+  unboundEntryHelp,
   values,
   write,
   writeStdout,
@@ -727,7 +728,7 @@ function registerDoCommand(program: Command): void {
   const doVerb = describedCommand(
     program,
     'do <job> [prompt...]',
-    'dispatch a job to a routed agent',
+    `dispatch a job to a routed agent${unboundEntryHelp('start')}`,
   )
   for (const option of ORCH_DO_OPTIONS) {
     if ('name' in option && option.name === 'deliverable')

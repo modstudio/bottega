@@ -35,7 +35,7 @@ architect session lifecycle
 
 **Synopsis:** `bottega session adopt <session> --reason <text> [--cut-off] [--json]`
 
-take over another session's run chains; an owner whose process cannot be established is passed only by the override entry
+take over another session's run chains; an owner whose process cannot be established is passed only by the user's override entry: bottega --override session.adopt-owner-unproven --reason "<why>" [--ruling <question id>] session adopt <session> --reason <text>
 
 ### Options
 

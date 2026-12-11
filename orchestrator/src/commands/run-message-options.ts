@@ -3,7 +3,7 @@
 
 import type { Command } from 'commander'
 import { addRemovedRunFlags } from './removed-run-flags.ts'
-import { describedCommand } from './support.ts'
+import { describedCommand, unboundEntryHelp } from './support.ts'
 
 export const answerCommandDefinition = (program: Command): Command =>
   describedCommand(
@@ -25,7 +25,11 @@ export const answerCommandDefinition = (program: Command): Command =>
 
 export const retryCommandDefinition = (program: Command): Command =>
   addRemovedRunFlags(
-    describedCommand(program, 'retry <id>', 'retry a failed run with its saved prompt')
+    describedCommand(
+      program,
+      'retry <id>',
+      `retry a failed run with its saved prompt${unboundEntryHelp('retry')}`,
+    )
       .option('--agent <value>', 'use this agent for the retry')
       .option('--model <value>', 'use this model for the retry')
       .option('--follow', 'wait for the retry and print its result')
@@ -39,7 +43,7 @@ export const continueCommandDefinition = (program: Command): Command =>
     describedCommand(
       program,
       'continue <id> [message...]',
-      'continue a finished run as another turn',
+      `continue a finished run as another turn${unboundEntryHelp('continue')}`,
     )
       .allowUnknownOption(true)
       .option('--file <value>', 'read the continuation message from this file')

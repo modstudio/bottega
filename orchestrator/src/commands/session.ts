@@ -2,6 +2,7 @@
 /** Registers session lifecycle adapters. */
 
 import { type Command, InvalidArgumentError, Option } from 'commander'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import { collect, log } from './support.ts'
 
@@ -189,7 +190,7 @@ export function register(program: Command): void {
   session
     .command('adopt <session>')
     .description(
-      "take over another session's run chains; an owner whose process cannot be established is passed only by the override entry",
+      `take over another session's run chains; an owner whose process cannot be established is passed only by the user's override entry: ${PLATFORM_SLUG} --override session.adopt-owner-unproven --reason "<why>" [--ruling <question id>] session adopt <session> --reason <text>`,
     )
     .requiredOption('--reason <text>', 'record why this session is taking ownership')
     .option('--cut-off', 'adopt when every owner process is gone but last_seen is recent')

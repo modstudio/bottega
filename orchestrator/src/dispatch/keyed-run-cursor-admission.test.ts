@@ -75,13 +75,14 @@ describe('keyed run cursor admission', () => {
       `${PLATFORM_SLUG} workflow compose explore --project ${PLATFORM_SLUG}`,
     )
     expect(decision.message).toContain('workflow compose plan-task')
-    expect(decision.message).not.toContain('--override')
+    expect(decision.message).toContain('--override dispatch.unbound-run --reason')
   })
 
   test('an unkeyed continue without a keyless cursor is refused', () => {
     expect(decideKeyedRunCursorAdmission({ ...base, key: undefined, turn: 'continue' })).toEqual({
       kind: 'refuse',
       message: expect.stringContaining('refusing unkeyed run turn'),
+      unbound: true,
     })
   })
 
@@ -153,6 +154,7 @@ describe('keyed run cursor admission', () => {
       message: expect.stringContaining(
         `does not hold an open keyless workflow cursor for project ${PLATFORM_SLUG}`,
       ),
+      unbound: true,
     })
   })
 
@@ -476,16 +478,16 @@ describe('keyed run cursor admission', () => {
     (({ heldCursors: _heldCursors, ...input }) => input)({ ...base, ...over })
 
   test('a keyed refusal passes through the entry and names the code and ruling in its warning', async () => {
-    const passed: string[] = []
+    const passed: unknown[] = []
     const decision = await checkKeyedRunCursorAdmission(
       withoutCursors(),
       async () => [],
-      (key) => {
-        passed.push(key)
+      (subject) => {
+        passed.push(subject)
         return unboundPassWarning({ type: 'user', reason: 'why', rulingId: 'q-1' })
       },
     )
-    expect(passed).toEqual(['DEV-2293'])
+    expect(passed).toEqual([{ kind: 'task', id: 'DEV-2293' }])
     expect(decision).toEqual({
       kind: 'allow-with-override',
       warning: expect.stringMatching(
@@ -516,7 +518,7 @@ describe('keyed run cursor admission', () => {
     expect(decision).toEqual({ kind: 'allow-with-override', warning: 'passed' })
   })
 
-  test('the pass is never tried for an answer, an unkeyed turn or a held cursor', async () => {
+  test('the pass is never tried for an answer or a held cursor', async () => {
     const never = () => {
       throw new Error('pass must not be tried')
     }
@@ -526,12 +528,6 @@ describe('keyed run cursor admission', () => {
       never,
     )
     expect(answer.kind).toBe('refuse')
-    const unkeyed = await checkKeyedRunCursorAdmission(
-      withoutCursors({ key: undefined as never }),
-      async () => [],
-      never,
-    )
-    expect(unkeyed.kind).toBe('refuse')
     const held = await checkKeyedRunCursorAdmission(
       withoutCursors(),
       async () => [
@@ -550,6 +546,50 @@ describe('keyed run cursor admission', () => {
     expect(held.kind).toBe('allow')
   })
 
+  test('an unkeyed start passes through the entry against the project subject', async () => {
+    const subjects: unknown[] = []
+    const decision = await checkKeyedRunCursorAdmission(
+      withoutCursors({ key: undefined as never }),
+      async () => [],
+      (subject) => {
+        subjects.push(subject)
+        return 'passed'
+      },
+    )
+    expect(decision).toEqual({ kind: 'allow-with-override', warning: 'passed' })
+    expect(subjects).toEqual([{ kind: 'project', id: PLATFORM_SLUG }])
+  })
+
+  test('an unkeyed refusal names the entry form for start, continue and retry but not answer', async () => {
+    for (const turn of ['start', 'continue', 'retry'] as const) {
+      const decision = await checkKeyedRunCursorAdmission(
+        withoutCursors({ key: undefined as never, turn: turn as never }),
+        async () => [],
+        () => null,
+      )
+      expect(decision.kind === 'refuse' && decision.message).toContain(
+        '--override dispatch.unbound-run --reason',
+      )
+    }
+    const answer = await checkKeyedRunCursorAdmission(
+      withoutCursors({ key: undefined as never, turn: 'answer' as never }),
+      async () => [],
+      () => 'passed',
+    )
+    expect(answer.kind === 'refuse' && answer.message).not.toContain('--override')
+  })
+
+  test('an unkeyed later turn is admitted by a carried pass', async () => {
+    const decision = await checkKeyedRunCursorAdmission(
+      withoutCursors({ key: undefined as never, turn: 'continue' as never, carriedPass: true }),
+      async () => [],
+      () => {
+        throw new Error('a carried pass spends no new pass')
+      },
+    )
+    expect(decision).toEqual({ kind: 'allow' })
+  })
+
   test.each(['answer', 'continue', 'retry'] as const)(
     'a carried pass admits a %s with no flag and no new pass',
     async (turn) => {
@@ -564,17 +604,12 @@ describe('keyed run cursor admission', () => {
     },
   )
 
-  test('a carried pass does not admit a start, an unkeyed turn or an unreadable-store start', async () => {
+  test('a carried pass does not admit a start', async () => {
     const start = await checkKeyedRunCursorAdmission(
       withoutCursors({ carriedPass: true }),
       async () => [],
     )
     expect(start.kind).toBe('refuse')
-    const unkeyed = await checkKeyedRunCursorAdmission(
-      withoutCursors({ turn: 'continue' as never, key: undefined as never, carriedPass: true }),
-      async () => [],
-    )
-    expect(unkeyed.kind).toBe('refuse')
   })
 
   test('a carried pass admits a later turn when the cursor store cannot be read', async () => {

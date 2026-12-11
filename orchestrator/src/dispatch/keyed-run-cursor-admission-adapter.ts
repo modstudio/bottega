@@ -14,27 +14,28 @@ import { rootRunRecordId } from '../run/run-root-record.ts'
 import {
   checkKeyedRunCursorAdmission,
   type KeyedRunTurn,
+  type UnboundPassSubject,
+  unboundPassSubject,
   unboundPassWarning,
 } from './keyed-run-cursor-admission.ts'
 
 const UNBOUND_RUN = 'dispatch.unbound-run'
 
-/** Passes one keyed refusal through the override entry; the run warning when it passed, else null. */
-export function passUnboundRun(key: string): string | null {
-  if (!passRefusal(UNBOUND_RUN, { kind: 'task', id: key })) return null
+/** Passes one unbound refusal through the override entry; the run warning when it passed, else null. */
+export function passUnboundRun(subject: UnboundPassSubject): string | null {
+  if (!passRefusal(UNBOUND_RUN, subject)) return null
   const facts = overrideRequestFacts(UNBOUND_RUN)
   return facts ? unboundPassWarning(facts) : null
 }
 
-/** Asks whether this session already passed the keyed refusal for this task, at an earlier turn. */
-function carriedUnboundPass(key: string | undefined, session: string | null): boolean {
+/** Asks whether this session already passed the refusal for this task or project, at an earlier turn. */
+function carriedUnboundPass(subject: UnboundPassSubject, session: string | null): boolean {
   return (
-    key !== undefined &&
     session !== null &&
     hasAcceptedRefusalOverride(db(), {
       code: UNBOUND_RUN,
-      subjectKind: 'task',
-      subjectId: key,
+      subjectKind: subject.kind,
+      subjectId: subject.id,
       sessionId: session,
     })
   )
@@ -83,7 +84,10 @@ export async function admitKeyedTurn(input: AdmitKeyedTurnInput) {
       rootCursorRecordId: facts.cursor_record_id,
       harnessSession: adapter.harnessSession,
       cursor: input.turn === 'answer' ? undefined : input.cursor,
-      carriedPass: carriedUnboundPass(key, adapter.harnessSession),
+      carriedPass: carriedUnboundPass(
+        unboundPassSubject({ key, project: project?.name ?? null }),
+        adapter.harnessSession,
+      ),
     },
     adapter.readOpenCursors,
     adapter.passUnbound,
