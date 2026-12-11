@@ -242,11 +242,16 @@ test('an empty reach window has no pushes or worst messages', () => {
         excludedOwn: 0,
         byKind: {},
         byMachine: {},
+        thisMachinePushes: {
+          pushes: 0,
+          excludedStanding: 0,
+          byDeliveryPoint: {},
+        },
       },
       rows: [],
     }),
   ).toBe(
-    'Covered 2026-10-13T12:00:00.000Z to 2026-10-13T13:00:00.000Z (partial window). Recording failures: 2.\nNo board pushes recorded in this window. Recording has existed since 2026-10-13T12:00:00.000Z.\nReply delivery:\nReplies with a session-authored root: 0\nDelivered to the root author: 0\nDelivered to a successor instead: 0\nFirst-delivery latency: median none, worst none\nReplies delivered to nobody: 0\nDelivery delay:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy message kind:\nBy reader machine:',
+    'Covered 2026-10-13T12:00:00.000Z to 2026-10-13T13:00:00.000Z (partial window). Recording failures: 2.\nNo board pushes recorded in this window. Recording has existed since 2026-10-13T12:00:00.000Z.\nReply delivery:\nReplies with a session-authored root: 0\nDelivered to the root author: 0\nDelivered to a successor instead: 0\nFirst-delivery latency: median none, worst none\nReplies delivered to nobody: 0\nDelivery delay:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy message kind:\nBy reader machine:\nBy delivery point (this machine pushes):\nPushes measured: 0; excluded standing: 0',
   )
 })
 
@@ -606,9 +611,8 @@ test('delivery records its point and the reader project in the reach window', as
     clock: clock + 1,
   })
 
-  const measured = (await boardReachReport(1, clock + 2, db())).rows.find(
-    (delivery) => delivery.messageId === String(posted.recordId),
-  )
+  const report = await boardReachReport(1, clock + 2, db())
+  const measured = report.rows.find((delivery) => delivery.messageId === String(posted.recordId))
   expect(measured).toMatchObject({
     readerSession: session,
     readerProject: 'reach-project',
@@ -620,6 +624,25 @@ test('delivery records its point and the reader project in the reach window', as
     postingTiming: 'after-session',
     concern: 'concerned',
   })
+  expect(report.deliveryDelay.thisMachinePushes).toEqual({
+    pushes: 1,
+    excludedStanding: 0,
+    byDeliveryPoint: {
+      stop: {
+        within1Minute: 1,
+        from1To2Minutes: 0,
+        from2To10Minutes: 0,
+        from1To10Minutes: 0,
+        from10To60Minutes: 0,
+        over1Hour: 0,
+        undelivered: 0,
+      },
+    },
+  })
+  expect(renderBoardReach(report)).toContain('By delivery point (this machine pushes):')
+  expect(renderBoardReach(report)).toContain(
+    'stop: <=1 min 1, 1-2 min 0, 2-10 min 0, 10-60 min 0, >1 h 0, undelivered 0',
+  )
 })
 
 test('hosted delivery of a machine notice records reach without preparation failures', async () => {
