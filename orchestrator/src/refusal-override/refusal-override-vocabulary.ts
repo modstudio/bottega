@@ -6,7 +6,7 @@ const OVERRIDE_TYPES = ['user', 'bypass'] as const
 export type OverrideType = (typeof OVERRIDE_TYPES)[number]
 
 /** The one declaration of how a recorded pass was judged; the flag, the request and the record read it. */
-export const REFUSAL_OVERRIDE_DISPOSITIONS = [
+const REFUSAL_OVERRIDE_DISPOSITIONS = [
   'false-positive',
   'disproportionate',
   'accepted',
