@@ -14,7 +14,7 @@ test('a worker task read resolves the hub address from machine config', async ()
   try {
     process.env.BOTTEGA_CONFIG_HOME = root
     delete process.env.BOTTEGA_HOSTED_URL
-    setMachineValue('hub.url', 'https://hub.example.test')
+    setMachineValue('hub.url', '  https://hub.example.test/  ')
     const client = createWorkerRecordClient({
       recordApiBaseUrl: 'https://record-api.test',
       credential: async () => 'host-token',
@@ -44,7 +44,7 @@ test('a worker record client refuses an unset hub address with the machine confi
     process.env.BOTTEGA_CONFIG_HOME = root
     delete process.env.BOTTEGA_HOSTED_URL
     expect(() => createWorkerRecordClient({ recordApiBaseUrl: 'https://record-api.test' })).toThrow(
-      'machine config set --machine hub.url <url>',
+      'machine config set hub.url <address>',
     )
   } finally {
     if (previousConfigHome === undefined) delete process.env.BOTTEGA_CONFIG_HOME

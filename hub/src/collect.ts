@@ -5,6 +5,7 @@ import {
   COLLECT_LEASE_UNREADABLE_CAUSE,
   type CollectLeaseContentionEntry,
 } from '../../shared/collect-lease-log.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { DEFAULT_IDLE_CAP_MS } from '../../shared/interval.ts'
 import { sendOperatorNotification } from '../../shared/operator-notification.ts'
 import { renderRefusal, uncodedRefusal } from '../../shared/refusal.ts'
@@ -24,7 +25,6 @@ import {
   hostedChangesLines,
   pullHostedChanges,
 } from './hosted-change-cache.ts'
-import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { hostedWriteMode } from './hosted-write-mode.ts'
 
 export { resolveHostedUrl }

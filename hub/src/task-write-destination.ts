@@ -1,6 +1,6 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { undeclaredProjectSpaceRefusal } from '../../shared/record-remedies.ts'
 import { resolveHostedUrl } from '../../shared/hosted-url.ts'
+import { undeclaredProjectSpaceRefusal } from '../../shared/record-remedies.ts'
 import {
   declaredProjectSpace,
   type ProjectWriteDecision,

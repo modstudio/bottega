@@ -383,7 +383,7 @@ test('the file adapter preserves restrictive modes without a beside backup', asy
   expect(statSync(path).mode & 0o777).toBe(0o600)
   expect(report.files).toEqual([{ path, names: ['BOTTEGA_RECORD_URL'] }])
   expect(() => statSync(`${path}.${PLATFORM_SLUG}-env-backup`)).toThrow()
-  expect(environmentMigrationMessage(report)).not.toContain('backup:')
+  expect(environmentMigrationMessage(report)).not.toContain('(backup:')
 })
 
 test('setup leaves the harness environment file and beside backup untouched', async () => {

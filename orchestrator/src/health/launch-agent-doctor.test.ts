@@ -53,7 +53,7 @@ test('installed definition comparison resolves the hosted URL from machine confi
   try {
     process.env.BOTTEGA_CONFIG_HOME = root
     delete process.env.BOTTEGA_HOSTED_URL
-    setMachineValue('hub.url', 'https://hub.example.test')
+    setMachineValue('hub.url', '  https://hub.example.test  ')
 
     expect(
       installedDefinitionObservations(

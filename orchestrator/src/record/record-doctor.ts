@@ -4,10 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  ConfigValueMissingError,
-  configSetRemedy,
-} from '../../../shared/config-store-read.ts'
+import { ConfigValueMissingError, configSetRemedy } from '../../../shared/config-store-read.ts'
 import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
 import {
   operatorCredentialRevealArgv,
@@ -107,7 +104,7 @@ export type RecordDoctorFacts = {
   recordCacheChecks?: readonly RecordDoctorCheck[]
 }
 
-const API_CONFIGURATION_REMEDY = `run \`${PLATFORM_SLUG} machine config set --machine record.api_url <address>\``
+const API_CONFIGURATION_REMEDY = `run \`${PLATFORM_SLUG} machine config set record.api_url <address>\``
 export function recordDoctorExitCode(checks: readonly RecordDoctorCheck[]): 0 | 1 {
   return checks.some((check) => check.status === 'fail') ? 1 : 0
 }
@@ -181,7 +178,7 @@ function hostedHubDestinationlessWriteCheck(facts: RecordDoctorFacts): RecordDoc
     'destination-less hosted hub writes',
     facts.hubNoDestinationWrites,
     facts.hubNoDestinationWritesFailure,
-    `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} was not measured; ${HOSTED_APP_REACHABILITY_REMEDY}`,
+    `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} was not measured; ${HUB_REACHABILITY_REMEDY}`,
   )
 }
 

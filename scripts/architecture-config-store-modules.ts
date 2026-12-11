@@ -103,7 +103,6 @@ const primitiveImportAllowance = [
   'orchestrator/src/record/record-config.ts',
   'shared/hosted-secret-opening.ts',
   'shared/hosted-secret-row.ts',
-  'shared/hosted-secrets.ts',
   'shared/machine-key-store.ts',
   'shared/typed-question/client.ts',
 ] as const

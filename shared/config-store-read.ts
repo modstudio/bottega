@@ -67,14 +67,19 @@ export function configSetRemedy(path: string, type?: string): string {
       return `replace legacy config reference ${path} with a slash-delimited config path`
     }
   }
-  return `run ${PLATFORM_SLUG} config set ${path} --type ${resolvedType}`
+  return `${PLATFORM_SLUG} config set ${path} --type ${resolvedType}`
+}
+
+function missingConfigRemedy(path: string): string {
+  const remedy = configSetRemedy(path)
+  return remedy.startsWith(`${PLATFORM_SLUG} `) ? `run ${remedy}` : remedy
 }
 
 export class ConfigValueMissingError extends Error {
   readonly path: string
 
   constructor(path: string) {
-    super(`config ${path} is missing; ${configSetRemedy(path)}`)
+    super(`config ${path} is missing; ${missingConfigRemedy(path)}`)
     this.name = 'ConfigValueMissingError'
     this.path = path
   }
@@ -328,7 +333,7 @@ export async function openSelectedConfigValue(
     : selected.plainValue
   if (value === undefined)
     throw new Error(
-      `config ${selected.path} has no readable value; ${configSetRemedy(selected.path, selected.type)}`,
+      `config ${selected.path} has no readable value; run ${configSetRemedy(selected.path, selected.type)}`,
     )
   return value
 }

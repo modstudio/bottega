@@ -633,9 +633,7 @@ export function environmentMigrationMessage(report: EnvironmentMigrationReport):
         `${report.processNamesRenamed} environment name${report.processNamesRenamed === 1 ? '' : 's'} renamed in-process`,
       ]
     : []
-  changes.push(
-    ...report.files.map(({ path, names }) => `${path}: ${names.join(', ')}`),
-  )
+  changes.push(...report.files.map(({ path, names }) => `${path}: ${names.join(', ')}`))
   if (report.stateFile) {
     changes.push(`orchestrator state: ${report.stateFile.oldPath} -> ${report.stateFile.newPath}`)
   }

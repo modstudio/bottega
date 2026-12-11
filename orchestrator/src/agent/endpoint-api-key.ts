@@ -1,10 +1,7 @@
 // concern: endpoint-api-key
 /** Decides endpoint authentication from an agent's stored reference and resolves that reference at launch. */
 
-import {
-  ConfigValueMissingError,
-  configSetRemedy,
-} from '../../../shared/config-store-read.ts'
+import { ConfigValueMissingError, configSetRemedy } from '../../../shared/config-store-read.ts'
 import { credentialPayerFromScope } from '../../../shared/credential-resolution.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'

@@ -53,8 +53,7 @@ type WorkerRecordClientDependencies = {
 
 function requiredHubBaseUrl(override?: string): string {
   const configured = override?.trim() || resolveHostedUrl()
-  if (!configured)
-    throw new Error(`hosted record is not configured; ${HUB_CONFIGURATION_REMEDY}`)
+  if (!configured) throw new Error(`hosted record is not configured; ${HUB_CONFIGURATION_REMEDY}`)
   return configured.replace(/\/$/, '')
 }
 

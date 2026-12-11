@@ -542,6 +542,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       'node:fs',
       'node:os',
       '../../../shared/brand.ts',
+      '../../../shared/hosted-url.ts',
       '../../../shared/install-root.ts',
       '../../../shared/launch-agent-skip.ts',
       '../../../shared/machine-config.ts',

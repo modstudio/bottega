@@ -1,4 +1,5 @@
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { jsonBody } from '../../shared/http-json.ts'
 import { type HostedRequestSafety, hostedRefusalError } from './hosted-refusal.ts'
 import type {
@@ -8,7 +9,6 @@ import type {
 } from './hosted-reports.ts'
 import { HOSTED_SEND_PAGE_SIZE } from './hosted-reports.ts'
 import { type HostedSessionMethod, sendHostedSessionRequest } from './hosted-session-send.ts'
-import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { MISSING_HOSTED_URL_REMEDY } from './hosted-write-mode.ts'
 import { personalRecordSpace } from './personal-record-space.ts'
 

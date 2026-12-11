@@ -64,7 +64,7 @@ export async function dispatchWorkerRecordRead(argv: string[]): Promise<number |
   let hostedConfigured = false
   if (route && worker && process.env.CODEX_SANDBOX?.trim()) {
     const [{ resolveHostedUrl }, { hostedWriteMode }] = await Promise.all([
-      import('../hub/src/hosted-url.ts'),
+      import('../shared/hosted-url.ts'),
       import('../hub/src/hosted-write-mode.ts'),
     ])
     hostedConfigured = hostedWriteMode(resolveHostedUrl()) === 'hosted-configured'

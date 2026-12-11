@@ -38,6 +38,7 @@ export const runModuleSpecs = [
       'node:os',
       'node:path',
       '../../../shared/brand.ts',
+      '../../../shared/hosted-url.ts',
       '../../../shared/install-root.ts',
       '../../../shared/launch-agent-liveness.ts',
       '../../../shared/launchd-owners.ts',

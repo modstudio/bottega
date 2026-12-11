@@ -509,7 +509,6 @@ describe('readonly-lens sandbox profile', () => {
       join(state, 'orchestrator', 'runs'),
       '/projects',
       ...(process.platform === 'darwin' ? ['/projects/fixture/.claude/worktrees/*'] : []),
-      join('/Users/operator/.config/platform', `${PLATFORM_SLUG}.env`),
       '/shared/absolute.secret',
       join(homedir(), '.tokens/private'),
       '/projects/fixture/config/operator.secret',

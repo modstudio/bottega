@@ -205,8 +205,9 @@ export const MACHINE_CONFIG = {
 } as const satisfies Record<string, MachineConfigEntry>
 
 export type MachineConfigKey = keyof typeof MACHINE_CONFIG
-export type MachineConfigValue<Entry extends MachineConfigEntry> =
-  Entry['type'] extends 'integer' ? number : string
+export type MachineConfigValue<Entry extends MachineConfigEntry> = Entry['type'] extends 'integer'
+  ? number
+  : string
 
 const warnedMachineConfigMessages = new Set<string>()
 

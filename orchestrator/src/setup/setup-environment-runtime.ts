@@ -145,7 +145,12 @@ function environmentMigrationResult(
     report.backupDirectory !== null ||
     report.notes.length > 0
   return {
-    status: recordSessionUnavailable || report.followUps.length ? 'follow-up' : changed ? 'applied' : 'unchanged',
+    status:
+      recordSessionUnavailable || report.followUps.length
+        ? 'follow-up'
+        : changed
+          ? 'applied'
+          : 'unchanged',
     message,
     ...environmentMigrationCondition(recordSessionUnavailable, report.followUps.length),
   }
