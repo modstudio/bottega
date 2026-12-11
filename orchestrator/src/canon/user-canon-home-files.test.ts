@@ -16,12 +16,13 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { partitionUserCanonHomes, USER_CANON_MANAGED_MARKER } from './user-canon-home.ts'
+import { USER_CANON_MANAGED_MARKER } from './user-canon-home.ts'
 import {
   applyUserCanonHomePlans,
   collectUserCanonHome,
   decideUserCanonHomePlanApplication,
   planUserCanonHome,
+  targetUserCanonHomes,
   userCanonHomesFromEnvironment as resolveUserCanonHomesFromEnvironment,
   type UserCanonHomeTarget,
   userCanonHomeInstallationStatus,
@@ -545,7 +546,7 @@ describe('Codex and Grok home canon files', () => {
       installed: true,
     }))
     for (const home of homes) mkdirSync(home.path)
-    const { targeted, skipped } = partitionUserCanonHomes(homes, ['codex'])
+    const { targeted, skipped } = targetUserCanonHomes(homes, ['codex'])
     const plans = targeted.map((home) =>
       planUserCanonHome({
         home,

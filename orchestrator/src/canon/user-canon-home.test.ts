@@ -76,7 +76,7 @@ describe('mapUserCanonPath', () => {
     const stored = 'Personal instructions.\n'
     const index = userCanonReferenceIndex({
       homePath: '/operator/.codex',
-      referenceHomeDirectory: 'reference',
+      reference: USER_CANON_HOME_MAPPINGS[1].reference,
       rows: [
         { slug: '.agents/reference/zulu.md', body: '# Zulu\n' },
         {

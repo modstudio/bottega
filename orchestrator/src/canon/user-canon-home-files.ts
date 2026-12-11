@@ -31,6 +31,7 @@ import {
   appendUserCanonReferenceIndex,
   decideUserCanonHydration,
   USER_CANON_MANAGED_MARKER,
+  userCanonHarnessInUse,
   userCanonReferenceIndex,
 } from './user-canon-home.ts'
 
@@ -129,6 +130,20 @@ export function userCanonHomeInstallationStatus(target: UserCanonHomeTarget): st
   return target.installed ? null : `${target.mapping.harness} ${target.path}: not installed`
 }
 
+export function targetUserCanonHomes<T extends { mapping: { harness: string } }>(
+  homes: readonly T[],
+  inUseHarnesses: Iterable<string>,
+): { targeted: T[]; skipped: T[] } {
+  const needed = new Set(inUseHarnesses)
+  const targeted: T[] = []
+  const skipped: T[] = []
+  for (const home of homes) {
+    if (userCanonHarnessInUse(home.mapping.harness, needed)) targeted.push(home)
+    else skipped.push(home)
+  }
+  return { targeted, skipped }
+}
+
 export function userCanonHomePlanDrift(plan: UserCanonHomePlan): number {
   return plan.writes.length + plan.adopts.length + plan.deletes.length
 }
@@ -181,7 +196,7 @@ export function planUserCanonHome(input: {
 }): UserCanonHomePlan {
   const referenceIndex = userCanonReferenceIndex({
     homePath: input.home.path,
-    referenceHomeDirectory: input.home.mapping.reference.homeDirectory,
+    reference: input.home.mapping.reference,
     rows: input.rows,
   })
   const renderedRows = input.rows.map((row) =>

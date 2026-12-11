@@ -73,15 +73,18 @@ export function stripUserCanonManagedMarker(text: string): string {
 
 export function userCanonReferenceIndex(input: {
   homePath: string
-  referenceHomeDirectory: string
+  reference: { canonPrefix: string; homeDirectory: string }
   rows: { slug: string; body: string }[]
 }): string {
   const lines = input.rows
-    .filter(({ slug }) => /^\.agents\/reference\/[^/]+\.md$/.test(slug))
+    .filter(({ slug }) => {
+      if (!slug.startsWith(input.reference.canonPrefix)) return false
+      return /^[^/]+\.md$/.test(slug.slice(input.reference.canonPrefix.length))
+    })
     .sort((left, right) => left.slug.localeCompare(right.slug))
     .map(({ slug, body }) => {
-      const name = slug.slice('.agents/reference/'.length)
-      const path = posix.join(input.homePath, input.referenceHomeDirectory, name)
+      const name = slug.slice(input.reference.canonPrefix.length)
+      const path = posix.join(input.homePath, input.reference.homeDirectory, name)
       const description = canonFrontmatter(body)?.description
       return description ? `- \`${path}\` — ${description}` : `- \`${path}\``
     })
@@ -118,20 +121,6 @@ export function stripUserCanonReferenceIndex(body: string): string {
 
 export function userCanonHarnessInUse(harness: string, needed: Iterable<string>): boolean {
   return harness === 'claude' || new Set(needed).has(harness)
-}
-
-export function partitionUserCanonHomes<T extends { mapping: { harness: string } }>(
-  homes: readonly T[],
-  needed: Iterable<string>,
-): { targeted: T[]; skipped: T[] } {
-  const neededHarnesses = new Set(needed)
-  const targeted: T[] = []
-  const skipped: T[] = []
-  for (const home of homes) {
-    if (userCanonHarnessInUse(home.mapping.harness, neededHarnesses)) targeted.push(home)
-    else skipped.push(home)
-  }
-  return { targeted, skipped }
 }
 
 export type UserCanonHydrationDecision =

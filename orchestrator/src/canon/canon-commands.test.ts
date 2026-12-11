@@ -89,6 +89,7 @@ test('user canon hydrate refuses writes from a worker process', async () => {
       { has: () => false },
       { log: () => {}, exitCode: () => {} },
       () => true,
+      [],
     ),
   ).rejects.toThrow(
     `refusing doc canon hydrate --user from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} doc canon hydrate --user`,
@@ -109,6 +110,7 @@ test('user canon hydrate with zero rows and no installed home names the empty-st
         { has: (name) => name === 'check' },
         { log: () => {}, exitCode: () => {} },
         () => false,
+        [],
       ),
     ).rejects.toThrow(
       `refusing user canon hydration: no user canon rows have arrived in this store; run \`${PLATFORM_SLUG} record push\``,
