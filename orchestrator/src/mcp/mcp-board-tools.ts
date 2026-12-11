@@ -22,7 +22,7 @@ import {
 import { parseReplyAudienceOption } from '../board/board-reply-audience.ts'
 import { declineBoardSuggestion, postBoardSuggestion } from '../board/board-suggestions.ts'
 import { db } from '../database/db.ts'
-import { boardHeartbeatArmCommand } from '../session/heartbeat-process-observer.ts'
+import { heartbeatArmCommand } from '../session/heartbeat-process-observer.ts'
 import { registerBoardClaimTools } from './mcp-board-claim-tools.ts'
 
 const ARCHITECTS_AUDIENCE_HELP =
@@ -39,7 +39,7 @@ function boardHeartbeatGuidance(
 ): string | null {
   const session = architectIdentity(env)?.session
   if (!session) return null
-  return boardHeartbeatArmCommand(session)
+  return heartbeatArmCommand(session)
 }
 
 function withHeartbeatGuidance<T>(value: T, required: boolean): T | (T & { heartbeat: string }) {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { heartbeatRequirementDecision } from './heartbeat-requirement-decision.ts'
 
 const decide = (overrides: Partial<Parameters<typeof heartbeatRequirementDecision>[0]> = {}) =>
@@ -30,7 +31,7 @@ describe('session heartbeat requirement', () => {
         'no heartbeat is armed for session session-a\n' +
         'refusal: session.heartbeat-unarmed\n' +
         'cleared by: Arm under Monitor: heartbeat session-a\n' +
-        'cleared by: rerun with bottega --override session.heartbeat-unarmed --reason <why the refusal does not apply> before the command; add --ruling <question id> when the user confirmed it',
+        `cleared by: rerun with ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason <why the refusal does not apply> before the command; add --ruling <question id> when the user confirmed it`,
     })
   })
 

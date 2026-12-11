@@ -45,7 +45,7 @@ import { signedInRecordUserId } from '../record/record-attribution.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import type { DetachSpec } from '../route/failover.ts'
 import {
-  boardHeartbeatArmCommand,
+  heartbeatArmCommand,
   observeHeartbeatArmed,
 } from '../session/heartbeat-process-observer.ts'
 import {
@@ -144,7 +144,7 @@ function assertHeartbeatAllowsDispatch(): void {
     armed: heartbeatSession ? observeHeartbeatArmed(heartbeatSession) : null,
     point: 'dispatch',
     liveWork: false,
-    armCommand: heartbeatSession ? boardHeartbeatArmCommand(heartbeatSession) : '',
+    armCommand: heartbeatSession ? heartbeatArmCommand(heartbeatSession) : '',
     delegatedWorker: Number(process.env.BOTTEGA_DEPTH ?? 0) > 0,
   })
   if (

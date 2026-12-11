@@ -31,7 +31,7 @@ import {
 } from '../ship-cleanup/ship-cleanup.ts'
 import type { TaskFlowOpenSessionStageRow as OpenCursor } from '../workflow/task-flow-store.ts'
 import { hasAbsentTreeTeardownPlanWithRegisteredRemoveCommand } from '../worktree/worktree-remove.ts'
-import { boardHeartbeatArmCommand, observeHeartbeatArmed } from './heartbeat-process-observer.ts'
+import { heartbeatArmCommand, observeHeartbeatArmed } from './heartbeat-process-observer.ts'
 import {
   HEARTBEAT_REQUIRED_REFUSAL_CODE,
   heartbeatRequiredSessionId,
@@ -562,7 +562,7 @@ function assertHeartbeatAllowsCloseOut(
     point: 'close-out',
     liveWork:
       inventory.runs.some((run) => isLiveSessionRun(run.status)) || inventory.landings.length > 0,
-    armCommand: heartbeatSession ? boardHeartbeatArmCommand(heartbeatSession) : '',
+    armCommand: heartbeatSession ? heartbeatArmCommand(heartbeatSession) : '',
     delegatedWorker: Number(process.env.BOTTEGA_DEPTH ?? 0) > 0,
   })
   if (

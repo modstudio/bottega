@@ -17,7 +17,7 @@ import type { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-con
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { workflowTextAttachmentToken } from '../workflow/workflow-text.ts'
 import { showWorkflowText } from '../workflow/workflow-text-copy.ts'
-import { boardHeartbeatArmCommand } from './heartbeat-process-observer.ts'
+import { heartbeatArmCommand } from './heartbeat-process-observer.ts'
 import {
   closeOutSession,
   formatSessionCloseOut,
@@ -146,7 +146,7 @@ test("close-out refuses the caller's live work when its heartbeat is not armed",
   await expect(closeOutSession({ session })).rejects.toThrow(
     `no heartbeat is armed for session ${session}`,
   )
-  await expect(closeOutSession({ session })).rejects.toThrow(boardHeartbeatArmCommand(session))
+  await expect(closeOutSession({ session })).rejects.toThrow(heartbeatArmCommand(session))
 })
 
 test('close-out records and accepts the declared heartbeat override', async () => {

@@ -4,11 +4,11 @@
 import { basename } from 'node:path'
 import { parse } from 'shell-quote'
 import { renderedBoardHeartbeatGuidance } from '../../../shared/heartbeat-guidance.ts'
+import { observeBoundedSubprocess } from '../../../shared/process-identity.ts'
 import { runtimeAssetPath } from '../../../shared/runtime-assets.ts'
 import { installedBottegaExecutable } from '../../../shared/self-spawn.ts'
 
 export const HEARTBEAT_PROCESS_LIST_ENV = 'BOTTEGA_HEARTBEAT_PROCESS_LIST'
-const PROCESS_LIST_TIMEOUT_MS = 2_000
 
 export function heartbeatArmedFromProcessList(processList: string, sessionId: string): boolean {
   for (const line of processList.split('\n')) {
@@ -20,9 +20,11 @@ export function heartbeatArmedFromProcessList(processList: string, sessionId: st
     } catch {
       continue
     }
-    if (!words.every((word): word is string => typeof word === 'string')) continue
     for (let index = 0; index < words.length - 1; index++) {
-      if (basename(words[index]!) === 'orch-heartbeat.sh' && words[index + 1] === sessionId) {
+      const command = words[index]
+      const argument = words[index + 1]
+      if (typeof command !== 'string' || typeof argument !== 'string') continue
+      if (basename(command) === 'orch-heartbeat.sh' && argument === sessionId) {
         return true
       }
     }
@@ -38,20 +40,22 @@ export function observeHeartbeatArmed(
   if (fixture !== undefined) return heartbeatArmedFromProcessList(fixture, sessionId)
   if (process.platform === 'win32') return null
   try {
-    const observed = Bun.spawnSync(['ps', '-ww', '-axo', 'pid=,args='], {
-      stdout: 'pipe',
-      stderr: 'pipe',
-      timeout: PROCESS_LIST_TIMEOUT_MS,
-    })
-    if (observed.exitCode !== 0 || observed.exitedDueToTimeout) return null
-    return heartbeatArmedFromProcessList(observed.stdout.toString(), sessionId)
+    const { process: observed, error } = observeBoundedSubprocess(
+      'ps',
+      ['ps', '-ww', '-axo', 'pid=,args='],
+      { stdout: 'pipe', stderr: 'pipe' },
+      2_000,
+      0,
+    )
+    if (error) return null
+    return heartbeatArmedFromProcessList(observed.stdout?.toString() ?? '', sessionId)
   } catch {
     return null
   }
 }
 
 /** The same rendered arm guidance given to the session at start and by board tools. */
-export function boardHeartbeatArmCommand(sessionId: string): string {
+export function heartbeatArmCommand(sessionId: string): string {
   return renderedBoardHeartbeatGuidance({
     session: sessionId,
     script: runtimeAssetPath('orchestrator/hooks/orch-heartbeat.sh'),
