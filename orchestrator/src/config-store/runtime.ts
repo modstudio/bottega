@@ -3,8 +3,10 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { configClient } from '../../../shared/config-client.ts'
+import { ConfigClientError } from '../../../shared/config-client.ts'
 import {
   activeConfigProject,
+  ConfigValueMissingError,
   createHostedConfigStoreReadDeps,
 } from '../../../shared/config-store-read.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
@@ -12,9 +14,13 @@ import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { recordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
 import { recordWriteSpace } from '../../../shared/record-write-space.ts'
-import { parseCredentialReach, projectCredentialBinding } from '../config/credential-service.ts'
+import { recordSpaceMembershipRefusal } from '../../../shared/record-remedies.ts'
+import { recordSpaceMembership } from '../../../shared/record-space-membership.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
 import { projectByName } from '../project/projects.ts'
+import type { Project } from '../project/projects.ts'
+import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { createLegacyConfigReader } from './legacy-reader.ts'
 import { createConfigMigrationService } from './migrate-service.ts'
 import { createConfigValueRecordClient } from './record-client.ts'
@@ -53,6 +59,24 @@ export async function runtimeConfigValueText(
   selectors: ConfigReadSelectors = {},
 ): Promise<string> {
   return (await runtimeConfigValue(path, input, selectors)).value
+}
+
+export type OptionalConfigResolution = { state: 'absent' } | { state: 'resolved'; value: string }
+
+export async function runtimeOptionalConfigValue(
+  path: string,
+  input: { project?: string } = {},
+): Promise<OptionalConfigResolution> {
+  try {
+    return { state: 'resolved', value: await runtimeConfigValueText(path, input) }
+  } catch (error) {
+    if (
+      error instanceof ConfigValueMissingError ||
+      (error instanceof ConfigClientError && error.reason === 'not-configured')
+    )
+      return { state: 'absent' }
+    throw error
+  }
 }
 
 export function runtimeConfigMigration() {
@@ -108,6 +132,60 @@ export async function runtimeConfigProject(input: {
   if (decision.kind === 'refused') throw new Error(decision.remedy)
   if (decision.kind === 'other-owner') throw new Error('config owner was not resolved')
   return { id: null, spaceId: decision.spaceId, destinationSpaceId: decision.spaceId }
+}
+
+export type ProjectConfigTarget = Pick<Project, 'name' | 'settings'> & { recordId: string | null }
+
+export function projectRecordIdentityRefusal(project: string): string {
+  return renderRefusal(
+    uncodedRefusal(`project ${project} has no hosted record identity`, {
+      kind: 'command',
+      argv: [PLATFORM_SLUG, 'project', 'push'],
+    }),
+  )
+}
+
+export function providerProjectRequiredRefusal(): string {
+  return renderRefusal(
+    uncodedRefusal('provider-backed agent requires a registered project', {
+      kind: 'edit',
+      text: 'run the command from a registered project',
+    }),
+  )
+}
+
+export async function projectCredentialBinding(
+  project: ProjectConfigTarget,
+  client = configClient(),
+) {
+  if (!project.recordId) throw new Error(projectRecordIdentityRefusal(project.name))
+  const who = await client.whoami()
+  const destinationSpaceId = await requireProjectRecordDestination(project.name, project.settings, {
+    whoami: async () => who,
+  })
+  const membership = recordSpaceMembership(
+    destinationSpaceId,
+    parseRecordSpaceMemberships(who.memberships),
+  )
+  if (!membership) throw new Error(recordSpaceMembershipRefusal(destinationSpaceId))
+  return { projectId: project.recordId, destinationSpaceId }
+}
+
+export async function parseCredentialReach(value: string, client = configClient()) {
+  if (value === 'all') return null
+  const slugs = value.split(',').filter(Boolean)
+  if (slugs.length === 0) throw new Error('reach must be all or a comma-separated space slug list')
+  const memberships = parseRecordSpaceMemberships((await client.whoami()).memberships)
+  const ids: string[] = []
+  for (const slug of slugs) {
+    const membership = recordSpaceMembership(slug, memberships)
+    if (!membership) {
+      const valid = memberships.map((item) => item.slug).sort().join(', ')
+      throw new Error(`unknown reach space ${slug}; choose one of: ${valid || '(none)'}`)
+    }
+    if (!ids.includes(membership.spaceId)) ids.push(membership.spaceId)
+  }
+  return ids
 }
 
 export async function runtimeReachSpaceIds(value: string): Promise<string[] | null> {

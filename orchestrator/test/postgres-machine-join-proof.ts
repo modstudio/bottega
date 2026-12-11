@@ -35,7 +35,7 @@ import {
   verifyTrustLog,
 } from '../../shared/trust-log.ts'
 import { writeRememberedTrustLogHead } from '../../shared/trust-log-head.ts'
-import { machineInit } from '../src/config/config-service.ts'
+import { machineInit } from '../src/config/machine-identity.ts'
 import { encoded } from '../src/config/data-key-access.ts'
 import { machineApprove, machineJoin } from '../src/config/machine-join.ts'
 import { machineAnchor, machineRecover } from '../src/config/trust-log-anchor.ts'

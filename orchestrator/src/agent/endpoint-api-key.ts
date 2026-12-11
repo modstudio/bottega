@@ -5,11 +5,12 @@ import { ConfigValueMissingError, configSetRemedy } from '../../../shared/config
 import { credentialPayerFromScope } from '../../../shared/credential-resolution.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
+import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import {
-  type ProjectCredentialTarget,
-  providerProjectRequiredRefusal,
-} from '../config/credential-service.ts'
-import { runtimeConfigValue, runtimeConfigValueText } from '../config-store/runtime.ts'
+  type ProjectConfigTarget as ProjectCredentialTarget,
+  runtimeConfigValue,
+  runtimeConfigValueText,
+} from '../config-store/runtime.ts'
 import type { ConfigReadSelectors, ResolvedConfig } from '../config-store/service.ts'
 import type { EffectiveBillingKey } from '../failure/failure.ts'
 import type { ProjectAgentKeys } from '../project/project-agent-keys.ts'
@@ -20,6 +21,15 @@ type EndpointKeyRow = {
   baseUrl?: string | null
   apiKeySecret?: string | null
   provider?: string | null
+}
+
+function providerProjectRequiredRefusal(): string {
+  return renderRefusal(
+    uncodedRefusal('provider-backed agent requires a registered project', {
+      kind: 'edit',
+      text: 'run the command from a registered project',
+    }),
+  )
 }
 
 type EndpointConfigDependencies = {

@@ -3,8 +3,7 @@
 
 import type { ConfigClient } from '../../../shared/config-client.ts'
 import { readHostedConfigIdentity } from '../../../shared/hosted-config-space.ts'
-import { machineTrust } from './config-service.ts'
-import { machineTrustInSpace } from './named-space-config.ts'
+import { machineTrust, machineTrustInSpace } from './machine-identity.ts'
 
 export function trustUsesPinnedSpace(
   pinnedSpaceId: string | null,

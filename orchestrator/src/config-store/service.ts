@@ -19,6 +19,7 @@ import {
   configCandidates,
   configSetRemedy,
   createHostedConfigValueOpener,
+  getConfig,
   type ListedConfig,
   loadConfigValue,
   openSelectedConfigValue,
@@ -291,8 +292,7 @@ async function resolveConfigValue(
   project: ConfigProject,
   selectors: ConfigReadSelectors = {},
 ): Promise<ResolvedConfig> {
-  const selected = await selectConfigValue(deps, path, project, selectors)
-  const value = await openSelectedConfigValue(selected, deps.crypto.open)
+  const { value, ...selected } = await getConfig(deps, deps.crypto.open, path, project, selectors)
   return { ...listedConfig(selected), value }
 }
 

@@ -10,11 +10,10 @@ import {
   secretResolutionFailure,
 } from '../../../shared/secret-resolution-failure.ts'
 import {
-  type CredentialLookupIdentity,
-  type OptionalCredentialResolver,
-  type ProjectCredentialTarget,
-  resolveOptionalCredential,
-} from '../config/credential-service.ts'
+  type OptionalConfigResolution,
+  type ProjectConfigTarget as ProjectCredentialTarget,
+  runtimeOptionalConfigValue,
+} from '../config-store/runtime.ts'
 import {
   decideSecretResolutionRetry,
   SECRET_RESOLUTION_MAX_ATTEMPTS,
@@ -25,7 +24,7 @@ export const CLAUDE_OAUTH_IDENTITY = {
   provider: 'anthropic',
   name: null,
   type: 'oauth-token',
-} as const satisfies CredentialLookupIdentity
+} as const
 export const CLAUDE_OAUTH_ENV_NAME = 'CLAUDE_CODE_OAUTH_TOKEN'
 
 export function claudeOAuthCredentialSetCommand(): string {
@@ -33,7 +32,13 @@ export function claudeOAuthCredentialSetCommand(): string {
   return `${PLATFORM_SLUG} config set ${replacementConfigPath(credentialIdentityPath(provider, name, type))} --account`
 }
 
-export type ClaudeOAuthResolver = OptionalCredentialResolver
+export type ClaudeOAuthResolver = (
+  path: string,
+  project?: ProjectCredentialTarget | null,
+) => Promise<OptionalConfigResolution>
+
+const resolveClaudeOAuthConfig: ClaudeOAuthResolver = (path, project) =>
+  runtimeOptionalConfigValue(path, { project: project?.name })
 
 export type ClaudeOAuthResolutionOptions = {
   sleep?: (delayMs: number) => Promise<void>
@@ -43,12 +48,19 @@ export type ClaudeOAuthResolutionOptions = {
 
 async function resolveClaudeOAuthToken(
   project: ProjectCredentialTarget | null | undefined,
-  resolver: ClaudeOAuthResolver = resolveOptionalCredential,
+  resolver: ClaudeOAuthResolver = resolveClaudeOAuthConfig,
   options: ClaudeOAuthResolutionOptions = {},
 ): Promise<string | undefined> {
   for (let attempt = 1; attempt <= SECRET_RESOLUTION_MAX_ATTEMPTS; attempt += 1) {
     try {
-      const result = await resolver(CLAUDE_OAUTH_IDENTITY, project)
+      const result = await resolver(
+        credentialIdentityPath(
+          CLAUDE_OAUTH_IDENTITY.provider,
+          CLAUDE_OAUTH_IDENTITY.name,
+          CLAUDE_OAUTH_IDENTITY.type,
+        ),
+        project,
+      )
       return result.state === 'resolved' ? result.value : undefined
     } catch (error) {
       const retry = decideSecretResolutionRetry(
@@ -74,7 +86,7 @@ async function resolveClaudeOAuthToken(
 export async function resolveClaudeOAuthTokenForHarness(
   harness: string,
   project?: ProjectCredentialTarget | null,
-  resolver: ClaudeOAuthResolver = resolveOptionalCredential,
+  resolver: ClaudeOAuthResolver = resolveClaudeOAuthConfig,
   options: ClaudeOAuthResolutionOptions = {},
 ): Promise<string | undefined> {
   if (harness !== 'claude-code') return undefined
@@ -84,7 +96,7 @@ export async function resolveClaudeOAuthTokenForHarness(
 export async function claudeOAuthTokenEnvironment(
   agent: { name: string; harness?: string },
   project?: ProjectCredentialTarget | null,
-  resolver: ClaudeOAuthResolver = resolveOptionalCredential,
+  resolver: ClaudeOAuthResolver = resolveClaudeOAuthConfig,
   options: ClaudeOAuthResolutionOptions = {},
 ): Promise<Record<string, string>> {
   const token = await resolveClaudeOAuthTokenForHarness(

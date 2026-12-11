@@ -6,13 +6,14 @@ import { boundedFetch } from '../../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import {
-  type OptionalCredentialResolver,
-  resolveOptionalCredential,
-} from '../config/credential-service.ts'
+  type OptionalConfigResolution,
+  runtimeOptionalConfigValue,
+} from '../config-store/runtime.ts'
 
 const HETZNER_API_ORIGIN = 'https://api.hetzner.cloud/v1'
 const HETZNER_METADATA_INSTANCE_ID = 'http://169.254.169.254/hetzner/v1/metadata/instance-id'
-const HETZNER_TOKEN_IDENTITY = { provider: 'hetzner', name: null, type: 'token' } as const
+const HETZNER_TOKEN_PATH = 'hetzner/token'
+type OptionalCredentialResolver = (path: string) => Promise<OptionalConfigResolution>
 
 const labelsSchema = z.record(z.string(), z.string())
 const actionSchema = z.object({
@@ -151,8 +152,8 @@ type HetznerRequest = {
 export async function createHetznerClient(
   options: HetznerClientOptions = {},
 ): Promise<HetznerClient> {
-  const resolveCredential = options.resolveCredential ?? resolveOptionalCredential
-  const credential = await resolveCredential(HETZNER_TOKEN_IDENTITY)
+  const resolveCredential = options.resolveCredential ?? runtimeOptionalConfigValue
+  const credential = await resolveCredential(HETZNER_TOKEN_PATH)
   if (credential.state === 'absent')
     throw new Error(
       renderRefusal(

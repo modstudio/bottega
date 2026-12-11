@@ -9,7 +9,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import {
   projectRecordIdentityRefusal,
   providerProjectRequiredRefusal,
-} from '../config/credential-service.ts'
+} from '../config-store/runtime.ts'
 import { nowIso, writableDb, writeTransaction } from '../database/db.ts'
 import { billingHoldForFailure } from '../failure/failure.ts'
 import { JOBS } from '../jobs/jobs.ts'

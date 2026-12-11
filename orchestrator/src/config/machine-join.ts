@@ -44,7 +44,7 @@ import {
   trustLogEntryHash,
 } from '../../../shared/trust-log.ts'
 import { verifiedTrustLogForSpace } from '../../../shared/trust-log-keys.ts'
-import { machineTrust } from './config-service.ts'
+import { machineTrust } from './machine-identity.ts'
 import { encoded } from './data-key-access.ts'
 import { appendSignedTrustLogEntry } from './trust-log-append.ts'
 

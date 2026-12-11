@@ -1,7 +1,7 @@
 // concern: run-subscription-prices
 /** Reads the current user's subscription monthly prices from hosted configuration. */
 import { ConfigClientError } from '../../../shared/config-client.ts'
-import { getEntry } from '../config/config-service.ts'
+import { getEntry } from '../config/machine-settings.ts'
 import {
   parseSubscriptionMonthlyUsd,
   type SubscriptionCostContext,

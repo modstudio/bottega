@@ -338,6 +338,18 @@ export async function openSelectedConfigValue(
   return value
 }
 
+/** Resolve one typed configuration path through the shared read path. */
+export async function getConfig(
+  deps: ConfigStoreReadDeps,
+  openSecret: ConfigValueOpener,
+  path: string,
+  project: ConfigProject,
+  selectors: ConfigReadSelectors = {},
+): Promise<SelectedConfig & { value: string }> {
+  const selected = await selectConfigValue(deps, path, project, selectors)
+  return { ...selected, value: await openSelectedConfigValue(selected, openSecret) }
+}
+
 export function createHostedConfigValueOpener(client: ConfigClient): ConfigValueOpener {
   return async (input) => {
     if (!input.row.envelope || !input.row.dekId)

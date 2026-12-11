@@ -1,0 +1,260 @@
+// concern: machine-settings
+/** Owns non-secret machine and hosted user settings. */
+
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import {
+  type ConfigClient,
+  ConfigClientError,
+  type ConfigDestination,
+  type ConfigScope,
+  type ConfigWriteDestination,
+} from '../../../shared/config-client.ts'
+import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
+import { HOSTED_CONFIG_ENVIRONMENT } from '../../../shared/hosted-secret-opening.ts'
+import {
+  configHomes,
+  deleteMachineAutonomy,
+  deleteMachineValue,
+  isMachineConfigKey,
+  listMachineAutonomy,
+  setMachineAutonomy,
+  setMachineValue,
+  DISPLAY_TIMEZONE_KEY,
+  isDisplayTimezone,
+  type MachineConfigKey,
+  readMachineFileValue,
+  readMachineValueWithSource,
+} from '../../../shared/machine-config.ts'
+import {
+  isShipToConfigKey,
+  SHIP_TO_CONFIG_KEY,
+  STORED_SHIP_TO_CONFIG_ALIAS,
+  storedShipToLevel,
+} from '../../../shared/ship-to.ts'
+import * as configEntryPolicy from './config-entry-policy.ts'
+import { verifyConfigWrite } from './config-write-verification.ts'
+import { refreshDisplayTimezoneCache } from './display-timezone-cache.ts'
+import { hostedConfigClient } from './hosted-config-call-outcome.ts'
+import { personalConfigWriteDestination } from './personal-config-write-destination.ts'
+import { isNotFound } from './data-key-access.ts'
+
+export function setMachineEntry(key: string, value: string, env: ConfigEnvironment = process.env) {
+  if (isMachineConfigKey(key)) {
+    const stored = setMachineValue(key, value, env)
+    return { key, value: String(stored), scope: 'machine' as const }
+  }
+  setMachineAutonomy(key, value, env)
+  const storedKey = isShipToConfigKey(key) ? SHIP_TO_CONFIG_KEY : key
+  return listMachineAutonomy(env).find((row) => row.key === storedKey)!
+}
+
+export function deleteMachineEntry(key: string, env: ConfigEnvironment = process.env): void {
+  if (isMachineConfigKey(key)) {
+    deleteMachineValue(key, env)
+    return
+  }
+  if (!configHomes(key)?.includes('machine'))
+    throw new Error(
+      `refusing machine config key ${key}: accepted families are machine catalogue keys and autonomy.*; inspect machine keys with \`${PLATFORM_SLUG} machine config list --machine\``,
+    )
+  deleteMachineAutonomy(key, env)
+}
+
+export async function listEntries(
+  client = hostedConfigClient(),
+  destination: ConfigDestination = {},
+) {
+  return client.listEntries(HOSTED_CONFIG_ENVIRONMENT, destination)
+}
+
+async function deleteHostedEntry(
+  key: string,
+  scope: ConfigScope,
+  expectedRowVersion: number,
+  client: ConfigClient,
+  destination: ConfigWriteDestination,
+) {
+  return client.deleteEntry(
+    key,
+    { scope, environment: HOSTED_CONFIG_ENVIRONMENT, expectedRowVersion },
+    destination,
+  )
+}
+
+export async function ignoredHostedScopes(
+  key: string,
+  clientFactory: () => ConfigClient,
+): Promise<ConfigScope[]> {
+  try {
+    const rows = await clientFactory().listEntries(HOSTED_CONFIG_ENVIRONMENT)
+    return rows
+      .filter((row) => row.key === key)
+      .map((row) => row.scope)
+      .sort()
+  } catch (error) {
+    if (error instanceof ConfigClientError && error.reason === 'not-configured') return []
+    throw error
+  }
+}
+
+export async function getEntry(
+  key: string,
+  scope: ConfigScope,
+  client = hostedConfigClient(),
+  destination: ConfigDestination = {},
+) {
+  return client.getEntry(key, scope, HOSTED_CONFIG_ENVIRONMENT, destination)
+}
+
+export { configHome } from './config-entry-policy.ts'
+export type { ConfigHome }
+export type ConfigReadResult = {
+  key: string
+  value: string
+  home: import('../../../shared/machine-config.ts').ConfigHome
+  source: string
+  ignoredHostedScopes: ConfigScope[]
+  outrankingMachineValue?: string
+  row?: Awaited<ReturnType<typeof getEntry>>
+}
+
+export async function setConfigEntry(
+  key: string,
+  value: string,
+  requested: import('../../../shared/machine-config.ts').ConfigHome | undefined,
+  expectedRowVersion?: number | null,
+  client: ConfigClient | undefined = undefined,
+  env: ConfigEnvironment = process.env,
+  clientFactory: () => ConfigClient = () => hostedConfigClient(env),
+  options: { destination?: ConfigWriteDestination; remedy?: string } = {},
+) {
+  const home = configEntryPolicy.configHome(key, requested)
+  if (home === 'machine') {
+    if (expectedRowVersion !== undefined)
+      throw new Error(
+        `refusing config key ${key}: --expect applies only to hosted values; write its machine home with \`${configEntryPolicy.setRemedy(key, home)}\``,
+      )
+    return { home, row: setMachineEntry(key, value, env) }
+  }
+  configEntryPolicy.validateHostedValue(key, value)
+  const hostedClient = client ?? clientFactory()
+  const row = await setEntry(
+    key,
+    value,
+    home,
+    expectedRowVersion,
+    hostedClient,
+    options.destination ?? (await personalConfigWriteDestination(hostedClient)),
+  )
+  if (home === 'space' && options.destination && options.remedy)
+    await verifyConfigWrite(hostedClient, row, options.destination, options.remedy)
+  if (key === DISPLAY_TIMEZONE_KEY) refreshDisplayTimezoneCache(value, env)
+  return { home, row }
+}
+
+export async function getConfigEntry(
+  key: string,
+  requested: import('../../../shared/machine-config.ts').ConfigHome | undefined,
+  client: ConfigClient | undefined = undefined,
+  env: ConfigEnvironment = process.env,
+  clientFactory: () => ConfigClient = () => hostedConfigClient(env),
+  destination: ConfigDestination = {},
+): Promise<ConfigReadResult> {
+  const home = configEntryPolicy.configHome(key, requested, 'get')
+  if (home === 'machine') {
+    if (key.startsWith('autonomy.')) {
+      const row = listMachineAutonomy(env).find((candidate) => candidate.key === key)
+      if (!row)
+        throw new Error(
+          `machine.toml has no value for ${key}; write it with \`${configEntryPolicy.setRemedy(key, 'machine')}\``,
+        )
+      return { key, value: row.value, home, source: 'machine.toml', ignoredHostedScopes: [] }
+    }
+    const machineKey = key as MachineConfigKey
+    if (requested === 'machine') {
+      const value = readMachineFileValue(machineKey, env)
+      if (value === undefined)
+        throw new Error(
+          `machine.toml has no value for ${key}; write it with \`${configEntryPolicy.setRemedy(key, 'machine')}\``,
+        )
+      return { key, value: String(value), home, source: 'machine.toml', ignoredHostedScopes: [] }
+    }
+    const resolved = readMachineValueWithSource(machineKey, env)
+    return {
+      key,
+      value: String(resolved.value),
+      home,
+      source: configEntryPolicy.machineSourceLabel(resolved.source),
+      ignoredHostedScopes: await ignoredHostedScopes(key, () => client ?? clientFactory()),
+    }
+  }
+  const row = await getEntry(key, home, client ?? clientFactory(), destination)
+  if (key === DISPLAY_TIMEZONE_KEY) {
+    if (!isDisplayTimezone(row.value)) {
+      refreshDisplayTimezoneCache(null, env)
+      throw new Error(
+        `hosted user scope has no value for ${DISPLAY_TIMEZONE_KEY}; write it with \`${configEntryPolicy.setRemedy(DISPLAY_TIMEZONE_KEY, 'user')}\``,
+      )
+    }
+    refreshDisplayTimezoneCache(row.value, env)
+  }
+  const machineRow = key.startsWith('autonomy.')
+    ? listMachineAutonomy(env).find((candidate) => candidate.key === key)
+    : undefined
+  return {
+    key: row.key,
+    value: row.value,
+    home,
+    source: `hosted ${home} scope`,
+    ignoredHostedScopes: [],
+    outrankingMachineValue: machineRow?.value,
+    row,
+  }
+}
+
+export async function setEntry(
+  key: string,
+  value: string,
+  scope: ConfigScope,
+  expectedRowVersion: number | null | undefined,
+  client: ConfigClient,
+  destination: ConfigWriteDestination,
+) {
+  const shipTo = isShipToConfigKey(key)
+  const storedKey = shipTo ? SHIP_TO_CONFIG_KEY : key
+  const storedValue = shipTo ? (storedShipToLevel(value) ?? value) : value
+  let version = expectedRowVersion
+  if (version === undefined) {
+    version = null
+    try {
+      version = (await getEntry(storedKey, scope, client, destination)).rowVersion
+    } catch (error) {
+      if (!isNotFound(error)) throw error
+    }
+  }
+  const written = await client.putEntry(
+    storedKey,
+    { scope, environment: HOSTED_CONFIG_ENVIRONMENT, value: storedValue, expectedRowVersion: version },
+    destination,
+  )
+  if (shipTo) {
+    try {
+      const alias = await getEntry(STORED_SHIP_TO_CONFIG_ALIAS, scope, client, destination)
+      await deleteHostedEntry(STORED_SHIP_TO_CONFIG_ALIAS, scope, alias.rowVersion, client, destination)
+    } catch (error) {
+      if (!isNotFound(error)) throw error
+    }
+  }
+  return written
+}
+
+export async function deleteEntry(
+  key: string,
+  scope: ConfigScope,
+  expectedRowVersion: number | undefined,
+  client: ConfigClient,
+  destination: ConfigWriteDestination,
+) {
+  const version = expectedRowVersion ?? (await getEntry(key, scope, client, destination)).rowVersion
+  return deleteHostedEntry(key, scope, version, client, destination)
+}

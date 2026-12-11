@@ -4,13 +4,16 @@
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError, configClient } from '../../../shared/config-client.ts'
+import { replacementConfigPath } from '../../../shared/config-path-replacements.ts'
+import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
+import { credentialIdentityPath } from '../../../shared/credential.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import type {
   OperatorCredentialDefinition,
   OperatorCredentialIdentity,
 } from '../../../shared/operator-credentials.ts'
 import { projectByName } from '../project/projects.ts'
-import { projectHasCredential, resolveProjectOperatorCredential } from './credential-service.ts'
+import { runtimeConfigValueText } from '../config-store/runtime.ts'
 
 type Dependencies = {
   env?: ConfigEnvironment
@@ -30,15 +33,21 @@ async function resolveStoredOperatorCredential(
   identity: OperatorCredentialIdentity,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
-  const client = configClient(process.env, hostedApiFetch, undefined, signal)
-  return resolveProjectOperatorCredential(platformProject(), identity, client)
+  void configClient(process.env, hostedApiFetch, undefined, signal)
+  const path = replacementConfigPath(credentialIdentityPath(identity.provider, identity.name, identity.type))
+  try {
+    return await runtimeConfigValueText(path, { project: platformProject().name })
+  } catch (error) {
+    if (error instanceof ConfigValueMissingError) return undefined
+    throw error
+  }
 }
 
 /** Observe whether the platform project can resolve a credential from metadata. */
 export function operatorCredentialPresent(
   definition: OperatorCredentialDefinition,
 ): Promise<boolean> {
-  return projectHasCredential(platformProject(), definition.identity)
+  return resolveStoredOperatorCredential(definition.identity).then((value) => value !== undefined)
 }
 
 /** Prefer one explicit process variable, then open the platform project's typed credential. */
