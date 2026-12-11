@@ -13,9 +13,24 @@ type RemovedCode =
   | 'database.force-in-flight-removed'
   | 'project.allow-incomplete-removed'
 
+/** The verbs that once read a bypass flag, as typed after the binary name; the one place they are spelled. */
+export type RemovedVerb = 'doc set' | 'machine migrate' | 'project add' | 'project set'
+
+const REMOVED_VERBS: readonly string[] = [
+  'doc set',
+  'machine migrate',
+  'project add',
+  'project set',
+] satisfies readonly RemovedVerb[]
+
+/** Narrows a typed verb to a removed one, or undefined when no flag was removed from it. */
+export function removedVerbOf(verb: string): RemovedVerb | undefined {
+  return REMOVED_VERBS.includes(verb) ? (verb as RemovedVerb) : undefined
+}
+
 type RemovedBypassFlag = {
   /** The verb that read the flag, as typed after the binary name. */
-  verb: string
+  verb: RemovedVerb
   /** Commander flag declaration; each stays declared, hidden, only so its use earns the refusal. */
   flags: string
   /** The code of the refusal the flag used to skip. */
@@ -63,14 +78,18 @@ function optionOf(removed: RemovedBypassFlag): Option {
 }
 
 /** Declares the removed flags hidden on a verb, so Commander hands their use to the refusal. */
-export function addRemovedBypassFlags(command: Command, verb: string): Command {
+export function addRemovedBypassFlags(command: Command, verb: RemovedVerb | undefined): Command {
   for (const removed of REMOVED_BYPASS_FLAGS)
     if (removed.verb === verb) command.addOption(optionOf(removed))
   return command
 }
 
 /** Refuses a removed flag a verb was given, naming the entry form that replaces it. Records and passes nothing. */
-export function refuseRemovedBypassFlags(options: Record<string, unknown>, verb: string): void {
+export function refuseRemovedBypassFlags(
+  options: Record<string, unknown>,
+  verb: RemovedVerb | undefined,
+): void {
+  if (!verb) return
   const used = REMOVED_BYPASS_FLAGS.filter(
     (removed) => removed.verb === verb && options[optionOf(removed).attributeName()] !== undefined,
   )

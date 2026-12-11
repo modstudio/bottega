@@ -2,9 +2,14 @@ import { expect, test } from 'bun:test'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { RefusalError } from '../refusal-error.ts'
-import { addRemovedBypassFlags, refuseRemovedBypassFlags } from './removed-bypass-flags.ts'
+import {
+  addRemovedBypassFlags,
+  type RemovedVerb,
+  refuseRemovedBypassFlags,
+  removedVerbOf,
+} from './removed-bypass-flags.ts'
 
-function refusalOf(options: Record<string, unknown>, verb: string): RefusalError {
+function refusalOf(options: Record<string, unknown>, verb: RemovedVerb): RefusalError {
   try {
     refuseRemovedBypassFlags(options, verb)
   } catch (error) {
@@ -33,14 +38,16 @@ test('a bare --from-operator on machine migrate refuses with the in-flight remov
 })
 
 test('--allow-incomplete refuses on project add and project set', () => {
-  for (const verb of ['project add', 'project set'])
+  for (const verb of ['project add', 'project set'] as const)
     expect(refusalOf({ allowIncomplete: true }, verb).message).toContain(
       '--override project.incomplete-declaration',
     )
 })
 
 test('a flag refuses only on its own verb, and no flag passes', () => {
-  expect(() => refuseRemovedBypassFlags({ forceInject: 'x' }, 'doc list')).not.toThrow()
+  expect(() =>
+    refuseRemovedBypassFlags({ forceInject: 'x' }, removedVerbOf('doc list')),
+  ).not.toThrow()
   expect(() => refuseRemovedBypassFlags({}, 'doc set')).not.toThrow()
 })
 

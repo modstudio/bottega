@@ -4,7 +4,11 @@ import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
-import { addRemovedBypassFlags, refuseRemovedBypassFlags } from './removed-bypass-flags.ts'
+import {
+  addRemovedBypassFlags,
+  refuseRemovedBypassFlags,
+  removedVerbOf,
+} from './removed-bypass-flags.ts'
 import { actionCommand, collect, log, optionFlags, values, write, writeStdout } from './support.ts'
 
 type Flags = { has(name: string): boolean }
@@ -124,7 +128,7 @@ export function assertUserCanonHydrateAllowed(
 }
 
 async function runDoc(verb: string, args: string[], command: Command): Promise<void> {
-  refuseRemovedBypassFlags(command.opts(), `doc ${verb}`)
+  refuseRemovedBypassFlags(command.opts(), removedVerbOf(`doc ${verb}`))
   const [
     { docCommand },
     { selectDocWriteTree },
@@ -293,7 +297,7 @@ function registerDoc(program: Command): void {
     const verb = syntax.split(' ')[0]!
     addRemovedBypassFlags(
       options(family.command(syntax).description(description), opts),
-      `doc ${verb}`,
+      removedVerbOf(`doc ${verb}`),
     ).action((...args: unknown[]) => runDoc(verb, values(args.slice(0, -1)), actionCommand(args)))
   }
 }
@@ -552,7 +556,7 @@ const projectSpecs: readonly Spec[] = [
 ]
 
 async function runProject(verb: string, args: string[], command: Command): Promise<void> {
-  refuseRemovedBypassFlags(command.opts(), `project ${verb}`)
+  refuseRemovedBypassFlags(command.opts(), removedVerbOf(`project ${verb}`))
   const [{ projectCommand }, { requireRecordSpaceMembership }] = await Promise.all([
     import('../project/project-commands.ts'),
     import('../record/record-space.ts'),
@@ -586,7 +590,7 @@ function registerProject(program: Command): void {
     const verb = syntax.split(' ')[0]!
     addRemovedBypassFlags(
       options(family.command(syntax).description(description), opts),
-      `project ${verb}`,
+      removedVerbOf(`project ${verb}`),
     ).action((...args: unknown[]) =>
       runProject(verb, values(args.slice(0, -1)), actionCommand(args)),
     )
