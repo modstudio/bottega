@@ -52,6 +52,19 @@ export const DOC_KINDS = ['working', 'article'] as const
 export type DocKind = (typeof DOC_KINDS)[number]
 export const DOC_FORMS = ['feature', 'how-to', 'rule', 'model', 'overview', 'reference'] as const
 export type DocForm = (typeof DOC_FORMS)[number]
+export const DOC_WORD_LIMITS: Readonly<Partial<Record<DocForm, number>>> = {
+  feature: 600,
+  'how-to': 800,
+  rule: 1_000,
+  model: 1_500,
+  overview: 400,
+}
+
+/** Count the whitespace-separated tokens used to enforce document word limits. */
+export function docWordCount(body: string): number {
+  const trimmed = body.trim()
+  return trimmed ? trimmed.split(/\s+/).length : 0
+}
 export type DocArticleSubject = { id: string; name: string }
 
 /** Validate one repository-relative source path at an input boundary. */

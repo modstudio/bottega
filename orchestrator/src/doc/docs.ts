@@ -33,6 +33,9 @@ import {
 import { recordDocArticleCompatibilityRefusal } from '../record/record-doc-transport-contract.ts'
 import { applyRecordReadAuthority } from '../record/record-read-authority.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
+import { RefusalError } from '../refusal-error.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { isPassableRefusalCode } from '../refusal-override/refusal-override-policy.ts'
 import {
   assertLocalArticleDelivery,
   type DocWriteContext,
@@ -423,7 +426,12 @@ function assertDocLint(input: DocWriteInput, prior: Doc | null): void {
   assertLocalReferenceWrite(prior, input)
   if (skipsProseLint(prior, input)) return
   const refusal = storedDocLintRefusal(input, prior, input.canonTree)
-  if (refusal) throw new Error(refusal)
+  if (!refusal) return
+  if (typeof refusal === 'string') throw new Error(refusal)
+  const code = refusal.code
+  const subject = { kind: 'doc', id: `${input.scope}/${input.subject ?? '_'}/${input.slug}` }
+  if (code && isPassableRefusalCode(code) && passRefusal(code, subject)) return
+  throw new RefusalError(refusal)
 }
 
 async function docWriteState(

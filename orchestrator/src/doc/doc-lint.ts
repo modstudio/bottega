@@ -5,9 +5,12 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   DOC_KINDS,
   DOC_STATUSES,
+  DOC_WORD_LIMITS,
+  type DocForm,
   type DocKind,
   type DocScope,
   type DocStatus,
+  docWordCount,
 } from '../../../shared/docs.ts'
 import { lintProse, type ProseFinding } from '../../../shared/prose/prose-lint.ts'
 import { type CanonLintInput, lintCanonReferences } from '../canon/canon-lint.ts'
@@ -26,6 +29,7 @@ export type LintableDoc = {
   body: string
   kind: DocKind
   status: DocStatus
+  form?: DocForm | null
   summary?: string | null
   referenceProjects?: DocReferenceProject[]
 }
@@ -224,6 +228,32 @@ function proseFindingLevel(finding: ProseFinding, profile: DocLintProfile): DocL
 
 export function lintDoc(doc: LintableDoc): DocLintFinding[] {
   if (doc.status === 'archived' || doc.status === 'superseded') return []
+  const formMissingFindings: DocLintFinding[] =
+    doc.scope === 'project' && doc.kind === 'article' && !doc.form
+      ? [
+          {
+            line: 1,
+            rule: 'doc/form-missing',
+            level: 'error',
+            message: 'project article has no form',
+            remedy: 'set the article form',
+          },
+        ]
+      : []
+  const wordLimit = doc.form ? DOC_WORD_LIMITS[doc.form] : undefined
+  const wordLimitFindings: DocLintFinding[] =
+    wordLimit !== undefined && docWordCount(doc.body) > wordLimit
+      ? [
+          {
+            line: 1,
+            rule: 'doc/word-limit',
+            level: 'error',
+            message: 'document body exceeds its form word limit',
+            remedy: 'shorten the body to fit its form word limit',
+          },
+        ]
+      : []
+  const shapeFindings = [...formMissingFindings, ...wordLimitFindings]
   const articleSummaryFindings: DocLintFinding[] =
     doc.kind === 'article' && !doc.summary
       ? [
@@ -237,7 +267,7 @@ export function lintDoc(doc: LintableDoc): DocLintFinding[] {
         ]
       : []
   if (doc.scope === 'resume' || doc.scope === 'canon' || doc.scope === 'settings') {
-    return articleSummaryFindings
+    return [...shapeFindings, ...articleSummaryFindings]
   }
   const profile = docLintProfile(doc.kind)
   const findings = lintProse(doc.body)
@@ -251,7 +281,7 @@ export function lintDoc(doc: LintableDoc): DocLintFinding[] {
     }))
   if (doc.referenceProjects) findings.push(...referenceFindings(doc))
   if (doc.slug.startsWith('design-')) findings.push(...designHeadingFindings(doc.body))
-  findings.push(...articleSummaryFindings)
+  findings.push(...shapeFindings, ...articleSummaryFindings)
   return findings.sort(
     (a, b) => a.rule.localeCompare(b.rule) || a.line - b.line || a.message.localeCompare(b.message),
   )
