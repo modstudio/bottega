@@ -34,7 +34,7 @@ import { recordDocArticleCompatibilityRefusal } from '../record/record-doc-trans
 import { applyRecordReadAuthority } from '../record/record-read-authority.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { RefusalError } from '../refusal-error.ts'
-import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRequestFacts, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { isPassableRefusalCode } from '../refusal-override/refusal-override-policy.ts'
 import {
   assertLocalArticleDelivery,
@@ -180,7 +180,6 @@ type PackSizeInput = {
   title: string
   body: string
   delivery?: 'inject' | 'demand'
-  forceInject?: string
 }
 
 type PackProject = { name: string; path: string; subject: string | null }
@@ -194,10 +193,12 @@ function assertIndividualInjectSize(input: PackSizeInput): void {
     scope: input.scope,
     delivery: 'inject',
     body: input.body,
-    forceInject: input.forceInject,
     packBytes: current.bytes,
   })
-  if (refusal) throw new Error(renderRefusal(refusal))
+  if (!refusal) return
+  const subject = { kind: 'doc', id: `${input.scope}/${input.subject ?? '_'}/${input.slug}` }
+  if (passRefusal('doc.oversized-inject', subject)) return
+  throw new Error(renderRefusal(refusal))
 }
 
 function affectedPackProjects(input: PackSizeInput, projectRows: PackProject[]): PackProject[] {
@@ -555,7 +556,7 @@ async function writeDocWithOp(
         replacementSlug: lifecycle.replacementSlug,
         projectName,
         ...hostedDocWriteIdentity(identity),
-        forceInject: input.forceInject,
+        forceInject: overrideRequestFacts('doc.oversized-inject')?.reason,
         op: hostedDocWriteOperation(requestedOp, prior, input.expectedRevision),
         id: prior?.record_id ?? undefined,
         expectedRevision: input.expectedRevision ?? prior?.revision ?? undefined,

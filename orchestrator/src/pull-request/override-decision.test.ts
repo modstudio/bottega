@@ -82,32 +82,14 @@ test('an architect ceiling ruling requires review round budget facts', () => {
   })
 })
 
-test('the refusal raised without operator attribution carries its own code', () => {
-  const decision = decideTriageOverride({
-    fromOperator: false,
-    commandName,
-    overrideReason: 'ordinary',
-    reviewBudget: { atCeiling: false, roundsUsed: 1, ceiling: 3 },
-    triage: triage(),
-  })
-  expect(decision).toMatchObject({
-    kind: 'refuse',
-    reason: expect.stringContaining('refusal: pull-request.override-without-operator'),
-  })
-})
-
-test('an override without the operator flag is refused and names the entry form', () => {
-  const base = {
-    fromOperator: false,
-    commandName,
-    reviewBudget: { atCeiling: false, roundsUsed: 1, ceiling: 3 },
-    triage: triage(),
-  }
-  expect(decideTriageOverride(base)).toEqual({ kind: 'none' })
-  expect(decideTriageOverride({ ...base, overrideReason: 'ordinary' })).toMatchObject({
-    kind: 'refuse',
-    reason: expect.stringContaining('--override pull-request.triage-incomplete'),
-  })
+test('no entry request leaves the triage refusal in place', () => {
+  expect(
+    decideTriageOverride({
+      commandName,
+      reviewBudget: { atCeiling: false, roundsUsed: 1, ceiling: 3 },
+      triage: triage(),
+    }),
+  ).toEqual({ kind: 'none' })
 })
 
 test('a bypass before the ceiling refuses with the entry remedy', () => {

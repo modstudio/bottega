@@ -274,7 +274,6 @@ export const PLATFORM_COMMAND_WORDS = [
   'pr create',
   'pr help',
   'pr merge',
-  'pr override',
   'project',
   'project add',
   'project fill-record-ids',

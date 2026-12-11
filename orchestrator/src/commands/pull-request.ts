@@ -16,6 +16,7 @@ import {
   type PullRequestPostLandingPayload,
 } from '../pull-request/pr-post-landing-payload.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
+import { addRemovedPrCommands } from './removed-pr-commands.ts'
 import { log } from './support.ts'
 
 export const PR_CREATE_OPTIONS = [
@@ -332,25 +333,7 @@ function registerPullRequestCi(pr: Command): void {
 }
 
 function registerPullRequestAdmission(pr: Command): void {
-  pr.command('override')
-    .description('record an operator override for the checked-out tip')
-    .requiredOption('--reason <reason>', 'record why the operator admits incomplete triage')
-    .option('--from-operator', 'confirm the override came directly from the operator')
-    .addHelpText(
-      'after',
-      `\nThe one entry for a refusal override is ${PLATFORM_SLUG} --override pull-request.triage-incomplete --reason <why> before the verb ` +
-        `that refused (pr create or pr merge); this verb is its equivalent for a push, and a recorded override passes pr check for the pushed tip.`,
-    )
-    .allowExcessArguments(false)
-    .action(async (options) => {
-      const id = (await import('../pull-request/pr-admission.ts')).recordTriageOverride(
-        options.reason,
-        Boolean(options.fromOperator),
-        process.cwd(),
-      )
-      log(String(id))
-    })
-
+  addRemovedPrCommands(pr)
   pr.command('check')
     .description('read-only pre-push triage check')
     .addHelpText(

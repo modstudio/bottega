@@ -159,6 +159,7 @@ export const pullRequestModuleSpecs = [
       '../../../shared/brand.ts',
       '../../../shared/shell-quote.ts',
       '../../../shared/refusal.ts',
+      '../refusal-override/refusal-override-policy.ts',
       '../workflow/workflow-class-measured-floor.ts',
     ],
   },

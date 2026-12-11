@@ -1,7 +1,7 @@
 // concern: cli
 /** Refuses the dedicated bypass flags the override entry replaced on doc set, machine migrate and project add|set. Knows their names and the entry form; must not pass or record anything. */
 import { type Command, Option } from 'commander'
-import { refusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { RefusalError } from '../refusal-error.ts'
 import {
   overrideRemedy,
@@ -19,8 +19,6 @@ type RemovedBypassFlag = {
   name: string
   /** The code of the refusal the flag used to skip. */
   passes: PassableRefusalCode
-  /** The code of this removed-flag refusal. */
-  code: string
 }
 
 const REMOVED_BYPASS_FLAGS: readonly RemovedBypassFlag[] = [
@@ -30,7 +28,6 @@ const REMOVED_BYPASS_FLAGS: readonly RemovedBypassFlag[] = [
     key: 'forceInject',
     name: '--force-inject',
     passes: 'doc.oversized-inject',
-    code: 'doc.force-inject-removed',
   },
   {
     verb: 'machine migrate',
@@ -38,7 +35,6 @@ const REMOVED_BYPASS_FLAGS: readonly RemovedBypassFlag[] = [
     key: 'forceInFlight',
     name: '--force-in-flight',
     passes: 'database.runs-in-flight',
-    code: 'database.force-in-flight-removed',
   },
   {
     verb: 'machine migrate',
@@ -46,7 +42,6 @@ const REMOVED_BYPASS_FLAGS: readonly RemovedBypassFlag[] = [
     key: 'fromOperator',
     name: '--from-operator',
     passes: 'database.runs-in-flight',
-    code: 'database.force-in-flight-removed',
   },
   {
     verb: 'project add',
@@ -54,7 +49,6 @@ const REMOVED_BYPASS_FLAGS: readonly RemovedBypassFlag[] = [
     key: 'allowIncomplete',
     name: '--allow-incomplete',
     passes: 'project.incomplete-declaration',
-    code: 'project.allow-incomplete-removed',
   },
   {
     verb: 'project set',
@@ -62,7 +56,6 @@ const REMOVED_BYPASS_FLAGS: readonly RemovedBypassFlag[] = [
     key: 'allowIncomplete',
     name: '--allow-incomplete',
     passes: 'project.incomplete-declaration',
-    code: 'project.allow-incomplete-removed',
   },
 ]
 
@@ -73,6 +66,18 @@ export function addRemovedBypassFlags(command: Command, verb: string): Command {
   return command
 }
 
+/** The coded refusal for the first removed flag used; one literal code per flag family. */
+function removedFlagRefusal(first: RemovedBypassFlag, condition: string): Refusal {
+  switch (first.passes) {
+    case 'doc.oversized-inject':
+      return refusal('doc.force-inject-removed', condition, overrideRemedy(first.passes))
+    case 'database.runs-in-flight':
+      return refusal('database.force-in-flight-removed', condition, overrideRemedy(first.passes))
+    default:
+      return refusal('project.allow-incomplete-removed', condition, overrideRemedy(first.passes))
+  }
+}
+
 /** Refuses a removed flag a verb was given, naming the entry form that replaces it. Records and passes nothing. */
 export function refuseRemovedBypassFlags(options: Record<string, unknown>, verb: string): void {
   const used = REMOVED_BYPASS_FLAGS.filter(
@@ -80,11 +85,11 @@ export function refuseRemovedBypassFlags(options: Record<string, unknown>, verb:
   )
   const first = used[0]
   if (!first) return
+  const names = used.map((removed) => removed.name).join(' and ')
   throw new RefusalError(
-    refusal(
-      first.code,
-      `refusing ${used.map((removed) => removed.name).join(' and ')} on ${verb}: ${used.length === 1 ? 'it was' : 'they were'} removed and pass nothing`,
-      overrideRemedy(first.passes),
+    removedFlagRefusal(
+      first,
+      `refusing ${names} on ${verb}: ${used.length === 1 ? 'it was' : 'they were'} removed and pass nothing`,
     ),
   )
 }

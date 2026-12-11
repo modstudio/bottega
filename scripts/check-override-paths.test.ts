@@ -68,6 +68,9 @@ test('a second override command fails outside the override entry', () => {
   const body = `program.command('override')`
   expect(find(commandFile(body)).options).toHaveLength(1)
   expect(find(commandFile(body, 'orchestrator/src/commands/override.ts')).options).toEqual([])
+  expect(
+    find(commandFile(body, 'orchestrator/src/commands/removed-pr-commands.ts')).options,
+  ).toEqual([])
 })
 
 test('a passable code needs the override remedy', () => {

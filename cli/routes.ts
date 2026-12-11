@@ -349,8 +349,6 @@ export const ROUTES = (
           label: 'orchestrator migrate',
           options: {
             '--backfill-spec-sha': false,
-            '--force-in-flight': true,
-            '--from-operator': false,
           },
         },
         { owner: 'hub', argv: ['migrate'], label: 'hub migration' },

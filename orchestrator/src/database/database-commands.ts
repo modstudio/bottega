@@ -362,9 +362,7 @@ async function migrateCommandUnderLock(
     return
   }
   if (decision?.action === 'apply-now' && actions.withMigrationWindow) {
-    await actions.withMigrationWindow(() =>
-      performMigration(presentation, actions!, decision),
-    )
+    await actions.withMigrationWindow(() => performMigration(presentation, actions!, decision))
     return
   }
   await performMigration(presentation, actions, decision)

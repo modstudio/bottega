@@ -11,11 +11,7 @@ import type { ReviewFunnelVerdict } from '../review-funnel/decide-review-funnel.
 import { readLandingOverridesForBranch } from '../review-funnel/gather-funnel-facts.ts'
 import type { TriageDecision } from '../review-funnel/review-funnel-admission-evidence.ts'
 import { decideAdmission } from './admission-decision.ts'
-import {
-  type PullRequestChange,
-  passTriageRefusalForChange,
-  recordTriageOverride,
-} from './pr-admission.ts'
+import { type PullRequestChange, passTriageRefusalForChange } from './pr-admission.ts'
 
 const CODE = 'pull-request.triage-incomplete'
 const NEW_FORM = `${PLATFORM_SLUG} --override ${CODE} --reason <why the refusal does not apply>`
@@ -192,12 +188,6 @@ test('a second pass in one command is refused', () => {
   passTriageRefusalForChange(subject, input, db())
   expect(() => passTriageRefusalForChange(subject, input, db())).toThrow('second pass')
   expect(rows()).toHaveLength(1)
-})
-
-test('refuses a secret-shaped pr override reason before resolving the checkout', () => {
-  expect(() =>
-    recordTriageOverride('token=ghp_123456789012345678901234567890123456', true),
-  ).toThrow('reason resembles a secret')
 })
 
 test('no override request leaves the triage refusal in place', () => {

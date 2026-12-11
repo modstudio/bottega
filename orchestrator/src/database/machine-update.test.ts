@@ -665,7 +665,7 @@ test('machine update clears the drain marker when the bounded wait expires', asy
         },
       ),
     ).rejects.toThrow(
-      `${PLATFORM_SLUG} machine migrate --force-in-flight "<reason>" --from-operator`,
+      `${PLATFORM_SLUG} --override database.runs-in-flight --reason "<why>" --ruling <question id> machine migrate`,
     )
     expect(applied).toBe(false)
     expect(migrationDrain(db())).toBeNull()

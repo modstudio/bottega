@@ -18,6 +18,20 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     './support.ts',
   ]),
   module('orchestrator/src/commands/removed-agent-flags.ts', [
+    'commander',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
+    '../refusal-override/refusal-override-policy.ts',
+  ]),
+  module('orchestrator/src/commands/removed-bypass-flags.ts', [
+    'commander',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
+    '../refusal-override/refusal-override-policy.ts',
+  ]),
+  module('orchestrator/src/commands/removed-pr-commands.ts', [
+    'commander',
+    '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
     '../refusal-override/refusal-override-policy.ts',

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +9,7 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { refuseRemovedBypassFlags } from '../commands/removed-bypass-flags.ts'
 import { db, writableDb } from '../database/db.ts'
 import { effectiveProjectSpace, rememberActiveRecordSpace } from '../project-space.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
@@ -17,6 +18,7 @@ import { RecordApiRequestError } from '../record/record-api-client.ts'
 import { pullRecordCataloguesForSpace } from '../record/record-cache-catalogues.ts'
 import { applyLensCatalogueRow } from '../record/record-cache-lens.ts'
 import { RecordProjectSpaceConflictError } from '../record/record-project-space-contract.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { fillAbsentProjectSettings, projectCommand } from './project-commands.ts'
 import { type Project, projectByName, projects, retireProject, upsertProject } from './projects.ts'
 
@@ -31,6 +33,17 @@ function createProjectRecordApiClient() {
     }),
   }
 }
+
+afterEach(() => installOverrideRequest(null))
+
+/** Installs the override the root `--override` flags would for an incomplete worktree declaration. */
+const passIncompleteDeclaration = () =>
+  installOverrideRequest({
+    code: 'project.incomplete-declaration',
+    reason: 'the fixture checkout declares no worktree recipe',
+    type: 'bypass',
+    rulingId: null,
+  })
 
 async function runProject(
   args: string[],
@@ -313,6 +326,34 @@ test('project add adopts a matching hosted project without writing it', async ()
   })
 })
 
+test('project set refuses an incomplete worktree declaration unless the entry passes it, and the removed flag names the entry form', async () => {
+  installRecordApiClient(createProjectRecordApiClient())
+  upsertProject({
+    recordId: newRecordId(),
+    name: 'incomplete-declaration',
+    path: '/w/incomplete-declaration',
+    settings: { space: 'space-a' },
+  })
+  const options = {
+    settings: JSON.stringify({
+      worktree: { create: { command: 'make-tree', args: ['{path}'] }, remove: 'drop-tree' },
+    }),
+  }
+  await expect(runProject(['project', 'set', 'incomplete-declaration'], options)).rejects.toThrow(
+    'refusal: project.incomplete-declaration',
+  )
+  expect(projectByName('incomplete-declaration')?.settings.worktree).toBeUndefined()
+  passIncompleteDeclaration()
+  await runProject(['project', 'set', 'incomplete-declaration'], options)
+  expect(projectByName('incomplete-declaration')?.settings.worktree).toBeDefined()
+  expect(() => refuseRemovedBypassFlags({ allowIncomplete: true }, 'project add')).toThrow(
+    '--override project.incomplete-declaration',
+  )
+  expect(() => refuseRemovedBypassFlags({ allowIncomplete: true }, 'project set')).toThrow(
+    'refusal: project.allow-incomplete-removed',
+  )
+})
+
 test('project add records a GitHub origin when the hosted project has no repository', async () => {
   const { client, writes } = projectFixtures.recordApiWithHostedProject(
     createProjectRecordApiClient(),
@@ -325,7 +366,6 @@ test('project add records a GitHub origin when the hosted project has no reposit
   await runProject(['project', 'add', path], {
     name: 'origin-recorded-project',
     space: 'space-a',
-    'allow-incomplete': true,
   })
 
   expect(writes).toHaveLength(1)
@@ -457,7 +497,6 @@ test('an unbound store with a configured record pulls catalogues and adds a proj
   const output = await runProject(['project', 'add', path], {
     name: 'unbound-hosted-add',
     space: 'target',
-    'allow-incomplete': true,
   })
   expect(output).toContain('registered unbound-hosted-add')
   expect(projectByName('unbound-hosted-add')?.path).toBe(path)

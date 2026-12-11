@@ -5,6 +5,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db } from '../database/db.ts'
 import { projectByName } from '../project/projects.ts'
+import { recordRefusalOverride } from '../refusal-override/refusal-override.ts'
 import type { ReviewFunnelVerdict } from '../review-funnel/decide-review-funnel.ts'
 import {
   overrideFacts,
@@ -12,7 +13,7 @@ import {
 } from '../review-funnel/gather-funnel-facts.ts'
 import type { TriageDecision } from '../review-funnel/review-funnel-admission-evidence.ts'
 import { decideAdmission } from './admission-decision.ts'
-import { type PullRequestChange, recordTriageOverrideForChange } from './pr-admission.ts'
+import { landingOverrideFacts, type PullRequestChange } from './pr-admission.ts'
 import {
   mergePullRequest,
   type PullRequestMergeAdapter,
@@ -184,11 +185,18 @@ function adapterFor(
 test("merge honors create's triage override for the same patch after a rebase", () => {
   registerProject()
   const database = db()
-  recordTriageOverrideForChange(
-    changeAt(recordedHead),
-    { overrideReason: 'Dana Example accepts the reviewed risk', fromOperator: true },
-    database,
-  )
+  const recorded = changeAt(recordedHead)
+  recordRefusalOverride(database, {
+    code: 'pull-request.triage-incomplete',
+    type: 'user',
+    who: 'session',
+    sessionId: 'session',
+    subjectKind: 'branch',
+    subjectId: `${recorded.project.name}:${recorded.branch}@${recorded.tip}`,
+    reason: 'Dana Example accepts the reviewed risk',
+    disposition: 'accepted',
+    landing: landingOverrideFacts(recorded, 'operator', []),
+  })
   const ceilingOverrideId = newRecordId()
   database
     .query(

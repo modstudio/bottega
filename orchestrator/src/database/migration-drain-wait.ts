@@ -56,8 +56,8 @@ export async function waitForMigrationDrain(input: {
     if (elapsedMs >= MIGRATION_DRAIN_TIMEOUT_MS) {
       throw new Error(
         `migration ${input.migration} drain expired after ${seconds(elapsedMs)}; still waiting on ${report}; ` +
-          `re-run ${PLATFORM_SLUG} machine update when those runs finish, or run ${PLATFORM_SLUG} machine migrate ` +
-          `--force-in-flight "<reason>" --from-operator`,
+          `re-run ${PLATFORM_SLUG} machine update when those runs finish, or run ${PLATFORM_SLUG} --override database.runs-in-flight ` +
+          `--reason "<why>" --ruling <question id> machine migrate`,
       )
     }
     await input.sleep(MIGRATION_DRAIN_POLL_MS)

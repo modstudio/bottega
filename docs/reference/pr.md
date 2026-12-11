@@ -10,7 +10,6 @@ pull requests
 - [bottega pr create](#bottega-pr-create)
 - [bottega pr help](#bottega-pr-help)
 - [bottega pr merge](#bottega-pr-merge)
-- [bottega pr override](#bottega-pr-override)
 
 ## bottega pr
 
@@ -25,7 +24,6 @@ pull requests
 - [bottega pr create](./pr.md#bottega-pr-create)
 - [bottega pr help](./pr.md#bottega-pr-help)
 - [bottega pr merge](./pr.md#bottega-pr-merge)
-- [bottega pr override](./pr.md#bottega-pr-override)
 
 ## bottega pr check
 
@@ -92,21 +90,6 @@ merge a pull request only when its head commit is proven
 - `--cwd <tree>`: verify and merge from this worktree
 - `--release-required`: release every rung required by the merged paths
 - `--depth <rung>`: bound the production release reach through this rung
-
-### Related
-
-- [bottega pr](./pr.md#bottega-pr)
-
-## bottega pr override
-
-**Synopsis:** `bottega pr override --reason <reason> [--from-operator]`
-
-record an operator override for the checked-out tip
-
-### Options
-
-- `--reason <reason>`: record why the operator admits incomplete triage
-- `--from-operator`: confirm the override came directly from the operator
 
 ### Related
 
