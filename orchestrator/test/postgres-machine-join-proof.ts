@@ -7,7 +7,7 @@ import { type ConfigClient, configClient } from '../../shared/config-client.ts'
 import {
   CONFIG_HOME_ENV,
   type ConfigEnvironment,
-  HARNESS_ENV_FILE_ENV,
+  PLATFORM_ENV_FILE_ENV,
 } from '../../shared/config-directory.ts'
 import { openHostedSecret } from '../../shared/hosted-secret-opening.ts'
 import { KEYSTORE_ENV } from '../../shared/key-store-constants.ts'
@@ -227,7 +227,7 @@ export function registerMachineJoinProof(input: ProofInput): void {
 
   const machineEnv = (root: string): ConfigEnvironment => ({
     [CONFIG_HOME_ENV]: root,
-    [HARNESS_ENV_FILE_ENV]: '',
+    [PLATFORM_ENV_FILE_ENV]: '',
     [KEYSTORE_ENV]: 'file',
     BOTTEGA_RECORD_API_URL: input.apiUrl(),
   })

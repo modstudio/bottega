@@ -198,20 +198,12 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/config-client.ts',
       './environment-name-migration.ts',
       './launchd-owners.ts',
-      './setup-env-backup-coverage.ts',
       './setup-state-file.ts',
       '../config/config-service.ts',
     ],
     typeOnlyAllowed: [],
     reason:
       'Keep environment migration decisions and operator-file writes independent of setup planning and presentation.',
-  },
-  {
-    name: 'setup-environment-backup-coverage-boundary',
-    file: 'orchestrator/src/setup/setup-env-backup-coverage.ts',
-    allowed: ['./environment-name-migration.ts'],
-    typeOnlyAllowed: [],
-    reason: 'Keep backup coverage policy pure and independent of filesystem and store adapters.',
   },
   {
     name: 'setup-state-file-boundary',
@@ -550,6 +542,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       'node:fs',
       'node:os',
       '../../../shared/brand.ts',
+      '../../../shared/hosted-url.ts',
       '../../../shared/install-root.ts',
       '../../../shared/launch-agent-skip.ts',
       '../../../shared/machine-config.ts',

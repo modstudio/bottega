@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
 import {
   gitCommonDir,
   type InstallationKind,
@@ -336,7 +337,7 @@ export function installedDefinitionObservations(
     discoveredMainCheckout: discoveredMainCheckout ? dirname(discoveredMainCheckout) : undefined,
   }
   const flyctl = flyCliPath()
-  const hostedUrl = readMachineValue('hub.url') || undefined
+  const hostedUrl = resolveHostedUrl()
   const spareStartTime = String(readMachineValue('spare.start_time'))
   for (const owner of owners) {
     if (!owner.template) continue

@@ -2,14 +2,14 @@
 /** Reads existing hosted task routes with a host-owned credential that never enters the worker. */
 
 import { hostedApiFetch } from '../../../shared/bounded-fetch.ts'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
 import {
   hostedJsonFailureMessage,
   hostedStatusMessage,
   jsonBody,
 } from '../../../shared/http-json.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
 import { resolveRecordApiUrl } from '../../../shared/record-api-url.ts'
+import { HOSTED_HUB_CONFIGURATION_REMEDY } from '../../../shared/record-remedies.ts'
 import { recordRequestHeaders } from '../../../shared/record-request-headers.ts'
 import { readRecordSessionTokenAsync } from '../../../shared/record-session.ts'
 import { RecordApiRequestError, responseCode } from '../record/record-api-client-response.ts'
@@ -52,11 +52,9 @@ type WorkerRecordClientDependencies = {
 }
 
 function requiredHubBaseUrl(override?: string): string {
-  const configured = override ?? readMachineValue('hub.url')
+  const configured = override?.trim() || resolveHostedUrl()
   if (!configured)
-    throw new Error(
-      `hosted record is not configured; set it with \`${PLATFORM_SLUG} machine config set --machine hub.url <url>\``,
-    )
+    throw new Error(`hosted record is not configured; ${HOSTED_HUB_CONFIGURATION_REMEDY}`)
   return configured.replace(/\/$/, '')
 }
 

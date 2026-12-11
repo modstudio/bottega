@@ -1,5 +1,6 @@
 import { PLATFORM_SLUG } from './brand.ts'
 import type { ConfigEnvironment } from './config-directory.ts'
+import { resolveHostedUrl } from './hosted-url.ts'
 import { readMachineValue } from './machine-config.ts'
 import { MACHINE_SLEEP_SCHEDULE_LABEL, RECORD_TUNNEL_SCHEDULE_LABEL } from './schedule-policy.ts'
 
@@ -90,7 +91,7 @@ export function gatherLaunchAgentSkipFacts(
     recordTunnelApp: readMachineValue('record.tunnel_app', environment),
     flyCliOnPath: flyCliPath() !== null,
     machineSleepProvider: readMachineValue('machine.sleep.provider', environment),
-    hostedUrl: readMachineValue('hub.url', environment),
+    hostedUrl: resolveHostedUrl(environment) ?? '',
     managedCanonCheckouts,
     platformProjectRegistered,
   }

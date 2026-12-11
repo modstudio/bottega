@@ -44,7 +44,7 @@ test('record doctor resolves the hosted hub address from machine config', async 
     process.env.BOTTEGA_CONFIG_HOME = root
     delete process.env.BOTTEGA_HOSTED_URL
     delete process.env.BOTTEGA_RECORD_API_URL
-    setMachineValue('hub.url', 'https://hub.example.test')
+    setMachineValue('hub.url', '  https://hub.example.test/  ')
     setMachineValue('record.api_url', 'https://record-api.example.test')
     installRecordToken('record-token')
 
@@ -352,7 +352,7 @@ describe('record doctor decisions', () => {
     expect(checks[0]).toEqual({
       name: 'hosted API address configured',
       status: 'fail',
-      detail: `run \`${PLATFORM_SLUG} machine config set --machine record.api_url <address>\``,
+      detail: `run \`${PLATFORM_SLUG} machine config set record.api_url <address>\``,
       section: 'customer',
     })
   })
@@ -524,7 +524,7 @@ describe('record doctor decisions', () => {
 describe('hosted hub destination-less write facts', () => {
   test('reports an unset hosted URL with a remedy', async () => {
     expect(await hostedHubDestinationlessWriteFacts({ token: 'token' })).toEqual({
-      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} machine config set --machine hub.url <address>\``,
+      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} machine config set hub.url <address>\``,
     })
   })
 
@@ -587,10 +587,23 @@ describe('record doctor agent secrets', () => {
     )
 
     expect(missing[0]?.detail).toBe(
-      `permanent: config path is not set\ncleared by: ${PLATFORM_SLUG} config set missing/api-key --type api-key`,
+      `permanent: config missing/api-key is missing; run ${PLATFORM_SLUG} config set missing/api-key --type api-key`,
     )
     expect(empty[0]?.detail).toBe(
       `permanent: secret is set but empty\ncleared by: ${PLATFORM_SLUG} config set empty/token --type token`,
+    )
+  })
+
+  test('reports a legacy non-path reference without throwing while rendering the remedy', async () => {
+    const checks = await agentSecretChecks(
+      [{ enabled: true, apiKeySecret: 'LEGACY_KEY' }],
+      async (path) => {
+        throw new ConfigValueMissingError(path)
+      },
+    )
+
+    expect(checks[0]?.detail).toBe(
+      'permanent: config LEGACY_KEY is missing; replace legacy config reference LEGACY_KEY with a slash-delimited config path',
     )
   })
 

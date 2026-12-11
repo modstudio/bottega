@@ -12,10 +12,10 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
@@ -970,20 +970,13 @@ export function prepareWorkerHomeMirror(runDir: string, operatorHome: string): s
   ensurePrivateDirectory(targetHome)
   const targetClaudeHome = join(targetHome, '.claude')
   ensurePrivateDirectory(targetClaudeHome)
-  const sourceClaudeEnv = join(operatorHome, '.claude', '.env')
-  const sourceClaudeEnvEntry = lstatSync(sourceClaudeEnv, { throwIfNoEntry: false })
-  const targetClaudeEnv = join(targetClaudeHome, '.env')
-  const targetClaudeEnvEntry = lstatSync(targetClaudeEnv, { throwIfNoEntry: false })
-  if (sourceClaudeEnvEntry?.isFile()) {
-    if (
-      !targetClaudeEnvEntry?.isSymbolicLink() ||
-      readlinkSync(targetClaudeEnv) !== sourceClaudeEnv
-    ) {
-      if (targetClaudeEnvEntry) rmSync(targetClaudeEnv, { recursive: true, force: true })
-      symlinkSync(sourceClaudeEnv, targetClaudeEnv)
-    }
-  } else if (targetClaudeEnvEntry) {
-    rmSync(targetClaudeEnv, { recursive: true, force: true })
+  const legacyEnvFile = join(targetClaudeHome, '.env')
+  const legacyEntry = lstatSync(legacyEnvFile, { throwIfNoEntry: false })
+  if (legacyEntry?.isSymbolicLink() || legacyEntry?.isFile()) unlinkSync(legacyEnvFile)
+  else if (legacyEntry) {
+    throw new Error(
+      `worker home refusal: ${legacyEnvFile} is not a legacy file or symlink; remove it and retry`,
+    )
   }
   for (const name of entries) {
     if (OMITTED_WORKER_HOME_ENTRIES.has(name)) continue

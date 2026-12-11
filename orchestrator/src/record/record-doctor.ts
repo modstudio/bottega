@@ -4,9 +4,8 @@
 import type { Database } from 'bun:sqlite'
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { parseConfigPath } from '../../../shared/config-store.ts'
-import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
+import { ConfigValueMissingError, configSetRemedy } from '../../../shared/config-store-read.ts'
+import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
 import {
   operatorCredentialRevealArgv,
   RECORD_MIGRATE_OPERATOR_CREDENTIAL,
@@ -25,6 +24,8 @@ import {
   parseNoDestinationWriteReport,
 } from '../../../shared/record-no-destination-write-contract.ts'
 import {
+  HOSTED_HUB_CONFIGURATION_REMEDY,
+  HOSTED_HUB_REACHABILITY_REMEDY,
   RECORD_ACTIVE_SPACE_REMEDY,
   RECORD_API_REACHABILITY_REMEDY,
   RECORD_SIGN_IN_REMEDY,
@@ -103,9 +104,7 @@ export type RecordDoctorFacts = {
   recordCacheChecks?: readonly RecordDoctorCheck[]
 }
 
-const API_CONFIGURATION_REMEDY = `run \`${PLATFORM_SLUG} machine config set --machine record.api_url <address>\``
-const HOSTED_APP_REACHABILITY_REMEDY =
-  'check machine config hub.url and make the hosted hub reachable, then retry'
+const API_CONFIGURATION_REMEDY = `run \`${PLATFORM_SLUG} machine config set record.api_url <address>\``
 export function recordDoctorExitCode(checks: readonly RecordDoctorCheck[]): 0 | 1 {
   return checks.some((check) => check.status === 'fail') ? 1 : 0
 }
@@ -179,7 +178,7 @@ function hostedHubDestinationlessWriteCheck(facts: RecordDoctorFacts): RecordDoc
     'destination-less hosted hub writes',
     facts.hubNoDestinationWrites,
     facts.hubNoDestinationWritesFailure,
-    `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} was not measured; ${HOSTED_APP_REACHABILITY_REMEDY}`,
+    `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} was not measured; ${HOSTED_HUB_REACHABILITY_REMEDY}`,
   )
 }
 
@@ -368,11 +367,6 @@ const DOCTOR_TRANSIENT_REMEDY = {
   unreachableDiagnostic: null,
 }
 
-/** The detail for a name that did not resolve, naming which of the two empties the store held. */
-function unresolvedAgentSecretDetail(path: string): string {
-  return `permanent: config path is not set\ncleared by: ${PLATFORM_SLUG} config set ${path} --type ${parseConfigPath(path).at(-1)}`
-}
-
 /** Resolve each distinct enabled-agent secret once without exposing its value. */
 export async function agentSecretChecks(
   agents: ReadonlyArray<Pick<Agent, 'enabled' | 'apiKeySecret'>>,
@@ -390,7 +384,7 @@ export async function agentSecretChecks(
     names.map(async (name): Promise<RecordDoctorCheck> => {
       try {
         const resolved = await resolver(name)
-        const remedy = `\ncleared by: ${PLATFORM_SLUG} config set ${name} --type ${parseConfigPath(name).at(-1)}`
+        const remedy = `\ncleared by: ${configSetRemedy(name)}`
         return resolved.length > 0
           ? { name: `agent API key secret ${name}`, status: 'pass', section: 'customer' }
           : {
@@ -404,7 +398,7 @@ export async function agentSecretChecks(
           return {
             name: `agent API key secret ${name}`,
             status: 'fail',
-            detail: unresolvedAgentSecretDetail(name),
+            detail: `permanent: ${error.message}`,
             section: 'customer',
           }
         const classification = classifySecretResolutionFailure(error)
@@ -507,7 +501,7 @@ export async function hostedHubDestinationlessWriteFacts(input: {
 }> {
   if (!input.hostedUrl)
     return {
-      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} machine config set --machine hub.url <address>\``,
+      hubNoDestinationWritesFailure: `machine config hub.url is not set; ${HOSTED_HUB_CONFIGURATION_REMEDY}`,
     }
   try {
     const response = await tracedRecordFetch(
@@ -517,14 +511,14 @@ export async function hostedHubDestinationlessWriteFacts(input: {
     )
     if (!response.ok)
       return {
-        hubNoDestinationWritesFailure: `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} returned ${response.status}; ${response.status === 401 ? RECORD_SIGN_IN_REMEDY : HOSTED_APP_REACHABILITY_REMEDY}`,
+        hubNoDestinationWritesFailure: `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} returned ${response.status}; ${response.status === 401 ? RECORD_SIGN_IN_REMEDY : HOSTED_HUB_REACHABILITY_REMEDY}`,
       }
     return {
       hubNoDestinationWrites: parseNoDestinationWriteReport(await response.json(), 'hosted hub'),
     }
   } catch (error) {
     return {
-      hubNoDestinationWritesFailure: `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} failed: ${error instanceof Error ? error.message : String(error)}; ${HOSTED_APP_REACHABILITY_REMEDY}`,
+      hubNoDestinationWritesFailure: `hosted hub route ${NO_DESTINATION_WRITES_ROUTE} failed: ${error instanceof Error ? error.message : String(error)}; ${HOSTED_HUB_REACHABILITY_REMEDY}`,
     }
   }
 }
@@ -546,7 +540,7 @@ async function customerFacts(
   let recordCacheChecks: RecordDoctorCheck[] = []
   const hubMeasurement = token
     ? await hostedHubDestinationlessWriteFacts({
-        hostedUrl: readMachineValue('hub.url') || undefined,
+        hostedUrl: resolveHostedUrl(),
         token,
       })
     : { hubNoDestinationWritesFailure: RECORD_SIGN_IN_REMEDY }

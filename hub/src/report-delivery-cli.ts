@@ -3,8 +3,8 @@
 // concern: hosted-report-delivery-cli
 
 import { SQL } from 'bun'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { recordServiceUrl } from '../../shared/record/service-connection.ts'
-import { resolveHostedUrl } from './hosted-url.ts'
 import { runReportDeliveryPass } from './report-delivery.ts'
 import { hostedDeliveryRepository, sesReportMailClient } from './report-delivery-hosted.ts'
 

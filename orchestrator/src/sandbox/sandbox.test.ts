@@ -15,7 +15,7 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
-import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV, PLATFORM_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
 import { fileBackedSecretPaths } from '../../../shared/file-backed-secret-paths.ts'
 import { sourceBunExecutable } from '../../../shared/self-spawn.ts'
 import {
@@ -264,9 +264,7 @@ test('mirrors operator tooling into a worker HOME without harness homes', () => 
     expect(lstatSync(workerClaudeHome).isDirectory()).toBe(true)
     expect(lstatSync(workerClaudeHome).isSymbolicLink()).toBe(false)
     expect(statSync(workerClaudeHome).mode & 0o777).toBe(0o700)
-    expect(readdirSync(workerClaudeHome)).toEqual(['.env'])
-    expect(lstatSync(join(workerClaudeHome, '.env')).isSymbolicLink()).toBe(true)
-    expect(readlinkSync(join(workerClaudeHome, '.env'))).toBe(join(operatorHome, '.claude', '.env'))
+    expect(readdirSync(workerClaudeHome)).toEqual([])
     for (const omitted of ['.claude.json', '.codex', '.grok', 'dotfiles', 'linked-claude']) {
       expect(existsSync(join(workerHome, omitted))).toBe(false)
     }
@@ -278,68 +276,22 @@ test('mirrors operator tooling into a worker HOME without harness homes', () => 
   }
 })
 
-test('worker HOME omits the Claude env link when its source is missing or non-regular', () => {
-  const fixture = mkdtempSync(join(tmpdir(), 'orch-worker-home-claude-env-'))
+test('a resumed worker HOME removes the legacy harness env symlink', () => {
+  const fixture = mkdtempSync(join(tmpdir(), 'orch-worker-legacy-env-'))
   try {
     const operatorHome = join(fixture, 'operator')
-    const operatorClaudeHome = join(operatorHome, '.claude')
-    mkdirSync(operatorClaudeHome, { recursive: true })
-
-    const missingHome = prepareWorkerHomeMirror(join(fixture, 'missing-run'), operatorHome)
-    expect(readdirSync(join(missingHome, '.claude'))).toEqual([])
-
-    mkdirSync(join(operatorClaudeHome, '.env'))
-    const nonRegularHome = prepareWorkerHomeMirror(join(fixture, 'non-regular-run'), operatorHome)
-    expect(readdirSync(join(nonRegularHome, '.claude'))).toEqual([])
-  } finally {
-    rmSync(fixture, { recursive: true, force: true })
-  }
-})
-
-test('worker HOME removes a resumed Claude env link when its source becomes non-regular', () => {
-  const fixture = mkdtempSync(join(tmpdir(), 'orch-worker-home-claude-env-resume-'))
-  try {
-    const operatorHome = join(fixture, 'operator')
-    const operatorClaudeHome = join(operatorHome, '.claude')
-    const sourceClaudeEnv = join(operatorClaudeHome, '.env')
-    const runDir = join(fixture, 'run')
-    const replacement = join(fixture, 'replacement.env')
-    mkdirSync(operatorClaudeHome, { recursive: true })
-    writeFileSync(sourceClaudeEnv, 'MCP_TOKEN=original\n')
-    writeFileSync(replacement, 'MCP_TOKEN=replacement\n')
-
-    const workerHome = prepareWorkerHomeMirror(runDir, operatorHome)
-    rmSync(sourceClaudeEnv)
-    symlinkSync(replacement, sourceClaudeEnv)
-
-    prepareWorkerHomeMirror(runDir, operatorHome)
-    expect(
-      lstatSync(join(workerHome, '.claude', '.env'), { throwIfNoEntry: false }),
-    ).toBeUndefined()
-  } finally {
-    rmSync(fixture, { recursive: true, force: true })
-  }
-})
-
-test('worker HOME repairs a resumed Claude env target replaced by a worker', () => {
-  const fixture = mkdtempSync(join(tmpdir(), 'orch-worker-home-claude-env-repair-'))
-  try {
-    const operatorHome = join(fixture, 'operator')
-    const sourceClaudeEnv = join(operatorHome, '.claude', '.env')
-    const runDir = join(fixture, 'run')
-    const replacement = join(fixture, 'replacement.env')
+    const runDir = join(fixture, 'sandbox-42')
     mkdirSync(join(operatorHome, '.claude'), { recursive: true })
-    writeFileSync(sourceClaudeEnv, 'MCP_TOKEN=original\n')
-    writeFileSync(replacement, 'MCP_TOKEN=replacement\n')
+    const operatorEnv = join(operatorHome, '.claude', '.env')
+    writeFileSync(operatorEnv, 'MCP_TOKEN=secret\n')
 
     const workerHome = prepareWorkerHomeMirror(runDir, operatorHome)
-    const targetClaudeEnv = join(workerHome, '.claude', '.env')
-    rmSync(targetClaudeEnv)
-    symlinkSync(replacement, targetClaudeEnv)
+    const legacyEnv = join(workerHome, '.claude', '.env')
+    symlinkSync(operatorEnv, legacyEnv)
 
-    prepareWorkerHomeMirror(runDir, operatorHome)
-    expect(lstatSync(targetClaudeEnv).isSymbolicLink()).toBe(true)
-    expect(readlinkSync(targetClaudeEnv)).toBe(sourceClaudeEnv)
+    expect(lstatSync(legacyEnv).isSymbolicLink()).toBe(true)
+    expect(prepareWorkerHomeMirror(runDir, operatorHome)).toBe(workerHome)
+    expect(existsSync(legacyEnv)).toBe(false)
   } finally {
     rmSync(fixture, { recursive: true, force: true })
   }
@@ -534,7 +486,7 @@ describe('readonly-lens sandbox profile', () => {
       HOME: '/Users/operator',
       [STATE_HOME_ENV]: state,
       [CONFIG_HOME_ENV]: '/Users/operator/.config/platform',
-      [HARNESS_ENV_FILE_ENV]: '',
+      [PLATFORM_ENV_FILE_ENV]: '',
     }
     const project = fixtureProject({
       secretPaths: ['/shared/absolute.secret', '~/.tokens/private', 'config/operator.secret'],
@@ -578,7 +530,6 @@ describe('readonly-lens sandbox profile', () => {
       join(state, 'orchestrator', 'runs'),
       '/projects',
       ...(process.platform === 'darwin' ? ['/projects/fixture/.claude/worktrees/*'] : []),
-      join('/Users/operator/.config/platform', `${PLATFORM_SLUG}.env`),
       '/shared/absolute.secret',
       join(homedir(), '.tokens/private'),
       '/projects/fixture/config/operator.secret',
@@ -716,7 +667,7 @@ describe('readonly-lens sandbox profile', () => {
     const environment = {
       HOME: homedir(),
       [STATE_HOME_ENV]: temporaryState(),
-      [HARNESS_ENV_FILE_ENV]: '',
+      [PLATFORM_ENV_FILE_ENV]: '',
     }
     const directory = hubLoginTokenDirectory(environment)
     expect(existsSync(directory)).toBe(false)
@@ -845,7 +796,7 @@ describe('readonly-lens sandbox profile', () => {
         HOME: homedir(),
         [STATE_HOME_ENV]: temporaryState(),
         [CONFIG_HOME_ENV]: '/Users/operator/.config/platform',
-        [HARNESS_ENV_FILE_ENV]: '',
+        [PLATFORM_ENV_FILE_ENV]: '',
         DOCKER_HOST: 'unix:///custom/docker.sock',
       },
       socketDenyPaths: TEST_SOCKET_DENY_PATHS,

@@ -2,10 +2,10 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { CONFIG_HOME_ENV } from '../../shared/config-directory.ts'
-import { setMachineValue } from '../../shared/machine-config.ts'
+import { PLATFORM_SLUG } from './brand.ts'
+import { CONFIG_HOME_ENV } from './config-directory.ts'
 import { resolveHostedUrl } from './hosted-url.ts'
+import { setMachineValue } from './machine-config.ts'
 
 test('hosted URL resolves from machine config', () => {
   const temporaryRoot = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-hosted-url-`))
@@ -19,8 +19,9 @@ test('hosted URL resolves from machine config', () => {
   }
 })
 
-test('hosted URL resolves from its environment override', () => {
-  expect(resolveHostedUrl({ BOTTEGA_HOSTED_URL: 'https://hub.example.test' })).toBe(
+test('hosted URL trims its environment override and treats blank as unset', () => {
+  expect(resolveHostedUrl({ BOTTEGA_HOSTED_URL: '  https://hub.example.test  ' })).toBe(
     'https://hub.example.test',
   )
+  expect(resolveHostedUrl({ BOTTEGA_HOSTED_URL: '   ' })).toBeUndefined()
 })

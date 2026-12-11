@@ -1,3 +1,4 @@
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { type InstallationKind, runningInstallationKind } from '../../shared/install-root.ts'
 import { checkoutScheduleOwnerFacts, launchdOwnerCommand } from '../../shared/launchd-owners.ts'
 import { type MachineLevel, readMachineValue } from '../../shared/machine-config.ts'
@@ -8,7 +9,6 @@ import {
 } from '../../shared/schedule-policy.ts'
 import { type SlowCollectionHealth, slowCollectionHealth } from './collect-slow-health.ts'
 import { DB_PATH, db } from './db.ts'
-import { resolveHostedUrl } from './hosted-url.ts'
 import { formatProjectWriteModes } from './hosted-write-mode.ts'
 import { readInstallBinding } from './install-binding.ts'
 import { canonicalSchemaHash, expectedSchemaHash, schemaVersionLabel } from './migrations.ts'

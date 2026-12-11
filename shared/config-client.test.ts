@@ -10,7 +10,7 @@ import {
   configClient,
   machineConfigClient,
 } from './config-client.ts'
-import { CONFIG_HOME_ENV, HARNESS_ENV_FILE_ENV } from './config-directory.ts'
+import { CONFIG_HOME_ENV } from './config-directory.ts'
 import { CALLER_HEADER_NAME, withRecordCaller } from './record-caller.ts'
 import { clearRecordMachineKey, writeRecordMachineKey } from './record-machine-key.ts'
 import { forgetRecordSessionToken, writeRecordSessionToken } from './record-session.ts'
@@ -21,7 +21,6 @@ test('missing URL or session is a typed not-configured error', () => {
     configClient(
       {
         [CONFIG_HOME_ENV]: '/definitely-missing-config',
-        [HARNESS_ENV_FILE_ENV]: '',
       },
       fetch,
       null,

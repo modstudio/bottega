@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import { resolveHostedUrl } from '../../../shared/hosted-url.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import type { ToolCaller } from '../../../shared/tracker-list-scope.ts'
 import { TrackerLookupUnverifiable } from '../../../shared/tracker-task-text.ts'
@@ -11,7 +12,6 @@ import {
   trackerSourceFor,
 } from '../../../shared/trackers.ts'
 import { db, nowIso, type Project, writeTransaction } from '../db.ts'
-import { resolveHostedUrl } from '../hosted-url.ts'
 import { hostedWriteMode } from '../hosted-write-mode.ts'
 import { credentials, Mcp, trackerCredentialPaths } from '../mcp.ts'
 import { queueHostedChange } from '../outbox.ts'

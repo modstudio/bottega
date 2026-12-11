@@ -192,7 +192,7 @@ export const hubModuleSpecs = [
       '../../../shared/trackers.ts',
       '../db.ts',
       '../hosted-change-sender.ts',
-      '../hosted-url.ts',
+      '../../../shared/hosted-url.ts',
       '../hosted-write-mode.ts',
       '../mcp.ts',
       '../outbox.ts',
@@ -279,10 +279,6 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/hosted-tenant.ts',
     allowed: ['bun', '../../shared/record/tenant.ts'],
-  },
-  {
-    file: 'hub/src/hosted-url.ts',
-    allowed: ['../../shared/config-directory.ts', '../../shared/machine-config.ts'],
   },
   {
     file: 'hub/src/project-record-id.ts',
@@ -777,7 +773,7 @@ export const hubModuleSpecs = [
       '../../shared/note-label.ts',
       './db.ts',
       './hosted-notes.ts',
-      './hosted-url.ts',
+      '../../shared/hosted-url.ts',
       './hosted-write-mode.ts',
       './identity/note-reference.ts',
       './note-client.ts',
@@ -973,7 +969,7 @@ export const hubModuleSpecs = [
       '../../shared/brand.ts',
       '../../shared/record-remedies.ts',
       './hosted-write-mode.ts',
-      './hosted-url.ts',
+      '../../shared/hosted-url.ts',
       './install-binding.ts',
       './projects.ts',
       './task-client.ts',

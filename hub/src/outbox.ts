@@ -1,12 +1,12 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { resolveHostedUrl } from '../../shared/hosted-url.ts'
 import { storedMachineId } from '../../shared/machine-config.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { declaredProjectSpaceRemedy } from '../../shared/record-remedies.ts'
 import { decideDayIdAdoption } from './day-id-adoption.ts'
 import { db, hostedDeliveryRefusal, nowIso, writeTransaction } from './db.ts'
 import { hostedQueueRefusal } from './hosted-queue-decision.ts'
-import { resolveHostedUrl } from './hosted-url.ts'
 import { hostedWriteMode } from './hosted-write-mode.ts'
 import type { PendingHostedOutbox } from './outbox-fast-cycle.ts'
 import {
