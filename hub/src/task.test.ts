@@ -414,7 +414,30 @@ describe('local task tracker', () => {
     expect(duplicateCandidates(tasks, 'alpha beta gamma delta')).toEqual([
       expect.objectContaining({ key: 'DEV-1' }),
       expect.objectContaining({ key: 'DEV-2' }),
-      expect.objectContaining({ key: 'DEV-3' }),
+      expect.objectContaining({ key: 'DEV-4' }),
+    ])
+  })
+
+  test('finished tasks are never duplicate candidates', () => {
+    const row = (key: string, status: string, title: string) => ({ key, status, title })
+    expect(duplicateCandidates([row('DEV-1', 'done', 'Release 0.5.42')], 'Release 0.5.43')).toEqual(
+      [],
+    )
+    expect(
+      duplicateCandidates([row('DEV-1', 'dropped', 'Release 0.5.42')], 'Release 0.5.43'),
+    ).toEqual([])
+    expect(
+      duplicateCandidates(
+        [{ ...row('DEV-1', 'open', 'alpha beta gamma'), status_category: 'done' as const }],
+        'alpha beta gamma',
+      ),
+    ).toEqual([])
+  })
+
+  test('a live near-duplicate still scores above the threshold', () => {
+    const row = { key: 'DEV-1', status: 'open', title: 'Release 0.5.42 notes' }
+    expect(duplicateCandidates([row], 'Release 0.5.43 notes')).toEqual([
+      expect.objectContaining({ key: 'DEV-1' }),
     ])
   })
 

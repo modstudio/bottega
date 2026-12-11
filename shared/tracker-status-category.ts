@@ -6,6 +6,15 @@ export const LIVE_TASK_STATUS_CATEGORIES = TASK_STATUSES.filter(
     status !== 'done' && status !== 'dropped',
 )
 
+export function isFinishedTaskStatus(value: string | null | undefined): boolean {
+  if (!value) return false
+  const word: string = value
+  return (
+    (TASK_STATUSES as readonly string[]).includes(word) &&
+    !(LIVE_TASK_STATUS_CATEGORIES as readonly string[]).includes(word)
+  )
+}
+
 function establishedCategory(
   rawStatus: string,
   category: string,
