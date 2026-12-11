@@ -50,6 +50,7 @@ function decide(
   return decideFloorSatisfaction({
     floors,
     evidence,
+    enforcement: 'floors',
     finishing: false,
     openObligations: [],
     ...extra,

@@ -45,7 +45,7 @@ const cursor = (step: string) => ({
   created_at: '2026-11-19T00:00:00.000Z',
   ordinal: 0,
   step_slug: step,
-  state: 'running',
+  state: 'running' as const,
   closed: '[]',
 })
 
