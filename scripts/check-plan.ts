@@ -238,6 +238,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-refusal-code.test.ts',
   'scripts/check-remedy-text.test.ts',
   'scripts/check-hook-binary.test.ts',
+  'scripts/check-hook-refusals.test.ts',
   'scripts/check-install-paths.test.ts',
   'scripts/check-runtime-assets.test.ts',
   'scripts/check-rehearsal-image-imports.test.ts',

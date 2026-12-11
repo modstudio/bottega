@@ -33,7 +33,7 @@ class MainCheckoutHookTest(unittest.TestCase):
         {"name": "exempt", "path": main, "settings": {"requireCleanMain": False}}
     ]
 
-    def invoke(self, command, cwd, projects=None, error=None):
+    def invoke(self, command, cwd, projects=None, error=None, passes=False, lookups=None):
         payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": cwd}
         output = io.StringIO()
         errors = io.StringIO()
@@ -47,11 +47,14 @@ class MainCheckoutHookTest(unittest.TestCase):
         with (
             patch.object(hook, "database_path", database_path),
             patch.object(hook, "load_projects_result", return_value=(fixture, error)),
+            patch.object(hook, "override_passes", return_value=passes) as lookup,
             patch.object(sys, "stdin", io.StringIO(json.dumps(payload))),
             redirect_stdout(output),
             redirect_stderr(errors),
         ):
             exit_code = hook.main()
+        if lookups is not None:
+            lookups.extend(lookup.call_args_list)
         return {
             "exit_code": exit_code,
             "output": json.loads(output.getvalue()) if output.getvalue() else None,
@@ -59,7 +62,7 @@ class MainCheckoutHookTest(unittest.TestCase):
             "database_calls": len(calls),
         }
 
-    def invoke_editor(self, path, projects=None, top=None, tracked=True):
+    def invoke_editor(self, path, projects=None, top=None, tracked=True, passes=False, lookups=None):
         payload = {
             "tool_name": "Write",
             "tool_input": {"file_path": path},
@@ -72,10 +75,13 @@ class MainCheckoutHookTest(unittest.TestCase):
             patch.object(hook, "load_projects", return_value=fixture),
             patch.object(hook, "toplevel", return_value=self.main if top is None else top),
             patch.object(hook, "tracked_in_main", return_value=tracked),
+            patch.object(hook, "override_passes", return_value=passes) as lookup,
             patch.object(sys, "stdin", io.StringIO(json.dumps(payload))),
             redirect_stdout(output),
         ):
             exit_code = hook.main()
+        if lookups is not None:
+            lookups.extend(lookup.call_args_list)
         return {
             "exit_code": exit_code,
             "output": json.loads(output.getvalue()) if output.getvalue() else None,
@@ -227,6 +233,63 @@ class MainCheckoutHookTest(unittest.TestCase):
             with self.subTest(path=path, projects=projects):
                 result = self.invoke_editor(path, projects, top, tracked)
                 self.assertIsNone(result["output"])
+
+    def test_every_denial_names_the_override_entry_with_its_subject(self):
+        git = self.invoke("git checkout x", self.main)["output"]["hookSpecificOutput"]
+        edit = self.invoke_editor(self.main + "/tracked.txt")["output"]["hookSpecificOutput"]
+        for decision in (git, edit):
+            reason = decision["permissionDecisionReason"]
+            self.assertIn("override grant --code hook.main-checkout-guard", reason)
+            self.assertIn("--subject-kind checkout --subject-id " + self.main, reason)
+
+    def test_a_recorded_override_allows_each_form_and_is_asked_only_on_refusal(self):
+        lookups = []
+        result = self.invoke("git checkout x", self.main, passes=True, lookups=lookups)
+        self.assertIsNone(result["output"])
+        edit = self.invoke_editor(self.main + "/tracked.txt", passes=True, lookups=lookups)
+        self.assertIsNone(edit["output"])
+        self.assertEqual(len(lookups), 2)
+        for call in lookups:
+            self.assertEqual(call.args, ("hook.main-checkout-guard", "checkout", self.main))
+        lookups = []
+        self.invoke("git status", self.main, lookups=lookups)
+        self.invoke_editor(self.worktree + "/tracked.txt", None, self.worktree, True, lookups=lookups)
+        self.assertEqual(lookups, [])
+
+    def test_a_lookup_that_cannot_run_leaves_the_refusal_standing(self):
+        with patch.object(hook.sys.modules["hook_override"].subprocess, "run", side_effect=OSError("gone")):
+            output = io.StringIO()
+            payload = {"tool_name": "Bash", "tool_input": {"command": "git checkout x"}, "cwd": self.main}
+            with (
+                patch.object(hook, "database_path", return_value="/fixture/orchestrator.db"),
+                patch.object(hook, "load_projects_result", return_value=(self.protected, None)),
+                patch.object(sys, "stdin", io.StringIO(json.dumps(payload))),
+                redirect_stdout(output),
+            ):
+                hook.main()
+        self.assertEqual(
+            json.loads(output.getvalue())["hookSpecificOutput"]["permissionDecision"], "deny"
+        )
+
+    def test_pre_commit_names_the_entry_and_allows_on_a_recorded_override(self):
+        project = self.protected[0]
+        for passes, expected in ((False, 1), (True, 0)):
+            errors = io.StringIO()
+            with (
+                patch.object(hook, "database_path", return_value="/x.db"),
+                patch.object(hook, "load_projects_result", return_value=(self.protected, None)),
+                patch.object(hook, "toplevel", return_value=self.main),
+                patch.object(hook, "override_passes", return_value=passes),
+                redirect_stderr(errors),
+            ):
+                self.assertEqual(hook.pre_commit(), expected)
+            if not passes:
+                self.assertIn("override grant --code hook.main-checkout-guard", errors.getvalue())
+        self.assertEqual(project["path"], self.main)
+
+    def test_the_hook_reads_no_environment_bypass(self):
+        source = HOOK_PATH.read_text()
+        self.assertNotIn("os.environ.get(\"BOTTEGA_ALLOW", source)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,13 @@
 // concern: refusal-override policy
 /** Decides whether an override may pass a coded refusal. Knows the passable codes and the bypass policy; must not know the database, the command line or the clock. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PASSABLE_HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import type { BypassPolicy } from '../../../shared/refusal-bypass-policy.ts'
 import type { OverrideType } from './refusal-override-vocabulary.ts'
 
 /** Every refusal an override can pass. A site adopts the pass by adding its code here. */
-export const PASSABLE_REFUSAL_CODES = [
+const NON_HOOK_PASSABLE_CODES = [
   'pull-request.triage-incomplete',
   'pull-request.class-guard-line-missing',
   'pull-request.class-guard-line-malformed',
@@ -22,7 +23,15 @@ export const PASSABLE_REFUSAL_CODES = [
   'agent.capacity-loss',
 ] as const
 
-export type PassableRefusalCode = (typeof PASSABLE_REFUSAL_CODES)[number]
+/** A hook refusal code; the registry in `shared/hook-refusals.json` is the only list of them. */
+export type HookRefusalCode = `hook.${string}`
+
+export type PassableRefusalCode = (typeof NON_HOOK_PASSABLE_CODES)[number] | HookRefusalCode
+
+export const PASSABLE_REFUSAL_CODES: readonly PassableRefusalCode[] = [
+  ...NON_HOOK_PASSABLE_CODES,
+  ...PASSABLE_HOOK_REFUSALS.map((entry) => entry.code as HookRefusalCode),
+]
 
 /** The one table of declared policy; a passable code left out follows `refusal.bypass-default`. */
 export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode, BypassPolicy>>> =
@@ -40,10 +49,18 @@ export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode
     'workflow.floor-unmet': 'user-only',
     'task.possible-duplicate': 'bypassable',
     'agent.capacity-loss': 'user-only',
+    ...hookBypassPolicy(),
   }
 
+/** The declared policy of each passable hook code, read from the one hook registry. */
+function hookBypassPolicy(): Partial<Record<PassableRefusalCode, BypassPolicy>> {
+  return Object.fromEntries(
+    PASSABLE_HOOK_REFUSALS.map((entry) => [entry.code, entry.policy]),
+  ) as Partial<Record<PassableRefusalCode, BypassPolicy>>
+}
+
 export function isPassableRefusalCode(code: string): code is PassableRefusalCode {
-  return (PASSABLE_REFUSAL_CODES as readonly string[]).includes(code)
+  return PASSABLE_REFUSAL_CODES.includes(code as PassableRefusalCode)
 }
 
 /** The refusal an unknown code earns, listing every valid code. */

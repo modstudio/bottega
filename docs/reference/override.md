@@ -5,6 +5,8 @@
 recorded overrides and their report
 
 - [bottega override](#bottega-override)
+- [bottega override check](#bottega-override-check)
+- [bottega override grant](#bottega-override-grant)
 - [bottega override help](#bottega-override-help)
 - [bottega override report](#bottega-override-report)
 
@@ -16,8 +18,43 @@ recorded overrides and their report
 
 ### Related
 
+- [bottega override check](./override.md#bottega-override-check)
+- [bottega override grant](./override.md#bottega-override-grant)
 - [bottega override help](./override.md#bottega-override-help)
 - [bottega override report](./override.md#bottega-override-report)
+
+## bottega override check
+
+**Synopsis:** `bottega override check --code <code> --subject-kind <kind> --subject-id <id> [--consume]`
+
+say whether an accepted, unspent override passes a hook refusal for a subject
+
+### Options
+
+- `--code <code>`: the hook refusal code, such as hook.main-checkout-guard
+- `--subject-kind <kind>`: the kind of subject the hook refused on
+- `--subject-id <id>`: the id of that subject
+- `--consume`: spend the oldest matching row so it admits exactly one refusal
+
+### Related
+
+- [bottega override](./override.md#bottega-override)
+
+## bottega override grant
+
+**Synopsis:** `bottega override grant --code <code> --subject-kind <kind> --subject-id <id>`
+
+record the pass of a hook refusal for one subject through the override entry
+
+### Options
+
+- `--code <code>`: the hook refusal code, such as hook.main-checkout-guard
+- `--subject-kind <kind>`: the kind of subject the hook refuses on
+- `--subject-id <id>`: the id of that subject
+
+### Related
+
+- [bottega override](./override.md#bottega-override)
 
 ## bottega override help
 

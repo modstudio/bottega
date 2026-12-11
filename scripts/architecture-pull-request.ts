@@ -14,6 +14,7 @@ export const pullRequestModuleSpecs = [
     file: 'orchestrator/src/refusal-override/refusal-override-policy.ts',
     allowed: [
       '../../../shared/brand.ts',
+      '../../../shared/hook-refusals.ts',
       '../../../shared/refusal-bypass-policy.ts',
       '../../../shared/refusal.ts',
       './refusal-override-vocabulary.ts',
@@ -51,12 +52,32 @@ export const pullRequestModuleSpecs = [
   },
   { file: 'orchestrator/src/refusal-override/refusal-override-report.ts', allowed: ['bun:sqlite'] },
   {
+    file: 'orchestrator/src/refusal-override/refusal-override-spend.ts',
+    allowed: ['bun:sqlite', '../database/db.ts', '../record/landing-outbox.ts'],
+    typeOnlyAllowed: ['bun:sqlite'],
+  },
+  {
+    file: 'orchestrator/src/refusal-override/refusal-override-grant.ts',
+    allowed: [
+      'bun:sqlite',
+      '../../../shared/brand.ts',
+      '../../../shared/hook-refusals.ts',
+      '../../../shared/refusal.ts',
+      './refusal-override-pass.ts',
+      './refusal-override-policy.ts',
+    ],
+    typeOnlyAllowed: ['bun:sqlite', './refusal-override-policy.ts'],
+  },
+  {
     file: 'orchestrator/src/commands/override.ts',
     allowed: [
       'commander',
       '../../../shared/brand.ts',
+      '../../../shared/refusal.ts',
       '../database/db.ts',
+      '../refusal-override/refusal-override-grant.ts',
       '../refusal-override/refusal-override-report.ts',
+      '../refusal-override/refusal-override-spend.ts',
       './support.ts',
     ],
   },

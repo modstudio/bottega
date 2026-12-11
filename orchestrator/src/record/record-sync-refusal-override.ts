@@ -5,7 +5,7 @@ import type { SQL } from 'bun'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/bun-sql'
 import { refusalOverride } from '../../../shared/record/schema-landing.ts'
-import { recordDate } from '../../../shared/record-timestamp.ts'
+import { nullableRecordDate, recordDate } from '../../../shared/record-timestamp.ts'
 import { OUTBOX_PAYLOAD_CONTRACTS } from './outbox-payload-contracts.ts'
 import type { ExistingEvidenceOwned, RequireOwnedUpsert } from './record-evidence-references.ts'
 import type { RecordPayload, RecordPrincipal } from './record-sync-contract.ts'
@@ -38,6 +38,7 @@ export function refusalOverrideValues(row: RecordPayload, projectId: string | nu
     attribution: nullableString(row.attribution),
     missingLenses: row.missingLenses,
     rulingId: nullableString(row.rulingId),
+    spentAt: nullableRecordDate(row.spentAt),
     withheldFields: row.withheldFields,
     createdAt: recordDate(row.createdAt),
     updatedAt: recordDate(row.updatedAt),

@@ -248,6 +248,7 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
     extra: (qualityBase) => [qualityBase],
   }),
   script('scripts/check-hook-binary.ts', run),
+  script('scripts/check-hook-refusals.ts', run),
   script('scripts/check-gitleaks.ts', run),
   script('scripts/check-write-transaction-site.ts', run),
   script('scripts/check-branch-ref-mutation-site.ts', run),

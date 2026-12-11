@@ -24,9 +24,17 @@ case "$subject" in
 Merge\ *|fixup!*|squash!*) ;;
 *)
   if ! printf '%s\n' "$subject" | grep -qE 'DEV-[0-9]+'; then
-    echo "commit-msg: subject must contain a DEV-<digits> task key" >&2
-    echo "commit-msg: bottega task new --project bottega --title \"...\"" >&2
-    status=1
+    # Only on the refusal path: ask the override record whether this branch passed it. A lookup
+    # that cannot run is no override.
+    branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+    if [ -n "$branch" ] && "$main_checkout/bin/bottega" override check --code hook.commit-subject-key --subject-kind branch --subject-id "$branch" --consume >/dev/null 2>&1; then
+      :
+    else
+      echo "commit-msg: subject must contain a DEV-<digits> task key" >&2
+      echo "commit-msg: bottega task new --project bottega --title \"...\"" >&2
+      echo "commit-msg: to pass it once through the override entry: bottega --override hook.commit-subject-key --reason <why the refusal does not apply> override grant --code hook.commit-subject-key --subject-kind branch --subject-id ${branch:-<branch>}" >&2
+      status=1
+    fi
   fi
   ;;
 esac

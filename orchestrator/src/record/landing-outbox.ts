@@ -93,6 +93,7 @@ function buildRefusalOverrideRecordPayload(row: LocalRow, machineId: string, at:
     attribution: row.attribution,
     missingLenses: json(row.missing_lenses),
     rulingId: row.ruling_id,
+    spentAt: row.spent_at,
     createdAt: row.at,
     updatedAt: at,
   }
@@ -272,7 +273,7 @@ export function enqueueRefusalOverride(database: Database, recordId: string, at 
               refusal_override.reason,refusal_override.disposition,refusal_override.at,refusal_override.branch,
               refusal_override.tip,refusal_override.tree,refusal_override.patch_id,
               refusal_override.zero_context_patch_id,refusal_override.path_set,refusal_override.attribution,
-              refusal_override.missing_lenses,refusal_override.ruling_id,
+              refusal_override.missing_lenses,refusal_override.ruling_id,refusal_override.spent_at,
               project.name AS project_name, project.record_id AS project_record_id FROM refusal_override
        LEFT JOIN project ON project.record_id=refusal_override.project_record_id
        WHERE refusal_override.record_id=?`,

@@ -76,6 +76,7 @@ const ALLOWED = new Set([
   'orchestrator/hooks/heartbeat-remind.py',
   // Shared by command-facing hooks that must locate the checkout's front-door executable.
   'orchestrator/hooks/hook_paths.py',
+  'orchestrator/hooks/hook_override.py',
   'orchestrator/hooks/hub-import-guard.py',
   'orchestrator/hooks/orch-heartbeat.sh',
   'orchestrator/hooks/protect-main-checkout.py',
@@ -85,7 +86,9 @@ const ALLOWED = new Set([
   'orchestrator/hooks/test-substance-guard.py',
   'orchestrator/hooks/process_heartbeat_shell.py',
   'orchestrator/hooks/process_heartbeat_timeout.py',
+  'orchestrator/hooks/test_commit_msg_hook.py',
   'orchestrator/hooks/test_heartbeat_notices.py',
+  'orchestrator/hooks/test_hook_override.py',
   'orchestrator/hooks/test_heartbeat_remind.py',
   'orchestrator/hooks/test_session_brief_context.py',
   'orchestrator/hooks/workflow-cursor-reminder.py',

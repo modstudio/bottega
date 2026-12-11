@@ -1914,6 +1914,14 @@
       "tag": "0248_workflow_floors_only",
       "breakpoints": true,
       "compatibility": "additive"
+    },
+    {
+      "idx": 249,
+      "version": "6",
+      "when": 1794758400023,
+      "tag": "0249_refusal_override_spent",
+      "breakpoints": true,
+      "compatibility": "additive"
     }
   ]
 }

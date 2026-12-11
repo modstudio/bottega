@@ -78,6 +78,7 @@ export const sharedModules: ArchitectureModule[] = [
     './record-space-request.ts',
   ]),
   module('shared/delegation-mode.ts', []),
+  module('shared/hook-refusals.ts', ['./hook-refusals.json']),
   module('shared/refusal-bypass-policy.ts', []),
   module('shared/machine-config.ts', [
     '@decimalturn/toml-patch',

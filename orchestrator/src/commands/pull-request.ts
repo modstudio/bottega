@@ -336,6 +336,11 @@ function registerPullRequestAdmission(pr: Command): void {
     .description('record an operator override for the checked-out tip')
     .requiredOption('--reason <reason>', 'record why the operator admits incomplete triage')
     .option('--from-operator', 'confirm the override came directly from the operator')
+    .addHelpText(
+      'after',
+      `\nThe one entry for a refusal override is ${PLATFORM_SLUG} --override pull-request.triage-incomplete --reason <why> before the verb ` +
+        `that refused (pr create or pr merge); this verb is its equivalent for a push, and a recorded override passes pr check for the pushed tip.`,
+    )
     .allowExcessArguments(false)
     .action(async (options) => {
       const id = (await import('../pull-request/pr-admission.ts')).recordTriageOverride(
@@ -348,6 +353,11 @@ function registerPullRequestAdmission(pr: Command): void {
 
   pr.command('check')
     .description('read-only pre-push triage check')
+    .addHelpText(
+      'after',
+      `\nIts refusal names the entry form: ${PLATFORM_SLUG} --override pull-request.triage-incomplete --reason <why> before the verb; ` +
+        `a recorded override of that code for the branch passes this check for the pushed tip, also after a rebase.`,
+    )
     .requiredOption('--local-ref <ref>', 'name the local ref being pushed')
     .requiredOption('--sha <sha>', 'name the commit being pushed')
     .requiredOption('--remote-ref <ref>', 'name the destination ref')

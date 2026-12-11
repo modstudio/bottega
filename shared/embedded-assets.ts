@@ -238,6 +238,7 @@ const runtimeHookFiles = [
   'heartbeat-remind.py',
   'heartbeat-run-observation.py',
   'hook_emission.py',
+  'hook_override.py',
   'hook_paths.py',
   'hub-import-guard.py',
   'inbox_question_decision.py',
@@ -292,6 +293,11 @@ export const RUNTIME_ASSETS: readonly RuntimeAsset[] = [
   {
     packagePath: 'shared/secret-shaped-rules.json',
     destination: 'shared/secret-shaped-rules.json',
+    mode: 0o644,
+  },
+  {
+    packagePath: 'shared/hook-refusals.json',
+    destination: 'shared/hook-refusals.json',
     mode: 0o644,
   },
   {
