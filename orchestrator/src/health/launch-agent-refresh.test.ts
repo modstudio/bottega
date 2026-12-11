@@ -216,7 +216,7 @@ test("distribution refresh and doctor's schedule expectation use one maintenance
                 {
                   platform: 'linux',
                   recordTunnelApp: 'record-app',
-                  flyctlOnPath: true,
+                  flyCliOnPath: true,
                   machineSleepProvider: 'hetzner',
                   hostedUrl: 'https://hub.example.test',
                   managedCanonCheckouts: { registered: 1, unavailable: 0 },

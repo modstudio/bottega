@@ -12,11 +12,23 @@ export type ManagedCanonCheckoutFacts = {
 export type LaunchAgentSkipFacts = {
   platform: NodeJS.Platform
   recordTunnelApp: string
-  flyctlOnPath: boolean
+  flyCliOnPath: boolean
   machineSleepProvider: string
   hostedUrl: string
   managedCanonCheckouts: ManagedCanonCheckoutFacts | null
   platformProjectRegistered: boolean | null
+}
+
+type CommandLookup = (command: string) => string | null
+
+/** Find Fly's CLI under either name exposed by its installer. */
+export function flyCliPath(which: CommandLookup = Bun.which): string | null {
+  return which('flyctl') ?? which('fly')
+}
+
+/** Render the Fly CLI path for shell command substitution. */
+export function flyPathOutput(which: CommandLookup = Bun.which): string {
+  return flyCliPath(which) ?? ''
 }
 
 function managedCanonCheckoutSkipReason(facts: LaunchAgentSkipFacts): string | null {
@@ -57,8 +69,8 @@ export function launchAgentSkipReason(label: string, facts: LaunchAgentSkipFacts
   if (label === RECORD_TUNNEL_SCHEDULE_LABEL && !facts.recordTunnelApp) {
     return 'record.tunnel_app is unset'
   }
-  if (label === RECORD_TUNNEL_SCHEDULE_LABEL && !facts.flyctlOnPath) {
-    return 'flyctl is not on PATH'
+  if (label === RECORD_TUNNEL_SCHEDULE_LABEL && !facts.flyCliOnPath) {
+    return "neither flyctl nor fly is on PATH — install Fly's CLI or link one into a PATH directory"
   }
   if (label === MACHINE_SLEEP_SCHEDULE_LABEL && !facts.machineSleepProvider) {
     return 'machine.sleep.provider is unset'
@@ -76,7 +88,7 @@ export function gatherLaunchAgentSkipFacts(
   return {
     platform: process.platform,
     recordTunnelApp: readMachineValue('record.tunnel_app', environment),
-    flyctlOnPath: Bun.which('flyctl') !== null,
+    flyCliOnPath: flyCliPath() !== null,
     machineSleepProvider: readMachineValue('machine.sleep.provider', environment),
     hostedUrl: readMachineValue('hub.url', environment),
     managedCanonCheckouts,
@@ -86,9 +98,15 @@ export function gatherLaunchAgentSkipFacts(
 
 if (import.meta.main) {
   const [command, label] = process.argv.slice(2)
-  if (command !== 'skip-reason' || !label) {
-    throw new Error('working form: bun shared/launch-agent-skip.ts skip-reason <label>')
+  if (command === 'fly-path') {
+    console.log(flyPathOutput())
+  } else {
+    if (command !== 'skip-reason' || !label) {
+      throw new Error(
+        'working form: bun shared/launch-agent-skip.ts fly-path | skip-reason <label>',
+      )
+    }
+    const reason = launchAgentSkipReason(label, gatherLaunchAgentSkipFacts())
+    if (reason) console.log(reason)
   }
-  const reason = launchAgentSkipReason(label, gatherLaunchAgentSkipFacts())
-  if (reason) console.log(reason)
 }

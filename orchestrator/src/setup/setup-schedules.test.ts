@@ -40,7 +40,7 @@ import { restartLongRunningSystemdSchedules } from './setup-systemd-schedules.ts
 const skipFacts = {
   platform: 'linux' as const,
   recordTunnelApp: '',
-  flyctlOnPath: false,
+  flyCliOnPath: false,
   machineSleepProvider: '',
   hostedUrl: 'https://hub.example',
   managedCanonCheckouts: { registered: 1, unavailable: 0 },
@@ -191,7 +191,7 @@ test('malformed spare start time skips only the spare schedule with the clearing
     {
       platform: 'linux',
       recordTunnelApp: 'record-app',
-      flyctlOnPath: true,
+      flyCliOnPath: true,
       machineSleepProvider: 'hetzner',
       hostedUrl: 'https://hub.example',
       managedCanonCheckouts: { registered: 1, unavailable: 0 },

@@ -24,6 +24,7 @@ import {
   renderLaunchAgentTemplate,
 } from '../../../shared/launch-agent-render.ts'
 import {
+  flyCliPath,
   gatherLaunchAgentSkipFacts,
   launchAgentSkipReason,
 } from '../../../shared/launch-agent-skip.ts'
@@ -334,7 +335,7 @@ export function installedDefinitionObservations(
     configuredMainCheckout: process.env.BOTTEGA_MAIN_CHECKOUT,
     discoveredMainCheckout: discoveredMainCheckout ? dirname(discoveredMainCheckout) : undefined,
   }
-  const flyctl = Bun.which('flyctl')
+  const flyctl = flyCliPath()
   const hostedUrl = readMachineValue('hub.url') || undefined
   const spareStartTime = String(readMachineValue('spare.start_time'))
   for (const owner of owners) {
