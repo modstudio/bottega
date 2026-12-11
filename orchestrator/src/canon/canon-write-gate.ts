@@ -31,12 +31,16 @@ const SYNTHETIC_CLAUDE_HOME = '/home/.claude'
 const TREE_DEPENDENT_CANON_RULES = [
   'canon/context-path-glob',
   'canon/reference-path',
-  'canon/line-anchor',
   'canon/reference-heading',
   'canon/reference-symbol',
   'canon/reference-code',
   'canon/reference-script',
 ] as const
+
+// Same-document heading links need no repository.
+const USER_TREE_DEPENDENT_CANON_RULES = TREE_DEPENDENT_CANON_RULES.filter(
+  (rule) => rule !== 'canon/reference-heading',
+)
 
 export function userCanonLint(rows: Row[]): ReturnType<typeof lintCanon> {
   const longestEntry = longestUserCanonRenderedEntry(rows)
@@ -49,7 +53,7 @@ export function userCanonLint(rows: Row[]): ReturnType<typeof lintCanon> {
     packageScripts: [],
     sourceTexts: [],
   })
-  const skipped = new Set<string>(TREE_DEPENDENT_CANON_RULES)
+  const skipped = new Set<string>(USER_TREE_DEPENDENT_CANON_RULES)
   return {
     ...result,
     findings: result.findings.filter(

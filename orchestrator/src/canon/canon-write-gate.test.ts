@@ -35,17 +35,40 @@ test('user canon lint skips repository rules but keeps other personal canon rule
         '`STARSHIP_USER` `bun run deploy-all`',
       ].join('\n'),
     },
+    {
+      slug: '.agents/contexts/x.md',
+      body: '---\ndescription: Personal context\npaths: [notes/**]\n---\n\nCurrent guidance.\n',
+    },
   ]).findings
 
   const rules = findings.map(({ rule }) => rule)
   expect(rules).not.toContain('canon/context-path-glob')
   expect(rules).not.toContain('canon/reference-path')
-  expect(rules).not.toContain('canon/line-anchor')
-  expect(rules).not.toContain('canon/reference-heading')
-  expect(rules).not.toContain('canon/reference-symbol')
   expect(rules).not.toContain('canon/reference-code')
   expect(rules).not.toContain('canon/reference-script')
   expect(rules).toContain('canon/date')
+})
+
+test('user canon lint checks same-document headings', () => {
+  const findings = userCanonLint([
+    {
+      slug: '.agents/reference/x.md',
+      body: '---\ndescription: Personal reference\n---\n\nSee [the rule](#missing-heading).\n',
+    },
+  ]).findings
+
+  expect(findings).toContainEqual(expect.objectContaining({ rule: 'canon/reference-heading' }))
+})
+
+test('user canon lint checks line anchors on repository-independent paths', () => {
+  const findings = userCanonLint([
+    {
+      slug: '.agents/reference/x.md',
+      body: '---\ndescription: Personal reference\n---\n\nSee `progress.json:12`.\n',
+    },
+  ]).findings
+
+  expect(findings).toContainEqual(expect.objectContaining({ rule: 'canon/line-anchor' }))
 })
 
 describe('decideNextCanonSet', () => {
@@ -107,6 +130,15 @@ describe('decideNextCanonSet', () => {
         next: [context],
       }),
     ).toContainEqual(expect.objectContaining({ rule: 'canon/context-path-glob' }))
+  })
+
+  test('checks line anchors without supplied tree facts', () => {
+    const findings = decideNextCanonSet({
+      current: [],
+      next: [{ slug: 'AGENTS.md', body: 'See `AGENTS.md:12`.\n' }],
+    })
+
+    expect(findings).toContainEqual(expect.objectContaining({ rule: 'canon/line-anchor' }))
   })
 })
 
