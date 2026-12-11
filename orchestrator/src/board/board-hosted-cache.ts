@@ -2,11 +2,10 @@
 /** Refreshes the hosted read cache and narrows visible rows to this machine's readers. */
 
 import type { Database } from 'bun:sqlite'
-import { hostname } from 'node:os'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { db, writableDb, writeTransaction } from '../database/db.ts'
-import { machineId } from '../record/machine-identity.ts'
+import { machineId, machineNames } from '../record/machine-identity.ts'
 import {
   type RecordApiClient,
   RecordApiRequestError,
@@ -462,7 +461,12 @@ function claimContext(
     messages,
     messagesById: new Map(messages.map((message) => [message.id, message])),
     threadMessages,
-    presence: hostedPresenceFacts(hostedClaims, clock, basePresenceFacts(database), hostname()),
+    presence: hostedPresenceFacts(
+      hostedClaims,
+      clock,
+      basePresenceFacts(database).map((fact) => ({ ...fact, machine: machineNames().shortName })),
+      machineNames().shortName,
+    ),
     readerBeganAt: boardReaderBeganAt(reader, database, readerRunRecordId),
     readerRunRecordId,
     signedIn,

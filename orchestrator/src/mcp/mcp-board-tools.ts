@@ -28,7 +28,7 @@ import { db } from '../database/db.ts'
 import { registerBoardClaimTools } from './mcp-board-claim-tools.ts'
 
 const ARCHITECTS_AUDIENCE_HELP =
-  'Audience architects means this project; architects:all means every project; architects:<project> names one project.'
+  'recipient; architects means this project, architects:all means every project, architects:<project> names one project, architects:<project>@<machine> narrows one project to a registered machine, architects:all@<machine> narrows every project to one registered machine, and session:<id> names one session; project names containing @ cannot use a machine qualifier; unknown machines list registered names; example: architects:example-project@mac-studio'
 
 const result = (value: unknown) => ({
   content: [

@@ -6,6 +6,7 @@ import { db } from '../database/db.ts'
 import {
   acknowledgementRefusal,
   architectIdentity,
+  architectMachineRefusal,
   BOARD_POST_RATE_LIMIT,
   messageCanBeReaped,
   messageIsLive,
@@ -230,8 +231,54 @@ test('architect audiences distinguish posting project, all projects, and a named
     'a',
     'b',
   ])
+  expect(parseAudience('architects:all@other-host')).toEqual({
+    kind: 'architects',
+    all: true,
+    machine: 'other-host',
+  })
+  expect(
+    resolveAudience(
+      parseAudience('architects:all@other-host'),
+      [
+        ...facts,
+        { reader: 'c', role: 'architect', project: 'A', machine: 'other-host', live: true },
+        { reader: 'd', role: 'architect', project: 'B', machine: 'other-host', live: true },
+      ],
+      1_000,
+      200,
+      'A',
+    ),
+  ).toEqual(['c', 'd'])
   expect(resolveAudience(parseAudience('architects:B'), facts, 1_000, 200, 'A')).toEqual(['b'])
+  expect(parseAudience('architects:B@other-host')).toEqual({
+    kind: 'architects',
+    value: 'B',
+    machine: 'other-host',
+  })
+  expect(
+    resolveAudience(
+      parseAudience('architects:B@other-host'),
+      [
+        ...facts,
+        { reader: 'c', role: 'architect', project: 'B', machine: 'other-host', live: true },
+      ],
+      1_000,
+      200,
+      'A',
+    ),
+  ).toEqual(['c'])
+  expect(parseAudience('session:one')).toEqual({ kind: 'session', value: 'one' })
+  expect(resolveAudience(parseAudience('session:b'), facts, 1_000, 200, 'A')).toEqual(['b'])
   expect(resolveAudience(parseAudience('architects'), facts, 1_000, 200, null)).toEqual(['a', 'b'])
+})
+
+test('a machine-qualified architect audience refuses unknown registered names with the remedy', () => {
+  const audience = parseAudience(`architects:${PLATFORM_SLUG}@missing`)
+  expect(architectMachineRefusal(audience, ['linux-1', 'mac-studio', 'linux-1'])).toBe(
+    'unknown board machine missing; registered machines: linux-1, mac-studio; use architects:<project>@<registered-machine>',
+  )
+  expect(architectMachineRefusal(audience, ['missing'])).toBeNull()
+  expect(architectMachineRefusal(parseAudience(`architects:${PLATFORM_SLUG}`), [])).toBeNull()
 })
 
 test('spaces audience parses and reaches every live local session after hosted visibility', () => {

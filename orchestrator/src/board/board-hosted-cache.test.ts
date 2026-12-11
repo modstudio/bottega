@@ -5,6 +5,7 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
 import { fixtureProjectRecordId } from '../database/test-database.fixture.ts'
+import { machineNames } from '../record/machine-identity.ts'
 import { RecordApiRequestError } from '../record/record-api-client.ts'
 import type { HostedBoardChange, HostedBoardMessage } from '../record/record-board-contract.ts'
 import { hostedBoardMessageView } from '../record/record-board-messages.ts'
@@ -317,10 +318,9 @@ test('reader routing covers local audiences, context, hosted run ids, nobody her
   const clock = Date.parse('2026-10-05T12:02:00.000Z')
   const addressed = (audience: string, reader: string, tags: HostedBoardChange['tags'] = []) =>
     cachedMessageAddressed({ message: message({ audience }), tags }, reader, clock, database)
-  const matching = [
-    { kind: 'path' as const, value: 'orchestrator/src/board/**', origin: 'sender' as const },
-  ]
-  const missing = [{ kind: 'path' as const, value: 'hub/web/**', origin: 'sender' as const }]
+  const pathTag = (value: string) => [{ kind: 'path' as const, value, origin: 'sender' as const }]
+  const matching = pathTag('orchestrator/src/board/**')
+  const missing = pathTag('hub/web/**')
   expect(await addressed('project:cache-project', 'cache-reader', matching)).toBe(true)
   expect(await addressed('project:cache-project', 'cache-reader', missing)).toBe(false)
   expect(await addressed('workers:cache-project', `run:${root.id}`, matching)).toBe(true)
@@ -342,6 +342,9 @@ test('reader routing covers local audiences, context, hosted run ids, nobody her
   expect(await addressed('architects', 'cache-reader')).toBe(true)
   expect(await addressed('architects:all', 'cache-reader')).toBe(true)
   expect(await addressed('architects:cache-project', 'cache-reader')).toBe(true)
+  const architectsHere = `architects:cache-project@${machineNames().shortName}`
+  expect(await addressed(architectsHere, 'cache-reader')).toBe(true)
+  expect(await addressed('architects:cache-project@another-machine', 'cache-reader')).toBe(false)
   expect(
     await cachedMessageAddressed(
       { message: message({ audience: 'architects', authorUserId: newRecordId() }), tags: [] },
