@@ -29,10 +29,7 @@ const emptyBuckets = (): BoardDelayBuckets => ({
   undelivered: 0,
 })
 
-type BoardDelayRow = Pick<
-  HostedBoardReachReceipt,
-  'postedAt' | 'sessionStartedAt' | 'deliveredAt'
->
+type BoardDelayRow = Pick<HostedBoardReachReceipt, 'postedAt' | 'sessionStartedAt' | 'deliveredAt'>
 
 function addDelay(buckets: BoardDelayBuckets, row: BoardDelayRow): void {
   if (row.deliveredAt === null) {
@@ -60,7 +57,8 @@ export function bucketBoardReachPushDelay(rows: BoardReachPushDelay[]) {
   const included = rows.filter((row) => row.purpose !== 'standing')
   const byDeliveryPoint: Record<string, BoardDelayBuckets> = {}
   for (const row of included) {
-    const buckets = (byDeliveryPoint[row.deliveryPoint] ??= emptyBuckets())
+    if (!byDeliveryPoint[row.deliveryPoint]) byDeliveryPoint[row.deliveryPoint] = emptyBuckets()
+    const buckets = byDeliveryPoint[row.deliveryPoint]
     addDelay(buckets, {
       postedAt: row.postedAt,
       sessionStartedAt: row.sessionStartedAt,
