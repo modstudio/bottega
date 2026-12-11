@@ -365,6 +365,31 @@ export const cleanupBoundarySpecs = [
       'Keep session cursor release and remaining-work reporting outside close-out orchestration.',
   },
   {
+    name: 'heartbeat-process-observer-boundary',
+    file: 'orchestrator/src/session/heartbeat-process-observer.ts',
+    allowed: [
+      'node:path',
+      'shell-quote',
+      '../../../shared/heartbeat-guidance.ts',
+      '../../../shared/process-identity.ts',
+      '../../../shared/runtime-assets.ts',
+      '../../../shared/self-spawn.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason: 'Keep bounded heartbeat process observation behind the session adapter.',
+  },
+  {
+    name: 'heartbeat-requirement-decision-boundary',
+    file: 'orchestrator/src/session/heartbeat-requirement-decision.ts',
+    allowed: [
+      '../../../shared/caller-classification.ts',
+      '../../../shared/refusal.ts',
+      '../refusal-override/refusal-override-policy.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason: 'Keep the heartbeat requirement and its refusal remedy in one pure session decision.',
+  },
+  {
     name: 'session-close-out-boundary',
     file: 'orchestrator/src/session/session-close-out.ts',
     allowed: [
@@ -388,6 +413,7 @@ export const cleanupBoundarySpecs = [
       '../resources/process-inventory.ts',
       '../resources/ref-guard.ts',
       '../resources/resource-inventory.ts',
+      '../refusal-override/refusal-override-pass.ts',
       '../run/question-open.ts',
       '../run/synthetic-lifecycle-job.ts',
       '../sandbox/grok-trust.ts',
@@ -402,6 +428,8 @@ export const cleanupBoundarySpecs = [
       './session-close-out-resource-release.ts',
       './session-close-out-store.ts',
       './session-context-lifecycle.ts',
+      './heartbeat-process-observer.ts',
+      './heartbeat-requirement-decision.ts',
     ],
     typeOnlyAllowed: ['./session-close-out-report.ts'],
     reason:

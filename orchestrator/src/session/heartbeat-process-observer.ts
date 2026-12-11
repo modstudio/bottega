@@ -8,7 +8,7 @@ import { observeBoundedSubprocess } from '../../../shared/process-identity.ts'
 import { runtimeAssetPath } from '../../../shared/runtime-assets.ts'
 import { installedBottegaExecutable } from '../../../shared/self-spawn.ts'
 
-export const HEARTBEAT_PROCESS_LIST_ENV = 'BOTTEGA_HEARTBEAT_PROCESS_LIST'
+const HEARTBEAT_PROCESS_LIST_ENV = 'BOTTEGA_HEARTBEAT_PROCESS_LIST'
 
 export function heartbeatArmedFromProcessList(processList: string, sessionId: string): boolean {
   for (const line of processList.split('\n')) {

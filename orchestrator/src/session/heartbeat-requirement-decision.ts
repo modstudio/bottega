@@ -30,7 +30,7 @@ export function heartbeatRequirementDecision(input: {
   return {
     kind: 'refuse',
     message: renderRefusal(
-      refusal(HEARTBEAT_REQUIRED_REFUSAL_CODE, `no heartbeat is armed for session ${sessionId}`, [
+      refusal('session.heartbeat-unarmed', `no heartbeat is armed for session ${sessionId}`, [
         { kind: 'edit', text: input.armCommand },
         overrideRemedy(HEARTBEAT_REQUIRED_REFUSAL_CODE),
       ]),
