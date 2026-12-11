@@ -73,8 +73,8 @@ import {
 } from './setup-planner.ts'
 import { assertMcpRegistrationWriteAllowed } from './setup-registration-write.ts'
 import { decideStateFileMove, defaultStateFilePair } from './setup-state-file.ts'
-import { gatherSshWakePlanFact } from './ssh-wake.ts'
 import { gatherSshTunnelPlanFact } from './ssh-tunnels.ts'
+import { gatherSshWakePlanFact } from './ssh-wake.ts'
 
 type SetupApplyOutcome = {
   plan: SetupPlan

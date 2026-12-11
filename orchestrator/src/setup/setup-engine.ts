@@ -49,8 +49,8 @@ import {
 import type { McpConfigMigration } from './setup-mcp-config.ts'
 import type { SetupNotice } from './setup-notice-types.ts'
 import { INFERRED_RECIPE_PATH, inferredRecipeContent, proposedGate } from './setup-toolchain.ts'
-import type { SshWakePlanFact } from './ssh-wake.ts'
 import type { SshTunnelPlanFact } from './ssh-tunnels.ts'
+import type { SshWakePlanFact } from './ssh-wake.ts'
 
 export type { SetupNotice } from './setup-notice-types.ts'
 

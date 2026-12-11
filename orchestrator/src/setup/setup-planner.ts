@@ -7,6 +7,7 @@ import {
   MAINTENANCE_SCHEDULE_DESCRIPTION,
   schedulePlatformSupported,
 } from '../../../shared/schedule-policy.ts'
+import type { SshTunnel } from '../../../shared/ssh-tunnels.ts'
 import type { ProjectSettings } from '../project/projects.ts'
 import { decideBrowserToolsPlan } from './browser-tools.ts'
 import type {
@@ -35,7 +36,6 @@ import type { McpConfigMigration } from './setup-mcp-config.ts'
 import { scheduleGaps } from './setup-schedule-policy.ts'
 import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
 import type { SshWakeHost } from './ssh-wake.ts'
-import type { SshTunnel } from '../../../shared/ssh-tunnels.ts'
 
 export type SetupAnswers = Record<string, string>
 type SettingsDiff = Record<string, { from: unknown; to: unknown }>
@@ -198,7 +198,9 @@ export function setupActionLine(action: SetupAction): string {
     case 'remove-ssh-wake':
       return 'Remove SSH machine wake hook'
     case 'reconcile-ssh-tunnels':
-      return action.tunnels.length ? 'Reconcile declared SSH tunnels' : 'Remove declared SSH tunnels'
+      return action.tunnels.length
+        ? 'Reconcile declared SSH tunnels'
+        : 'Remove declared SSH tunnels'
     case 'install-browser-tools':
       return 'Install Playwright browser tools for Claude Code'
     case 'remove-browser-tools':

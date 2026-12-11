@@ -55,7 +55,7 @@ export type ResolvedSshTunnel = SshTunnel & {
   sshPort: number
 }
 
-export function tunnelSshArgv(tunnel: ResolvedSshTunnel): string[] {
+function tunnelSshArgv(tunnel: ResolvedSshTunnel): string[] {
   return [
     tunnel.sshPath,
     '-N',
@@ -98,7 +98,9 @@ function xml(value: string): string {
 }
 
 export function renderTunnelLaunchdPlist(tunnel: ResolvedSshTunnel): string {
-  const args = tunnelSshArgv(tunnel).map((arg) => `    <string>${xml(arg)}</string>`).join('\n')
+  const args = tunnelSshArgv(tunnel)
+    .map((arg) => `    <string>${xml(arg)}</string>`)
+    .join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${tunnelLaunchdLabel(tunnel.name)}</string>\n  <key>ProgramArguments</key>\n  <array>\n${args}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>30</integer>\n</dict>\n</plist>\n`
 }
 

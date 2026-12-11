@@ -2,20 +2,20 @@
 /** Reconciles dynamic per-host tunnel state without writing to any remote host. */
 
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { chmod, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import {
   parseTunnels,
+  type ResolvedSshTunnel,
   renderTunnelLaunchdPlist,
   renderTunnelProxyPac,
   renderTunnelSystemdUnit,
   SSH_TUNNEL_LAUNCHD_PREFIX,
   SSH_TUNNEL_SYSTEMD_PREFIX,
-  type ResolvedSshTunnel,
   type SshTunnel,
   tunnelAuthorizedKeysLine,
   tunnelLaunchdLabel,
@@ -38,7 +38,7 @@ export type SshTunnelApplyDependencies = {
   systemdDirectory: string
   launchdDirectory: string
   uid: number | undefined
-  which(name: 'ssh' | 'ssh-keygen' | 'systemctl' | 'launchctl'): string | null
+  which(name: string): string | null
   run(argv: string[]): CommandResult
   loaded(kind: 'systemd' | 'launchd', identity: string): boolean
 }
@@ -67,7 +67,11 @@ export function gatherSshTunnelPlanFact(
   const tunnels = parseTunnels(readMachineValue('machine.tunnels', environment))
   const stateRoot = resolveStateRoot(environment)
   const home = environment.HOME ?? homedir()
-  const systemdDirectory = join(environment.XDG_CONFIG_HOME ?? join(home, '.config'), 'systemd', 'user')
+  const systemdDirectory = join(
+    environment.XDG_CONFIG_HOME ?? join(home, '.config'),
+    'systemd',
+    'user',
+  )
   const launchdDirectory = join(home, 'Library', 'LaunchAgents')
   const residue =
     existsSync(proxyPacPath(stateRoot)) ||
@@ -97,12 +101,13 @@ function defaultDependencies(): SshTunnelApplyDependencies {
           systemctl && run([systemctl, '--user', 'is-active', identity]).exitCode === 0,
         )
       }
-      const launchctl = Bun.which('launchctl')
+      if (process.platform !== 'darwin') return false
+      const controller = Bun.which('launchctl')
       const uid = process.getuid?.()
       return Boolean(
-        launchctl &&
+        controller &&
           uid !== undefined &&
-          run([launchctl, 'print', `gui/${uid}/${identity}`]).exitCode === 0,
+          run([controller, 'print', `gui/${uid}/${identity}`]).exitCode === 0,
       )
     },
   }
@@ -136,7 +141,10 @@ function runOrThrow(deps: SshTunnelApplyDependencies, argv: string[]): CommandRe
   )
 }
 
-function parseSshConfiguration(alias: string, output: string): { user: string; hostname: string; port: number } {
+function parseSshConfiguration(
+  alias: string,
+  output: string,
+): { user: string; hostname: string; port: number } {
   const fields = new Map(
     output
       .split('\n')
@@ -284,10 +292,11 @@ async function reconcileLaunchd(
   tunnels: readonly ResolvedSshTunnel[],
   deps: SshTunnelApplyDependencies,
 ): Promise<boolean> {
+  if (deps.platform !== 'darwin') throw new Error('launchd reconciliation requires macOS')
   const installed = await managedNames(deps.launchdDirectory, SSH_TUNNEL_LAUNCHD_PREFIX, '.plist')
   const desired = new Set(tunnels.map(({ name }) => `${tunnelLaunchdLabel(name)}.plist`))
   if (!tunnels.length && !installed.length) return false
-  const launchctl = requiredTool('launchctl', deps)
+  const controller = requiredTool('launchctl', deps)
   if (deps.uid === undefined)
     throw new Error(
       `launchd user identity is unavailable; run \`${PLATFORM_SLUG} machine setup apply\` from a logged-in user session`,
@@ -297,7 +306,7 @@ async function reconcileLaunchd(
   for (const file of installed.filter((candidate) => !desired.has(candidate))) {
     const label = file.slice(0, -'.plist'.length)
     if (deps.loaded('launchd', label))
-      runOrThrow(deps, [launchctl, 'bootout', `gui/${deps.uid}/${label}`])
+      runOrThrow(deps, [controller, 'bootout', `gui/${deps.uid}/${label}`])
     await rm(join(deps.launchdDirectory, file), { force: true })
     changed = true
   }
@@ -308,9 +317,9 @@ async function reconcileLaunchd(
     const current = await readIfPresent(target)
     const loaded = deps.loaded('launchd', label)
     if (current === rendered && loaded) continue
-    if (loaded) runOrThrow(deps, [launchctl, 'bootout', `gui/${deps.uid}/${label}`])
+    if (loaded) runOrThrow(deps, [controller, 'bootout', `gui/${deps.uid}/${label}`])
     await writeFile(target, rendered, { encoding: 'utf8', mode: 0o644 })
-    runOrThrow(deps, [launchctl, 'bootstrap', `gui/${deps.uid}`, target])
+    runOrThrow(deps, [controller, 'bootstrap', `gui/${deps.uid}`, target])
     changed = true
   }
   return changed
@@ -320,7 +329,9 @@ async function removeDroppedKeys(
   directory: string,
   tunnels: readonly SshTunnel[],
 ): Promise<boolean> {
-  const desired = new Set(tunnels.flatMap(({ name }) => [`${KEY_PREFIX}${name}`, `${KEY_PREFIX}${name}.pub`]))
+  const desired = new Set(
+    tunnels.flatMap(({ name }) => [`${KEY_PREFIX}${name}`, `${KEY_PREFIX}${name}.pub`]),
+  )
   let changed = false
   for (const name of await managedNames(directory, KEY_PREFIX, '')) {
     if (desired.has(name)) continue

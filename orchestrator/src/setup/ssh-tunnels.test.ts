@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSy
 import { mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { SshTunnel } from '../../../shared/ssh-tunnels.ts'
 import { applySshTunnels, type SshTunnelApplyDependencies } from './ssh-tunnels.ts'
 
@@ -44,7 +45,8 @@ async function fixture(platform: 'linux' | 'darwin') {
       const enableIndex = argv.indexOf('enable')
       if (enableIndex >= 0) loaded.add(argv.at(-1)!)
       if (argv[1] === 'bootstrap') loaded.add(argv.at(-1)!.split('/').at(-1)!.replace('.plist', ''))
-      if (argv[1] === 'bootout' || argv.includes('disable')) loaded.delete(argv.at(-1)!.split('/').at(-1)!)
+      if (argv[1] === 'bootout' || argv.includes('disable'))
+        loaded.delete(argv.at(-1)!.split('/').at(-1)!)
       return { exitCode: 0, stdout: '', stderr: '' }
     },
   }
@@ -62,12 +64,10 @@ test('systemd install is idempotent, keeps the key, and reports remote setup tex
     )
     expect(first.message).toContain('gx10 remote /etc/hosts: 127.0.0.1 gx10')
     expect(statSync(key).mode & 0o777).toBe(0o600)
-    expect(readFileSync(join(f.systemdDirectory, 'bottega-tunnel-gx10.service'), 'utf8')).toContain(
-      'RestartSec=30',
-    )
-    expect(readFileSync(join(f.stateRoot, 'proxy.pac'), 'utf8')).toContain(
-      'SOCKS5 127.0.0.1:1081',
-    )
+    expect(
+      readFileSync(join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`), 'utf8'),
+    ).toContain('RestartSec=30')
+    expect(readFileSync(join(f.stateRoot, 'proxy.pac'), 'utf8')).toContain('SOCKS5 127.0.0.1:1081')
     writeFileSync(key, 'preserve-me')
     f.commands.length = 0
 
@@ -89,8 +89,10 @@ test('dropping one systemd host removes only its unit and key and rewrites the P
     const result = await applySshTunnels([gx10], f.deps)
 
     expect(result.changed).toBe(true)
-    expect(existsSync(join(f.systemdDirectory, 'bottega-tunnel-hetzner.service'))).toBe(false)
-    expect(existsSync(join(f.systemdDirectory, 'bottega-tunnel-gx10.service'))).toBe(true)
+    expect(existsSync(join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-hetzner.service`))).toBe(
+      false,
+    )
+    expect(existsSync(join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`))).toBe(true)
     expect(readFileSync(join(f.systemdDirectory, 'unrelated.service'), 'utf8')).toBe('keep')
     expect(existsSync(join(f.stateRoot, 'ssh-tunnels', 'id_ed25519-hetzner'))).toBe(false)
     expect(readFileSync(join(f.stateRoot, 'proxy.pac'), 'utf8')).not.toContain('hetzner')
@@ -99,7 +101,7 @@ test('dropping one systemd host removes only its unit and key and rewrites the P
       '--user',
       'disable',
       '--now',
-      'bottega-tunnel-hetzner.service',
+      `${PLATFORM_SLUG}-tunnel-hetzner.service`,
     ])
   } finally {
     await rm(f.root, { recursive: true, force: true })
@@ -128,7 +130,7 @@ test('unset tunnels remove managed systemd state and produce no message', async 
     expect(result.message).toBeNull()
     expect(existsSync(join(f.stateRoot, 'ssh-tunnels'))).toBe(false)
     expect(existsSync(join(f.stateRoot, 'proxy.pac'))).toBe(false)
-    expect(existsSync(join(f.systemdDirectory, 'bottega-tunnel-gx10.service'))).toBe(false)
+    expect(existsSync(join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`))).toBe(false)
   } finally {
     await rm(f.root, { recursive: true, force: true })
   }

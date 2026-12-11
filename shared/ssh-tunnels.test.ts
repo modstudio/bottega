@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from './brand.ts'
 import {
   parseTunnels,
+  type ResolvedSshTunnel,
   renderTunnelLaunchdPlist,
   renderTunnelProxyPac,
   renderTunnelSystemdUnit,
@@ -8,7 +10,6 @@ import {
   tunnelLaunchdLabel,
   tunnelRemoteHostsLine,
   tunnelSystemdUnitName,
-  type ResolvedSshTunnel,
 } from './ssh-tunnels.ts'
 
 const resolved: ResolvedSshTunnel = {
@@ -40,15 +41,15 @@ test('refuses malformed, duplicate and out-of-range declarations with the config
     'a=gx10:1080,b=hetzner:1080',
   ]) {
     expect(() => parseTunnels(value)).toThrow('machine.tunnels')
-    expect(() => parseTunnels(value)).toThrow('bottega machine config set machine.tunnels')
+    expect(() => parseTunnels(value)).toThrow(`${PLATFORM_SLUG} machine config set machine.tunnels`)
   }
 })
 
 test('derives unit identities and renders both supervisor definitions', () => {
-  expect(tunnelSystemdUnitName('gx10')).toBe('bottega-tunnel-gx10.service')
+  expect(tunnelSystemdUnitName('gx10')).toBe(`${PLATFORM_SLUG}-tunnel-gx10.service`)
   expect(tunnelLaunchdLabel('gx10')).toBe('com.user.tunnel.gx10')
   expect(renderTunnelSystemdUnit(resolved)).toBe(
-    `[Unit]\nDescription=bottega SOCKS tunnel to gx10\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart="/usr/bin/ssh" "-N" "-D" "127.0.0.1:1081" "-F" "none" "-i" "/state/ssh-tunnels/gx10" "-o" "IdentitiesOnly=yes" "-o" "IdentityAgent=none" "-o" "ExitOnForwardFailure=yes" "-o" "ServerAliveInterval=30" "-o" "BatchMode=yes" "-p" "2222" "dev@10.0.0.2"\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`,
+    `[Unit]\nDescription=${PLATFORM_SLUG} SOCKS tunnel to gx10\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart="/usr/bin/ssh" "-N" "-D" "127.0.0.1:1081" "-F" "none" "-i" "/state/ssh-tunnels/gx10" "-o" "IdentitiesOnly=yes" "-o" "IdentityAgent=none" "-o" "ExitOnForwardFailure=yes" "-o" "ServerAliveInterval=30" "-o" "BatchMode=yes" "-p" "2222" "dev@10.0.0.2"\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`,
   )
   const plist = renderTunnelLaunchdPlist(resolved)
   expect(plist).toContain('<string>com.user.tunnel.gx10</string>')
@@ -62,10 +63,7 @@ test('renders remote setup lines and an exact-name PAC for two hosts', () => {
   )
   expect(tunnelRemoteHostsLine(resolved)).toBe('127.0.0.1 gx10')
   expect(
-    renderTunnelProxyPac([
-      resolved,
-      { alias: 'hetzner-dev', name: 'hetzner', socksPort: 1082 },
-    ]),
+    renderTunnelProxyPac([resolved, { alias: 'hetzner-dev', name: 'hetzner', socksPort: 1082 }]),
   ).toBe(
     'function FindProxyForURL(url, host) {\n  if (shExpMatch(host, "gx10")) return "SOCKS5 127.0.0.1:1081";\n  if (shExpMatch(host, "hetzner")) return "SOCKS5 127.0.0.1:1082";\n  return "DIRECT";\n}\n',
   )
