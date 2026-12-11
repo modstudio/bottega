@@ -36,6 +36,50 @@ export type LintableDoc = {
   referenceProjects?: DocReferenceProject[]
 }
 
+type DocShapeRule = 'doc/form-missing' | 'doc/word-limit'
+
+export const DOC_SHAPE_REFUSALS = {
+  'doc/form-missing': {
+    code: 'doc.form-missing',
+    condition: () => 'project article has no form',
+  },
+  'doc/word-limit': {
+    code: 'doc.word-limit',
+    condition: (doc: LintableDoc, finding: DocLintFinding) =>
+      `${doc.form} form limit is ${finding.wordLimit} words, but the body has ${finding.wordCount} words`,
+  },
+} as const satisfies Readonly<
+  Record<
+    DocShapeRule,
+    {
+      code: 'doc.form-missing' | 'doc.word-limit'
+      condition: (doc: LintableDoc, finding: DocLintFinding) => string
+    }
+  >
+>
+
+export function isDocShapeRule(rule: string): rule is DocShapeRule {
+  return Object.hasOwn(DOC_SHAPE_REFUSALS, rule)
+}
+
+/** Select and render the passable shape refusal when no other error was introduced. */
+export function docShapeRefusal(
+  doc: LintableDoc,
+  introduced: DocLintFinding[],
+): { code: 'doc.form-missing' | 'doc.word-limit'; condition: string } | null {
+  if (introduced.some(({ level, rule }) => level === 'error' && !isDocShapeRule(rule))) {
+    return null
+  }
+  const finding = introduced.find(({ rule }) => isDocShapeRule(rule))
+  if (!finding || !isDocShapeRule(finding.rule)) return null
+  const shape = DOC_SHAPE_REFUSALS[finding.rule]
+  const address = `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
+  return {
+    code: shape.code,
+    condition: `refusing doc ${address}: ${shape.condition(doc, finding)}`,
+  }
+}
+
 export type DocLintSummary = {
   kind: DocKind
   status: DocStatus

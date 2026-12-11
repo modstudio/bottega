@@ -59,12 +59,6 @@ export const DOC_WORD_LIMITS: Readonly<Partial<Record<DocForm, number>>> = {
   model: 1_500,
 }
 
-/** Stored-document shape findings that a universal override may pass. */
-export const DOC_SHAPE_REFUSALS = {
-  'doc/form-missing': 'doc.form-missing',
-  'doc/word-limit': 'doc.word-limit',
-} as const
-
 /** Count the whitespace-separated tokens used to enforce document word limits. */
 export function docWordCount(body: string): number {
   const trimmed = body.trim()

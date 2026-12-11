@@ -1,12 +1,7 @@
 // concern: doc-lint
 /** Gathers registered checkout trees for the pure stored-document lint decision. */
 import { existsSync } from 'node:fs'
-import {
-  DOC_SHAPE_REFUSALS,
-  type DocForm,
-  type DocKind,
-  type DocStatus,
-} from '../../../shared/docs.ts'
+import { type DocForm, type DocKind, type DocStatus } from '../../../shared/docs.ts'
 import { gitAt } from '../../../shared/git.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { canonGitRoot, collectCanonLintInput } from '../canon/canon-files.ts'
@@ -17,6 +12,7 @@ import {
   type DocReferenceProject,
   docHasRepositoryReferences,
   docLintRefusal,
+  docShapeRefusal,
   introducedDocUpdateFindings,
   lintDoc,
 } from './doc-lint.ts'
@@ -141,28 +137,13 @@ export function storedDocLintRefusal(
         doc.body,
       )
     : findings
-  const shapeRules: ReadonlySet<string> = new Set(Object.keys(DOC_SHAPE_REFUSALS))
-  const otherErrors = introduced.filter(
-    ({ level, rule }) => level === 'error' && !shapeRules.has(rule),
-  )
-  if (!otherErrors.length) {
-    const passable = introduced.find(({ rule }) => shapeRules.has(rule))
-    if (passable) {
-      const address = `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
-      const code = DOC_SHAPE_REFUSALS[passable.rule as keyof typeof DOC_SHAPE_REFUSALS]
-      if (code === 'doc.word-limit') {
-        return refusal(
-          'doc.word-limit',
-          `refusing doc ${address}: ${doc.form} form limit is ${passable.wordLimit} words, but the body has ${passable.wordCount} words`,
-          overrideRemedy('doc.word-limit'),
-        )
-      }
-      return refusal(
-        'doc.form-missing',
-        `refusing doc ${address}: project article has no form`,
-        overrideRemedy('doc.form-missing'),
-      )
-    }
+  const shapeRefusal = docShapeRefusal(doc, introduced)
+  if (shapeRefusal) {
+    return refusal(
+      shapeRefusal.code,
+      shapeRefusal.condition,
+      overrideRemedy(shapeRefusal.code),
+    )
   }
   const lintRefusal = docLintRefusal(doc, introduced)
   return lintRefusal ? refusal('doc.lint', lintRefusal, []) : null

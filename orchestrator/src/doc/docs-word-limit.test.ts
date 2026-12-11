@@ -90,3 +90,42 @@ test('clearing a project article form is refused and leaves the stored doc uncha
     revision: created.revision,
   })
 })
+
+test('a shape override does not pass another introduced lint error', async () => {
+  upsertProject({
+    recordId: newRecordId(),
+    name: 'known',
+    path: process.cwd(),
+    settings: {},
+  })
+  const body = [
+    'This was called legacy.',
+    ...Array.from({ length: 597 }, (_, index) => `word${index}`),
+  ].join(' ')
+  const input = {
+    scope: 'project',
+    subject: 'known',
+    slug: 'large-invalid-feature',
+    title: 'Large invalid feature',
+    body,
+    kind: 'article' as const,
+    form: 'feature' as const,
+    audiences: ['technical'] as ['technical'],
+    summary: 'A large feature that also introduces a prose lint error.',
+  }
+
+  const refusal = await setDoc(input).catch((error: unknown) => error)
+  expect(refusal).toBeInstanceOf(RefusalError)
+  expect((refusal as RefusalError).refusalDetail.code).toBe('doc.lint')
+
+  installOverrideRequest({
+    code: 'doc.word-limit',
+    reason: 'prove the shape override cannot pass the accompanying prose error',
+    type: 'bypass',
+    rulingId: null,
+  })
+  const overridden = await setDoc(input).catch((error: unknown) => error)
+  expect(overridden).toBeInstanceOf(RefusalError)
+  expect((overridden as RefusalError).refusalDetail.code).toBe('doc.lint')
+  expect(getDoc('project', 'known', input.slug)).toBeNull()
+})
