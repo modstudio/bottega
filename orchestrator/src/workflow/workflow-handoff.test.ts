@@ -1,8 +1,11 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { decideKeyedRunCursorAdmission } from '../dispatch/keyed-run-cursor-admission.ts'
 import { selectBriefInFlight } from '../doc/context-brief.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { resolveCarriedAttachments } from '../run/run-carried-attachments.ts'
 import { taskFlowHandoffLinks, taskFlowReadStore } from './task-flow-store.ts'
 import { awaitWorkflowRuling, composeWorkflowWithCursor } from './workflow-cursor.ts'
@@ -21,6 +24,8 @@ import { handoffWorkflow } from './workflow-handoff.ts'
 import { attachWorkflowTextByHandle } from './workflow-text.ts'
 import { showWorkflowText } from './workflow-text-copy.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
+
+afterEach(() => installOverrideRequest(null))
 
 function install(
   d: ReturnType<typeof database>,
@@ -164,7 +169,12 @@ test('handoff refuses an unmet source floor before writing and succeeds with its
   const fixture = await refusalFixture()
   const remedy =
     'floor recorded-artifact is unmet; pass --artifact <doc:<scope>/<subject-or-_>/<slug> | doc:<UUID> | <KEY>/<n> | task:<KEY> | task:<KEY>#comment:<id> | note:<record-id|label> | run number or run id | probe:<id> | exec:<id> | review-read:<UUID> | attached-text:<UUID> | #<pull request number> | GitHub pull-request link | a commit SHA>'
-  await expectRefusalUnchanged(fixture, handoffCall(fixture), remedy, true)
+  await expectRefusalUnchanged(
+    fixture,
+    handoffCall(fixture),
+    `${remedy}\n${overrideRemedy('workflow.floor-unmet').text}`,
+    true,
+  )
 
   const result = await handoffCall(fixture, {
     evidence: {
@@ -199,7 +209,7 @@ test('handoff closes the old stage, opens and links the successor, moves context
     {},
   )
   const oldNumber = opened.cursor!.id
-  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(oldNumber)
+  passEveryFloor()
   await selectAndNextWorkflowStep(
     'handoff-source',
     'fixture',

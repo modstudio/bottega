@@ -1,5 +1,7 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { awaitWorkflowRuling, composeWorkflowWithCursor } from './workflow-cursor.ts'
 import { ruleWorkflow } from './workflow-cursor-ruling.ts'
 import {
@@ -9,6 +11,8 @@ import {
   testPorts,
 } from './workflow-cursor-test.fixture.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
+
+afterEach(() => installOverrideRequest(null))
 
 function installTaskFlowLifecycleWorkflow(
   d: ReturnType<typeof cursorDatabase>,
@@ -94,7 +98,7 @@ test('cursor commands attach, refuse overlap, finish, re-enter, and abandon task
     composeWorkflowWithCursor(ship, 'fixture', 'default', args, context, d, {}, {}),
   ).rejects.toThrow(`task DEV-FLOW already has open stage cursor ${planCursor} ${plan} default`)
 
-  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(planCursor)
+  passEveryFloor()
   await nextWorkflowStep(
     plan,
     'fixture',
@@ -157,7 +161,7 @@ test('task-flow mutations never enqueue flow or stage rows', async () => {
   expect(d.query("SELECT kind FROM outbox WHERE kind LIKE 'task_flow%'").all()).toEqual([])
 
   d.query("DELETE FROM outbox WHERE kind LIKE 'task_flow%'").run()
-  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(cursor)
+  passEveryFloor()
   await nextWorkflowStep(workflow, 'fixture', 'default', args, 'advance', context, d, {}, testPorts)
   expect(d.query("SELECT kind FROM outbox WHERE kind LIKE 'task_flow%'").all()).toEqual([])
 
@@ -225,9 +229,7 @@ test('keyed advance, await, and rule each restore the owner task claim', async (
     {},
     {},
   )
-  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(
-    opened.cursor!.id,
-  )
+  passEveryFloor()
 
   forgetClaim()
   await nextWorkflowStep(workflow, 'fixture', 'default', args, 'advance', context, d, {}, testPorts)
@@ -256,9 +258,7 @@ test('task adoption attaches a local flow and later advance writes no outbox row
     {},
     {},
   )
-  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(
-    opened.cursor!.id,
-  )
+  passEveryFloor()
   const adoptedContext = {
     session: 'task-flow-adoption-outbox',
     taskRecordId: 'task-DEV-ADOPT-FLOW',
@@ -326,7 +326,7 @@ test('task adoption refuses when that task already has another open stage', asyn
     {},
     {},
   )
-  d.query("UPDATE workflow_cursor SET enforcement='floors'").run()
+  passEveryFloor()
 
   await expect(
     nextWorkflowStep(
@@ -365,9 +365,7 @@ test('finishing a keyed stage clears the local flow without enqueueing', async (
     {},
     {},
   )
-  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(
-    opened.cursor!.id,
-  )
+  passEveryFloor()
   await nextWorkflowStep(workflow, 'fixture', 'default', args, 'finish', context, d, {}, testPorts)
 
   expect(d.query('SELECT open_stage_cursor_record_id FROM task_flow').get()).toEqual({
@@ -554,9 +552,11 @@ test('a reachable record holder is named in a successful takeover notice', async
     {},
   )
   const holder = newRecordId()
-  d.query(
-    "UPDATE workflow_cursor SET last_advanced_machine_id=?,enforcement='floors' WHERE number=?",
-  ).run(holder, opened.cursor!.id)
+  d.query('UPDATE workflow_cursor SET last_advanced_machine_id=? WHERE number=?').run(
+    holder,
+    opened.cursor!.id,
+  )
+  passEveryFloor()
 
   const result = await nextWorkflowStep(
     workflow,

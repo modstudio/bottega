@@ -12,11 +12,7 @@ import { foreignCursorOwner } from './workflow-cursor-transition.ts'
 import { gatherNoAcceptedFindingsFact } from './workflow-dispatch-waiver-evidence.ts'
 import { descendantTaskFacts, selectEpicStartFloors } from './workflow-epic-floor.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
-import {
-  decideFloorSatisfaction,
-  type Floor,
-  type FloorDecision,
-} from './workflow-floor.ts'
+import { decideFloorSatisfaction, type Floor, type FloorDecision } from './workflow-floor.ts'
 import type { FloorEvidencePorts } from './workflow-floor-evidence.ts'
 import { gatherValidatedEvidence } from './workflow-floor-evidence-gather.ts'
 import { invokeFloorEvidencePort } from './workflow-floor-evidence-replay.ts'
@@ -102,10 +98,14 @@ async function gatherDispatchWaiverFacts(
 }
 
 /** Passes a refusal that blocks a close only through the override entry; otherwise adds the override remedy to it. */
-function passFloorRefusal(row: FloorCursor, decision: FloorDecision): FloorDecision {
+function passFloorRefusal(
+  row: FloorCursor,
+  decision: FloorDecision,
+  database: Database,
+): FloorDecision {
   if (decision.action !== 'refuse') return decision
   const subject = { kind: 'workflow-step', id: `${row.record_id}/${row.step_slug}` }
-  if (passRefusal('workflow.floor-unmet', subject))
+  if (passRefusal('workflow.floor-unmet', subject, database))
     return { action: 'allow', enforcement: 'floors', refs: [] }
   return {
     action: 'refuse',
@@ -116,7 +116,7 @@ function passFloorRefusal(row: FloorCursor, decision: FloorDecision): FloorDecis
 export async function applyFloorDecision(
   ...args: Parameters<typeof decideFloorsForCursor>
 ): Promise<FloorDecision> {
-  return passFloorRefusal(args[0], await decideFloorsForCursor(...args))
+  return passFloorRefusal(args[0], await decideFloorsForCursor(...args), args[6])
 }
 
 async function decideFloorsForCursor(

@@ -6,8 +6,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { reviewReply } from '../../test/fixtures/replies.ts'
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
+import { passEveryFloor } from '../../test/workflow-floor-pass.ts'
 import { boardClaimList } from '../board/board-operations.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import {
   completeReview,
   gradeReviewLens,
@@ -31,6 +33,8 @@ import { gatherNoAcceptedFindingsFact } from './workflow-dispatch-waiver-evidenc
 import type { Floor } from './workflow-floor.ts'
 import { applyFloorDecision, readDescendantTaskFacts } from './workflow-floor-apply.ts'
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
+
+afterEach(() => installOverrideRequest(null))
 
 const floorDatabase = testDatabaseFixture((d) => {
   d.query('INSERT INTO project (record_id,name,path,settings) VALUES (?,?,?,?)').run(
@@ -196,7 +200,7 @@ test.each([
     {},
   )
   const cursor = opened.cursor!.id
-  d.query("UPDATE workflow_cursor SET enforcement='floors' WHERE number=?").run(cursor)
+  passEveryFloor()
 
   await expect(
     selectAndNextWorkflowStep(
@@ -662,7 +666,7 @@ test.each([
 test('a foreign keyed advance keeps the recorded taken-over claim behavior', async () => {
   const d = database()
   await composeWorkflowWithCursor('flow', 'fixture', 'default', args, context, d, {}, {})
-  d.query("UPDATE workflow_cursor SET enforcement='floors'").run()
+  passEveryFloor()
 
   await selectAndNextWorkflowStep(
     'flow',
