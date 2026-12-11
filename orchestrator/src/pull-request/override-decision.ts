@@ -1,5 +1,4 @@
 // concern: pull-request-override-decision
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import type { OverrideType } from '../refusal-override/refusal-override-vocabulary.ts'
@@ -123,8 +122,8 @@ export function decideTriageOverride(input: TriageOverrideInput): TriageOverride
       reason: renderRefusal(
         refusal(
           'pull-request.override-without-operator',
-          'refusing triage override without operator attribution; rerun with --reason ' +
-            `"<reason>" --from-operator, or ${PLATFORM_SLUG} --override pull-request.triage-incomplete --reason <why> --ruling <question id> pr create`,
+          'refusing triage override without operator attribution; pr override needs --from-operator',
+          overrideRemedy('pull-request.triage-incomplete'),
         ),
       ),
     }

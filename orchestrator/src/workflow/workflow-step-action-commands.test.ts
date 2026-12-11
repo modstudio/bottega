@@ -170,7 +170,7 @@ test('workflow land forwards create and merge options without the cursor', async
         ...removed,
       ]),
     ).rejects.toThrow(
-      `${PLATFORM_SLUG} --override pull-request.triage-incomplete --reason <why> [--ruling <question id>] pr create`,
+      `${PLATFORM_SLUG} --override pull-request.triage-incomplete --reason <why the refusal does not apply>`,
     )
   }
   expect(creates).toHaveLength(1)

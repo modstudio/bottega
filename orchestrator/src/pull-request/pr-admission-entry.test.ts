@@ -18,7 +18,7 @@ import {
 } from './pr-admission.ts'
 
 const CODE = 'pull-request.triage-incomplete'
-const NEW_FORM = `${PLATFORM_SLUG} --override ${CODE} --reason <why> [--ruling <question id>] pr create`
+const NEW_FORM = `${PLATFORM_SLUG} --override ${CODE} --reason <why the refusal does not apply>`
 
 afterEach(() => installOverrideRequest(null))
 
@@ -259,7 +259,7 @@ test('only the two hidden refusing options mention the removed create flags', ()
   const source = fileURLToPath(new URL('..', import.meta.url))
   const mentions = productionSources(source).filter((path) => {
     const text = readFileSync(path, 'utf8')
-    return text.includes('--override-triage') || text.includes('--ceiling-ruling ')
+    return text.includes('--override-triage') || text.includes('--ceiling-ruling')
   })
   expect(mentions.map((path) => path.slice(source.length))).toEqual(['commands/pull-request.ts'])
 })

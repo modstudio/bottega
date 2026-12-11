@@ -87,6 +87,7 @@ export const pullRequestModuleSpecs = [
       '../workflow/workflow-class-measurement-trail.ts',
       '../workflow/workflow-cursor-trail.ts',
       './pr-class-guard.ts',
+      './worker-session-guard.ts',
     ],
     typeOnlyAllowed: [
       'bun:sqlite',
@@ -104,6 +105,10 @@ export const pullRequestModuleSpecs = [
       '../git/fetch-retry.ts',
       '../git/git-environment.ts',
     ],
+  },
+  {
+    file: 'orchestrator/src/pull-request/worker-session-guard.ts',
+    allowed: ['../../../shared/refusal.ts'],
   },
   {
     file: 'orchestrator/src/pull-request/pr-class-guard.ts',
@@ -295,6 +300,7 @@ export const pullRequestModuleSpecs = [
       './pr-release-admission.ts',
       './pr-release-notice.ts',
       './task-cursor-admission.ts',
+      './worker-session-guard.ts',
     ],
   },
   {

@@ -70,6 +70,7 @@ import { pullRequestReleaseDecisionAtHead } from './pr-release-admission.ts'
 import { pullRequestReleaseNotice } from './pr-release-notice.ts'
 import { decidePrePush, destinationBranch } from './pre-push-decision.ts'
 import { assertPullRequestTaskCursorAdmission } from './task-cursor-admission.ts'
+import { refuseWorkerSessionPass } from './worker-session-guard.ts'
 
 export const REVIEW_READ_VERB = `${PLATFORM_SLUG} review read`
 
@@ -382,18 +383,6 @@ export function triageRefusal(
 
 const TRIAGE_INCOMPLETE_CODE = 'pull-request.triage-incomplete'
 
-/** A worker session may not pass the triage refusal: that call belongs to the architect. */
-function architectOnlyRefusal() {
-  return refusal(
-    'pull-request.triage-override-architect-only',
-    'refusing a triage override from a worker session: BOTTEGA_DEPTH is set',
-    {
-      kind: 'edit',
-      text: 'ask the architect session to rerun pr create with the override; workers never land',
-    },
-  )
-}
-
 /** The landing facts a triage override records so admission can credit it for exactly this change. */
 function landingOverrideFacts(
   change: PullRequestChange,
@@ -450,8 +439,7 @@ export function passTriageRefusalForChange(
 ): boolean {
   const requestedType = overrideRequestType(TRIAGE_INCOMPLETE_CODE)
   if (requestedType === null) return false
-  if (process.env.BOTTEGA_DEPTH !== undefined)
-    throw new Error(renderRefusal(architectOnlyRefusal()))
+  refuseWorkerSessionPass()
   const decision = decideTriageOverride({
     requestedType,
     commandName: PLATFORM_SLUG,

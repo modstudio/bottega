@@ -296,6 +296,18 @@ test('the adapter enforces the class guard from a held fix-defect cursor', async
       'class guard admitted by override: fix-defect pull request body is missing `Class guard: <guard name> (before <N>, after <M>)`\nrefusal: pull-request.class-guard-line-missing',
     )
     installOverrideRequest(null)
+    const previousDepth = process.env.BOTTEGA_DEPTH
+    process.env.BOTTEGA_DEPTH = '1'
+    try {
+      askToPassClassGuardLine()
+      await expect(admission('Summary')).rejects.toThrow(
+        'pull-request.triage-override-architect-only',
+      )
+    } finally {
+      if (previousDepth === undefined) delete process.env.BOTTEGA_DEPTH
+      else process.env.BOTTEGA_DEPTH = previousDepth
+      installOverrideRequest(null)
+    }
     await expect(admission('Summary')).rejects.toThrow(
       '--override pull-request.class-guard-line-missing',
     )

@@ -15,6 +15,7 @@ import {
   POST_LANDING_FLAG,
   type PullRequestPostLandingPayload,
 } from '../pull-request/pr-post-landing-payload.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { log } from './support.ts'
 
 export const PR_CREATE_OPTIONS = [
@@ -47,10 +48,7 @@ export function refuseRemovedCreateFlags(options: RemovedCreateFlags): void {
       refusal(
         'pull-request.create-flag-removed',
         `refusing ${used.join(' and ')} on pr create: ${used.length === 1 ? 'it was' : 'they were'} removed and pass nothing`,
-        {
-          kind: 'edit',
-          text: `rerun as ${PLATFORM_SLUG} --override pull-request.triage-incomplete --reason <why> [--ruling <question id>] pr create`,
-        },
+        overrideRemedy('pull-request.triage-incomplete'),
       ),
     ),
   )

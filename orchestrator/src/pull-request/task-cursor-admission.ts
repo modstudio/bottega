@@ -11,7 +11,7 @@ import { db } from '../database/db.ts'
 import { gitContext, gitToplevel, repoRootOf } from '../git/git-environment.ts'
 import type { Project } from '../project/projects.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
-import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRequestType, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import {
   isPassableRefusalCode,
   overrideRemedy,
@@ -26,6 +26,7 @@ import { classMeasurementFromClosedSteps } from '../workflow/workflow-class-meas
 import { closedStepsFromTrail } from '../workflow/workflow-cursor-trail.ts'
 import type { StepLandAction } from '../workflow/workflow-step-action.ts'
 import { decidePullRequestClassGuard } from './pr-class-guard.ts'
+import { refuseWorkerSessionPass } from './worker-session-guard.ts'
 
 type HeldTaskCursor = {
   number: number
@@ -146,6 +147,7 @@ export function decidePullRequestTaskCursorAdmission(input: {
 function passClassGuardRefusal(denied: Refusal, branch: string, tip: string | undefined): void {
   const code = denied.code
   const passable = code !== undefined && isPassableRefusalCode(code) ? code : undefined
+  if (passable && tip && overrideRequestType(passable) !== null) refuseWorkerSessionPass()
   if (passable && tip && passRefusal(passable, { kind: 'pull-request', id: `${branch}@${tip}` }))
     return
   throw new Error(
