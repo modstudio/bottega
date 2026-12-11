@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
+import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { FLY_METRICS_OPERATOR_CREDENTIAL } from '../../../shared/operator-credentials.ts'
 import { operatorCredentialPresent, resolveOperatorCredential } from './operator-credential.ts'
 
@@ -75,4 +76,24 @@ test('credential presence uses metadata without opening the stored value', async
     }),
   ).resolves.toBeTrue()
   expect(metadata).toHaveBeenCalledTimes(1)
+})
+
+test('credential presence reports false for a missing value and rethrows a failed read', async () => {
+  await expect(
+    operatorCredentialPresent(FLY_METRICS_OPERATOR_CREDENTIAL, {
+      metadata: async (path) => {
+        throw new ConfigValueMissingError(path)
+      },
+      project: PLATFORM_SLUG,
+    }),
+  ).resolves.toBeFalse()
+  const unreachable = new ConfigClientError('unreachable', 'hosted record unreachable')
+  await expect(
+    operatorCredentialPresent(FLY_METRICS_OPERATOR_CREDENTIAL, {
+      metadata: async () => {
+        throw unreachable
+      },
+      project: PLATFORM_SLUG,
+    }),
+  ).rejects.toBe(unreachable)
 })

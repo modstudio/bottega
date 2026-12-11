@@ -57,7 +57,13 @@ export function operatorCredentialPresent(
   )
   return (dependencies.metadata ?? runtimeConfigMetadata)(path, {
     project: dependencies.project ?? platformProject().name,
-  }).then(() => true)
+  }).then(
+    () => true,
+    (error) => {
+      if (error instanceof ConfigValueMissingError) return false
+      throw error
+    },
+  )
 }
 
 /** Prefer one explicit process variable, then open the platform project's typed credential. */
