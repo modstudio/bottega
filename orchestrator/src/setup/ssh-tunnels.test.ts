@@ -232,3 +232,23 @@ test('dropping one launchd host unloads and removes only its agent and rewrites 
     await rm(f.root, { recursive: true, force: true })
   }
 })
+
+test('a changed declaration rewrites the unit and restarts the loaded tunnel', async () => {
+  const f = await fixture('linux')
+  try {
+    await applySshTunnels([gx10], f.deps)
+    f.commands.length = 0
+    const moved = await applySshTunnels([{ ...gx10, socksPort: 1091 }], f.deps)
+    const unit = join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`)
+    expect(moved.changed).toBe(true)
+    expect(readFileSync(unit, 'utf8')).toContain('1091')
+    expect(f.commands).toContainEqual([
+      '/bin/systemctl',
+      '--user',
+      'restart',
+      `${PLATFORM_SLUG}-tunnel-gx10.service`,
+    ])
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})

@@ -368,7 +368,9 @@ export async function applySshTunnels(
   const deps = { ...defaultDependencies(), ...dependencies }
   if (deps.platform !== 'linux' && deps.platform !== 'darwin') {
     if (!tunnels.length) return { changed: false, message: null }
-    throw new Error(`SSH tunnel supervisor is unavailable on ${deps.platform}`)
+    throw new Error(
+      `SSH tunnel supervisor is unavailable on ${deps.platform}; clear the declaration with \`${PLATFORM_SLUG} machine config delete machine.tunnels\`, or run setup on Linux or macOS`,
+    )
   }
   const directory = tunnelStateDirectory(deps.stateRoot)
   const resolved = await resolveTunnels(tunnels, directory, deps)
