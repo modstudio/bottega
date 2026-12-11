@@ -115,11 +115,11 @@ test('clear facts and an expired readable stamp reach sleep without rewriting th
 
 test('verdict report prints every fact and the ids that decide a keep', () => {
   const facts = clearFacts()
-  facts[1] = { name: 'open questions', state: 'active', detail: 'a question is open', ids: ['q12'] }
+  facts[0] = { name: 'live runs', state: 'active', detail: 'a run is active', ids: ['run-12'] }
   const output = formatMachineSleepReport(facts, {
     verdict: 'keep',
-    fact: 'open questions',
-    reason: 'a question is open',
+    fact: 'live runs',
+    reason: 'a run is active',
   })
-  expect(output).toContain('deciding ids: q12')
+  expect(output).toContain('deciding ids: run-12')
 })

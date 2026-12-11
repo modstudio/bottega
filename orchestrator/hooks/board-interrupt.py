@@ -90,7 +90,7 @@ def presence_skip_reason(transcript_path: str | None) -> str | None:
     return None
 
 
-def presence_missing(session: str) -> bool:
+def presence_needs_refresh(session: str, now: float, interval: float) -> bool:
     path = store_path()
     if not os.path.exists(path):
         return False
@@ -98,10 +98,20 @@ def presence_missing(session: str) -> bool:
         connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=0.05)
         try:
             row = connection.execute(
-                "SELECT 1 FROM presence WHERE session_id=? LIMIT 1",
+                "SELECT last_seen FROM presence WHERE session_id=? LIMIT 1",
                 (session,),
             ).fetchone()
-            return row is None
+            if row is None:
+                return True
+            if not isinstance(row[0], str):
+                return False
+            try:
+                last_seen = datetime.fromisoformat(row[0].replace("Z", "+00:00"))
+                if last_seen.tzinfo is None:
+                    last_seen = last_seen.replace(tzinfo=timezone.utc)
+                return now - last_seen.timestamp() >= interval
+            except (OverflowError, ValueError):
+                return False
         finally:
             connection.close()
     except Exception:
@@ -111,7 +121,7 @@ def presence_missing(session: str) -> bool:
 def refresh_presence(
     session: str, now: float, interval: float, transcript_path: str | None
 ) -> None:
-    if not presence_missing(session):
+    if not presence_needs_refresh(session, now, interval):
         return
     path = marker_path("presence", session)
     marker = read_marker(path)
