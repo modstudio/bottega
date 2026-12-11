@@ -18,6 +18,7 @@ import { sessionId as callingSessionId, db, writableDb, writeTransaction } from 
 import { gitResult, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
 import { projectAt, projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { currentOrphanProcesses } from '../resources/process-inventory.ts'
 import { refGuardDirectory } from '../resources/ref-guard.ts'
 import { parseRetainedRef } from '../resources/resource-inventory.ts'
@@ -30,6 +31,11 @@ import {
 } from '../ship-cleanup/ship-cleanup.ts'
 import type { TaskFlowOpenSessionStageRow as OpenCursor } from '../workflow/task-flow-store.ts'
 import { hasAbsentTreeTeardownPlanWithRegisteredRemoveCommand } from '../worktree/worktree-remove.ts'
+import { gatherHeartbeatRequirementInput } from './heartbeat-requirement-adapter.ts'
+import {
+  HEARTBEAT_REQUIRED_REFUSAL_CODE,
+  heartbeatRequirementDecision,
+} from './heartbeat-requirement-decision.ts'
 import { releaseSessionCursors } from './session-close-out-cursors.ts'
 import {
   classifySessionCloseOut,
@@ -543,6 +549,27 @@ async function gather(database: Database, session: string, dryRun: boolean) {
 
 type GatheredSessionResources = Awaited<ReturnType<typeof gather>>
 
+function assertHeartbeatAllowsCloseOut(
+  session: string,
+  inventory: GatheredSessionResources,
+  database: Database,
+): void {
+  const decision = heartbeatRequirementDecision(
+    gatherHeartbeatRequirementInput(
+      session,
+      'close-out',
+      inventory.runs.some((run) => isLiveSessionRun(run.status)) || inventory.landings.length > 0,
+    ),
+  )
+  if (
+    decision.kind === 'allow' ||
+    passRefusal(HEARTBEAT_REQUIRED_REFUSAL_CODE, { kind: 'session', id: session }, database)
+  ) {
+    return
+  }
+  throw new Error(decision.message)
+}
+
 const silentPresentation: CleanupPresentation = {
   log: () => {},
   error: () => {},
@@ -865,6 +892,17 @@ export async function releaseSessionResources(
   const resume = options.resume ?? false
   const database = dryRun ? db() : writableDb()
   const initial = await gather(database, session, dryRun)
+  return releaseGatheredSessionResources({ session, dryRun, resume, database, initial })
+}
+
+async function releaseGatheredSessionResources(input: {
+  session: string
+  dryRun: boolean
+  resume: boolean
+  database: Database
+  initial: GatheredSessionResources
+}): Promise<SessionCloseOutReport> {
+  const { session, dryRun, resume, database, initial } = input
   const context = await closeOutSessionContext({ session, dryRun, resume, database })
   const report: SessionCloseOutReport = {
     session,
@@ -940,10 +978,28 @@ export async function releaseSessionResources(
 export async function closeOutSession(
   options: ReleaseSessionResourcesOptions = {},
 ): Promise<SessionCloseOutReport> {
-  const report = await releaseSessionResources(options)
-  if (report.dryRun) return report
+  const session = options.session ?? callingSessionId()
+  if (!session) throw new Error(`session identity is unavailable; pass --session <id>`)
+  const dryRun = options.dryRun ?? false
+  if (dryRun) return releaseSessionResources(options)
+  let database: Database
+  let report: SessionCloseOutReport
+  if (session === callingSessionId()) {
+    database = writableDb()
+    const initial = await gather(database, session, false)
+    assertHeartbeatAllowsCloseOut(session, initial, database)
+    report = await releaseGatheredSessionResources({
+      session,
+      dryRun: false,
+      resume: options.resume ?? false,
+      database,
+      initial,
+    })
+  } else {
+    report = await releaseSessionResources(options)
+    database = writableDb()
+  }
   const row = sessionCloseOutRecord(report)
-  const database = writableDb()
   writeTransaction(() => insertSessionCloseOutRecord(row, database), database)
   return report
 }

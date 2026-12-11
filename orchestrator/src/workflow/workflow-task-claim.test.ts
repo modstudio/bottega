@@ -182,7 +182,9 @@ test('continuing a keyed run moves its owning cursor claim lapse forward', async
     .run('vendor-session', dir, input.taskKey, root)
 
   const previousSession = process.env.CLAUDE_CODE_SESSION_ID
+  const previousProcessList = process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
   process.env.CLAUDE_CODE_SESSION_ID = input.session
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = `1 /tmp/orch-heartbeat.sh ${input.session}`
   try {
     await continueRun(root, 'continue renewal', () => ARGV_PROMPT_BYTES, undefined, {
       renewTaskClaim,
@@ -190,6 +192,8 @@ test('continuing a keyed run moves its owning cursor claim lapse forward', async
   } finally {
     if (previousSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
     else process.env.CLAUDE_CODE_SESSION_ID = previousSession
+    if (previousProcessList === undefined) delete process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
+    else process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = previousProcessList
   }
 
   const after = db()

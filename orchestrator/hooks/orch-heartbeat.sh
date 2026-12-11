@@ -114,6 +114,7 @@ screened_reason() {
 SID="${1:?session id required (Claude session_id; bottega records it on every run)}"
 INTERVAL="${2:-60}"
 MAX="${3:-60}"
+"$BOTTEGA" session heartbeat-start "$SID" >/dev/null 2>&1 || true
 KEEPALIVE_TICKS="${KEEPALIVE_TICKS:-15}"   # re-announce an unchanged state this often
 NOTICE_TIMEOUT_SECONDS="${NOTICE_TIMEOUT_SECONDS:-5}"
 BOARD_REFRESH_EVERY_TICKS="${BOARD_REFRESH_EVERY_TICKS:-5}"

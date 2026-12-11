@@ -1,9 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { BOARD_PURPOSES, defaultBoardPurpose } from '../../../shared/board-purpose.ts'
-import { renderedBoardHeartbeatGuidance } from '../../../shared/heartbeat-guidance.ts'
-import { runtimeAssetPath } from '../../../shared/runtime-assets.ts'
-import { installedBottegaExecutable } from '../../../shared/self-spawn.ts'
 import { readBoardNotices } from '../board/board-delivery.ts'
 import { resolveLocalBoardMessageIdentifier } from '../board/board-message-identifier.ts'
 import {
@@ -25,6 +22,7 @@ import {
 import { parseReplyAudienceOption } from '../board/board-reply-audience.ts'
 import { declineBoardSuggestion, postBoardSuggestion } from '../board/board-suggestions.ts'
 import { db } from '../database/db.ts'
+import { heartbeatArmCommand } from '../session/heartbeat-process-observer.ts'
 import { registerBoardClaimTools } from './mcp-board-claim-tools.ts'
 
 const ARCHITECTS_AUDIENCE_HELP =
@@ -41,11 +39,7 @@ function boardHeartbeatGuidance(
 ): string | null {
   const session = architectIdentity(env)?.session
   if (!session) return null
-  return renderedBoardHeartbeatGuidance({
-    session,
-    script: runtimeAssetPath('orchestrator/hooks/orch-heartbeat.sh'),
-    distributionExecutable: installedBottegaExecutable(),
-  })
+  return heartbeatArmCommand(session)
 }
 
 function withHeartbeatGuidance<T>(value: T, required: boolean): T | (T & { heartbeat: string }) {

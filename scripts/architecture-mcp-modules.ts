@@ -116,6 +116,7 @@ export const mcpModules: McpModule[] = [
     '../board/board-reply-audience.ts',
     '../board/board-suggestions.ts',
     '../database/db.ts',
+    '../session/heartbeat-process-observer.ts',
     './mcp-board-claim-tools.ts',
   ]),
   module('orchestrator/src/mcp/mcp-board-claim-tools.ts', [

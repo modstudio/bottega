@@ -128,7 +128,11 @@ test('a code with no declared policy follows the bypass default', () => {
   expect(undeclared('bypassable').pass).toBe(true)
 })
 
-test.each(['dispatch.unbound-run', 'session.adopt-owner-unproven'] as const)(
+test.each([
+  'dispatch.unbound-run',
+  'session.adopt-owner-unproven',
+  'session.heartbeat-unarmed',
+] as const)(
   '%s is user-only: a bypass override is refused and records nothing, a user override passes',
   (code) => {
     const database = store()

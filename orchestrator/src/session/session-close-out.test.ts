@@ -3,6 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { WORKER_ENVIRONMENT_MARKERS } from '../../../shared/caller-classification.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { encodeContextItem } from '../../test/fixtures/context-item.ts'
 import { setDoc } from '../../test/fixtures/docs.ts'
@@ -13,11 +14,27 @@ import { db } from '../database/db.ts'
 import { CONTEXT_FACTS_PORTS_KEY, type ContextFactsPorts } from '../doc/context-write-adapter.ts'
 import { upsertProject } from '../project/projects.ts'
 import type { TASK_FLOW_OPEN_STAGE_STATES } from '../record/record-task-flow-contract.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { workflowTextAttachmentToken } from '../workflow/workflow-text.ts'
 import { showWorkflowText } from '../workflow/workflow-text-copy.ts'
-import { closeOutSession, formatSessionCloseOut } from './session-close-out.ts'
+import { heartbeatArmCommand } from './heartbeat-process-observer.ts'
+import {
+  readHeartbeatStartMarkerAgeMs,
+  writeHeartbeatStartMarker,
+} from './heartbeat-start-marker.ts'
+import {
+  closeOutSession,
+  formatSessionCloseOut,
+  releaseSessionResources,
+} from './session-close-out.ts'
 
 const cleanupPaths: string[] = []
+const originalHeartbeatProcessList = process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
+const originalCallingSession = process.env.CLAUDE_CODE_SESSION_ID
+const originalStateHome = process.env.BOTTEGA_STATE_HOME
+const originalWorkerEnvironment = Object.fromEntries(
+  WORKER_ENVIRONMENT_MARKERS.map((name) => [name, process.env[name]]),
+)
 
 afterEach(() => {
   mock.restore()
@@ -25,7 +42,24 @@ afterEach(() => {
     CONTEXT_FACTS_PORTS_KEY
   ]
   for (const path of cleanupPaths.splice(0)) rmSync(path, { recursive: true, force: true })
+  if (originalHeartbeatProcessList === undefined) delete process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST
+  else process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = originalHeartbeatProcessList
+  if (originalCallingSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+  else process.env.CLAUDE_CODE_SESSION_ID = originalCallingSession
+  if (originalStateHome === undefined) delete process.env.BOTTEGA_STATE_HOME
+  else process.env.BOTTEGA_STATE_HOME = originalStateHome
+  for (const name of WORKER_ENVIRONMENT_MARKERS) {
+    const original = originalWorkerEnvironment[name]
+    if (original === undefined) delete process.env[name]
+    else process.env[name] = original
+  }
+  installOverrideRequest(null)
 })
+
+function setCallingSession(session: string): void {
+  process.env.CLAUDE_CODE_SESSION_ID = session
+  for (const name of WORKER_ENVIRONMENT_MARKERS) delete process.env[name]
+}
 
 function spawnResult(stdout = '', exitCode = 0, stderr = ''): ReturnType<typeof Bun.spawnSync> {
   return {
@@ -76,6 +110,93 @@ function addCursor(
       state === 'awaiting-ruling' ? 'Which path?' : '',
     )!
 }
+
+test('release replay does not require the closed session heartbeat', async () => {
+  const session = newRecordId()
+  addRun({ agent: 'codex', job: 'craft', status: 'running', session })
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+
+  const report = await releaseSessionResources({ session })
+
+  expect(report.session).toBe(session)
+})
+
+test('dry-run close-out does not require the caller heartbeat', async () => {
+  const session = newRecordId()
+  setCallingSession(session)
+  addRun({ agent: 'codex', job: 'craft', status: 'running', session })
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+
+  const report = await closeOutSession({ session, dryRun: true })
+
+  expect(report.dryRun).toBe(true)
+})
+
+test('close-out of another session does not require that session heartbeat', async () => {
+  const callingSession = newRecordId()
+  const selectedSession = newRecordId()
+  setCallingSession(callingSession)
+  addRun({ agent: 'codex', job: 'craft', status: 'running', session: selectedSession })
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+
+  const report = await closeOutSession({ session: selectedSession })
+
+  expect(report.session).toBe(selectedSession)
+})
+
+test("close-out refuses the caller's live work when its heartbeat is not armed", async () => {
+  const session = newRecordId()
+  setCallingSession(session)
+  addRun({ agent: 'codex', job: 'craft', status: 'running', session })
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+
+  await expect(closeOutSession({ session })).rejects.toThrow(
+    `no heartbeat is armed for session ${session}`,
+  )
+  await expect(closeOutSession({ session })).rejects.toThrow(heartbeatArmCommand(session))
+})
+
+test("close-out accepts the caller's recent heartbeat start without consuming it", async () => {
+  const session = newRecordId()
+  const stateHome = join(dir, `heartbeat-close-out-${session}`)
+  cleanupPaths.push(stateHome)
+  process.env.BOTTEGA_STATE_HOME = stateHome
+  setCallingSession(session)
+  addRun({ agent: 'codex', job: 'craft', status: 'running', session })
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+  writeHeartbeatStartMarker(session)
+
+  const report = await closeOutSession({ session })
+
+  expect(report.session).toBe(session)
+  expect(readHeartbeatStartMarkerAgeMs(session)).not.toBeNull()
+})
+
+test('close-out records and accepts the declared heartbeat override', async () => {
+  const session = newRecordId()
+  setCallingSession(session)
+  addRun({ agent: 'codex', job: 'craft', status: 'running', session })
+  process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
+  installOverrideRequest({
+    code: 'session.heartbeat-unarmed',
+    reason: 'operator is watching this short-lived fixture directly',
+    type: 'user',
+    rulingId: newRecordId(),
+  })
+
+  const report = await closeOutSession({ session })
+
+  expect(report.verdict.clean).toBe(false)
+  expect(
+    db()
+      .query('SELECT code,subject_kind,subject_id FROM refusal_override WHERE code=?')
+      .get('session.heartbeat-unarmed'),
+  ).toEqual({
+    code: 'session.heartbeat-unarmed',
+    subject_kind: 'session',
+    subject_id: session,
+  })
+})
 
 test('dry run reports context drops and refusals while resume keeps every item', async () => {
   const session = newRecordId()
