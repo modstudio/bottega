@@ -7,7 +7,10 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>__INSTALL_ROOT__/ops/bin/orch-canon-mirror.sh</string>
+        <string>__BOTTEGA_BIN__</string>
+        <string>doc</string>
+        <string>canon</string>
+        <string>mirror</string>
     </array>
 
     <key>StartCalendarInterval</key>
@@ -17,7 +20,7 @@
     </dict>
 
     <key>WorkingDirectory</key>
-    <string>__INSTALL_ROOT__</string>
+    <string>__HOME__</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>

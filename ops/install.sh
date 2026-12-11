@@ -19,6 +19,7 @@ SCRIPT_CONCERN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_ROOT="$(cd "$SCRIPT_CONCERN/.." && pwd)"
 INSTALL_ROOT="$(bun --no-env-file "$SCRIPT_ROOT/shared/install-root.ts" root "$SCRIPT_CONCERN")"
 PRODUCT_BIN="$INSTALL_ROOT/bin/$(bun --no-env-file -e 'console.log(require(process.argv[1]).name)' "$INSTALL_ROOT/package.json")"
+PLATFORM_SLUG="$(bun --no-env-file -e 'console.log(require(process.argv[1]).PLATFORM_SLUG)' "$INSTALL_ROOT/shared/brand.ts")"
 CONCERN="$INSTALL_ROOT/ops"
 STATE_HOME_ENV="$(bun --no-env-file "$INSTALL_ROOT/shared/state-directory.ts" environment)"
 STATE_HOME="$(bun --no-env-file "$INSTALL_ROOT/shared/state-directory.ts" root)"
@@ -135,12 +136,14 @@ for tmpl in "$CONCERN"/launchd/*.plist.template; do
   # the same renderer doctor uses to detect installed-definition drift.
   #   __INSTALL_ROOT__ -> the resolved checkout or distribution root,
   #   __BOTTEGA_BIN__ -> this checkout's command-line executable,
+  #   __PLATFORM_SLUG__ -> the platform's machine-form name,
   #   __CONCERN__ -> the installed template owner's directory,
   #   __HOME__ -> this user's home,
   #   __SPARE_START_HOUR__/__SPARE_START_MINUTE__ -> the hour and minute parsed
   #     from the spare.start_time configuration value.
   bun --no-env-file "$INSTALL_ROOT/shared/launch-agent-render.ts" "$tmpl" "$target" \
       "__INSTALL_ROOT__" "$INSTALL_ROOT" "__BOTTEGA_BIN__" "$PRODUCT_BIN" \
+      "__PLATFORM_SLUG__" "$PLATFORM_SLUG" \
       "__CONCERN__" "$CONCERN" "__HOME__" "$HOME" \
       "__STATE_HOME_ENV__" "$STATE_HOME_ENV" "__STATE_HOME__" "$STATE_HOME" \
       "__RECORD_SYNC_QUEUE__" "$RECORD_SYNC_QUEUE" \
