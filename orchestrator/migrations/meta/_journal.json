@@ -1898,6 +1898,14 @@
       "tag": "0246_refusal_override",
       "breakpoints": true,
       "compatibility": "fenced"
+    },
+    {
+      "idx": 247,
+      "version": "6",
+      "when": 1794758400021,
+      "tag": "0247_refusal_override_ruling",
+      "breakpoints": true,
+      "compatibility": "additive"
     }
   ]
 }

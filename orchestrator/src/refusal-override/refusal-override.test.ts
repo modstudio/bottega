@@ -1,8 +1,14 @@
 import { Database } from 'bun:sqlite'
-import { expect, test } from 'bun:test'
+import { beforeAll, expect, test } from 'bun:test'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { recordRefusalOverride } from './refusal-override.ts'
 import { refusalOverrideReport, renderRefusalOverrideReport } from './refusal-override-report.ts'
+
+// An outbox entry needs a machine identity; the test preload isolates the config it lands in.
+beforeAll(() => {
+  setMachineValue('machine.id', '01990000-0000-7000-8000-0000000000aa')
+})
 
 function store(): Database {
   const database = new Database(':memory:')

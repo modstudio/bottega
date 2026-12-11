@@ -30,6 +30,8 @@ export const REFUSAL_OVERRIDE_IDENTITY = {
     ...manifest('orchestrator', 'owned or referenced UUID', [
       'refusal_override.record_id',
       'refusal_override.project_record_id',
+      'refusal_override.ruling_id',
     ]),
+    ...manifest('hosted', 'owned or referenced UUID', ['refusal_override.ruling_id']),
   ],
 } as const

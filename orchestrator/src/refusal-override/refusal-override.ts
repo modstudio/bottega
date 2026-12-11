@@ -5,10 +5,9 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { nowIso, writeTransaction } from '../database/db.ts'
 import { enqueueRefusalOverride } from '../record/landing-outbox.ts'
+import type { OverrideType } from './refusal-override-vocabulary.ts'
 
-const REFUSAL_OVERRIDE_TYPES = ['user', 'bypass'] as const
 const REFUSAL_OVERRIDE_DISPOSITIONS = ['false-positive', 'disproportionate', 'accepted'] as const
-type RefusalOverrideType = (typeof REFUSAL_OVERRIDE_TYPES)[number]
 type RefusalOverrideDisposition = (typeof REFUSAL_OVERRIDE_DISPOSITIONS)[number]
 
 /** Facts only a landing override carries; every other override leaves them null. */
@@ -27,13 +26,15 @@ type LandingOverrideFacts = {
 
 export type RefusalOverrideInput = {
   code: string
-  type: RefusalOverrideType
+  type: OverrideType
   who: string | null
   sessionId: string | null
   subjectKind: string
   subjectId: string
   reason: string
   disposition: RefusalOverrideDisposition
+  /** The record id of the user ruling that proves a user override; one ruling passes one refusal. */
+  rulingId?: string | null
   landing?: LandingOverrideFacts
 }
 
@@ -69,6 +70,24 @@ function refusalOverrideInputRefusal(input: RefusalOverrideInput): string | null
   return null
 }
 
+/** Refuses a ruling that already passed a refusal, so one user answer is one pass. */
+function rulingSpentRefusal(database: Database, rulingId: string): string | null {
+  const used = database
+    .query<{ code: string }, [string]>('SELECT code FROM refusal_override WHERE ruling_id=?')
+    .get(rulingId)
+  if (!used) return null
+  return renderRefusal(
+    refusal(
+      'refusal-override.ruling-spent',
+      `refusing to reuse ruling ${rulingId}: it already passed ${used.code}`,
+      {
+        kind: 'edit',
+        text: 'ask the user again, record the new answer, and rerun with --ruling naming the new question',
+      },
+    ),
+  )
+}
+
 /** Records one passed refusal, queues it for the hosted record and returns its id. */
 export function recordRefusalOverride(
   database: Database,
@@ -81,12 +100,14 @@ export function recordRefusalOverride(
   const recordId = newRecordId()
   // The row and its outbox entry are one unit; a caller's own transaction nests as a savepoint.
   writeTransaction(() => {
+    const spent = input.rulingId ? rulingSpentRefusal(database, input.rulingId) : null
+    if (spent) throw new Error(spent)
     database
       .query(
         `INSERT INTO refusal_override
          (record_id,code,type,who,session_id,subject_kind,subject_id,reason,disposition,at,project,
-          project_record_id,branch,tip,tree,patch_id,zero_context_patch_id,path_set,attribution,missing_lenses)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          project_record_id,branch,tip,tree,patch_id,zero_context_patch_id,path_set,attribution,missing_lenses,ruling_id)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       )
       .run(
         recordId,
@@ -109,6 +130,7 @@ export function recordRefusalOverride(
         landing?.pathSet ?? null,
         landing?.attribution ?? null,
         landing ? JSON.stringify(landing.missingLenses) : null,
+        input.rulingId ?? null,
       )
     enqueueRefusalOverride(database, recordId, at)
   }, database)

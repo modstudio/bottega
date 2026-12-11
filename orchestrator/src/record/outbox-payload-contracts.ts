@@ -122,9 +122,11 @@ const LANDING_RECORD_PAYLOAD_CONTRACT = contract(LANDING_RECORD_PAYLOAD_COLUMNS,
   withheldFields: null,
 })
 const REFUSAL_OVERRIDE_RECORD_PAYLOAD_COLUMNS = columns(
-  'id spaceId projectId projectName machineId code type who sessionId subjectKind subjectId reason disposition at branch tip tree patchId zeroContextPatchId pathSet attribution missingLenses withheldFields createdAt updatedAt',
+  'id spaceId projectId projectName machineId code type who sessionId subjectKind subjectId reason disposition at branch tip tree patchId zeroContextPatchId pathSet attribution missingLenses rulingId withheldFields createdAt updatedAt',
 )
-const REFUSAL_OVERRIDE_RECORD_PAYLOAD_CONTRACT = contract(REFUSAL_OVERRIDE_RECORD_PAYLOAD_COLUMNS)
+const REFUSAL_OVERRIDE_RECORD_PAYLOAD_CONTRACT = contract(REFUSAL_OVERRIDE_RECORD_PAYLOAD_COLUMNS, {
+  rulingId: null,
+})
 const LANDING_REVIEW_CARRY_RECORD_PAYLOAD_COLUMNS = columns(
   'id spaceId projectId projectName machineId localId branch tip tree reviewId reviewedCommit reviewedTree patchId zeroContextPatchId oldBase newBase sessionId at createdAt updatedAt',
 )

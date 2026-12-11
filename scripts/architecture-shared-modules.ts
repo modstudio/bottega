@@ -83,6 +83,7 @@ export const sharedModules: ArchitectureModule[] = [
     './record-space-request.ts',
   ]),
   module('shared/delegation-mode.ts', []),
+  module('shared/refusal-bypass-policy.ts', []),
   module('shared/machine-config.ts', [
     '@decimalturn/toml-patch',
     'node:fs',
@@ -93,6 +94,7 @@ export const sharedModules: ArchitectureModule[] = [
     './config-directory.ts',
     './delegation-mode.ts',
     './key-store-constants.ts',
+    './refusal-bypass-policy.ts',
     './ship-to.ts',
     './secret-shaped.ts',
     './settings-permission-lists.ts',
