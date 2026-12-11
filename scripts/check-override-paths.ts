@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
+import { PASSABLE_REFUSAL_CODES } from '../orchestrator/src/refusal-override/refusal-override-policy.ts'
 import { ratchetDecision } from '../shared/ratchet.ts'
 import {
   isRefusalCall,
@@ -23,21 +24,17 @@ import {
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const BASELINE_PATH = resolve(ROOT, 'scripts/quality/override-paths.json')
 const BASELINE_FILE = 'scripts/quality/override-paths.json'
-const POLICY_FILE = 'orchestrator/src/refusal-override/refusal-override-policy.ts'
 const OVERRIDE_COMMAND_FILE = 'orchestrator/src/commands/override.ts'
 const OVERRIDE_SHAPE = /override|bypass|allow-|force-/
 
-/** Files whose option names are not counted: the entry, or a removed-flag refusal that passes nothing. A `.command('override')` is counted in every file but the override entry. */
+/** Files whose option names are not counted; each entry says why. A `.command('override')` is counted in every file but the override entry. */
 const ALLOWED_FILES: readonly string[] = [
-  'cli/override-flags.ts',
-  'orchestrator/src/cli/program.ts',
-  OVERRIDE_COMMAND_FILE,
+  // hidden removed `--allow-duplicate`, declared only to refuse it and pass nothing
+  'hub/src/task-cli.ts',
+  // removed-flag refusals: declare the retired flag only to refuse it, passing nothing
   'orchestrator/src/commands/removed-run-flags.ts',
   'orchestrator/src/commands/removed-agent-flags.ts',
-  'orchestrator/src/commands/pull-request.ts',
-  'hub/src/task-cli.ts',
 ]
-const ALLOWED_PREFIXES: readonly string[] = ['orchestrator/src/refusal-override/']
 
 type OverridePathFinding = { file: string; line: number; name: string }
 type OverridePathFindings = {
@@ -46,7 +43,7 @@ type OverridePathFindings = {
 }
 
 function allowed(file: string): boolean {
-  return ALLOWED_FILES.includes(file) || ALLOWED_PREFIXES.some((prefix) => file.startsWith(prefix))
+  return ALLOWED_FILES.includes(file)
 }
 
 function stringLiteral(node: ts.Node | undefined): string | null {
@@ -55,15 +52,22 @@ function stringLiteral(node: ts.Node | undefined): string | null {
     : null
 }
 
-/** The option name a call declares, or null when the call declares no option. */
+const OPTION_SCOPE_PREFIXES = ['orchestrator/src/commands/', 'cli/']
+const OPTION_LITERAL = /^(?:-[A-Za-z], )?--([a-z][a-z-]*)/
+const MCP_KEY_FILES = ['orchestrator/src/mcp/', 'orchestrator/src/ask/', 'hub/src/mcp.ts']
+
+function optionScope(file: string): boolean {
+  return (
+    OPTION_SCOPE_PREFIXES.some((prefix) => file.startsWith(prefix)) ||
+    (file.startsWith('orchestrator/src/') && file.endsWith('-commands.ts')) ||
+    /^hub\/src\/[^/]+-cli\.ts$/.test(file)
+  )
+}
+
+/** The long option name a call defines through its first string-literal argument, or null. */
 function declaredOption(node: ts.CallExpression | ts.NewExpression): string | null {
-  const callee = node.expression
-  const declares = ts.isNewExpression(node)
-    ? ts.isIdentifier(callee) && callee.text === 'Option'
-    : (ts.isPropertyAccessExpression(callee) && callee.name.text === 'option') ||
-      (ts.isIdentifier(callee) && callee.text === 'o')
-  const text = declares ? stringLiteral(node.arguments?.[0]) : null
-  return text?.match(/^--([a-z0-9-]+)/)?.[1] ?? null
+  const text = stringLiteral(node.arguments?.[0])
+  return text?.match(OPTION_LITERAL)?.[1] ?? null
 }
 
 function propertyKey(node: ts.PropertyAssignment): string | null {
@@ -72,7 +76,8 @@ function propertyKey(node: ts.PropertyAssignment): string | null {
 }
 
 function mcpKeyCandidate(file: string, node: ts.Node): string | null {
-  if (!file.startsWith('orchestrator/src/mcp/') || !ts.isPropertyAssignment(node)) return null
+  if (!MCP_KEY_FILES.some((prefix) => file.startsWith(prefix)) || !ts.isPropertyAssignment(node))
+    return null
   const key = propertyKey(node)
   return key && /^z\s*\./.test(node.initializer.getText()) ? key : null
 }
@@ -100,12 +105,14 @@ function overrideCommandFinding(
 }
 
 function optionFindings(file: string, text: string, skipNames: boolean): OverridePathFinding[] {
+  const scoped = optionScope(file)
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   const found: OverridePathFinding[] = []
   const visit = (node: ts.Node): void => {
-    if (!skipNames && (ts.isCallExpression(node) || ts.isNewExpression(node))) {
+    if (!skipNames && scoped && (ts.isCallExpression(node) || ts.isNewExpression(node))) {
       const option = declaredOption(node)
-      if (option) found.push(...nameFinding(file, source, node, `--${option}`))
+      const literal = node.arguments?.[0]
+      if (option && literal) found.push(...nameFinding(file, source, literal, `--${option}`))
     }
     const key = skipNames ? null : mcpKeyCandidate(file, node)
     if (key) found.push(...nameFinding(file, source, node, `--${key.replaceAll('_', '-')}`))
@@ -116,30 +123,10 @@ function optionFindings(file: string, text: string, skipNames: boolean): Overrid
   return found
 }
 
-/** The non-hook passable codes, read from the policy file's literal list. */
-function passableCodes(text: string): Set<string> {
-  const source = ts.createSourceFile(POLICY_FILE, text, ts.ScriptTarget.Latest, true)
-  const codes = new Set<string>()
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === 'NON_HOOK_PASSABLE_CODES' &&
-      node.initializer
-    ) {
-      const list = ts.isAsExpression(node.initializer)
-        ? node.initializer.expression
-        : node.initializer
-      if (ts.isArrayLiteralExpression(list))
-        for (const element of list.elements) {
-          const code = stringLiteral(element)
-          if (code) codes.add(code)
-        }
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(source)
-  return codes
+/** A remedy argument that carries the override form: `overrideRemedy(` or the hub pass port's `.remedy(`. */
+function namesOverrideRemedy(remedy: ts.Expression | undefined): boolean {
+  const text = remedy?.getText() ?? ''
+  return text.includes('overrideRemedy(') || text.includes('.remedy(')
 }
 
 function remedyFindings(file: string, text: string, codes: ReadonlySet<string>) {
@@ -149,7 +136,7 @@ function remedyFindings(file: string, text: string, codes: ReadonlySet<string>) 
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && isRefusalCall(node.expression, bindings)) {
       const code = stringLiteral(node.arguments[0])
-      if (code && codes.has(code) && node.arguments.length < 3)
+      if (code && codes.has(code) && !namesOverrideRemedy(node.arguments[2]))
         found.push({ file, line: lineOf(source, node), name: code })
     }
     ts.forEachChild(node, visit)
@@ -160,15 +147,14 @@ function remedyFindings(file: string, text: string, codes: ReadonlySet<string>) 
 
 export function overridePathFindings(
   files: Readonly<Record<string, string>>,
+  codes: ReadonlySet<string>,
 ): OverridePathFindings {
   const options: OverridePathFinding[] = []
   const remedies: OverridePathFinding[] = []
-  const policy = files[POLICY_FILE]
-  const codes = policy ? passableCodes(policy) : new Set<string>()
   for (const [file, text] of Object.entries(files)) {
     if (!productionPath(file)) continue
     options.push(...optionFindings(file, text, allowed(file)))
-    if (codes.size) remedies.push(...remedyFindings(file, text, codes))
+    remedies.push(...remedyFindings(file, text, codes))
   }
   return { options, remedies }
 }
@@ -217,7 +203,7 @@ function check(): boolean {
     refusalSourceFiles().map((path) => [path, readFileSync(resolve(ROOT, path), 'utf8')]),
   )
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { count: number }
-  const findings = overridePathFindings(files)
+  const findings = overridePathFindings(files, new Set<string>(PASSABLE_REFUSAL_CODES))
   const violations = overridePathViolations(findings, baseline)
   const total = findings.options.length + findings.remedies.length
   if (violations.length) {
