@@ -53,22 +53,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './run-control.ts',
     './run-retry-workspace.ts',
   ]),
-  module('orchestrator/src/dispatch/keyed-run-cursor-admission.ts', [
-    '../../../shared/brand.ts',
-    '../../../shared/refusal.ts',
-    '../workflow/workflow-cursor-format.ts',
-  ]),
-  module('orchestrator/src/dispatch/keyed-run-cursor-admission-adapter.ts', [
-    '../caller-classification.ts',
-    '../database/db.ts',
-    '../events.ts',
-    '../jobs/jobs.ts',
-    '../project/project-read.ts',
-    '../question-store/question-store-read.ts',
-    '../run/run-claim-inheritance.ts',
-    '../run/run-root-record.ts',
-    './keyed-run-cursor-admission.ts',
-  ]),
   module('orchestrator/src/transport/quota-readings.ts', []),
   module('orchestrator/src/transport/codex-account.ts', [
     'node:fs',

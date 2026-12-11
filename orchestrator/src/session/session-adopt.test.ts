@@ -90,7 +90,7 @@ test('refuses self, a live owner, and unestablished liveness', () => {
       machine,
     }),
   ).toThrow(
-    /session unknown-owner owner process evidence could not be established \(process candidates unknown; last_seen unknown\), so neither standard nor cut-off consent can apply\nrefusal: session\.adopt-owner-unproven\ncleared by: if that session has a resume brief[\s\S]*cleared by: rerun with bottega --override session\.adopt-owner-unproven --reason/,
+    /session unknown-owner owner process evidence could not be established \(process candidates unknown; last_seen unknown\), so neither standard nor cut-off consent can apply\nrefusal: session\.adopt-owner-unproven\ncleared by: if that session has a resume brief[\s\S]*cleared by: rerun with \S+ --override session\.adopt-owner-unproven --reason/,
   )
 })
 

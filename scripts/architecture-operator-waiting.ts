@@ -12,7 +12,36 @@ const module = (file: string, allowed: string[]): OperatorWaitingModule => ({
 })
 
 export const operatorWaitingModules: OperatorWaitingModule[] = [
-  module('orchestrator/src/commands/run-message-options.ts', ['commander', './support.ts']),
+  module('orchestrator/src/commands/run-message-options.ts', [
+    'commander',
+    './removed-run-flags.ts',
+    './support.ts',
+  ]),
+  module('orchestrator/src/commands/removed-run-flags.ts', [
+    'commander',
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-override/refusal-override-policy.ts',
+  ]),
+  module('orchestrator/src/dispatch/keyed-run-cursor-admission.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-override/refusal-override-policy.ts',
+    '../workflow/workflow-cursor-format.ts',
+  ]),
+  module('orchestrator/src/dispatch/keyed-run-cursor-admission-adapter.ts', [
+    '../caller-classification.ts',
+    '../database/db.ts',
+    '../events.ts',
+    '../jobs/jobs.ts',
+    '../project/project-read.ts',
+    '../question-store/question-store-read.ts',
+    '../refusal-override/refusal-override-pass.ts',
+    '../refusal-override/refusal-override.ts',
+    '../run/run-claim-inheritance.ts',
+    '../run/run-root-record.ts',
+    './keyed-run-cursor-admission.ts',
+  ]),
   module('orchestrator/src/run/run-message-commands.ts', [
     '../../../shared/brand.ts',
     '../../../shared/orch-contract.ts',
