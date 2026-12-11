@@ -44,6 +44,8 @@ export const agentProbeModules = [
     '../../../shared/refusal.ts',
     '../jobs/jobs.ts',
     '../refusal-error.ts',
+    '../refusal-override/refusal-override-pass.ts',
+    '../refusal-override/refusal-override-policy.ts',
     '../route/route.ts',
     './agent-capacity-loss.ts',
     './agent-registry.ts',

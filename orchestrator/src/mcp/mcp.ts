@@ -69,6 +69,7 @@ import {
   type WorkflowTextDocumentPorts,
 } from '../workflow/workflow-text-copy.ts'
 import { composeWorkflow, listResolvedWorkflows } from '../workflow/workflows.ts'
+import { fileIssueTaskNewArgv } from './file-issue-argv.ts'
 import { fileNote, hubOutput } from './hub-notes.ts'
 import { registerBoardTools } from './mcp-board-tools.ts'
 import { scopeMcpToolCallers, wrapMcpToolHandlers } from './mcp-caller.ts'
@@ -388,18 +389,7 @@ export async function fileIssue(
   const body = issueBody(input, context, duplicateRecord)
   let stdout: string
   try {
-    stdout = await hubOutput([
-      'task',
-      'new',
-      '--project',
-      PLATFORM_SLUG,
-      '--title',
-      title,
-      '--body',
-      body,
-      '--allow-duplicate',
-      'orchestrator file_issue',
-    ])
+    stdout = await hubOutput(fileIssueTaskNewArgv(title, body))
   } catch (error) {
     throw new Error(
       `could not file issue through hub: ${error instanceof Error ? error.message : String(error)}`,

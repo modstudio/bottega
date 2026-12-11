@@ -17,6 +17,11 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     './removed-run-flags.ts',
     './support.ts',
   ]),
+  module('orchestrator/src/commands/removed-agent-flags.ts', [
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
+    '../refusal-override/refusal-override-policy.ts',
+  ]),
   module('orchestrator/src/commands/removed-run-flags.ts', [
     'commander',
     '../../../shared/brand.ts',

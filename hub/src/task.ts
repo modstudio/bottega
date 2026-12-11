@@ -14,6 +14,7 @@ import { type BranchPruneResult, classifyTaskBranches } from './orch.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
 import { projects } from './projects.ts'
 import type { PushedComment } from './push-contract.ts'
+import { refusalPass } from './refusal-pass-port.ts'
 import type { Attribution } from './task-attribution.ts'
 import { commentAuthorDecision, UNATTRIBUTED } from './task-attribution.ts'
 import { cacheCreatedHostedTask } from './task-cache.ts'
@@ -72,6 +73,20 @@ export class DuplicateTaskError extends Error {
     super('possible duplicate tasks')
     this.candidates = candidates
   }
+}
+
+/**
+ * Refuses a create whose title matches existing tasks, unless the override entry passes the refusal
+ * for this title. The candidates are already chosen; this is the caller's step on them.
+ */
+export function refuseUnpassedDuplicates(
+  candidates: DuplicateCandidate[],
+  title: string,
+  skipDuplicateCheck?: boolean,
+): void {
+  if (!candidates.length || skipDuplicateCheck) return
+  if (refusalPass().pass('task.possible-duplicate', { kind: 'title', id: title })) return
+  throw new DuplicateTaskError(candidates)
 }
 
 export class StaleTaskBodyError extends Error {
@@ -207,10 +222,8 @@ export function createLocalTaskInTransaction(
     closedAt?: string | null
   },
   options: {
-    allowDuplicateReason?: string
     skipDuplicateCheck?: boolean
     afterDuplicateSearch?: () => void
-    attribution?: Attribution
   } = {},
 ): TaskRow {
   const project = registeredProject(input.project)
@@ -236,14 +249,7 @@ export function createLocalTaskInTransaction(
     input.title,
   )
   options.afterDuplicateSearch?.()
-  if (options.allowDuplicateReason !== undefined && !options.allowDuplicateReason.trim())
-    throw new Error('--allow-duplicate requires a non-empty reason')
-  if (
-    candidates.length &&
-    options.allowDuplicateReason === undefined &&
-    !options.skipDuplicateCheck
-  )
-    throw new DuplicateTaskError(candidates)
+  refuseUnpassedDuplicates(candidates, input.title, options.skipDuplicateCheck)
   const at = input.openedAt ?? nowIso()
   const closedAt = input.closedAt ?? (category === 'done' ? at : null)
   const updatedAt = input.closedAt ?? input.openedAt ?? at
@@ -274,25 +280,6 @@ export function createLocalTaskInTransaction(
       at,
       updatedAt,
     )
-  if (options.allowDuplicateReason !== undefined) {
-    conn
-      .query(
-        `INSERT INTO task_comment (record_id,task_key,task_record_id,body,created_at,updated_at,
-         actor_user_id,actor_name,agent,run_id) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      )
-      .run(
-        newRecordId(),
-        key,
-        recordId,
-        options.allowDuplicateReason,
-        updatedAt,
-        updatedAt,
-        options.attribution?.actorUserId ?? null,
-        options.attribution?.actorName ?? null,
-        options.attribution?.agent ?? null,
-        options.attribution?.runId ?? null,
-      )
-  }
   const row = conn.query<TaskRow, [string]>(`SELECT * FROM task WHERE record_id = ?`).get(recordId)
   if (!row) throw new Error(missingTaskRecordLine(recordId))
   return row
@@ -432,11 +419,9 @@ export async function createTask(
     closedAt?: string | null
   },
   options: {
-    allowDuplicateReason?: string
     afterDuplicateSearch?: () => void
     hosted?: HostedOptions
     skipDuplicateCheck?: boolean
-    attribution?: Attribution
   } = {},
 ): Promise<TaskRow> {
   if (!input.title.trim()) throw new Error('task title is required')
@@ -462,14 +447,7 @@ export async function createTask(
   void prefix
   const candidates = duplicateCandidates(await listTasks({ project: input.project }), input.title)
   options.afterDuplicateSearch?.()
-  if (options.allowDuplicateReason !== undefined && !options.allowDuplicateReason.trim())
-    throw new Error('--allow-duplicate requires a non-empty reason')
-  if (
-    candidates.length &&
-    options.allowDuplicateReason === undefined &&
-    !options.skipDuplicateCheck
-  )
-    throw new DuplicateTaskError(candidates)
+  refuseUnpassedDuplicates(candidates, input.title, options.skipDuplicateCheck)
   const hosted = await hostedCreateTask(
     {
       project: input.project,
@@ -484,30 +462,11 @@ export async function createTask(
     },
     hostedOptionsForProject(input.project, options.hosted),
   )
-  const commentAt = nowIso()
-  const duplicateComment = options.allowDuplicateReason
-    ? pushedComment(
-        hostedTaskRow(hosted),
-        options.allowDuplicateReason,
-        commentAt,
-        options.attribution ?? UNATTRIBUTED,
-      )
-    : null
-  if (duplicateComment) await sendTaskCommentRecord(duplicateComment, { hosted: options.hosted })
   const applied = applyHostedWriteLocally(
     `${hosted.key} was created in the hosted record; its local copy will arrive on the next record pull`,
     () =>
       writeTransaction((conn) => {
         cacheCreatedHostedTask(conn, hosted)
-        if (duplicateComment)
-          writeLocalComment(
-            conn,
-            { key: hosted.key, record_id: hosted.id },
-            duplicateComment.body,
-            commentAt,
-            options.attribution ?? UNATTRIBUTED,
-            duplicateComment.id,
-          )
       }),
   )
   return applied

@@ -1,13 +1,14 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import type { Command } from 'commander'
+import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { renderRefusal } from '../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
 import { PresenceOption } from './cli-command.ts'
 import { requireDatabase } from './db.ts'
 import { credentials, Mcp, trackerCredentialRefusal } from './mcp.ts'
 import { projects } from './projects.ts'
+import { refusalPass } from './refusal-pass-port.ts'
 import {
   createTask,
   DuplicateTaskError,
@@ -41,7 +42,7 @@ import {
 
 type TaskOptions = {
   abandon?: string
-  allowDuplicate?: string
+  allowDuplicate?: string | boolean
   assignee?: string
   body?: string
   bodyFile?: string
@@ -98,11 +99,27 @@ function taskBody(options: TaskOptions): string | undefined {
   return options.body === undefined ? undefined : required(options, 'body')
 }
 
+/** Refuses the removed `--allow-duplicate`, naming the entry form that replaces it. Passes nothing. */
+function refuseRemovedAllowDuplicate(options: TaskOptions): void {
+  if (options.allowDuplicate === undefined) return
+  throw new Error(
+    renderRefusal(
+      refusal(
+        'task.allow-duplicate-removed',
+        'refusing --allow-duplicate on task new: it was removed and passes nothing',
+        {
+          kind: 'edit',
+          text: `${refusalPass().remedy('task.possible-duplicate').text}; for example ${PLATFORM_SLUG} --override task.possible-duplicate --reason "<why>" task new ...`,
+        },
+      ),
+    ),
+  )
+}
+
 async function createTaskCommand(options: TaskOptions): Promise<void> {
   const project = required(options, 'project')
   const title = required(options, 'title')
   const body = taskBody(options)
-  const override = options.allowDuplicate
   const delay = Number(process.env.BOTTEGA_TEST_DUPLICATE_DELAY_MS ?? 0)
   const afterDuplicateSearch =
     delay > 0
@@ -113,8 +130,6 @@ async function createTaskCommand(options: TaskOptions): Promise<void> {
         }
       : undefined
   try {
-    if (override !== undefined && !override.trim())
-      throw new Error('--allow-duplicate requires a non-empty reason')
     const input = {
       project,
       title,
@@ -123,7 +138,6 @@ async function createTaskCommand(options: TaskOptions): Promise<void> {
       parent: options.parent,
     }
     const trackerKey = await createTrackerOwnedTask(input, {
-      allowDuplicateReason: override,
       afterDuplicateSearch,
     })
     if (trackerKey) console.log(trackerKey)
@@ -131,9 +145,7 @@ async function createTaskCommand(options: TaskOptions): Promise<void> {
       console.log(
         (
           await createTask(input, {
-            allowDuplicateReason: override,
             afterDuplicateSearch,
-            attribution: await machineAttribution(),
           })
         ).key,
       )
@@ -215,13 +227,16 @@ function registerTaskCreationCommands(task: Command): void {
   commonBody(
     task
       .command('new')
-      .description('create a task in its configured destination')
+      .description(
+        `create a task in its configured destination; a possible duplicate passes only through ${PLATFORM_SLUG} --override task.possible-duplicate --reason <why> task new ...`,
+      )
       .option('--project <X>', 'name the task project')
       .option('--title <text>', 'set the task title')
       .option('--status <Y>', 'set the initial task status')
       .option('--parent <key>', 'set the parent task key')
-      .option('--allow-duplicate <reason>', 'allow a possible duplicate for this reason'),
+      .addOption(new Option('--allow-duplicate [reason]').hideHelp()),
   ).action(async (_options, command) => {
+    refuseRemovedAllowDuplicate(taskOptions(command))
     open()
     await createTaskCommand(taskOptions(command))
   })

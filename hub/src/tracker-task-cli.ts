@@ -3,7 +3,7 @@ import { formatCollectLeaseRefusal, type LeaseGuard, withLease } from './collect
 import { observeTrackerTask } from './ingest/trackers.ts'
 import { credentials, Mcp, trackerCredentialRefusal } from './mcp.ts'
 import { projects, type RegisteredProject } from './projects.ts'
-import { DuplicateTaskError, duplicateCandidates, listTasks, showTask } from './task.ts'
+import { duplicateCandidates, listTasks, refuseUnpassedDuplicates, showTask } from './task.ts'
 import { projectOwningTaskKey, taskProjectResolutionRefusal } from './task-identity.ts'
 import { type TrackerConnection, withTrackerConnection } from './tracker-connection.ts'
 import {
@@ -137,7 +137,6 @@ export async function refreshTrackerTask(
 export async function createTrackerOwnedTask(
   input: TrackerOwnedTaskInput,
   options: {
-    allowDuplicateReason?: string
     afterDuplicateSearch?: () => void
     readCredentials?: typeof credentials
     connect?: (url: string, token: string) => Promise<TrackerConnection>
@@ -150,8 +149,7 @@ export async function createTrackerOwnedTask(
   const task = trackerTaskInput(project, input)
   const candidates = duplicateCandidates(await listTasks({ project: input.project }), input.title)
   options.afterDuplicateSearch?.()
-  if (candidates.length && options.allowDuplicateReason === undefined)
-    throw new DuplicateTaskError(candidates)
+  refuseUnpassedDuplicates(candidates, input.title)
 
   if (!project.settings.tracker)
     throw new Error(`project ${project.name} has no usable tracker configured`)

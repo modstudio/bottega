@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import { Command } from 'commander'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../shared/brand.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
-import { handleTaskClosedWithResidue } from './task-cli.ts'
+import { handleTaskClosedWithResidue, registerTaskCommands } from './task-cli.ts'
 import { TaskClosedWithResidueError } from './task-closed-residue.ts'
 import type { TaskRow } from './task-row.ts'
 
@@ -56,5 +57,20 @@ describe('task closed residue output', () => {
     expect(process.exitCode).toBe(0)
     expect(stdout).toEqual([])
     expect(stderr).toEqual([])
+  })
+})
+
+describe('task new removed duplicate flag', () => {
+  test('refuses --allow-duplicate with the entry form as its remedy', async () => {
+    const program = new Command().exitOverride()
+    registerTaskCommands(program)
+    const error = await program
+      .parseAsync(
+        ['task', 'new', '--project', 'x', '--title', 't', '--allow-duplicate', 'because'],
+        { from: 'user' },
+      )
+      .catch((caught) => caught)
+    expect(String(error.message)).toContain('refusal: task.allow-duplicate-removed')
+    expect(String(error.message)).toContain(`${PLATFORM_SLUG} --override <code> --reason`)
   })
 })
