@@ -6,6 +6,24 @@ import type { ConfigValue } from './record-client.ts'
 import { ConfigValueRecordClientError } from './record-client.ts'
 import { createConfigStore } from './service.ts'
 
+function deleteFixtureRow(
+  rows: Array<ConfigValue & { ownerSpaceId: string }>,
+  address: Pick<ConfigValue, 'path' | 'scope' | 'projectId' | 'mode' | 'environment'>,
+  destination: { destinationSpaceId: string },
+) {
+  const index = rows.findIndex(
+    (row) =>
+      row.ownerSpaceId === destination.destinationSpaceId &&
+      row.path === address.path &&
+      row.scope === address.scope &&
+      row.projectId === address.projectId &&
+      row.mode === address.mode &&
+      row.environment === address.environment,
+  )
+  if (index >= 0) rows.splice(index, 1)
+  return { deleted: true as const }
+}
+
 export function configStoreFixture(
   input: { preferences?: CredentialPreferencePayload[]; failOpen?: boolean } = {},
 ) {
@@ -70,17 +88,7 @@ export function configStoreFixture(
       address: Pick<ConfigValue, 'path' | 'scope' | 'projectId' | 'mode' | 'environment'>,
       destination: { destinationSpaceId: string },
     ) {
-      const index = rows.findIndex(
-        (row) =>
-          row.ownerSpaceId === destination.destinationSpaceId &&
-          row.path === address.path &&
-          row.scope === address.scope &&
-          row.projectId === address.projectId &&
-          row.mode === address.mode &&
-          row.environment === address.environment,
-      )
-      if (index >= 0) rows.splice(index, 1)
-      return { deleted: true as const }
+      return deleteFixtureRow(rows, address, destination)
     },
   }
   const store = createConfigStore({

@@ -2,8 +2,8 @@
 /** Decides endpoint authentication from an agent's stored reference and resolves that reference at launch. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { parseConfigPath } from '../../../shared/config-store.ts'
+import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import { credentialPayerFromScope } from '../../../shared/credential-resolution.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import { secretResolutionFailure } from '../../../shared/secret-resolution-failure.ts'
