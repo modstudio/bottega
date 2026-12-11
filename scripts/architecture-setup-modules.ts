@@ -475,6 +475,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../canon/user-canon-home-files.ts',
       '../settings/settings-files.ts',
       '../settings/settings-machine-apply.ts',
+      '../settings/settings-machine-apply-runtime.ts',
       '../settings/settings-machine-hooks.ts',
       '../settings/settings-user-row.ts',
       './setup-install-verify.ts',

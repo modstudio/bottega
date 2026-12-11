@@ -94,6 +94,7 @@ function deps() {
     runsDirectory: join(root, 'runs'),
     workerProcess: () => false,
     owner: async () => OWNER,
+    inUseHarnesses: () => ['codex'],
     projectPaths: () => [],
     claudeMcpPort: () => ({
       bin: 'claude',
@@ -866,7 +867,22 @@ describe('settings apply', () => {
       outcome: 'refused',
       detail: expect.stringContaining('changed after planning'),
     })
-    expect(results.slice(1, -1).every((result) => result.outcome === 'applied')).toBe(true)
+    expect(results.slice(1)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          target: expect.stringContaining('canon claude'),
+          outcome: 'applied',
+        }),
+        expect.objectContaining({
+          target: expect.stringContaining('canon codex'),
+          outcome: 'applied',
+        }),
+        expect.objectContaining({
+          target: expect.stringContaining('canon grok'),
+          outcome: 'skipped',
+        }),
+      ]),
+    )
   })
 
   test('refuses from an orchestrator worker before reading documents or opening writable state', async () => {
@@ -875,6 +891,7 @@ describe('settings apply', () => {
         { check: true },
         {
           workerProcess: () => true,
+          inUseHarnesses: () => [],
         },
       ),
     ).rejects.toThrow('refusing settings apply from an orchestrator worker run')
@@ -891,6 +908,7 @@ describe('settings apply', () => {
           },
           local: db(),
           workerProcess: () => false,
+          inUseHarnesses: () => [],
           runningFromRegisteredMainCheckout: false,
           registeredMainCheckout: root,
           binaryRepositoryRoot: root,
@@ -911,6 +929,7 @@ describe('settings apply', () => {
           },
           local: db(),
           workerProcess: () => false,
+          inUseHarnesses: () => [],
           runningFromRegisteredMainCheckout: false,
           registeredMainCheckout: '/projects/main',
         },

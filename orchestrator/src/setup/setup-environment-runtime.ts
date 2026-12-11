@@ -33,11 +33,11 @@ import {
   restoreStoredSettingsEnvironmentNames,
 } from '../settings/settings-apply-commands.ts'
 import {
-  applyMachineSettings,
   type MachineSettingsApplyResult,
   settingsApplyDecision,
   settingsApplyResultWaitsForSignIn,
 } from '../settings/settings-machine-apply.ts'
+import { applyCurrentMachineSettings } from '../settings/settings-machine-apply-runtime.ts'
 import {
   processEnvironmentNameMigration,
   replacementEnvironmentName,
@@ -376,7 +376,7 @@ export const setupEnvironmentService = {
           if (recordSessionUnavailable) return false
           let results: MachineSettingsApplyResult[]
           try {
-            results = await applyMachineSettings({ check: false })
+            results = await applyCurrentMachineSettings({ check: false })
           } catch (error) {
             if (waitOnSessionError(error)) return false
             throw error

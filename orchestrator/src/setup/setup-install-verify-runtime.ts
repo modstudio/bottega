@@ -17,11 +17,11 @@ import {
   userSettingsPath,
 } from '../settings/settings-files.ts'
 import {
-  applyMachineSettings,
   type MachineSettingsApplyResult,
   settingsApplyDecision,
   settingsApplyLockSkipped,
 } from '../settings/settings-machine-apply.ts'
+import { applyCurrentMachineSettings } from '../settings/settings-machine-apply-runtime.ts'
 import {
   productHookDeclarationsForSubagentChoice,
   SCRIPT_FILES,
@@ -135,7 +135,9 @@ export async function applySetupInstallVerify(
   const prepareRuntime =
     adapters.prepareRuntime ?? (() => runtimeAssetPath('orchestrator/hooks/session-start.py'))
   prepareRuntime()
-  const results = await (adapters.applySettings ?? (() => applyMachineSettings({ check: false })))()
+  const results = await (
+    adapters.applySettings ?? (() => applyCurrentMachineSettings({ check: false }))
+  )()
   if (results.some(settingsApplyLockSkipped)) {
     throw new Error(
       `settings apply skipped: another settings apply holds the settings-apply lock; ` +

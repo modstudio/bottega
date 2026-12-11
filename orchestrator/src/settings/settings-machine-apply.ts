@@ -22,7 +22,6 @@ import {
   userCanonHomePlanDrift,
   userCanonHomesFromEnvironment,
 } from '../canon/user-canon-home-files.ts'
-import { agentRows } from '../agent/agent-registry.ts'
 import { db } from '../database/db.ts'
 import { getDocStore as getDoc, listDocsStore as listDocs } from '../doc/doc-read-store.ts'
 import { readHostedUserSettingsDocuments, signedInDocOwner } from '../doc/docs.ts'
@@ -30,7 +29,6 @@ import { tryKernelLease } from '../project/project-lock.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
 import { resolveSetupClaudeMcpBin } from '../setup/setup-claude-mcp-bin.ts'
-import { neededHarnesses } from '../setup/harness-install-prerequisites.ts'
 import {
   type ClaudeMcpRegistrationAsyncPort,
   mutateClaudeMcpRegistration,
@@ -150,7 +148,9 @@ type ApplyOverrides = Partial<Dependencies> & {
   binaryRepositoryRoot?: string | null
 }
 
-function dependencies(overrides: Partial<Dependencies>): Dependencies {
+function dependencies(
+  overrides: Partial<Dependencies> & Pick<Dependencies, 'inUseHarnesses'>,
+): Dependencies {
   const local = overrides.local ?? db(true)
   return {
     environment: process.env,
@@ -160,7 +160,6 @@ function dependencies(overrides: Partial<Dependencies>): Dependencies {
     runsDirectory: resolveRunsDirectory(process.env),
     applySettings: applySettingsWrite,
     applyCanon: applyUserCanonHomePlans,
-    inUseHarnesses: () => neededHarnesses(agentRows()).map(({ harness }) => harness),
     projectPaths: () =>
       local
         .query<{ path: string }, []>(
@@ -451,7 +450,7 @@ function applyUserCanon(
     })
   if (planned.some((item) => item.error !== undefined)) {
     return [
-      ...planned.map((item) =>
+      ...planned.map<MachineSettingsApplyResult>((item) =>
         item.error === undefined
           ? {
               target: item.target,
@@ -468,7 +467,7 @@ function applyUserCanon(
   const decision = decideUserCanonHomePlanApplication(rows.length, plans)
   if (decision.action === 'refuse-empty-store') {
     return [
-      ...planned.map((item) => ({
+      ...planned.map<MachineSettingsApplyResult>((item) => ({
         target: item.target,
         outcome: 'refused',
         condition: 'empty-user-canon-store',
@@ -482,7 +481,7 @@ function applyUserCanon(
   const drift = new Map(planned.map((item) => [item.target, userCanonHomePlanDrift(item.plan!)]))
   if (check) {
     return [
-      ...planned.map((item) => ({
+      ...planned.map<MachineSettingsApplyResult>((item) => ({
         target: item.target,
         outcome: drift.get(item.target)! > 0 ? 'applied' : 'current',
         detail: drift.get(item.target)! > 0 ? 'would apply' : undefined,
@@ -495,7 +494,7 @@ function applyUserCanon(
     const applied = deps.applyCanon(decision.plans, deps.environment)
     let backupOffset = 0
     return [
-      ...planned.map((item) => {
+      ...planned.map<MachineSettingsApplyResult>((item) => {
         const changed = drift.get(item.target)! > 0
         if (!changed) return { target: item.target, outcome: 'current', changed: false }
         const backupCount =
@@ -520,7 +519,7 @@ function applyUserCanon(
 
 export async function applyMachineSettings(
   input: { check: boolean },
-  overrides: ApplyOverrides = {},
+  overrides: ApplyOverrides & Pick<Dependencies, 'inUseHarnesses'>,
 ): Promise<MachineSettingsApplyResult[]> {
   const workerProcess =
     overrides.workerProcess ?? (() => isOrchWorkerProcess(process.env, process.pid))
