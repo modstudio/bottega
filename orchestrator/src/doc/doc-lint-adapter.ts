@@ -1,7 +1,7 @@
 // concern: doc-lint
 /** Gathers registered checkout trees for the pure stored-document lint decision. */
 import { existsSync } from 'node:fs'
-import { type DocForm, type DocKind, type DocStatus } from '../../../shared/docs.ts'
+import type { DocForm, DocKind, DocStatus } from '../../../shared/docs.ts'
 import { gitAt } from '../../../shared/git.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { canonGitRoot, collectCanonLintInput } from '../canon/canon-files.ts'
@@ -139,11 +139,10 @@ export function storedDocLintRefusal(
     : findings
   const shapeRefusal = docShapeRefusal(doc, introduced)
   if (shapeRefusal) {
-    return refusal(
-      shapeRefusal.code,
-      shapeRefusal.condition,
-      overrideRemedy(shapeRefusal.code),
-    )
+    return {
+      ...shapeRefusal,
+      remedies: [overrideRemedy(shapeRefusal.code)],
+    }
   }
   const lintRefusal = docLintRefusal(doc, introduced)
   return lintRefusal ? refusal('doc.lint', lintRefusal, []) : null

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { CanonLintInput } from '../canon/canon-lint.ts'
 import {
+  DOC_SHAPE_REFUSALS,
   type DocReferenceProject,
   docLintProfile,
   introducedDocFindings,
@@ -40,6 +41,10 @@ const doc = (body: string, extra: Partial<Parameters<typeof lintDoc>[0]> = {}) =
 })
 
 describe('stored document lint', () => {
+  test('shape rules own their refusal code and condition builder in one table', () => {
+    expect(Object.keys(DOC_SHAPE_REFUSALS)).toEqual(['doc/form-missing', 'doc/word-limit'])
+  })
+
   test('project articles require a form while other scopes do not', () => {
     expect(lintDoc(doc('Current prose.', { kind: 'article', form: null }))).toContainEqual({
       line: 1,
