@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 
 from hook_paths import bottega_bin, configured_bottega_bin
 
+GRANT_BIN = "bottega"
 REGISTRY_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "shared", "hook-refusals.json")
 LOOKUP_TIMEOUT_SECONDS = 10
 
@@ -42,14 +44,18 @@ def entry_binary(env=None) -> str:
 def grant_command(code: str, subject_id: str, path: str = REGISTRY_PATH) -> str:
     """The exact `override grant` command for this refusal and subject, from the registry template."""
     entry = registry_entry(code, path)
+    quoted_id = shlex.quote(subject_id)
     if not entry or not entry.get("remedy"):
-        return f"bottega --override {code} --reason <why the refusal does not apply> override grant --code {code} --subject-id {subject_id}"
+        return (
+            f"{GRANT_BIN} --override {code} --reason <why the refusal does not apply> "
+            f"override grant --code {code} --subject-kind <kind> --subject-id {quoted_id}"
+        )
     return (
         entry["remedy"]
-        .replace("{bin}", "bottega")
+        .replace("{bin}", GRANT_BIN)
         .replace("{code}", code)
         .replace("{kind}", entry.get("subjectKind") or "")
-        .replace("{id}", subject_id)
+        .replace("{id}", quoted_id)
     )
 
 

@@ -13,7 +13,7 @@ beforeAll(() => {
 })
 afterEach(() => installOverrideRequest(null))
 
-const BRANCH = 'DEV-2806-pre-push'
+const BRANCH = 'DEV-2806-admission'
 const identity = { patchId: 'patch', zeroContextPatchId: 'patch' }
 
 function verdictFor(head: string): ReviewFunnelVerdict {
@@ -21,7 +21,7 @@ function verdictFor(head: string): ReviewFunnelVerdict {
     policyVersion: 'builtin',
     mode: 'evaluate',
     change: {
-      project: 'pre-push-fixture',
+      project: 'admission-fixture',
       taskKey: 'DEV-2806',
       branch: BRANCH,
       head,
@@ -38,20 +38,20 @@ function verdictFor(head: string): ReviewFunnelVerdict {
   } as unknown as ReviewFunnelVerdict
 }
 
-test('a recorded triage-incomplete override admits the pushed tip, also after a rebase', () => {
+test('the admission decision credits a recorded override to the pushed tip and to the rebased tip', () => {
   const database = db()
   const project = database
     .query<{ record_id: string }, []>(
       `INSERT INTO project (record_id,name,path,stack,canon,settings,retired_at)
-       VALUES ('01990000-0000-7000-8000-0000000000d1','pre-push-fixture','/tmp/pre-push-fixture',NULL,0,'{"trunk":"main"}',NULL)
+       VALUES ('01990000-0000-7000-8000-0000000000d1','admission-fixture','/tmp/admission-fixture',NULL,0,'{"trunk":"main"}',NULL)
        RETURNING record_id`,
     )
     .get()!
   const change: PullRequestChange = {
     project: {
       recordId: project.record_id,
-      name: 'pre-push-fixture',
-      path: '/tmp/pre-push-fixture',
+      name: 'admission-fixture',
+      path: '/tmp/admission-fixture',
       stack: null,
       canon: false,
       retiredAt: null,
@@ -61,7 +61,7 @@ test('a recorded triage-incomplete override admits the pushed tip, also after a 
     tip: 'tip-before',
     base: 'base',
     tree: 'tree-before',
-    group: { project: 'pre-push-fixture', branch: BRANCH, ...identity, pathSet: ['a.ts'] },
+    group: { project: 'admission-fixture', branch: BRANCH, ...identity, pathSet: ['a.ts'] },
     tier: 3,
     applicability: { lenses: ['correctness'] },
   }
@@ -80,7 +80,7 @@ test('a recorded triage-incomplete override admits the pushed tip, also after a 
   expect(
     decideAdmission(
       verdictFor('tip-before'),
-      readLandingOverridesForBranch(database, 'pre-push-fixture', BRANCH),
+      readLandingOverridesForBranch(database, 'admission-fixture', BRANCH),
     ).complete,
   ).toBe(false)
 
@@ -98,7 +98,7 @@ test('a recorded triage-incomplete override admits the pushed tip, also after a 
     ),
   ).toBe(true)
 
-  const overrides = readLandingOverridesForBranch(database, 'pre-push-fixture', BRANCH)
+  const overrides = readLandingOverridesForBranch(database, 'admission-fixture', BRANCH)
   const pushed = decideAdmission(verdictFor('tip-before'), overrides)
   expect(pushed.complete).toBe(true)
   expect(pushed.overrideId).not.toBeNull()

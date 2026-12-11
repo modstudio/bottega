@@ -35,7 +35,7 @@ test('a hook code with the entry records one accepted row for its subject', () =
     installOverrideRequest({
       code: entry.code as never,
       reason: 'it does not apply',
-      type: 'bypass',
+      type: entry.policy === 'user-only' ? 'user' : 'bypass',
       rulingId: null,
     })
     const result = grantHookOverride(
@@ -83,15 +83,34 @@ test('a non-hook code is refused with the remedy to pass it on its own verb', ()
     expect(renderRefusal(result.refusal)).toContain('pass it on the verb that raised it')
 })
 
-test('a never hook code and a wrong subject kind are refused', () => {
+test('a never hook code is refused with its recorded reason and no override form', () => {
+  const entry = HOOK_REFUSALS.find((candidate) => candidate.code === 'hook.attribution-refused')!
   const never = grantHookOverride(
-    { code: 'hook.attribution-refused', subjectKind: 'x', subjectId: 'x' },
+    { code: entry.code, subjectKind: 'x', subjectId: 'x' },
     store(),
   )
   expect(never.granted).toBe(false)
+  if (never.granted) return
+  const text = renderRefusal(never.refusal)
+  expect(text).toContain('it is never passed by an override')
+  expect(text).toContain(entry.reason!)
+  expect(text).not.toContain('--override hook.attribution-refused')
+})
+
+test('a wrong subject kind is refused', () => {
   const wrong = grantHookOverride(
     { code: 'hook.main-checkout-guard', subjectKind: 'branch', subjectId: 'x' },
     store(),
   )
   expect(wrong.granted).toBe(false)
+})
+
+test('the entry form shell-quotes a subject id with a space and a quote', () => {
+  const result = grantHookOverride(
+    { code: 'hook.main-checkout-guard', subjectKind: 'checkout', subjectId: "/my repo/it's" },
+    store(),
+  )
+  expect(result.granted).toBe(false)
+  if (!result.granted)
+    expect(renderRefusal(result.refusal)).toContain(`--subject-id '/my repo/it'\\''s'`)
 })

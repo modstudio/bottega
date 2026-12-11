@@ -3,7 +3,7 @@
     {
       "code": "hook.delegation-blocked",
       "hook": "orchestrator/hooks/block-agent.py",
-      "policy": "bypassable",
+      "policy": "user-only",
       "subjectKind": "session",
       "condition": "a Claude subagent spawn that an external agent can do",
       "remedy": "{bin} --override {code} --reason <why the refusal does not apply> override grant --code {code} --subject-kind {kind} --subject-id {id}"

@@ -46,7 +46,7 @@ class CommitMsgHookTest(unittest.TestCase):
         result, calls = self.run_hook("no key here")
         self.assertEqual(result.returncode, 1)
         self.assertIn("override grant --code hook.commit-subject-key", result.stderr)
-        self.assertIn("--subject-kind branch --subject-id DEV-9-work", result.stderr)
+        self.assertIn("--subject-kind branch --subject-id 'DEV-9-work'", result.stderr)
         self.assertIn("override check --code hook.commit-subject-key --subject-kind branch --subject-id DEV-9-work --consume", calls)
 
     def test_a_recorded_override_admits_the_commit(self):
