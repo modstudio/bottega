@@ -31,7 +31,6 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
   ]),
   module('orchestrator/src/commands/removed-pr-commands.ts', [
     'commander',
-    '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
     '../refusal-override/refusal-override-policy.ts',

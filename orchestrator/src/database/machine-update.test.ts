@@ -17,7 +17,6 @@ import { HUB_DATABASE_ENV } from '../../../shared/state-directory.ts'
 import { withMachineUpdateLock } from '../../../shared/update-lock.ts'
 import { useFixtureInstallationRoot } from '../../test/fixtures/installation-root.ts'
 import { dir } from '../../test/fixtures/store.ts'
-import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { acquireRunLease, removeFreeRunLease } from '../run/run-lease.ts'
 import { DB_PATH, db } from './db.ts'
 import {
@@ -665,7 +664,9 @@ test('machine update clears the drain marker when the bounded wait expires', asy
           sleep: async () => {},
         },
       ),
-    ).rejects.toThrow(`${overrideRemedy('database.runs-in-flight').text} machine migrate`)
+    ).rejects.toThrow(
+      `rerun with ${PLATFORM_SLUG} --override database.runs-in-flight --reason <why the refusal does not apply> before the command`,
+    )
     expect(applied).toBe(false)
     expect(migrationDrain(db())).toBeNull()
   } finally {
