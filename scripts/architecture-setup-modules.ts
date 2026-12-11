@@ -167,6 +167,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './browser-tools.ts',
       './claude-signin.ts',
       './ssh-wake.ts',
+      './ssh-tunnels.ts',
     ],
     typeOnlyAllowed: [],
     reason:
@@ -306,6 +307,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-mcp-config.ts',
       './setup-notice-types.ts',
       './ssh-wake.ts',
+      './ssh-tunnels.ts',
     ],
     reason:
       'Keep setup proposals pure and independent of stores, filesystems, commands, and processes.',
@@ -392,6 +394,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './setup-mcp.ts',
       './setup-mcp-config.ts',
       './ssh-wake.ts',
+      './ssh-tunnels-policy.ts',
     ],
     reason: 'Keep setup action planning pure and independent of stores, adapters, and commands.',
   },
@@ -413,6 +416,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       './browser-tools.ts',
       './claude-signin.ts',
       './ssh-wake.ts',
+      './ssh-tunnels.ts',
     ],
     typeOnlyAllowed: [
       '../../../shared/machine-config.ts',
@@ -490,6 +494,32 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     ],
     typeOnlyAllowed: [],
     reason: 'Keep setup install fact collection and rendering separate from its pure decision.',
+  },
+  {
+    name: 'ssh-tunnels-boundary',
+    file: 'orchestrator/src/setup/ssh-tunnels.ts',
+    allowed: [
+      'node:fs',
+      'node:fs/promises',
+      'node:os',
+      'node:path',
+      '../../../shared/bounded-process.ts',
+      '../../../shared/brand.ts',
+      '../../../shared/machine-config.ts',
+      '../../../shared/state-directory.ts',
+      './setup-systemd-schedules.ts',
+      './ssh-tunnels-policy.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep dynamic SSH tunnel observation and supervisor reconciliation independent of setup planning, presentation, and stores.',
+  },
+  {
+    name: 'ssh-tunnels-policy-boundary',
+    file: 'orchestrator/src/setup/ssh-tunnels-policy.ts',
+    allowed: ['../../../shared/brand.ts'],
+    typeOnlyAllowed: [],
+    reason: 'Keep declared SSH tunnel parsing and rendering pure within the setup concern.',
   },
   {
     name: 'setup-schedules-boundary',

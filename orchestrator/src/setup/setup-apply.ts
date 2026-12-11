@@ -29,6 +29,7 @@ import {
 import { migrateMcpConfigText } from './setup-mcp-config.ts'
 import { type SetupAction, setupActionLine, setupActionPrerequisiteKinds } from './setup-planner.ts'
 import { applyMaintenanceSchedules } from './setup-schedule-runtime.ts'
+import { applySshTunnels } from './ssh-tunnels.ts'
 import { applySshWake } from './ssh-wake.ts'
 
 type AddAction = Extract<SetupAction, { kind: 'add' }>
@@ -409,19 +410,8 @@ async function applySetupAction(
   if (signInOrClone) return signInOrClone
   const harness = applyHarnessAction(action, runner)
   if (harness) return harness
-  if (action.kind === 'install-verify') {
-    return applySetupInstallVerify(environment.recordSessionPresent())
-  }
-  if (
-    action.kind === 'unchanged' ||
-    action.kind === 'mcp-unchanged' ||
-    action.kind === 'mcp-skipped'
-  ) {
-    return {
-      status: 'unchanged',
-      message: action.kind === 'mcp-skipped' ? (action.reason ?? null) : null,
-    }
-  }
+  const direct = await applyDirectSetupAction(action, environment)
+  if (direct) return direct
   const machineSetting = applyMachineSettingAction(action, environment)
   if (machineSetting) return machineSetting
   if (action.kind === 'migrate-mcp-config') {
@@ -442,6 +432,28 @@ async function applySetupAction(
   const projectAction = await applyProjectAction(action, service)
   if (projectAction) return projectAction
   return { status: 'unchanged', message: null }
+}
+
+async function applyDirectSetupAction(
+  action: SetupAction,
+  environment: SetupEnvironmentService,
+): Promise<{ status: SetupAppliedActionStatus; message: string | null } | null> {
+  if (action.kind === 'install-verify')
+    return applySetupInstallVerify(environment.recordSessionPresent())
+  if (action.kind === 'reconcile-ssh-tunnels') {
+    const result = await applySshTunnels(action.tunnels)
+    return { status: result.changed ? 'applied' : 'unchanged', message: result.message }
+  }
+  if (
+    action.kind !== 'unchanged' &&
+    action.kind !== 'mcp-unchanged' &&
+    action.kind !== 'mcp-skipped'
+  )
+    return null
+  return {
+    status: 'unchanged',
+    message: action.kind === 'mcp-skipped' ? (action.reason ?? null) : null,
+  }
 }
 
 async function pathExists(path: string): Promise<boolean> {

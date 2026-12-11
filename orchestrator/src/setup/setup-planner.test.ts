@@ -24,6 +24,28 @@ test('install verification follows environment migration and machine value chang
   ).toEqual(['migrate-environment', 'set-global-use', 'set-machine-level', 'install-verify'])
 })
 
+test('declared SSH tunnels plan reconciliation only for declarations or owned residue', () => {
+  const base = {
+    facts: { machine: { machineLevel: 'full', globalUse: 'off' }, repositories: [] },
+    proposals: [],
+    registrations: [],
+    questions: [],
+    notices: [],
+    folderSelection: { options: [], defaults: [] },
+  } as unknown as SetupPlan
+  const tunnel = { alias: 'gx10-stopal', name: 'gx10', socksPort: 1081 }
+  const clean = planSetupActions({ ...base, sshTunnels: { tunnels: [], residue: false } }, {})
+  const install = planSetupActions(
+    { ...base, sshTunnels: { tunnels: [tunnel], residue: false } },
+    {},
+  )
+  const remove = planSetupActions({ ...base, sshTunnels: { tunnels: [], residue: true } }, {})
+
+  expect(clean.some(({ kind }) => kind === 'reconcile-ssh-tunnels')).toBe(false)
+  expect(install).toContainEqual({ kind: 'reconcile-ssh-tunnels', tunnels: [tunnel] })
+  expect(remove).toContainEqual({ kind: 'reconcile-ssh-tunnels', tunnels: [] })
+})
+
 test('accepted declared-agent actions register before probing', () => {
   const plan = {
     facts: { machine: { globalUse: null }, repositories: [] },

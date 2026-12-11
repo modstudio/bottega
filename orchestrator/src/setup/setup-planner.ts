@@ -34,6 +34,7 @@ import type {
 import type { McpConfigMigration } from './setup-mcp-config.ts'
 import { scheduleGaps } from './setup-schedule-policy.ts'
 import { INFERRED_RECIPE_PATH } from './setup-toolchain.ts'
+import type { SshTunnel } from './ssh-tunnels-policy.ts'
 import type { SshWakeHost } from './ssh-wake.ts'
 
 export type SetupAnswers = Record<string, string>
@@ -107,6 +108,7 @@ export type SetupAction =
   | { kind: 'remove-claude-signin' }
   | { kind: 'install-ssh-wake'; hosts: SshWakeHost[] }
   | { kind: 'remove-ssh-wake' }
+  | { kind: 'reconcile-ssh-tunnels'; tunnels: SshTunnel[] }
   | { kind: 'install-browser-tools'; claudeBin: string; sandboxRestricted: boolean }
   | { kind: 'remove-browser-tools'; claudeBin: string }
   | {
@@ -129,6 +131,7 @@ export function setupActionPrerequisiteKinds(
     kind === 'remove-claude-signin' ||
     kind === 'install-ssh-wake' ||
     kind === 'remove-ssh-wake' ||
+    kind === 'reconcile-ssh-tunnels' ||
     kind === 'install-browser-tools' ||
     kind === 'remove-browser-tools'
   )
@@ -153,6 +156,7 @@ export function setupActionChangesMachine(action: SetupAction): boolean {
     case 'remove-claude-signin':
     case 'install-ssh-wake':
     case 'remove-ssh-wake':
+    case 'reconcile-ssh-tunnels':
     case 'install-browser-tools':
     case 'remove-browser-tools':
     case 'clone-project':
@@ -193,6 +197,10 @@ export function setupActionLine(action: SetupAction): string {
       return 'Install SSH machine wake hook'
     case 'remove-ssh-wake':
       return 'Remove SSH machine wake hook'
+    case 'reconcile-ssh-tunnels':
+      return action.tunnels.length
+        ? 'Reconcile declared SSH tunnels'
+        : 'Remove declared SSH tunnels'
     case 'install-browser-tools':
       return 'Install Playwright browser tools for Claude Code'
     case 'remove-browser-tools':
@@ -476,6 +484,13 @@ function plannedSshWakeAction(plan: SetupPlan): SetupAction | null {
   return plan.sshWake?.residue ? { kind: 'remove-ssh-wake' } : null
 }
 
+function plannedSshTunnelAction(plan: SetupPlan): SetupAction | null {
+  if (!plan.sshTunnels) return null
+  return plan.sshTunnels.tunnels.length || plan.sshTunnels.residue
+    ? { kind: 'reconcile-ssh-tunnels', tunnels: plan.sshTunnels.tunnels }
+    : null
+}
+
 export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupAction[] {
   const selectedLevel = selectedMachineLevel(plan, answers)
   const currentLevel = plan.facts?.machine?.machineLevel
@@ -505,6 +520,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
       ? { kind: 'remove-claude-signin' }
       : null
   const sshWake = plannedSshWakeAction(plan)
+  const sshTunnels = plannedSshTunnelAction(plan)
   const browserToolsAction = plannedBrowserToolsAction(plan)
   const clones: SetupAction[] = (plan.cloneProjects ?? []).map(({ project, path }) => ({
     kind: 'clone-project',
@@ -528,6 +544,7 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     ...(ghSignIn ? [ghSignIn] : []),
     ...(claudeSignin ? [claudeSignin] : []),
     ...(sshWake ? [sshWake] : []),
+    ...(sshTunnels ? [sshTunnels] : []),
     ...(browserToolsAction ? [browserToolsAction] : []),
     ...clones,
     ...(globalUse ? [globalUse] : []),
