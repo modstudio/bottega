@@ -163,12 +163,20 @@ describe('Fly CLI lookup', () => {
   test('keeps direct Fly CLI lookup in one place', () => {
     const root = resolve(import.meta.dir, '..')
     const directLookup = new RegExp(String.raw`Bun\.which\(\s*['"](?:fly|flyctl)['"]\s*[,)]`)
-    const callers = [...CONCERNS, 'shared', 'scripts'].flatMap((concern) =>
-      [...new Bun.Glob(`${concern}/**/*.{ts,tsx}`).scanSync({ cwd: root, onlyFiles: true })].filter(
-        (path) => directLookup.test(readFileSync(resolve(root, path), 'utf8')),
-      ),
+    const discovered = [...CONCERNS, 'shared', 'scripts'].flatMap((concern) => [
+      ...new Bun.Glob(`${concern}/**/*.{ts,tsx}`).scanSync({ cwd: root, onlyFiles: true }),
+    ])
+    const callers = discovered.filter((path) =>
+      directLookup.test(readFileSync(resolve(root, path), 'utf8')),
     )
+    const bun = 'Bun.'
 
+    expect(directLookup.test(`${bun}which('flyctl')`)).toBe(true)
+    expect(directLookup.test(`${bun}which('fly')`)).toBe(true)
+    expect(directLookup.test(`${bun}which("flyctl", { PATH: p })`)).toBe(true)
+    expect(directLookup.test(`${bun}which('flyctl2')`)).toBe(false)
+    expect(discovered.length).toBeGreaterThan(0)
+    expect(discovered).toContain('shared/launch-agent-skip.ts')
     expect(callers).toEqual([])
   })
 })
