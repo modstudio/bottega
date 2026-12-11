@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { PGlite } from '@electric-sql/pglite'
-import { ENTRY_BYTES } from '../canon/canon-budget.ts'
 import { createHostedRecordFixture, pgliteSql } from '../../test/fixtures/hosted-record.ts'
 import { installRecordPool } from '../../test/fixtures/record-pool-injection.ts'
+import { ENTRY_BYTES } from '../canon/canon-budget.ts'
 import { getRecordDoc, upsertRecordDoc } from './record-docs.ts'
 
 const url = 'postgres://record-user-canon-delivery.test/record'

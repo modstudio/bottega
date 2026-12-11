@@ -29,12 +29,12 @@ import {
   productHookDeclarationsForSubagentChoice,
   SCRIPT_FILES,
 } from '../settings/settings-machine-hooks.ts'
+import { currentInUseHarnesses } from './setup-in-use-harnesses-runtime.ts'
 import {
   type SetupInstallSettingsFileFact,
   type SetupInstallVerifyFacts,
   verifySetupInstall,
 } from './setup-install-verify.ts'
-import { currentInUseHarnesses } from './setup-in-use-harnesses-runtime.ts'
 
 export type SetupInstallVerifyAdapters = {
   applySettings?: () => Promise<MachineSettingsApplyResult[]>

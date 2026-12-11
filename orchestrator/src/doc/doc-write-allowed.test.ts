@@ -19,8 +19,8 @@ import {
   refuseArticleDelivery,
   refuseCanonWrite,
   refuseMismatchedDocProject,
-  refuseOwnedDocAddress,
   refuseOversizedInject,
+  refuseOwnedDocAddress,
   refuseSettingsAddress,
   userCanonWriteTargets,
 } from './doc-write-allowed.ts'
