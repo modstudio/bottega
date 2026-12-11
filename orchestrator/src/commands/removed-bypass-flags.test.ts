@@ -26,6 +26,12 @@ test('--force-in-flight and its --from-operator pairing refuse together on machi
   expect(refusal.message).toContain('--override database.runs-in-flight')
 })
 
+test('a bare --from-operator on machine migrate refuses with the in-flight removed code', () => {
+  expect(refusalOf({ fromOperator: true }, 'machine migrate').refusalDetail.code).toBe(
+    'database.force-in-flight-removed',
+  )
+})
+
 test('--allow-incomplete refuses on project add and project set', () => {
   for (const verb of ['project add', 'project set'])
     expect(refusalOf({ allowIncomplete: true }, verb).message).toContain(

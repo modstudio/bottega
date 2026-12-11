@@ -45,6 +45,7 @@ import {
   type SettingsPatchEffect,
   settingsPatchEffect,
 } from './project-settings-patch.ts'
+import { skipLegacyCreateMigration } from './project-settings-refusals.ts'
 import type { ForgeVisibilityLookup } from './project-visibility.ts'
 import { projectVisibilityLookup } from './project-visibility-credential.ts'
 import {
@@ -646,21 +647,6 @@ export async function fillAbsentProjectSettings(
     }
   }
   if (!candidate) throw new Error(`project ${input.name} was not updated`)
-}
-
-function skipLegacyCreateMigration(
-  project: ReturnType<typeof projectByName>,
-  candidate: {
-    settings: { worktree?: { create?: unknown } }
-    path: string
-  },
-  problem: string,
-): boolean {
-  return (
-    typeof project?.settings.worktree?.create === 'string' &&
-    candidate.settings.worktree?.create === project.settings.worktree.create &&
-    problem === 'worktree.create is a shell string; migrate it (DEV-308)'
-  )
 }
 
 function incompleteWorktreeProblems(candidate: Parameters<typeof worktreeWarnings>[0]): string[] {

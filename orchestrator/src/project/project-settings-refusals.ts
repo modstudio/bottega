@@ -360,3 +360,16 @@ export function invalidOptionalStringArray(value: unknown): boolean {
     (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string' || !entry.trim()))
   )
 }
+
+/** Whether a set leaves an already-stored shell-string `worktree.create` untouched, so its migration notice is not a new refusal. */
+export function skipLegacyCreateMigration(
+  project: { settings: { worktree?: { create?: unknown } } } | null,
+  candidate: { settings: { worktree?: { create?: unknown } } },
+  problem: string,
+): boolean {
+  return (
+    typeof project?.settings.worktree?.create === 'string' &&
+    candidate.settings.worktree?.create === project.settings.worktree.create &&
+    problem === 'worktree.create is a shell string; migrate it (DEV-308)'
+  )
+}

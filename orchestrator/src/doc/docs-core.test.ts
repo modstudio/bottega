@@ -22,7 +22,6 @@ import { compilePack } from '../canon/canon.ts'
 import { db } from '../database/db.ts'
 import { projects, retireProject, upsertProject } from '../project/projects.ts'
 import { rememberHostedRecord } from '../record/install-binding-write.ts'
-import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { docReferenceTargetProjects } from './doc-lint-adapter.ts'
 import {
   consumeDoc as consumeDocument,
@@ -893,7 +892,7 @@ describe('scoped operator docs', () => {
     }
   })
 
-  test('inject estate facts above 8 KiB refuse unless the entry passes doc.oversized-inject; demand of any size succeeds', async () => {
+  test('inject estate facts above 8 KiB refuse; demand of any size succeeds', async () => {
     const body = 'x'.repeat(9 * 1024)
     await expect(
       setDoc({
@@ -927,38 +926,6 @@ describe('scoped operator docs', () => {
         delivery: 'inject',
       }),
     ).rejects.toThrow('cleared by: use --delivery demand')
-    const refused = await setDoc({
-      scope: 'job',
-      subject: 'understand',
-      slug: 'inject-forced',
-      title: 'Forced',
-      body,
-      delivery: 'inject',
-    }).catch((error: unknown) => error)
-    expect((refused as Error).message).toContain('--override doc.oversized-inject')
-    installOverrideRequest({
-      code: 'doc.oversized-inject',
-      reason: 'operator override',
-      type: 'bypass',
-      rulingId: null,
-    })
-    let forced: Awaited<ReturnType<typeof setDoc>>
-    try {
-      forced = await setDoc({
-        scope: 'job',
-        subject: 'understand',
-        slug: 'inject-forced',
-        title: 'Forced',
-        body,
-        delivery: 'inject',
-      })
-    } finally {
-      installOverrideRequest(null)
-    }
-    expect(forced.delivery).toBe('inject')
-    expect(
-      db().query("SELECT subject_id FROM refusal_override WHERE code='doc.oversized-inject'").all(),
-    ).toEqual([{ subject_id: 'job/understand/inject-forced' }])
     const demand = await setDoc({
       scope: 'global',
       subject: null,

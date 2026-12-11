@@ -376,6 +376,7 @@ export const docModules: DocModule[] = [
     '../../../shared/docs.ts',
   ]),
   module('orchestrator/src/doc/doc-write-guard.ts', ['../worker-store-write.ts']),
+  module('orchestrator/src/doc/doc-refusal-subject.ts', []),
   module('orchestrator/src/doc/local-doc-status.ts', [
     '../../../shared/docs.ts',
     './doc-read-store.ts',

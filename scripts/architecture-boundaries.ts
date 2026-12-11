@@ -700,6 +700,7 @@ export const importBoundaries: ImportBoundary[] = [
       './project-registration.ts',
       './project-set-space.ts',
       './project-settings-patch.ts',
+      './project-settings-refusals.ts',
       './project-visibility.ts',
       './project-visibility-credential.ts',
       './project-visibility-record.ts',

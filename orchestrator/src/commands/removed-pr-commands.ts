@@ -1,7 +1,6 @@
 // concern: cli
 /** Refuses the `pr override` verb the override entry replaced. Knows its name and the entry form; must not pass or record anything. */
 import type { Command } from 'commander'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
@@ -20,7 +19,7 @@ function refuseRemovedPrOverride(): never {
   throw new RefusalError(
     refusal(
       'pull-request.override-removed',
-      `refusing ${PLATFORM_SLUG} pr override: the verb was removed and passes nothing`,
+      'refusing the removed pr override verb: it passes nothing',
       overrideRemedy('pull-request.triage-incomplete'),
     ),
   )

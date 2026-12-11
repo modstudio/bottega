@@ -160,6 +160,7 @@ export const databaseModules: ArchitectureModule[] = [
   module('orchestrator/src/database/slow-statements.ts', ['bun:sqlite']),
   module('orchestrator/src/database/migration-drain-wait.ts', [
     '../../../shared/brand.ts',
+    '../refusal-override/refusal-override-policy.ts',
     '../run/migration-in-flight-runs.ts',
   ]),
   module('orchestrator/src/database/migration-drain-state.ts', [

@@ -7,7 +7,6 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { MACHINE_UPDATE_LOCK_HELD_ENV, withMachineUpdateLock } from '../../../shared/update-lock.ts'
 import { PRELOAD_RUNS } from '../../test/preload.ts'
-import { refuseRemovedBypassFlags } from '../commands/removed-bypass-flags.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import type { MigrationInFlightRun } from '../run/migration-in-flight-runs.ts'
 import { acquireRunLease, removeFreeRunLease } from '../run/run-lease.ts'
@@ -344,16 +343,6 @@ test('migrate refuses a non-additive pending range under live runs unless explic
     'forcing migration; these orchestrator runs will fail: run-live (running, holder pid 4321)',
   )
   expect(forced.calls).toContain('override:emergency maintenance')
-})
-
-test('the removed in-flight flags refuse and name the entry form', () => {
-  expect(() => refuseRemovedBypassFlags({ forceInFlight: 'because' }, 'machine migrate')).toThrow(
-    '--override database.runs-in-flight',
-  )
-  expect(() => refuseRemovedBypassFlags({ fromOperator: true }, 'machine migrate')).toThrow(
-    'refusal: database.force-in-flight-removed',
-  )
-  expect(() => refuseRemovedBypassFlags({}, 'machine migrate')).not.toThrow()
 })
 
 test('default migrate fences before sampling a held run lease', async () => {

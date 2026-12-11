@@ -81,6 +81,7 @@ import {
   assertLocalStoredReferenceWrite,
   skipsProseLint,
 } from './doc-reference-write.ts'
+import { docRefusalSubject } from './doc-refusal-subject.ts'
 import * as rw from './doc-resume-write.ts'
 import { docRewritePayload } from './doc-rewrite-payload.ts'
 import { addSecretScanWarning, defaultDocSecretScanner, scanDocBody } from './doc-secret-scan.ts'
@@ -196,7 +197,7 @@ function assertIndividualInjectSize(input: PackSizeInput): void {
     packBytes: current.bytes,
   })
   if (!refusal) return
-  const subject = { kind: 'doc', id: `${input.scope}/${input.subject ?? '_'}/${input.slug}` }
+  const subject = docRefusalSubject(input)
   if (passRefusal('doc.oversized-inject', subject)) return
   throw new Error(renderRefusal(refusal))
 }
@@ -429,7 +430,7 @@ function assertDocLint(input: DocWriteInput, prior: Doc | null): void {
   const refusal = storedDocLintRefusal(input, prior, input.canonTree)
   if (!refusal) return
   const code = refusal.code
-  const subject = { kind: 'doc', id: `${input.scope}/${input.subject ?? '_'}/${input.slug}` }
+  const subject = docRefusalSubject(input)
   if (code && isPassableRefusalCode(code) && passRefusal(code, subject)) return
   throw new RefusalError(refusal)
 }

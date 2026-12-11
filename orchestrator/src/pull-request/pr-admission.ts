@@ -386,7 +386,7 @@ export function triageRefusal(
 const TRIAGE_INCOMPLETE_CODE = 'pull-request.triage-incomplete'
 
 /** The landing facts a triage override records so admission can credit it for exactly this change. */
-export function landingOverrideFacts(
+function landingOverrideFacts(
   change: PullRequestChange,
   attribution: TriageOverrideAttribution,
   missingLenses: readonly string[],
