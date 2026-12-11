@@ -1,6 +1,8 @@
 import type { PublicCommandInvocation } from '../shared/commander-public-path.ts'
 import { installationVersionText } from '../shared/install-root.ts'
 import { dispatchBinary } from './dispatch.ts'
+import type { LeadingOverrideFlags } from './override-flags.ts'
+import { installCliRefusalPass } from './refusal-pass-adapter.ts'
 import { installCliProjectRegisterReader, installCliTaskReader } from './task-read-adapter.ts'
 import { dispatchWorkerRecordRead } from './worker-record-read.ts'
 
@@ -12,6 +14,7 @@ const entries = {
   },
   hub: async (argv: string[], invocation?: PublicCommandInvocation) => {
     await installCliProjectRegisterReader()
+    await installCliRefusalPass()
     return (await import('../hub/src/cli.ts')).main(argv, invocation)
   },
   orchOutbox: async (input: { limit: number; after: number }) =>
@@ -22,6 +25,14 @@ const entries = {
     (await import('../hub/src/cli.ts')).outboxSummaryLines(rows),
   orchStorage: async () => (await import('../orchestrator/src/cli/orch.ts')).tableStorageEntries(),
   hubStorage: async () => (await import('../hub/src/cli.ts')).tableStorageEntries(),
+  applyOverrideFlags: async (flags: LeadingOverrideFlags) => {
+    await installCliTaskReader()
+    const [{ applyOverrideFlags }, { db }] = await Promise.all([
+      import('../orchestrator/src/refusal-override/refusal-override-pass.ts'),
+      import('../orchestrator/src/database/db.ts'),
+    ])
+    await applyOverrideFlags(flags, db)
+  },
   runExec: async (argv: string[]) =>
     (await import('../orchestrator/src/run/exec.ts')).main(argv, {
       installTaskReader: installCliTaskReader,

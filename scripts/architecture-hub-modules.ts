@@ -40,6 +40,10 @@ export const hubModuleSpecs = [
     allowed: ['../../shared/orch-contract.ts'],
   },
   {
+    file: 'hub/src/refusal-pass-port.ts',
+    allowed: ['../../shared/brand.ts'],
+  },
+  {
     file: 'hub/src/caller-session.ts',
     allowed: ['../../shared/caller-classification.ts'],
   },
