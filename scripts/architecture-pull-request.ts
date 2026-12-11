@@ -27,6 +27,7 @@ export const pullRequestModuleSpecs = [
       '../../../shared/brand.ts',
       '../../../shared/question-vocabulary.ts',
       '../../../shared/refusal.ts',
+      '../../../shared/secret-shaped.ts',
       '../question-store/question-store-read.ts',
       '../run/question-identifier.ts',
       './refusal-override-policy.ts',
