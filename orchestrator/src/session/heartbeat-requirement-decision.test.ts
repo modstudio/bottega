@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { heartbeatRequirementDecision } from './heartbeat-requirement-decision.ts'
 
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1_000
@@ -32,7 +32,7 @@ describe('session heartbeat requirement', () => {
         'no heartbeat is armed for session session-a\n' +
         'refusal: session.heartbeat-unarmed\n' +
         'cleared by: Arm under Monitor: heartbeat session-a\n' +
-        `cleared by: rerun with ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason <why the refusal does not apply> before the command; add --ruling <question id> when the user confirmed it`,
+        `cleared by: ${overrideRemedy('session.heartbeat-unarmed').text}`,
     })
   })
 
