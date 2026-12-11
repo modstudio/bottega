@@ -263,3 +263,21 @@ test('only the two hidden refusing options mention the removed create flags', ()
   })
   expect(mentions.map((path) => path.slice(source.length))).toEqual(['commands/pull-request.ts'])
 })
+
+test('a worker session cannot pass the triage refusal and nothing is spent', () => {
+  const previous = process.env.BOTTEGA_DEPTH
+  process.env.BOTTEGA_DEPTH = '1'
+  try {
+    ask('user')
+    expect(() =>
+      passTriageRefusalForChange(
+        change('depth'),
+        { reviewBudget: { atCeiling: true, roundsUsed: 3, ceiling: 3 }, triage: triage() },
+        db(),
+      ),
+    ).toThrow('pull-request.triage-override-architect-only')
+  } finally {
+    if (previous === undefined) delete process.env.BOTTEGA_DEPTH
+    else process.env.BOTTEGA_DEPTH = previous
+  }
+})

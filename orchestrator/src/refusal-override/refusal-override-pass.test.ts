@@ -145,6 +145,15 @@ test('the flags are validated once: override needs a reason, ruling needs an ove
   expect(overrideFlagsRefusal({ override: BYPASSABLE, reason: 'why' })).toBeNull()
 })
 
+test('a reason that resembles a secret is refused before any request exists', () => {
+  expect(
+    overrideFlagsRefusal({
+      override: BYPASSABLE,
+      reason: 'token=ghp_123456789012345678901234567890123456',
+    })?.code,
+  ).toBe('refusal-override.reason-secret-shaped')
+})
+
 test('a request without a ruling is an agent bypass', async () => {
   expect(await buildOverrideRequest(store(), { override: BYPASSABLE, reason: ' why ' })).toEqual({
     code: BYPASSABLE,
