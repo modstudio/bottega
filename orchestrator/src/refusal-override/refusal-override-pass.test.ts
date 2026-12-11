@@ -5,6 +5,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { closeDatabaseForFixture, db, fenceStoreAfterCheckoutMove } from '../database/db.ts'
 import { applyMigrations } from '../database/migrations.ts'
+import type { FeedbackNotePort } from './refusal-override-feedback.ts'
 import { applyOverrideFlags, installOverrideRequest, passRefusal } from './refusal-override-pass.ts'
 import {
   decideRefusalPass,
@@ -193,6 +194,7 @@ test('a request without a ruling is an agent bypass', async () => {
     code: BYPASSABLE,
     reason: 'why',
     type: 'bypass',
+    disposition: 'accepted',
     rulingId: null,
   })
 })
@@ -263,4 +265,88 @@ test('a question number resolves through the identity owner, and an unplaced num
   const id = seedQuestion(81005)
   expect(await askFor('81005')).toMatchObject({ rulingId: id })
   await expect(askFor('81999')).rejects.toThrow(/refusal-override\.ruling-unproven/)
+})
+
+test('a stated disposition is recorded on the row, and a user override ignores it', async () => {
+  const database = store()
+  const flags = { override: BYPASSABLE, reason: 'the tier is out of proportion' }
+  installOverrideRequest(
+    await buildOverrideRequest(database, { ...flags, disposition: 'disproportionate' }),
+    { list: async () => [], file: async () => undefined },
+  )
+  passRefusal(BYPASSABLE, subject, database, 'bypassable')
+  const ruling = seedQuestion(90210)
+  installOverrideRequest(
+    await buildOverrideRequest(db(), {
+      ...flags,
+      ruling,
+      disposition: 'false-positive',
+    }),
+  )
+  passRefusal(BYPASSABLE, { kind: 'branch', id: 'second' }, database, 'bypassable')
+  expect(
+    database.query('SELECT type,disposition,ruling_id FROM refusal_override ORDER BY rowid').all(),
+  ).toEqual([
+    { type: 'bypass', disposition: 'disproportionate', ruling_id: null },
+    { type: 'user', disposition: 'accepted', ruling_id: ruling },
+  ])
+})
+
+test('an unknown disposition and a disposition without an override are refused at the edge', () => {
+  expect(
+    overrideFlagsRefusal({ override: BYPASSABLE, reason: 'why', disposition: 'nonsense' })?.code,
+  ).toBe('cli.override-disposition-unknown')
+  expect(overrideFlagsRefusal({ disposition: 'accepted' })?.code).toBe(
+    'refusal-override.disposition-without-override',
+  )
+})
+
+type NoteCall = Parameters<FeedbackNotePort['file']>[0]
+
+function recordingNotes(listed: { label: string; text: string }[] = []) {
+  const calls: NoteCall[] = []
+  const port: FeedbackNotePort = {
+    list: async () => listed,
+    file: async (input) => {
+      calls.push(input)
+    },
+  }
+  return { calls, port }
+}
+
+/** The feedback is filed behind a dynamic import, so wait for the recorded calls within a bound. */
+async function settle(calls: NoteCall[], count: number): Promise<void> {
+  for (let tick = 0; tick < 200 && calls.length < count; tick += 1) await Bun.sleep(10)
+  await Bun.sleep(20)
+}
+
+test('a judged-wrong bypass files one note, a repeat adds a sighting, and others file nothing', async () => {
+  const database = store()
+  const first = recordingNotes()
+  installOverrideRequest(request({ disposition: 'false-positive' }), first.port)
+  expect(passRefusal(BYPASSABLE, { kind: 'branch', id: 'one' }, database, 'bypassable')).toBe(true)
+  await settle(first.calls, 1)
+  expect(first.calls).toHaveLength(1)
+  expect(first.calls[0]).toMatchObject({ new: true })
+  expect(first.calls[0]?.same_as).toBeUndefined()
+
+  const second = recordingNotes([
+    { label: 'N-1', text: `Refusal ${BYPASSABLE} is bypassed as false-positive by agents: x` },
+  ])
+  installOverrideRequest(request({ disposition: 'false-positive' }), second.port)
+  passRefusal(BYPASSABLE, { kind: 'branch', id: 'two' }, database, 'bypassable')
+  await settle(second.calls, 1)
+  expect(second.calls).toHaveLength(1)
+  expect(second.calls[0]).toMatchObject({ same_as: 'N-1' })
+
+  const none = recordingNotes()
+  installOverrideRequest(request({ disposition: 'accepted' }), none.port)
+  passRefusal(BYPASSABLE, { kind: 'branch', id: 'three' }, database, 'bypassable')
+  installOverrideRequest(
+    request({ type: 'user', disposition: 'false-positive', rulingId: seedQuestion(5) }),
+    none.port,
+  )
+  passRefusal(BYPASSABLE, { kind: 'branch', id: 'four' }, database, 'bypassable')
+  await settle(none.calls, 1)
+  expect(none.calls).toHaveLength(0)
 })

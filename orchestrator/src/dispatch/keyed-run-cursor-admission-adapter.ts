@@ -7,7 +7,7 @@ import { recordRunWarning } from '../events.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import { projectByRecordId } from '../project/project-read.ts'
 import { openQuestionStages } from '../question-store/question-store-read.ts'
-import { hasAcceptedRefusalOverride } from '../refusal-override/refusal-override.ts'
+import { hasRefusalOverride } from '../refusal-override/refusal-override.ts'
 import { overrideRequestFacts, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { inheritedRunFacts } from '../run/run-claim-inheritance.ts'
 import { rootRunRecordId } from '../run/run-root-record.ts'
@@ -32,7 +32,7 @@ export function passUnboundRun(subject: UnboundPassSubject): string | null {
 function carriedUnboundPass(subject: UnboundPassSubject, session: string | null): boolean {
   return (
     session !== null &&
-    hasAcceptedRefusalOverride(db(), {
+    hasRefusalOverride(db(), {
       code: UNBOUND_RUN,
       subjectKind: subject.kind,
       subjectId: subject.id,

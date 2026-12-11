@@ -27,7 +27,7 @@ recorded overrides and their report
 
 **Synopsis:** `bottega override check --code <code> --subject-kind <kind> --subject-id <id> [--consume]`
 
-say whether an accepted, unspent override passes a hook refusal for a subject
+say whether an unspent override passes a hook refusal for a subject
 
 ### Options
 

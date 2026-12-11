@@ -5,10 +5,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { nowIso, writeTransaction } from '../database/db.ts'
 import { enqueueRefusalOverride } from '../record/landing-outbox.ts'
-import type { OverrideType } from './refusal-override-vocabulary.ts'
-
-const REFUSAL_OVERRIDE_DISPOSITIONS = ['false-positive', 'disproportionate', 'accepted'] as const
-type RefusalOverrideDisposition = (typeof REFUSAL_OVERRIDE_DISPOSITIONS)[number]
+import type { OverrideType, RefusalOverrideDisposition } from './refusal-override-vocabulary.ts'
 
 /** Facts only a landing override carries; every other override leaves them null. */
 export type LandingOverrideFacts = {
@@ -137,8 +134,8 @@ export function recordRefusalOverride(
   return recordId
 }
 
-/** Asks whether `session` holds an accepted override of `code` for this subject; false when none was recorded. */
-export function hasAcceptedRefusalOverride(
+/** Asks whether `session` holds a recorded override of `code` for this subject, whatever its disposition; false when none was recorded. */
+export function hasRefusalOverride(
   database: Database,
   query: { code: string; subjectKind: string; subjectId: string; sessionId: string },
 ): boolean {
@@ -146,7 +143,7 @@ export function hasAcceptedRefusalOverride(
     database
       .query<{ record_id: string }, [string, string, string, string]>(
         `SELECT record_id FROM refusal_override
-         WHERE code=? AND subject_kind=? AND subject_id=? AND session_id=? AND disposition='accepted'
+         WHERE code=? AND subject_kind=? AND subject_id=? AND session_id=?
          LIMIT 1`,
       )
       .get(query.code, query.subjectKind, query.subjectId, query.sessionId) !== null

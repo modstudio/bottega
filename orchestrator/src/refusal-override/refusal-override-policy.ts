@@ -85,7 +85,7 @@ export function unknownCodeRefusal(code: string): Refusal {
 export function overrideRemedy(code: PassableRefusalCode): { kind: 'edit'; text: string } {
   return {
     kind: 'edit',
-    text: `rerun with ${PLATFORM_SLUG} --override ${code} --reason <why the refusal does not apply> before the command; add --ruling <question id> when the user confirmed it`,
+    text: `rerun with ${PLATFORM_SLUG} --override ${code} --reason <why the refusal does not apply> before the command; add --ruling <question id> when the user confirmed it, or --disposition <false-positive|disproportionate> when the refusal is wrong or out of proportion`,
   }
 }
 

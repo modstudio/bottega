@@ -12,21 +12,42 @@ import {
   type PassableRefusalCode,
   unknownCodeRefusal,
 } from './refusal-override-policy.ts'
-import type { OverrideType } from './refusal-override-vocabulary.ts'
+import {
+  isRefusalOverrideDisposition,
+  type OverrideType,
+  type RefusalOverrideDisposition,
+  unknownDispositionRefusal,
+} from './refusal-override-vocabulary.ts'
 
-export type OverrideFlags = { override?: string; reason?: string; ruling?: string }
+export type OverrideFlags = {
+  override?: string
+  reason?: string
+  ruling?: string
+  disposition?: string
+}
 
-/** One validated request: the code to pass, why, and the user ruling that proves it when there is one. */
+/** One validated request: the code to pass, why, how it is judged, and the user ruling that proves it when there is one. */
 export type OverrideRequest = {
   code: PassableRefusalCode
   reason: string
   type: OverrideType
+  /** How the pass is judged; absent means accepted. */
+  disposition?: RefusalOverrideDisposition
   rulingId: string | null
 }
 
 /** Names the first flag combination that cannot form a request, or null when the flags are whole. */
 export function overrideFlagsRefusal(flags: OverrideFlags): Refusal | null {
   if (flags.override === undefined) {
+    if (flags.disposition !== undefined)
+      return refusal(
+        'refusal-override.disposition-without-override',
+        'refusing --disposition without --override: the disposition judges the refusal named by --override',
+        {
+          kind: 'edit',
+          text: 'rerun with --override <code> --reason <why> --disposition <how>, or drop --disposition',
+        },
+      )
     if (flags.reason !== undefined)
       return refusal(
         'refusal-override.reason-without-override',
@@ -55,6 +76,8 @@ export function overrideFlagsRefusal(flags: OverrideFlags): Refusal | null {
       '--reason resembles a secret, and a reason is recorded and synced',
       { kind: 'edit', text: 'rerun with a --reason that says why, without the credential' },
     )
+  if (flags.disposition !== undefined && !isRefusalOverrideDisposition(flags.disposition))
+    return unknownDispositionRefusal(flags.disposition)
   if (!isPassableRefusalCode(flags.override)) return unknownCodeRefusal(flags.override)
   return null
 }
@@ -97,10 +120,16 @@ export async function buildOverrideRequest(
   if (flags.override === undefined) return null
   const rulingId =
     flags.ruling === undefined ? null : await resolveUserRuling(database, flags.ruling)
+  const type = rulingId === null ? 'bypass' : 'user'
   return {
     code: flags.override as PassableRefusalCode,
     reason: flags.reason!.trim(),
-    type: rulingId === null ? 'bypass' : 'user',
+    type,
+    // A user override is proven by its ruling and is never judged wrong, so it ignores the flag.
+    disposition:
+      type === 'user'
+        ? 'accepted'
+        : ((flags.disposition ?? 'accepted') as RefusalOverrideDisposition),
     rulingId,
   }
 }

@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { applyMigrations } from '../database/migrations.ts'
-import { recordRefusalOverride } from './refusal-override.ts'
+import { hasRefusalOverride, recordRefusalOverride } from './refusal-override.ts'
 import { refusalOverrideReport, renderRefusalOverrideReport } from './refusal-override-report.ts'
 
 // An outbox entry needs a machine identity; the test preload isolates the config it lands in.
@@ -59,4 +59,18 @@ test('a passed refusal is one row and one outbox entry, and the report counts it
     { code: base.code, type: 'user', disposition: 'accepted', count: 1 },
   ])
   expect(renderRefusalOverrideReport(report)).toContain('3 override(s)')
+})
+
+test('a recorded override is held by its own session whatever its disposition', () => {
+  const database = store()
+  const query = {
+    code: base.code,
+    subjectKind: base.subjectKind,
+    subjectId: base.subjectId,
+    sessionId: base.sessionId,
+  }
+  expect(hasRefusalOverride(database, query)).toBe(false)
+  recordRefusalOverride(database, { ...base, type: 'bypass', disposition: 'false-positive' })
+  expect(hasRefusalOverride(database, query)).toBe(true)
+  expect(hasRefusalOverride(database, { ...query, sessionId: 'session-2' })).toBe(false)
 })

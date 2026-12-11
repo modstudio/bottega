@@ -106,3 +106,54 @@ test('a store that cannot be opened prints a refusal that names the remedy', asy
   expect(result.output).toContain('unset BOTTEGA_ORCHESTRATOR_DB')
   expect(result.exitCode).toBe(1)
 })
+
+test('a stated disposition reaches the recorded row, and an unknown one refuses', async () => {
+  const flags = ['--override', 'pull-request.triage-incomplete', '--reason', 'out of proportion']
+  const refused = await binary(['--disposition', 'nonsense', ...flags, 'override', 'report'])
+  expect(refused.output).toContain('cli.override-disposition-unknown')
+  expect(refused.exitCode).not.toBe(0)
+  const granted = await binary([
+    '--disposition=false-positive',
+    '--override',
+    'hook.main-checkout-guard',
+    '--reason',
+    'the checkout is a scratch clone',
+    'override',
+    'grant',
+    '--code',
+    'hook.main-checkout-guard',
+    '--subject-kind',
+    'checkout',
+    '--subject-id',
+    root,
+  ])
+  expect(granted.exitCode).toBe(0)
+  const row = await run(`
+    import { Database } from 'bun:sqlite'
+    const database = new Database(${JSON.stringify(databasePath)}, { readonly: true })
+    console.log(JSON.stringify(database.query("SELECT type,disposition FROM refusal_override WHERE code='hook.main-checkout-guard'").all()))
+  `)
+  expect(row.output).toContain('{"type":"bypass","disposition":"false-positive"}')
+})
+
+test('a grant judged disproportionate is checked and consumed once', async () => {
+  const subject = ['--code', 'hook.main-checkout-guard', '--subject-kind', 'checkout']
+  const granted = await binary([
+    '--disposition',
+    'disproportionate',
+    '--override',
+    'hook.main-checkout-guard',
+    '--reason',
+    'the guard is heavy for a scratch clone',
+    'override',
+    'grant',
+    ...subject,
+    '--subject-id',
+    `${root}/scratch`,
+  ])
+  expect(granted.exitCode).toBe(0)
+  const check = ['override', 'check', ...subject, '--subject-id', `${root}/scratch`]
+  expect((await binary(check)).exitCode).toBe(0)
+  expect((await binary([...check, '--consume'])).exitCode).toBe(0)
+  expect((await binary([...check, '--consume'])).exitCode).toBe(1)
+})

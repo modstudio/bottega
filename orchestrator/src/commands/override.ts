@@ -8,6 +8,12 @@ export function register(program: Command): void {
   const family = program
     .command('override')
     .description('inspect and prepare recorded overrides')
+    .addHelpText(
+      'after',
+      `\nAn agent bypass states how the refusal was judged with ${PLATFORM_SLUG} --override <code> --reason <why> --disposition <false-positive|disproportionate|accepted> before the command; the default is accepted. ` +
+        `The first bypass of a code judged false-positive or disproportionate files one note for it and each later one adds a sighting to that note. ` +
+        `An accepted bypass and any user override file no note, and a user override ignores --disposition. A note that cannot be filed prints one line naming the remedy and never undoes the pass.`,
+    )
     .allowExcessArguments(false)
   family
     .command('report')
@@ -37,14 +43,14 @@ export function register(program: Command): void {
 function registerCheck(family: Command): void {
   family
     .command('check')
-    .description('say whether an accepted, unspent override passes a hook refusal for a subject')
+    .description('say whether an unspent override passes a hook refusal for a subject')
     .requiredOption('--code <code>', 'the hook refusal code, such as hook.main-checkout-guard')
     .requiredOption('--subject-kind <kind>', 'the kind of subject the hook refused on')
     .requiredOption('--subject-id <id>', 'the id of that subject')
     .option('--consume', 'spend the oldest matching row so it admits exactly one refusal')
     .addHelpText(
       'after',
-      `\nA hook calls it only when it is about to refuse. It exits 0 and prints the row id when an accepted, ` +
+      `\nA hook calls it only when it is about to refuse. It exits 0 and prints the row id when an ` +
         `unspent override exists for the code and subject, and exits 1 with one line otherwise. ` +
         `--consume marks the row spent in the same call. It refuses nothing else and never reaches the network.\n` +
         `A refused check is cleared by ${PLATFORM_SLUG} --override <code> --reason <why> override grant --code <code> --subject-kind <kind> --subject-id <id>.\n` +
@@ -72,7 +78,7 @@ function registerCheck(family: Command): void {
           : spend.findUnspentRefusalOverride(db(), lookup)
         if (recordId === null) {
           log(
-            `no accepted unspent override of ${options.code} for ${options.subjectKind}:${options.subjectId}`,
+            `no unspent override of ${options.code} for ${options.subjectKind}:${options.subjectId}`,
           )
           process.exitCode = 1
           return

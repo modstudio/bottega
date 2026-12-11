@@ -6,6 +6,8 @@ import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { BYPASS_POLICIES, type BypassPolicy } from '../../../shared/refusal-bypass-policy.ts'
 import { sessionId, writableDb } from '../database/db.ts'
 import { type LandingOverrideFacts, recordRefusalOverride } from './refusal-override.ts'
+import type { FeedbackNotePort } from './refusal-override-feedback.ts'
+import { refusalOverrideFeedbackApplies } from './refusal-override-feedback-decision.ts'
 import {
   DECLARED_BYPASS_POLICY,
   decideRefusalPass,
@@ -21,11 +23,21 @@ import type { OverrideType } from './refusal-override-vocabulary.ts'
 /** The one thing a pass is spent on: a task, run, commit, branch or document. */
 export type RefusalSubject = { kind: string; id: string }
 
-let ambient: { request: OverrideRequest; spent: boolean } | null = null
+let ambient: {
+  request: OverrideRequest
+  spent: boolean
+  notes: FeedbackNotePort | undefined
+} | null = null
 
-/** Installs the validated request for this invocation; the root command calls it once. */
-export function installOverrideRequest(request: OverrideRequest | null): void {
-  ambient = request ? { request, spent: false } : null
+/**
+ * Installs the validated request for this invocation; the root command calls it once. `notes`
+ * replaces the note store the feedback of a judged-wrong bypass files into, for a test.
+ */
+export function installOverrideRequest(
+  request: OverrideRequest | null,
+  notes?: FeedbackNotePort,
+): void {
+  ambient = request ? { request, spent: false, notes } : null
 }
 
 /** Installs this invocation's request, or clears the pass when no override flag is present. */
@@ -34,7 +46,10 @@ export async function applyOverrideFlags(
   openDatabase: () => Database,
 ): Promise<void> {
   const asked =
-    flags.override !== undefined || flags.reason !== undefined || flags.ruling !== undefined
+    flags.override !== undefined ||
+    flags.reason !== undefined ||
+    flags.ruling !== undefined ||
+    flags.disposition !== undefined
   installOverrideRequest(asked ? await buildOverrideRequest(openDatabase(), flags) : null)
 }
 
@@ -110,10 +125,37 @@ export function passRefusal(
     subjectKind: subject.kind,
     subjectId: subject.id,
     reason: request.reason,
-    disposition: 'accepted',
+    disposition: request.disposition ?? 'accepted',
     rulingId: request.rulingId,
     landing,
   })
   ambient.spent = true
+  fileFeedback(request, subject, session, ambient.notes)
   return true
+}
+
+/**
+ * A bypass judged wrong or disproportionate owes its code a note. The pass is already recorded and
+ * the caller is synchronous, so the note is filed behind it and can neither fail nor undo the pass.
+ */
+function fileFeedback(
+  request: OverrideRequest,
+  subject: RefusalSubject,
+  session: string | null,
+  notes: FeedbackNotePort | undefined,
+): void {
+  const disposition = request.disposition ?? 'accepted'
+  if (!refusalOverrideFeedbackApplies(request.type, disposition)) return
+  const facts = {
+    code: request.code,
+    type: request.type,
+    disposition,
+    reason: request.reason,
+    subject,
+    session,
+  }
+  void import('./refusal-override-feedback.ts').then(
+    ({ fileRefusalOverrideFeedback }) => fileRefusalOverrideFeedback(facts, process.cwd(), notes),
+    () => undefined,
+  )
 }
