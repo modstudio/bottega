@@ -25,7 +25,11 @@ const publication = (
 
 test('open sessions come only from live harness publications and presence only enriches them', () => {
   const sessions = openSessionsFromFacts(
-    [publication('live-with-presence', 11, 'live'), publication('dead', 12, 'dead'), publication('unknown', 13, 'unknown')],
+    [
+      publication('live-with-presence', 11, 'live'),
+      publication('dead', 12, 'dead'),
+      publication('unknown', 13, 'unknown'),
+    ],
     [
       {
         session: 'live-with-presence',
@@ -132,5 +136,9 @@ test('session brief stores an ordinary validated open brief marked as written wi
   expect(parsed?.top.written_without_session).toBe('true')
   expect(resumeWriteRefusal('dev-2851', writtenBody, parsed)).toBeNull()
   expect(writtenBody).toContain('ship-task step 3 implement')
+  expect(writtenBody).toContain(
+    'Cleared stale context before this brief:\n- task:record/old-fact: older than the current step',
+  )
+  expect(writtenBody).not.toContain('obsolete detail')
   expect(writtenBody).toContain('NEXT ACTION: finish slice 2.')
 })

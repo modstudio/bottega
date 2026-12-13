@@ -807,7 +807,13 @@ export function docsMarkdown(docs: Doc[]): string {
   return joinPackSections(...docs.map(renderPackDocSection))
 }
 
-type OpenResume = { slug: string; title: string; age: string; at: number }
+type OpenResume = {
+  slug: string
+  title: string
+  age: string
+  at: number
+  writtenWithoutSession?: true
+}
 type UnreadableResume = {
   slug: string
   reason: 'no-frontmatter' | 'no-readable-status' | 'unrecognized-status'
@@ -827,7 +833,13 @@ export async function readOpenResumes(cwd: string, now = Date.now()): Promise<Op
       unreadable.push({ slug: doc.slug, reason: 'unrecognized-status' })
     else if (fm.status === 'open') {
       const at = rw.resumeTimestampMs(doc.updated_at, doc.created_at)
-      open.push({ slug: doc.slug, title: doc.title, age: resumeAge(at, now), at })
+      open.push({
+        slug: doc.slug,
+        title: doc.title,
+        age: resumeAge(at, now),
+        at,
+        ...(fm.written_without_session === 'true' ? { writtenWithoutSession: true as const } : {}),
+      })
     }
   }
   open.sort((a, b) => b.at - a.at || a.slug.localeCompare(b.slug))

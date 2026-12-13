@@ -974,7 +974,9 @@ async function handleResumesDocCommand(
   if (flags.has('json')) presentation.log(JSON.stringify(result))
   else {
     for (const row of result.open)
-      presentation.log(`${row.slug.padEnd(24)} ${row.title.padEnd(24)} ${row.age}`)
+      presentation.log(
+        `${row.slug.padEnd(24)} ${row.title.padEnd(24)} ${row.age}${row.writtenWithoutSession ? ' without-session' : ''}`,
+      )
     for (const row of result.unreadable)
       presentation.error(`unreadable resume brief ${row.slug}: ${row.reason}`)
   }

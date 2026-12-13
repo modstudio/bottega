@@ -110,6 +110,20 @@ describe('scoped operator docs', () => {
     expect(resumeAge(now - 86_400_000, now)).toBe('1d')
   })
 
+  test('readOpenResumes carries the written-without-session mark', async () => {
+    await setDoc({
+      scope: 'resume',
+      subject: 'known',
+      slug: 'external-brief',
+      title: 'External brief',
+      body: `${resumeBody('open').replace('written:', 'written_without_session: true\nwritten:')}`,
+    })
+
+    expect((await readOpenResumes(knownRepository)).open).toContainEqual(
+      expect.objectContaining({ slug: 'external-brief', writtenWithoutSession: true }),
+    )
+  })
+
   test('parseResumeFrontmatter returns null only without a block and skips unreadable lines', () => {
     expect(parseResumeFrontmatter('no fence')).toBeNull()
     expect(parseResumeFrontmatter('---\nstatus open\n---\n')).toEqual({})

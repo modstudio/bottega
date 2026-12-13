@@ -154,12 +154,7 @@ function registerHeartbeatStart(session: Command): void {
     })
 }
 
-export function register(program: Command): void {
-  const session = program.command('session').description('manage the calling architect session')
-  registerStatus(session)
-  registerReport(session)
-  registerStart(session)
-  registerHeartbeatStart(session)
+function registerBrief(session: Command): void {
   session
     .command('brief <session>')
     .description(
@@ -173,6 +168,15 @@ export function register(program: Command): void {
         `wrote resume brief ${result.brief.subject}/${result.brief.slug} without session ${sessionId}`,
       )
     })
+}
+
+export function register(program: Command): void {
+  const session = program.command('session').description('manage the calling architect session')
+  registerStatus(session)
+  registerReport(session)
+  registerStart(session)
+  registerHeartbeatStart(session)
+  registerBrief(session)
   session
     .command('losses')
     .description('measure losses around Claude transcript compaction boundaries')

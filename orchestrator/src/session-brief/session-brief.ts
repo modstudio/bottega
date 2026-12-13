@@ -4,20 +4,20 @@
 import type { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
 import { hostname } from 'node:os'
-import type { StoredContextItem } from '../../../shared/context-item-vocabulary.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { StoredContextItem } from '../../../shared/context-item-vocabulary.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { collectWaitForRuns, utf8Tail } from '../collect/collect.ts'
+import { TRUNCATED_TRANSCRIPT_BYTES } from '../collect/result-output.ts'
 import { db, nowIso } from '../database/db.ts'
 import { dropContextItemsForSessionBrief } from '../doc/context-service.ts'
 import { setDoc } from '../doc/docs.ts'
-import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import { reapHarnessSessions } from '../harness-session/harness-session.ts'
+import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import { detach } from '../run/run-dispatch.ts'
-import { decideContextReview } from '../session/context-review-decision.ts'
 import { contextReviewSnapshot } from '../session/context-review.ts'
+import { decideContextReview } from '../session/context-review-decision.ts'
 import { transcriptSourcesBySession } from '../session-losses/session-losses-adapter.ts'
-import { TRUNCATED_TRANSCRIPT_BYTES } from '../collect/result-output.ts'
 
 export type SessionBriefPresence = {
   session: string
@@ -56,7 +56,7 @@ export function openSessionsFromFacts(
   return [...sessions.values()].sort((left, right) => left.session.localeCompare(right.session))
 }
 
-export function listOpenSessions(database: Database = db()): OpenSession[] {
+function listOpenSessions(database: Database = db()): OpenSession[] {
   const presences = database
     .query<SessionBriefPresence, [string]>(
       `SELECT session_id AS session,project,cwd,current_task_key AS currentTask
@@ -118,7 +118,9 @@ export async function gatherSessionBriefInputs(
   const transcript = sources.toSorted(
     (left, right) => right.modifiedAt.getTime() - left.modifiedAt.getTime(),
   )[0]
-  const freshKeys = new Set(decision.items.filter((item) => !item.flagged).map((item) => `${item.holder}\0${item.id}`))
+  const freshKeys = new Set(
+    decision.items.filter((item) => !item.flagged).map((item) => `${item.holder}\0${item.id}`),
+  )
   return {
     session,
     cursors: snapshot.cursors.map((cursor) => ({
@@ -150,7 +152,7 @@ export async function gatherSessionBriefInputs(
 
 function briefPrompt(input: SessionBriefInputs): string {
   return `Write the compact markdown body of a resume brief for architect session ${input.session.session}.
-Use only the supplied open workflow cursors, fresh context items, and transcript excerpt as current facts. Cleared stale items are historical: list them as cleared, but state no fact from them. Name the current task and workflow step, every other open cursor, awaited rulings, and an explicit line beginning \"NEXT ACTION:\". If no next action is recoverable, write exactly \"NEXT ACTION: none recorded, read the transcript at ${input.transcriptPath ?? '<no transcript recorded>'}\". Do not emit YAML frontmatter or a scratch path.
+Use only the supplied open workflow cursors, fresh context items, and transcript excerpt as current facts. Cleared stale items are historical: list them as cleared, but state no fact from them. Name the current task and workflow step, every other open cursor, awaited rulings, and an explicit line beginning "NEXT ACTION:". If no next action is recoverable, write exactly "NEXT ACTION: none recorded, read the transcript at ${input.transcriptPath ?? '<no transcript recorded>'}". Do not emit YAML frontmatter or a scratch path.
 
 OPEN CURSORS
 ${JSON.stringify(input.cursors)}
@@ -159,7 +161,7 @@ FRESH CONTEXT
 ${JSON.stringify(input.context)}
 
 CLEARED STALE CONTEXT
-${JSON.stringify(input.cleared)}
+${JSON.stringify(input.cleared.map(({ holder, id, kind, source, reason }) => ({ holder, id, kind, source, reason })))}
 
 TRANSCRIPT PATH
 ${input.transcriptPath ?? 'none recorded'}
@@ -179,6 +181,9 @@ function summaryText(output: string): string {
 
 function resumeBody(input: SessionBriefInputs, summary: string, written: string): string {
   const task = input.session.presence!.currentTask!
+  const cleared = input.cleared.length
+    ? `\n\nCleared stale context before this brief:\n${input.cleared.map((item) => `- ${item.holder}/${item.id}: ${item.reason}`).join('\n')}`
+    : ''
   return `---
 status: open
 task: ${task}
@@ -187,7 +192,7 @@ written: ${written}
 written_without_session: true
 ---
 
-${summary}
+${summary}${cleared}
 `
 }
 
