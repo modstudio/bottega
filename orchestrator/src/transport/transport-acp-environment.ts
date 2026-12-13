@@ -1,5 +1,9 @@
 import { dirname } from 'node:path'
-import { CONFIG_HOME_ENV, resolveConfigRoot } from '../../../shared/config-directory.ts'
+import {
+  CONFIG_HOME_ENV,
+  type ConfigEnvironment,
+  resolveConfigRoot,
+} from '../../../shared/config-directory.ts'
 import { resolveStateRoot, STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { runHarnessStateDir } from '../run-owned-paths.ts'
 import type { TransportStartOpts } from './transport.ts'
@@ -19,7 +23,10 @@ function opencodeConfigContent(baseUrl: string, model: string, apiKey: string): 
 }
 
 /** Build an ACP child environment while keeping harness-owned roots isolated. */
-export function acpEnvironment(opts: TransportStartOpts): Record<string, string> {
+export function acpEnvironment(
+  opts: TransportStartOpts,
+  dispatcherEnvironment: ConfigEnvironment = process.env,
+): Record<string, string> {
   const env: Record<string, string> = {
     ...opts.env,
     ...opts.recipeEnvironment,
@@ -36,11 +43,8 @@ export function acpEnvironment(opts: TransportStartOpts): Record<string, string>
   }
   if (opts.agent.harness === 'goose') {
     const stateDir = opts.srt ? runHarnessStateDir(opts.srt.runtimeDir) : dirname(opts.outPath)
-    const parentEnvironment = { ...env }
-    if (!parentEnvironment[CONFIG_HOME_ENV])
-      env[CONFIG_HOME_ENV] = resolveConfigRoot(parentEnvironment)
-    if (!parentEnvironment[STATE_HOME_ENV])
-      env[STATE_HOME_ENV] = resolveStateRoot(parentEnvironment)
+    if (!env[CONFIG_HOME_ENV]) env[CONFIG_HOME_ENV] = resolveConfigRoot(dispatcherEnvironment)
+    if (!env[STATE_HOME_ENV]) env[STATE_HOME_ENV] = resolveStateRoot(dispatcherEnvironment)
     env.XDG_STATE_HOME = stateDir
     env.XDG_DATA_HOME = stateDir
     env.XDG_CONFIG_HOME = stateDir

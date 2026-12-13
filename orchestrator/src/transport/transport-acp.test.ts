@@ -114,24 +114,24 @@ test.each([
   })
 })
 
-test('goose points every XDG state directory at the confined harness state', () => {
-  const environment = acpEnvironment({
-    agent: { ...AGENTS.codex!, harness: 'goose' },
-    cwd: '/tmp/worktree',
-    env: {
-      XDG_CONFIG_HOME: '/tmp/parent-config',
-      XDG_STATE_HOME: '/tmp/parent-state',
+test('goose resolves platform roots from the dispatcher before confining its XDG directories', () => {
+  const environment = acpEnvironment(
+    {
+      agent: { ...AGENTS.codex!, harness: 'goose' },
+      cwd: '/tmp/worktree',
+      env: { HOME: '/tmp/run-home' },
+      prompt: 'test',
+      outPath: '/tmp/run/output',
+      startedAt: 0,
+      recipeEnvironment: {},
+      srt: {
+        profile: {} as never,
+        runtimeDir: '/tmp/runs/sandbox-root',
+        temporaryDirectory: '/tmp/runs/sandbox-root/tmp',
+      },
     },
-    prompt: 'test',
-    outPath: '/tmp/run/output',
-    startedAt: 0,
-    recipeEnvironment: {},
-    srt: {
-      profile: {} as never,
-      runtimeDir: '/tmp/runs/sandbox-root',
-      temporaryDirectory: '/tmp/runs/sandbox-root/tmp',
-    },
-  })
+    { HOME: '/tmp/real-home' },
+  )
 
   expect({
     [CONFIG_HOME_ENV]: environment[CONFIG_HOME_ENV],
@@ -140,8 +140,8 @@ test('goose points every XDG state directory at the confined harness state', () 
     XDG_DATA_HOME: environment.XDG_DATA_HOME,
     XDG_CONFIG_HOME: environment.XDG_CONFIG_HOME,
   }).toEqual({
-    [CONFIG_HOME_ENV]: `/tmp/parent-config/${PLATFORM_SLUG}`,
-    [STATE_HOME_ENV]: `/tmp/parent-state/${PLATFORM_SLUG}`,
+    [CONFIG_HOME_ENV]: `/tmp/real-home/.config/${PLATFORM_SLUG}`,
+    [STATE_HOME_ENV]: `/tmp/real-home/.local/state/${PLATFORM_SLUG}`,
     XDG_STATE_HOME: '/tmp/runs/sandbox-root/harness',
     XDG_DATA_HOME: '/tmp/runs/sandbox-root/harness',
     XDG_CONFIG_HOME: '/tmp/runs/sandbox-root/harness',
@@ -149,18 +149,21 @@ test('goose points every XDG state directory at the confined harness state', () 
 })
 
 test('goose preserves explicit platform config and state roots from its parent', () => {
-  const environment = acpEnvironment({
-    agent: { ...AGENTS.codex!, harness: 'goose' },
-    cwd: '/tmp/worktree',
-    env: {
-      [CONFIG_HOME_ENV]: '/tmp/explicit-config',
-      [STATE_HOME_ENV]: '/tmp/explicit-state',
+  const environment = acpEnvironment(
+    {
+      agent: { ...AGENTS.codex!, harness: 'goose' },
+      cwd: '/tmp/worktree',
+      env: {
+        [CONFIG_HOME_ENV]: '/tmp/explicit-config',
+        [STATE_HOME_ENV]: '/tmp/explicit-state',
+      },
+      prompt: 'test',
+      outPath: '/tmp/run/output',
+      startedAt: 0,
+      recipeEnvironment: {},
     },
-    prompt: 'test',
-    outPath: '/tmp/run/output',
-    startedAt: 0,
-    recipeEnvironment: {},
-  })
+    { HOME: '/tmp/real-home' },
+  )
 
   expect(environment).toMatchObject({
     [CONFIG_HOME_ENV]: '/tmp/explicit-config',
