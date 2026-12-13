@@ -470,6 +470,10 @@ type MergeErrorContext = {
   adapter: PullRequestMergeAdapter
 }
 
+function mergeRefusal(code: string, condition: string, text: string): RefusalError {
+  return new RefusalError(refusal(code, `refusing merge: ${condition}`, { kind: 'edit', text }))
+}
+
 function throwMergeOperationError(
   cause: unknown,
   input: MergeErrorContext & { fallback: (message: string) => Error },
@@ -482,7 +486,8 @@ function throwMergeOperationError(
     target: input.target,
     number: input.number ?? null,
   })
-  if (decision.policy) throw new Error(`refusing merge: ${decision.refusal}`)
+  if (decision.policy)
+    throw mergeRefusal('pull-request.merge-policy-blocked', decision.condition, decision.remedy)
   throw input.fallback(message)
 }
 
@@ -813,11 +818,10 @@ async function admitViewedPullRequest(
   }
   const mergeability = decideMergeability(mergeabilityFacts)
   if (mergeability.kind === 'report' && mergeability.conflict) {
-    throw new RefusalError(
-      refusal('pull-request.merge-conflicts', `refusing merge: ${mergeability.message}`, {
-        kind: 'edit',
-        text: `rebase the pull request's branch on ${input.landingBranch}, resolve the conflicts and push it, then rerun ${PLATFORM_SLUG} pr merge ${pullRequest.number}`,
-      }),
+    throw mergeRefusal(
+      'pull-request.merge-conflicts',
+      `${pullRequest.url} conflicts with ${input.landingBranch}`,
+      `rebase the pull request's branch on ${input.landingBranch}, resolve the conflicts and push it, then rerun ${PLATFORM_SLUG} pr merge ${pullRequest.number}`,
     )
   }
   refuseUnlessAdmitted(

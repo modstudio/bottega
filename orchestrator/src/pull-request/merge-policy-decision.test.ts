@@ -24,12 +24,16 @@ const input = (
 })
 
 const rerun = `then rerun ${PLATFORM_SLUG} pr merge 42`
-const otherRequirement =
-  "GitHub's branch policy blocks the merge: the block is not a check, but another branch requirement such as a review approval, conversation resolution or a required deployment; " +
-  `cleared by: gh pr view 42 to see the unmet requirement, then rerun ${PLATFORM_SLUG} pr merge 42`
-const unreadable =
-  "GitHub's branch policy blocks the merge: the checks could not be listed and the block may be a check or another requirement; " +
-  `cleared by: gh pr checks 42, gh pr view 42, then rerun ${PLATFORM_SLUG} pr merge 42`
+const otherRequirement = {
+  condition:
+    "GitHub's branch policy blocks the merge: the block is not a check, but another branch requirement such as a review approval, conversation resolution or a required deployment",
+  remedy: `gh pr view 42 to see the unmet requirement, then rerun ${PLATFORM_SLUG} pr merge 42`,
+}
+const unreadable = {
+  condition:
+    "GitHub's branch policy blocks the merge: the checks could not be listed and the block may be a check or another requirement",
+  remedy: `gh pr checks 42, gh pr view 42, then rerun ${PLATFORM_SLUG} pr merge 42`,
+}
 
 describe('GitHub branch-policy merge classification', () => {
   test('classifies gh policy text as a policy refusal', () => {
@@ -60,21 +64,24 @@ describe('GitHub branch-policy merge classification', () => {
       ),
     ).toEqual({
       policy: true,
-      refusal: `GitHub's branch policy blocks the merge: Check pending, Build demo failing, lint cancelled; cleared by: wait for pending checks, and fix failing checks with gh pr checks 42, and re-run cancelled checks from gh pr checks 42, ${rerun}`,
+      condition:
+        "GitHub's branch policy blocks the merge: Check pending, Build demo failing, lint cancelled",
+      remedy: `wait for pending checks, and fix failing checks with gh pr checks 42, and re-run cancelled checks from gh pr checks 42, ${rerun}`,
     })
   })
 
   test('a cancelled check is cleared by re-running it, not by waiting', () => {
     expect(decideMergePolicyRefusal(input({ checks: [check('lint', 'cancel')] }))).toEqual({
       policy: true,
-      refusal: `GitHub's branch policy blocks the merge: lint cancelled; cleared by: re-run cancelled checks from gh pr checks 42, ${rerun}`,
+      condition: "GitHub's branch policy blocks the merge: lint cancelled",
+      remedy: `re-run cancelled checks from gh pr checks 42, ${rerun}`,
     })
   })
 
   test('says the checks could not be listed when the rollup is absent', () => {
     expect(decideMergePolicyRefusal(input({ checks: null }))).toEqual({
       policy: true,
-      refusal: unreadable,
+      ...unreadable,
     })
   })
 
@@ -83,7 +90,7 @@ describe('GitHub branch-policy merge classification', () => {
       decideMergePolicyRefusal(input({ checks: [check('ci', 'pass'), check('lint', 'skipping')] })),
     ).toEqual({
       policy: true,
-      refusal: otherRequirement,
+      ...otherRequirement,
     })
   })
 

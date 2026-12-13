@@ -4,7 +4,9 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { PullRequestCheck } from './merge-decision.ts'
 
-export type MergePolicyDecision = { policy: false } | { policy: true; refusal: string }
+export type MergePolicyDecision =
+  | { policy: false }
+  | { policy: true; condition: string; remedy: string }
 
 const POLICY_MESSAGE = 'base branch policy prohibits the merge'
 
@@ -55,26 +57,28 @@ function policyRefusal(input: {
   checks: readonly PullRequestCheck[] | null
   target: string
   number: number | null
-}): string {
+}): { condition: string; remedy: string } {
   const inspect = inspectRef(input.number, input.target)
   const retry = retryCommand(input.target)
   if (input.checks === null) {
-    return (
-      "GitHub's branch policy blocks the merge: the checks could not be listed and the block may be a check or another requirement; " +
-      `cleared by: gh pr checks ${inspect}, gh pr view ${inspect}, then rerun ${retry}`
-    )
+    return {
+      condition:
+        "GitHub's branch policy blocks the merge: the checks could not be listed and the block may be a check or another requirement",
+      remedy: `gh pr checks ${inspect}, gh pr view ${inspect}, then rerun ${retry}`,
+    }
   }
   const labels = blockedCheckLabels(input.checks)
   if (labels.length > 0) {
-    return (
-      `GitHub's branch policy blocks the merge: ${labels.join(', ')}; ` +
-      `cleared by: ${blockedCheckRemedies(input.checks, inspect).join(', and ')}, then rerun ${retry}`
-    )
+    return {
+      condition: `GitHub's branch policy blocks the merge: ${labels.join(', ')}`,
+      remedy: `${blockedCheckRemedies(input.checks, inspect).join(', and ')}, then rerun ${retry}`,
+    }
   }
-  return (
-    "GitHub's branch policy blocks the merge: the block is not a check, but another branch requirement such as a review approval, conversation resolution or a required deployment; " +
-    `cleared by: gh pr view ${inspect} to see the unmet requirement, then rerun ${retry}`
-  )
+  return {
+    condition:
+      "GitHub's branch policy blocks the merge: the block is not a check, but another branch requirement such as a review approval, conversation resolution or a required deployment",
+    remedy: `gh pr view ${inspect} to see the unmet requirement, then rerun ${retry}`,
+  }
 }
 
 export function decideMergePolicyRefusal(input: {
@@ -84,5 +88,5 @@ export function decideMergePolicyRefusal(input: {
   number: number | null
 }): MergePolicyDecision {
   if (!isGitHubBranchPolicyMessage(input.message)) return { policy: false }
-  return { policy: true, refusal: policyRefusal(input) }
+  return { policy: true, ...policyRefusal(input) }
 }
