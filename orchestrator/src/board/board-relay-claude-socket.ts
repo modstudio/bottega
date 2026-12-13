@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'no
 import { createConnection, createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { pidAlive } from '../../../shared/process-identity.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import type { BoardRelayDeliveryPort, BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
@@ -24,22 +25,13 @@ type ClaudeRelayDependencies = {
   statusTimeoutMs: number
 }
 
-const defaultPidExists = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
-
 function defaultDependencies(env: Record<string, string | undefined>): ClaudeRelayDependencies {
   const home = env.HOME ?? homedir()
   return {
     sessionsDirectory: join(home, '.claude', 'sessions'),
     replyDirectory: join(concernStateDirectory('orchestrator', env), 'board-relay'),
     exists: existsSync,
-    pidExists: defaultPidExists,
+    pidExists: pidAlive,
     statusTimeoutMs: 5_000,
   }
 }

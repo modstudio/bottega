@@ -183,6 +183,7 @@ export const boardModules: BoardModule[] = [
     'node:net',
     'node:os',
     'node:path',
+    '../../../shared/process-identity.ts',
     '../../../shared/state-directory.ts',
     './board-relay-delivery.ts',
   ]),

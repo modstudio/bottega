@@ -9,15 +9,17 @@ import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { cachedRows, claimCachedHostedForPush } from './board-hosted-cache.ts'
 import { markBoardDeliveryDelivered } from './board-push-service.ts'
 import type { BoardRelayDeliveryPort } from './board-relay-delivery.ts'
-import { type BoardRelayMessage, boardRelayBurst } from './board-relay-policy.ts'
-
-type RelayReader = { session: string; project: string }
+import {
+  type BoardRelayMessage,
+  type BoardRelayReader,
+  boardRelayBurst,
+} from './board-relay-policy.ts'
 
 export type BoardRelay = { afterSuccessfulPull(): Promise<void> }
 
-function relayReaders(database: Database): RelayReader[] {
+function relayReaders(database: Database): BoardRelayReader[] {
   return database
-    .query<RelayReader, []>(
+    .query<BoardRelayReader, []>(
       `SELECT session_id AS session,project FROM presence
        WHERE role='architect' ORDER BY session_id`,
     )
@@ -34,12 +36,9 @@ function relayMessage(
     kind: message.kind,
     purpose: message.purpose ?? null,
     authorSession: message.authorSession,
-    audience: message.audience,
-    originProject: message.origin.project,
     ackRequired: message.ackRequired,
     acceptedReplyId: message.acceptedReplyId,
     rootAuthorSession: root?.authorSession ?? null,
-    addressedReply: message.kind === 'reply',
     text,
   }
 }

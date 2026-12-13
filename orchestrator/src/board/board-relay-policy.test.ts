@@ -12,19 +12,15 @@ const message = (overrides: Partial<BoardRelayMessage> = {}): BoardRelayMessage 
   kind: 'notice',
   purpose: 'request',
   authorSession: 'author',
-  audience: 'session:reader',
-  originProject: 'other',
   ackRequired: true,
   acceptedReplyId: null,
   rootAuthorSession: null,
-  addressedReply: false,
   text: 'first',
   ...overrides,
 })
 
-test('interrupt rule selects acknowledged requests and ruled questions addressed to the reader', () => {
+test('interrupt rule selects acknowledged requests and ruled questions from the addressed set', () => {
   expect(boardRelayInterrupt(message(), reader)).toBe(true)
-  expect(boardRelayInterrupt(message({ audience: `project:${PLATFORM_SLUG}` }), reader)).toBe(true)
   expect(
     boardRelayInterrupt(
       message({
@@ -36,20 +32,19 @@ test('interrupt rule selects acknowledged requests and ruled questions addressed
       reader,
     ),
   ).toBe(true)
-  expect(boardRelayInterrupt(message({ audience: 'project:other' }), reader)).toBe(false)
   expect(boardRelayInterrupt(message({ ackRequired: false }), reader)).toBe(false)
 })
 
 test('interrupt rule selects replies to roots the reader wrote and excludes standing and own messages', () => {
   expect(
     boardRelayInterrupt(
-      message({ kind: 'reply', purpose: null, rootAuthorSession: 'reader', addressedReply: true }),
+      message({ kind: 'reply', purpose: null, rootAuthorSession: 'reader' }),
       reader,
     ),
   ).toBe(true)
   expect(
     boardRelayInterrupt(
-      message({ kind: 'reply', purpose: null, rootAuthorSession: 'other', addressedReply: true }),
+      message({ kind: 'reply', purpose: null, rootAuthorSession: 'other' }),
       reader,
     ),
   ).toBe(false)

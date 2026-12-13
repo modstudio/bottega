@@ -98,10 +98,14 @@ test('socket adapter falls back when no status arrives', async () => {
 })
 
 test('socket adapter rejects stale registry entries before connecting', async () => {
-  const { port } = fixture()
+  const { port, socketPath } = fixture()
+  await fakeTarget(socketPath, 'delivered')
   await expect(
     port({ pidExists: () => false }).deliver({ session: 'reader', notice: 'hello' }),
   ).resolves.toBe('socket-error')
+  await expect(
+    port({ pidExists: () => true }).deliver({ session: 'reader', notice: 'hello' }),
+  ).resolves.toBe('delivered')
 })
 
 test('socket adapter falls back on a target socket error', async () => {

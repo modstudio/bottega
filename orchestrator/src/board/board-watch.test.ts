@@ -8,6 +8,7 @@ import {
   type BoardWatchLoopInput,
   type BoardWatchOpen,
   type BoardWatchPullResult,
+  createBoardWatchRelay,
   runBoardWatchLoop,
 } from './board-watch.ts'
 import {
@@ -285,6 +286,39 @@ test('a successful pull invokes the relay while a failed pull leaves fallback un
   expect(relays).toBe(1)
   failed.ac.abort()
   await failed.done
+})
+
+test('relay enablement takes effect between pulls without restarting the watcher', async () => {
+  let enabled = false
+  let creations = 0
+  let relays = 0
+  const relay = createBoardWatchRelay({
+    enabled: () => enabled,
+    create: () => {
+      creations += 1
+      return {
+        afterSuccessfulPull: async () => {
+          relays += 1
+        },
+      }
+    },
+  })
+  const run = await startLoop({ relay })
+  expect({ creations, relays }).toEqual({ creations: 0, relays: 0 })
+
+  enabled = true
+  run.source().push(eventFrame('2'))
+  await run.clock.flush()
+  await run.clock.flush()
+  expect({ creations, relays }).toEqual({ creations: 1, relays: 1 })
+
+  enabled = false
+  run.source().push(eventFrame('3'))
+  await run.clock.flush()
+  await run.clock.flush()
+  expect({ creations, relays }).toEqual({ creations: 1, relays: 1 })
+  run.ac.abort()
+  await run.done
 })
 
 test('a pull that applied nothing prints nothing', async () => {

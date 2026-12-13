@@ -8,31 +8,17 @@ export type BoardRelayMessage = {
   kind: string
   purpose: BoardPurpose | null
   authorSession: string | null
-  audience: string | null
-  originProject: string | null
   ackRequired: boolean
   acceptedReplyId: string | null
   rootAuthorSession: string | null
-  addressedReply: boolean
   text: string
 }
 
 export type BoardRelayReader = { session: string; project: string }
 
-function rootAddressesReader(message: BoardRelayMessage, reader: BoardRelayReader): boolean {
-  return (
-    message.audience === `session:${reader.session}` ||
-    message.audience === `project:${reader.project}` ||
-    message.audience === `architects:${reader.project}` ||
-    (message.audience === 'architects' && message.originProject === reader.project)
-  )
-}
-
 export function boardRelayInterrupt(message: BoardRelayMessage, reader: BoardRelayReader): boolean {
   if (message.authorSession === reader.session || message.purpose === 'standing') return false
-  if (message.kind === 'reply')
-    return message.rootAuthorSession === reader.session && message.addressedReply
-  if (!rootAddressesReader(message, reader)) return false
+  if (message.kind === 'reply') return message.rootAuthorSession === reader.session
   const requestOrQuestion = message.purpose === 'request' || message.kind === 'question'
   return requestOrQuestion && (message.ackRequired || message.acceptedReplyId !== null)
 }

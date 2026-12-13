@@ -8,7 +8,7 @@ import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { enableSchemaReload } from '../database/db.ts'
 import { type RecordBoardStreamOpen, recordApiClient } from '../record/record-api-client.ts'
 import { hostedBoardCursor, refreshHostedBoard } from './board-hosted-cache.ts'
-import { boardRelayEnabled, createBoardRelay } from './board-relay.ts'
+import { type BoardRelay, boardRelayEnabled, createBoardRelay } from './board-relay.ts'
 import { claudeSocketBoardRelay } from './board-relay-claude-socket.ts'
 import {
   BOARD_WATCH_BUILD_CHECK_MS,
@@ -477,6 +477,19 @@ async function pullProduction(): Promise<BoardWatchPullResult> {
   }
 }
 
+export function createBoardWatchRelay(
+  input: { enabled?: () => boolean; create?: () => BoardRelay } = {},
+): () => Promise<void> {
+  const enabled = input.enabled ?? (() => boardRelayEnabled())
+  const create = input.create ?? (() => createBoardRelay({ delivery: claudeSocketBoardRelay() }))
+  let relay: BoardRelay | null = null
+  return async () => {
+    if (!enabled()) return
+    relay ??= create()
+    await relay.afterSuccessfulPull()
+  }
+}
+
 export async function watchHostedBoard(): Promise<number> {
   enableSchemaReload()
   const controller = new AbortController()
@@ -485,15 +498,12 @@ export async function watchHostedBoard(): Promise<number> {
   process.once('SIGTERM', stop)
   try {
     const startedBuild = installationBuildId(import.meta.dir, process.env)
-    const relay = boardRelayEnabled()
-      ? createBoardRelay({ delivery: claudeSocketBoardRelay() })
-      : null
     return await runBoardWatchLoop({
       now: Date.now,
       wait: waitFor,
       openStream: (signal) => recordApiClient().openBoardStream(signal),
       pull: pullProduction,
-      relay: relay ? () => relay.afterSuccessfulPull() : undefined,
+      relay: createBoardWatchRelay(),
       readCursor: () => hostedBoardCursor(),
       readBuild: () => installationBuildId(import.meta.dir, process.env),
       startedBuild,
