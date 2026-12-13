@@ -102,7 +102,7 @@ test('a later not-covered rung still refuses after an earlier cannot-tell rung',
 
 test('production evidence adapter selects hosted lastGood for the right rung with an empty ledger', async () => {
   const result = await newestReleaseEvidence(project, 'hosted-api', {
-    live: () => ({ ok: false, failure: 'probe unavailable' }),
+    live: () => ({ ok: false, kind: 'nonzero-exit', failure: 'probe unavailable' }),
     recordClient: () => ({
       whoami: async () => ({
         user: { id: 'user-a' },
