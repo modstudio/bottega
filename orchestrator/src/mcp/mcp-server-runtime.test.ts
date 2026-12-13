@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
@@ -38,5 +39,5 @@ test('MCP resolution refuses a server name declared by two projects', async () =
   expect(resolution).toMatchObject({ kind: 'refused' })
   if (resolution.kind !== 'refused') throw new Error('expected a refusal')
   expect(resolution.message).toContain('alpha, beta')
-  expect(resolution.message).toContain('bottega project set')
+  expect(resolution.message).toContain(`${PLATFORM_SLUG} project set`)
 })

@@ -686,37 +686,6 @@ test('project set reports setting effects without values and reports a no-op', a
   ).toBe('updated settings-effect\n               settings unchanged')
 })
 
-test('project set refuses an MCP server name declared by another project', async () => {
-  installRecordApiClient(createProjectRecordApiClient())
-  const server = {
-    name: 'shared-server',
-    kind: 'http' as const,
-    url: 'fixture/mcp/url',
-    headers: {},
-    sessions: 'project' as const,
-  }
-  upsertProject({
-    recordId: newRecordId(),
-    name: 'mcp-owner',
-    path: '/w/mcp-owner',
-    settings: { space: 'space-a', mcp: { servers: [server] } },
-  })
-  upsertProject({
-    recordId: newRecordId(),
-    name: 'mcp-candidate',
-    path: '/w/mcp-candidate',
-    settings: { space: 'space-a' },
-  })
-
-  await expect(
-    runProject(['project', 'set', 'mcp-candidate'], {
-      settings: JSON.stringify({ mcp: { servers: [server] } }),
-    }),
-  ).rejects.toThrow(
-    'mcp.servers.0.name "shared-server" is already declared by project mcp-owner; run `bottega project set mcp-owner`',
-  )
-})
-
 test('project set keeps a stored key this binary does not know', async () => {
   installRecordApiClient(createProjectRecordApiClient())
   const newerRiskPath = {

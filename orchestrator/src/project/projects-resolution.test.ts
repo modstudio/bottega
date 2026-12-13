@@ -30,6 +30,7 @@ import {
   unretireProject,
   upsertProject,
   validateProjectSettings,
+  validateRegisterWrite,
 } from './projects.ts'
 
 const resolutionCandidate = (name: string, path: string): Project => ({ name, path }) as Project
@@ -292,6 +293,28 @@ describe('projects are data, not code', () => {
         'strict',
       ).join('\n'),
     ).toContain('mcp.servers.0.url must have two or three lower-case slug segments')
+  })
+
+  test('project set validation refuses an MCP server name declared by another project', () => {
+    const server = {
+      name: 'shared-server',
+      kind: 'http' as const,
+      url: 'fixture/mcp/url',
+      headers: {},
+      sessions: 'project' as const,
+    }
+    expect(
+      validateRegisterWrite({
+        merged: { mcp: { servers: [server] } },
+        supplied: { mcp: { servers: [server] } },
+        context: {
+          currentProjectName: 'candidate',
+          register: [{ name: 'owner', settings: { mcp: { servers: [server] } } }],
+        },
+      }).join('\n'),
+    ).toContain(
+      `mcp.servers.0.name "shared-server" is already declared by project owner; run \`${PLATFORM_SLUG} project set owner\``,
+    )
   })
 
   test('code search opt-in is a boolean-only project setting', () => {
