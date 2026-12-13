@@ -6,11 +6,24 @@ import type {
   McpServerResolution,
 } from '../../../shared/mcp-server-resolver.ts'
 import { resolveMcpServerWithConfigRead } from '../../../shared/mcp-server-resolver.ts'
-import { runtimeOptionalConfigValue } from '../config-store/runtime.ts'
+import { ConfigValueMissingError, runtimeConfigValueText } from '../config-store/runtime.ts'
 import type { Project } from '../project/projects.ts'
 import { projects } from '../project/projects.ts'
 
 type DeclaredMcpServer = { declaration: McpServerDeclaration; project: string }
+
+export async function runtimeMcpConfigValue(
+  path: string,
+  project: string,
+  read: typeof runtimeConfigValueText = runtimeConfigValueText,
+): Promise<string | undefined> {
+  try {
+    return await read(path, { project })
+  } catch (error) {
+    if (error instanceof ConfigValueMissingError) return undefined
+    throw error
+  }
+}
 
 export function registeredMcpServers(
   register: readonly Project[] = projects(),
@@ -37,10 +50,7 @@ export async function resolveRuntimeMcpServer(
     return resolveMcpServerWithConfigRead(declarations, serverName, async () => undefined)
   const read =
     dependencies.read ??
-    (async (path: string, project: string) => {
-      const resolution = await runtimeOptionalConfigValue(path, { project })
-      return resolution.state === 'resolved' ? resolution.value : undefined
-    })
+    (async (path: string, project: string) => runtimeMcpConfigValue(path, project))
   return resolveMcpServerWithConfigRead(declarations, serverName, (path) =>
     read(path, selected.project),
   )
