@@ -3,9 +3,10 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import type { Agent } from '../agent/agents.ts'
-import { upsertProject } from '../project/projects.ts'
+import { type Project, upsertProject } from '../project/projects.ts'
 import { PROJECT_RELATIVE_NO_TREE_REASON } from '../sandbox/mcp-reader-scope.ts'
 import {
   PROJECT_MCP_WRITER_TOOLS_ADVICE,
@@ -17,6 +18,7 @@ import {
 } from '../sandbox/project-mcp-scope.ts'
 import { acpProjectMcpServers } from '../transport/transport-acp-mcp.ts'
 import {
+  declaredSelection,
   mergeLaunchMcpScopeLines,
   projectSelectionForLaunch,
   withheldScopeLine,
@@ -28,6 +30,55 @@ import {
 const roots: string[] = []
 afterEach(() => {
   while (roots.length) rmSync(roots.pop()!, { recursive: true, force: true })
+})
+
+test('declared workers use connect while Codex receives the resolved URL and header helper', async () => {
+  const declaration = {
+    name: 'starship',
+    kind: 'http' as const,
+    url: 'starship/mcp/url',
+    headers: { Authorization: { path: 'starship/mcp/token', scheme: 'Bearer' as const } },
+    sessions: 'project' as const,
+  }
+  const starship = {
+    name: 'starship',
+    path: '/projects/starship',
+    settings: { mcp: { servers: [declaration] } },
+  } as Project
+  const selected = await declaredSelection(
+    starship,
+    '/runs/starship',
+    false,
+    [starship],
+    async () => ({
+      kind: 'resolved',
+      project: 'starship',
+      launch: {
+        kind: 'http',
+        url: 'https://starship.example.test/mcp',
+        headers: { Authorization: 'Bearer named-fake-worker-token' },
+        secretPaths: ['starship/mcp/token'],
+      },
+    }),
+  )
+  expect(selected?.selection.servers.starship).toMatchObject({
+    args: expect.arrayContaining([
+      'mcp',
+      'connect',
+      'starship',
+      '--policy',
+      'reader',
+      '--project',
+      'starship',
+      '--tree',
+      '/runs/starship',
+    ]),
+  })
+  expect(selected?.codexServers.starship).toEqual({
+    url: 'https://starship.example.test/mcp',
+    http_headers_helper: `${PLATFORM_SLUG} mcp headers starship`,
+  })
+  expect(JSON.stringify(selected)).not.toContain('named-fake-worker-token')
 })
 
 function tree(servers: Record<string, unknown>): string {

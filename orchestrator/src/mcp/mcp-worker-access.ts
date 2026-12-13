@@ -131,6 +131,11 @@ export function authorizedMcpPolicyTree(
       )
     return resolved
   }
+  const registered = deps.project(project)
+  if (registered && deps.realpath(registered.path) === resolved)
+    throw new Error(
+      `policy tree ${JSON.stringify(resolved)} is the registered main checkout; run ${PLATFORM_SLUG} run start from that project to create a worktree`,
+    )
   const owned = deps.projectTrees(project).some((candidate) => {
     try {
       return deps.realpath(candidate) === resolved

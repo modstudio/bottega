@@ -35,8 +35,8 @@ test('a worker cannot resolve another project server through headers or connect'
       'beta',
       { log: () => {} },
       {
-        assertServerAccess: assert,
-        resolve: async () => {
+        resolve: async (name) => {
+          assert(name)
           resolved = true
           throw new Error('must not resolve')
         },

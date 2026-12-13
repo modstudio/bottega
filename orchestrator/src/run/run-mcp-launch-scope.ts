@@ -88,25 +88,27 @@ function declaredServersForProject(
   })
 }
 
-async function declaredSelection(
+export async function declaredSelection(
   project: Project,
   cwd: string,
   writesJob: boolean,
+  register: readonly Project[] = projects(),
+  resolveTarget: typeof resolveRuntimeMcpServerTarget = resolveRuntimeMcpServerTarget,
 ): Promise<{
   selection: ProjectMcpSelection
   codexServers: Record<
     string,
-    { command?: string; args?: string[]; url?: string; http_headers_helper?: string }
+    { command?: string; args?: string[]; cwd?: string; url?: string; http_headers_helper?: string }
   >
 } | null> {
-  const declared = declaredServersForProject(project, projects())
+  const declared = declaredServersForProject(project, register)
   if (!declared.length) return null
   const policy = writesJob ? 'writer' : 'reader'
   const selected: string[] = []
   const withheld: ProjectMcpWithheld[] = []
   const codexServers: Record<
     string,
-    { command?: string; args?: string[]; url?: string; http_headers_helper?: string }
+    { command?: string; args?: string[]; cwd?: string; url?: string; http_headers_helper?: string }
   > = {}
   for (const { declaration } of declared) {
     if (writesJob && !project.settings.mcp?.writer_tools?.[declaration.name]?.length) {
@@ -118,7 +120,7 @@ async function declaredSelection(
       })
       continue
     }
-    const resolved = await resolveRuntimeMcpServerTarget(declaration.name)
+    const resolved = await resolveTarget(declaration.name)
     if (resolved.kind === 'refused') {
       withheld.push({
         name: declaration.name,
@@ -154,7 +156,7 @@ async function launchSelectionFacts(input: {
   selection: ProjectMcpSelection | null
   declaredCodexServers: Record<
     string,
-    { command?: string; args?: string[]; url?: string; http_headers_helper?: string }
+    { command?: string; args?: string[]; cwd?: string; url?: string; http_headers_helper?: string }
   > | null
   declared: boolean
 }> {

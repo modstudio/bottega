@@ -1,6 +1,7 @@
 // concern: hub MCP server runtime
 /** Resolves registered MCP declarations through hub's hosted config reader. */
 
+import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { type ConfigClient, configClient } from '../../shared/config-client.ts'
 import {
   activeConfigProject,
@@ -8,6 +9,7 @@ import {
   createHostedConfigValueOpener,
 } from '../../shared/config-store-read.ts'
 import {
+  type McpServerDeclaration,
   type McpServerResolution,
   resolveMcpServerWithConfigRead,
 } from '../../shared/mcp-server-resolver.ts'
@@ -33,9 +35,15 @@ export async function resolveHubMcpServer(
   overrides: Partial<HubMcpResolverDependencies> = {},
 ): Promise<McpServerResolution> {
   const deps = { ...defaults, ...overrides }
-  const declarations = deps.register().flatMap((project) => project.settings.mcp?.servers ?? [])
+  const declarations = deps
+    .register()
+    .flatMap(
+      (project) =>
+        (project.settings as { mcp?: { servers?: McpServerDeclaration[] } }).mcp?.servers ?? [],
+    )
   const token = await deps.readToken()
-  if (!token) throw new Error('record session is missing (sign in with: bottega record sign-in)')
+  if (!token)
+    throw new Error(`record session is missing (sign in with: ${PLATFORM_SLUG} record sign-in)`)
   const hosted = deps.hosted()
   const project = await activeConfigProject(hosted)
   const read = createHostedConfigStoreReadDeps(hosted, token)

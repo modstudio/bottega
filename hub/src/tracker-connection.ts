@@ -11,30 +11,36 @@ export type TrackerConnectionDependencies = {
   connect?: (url: string, token: string) => Promise<TrackerConnection>
 }
 
+async function trackerAuth(
+  project: RegisteredProject,
+  dependencies: TrackerConnectionDependencies,
+): Promise<{ url: string; token: string }> {
+  if (dependencies.readCredentials) {
+    const auth = await dependencies.readCredentials(project.name)
+    if (!auth) throw new Error(await trackerCredentialRefusal(project.name))
+    return auth
+  }
+  const server = (project.settings as { mcpServer?: string }).mcpServer ?? project.name
+  const resolution = await (dependencies.resolveServer ?? resolveHubMcpServer)(server)
+  if (resolution.kind === 'refused') throw new Error(resolution.message)
+  if (resolution.launch.kind !== 'http')
+    throw new Error(`tracker MCP server ${JSON.stringify(server)} is not an HTTP declaration`)
+  const authorization = Object.entries(resolution.launch.headers).find(
+    ([name]) => name.toLowerCase() === 'authorization',
+  )?.[1]
+  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
+  if (!token)
+    throw new Error(`tracker MCP server ${JSON.stringify(server)} has no Bearer authorization`)
+  return { url: resolution.launch.url, token }
+}
+
 /** Run one tracker operation through the canonical authenticated MCP connection lifecycle. */
 export async function withTrackerConnection<T>(
   project: RegisteredProject,
   operation: (client: TrackerConnection) => Promise<T>,
   dependencies: TrackerConnectionDependencies = {},
 ): Promise<T> {
-  let auth: { url: string; token: string } | null
-  if (dependencies.readCredentials) {
-    auth = await dependencies.readCredentials(project.name)
-    if (!auth) throw new Error(await trackerCredentialRefusal(project.name))
-  } else {
-    const server = project.settings.mcpServer ?? project.name
-    const resolution = await (dependencies.resolveServer ?? resolveHubMcpServer)(server)
-    if (resolution.kind === 'refused') throw new Error(resolution.message)
-    if (resolution.launch.kind !== 'http')
-      throw new Error(`tracker MCP server ${JSON.stringify(server)} is not an HTTP declaration`)
-    const authorization = Object.entries(resolution.launch.headers).find(
-      ([name]) => name.toLowerCase() === 'authorization',
-    )?.[1]
-    const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
-    if (!token)
-      throw new Error(`tracker MCP server ${JSON.stringify(server)} has no Bearer authorization`)
-    auth = { url: resolution.launch.url, token }
-  }
+  const auth = await trackerAuth(project, dependencies)
   let client: TrackerConnection | null = null
   let result!: T
   let operationFailure: unknown

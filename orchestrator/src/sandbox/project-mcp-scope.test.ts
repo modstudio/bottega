@@ -243,9 +243,10 @@ test('a reading run of the project that owns the platform server is handed its p
   expect(selection?.kind).toBe('reader')
   if (selection?.kind !== 'reader') return
   expect(Object.keys(selection.servers)).toEqual([MCP_SERVER_NAME])
-  expect(selection.servers[MCP_SERVER_NAME]!.args.slice(-3)).toEqual([
+  expect(selection.servers[MCP_SERVER_NAME]!.args.slice(-4)).toEqual([
+    '--project',
     PLATFORM_SLUG,
-    MCP_SERVER_NAME,
+    '--tree',
     '/project',
   ])
 })

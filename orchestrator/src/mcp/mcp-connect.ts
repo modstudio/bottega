@@ -261,6 +261,15 @@ function sdkHttpErrorInChain(error: unknown): SdkHttpError | null {
   return null
 }
 
+function rejectedAuthorizationPath(
+  error: unknown,
+  authPath: string | null,
+  secretPaths: readonly string[],
+): string | null {
+  if (sdkHttpErrorInChain(error)?.status !== 401) return null
+  return authPath ?? secretPaths[0] ?? null
+}
+
 function authProvider(
   path: string,
   project: string,
@@ -408,12 +417,8 @@ async function serveMcpConnect(
   try {
     connected = await dependencies.connect(launch, environment)
   } catch (error) {
-    if (authPath && sdkHttpErrorInChain(error)?.status === 401)
-      throw new Error(
-        `authorization from config ${authPath} was rejected; run ${PLATFORM_SLUG} config set ${authPath}`,
-      )
-    const rejectedPath = secretPaths[0]
-    if (rejectedPath && sdkHttpErrorInChain(error)?.status === 401)
+    const rejectedPath = rejectedAuthorizationPath(error, authPath, secretPaths)
+    if (rejectedPath)
       throw new Error(
         `authorization from config ${rejectedPath} was rejected; run ${PLATFORM_SLUG} config set ${rejectedPath}`,
       )
