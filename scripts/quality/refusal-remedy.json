@@ -227,6 +227,9 @@
     "orchestrator/src/jobs/delegation.ts#harnessDelegationRefusal": {
       "test": "orchestrator/src/jobs/delegation.test.ts: the command remedy clears the harness-delegation refusal"
     },
+    "orchestrator/src/release/release-required.ts#releaseRungUnprovedRefusal": {
+      "test": "orchestrator/src/release/release-required.test.ts: lineage check and release run clear a machine update rung refusal"
+    },
     "orchestrator/src/transport/transport.ts#acpRuntimeGaps": {
       "test": "orchestrator/src/transport/transport-acp.test.ts: installing checkout dependencies clears the ajv gap"
     }

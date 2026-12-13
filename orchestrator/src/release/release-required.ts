@@ -5,24 +5,23 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { git, gitResult, targetGitEnvironment } from '../git/git-environment.ts'
+import { releaseRungCoversTarget } from '../lineage/lineage-decision.ts'
+import { recordLineageDecision } from '../lineage/lineage-history.ts'
+import { checkLineage, type LineageCheck } from '../lineage/lineage-service.ts'
+import { selectReleaseEvidence } from '../lineage/release-lineage-evidence.ts'
 import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
 import type { Project } from '../project/projects.ts'
-import { declaredGlobsMatch } from '../review/review-declared-globs.ts'
-import { releaseRungCoversTarget } from '../lineage/lineage-decision.ts'
-import { checkLineage, type LineageCheck } from '../lineage/lineage-service.ts'
-import { recordLineageDecision } from '../lineage/lineage-history.ts'
-import { selectReleaseEvidence } from '../lineage/release-lineage-evidence.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { readLatestRecordReleases } from '../record/record-api-client-releases.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
+import { declaredGlobsMatch } from '../review/review-declared-globs.ts'
+import { readLiveCommit } from './live-reading.ts'
 import { canDeployRungFromReleaseTree } from './release-at-commit.ts'
-import {
-  releaseProofDecision,
-  releaseRungProofRefusal,
-} from './release-decision.ts'
+import { releaseProofDecision, releaseRungProofRefusal } from './release-decision.ts'
 import { type EntryClosure, entryClosureAtCommit } from './release-entry-closure.ts'
 import { parseReleaseRungStall } from './release-rung-stall.ts'
-import { readLiveCommit } from './live-reading.ts'
 import {
   newestSuccessfulProvenReleaseCommit,
   type ReleaseResult,
@@ -144,43 +143,62 @@ export function machineUpdateRungRefusal(input: {
       })
     )
       continue
-    return renderRefusal(
-      refusal(
-        'release.rung-unproved',
-        `refusing machine update: required rung ${rung} has not proved incoming commit ${input.incomingCommit} live`,
-        [
-          {
-            kind: 'command',
-            argv: [
-              PLATFORM_SLUG,
-              'lineage',
-              'check',
-              '--evidence',
-              '<live-commit>',
-              '--target',
-              input.incomingCommit,
-              '--kind',
-              'release',
-            ],
-          },
-          {
-            kind: 'command',
-            argv: [
-              PLATFORM_SLUG,
-              'release',
-              'run',
-              input.project,
-              '--rung',
-              rung,
-              '--at',
-              input.incomingCommit,
-            ],
-          },
-        ],
-      ),
-    )
+    return releaseRungUnprovedRefusal({
+      condition: `refusing machine update: required rung ${rung} has not proved incoming commit ${input.incomingCommit} live`,
+      project: input.project,
+      rung,
+      target: input.incomingCommit,
+    })
   }
   return null
+}
+
+function releaseRungUnprovedRefusal(input: {
+  condition: string
+  project: string
+  rung: string
+  target: string
+  establishingCommand?: string
+}): string {
+  const lineageCommand = input.establishingCommand
+    ? input.establishingCommand.split(' ')
+    : [
+        PLATFORM_SLUG,
+        'lineage',
+        'check',
+        '--evidence',
+        '<live-commit>',
+        '--target',
+        input.target,
+        '--kind',
+        'release',
+      ]
+  return renderRefusal(
+    refusal('release.rung-unproved', input.condition, [
+      { kind: 'command', argv: lineageCommand },
+      {
+        kind: 'command',
+        argv: [
+          PLATFORM_SLUG,
+          'release',
+          'run',
+          input.project,
+          '--rung',
+          input.rung,
+          '--at',
+          input.target,
+        ],
+      },
+      overrideRemedy('release.rung-unproved'),
+    ]),
+  )
+}
+
+export function passReleaseRungUnproved(project: string, branch: string): boolean {
+  return passRefusal('release.rung-unproved', {
+    kind: 'project-branch',
+    id: `${project}:${branch}`,
+  })
 }
 
 function notRequiredReason(
@@ -337,7 +355,15 @@ function releaseCommitContains(
   ancestor: string,
   descendant: string,
 ): boolean {
-  return gitResult(['merge-base', '--is-ancestor', ancestor, descendant], project.path).ok
+  const checked = checkLineage({
+    cwd: project.path,
+    evidence: descendant,
+    target: ancestor,
+    kind: 'release',
+  })
+  if (checked.answer === 'cannot-tell')
+    throw new Error(`${checked.reason}; ${checked.establishingCommand}, then retry`)
+  return checked.answer === 'covered'
 }
 
 function changedPathsBetween(project: Pick<Project, 'path'>, from: string, to: string): string[] {
@@ -419,6 +445,35 @@ const incomingRequiredRungDependencies: IncomingRequiredRungDependencies = {
   now: () => performance.now(),
 }
 
+function checkIncomingReleaseLineage(input: {
+  project: ReleaseGuardProject
+  rung: string
+  rungs: readonly RequiredReleaseRung[]
+  commit: string
+  incoming: string
+  entryClosure: EntryClosure
+  dependencies: IncomingRequiredRungDependencies
+}): { checked: LineageCheck; requiredChanged: boolean | undefined } {
+  const preliminary = input.dependencies.lineage!(input.project, input.commit, input.incoming)
+  const requiredChanged =
+    preliminary.relation === 'target-descends'
+      ? decideRequiredRungs(
+          input.rungs,
+          input.dependencies.changedPaths(input.project, input.commit, input.incoming),
+          input.entryClosure,
+        ).includes(input.rung)
+      : undefined
+  return {
+    checked: input.dependencies.lineage!(
+      input.project,
+      input.commit,
+      input.incoming,
+      requiredChanged,
+    ),
+    requiredChanged,
+  }
+}
+
 /** Gather release facts for the machine-update boundary inside the release concern. */
 export async function incomingRequiredRungGuard(
   project: ReleaseGuardProject,
@@ -454,26 +509,30 @@ export async function incomingRequiredRungGuard(
     const commit = await dependencies.newestLive(project, rung)
     proved.set(rung, commit)
     if (commit && dependencies.lineage) {
-      const preliminary = dependencies.lineage(project, commit, incoming)
-      let requiredChanged: boolean | undefined
-      if (preliminary.relation === 'target-descends') {
-        requiredChanged = decideRequiredRungs(
-          rungs,
-          dependencies.changedPaths(project, commit, incoming),
-          entryClosure,
-        ).includes(rung)
-      }
-      const checked = dependencies.lineage(project, commit, incoming, requiredChanged)
-      recordLineageDecision({ evidence: commit, target: incoming, kind: 'release', result: checked })
+      const { checked, requiredChanged } = checkIncomingReleaseLineage({
+        project,
+        rung,
+        rungs,
+        commit,
+        incoming,
+        entryClosure,
+        dependencies,
+      })
+      recordLineageDecision({
+        evidence: commit,
+        target: incoming,
+        kind: 'release',
+        result: checked,
+      })
       if (checked.answer === 'cannot-tell') {
         return {
-          refusal: renderRefusal(
-            refusal(
-              'release.rung-unproved',
-              `cannot tell whether required rung ${rung} covers incoming commit ${incoming}: ${checked.reason}`,
-              { kind: 'command', argv: checked.establishingCommand.split(' ') },
-            ),
-          ),
+          refusal: releaseRungUnprovedRefusal({
+            condition: `cannot tell whether required rung ${rung} covers incoming commit ${incoming}: ${checked.reason}`,
+            project: project.name,
+            rung,
+            target: incoming,
+            establishingCommand: checked.establishingCommand,
+          }),
           elapsedMs: dependencies.now() - started,
         }
       }

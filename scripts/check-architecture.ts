@@ -11,7 +11,6 @@ import {
   lineageCoverageArchitectureRule,
   modules,
 } from './architecture.ts'
-import { lineageCoverageViolations } from './architecture-lineage.ts'
 import {
   hubBrowserNoNodeBuiltinConfig,
   hubBrowserRoots,
@@ -32,6 +31,7 @@ import {
   identityReferenceGuardViolations,
   identityReferenceViolationCount,
 } from './architecture-identity-reference.ts'
+import { lineageCoverageViolations } from './architecture-lineage.ts'
 import { architectureRatchetFailureLines } from './architecture-ratchet-output.ts'
 import { reviewFunnelPrivateDecisionImports } from './architecture-review-boundaries.ts'
 import {

@@ -40,6 +40,7 @@ import {
 } from './architecture-hub-packages.ts'
 import { identityModules } from './architecture-identity-modules.ts'
 import { landingTreeModules } from './architecture-landing-tree.ts'
+import { lineageCoverageArchitectureRule, lineageModules } from './architecture-lineage.ts'
 import { machineSleepModules } from './architecture-machine-sleep-modules.ts'
 import { mailModules } from './architecture-mail-modules.ts'
 import { mcpModules } from './architecture-mcp-modules.ts'
@@ -85,49 +86,7 @@ import { REPOSITORY_ROOT_DATA_IMPORTS } from './repository-root-data-imports.ts'
 
 export type ArchitectureModule = { file: string; allowed: string[]; typeOnlyAllowed?: string[] }
 
-/** Frozen call-site manifest: additions must enter through orchestrator/src/lineage. */
-export const lineageCoverageArchitectureRule = {
-  moduleRoot: 'orchestrator/src/lineage/',
-  baselineSites: 56,
-  mergeBaseSites: {
-    'orchestrator/src/branch/branch-proof-observer.ts': 1,
-    'orchestrator/src/branch/branch-trunk-tip.ts': 1,
-    'orchestrator/src/branch/branches.ts': 1,
-    'orchestrator/src/branch/merged-pull-request.ts': 1,
-    'orchestrator/src/branch/task-branch.ts': 2,
-    'orchestrator/src/landing-tree/release-observation.ts': 1,
-    'orchestrator/src/pull-request/pr-merge.ts': 1,
-    'orchestrator/src/pull-request/pr-release-admission.ts': 1,
-    'orchestrator/src/ratchet/ratchet-service.ts': 1,
-    'orchestrator/src/recipe/tree-refresh.ts': 1,
-    'orchestrator/src/release/live-reading.ts': 1,
-    'orchestrator/src/release/release-checkout.ts': 1,
-    'orchestrator/src/release/release-required.ts': 2,
-    'orchestrator/src/release/release-service.ts': 4,
-    'orchestrator/src/review/review-commands.ts': 1,
-    'orchestrator/src/review/review-coverage.ts': 3,
-    'orchestrator/src/review/review-pins.ts': 1,
-    'orchestrator/src/review/review-post-fix.ts': 8,
-    'orchestrator/src/review/review-read.ts': 1,
-    'orchestrator/src/review/review-target.ts': 2,
-    'orchestrator/src/review/same-change-git.ts': 1,
-    'orchestrator/src/run/chain-tree-service.ts': 2,
-    'orchestrator/src/run/run-diff.ts': 2,
-    'orchestrator/src/run/run-retry-workspace.ts': 1,
-    'orchestrator/src/session/session-review-verdicts.ts': 1,
-    'orchestrator/src/workflow/workflow-floor-evidence-checkout.ts': 3,
-    'orchestrator/src/workflow/workflow-promotion-command.ts': 1,
-    'orchestrator/src/worktree/trunk-base-choice.ts': 1,
-    'orchestrator/src/worktree/worktree-caller.ts': 2,
-    'orchestrator/src/worktree/worktree-remove.ts': 2,
-    'scripts/check-release-rungs-live.ts': 1,
-    'scripts/landing-base.ts': 1,
-  },
-  localLedgerSites: {
-    'orchestrator/src/release/release-required.ts': 3,
-    'orchestrator/src/release/release-service.ts': 1,
-  },
-} as const
+export { lineageCoverageArchitectureRule }
 
 const module = (file: string, allowed: string[]): ArchitectureModule => ({
   file,
@@ -160,33 +119,7 @@ const concerns = {
 }
 
 const declaredModules: ArchitectureModule[] = [
-  module('orchestrator/src/lineage/lineage-decision.ts', []),
-  module('orchestrator/src/lineage/lineage-git.ts', [
-    '../../../shared/bounded-process.ts',
-    '../git/git-environment.ts',
-    './lineage-decision.ts',
-  ]),
-  module('orchestrator/src/lineage/lineage-service.ts', [
-    './lineage-decision.ts',
-    './lineage-git.ts',
-  ]),
-  module('orchestrator/src/lineage/lineage-history.ts', [
-    '../../../shared/record-id.ts',
-    '../database/db.ts',
-    './lineage-service.ts',
-  ]),
-  module('orchestrator/src/lineage/release-lineage-evidence.ts', []),
-  module('orchestrator/src/commands/lineage.ts', [
-    'commander',
-    '../lineage/lineage-decision.ts',
-    '../lineage/lineage-history.ts',
-    '../lineage/lineage-service.ts',
-    './support.ts',
-  ]),
-  module('orchestrator/src/record/record-api-client-releases.ts', [
-    'zod',
-    './record-api-client.ts',
-  ]),
+  ...lineageModules.map((spec) => module(spec.file, [...spec.allowed])),
   ...configStoreModules,
   ...questionCallerModules,
   module('orchestrator/src/outcome-line.ts', []),

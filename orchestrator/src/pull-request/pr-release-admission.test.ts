@@ -198,7 +198,7 @@ describe('merge admission stays at least as strict as machine update', () => {
     },
   ]
 
-  test.each(cases)('$name', ({ rung, changedPaths, entryClosure }) => {
+  test.each(cases)('$name', async ({ rung, changedPaths, entryClosure }) => {
     const guarded = {
       path: '/fixture',
       name: 'fixture',
@@ -217,7 +217,7 @@ describe('merge admission stays at least as strict as machine update', () => {
       contains: () => false,
       now: () => now++,
     }
-    const machineRefusal = incomingRequiredRungGuard(guarded, 'main', dependencies).refusal
+    const machineRefusal = (await incomingRequiredRungGuard(guarded, 'main', dependencies)).refusal
     const decision = requiredRungDecision(
       guarded,
       () => changedPaths,

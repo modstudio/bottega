@@ -31,12 +31,9 @@ const latest = z.object({
   ),
 })
 
-export async function readLatestRecordReleases(
-  projectId: string,
-  destinationSpaceId: string,
-) {
-  return recordApiRequest(
-    `/v1/releases/latest?projectId=${encodeURIComponent(projectId)}`,
-    { destinationSpaceId, schema: (body) => latest.parse(body) },
-  )
+export async function readLatestRecordReleases(projectId: string, destinationSpaceId: string) {
+  return recordApiRequest(`/v1/releases/latest?projectId=${encodeURIComponent(projectId)}`, {
+    destinationSpaceId,
+    schema: (body) => latest.parse(body),
+  })
 }

@@ -3,8 +3,8 @@
 
 import type { Command } from 'commander'
 import { LINEAGE_KINDS, type LineageKind } from '../lineage/lineage-decision.ts'
-import { checkLineage } from '../lineage/lineage-service.ts'
 import { recordLineageDecision } from '../lineage/lineage-history.ts'
+import { checkLineage } from '../lineage/lineage-service.ts'
 import { log } from './support.ts'
 
 type LineageOptions = {
@@ -21,7 +21,7 @@ function lineageKind(value: string): LineageKind {
   throw new Error(`lineage kind must be one of ${LINEAGE_KINDS.join(', ')}`)
 }
 
-export function runLineageCheck(options: LineageOptions): void {
+function runLineageCheck(options: LineageOptions): void {
   const result = checkLineage({
     cwd: options.cwd ?? process.cwd(),
     evidence: options.evidence,

@@ -65,7 +65,11 @@ export function decideLineage(input: LineagePolicyFacts): LineageAnswer {
     }
   }
   if (input.relation.kind === 'same')
-    return { answer: 'covered', relation: 'same', reason: 'evidence and target are the same commit' }
+    return {
+      answer: 'covered',
+      relation: 'same',
+      reason: 'evidence and target are the same commit',
+    }
 
   if (input.kind === 'release') {
     if (input.relation.kind === 'evidence-descends') {
@@ -99,7 +103,11 @@ export function decideLineage(input: LineagePolicyFacts): LineageAnswer {
         ? input.relation.kind === 'same-tree'
         : input.relation.kind === 'target-descends'
   return covered
-    ? { answer: 'covered', relation: input.relation.kind, reason: `${input.kind} policy accepts this relation` }
+    ? {
+        answer: 'covered',
+        relation: input.relation.kind,
+        reason: `${input.kind} policy accepts this relation`,
+      }
     : {
         answer: 'not-covered',
         relation: input.relation.kind,

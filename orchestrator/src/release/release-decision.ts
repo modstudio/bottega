@@ -7,8 +7,6 @@ import { RELEASE_TAG_SHAPE, releaseTagVersion } from '../../../shared/release-ta
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
 import { releaseRungCoversTarget } from '../lineage/lineage-decision.ts'
 
-export { releaseRungCoversTarget } from '../lineage/lineage-decision.ts'
-
 export type ReleaseRuntimeConfigGuardDecision =
   | { action: 'run' }
   | { action: 'skip'; message: string }

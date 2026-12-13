@@ -92,7 +92,7 @@ test.each(['alephbeis', 'starship'])(
   },
 )
 
-test('machine update refuses an incoming commit until every required rung proves it live', () => {
+test('lineage check and release run clear a machine update rung refusal', () => {
   const input = {
     incomingCommit: 'incoming-tip',
     requiredRungs: ['hosted-api'],
@@ -123,7 +123,7 @@ test('machine update accepts unrelated commits after the newest proved release',
   ).toBeNull()
 })
 
-test('machine update derives the X-then-unrelated-Y allowance from required rung settings', () => {
+test('machine update derives the X-then-unrelated-Y allowance from required rung settings', async () => {
   const guarded = {
     ...project,
     settings: {
@@ -165,7 +165,7 @@ test('machine update derives the X-then-unrelated-Y allowance from required rung
     now: () => now++,
   }
 
-  expect(incomingRequiredRungGuard(guarded, 'main', dependencies)).toEqual({
+  expect(await incomingRequiredRungGuard(guarded, 'main', dependencies)).toEqual({
     refusal: null,
     elapsedMs: 1,
   })
@@ -558,7 +558,7 @@ describe('requiredRungDecision', () => {
   })
 })
 
-test('machine update refuses an unproved rung matched only through its entry closure', () => {
+test('machine update refuses an unproved rung matched only through its entry closure', async () => {
   const guarded = {
     ...project,
     settings: {
@@ -589,7 +589,7 @@ test('machine update refuses an unproved rung matched only through its entry clo
     now: () => now++,
   }
 
-  expect(incomingRequiredRungGuard(guarded, 'main', dependencies).refusal).toContain(
+  expect((await incomingRequiredRungGuard(guarded, 'main', dependencies)).refusal).toContain(
     'required rung hosted-hub has not proved incoming commit incoming live',
   )
 })

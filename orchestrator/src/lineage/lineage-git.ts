@@ -5,7 +5,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import type { LineageRelation } from './lineage-decision.ts'
 
-export type LineageGitResult = { exitCode: number; output: string }
+type LineageGitResult = { exitCode: number; output: string }
 export type LineageGitRunner = (cwd: string, args: readonly string[]) => LineageGitResult
 
 const runGit: LineageGitRunner = (cwd, args) => {

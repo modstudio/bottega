@@ -9,6 +9,8 @@ import { db, sessionId, writableDb } from '../database/db.ts'
 import { boundedGateOutputTail, GATE_OUTPUT_TAIL_BYTES } from '../gate/gate-decision.ts'
 import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { recordLineageDecision } from '../lineage/lineage-history.ts'
+import { checkLineage } from '../lineage/lineage-service.ts'
 import { projectLockState, withReleaseLock } from '../project/project-lock.ts'
 import { projectByName } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
@@ -544,13 +546,16 @@ function deployedReleaseResult(input: {
 }
 
 function candidateIsLiveAncestor(candidate: string, live: string, path: string): boolean {
-  if (candidate === live) return true
-  const checked = run(['git', 'merge-base', '--is-ancestor', candidate, live], path)
-  if (checked.exitCode === 0) return true
-  if (checked.exitCode === 1) return false
-  throw new Error(
-    `cannot determine whether live commit ${live} contains CI release candidate ${candidate}: ${checked.output.trim() || `git merge-base exited ${checked.exitCode}`}; fetch the live commit into the registered checkout, then retry`,
-  )
+  const checked = checkLineage({
+    cwd: path,
+    evidence: live,
+    target: candidate,
+    kind: 'release',
+  })
+  recordLineageDecision({ evidence: live, target: candidate, kind: 'release', result: checked })
+  if (checked.answer === 'cannot-tell')
+    throw new Error(`${checked.reason}; ${checked.establishingCommand}, then retry`)
+  return checked.answer === 'covered'
 }
 
 function failedCiDeployOutcome(warning: string, live: string) {

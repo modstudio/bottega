@@ -19,8 +19,11 @@ import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { git, targetGitEnvironment } from '../git/git-environment.ts'
 import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
 import { projectAt } from '../project/projects.ts'
-import { incomingRequiredRungGuard, type ReleaseGuardProject } from '../release/release-required.ts'
-import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import {
+  incomingRequiredRungGuard,
+  passReleaseRungUnproved,
+  type ReleaseGuardProject,
+} from '../release/release-required.ts'
 import { migrationInFlightRuns } from '../run/migration-in-flight-runs.ts'
 import { DATABASE_RESOLUTION, missingDatabaseMessage } from './database-location.ts'
 import {
@@ -532,11 +535,7 @@ async function updateCheckout(presentation: Presentation, deps: UpdateDependenci
     presentation.log(`required release guard: ${guard.elapsedMs.toFixed(1)}ms`)
     rungRefusal = guard.refusal
   }
-  if (
-    rungRefusal &&
-    !passRefusal('release.rung-unproved', { kind: 'project-branch', id: `${project.name}:${branch}` })
-  )
-    throw new Error(rungRefusal)
+  if (rungRefusal && !passReleaseRungUnproved(project.name, branch)) throw new Error(rungRefusal)
   const journal = incomingJournal(target, branch, runGit)
   const initial = withSynchronousDatabaseForMigrationStep((database) => {
     const local = migrationState(database)
