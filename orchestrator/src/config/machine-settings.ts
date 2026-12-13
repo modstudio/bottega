@@ -24,12 +24,14 @@ import {
   setMachineAutonomy,
   setMachineValue,
 } from '../../../shared/machine-config.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import {
   isShipToConfigKey,
   SHIP_TO_CONFIG_KEY,
   STORED_SHIP_TO_CONFIG_ALIAS,
   storedShipToLevel,
 } from '../../../shared/ship-to.ts'
+import { RefusalError } from '../refusal-error.ts'
 import * as configEntryPolicy from './config-entry-policy.ts'
 import { verifyConfigWrite } from './config-write-verification.ts'
 import { isNotFound } from './data-key-access.ts'
@@ -55,8 +57,15 @@ export function deleteMachineEntry(key: string, env: ConfigEnvironment = process
     return
   }
   if (!configHomes(key)?.includes('machine'))
-    throw new Error(
-      `refusing machine config key ${key}: accepted families are machine catalogue keys and autonomy.*; inspect machine keys with \`${PLATFORM_SLUG} machine config list --machine\``,
+    throw new RefusalError(
+      refusal(
+        'settings.machine-config-key-unsupported',
+        `refusing machine config key ${key}: accepted families are machine catalogue keys and autonomy.*`,
+        {
+          kind: 'edit',
+          text: `use a machine catalogue key or an autonomy.* key; inspect machine keys with \`${PLATFORM_SLUG} machine config list --machine\``,
+        },
+      ),
     )
   deleteMachineAutonomy(key, env)
 }
@@ -130,8 +139,15 @@ export async function setConfigEntry(
   const home = configEntryPolicy.configHome(key, requested)
   if (home === 'machine') {
     if (expectedRowVersion !== undefined)
-      throw new Error(
-        `refusing config key ${key}: --expect applies only to hosted values; write its machine home with \`${configEntryPolicy.setRemedy(key, home)}\``,
+      throw new RefusalError(
+        refusal(
+          'settings.config-expect-hosted-only',
+          `refusing config key ${key}: --expect applies only to hosted values`,
+          {
+            kind: 'edit',
+            text: `drop --expect and write its machine home with \`${configEntryPolicy.setRemedy(key, home)}\``,
+          },
+        ),
       )
     return { home, row: setMachineEntry(key, value, env) }
   }

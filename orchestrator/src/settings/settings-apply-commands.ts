@@ -5,10 +5,12 @@ import { dirname } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel } from '../../../shared/git.ts'
 import { readMachinePermissions, readMachineValue } from '../../../shared/machine-config.ts'
+import { refusal as codedRefusal } from '../../../shared/refusal.ts'
 import { resolveOrchestratorDatabase } from '../../../shared/state-directory.ts'
 import { readDoc } from '../doc/doc-authoritative-read.ts'
 import { setDoc, signedInDocOwner } from '../doc/docs.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
 import {
   isPlainObject,
@@ -22,6 +24,7 @@ import {
   SETTINGS_SLUG,
   serializeOwnedSettings,
 } from './settings.ts'
+import { managedContextOffRefusal, settingsTargetRequiredRefusal } from './settings-commands.ts'
 import { assertNoUnknownStoredSettingsEdit } from './settings-edit-refusal.ts'
 import {
   mergeSettingsEnv,
@@ -33,6 +36,7 @@ import {
 import {
   environmentForSettingsApply,
   missingSettingsEnvironmentRefusal,
+  unprotectedEnvironmentRefusal,
 } from './settings-environment-selection.ts'
 import {
   claudeHomeFromEnvironment,
@@ -92,15 +96,32 @@ export async function settingsEnvImportCommand(
   workerProcess = () => isOrchWorkerProcess(process.env, process.pid),
 ): Promise<void> {
   if (flags.has('project')) {
-    throw new Error(
-      'refusing settings env import: project settings are tracked in git\n' +
-        'cleared by: use --user for secrets-file env import',
+    throw new RefusalError(
+      codedRefusal(
+        'settings.env-import-project-tracked',
+        'refusing settings env import: project settings are tracked in git',
+        { kind: 'edit', text: 'use --user for secrets-file env import' },
+      ),
     )
   }
-  if (!flags.has('user')) throw new Error('refusing settings env import: pass --user')
+  if (!flags.has('user'))
+    throw new RefusalError(
+      codedRefusal(
+        'settings.env-import-user-required',
+        'refusing settings env import: pass --user',
+        { kind: 'edit', text: 'add --user to the command' },
+      ),
+    )
   if (workerProcess()) {
-    throw new Error(
-      `refusing settings env import from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine settings env import --user`,
+    throw new RefusalError(
+      codedRefusal(
+        'settings.env-import-from-worker',
+        'refusing settings env import from an orchestrator worker run',
+        {
+          kind: 'edit',
+          text: `an operator must run ${PLATFORM_SLUG} machine settings env import --user`,
+        },
+      ),
     )
   }
   const home = claudeHomeFromEnvironment(process.env)
@@ -109,7 +130,17 @@ export async function settingsEnvImportCommand(
   }
   const owner = await signedInDocOwner()
   const row = await readDoc(SETTINGS_SCOPE, null, SETTINGS_SLUG, owner)
-  if (!row) throw new Error('refusing settings env import: no user settings row')
+  if (!row)
+    throw new RefusalError(
+      codedRefusal(
+        'settings.env-import-no-user-row',
+        'refusing settings env import: no user settings row',
+        {
+          kind: 'edit',
+          text: `create the user settings row with ${PLATFORM_SLUG} machine settings import --user, then re-run the env import`,
+        },
+      ),
+    )
   const settingsPath = userSettingsPath(home)
   const secretsPath = userSettingsEnvPath(home)
   const imported = settingsEnvironmentFromJson(settingsPath)
@@ -154,10 +185,26 @@ export async function settingsAdoptCommand(
   const target = resolveTarget(flags)
   const owner = target.kind === 'user' ? await signedInDocOwner() : null
   const row = await settingsRow(target, owner)
-  if (!row) throw new Error(`refusing settings adopt: no settings row for ${targetLabel(target)}`)
+  if (!row)
+    throw new RefusalError(
+      codedRefusal(
+        'settings.adopt-no-row',
+        `refusing settings adopt: no settings row for ${targetLabel(target)}`,
+        {
+          kind: 'edit',
+          text: `create the settings row with ${PLATFORM_SLUG} machine settings import, then re-run the adopt`,
+        },
+      ),
+    )
   assertNoUnknownStoredSettingsEdit(row.body)
   if (flags.has('all') === requestedRules.length > 0) {
-    throw new Error('refusing settings adopt: pass either --all or one or more rules')
+    throw new RefusalError(
+      codedRefusal(
+        'settings.adopt-all-or-rules',
+        'refusing settings adopt: pass either --all or one or more rules',
+        { kind: 'edit', text: 'pass --all alone, or name one or more rules without --all' },
+      ),
+    )
   }
   const root = targetRoot(target, presentation.cwd())
   const localPath =
@@ -171,7 +218,14 @@ export async function settingsAdoptCommand(
   if (!flags.has('all')) {
     const candidates = new Set(PERMISSION_LISTS.flatMap((name) => local[name]))
     const unknown = [...selected].filter((rule) => !candidates.has(rule))
-    if (unknown.length) throw new Error(`refusing settings adopt: rule is not in ${localPath}`)
+    if (unknown.length)
+      throw new RefusalError(
+        codedRefusal(
+          'settings.adopt-rule-not-local',
+          `refusing settings adopt: rule is not in ${localPath}`,
+          { kind: 'edit', text: `name only rules listed in ${localPath}, or pass --all` },
+        ),
+      )
   }
   const owned = parseStoredOwnedSettings(row.body)
   const adopted = adoptPermissionRules(owned, local, selected)
@@ -223,24 +277,46 @@ export async function settingsRenderWriteCommand(
   workerProcess = () => isOrchWorkerProcess(process.env, process.pid),
 ): Promise<void> {
   if (workerProcess()) {
-    throw new Error(
-      `refusing settings render --write from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine settings render --write`,
+    throw new RefusalError(
+      codedRefusal(
+        'settings.render-write-from-worker',
+        'refusing settings render --write from an orchestrator worker run',
+        {
+          kind: 'edit',
+          text: `an operator must run ${PLATFORM_SLUG} machine settings render --write`,
+        },
+      ),
     )
   }
   const target = resolveTarget(flags)
   assertSettingsRenderWriteAuthority(target)
   const owner = target.kind === 'user' ? await signedInDocOwner() : null
   const row = await settingsRow(target, owner)
-  if (!row) throw new Error(`refusing settings render: no settings row for ${targetLabel(target)}`)
+  if (!row)
+    throw new RefusalError(
+      codedRefusal(
+        'settings.render-no-row',
+        `refusing settings render: no settings row for ${targetLabel(target)}`,
+        {
+          kind: 'edit',
+          text: `create the settings row with ${PLATFORM_SLUG} machine settings import, then re-run the render`,
+        },
+      ),
+    )
   const root = targetRoot(target, presentation.cwd())
   if (
     target.kind === 'project' &&
     realpathSync(root) === realpathSync(projectByName(target.name)!.path)
   ) {
-    throw new Error(
-      `refusing settings write in registered main checkout ${root}\n` +
-        'invariant: project settings writes happen in a disposable worktree\n' +
-        'cleared by: run in a worktree, commit the settings change, and land it by pull request',
+    throw new RefusalError(
+      codedRefusal(
+        'settings.write-in-main-checkout',
+        `refusing settings write in registered main checkout ${root}\ninvariant: project settings writes happen in a disposable worktree`,
+        {
+          kind: 'edit',
+          text: 'run in a worktree, commit the settings change, and land it by pull request',
+        },
+      ),
     )
   }
   const path = target.kind === 'user' ? userSettingsPath(root) : projectSettingsPath(root)
@@ -297,7 +373,13 @@ function selectRenderWriteEnvironment(input: {
 }): { environment: Record<string, string> | undefined; missingEnvironment: string[] } {
   if (input.target.kind === 'project') {
     if (input.droppedEnv.length > 0) {
-      throw new Error('refusing settings render: --drop-env is user-only')
+      throw new RefusalError(
+        codedRefusal(
+          'settings.render-drop-env-user-only',
+          'refusing settings render: --drop-env is user-only',
+          { kind: 'edit', text: 'drop --drop-env, or render the user settings with --user' },
+        ),
+      )
     }
     return { environment: undefined, missingEnvironment: [] }
   }
@@ -308,12 +390,7 @@ function selectRenderWriteEnvironment(input: {
     (name) => !secrets.has(name) && !input.droppedEnv.includes(name),
   )
   if (unprotected.length > 0) {
-    throw new Error(
-      `refusing settings write: env key(s) exist only in ${input.path}: ${unprotected.join(', ')}\n` +
-        `cleared by: run \`${PLATFORM_SLUG} machine settings env import --user\` first, or pass ` +
-        unprotected.map((name) => `--drop-env ${name}`).join(' ') +
-        ' to drop deliberately',
-    )
+    throw unprotectedEnvironmentRefusal(input.path, unprotected, true)
   }
   const selection = selectedSettingsEnvironment(secrets, input.owned.envKeys ?? [])
   return {
@@ -355,12 +432,22 @@ export function settingsRestoreCommand(
   workerProcess = () => isOrchWorkerProcess(process.env, process.pid),
 ): void {
   if (workerProcess()) {
-    throw new Error(
-      `refusing settings restore from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine settings restore`,
+    throw new RefusalError(
+      codedRefusal(
+        'settings.restore-from-worker',
+        'refusing settings restore from an orchestrator worker run',
+        { kind: 'edit', text: `an operator must run ${PLATFORM_SLUG} machine settings restore` },
+      ),
     )
   }
   if (!flags.has('user') || flags.has('project')) {
-    throw new Error('refusing settings restore: pass --user <backup>')
+    throw new RefusalError(
+      codedRefusal(
+        'settings.restore-user-required',
+        'refusing settings restore: pass --user <backup>',
+        { kind: 'edit', text: 'pass --user and the backup path, and drop --project' },
+      ),
+    )
   }
   const home = claudeHomeFromEnvironment(process.env)
   assertCurrentMachineHomeWriteAuthority('machine settings restore --user', [home])
@@ -372,8 +459,7 @@ export function settingsRestoreCommand(
 function resolveTarget(flags: Flags): Target {
   const user = flags.has('user')
   const project = flags.flag('project')
-  if (user === Boolean(project))
-    throw new Error('refusing settings: pass --user or --project <name>')
+  if (user === Boolean(project)) throw settingsTargetRequiredRefusal()
   return user ? { kind: 'user' } : { kind: 'project', name: project! }
 }
 
@@ -382,12 +468,19 @@ function targetRoot(target: Target, cwd: string): string {
   const project = projectByName(target.name)
   if (!project) throw new Error(`unknown project "${target.name}"`)
   if (project.settings.managedContext !== true) {
-    throw new Error(`refusing settings: project ${target.name} does not have managedContext on`)
+    throw managedContextOffRefusal(target.name)
   }
   if (projectAt(cwd)?.name !== target.name) return project.path
   if (realpathSync(cwd) === realpathSync(project.path)) return project.path
   const root = gitToplevel(cwd)
-  if (!root) throw new Error(`refusing settings: cannot find the worktree root from ${cwd}`)
+  if (!root)
+    throw new RefusalError(
+      codedRefusal(
+        'settings.worktree-root-unfound',
+        `refusing settings: cannot find the worktree root from ${cwd}`,
+        { kind: 'edit', text: 'run the command from inside a git worktree of the project' },
+      ),
+    )
   return root
 }
 
@@ -452,8 +545,15 @@ export async function restoreStoredSettingsEnvironmentNames(
   const owner = await signedInDocOwner()
   const row = await readDoc(SETTINGS_SCOPE, null, SETTINGS_SLUG, owner)
   if (!row) {
-    throw new Error(
-      `refusing setup restore: stored user settings are absent; restore the settings document, then re-run ${PLATFORM_SLUG} machine setup restore`,
+    throw new RefusalError(
+      codedRefusal(
+        'settings.setup-restore-no-row',
+        'refusing setup restore: stored user settings are absent',
+        {
+          kind: 'edit',
+          text: `restore the settings document, then re-run ${PLATFORM_SLUG} machine setup restore`,
+        },
+      ),
     )
   }
   assertNoUnknownStoredSettingsEdit(row.body)
@@ -461,13 +561,27 @@ export async function restoreStoredSettingsEnvironmentNames(
   const current = owned.envKeys ?? []
   for (const { oldName, newName } of migrations) {
     if (current.includes(oldName)) {
-      throw new Error(
-        `refusing setup restore: stored settings already contain ${oldName}; delete that stored env key, then re-run ${PLATFORM_SLUG} machine setup restore`,
+      throw new RefusalError(
+        codedRefusal(
+          'settings.setup-restore-old-key-present',
+          `refusing setup restore: stored settings already contain ${oldName}`,
+          {
+            kind: 'edit',
+            text: `delete that stored env key, then re-run ${PLATFORM_SLUG} machine setup restore`,
+          },
+        ),
       )
     }
     if (!current.includes(newName)) {
-      throw new Error(
-        `refusing setup restore: stored settings do not contain ${newName}; restore that stored env key, then re-run ${PLATFORM_SLUG} machine setup restore`,
+      throw new RefusalError(
+        codedRefusal(
+          'settings.setup-restore-new-key-missing',
+          `refusing setup restore: stored settings do not contain ${newName}`,
+          {
+            kind: 'edit',
+            text: `restore that stored env key, then re-run ${PLATFORM_SLUG} machine setup restore`,
+          },
+        ),
       )
     }
   }
@@ -492,8 +606,15 @@ function settingsEnvironmentNamesDecision(
   for (const [index, name] of replacements.entries()) {
     const prior = replacements.indexOf(name)
     if (prior !== index && current[prior] !== current[index]) {
-      throw new Error(
-        `refusing settings environment migration: ${current[prior]} and ${current[index]} both map to ${name}; delete one stored env key, then re-run ${PLATFORM_SLUG} machine setup apply`,
+      throw new RefusalError(
+        codedRefusal(
+          'settings.env-migration-collision',
+          `refusing settings environment migration: ${current[prior]} and ${current[index]} both map to ${name}`,
+          {
+            kind: 'edit',
+            text: `delete one stored env key, then re-run ${PLATFORM_SLUG} machine setup apply`,
+          },
+        ),
       )
     }
   }

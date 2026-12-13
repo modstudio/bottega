@@ -2,6 +2,8 @@
 /** Reads Claude settings files. Must not know stores, commands, runs, routing, or transports. */
 import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { type PermissionList, permissionLists, SETTINGS_PARSE_REFUSAL } from './settings.ts'
 import { parseSettingsFile } from './settings-render.ts'
 
@@ -82,16 +84,31 @@ export function readLocalPermissionLists(path: string): Record<PermissionList, s
 
 function readRegularFile(path: string): string {
   if (!existsSync(path)) {
-    throw new Error(`refusing settings: no file at ${path}\ncleared by: create the settings file`)
+    throw new RefusalError(
+      refusal('settings.file-missing', `refusing settings: no file at ${path}`, {
+        kind: 'edit',
+        text: `create the settings file at ${path}`,
+      }),
+    )
   }
   const stat = lstatSync(path)
   if (stat.isSymbolicLink()) {
-    throw new Error(
-      `refusing settings path ${path}: symbolic link targets ${readlinkSync(path)}; replace the link with a regular file`,
+    throw new RefusalError(
+      refusal(
+        'settings.file-symlink',
+        `refusing settings path ${path}: symbolic link targets ${readlinkSync(path)}`,
+        { kind: 'edit', text: `replace the link at ${path} with a regular file` },
+      ),
     )
   }
   if (!stat.isFile()) {
-    throw new Error(`refusing settings path ${path}: expected a regular file`)
+    throw new RefusalError(
+      refusal(
+        'settings.file-not-regular',
+        `refusing settings path ${path}: expected a regular file`,
+        { kind: 'edit', text: `replace ${path} with a regular file` },
+      ),
+    )
   }
   const text = readFileSync(path, 'utf8')
   if (text.trim() === '') throw new Error(SETTINGS_PARSE_REFUSAL)

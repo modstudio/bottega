@@ -1,7 +1,10 @@
 // concern: settings-env-commands
 /** Owns edits to plain canonical user settings environment values. */
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { readDoc } from '../doc/doc-authoritative-read.ts'
 import { setDoc, signedInDocOwner } from '../doc/docs.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   editSettingsEnv,
   parseStoredOwnedSettings,
@@ -21,7 +24,17 @@ export async function settingsEnvCommand(
 ): Promise<{ changed: boolean; revision: string; message: string }> {
   const owner = await signedInDocOwner()
   const row = await readDoc(SETTINGS_SCOPE, null, SETTINGS_SLUG, owner)
-  if (!row) throw new Error(`refusing settings env ${operation}: no user settings row`)
+  if (!row)
+    throw new RefusalError(
+      refusal(
+        'settings.env-no-user-row',
+        `refusing settings env ${operation}: no user settings row`,
+        {
+          kind: 'edit',
+          text: `create the user settings row with ${PLATFORM_SLUG} machine settings import --user, then re-run the env ${operation}`,
+        },
+      ),
+    )
   assertNoUnknownStoredSettingsEdit(row.body)
   const edit = editSettingsEnv(parseStoredOwnedSettings(row.body), { operation, name, value })
   if (!edit.changed) {

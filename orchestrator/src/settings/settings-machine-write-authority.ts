@@ -7,13 +7,14 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { mainCheckoutOf } from '../../../shared/git.ts'
 import { assetPath, installationIdentity } from '../../../shared/install-root.ts'
-import { renderRemedyLine } from '../../../shared/refusal.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import {
   realPathForPotentialPath,
   temporaryStateStoreMigrationAllowed,
 } from '../../../shared/state-directory.ts'
 import { db } from '../database/db.ts'
 import { projectByName } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 
 export type MachineHomeWriteAuthorityDecision =
   | { action: 'allow' }
@@ -33,10 +34,6 @@ export function decideMachineHomeWriteAuthority(facts: {
 }
 
 export type InstallationVersionRead = { version: string } | { reason: string }
-
-function clearedBy(text: string): string {
-  return renderRemedyLine({ kind: 'edit', text })
-}
 
 export function decideMachineHomeWriteRefusal(input: {
   command: string
@@ -58,7 +55,7 @@ export function decideMachineHomeWriteRefusal(input: {
       .join('; ')
     return {
       detail: `could not compare versions: ${reason}`,
-      remedy: clearedBy(rerun),
+      remedy: rerun,
     }
   }
   try {
@@ -67,22 +64,21 @@ export function decideMachineHomeWriteRefusal(input: {
         detail:
           `registered checkout ${input.registered.path} is version ${input.registered.version.version}; ` +
           `running installation ${input.running.path} is version ${input.running.version.version}`,
-        remedy: clearedBy(
+        remedy:
           `run \`git -C ${input.registered.path} pull --ff-only\`, then ` +
-            (input.registered.beforeRerun ? `\`${input.registered.beforeRerun}\`, then ` : '') +
-            `\`${remedyExecutable} ${input.command}\``,
-        ),
+          (input.registered.beforeRerun ? `\`${input.registered.beforeRerun}\`, then ` : '') +
+          `\`${remedyExecutable} ${input.command}\``,
       }
     }
   } catch (error) {
     return {
       detail: `could not compare versions: ${error instanceof Error ? error.message : String(error)}`,
-      remedy: clearedBy(rerun),
+      remedy: rerun,
     }
   }
   return {
     detail: null,
-    remedy: clearedBy(rerun),
+    remedy: rerun,
   }
 }
 
@@ -169,16 +165,18 @@ export function assertMachineHomeWriteAuthority(input: {
     detail = refusal.detail
     remedy = refusal.remedy
   } else {
-    remedy = clearedBy(
+    remedy =
       `run \`${remedyExecutable} project add ${remedyRoot}\`, then ` +
-        `\`${remedyExecutable} ${input.command}\``,
-    )
+      `\`${remedyExecutable} ${input.command}\``
   }
-  throw new Error(
-    `refusing ${input.command} from installation ${runningRoot}: real harness homes may only be written from this machine's installed copy\n` +
-      "invariant: A copy other than this machine's installed copy writes harness settings only under the OS temporary directory.\n" +
-      (detail ? `${detail}\n` : '') +
-      remedy,
+  throw new RefusalError(
+    refusal(
+      'settings.machine-home-write-authority',
+      `refusing ${input.command} from installation ${runningRoot}: real harness homes may only be written from this machine's installed copy\n` +
+        "invariant: A copy other than this machine's installed copy writes harness settings only under the OS temporary directory." +
+        (detail ? `\n${detail}` : ''),
+      { kind: 'edit', text: remedy },
+    ),
   )
 }
 

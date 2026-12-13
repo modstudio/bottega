@@ -6,11 +6,35 @@ import {
   type MachinePermissionOverlay,
   readMachinePermissions,
 } from '../../../shared/machine-config.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import {
   SETTINGS_PERMISSION_LISTS,
   type SettingsPermissionList,
 } from '../../../shared/settings-permission-lists.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
+
+/** The refusal for a permission list name that is not allow, ask or deny. */
+export function permissionListRefusal(): RefusalError {
+  return new RefusalError(
+    refusal(
+      'settings.permission-list-invalid',
+      `refusing settings permission: --list must be ${SETTINGS_PERMISSION_LISTS.join(', ')}`,
+      { kind: 'edit', text: `pass --list as one of ${SETTINGS_PERMISSION_LISTS.join(', ')}` },
+    ),
+  )
+}
+
+/** The refusal for a permission edit that names no rule. */
+export function permissionRuleRefusal(): RefusalError {
+  return new RefusalError(
+    refusal(
+      'settings.permission-rule-required',
+      'refusing settings permission: --rule is required',
+      { kind: 'edit', text: 'pass --rule with the permission rule to edit' },
+    ),
+  )
+}
 
 export function machinePermissionListPresentation(
   overlay: MachinePermissionOverlay,
@@ -41,14 +65,16 @@ export function editMachineSettingsPermission(
   inventory?: ProcessInventory,
 ): { changed: boolean; counts: Record<SettingsPermissionList, number>; message: string } {
   if (!SETTINGS_PERMISSION_LISTS.includes(input.list as SettingsPermissionList))
-    throw new Error(
-      `refusing settings permission: --list must be ${SETTINGS_PERMISSION_LISTS.join(', ')}`,
-    )
+    throw permissionListRefusal()
   const rule = input.rule?.trim()
-  if (!rule) throw new Error('refusing settings permission: --rule is required')
+  if (!rule) throw permissionRuleRefusal()
   if (isOrchWorkerProcess(env, pid, inventory))
-    throw new Error(
-      'refusing machine permission write from an orchestrator worker run; an operator must edit machine permissions',
+    throw new RefusalError(
+      refusal(
+        'settings.machine-permission-from-worker',
+        'refusing machine permission write from an orchestrator worker run',
+        { kind: 'edit', text: 'an operator must edit machine permissions outside a worker run' },
+      ),
     )
   const result = editMachinePermission(
     input.operation,
