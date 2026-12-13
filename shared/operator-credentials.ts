@@ -41,10 +41,6 @@ export function operatorCredentialPath(definition: OperatorCredentialDefinition)
   return replacementConfigPath(credentialIdentityPath(provider, name, type))
 }
 
-export function operatorCredentialResolveCommand(definition: OperatorCredentialDefinition): string {
-  return `${PLATFORM_SLUG} config get ${operatorCredentialPath(definition)} --project ${PLATFORM_SLUG}`
-}
-
 export function operatorCredentialRevealArgv(
   definition: OperatorCredentialDefinition,
   argv: readonly string[],

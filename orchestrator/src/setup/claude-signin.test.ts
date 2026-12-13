@@ -341,7 +341,7 @@ test('apply refuses a failed token probe with the retry remedy', async () => {
   await expect(
     applyClaudeSignin(null, { HOME: temporaryRoot() }, 'record service unavailable'),
   ).rejects.toThrow(
-    `could not check anthropic/oauth-token: record service unavailable; retry ${PLATFORM_SLUG} machine setup apply`,
+    `could not check claude-code/oauth/token: record service unavailable; retry ${PLATFORM_SLUG} machine setup apply`,
   )
 })
 

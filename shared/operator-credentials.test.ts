@@ -4,7 +4,6 @@ import * as operatorCredentials from './operator-credentials.ts'
 import {
   type OperatorCredentialDefinition,
   operatorCredentialPath,
-  operatorCredentialResolveCommand,
   operatorCredentialSetCommand,
 } from './operator-credentials.ts'
 
@@ -29,6 +28,5 @@ test('operator credentials use current display paths in their commands', () => {
     const path = operatorCredentialPath(definition)
     expect(replacementConfigPath(path)).toBe(path)
     expect(operatorCredentialSetCommand(definition)).toContain(path)
-    expect(operatorCredentialResolveCommand(definition)).toContain(path)
   }
 })

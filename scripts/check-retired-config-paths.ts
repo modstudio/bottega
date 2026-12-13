@@ -3,6 +3,9 @@ import { extname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
 import { CONFIG_PATH_REPLACEMENTS } from '../shared/config-path-replacements.ts'
+import { startBoundedSync } from '../shared/bounded-process.ts'
+import { inspectionGitEnv } from '../shared/git.ts'
+import { nulPathListArgs, splitNulPaths } from '../shared/git-path-list.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const DECLARATION = 'shared/config-path-replacements.ts'
@@ -45,28 +48,36 @@ function typescriptLiteralFindings(path: string, source: string): string[] {
   return findings
 }
 
+function shellLineLiterals(line: string): string[] {
+  const literals: string[] = []
+  let quote: "'" | '"' | null = null
+  let literal = ''
+  for (let offset = 0; offset < line.length; offset += 1) {
+    const character = line[offset]!
+    if (!quote && character === '#') break
+    if (!quote && (character === "'" || character === '"')) {
+      quote = character
+      literal = ''
+      continue
+    }
+    if (quote && character === quote && line[offset - 1] !== '\\') {
+      literals.push(literal)
+      quote = null
+      continue
+    }
+    if (quote) literal += character
+  }
+  return literals
+}
+
 function shellLiteralFindings(path: string, source: string): string[] {
   const findings: string[] = []
   for (const [index, line] of source.split('\n').entries()) {
-    let quote: "'" | '"' | null = null
-    let literal = ''
-    for (let offset = 0; offset < line.length; offset += 1) {
-      const character = line[offset]!
-      if (!quote && character === '#') break
-      if (!quote && (character === "'" || character === '"')) {
-        quote = character
-        literal = ''
-      } else if (quote && character === quote && line[offset - 1] !== '\\') {
-        for (const retired of retiredPathsInText(literal)) {
-          findings.push(
-            `${path}:${index + 1}: string literal contains retired config path '${retired}'`,
-          )
-        }
-        quote = null
-      } else if (quote) {
-        literal += character
-      }
-    }
+    for (const literal of shellLineLiterals(line))
+      for (const retired of retiredPathsInText(literal))
+        findings.push(
+          `${path}:${index + 1}: string literal contains retired config path '${retired}'`,
+        )
   }
   return findings
 }
@@ -85,9 +96,17 @@ export function retiredConfigPathFindings(root: string, files: readonly string[]
 }
 
 function trackedFiles(root: string): string[] {
-  const result = Bun.spawnSync(['git', 'ls-files', '-z'], { cwd: root })
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString().trim())
-  return result.stdout.toString().split('\0').filter(Boolean)
+  const result = startBoundedSync(['git', ...nulPathListArgs(['ls-files'])], {
+    budget: 'git-plumbing',
+    cwd: root,
+    env: inspectionGitEnv(),
+  })
+  if (result.exitCode !== 0) {
+    throw new Error(
+      'git ls-files could not list production sources; restore Git access and rerun bun scripts/check-retired-config-paths.ts',
+    )
+  }
+  return splitNulPaths(result.stdout)
 }
 
 if (import.meta.main) {
