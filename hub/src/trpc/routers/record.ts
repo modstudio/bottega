@@ -365,7 +365,8 @@ const recordCoreRouter = t.router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      if (isOversizedInject(input)) {
+      const client = recordClient(ctx)
+      if (isOversizedInject({ ...input, delivery: await effectiveSaveDelivery(client, input) })) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message:
@@ -373,7 +374,6 @@ const recordCoreRouter = t.router({
             'shorten the document or set delivery to on demand',
         })
       }
-      const client = recordClient(ctx)
       const who = await client.whoami()
       const { spaceId, ...doc } = input
       const saved = await client.putDoc(
@@ -667,6 +667,34 @@ const recordCoreRouter = t.router({
     }
   }),
 })
+
+/** The delivery a save lands with: the one sent, else the stored doc's, else inject. */
+async function effectiveSaveDelivery(
+  client: ReturnType<typeof recordClient>,
+  input: {
+    spaceId: string
+    scope: string
+    subject: string | null
+    slug: string
+    delivery?: 'inject' | 'demand'
+  },
+): Promise<'inject' | 'demand'> {
+  if (input.delivery) return input.delivery
+  const page = await client.docs(
+    {
+      scope: input.scope,
+      subject: input.subject ?? undefined,
+      slug: input.slug,
+      owner: null,
+      limit: 50,
+    },
+    input.spaceId,
+  )
+  const stored = page.items.find(
+    (doc) => doc.subject === input.subject && doc.owner === null && doc.slug === input.slug,
+  )
+  return stored?.delivery ?? 'inject'
+}
 
 export const recordRouter = t.mergeRouters(
   recordCoreRouter,
