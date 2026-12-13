@@ -407,14 +407,15 @@ export async function dropContextItemsForSessionBrief(input: {
   const results: Array<{ holder: string; id: string; outcome: 'dropped' | 'already-absent' }> = []
   for (const item of input.items) {
     const address = splitContextHolder(item.holder)
-    if (address.holderKind === 'session' && address.holderId !== input.session) {
-      throw new Error(`context holder ${item.holder} is not owned by session ${input.session}`)
-    }
-    if (address.holderKind === 'cursor') {
-      const owner = await contextCursorOwner(item.holder)
-      if (owner?.session_id !== input.session)
-        throw new Error(`context holder ${item.holder} is not owned by session ${input.session}`)
-    }
+    const ownership = holderOwnershipRefusal(
+      item.holder,
+      input.session,
+      item.id,
+      address.holderKind === 'cursor'
+        ? (await contextCursorOwner(item.holder))?.session_id
+        : undefined,
+    )
+    if (ownership) throw new ContextWriteRefusalError(ownership)
     const result = await dropSessionContextItemForLifecycle({
       session: input.session,
       holder: item.holder,

@@ -12,7 +12,7 @@ const module = (file: string, allowed: string[]): SessionContextModule => ({
 })
 
 export const sessionContextModules: SessionContextModule[] = [
-  module('orchestrator/src/session-brief/session-brief.ts', [
+  module('orchestrator/src/session/session-brief.ts', [
     'bun:sqlite',
     'node:fs',
     'node:os',
@@ -28,9 +28,9 @@ export const sessionContextModules: SessionContextModule[] = [
     '../harness-session/harness-session-decision.ts',
     '../harness-session/harness-session.ts',
     '../run/run-dispatch.ts',
-    '../session/context-review-decision.ts',
-    '../session/context-review.ts',
-    '../session-losses/session-losses-adapter.ts',
+    './context-review-decision.ts',
+    './context-review.ts',
+    '../metric/transcript-reader.ts',
   ]),
   module('orchestrator/src/commands/context.ts', [
     '../../../shared/context-item-vocabulary.ts',

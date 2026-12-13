@@ -3,7 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { resolveStatePaths } from '../../../shared/state-directory.ts'
@@ -15,8 +15,8 @@ import { listContextItems } from '../doc/context-item-store.ts'
 import { readDoc } from '../doc/doc-authoritative-read.ts'
 import {
   readTranscriptRows,
-  readTranscriptSessionId,
-  transcriptSources,
+  type TranscriptSource,
+  transcriptSourcesBySession,
 } from '../metric/transcript-reader.ts'
 import { isClosedStageState } from '../record/record-task-flow-contract.ts'
 import { runArtifactsDir, runScratchDir } from '../run/run-artifacts.ts'
@@ -351,7 +351,7 @@ function validatedSince(input: LossInput): number | null {
   return since
 }
 
-type Source = ReturnType<typeof transcriptSources>[number]
+type Source = TranscriptSource
 
 async function transcriptRowsForSession(
   sessionId: string,
@@ -368,20 +368,6 @@ async function transcriptRowsForSession(
     allRows.push(...rows)
   }
   return allRows
-}
-
-export async function transcriptSourcesBySession(root: string, selectedIds: string[] | null) {
-  const sources = transcriptSources(root, 'throw')
-  const selected = selectedIds ? new Set(selectedIds) : null
-  const bySession = new Map<string, Source[]>()
-  for (const source of sources) {
-    const sessionId = basename(source.file, '.jsonl')
-    if (selected && !selected.has(sessionId)) continue
-    const recorded = await readTranscriptSessionId(source)
-    if (recorded !== sessionId) continue
-    bySession.set(sessionId, [...(bySession.get(sessionId) ?? []), source])
-  }
-  return bySession
 }
 
 async function outputBoundary(

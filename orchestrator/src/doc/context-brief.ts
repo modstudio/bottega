@@ -54,7 +54,7 @@ import {
 import { listContextItems } from './context-item-store.ts'
 import type { ContextItem } from './doc-context-write.ts'
 import { cursorContextHolder, taskContextHolder } from './doc-subjects.ts'
-import { readOpenResumes } from './docs.ts'
+import { readOpenResumes } from './doc-resume-list.ts'
 
 type ContextBriefHolder = {
   key: string

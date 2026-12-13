@@ -18,7 +18,7 @@ import type { ObservedHarnessSessionPublication } from '../harness-session/harne
 import { detach } from '../run/run-dispatch.ts'
 import { contextReviewSnapshot } from '../session/context-review.ts'
 import { decideContextReview } from '../session/context-review-decision.ts'
-import { transcriptSourcesBySession } from '../session-losses/session-losses-adapter.ts'
+import { transcriptSourcesBySession } from '../metric/transcript-reader.ts'
 
 export type SessionBriefPresence = {
   session: string
@@ -179,7 +179,7 @@ function summaryText(output: string): string {
 function resumeBody(input: SessionBriefInputs, summary: string, written: string): string {
   const task = input.session.presence!.currentTask!
   const cleared = input.cleared.length
-    ? `\n\nCleared stale context before this brief:\n${input.cleared.map((item) => `- ${item.holder}/${item.id}: ${item.reason}`).join('\n')}`
+    ? `\n\nStale context excluded from this brief:\n${input.cleared.map((item) => `- ${item.holder}/${item.id}: ${item.reason}`).join('\n')}`
     : ''
   return `---
 status: open
@@ -294,6 +294,7 @@ export async function writeSessionBrief(
       slug,
       title: `Resume ${session.presence.currentTask}`,
       body,
+      delivery: 'demand',
       reason: `write external resume brief for session ${sessionId}`,
     })
   } catch (error) {

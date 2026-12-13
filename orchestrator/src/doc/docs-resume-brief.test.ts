@@ -7,7 +7,7 @@ import { consumeDoc, removeDoc, setDoc } from '../../test/fixtures/docs.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { parseResumeFrontmatter, resumeAge } from './doc-resume-frontmatter.ts'
-import { readOpenResumes } from './doc-resume-list.ts'
+import { readOpenResumeAtAddress, readOpenResumes } from './doc-resume-list.ts'
 import { restoreDoc } from './docs.ts'
 
 const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '')
@@ -131,6 +131,39 @@ describe('scoped operator docs', () => {
     expect((await readOpenResumes(knownRepository)).open).toContainEqual(
       expect.objectContaining({ slug: 'external-brief', writtenWithoutSession: true }),
     )
+  })
+
+  test('open resume address lookup distinguishes absent, unmarked, and externally marked briefs', async () => {
+    upsertProject({
+      recordId: newRecordId(),
+      name: 'known',
+      path: knownRepository,
+      stack: null,
+      canon: true,
+      settings: {},
+    })
+    expect(await readOpenResumeAtAddress('known', 'lookup-absent')).toBeNull()
+    await setDoc({
+      scope: 'resume',
+      subject: 'known',
+      slug: 'lookup-unmarked',
+      title: 'Unmarked brief',
+      body: resumeBody('open'),
+    })
+    await setDoc({
+      scope: 'resume',
+      subject: 'known',
+      slug: 'lookup-marked',
+      title: 'Marked brief',
+      body: resumeBody('open').replace('written:', 'written_without_session: true\nwritten:'),
+    })
+
+    expect(await readOpenResumeAtAddress('known', 'lookup-unmarked')).toEqual({
+      writtenWithoutSession: false,
+    })
+    expect(await readOpenResumeAtAddress('known', 'lookup-marked')).toEqual({
+      writtenWithoutSession: true,
+    })
   })
 
   test('parseResumeFrontmatter returns null only without a block and skips unreadable lines', () => {

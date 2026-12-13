@@ -5,10 +5,19 @@ import { projectAt } from '../project/projects.ts'
 import { readDoc, readDocs } from './doc-authoritative-read.ts'
 import { parseResumeFrontmatter, resumeAge } from './doc-resume-frontmatter.ts'
 import { resumeTimestampMs } from './doc-resume-write.ts'
-import type { OpenResumeList } from './docs.ts'
 
-type MarkedOpenResumeList = Omit<OpenResumeList, 'open'> & {
-  open: Array<OpenResumeList['open'][number] & { writtenWithoutSession?: true }>
+export type OpenResumeList = {
+  open: Array<{
+    slug: string
+    title: string
+    age: string
+    at: number
+    writtenWithoutSession?: true
+  }>
+  unreadable: Array<{
+    slug: string
+    reason: 'no-frontmatter' | 'no-readable-status' | 'unrecognized-status'
+  }>
 }
 
 /** Reads only the replacement guard needed by the external session-brief writer. */
@@ -23,10 +32,10 @@ export async function readOpenResumeAtAddress(subject: string, slug: string) {
 export async function readOpenResumes(
   cwd: string,
   now = Date.now(),
-): Promise<MarkedOpenResumeList> {
+): Promise<OpenResumeList> {
   const project = projectAt(cwd)
   if (!project) return { open: [], unreadable: [] }
-  const open: MarkedOpenResumeList['open'] = []
+  const open: OpenResumeList['open'] = []
   const unreadable: OpenResumeList['unreadable'] = []
   for (const doc of await readDocs({ scope: 'resume', subject: project.name })) {
     const fm = parseResumeFrontmatter(doc.body)

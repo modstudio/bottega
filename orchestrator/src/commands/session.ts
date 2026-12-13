@@ -162,7 +162,7 @@ function registerBrief(session: Command): void {
     )
     .allowExcessArguments(false)
     .action(async (sessionId) => {
-      const { writeSessionBrief } = await import('../session-brief/session-brief.ts')
+      const { writeSessionBrief } = await import('../session/session-brief.ts')
       const result = await writeSessionBrief(sessionId)
       log(
         `wrote resume brief ${result.brief.subject}/${result.brief.slug} without session ${sessionId}`,

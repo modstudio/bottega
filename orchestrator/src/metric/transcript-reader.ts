@@ -3,7 +3,7 @@
 
 import type { Dirent } from 'node:fs'
 import { createReadStream, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Readable } from 'node:stream'
 
@@ -136,4 +136,19 @@ export async function readTranscriptSessionId(source: TranscriptSource): Promise
     if (error !== sessionIdFound) throw error
   }
   return sessionId
+}
+
+/** Select validated transcript sources by the session id recorded in each named JSONL file. */
+export async function transcriptSourcesBySession(root: string, selectedIds: string[] | null) {
+  const sources = transcriptSources(root, 'throw')
+  const selected = selectedIds ? new Set(selectedIds) : null
+  const bySession = new Map<string, TranscriptSource[]>()
+  for (const source of sources) {
+    const sessionId = basename(source.file, '.jsonl')
+    if (selected && !selected.has(sessionId)) continue
+    const recorded = await readTranscriptSessionId(source)
+    if (recorded !== sessionId) continue
+    bySession.set(sessionId, [...(bySession.get(sessionId) ?? []), source])
+  }
+  return bySession
 }
