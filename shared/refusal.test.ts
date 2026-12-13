@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from './brand.ts'
-import { refusal, renderRefusal, uncodedRefusal } from './refusal.ts'
+import { refusal, renderRefusal, renderRefusalLine, uncodedRefusal } from './refusal.ts'
 
 describe('refusal rendering', () => {
   test('keeps a condition without a remedy byte-identical', () => {
@@ -45,5 +45,11 @@ describe('refusal rendering', () => {
     expect(renderRefusal(value)).toBe(
       'the condition\nrefusal: module.stable-code\ncleared by: change the setting',
     )
+  })
+
+  test('renders a coded refusal on one line joining every newline', () => {
+    expect(
+      renderRefusalLine(refusal('x.y', 'the condition', { kind: 'edit', text: 'fix it' })),
+    ).toBe('the condition; refusal: x.y; cleared by: fix it')
   })
 })

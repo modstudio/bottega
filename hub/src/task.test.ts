@@ -261,7 +261,7 @@ describe('local task tracker', () => {
 
   test('a missing task with an unowned prefix reports the register remedy', async () => {
     await expect(showTask('ZZQ-1')).rejects.toThrow(
-      `no task ZZQ-1\ncleared by: no registered project owns key prefix ZZQ; check the register with \`${PLATFORM_SLUG} project list\`, and add the prefix to its project with \`${PLATFORM_SLUG} project set <project> --settings\``,
+      `no task ZZQ-1\nrefusal: record.task-missing\ncleared by: no registered project owns key prefix ZZQ; check the register with \`${PLATFORM_SLUG} project list\`, and add the prefix to its project with \`${PLATFORM_SLUG} project set <project> --settings\``,
     )
   })
 

@@ -7,7 +7,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError } from '../../../shared/call-budgets.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal, renderRefusalLine } from '../../../shared/refusal.ts'
 import { recordMergeBranchLandings } from '../branch/branch-landing-service.ts'
 import {
   type GitHubTokenEnvironment,
@@ -576,28 +576,28 @@ function throwMergeQueueRefusal(
   if (action.source === 'dequeue-reason' || action.kind === 'dequeue-unconfirmed') {
     const evidence = failed?.run ? `; ${failed.evidence}` : ''
     throw new Error(
-      renderRefusal(
+      renderRefusalLine(
         refusal('pull-request.merge-dequeued', `refusing merge: ${action.refusal}${evidence}`, {
           kind: 'edit',
           text: action.remedy,
         }),
-      ).replaceAll('\n', '; '),
+      ),
     )
   }
   if (action.source === 'failed-check') {
     const evidence = failed ? `; ${failed.evidence}` : ''
     throw new Error(
-      renderRefusal(
+      renderRefusalLine(
         refusal('pull-request.merge-check-failed', `refusing merge: ${action.refusal}${evidence}`, {
           kind: 'edit',
           text: action.remedy,
         }),
-      ).replaceAll('\n', '; '),
+      ),
     )
   }
   if (state.state === 'dequeued' && failed?.run) {
     throw new Error(
-      renderRefusal(
+      renderRefusalLine(
         refusal(
           'pull-request.merge-queue-failed',
           `refusing merge: pull request #${pullRequest.number} failed in the merge queue; ${failed.evidence}`,
@@ -606,14 +606,14 @@ function throwMergeQueueRefusal(
             text: `push a fix if the check failure is real, or re-run ${PLATFORM_SLUG} pr merge ${pullRequest.number} to requeue the unchanged head if it flaked`,
           },
         ),
-      ).replaceAll('\n', '; '),
+      ),
     )
   }
   const evidence = state.state === 'failed' && failed ? `; ${failed.evidence}` : ''
   throw new Error(
-    renderRefusal(
+    renderRefusalLine(
       sourcelessMergeRefusal(action, `refusing merge: ${action.refusal}${evidence}`),
-    ).replaceAll('\n', '; '),
+    ),
   )
 }
 
@@ -749,14 +749,14 @@ async function collectMergeAdmission(
   )
   if (checked.decision.kind === 'empty') {
     throw new Error(
-      renderRefusal(
+      renderRefusalLine(
         refusal('pull-request.merge-head-empty', `refusing merge: ${checked.decision.condition}`, {
           kind: 'edit',
           text:
             `close pull request ${pullRequest.number}, because its head is already on ` +
             pullRequest.baseBranch,
         }),
-      ).replaceAll('\n', '; '),
+      ),
     )
   }
   const measured = { change: checked.change, decision: checked.decision }

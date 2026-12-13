@@ -14,7 +14,7 @@ import {
 } from '../../shared/migration-connection-policy.ts'
 import { splitMigrationSource } from '../../shared/migration-source.ts'
 import type { QuestionIdentity, WorkflowCursorIdentityRow } from '../../shared/orch-contract.ts'
-import { renderRefusal, uncodedRefusal } from '../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import {
   storeAheadMigrationRefusal,
   storeAheadOfJournalRefusal,
@@ -808,10 +808,14 @@ function assertQuestionRunReferences(d: Database): void {
   if (!details.length) return
   throw new Error(
     renderRefusal(
-      uncodedRefusal(`refusing question run record id migration: ${details.join('; ')}`, {
-        kind: 'edit',
-        text: `repair or delete the named question rows in the hub store, then run \`${PLATFORM_SLUG} machine migrate\``,
-      }),
+      refusal(
+        'hub.question-run-id-migration-refused',
+        `refusing question run record id migration: ${details.join('; ')}`,
+        {
+          kind: 'edit',
+          text: `repair or delete the named question rows in the hub store, then run \`${PLATFORM_SLUG} machine migrate\``,
+        },
+      ),
     ),
   )
 }
@@ -832,7 +836,7 @@ function assertGitTaskCascadeDependents(d: Database): void {
   if (!detail) return
   throw new Error(
     renderRefusal(
-      uncodedRefusal(`refusing git task deletion migration: ${detail}`, {
+      refusal('hub.git-task-deletion-refused', `refusing git task deletion migration: ${detail}`, {
         kind: 'edit',
         text: `preserve or reassign the named rows, then run \`${PLATFORM_SLUG} machine migrate\``,
       }),

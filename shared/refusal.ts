@@ -43,3 +43,8 @@ export function renderRefusal(value: Refusal): string {
     ...value.remedies.map((remedy) => `cleared by: ${renderRemedy(remedy)}`),
   ].join('\n')
 }
+
+/** Render a refusal on one line, joining every newline of the rendered form with "; ". */
+export function renderRefusalLine(value: Refusal): string {
+  return renderRefusal(value).replaceAll('\n', '; ')
+}

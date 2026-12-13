@@ -132,6 +132,7 @@ test('the real record app refuses a stale project revision and names the pull re
   expect(staleBody).toEqual({
     error:
       `project ${projectId} changed since revision 1; now 2.\n` +
+      `refusal: record.project-revision-conflict\n` +
       `cleared by: ${PLATFORM_SLUG} record sync`,
     code: 'revision-conflict',
     reason: 'stale-revision',
@@ -280,6 +281,7 @@ test('retire returns the revision used by a same-machine unretire and preserves 
   expect(await staleUnretire.json()).toEqual({
     error:
       `project ${retirementProjectId} changed since revision ${secondRetire.revision}; now ${anotherMachine.revision}.\n` +
+      `refusal: record.project-revision-conflict\n` +
       `cleared by: ${PLATFORM_SLUG} record sync`,
     code: 'revision-conflict',
     reason: 'stale-revision',

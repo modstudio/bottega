@@ -143,7 +143,7 @@ describe('legacy record session migration', () => {
       const readonly = openReadOnlyDatabase(store)
       try {
         expect(() => storedRecordToken(readonly, undefined, true)).toThrow(
-          `the record session token is still in the store's legacy row and cannot be migrated through a read-only connection\ncleared by: from the main checkout, run ${PLATFORM_SLUG} record whoami once, so it migrates the record session token`,
+          `the record session token is still in the store's legacy row and cannot be migrated through a read-only connection\nrefusal: record.session-legacy-read-only\ncleared by: from the main checkout, run ${PLATFORM_SLUG} record whoami once, so it migrates the record session token`,
         )
       } finally {
         readonly.close()

@@ -1,5 +1,5 @@
 import { PLATFORM_SLUG } from './brand.ts'
-import { renderRefusal, uncodedRefusal } from './refusal.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 
 export function missingTaskLine(key: string): string {
   return `no task ${key}`
@@ -50,7 +50,7 @@ export function missingTaskRefusal(
   const tracker = owningProject ? ` in ${owningProject}'s tracker` : ''
   remedy ??= `if it was just created or promoted${tracker}, run \`${PLATFORM_SLUG} record pull --only tasks\` and retry`
   return renderRefusal(
-    uncodedRefusal(condition, {
+    refusal('record.task-missing', condition, {
       kind: 'edit',
       text: remedy,
     }),

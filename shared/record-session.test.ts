@@ -220,7 +220,7 @@ describe('record session keychain', () => {
 
   test('a failed probe keeps the store error and adds the file-store remedy', () => {
     expect(() => probeRecordSessionStore(() => result(70, '', 'keychain unavailable'))).toThrow(
-      `security add-generic-password failed with exit code 70: keychain unavailable\ncleared by: run ${PLATFORM_SLUG} machine setup, or choose the file keystore directly with ${PLATFORM_SLUG} machine config set --machine machine.keystore file`,
+      `security add-generic-password failed with exit code 70: keychain unavailable\nrefusal: record.session-store-unwritable\ncleared by: run ${PLATFORM_SLUG} machine setup, or choose the file keystore directly with ${PLATFORM_SLUG} machine config set --machine machine.keystore file`,
     )
   })
 

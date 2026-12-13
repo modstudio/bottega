@@ -309,7 +309,7 @@ test('sync presentation reports only nonzero record-cache misses and its purge w
   expect(output.some((line) => line.includes('subjects skipped'))).toBe(false)
   expect(output).toContain('record cache purge warning: memberships unavailable')
   expect(output).toContain(
-    `record cache waiting: 1 doc on unregistered project alpha\ncleared by: ${PLATFORM_SLUG} project add alpha`,
+    `record cache waiting: 1 doc on unregistered project alpha\nrefusal: record.cache-waiting-unregistered-project\ncleared by: ${PLATFORM_SLUG} project add alpha`,
   )
 
   includeWaiting = false
@@ -326,6 +326,6 @@ test('waiting docs are grouped once per unregistered project with its remedy', (
       { docId: 'doc-b', subjectId: 'subject-c', project: 'alpha' },
     ]),
   ).toEqual([
-    `record cache waiting: 2 docs on unregistered project alpha\ncleared by: ${PLATFORM_SLUG} project add alpha`,
+    `record cache waiting: 2 docs on unregistered project alpha\nrefusal: record.cache-waiting-unregistered-project\ncleared by: ${PLATFORM_SLUG} project add alpha`,
   ])
 })

@@ -218,6 +218,7 @@ test('a refused one-shot collection names its effect, holder age, and remedy', a
     expect(output).toEqual([
       'hub: nothing collected; ' +
         'holder: serve:42 for 7.5s\n' +
+        'refusal: hub.collect-lease-held\n' +
         `cleared by: retry the command; the collect lease is held only while one collection runs; see the holder with ${PLATFORM_SLUG} record lease`,
     ])
   } finally {
