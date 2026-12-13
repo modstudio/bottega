@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
-// Every production refusal carries a literal, well-formed, unique code. A refusal built without a
-// code is a type error, because `refusal(code, ...)` and `Refusal.code` require one, so this check
-// covers only what the type cannot: the code is a string literal, has the ruled shape and is unique.
+// Every production `refusal(code, ...)` call carries a literal, well-formed, unique code. A refusal
+// built without a code is a type error, because `Refusal.code` is required, so this check covers
+// only what the type cannot, and only for calls to `refusal()`: a code held in a table or an object
+// literal (the doc shape table in doc-lint.ts) is checked by the type alone.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
