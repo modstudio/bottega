@@ -1,5 +1,5 @@
 // concern: board-relay
-/** Gathers cached board facts, applies relay policy, and stamps only confirmed socket deliveries. */
+/** Stamps a delivered status or a frame written with no observed error and no timely reply. */
 
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'

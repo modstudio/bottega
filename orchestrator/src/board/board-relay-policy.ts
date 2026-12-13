@@ -11,7 +11,7 @@ const DELIVERY_ACTIONS: Record<BoardRelayDeliveryStatus, BoardRelayDeliveryActio
   held: 'fall-back',
   denied: 'fall-back',
   expired: 'fall-back',
-  'no-status': 'fall-back',
+  'no-status': 'stamp',
   'socket-error': 'fall-back',
 }
 
