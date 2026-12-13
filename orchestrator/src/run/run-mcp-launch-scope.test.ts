@@ -16,6 +16,7 @@ import {
   selectProjectMcpServers,
 } from '../sandbox/project-mcp-scope.ts'
 import { acpProjectMcpServers } from '../transport/transport-acp-mcp.ts'
+import { usesLegacyMcpAttachment } from './run-mcp-attachment.ts'
 import {
   declaredSelection,
   mergeLaunchMcpScopeLines,
@@ -109,6 +110,7 @@ test('a Grok reader uses a declared selection without a tree MCP entry', async (
   })
   expect(scope.config).toEqual({})
   expect(scope.declared).toBeTrue()
+  expect(usesLegacyMcpAttachment('require', projectName, scope.declared)).toBeFalse()
   expect(scope.grok?.[projectName]).toEqual(scope.projectSelection?.servers[projectName])
   expect(scope.grok?.[projectName]).toMatchObject({
     args: expect.arrayContaining(['mcp', 'connect', projectName, '--policy', 'reader']),
