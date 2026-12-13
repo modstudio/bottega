@@ -50,9 +50,9 @@ test('requires the raw-literal and missing-remedy baselines to shrink', () => {
 test('requires every command remedy to name one clearing test or exemption', () => {
   const findings = refusalRemedyFindings({
     'orchestrator/src/example.ts': `
-      import { uncodedRefusal } from '../../shared/refusal.ts'
+      import { refusal } from '../../shared/refusal.ts'
       function decide() {
-        return uncodedRefusal('stopped', { kind: 'command', argv: ['${PLATFORM_SLUG}', 'repair'] })
+        return refusal('example.stopped', 'stopped', { kind: 'command', argv: ['${PLATFORM_SLUG}', 'repair'] })
       }
     `,
   })
@@ -67,9 +67,9 @@ test('resolves aliased and namespace refusal imports without matching a local he
       import { refusal as refusalValue } from '../../shared/refusal.ts'
       import * as refusalShape from '../../shared/refusal.ts'
       refusalValue('example.aliased', 'aliased')
-      refusalShape.uncodedRefusal('namespace')
-      function uncodedRefusal() {}
-      uncodedRefusal()
+      refusalShape.refusal('example.namespace', 'namespace')
+      function refusal() {}
+      refusal('example.local', 'local')
     `,
   })
   expect(findings.commandRemedies).toEqual([])
@@ -102,9 +102,9 @@ test('counts a coded refusal whose remedy is undefined on one path', () => {
 test('fails a command case whose clearing test file is missing', () => {
   const files = {
     'orchestrator/src/example.ts': `
-      import { uncodedRefusal } from '../../shared/refusal.ts'
+      import { refusal } from '../../shared/refusal.ts'
       function decide() {
-        return uncodedRefusal('stopped', { kind: 'command', argv: ['${PLATFORM_SLUG}', 'repair'] })
+        return refusal('example.stopped', 'stopped', { kind: 'command', argv: ['${PLATFORM_SLUG}', 'repair'] })
       }
     `,
   }

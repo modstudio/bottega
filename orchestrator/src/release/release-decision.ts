@@ -2,7 +2,7 @@
 /** Pure release policy over checkout, ancestry, lock, rung, and post-deploy facts. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { type Refusal, refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { RELEASE_TAG_SHAPE, releaseTagVersion } from '../../../shared/release-tag.ts'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
 import { releaseRungCoversTarget } from '../lineage/lineage-decision.ts'
@@ -45,7 +45,8 @@ export function releaseRuntimeConfigGuardDecision(
     return {
       action: 'fail',
       message: renderRefusal(
-        uncodedRefusal(
+        refusal(
+          'release.pinned-bun-required',
           `release binary runtime-config guard requires pinned Bun ${pinnedBunVersion}, received local Bun ${localBunVersion}`,
           {
             kind: 'edit',

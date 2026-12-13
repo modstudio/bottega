@@ -2,7 +2,7 @@
 /** Decides which release probes are required and whether their results permit enqueue. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { unprovableReleaseRungMessage } from './release-decision.ts'
 import type { EntryClosure } from './release-entry-closure.ts'
 import { decideRequiredRungs, type RequiredReleaseRung } from './release-required.ts'
@@ -79,7 +79,8 @@ function failedProbe(
     ? lastLine.replace(/^REFUSE:\s*/, '')
     : `make \`${capture.command}\` succeed`
   return renderRefusal(
-    uncodedRefusal(
+    refusal(
+      'release.preflight-probe-failed',
       `release preflight for ${rung} failed its ${probe} probe command ${JSON.stringify(capture.command)}: ${detail}`,
       {
         kind: 'edit',

@@ -40,7 +40,7 @@ test('writing the current contract clears the missing-current refusal named by t
   const root = mkdtempSync(resolve(tmpdir(), 'release-client-contract-'))
   try {
     expect(() => readReleaseClientContract(root, '1.2.3')).toThrow(
-      `current client contract ${CURRENT_CONTRACT_REPO_PATH} is missing\ncleared by: bun scripts/record-client-contract.ts --update`,
+      `current client contract ${CURRENT_CONTRACT_REPO_PATH} is missing\nrefusal: release.client-contract-missing\ncleared by: bun scripts/record-client-contract.ts --update`,
     )
     const current = resolve(root, CURRENT_CONTRACT_REPO_PATH)
     mkdirSync(dirname(current), { recursive: true })

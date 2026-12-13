@@ -147,8 +147,7 @@ export function decidePullRequestTaskCursorAdmission(input: {
 
 /** Lets a user override pass one class guard refusal for this change; otherwise throws it with the entry remedy. */
 function passClassGuardRefusal(denied: Refusal, branch: string, tip: string | undefined): void {
-  const code = denied.code
-  const passable = code !== undefined && isPassableRefusalCode(code) ? code : undefined
+  const passable = isPassableRefusalCode(denied.code) ? denied.code : undefined
   if (passable && tip && overrideRequestType(passable) !== null) refuseWorkerSessionPass()
   if (passable && tip && passRefusal(passable, { kind: 'pull-request', id: `${branch}@${tip}` }))
     return
