@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/toml-patch'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
+import type { HarnessMcpStorePlan } from '../mcp/mcp-credential-literal.ts'
 import type { Project } from '../project/projects.ts'
 import { stableMcpServers } from '../setup/setup-mcp.ts'
 
@@ -199,6 +200,30 @@ function codexHome(environment: NodeJS.ProcessEnv): string {
   return join(environment.HOME, '.codex')
 }
 
+/** The paths and placements shared by rendering and the harness-store guard. */
+export function declaredMcpHarnessStorePlan(
+  environment: NodeJS.ProcessEnv,
+  placement: DeclaredMcpPlacement,
+): HarnessMcpStorePlan {
+  const home = environment.HOME
+  if (!home) throw new Error('HOME is required to locate the Claude home')
+  return {
+    managedNames: placement.managedNames,
+    claude: {
+      path: join(home, '.claude.json'),
+      topLevelNames: placement.user.map(({ name }) => name),
+      projectNames: Object.fromEntries(
+        placement.local.map(({ path, servers }) => [path, servers.map(({ name }) => name)]),
+      ),
+    },
+    projectFiles: placement.local.map(({ path }) => join(path, '.mcp.json')),
+    codex: {
+      path: join(codexHome(environment), 'config.toml'),
+      names: placement.codex.map(({ name }) => name),
+    },
+  }
+}
+
 function renderCodex(input: {
   environment: NodeJS.ProcessEnv
   placement: DeclaredMcpPlacement
@@ -238,10 +263,14 @@ export function renderDeclaredMcpServers(input: {
   check: boolean
 }): DeclaredMcpRenderResult[] {
   const placement = declaredMcpPlacement(input.projects, PLATFORM_SLUG, input.selection)
-  const home = input.environment.HOME
-  if (!home) throw new Error('HOME is required to locate the Claude home')
+  const stores = declaredMcpHarnessStorePlan(input.environment, placement)
   return [
-    renderClaudeUserAndLocal({ home, placement, resolved: input.resolved, check: input.check }),
+    renderClaudeUserAndLocal({
+      home: dirname(stores.claude.path),
+      placement,
+      resolved: input.resolved,
+      check: input.check,
+    }),
     ...removeClaudeProjectShadows(placement, input.check),
     renderCodex({
       environment: input.environment,

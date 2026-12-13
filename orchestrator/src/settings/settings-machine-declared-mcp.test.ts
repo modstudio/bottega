@@ -5,7 +5,12 @@ import { join } from 'node:path'
 import { parse as parseToml } from '@decimalturn/toml-patch'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
-import { declaredMcpPlacement, renderDeclaredMcpServers } from './settings-machine-declared-mcp.ts'
+import { harnessMcpFindings } from '../mcp/mcp-credential-literal.ts'
+import {
+  declaredMcpHarnessStorePlan,
+  declaredMcpPlacement,
+  renderDeclaredMcpServers,
+} from './settings-machine-declared-mcp.ts'
 
 function server(name: string, sessions: 'project' | 'all'): McpServerDeclaration {
   return { name, kind: 'http', url: `${name}/mcp/url`, headers: {}, sessions }
@@ -120,6 +125,14 @@ test('renders helpers and removes managed shadows from user, local, and project 
       http_headers_helper: `${PLATFORM_SLUG} mcp headers`,
     })
     expect(codexConfig.mcp_servers.keep).toEqual({ command: 'keep' })
+    expect(
+      harnessMcpFindings(
+        declaredMcpHarnessStorePlan(
+          { HOME: root, CODEX_HOME: codex },
+          declaredMcpPlacement(projects),
+        ),
+      ),
+    ).toEqual([])
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

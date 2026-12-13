@@ -25,6 +25,7 @@ import {
 import { db } from '../database/db.ts'
 import { getDocStore as getDoc, listDocsStore as listDocs } from '../doc/doc-read-store.ts'
 import { readHostedUserSettingsDocuments, signedInDocOwner } from '../doc/docs.ts'
+import { harnessMcpFindingLine } from '../mcp/mcp-credential-literal.ts'
 import { runtimeMcpConfigValue } from '../mcp/mcp-server-runtime.ts'
 import { tryKernelLease } from '../project/project-lock.ts'
 import { projects } from '../project/projects.ts'
@@ -68,6 +69,7 @@ import {
   selectDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
+import { declaredMcpGuardFindings } from './settings-machine-mcp-guard.ts'
 import {
   readClaudeMcpPlacement,
   reconcileClaudeMcpPlacementPlanAsync,
@@ -445,27 +447,35 @@ async function applyDeclaredMcpServers(
       ),
     ),
   ]
-  return [
-    ...results,
-    ...renderDeclaredMcpServers({
-      environment: deps.environment,
-      projects: declaredProjects,
-      selection,
-      resolved,
-      check,
-    }).map(
-      (result): MachineSettingsApplyResult => ({
-        target: result.target,
-        outcome: result.refused ? 'refused' : result.changed ? 'applied' : 'current',
-        ...(result.detail
-          ? { detail: result.detail }
-          : result.changed && check
-            ? { detail: 'would apply' }
-            : {}),
-        changed: result.changed,
-      }),
-    ),
-  ]
+  const rendered = renderDeclaredMcpServers({
+    environment: deps.environment,
+    projects: declaredProjects,
+    selection,
+    resolved,
+    check,
+  }).map(
+    (result): MachineSettingsApplyResult => ({
+      target: result.target,
+      outcome: result.refused ? 'refused' : result.changed ? 'applied' : 'current',
+      ...(result.detail
+        ? { detail: result.detail }
+        : result.changed && check
+          ? { detail: 'would apply' }
+          : {}),
+      changed: result.changed,
+    }),
+  )
+  const warnings = check
+    ? declaredMcpGuardFindings(deps.environment, declaredProjects, selection).map(
+        (finding): MachineSettingsApplyResult => ({
+          target: `WARNING ${finding.code}`,
+          outcome: 'current',
+          detail: harnessMcpFindingLine(finding).replace(`${finding.code} `, ''),
+          changed: false,
+        }),
+      )
+    : []
+  return [...results, ...rendered, ...warnings]
 }
 
 function unmatchedDropDetail(drops: { list: string; rule: string }[]): string | undefined {
