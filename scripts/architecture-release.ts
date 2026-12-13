@@ -97,7 +97,6 @@ export const releaseModules = [
       'shared/state-directory.ts',
       'orchestrator/src/release/release-rung-stall.ts',
       'orchestrator/src/release/release-migration-preparation.ts',
-      'orchestrator/src/runtime/runtime-registration.ts',
     ],
   },
   {
@@ -115,6 +114,7 @@ export const releaseModules = [
       'orchestrator/src/config/operator-credential.ts',
       'orchestrator/src/postgres/postgres-migrate.ts',
       'orchestrator/src/refusal-override/refusal-override-pass.ts',
+      'orchestrator/src/refusal-override/refusal-override-policy.ts',
       'orchestrator/src/release/release-migration-set-decision.ts',
     ],
   },
@@ -124,7 +124,9 @@ export const releaseModules = [
       'node:fs',
       'node:path',
       'shared/secret-shaped.ts',
+      'orchestrator/src/release/release-migration-preparation.ts',
       'orchestrator/src/release/release-rung-stall.ts',
+      'orchestrator/src/runtime/runtime-registration.ts',
     ],
   },
   {

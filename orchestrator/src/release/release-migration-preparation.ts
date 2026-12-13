@@ -12,6 +12,7 @@ import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { resolveOperatorCredential } from '../config/operator-credential.ts'
 import { migratePostgresFolder, postgresMigrationsFolder } from '../postgres/postgres-migrate.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { releaseMigrationSetDecision } from './release-migration-set-decision.ts'
 
 const RELEASE_MIGRATION_SET_REFUSAL = 'release.migration-set-unreadable' as const
@@ -67,7 +68,8 @@ function migrationSetUnreadableRefusal(environment: ReleaseEnvironment): string 
           kind: 'edit',
           text:
             `machine update refuses until the rung proves the commit; the user breaks the circle with ` +
-            `${PLATFORM_SLUG} --override ${RELEASE_MIGRATION_SET_REFUSAL} --reason <why> release run ${PLATFORM_SLUG} --rung ${rung} --at ${commit}`,
+            `${PLATFORM_SLUG} --override ${RELEASE_MIGRATION_SET_REFUSAL} --reason <why> release run ${PLATFORM_SLUG} --rung ${rung} --at ${commit}; ` +
+            overrideRemedy('release.migration-set-unreadable').text,
         },
       ],
     ),

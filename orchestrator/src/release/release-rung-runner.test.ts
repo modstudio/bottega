@@ -420,3 +420,30 @@ test('candidate-only Postgres migration refuses before migration or deploy', () 
     `${PLATFORM_SLUG} --override release.migration-set-unreadable --reason <why> release run ${PLATFORM_SLUG} --rung hosted-api --at candidate-sha`,
   )
 })
+
+test('prepared hosted deploy launches no candidate process that opens the local store', () => {
+  const lines = readFileSync(assetPath('scripts', 'deploy', 'hosted'), 'utf8').split('\n')
+  const markedPathActive = [true]
+  let storeOpeningLaunches = 0
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (trimmed.startsWith('if ')) {
+      markedPathActive.push(
+        markedPathActive.at(-1) !== false && !trimmed.includes('"$deploy_prepared" != "1"'),
+      )
+      continue
+    }
+    if (trimmed === 'fi') {
+      markedPathActive.pop()
+      continue
+    }
+    if (
+      markedPathActive.at(-1) !== false &&
+      (line.includes('scripts/read-hosted-migrate-url.ts') ||
+        line.includes(`"$PROJECT_ROOT/bin/${PLATFORM_SLUG}" record migrate`))
+    ) {
+      storeOpeningLaunches += 1
+    }
+  }
+  expect(storeOpeningLaunches).toBe(0)
+})
