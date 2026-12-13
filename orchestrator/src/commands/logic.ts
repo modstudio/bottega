@@ -829,15 +829,20 @@ export function register(program: Command, dependencies: LogicDependencies = {})
     .allowExcessArguments(false)
     .action((job) => contractCommand(job, { write }))
   program
-    .command('mcp [verb]')
-    .description('serve an orchestrator model-context-protocol endpoint')
+    .command('mcp [verb] [server]')
+    .description('serve an MCP endpoint or resolve declared server headers')
     .option('--config', 'print the server configuration instead of serving')
     .option('--project <value>', 'project exposed by the server')
     .allowExcessArguments(false)
-    .action(async (verb, options) =>
+    .addHelpText(
+      'after',
+      '\nUse `bottega mcp headers <server>` for a harness header helper. Missing config is refused with the `bottega config set <path>` remedy. Example: bottega mcp headers stopal',
+    )
+    .action(async (verb, server, options) =>
       (await import('../mcp/mcp-commands.ts')).mcpCommand(
         Boolean(options.config),
         verb,
+        server,
         options.project,
         bottegaEntryArgv(PLATFORM_SLUG)[0]!,
         presentation,

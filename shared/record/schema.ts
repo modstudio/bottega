@@ -269,6 +269,7 @@ export const project = pgTable.withRLS(
     mcpProbeTool: text('mcp_probe_tool'),
     mcpReaderTools: jsonb('mcp_reader_tools'),
     mcpWriterTools: jsonb('mcp_writer_tools'),
+    mcpServers: jsonb('mcp_servers'),
     agentKeys: jsonb('agent_keys'),
     docs: jsonb(),
     reference: jsonb(),

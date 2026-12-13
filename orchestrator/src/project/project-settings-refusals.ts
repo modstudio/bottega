@@ -15,6 +15,7 @@
  */
 import { isAbsolute } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { mcpServerDeclarationProblems } from '../../../shared/mcp-server-resolver.ts'
 import { repositoryVisibility } from '../../../shared/repository-visibility.ts'
 import { TREE_RUN_SCRIPTS, TREE_RUN_SCRIPTS_MODULE } from '../../../shared/tree-run-scripts.ts'
 import { GATE_INPUTS } from '../gate/gate-decision.ts'
@@ -257,6 +258,7 @@ export function mcpSettingsProblems(mcp: ProjectSettings['mcp']): string[] {
   if (mcp.probe_tool !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(mcp.probe_tool)) {
     problems.push('mcp.probe_tool must be a plain non-empty tool name')
   }
+  if ('servers' in mcp) problems.push(...mcpServerDeclarationProblems(mcp.servers))
   for (const key of ['reader_tools', 'writer_tools'] as const) {
     if (!(key in mcp)) continue
     const tools = mcp[key]

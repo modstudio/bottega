@@ -1,6 +1,7 @@
 // concern: project-settings
 /** Owns the project settings shape. Must not know stores, SQL, or HTTP. */
 
+import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
 import type { RepositoryVisibility } from '../../../shared/repository-visibility.ts'
 import type { TrackerSettings } from '../../../shared/trackers.ts'
 import type { MechanicalCheckEntry } from '../enforcement/mechanical-check-declaration.ts'
@@ -175,6 +176,7 @@ export type ProjectSettings = {
     probe_tool?: string
     reader_tools?: Record<string, string[]>
     writer_tools?: Record<string, string[]>
+    servers?: McpServerDeclaration[]
   }
   /** How this project's task tracker is reached and how its vocabulary maps. */
   tracker?: TrackerSettings

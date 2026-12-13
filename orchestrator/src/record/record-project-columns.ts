@@ -5,6 +5,7 @@ import {
   type RepositoryVisibility,
   repositoryVisibility,
 } from '../../../shared/repository-visibility.ts'
+import { parseMcpServerDeclarations } from '../../../shared/mcp-server-resolver.ts'
 import type { ProjectSettings } from '../project/project-settings.ts'
 
 export const PROJECT_SETTINGS_NOT_IMPORTED = [
@@ -49,6 +50,7 @@ export type HostedProjectColumns = {
   mcpProbeTool: string | null
   mcpReaderTools: JsonObject | null
   mcpWriterTools: JsonObject | null
+  mcpServers: unknown[] | null
   docs: JsonObject | null
   reference: JsonObject | null
   signals: JsonObject | null
@@ -138,7 +140,8 @@ function mcpProbeTool(settings: JsonObject, project: string): string | null {
   if (settings.mcp === undefined || settings.mcp === null) return null
   const mcp = object(settings.mcp, `project ${project} settings.mcp`)
   const unknown = Object.keys(mcp).filter(
-    (key) => key !== 'probe_tool' && key !== 'reader_tools' && key !== 'writer_tools',
+    (key) =>
+      key !== 'probe_tool' && key !== 'reader_tools' && key !== 'writer_tools' && key !== 'servers',
   )
   if (unknown.length) {
     throw new Error(
@@ -158,6 +161,13 @@ function mcpWriterTools(settings: JsonObject, project: string): JsonObject | nul
   if (settings.mcp === undefined || settings.mcp === null) return null
   const mcp = object(settings.mcp, `project ${project} settings.mcp`)
   return document(mcp.writer_tools, `project ${project} settings.mcp.writer_tools`)
+}
+
+function mcpServers(settings: JsonObject): unknown[] | null {
+  if (settings.mcp === undefined || settings.mcp === null) return null
+  const mcp = object(settings.mcp, 'settings.mcp')
+  if (mcp.servers === undefined || mcp.servers === null) return null
+  return parseMcpServerDeclarations(mcp.servers)
 }
 
 function document(value: unknown, location: string): JsonObject | null {
@@ -238,6 +248,7 @@ export function hostedProjectColumns(
     [PROJECT_SETTING_COLUMNS.mcp]: mcpProbeTool(settings, project),
     mcpReaderTools: mcpReaderTools(settings, project),
     mcpWriterTools: mcpWriterTools(settings, project),
+    mcpServers: mcpServers(settings),
     [PROJECT_SETTING_COLUMNS.docs]: settingDocument(settings, 'docs', project),
     [PROJECT_SETTING_COLUMNS.reference]: settingDocument(settings, 'reference', project),
     [PROJECT_SETTING_COLUMNS.signals]: settingDocument(settings, 'signals', project),
@@ -271,11 +282,13 @@ export function hostedProjectSettings(columns: HostedProjectColumns): ProjectSet
   const probeTool = columns.mcpProbeTool
   const readerTools = columns.mcpReaderTools
   const writerTools = columns.mcpWriterTools
-  if (probeTool !== null || readerTools !== null || writerTools !== null) {
+  const servers = columns.mcpServers
+  if (probeTool !== null || readerTools !== null || writerTools !== null || servers !== null) {
     settings.mcp = {
       ...(probeTool === null ? {} : { probe_tool: probeTool }),
       ...(readerTools === null ? {} : { reader_tools: readerTools }),
       ...(writerTools === null ? {} : { writer_tools: writerTools }),
+      ...(servers === null ? {} : { servers }),
     }
   }
   return settings as ProjectSettings

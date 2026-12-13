@@ -253,6 +253,47 @@ describe('projects are data, not code', () => {
     ).toContain('duplicate tool name "same"')
   })
 
+  test('MCP server declarations validate their transport and config paths', () => {
+    expect(
+      validateProjectSettings(
+        {
+          mcp: {
+            servers: [
+              {
+                name: 'fixture',
+                kind: 'http',
+                url: 'fixture/mcp/url',
+                headers: {
+                  Authorization: { path: 'fixture/mcp/token', scheme: 'Bearer' },
+                },
+                sessions: 'project',
+              },
+            ],
+          },
+        },
+        'strict',
+      ),
+    ).toEqual([])
+    expect(
+      validateProjectSettings(
+        {
+          mcp: {
+            servers: [
+              {
+                name: 'fixture',
+                kind: 'http',
+                url: 'not-a-path',
+                headers: {},
+                sessions: 'project',
+              },
+            ],
+          },
+        },
+        'strict',
+      ).join('\n'),
+    ).toContain('mcp.servers.0.url must have two or three lower-case slug segments')
+  })
+
   test('code search opt-in is a boolean-only project setting', () => {
     expect(validateProjectSettings({ search: { code: true } }, 'strict')).toEqual([])
     expect(

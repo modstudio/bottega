@@ -1,16 +1,41 @@
 // concern: mcp-commands
 /** Owns MCP server entry and configuration presentation. Must not know CLI grammar. */
 import { processStartTime } from '../../../shared/process-identity.ts'
+import type { McpServerResolution } from '../../../shared/mcp-server-resolver.ts'
 import { serveMcpSupervisor } from './mcp-supervisor.ts'
+
+export async function mcpHeadersCommand(
+  server: string | undefined,
+  presentation: { log(value: string): void },
+  dependencies: {
+    environment?: Readonly<Record<string, string | undefined>>
+    resolve?: (serverName: string) => Promise<McpServerResolution>
+  } = {},
+): Promise<void> {
+  const serverName = server ?? (dependencies.environment ?? process.env).CLAUDE_CODE_MCP_SERVER_NAME
+  if (!serverName)
+    throw new Error(
+      'MCP server name is required; pass it to `bottega mcp headers <server>` or set CLAUDE_CODE_MCP_SERVER_NAME',
+    )
+  const resolve =
+    dependencies.resolve ?? (await import('./mcp-server-runtime.ts')).resolveRuntimeMcpServer
+  const resolution = await resolve(serverName)
+  if (resolution.kind === 'refused') throw new Error(resolution.message)
+  presentation.log(JSON.stringify(resolution.launch.headers))
+}
 
 export async function mcpCommand(
   config: boolean,
   verb: string | undefined,
+  server: string | undefined,
   project: string | undefined,
   binary: string,
   presentation: { log(value: string): void },
 ): Promise<void> {
-  if (verb === 'compat') {
+  if (verb === 'headers') {
+    await mcpHeadersCommand(server, presentation)
+  } else if (verb === 'compat') {
+    if (server) throw new Error('mcp compat does not accept a server argument')
     const { mcpCompatibilityRows } = await import('./mcp-compatibility-record.ts')
     const rows = mcpCompatibilityRows(project)
     if (project && !rows.length) throw new Error(`unknown project "${project}"`)
@@ -39,6 +64,8 @@ export async function mcpCommand(
     )
   } else if (verb) {
     throw new Error(`unknown mcp verb "${verb}"`)
+  } else if (server) {
+    throw new Error(`unexpected MCP server argument "${server}"`)
   } else if (config) {
     const [{ MCP_SERVER_NAME }, { bottegaMcpServerEntry }] = await Promise.all([
       import('../../../shared/brand.ts'),
