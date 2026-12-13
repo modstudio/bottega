@@ -22,8 +22,8 @@ import {
   hostedBoardMessageNotFoundMessage,
   resolveBoardDeliveryIdentifier,
 } from './board-message-identifier.ts'
-import { architectIdentity, BOARD_CONTEXT_LINE, OPERATOR_READER } from './board-policy.ts'
-import { boardDeliveryForm } from './board-render.ts'
+import { architectIdentity, OPERATOR_READER } from './board-policy.ts'
+import { BOARD_CONTEXT_LINE, boardDeliveryForm } from './board-render.ts'
 import {
   claimPushNotices,
   claimRunPushNotices,

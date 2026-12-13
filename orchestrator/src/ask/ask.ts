@@ -41,7 +41,7 @@ import {
   claimRunBoardNotices,
   markRunBoardNoticesDelivered,
 } from '../board/board-delivery.ts'
-import { BOARD_CONTEXT_LINE } from '../board/board-policy.ts'
+import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import {
   db,
   declareStoreBrokerChannel,

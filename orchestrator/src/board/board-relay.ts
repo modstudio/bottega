@@ -16,6 +16,7 @@ import {
   boardRelayBurst,
   boardRelayDeliveryAction,
 } from './board-relay-policy.ts'
+import { BOARD_CONTEXT_LINE } from './board-render.ts'
 
 export type BoardRelay = { afterSuccessfulPull(): Promise<void> }
 
@@ -109,7 +110,7 @@ export function createBoardRelay(input: {
               .filter((fact) => seen.has(`${reader.session}\0${fact.id}`))
               .map((fact) => fact.id),
           )
-          const burst = boardRelayBurst(facts, reader, readerSeen)
+          const burst = boardRelayBurst(facts, reader, readerSeen, BOARD_CONTEXT_LINE)
           if (!burst) continue
           for (const id of burst.messageIds) seen.add(`${reader.session}\0${id}`)
           const emissionId = randomUUID()

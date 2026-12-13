@@ -7,6 +7,7 @@ import {
   boardRelayDeliveryAction,
   boardRelayInterrupt,
 } from './board-relay-policy.ts'
+import { BOARD_CONTEXT_LINE } from './board-render.ts'
 
 const reader = { session: 'reader', project: PLATFORM_SLUG }
 const message = (overrides: Partial<BoardRelayMessage> = {}): BoardRelayMessage => ({
@@ -78,6 +79,7 @@ test('burst batching deduplicates message ids and emits one notice', () => {
     ],
     reader,
     new Set(['message-1']),
+    BOARD_CONTEXT_LINE,
   )
   expect(burst).toEqual({
     messageIds: ['message-2'],

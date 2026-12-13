@@ -1,8 +1,11 @@
 // concern: run-board-prompt
 /** Adds addressed board context after a run row exists, without changing its compiled canon pack. */
 import { claimRunBoardNotices } from '../board/board-delivery.ts'
-import { BOARD_CONTEXT_LINE } from '../board/board-policy.ts'
-import { BOARD_DELIVERY_MAX_CHARS, BOARD_DELIVERY_MAX_MESSAGES } from '../board/board-render.ts'
+import {
+  BOARD_CONTEXT_LINE,
+  BOARD_DELIVERY_MAX_CHARS,
+  BOARD_DELIVERY_MAX_MESSAGES,
+} from '../board/board-render.ts'
 import { recordRunPrompt } from './run-prompt-record.ts'
 
 export const BOARD_PACK_MAX_NOTICES = BOARD_DELIVERY_MAX_MESSAGES

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { addRun } from '../../test/fixtures/store.ts'
-import { BOARD_CONTEXT_LINE } from '../board/board-policy.ts'
+import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import { postNotice } from '../board/board-service.ts'
 import { createAskMcpServer } from './ask.ts'
 

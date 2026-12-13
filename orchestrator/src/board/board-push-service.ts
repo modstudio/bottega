@@ -23,7 +23,7 @@ import {
 } from './board-hosted-refresh-message.ts'
 import { resolveBoardDeliveryIdentifier } from './board-message-identifier.ts'
 import { boardMode, boardModeForId } from './board-mode.ts'
-import { BOARD_CONTEXT_LINE, requireRealSession } from './board-policy.ts'
+import { requireRealSession } from './board-policy.ts'
 import {
   boardPushDecision,
   deferredReplySuccessorWarning,
@@ -42,6 +42,7 @@ import {
   recordBoardReach,
 } from './board-reach.ts'
 import {
+  BOARD_CONTEXT_LINE,
   type BoardDelivery,
   boardDeliveryForm,
   boardPendingCommand,
