@@ -91,7 +91,7 @@ test.each(['alephbeis', 'starship'])(
   },
 )
 
-test('lineage check and release run clear a machine update rung refusal', () => {
+test('lineage check, release run, and override clear a coded machine update rung refusal', () => {
   const input = {
     incomingCommit: 'incoming-tip',
     requiredRungs: ['hosted-api'],
@@ -100,9 +100,18 @@ test('lineage check and release run clear a machine update rung refusal', () => 
     requiredSinceLive: new Map([['hosted-api', true]]),
     project: 'fixture',
   }
-  expect(
-    machineUpdateRungRefusal({ ...input, liveContainsIncoming: new Map([['hosted-api', false]]) }),
-  ).toContain(`${PLATFORM_SLUG} release run fixture --rung hosted-api --at incoming-tip`)
+  const rendered = machineUpdateRungRefusal({
+    ...input,
+    liveContainsIncoming: new Map([['hosted-api', false]]),
+  })!
+  expect(rendered).toContain('refusal: release.rung-unproved')
+  expect(rendered).toContain(
+    `${PLATFORM_SLUG} lineage check --evidence <live-commit> --target incoming-tip --kind release`,
+  )
+  expect(rendered).toContain(`${PLATFORM_SLUG} release run fixture --rung hosted-api --at incoming-tip`)
+  expect(rendered).toContain(
+    `rerun with ${PLATFORM_SLUG} --override release.rung-unproved --reason <why the refusal does not apply>`,
+  )
   expect(
     machineUpdateRungRefusal({ ...input, liveContainsIncoming: new Map([['hosted-api', true]]) }),
   ).toBeNull()
@@ -159,8 +168,15 @@ test('machine update derives the X-then-unrelated-Y allowance from required rung
       return new Map()
     },
     newestLive: (_project, rung) => (rung === 'hosted-api' ? 'released-x' : null),
-    contains: (_project, ancestor, descendant) =>
-      ancestor === 'released-x' && descendant === 'unrelated-y',
+    lineage: (_project, _evidence, _target, _required, resolveRequired) => {
+      resolveRequired?.({ kind: 'target-descends' })
+      return {
+        answer: 'covered',
+        relation: 'target-descends',
+        reason: 'target descends without a required path change',
+        elapsedMs: 1,
+      }
+    },
     now: () => now++,
   }
 
@@ -182,7 +198,7 @@ const successfulRelease = (overrides: Partial<ReleaseResult> = {}): ReleaseResul
 
 const runner = (overrides: Partial<RequiredReleaseRunner> = {}): RequiredReleaseRunner => ({
   newestLive: () => null,
-  contains: () => false,
+  contains: () => ({ covered: false, elapsedMs: 1 }),
   release: () => successfulRelease(),
   ...overrides,
 })
@@ -584,7 +600,12 @@ test('machine update refuses an unproved rung matched only through its entry clo
     entryClosure: () =>
       new Map([['hub/src/hosted.ts', new Set(['hub/src/hosted.ts', 'shared/call-budgets.ts'])]]),
     newestLive: () => null,
-    contains: () => false,
+    lineage: () => ({
+      answer: 'not-covered',
+      relation: 'diverged',
+      reason: 'no release evidence',
+      elapsedMs: 1,
+    }),
     now: () => now++,
   }
 
@@ -772,8 +793,10 @@ describe('releaseRequiredRungsAfterMainMove', () => {
       rungs: [requiredPlan],
       runner: runner({
         newestLive: () => 'newer',
-        contains: (_project, ancestor, descendant) =>
-          ancestor === 'merge' && descendant === 'newer',
+        contains: (_project, ancestor, descendant) => ({
+          covered: ancestor === 'merge' && descendant === 'newer',
+          elapsedMs: 4.25,
+        }),
         release: () => {
           deployed = true
           return successfulRelease()
@@ -797,7 +820,7 @@ describe('releaseRequiredRungsAfterMainMove', () => {
       rungs: [requiredPlan],
       runner: runner({
         newestLive: () => 'older',
-        contains: () => false,
+        contains: () => ({ covered: false, elapsedMs: 3 }),
         release: () => {
           deployed = true
           return successfulRelease()
@@ -807,6 +830,56 @@ describe('releaseRequiredRungsAfterMainMove', () => {
 
     expect(report.satisfied).toBe(true)
     expect(report.releases[0]?.deployed).toBe(true)
+    expect(deployed).toBe(true)
+  })
+
+  test('deploys and reports why when newest live evidence cannot be established', async () => {
+    let deployed = false
+    const report = await releaseRequiredRungsAfterMainMove({
+      project,
+      mergeCommit: 'merge',
+      rungs: [requiredPlan],
+      runner: runner({
+        newestLive: () => ({
+          cannotTell: 'hosted release evidence is unavailable',
+          establishingCommand: 'bottega release run fixture --rung hosted-api',
+        }),
+        release: () => {
+          deployed = true
+          return successfulRelease()
+        },
+      }),
+    })
+
+    expect(report.satisfied).toBe(true)
+    expect(report.releases[0]?.outputTail).toContain('hosted release evidence is unavailable')
+    expect(report.releases[0]?.outputTail).toContain(
+      'establish it with bottega release run fixture --rung hosted-api',
+    )
+    expect(deployed).toBe(true)
+  })
+
+  test('deploys and reports why when live containment cannot be established', async () => {
+    let deployed = false
+    const report = await releaseRequiredRungsAfterMainMove({
+      project,
+      mergeCommit: 'merge',
+      rungs: [requiredPlan],
+      runner: runner({
+        newestLive: () => 'live-commit',
+        contains: () => {
+          throw new Error('missing object live-commit; git fetch --all --prune, then retry')
+        },
+        release: () => {
+          deployed = true
+          return successfulRelease()
+        },
+      }),
+    })
+
+    expect(report.satisfied).toBe(true)
+    expect(report.releases[0]?.outputTail).toContain('missing object live-commit')
+    expect(report.releases[0]?.outputTail).toContain('git fetch --all --prune')
     expect(deployed).toBe(true)
   })
 

@@ -553,6 +553,7 @@ function candidateIsLiveAncestor(candidate: string, live: string, path: string):
   })
   if (checked.answer === 'cannot-tell')
     throw new Error(`${checked.reason}; ${checked.establishingCommand}, then retry`)
+  console.log(`required release guard: ${checked.elapsedMs.toFixed(1)}ms`)
   return checked.answer === 'covered'
 }
 

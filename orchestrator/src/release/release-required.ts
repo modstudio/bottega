@@ -72,6 +72,7 @@ type RequiredRungRelease = {
   outputTail: string
   satisfied: boolean
   deployed: boolean
+  lineageElapsedMs?: number
   unprovable?: true
 }
 
@@ -339,7 +340,11 @@ export type RequiredReleaseRunner = {
     | string
     | null
     | { cannotTell: string; establishingCommand: string }
-  contains(project: Project, ancestor: string, descendant: string): boolean
+  contains(
+    project: Project,
+    ancestor: string,
+    descendant: string,
+  ): { covered: boolean; elapsedMs: number }
   release(project: Project, rung: string): ReleaseResult
 }
 
@@ -359,7 +364,7 @@ function releaseCommitContains(
   project: Pick<Project, 'path'>,
   ancestor: string,
   descendant: string,
-): boolean {
+): { covered: boolean; elapsedMs: number } {
   const checked = checkLineage({
     cwd: project.path,
     evidence: descendant,
@@ -368,7 +373,7 @@ function releaseCommitContains(
   })
   if (checked.answer === 'cannot-tell')
     throw new Error(`${checked.reason}; ${checked.establishingCommand}, then retry`)
-  return checked.answer === 'covered'
+  return { covered: checked.answer === 'covered', elapsedMs: checked.elapsedMs }
 }
 
 function changedPathsBetween(project: Pick<Project, 'path'>, from: string, to: string): string[] {
@@ -408,8 +413,7 @@ export type IncomingRequiredRungDependencies = {
     | string
     | null
     | { cannotTell: string; establishingCommand: string }
-  contains(project: ReleaseGuardProject, ancestor: string, descendant: string): boolean
-  lineage?(
+  lineage(
     project: ReleaseGuardProject,
     evidence: string,
     target: string,
@@ -424,7 +428,6 @@ const incomingRequiredRungDependencies: IncomingRequiredRungDependencies = {
   changedPaths: changedPathsBetween,
   entryClosure: entryClosureAtCommit,
   newestLive: newestReleaseEvidence,
-  contains: releaseCommitContains,
   lineage: (project, evidence, target, requiredPathChanged, resolveRequiredPathChanged) =>
     checkLineage({
       cwd: project.path,
@@ -510,7 +513,7 @@ function checkIncomingReleaseLineage(input: {
   dependencies: IncomingRequiredRungDependencies
 }): { checked: LineageCheck; requiredChanged: boolean | undefined } {
   let requiredChanged: boolean | undefined
-  const checked = input.dependencies.lineage!(
+  const checked = input.dependencies.lineage(
     input.project,
     input.commit,
     input.incoming,
@@ -552,7 +555,7 @@ async function gatherIncomingRungFacts(input: {
     return `cannot tell whether required rung ${input.rung} covers incoming commit ${input.incoming}: ${evidence.cannotTell}; establish it with ${evidence.establishingCommand}`
   const commit = evidence
   input.facts.proved.set(input.rung, commit)
-  if (commit && input.dependencies.lineage) {
+  if (commit) {
     const { checked, requiredChanged } = checkIncomingReleaseLineage({
       ...input,
       commit,
@@ -563,24 +566,6 @@ async function gatherIncomingRungFacts(input: {
     input.facts.isAncestor.set(input.rung, checked.relation === 'target-descends')
     input.facts.requiredSinceLive.set(input.rung, requiredChanged ?? true)
     return null
-  }
-  input.facts.contains.set(
-    input.rung,
-    Boolean(commit && input.dependencies.contains(input.project, input.incoming, commit)),
-  )
-  const commitIsAncestor = Boolean(
-    commit && input.dependencies.contains(input.project, commit, input.incoming),
-  )
-  input.facts.isAncestor.set(input.rung, commitIsAncestor)
-  if (commit && commitIsAncestor) {
-    input.facts.requiredSinceLive.set(
-      input.rung,
-      decideRequiredRungs(
-        input.rungs,
-        input.dependencies.changedPaths(input.project, commit, input.incoming),
-        input.entryClosure,
-      ).includes(input.rung),
-    )
   }
   return null
 }
@@ -800,14 +785,32 @@ export async function releaseRequiredRungsAfterMainMove(input: {
   for (const plan of prepared.actionable) {
     try {
       const live = await runner.newestLive(input.project, plan.rung)
-      if (typeof live === 'object' && live !== null)
-        throw new Error(`${live.cannotTell}; establish it with ${live.establishingCommand}`)
-      if (live && runner.contains(input.project, input.mergeCommit, live)) {
-        outcomes.set(plan.rung, alreadyLiveOutcome(plan, live))
-        continue
+      let warning: string | undefined
+      let lineageElapsedMs: number | undefined
+      if (typeof live === 'object' && live !== null) {
+        warning = `${live.cannotTell}; establish it with ${live.establishingCommand}`
+      } else if (live) {
+        try {
+          const decision = runner.contains(input.project, input.mergeCommit, live)
+          lineageElapsedMs = decision.elapsedMs
+          if (decision.covered) {
+            outcomes.set(plan.rung, alreadyLiveOutcome(plan, live, lineageElapsedMs))
+            continue
+          }
+        } catch (cause) {
+          warning = cause instanceof Error ? cause.message : String(cause)
+        }
       }
       const result = runner.release(input.project, plan.rung)
-      outcomes.set(plan.rung, releaseResultOutcome(plan, result))
+      outcomes.set(
+        plan.rung,
+        {
+          ...releaseResultOutcome(plan, result, {
+            suffix: warning ? `\nrequired release guard warning: ${warning}` : undefined,
+          }),
+          ...(lineageElapsedMs === undefined ? {} : { lineageElapsedMs }),
+        },
+      )
     } catch (cause) {
       outcomes.set(plan.rung, failure(plan, cause instanceof Error ? cause.message : String(cause)))
     }
@@ -894,7 +897,11 @@ function prepareRequiredReleaseReport(
   }
 }
 
-function alreadyLiveOutcome(plan: ReleaseRungPlan, live: string): RequiredRungRelease {
+function alreadyLiveOutcome(
+  plan: ReleaseRungPlan,
+  live: string,
+  lineageElapsedMs: number,
+): RequiredRungRelease {
   return {
     rung: plan.rung,
     required: true,
@@ -902,6 +909,7 @@ function alreadyLiveOutcome(plan: ReleaseRungPlan, live: string): RequiredRungRe
     outputTail: `already live at ${live}`,
     satisfied: true,
     deployed: false,
+    lineageElapsedMs,
   }
 }
 

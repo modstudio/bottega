@@ -429,7 +429,12 @@ function postLandingTimingTrace(
   return [
     ...(report?.releases
       .filter(({ required, satisfied }) => required && satisfied)
-      .map(({ outputTail }) => outputTail) ?? []),
+      .flatMap(({ outputTail, lineageElapsedMs }) => [
+        outputTail,
+        ...(lineageElapsedMs === undefined
+          ? []
+          : [`required release guard: ${lineageElapsedMs.toFixed(1)}ms`]),
+      ]) ?? []),
     `main moved to ${mergeCommit} ${movedAt}`,
   ]
 }

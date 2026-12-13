@@ -214,7 +214,12 @@ describe('merge admission stays at least as strict as machine update', () => {
       changedPaths: () => changedPaths,
       entryClosure: () => entryClosure,
       newestLive: () => null,
-      contains: () => false,
+      lineage: () => ({
+        answer: 'not-covered',
+        relation: 'diverged',
+        reason: 'no release evidence',
+        elapsedMs: 1,
+      }),
       now: () => now++,
     }
     const machineRefusal = (await incomingRequiredRungGuard(guarded, 'main', dependencies)).refusal

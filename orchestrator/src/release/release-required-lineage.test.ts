@@ -31,7 +31,6 @@ test('machine update reports an unfetched commit as cannot-tell without refusing
     changedPaths: () => ['shared/record/migrations/0251.sql'],
     entryClosure: () => new Map(),
     newestLive: () => 'unfetched-live',
-    contains: () => false,
     lineage: () => ({
       answer: 'cannot-tell',
       relation: 'cannot-tell',
@@ -77,7 +76,6 @@ test('a later not-covered rung still refuses after an earlier cannot-tell rung',
     changedPaths: () => ['shared/schema.ts'],
     entryClosure: () => new Map(),
     newestLive: (_project, rung) => `${rung}-live`,
-    contains: () => false,
     lineage: (_project, evidence) =>
       evidence === 'unknown-first-live'
         ? {

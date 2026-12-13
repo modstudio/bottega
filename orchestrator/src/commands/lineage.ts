@@ -17,10 +17,12 @@ type LineageOptions = {
 
 export type LineageCommandDependencies = {
   lineage: typeof checkLineage
+  output: typeof log
 }
 
 const lineageCommandDependencies: LineageCommandDependencies = {
   lineage: checkLineage,
+  output: log,
 }
 
 function lineageKind(value: string): LineageKind {
@@ -37,15 +39,16 @@ function runLineageCheck(options: LineageOptions, dependencies: LineageCommandDe
     requiredPathChanged: options.requiredPathChanged,
   })
   if (options.json) {
-    log(JSON.stringify(result))
+    dependencies.output(JSON.stringify(result))
   } else {
-    log(`relation: ${result.relation}`)
-    log(`answer: ${result.answer}`)
-    log(`reason: ${result.reason}`)
-    if (result.answer === 'cannot-tell') log(`establish with: ${result.establishingCommand}`)
-    log(`elapsed: ${result.elapsedMs.toFixed(1)}ms`)
+    dependencies.output(`relation: ${result.relation}`)
+    dependencies.output(`answer: ${result.answer}`)
+    dependencies.output(`reason: ${result.reason}`)
+    if (result.answer === 'cannot-tell')
+      dependencies.output(`establish with: ${result.establishingCommand}`)
+    dependencies.output(`elapsed: ${result.elapsedMs.toFixed(1)}ms`)
   }
-  if (result.answer !== 'covered') process.exitCode = 1
+  process.exitCode = result.answer === 'covered' ? 0 : 1
 }
 
 export function register(

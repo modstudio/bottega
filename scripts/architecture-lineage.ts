@@ -45,7 +45,7 @@ export const lineageCoverageArchitectureRule = {
     'scripts/landing-base.ts': 1,
   },
   localLedgerSites: {
-    'orchestrator/src/release/release-required.ts': 3,
+    'orchestrator/src/release/release-required.ts': 2,
     'orchestrator/src/release/release-service.ts': 1,
   },
 } as const
@@ -85,10 +85,6 @@ export const lineageModules = [
       'orchestrator/src/lineage/lineage-service.ts',
       'orchestrator/src/commands/support.ts',
     ],
-  },
-  {
-    file: 'orchestrator/src/record/record-api-client-releases.ts',
-    allowed: ['zod', 'orchestrator/src/record/record-api-client.ts'],
   },
 ] as const
 
