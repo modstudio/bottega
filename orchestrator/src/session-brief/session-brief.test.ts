@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { db } from '../database/db.ts'
 import { resumeFrontmatter } from '../doc/doc-resume-frontmatter.ts'
 import { resumeWriteRefusal } from '../doc/doc-resume-write.ts'
+import type { setDoc } from '../doc/docs.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import {
   type OpenSession,
@@ -125,7 +126,7 @@ test('session brief stores an ordinary validated open brief marked as written wi
         },
       ],
     }),
-    write: (async (input) => {
+    write: (async (input: Parameters<typeof setDoc>[0]) => {
       writtenBody = input.body
       return { subject: input.subject, slug: input.slug } as never
     }) as never,
