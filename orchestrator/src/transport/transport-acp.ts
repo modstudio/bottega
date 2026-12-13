@@ -10,7 +10,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, isAbsolute, join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import * as acp from '@agentclientprotocol/sdk'
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
@@ -19,7 +19,6 @@ import { terminateProcessGroup } from '../idle-kill.ts'
 import { acpHarnessAttachesProjectServers } from '../mcp/mcp-native-attachment.ts'
 import { createNoFollowFile } from '../no-follow-file.ts'
 import { lowerRunChildPriority } from '../run/run-child-priority.ts'
-import { runHarnessStateDir } from '../run-owned-paths.ts'
 import type { SandboxRuntimeConfig } from '../sandbox/sandbox.ts'
 import { sandboxLaunchArgv } from '../sandbox/sandbox.ts'
 import { renderToolInput } from '../tool-event-text.ts'
@@ -51,6 +50,7 @@ import {
   type TransportStartOpts,
   withTransportDeadline,
 } from './transport.ts'
+import { acpEnvironment } from './transport-acp-environment.ts'
 import { acpProjectMcpServers, acpStdioWorkerChannel } from './transport-acp-mcp.ts'
 import type {
   AcpMessageUsage,
@@ -515,44 +515,6 @@ export function acpSandboxProfile(
 /** Grok must create its leader inside the directory the run may write. */
 export function acpLeaderSocketPath(outPath: string, runtimeDir?: string): string {
   return runtimeDir ? join(runtimeDir, 'grok-leader.sock') : `${outPath}.leader.sock`
-}
-
-function opencodeConfigContent(baseUrl: string, model: string, apiKey: string): string {
-  return JSON.stringify({
-    model: `orch-local/${model}`,
-    provider: {
-      'orch-local': {
-        npm: '@ai-sdk/openai-compatible',
-        name: 'orchestrator local backend',
-        options: { baseURL: baseUrl, apiKey },
-        models: { [model]: { name: model } },
-      },
-    },
-  })
-}
-
-export function acpEnvironment(opts: TransportStartOpts): Record<string, string> {
-  const env: Record<string, string> = {
-    ...opts.env,
-    ...opts.recipeEnvironment,
-    NO_BROWSER: '1',
-    INITIAL_AGENT_MODE: 'read-only',
-  }
-  if (opts.model) env.CODEX_CONFIG = JSON.stringify({ model: opts.model })
-  if (opts.agent.harness === 'opencode' && opts.agent.baseUrl && opts.model) {
-    env.OPENCODE_CONFIG_CONTENT = opencodeConfigContent(
-      opts.agent.baseUrl,
-      opts.model,
-      opts.env.OPENAI_API_KEY!,
-    )
-  }
-  if (opts.agent.harness === 'goose') {
-    const stateDir = opts.srt ? runHarnessStateDir(opts.srt.runtimeDir) : dirname(opts.outPath)
-    env.XDG_STATE_HOME = stateDir
-    env.XDG_DATA_HOME = stateDir
-    env.XDG_CONFIG_HOME = stateDir
-  }
-  return env
 }
 
 function ensureGooseProviderDirectory(path: string): void {
