@@ -111,6 +111,14 @@ describe('scoped operator docs', () => {
   })
 
   test('readOpenResumes carries the written-without-session mark', async () => {
+    upsertProject({
+      recordId: newRecordId(),
+      name: 'known',
+      path: knownRepository,
+      stack: null,
+      canon: true,
+      settings: {},
+    })
     await setDoc({
       scope: 'resume',
       subject: 'known',
