@@ -216,6 +216,9 @@
     "shared/record-remedies.ts#recordUnreachableRefusal": {
       "test": "shared/record-remedies.test.ts: hosted-record unreachable refusal names the origin, outcome, and doctor remedy"
     },
+    "shared/record-remedies.ts#RECORD_DOCTOR_REMEDY": {
+      "test": "orchestrator/src/record/record-api-client.test.ts: board server errors report the reached status and body with the doctor remedy"
+    },
     "orchestrator/src/config-store/runtime.ts#projectRecordIdentityRefusal": {
       "test": "orchestrator/src/config-store/runtime.test.ts: missing project record identity names the project push remedy"
     },
