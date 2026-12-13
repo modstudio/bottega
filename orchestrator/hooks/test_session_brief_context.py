@@ -433,13 +433,14 @@ class AssembleAdditionalContext(unittest.TestCase):
                 "notices": [{
                     "id": "7",
                     "text": (
-                        "BOARD NOTICE 7 — INFORMATION ONLY\n"
-                        "Origin: operator\nTitle: Important title\n"
-                        "Acknowledgement: required\n" + body
+                        "BOARD NOTICE 7 from operator\n"
+                        "Title: Important title\n"
+                        "Acknowledgement: required; run bottega board ack 7\n> " + body
                     ),
                     "oneLine": (
-                        "Board message 7: Important title — from operator; "
-                        "acknowledgement required."
+                        "BOARD NOTICE 7 from operator\n"
+                        "Title: Important title\n"
+                        "Acknowledgement: required; run bottega board ack 7\n> " + body
                     ),
                     "ackRequired": True,
                 }],
@@ -461,19 +462,15 @@ class AssembleAdditionalContext(unittest.TestCase):
         output = {"hookSpecificOutput": {"additionalContext": context}}
         self.assertEqual(session_brief._emitted_board_ids(output, full, ids), ["7"])
 
-    def test_session_start_degrades_to_titles_without_stamping(self):
+    def test_session_start_degrades_to_count_when_compact_body_does_not_fit(self):
         full, ids, titles, count, _withheld = session_brief._board_start_slice(
             self.board_completed("body" * 100)
         )
         context, mode, notice = session_brief.assemble_session_start_context(
             {"autonomy": "protected"}, full, titles, count, budget=180
         )
-        self.assertEqual(mode, "titles")
-        self.assertIsNone(notice)
-        self.assertIn(
-            "Board message 7: Important title — from operator; acknowledgement required.",
-            context,
-        )
+        self.assertEqual(mode, "count")
+        self.assertEqual(notice, "1 board message is waiting; bottega board read shows them.")
         self.assertNotIn("bodybody", context)
         output = {"hookSpecificOutput": {"additionalContext": context}}
         self.assertEqual(session_brief._emitted_board_ids(output, full, ids), [])

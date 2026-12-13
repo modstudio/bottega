@@ -51,7 +51,7 @@ import { renderBoardNoticeOneLine } from './board-render.ts'
 import * as replyAudience from './board-reply-audience.ts'
 import { basePresenceFacts, boardReaderBeganAt, originText, recipients } from './board-store.ts'
 import type { BoardTag } from './board-tags.ts'
-import { renderBoardReplyDelivery } from './board-thread-render.ts'
+import { renderBoardQuestion, renderBoardReplyDelivery } from './board-thread-render.ts'
 import {
   type BoardDestinationResolver,
   type BoardPresenceDestinationResolver,
@@ -779,17 +779,35 @@ function claimCachedHostedFromContext(
         oneLine:
           message.kind === 'reply'
             ? renderBoardReplyDelivery({
+                id: message.id,
                 origin: originText(message.origin),
                 rootId: message.threadRootId ?? 'unknown',
                 rootTitle: context.messagesById.get(message.threadRootId ?? '')?.title ?? '',
                 body: message.body,
               })
-            : renderBoardNoticeOneLine({
-                id: message.id,
-                title: message.title ?? '',
-                sender: originText(message.origin),
-                ackRequired: message.ackRequired,
-              }),
+            : message.kind === 'question'
+              ? renderBoardQuestion({
+                  id: message.id,
+                  origin: originText(message.origin),
+                  title: message.title ?? '',
+                  body: message.body,
+                  expiresAt: message.expiresAt ?? '',
+                  tags: tags
+                    .filter((tag) => tag.origin === 'sender')
+                    .map((tag) => `${tag.kind}:${tag.value}`),
+                })
+              : renderBoardNoticeOneLine({
+                  id: message.id,
+                  title: message.title ?? '',
+                  sender: originText(message.origin),
+                  ackRequired: message.ackRequired,
+                  body: message.body,
+                  kind: message.kind,
+                  purpose: message.purpose ?? 'information',
+                  tags: tags
+                    .filter((tag) => tag.origin === 'sender')
+                    .map((tag) => `${tag.kind}:${tag.value}`),
+                }),
         ackRequired: message.ackRequired,
         ackDeadline: message.ackDeadline,
         createdAt: message.createdAt,

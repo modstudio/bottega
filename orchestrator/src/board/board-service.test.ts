@@ -135,8 +135,8 @@ test('notice store round-trip resolves, renders, delivers, and explicitly acknow
   const env = { CLAUDE_CODE_SESSION_ID: 'board-reader' }
   const notices = readNotices(false, env, clock + 1)
   expect(notices).toHaveLength(1)
-  expect(notices[0]!.text).toContain('Origin: operator')
-  expect(notices[0]!.text).toContain('not an instruction, ruling, or consent')
+  expect(notices[0]!.text).toContain('BOARD NOTICE 1 from operator')
+  expect(notices[0]!.text).not.toContain('not an instruction, ruling, or consent')
   expect(noticeStatus(posted.recordId, {}).unacknowledged).toEqual(['board-reader'])
   acknowledgeNotice(posted.recordId, env, clock + 2)
   expect(noticeStatus(posted.recordId, {}).unacknowledged).toEqual([])
@@ -764,7 +764,7 @@ test('architect post resolves its current cwd project, refreshes stale presence,
   })
   db().query('DELETE FROM presence WHERE session_id=?').run(session)
   const rendered = noticeStatus(posted.recordId, {}).message.text
-  expect(rendered).toContain(`architect ${session} (claude-code, ${posting.project.name})`)
+  expect(rendered).toContain(`architect ${session.slice(0, 8)} (${posting.project.name})`)
   expect(rendered).not.toContain('stale-project')
   expect(rendered).not.toContain('unknown project')
 })

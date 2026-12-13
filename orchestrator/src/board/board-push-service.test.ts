@@ -169,6 +169,7 @@ test('mid-session local delivery includes an ordinary notice, question, and part
       title: 'Ordinary',
       sender: 'operator',
       ackRequired: false,
+      body: 'notice body',
     }),
   )
   expect(text(String(request.number))).toContain('request body')
@@ -200,6 +201,7 @@ test('mid-session local delivery includes an ordinary notice, question, and part
   expect(second.delivery.map((message) => message.id)).toEqual([String(reply.number)])
   expect(second.delivery[0]!.text).toBe(
     renderBoardReplyDelivery({
+      id: reply.number,
       origin: 'architect thread-author (claude-code, push-project)',
       rootId: question.recordId,
       rootTitle: 'Question',
@@ -383,6 +385,7 @@ test('mid-session hosted delivery includes an ordinary notice, question, and par
   ])
   expect(first.delivery[2]!.text).toBe(
     renderBoardReplyDelivery({
+      id: messages[3]!.id,
       origin: 'architect other (claude-code, unknown project)',
       rootId,
       rootTitle: 'Hosted',
@@ -799,10 +802,9 @@ test('PostToolUse injects a pending reply with its escaped body and root context
   })
   expect(pending.delivery.map((message) => message.id)).toEqual([String(reply.number)])
   const text = pending.delivery[0]!.text
-  expect(text).toContain('Reply on "Hook thread title"')
-  expect(text).toContain(`(thread ${question.recordId})`)
-  expect(text).toContain('"reply first line reply second line\\tcontrolled\\u0000"')
-  expect(text).not.toContain('\n')
+  expect(text).toContain(`BOARD REPLY ${reply.number} from architect hook-thr (push-project)`)
+  expect(text).toContain(`Thread: Hook thread title (${question.recordId})`)
+  expect(text).toContain('> reply first line\n> reply second line\tcontrolled\u0000')
   expect(text).not.toContain('root body must not be pushed')
 
   const output = JSON.stringify(pending)

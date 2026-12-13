@@ -572,6 +572,7 @@ test('heartbeat board notices use the shared reply delivery rendering', async ()
   const replyNotice = delivery.notices.find((notice) => notice.noticeId === `board:${reply.number}`)
   expect(replyNotice?.detail).toBe(
     renderBoardReplyDelivery({
+      id: reply.number,
       origin: 'architect monitor-thread-author (claude-code, monitor-project)',
       rootId: question.recordId,
       rootTitle: 'Monitor thread',

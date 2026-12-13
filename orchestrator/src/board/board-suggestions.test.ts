@@ -76,9 +76,7 @@ test('worker suggestion can be edited, posted with both origins, and withdrawn',
     (notice) => notice.recordId === posted.recordId,
   )!
   expect(rendered.text).toContain('Title: Edited title')
-  expect(rendered.text).toContain(
-    `architect owning-architect (claude-code, suggestion-project), from run ${run.id}`,
-  )
+  expect(rendered.text).toContain(`architect owning-a (suggestion-project), from run ${run.id}`)
   expect(
     db()
       .query('SELECT withdrawn_at,withdrawn_reason FROM board_message WHERE record_id=?')

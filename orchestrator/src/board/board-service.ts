@@ -314,6 +314,7 @@ function render(
         body: message.body,
       }),
       oneLine: renderBoardReplyDelivery({
+        id: message.number,
         origin: originText(boardOrigin(message)),
         rootId: root.record_id,
         rootTitle: root.title,
@@ -337,11 +338,15 @@ function render(
           .filter((tag) => tag.origin === 'sender')
           .map((tag) => `${tag.kind}:${tag.value}`),
       }),
-      oneLine: renderBoardNoticeOneLine({
+      oneLine: renderBoardQuestion({
         id: message.number,
+        origin: originText(boardOrigin(message)),
         title: message.title ?? '',
-        sender: originText(boardOrigin(message)),
-        ackRequired: false,
+        body: message.body,
+        expiresAt: message.expires_at ?? '',
+        tags: tags
+          .filter((tag) => tag.origin === 'sender')
+          .map((tag) => `${tag.kind}:${tag.value}`),
       }),
       purpose: 'request' as const,
     }
@@ -370,6 +375,10 @@ function render(
       title: message.title ?? '',
       sender: originText(boardOrigin(message)),
       ackRequired: message.ack_required === 1,
+      body: message.body,
+      kind: message.kind,
+      purpose: message.purpose ?? 'information',
+      tags: tags.filter((tag) => tag.origin === 'sender').map((tag) => `${tag.kind}:${tag.value}`),
     }),
     purpose: message.purpose ?? 'information',
   }
