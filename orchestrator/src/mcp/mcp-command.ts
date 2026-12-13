@@ -1,10 +1,7 @@
 import { isAbsolute, resolve } from 'node:path'
 
 /** Whether a stdio launch resolves a relative executable beneath its launch cwd. */
-export function isProjectRelativeStdioServer(server: {
-  command?: string
-  url?: string
-}): boolean {
+export function isProjectRelativeStdioServer(server: { command?: string; url?: string }): boolean {
   if (server.url || !server.command) return false
   return server.command.includes('/') && !isAbsolute(server.command)
 }

@@ -4,6 +4,7 @@
 import { resolve } from 'node:path'
 import { MCP_SERVER_NAME, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
+import { isProjectRelativeStdioServer } from '../mcp/mcp-command.ts'
 import {
   bottegaMcpBinary,
   disabledProjectMcpServers,
@@ -12,7 +13,6 @@ import {
   readMcpConfigResult,
   resolveMcpServerLaunchFromRead,
 } from '../mcp/mcp-probe.ts'
-import { isProjectRelativeStdioServer } from '../mcp/mcp-command.ts'
 
 export type ReaderProxyServer = {
   command: string

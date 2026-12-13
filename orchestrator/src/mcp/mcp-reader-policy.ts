@@ -33,7 +33,8 @@ export function projectToolPolicyFacts(
       server,
       projectServer: project.settings.mcpServer ?? project.name,
       registeredTools:
-        project.settings.mcp?.[policy === 'reader' ? 'reader_tools' : 'writer_tools']?.[server] ?? [],
+        project.settings.mcp?.[policy === 'reader' ? 'reader_tools' : 'writer_tools']?.[server] ??
+        [],
     },
   }
 }

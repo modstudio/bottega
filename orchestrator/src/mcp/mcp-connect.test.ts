@@ -269,9 +269,7 @@ test('policy commands launch in the run tree and select the matching register gr
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
     await served!.server.connect(serverTransport)
     await client.connect(clientTransport)
-    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual([
-      `${policy}-grant`,
-    ])
+    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual([`${policy}-grant`])
     await client.close()
     await served!.close()
   }

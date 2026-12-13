@@ -24,8 +24,8 @@ import {
 } from './mcp-probe.ts'
 import {
   type ProjectToolPolicy,
-  type ReaderToolDecision,
   projectToolPolicyFacts,
+  type ReaderToolDecision,
   readerMayCallTool,
   refusedToolCall,
   writerMayCallTool,
@@ -212,11 +212,7 @@ async function serveReaderMcpProxy(
   let proxy: ReaderMcpProxy
   try {
     const filtered = projectToolPolicyFacts(project, serverName, policy)
-    proxy = await createReaderMcpProxy(
-      clientUpstream(connected),
-      filtered.facts,
-      filtered.policy,
-    )
+    proxy = await createReaderMcpProxy(clientUpstream(connected), filtered.facts, filtered.policy)
   } catch (error) {
     await connected.close().catch(() => undefined)
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))

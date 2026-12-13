@@ -298,7 +298,7 @@ async function serveMcpConnect(
   const target = await dependencies.resolveTarget(serverName)
   if (target.kind === 'refused') throw new Error(target.message)
   const { policyProject, cwd } = connectProjects(target, options, dependencies)
-  const secrets = probeSecrets(target.launch)
+  const secrets = probeSecrets({ name: serverName, ...target.launch })
   if (policy && target.launch.kind === 'stdio' && isProjectRelativeStdioServer(target.launch))
     throw new Error(
       `declared stdio server ${JSON.stringify(serverName)} may not use a project-relative command with --policy`,
@@ -320,7 +320,8 @@ async function serveMcpConnect(
     dependencies.warn(
       `MCP server ${JSON.stringify(serverName)} advertises capabilities mcp connect does not relay: ${upstream.capabilities.unsupported.join(', ')}`,
     )
-  const filtered = policy && policyProject ? projectToolPolicyFacts(policyProject, serverName, policy) : null
+  const filtered =
+    policy && policyProject ? projectToolPolicyFacts(policyProject, serverName, policy) : null
   let proxy: McpConnectProxy
   try {
     proxy = await createMcpConnectProxy(upstream, filtered)
