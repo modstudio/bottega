@@ -2,7 +2,7 @@
 /** Refreshes hosted state within each caller's budget, then combines it with local delivery. */
 
 import type { Database } from 'bun:sqlite'
-import { BOARD_CONTEXT_LINE, type BoardPurpose } from '../../../shared/board-purpose.ts'
+import type { BoardPurpose } from '../../../shared/board-purpose.ts'
 import { db, writableDb } from '../database/db.ts'
 
 import {
@@ -22,7 +22,7 @@ import {
   hostedBoardMessageNotFoundMessage,
   resolveBoardDeliveryIdentifier,
 } from './board-message-identifier.ts'
-import { architectIdentity, OPERATOR_READER } from './board-policy.ts'
+import { architectIdentity, BOARD_CONTEXT_LINE, OPERATOR_READER } from './board-policy.ts'
 import { boardDeliveryForm } from './board-render.ts'
 import {
   claimPushNotices,

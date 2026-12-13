@@ -1,7 +1,8 @@
 // concern: board-relay-policy
 /** Selects interrupt-class messages and batches one socket notice without knowing stores or sockets. */
 
-import { BOARD_CONTEXT_LINE, type BoardPurpose } from '../../../shared/board-purpose.ts'
+import type { BoardPurpose } from '../../../shared/board-purpose.ts'
+import { BOARD_CONTEXT_LINE } from './board-policy.ts'
 import type { BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
 export type BoardRelayDeliveryAction = 'stamp' | 'fall-back'

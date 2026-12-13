@@ -3,7 +3,6 @@
 
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { BOARD_CONTEXT_LINE } from '../../../shared/board-purpose.ts'
 import { writableDb, writeTransaction } from '../database/db.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import type { HostedBoardClaim } from '../record/record-board-contract.ts'
@@ -24,7 +23,7 @@ import {
 } from './board-hosted-refresh-message.ts'
 import { resolveBoardDeliveryIdentifier } from './board-message-identifier.ts'
 import { boardMode, boardModeForId } from './board-mode.ts'
-import { requireRealSession } from './board-policy.ts'
+import { BOARD_CONTEXT_LINE, requireRealSession } from './board-policy.ts'
 import {
   boardPushDecision,
   deferredReplySuccessorWarning,

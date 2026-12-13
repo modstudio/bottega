@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { Command } from 'commander'
-import { BOARD_CONTEXT_LINE } from '../../../shared/board-purpose.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db } from '../database/db.ts'
 import { registerBoardCommands } from './board-commands.ts'
+import { BOARD_CONTEXT_LINE } from './board-policy.ts'
 import { BOARD_REACH_MAX_HOURS } from './board-reach.ts'
 import { postNotice } from './board-service.ts'
 import { suggestBoardPost } from './board-suggestions.ts'
@@ -28,9 +28,12 @@ test('board read CLI wraps several notices in one context line and leaves empty 
   const first = JSON.parse(output[0]!) as { notices: Array<{ text: string }> }
   const empty = JSON.parse(output[1]!) as { notices: Array<{ text: string }> }
   expect(first.notices).toHaveLength(2)
-  expect(first.notices.map((notice) => notice.text).join('\n').split(BOARD_CONTEXT_LINE)).toHaveLength(
-    2,
-  )
+  expect(
+    first.notices
+      .map((notice) => notice.text)
+      .join('\n')
+      .split(BOARD_CONTEXT_LINE),
+  ).toHaveLength(2)
   expect(empty.notices).toEqual([])
   expect(output[1]).not.toContain(BOARD_CONTEXT_LINE)
 })
