@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { db } from '../database/db.ts'
 import { resumeFrontmatter } from '../doc/doc-resume-frontmatter.ts'
 import { resumeWriteRefusal } from '../doc/doc-resume-write.ts'
@@ -252,7 +253,7 @@ test('stale context is cleared only after the brief is stored', async () => {
       },
     }),
   ).rejects.toThrow(
-    'clear session:session-one/stale-fact with bottega agent context drop, then keep the stored brief',
+    `clear session:session-one/stale-fact with ${PLATFORM_SLUG} agent context drop, then keep the stored brief`,
   )
   expect(stored).toBeTrue()
 })
@@ -285,10 +286,7 @@ test('an existing user-approved open brief is not replaced', async () => {
       database: db(),
       open: () => [open],
       gather: async () => inputs,
-      read: async () =>
-        ({
-          body: `---\nstatus: open\ntask: DEV-2851\nproject: fixture\nwritten: 2026-12-13T12:00:00.000Z\n---\n\nNEXT ACTION: approved action.\n`,
-        }) as never,
+      read: async () => ({ writtenWithoutSession: false }),
       dispatch: async () => {
         dispatchCalls++
         return 'run-one'
@@ -299,7 +297,7 @@ test('an existing user-approved open brief is not replaced', async () => {
       },
     }),
   ).rejects.toThrow(
-    'consume it with bottega doc consume dev-2851 --scope resume --subject fixture, then retry bottega session brief session-one',
+    `consume it with ${PLATFORM_SLUG} doc consume dev-2851 --scope resume --subject fixture, then retry ${PLATFORM_SLUG} session brief session-one`,
   )
 
   expect(dispatchCalls).toBe(0)

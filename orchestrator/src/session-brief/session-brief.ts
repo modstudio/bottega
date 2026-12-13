@@ -11,9 +11,7 @@ import { collectWaitForRuns, utf8Tail } from '../collect/collect.ts'
 import { TRUNCATED_TRANSCRIPT_BYTES } from '../collect/result-output.ts'
 import { db, nowIso } from '../database/db.ts'
 import { dropContextItemsForSessionBrief } from '../doc/context-service.ts'
-import { readDoc } from '../doc/doc-authoritative-read.ts'
-import { parseResumeFrontmatter } from '../doc/doc-resume-frontmatter.ts'
-import { setDoc } from '../doc/docs.ts'
+import { readOpenResumeAtAddress, setDoc } from '../doc/docs.ts'
 import { reapHarnessSessions } from '../harness-session/harness-session.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import { detach } from '../run/run-dispatch.ts'
@@ -198,6 +196,40 @@ function staleContextAddresses(input: SessionBriefInputs): string {
   return input.cleared.map(({ holder, id }) => `${holder}/${id}`).join(', ')
 }
 
+async function assertBriefMayBeReplaced(input: {
+  project: string
+  slug: string
+  sessionId: string
+  read: typeof readOpenResumeAtAddress
+}): Promise<void> {
+  const existing = await input.read(input.project, input.slug)
+  if (!existing || existing.writtenWithoutSession) return
+  throw new Error(
+    `resume brief ${input.project}/${input.slug} is already open and was not written without the session\nremedy: consume it with ${PLATFORM_SLUG} doc consume ${input.slug} --scope resume --subject ${input.project}, then retry ${PLATFORM_SLUG} session brief ${input.sessionId}`,
+  )
+}
+
+async function dropStaleContextAfterBrief(input: {
+  sessionId: string
+  project: string
+  slug: string
+  inputs: SessionBriefInputs
+  drop: typeof dropContextItemsForSessionBrief
+}): Promise<void> {
+  if (!input.inputs.cleared.length) return
+  try {
+    await input.drop({
+      session: input.sessionId,
+      items: input.inputs.cleared.map(({ holder, id, revision }) => ({ holder, id, revision })),
+    })
+  } catch (error) {
+    throw new Error(
+      `resume brief ${input.project}/${input.slug} was stored, but stale context could not be cleared: ${error instanceof Error ? error.message : String(error)}\nremedy: clear ${staleContextAddresses(input.inputs)} with ${PLATFORM_SLUG} agent context drop, then keep the stored brief or retry ${PLATFORM_SLUG} session brief ${input.sessionId}`,
+      { cause: error },
+    )
+  }
+}
+
 export async function writeSessionBrief(
   sessionId: string,
   dependencies: {
@@ -207,7 +239,7 @@ export async function writeSessionBrief(
     drop?: typeof dropContextItemsForSessionBrief
     gather?: typeof gatherSessionBriefInputs
     open?: (database: Database) => OpenSession[]
-    read?: typeof readDoc
+    read?: typeof readOpenResumeAtAddress
     write?: typeof setDoc
     now?: () => string
   } = {},
@@ -230,15 +262,12 @@ export async function writeSessionBrief(
       `session ${sessionId} has no workflow cursor, context item, or transcript to brief\nremedy: record work with ${PLATFORM_SLUG} workflow compose or ${PLATFORM_SLUG} agent context set, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
     )
   const slug = session.presence.currentTask.toLowerCase()
-  const existing = await (dependencies.read ?? readDoc)('resume', session.presence.project, slug)
-  const existingFrontmatter = existing ? parseResumeFrontmatter(existing.body) : null
-  if (
-    existingFrontmatter?.status === 'open' &&
-    existingFrontmatter.written_without_session !== 'true'
-  )
-    throw new Error(
-      `resume brief ${session.presence.project}/${slug} is already open and was not written without the session\nremedy: consume it with ${PLATFORM_SLUG} doc consume ${slug} --scope resume --subject ${session.presence.project}, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
-    )
+  await assertBriefMayBeReplaced({
+    project: session.presence.project,
+    slug,
+    sessionId,
+    read: dependencies.read ?? readOpenResumeAtAddress,
+  })
   const runId = await (dependencies.dispatch ?? detach)('summarize', briefPrompt(inputs), {
     cwd: session.presence.cwd,
     label: `resume brief for session ${sessionId}`,
@@ -272,18 +301,12 @@ export async function writeSessionBrief(
       { cause: error },
     )
   }
-  if (inputs.cleared.length) {
-    try {
-      await (dependencies.drop ?? dropContextItemsForSessionBrief)({
-        session: sessionId,
-        items: inputs.cleared.map(({ holder, id, revision }) => ({ holder, id, revision })),
-      })
-    } catch (error) {
-      throw new Error(
-        `resume brief ${session.presence.project}/${slug} was stored, but stale context could not be cleared: ${error instanceof Error ? error.message : String(error)}\nremedy: clear ${staleContextAddresses(inputs)} with ${PLATFORM_SLUG} agent context drop, then keep the stored brief or retry ${PLATFORM_SLUG} session brief ${sessionId}`,
-        { cause: error },
-      )
-    }
-  }
+  await dropStaleContextAfterBrief({
+    sessionId,
+    project: session.presence.project,
+    slug,
+    inputs,
+    drop: dependencies.drop ?? dropContextItemsForSessionBrief,
+  })
   return { session: sessionId, runId: run.finalId, brief: stored, inputs }
 }

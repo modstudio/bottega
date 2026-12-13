@@ -49,6 +49,7 @@ import {
 import {
   type DocWriteSpace,
   type DocWriteTarget,
+  readDoc,
   readDocForWrite,
   readDocRevision,
   readDocs,
@@ -813,6 +814,15 @@ type UnreadableResume = {
   reason: 'no-frontmatter' | 'no-readable-status' | 'unrecognized-status'
 }
 export type OpenResumeList = { open: OpenResume[]; unreadable: UnreadableResume[] }
+
+/** Reads only the replacement guard needed by the external session-brief writer. */
+export async function readOpenResumeAtAddress(subject: string, slug: string) {
+  const stored = await readDoc('resume', subject, slug)
+  if (!stored) return null
+  const frontmatter = parseResumeFrontmatter(stored.body)
+  if (frontmatter?.status !== 'open') return null
+  return { writtenWithoutSession: frontmatter.written_without_session === 'true' }
+}
 
 export async function readOpenResumes(cwd: string, now = Date.now()): Promise<OpenResumeList> {
   const project = projectAt(cwd)
