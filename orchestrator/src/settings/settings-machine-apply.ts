@@ -25,7 +25,9 @@ import {
 import { db } from '../database/db.ts'
 import { getDocStore as getDoc, listDocsStore as listDocs } from '../doc/doc-read-store.ts'
 import { readHostedUserSettingsDocuments, signedInDocOwner } from '../doc/docs.ts'
+import { runtimeMcpConfigValue } from '../mcp/mcp-server-runtime.ts'
 import { tryKernelLease } from '../project/project-lock.ts'
+import { projects } from '../project/projects.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
 import { resolveSetupClaudeMcpBin } from '../setup/setup-claude-mcp-bin.ts'
@@ -60,6 +62,10 @@ import {
   tryReadSettingsFile,
   userSettingsPath,
 } from './settings-files.ts'
+import {
+  type DeclaredMcpProject,
+  renderDeclaredMcpServers,
+} from './settings-machine-declared-mcp.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
 import {
   readClaudeMcpPlacement,
@@ -126,6 +132,8 @@ type Dependencies = {
   applyCanon: typeof applyUserCanonHomePlans
   inUseHarnesses(): string[]
   projectPaths(): string[]
+  declaredMcpProjects(): DeclaredMcpProject[]
+  resolveDeclaredMcpUrl(path: string, project: string): Promise<string | undefined>
   projectFact: typeof registeredProjectScopeFact
   claudeMcpPort(): ClaudeMcpRegistrationAsyncPort | null
   reconcileMcp: typeof reconcileClaudeMcpRegistration
@@ -167,6 +175,13 @@ function dependencies(
         )
         .all()
         .map((row) => row.path),
+    declaredMcpProjects: () =>
+      projects(undefined, local).map((project) => ({
+        name: project.name,
+        path: project.path,
+        declarations: project.settings.mcp?.servers ?? [],
+      })),
+    resolveDeclaredMcpUrl: runtimeMcpConfigValue,
     projectFact: registeredProjectScopeFact,
     claudeMcpPort: () => {
       const bin = resolveSetupClaudeMcpBin(Bun.which('claude'))
@@ -397,6 +412,50 @@ async function applyClaudeMcpPlacement(
   return results
 }
 
+async function applyDeclaredMcpServers(
+  check: boolean,
+  deps: Dependencies,
+): Promise<MachineSettingsApplyResult[]> {
+  const declaredProjects = deps.declaredMcpProjects()
+  const declarations = declaredProjects.flatMap(({ name: project, declarations }) =>
+    declarations
+      .filter((server) => server.kind === 'http')
+      .map((declaration) => ({ declaration, project })),
+  )
+  if (!declarations.length) return []
+  const resolutions = await Promise.all(
+    declarations.map(async ({ declaration, project }) => ({
+      declaration,
+      url: await deps.resolveDeclaredMcpUrl(declaration.url, project),
+    })),
+  )
+  const refused = resolutions.filter(({ url }) => !url)
+  if (refused.length) {
+    return refused.map(({ declaration }) =>
+      refusal(
+        `MCP declared ${declaration.name}`,
+        `config ${declaration.url} is missing; run ${PLATFORM_SLUG} config set ${declaration.url}`,
+      ),
+    )
+  }
+  const resolved = new Map(
+    resolutions.map(
+      ({ declaration, url }) => [declaration.name, { name: declaration.name, url: url! }] as const,
+    ),
+  )
+  return renderDeclaredMcpServers({
+    environment: deps.environment,
+    projects: declaredProjects,
+    resolved,
+    check,
+  }).map((result) => ({
+    target: result.target,
+    outcome: result.changed ? 'applied' : 'current',
+    ...(result.changed && check ? { detail: 'would apply' } : {}),
+    changed: result.changed,
+  }))
+}
+
 function unmatchedDropDetail(drops: { list: string; rule: string }[]): string | undefined {
   if (!drops.length) return undefined
   return `unmatched drop(s): ${drops.map(({ list, rule }) => `${list} ${rule}`).join(', ')}`
@@ -553,6 +612,7 @@ export async function applyMachineSettings(
       ...applyUserSettings(documents.settings, input.check, deps),
       ...applyUserCanon(documents.canon, documents.source, input.check, deps),
       ...(await applyClaudeMcpPlacement(input.check, deps)),
+      ...(await applyDeclaredMcpServers(input.check, deps)),
     ]
   } finally {
     lease.release()

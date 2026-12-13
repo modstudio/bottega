@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { MCP_SERVER_NAME } from '../../../shared/brand.ts'
-import { machineWithMcp, orchServer } from '../../test/fixtures/setup-engine.ts'
+import { WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
+import { machineWithMcp, workerServer } from '../../test/fixtures/setup-engine.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { proposeSetup, type SetupAgent } from './setup-engine.ts'
 
@@ -9,13 +9,13 @@ function plan(harness: 'codex' | 'grok', agents: SetupAgent[]) {
     resolveWorktreeLifecycle,
     machineWithMcp(harness, {
       support: 'automatic',
-      registrations: { [MCP_SERVER_NAME]: { status: 'absent' } },
+      registrations: { [WORKER_MCP_SERVER_NAME]: { status: 'absent' } },
     }),
     [],
     [],
     agents,
     [],
-    [orchServer],
+    [workerServer],
   )
 }
 

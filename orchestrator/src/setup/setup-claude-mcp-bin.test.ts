@@ -50,7 +50,7 @@ test('keeps the wrapper when PATH has no other executable Claude', () => {
   ).toBe('/state/claude-signin/bin/claude')
 })
 
-test('plans Claude MCP mutations with the separately resolved setup binary', () => {
+test('does not plan a Claude mutation for the main server owned by settings apply', () => {
   const facts = machineWithMcp('claude', {
     support: 'automatic',
     registrations: { [MCP_SERVER_NAME]: { status: 'absent' } },
@@ -61,6 +61,6 @@ test('plans Claude MCP mutations with the separately resolved setup binary', () 
     ({ kind }) => kind === 'register-mcp',
   )
 
-  expect(action).toMatchObject({ kind: 'register-mcp', bin: '/real/claude' })
+  expect(action).toBeUndefined()
   expect(plan.facts.machine.harnesses.claude.path).toBe('/bin/claude')
 })

@@ -1,7 +1,12 @@
 // concern: setup-engine
 /** Turns setup facts into proposals and ruling-shaped questions. Pure: no store, process, or filesystem. */
 
-import { PLATFORM_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
+import {
+  MCP_SERVER_NAME,
+  PLATFORM_NAME,
+  PLATFORM_SLUG,
+  WORKER_MCP_SERVER_NAME,
+} from '../../../shared/brand.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
 import {
   MAINTENANCE_SCHEDULE_DESCRIPTION,
@@ -298,7 +303,10 @@ function proposeHarnessRegistrations(
     })
     return []
   }
-  const desired = servers.filter((server) => harnessMcpServers(harness).includes(server.name))
+  // machine settings apply owns the main server so setup cannot create a second registration path.
+  const desired = servers.filter(
+    (server) => server.name !== MCP_SERVER_NAME && harnessMcpServers(harness).includes(server.name),
+  )
   const absent = desired.filter((server) => {
     if (facts.mcp?.registrations[server.name]?.status !== 'absent') return false
     const legacy = facts.mcp.legacyRegistrations?.[legacyMcpServerName(server.name)]

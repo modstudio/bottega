@@ -330,7 +330,7 @@ test('shows unsupported schedules on other distribution platforms', () => {
   })
 })
 
-test('record plan skips the worker MCP server and still registers the main server', () => {
+test('record plan skips the worker MCP server and delegates the main server to settings apply', () => {
   const plan = proposeSetupEngine(
     resolveWorktreeLifecycle,
     {
@@ -369,12 +369,7 @@ test('record plan skips the worker MCP server and still registers the main serve
       reason: 'not needed at install level record',
     }),
   )
-  expect(actions).toContainEqual(
-    expect.objectContaining({
-      kind: 'register-mcp',
-      server: expect.objectContaining({ name: MCP_SERVER_NAME }),
-    }),
-  )
+  expect(actions.some((action) => action.kind === 'register-mcp')).toBe(false)
 })
 function repository(overrides: Partial<RepositoryFacts> = {}): RepositoryFacts {
   return {
@@ -777,7 +772,7 @@ test('answers validation refuses unknown, missing, and invalid options', () => {
   ).toThrow('invalid option')
 })
 
-test('plans absent, same, and different MCP registration read-backs', () => {
+test('does not plan main MCP registration read-backs owned by settings apply', () => {
   const absent = proposeSetup(
     machineWithMcp('codex', {
       support: 'automatic',
@@ -789,11 +784,8 @@ test('plans absent, same, and different MCP registration read-backs', () => {
     [],
     [orchServer],
   )
-  expect(absent.questions).toHaveLength(1)
-  expect(plannedAction(absent, recommendedAnswers(absent))).toMatchObject({
-    kind: 'register-mcp',
-    replace: false,
-  })
+  expect(absent.questions).toHaveLength(0)
+  expect(plannedAction(absent, recommendedAnswers(absent))).toBeUndefined()
 
   const same = proposeSetup(
     machineWithMcp('codex', {
@@ -809,7 +801,7 @@ test('plans absent, same, and different MCP registration read-backs', () => {
     [orchServer],
   )
   expect(same.questions).toEqual([])
-  expect(plannedAction(same, recommendedAnswers(same))?.kind).toBe('mcp-unchanged')
+  expect(plannedAction(same, recommendedAnswers(same))).toBeUndefined()
 
   const different = proposeSetup(
     machineWithMcp('codex', {
@@ -829,12 +821,8 @@ test('plans absent, same, and different MCP registration read-backs', () => {
     [],
     [orchServer],
   )
-  expect(different.questions[0]).toMatchObject({ recommendation: 'keep' })
-  expect(plannedAction(different, recommendedAnswers(different))?.kind).toBe('mcp-skipped')
-  expect(plannedAction(different, { [different.questions[0]!.id]: 'replace' })).toMatchObject({
-    kind: 'register-mcp',
-    replace: true,
-  })
+  expect(different.questions).toEqual([])
+  expect(plannedAction(different, recommendedAnswers(different))).toBeUndefined()
 })
 
 test('recommends renaming legacy Claude and Codex registrations to stable registrations', () => {
@@ -874,6 +862,11 @@ test('recommends renaming legacy Claude and Codex registrations to stable regist
       [server],
     )
 
+    if (server.name === MCP_SERVER_NAME) {
+      expect(plan.questions).toHaveLength(0)
+      expect(plannedAction(plan, recommendedAnswers(plan))).toBeUndefined()
+      continue
+    }
     expect(plan.questions).toHaveLength(1)
     expect(plan.questions[0]).toMatchObject({
       question: expect.stringContaining(`Rename the legacy ${legacyName}`),
@@ -901,8 +894,8 @@ test('recommends skipping an absent registration when the harness is signed out'
     [],
     [orchServer],
   )
-  expect(plan.questions[0]?.recommendation).toBe('skip')
-  expect(plannedAction(plan, recommendedAnswers(plan))?.kind).toBe('mcp-skipped')
+  expect(plan.questions).toEqual([])
+  expect(plannedAction(plan, recommendedAnswers(plan))).toBeUndefined()
 })
 
 test('emits manual MCP instructions for an installed harness without CLI support', () => {
