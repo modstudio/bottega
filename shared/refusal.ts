@@ -3,29 +3,19 @@
 export type RefusalRemedy = { kind: 'command'; argv: string[] } | { kind: 'edit'; text: string }
 
 export type Refusal = {
-  code?: string
+  code: string
   condition: string
   remedies: readonly RefusalRemedy[]
 }
 
-/** Build a coded refusal while keeping its condition separate from an optional remedy. */
+/** Build a refusal with its stable code, keeping its condition separate from an optional remedy. */
 export function refusal(
   code: string,
   condition: string,
   remedy?: RefusalRemedy | readonly RefusalRemedy[],
 ): Refusal {
   return {
-    ...uncodedRefusal(condition, remedy),
     code,
-  }
-}
-
-/** Build a refusal whose stable code has not been assigned yet. */
-export function uncodedRefusal(
-  condition: string,
-  remedy?: RefusalRemedy | readonly RefusalRemedy[],
-): Refusal {
-  return {
     condition,
     remedies: Array.isArray(remedy) ? remedy : remedy ? [remedy as RefusalRemedy] : [],
   }
@@ -42,11 +32,9 @@ export function renderRemedyLine(remedy: RefusalRemedy): string {
 
 /** Render the one operator-facing refusal form. */
 export function renderRefusal(value: Refusal): string {
-  return [
-    value.condition,
-    ...(value.code ? [`refusal: ${value.code}`] : []),
-    ...value.remedies.map(renderRemedyLine),
-  ].join('\n')
+  return [value.condition, `refusal: ${value.code}`, ...value.remedies.map(renderRemedyLine)].join(
+    '\n',
+  )
 }
 
 /** Render a refusal on one line, joining every newline of the rendered form with "; ". */

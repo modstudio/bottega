@@ -150,26 +150,12 @@ function forwardsSubprocessOutput(node: ts.Node): boolean {
   )
 }
 
-function importedRefusalKind(
-  node: ts.Node,
-  codedBindings: ReturnType<typeof refusalBindings>,
-  uncodedBindings: ReturnType<typeof refusalBindings>,
-): 'coded' | 'uncoded' | null {
-  if (!ts.isCallExpression(node)) return null
-  if (isRefusalCall(node.expression, codedBindings)) return 'coded'
-  return isRefusalCall(node.expression, uncodedBindings, new Set(['uncodedRefusal']))
-    ? 'uncoded'
-    : null
-}
-
 function importedRefusalHasRemedy(
   node: ts.Node,
   codedBindings: ReturnType<typeof refusalBindings>,
-  uncodedBindings: ReturnType<typeof refusalBindings>,
 ): boolean {
-  if (!ts.isCallExpression(node)) return false
-  const kind = importedRefusalKind(node, codedBindings, uncodedBindings)
-  const remedy = kind === null ? undefined : node.arguments[kind === 'coded' ? 2 : 1]
+  if (!ts.isCallExpression(node) || !isRefusalCall(node.expression, codedBindings)) return false
+  const remedy = node.arguments[2]
   return remedy !== undefined && !remedyMayBeMissing(remedy)
 }
 
@@ -194,7 +180,6 @@ export function refusalRemedyFindings(
     if (!productionPath(file)) continue
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
     const codedBindings = refusalBindings(file, source, new Set(['refusal']))
-    const uncodedBindings = refusalBindings(file, source, new Set(['uncodedRefusal']))
     const remedyLineNames = new Set(['renderRemedyLine'])
     const remedyLineBindings = refusalBindings(file, source, remedyLineNames)
     const visit = (node: ts.Node): void => {
@@ -209,9 +194,8 @@ export function refusalRemedyFindings(
       ) {
         findings.rawLiterals.push({ file, line: lineOf(source, node) })
       }
-      const kind = importedRefusalKind(node, codedBindings, uncodedBindings)
-      if (ts.isCallExpression(node) && kind !== null) {
-        const remedy = node.arguments[kind === 'coded' ? 2 : 1]
+      if (ts.isCallExpression(node) && isRefusalCall(node.expression, codedBindings)) {
+        const remedy = node.arguments[2]
         if (!remedy || remedyMayBeMissing(remedy))
           findings.missingRemedies.push({ file, line: lineOf(source, node) })
         if (commandRemedy(remedy)) {
@@ -241,7 +225,7 @@ export function refusalRemedyFindings(
         forwardsSubprocessOutput(node.arguments[0]) &&
         !node.arguments[0].getText(source).includes('cleared by:') &&
         !descendant(node.arguments[0], (candidate) =>
-          importedRefusalHasRemedy(candidate, codedBindings, uncodedBindings),
+          importedRefusalHasRemedy(candidate, codedBindings),
         )
       ) {
         findings.forwardedOutputWithoutRemedy.push({ file, line: lineOf(source, node) })

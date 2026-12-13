@@ -7,7 +7,7 @@ import type { listedProjectJsonWithLazyRepository } from '../orchestrator/src/pr
 import type { ConfinementProbeTaskInput } from '../orchestrator/src/sandbox/confinement-probe-task-port.ts'
 import type { TaskReadPort } from '../orchestrator/src/workflow/task-read-port.ts'
 import type { OrchProject } from '../shared/orch-contract.ts'
-import { renderRefusal, uncodedRefusal } from '../shared/refusal.ts'
+import { refusal, renderRefusal } from '../shared/refusal.ts'
 import {
   realPathForPotentialPath,
   temporaryStateStoreMigrationAllowed,
@@ -73,7 +73,8 @@ function registerConfinementProbeProject(input: ConfinementProbeTaskInput) {
   if (!temporaryStateStoreMigrationAllowed(storePath, temporaryDirectory)) {
     throw new Error(
       renderRefusal(
-        uncodedRefusal(
+        refusal(
+          'cli.confinement-probe-store-outside-temp',
           `refusing to create the confinement probe store outside OS temporary state: ${input.orchestratorDatabase}\n` +
             'invariant: A confinement probe creates and migrates only its isolated temporary store.',
           {

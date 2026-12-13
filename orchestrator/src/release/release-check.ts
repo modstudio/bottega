@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { BUN_VERSION_FILE, readDeclaredBunVersion } from '../../../shared/bun-version.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import {
   checkReleaseBinaryAutoload,
   RELEASE_REQUIRE_PINNED_BUN_ENV,
@@ -25,10 +25,6 @@ import {
 } from './release-decision.ts'
 import { readTrackedReleaseRungs, registeredReleaseRungs } from './release-rungs.ts'
 
-function editRefusal(condition: string, remedy: string): string {
-  return renderRefusal(uncodedRefusal(condition, { kind: 'edit', text: remedy }))
-}
-
 function validateReleaseTagVersion(
   tag: string,
   root: string,
@@ -39,9 +35,12 @@ function validateReleaseTagVersion(
     value = JSON.parse(readFileSync(file, 'utf8'))
   } catch (error) {
     throw new Error(
-      editRefusal(
-        `cannot read the reported version from ${file}: ${error instanceof Error ? error.message : String(error)}`,
-        `restore ${file} in the checkout, then retry`,
+      renderRefusal(
+        refusal(
+          'release.package-version-unreadable',
+          `cannot read the reported version from ${file}: ${error instanceof Error ? error.message : String(error)}`,
+          { kind: 'edit', text: `restore ${file} in the checkout, then retry` },
+        ),
       ),
     )
   }
@@ -49,9 +48,12 @@ function validateReleaseTagVersion(
     value && typeof value === 'object' ? (value as Record<string, unknown>).version : null
   if (typeof reportedVersion !== 'string' || !reportedVersion.trim()) {
     throw new Error(
-      editRefusal(
-        `cannot read the reported version from ${file}: version is missing or empty`,
-        `restore ${file} with a string version, then retry`,
+      renderRefusal(
+        refusal(
+          'release.package-version-missing',
+          `cannot read the reported version from ${file}: version is missing or empty`,
+          { kind: 'edit', text: `restore ${file} with a string version, then retry` },
+        ),
       ),
     )
   }
@@ -115,17 +117,29 @@ export async function checkRelease(
     pinnedBunVersion = readDeclaredBunVersion(bunVersionFile)
   } catch (error) {
     throw new Error(
-      editRefusal(
-        `cannot read the pinned Bun version from ${bunVersionFile}: ${error instanceof Error ? error.message : String(error)}`,
-        `restore ${BUN_VERSION_FILE} with one plain Bun version, then retry`,
+      renderRefusal(
+        refusal(
+          'release.bun-version-unreadable',
+          `cannot read the pinned Bun version from ${bunVersionFile}: ${error instanceof Error ? error.message : String(error)}`,
+          {
+            kind: 'edit',
+            text: `restore ${BUN_VERSION_FILE} with one plain Bun version, then retry`,
+          },
+        ),
       ),
     )
   }
   if (!pinnedBunVersion) {
     throw new Error(
-      editRefusal(
-        `${bunVersionFile} must contain one plain Bun version, for example 1.4.4`,
-        `restore ${BUN_VERSION_FILE} with one plain Bun version, then retry`,
+      renderRefusal(
+        refusal(
+          'release.bun-version-malformed',
+          `${bunVersionFile} must contain one plain Bun version, for example 1.4.4`,
+          {
+            kind: 'edit',
+            text: `restore ${BUN_VERSION_FILE} with one plain Bun version, then retry`,
+          },
+        ),
       ),
     )
   }

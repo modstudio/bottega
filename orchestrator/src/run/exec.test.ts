@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { callerLineage } from '../../../shared/record-caller.ts'
-import { uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { RefusalError } from '../refusal-error.ts'
@@ -12,8 +12,10 @@ test('the detached executor keeps its inherited caller lineage', () => {
 })
 
 test('a startup refusal reports its message without a stack', () => {
-  const error = new RefusalError(uncodedRefusal(`run ${PLATFORM_SLUG} agent probe codex`))
-  expect(startupFailureDiagnostic(error)).toBe(`run ${PLATFORM_SLUG} agent probe codex`)
+  const error = new RefusalError(refusal('test.fixture', `run ${PLATFORM_SLUG} agent probe codex`))
+  expect(startupFailureDiagnostic(error)).toBe(
+    `run ${PLATFORM_SLUG} agent probe codex\nrefusal: test.fixture`,
+  )
 })
 
 test('an unexpected startup error keeps its stack', () => {

@@ -6,7 +6,7 @@
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { uncodedRefusal as refusalValue, renderRefusal } from '../../../shared/refusal.ts'
+import { refusal as refusalValue, renderRefusal } from '../../../shared/refusal.ts'
 import { db } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { checkedOutWorktree, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
@@ -61,6 +61,7 @@ export function taskBranchLandingTreeRefusal(
 ): string {
   return renderRefusal(
     refusalValue(
+      'branch.task-branch-held-by-architect-tree',
       `refusing task branch ${refusal.branch}: it is checked out in architect-owned ${refusal.ownerJob} tree ${refusal.path}.`,
       {
         kind: 'edit',
@@ -127,7 +128,12 @@ export class TaskBranchLandingRefusalError extends RefusalError {
   readonly refusal: TaskBranchLandingRefusal
 
   constructor(refusal: TaskBranchLandingRefusal, trunk: string) {
-    super(refusalValue(taskBranchLandingRefusalMessage(refusal, trunk)))
+    super(
+      refusalValue(
+        'branch.task-branch-landing-refused',
+        taskBranchLandingRefusalMessage(refusal, trunk),
+      ),
+    )
     this.refusal = refusal
   }
 }
