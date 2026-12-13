@@ -29,10 +29,7 @@ export async function readOpenResumeAtAddress(subject: string, slug: string) {
   return { writtenWithoutSession: frontmatter.written_without_session === 'true' }
 }
 
-export async function readOpenResumes(
-  cwd: string,
-  now = Date.now(),
-): Promise<OpenResumeList> {
+export async function readOpenResumes(cwd: string, now = Date.now()): Promise<OpenResumeList> {
   const project = projectAt(cwd)
   if (!project) return { open: [], unreadable: [] }
   const open: OpenResumeList['open'] = []

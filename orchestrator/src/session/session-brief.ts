@@ -15,10 +15,10 @@ import { readOpenResumeAtAddress } from '../doc/doc-resume-list.ts'
 import { setDoc } from '../doc/docs.ts'
 import { reapHarnessSessions } from '../harness-session/harness-session.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
+import { transcriptSourcesBySession } from '../metric/transcript-reader.ts'
 import { detach } from '../run/run-dispatch.ts'
 import { contextReviewSnapshot } from '../session/context-review.ts'
 import { decideContextReview } from '../session/context-review-decision.ts'
-import { transcriptSourcesBySession } from '../metric/transcript-reader.ts'
 
 export type SessionBriefPresence = {
   session: string

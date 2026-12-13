@@ -119,7 +119,7 @@ export async function readTranscriptRows<T>(source: TranscriptSource): Promise<T
 const sessionIdFound = Symbol('sessionIdFound')
 
 /** Read only through the first row that identifies a transcript's owning session. */
-export async function readTranscriptSessionId(source: TranscriptSource): Promise<string | null> {
+async function readTranscriptSessionId(source: TranscriptSource): Promise<string | null> {
   let sessionId: string | null = null
   try {
     await readTranscriptLines(source, (line) => {
