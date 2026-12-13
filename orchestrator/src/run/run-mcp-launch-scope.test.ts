@@ -44,7 +44,7 @@ test('declared workers use connect while Codex receives the resolved URL and hea
     name: 'starship',
     path: '/projects/starship',
     settings: { mcp: { servers: [declaration] } },
-  } as Project
+  } as unknown as Project
   const selected = await declaredSelection(
     starship,
     '/runs/starship',

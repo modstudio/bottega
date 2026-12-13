@@ -6,7 +6,7 @@ import { withTrackerConnection } from './tracker-connection.ts'
 const project = {
   name: 'starship',
   settings: { mcpServer: 'starship' },
-} as RegisteredProject
+} as unknown as RegisteredProject
 
 test('tracker connection preserves the shared resolver missing-path refusal', async () => {
   await expect(
@@ -21,7 +21,7 @@ test('tracker connection preserves the shared resolver missing-path refusal', as
 })
 
 test('tracker connection derives its HTTP launch and bearer from the shared resolution', async () => {
-  let connected: { url: string; token: string } | null = null
+  const connections: Array<{ url: string; token: string }> = []
   const value = await withTrackerConnection(project, async () => 'read', {
     resolveServer: async () => ({
       kind: 'resolved',
@@ -33,13 +33,15 @@ test('tracker connection derives its HTTP launch and bearer from the shared reso
       },
     }),
     connect: async (url, token) => {
-      connected = { url, token }
+      connections.push({ url, token })
       return { close: async () => {} } as never
     },
   })
   expect(value).toBe('read')
-  expect(connected).toEqual({
-    url: 'https://starship.example.test/mcp',
-    token: 'named-fake-tracker-token',
-  })
+  expect(connections).toEqual([
+    {
+      url: 'https://starship.example.test/mcp',
+      token: 'named-fake-tracker-token',
+    },
+  ])
 })
