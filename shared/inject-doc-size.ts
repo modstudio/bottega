@@ -4,7 +4,7 @@ export const MAX_INJECT_DOC_BYTES = 8 * 1024
 /** True when a doc write is an inject document over the rule-sized limit; canon rows use canon budgets instead. */
 export function isOversizedInject(input: {
   scope: string
-  delivery: string | undefined
+  delivery?: string
   body: string
 }): boolean {
   if (input.scope === 'canon') return false
