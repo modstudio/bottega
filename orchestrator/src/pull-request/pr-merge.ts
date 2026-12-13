@@ -813,7 +813,12 @@ async function admitViewedPullRequest(
   }
   const mergeability = decideMergeability(mergeabilityFacts)
   if (mergeability.kind === 'report' && mergeability.conflict) {
-    throw new Error(`refusing merge: ${mergeability.message}`)
+    throw new RefusalError(
+      refusal('pull-request.merge-conflicts', `refusing merge: ${mergeability.message}`, {
+        kind: 'edit',
+        text: `rebase the pull request's branch on ${input.landingBranch}, resolve the conflicts and push it, then rerun ${PLATFORM_SLUG} pr merge ${pullRequest.number}`,
+      }),
+    )
   }
   refuseUnlessAdmitted(
     decidePullRequestIdentity({

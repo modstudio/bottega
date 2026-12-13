@@ -130,6 +130,7 @@ export const sharedModules: ArchitectureModule[] = [
     './file-backed-secret-paths.ts',
     './key-store.ts',
     './keychain.ts',
+    './refusal.ts',
   ]),
   ...keyStoreModules,
   module('shared/machine-key-id.ts', []),
@@ -161,8 +162,10 @@ export const sharedModules: ArchitectureModule[] = [
     'node:fs',
     'node:path',
     'zod',
+    './brand.ts',
     './config-directory.ts',
     './machine-key-id.ts',
+    './refusal.ts',
   ]),
   module('shared/trust-log-keys.ts', [
     './config-client.ts',

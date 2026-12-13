@@ -1,8 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { PLATFORM_SLUG } from './brand.ts'
 import { type ConfigEnvironment, resolveConfigRoot } from './config-directory.ts'
 import { machineKeyId } from './machine-key-id.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 
 const entrySchema = z
   .object({
@@ -31,14 +33,40 @@ export async function readTrustList(env: ConfigEnvironment = process.env): Promi
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
     const detail = error instanceof Error ? error.message : String(error)
-    throw new Error(`refusing trust list ${path}: ${detail}`)
+    throw new Error(
+      renderRefusal(
+        refusal('trust-list.unreadable', `refusing trust list ${path}: ${detail}`, {
+          kind: 'edit',
+          text: `edit ${path} to fix the error named above, or delete it and pin each trusted machine again with ${PLATFORM_SLUG} machine config machine trust <keyId> <publicKey> --space <slug>`,
+        }),
+      ),
+    )
   }
   const result = listSchema.safeParse(parsed)
-  if (!result.success) throw new Error(`refusing trust list ${path}: invalid schema`)
+  if (!result.success)
+    throw new Error(
+      renderRefusal(
+        refusal('trust-list.invalid-schema', `refusing trust list ${path}: invalid schema`, {
+          kind: 'edit',
+          text: `edit ${path} so each entry is a table named by its key id with a base64url public_key, a label and an RFC 3339 pinned_at and no other field, or delete it and pin each trusted machine again with ${PLATFORM_SLUG} machine config machine trust <keyId> <publicKey> --space <slug>`,
+        }),
+      ),
+    )
   for (const [keyId, entry] of Object.entries(result.data)) {
     const publicKey = new Uint8Array(Buffer.from(entry.public_key, 'base64url'))
     if (publicKey.length !== 32 || (await machineKeyId(publicKey)) !== keyId) {
-      throw new Error(`refusing trust list ${path}: key id ${keyId} does not match its public key`)
+      throw new Error(
+        renderRefusal(
+          refusal(
+            'trust-list.key-id-mismatch',
+            `refusing trust list ${path}: key id ${keyId} does not match its public key`,
+            {
+              kind: 'edit',
+              text: `edit ${path} so the entry ${keyId} holds the public key that key id names, or remove the entry and pin that machine again with ${PLATFORM_SLUG} machine config machine trust <keyId> <publicKey> --space <slug>`,
+            },
+          ),
+        ),
+      )
     }
   }
   return result.data

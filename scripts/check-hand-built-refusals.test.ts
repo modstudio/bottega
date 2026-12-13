@@ -1,0 +1,53 @@
+import { expect, test } from 'bun:test'
+import { handBuiltRefusals, handBuiltRefusalViolations } from './check-hand-built-refusals.ts'
+
+const file = (body: string, path = 'orchestrator/src/example.ts') => ({
+  [path]: `import { refusal, renderRefusal } from '../../shared/refusal.ts'\n${body}`,
+})
+
+test('counts a hand-built refusal and names its file and line', () => {
+  const found = handBuiltRefusals(file("throw new Error('refusing to do x: y')"))
+  expect(found).toEqual([{ file: 'orchestrator/src/example.ts', line: 2 }])
+})
+
+test('counts template, multi-line and substituted refusals', () => {
+  const found = handBuiltRefusals(
+    file(
+      [
+        `throw new Error(\`refusing \${noun}: y\`)`,
+        'throw new Error(',
+        '  `refusing x`,',
+        ')',
+        'throw new Error(`refusing`)',
+      ].join('\n'),
+    ),
+  )
+  expect(found).toHaveLength(3)
+})
+
+test('passes refusals built with refusal() and ordinary errors', () => {
+  const found = handBuiltRefusals(
+    file(
+      [
+        "throw new Error(renderRefusal(refusal('area.condition', 'refusing x', { kind: 'edit', text: 'edit y' })))",
+        "throw new Error('could not read the file')",
+        "throw new Error('the refusing party')",
+        'throw new Error(message)',
+      ].join('\n'),
+    ),
+  )
+  expect(found).toEqual([])
+})
+
+test('skips test and declaration files', () => {
+  expect(
+    handBuiltRefusals(file("throw new Error('refusing x')", 'orchestrator/src/example.test.ts')),
+  ).toEqual([])
+})
+
+test('fails a rise, and a fall the baseline does not record, and passes an equal count', () => {
+  const one = [{ file: 'a.ts', line: 1 }]
+  expect(handBuiltRefusalViolations(one, { count: 0 })[0]).toContain('baseline allows 0')
+  expect(handBuiltRefusalViolations([], { count: 1 })[0]).toContain('lower "count"')
+  expect(handBuiltRefusalViolations(one, { count: 1 })).toEqual([])
+})

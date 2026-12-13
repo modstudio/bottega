@@ -6,6 +6,7 @@ import {
   recordMachineKeyFilePath,
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 import { hubLoginTokenDirectory, recordSessionDirectory } from './state-directory.ts'
 
 /** Every path that may hold a secret in a file; directories are denied whole, staging included. */
@@ -30,7 +31,18 @@ export function readOwnerOnlySecretFile(path: string, noun: string): string | nu
     throw error
   }
   if (!stat.isFile() || (stat.mode & 0o077) !== 0) {
-    throw new Error(`refusing ${noun} ${path}: file permissions must be no wider than 0600`)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'secret-file.permissions-too-wide',
+          `refusing ${noun} ${path}: file permissions must be no wider than 0600`,
+          {
+            kind: 'edit',
+            text: `make ${path} a regular file owned by this user with mode 0600, for example chmod 600 ${path}`,
+          },
+        ),
+      ),
+    )
   }
   return readFileSync(path, 'utf8')
 }

@@ -117,6 +117,7 @@ export const worktreeModules: WorktreeModule[] = [
     '../project/projects.ts',
     '../recipe/recipe.ts',
     '../recipe/tracked-recipe.ts',
+    '../refusal-error.ts',
     './worktree-attribution.ts',
     '../git/git-environment.ts',
     '../resources/ref-guard.ts',

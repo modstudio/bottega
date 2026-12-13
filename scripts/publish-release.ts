@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { startBounded } from '../shared/bounded-process.ts'
 import { inspectionGitEnv } from '../shared/git.ts'
+import { refusal, renderRefusal } from '../shared/refusal.ts'
 import {
   artifactName,
   BINARY_TARGETS,
@@ -107,7 +108,19 @@ export async function publishRelease(
   }
   const dirty = await ports.git(['status', '--porcelain'])
   if (dirty.exitCode !== 0) throw new Error('could not establish whether the working tree is clean')
-  if (dirty.stdout) throw new Error('refusing to publish from a dirty working tree')
+  if (dirty.stdout)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'scripts.publish-release-dirty-tree',
+          'refusing to publish from a dirty working tree',
+          {
+            kind: 'edit',
+            text: 'commit or stash the changes git status --porcelain lists, then rerun the publish',
+          },
+        ),
+      ),
+    )
   const headResult = await ports.git(['rev-parse', 'HEAD'])
   if (headResult.exitCode !== 0 || !/^[0-9a-f]{40}$/.test(headResult.stdout)) {
     throw new Error('could not resolve HEAD')

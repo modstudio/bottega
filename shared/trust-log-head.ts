@@ -2,10 +2,22 @@ import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type ConfigEnvironment, resolveConfigRoot } from './config-directory.ts'
 import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 
 function pathFor(spaceId: string, env: ConfigEnvironment): string {
   if (!/^[A-Za-z0-9_-]+$/.test(spaceId))
-    throw new Error('refusing trust log head: space id is not safe as a file name')
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'trust-log-head.space-id-unsafe',
+          'refusing trust log head: space id is not safe as a file name',
+          {
+            kind: 'edit',
+            text: 'use a space id made only of letters, digits, underscores and hyphens',
+          },
+        ),
+      ),
+    )
   return join(resolveConfigRoot(env), 'trust-log-heads', spaceId)
 }
 
@@ -28,7 +40,15 @@ export function writeRememberedTrustLogHead(
   env: ConfigEnvironment = process.env,
 ): void {
   if (head.byteLength !== 32)
-    throw new Error('refusing remembered trust log head: head must be 32 bytes')
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'trust-log-head.wrong-length',
+          'refusing remembered trust log head: head must be 32 bytes',
+          { kind: 'edit', text: 'remember a head of exactly 32 bytes' },
+        ),
+      ),
+    )
   const directory = join(resolveConfigRoot(env), 'trust-log-heads')
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   chmodSync(directory, 0o700)

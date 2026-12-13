@@ -16,6 +16,7 @@ import {
   type SecurityRunner,
   writeKeychainItem,
 } from './keychain.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 
 const SERVICE = `${PLATFORM_NAME}-record-machine-key`
 const ACCOUNT = 'machine'
@@ -39,7 +40,15 @@ export function writeRecordMachineKey(
   environment: ConfigEnvironment = process.env,
   runner?: SecurityRunner,
 ): void {
-  if (!key.trim()) throw new Error('refusing to store an empty record machine key')
+  if (!key.trim())
+    throw new Error(
+      renderRefusal(
+        refusal('record-machine-key.empty', 'refusing to store an empty record machine key', {
+          kind: 'edit',
+          text: 'pass the non-empty record machine key that approval minted',
+        }),
+      ),
+    )
   if (readRecordMachineKey(environment, runner))
     throw new Error('record machine key already exists; refusing to overwrite it')
   if (!useFile(environment)) {

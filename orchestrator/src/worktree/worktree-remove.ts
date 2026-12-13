@@ -32,6 +32,7 @@ import {
   teardownRecipe,
 } from '../recipe/recipe.ts'
 import { teardownTrackedRecipe } from '../recipe/tracked-recipe.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { markedWorktreeRunId, removeSharedRefGuard } from '../resources/ref-guard.ts'
 import { recipePortClaimForRun, settleDatabaseClaim } from '../resources/resource-claims.ts'
 import { removalWorkingDirectoryRefusal } from './removal-working-directory.ts'
@@ -775,7 +776,17 @@ export function removeBranch(
   if (!decision.allowed && decision.reason === 'exact-missing') return false
   assertBranchRefDecisionMayBeDeleted(decision, branch)
   const tip = observation.exactTip
-  if (!tip) throw new Error(`refusing to delete branch ${branch}: its exact tip could not be read`)
+  if (!tip)
+    throw new RefusalError(
+      refusal(
+        'worktree.branch-tip-unreadable',
+        `refusing to delete branch ${branch}: its exact tip could not be read`,
+        {
+          kind: 'edit',
+          text: `check that git -C ${repoRoot} show-ref refs/heads/${branch} prints the branch, then retry the removal`,
+        },
+      ),
+    )
   if (tip !== classifiedTip) {
     throw new Error(
       `refusing to delete branch ${branch}: branch moved since it was classified (${classifiedTip} to ${tip})`,
@@ -786,7 +797,16 @@ export function removeBranch(
     branch,
   )
   if (checkedOutAt) {
-    throw new Error(`refusing to delete branch ${branch}: branch is checked out in ${checkedOutAt}`)
+    throw new RefusalError(
+      refusal(
+        'worktree.branch-checked-out',
+        `refusing to delete branch ${branch}: branch is checked out in ${checkedOutAt}`,
+        {
+          kind: 'edit',
+          text: `check out another branch in ${checkedOutAt}, or remove that worktree, then retry the removal`,
+        },
+      ),
+    )
   }
   // branch-ref-guard: observeBranchRefMutation
   git(['update-ref', '-d', `refs/heads/${branch}`, tip], repoRoot)
