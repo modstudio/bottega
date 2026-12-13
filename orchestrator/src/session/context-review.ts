@@ -65,6 +65,73 @@ export type ContextReviewResult =
       flagged: number
     }
 
+export async function contextReviewSnapshot(
+  session: string,
+  dependencies: { database?: Database; now?: () => number } = {},
+) {
+  const database = dependencies.database ?? db(true)
+  const now = (dependencies.now ?? Date.now)()
+  const { brief, cursors } = await contextBriefWithCursors(session, process.cwd(), database)
+  const tasks = await reviewTasks(
+    cursors,
+    brief.holders.flatMap((holder) => holder.items.map((item) => item.body)),
+  )
+  const holders: ReviewHolder[] = brief.holders.flatMap((holder) => {
+    const address = holder.items[0]?.holder
+    if (!address) return []
+    const { holderKind, holderId } = splitContextHolder(address)
+    return [
+      {
+        key: holderKind === 'task' ? holder.key : holderId,
+        holder: address,
+        kind: holderKind,
+      },
+    ]
+  })
+  const taskByKey = new Map(tasks.map((task) => [`${task.project}\0${task.key}`, task]))
+  const openCursors = cursors.flatMap((cursor) => {
+    const holder = cursor.workflow_key
+      ? taskByKey.get(`${cursor.project}\0${cursor.workflow_key}`)?.record_id
+      : cursor.record_id
+    return holder
+      ? [
+          {
+            holder: cursor.workflow_key ? taskContextHolder(holder) : cursorContextHolder(holder),
+            stepStartedAt: Date.parse(cursor.updated_at),
+          },
+        ]
+      : []
+  })
+  const items = brief.holders.flatMap((holder) =>
+    (holder.items as StoredContextItem[]).map((item) => ({
+      recordId: item.recordId,
+      id: item.id,
+      kind: item.kind,
+      holder: item.holder,
+      updatedAt: Date.parse(item.updatedAt),
+      body: item.body,
+    })),
+  )
+  const facts: ContextReviewFacts = {
+    now,
+    sessionStartedAt: sessionStartedAt(database, session, now),
+    lastReviewAt: latestAt(database, 'context_review', session),
+    lastBriefInjectionAt: latestAt(database, 'brief_injection', session),
+    compactionGaps: compactionGaps(database, now),
+    items,
+    openCursors,
+    carriedTaskHolders: taskHoldersCarriedByOpenCursors(
+      cursors.map((cursor) => ({
+        project: cursor.project,
+        taskKey: cursor.workflow_key || null,
+      })),
+      tasks,
+    ),
+    doneTaskKeys: tasks.filter((task) => task.status_category === 'done').map((task) => task.key),
+  }
+  return { brief, cursors, facts, holders, now, database }
+}
+
 function compactionGaps(database: Database, now: number) {
   const rows = database
     .query<{ session_id: string; at: string }, []>(
@@ -153,66 +220,7 @@ export async function reviewContext(
   session: string,
   dependencies: { database?: Database; now?: () => number } = {},
 ): Promise<ContextReviewResult> {
-  const database = dependencies.database ?? db(true)
-  const now = (dependencies.now ?? Date.now)()
-  const { brief, cursors } = await contextBriefWithCursors(session, process.cwd(), database)
-  const tasks = await reviewTasks(
-    cursors,
-    brief.holders.flatMap((holder) => holder.items.map((item) => item.body)),
-  )
-  const holders: ReviewHolder[] = brief.holders.flatMap((holder) => {
-    const address = holder.items[0]?.holder
-    if (!address) return []
-    const { holderKind, holderId } = splitContextHolder(address)
-    return [
-      {
-        key: holderKind === 'task' ? holder.key : holderId,
-        holder: address,
-        kind: holderKind,
-      },
-    ]
-  })
-  const taskByKey = new Map(tasks.map((task) => [`${task.project}\0${task.key}`, task]))
-  const openCursors = cursors.flatMap((cursor) => {
-    const holder = cursor.workflow_key
-      ? taskByKey.get(`${cursor.project}\0${cursor.workflow_key}`)?.record_id
-      : cursor.record_id
-    return holder
-      ? [
-          {
-            holder: cursor.workflow_key ? taskContextHolder(holder) : cursorContextHolder(holder),
-            stepStartedAt: Date.parse(cursor.updated_at),
-          },
-        ]
-      : []
-  })
-  const items = brief.holders.flatMap((holder) =>
-    (holder.items as StoredContextItem[]).map((item) => ({
-      recordId: item.recordId,
-      id: item.id,
-      kind: item.kind,
-      holder: item.holder,
-      updatedAt: Date.parse(item.updatedAt),
-      body: item.body,
-    })),
-  )
-  const facts: ContextReviewFacts = {
-    now,
-    sessionStartedAt: sessionStartedAt(database, session, now),
-    lastReviewAt: latestAt(database, 'context_review', session),
-    lastBriefInjectionAt: latestAt(database, 'brief_injection', session),
-    compactionGaps: compactionGaps(database, now),
-    items,
-    openCursors,
-    carriedTaskHolders: taskHoldersCarriedByOpenCursors(
-      cursors.map((cursor) => ({
-        project: cursor.project,
-        taskKey: cursor.workflow_key || null,
-      })),
-      tasks,
-    ),
-    doneTaskKeys: tasks.filter((task) => task.status_category === 'done').map((task) => task.key),
-  }
+  const { facts, holders, now, database } = await contextReviewSnapshot(session, dependencies)
   const decision = decideContextReview(facts)
   const flagged = decision.items.filter((item) => item.flagged).length
   if (!decision.due)

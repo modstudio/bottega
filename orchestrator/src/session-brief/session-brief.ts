@@ -1,0 +1,256 @@
+// concern: session brief
+/** Finds live architect sessions and writes one externally generated resume brief. */
+
+import type { Database } from 'bun:sqlite'
+import { readFileSync } from 'node:fs'
+import { hostname } from 'node:os'
+import type { StoredContextItem } from '../../../shared/context-item-vocabulary.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
+import { collectWaitForRuns, utf8Tail } from '../collect/collect.ts'
+import { db, nowIso } from '../database/db.ts'
+import { dropContextItemsForSessionBrief } from '../doc/context-service.ts'
+import { setDoc } from '../doc/docs.ts'
+import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
+import { reapHarnessSessions } from '../harness-session/harness-session.ts'
+import { detach } from '../run/run-dispatch.ts'
+import { decideContextReview } from '../session/context-review-decision.ts'
+import { contextReviewSnapshot } from '../session/context-review.ts'
+import { transcriptSourcesBySession } from '../session-losses/session-losses-adapter.ts'
+import { TRUNCATED_TRANSCRIPT_BYTES } from '../collect/result-output.ts'
+
+export type SessionBriefPresence = {
+  session: string
+  project: string | null
+  cwd: string | null
+  currentTask: string | null
+}
+
+export type OpenSession = {
+  session: string
+  harness: string
+  pid: number
+  presence: SessionBriefPresence | null
+}
+
+/**
+ * A live machine-local harness publication is the sole open-session authority.
+ * Presence enriches it but cannot open a session, and a transcript alone means closed.
+ * Publication currently covers Claude Code only; widening that registry is separate work.
+ */
+export function openSessionsFromFacts(
+  publications: readonly ObservedHarnessSessionPublication[],
+  presences: readonly SessionBriefPresence[],
+): OpenSession[] {
+  const presenceBySession = new Map(presences.map((row) => [row.session, row]))
+  const sessions = new Map<string, OpenSession>()
+  for (const publication of publications) {
+    if (publication.observedIdentity !== 'live' || sessions.has(publication.session)) continue
+    sessions.set(publication.session, {
+      session: publication.session,
+      harness: publication.harness,
+      pid: publication.identity.pid,
+      presence: presenceBySession.get(publication.session) ?? null,
+    })
+  }
+  return [...sessions.values()].sort((left, right) => left.session.localeCompare(right.session))
+}
+
+export function listOpenSessions(database: Database = db()): OpenSession[] {
+  const presences = database
+    .query<SessionBriefPresence, [string]>(
+      `SELECT session_id AS session,project,cwd,current_task_key AS currentTask
+       FROM presence WHERE machine=? AND role='architect'`,
+    )
+    .all(hostname())
+  return openSessionsFromFacts(reapHarnessSessions().publications, presences)
+}
+
+export type SessionBriefInputs = {
+  session: OpenSession
+  cursors: Array<{
+    project: string
+    task: string | null
+    workflow: string
+    step: number
+    stepSlug: string
+    state: string
+    awaitedQuestion: string | null
+  }>
+  context: Array<Pick<StoredContextItem, 'holder' | 'id' | 'kind' | 'body' | 'source'>>
+  cleared: Array<
+    Pick<StoredContextItem, 'holder' | 'id' | 'kind' | 'body' | 'source'> & { reason: string }
+  >
+  transcriptPath: string | null
+  transcriptExcerpt: string | null
+}
+
+function storedItems(snapshot: Awaited<ReturnType<typeof contextReviewSnapshot>>) {
+  return snapshot.brief.holders.flatMap((holder) => holder.items as StoredContextItem[])
+}
+
+export async function gatherSessionBriefInputs(
+  session: OpenSession,
+  database: Database = db(),
+): Promise<SessionBriefInputs> {
+  const snapshot = await contextReviewSnapshot(session.session, { database })
+  const decision = decideContextReview(snapshot.facts)
+  const byAddress = new Map(
+    storedItems(snapshot).map((item) => [`${item.holder}\0${item.id}`, item] as const),
+  )
+  const stale = decision.items.filter((item) => item.flagged)
+  const cleared = stale.map((item) => {
+    const stored = byAddress.get(`${item.holder}\0${item.id}`)
+    if (!stored) throw new Error(`stale context item ${item.holder}/${item.id} disappeared`)
+    return { ...stored, reason: item.reason! }
+  })
+  if (cleared.length) {
+    await dropContextItemsForSessionBrief({
+      session: session.session,
+      items: cleared.map(({ holder, id, revision }) => ({ holder, id, revision })),
+    })
+  }
+
+  const root = readMachineValue('hub.transcript_root')
+  const sources = root
+    ? ((await transcriptSourcesBySession(root, [session.session])).get(session.session) ?? [])
+    : []
+  const transcript = sources.toSorted(
+    (left, right) => right.modifiedAt.getTime() - left.modifiedAt.getTime(),
+  )[0]
+  const freshKeys = new Set(decision.items.filter((item) => !item.flagged).map((item) => `${item.holder}\0${item.id}`))
+  return {
+    session,
+    cursors: snapshot.cursors.map((cursor) => ({
+      project: cursor.project,
+      task: cursor.workflow_key || null,
+      workflow: cursor.workflow_slug,
+      step: cursor.ordinal + 1,
+      stepSlug: cursor.step_slug,
+      state: cursor.state,
+      awaitedQuestion: cursor.question ?? null,
+    })),
+    context: storedItems(snapshot)
+      .filter((item) => freshKeys.has(`${item.holder}\0${item.id}`))
+      .map(({ holder, id, kind, body, source }) => ({ holder, id, kind, body, source })),
+    cleared: cleared.map(({ holder, id, kind, body, source, reason }) => ({
+      holder,
+      id,
+      kind,
+      body,
+      source,
+      reason,
+    })),
+    transcriptPath: transcript?.file ?? null,
+    transcriptExcerpt: transcript
+      ? utf8Tail(readFileSync(transcript.file, 'utf8'), TRUNCATED_TRANSCRIPT_BYTES)
+      : null,
+  }
+}
+
+function briefPrompt(input: SessionBriefInputs): string {
+  return `Write the compact markdown body of a resume brief for architect session ${input.session.session}.
+Use only the supplied open workflow cursors, fresh context items, and transcript excerpt as current facts. Cleared stale items are historical: list them as cleared, but state no fact from them. Name the current task and workflow step, every other open cursor, awaited rulings, and an explicit line beginning \"NEXT ACTION:\". If no next action is recoverable, write exactly \"NEXT ACTION: none recorded, read the transcript at ${input.transcriptPath ?? '<no transcript recorded>'}\". Do not emit YAML frontmatter or a scratch path.
+
+OPEN CURSORS
+${JSON.stringify(input.cursors)}
+
+FRESH CONTEXT
+${JSON.stringify(input.context)}
+
+CLEARED STALE CONTEXT
+${JSON.stringify(input.cleared)}
+
+TRANSCRIPT PATH
+${input.transcriptPath ?? 'none recorded'}
+
+BOUNDED TRANSCRIPT EXCERPT
+${input.transcriptExcerpt ?? 'none recorded'}`
+}
+
+function summaryText(output: string): string {
+  const trimmed = output.trim()
+  try {
+    const parsed = JSON.parse(trimmed) as { answer?: unknown }
+    if (typeof parsed.answer === 'string') return parsed.answer.trim()
+  } catch {}
+  return trimmed
+}
+
+function resumeBody(input: SessionBriefInputs, summary: string, written: string): string {
+  const task = input.session.presence!.currentTask!
+  return `---
+status: open
+task: ${task}
+project: ${input.session.presence!.project!}
+written: ${written}
+written_without_session: true
+---
+
+${summary}
+`
+}
+
+export async function writeSessionBrief(
+  sessionId: string,
+  dependencies: {
+    database?: Database
+    dispatch?: typeof detach
+    collect?: typeof collectWaitForRuns
+    gather?: typeof gatherSessionBriefInputs
+    open?: (database: Database) => OpenSession[]
+    write?: typeof setDoc
+    now?: () => string
+  } = {},
+) {
+  const database = dependencies.database ?? db()
+  const session = (dependencies.open ?? listOpenSessions)(database).find(
+    (candidate) => candidate.session === sessionId,
+  )
+  if (!session)
+    throw new Error(
+      `session ${sessionId} is not an open published harness session\nremedy: run ${PLATFORM_SLUG} session start from that live session, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
+    )
+  if (!session.presence?.project || !session.presence.currentTask || !session.presence.cwd)
+    throw new Error(
+      `session ${sessionId} has no presence project, cwd, or current task\nremedy: refresh session presence while a keyed run is active with ${PLATFORM_SLUG} run start <job> --key <KEY>, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
+    )
+  const inputs = await (dependencies.gather ?? gatherSessionBriefInputs)(session, database)
+  if (!inputs.cursors.length && !inputs.context.length && !inputs.transcriptPath)
+    throw new Error(
+      `session ${sessionId} has no workflow cursor, context item, or transcript to brief\nremedy: record work with ${PLATFORM_SLUG} workflow compose or ${PLATFORM_SLUG} agent context set, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
+    )
+  const runId = await (dependencies.dispatch ?? detach)('summarize', briefPrompt(inputs), {
+    cwd: session.presence.cwd,
+    label: `resume brief for session ${sessionId}`,
+  })
+  const collected = await (dependencies.collect ?? collectWaitForRuns)(database, [runId])
+  if (collected.kind === 'timed-out')
+    throw new Error(
+      `resume brief agent run ${runId} did not finish\nremedy: inspect it with ${PLATFORM_SLUG} run result ${runId}, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
+    )
+  const run = collected.runs[0]!
+  const summary = summaryText(run.output)
+  if (!run.ok || !summary)
+    throw new Error(
+      `resume brief agent run ${run.finalId} failed: ${run.error ?? run.line}\nremedy: inspect it with ${PLATFORM_SLUG} run result ${run.finalId}, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
+    )
+  const written = (dependencies.now ?? nowIso)()
+  const body = resumeBody(inputs, summary, written)
+  try {
+    const stored = await (dependencies.write ?? setDoc)({
+      scope: 'resume',
+      subject: session.presence.project,
+      slug: session.presence.currentTask.toLowerCase(),
+      title: `Resume ${session.presence.currentTask}`,
+      body,
+      reason: `write external resume brief for session ${sessionId}`,
+    })
+    return { session: sessionId, runId: run.finalId, brief: stored, inputs }
+  } catch (error) {
+    throw new Error(
+      `resume brief for session ${sessionId} could not be stored: ${error instanceof Error ? error.message : String(error)}\nremedy: correct the reported document error, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
+      { cause: error },
+    )
+  }
+}

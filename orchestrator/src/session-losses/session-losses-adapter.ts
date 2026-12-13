@@ -370,7 +370,7 @@ async function transcriptRowsForSession(
   return allRows
 }
 
-async function sourcesBySession(root: string, selectedIds: string[] | null) {
+export async function transcriptSourcesBySession(root: string, selectedIds: string[] | null) {
   const sources = transcriptSources(root, 'throw')
   const selected = selectedIds ? new Set(selectedIds) : null
   const bySession = new Map<string, Source[]>()
@@ -507,7 +507,7 @@ export async function sessionLosses(input: LossInput): Promise<SessionLossResult
   const since = validatedSince(input)
   const root = readMachineValue('hub.transcript_root')
   if (!root) throw new Error('cannot read transcript directory hub.transcript_root: path is empty')
-  const bySession = await sourcesBySession(root, input.all ? null : input.sessions)
+  const bySession = await transcriptSourcesBySession(root, input.all ? null : input.sessions)
   for (const sessionId of input.sessions) {
     if (!bySession.has(sessionId))
       throw new Error(`named session ${sessionId} has no transcript under ${root}`)

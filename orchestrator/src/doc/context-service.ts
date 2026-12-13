@@ -342,12 +342,13 @@ export async function sessionResumeBriefState(
 /** Hosted lifecycle removal is unconditional like task clearing; the selected record revision guards against a changed item. */
 async function dropSessionContextItemForLifecycle(input: {
   session: string
+  holder?: string
   id: string
   localExpectedRevision: string
   reason: string
 }) {
   assertWorkerDocStoreWriteAllowed('dropSessionContextItemForLifecycle')
-  const holder = `session:${input.session}`
+  const holder = input.holder ?? `session:${input.session}`
   writableDb()
   const item = await getContextItem(holder, input.id)
   if (!item) return { holder, id: input.id, outcome: 'already-absent' as const }
@@ -382,15 +383,48 @@ async function dropSessionContextItemForLifecycle(input: {
           `session ${input.session} has no recorded owning project\n` +
             'remedy: restore the session registry row with its owning project, then retry the lifecycle operation',
         )
-      const client = await hostedContextItemClient(holder, {
-        kind: 'session',
-        checkoutProject: project,
-      })
+      const client = await hostedContextItemClient(
+        holder,
+        holder.startsWith('session:')
+          ? {
+              kind: 'session',
+              checkoutProject: project,
+            }
+          : undefined,
+      )
       const hosted = await client.remove(item.recordId, { expectedRevision: item.revision })
       return hosted.removed ? ('dropped' as const) : ('already-absent' as const)
     },
   })
   return { holder, id: input.id, outcome: result }
+}
+
+/** Clear context selected by the established stale-context policy before an external brief. */
+export async function dropContextItemsForSessionBrief(input: {
+  session: string
+  items: Array<{ holder: string; id: string; revision: string }>
+}) {
+  const results: Array<{ holder: string; id: string; outcome: 'dropped' | 'already-absent' }> = []
+  for (const item of input.items) {
+    const address = splitContextHolder(item.holder)
+    if (address.holderKind === 'session' && address.holderId !== input.session) {
+      throw new Error(`context holder ${item.holder} is not owned by session ${input.session}`)
+    }
+    if (address.holderKind === 'cursor') {
+      const owner = await contextCursorOwner(item.holder)
+      if (owner?.session_id !== input.session)
+        throw new Error(`context holder ${item.holder} is not owned by session ${input.session}`)
+    }
+    const result = await dropSessionContextItemForLifecycle({
+      session: input.session,
+      holder: item.holder,
+      id: item.id,
+      localExpectedRevision: item.revision,
+      reason: 'clear stale context before external session brief',
+    })
+    results.push({ holder: result.holder, id: result.id, outcome: result.outcome })
+  }
+  return results
 }
 
 type SessionContextDropOutcome = 'dropped' | 'already-absent' | 'would-drop' | 'failed'
