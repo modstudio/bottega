@@ -42,8 +42,6 @@ import {
   storedShipToLevel,
 } from './ship-to.ts'
 
-export type { MachineConfigEntry }
-
 export const MACHINE_LEVELS = ['record', 'full'] as const
 export type MachineLevel = (typeof MACHINE_LEVELS)[number]
 const MACHINE_SLEEP_PROVIDER_VALUES = ['', 'hetzner'] as const

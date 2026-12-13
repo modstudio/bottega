@@ -25,6 +25,22 @@ test('counts template, multi-line and substituted refusals', () => {
   expect(found).toHaveLength(3)
 })
 
+test('counts a one-line and a multi-line concatenated refusal', () => {
+  const found = handBuiltRefusals(
+    file(
+      [
+        "throw new Error('refusing x: ' + detail)",
+        'throw new Error(',
+        "  'refusing y: ' +",
+        '    detail +',
+        "    ' cleared by: bottega z',",
+        ')',
+      ].join('\n'),
+    ),
+  )
+  expect(found).toHaveLength(2)
+})
+
 test('passes refusals built with refusal() and ordinary errors', () => {
   const found = handBuiltRefusals(
     file(

@@ -20,6 +20,9 @@ function leadingText(node: ts.Expression | undefined): string | null {
   if (!node) return null
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text
   if (ts.isTemplateExpression(node)) return node.head.text
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)
+    return leadingText(node.left)
+  if (ts.isParenthesizedExpression(node)) return leadingText(node.expression)
   return null
 }
 
