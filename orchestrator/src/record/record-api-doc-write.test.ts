@@ -511,7 +511,6 @@ describe('record API doc write refusals', () => {
           slug: input.slug,
           body: input.body,
           delivery: input.delivery,
-          packBytes: 0,
           globalCanonSlugs: ['.agents/rules/shared.md'],
           projectCanonSlugs: [],
           currentCanon: [],
@@ -545,17 +544,6 @@ describe('record API doc write refusals', () => {
     expect(await response.json()).toMatchObject({
       error: expect.stringContaining('make the instruction canon'),
     })
-  })
-
-  test('accepts an oversized inject write the adapter already passed', async () => {
-    const response = await put({
-      scope: 'job',
-      subject: 'understand',
-      slug: 'big',
-      body: 'x'.repeat(9 * 1024),
-      delivery: 'inject',
-    })
-    expect(response.status).toBe(200)
   })
 
   test('refuses a colliding canon path', async () => {

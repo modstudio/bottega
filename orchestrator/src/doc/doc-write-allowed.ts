@@ -8,6 +8,7 @@ import {
   type DocScope,
   docScopeHasProjectSubject,
 } from '../../../shared/docs.ts'
+import { isOversizedInject, MAX_INJECT_DOC_BYTES } from '../../../shared/inject-doc-size.ts'
 import { type Refusal, refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { userCanonSlugTier, userCanonTierAlwaysOn } from '../../../shared/user-canon-home.ts'
 import { composeCanonRows } from '../canon/canon-hydrate.ts'
@@ -18,7 +19,7 @@ import {
   warningCanonFindings,
 } from '../canon/canon-lint.ts'
 import { decideNextCanonSet } from '../canon/canon-write-gate.ts'
-import { DEFAULT_PACK_BYTES, MAX_INJECT_DOC_BYTES } from '../canon/pack-budget.ts'
+import { DEFAULT_PACK_BYTES } from '../canon/pack-budget.ts'
 import {
   joinPackSections,
   renderPackBudgetBreach,
@@ -405,10 +406,8 @@ export function refuseOversizedInject(input: {
   packBytes: number
   refusalSubject?: { kind: string; id: string }
 }): Refusal | null {
-  if (input.scope === 'canon') return null
-  if (input.delivery !== 'inject') return null
+  if (!isOversizedInject(input)) return null
   const bytes = Buffer.byteLength(input.body)
-  if (bytes <= MAX_INJECT_DOC_BYTES) return null
   const headroom = DEFAULT_PACK_BYTES - input.packBytes
   return refusal(
     'doc.oversized-inject',
@@ -522,7 +521,6 @@ export function refuseDocWrite(input: {
   slug: string
   body: string
   delivery: DocDelivery
-  packBytes: number
   globalCanonSlugs: string[]
   projectCanonSlugs: string[]
   currentCanon: CanonRow[]

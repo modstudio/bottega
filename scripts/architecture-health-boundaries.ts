@@ -94,6 +94,7 @@ export const healthBoundarySpecs: ImportBoundary[] = [
       'node:fs',
       'bun',
       'shared/brand.ts',
+      'shared/inject-doc-size.ts',
       'shared/install-root.ts',
       'shared/machine-config.ts',
       'orchestrator/src/agent/agent-auth.ts',

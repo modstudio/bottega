@@ -10,6 +10,7 @@ import {
   normalizeDocSourceFiles,
   normalizeDocSummary,
 } from '../../../../shared/docs.ts'
+import { isOversizedInject, MAX_INJECT_DOC_BYTES } from '../../../../shared/inject-doc-size.ts'
 import type { MachineRef } from '../../../../shared/machine-label.ts'
 import { parseRecordSpaceMemberships } from '../../../../shared/record-space-membership.ts'
 import { recordSpaceAccessDecision } from '../../../../shared/record-space-request.ts'
@@ -364,6 +365,14 @@ const recordCoreRouter = t.router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      if (isOversizedInject(input)) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message:
+            `inject document is ${Buffer.byteLength(input.body)} bytes; threshold is ${MAX_INJECT_DOC_BYTES} bytes; ` +
+            'shorten the document or set delivery to on demand',
+        })
+      }
       const client = recordClient(ctx)
       const who = await client.whoami()
       const { spaceId, ...doc } = input

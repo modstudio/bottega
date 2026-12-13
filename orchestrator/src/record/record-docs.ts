@@ -246,7 +246,6 @@ export async function upsertRecordDoc(
         slug: input.slug,
         body: input.body,
         delivery,
-        packBytes: 0,
         ...facts,
       }),
     )
@@ -568,7 +567,6 @@ export async function restoreRecordDoc(
         slug,
         body: restored.body,
         delivery,
-        packBytes: 0,
         ...facts,
       }),
     )

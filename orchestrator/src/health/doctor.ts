@@ -694,7 +694,8 @@ export async function doctorCommand(
   await reportRetrieval(configuredUrl, installed, process.env, presentation, retrievalCheck)
   const { CanonBudgetError, compilePack, findingsForPack } = await import('../canon/canon.ts')
   const { readDocs } = await import('../doc/doc-authoritative-read.ts')
-  const { DEFAULT_PACK_BYTES, MAX_INJECT_DOC_BYTES } = await import('../canon/pack-budget.ts')
+  const { DEFAULT_PACK_BYTES } = await import('../canon/pack-budget.ts')
+  const { MAX_INJECT_DOC_BYTES } = await import('../../../shared/inject-doc-size.ts')
   let doctorPack: Awaited<ReturnType<typeof compilePack>>
   try {
     doctorPack = await compilePack({ job: 'understand', cwd: process.cwd() })
