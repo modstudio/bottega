@@ -11,6 +11,8 @@ import { collectWaitForRuns, utf8Tail } from '../collect/collect.ts'
 import { TRUNCATED_TRANSCRIPT_BYTES } from '../collect/result-output.ts'
 import { db, nowIso } from '../database/db.ts'
 import { dropContextItemsForSessionBrief } from '../doc/context-service.ts'
+import { readDoc } from '../doc/doc-authoritative-read.ts'
+import { parseResumeFrontmatter } from '../doc/doc-resume-frontmatter.ts'
 import { setDoc } from '../doc/docs.ts'
 import { reapHarnessSessions } from '../harness-session/harness-session.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
@@ -79,7 +81,9 @@ export type SessionBriefInputs = {
   }>
   context: Array<Pick<StoredContextItem, 'holder' | 'id' | 'kind' | 'body' | 'source'>>
   cleared: Array<
-    Pick<StoredContextItem, 'holder' | 'id' | 'kind' | 'body' | 'source'> & { reason: string }
+    Pick<StoredContextItem, 'holder' | 'id' | 'kind' | 'body' | 'source' | 'revision'> & {
+      reason: string
+    }
   >
   transcriptPath: string | null
   transcriptExcerpt: string | null
@@ -104,13 +108,6 @@ export async function gatherSessionBriefInputs(
     if (!stored) throw new Error(`stale context item ${item.holder}/${item.id} disappeared`)
     return { ...stored, reason: item.reason! }
   })
-  if (cleared.length) {
-    await dropContextItemsForSessionBrief({
-      session: session.session,
-      items: cleared.map(({ holder, id, revision }) => ({ holder, id, revision })),
-    })
-  }
-
   const root = readMachineValue('hub.transcript_root')
   const sources = root
     ? ((await transcriptSourcesBySession(root, [session.session])).get(session.session) ?? [])
@@ -135,12 +132,13 @@ export async function gatherSessionBriefInputs(
     context: storedItems(snapshot)
       .filter((item) => freshKeys.has(`${item.holder}\0${item.id}`))
       .map(({ holder, id, kind, body, source }) => ({ holder, id, kind, body, source })),
-    cleared: cleared.map(({ holder, id, kind, body, source, reason }) => ({
+    cleared: cleared.map(({ holder, id, kind, body, source, revision, reason }) => ({
       holder,
       id,
       kind,
       body,
       source,
+      revision,
       reason,
     })),
     transcriptPath: transcript?.file ?? null,
@@ -196,14 +194,20 @@ ${summary}${cleared}
 `
 }
 
+function staleContextAddresses(input: SessionBriefInputs): string {
+  return input.cleared.map(({ holder, id }) => `${holder}/${id}`).join(', ')
+}
+
 export async function writeSessionBrief(
   sessionId: string,
   dependencies: {
     database?: Database
     dispatch?: typeof detach
     collect?: typeof collectWaitForRuns
+    drop?: typeof dropContextItemsForSessionBrief
     gather?: typeof gatherSessionBriefInputs
     open?: (database: Database) => OpenSession[]
+    read?: typeof readDoc
     write?: typeof setDoc
     now?: () => string
   } = {},
@@ -225,6 +229,16 @@ export async function writeSessionBrief(
     throw new Error(
       `session ${sessionId} has no workflow cursor, context item, or transcript to brief\nremedy: record work with ${PLATFORM_SLUG} workflow compose or ${PLATFORM_SLUG} agent context set, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
     )
+  const slug = session.presence.currentTask.toLowerCase()
+  const existing = await (dependencies.read ?? readDoc)('resume', session.presence.project, slug)
+  const existingFrontmatter = existing ? parseResumeFrontmatter(existing.body) : null
+  if (
+    existingFrontmatter?.status === 'open' &&
+    existingFrontmatter.written_without_session !== 'true'
+  )
+    throw new Error(
+      `resume brief ${session.presence.project}/${slug} is already open and was not written without the session\nremedy: consume it with ${PLATFORM_SLUG} doc consume ${slug} --scope resume --subject ${session.presence.project}, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
+    )
   const runId = await (dependencies.dispatch ?? detach)('summarize', briefPrompt(inputs), {
     cwd: session.presence.cwd,
     label: `resume brief for session ${sessionId}`,
@@ -242,20 +256,34 @@ export async function writeSessionBrief(
     )
   const written = (dependencies.now ?? nowIso)()
   const body = resumeBody(inputs, summary, written)
+  let stored: Awaited<ReturnType<typeof setDoc>>
   try {
-    const stored = await (dependencies.write ?? setDoc)({
+    stored = await (dependencies.write ?? setDoc)({
       scope: 'resume',
       subject: session.presence.project,
-      slug: session.presence.currentTask.toLowerCase(),
+      slug,
       title: `Resume ${session.presence.currentTask}`,
       body,
       reason: `write external resume brief for session ${sessionId}`,
     })
-    return { session: sessionId, runId: run.finalId, brief: stored, inputs }
   } catch (error) {
     throw new Error(
       `resume brief for session ${sessionId} could not be stored: ${error instanceof Error ? error.message : String(error)}\nremedy: correct the reported document error, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
       { cause: error },
     )
   }
+  if (inputs.cleared.length) {
+    try {
+      await (dependencies.drop ?? dropContextItemsForSessionBrief)({
+        session: sessionId,
+        items: inputs.cleared.map(({ holder, id, revision }) => ({ holder, id, revision })),
+      })
+    } catch (error) {
+      throw new Error(
+        `resume brief ${session.presence.project}/${slug} was stored, but stale context could not be cleared: ${error instanceof Error ? error.message : String(error)}\nremedy: clear ${staleContextAddresses(inputs)} with ${PLATFORM_SLUG} agent context drop, then keep the stored brief or retry ${PLATFORM_SLUG} session brief ${sessionId}`,
+        { cause: error },
+      )
+    }
+  }
+  return { session: sessionId, runId: run.finalId, brief: stored, inputs }
 }

@@ -95,6 +95,7 @@ test('session brief stores an ordinary validated open brief marked as written wi
         kind: 'fact',
         body: 'obsolete detail',
         source: 'test',
+        revision: 'old-revision',
         reason: 'older than the current step',
       },
     ],
@@ -106,6 +107,7 @@ test('session brief stores an ordinary validated open brief marked as written wi
     database: db(),
     open: () => [open],
     gather: async () => inputs,
+    read: async () => null,
     dispatch: async () => 'run-one',
     collect: async () => ({
       kind: 'finished',
@@ -130,6 +132,7 @@ test('session brief stores an ordinary validated open brief marked as written wi
       writtenBody = input.body
       return { subject: input.subject, slug: input.slug } as never
     }) as never,
+    drop: async () => [],
     now: () => '2026-12-13T12:00:00.000Z',
   })
 
@@ -142,4 +145,163 @@ test('session brief stores an ordinary validated open brief marked as written wi
   )
   expect(writtenBody).not.toContain('obsolete detail')
   expect(writtenBody).toContain('NEXT ACTION: finish slice 2.')
+})
+
+test('stale context is cleared only after the brief is stored', async () => {
+  const open: OpenSession = {
+    session: 'session-one',
+    harness: 'claude-code',
+    pid: 42,
+    presence: {
+      session: 'session-one',
+      project: 'fixture',
+      cwd: '/fixture',
+      currentTask: 'DEV-2851',
+    },
+  }
+  const inputs: SessionBriefInputs = {
+    session: open,
+    cursors: [],
+    context: [],
+    cleared: [
+      {
+        holder: 'session:session-one',
+        id: 'stale-fact',
+        kind: 'fact',
+        body: 'no longer true',
+        source: 'test',
+        revision: 'stale-revision',
+        reason: 'older than the current step',
+      },
+    ],
+    transcriptPath: '/durable/transcript.jsonl',
+    transcriptExcerpt: 'latest work',
+  }
+  let dropCalls = 0
+
+  await expect(
+    writeSessionBrief('session-one', {
+      database: db(),
+      open: () => [open],
+      gather: async () => inputs,
+      read: async () => null,
+      dispatch: async () => 'run-one',
+      collect: async () => ({
+        kind: 'finished',
+        runs: [
+          {
+            requestedId: 'run-one',
+            finalId: 'run-one',
+            status: 'ok',
+            output: 'NEXT ACTION: continue.',
+            error: null,
+            exitCode: 0,
+            failureKind: null,
+            ok: true,
+            line: 'ok',
+            attempts: [],
+            observedDead: false,
+          },
+        ],
+      }),
+      write: async () => {
+        throw new Error('store unavailable')
+      },
+      drop: async () => {
+        dropCalls++
+        return []
+      },
+    }),
+  ).rejects.toThrow('could not be stored: store unavailable')
+
+  expect(dropCalls).toBe(0)
+
+  let stored = false
+  await expect(
+    writeSessionBrief('session-one', {
+      database: db(),
+      open: () => [open],
+      gather: async () => inputs,
+      read: async () => null,
+      dispatch: async () => 'run-two',
+      collect: async () => ({
+        kind: 'finished',
+        runs: [
+          {
+            requestedId: 'run-two',
+            finalId: 'run-two',
+            status: 'ok',
+            output: 'NEXT ACTION: continue.',
+            error: null,
+            exitCode: 0,
+            failureKind: null,
+            ok: true,
+            line: 'ok',
+            attempts: [],
+            observedDead: false,
+          },
+        ],
+      }),
+      write: (async () => {
+        stored = true
+        return {} as never
+      }) as never,
+      drop: async () => {
+        expect(stored).toBeTrue()
+        throw new Error('context store unavailable')
+      },
+    }),
+  ).rejects.toThrow(
+    'clear session:session-one/stale-fact with bottega agent context drop, then keep the stored brief',
+  )
+  expect(stored).toBeTrue()
+})
+
+test('an existing user-approved open brief is not replaced', async () => {
+  const open: OpenSession = {
+    session: 'session-one',
+    harness: 'claude-code',
+    pid: 42,
+    presence: {
+      session: 'session-one',
+      project: 'fixture',
+      cwd: '/fixture',
+      currentTask: 'DEV-2851',
+    },
+  }
+  const inputs: SessionBriefInputs = {
+    session: open,
+    cursors: [],
+    context: [],
+    cleared: [],
+    transcriptPath: '/durable/transcript.jsonl',
+    transcriptExcerpt: 'latest work',
+  }
+  let dispatchCalls = 0
+  let writeCalls = 0
+
+  await expect(
+    writeSessionBrief('session-one', {
+      database: db(),
+      open: () => [open],
+      gather: async () => inputs,
+      read: async () =>
+        ({
+          body: `---\nstatus: open\ntask: DEV-2851\nproject: fixture\nwritten: 2026-12-13T12:00:00.000Z\n---\n\nNEXT ACTION: approved action.\n`,
+        }) as never,
+      dispatch: async () => {
+        dispatchCalls++
+        return 'run-one'
+      },
+      write: async () => {
+        writeCalls++
+        return {} as never
+      },
+    }),
+  ).rejects.toThrow(
+    'consume it with bottega doc consume dev-2851 --scope resume --subject fixture, then retry bottega session brief session-one',
+  )
+
+  expect(dispatchCalls).toBe(0)
+  expect(writeCalls).toBe(0)
 })
