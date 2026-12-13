@@ -51,7 +51,7 @@ import { renderBoardNoticeOneLine } from './board-render.ts'
 import * as replyAudience from './board-reply-audience.ts'
 import { basePresenceFacts, boardReaderBeganAt, originText, recipients } from './board-store.ts'
 import type { BoardTag } from './board-tags.ts'
-import { renderBoardQuestion, renderBoardReplyDelivery } from './board-thread-render.ts'
+import { renderBoardReplyDelivery } from './board-thread-render.ts'
 import {
   type BoardDestinationResolver,
   type BoardPresenceDestinationResolver,
@@ -771,14 +771,15 @@ function claimCachedHostedFromContext(
       const senderTags = tags
         .filter((tag) => tag.origin === 'sender')
         .map((tag) => `${tag.kind}:${tag.value}`)
+      const text = renderCachedHostedMessage(
+        message,
+        tags,
+        context.messages,
+        context.readerRunRecordId !== null,
+      )
       const notice = {
         id: message.id,
-        text: renderCachedHostedMessage(
-          message,
-          tags,
-          context.messages,
-          context.readerRunRecordId !== null,
-        ),
+        text,
         oneLine:
           message.kind === 'reply'
             ? renderBoardReplyDelivery({
@@ -789,14 +790,7 @@ function claimCachedHostedFromContext(
                 body: message.body,
               })
             : message.kind === 'question'
-              ? renderBoardQuestion({
-                  id: message.id,
-                  origin: originText(message.origin),
-                  title: message.title ?? '',
-                  body: message.body,
-                  expiresAt: message.expiresAt ?? '',
-                  tags: senderTags,
-                })
+              ? text
               : renderBoardNoticeOneLine({
                   id: message.id,
                   title: message.title ?? '',
