@@ -3,18 +3,26 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { git, gitResult, targetGitEnvironment } from '../git/git-environment.ts'
 import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
 import type { Project } from '../project/projects.ts'
 import { declaredGlobsMatch } from '../review/review-declared-globs.ts'
+import { releaseRungCoversTarget } from '../lineage/lineage-decision.ts'
+import { checkLineage, type LineageCheck } from '../lineage/lineage-service.ts'
+import { recordLineageDecision } from '../lineage/lineage-history.ts'
+import { selectReleaseEvidence } from '../lineage/release-lineage-evidence.ts'
+import { recordApiClient } from '../record/record-api-client.ts'
+import { readLatestRecordReleases } from '../record/record-api-client-releases.ts'
+import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { canDeployRungFromReleaseTree } from './release-at-commit.ts'
 import {
   releaseProofDecision,
-  releaseRungCoversTarget,
   releaseRungProofRefusal,
 } from './release-decision.ts'
 import { type EntryClosure, entryClosureAtCommit } from './release-entry-closure.ts'
 import { parseReleaseRungStall } from './release-rung-stall.ts'
+import { readLiveCommit } from './live-reading.ts'
 import {
   newestSuccessfulProvenReleaseCommit,
   type ReleaseResult,
@@ -136,9 +144,40 @@ export function machineUpdateRungRefusal(input: {
       })
     )
       continue
-    return (
-      `refusing machine update: required rung ${rung} has not proved incoming commit ${input.incomingCommit} live; ` +
-      `run ${PLATFORM_SLUG} release run ${input.project} --rung ${rung} --at ${input.incomingCommit}, then retry ${PLATFORM_SLUG} machine update`
+    return renderRefusal(
+      refusal(
+        'release.rung-unproved',
+        `refusing machine update: required rung ${rung} has not proved incoming commit ${input.incomingCommit} live`,
+        [
+          {
+            kind: 'command',
+            argv: [
+              PLATFORM_SLUG,
+              'lineage',
+              'check',
+              '--evidence',
+              '<live-commit>',
+              '--target',
+              input.incomingCommit,
+              '--kind',
+              'release',
+            ],
+          },
+          {
+            kind: 'command',
+            argv: [
+              PLATFORM_SLUG,
+              'release',
+              'run',
+              input.project,
+              '--rung',
+              rung,
+              '--at',
+              input.incomingCommit,
+            ],
+          },
+        ],
+      ),
     )
   }
   return null
@@ -314,7 +353,7 @@ function changedPathsBetween(project: Pick<Project, 'path'>, from: string, to: s
 
 export type IncomingRequiredRungGuard = { refusal: string | null; elapsedMs: number }
 
-export type ReleaseGuardProject = Pick<Project, 'name' | 'path' | 'settings'>
+export type ReleaseGuardProject = Pick<Project, 'recordId' | 'name' | 'path' | 'settings'>
 
 export type IncomingRequiredRungDependencies = {
   resolve(ref: string, project: ReleaseGuardProject): string
@@ -324,8 +363,14 @@ export type IncomingRequiredRungDependencies = {
     commit: string,
     entries: readonly string[],
   ): EntryClosure
-  newestLive(project: ReleaseGuardProject, rung: string): string | null
+  newestLive(project: ReleaseGuardProject, rung: string): Promise<string | null> | string | null
   contains(project: ReleaseGuardProject, ancestor: string, descendant: string): boolean
+  lineage?(
+    project: ReleaseGuardProject,
+    evidence: string,
+    target: string,
+    requiredPathChanged?: boolean,
+  ): LineageCheck
   now(): number
 }
 
@@ -333,17 +378,53 @@ const incomingRequiredRungDependencies: IncomingRequiredRungDependencies = {
   resolve: (ref, project) => git(['rev-parse', ref], project.path),
   changedPaths: changedPathsBetween,
   entryClosure: entryClosureAtCommit,
-  newestLive: (project, rung) => newestSuccessfulProvenReleaseCommit(project.name, rung),
+  newestLive: async (project, rung) => {
+    const declaration = project.settings.release?.rungs.find((candidate) => candidate.name === rung)
+    const selected = await selectReleaseEvidence({
+      live: async () => {
+        if (!declaration?.live) return { error: 'rung has no commit live probe' }
+        const reading = readLiveCommit(declaration.live, project.path)
+        return reading.ok ? { commit: reading.commit } : { error: reading.failure }
+      },
+      hosted: async () => {
+        try {
+          const destinationSpaceId = await requireProjectRecordDestination(
+            project.name,
+            project.settings,
+            recordApiClient(),
+          )
+          const response = await readLatestRecordReleases(project.recordId, destinationSpaceId)
+          return {
+            commit:
+              response.items.find((candidate) => candidate.rung === rung)?.lastGood
+                ?.candidateCommit ?? null,
+          }
+        } catch (cause) {
+          return { error: cause instanceof Error ? cause.message : String(cause) }
+        }
+      },
+      local: () => ({ commit: newestSuccessfulProvenReleaseCommit(project.name, rung) }),
+    })
+    return selected.source === 'none' ? null : selected.commit
+  },
   contains: releaseCommitContains,
+  lineage: (project, evidence, target, requiredPathChanged) =>
+    checkLineage({
+      cwd: project.path,
+      evidence,
+      target,
+      kind: 'release',
+      requiredPathChanged,
+    }),
   now: () => performance.now(),
 }
 
 /** Gather release facts for the machine-update boundary inside the release concern. */
-export function incomingRequiredRungGuard(
+export async function incomingRequiredRungGuard(
   project: ReleaseGuardProject,
   branch: string,
   dependencies: IncomingRequiredRungDependencies = incomingRequiredRungDependencies,
-): IncomingRequiredRungGuard {
+): Promise<IncomingRequiredRungGuard> {
   const started = dependencies.now()
   const incoming = dependencies.resolve(`origin/${branch}`, project)
   const current = dependencies.resolve('HEAD', project)
@@ -370,8 +451,37 @@ export function incomingRequiredRungGuard(
   const isAncestor = new Map<string, boolean>()
   const requiredSinceLive = new Map<string, boolean>()
   for (const rung of requiredRungs) {
-    const commit = dependencies.newestLive(project, rung)
+    const commit = await dependencies.newestLive(project, rung)
     proved.set(rung, commit)
+    if (commit && dependencies.lineage) {
+      const preliminary = dependencies.lineage(project, commit, incoming)
+      let requiredChanged: boolean | undefined
+      if (preliminary.relation === 'target-descends') {
+        requiredChanged = decideRequiredRungs(
+          rungs,
+          dependencies.changedPaths(project, commit, incoming),
+          entryClosure,
+        ).includes(rung)
+      }
+      const checked = dependencies.lineage(project, commit, incoming, requiredChanged)
+      recordLineageDecision({ evidence: commit, target: incoming, kind: 'release', result: checked })
+      if (checked.answer === 'cannot-tell') {
+        return {
+          refusal: renderRefusal(
+            refusal(
+              'release.rung-unproved',
+              `cannot tell whether required rung ${rung} covers incoming commit ${incoming}: ${checked.reason}`,
+              { kind: 'command', argv: checked.establishingCommand.split(' ') },
+            ),
+          ),
+          elapsedMs: dependencies.now() - started,
+        }
+      }
+      contains.set(rung, checked.answer === 'covered')
+      isAncestor.set(rung, checked.relation === 'target-descends')
+      requiredSinceLive.set(rung, requiredChanged ?? true)
+      continue
+    }
     contains.set(rung, Boolean(commit && dependencies.contains(project, incoming, commit)))
     const commitIsAncestor = Boolean(commit && dependencies.contains(project, commit, incoming))
     isAncestor.set(rung, commitIsAncestor)

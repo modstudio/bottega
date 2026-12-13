@@ -6,7 +6,12 @@ import { Glob } from 'bun'
 import type { ICruiseResult } from 'dependency-cruiser'
 import { CONCERNS } from '../shared/brand.ts'
 import { gitAt } from '../shared/git'
-import { dependencyCruiserConfig, modules } from './architecture.ts'
+import {
+  dependencyCruiserConfig,
+  lineageCoverageArchitectureRule,
+  modules,
+} from './architecture.ts'
+import { lineageCoverageViolations } from './architecture-lineage.ts'
 import {
   hubBrowserNoNodeBuiltinConfig,
   hubBrowserRoots,
@@ -204,6 +209,19 @@ for (const { file } of modules) {
 // Every non-test source file under the declared roots must belong to a manifest module; the
 // frozen baseline holds the files that do not yet, and only shrinks.
 const sourceFiles = declaredSourceFiles()
+const lineageSources = new Map<string, string>()
+for (const root of ['orchestrator/src', 'scripts', 'shared']) {
+  for (const relative of new Glob('**/*.ts').scanSync({ cwd: join(ROOT, root) })) {
+    if (relative.endsWith('.test.ts') || relative.endsWith('.fixture.ts')) continue
+    const file = `${root}/${relative}`
+    lineageSources.set(file, readFileSync(join(ROOT, file), 'utf8'))
+  }
+}
+const lineage = lineageCoverageViolations(lineageSources, lineageCoverageArchitectureRule)
+violations.push(...lineage.violations)
+console.log(
+  `lineage coverage ancestry baseline: ${lineageCoverageArchitectureRule.baselineSites} sites in 32 files; current ${lineage.sites} sites in ${lineage.files} files`,
+)
 for (const violation of architectureUndeclaredModules(
   sourceFiles,
   manifestFiles,
