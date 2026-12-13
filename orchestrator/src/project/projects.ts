@@ -592,6 +592,31 @@ function workerCheckProblems(value: unknown): string[] {
   return ['workerCheck must be a non-empty string']
 }
 
+function mcpServerNameProblems(
+  settings: ProjectSettings,
+  context: ProjectSettingsValidationContext,
+): string[] {
+  if (!Array.isArray(settings.mcp?.servers)) return []
+  const occupied = new Map<string, string>()
+  for (const project of context.register ?? []) {
+    if (project.name === context.currentProjectName) continue
+    for (const declaration of project.settings.mcp?.servers ?? []) {
+      const name = (declaration as { name?: unknown } | null)?.name
+      if (typeof name === 'string') occupied.set(name, project.name)
+    }
+  }
+  return settings.mcp.servers.flatMap((declaration, index) => {
+    const name = (declaration as { name?: unknown } | null)?.name
+    if (typeof name !== 'string') return []
+    const project = occupied.get(name)
+    return project
+      ? [
+          `mcp.servers.${index}.name ${JSON.stringify(name)} is already declared by project ${project}; run \`${PLATFORM_SLUG} project set ${project}\` to rename or remove it`,
+        ]
+      : []
+  })
+}
+
 const GITHUB_REPOSITORY_PATTERN =
   /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/
 
@@ -646,6 +671,7 @@ export function validateProjectSettings(
     ...mainStackProblems(settings.mainStack, mode),
     ...reviewLensProblems(settings.review, context.enabledLensIds, context.enabledLensSpaceId),
     ...mcpSettingsProblems(settings.mcp),
+    ...mcpServerNameProblems(settings, context),
     ...visibilityProblems(settings.visibility),
     ...repositoryProblems(settings.repository, context),
     ...focusedTestsProblems(settings.focusedTests),

@@ -43,9 +43,9 @@ print declared server headers as JSON
 
 ## bottega mcp serve
 
-**Synopsis:** `bottega mcp serve [verb] [server] [--config] [--project <value>]`
+**Synopsis:** `bottega mcp serve [verb] [--config] [--project <value>]`
 
-serve an MCP endpoint or resolve declared server headers
+serve an orchestrator model-context-protocol endpoint
 
 ### Options
 

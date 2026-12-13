@@ -28,15 +28,11 @@ export async function mcpHeadersCommand(
 export async function mcpCommand(
   config: boolean,
   verb: string | undefined,
-  server: string | undefined,
   project: string | undefined,
   binary: string,
   presentation: { log(value: string): void },
 ): Promise<void> {
-  if (verb === 'headers') {
-    await mcpHeadersCommand(server, presentation)
-  } else if (verb === 'compat') {
-    if (server) throw new Error('mcp compat does not accept a server argument')
+  if (verb === 'compat') {
     const { mcpCompatibilityRows } = await import('./mcp-compatibility-record.ts')
     const rows = mcpCompatibilityRows(project)
     if (project && !rows.length) throw new Error(`unknown project "${project}"`)
@@ -65,8 +61,6 @@ export async function mcpCommand(
     )
   } else if (verb) {
     throw new Error(`unknown mcp verb "${verb}"`)
-  } else if (server) {
-    throw new Error(`unexpected MCP server argument "${server}"`)
   } else if (config) {
     const [{ MCP_SERVER_NAME }, { bottegaMcpServerEntry }] = await Promise.all([
       import('../../../shared/brand.ts'),

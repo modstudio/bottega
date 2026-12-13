@@ -310,7 +310,12 @@ const TREE_DESCRIPTIONS = {
 function registerMcpServers(program: Command): void {
   program
     .command('mcp-headers [server]', { hidden: true })
+    .description('print declared server headers as JSON')
     .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      `\nUsed by harness header helpers. Missing config is refused with the \`${PLATFORM_SLUG} config set <path>\` remedy. Example: ${PLATFORM_SLUG} mcp headers stopal`,
+    )
     .action(async (server: string | undefined) =>
       (await import('../mcp/mcp-commands.ts')).mcpHeadersCommand(server, presentation),
     )
@@ -835,20 +840,15 @@ export function register(program: Command, dependencies: LogicDependencies = {})
     .allowExcessArguments(false)
     .action((job) => contractCommand(job, { write }))
   program
-    .command('mcp [verb] [server]')
-    .description('serve an MCP endpoint or resolve declared server headers')
+    .command('mcp [verb]')
+    .description('serve an orchestrator model-context-protocol endpoint')
     .option('--config', 'print the server configuration instead of serving')
     .option('--project <value>', 'project exposed by the server')
     .allowExcessArguments(false)
-    .addHelpText(
-      'after',
-      `\nUse \`${PLATFORM_SLUG} mcp headers <server>\` for a harness header helper. Missing config is refused with the \`${PLATFORM_SLUG} config set <path>\` remedy. Example: ${PLATFORM_SLUG} mcp headers stopal`,
-    )
-    .action(async (verb, server, options) =>
+    .action(async (verb, options) =>
       (await import('../mcp/mcp-commands.ts')).mcpCommand(
         Boolean(options.config),
         verb,
-        server,
         options.project,
         bottegaEntryArgv(PLATFORM_SLUG)[0]!,
         presentation,

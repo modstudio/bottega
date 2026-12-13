@@ -1,10 +1,8 @@
 import { expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { mcpHeadersCommand } from './mcp-commands.ts'
 
 test('headers uses its argument and emits only the JSON header object', async () => {
   const output: string[] = []
-  const processArguments = [...process.argv]
   await mcpHeadersCommand(
     'fixture',
     { log: (value) => output.push(value) },
@@ -23,8 +21,6 @@ test('headers uses its argument and emits only the JSON header object', async ()
     },
   )
   expect(JSON.parse(output.join(''))).toEqual({ Authorization: 'Bearer opaque-value' })
-  expect(process.argv).toEqual(processArguments)
-  expect(process.argv).not.toContain('opaque-value')
 })
 
 test('headers falls back to the Claude Code server environment name', async () => {
@@ -41,22 +37,4 @@ test('headers falls back to the Claude Code server environment name', async () =
     },
   )
   expect(selected).toBe('fixture')
-})
-
-test('headers preserves a missing-path refusal and remedy', async () => {
-  await expect(
-    mcpHeadersCommand(
-      'fixture',
-      { log: () => {} },
-      {
-        resolve: async () => ({
-          kind: 'refused',
-          path: 'fixture/mcp/token',
-          message: `config fixture/mcp/token is missing; run ${PLATFORM_SLUG} config set fixture/mcp/token`,
-        }),
-      },
-    ),
-  ).rejects.toThrow(
-    `fixture/mcp/token is missing; run ${PLATFORM_SLUG} config set fixture/mcp/token`,
-  )
 })

@@ -35,8 +35,6 @@ import {
   createHostedConfigStoreCrypto,
 } from './service.ts'
 
-export { ConfigValueMissingError }
-
 function configStoreFor(hosted: ReturnType<typeof configClient>) {
   const token = readRecordSessionToken()
   if (!token) throw new Error(RECORD_SIGN_IN_REMEDY)

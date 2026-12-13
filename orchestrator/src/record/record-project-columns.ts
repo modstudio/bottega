@@ -163,9 +163,9 @@ function mcpWriterTools(settings: JsonObject, project: string): JsonObject | nul
   return document(mcp.writer_tools, `project ${project} settings.mcp.writer_tools`)
 }
 
-function mcpServers(settings: JsonObject): unknown[] | null {
+function mcpServers(settings: JsonObject, project: string): unknown[] | null {
   if (settings.mcp === undefined || settings.mcp === null) return null
-  const mcp = object(settings.mcp, 'settings.mcp')
+  const mcp = object(settings.mcp, `project ${project} settings.mcp`)
   if (mcp.servers === undefined || mcp.servers === null) return null
   return parseMcpServerDeclarations(mcp.servers)
 }
@@ -248,7 +248,7 @@ export function hostedProjectColumns(
     [PROJECT_SETTING_COLUMNS.mcp]: mcpProbeTool(settings, project),
     mcpReaderTools: mcpReaderTools(settings, project),
     mcpWriterTools: mcpWriterTools(settings, project),
-    mcpServers: mcpServers(settings),
+    mcpServers: mcpServers(settings, project),
     [PROJECT_SETTING_COLUMNS.docs]: settingDocument(settings, 'docs', project),
     [PROJECT_SETTING_COLUMNS.reference]: settingDocument(settings, 'reference', project),
     [PROJECT_SETTING_COLUMNS.signals]: settingDocument(settings, 'signals', project),

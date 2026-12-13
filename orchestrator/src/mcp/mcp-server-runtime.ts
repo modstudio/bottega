@@ -1,12 +1,14 @@
 // concern: mcp-server-runtime
 /** Adapts registered MCP declarations to config-store runtime reads. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import type {
   McpServerDeclaration,
   McpServerResolution,
 } from '../../../shared/mcp-server-resolver.ts'
 import { resolveMcpServerWithConfigRead } from '../../../shared/mcp-server-resolver.ts'
-import { ConfigValueMissingError, runtimeConfigValueText } from '../config-store/runtime.ts'
+import { runtimeConfigValueText } from '../config-store/runtime.ts'
 import type { Project } from '../project/projects.ts'
 import { projects } from '../project/projects.ts'
 
@@ -44,7 +46,15 @@ export async function resolveRuntimeMcpServer(
   } = {},
 ): Promise<McpServerResolution> {
   const declared = (dependencies.declarations ?? registeredMcpServers)()
-  const selected = declared.find(({ declaration }) => declaration.name === serverName)
+  const matching = declared.filter(({ declaration }) => declaration.name === serverName)
+  if (matching.length > 1) {
+    const names = [...new Set(matching.map(({ project }) => project))].sort()
+    return {
+      kind: 'refused',
+      message: `MCP server ${JSON.stringify(serverName)} is declared by projects ${names.join(', ')}; use \`${PLATFORM_SLUG} project set <project>\` to give every server a unique name`,
+    }
+  }
+  const selected = matching[0]
   const declarations = declared.map(({ declaration }) => declaration)
   if (!selected)
     return resolveMcpServerWithConfigRead(declarations, serverName, async () => undefined)
