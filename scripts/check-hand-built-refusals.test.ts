@@ -33,7 +33,7 @@ test('counts a one-line and a multi-line concatenated refusal', () => {
         'throw new Error(',
         "  'refusing y: ' +",
         '    detail +',
-        "    ' cleared by: bottega z',",
+        "    ' cleared by: edit z',",
         ')',
       ].join('\n'),
     ),

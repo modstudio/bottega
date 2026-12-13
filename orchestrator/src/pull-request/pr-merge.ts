@@ -45,7 +45,11 @@ import {
   githubMergeQueueState,
   requeuePullRequest,
 } from './merge-queue-forge.ts'
-import { sourcelessMergeRefusal } from './merge-queue-refusal.ts'
+import {
+  mergeConflictsRefusal,
+  mergePolicyBlockedRefusal,
+  sourcelessMergeRefusal,
+} from './merge-queue-refusal.ts'
 import { driveMergeQueueWait, type MergeQueueWaitAdapter } from './merge-queue-wait.ts'
 import { decideMergeability, type MergeabilityFacts } from './mergeability-decision.ts'
 import {
@@ -470,10 +474,6 @@ type MergeErrorContext = {
   adapter: PullRequestMergeAdapter
 }
 
-function mergeRefusal(code: string, condition: string, text: string): RefusalError {
-  return new RefusalError(refusal(code, `refusing merge: ${condition}`, { kind: 'edit', text }))
-}
-
 function throwMergeOperationError(
   cause: unknown,
   input: MergeErrorContext & { fallback: (message: string) => Error },
@@ -486,8 +486,7 @@ function throwMergeOperationError(
     target: input.target,
     number: input.number ?? null,
   })
-  if (decision.policy)
-    throw mergeRefusal('pull-request.merge-policy-blocked', decision.condition, decision.remedy)
+  if (decision.policy) throw new RefusalError(mergePolicyBlockedRefusal(decision))
   throw input.fallback(message)
 }
 
@@ -818,10 +817,12 @@ async function admitViewedPullRequest(
   }
   const mergeability = decideMergeability(mergeabilityFacts)
   if (mergeability.kind === 'report' && mergeability.conflict) {
-    throw mergeRefusal(
-      'pull-request.merge-conflicts',
-      `${pullRequest.url} conflicts with ${input.landingBranch}`,
-      `rebase the pull request's branch on ${input.landingBranch}, resolve the conflicts and push it, then rerun ${PLATFORM_SLUG} pr merge ${pullRequest.number}`,
+    throw new RefusalError(
+      mergeConflictsRefusal({
+        url: pullRequest.url,
+        landingBranch: input.landingBranch,
+        rebaseRemedy: `rebase the pull request's branch on ${input.landingBranch}, resolve the conflicts and push it, then rerun ${PLATFORM_SLUG} pr merge ${pullRequest.number}`,
+      }),
     )
   }
   refuseUnlessAdmitted(
