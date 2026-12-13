@@ -106,6 +106,11 @@ export const MACHINE_CONFIG = {
     default: 'off',
     values: ['on', 'off'],
   },
+  'board.relay': {
+    type: 'string',
+    default: 'off',
+    values: ['on', 'off'],
+  },
   'machine.keystore': {
     environment: KEYSTORE_ENV,
     type: 'string',

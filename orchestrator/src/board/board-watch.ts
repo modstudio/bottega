@@ -8,6 +8,8 @@ import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { enableSchemaReload } from '../database/db.ts'
 import { type RecordBoardStreamOpen, recordApiClient } from '../record/record-api-client.ts'
 import { hostedBoardCursor, refreshHostedBoard } from './board-hosted-cache.ts'
+import { type BoardRelay, boardRelayEnabled, createBoardRelay } from './board-relay.ts'
+import { claudeSocketBoardRelay } from './board-relay-claude-socket.ts'
 import {
   BOARD_WATCH_BUILD_CHECK_MS,
   type BoardWatchAnnounce,
@@ -41,6 +43,7 @@ export type BoardWatchLoopInput = {
   wait: (ms: number, signal: AbortSignal) => Promise<'elapsed' | 'aborted'>
   openStream: (signal: AbortSignal) => Promise<BoardWatchOpen>
   pull: () => Promise<BoardWatchPullResult>
+  relay?: () => Promise<void>
   readCursor: () => string
   readBuild: () => string | null
   startedBuild: string | null
@@ -260,6 +263,7 @@ async function runOnePull(
   if (input.signal.aborted) return
   if (result.kind !== 'failed' && result.applied > 0)
     input.log(`${iso(input.now())} pulled ${result.applied}`)
+  await relayAfterPull(input, result)
   const event = boardWatchPullEvent(result, input.readCursor(), live.target)
   if (event === null) {
     live.target = null
@@ -275,6 +279,16 @@ async function runOnePull(
   if (decision.delayMs > 0 && (await input.wait(decision.delayMs, input.signal)) === 'aborted')
     return
   gate.queued = true
+}
+
+async function relayAfterPull(
+  input: BoardWatchLoopInput,
+  result: BoardWatchPullResult,
+): Promise<void> {
+  if (result.kind === 'failed' || !input.relay) return
+  try {
+    await input.relay()
+  } catch {}
 }
 
 function consumeFrames(
@@ -463,6 +477,19 @@ async function pullProduction(): Promise<BoardWatchPullResult> {
   }
 }
 
+export function createBoardWatchRelay(
+  input: { enabled?: () => boolean; create?: () => BoardRelay } = {},
+): () => Promise<void> {
+  const enabled = input.enabled ?? (() => boardRelayEnabled())
+  const create = input.create ?? (() => createBoardRelay({ delivery: claudeSocketBoardRelay() }))
+  let relay: BoardRelay | null = null
+  return async () => {
+    if (!enabled()) return
+    relay ??= create()
+    await relay.afterSuccessfulPull()
+  }
+}
+
 export async function watchHostedBoard(): Promise<number> {
   enableSchemaReload()
   const controller = new AbortController()
@@ -476,6 +503,7 @@ export async function watchHostedBoard(): Promise<number> {
       wait: waitFor,
       openStream: (signal) => recordApiClient().openBoardStream(signal),
       pull: pullProduction,
+      relay: createBoardWatchRelay(),
       readCursor: () => hostedBoardCursor(),
       readBuild: () => installationBuildId(import.meta.dir, process.env),
       startedBuild,

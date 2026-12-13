@@ -25,7 +25,7 @@ import {
   markBoardDeliveryDelivered,
   pendingBoardDelivery,
 } from './board-push-service.ts'
-import type { BoardDeliveryPoint } from './board-reach.ts'
+import { BOARD_DELIVERY_POINTS, type BoardDeliveryPoint } from './board-reach.ts'
 import { registerBoardReachCommand } from './board-reach-command.ts'
 import { parseReplyAudienceOption } from './board-reply-audience.ts'
 import { recordPresence } from './board-service.ts'
@@ -90,8 +90,10 @@ function registerBoardWatchCommand(board: Command): void {
 
 const collect = (value: string, values: string[] = []) => [...values, value]
 const deliveryPoint = (value: string): BoardDeliveryPoint => {
-  if (!['session-start', 'after-tool-call', 'stop', 'heartbeat-monitor'].includes(value))
-    throw new Error('--point must be session-start, after-tool-call, stop, or heartbeat-monitor')
+  if (!BOARD_DELIVERY_POINTS.includes(value as BoardDeliveryPoint))
+    throw new Error(
+      '--point must be session-start, after-tool-call, stop, heartbeat-monitor, or socket-relay',
+    )
   return value as BoardDeliveryPoint
 }
 
