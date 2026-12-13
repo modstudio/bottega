@@ -21,14 +21,16 @@ test('a hosted config refusal renders the record condition and remedy', () => {
   )
 
   expect(detail).toBe(
-    `hosted secret SEALED_KEY could not be opened: ${refusal.error}\ncleared by: ${refusal.remedy}`,
+    `hosted secret SEALED_KEY could not be opened: ${refusal.error}\nrefusal: record.config-client-refused\ncleared by: ${refusal.remedy}`,
   )
 })
 
 test('a bare config refusal renders the record condition and remedy', () => {
   const detail = secretResolutionFailure(new ConfigClientError('response', route, 422, refusal))
 
-  expect(detail).toBe(`${refusal.error}\ncleared by: ${refusal.remedy}`)
+  expect(detail).toBe(
+    `${refusal.error}\nrefusal: record.config-client-refused\ncleared by: ${refusal.remedy}`,
+  )
 })
 
 test('a config refusal without display fields keeps the generic remedy', () => {

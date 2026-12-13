@@ -195,6 +195,8 @@ export function refusalRemedyFindings(
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
     const codedBindings = refusalBindings(file, source, new Set(['refusal']))
     const uncodedBindings = refusalBindings(file, source, new Set(['uncodedRefusal']))
+    const remedyLineNames = new Set(['renderRemedyLine'])
+    const remedyLineBindings = refusalBindings(file, source, remedyLineNames)
     const visit = (node: ts.Node): void => {
       if (
         file !== RENDERER &&
@@ -219,6 +221,17 @@ export function refusalRemedyFindings(
             line: lineOf(source, node),
           })
         }
+      }
+      if (
+        ts.isCallExpression(node) &&
+        isRefusalCall(node.expression, remedyLineBindings, remedyLineNames) &&
+        commandRemedy(node.arguments[0])
+      ) {
+        findings.commandRemedies.push({
+          id: `${file}#${enclosingName(node)}`,
+          file,
+          line: lineOf(source, node),
+        })
       }
       if (
         ts.isNewExpression(node) &&

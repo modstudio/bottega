@@ -144,7 +144,7 @@ describe('record HTTP authentication responses', () => {
         memberships: [],
       }),
     ).toThrow(
-      `the hosted record at https://api.${PLATFORM_SLUG}.run could not be reached (record API returned an invalid identity); nothing was written\ncleared by:`,
+      `the hosted record at https://api.${PLATFORM_SLUG}.run could not be reached (record API returned an invalid identity); nothing was written\nrefusal: record.hosted-unreachable\ncleared by:`,
     )
   })
 
@@ -1008,6 +1008,7 @@ describe('record API client test safety', () => {
         kind: 'error',
         reason:
           `the hosted record at https://api.example.test could not be reached (connect reset); nothing was written\n` +
+          `refusal: record.hosted-unreachable\n` +
           `cleared by: ${PLATFORM_SLUG} record doctor`,
       })
     } finally {

@@ -41,7 +41,7 @@ type WatcherAlive = import('./collect.ts').WatcherAlive
 
 beforeAll(resetFixtureStore)
 
-const refusalRemedy = `cleared by: retry the command; the collect lease is held only while one collection runs; see the holder with ${PLATFORM_SLUG} record lease`
+const refusalRemedy = `refusal: hub.collect-lease-held\ncleared by: retry the command; the collect lease is held only while one collection runs; see the holder with ${PLATFORM_SLUG} record lease`
 
 test('the three refusal sites share holder age and remedy formatting', () => {
   const observation = { heldBy: 'collect:42', holderAgeMs: 12_500, waitedMs: 30_000 }

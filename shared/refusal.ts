@@ -35,11 +35,21 @@ function renderRemedy(remedy: RefusalRemedy): string {
   return remedy.kind === 'command' ? remedy.argv.join(' ') : remedy.text
 }
 
+/** Render one remedy as the "cleared by" line a refusal prints, for text that carries only a remedy. */
+export function renderRemedyLine(remedy: RefusalRemedy): string {
+  return `cleared by: ${renderRemedy(remedy)}`
+}
+
 /** Render the one operator-facing refusal form. */
 export function renderRefusal(value: Refusal): string {
   return [
     value.condition,
     ...(value.code ? [`refusal: ${value.code}`] : []),
-    ...value.remedies.map((remedy) => `cleared by: ${renderRemedy(remedy)}`),
+    ...value.remedies.map(renderRemedyLine),
   ].join('\n')
+}
+
+/** Render a refusal on one line, joining every newline of the rendered form with "; ". */
+export function renderRefusalLine(value: Refusal): string {
+  return renderRefusal(value).replaceAll('\n', '; ')
 }

@@ -5,7 +5,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError, budgetForArgv, CALL_BUDGETS } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal, renderRefusalLine } from '../../../shared/refusal.ts'
 import {
   type GitHubTokenEnvironment,
   githubTokenEnvironmentForRepository,
@@ -293,7 +293,7 @@ export async function admissionDecision(
 }
 
 export function emptyCreateRefusal(change: PullRequestChange, admission: EmptyAdmission): string {
-  return renderRefusal(
+  return renderRefusalLine(
     refusal(
       'pull-request.create-head-empty',
       `refusing pull request for ${change.branch} at ${change.tip}: ${admission.condition}`,
@@ -302,7 +302,7 @@ export function emptyCreateRefusal(change: PullRequestChange, admission: EmptyAd
         text: `commit the change to ${change.branch}, then ${PLATFORM_SLUG} pr create`,
       },
     ),
-  ).replaceAll('\n', '; ')
+  )
 }
 
 /** The line refusing one applicable lens, naming the path a fix used to bring it into scope. */
@@ -838,7 +838,7 @@ export function emptyPrePushRefusal(
     known: true,
     complete: false,
     infrastructureError: null,
-    refusal: renderRefusal(
+    refusal: renderRefusalLine(
       refusal(
         'pull-request.push-head-empty',
         `refusing push of ${change.branch} at ${change.tip}: ${admission.condition}`,
@@ -847,7 +847,7 @@ export function emptyPrePushRefusal(
           text: `commit the change to ${change.branch} before pushing it`,
         },
       ),
-    ).replaceAll('\n', '; '),
+    ),
     pendingIntent: false,
     overrideId: null,
   }

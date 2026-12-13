@@ -117,3 +117,15 @@ test('fails a command case whose clearing test file is missing', () => {
     'orchestrator/src/example.ts#decide: clearing test file orchestrator/src/missing.test.ts does not exist',
   ])
 })
+
+test('requires a command remedy rendered alone through renderRemedyLine to name a clearing test', () => {
+  const findings = refusalRemedyFindings({
+    'shared/example.ts': `
+      import { renderRemedyLine } from './refusal.ts'
+      export const EXAMPLE_REMEDY = renderRemedyLine({ kind: 'command', argv: ['${PLATFORM_SLUG}', 'repair'] })
+    `,
+  })
+  expect(refusalRemedyViolations(findings, emptyBaseline())).toEqual([
+    'shared/example.ts:3: command remedy shared/example.ts#EXAMPLE_REMEDY needs a clearing test or exemption',
+  ])
+})

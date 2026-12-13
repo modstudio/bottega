@@ -93,7 +93,7 @@ test('token probe renders a classified credential failure with its machine-speci
   expect(unreadable).toEqual({
     state: 'unreadable',
     reason:
-      "this machine's key is revoked in the space\ncleared by: initialize and register a new machine key",
+      "this machine's key is revoked in the space\nrefusal: record.config-client-refused\ncleared by: initialize and register a new machine key",
   })
 })
 
