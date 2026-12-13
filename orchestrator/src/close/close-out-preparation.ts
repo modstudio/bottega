@@ -127,7 +127,7 @@ export function prepareCursorWorktreeClear(
             text: remedy || `rebind each affected cursor with --arg worktree=<tree>`,
           },
         ),
-      ).replace('\n', '; ')
+      ).replaceAll('\n', '; ')
       return { failure, remedy: remedy || `rebind each affected cursor with --arg worktree=<tree>` }
     }
   }

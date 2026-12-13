@@ -39,7 +39,7 @@ async function emptyAdmissionForTest(change: PullRequestChange) {
 test('create refuses an empty admission with its own remedy', async () => {
   const change = emptyChange()
   expect(emptyCreateRefusal(change, await emptyAdmissionForTest(change))).toBe(
-    `refusing pull request for DEV-2350-empty at 0123456789abcdef: DEV-2350-empty resolves to 01234567, which is already on main, so there is no change to review; cleared by: commit the change to DEV-2350-empty, then ${PLATFORM_SLUG} pr create`,
+    `refusing pull request for DEV-2350-empty at 0123456789abcdef: DEV-2350-empty resolves to 01234567, which is already on main, so there is no change to review; refusal: pull-request.create-head-empty; cleared by: commit the change to DEV-2350-empty, then ${PLATFORM_SLUG} pr create`,
   )
 })
 
@@ -50,7 +50,7 @@ test('pre-push refuses an empty admission with its own remedy', async () => {
     complete: false,
     infrastructureError: null,
     refusal:
-      'refusing push of DEV-2350-empty at 0123456789abcdef: DEV-2350-empty resolves to 01234567, which is already on main, so there is no change to review; cleared by: commit the change to DEV-2350-empty before pushing it',
+      'refusing push of DEV-2350-empty at 0123456789abcdef: DEV-2350-empty resolves to 01234567, which is already on main, so there is no change to review; refusal: pull-request.push-head-empty; cleared by: commit the change to DEV-2350-empty before pushing it',
     pendingIntent: false,
     overrideId: null,
   })

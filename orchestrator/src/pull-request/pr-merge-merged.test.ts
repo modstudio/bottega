@@ -15,6 +15,6 @@ test('an already-merged pull request without a published merge commit names the 
         }),
       ),
   ).toThrow(
-    `refusing merge: GitHub reports pull request #42 merged but has published no merge commit; cleared by: once GitHub has published the merge commit, re-run ${PLATFORM_SLUG} pr merge 42`,
+    `refusing merge: GitHub reports pull request #42 merged but has published no merge commit; refusal: pull-request.merge-commit-unpublished; cleared by: once GitHub has published the merge commit, re-run ${PLATFORM_SLUG} pr merge 42`,
   )
 })

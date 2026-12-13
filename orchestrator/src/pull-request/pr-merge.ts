@@ -609,12 +609,13 @@ function throwMergeQueueRefusal(
     )
   }
   const evidence = state.state === 'failed' && failed ? `; ${failed.evidence}` : ''
+  const condition = `refusing merge: ${action.refusal}${evidence}`
+  const remedy = { kind: 'edit', text: action.remedy } as const
   throw new Error(
     renderRefusal(
-      refusal('pull-request.merge-queue-refused', `refusing merge: ${action.refusal}${evidence}`, {
-        kind: 'edit',
-        text: action.remedy,
-      }),
+      state.state === 'merged-without-commit'
+        ? refusal('pull-request.merge-commit-unpublished', condition, remedy)
+        : refusal('pull-request.merge-queue-refused', condition, remedy),
     ).replaceAll('\n', '; '),
   )
 }

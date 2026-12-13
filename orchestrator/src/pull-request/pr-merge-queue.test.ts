@@ -396,7 +396,7 @@ test('a persistent failed entry refuses with the failed run and both remedies', 
         }),
       ),
   ).toThrow(
-    `failure merge-group run 9876 (https://github.example/actions/runs/9876); cleared by: push a fix if the check failure is real, or re-run ${PLATFORM_SLUG} pr merge 42 to requeue the unchanged head if it flaked`,
+    `failure merge-group run 9876 (https://github.example/actions/runs/9876); refusal: pull-request.merge-check-failed; cleared by: push a fix if the check failure is real, or re-run ${PLATFORM_SLUG} pr merge 42 to requeue the unchanged head if it flaked`,
   )
 })
 
@@ -495,7 +495,7 @@ test('a pull request removed from an established queue stops and reports the rea
         }),
       ),
   ).toThrow(
-    `dequeued without a failed check (reason: BASE_BRANCH_UPDATED); cleared by: ${PLATFORM_SLUG} pr merge 42`,
+    `dequeued without a failed check (reason: BASE_BRANCH_UPDATED); refusal: pull-request.merge-dequeued; cleared by: ${PLATFORM_SLUG} pr merge 42`,
   )
 })
 
@@ -520,7 +520,7 @@ test('a merge-conflict removal names merge, push, and requeue as its remedy', as
         }),
       ),
   ).toThrow(
-    `dequeued without a failed check (reason: merge_conflict); cleared by: merge origin/main into the pull-request branch, push it, then ${PLATFORM_SLUG} pr merge 42`,
+    `dequeued without a failed check (reason: merge_conflict); refusal: pull-request.merge-dequeued; cleared by: merge origin/main into the pull-request branch, push it, then ${PLATFORM_SLUG} pr merge 42`,
   )
 })
 
@@ -637,7 +637,7 @@ test('a merge-conflict dequeue with a failed run keeps the reasoned remedy and a
         }),
       ),
   ).toThrow(
-    `dequeued without a failed check (reason: merge_conflict); failure merge-group run 9876 (https://github.example/actions/runs/9876); cleared by: merge origin/main into the pull-request branch, push it, then ${PLATFORM_SLUG} pr merge 42`,
+    `dequeued without a failed check (reason: merge_conflict); failure merge-group run 9876 (https://github.example/actions/runs/9876); refusal: pull-request.merge-dequeued; cleared by: merge origin/main into the pull-request branch, push it, then ${PLATFORM_SLUG} pr merge 42`,
   )
 })
 
@@ -662,7 +662,7 @@ test('a failed-checks dequeue keeps the failed-check remedy and appends run evid
       ),
   ).toThrow(
     `failed in the merge queue (reason: failed_checks); failure merge-group run 9876 ` +
-      `(https://github.example/actions/runs/9876); cleared by: push a fix if the check failure is real, ` +
+      `(https://github.example/actions/runs/9876); refusal: pull-request.merge-check-failed; cleared by: push a fix if the check failure is real, ` +
       `or re-run ${PLATFORM_SLUG} pr merge 42 to requeue the unchanged head if it flaked`,
   )
 })

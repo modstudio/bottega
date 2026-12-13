@@ -109,7 +109,7 @@ test('tree removal reports a cursor cleanup failure without changing the absent 
     expect(result).toMatchObject({
       outcome: 'absent',
       cursorCleanupFailure:
-        `the tree at ${path} was absent but the worktree pointers for cursor ${cursor} could not be cleared: record down; ` +
+        `the tree at ${path} was absent but the worktree pointers for cursor ${cursor} could not be cleared: record down; refusal: close.worktree-pointers-uncleared; ` +
         `cleared by: ${PLATFORM_SLUG} workflow step ship-task --cursor ${cursor} --project run-fixture --arg 'worktree=<tree>'`,
       cursorCleanupRemedy:
         `${PLATFORM_SLUG} workflow step ship-task --cursor ${cursor} --project run-fixture ` +
