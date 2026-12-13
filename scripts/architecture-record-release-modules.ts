@@ -1,6 +1,8 @@
 // concern: architecture-manifest
+import type { ArchitectureModule } from './architecture.ts'
+
 /** Hosted release record client modules. */
-export const recordReleaseModules = [
+export const recordReleaseModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-api-client-releases.ts',
     allowed: ['zod', 'orchestrator/src/record/record-api-client.ts'],
@@ -14,4 +16,4 @@ export const recordReleaseModules = [
     ],
   },
   { file: 'orchestrator/src/record/record-release-decision.ts', allowed: [] },
-] as const
+]
