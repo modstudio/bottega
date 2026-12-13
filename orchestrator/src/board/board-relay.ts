@@ -6,16 +6,10 @@ import { randomUUID } from 'node:crypto'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { writableDb } from '../database/db.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
-import {
-  cachedRows,
-  claimCachedHostedForPush,
-} from './board-hosted-cache.ts'
+import { cachedRows, claimCachedHostedForPush } from './board-hosted-cache.ts'
 import { markBoardDeliveryDelivered } from './board-push-service.ts'
 import type { BoardRelayDeliveryPort } from './board-relay-delivery.ts'
-import {
-  type BoardRelayMessage,
-  boardRelayBurst,
-} from './board-relay-policy.ts'
+import { type BoardRelayMessage, boardRelayBurst } from './board-relay-policy.ts'
 
 type RelayReader = { session: string; project: string }
 
@@ -85,12 +79,17 @@ export function createBoardRelay(input: {
           })
           for (const fact of facts) currentKeys.add(`${reader.session}\0${fact.id}`)
           const readerSeen = new Set(
-            facts.filter((fact) => seen.has(`${reader.session}\0${fact.id}`)).map((fact) => fact.id),
+            facts
+              .filter((fact) => seen.has(`${reader.session}\0${fact.id}`))
+              .map((fact) => fact.id),
           )
           const burst = boardRelayBurst(facts, reader, readerSeen)
           if (!burst) continue
           for (const id of burst.messageIds) seen.add(`${reader.session}\0${id}`)
-          const status = await input.delivery.deliver({ session: reader.session, notice: burst.notice })
+          const status = await input.delivery.deliver({
+            session: reader.session,
+            notice: burst.notice,
+          })
           if (status !== 'delivered') continue
           await (input.markDelivered ?? markBoardDeliveryDelivered)({
             session: reader.session,
@@ -110,8 +109,6 @@ export function createBoardRelay(input: {
   }
 }
 
-export function boardRelayEnabled(
-  env: Record<string, string | undefined> = process.env,
-): boolean {
+export function boardRelayEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return readMachineValue('board.relay', env) === 'on'
 }

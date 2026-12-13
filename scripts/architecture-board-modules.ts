@@ -175,9 +175,7 @@ export const boardModules: BoardModule[] = [
     './board-watch-decision.ts',
     './board-watch-frames.ts',
   ]),
-  module('orchestrator/src/board/board-relay-policy.ts', [
-    '../../../shared/board-purpose.ts',
-  ]),
+  module('orchestrator/src/board/board-relay-policy.ts', ['../../../shared/board-purpose.ts']),
   module('orchestrator/src/board/board-relay-delivery.ts', []),
   module('orchestrator/src/board/board-relay-claude-socket.ts', [
     'node:crypto',

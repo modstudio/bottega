@@ -2,21 +2,12 @@
 /** Owns the unofficial Claude inbox frame and registry discovery so protocol changes stay isolated here. */
 
 import { randomUUID } from 'node:crypto'
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  unlinkSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
-import type {
-  BoardRelayDeliveryPort,
-  BoardRelayDeliveryStatus,
-} from './board-relay-delivery.ts'
+import type { BoardRelayDeliveryPort, BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
 type RegistryEntry = {
   sessionId: string
@@ -42,9 +33,7 @@ const defaultPidExists = (pid: number): boolean => {
   }
 }
 
-function defaultDependencies(
-  env: Record<string, string | undefined>,
-): ClaudeRelayDependencies {
+function defaultDependencies(env: Record<string, string | undefined>): ClaudeRelayDependencies {
   const home = env.HOME ?? homedir()
   return {
     sessionsDirectory: join(home, '.claude', 'sessions'),
@@ -94,21 +83,18 @@ function discoverSession(
       !dependencies.exists(entry.messagingSocketPath)
     )
       continue
-    const keyName = names.find(
+    const keyNames = names.filter(
       (candidate) => candidate.startsWith(`${entry.pid}.`) && candidate.endsWith('.key'),
     )
-    if (!keyName) return null
-    const key = readJson(join(dependencies.sessionsDirectory, keyName)) as {
-      peerToken?: unknown
-      procStart?: unknown
-    } | null
-    if (
-      typeof key?.peerToken !== 'string' ||
-      typeof key.procStart !== 'string' ||
-      key.procStart !== entry.procStart
-    )
-      return null
-    return { entry, peerToken: key.peerToken }
+    for (const keyName of keyNames) {
+      const key = readJson(join(dependencies.sessionsDirectory, keyName)) as {
+        peerToken?: unknown
+        procStart?: unknown
+      } | null
+      if (typeof key?.peerToken === 'string' && key.procStart === entry.procStart)
+        return { entry, peerToken: key.peerToken }
+    }
+    return null
   }
   return null
 }

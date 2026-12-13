@@ -8,6 +8,8 @@ import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { enableSchemaReload } from '../database/db.ts'
 import { type RecordBoardStreamOpen, recordApiClient } from '../record/record-api-client.ts'
 import { hostedBoardCursor, refreshHostedBoard } from './board-hosted-cache.ts'
+import { boardRelayEnabled, createBoardRelay } from './board-relay.ts'
+import { claudeSocketBoardRelay } from './board-relay-claude-socket.ts'
 import {
   BOARD_WATCH_BUILD_CHECK_MS,
   type BoardWatchAnnounce,
@@ -22,8 +24,6 @@ import {
   initialBoardWatchState,
 } from './board-watch-decision.ts'
 import { type BoardStreamFrame, createBoardStreamParser } from './board-watch-frames.ts'
-import { claudeSocketBoardRelay } from './board-relay-claude-socket.ts'
-import { boardRelayEnabled, createBoardRelay } from './board-relay.ts'
 
 const BOARD_WATCH_REFRESH_BUDGET_MS = 30_000
 export const BOARD_WATCH_ERROR_DETAIL_MAX = 240
@@ -263,10 +263,7 @@ async function runOnePull(
   if (input.signal.aborted) return
   if (result.kind !== 'failed' && result.applied > 0)
     input.log(`${iso(input.now())} pulled ${result.applied}`)
-  if (result.kind !== 'failed' && input.relay)
-    try {
-      await input.relay()
-    } catch {}
+  await relayAfterPull(input, result)
   const event = boardWatchPullEvent(result, input.readCursor(), live.target)
   if (event === null) {
     live.target = null
@@ -282,6 +279,16 @@ async function runOnePull(
   if (decision.delayMs > 0 && (await input.wait(decision.delayMs, input.signal)) === 'aborted')
     return
   gate.queued = true
+}
+
+async function relayAfterPull(
+  input: BoardWatchLoopInput,
+  result: BoardWatchPullResult,
+): Promise<void> {
+  if (result.kind === 'failed' || !input.relay) return
+  try {
+    await input.relay()
+  } catch {}
 }
 
 function consumeFrames(
@@ -478,7 +485,9 @@ export async function watchHostedBoard(): Promise<number> {
   process.once('SIGTERM', stop)
   try {
     const startedBuild = installationBuildId(import.meta.dir, process.env)
-    const relay = boardRelayEnabled() ? createBoardRelay({ delivery: claudeSocketBoardRelay() }) : null
+    const relay = boardRelayEnabled()
+      ? createBoardRelay({ delivery: claudeSocketBoardRelay() })
+      : null
     return await runBoardWatchLoop({
       now: Date.now,
       wait: waitFor,

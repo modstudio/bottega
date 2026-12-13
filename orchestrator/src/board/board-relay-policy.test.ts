@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type BoardRelayMessage,
   boardRelayBurst,
   boardRelayInterrupt,
 } from './board-relay-policy.ts'
 
-const reader = { session: 'reader', project: 'bottega' }
+const reader = { session: 'reader', project: PLATFORM_SLUG }
 const message = (overrides: Partial<BoardRelayMessage> = {}): BoardRelayMessage => ({
   id: 'message-1',
   kind: 'notice',
@@ -23,10 +24,15 @@ const message = (overrides: Partial<BoardRelayMessage> = {}): BoardRelayMessage 
 
 test('interrupt rule selects acknowledged requests and ruled questions addressed to the reader', () => {
   expect(boardRelayInterrupt(message(), reader)).toBe(true)
-  expect(boardRelayInterrupt(message({ audience: 'project:bottega' }), reader)).toBe(true)
+  expect(boardRelayInterrupt(message({ audience: `project:${PLATFORM_SLUG}` }), reader)).toBe(true)
   expect(
     boardRelayInterrupt(
-      message({ kind: 'question', purpose: 'information', ackRequired: false, acceptedReplyId: 'r' }),
+      message({
+        kind: 'question',
+        purpose: 'information',
+        ackRequired: false,
+        acceptedReplyId: 'r',
+      }),
       reader,
     ),
   ).toBe(true)

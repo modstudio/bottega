@@ -28,10 +28,7 @@ function rootAddressesReader(message: BoardRelayMessage, reader: BoardRelayReade
   )
 }
 
-export function boardRelayInterrupt(
-  message: BoardRelayMessage,
-  reader: BoardRelayReader,
-): boolean {
+export function boardRelayInterrupt(message: BoardRelayMessage, reader: BoardRelayReader): boolean {
   if (message.authorSession === reader.session || message.purpose === 'standing') return false
   if (message.kind === 'reply')
     return message.rootAuthorSession === reader.session && message.addressedReply
