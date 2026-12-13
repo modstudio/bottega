@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Client, InMemoryTransport, SdkErrorCode, SdkHttpError } from '@modelcontextprotocol/client'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { createMcpConnectProxy, type McpConnectUpstream, mcpConnectCommand } from './mcp-connect.ts'
 
 function upstream(overrides: Partial<McpConnectUpstream> = {}): McpConnectUpstream {
@@ -172,7 +173,7 @@ test('a rejected bearer names its config path without exposing the value', async
     },
   )
   expect(errors).toEqual([
-    'MCP connect for fixture could not start: authorization from config fixture/mcp/token was rejected; run bottega config set fixture/mcp/token',
+    `MCP connect for fixture could not start: authorization from config fixture/mcp/token was rejected; run ${PLATFORM_SLUG} config set fixture/mcp/token`,
   ])
   expect(errors.join('\n')).not.toContain('fixture-rejected-value')
 })

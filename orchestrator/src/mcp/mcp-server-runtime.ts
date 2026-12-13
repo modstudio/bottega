@@ -79,8 +79,15 @@ export async function resolveRuntimeMcpServerTarget(
   }
   const selected = matching[0]
   const declarations = declared.map(({ declaration }) => declaration)
-  if (!selected)
-    return resolveMcpServerWithConfigRead(declarations, serverName, async () => undefined)
+  if (!selected) {
+    const unresolved = await resolveMcpServerWithConfigRead(
+      declarations,
+      serverName,
+      async () => undefined,
+    )
+    if (unresolved.kind === 'resolved') throw new Error('unselected MCP server resolved')
+    return unresolved
+  }
   const read =
     dependencies.read ??
     (async (path: string, project: string) => runtimeMcpConfigValue(path, project))

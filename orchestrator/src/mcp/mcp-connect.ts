@@ -17,6 +17,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
+import { probeSecrets, sanitizeProbeError } from './mcp-probe.ts'
 import {
   type ProjectToolPolicy,
   type ReaderToolDecision,
@@ -30,11 +31,10 @@ import {
   runtimeMcpConfigValue,
 } from './mcp-server-runtime.ts'
 import {
-  connectMcpToolClient,
   type ConnectedMcpToolClient,
+  connectMcpToolClient,
   type McpToolListLaunch,
 } from './mcp-tool-list.ts'
-import { probeSecrets, sanitizeProbeError } from './mcp-probe.ts'
 
 const MCP_CONNECT_LIST_TIMEOUT_MS = 8_000
 const MCP_CONNECT_CALL_TIMEOUT_MS = 2 * 60_000
@@ -115,7 +115,10 @@ export async function createMcpConnectProxy(
     ...(upstream.capabilities.tools ? { tools: {} } : {}),
     ...(upstream.capabilities.resources ? { resources: {} } : {}),
   }
-  const server = new Server({ name: 'bottega-mcp-connect', version: '0.1.0' }, { capabilities })
+  const server = new Server(
+    { name: `${PLATFORM_SLUG}-mcp-connect`, version: '0.1.0' },
+    { capabilities },
+  )
   if (upstream.capabilities.tools) {
     server.setRequestHandler('tools/list', async () => ({ tools }))
     server.setRequestHandler('tools/call', async (request) => {
@@ -249,7 +252,9 @@ const mcpConnectDependencies: McpConnectDependencies = {
   readConfig: (path, project) => runtimeMcpConfigValue(path, project),
   projectByName,
   connect: connectMcpToolClient,
-  serve: (proxy) => serveStdio(() => proxy.server),
+  serve: (proxy) => {
+    serveStdio(() => proxy.server)
+  },
   environment: process.env,
   warn: (line) => console.error(line),
 }
@@ -271,6 +276,21 @@ function commandPolicy(options: McpConnectOptions): ProjectToolPolicy | null {
   return options.policy
 }
 
+function connectProjects(
+  target: Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>,
+  options: McpConnectOptions,
+  dependencies: McpConnectDependencies,
+): { policyProject: McpConnectProject | null; cwd: string } {
+  const owner = dependencies.projectByName(target.project)
+  if (!owner) throw new Error(`project ${JSON.stringify(target.project)} is not registered`)
+  const policyProject = options.project ? dependencies.projectByName(options.project) : null
+  if (options.project && !policyProject)
+    throw new Error(`project ${JSON.stringify(options.project)} is not registered`)
+  const cwd =
+    policyProject && options.tree ? runTreePath(options.tree, policyProject.path) : owner.path
+  return { policyProject, cwd }
+}
+
 async function serveMcpConnect(
   serverName: string,
   options: McpConnectOptions,
@@ -279,16 +299,10 @@ async function serveMcpConnect(
   const policy = commandPolicy(options)
   const target = await dependencies.resolveTarget(serverName)
   if (target.kind === 'refused') throw new Error(target.message)
-  const owner = dependencies.projectByName(target.project)
-  if (!owner) throw new Error(`project ${JSON.stringify(target.project)} is not registered`)
-  const policyProject = options.project ? dependencies.projectByName(options.project) : null
-  if (options.project && !policyProject)
-    throw new Error(`project ${JSON.stringify(options.project)} is not registered`)
-  const cwd =
-    policyProject && options.tree ? runTreePath(options.tree, policyProject.path) : owner.path
+  const { policyProject, cwd } = connectProjects(target, options, dependencies)
   const { launch, authPath } = launchForTarget(target, cwd, dependencies.readConfig)
   const environment = readerMcpUpstreamEnvironment(dependencies.environment, undefined)
-  const secrets = probeSecrets(launch)
+  const secrets = probeSecrets({ name: serverName, ...launch })
   let connected: ConnectedMcpToolClient
   try {
     connected = await dependencies.connect(launch, environment)
