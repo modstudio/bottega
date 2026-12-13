@@ -75,7 +75,6 @@ export const sharedModules: ArchitectureModule[] = [
     '@decimalturn/toml-patch',
     'node:fs',
     'node:path',
-    'zod',
     './autonomy.ts',
     './brand.ts',
     './config-directory.ts',
