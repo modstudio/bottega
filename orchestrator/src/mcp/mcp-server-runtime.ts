@@ -11,7 +11,11 @@ import { resolveMcpServerWithConfigRead } from '../../../shared/mcp-server-resol
 import { runtimeConfigValueText } from '../config-store/runtime.ts'
 import type { Project } from '../project/projects.ts'
 import { projects } from '../project/projects.ts'
-import { assertWorkerMcpServerAccess } from './mcp-worker-access.ts'
+import {
+  assertWorkerMcpHeadersAccess,
+  assertWorkerMcpServerAccess,
+  type WorkerAccessDependencies,
+} from './mcp-worker-access.ts'
 
 export type DeclaredMcpServer = { declaration: McpServerDeclaration; project: string }
 
@@ -52,8 +56,10 @@ export async function resolveRuntimeMcpServer(
   dependencies: {
     declarations?: () => DeclaredMcpServer[]
     read?: (path: string, project: string) => Promise<string | undefined>
+    workerAccess?: Partial<WorkerAccessDependencies>
   } = {},
 ): Promise<McpServerResolution> {
+  assertWorkerMcpHeadersAccess(dependencies.workerAccess)
   const resolution = await resolveRuntimeMcpServerTarget(serverName, dependencies)
   return resolution.kind === 'refused'
     ? resolution
@@ -66,9 +72,10 @@ export async function resolveRuntimeMcpServerTarget(
   dependencies: {
     declarations?: () => DeclaredMcpServer[]
     read?: (path: string, project: string) => Promise<string | undefined>
+    workerAccess?: Partial<WorkerAccessDependencies>
   } = {},
 ): Promise<RuntimeMcpServerResolution> {
-  assertWorkerMcpServerAccess(serverName)
+  assertWorkerMcpServerAccess(serverName, dependencies.workerAccess)
   const declared = (dependencies.declarations ?? registeredMcpServers)()
   const matching = declared.filter(({ declaration }) => declaration.name === serverName)
   if (matching.length > 1) {

@@ -20,15 +20,6 @@ export const mcpModules: McpModule[] = [
     '../project/projects.ts',
     './mcp-worker-access.ts',
   ]),
-  module('hub/src/mcp-server-runtime.ts', [
-    '../../shared/brand.ts',
-    '../../shared/config-client.ts',
-    '../../shared/config-store-read.ts',
-    '../../shared/mcp-server-resolver.ts',
-    '../../shared/record-session.ts',
-    './mcp-config-reader.ts',
-    './projects.ts',
-  ]),
   module('orchestrator/src/mcp/mcp-config-tools.ts', [
     '@modelcontextprotocol/server',
     'zod',
@@ -215,6 +206,7 @@ export const mcpModules: McpModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/caller-classification.ts',
     '../database/db.ts',
+    '../jobs/jobs.ts',
     '../project/projects.ts',
     '../run/run-identifier.ts',
   ]),

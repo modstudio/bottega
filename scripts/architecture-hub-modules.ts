@@ -1,10 +1,15 @@
 import { noteEvaluationModuleSpecs } from './architecture-note-evaluation-modules.ts'
+import { hubMcpServerRuntimeAllowed } from './architecture-hub-mcp-modules.ts'
 
 export const hubModuleSpecs = [
   ...noteEvaluationModuleSpecs,
   {
     file: 'hub/src/mcp-config-reader.ts',
     allowed: ['../../shared/config-store-read.ts', '../../shared/mcp-server-resolver.ts'],
+  },
+  {
+    file: 'hub/src/mcp-server-runtime.ts',
+    allowed: hubMcpServerRuntimeAllowed,
   },
   {
     file: 'hub/src/orch-view.ts',

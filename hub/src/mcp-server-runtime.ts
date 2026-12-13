@@ -29,6 +29,21 @@ const defaults: HubMcpResolverDependencies = {
   register: projects,
 }
 
+/** Return the declaration selected by the hub resolver. */
+export function hubMcpServerDeclaration(
+  server: string,
+  register: readonly RegisteredProject[] = projects(),
+): McpServerDeclaration | null {
+  return (
+    register
+      .flatMap(
+        (project) =>
+          (project.settings as { mcp?: { servers?: McpServerDeclaration[] } }).mcp?.servers ?? [],
+      )
+      .find(({ name }) => name === server) ?? null
+  )
+}
+
 /** Resolve one registered declaration and preserve the shared resolver's path-specific refusal. */
 export async function resolveHubMcpServer(
   server: string,

@@ -5,6 +5,7 @@ import { realpathSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { isWorkerEnvironment } from '../../../shared/caller-classification.ts'
 import { db } from '../database/db.ts'
+import { resolveRecordedRunJob } from '../jobs/jobs.ts'
 import {
   type Project,
   projectByName,
@@ -18,9 +19,12 @@ export type WorkerMcpRun = {
   number: number
   project: string
   tree: string | null
+  job: string
+  branch: string | null
+  minted_branch: string | null
 }
 
-type WorkerAccessDependencies = {
+export type WorkerAccessDependencies = {
   environment: Record<string, string | undefined>
   run(identifier: string): WorkerMcpRun | null
   project(name: string): Project | null
@@ -35,11 +39,54 @@ function recordedRun(identifier: string): WorkerMcpRun | null {
   if (!id) return null
   const row = database
     .query(
-      `SELECT r.record_id AS id,r.number,p.name AS project,COALESCE(r.worktree,r.cwd) AS tree
+      `SELECT r.record_id AS id,r.number,p.name AS project,COALESCE(r.worktree,r.cwd) AS tree,
+              r.job,r.branch,r.minted_branch
        FROM run r JOIN project p ON p.record_id=r.project_record_id WHERE r.record_id=?`,
     )
     .get(id) as WorkerMcpRun | null
   return row ?? null
+}
+
+const WORKER_LAUNCH_ENTRY_ADVICE =
+  'a worker reaches project servers only through its launch entries'
+
+function workerRun(deps: WorkerAccessDependencies): WorkerMcpRun | null {
+  if (!isWorkerEnvironment(deps.environment)) return null
+  const identifier = deps.environment.BOTTEGA_RUN_ID?.trim()
+  const run = identifier ? deps.run(identifier) : null
+  if (!run)
+    throw new Error(
+      `worker MCP access requires a resolvable BOTTEGA_RUN_ID; ${WORKER_LAUNCH_ENTRY_ADVICE}`,
+    )
+  return run
+}
+
+/** Require a worker connect invocation to use no more authority than its recorded run. */
+export function assertWorkerMcpConnectPolicy(
+  policy: 'reader' | 'writer' | null,
+  overrides: Partial<WorkerAccessDependencies> = {},
+): WorkerMcpRun | null {
+  const deps = { ...defaults, ...overrides }
+  const run = workerRun(deps)
+  if (!run) return null
+  if (!policy)
+    throw new Error(`worker MCP connect requires --policy; ${WORKER_LAUNCH_ENTRY_ADVICE}`)
+  if (policy === 'writer' && !resolveRecordedRunJob(run).writesRepo)
+    throw new Error(
+      `worker run ${run.number} does not write the repository and may not use --policy writer; ${WORKER_LAUNCH_ENTRY_ADVICE}`,
+    )
+  return run
+}
+
+/** Workers receive authenticated MCP only through their policy-filtered launch entries. */
+export function assertWorkerMcpHeadersAccess(
+  overrides: Partial<WorkerAccessDependencies> = {},
+): void {
+  const deps = { ...defaults, ...overrides }
+  if (!isWorkerEnvironment(deps.environment)) return
+  throw new Error(
+    'MCP headers are unavailable in a worker; a worker reaches project servers only through its launch entries',
+  )
 }
 
 function recordedProjectTrees(name: string): string[] {
@@ -69,13 +116,8 @@ export function assertWorkerMcpServerAccess(
   overrides: Partial<WorkerAccessDependencies> = {},
 ): WorkerMcpRun | null {
   const deps = { ...defaults, ...overrides }
-  if (!isWorkerEnvironment(deps.environment)) return null
-  const identifier = deps.environment.BOTTEGA_RUN_ID?.trim()
-  const run = identifier ? deps.run(identifier) : null
-  if (!run)
-    throw new Error(
-      `worker MCP access requires a resolvable BOTTEGA_RUN_ID; retry from the recorded worker run`,
-    )
+  const run = workerRun(deps)
+  if (!run) return null
   const project = deps.project(run.project)
   if (!project)
     throw new Error(

@@ -35,7 +35,7 @@ import {
   type McpToolListLaunch,
 } from './mcp-tool-list.ts'
 import { mcpUpstreamEnvironment } from './mcp-upstream-runtime.ts'
-import { authorizedMcpPolicyTree } from './mcp-worker-access.ts'
+import { assertWorkerMcpConnectPolicy, authorizedMcpPolicyTree } from './mcp-worker-access.ts'
 
 const MCP_CONNECT_LIST_TIMEOUT_MS = 8_000
 const MCP_CONNECT_CALL_TIMEOUT_MS = 2 * 60_000
@@ -346,6 +346,10 @@ type McpConnectDependencies = {
   ): Promise<ConnectedMcpToolClient>
   serve(proxy: McpConnectProxy, onClose: () => void): McpConnectServeHandle
   environment: Record<string, string | undefined>
+  authorizePolicy(
+    policy: ProjectToolPolicy | null,
+    environment: Record<string, string | undefined>,
+  ): void
   warn(line: string): void
   authorizeTree(tree: string, project: string): string
 }
@@ -360,6 +364,8 @@ const mcpConnectDependencies: McpConnectDependencies = {
     return serveStdio(() => proxy.server)
   },
   environment: process.env,
+  authorizePolicy: (policy, environment) =>
+    void assertWorkerMcpConnectPolicy(policy, { environment }),
   warn: (line) => console.error(line),
   authorizeTree: authorizedMcpPolicyTree,
 }
@@ -404,6 +410,7 @@ async function serveMcpConnect(
   dependencies: McpConnectDependencies,
 ): Promise<void> {
   const policy = commandPolicy(options)
+  dependencies.authorizePolicy(policy, dependencies.environment)
   const target = await dependencies.resolveTarget(serverName)
   if (target.kind === 'refused') throw new Error(target.message)
   const { policyProject, cwd } = connectProjects(target, options, dependencies)

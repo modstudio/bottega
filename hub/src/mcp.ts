@@ -7,19 +7,11 @@ import {
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { type ConfigClient, configClient } from '../../shared/config-client.ts'
-import {
-  activeConfigProject,
-  type ConfigProject,
-  type ConfigValueOpener,
-  type ConfigValueRecordReadClient,
-  createHostedConfigStoreReadDeps,
-  createHostedConfigValueOpener,
-} from '../../shared/config-store-read.ts'
+import type { McpServerDeclaration, McpServerResolution } from '../../shared/mcp-server-resolver.ts'
 import { readRecordSessionTokenAsync } from '../../shared/record-session.ts'
 import { containsSecretShaped } from '../../shared/secret-shaped.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
-import { hubMcpConfigReader } from './mcp-config-reader.ts'
+import { hubMcpServerDeclaration, resolveHubMcpServer } from './mcp-server-runtime.ts'
 
 class McpError extends Error {
   override name = 'McpError'
@@ -296,16 +288,14 @@ function initializeProtocolVersion(message: Record<string, unknown>): string | n
  */
 type CredentialDependencies = {
   readToken?: () => Promise<string | null>
-  hosted?: () => ConfigClient
-  record?: (token: string) => ConfigValueRecordReadClient
-  project?: (client: ConfigClient) => Promise<ConfigProject>
-  opener?: (client: ConfigClient) => ConfigValueOpener
+  resolveServer?: (server: string) => Promise<McpServerResolution>
+  declaration?: (server: string) => McpServerDeclaration | null
 }
 
 type CredentialPathResolution = {
   path: string
   type: 'url' | 'token'
-  status: 'resolved' | 'missing' | 'blank'
+  status: 'resolved' | 'missing'
   value?: string
 }
 
@@ -328,30 +318,49 @@ async function resolveTrackerCredentials(
   name: string,
   dependencies: CredentialDependencies,
 ): Promise<CredentialResolution> {
-  const paths = trackerCredentialPaths(name)
   const sessionToken = await (dependencies.readToken ?? readRecordSessionTokenAsync)()
   if (!sessionToken)
     return {
       sessionMissing: true,
-      paths: paths.map((path) => ({ ...path, status: 'missing' })),
+      paths: trackerCredentialPaths(name).map((path) => ({ ...path, status: 'missing' })),
     }
-  const hosted = (dependencies.hosted ?? configClient)()
-  const project = await (dependencies.project ?? activeConfigProject)(hosted)
-  const read = createHostedConfigStoreReadDeps(
-    hosted,
-    sessionToken,
-    dependencies.record ? () => dependencies.record!(sessionToken) : undefined,
+  const server = name.toLowerCase()
+  const declaration = (dependencies.declaration ?? hubMcpServerDeclaration)(server)
+  const resolution = await (
+    dependencies.resolveServer ??
+    ((selected: string) => resolveHubMcpServer(selected, { readToken: async () => sessionToken }))
+  )(server)
+  if (!declaration || declaration.kind !== 'http') return { sessionMissing: false, paths: [] }
+  const bearer = Object.entries(declaration.headers).find(
+    ([header, reference]) =>
+      header.toLowerCase() === 'authorization' && reference.scheme === 'Bearer',
   )
-  const open = (dependencies.opener ?? createHostedConfigValueOpener)(hosted)
-  const readConfig = hubMcpConfigReader(read, project, open)
+  const paths: CredentialPathResolution[] = [
+    { path: declaration.url, type: 'url', status: 'resolved' },
+    ...(bearer
+      ? [{ path: bearer[1].path, type: 'token' as const, status: 'resolved' as const }]
+      : []),
+  ]
+  if (resolution.kind === 'refused')
+    return {
+      sessionMissing: false,
+      paths: paths.map((path) =>
+        path.path === resolution.path ? { ...path, status: 'missing' } : path,
+      ),
+    }
+  if (resolution.launch.kind !== 'http') return { sessionMissing: false, paths: [] }
+  const auth = resolution.launch.auth
+  const authorization = auth ? resolution.launch.headers[auth.header] : undefined
   return {
     sessionMissing: false,
-    paths: await Promise.all(
-      paths.map(async (path): Promise<CredentialPathResolution> => {
-        const value = await readConfig(path.path)
-        if (value === undefined) return { ...path, status: 'missing' }
-        return value ? { ...path, status: 'resolved', value } : { ...path, status: 'blank' }
-      }),
+    paths: paths.map((path) =>
+      path.type === 'url'
+        ? { ...path, value: resolution.launch.url }
+        : {
+            ...path,
+            path: auth?.path ?? path.path,
+            ...(authorization ? { value: authorization.slice('Bearer '.length) } : {}),
+          },
     ),
   }
 }
@@ -378,9 +387,8 @@ export function credentialRefusalText(
   const parts: string[] = []
   for (const path of resolution.paths) {
     if (path.status === 'resolved') continue
-    const state = path.status === 'blank' ? 'is stored but blank' : 'did not resolve'
     parts.push(
-      `${path.path} ${state} (set it with: ${PLATFORM_SLUG} config set ${path.path} --type ${path.type})`,
+      `${path.path} did not resolve (set it with: ${PLATFORM_SLUG} config set ${path.path} --type ${path.type})`,
     )
   }
   return parts.length === 0 ? prefix : `${prefix}: ${parts.join('; ')}`

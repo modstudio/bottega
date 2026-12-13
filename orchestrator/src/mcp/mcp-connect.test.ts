@@ -12,6 +12,7 @@ import {
   unsupportedCapabilities,
 } from './mcp-connect.ts'
 import { launchFailure } from './mcp-tool-list.ts'
+import { assertWorkerMcpConnectPolicy } from './mcp-worker-access.ts'
 
 function upstream(overrides: Partial<McpConnectUpstream> = {}): McpConnectUpstream {
   return {
@@ -240,6 +241,65 @@ test('HTTP connect keeps the token out of argv and environment and rereads it in
   )
   expect(reads).toEqual(['fixture/mcp/token', 'fixture/mcp/token', 'fixture/mcp/token'])
   expect(errors).toEqual(['MCP connect for fixture could not start: fixture connection stopped'])
+})
+
+test('worker connect requires and cannot exceed the recorded run policy', async () => {
+  const run = (job: string) => ({
+    id: 'run-a',
+    number: 41,
+    project: 'fixture',
+    tree: '/fixture-tree',
+    job,
+    branch: job === 'implement' ? 'DEV-2845-worker' : null,
+    minted_branch: null,
+  })
+  const authorizePolicy =
+    (job: string) =>
+    (policy: 'reader' | 'writer' | null, environment: Record<string, string | undefined>) =>
+      void assertWorkerMcpConnectPolicy(policy, {
+        environment,
+        run: () => run(job),
+      })
+  for (const fixture of [
+    { job: 'review-lens', options: {}, refusal: 'requires --policy' },
+    {
+      job: 'review-lens',
+      options: { policy: 'writer', project: 'fixture', tree: '/fixture-tree' },
+      refusal: 'does not write the repository',
+    },
+  ] as const) {
+    let resolved = false
+    const errors: string[] = []
+    await mcpConnectCommand('fixture', fixture.options, {
+      environment: { BOTTEGA_RUN_ID: 'run-a' },
+      authorizePolicy: authorizePolicy(fixture.job),
+      resolveTarget: async () => {
+        resolved = true
+        throw new Error('must not resolve')
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    })
+    expect(errors.join('\n')).toContain(fixture.refusal)
+    expect(errors.join('\n')).toContain('only through its launch entries')
+    expect(resolved).toBeFalse()
+  }
+
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'fixture',
+    { policy: 'writer', project: 'fixture', tree: '/fixture-tree' },
+    {
+      environment: { BOTTEGA_RUN_ID: 'run-a' },
+      authorizePolicy: authorizePolicy('implement'),
+      resolveTarget: async () => {
+        throw new Error('writer policy passed')
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(errors.join('\n')).toContain('writer policy passed')
 })
 
 test('a rejected bearer names its config path without exposing the value', async () => {
