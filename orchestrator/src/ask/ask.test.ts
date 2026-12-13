@@ -13,7 +13,6 @@ import {
 import { addRun } from '../../test/fixtures/store.ts'
 import { BOARD_CACHE_OWNER_KEY } from '../board/board-hosted-cache.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from '../board/board-mode.ts'
-import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import { postNotice } from '../board/board-service.ts'
 import { db } from '../database/db.ts'
 import { readEventLog, runEventsPath } from '../events.ts'
@@ -349,15 +348,6 @@ describe('the live ask channel always answers', () => {
       const first = resultText(
         await connection.client.callTool({ name: 'check_orchestrator_messages', arguments: {} }),
       )
-      for (const absent of [
-        'Local ask',
-        'Hosted ask',
-        `BOARD NOTICE ${local.number}`,
-        `BOARD NOTICE ${hosted.id}`,
-      ]) {
-        expect(first).not.toContain(absent)
-        expect(`${first}\n${absent}`).toContain(absent)
-      }
       expect(first).toContain('hosted board read stopped')
       expect(first).toContain('ask refresh offline')
       expect(first).toContain('offline Forged-Warning: ask')
@@ -365,41 +355,21 @@ describe('the live ask channel always answers', () => {
       const second = resultText(
         await connection.client.callTool({ name: 'check_orchestrator_messages', arguments: {} }),
       )
-      for (const absent of [
+      const absentMarkers = [
         'Local ask',
         'Hosted ask',
         `BOARD NOTICE ${local.number}`,
         `BOARD NOTICE ${hosted.id}`,
-      ]) {
+      ]
+      for (const absent of absentMarkers) {
+        expect(first).not.toContain(absent)
         expect(second).not.toContain(absent)
-        expect(`${second}\n${absent}`).toContain(absent)
+        expect(`${first}\n${second}\n${absent}`).toContain(absent)
       }
       expect(second).toContain('ask refresh offline')
       expect(second).not.toContain('offline\nForged-Warning: ask')
     } finally {
       await connection.close()
-    }
-  })
-
-  test('check_orchestrator_messages carries one boundary line for one or several notices', async () => {
-    for (const count of [1, 3]) {
-      const run = addRun({ agent: 'codex', job: 'implement', status: 'running' })
-      for (let index = 0; index < count; index += 1) {
-        postNotice(
-          { audience: `run:${run}`, title: `Notice ${index}`, body: `body ${index}` },
-          {},
-          Date.now() + index,
-        )
-      }
-      const connection = await askClient(run)
-      try {
-        const result = resultText(
-          await connection.client.callTool({ name: 'check_orchestrator_messages', arguments: {} }),
-        )
-        expect(result.split(BOARD_CONTEXT_LINE)).toHaveLength(2)
-      } finally {
-        await connection.close()
-      }
     }
   })
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import {
   createMemoryRecordApiClient,
@@ -162,7 +163,7 @@ test('dispatch and later-turn injection use hosted instead of differing local ro
   expect(initial.prompt).not.toContain('Local prompt')
   expect(initial.prompt).toContain('Hosted prompt')
   expect(initial.prompt).not.toContain('local prompt body')
-  expect(initial.prompt).toContain('bottega board thread')
+  expect(initial.prompt).toContain(`${PLATFORM_SLUG} board thread`)
   expect(initial.prompt).not.toContain('hosted prompt body')
   await markRunBoardNoticesDelivered(root.id, initial.noticeIds)
 
@@ -178,7 +179,7 @@ test('dispatch and later-turn injection use hosted instead of differing local ro
   expect(later.prompt).not.toContain('Local later')
   expect(later.prompt).toContain('Hosted prompt')
   expect(later.prompt).not.toContain('local later body')
-  expect(later.prompt).toContain('bottega board thread')
+  expect(later.prompt).toContain(`${PLATFORM_SLUG} board thread`)
   expect(later.prompt).not.toContain('hosted prompt body')
   await markRunBoardNoticesDelivered(
     root.id,
@@ -212,9 +213,9 @@ test('dispatch board section carries one boundary line for one or several messag
         notice(index + 1, false, new Date(index).toISOString()),
       ),
     )
-    expect(rendered.text.match(new RegExp(BOARD_CONTEXT_LINE.replaceAll('.', '\\.'), 'g'))).toHaveLength(
-      1,
-    )
+    expect(
+      rendered.text.match(new RegExp(BOARD_CONTEXT_LINE.replaceAll('.', '\\.'), 'g')),
+    ).toHaveLength(1)
   }
 })
 

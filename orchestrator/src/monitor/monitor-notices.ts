@@ -9,6 +9,7 @@ import {
   refreshHostedBoard,
   takeHostedBoardVerificationTransition,
 } from '../board/board-hosted-cache.ts'
+import { BOARD_CONTEXT_LINE } from '../board/board-policy.ts'
 import {
   deliveryWarning,
   markBoardDeliveryDelivered,
@@ -17,7 +18,6 @@ import {
 import { requireRealSession } from '../board/board-service.ts'
 import { db, nowIso, openReadOnlyDatabase, writableDb, writeTransaction } from '../database/db.ts'
 import type { MonitorSeverity } from '../review/review-vocabulary.ts'
-import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import {
   abandonedBootstrapConditions,
   askingRuns,

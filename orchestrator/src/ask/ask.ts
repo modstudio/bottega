@@ -952,9 +952,10 @@ export function createAskMcpServer(
           delivery.notices.map((notice) => notice.id),
         )
         const items = [
-          ...(delivery.notices.length ? [BOARD_CONTEXT_LINE] : []),
           ...messages.map((note) => `[message ${note.number}] ${note.body}`),
-          ...delivery.notices.map((notice) => notice.text),
+          ...delivery.notices.map((notice, index) =>
+            index === 0 ? `${BOARD_CONTEXT_LINE}\n\n${notice.text}` : notice.text,
+          ),
           ...(delivery.warning ? [delivery.warning] : []),
         ]
         const body = items.length
