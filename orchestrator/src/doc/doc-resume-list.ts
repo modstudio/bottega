@@ -2,13 +2,22 @@
 /** Lists open resume briefs for the project containing one checkout path. */
 
 import { projectAt } from '../project/projects.ts'
-import { readDocs } from './doc-authoritative-read.ts'
+import { readDoc, readDocs } from './doc-authoritative-read.ts'
 import { parseResumeFrontmatter, resumeAge } from './doc-resume-frontmatter.ts'
 import { resumeTimestampMs } from './doc-resume-write.ts'
 import type { OpenResumeList } from './docs.ts'
 
 type MarkedOpenResumeList = Omit<OpenResumeList, 'open'> & {
   open: Array<OpenResumeList['open'][number] & { writtenWithoutSession?: true }>
+}
+
+/** Reads only the replacement guard needed by the external session-brief writer. */
+export async function readOpenResumeAtAddress(subject: string, slug: string) {
+  const stored = await readDoc('resume', subject, slug)
+  if (!stored) return null
+  const frontmatter = parseResumeFrontmatter(stored.body)
+  if (frontmatter?.status !== 'open') return null
+  return { writtenWithoutSession: frontmatter.written_without_session === 'true' }
 }
 
 export async function readOpenResumes(
