@@ -382,7 +382,9 @@ export type IncomingRequiredRungGuard = {
   warning?: string
 }
 
-export type ReleaseGuardProject = Pick<Project, 'recordId' | 'name' | 'path' | 'settings'>
+export type ReleaseGuardProject = Pick<Project, 'name' | 'path' | 'settings'> & {
+  recordId?: string
+}
 
 export type IncomingRequiredRungDependencies = {
   resolve(ref: string, project: ReleaseGuardProject): string
@@ -424,6 +426,7 @@ const incomingRequiredRungDependencies: IncomingRequiredRungDependencies = {
       },
       hosted: async () => {
         try {
+          if (!project.recordId) return { error: 'project has no hosted record identity' }
           const destinationSpaceId = await requireProjectRecordDestination(
             project.name,
             project.settings,
