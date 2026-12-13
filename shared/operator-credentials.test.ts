@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { retiredConfigPaths } from './config-path-replacements.ts'
+import { replacementConfigPath } from './config-path-replacements.ts'
 import * as operatorCredentials from './operator-credentials.ts'
 import {
   type OperatorCredentialDefinition,
@@ -20,13 +20,12 @@ function isOperatorCredentialDefinition(value: unknown): value is OperatorCreden
 }
 
 test('operator credentials use current display paths in their commands', () => {
-  const retired = new Set(retiredConfigPaths())
   const definitions = Object.values(operatorCredentials).filter(isOperatorCredentialDefinition)
 
   expect(definitions.length).toBeGreaterThan(0)
   for (const definition of definitions) {
     const path = operatorCredentialPath(definition)
-    expect(retired.has(path)).toBeFalse()
+    expect(replacementConfigPath(path)).toBe(path)
     expect(operatorCredentialSetCommand(definition)).toContain(path)
     expect(operatorCredentialResolveCommand(definition)).toContain(path)
   }

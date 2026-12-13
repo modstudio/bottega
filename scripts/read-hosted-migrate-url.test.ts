@@ -6,7 +6,7 @@ test('an unresolved migrate credential names only its current config path', asyn
   const exitCode = await readHostedMigrateUrl({
     outputIsTTY: false,
     resolveCredential: async () => {
-      throw new Error('no project bottega')
+      throw new Error('no project')
     },
     writeError: (message) => stderr.push(message),
   })

@@ -285,6 +285,7 @@ export const ROOT_TEST_FILES = [
   'scripts/record-migration-set.test.ts',
   'scripts/check-record-rehearsal.test.ts',
   'scripts/pull-request-change-base.test.ts',
+  'scripts/read-hosted-migrate-url.test.ts',
   'scripts/record-rehearse.test.ts',
   'scripts/postgres-migration-rls.test.ts',
   'scripts/check-test-placement.test.ts',
