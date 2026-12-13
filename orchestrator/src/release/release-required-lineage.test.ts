@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Project } from '../project/projects.ts'
-import { incomingRequiredRungGuard } from '../release/release-required.ts'
+import { incomingRequiredRungGuard } from './release-required.ts'
 
 test('machine update reports an unfetched commit as cannot-tell without refusing', async () => {
   let now = 0
