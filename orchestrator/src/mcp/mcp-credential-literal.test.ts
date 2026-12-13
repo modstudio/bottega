@@ -108,7 +108,7 @@ test('scans every rendered harness store for credential, environment, and shadow
   )
   writeFileSync(
     codexPath,
-    '[mcp_servers.legacy]\ncommand = "server"\nargs = ["--token", "fixture-value"]\n',
+    '[mcp_servers.legacy]\ncommand = "server"\nargs = ["fixturevaluefixturevalue12"]\n',
   )
   try {
     const findings = harnessMcpFindings({

@@ -109,6 +109,13 @@ function isLiteralBearer(value: string): boolean {
   return /^\s*(?:Bearer|Basic|Token)\s+\S+/i.test(value) && !hasMcpReference(value)
 }
 
+function isTokenLikeValue(value: string): boolean {
+  if (hasMcpReference(value) || hasEnvironmentLaunchReference(value)) return false
+  if (isLiteralBearer(value)) return true
+  if (/^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/.test(value)) return true
+  return value.length >= 20 && /^[A-Za-z0-9_+/=-]+$/.test(value)
+}
+
 function credentialArgumentIndexes(args: readonly string[]): Set<number> {
   const indexes = new Set<number>()
   const credentialFlag = /^--?(?:api[-_]?key|auth|authorization|credential|password|secret|token)$/i
@@ -116,7 +123,7 @@ function credentialArgumentIndexes(args: readonly string[]): Set<number> {
     /^--?(?:api[-_]?key|auth|authorization|credential|password|secret|token)=.+/i
   for (let index = 0; index < args.length; index += 1) {
     const value = args[index]!
-    if (isLiteralBearer(value) || credentialAssignment.test(value)) indexes.add(index)
+    if (isTokenLikeValue(value) || credentialAssignment.test(value)) indexes.add(index)
     if (credentialFlag.test(value) && index + 1 < args.length) indexes.add(index + 1)
   }
   return indexes
@@ -130,13 +137,17 @@ function scanServer(
 ): HarnessMcpFinding[] {
   const config = object(raw)
   const findings: HarnessMcpFinding[] = []
-  const headers = { ...strings(config.headers), ...strings(config.http_headers) }
-  for (const [key, value] of Object.entries(headers)) {
-    const field = `${prefix}.${server}.headers.${key}`
-    if (MCP_CREDENTIAL_KEY_PATTERN.test(key) && hasMcpReference(value)) {
-      findings.push({ code: 'mcp.harness-env-reference', file, server, field })
-    } else if (holdsLiteralCredential(key, value) || isLiteralBearer(value)) {
-      findings.push({ code: 'mcp.harness-credential-literal', file, server, field })
+  for (const [headerField, headers] of [
+    ['headers', strings(config.headers)],
+    ['http_headers', strings(config.http_headers)],
+  ] as const) {
+    for (const [key, value] of Object.entries(headers)) {
+      const field = `${prefix}.${server}.${headerField}.${key}`
+      if (MCP_CREDENTIAL_KEY_PATTERN.test(key) && hasMcpReference(value)) {
+        findings.push({ code: 'mcp.harness-env-reference', file, server, field })
+      } else if (holdsLiteralCredential(key, value) || isLiteralBearer(value)) {
+        findings.push({ code: 'mcp.harness-credential-literal', file, server, field })
+      }
     }
   }
   for (const [key, value] of Object.entries(strings(config.env))) {
@@ -154,7 +165,7 @@ function scanServer(
     : []
   for (const index of credentialArgumentIndexes(args)) {
     const value = args[index]!
-    if (!hasMcpReference(value)) {
+    if (!hasMcpReference(value) && !hasEnvironmentLaunchReference(value)) {
       findings.push({
         code: 'mcp.harness-credential-literal',
         file,
