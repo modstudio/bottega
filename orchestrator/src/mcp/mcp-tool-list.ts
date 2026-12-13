@@ -5,7 +5,11 @@
  */
 
 import type { Stream } from 'node:stream'
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import {
+  type AuthProvider,
+  Client,
+  StreamableHTTPClientTransport,
+} from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { redactSecretShapedOutput } from '../secret-shaped-output.ts'
 import { resolveProjectMcpCommand } from './mcp-command.ts'
@@ -65,6 +69,7 @@ export type McpToolListLaunch = {
   cwd?: string
   url?: string
   headers?: Record<string, string>
+  authProvider?: AuthProvider
   env?: Record<string, string>
 }
 
@@ -145,6 +150,7 @@ export async function connectMcpToolClient(
   const transport = launch.url
     ? new StreamableHTTPClientTransport(new URL(launch.url), {
         requestInit: { headers: launch.headers },
+        authProvider: launch.authProvider,
       })
     : stdio
   if (!transport) throw new Error('MCP server has no stored launch definition')

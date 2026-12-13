@@ -320,6 +320,20 @@ function registerMcpServers(program: Command): void {
       (await import('../mcp/mcp-commands.ts')).mcpHeadersCommand(server, presentation),
     )
   program
+    .command('mcp-connect <server>', { hidden: true })
+    .description('serve a declared MCP server over stdio')
+    .option('--policy <policy>', 'filter tools with the reader or writer policy')
+    .option('--project <project>', 'project whose tool policy is applied')
+    .option('--tree <path>', 'run tree used by a policy-filtered launch')
+    .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      `\nWithout --policy, tools and resources are relayed unchanged. --policy requires --project and --tree. Example: ${PLATFORM_SLUG} mcp connect stopal`,
+    )
+    .action(async (server: string, options: { policy?: string; project?: string; tree?: string }) =>
+      (await import('../mcp/mcp-connect.ts')).mcpConnectCommand(server, options),
+    )
+  program
     .command('ask-server')
     .description('serve the worker question channel')
     .allowExcessArguments(false)

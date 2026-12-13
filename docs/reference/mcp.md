@@ -6,6 +6,7 @@ model-context-protocol services
 
 - [bottega mcp](#bottega-mcp)
 - [bottega mcp ask-server](#bottega-mcp-ask-server)
+- [bottega mcp connect](#bottega-mcp-connect)
 - [bottega mcp headers](#bottega-mcp-headers)
 - [bottega mcp serve](#bottega-mcp-serve)
 
@@ -18,6 +19,7 @@ model-context-protocol services
 ### Related
 
 - [bottega mcp ask-server](./mcp.md#bottega-mcp-ask-server)
+- [bottega mcp connect](./mcp.md#bottega-mcp-connect)
 - [bottega mcp headers](./mcp.md#bottega-mcp-headers)
 - [bottega mcp serve](./mcp.md#bottega-mcp-serve)
 
@@ -26,6 +28,22 @@ model-context-protocol services
 **Synopsis:** `bottega mcp ask-server`
 
 serve the worker question channel
+
+### Related
+
+- [bottega mcp](./mcp.md#bottega-mcp)
+
+## bottega mcp connect
+
+**Synopsis:** `bottega mcp connect <server> [--policy <policy>] [--project <project>] [--tree <path>]`
+
+serve a declared MCP server over stdio
+
+### Options
+
+- `--policy <policy>`: filter tools with the reader or writer policy
+- `--project <project>`: project whose tool policy is applied
+- `--tree <path>`: run tree used by a policy-filtered launch
 
 ### Related
 

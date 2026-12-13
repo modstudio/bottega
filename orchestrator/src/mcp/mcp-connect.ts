@@ -1,0 +1,398 @@
+// concern: mcp-connect
+/** Serves one declared MCP server over stdio, optionally applying a project tool policy. */
+
+import {
+  type AuthProvider,
+  type CallToolResult,
+  type ReadResourceResult,
+  type Resource,
+  type ResourceTemplateType,
+  SdkHttpError,
+  type ServerCapabilities,
+  type Tool,
+} from '@modelcontextprotocol/client'
+import { Server } from '@modelcontextprotocol/server'
+import { serveStdio } from '@modelcontextprotocol/server/stdio'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { missingMcpConfigMessage } from '../../../shared/mcp-server-resolver.ts'
+import type { Project } from '../project/projects.ts'
+import { projectByName } from '../project/projects.ts'
+import { isProjectRelativeStdioServer } from './mcp-command.ts'
+import { probeSecrets, sanitizeProbeError } from './mcp-probe.ts'
+import {
+  type ProjectToolPolicy,
+  type ProjectToolPolicyFacts,
+  projectToolPolicyFacts,
+  readerMayCallTool,
+  refusedToolCall,
+  writerMayCallTool,
+} from './mcp-reader-policy.ts'
+import {
+  type RuntimeMcpServerResolution,
+  resolveRuntimeMcpServerTarget,
+  runtimeMcpConfigValue,
+} from './mcp-server-runtime.ts'
+import {
+  type ConnectedMcpToolClient,
+  connectMcpToolClient,
+  type McpToolListLaunch,
+} from './mcp-tool-list.ts'
+import { mcpUpstreamEnvironment, runTreePath } from './mcp-upstream-runtime.ts'
+
+const MCP_CONNECT_LIST_TIMEOUT_MS = 8_000
+const MCP_CONNECT_CALL_TIMEOUT_MS = 2 * 60_000
+
+type McpConnectCapabilities = {
+  tools: boolean
+  resources: boolean
+  unsupported: string[]
+}
+
+export type McpConnectUpstream = {
+  capabilities: McpConnectCapabilities
+  listTools(cursor: string | undefined): Promise<{ tools: Tool[]; nextCursor?: string }>
+  callTool(name: string, args: Record<string, unknown>): Promise<CallToolResult>
+  listResources(cursor: string | undefined): Promise<{ resources: Resource[]; nextCursor?: string }>
+  listResourceTemplates(
+    cursor: string | undefined,
+  ): Promise<{ resourceTemplates: ResourceTemplateType[]; nextCursor?: string }>
+  readResource(uri: string): Promise<ReadResourceResult>
+  close(): Promise<void>
+}
+
+export type McpConnectProxy = {
+  server: Server
+  close(): Promise<void>
+}
+
+function permitted(tool: Tool, filtered: ProjectToolPolicyFacts | null): boolean {
+  if (!filtered) return true
+  const decision = {
+    ...filtered.facts,
+    name: tool.name,
+    readOnlyHint: tool.annotations?.readOnlyHint,
+  }
+  return filtered.policy === 'reader' ? readerMayCallTool(decision) : writerMayCallTool(decision)
+}
+
+async function listedTools(
+  upstream: McpConnectUpstream,
+  filtered: ProjectToolPolicyFacts | null,
+): Promise<Tool[]> {
+  if (!upstream.capabilities.tools) return []
+  const tools: Tool[] = []
+  let cursor: string | undefined
+  do {
+    const page = await upstream.listTools(cursor)
+    tools.push(...page.tools.filter((tool) => permitted(tool, filtered)))
+    cursor = page.nextCursor
+  } while (cursor)
+  return tools
+}
+
+/** Build the downstream server with the upstream's relayed tools and resources. */
+export async function createMcpConnectProxy(
+  upstream: McpConnectUpstream,
+  filtered: ProjectToolPolicyFacts | null = null,
+  secrets: string[] = [],
+): Promise<McpConnectProxy> {
+  const tools = await listedTools(upstream, filtered)
+  const allowed = new Set(tools.map(({ name }) => name))
+  const capabilities = {
+    ...(upstream.capabilities.tools ? { tools: {} } : {}),
+    ...(upstream.capabilities.resources ? { resources: {} } : {}),
+  }
+  const server = new Server(
+    { name: `${PLATFORM_SLUG}-mcp-connect`, version: '0.1.0' },
+    { capabilities },
+  )
+  if (upstream.capabilities.tools) {
+    server.setRequestHandler('tools/list', async () => ({ tools }))
+    server.setRequestHandler('tools/call', async (request) => {
+      const { name, arguments: args } = request.params
+      if (filtered && !allowed.has(name)) return refusedToolCall(name, filtered.policy)
+      return relayRequest(() => upstream.callTool(name, args ?? {}), secrets)
+    })
+  }
+  if (upstream.capabilities.resources) {
+    server.setRequestHandler('resources/list', async (request) =>
+      relayRequest(() => upstream.listResources(request.params?.cursor), secrets),
+    )
+    server.setRequestHandler('resources/templates/list', async (request) =>
+      relayRequest(() => upstream.listResourceTemplates(request.params?.cursor), secrets),
+    )
+    server.setRequestHandler('resources/read', async (request) =>
+      relayRequest(() => upstream.readResource(request.params.uri), secrets),
+    )
+  }
+  return {
+    server,
+    close: async () => {
+      await server.close().catch(() => undefined)
+      await upstream.close().catch(() => undefined)
+    },
+  }
+}
+
+function sanitizedRelayError(error: unknown, secrets: string[]): Error & { data?: string } {
+  const message = sanitizeProbeError(String((error as Error)?.message ?? error), secrets)
+  const sanitized = new Error(message) as Error & { data?: string }
+  if (error && typeof error === 'object' && 'data' in error) {
+    const data = (error as { data?: unknown }).data
+    const rendered = typeof data === 'string' ? data : JSON.stringify(data)
+    if (rendered !== undefined) sanitized.data = sanitizeProbeError(rendered, secrets)
+  }
+  return sanitized
+}
+
+async function relayRequest<T>(request: () => Promise<T>, secrets: string[]): Promise<T> {
+  try {
+    return await request()
+  } catch (error) {
+    throw sanitizedRelayError(error, secrets)
+  }
+}
+
+export function unsupportedCapabilities(capabilities: ServerCapabilities | undefined): string[] {
+  if (!capabilities) return []
+  const advertised = capabilities as Record<string, unknown>
+  return ['prompts', 'sampling', 'elicitation'].filter((name) => advertised[name] !== undefined)
+}
+
+function clientUpstream(connected: ConnectedMcpToolClient): McpConnectUpstream {
+  const options = (timeout: number) => ({ signal: AbortSignal.timeout(timeout), timeout })
+  const capabilities = connected.client.getServerCapabilities()
+  return {
+    capabilities: {
+      tools: capabilities?.tools !== undefined,
+      resources: capabilities?.resources !== undefined,
+      unsupported: unsupportedCapabilities(capabilities),
+    },
+    listTools: (cursor) =>
+      connected.client.listTools({ cursor }, options(MCP_CONNECT_LIST_TIMEOUT_MS)),
+    callTool: (name, args) =>
+      connected.client.callTool({ name, arguments: args }, options(MCP_CONNECT_CALL_TIMEOUT_MS)),
+    listResources: (cursor) =>
+      connected.client.listResources({ cursor }, options(MCP_CONNECT_LIST_TIMEOUT_MS)),
+    listResourceTemplates: (cursor) =>
+      connected.client.listResourceTemplates({ cursor }, options(MCP_CONNECT_LIST_TIMEOUT_MS)),
+    readResource: (uri) =>
+      connected.client.readResource({ uri }, options(MCP_CONNECT_CALL_TIMEOUT_MS)),
+    close: connected.close,
+  }
+}
+
+function sdkHttpErrorInChain(error: unknown): SdkHttpError | null {
+  const seen = new Set<unknown>()
+  let current = error
+  while (current && !seen.has(current)) {
+    if (current instanceof SdkHttpError) return current
+    seen.add(current)
+    current = (current as { cause?: unknown }).cause
+  }
+  return null
+}
+
+function authProvider(
+  path: string,
+  project: string,
+  read: (path: string, project: string) => Promise<string | undefined>,
+  secrets: string[],
+): AuthProvider {
+  const token = async () => {
+    const value = await read(path, project)
+    if (value === undefined) throw new Error(missingMcpConfigMessage(path))
+    if (value) secrets.push(value)
+    return value
+  }
+  return {
+    token,
+    onUnauthorized: async () => {
+      await token()
+    },
+  }
+}
+
+function launchForTarget(
+  target: Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>,
+  cwd: string,
+  read: (path: string, project: string) => Promise<string | undefined>,
+  secrets: string[],
+): { launch: McpToolListLaunch; authPath: string | null; secretPaths: string[] } {
+  if (target.launch.kind === 'stdio') {
+    return {
+      launch: {
+        command: target.launch.command,
+        args: target.launch.args,
+        env: target.launch.env,
+        cwd,
+      },
+      authPath: null,
+      secretPaths: [],
+    }
+  }
+  const bearer = target.launch.auth
+  const headers = Object.fromEntries(
+    Object.entries(target.launch.headers).filter(([name]) => name !== bearer?.header),
+  )
+  return {
+    launch: {
+      url: target.launch.url,
+      headers,
+      ...(bearer ? { authProvider: authProvider(bearer.path, target.project, read, secrets) } : {}),
+    },
+    authPath: bearer?.path ?? null,
+    secretPaths: target.launch.secretPaths,
+  }
+}
+
+type McpConnectProject = Pick<Project, 'name' | 'path' | 'settings'>
+
+type McpConnectServeHandle = { close(): Promise<void> }
+
+type McpConnectDependencies = {
+  resolveTarget(server: string): Promise<RuntimeMcpServerResolution>
+  readConfig(path: string, project: string): Promise<string | undefined>
+  projectByName(name: string): McpConnectProject | null
+  connect(
+    launch: McpToolListLaunch,
+    environment: Record<string, string>,
+  ): Promise<ConnectedMcpToolClient>
+  serve(proxy: McpConnectProxy, onClose: () => void): McpConnectServeHandle
+  environment: Record<string, string | undefined>
+  warn(line: string): void
+}
+
+const mcpConnectDependencies: McpConnectDependencies = {
+  resolveTarget: resolveRuntimeMcpServerTarget,
+  readConfig: (path, project) => runtimeMcpConfigValue(path, project),
+  projectByName,
+  connect: connectMcpToolClient,
+  serve: (proxy, onClose) => {
+    proxy.server.onclose = onClose
+    return serveStdio(() => proxy.server)
+  },
+  environment: process.env,
+  warn: (line) => console.error(line),
+}
+
+type McpConnectOptions = {
+  policy?: string
+  project?: string
+  tree?: string
+}
+
+function commandPolicy(options: McpConnectOptions): ProjectToolPolicy | null {
+  const any =
+    options.policy !== undefined || options.project !== undefined || options.tree !== undefined
+  if (!any) return null
+  if (options.policy !== 'reader' && options.policy !== 'writer')
+    throw new Error('--policy must be reader or writer')
+  if (!options.project) throw new Error('--project is required with --policy')
+  if (!options.tree) throw new Error('--tree is required with --policy')
+  return options.policy
+}
+
+function connectProjects(
+  target: Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>,
+  options: McpConnectOptions,
+  dependencies: McpConnectDependencies,
+): { policyProject: McpConnectProject | null; cwd: string } {
+  const owner = dependencies.projectByName(target.project)
+  if (!owner) throw new Error(`project ${JSON.stringify(target.project)} is not registered`)
+  const policyProject = options.project ? dependencies.projectByName(options.project) : null
+  if (options.project && !policyProject)
+    throw new Error(`project ${JSON.stringify(options.project)} is not registered`)
+  const cwd =
+    policyProject && options.tree ? runTreePath(options.tree, policyProject.path) : owner.path
+  return { policyProject, cwd }
+}
+
+async function serveMcpConnect(
+  serverName: string,
+  options: McpConnectOptions,
+  dependencies: McpConnectDependencies,
+): Promise<void> {
+  const policy = commandPolicy(options)
+  const target = await dependencies.resolveTarget(serverName)
+  if (target.kind === 'refused') throw new Error(target.message)
+  const { policyProject, cwd } = connectProjects(target, options, dependencies)
+  const secrets = probeSecrets({ name: serverName, ...target.launch })
+  if (policy && target.launch.kind === 'stdio' && isProjectRelativeStdioServer(target.launch))
+    throw new Error(
+      `declared stdio server ${JSON.stringify(serverName)} may not use a project-relative command with --policy`,
+    )
+  const { launch, authPath, secretPaths } = launchForTarget(
+    target,
+    cwd,
+    dependencies.readConfig,
+    secrets,
+  )
+  const environment = mcpUpstreamEnvironment(dependencies.environment, undefined)
+  let connected: ConnectedMcpToolClient
+  try {
+    connected = await dependencies.connect(launch, environment)
+  } catch (error) {
+    if (authPath && sdkHttpErrorInChain(error)?.status === 401)
+      throw new Error(
+        `authorization from config ${authPath} was rejected; run ${PLATFORM_SLUG} config set ${authPath}`,
+      )
+    const rejectedPath = secretPaths[0]
+    if (rejectedPath && sdkHttpErrorInChain(error)?.status === 401)
+      throw new Error(
+        `authorization from config ${rejectedPath} was rejected; run ${PLATFORM_SLUG} config set ${rejectedPath}`,
+      )
+    throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))
+  }
+  const upstream = clientUpstream(connected)
+  if (upstream.capabilities.unsupported.length)
+    dependencies.warn(
+      `MCP server ${JSON.stringify(serverName)} advertises capabilities mcp connect does not relay: ${upstream.capabilities.unsupported.join(', ')}`,
+    )
+  const filtered =
+    policy && policyProject ? projectToolPolicyFacts(policyProject, serverName, policy) : null
+  let proxy: McpConnectProxy
+  try {
+    proxy = await createMcpConnectProxy(upstream, filtered, secrets)
+  } catch (error) {
+    await connected.close().catch(() => undefined)
+    throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))
+  }
+  let handle: McpConnectServeHandle | undefined
+  let closing: Promise<void> | undefined
+  const close = () =>
+    (closing ??= (async () => {
+      await proxy.close()
+      await handle?.close().catch(() => undefined)
+    })())
+  try {
+    handle = dependencies.serve(proxy, () => void close())
+  } catch (error) {
+    await close()
+    throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))
+  }
+}
+
+type McpConnectCommandDependencies = Partial<McpConnectDependencies> & {
+  error?(line: string): void
+  setExitCode?(code: number): void
+}
+
+/** Thin command boundary that keeps protocol stdout clean and emits one refusal line. */
+export async function mcpConnectCommand(
+  server: string,
+  options: McpConnectOptions = {},
+  overrides: McpConnectCommandDependencies = {},
+): Promise<void> {
+  const dependencies = { ...mcpConnectDependencies, ...overrides }
+  const writeError = overrides.error ?? ((line: string) => console.error(line))
+  const setExitCode = overrides.setExitCode ?? ((code: number) => (process.exitCode = code))
+  try {
+    await serveMcpConnect(server, options, dependencies)
+  } catch (error) {
+    writeError(
+      `MCP connect for ${server} could not start: ${String((error as Error)?.message ?? error).replaceAll(/\s+/g, ' ')}`,
+    )
+    setExitCode(1)
+  }
+}

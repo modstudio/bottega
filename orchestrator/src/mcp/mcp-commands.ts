@@ -22,6 +22,8 @@ export async function mcpHeadersCommand(
     dependencies.resolve ?? (await import('./mcp-server-runtime.ts')).resolveRuntimeMcpServer
   const resolution = await resolve(serverName)
   if (resolution.kind === 'refused') throw new Error(resolution.message)
+  if (resolution.launch.kind !== 'http')
+    throw new Error(`MCP server ${JSON.stringify(serverName)} is stdio and has no HTTP headers`)
   presentation.log(JSON.stringify(resolution.launch.headers))
 }
 

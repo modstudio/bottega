@@ -12,7 +12,15 @@ import { runtimeConfigValueText } from '../config-store/runtime.ts'
 import type { Project } from '../project/projects.ts'
 import { projects } from '../project/projects.ts'
 
-type DeclaredMcpServer = { declaration: McpServerDeclaration; project: string }
+export type DeclaredMcpServer = { declaration: McpServerDeclaration; project: string }
+
+export type RuntimeMcpServerResolution =
+  | {
+      kind: 'resolved'
+      project: string
+      launch: Extract<McpServerResolution, { kind: 'resolved' }>['launch']
+    }
+  | Extract<McpServerResolution, { kind: 'refused' }>
 
 export async function runtimeMcpConfigValue(
   path: string,
@@ -45,6 +53,20 @@ export async function resolveRuntimeMcpServer(
     read?: (path: string, project: string) => Promise<string | undefined>
   } = {},
 ): Promise<McpServerResolution> {
+  const resolution = await resolveRuntimeMcpServerTarget(serverName, dependencies)
+  return resolution.kind === 'refused'
+    ? resolution
+    : { kind: 'resolved', launch: resolution.launch }
+}
+
+/** Resolve the unique declaration, its config owner, and its launch values together. */
+export async function resolveRuntimeMcpServerTarget(
+  serverName: string,
+  dependencies: {
+    declarations?: () => DeclaredMcpServer[]
+    read?: (path: string, project: string) => Promise<string | undefined>
+  } = {},
+): Promise<RuntimeMcpServerResolution> {
   const declared = (dependencies.declarations ?? registeredMcpServers)()
   const matching = declared.filter(({ declaration }) => declaration.name === serverName)
   if (matching.length > 1) {
@@ -56,12 +78,26 @@ export async function resolveRuntimeMcpServer(
   }
   const selected = matching[0]
   const declarations = declared.map(({ declaration }) => declaration)
-  if (!selected)
-    return resolveMcpServerWithConfigRead(declarations, serverName, async () => undefined)
+  if (!selected) {
+    const unresolved = await resolveMcpServerWithConfigRead(
+      declarations,
+      serverName,
+      async () => undefined,
+    )
+    if (unresolved.kind === 'resolved') throw new Error('unselected MCP server resolved')
+    return unresolved
+  }
   const read =
     dependencies.read ??
     (async (path: string, project: string) => runtimeMcpConfigValue(path, project))
-  return resolveMcpServerWithConfigRead(declarations, serverName, (path) =>
+  const resolution = await resolveMcpServerWithConfigRead(declarations, serverName, (path) =>
     read(path, selected.project),
   )
+  return resolution.kind === 'refused'
+    ? resolution
+    : {
+        kind: 'resolved',
+        project: selected.project,
+        launch: resolution.launch,
+      }
 }
