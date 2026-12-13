@@ -349,13 +349,14 @@ async function resolveTrackerCredentials(
       ),
     }
   if (resolution.launch.kind !== 'http') return { sessionMissing: false, paths: [] }
-  const auth = resolution.launch.auth
-  const authorization = auth ? resolution.launch.headers[auth.header] : undefined
+  const launch = resolution.launch
+  const auth = launch.auth
+  const authorization = auth ? launch.headers[auth.header] : undefined
   return {
     sessionMissing: false,
     paths: paths.map((path) =>
       path.type === 'url'
-        ? { ...path, value: resolution.launch.url }
+        ? { ...path, value: launch.url }
         : {
             ...path,
             path: auth?.path ?? path.path,
