@@ -36,6 +36,7 @@ test('an already-existing row returns its specific remedy as a typed conflict', 
   expect(revisionConflictBody(error as DocRevisionConflictError)).toEqual({
     error:
       'refusing create for canon/_/revision-test: the row already exists at revision revision-2\n' +
+      'refusal: doc.create-already-exists\n' +
       `cleared by: read the doc, then write it with ${PLATFORM_SLUG} doc set revision-test --scope canon --expect revision-2`,
     code: 'revision-conflict',
     reason: 'already-exists',

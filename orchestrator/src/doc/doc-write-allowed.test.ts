@@ -371,6 +371,7 @@ describe('decideDocRevisionWrite', () => {
       allow: false,
       reason: 'stale-revision',
       refusal: {
+        code: 'doc.update-needs-expected-revision',
         condition: 'refusing canon update at current revision revision-2',
         remedies: [
           {
@@ -403,6 +404,7 @@ describe('decideDocRevisionWrite', () => {
       allow: false,
       reason: 'stale-revision',
       refusal: {
+        code: 'doc.update-needs-expected-revision',
         condition: 'refusing settings update at current revision revision-2',
         remedies: [
           {

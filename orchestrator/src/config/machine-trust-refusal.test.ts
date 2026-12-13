@@ -54,13 +54,13 @@ test('credential trust facts give a revoked machine key the init-new-key repair'
 
 test('revoked machine registration keeps every repair in the named space', () => {
   expect(machineTrustRefusal(keyId, { revokedAt: '2026-11-10T00:00:00.000Z' }, 'named-space')).toBe(
-    `machine key ${keyId} was revoked in this space and cannot be trusted again\ncleared by: on that machine run \`${PLATFORM_SLUG} machine config machine init --space named-space\` to make a new key, then \`${PLATFORM_SLUG} machine config machine register --space named-space\`, and trust the new key with \`${PLATFORM_SLUG} machine config machine trust <keyId> <publicKey> --space named-space\``,
+    `machine key ${keyId} was revoked in this space and cannot be trusted again\nrefusal: config.machine-key-revoked\ncleared by: on that machine run \`${PLATFORM_SLUG} machine config machine init --space named-space\` to make a new key, then \`${PLATFORM_SLUG} machine config machine register --space named-space\`, and trust the new key with \`${PLATFORM_SLUG} machine config machine trust <keyId> <publicKey> --space named-space\``,
   )
 })
 
 test('named-space repair keeps registration and trust in that space', () => {
   expect(machineTrustRefusal(keyId, undefined, 'named-space')).toBe(
-    `machine key ${keyId} is not registered in this space\ncleared by: on that machine run \`${PLATFORM_SLUG} machine config machine register --space named-space\`, then trust it again with \`${PLATFORM_SLUG} machine config machine trust <keyId> <publicKey> --space named-space\``,
+    `machine key ${keyId} is not registered in this space\nrefusal: config.machine-key-unregistered\ncleared by: on that machine run \`${PLATFORM_SLUG} machine config machine register --space named-space\`, then trust it again with \`${PLATFORM_SLUG} machine config machine trust <keyId> <publicKey> --space named-space\``,
   )
 })
 
@@ -83,7 +83,7 @@ test('anchored trust checks the local key before the target key', () => {
       'named-space',
     ),
   ).toBe(
-    `this machine's key ${local} is not listed in the space's machine trust log\ncleared by: on this machine run \`${PLATFORM_SLUG} machine join --space named-space\`, then on a machine the trust log already trusts run \`${PLATFORM_SLUG} machine approve <code> --space named-space\` with the code it prints`,
+    `this machine's key ${local} is not listed in the space's machine trust log\nrefusal: config.local-key-not-in-trust-log\ncleared by: on this machine run \`${PLATFORM_SLUG} machine join --space named-space\`, then on a machine the trust log already trusts run \`${PLATFORM_SLUG} machine approve <code> --space named-space\` with the code it prints`,
   )
   expect(
     anchoredTrustRefusal(
@@ -92,7 +92,7 @@ test('anchored trust checks the local key before the target key', () => {
       'named-space',
     ),
   ).toBe(
-    `the space's machine trust log does not list ${target}\ncleared by: on that machine run \`${PLATFORM_SLUG} machine join --space named-space\`, then on a machine the trust log already trusts run \`${PLATFORM_SLUG} machine approve <code> --space named-space\` with the code it prints`,
+    `the space's machine trust log does not list ${target}\nrefusal: config.key-not-in-trust-log\ncleared by: on that machine run \`${PLATFORM_SLUG} machine join --space named-space\`, then on a machine the trust log already trusts run \`${PLATFORM_SLUG} machine approve <code> --space named-space\` with the code it prints`,
   )
   expect(
     anchoredTrustRefusal(

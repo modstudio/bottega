@@ -8,7 +8,7 @@ import {
   type RecordSpaceMembership,
   recordSpaceMembership,
 } from '../../../shared/record-space-membership.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { shellQuote } from '../../../shared/shell-quote.ts'
 import {
   hostedProjectColumns,
@@ -61,7 +61,8 @@ export function decideProjectLandingBranch(input: {
     return {
       kind: 'refuse',
       reason: renderRefusal(
-        uncodedRefusal(
+        refusal(
+          'project.add-origin-head-probe-failed',
           remote.timedOut
             ? `project add refused: git probe of refs/remotes/origin/HEAD at ${input.path} timed out`
             : `project add refused: git probe of refs/remotes/origin/HEAD at ${input.path} could not be read (git exited ${remote.exitCode})`,
@@ -76,7 +77,8 @@ export function decideProjectLandingBranch(input: {
   return {
     kind: 'refuse',
     reason: renderRefusal(
-      uncodedRefusal(
+      refusal(
+        'project.add-landing-branch-uninferable',
         `project add refused: cannot infer the landing branch of ${input.path}: refs/remotes/origin/HEAD is not set`,
         {
           kind: 'edit',
@@ -89,7 +91,7 @@ export function decideProjectLandingBranch(input: {
 
 export function inferredProjectLandingBranchRegisterRefusal(condition: string): string {
   return renderRefusal(
-    uncodedRefusal(condition, {
+    refusal('project.add-inferred-landing-branch-refused', condition, {
       kind: 'edit',
       text: `pass --settings '{"trunk":"<branch>"}'`,
     }),

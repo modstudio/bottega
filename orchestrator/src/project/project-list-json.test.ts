@@ -17,7 +17,7 @@ function project(name: string, path: string): Project {
 
 test('project problems flags a git-backed row without a landing branch', () => {
   expect(projectProblems(project('probe', process.cwd()))).toContain(
-    `probe has no landing branch\ncleared by: ${PLATFORM_SLUG} project set probe --settings '{"trunk":"<branch>"}'`,
+    `probe has no landing branch\nrefusal: project.no-landing-branch\ncleared by: ${PLATFORM_SLUG} project set probe --settings '{"trunk":"<branch>"}'`,
   )
 })
 

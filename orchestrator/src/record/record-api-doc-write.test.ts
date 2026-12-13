@@ -144,6 +144,7 @@ test('an explicit create against an existing document returns the typed 409 reme
   expect(await response.json()).toEqual({
     error:
       `refusing create for project/${PLATFORM_NAME}/existing: the row already exists at revision ${created.revisionId}\n` +
+      `refusal: doc.create-already-exists\n` +
       `cleared by: read the doc, then write it with ${PLATFORM_SLUG} doc set existing --scope project --subject ${PLATFORM_NAME} --expect ${created.revisionId}`,
     code: 'revision-conflict',
     reason: 'already-exists',

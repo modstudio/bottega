@@ -53,6 +53,7 @@ describe('decideProjectLandingBranch', () => {
       kind: 'refuse',
       reason:
         `project add refused: cannot infer the landing branch of ${path}: refs/remotes/origin/HEAD is not set\n` +
+        `refusal: project.add-landing-branch-uninferable\n` +
         `cleared by: git -C '${path}' remote set-head origin --auto, or pass --settings '{"trunk":"<branch>"}'`,
     })
   })
@@ -69,6 +70,7 @@ describe('decideProjectLandingBranch', () => {
       kind: 'refuse',
       reason:
         'project add refused: cannot infer the landing branch of /projects/release probe: refs/remotes/origin/HEAD is not set\n' +
+        `refusal: project.add-landing-branch-uninferable\n` +
         `cleared by: git -C '/projects/release probe' remote set-head origin --auto, or pass --settings '{"trunk":"<branch>"}'`,
     })
   })
@@ -96,13 +98,14 @@ describe('decideProjectLandingBranch', () => {
       kind: 'refuse',
       reason:
         `project add refused: git probe of refs/remotes/origin/HEAD at ${path} timed out\n` +
+        `refusal: project.add-origin-head-probe-failed\n` +
         `cleared by: retry, or pass --settings '{"trunk":"<branch>"}'`,
     })
   })
 
   test('an inferred landing branch invariant names the declaration remedy', () => {
     expect(inferredProjectLandingBranchRegisterRefusal('probe: branch invariant')).toBe(
-      `probe: branch invariant\ncleared by: pass --settings '{"trunk":"<branch>"}'`,
+      `probe: branch invariant\nrefusal: project.add-inferred-landing-branch-refused\ncleared by: pass --settings '{"trunk":"<branch>"}'`,
     )
   })
 })

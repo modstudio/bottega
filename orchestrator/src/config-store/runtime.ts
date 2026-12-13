@@ -20,7 +20,7 @@ import {
 } from '../../../shared/record-space-membership.ts'
 import { recordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
 import { recordWriteSpace } from '../../../shared/record-write-space.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
@@ -157,10 +157,14 @@ export type ProjectConfigTarget = Pick<Project, 'name' | 'settings'> & { recordI
 
 export function projectRecordIdentityRefusal(project: string): string {
   return renderRefusal(
-    uncodedRefusal(`project ${project} has no hosted record identity`, {
-      kind: 'command',
-      argv: [PLATFORM_SLUG, 'project', 'push'],
-    }),
+    refusal(
+      'config.project-no-record-identity',
+      `project ${project} has no hosted record identity`,
+      {
+        kind: 'command',
+        argv: [PLATFORM_SLUG, 'project', 'push'],
+      },
+    ),
   )
 }
 
