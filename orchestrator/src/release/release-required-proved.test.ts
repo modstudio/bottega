@@ -22,9 +22,9 @@ const outcome = (rung: string, outputTail: string) => ({
 })
 
 describe('releaseAfterProvedRequiredRelease', () => {
-  test('merges pre-move proofs and after-move releases by rung in plan order', () => {
+  test('merges pre-move proofs and after-move releases by rung in plan order', async () => {
     const plans = [releasePlan('tree-rung', true), releasePlan('ci-rung', false)]
-    const report = releaseAfterProvedRequiredRelease({
+    const report = await releaseAfterProvedRequiredRelease({
       plans,
       proved: {
         required: ['tree-rung'],
@@ -58,9 +58,9 @@ describe('releaseAfterProvedRequiredRelease', () => {
     expect(report.satisfied).toBe(true)
   })
 
-  test('fails when a required tree-deployable rung is missing its pre-move proof', () => {
+  test('fails when a required tree-deployable rung is missing its pre-move proof', async () => {
     const plans = [releasePlan('tree-rung', true), releasePlan('ci-rung', false)]
-    const report = releaseAfterProvedRequiredRelease({
+    const report = await releaseAfterProvedRequiredRelease({
       plans,
       proved: { required: ['tree-rung'], releases: [], satisfied: false },
       releaseAfter: () => ({

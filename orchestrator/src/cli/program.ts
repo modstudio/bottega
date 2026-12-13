@@ -33,6 +33,7 @@ import { register as registerHealth } from '../commands/health.ts'
 import { register as registerHubImport } from '../commands/hub-import.ts'
 import { register as registerInbox } from '../commands/inbox.ts'
 import { register as registerJudgment } from '../commands/judgment.ts'
+import { register as registerLineage } from '../commands/lineage.ts'
 import { register as registerLogic } from '../commands/logic.ts'
 import { register as registerOverride } from '../commands/override.ts'
 import { register as registerPullRequest } from '../commands/pull-request.ts'
@@ -128,6 +129,7 @@ registerConfig(program, 'machine-config')
 registerCredentialCommands(program)
 registerContext(program)
 registerJudgment(program)
+registerLineage(program)
 registerRouting(program)
 registerRulings(program)
 registerLogic(program)

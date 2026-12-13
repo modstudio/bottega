@@ -40,6 +40,7 @@ import {
 } from './architecture-hub-packages.ts'
 import { identityModules } from './architecture-identity-modules.ts'
 import { landingTreeModules } from './architecture-landing-tree.ts'
+import { lineageCoverageArchitectureRule, lineageModules } from './architecture-lineage.ts'
 import { machineSleepModules } from './architecture-machine-sleep-modules.ts'
 import { mailModules } from './architecture-mail-modules.ts'
 import { mcpModules } from './architecture-mcp-modules.ts'
@@ -85,6 +86,8 @@ import { REPOSITORY_ROOT_DATA_IMPORTS } from './repository-root-data-imports.ts'
 
 export type ArchitectureModule = { file: string; allowed: string[]; typeOnlyAllowed?: string[] }
 
+export { lineageCoverageArchitectureRule }
+
 const module = (file: string, allowed: string[]): ArchitectureModule => ({
   file,
   allowed: allowed.map((target) => (target.startsWith('.') ? join(dirname(file), target) : target)),
@@ -116,6 +119,7 @@ const concerns = {
 }
 
 const declaredModules: ArchitectureModule[] = [
+  ...lineageModules.map((spec) => module(spec.file, [...spec.allowed])),
   ...configStoreModules,
   ...questionCallerModules,
   module('orchestrator/src/outcome-line.ts', []),

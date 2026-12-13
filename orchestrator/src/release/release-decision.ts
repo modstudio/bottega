@@ -5,6 +5,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type Refusal, refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
 import { RELEASE_TAG_SHAPE, releaseTagVersion } from '../../../shared/release-tag.ts'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
+import { releaseRungCoversTarget } from '../lineage/lineage-decision.ts'
 
 export type ReleaseRuntimeConfigGuardDecision =
   | { action: 'run' }
@@ -84,21 +85,6 @@ export type TagRungLiveDecisionInput = {
   liveContainsTag: boolean
   tagContainsLive: boolean
   requiringPaths: readonly string[]
-}
-
-export type ReleaseRungCoverageFacts = {
-  liveCommit: string | null
-  liveContainsTarget: boolean
-  targetContainsLive: boolean
-  requiredSinceLive: boolean
-}
-
-/** Decide whether a rung's live commit covers a target without requiring a newer deployment. */
-export function releaseRungCoversTarget(facts: ReleaseRungCoverageFacts): boolean {
-  return Boolean(
-    facts.liveCommit &&
-      (facts.liveContainsTarget || (facts.targetContainsLive && facts.requiredSinceLive === false)),
-  )
 }
 
 /** Decide whether one hosted rung is sufficiently live for a release tag. */

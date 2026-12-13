@@ -496,6 +496,7 @@ export const CLI_COMMANDS = new Set([
   'journal',
   'launch-agents',
   'lens',
+  'lineage',
   'link-tasks',
   'load',
   'machine-config',

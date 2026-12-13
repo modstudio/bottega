@@ -12,6 +12,7 @@ import { recordInvariantModules } from './architecture-record-invariant-modules.
 import { recordMachineModules } from './architecture-record-machine-modules.ts'
 import { recordMigrationModules } from './architecture-record-migration-modules.ts'
 import { recordQuestionModules } from './architecture-record-question-modules.ts'
+import { recordReleaseModules } from './architecture-record-release-modules.ts'
 import { recordSecretMaskModules } from './architecture-record-secret-mask-modules.ts'
 import { recordSpaceAgentModules } from './architecture-record-space-agent-modules.ts'
 import { recordSyncModules } from './architecture-record-sync-modules.ts'
@@ -39,6 +40,7 @@ export const recordModules = [
   ...recordMigrationModules,
   ...recordTokenModules,
   ...recordQuestionModules,
+  ...recordReleaseModules,
   ...recordSecretMaskModules,
   ...recordSyncModules,
   ...recordTaskFlowModules,
@@ -610,12 +612,6 @@ export const recordModules = [
     './record-session.ts',
     './record-pool.ts',
   ]),
-  module('orchestrator/src/record/record-release-check.ts', [
-    '../../../shared/brand.ts',
-    '../postgres/postgres-migrate.ts',
-    './record-release-decision.ts',
-  ]),
-  module('orchestrator/src/record/record-release-decision.ts', []),
   module('orchestrator/src/record/record-attribution.ts', [
     'bun:sqlite',
     '../../../shared/record-api-url.ts',

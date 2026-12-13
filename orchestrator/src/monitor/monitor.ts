@@ -7,10 +7,9 @@ import { join, resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { isDatabaseLocked } from '../../../shared/database-lock-refusal.ts'
 import { pidAlive } from '../../../shared/process-identity.ts'
-import { newRecordId } from '../../../shared/record-id.ts'
 import { boardEscalations } from '../board/board-service.ts'
 import { storedPackDrift } from '../canon/canon.ts'
-import { type db, nowIso, writableDb, writeTransaction } from '../database/db.ts'
+import { type db, type writableDb, writeTransaction } from '../database/db.ts'
 import { sampleHostLoad } from '../host-load-sample.ts'
 import { sampleHostPressure } from '../host-pressure/host-pressure-service.ts'
 import { projectLockState } from '../project/project-lock.ts'
@@ -47,6 +46,12 @@ import { branchInventoryDecision, branchMonitorConditions } from './monitor-bran
 import { observeProjectCanonDrift } from './monitor-canon-drift.ts'
 import { monitorCanonSummary } from './monitor-canon-summary.ts'
 import { observeCollectLease } from './monitor-collect-lease.ts'
+import {
+  appendMonitorConditions,
+  beginMonitorInvocation,
+  finishMonitorInvocation,
+  setMonitorInvocationHostLoad,
+} from './monitor-condition-append.ts'
 import {
   abandonedBootstrapConditions,
   askingRuns,
@@ -377,18 +382,7 @@ export class MonitorStoreBusyError extends Error {
 
 function startMonitorInvocation(trigger: 'invoked' | 'backstop', startedAt: string) {
   try {
-    const database = writableDb()
-    const recordId = newRecordId()
-    database
-      .query('INSERT INTO monitor_invocation (record_id,started_at,trigger) VALUES (?,?,?)')
-      .run(recordId, startedAt, trigger)
-    const row = database
-      .query<{ record_id: string; number: number }, [string]>(
-        'SELECT record_id,number FROM monitor_invocation WHERE record_id=?',
-      )
-      .get(recordId)
-    if (!row) throw new Error('monitor invocation was not inserted')
-    return { database, invocationRecordId: row.record_id, invocationNumber: row.number }
+    return beginMonitorInvocation(trigger, startedAt)
   } catch (error) {
     if (isDatabaseLocked(error)) throw new MonitorStoreBusyError(error)
     throw error
@@ -401,9 +395,7 @@ function sampleMonitorHostLoad(
 ) {
   const sample = sampleHostLoad(database)
   sampleHostPressure(database, sample)
-  database
-    .query('UPDATE monitor_invocation SET host_load=? WHERE record_id=?')
-    .run(JSON.stringify(sample), invocationRecordId)
+  setMonitorInvocationHostLoad(database, invocationRecordId, JSON.stringify(sample))
   return sample
 }
 
@@ -575,19 +567,6 @@ function conditionsForPersistence(conditions: MonitorCondition[]): MonitorCondit
   return [...grouped.conditions, ...grouped.anomalies]
 }
 
-function completeMonitorInvocation(
-  database: ReturnType<typeof writableDb>,
-  invocationRecordId: string,
-  findings: number,
-  errors: number,
-): string {
-  const finishedAt = nowIso()
-  database
-    .query('UPDATE monitor_invocation SET finished_at=?, findings=?, errors=? WHERE record_id=?')
-    .run(finishedAt, findings, errors, invocationRecordId)
-  return finishedAt
-}
-
 function persistMonitorConditions(
   database: ReturnType<typeof writableDb>,
   invocationRecordId: string,
@@ -597,19 +576,13 @@ function persistMonitorConditions(
   const persistedConditions = conditionsForPersistence(conditions)
   try {
     writeTransaction(() => {
-      const insert = database.query(
-        `INSERT INTO monitor_condition
-        (record_id,invocation_record_id,kind,subject,condition_since,age_ms,detail,action,issue_key,severity,
-         owner_session_id,delivered_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-      )
       const priorDelivery = database.query(
         `SELECT delivered_at FROM monitor_condition
         WHERE kind=? AND subject=? AND condition_since IS ? AND owner_session_id IS ?
           AND delivered_at IS NOT NULL
         ORDER BY number DESC LIMIT 1`,
       )
-      for (const condition of persistedConditions) {
+      const prepared = persistedConditions.map((condition) => {
         const owner = condition.ownerSession ?? null
         const prior = owner
           ? (priorDelivery.get(condition.kind, condition.subject, condition.since, owner) as {
@@ -621,24 +594,12 @@ function persistMonitorConditions(
           condition,
           prior?.delivered_at ?? null,
         )
-        insert.run(
-          newRecordId(),
-          invocationRecordId,
-          condition.kind,
-          condition.subject,
-          condition.since,
-          condition.ageMs,
-          condition.detail,
-          condition.action,
-          condition.issueKey ?? null,
-          condition.severity ?? null,
-          owner,
-          prior?.delivered_at ?? null,
-        )
-      }
+        return { ...condition, ownerSession: owner, deliveredAt: prior?.delivered_at ?? null }
+      })
+      appendMonitorConditions(database, invocationRecordId, prepared)
     }, database)
   } catch (cause) {
-    completeMonitorInvocation(database, invocationRecordId, 0, observationErrorCount + 1)
+    finishMonitorInvocation(database, invocationRecordId, 0, observationErrorCount + 1)
     throw cause
   }
   return persistedConditions
@@ -1018,7 +979,7 @@ export async function monitor(
     invocationNumber,
   )
 
-  const finished = completeMonitorInvocation(
+  const finished = finishMonitorInvocation(
     database,
     invocationRecordId,
     conditions.length,

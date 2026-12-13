@@ -3,16 +3,22 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { git, gitResult, targetGitEnvironment } from '../git/git-environment.ts'
+import { type LineageRelation, releaseRungCoversTarget } from '../lineage/lineage-decision.ts'
+import { checkLineage, type LineageCheck } from '../lineage/lineage-service.ts'
+import { selectReleaseEvidence } from '../lineage/release-lineage-evidence.ts'
 import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
 import type { Project } from '../project/projects.ts'
+import { recordApiClient } from '../record/record-api-client.ts'
+import { readLatestRecordReleases } from '../record/record-api-client-releases.ts'
+import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { declaredGlobsMatch } from '../review/review-declared-globs.ts'
+import { readLiveCommit } from './live-reading.ts'
 import { canDeployRungFromReleaseTree } from './release-at-commit.ts'
-import {
-  releaseProofDecision,
-  releaseRungCoversTarget,
-  releaseRungProofRefusal,
-} from './release-decision.ts'
+import { releaseProofDecision, releaseRungProofRefusal } from './release-decision.ts'
 import { type EntryClosure, entryClosureAtCommit } from './release-entry-closure.ts'
 import { parseReleaseRungStall } from './release-rung-stall.ts'
 import {
@@ -136,12 +142,61 @@ export function machineUpdateRungRefusal(input: {
       })
     )
       continue
-    return (
-      `refusing machine update: required rung ${rung} has not proved incoming commit ${input.incomingCommit} live; ` +
-      `run ${PLATFORM_SLUG} release run ${input.project} --rung ${rung} --at ${input.incomingCommit}, then retry ${PLATFORM_SLUG} machine update`
-    )
+    return releaseRungUnprovedRefusal({
+      condition: `refusing machine update: required rung ${rung} has not proved incoming commit ${input.incomingCommit} live`,
+      project: input.project,
+      rung,
+      target: input.incomingCommit,
+    })
   }
   return null
+}
+
+function releaseRungUnprovedRefusal(input: {
+  condition: string
+  project: string
+  rung: string
+  target: string
+}): string {
+  return renderRefusal(
+    refusal('release.rung-unproved', input.condition, [
+      {
+        kind: 'command',
+        argv: [
+          PLATFORM_SLUG,
+          'lineage',
+          'check',
+          '--evidence',
+          '<live-commit>',
+          '--target',
+          input.target,
+          '--kind',
+          'release',
+        ],
+      },
+      {
+        kind: 'command',
+        argv: [
+          PLATFORM_SLUG,
+          'release',
+          'run',
+          input.project,
+          '--rung',
+          input.rung,
+          '--at',
+          input.target,
+        ],
+      },
+      overrideRemedy('release.rung-unproved'),
+    ]),
+  )
+}
+
+export function passReleaseRungUnproved(project: string, branch: string): boolean {
+  return passRefusal('release.rung-unproved', {
+    kind: 'project-branch',
+    id: `${project}:${branch}`,
+  })
 }
 
 function notRequiredReason(
@@ -276,14 +331,25 @@ export function requiredRungDecision(
 }
 
 export type RequiredReleaseRunner = {
-  newestLive(project: Project, rung: string): string | null
-  contains(project: Project, ancestor: string, descendant: string): boolean
+  newestLive(
+    project: Project,
+    rung: string,
+  ):
+    | Promise<string | null | { cannotTell: string; establishingCommand: string }>
+    | string
+    | null
+    | { cannotTell: string; establishingCommand: string }
+  contains(
+    project: Project,
+    ancestor: string,
+    descendant: string,
+  ): { covered: boolean; elapsedMs: number }
   release(project: Project, rung: string): ReleaseResult
 }
 
 const requiredReleaseRunner: RequiredReleaseRunner = {
   newestLive(project, rung) {
-    return newestSuccessfulProvenReleaseCommit(project.name, rung)
+    return newestReleaseEvidence(project, rung)
   },
   contains(project, ancestor, descendant) {
     return releaseCommitContains(project, ancestor, descendant)
@@ -297,8 +363,16 @@ function releaseCommitContains(
   project: Pick<Project, 'path'>,
   ancestor: string,
   descendant: string,
-): boolean {
-  return gitResult(['merge-base', '--is-ancestor', ancestor, descendant], project.path).ok
+): { covered: boolean; elapsedMs: number } {
+  const checked = checkLineage({
+    cwd: project.path,
+    evidence: descendant,
+    target: ancestor,
+    kind: 'release',
+  })
+  if (checked.answer === 'cannot-tell')
+    throw new Error(`${checked.reason}; ${checked.establishingCommand}, then retry`)
+  return { covered: checked.answer === 'covered', elapsedMs: checked.elapsedMs }
 }
 
 function changedPathsBetween(project: Pick<Project, 'path'>, from: string, to: string): string[] {
@@ -312,9 +386,15 @@ function changedPathsBetween(project: Pick<Project, 'path'>, from: string, to: s
   )
 }
 
-export type IncomingRequiredRungGuard = { refusal: string | null; elapsedMs: number }
+export type IncomingRequiredRungGuard = {
+  refusal: string | null
+  elapsedMs: number
+  warning?: string
+}
 
-export type ReleaseGuardProject = Pick<Project, 'name' | 'path' | 'settings'>
+export type ReleaseGuardProject = Pick<Project, 'name' | 'path' | 'settings'> & {
+  recordId?: string
+}
 
 export type IncomingRequiredRungDependencies = {
   resolve(ref: string, project: ReleaseGuardProject): string
@@ -324,8 +404,21 @@ export type IncomingRequiredRungDependencies = {
     commit: string,
     entries: readonly string[],
   ): EntryClosure
-  newestLive(project: ReleaseGuardProject, rung: string): string | null
-  contains(project: ReleaseGuardProject, ancestor: string, descendant: string): boolean
+  newestLive(
+    project: ReleaseGuardProject,
+    rung: string,
+  ):
+    | Promise<string | null | { cannotTell: string; establishingCommand: string }>
+    | string
+    | null
+    | { cannotTell: string; establishingCommand: string }
+  lineage(
+    project: ReleaseGuardProject,
+    evidence: string,
+    target: string,
+    requiredPathChanged?: boolean,
+    resolveRequiredPathChanged?: (relation: LineageRelation) => boolean | undefined,
+  ): LineageCheck
   now(): number
 }
 
@@ -333,17 +426,155 @@ const incomingRequiredRungDependencies: IncomingRequiredRungDependencies = {
   resolve: (ref, project) => git(['rev-parse', ref], project.path),
   changedPaths: changedPathsBetween,
   entryClosure: entryClosureAtCommit,
-  newestLive: (project, rung) => newestSuccessfulProvenReleaseCommit(project.name, rung),
-  contains: releaseCommitContains,
+  newestLive: newestReleaseEvidence,
+  lineage: (project, evidence, target, requiredPathChanged, resolveRequiredPathChanged) =>
+    checkLineage({
+      cwd: project.path,
+      evidence,
+      target,
+      kind: 'release',
+      requiredPathChanged,
+      resolveRequiredPathChanged,
+    }),
   now: () => performance.now(),
 }
 
+type ReleaseEvidenceDependencies = {
+  live: typeof readLiveCommit
+  recordClient(): { whoami(): ReturnType<ReturnType<typeof recordApiClient>['whoami']> }
+  destination: typeof requireProjectRecordDestination
+  latest(
+    projectId: string,
+    destinationSpaceId: string,
+  ): Promise<{
+    items: { rung: string; lastGood: { candidateCommit: string } | null }[]
+  }>
+  local(project: string, rung: string): string | null
+}
+
+const releaseEvidenceDependencies: ReleaseEvidenceDependencies = {
+  live: readLiveCommit,
+  recordClient: recordApiClient,
+  destination: requireProjectRecordDestination,
+  latest: readLatestRecordReleases,
+  local: newestSuccessfulProvenReleaseCommit,
+}
+
+export async function newestReleaseEvidence(
+  project: ReleaseGuardProject,
+  rung: string,
+  dependencies: ReleaseEvidenceDependencies = releaseEvidenceDependencies,
+): Promise<string | null | { cannotTell: string; establishingCommand: string }> {
+  const declaration = project.settings.release?.rungs.find((candidate) => candidate.name === rung)
+  const selected = await selectReleaseEvidence({
+    live: async () => {
+      if (!declaration?.live) return { error: 'rung has no commit live probe' }
+      const reading = dependencies.live(declaration.live, project.path)
+      return reading.ok ? { commit: reading.commit } : { error: reading.failure }
+    },
+    hosted: async () => {
+      try {
+        if (!project.recordId) return { error: 'project has no hosted record identity' }
+        const destinationSpaceId = await dependencies.destination(
+          project.name,
+          project.settings,
+          dependencies.recordClient(),
+        )
+        const response = await dependencies.latest(project.recordId, destinationSpaceId)
+        return {
+          commit:
+            response.items.find((candidate) => candidate.rung === rung)?.lastGood
+              ?.candidateCommit ?? null,
+        }
+      } catch (cause) {
+        return { error: cause instanceof Error ? cause.message : String(cause) }
+      }
+    },
+    local: () => ({ commit: dependencies.local(project.name, rung) }),
+  })
+  return selected.source === 'none'
+    ? selected.errors.length > 0
+      ? {
+          cannotTell: selected.errors.join('; '),
+          establishingCommand: `${PLATFORM_SLUG} release run ${project.name} --rung ${rung}`,
+        }
+      : null
+    : selected.commit
+}
+
+function checkIncomingReleaseLineage(input: {
+  project: ReleaseGuardProject
+  rung: string
+  rungs: readonly RequiredReleaseRung[]
+  commit: string
+  incoming: string
+  entryClosure: EntryClosure
+  dependencies: IncomingRequiredRungDependencies
+}): { checked: LineageCheck; requiredChanged: boolean | undefined } {
+  let requiredChanged: boolean | undefined
+  const checked = input.dependencies.lineage(
+    input.project,
+    input.commit,
+    input.incoming,
+    undefined,
+    (relation) => {
+      if (relation.kind !== 'target-descends') return undefined
+      requiredChanged = decideRequiredRungs(
+        input.rungs,
+        input.dependencies.changedPaths(input.project, input.commit, input.incoming),
+        input.entryClosure,
+      ).includes(input.rung)
+      return requiredChanged
+    },
+  )
+  return {
+    checked,
+    requiredChanged,
+  }
+}
+
+type IncomingRungFacts = {
+  proved: Map<string, string | null>
+  contains: Map<string, boolean>
+  isAncestor: Map<string, boolean>
+  requiredSinceLive: Map<string, boolean>
+}
+
+async function gatherIncomingRungFacts(input: {
+  project: ReleaseGuardProject
+  rung: string
+  rungs: readonly RequiredReleaseRung[]
+  incoming: string
+  entryClosure: EntryClosure
+  dependencies: IncomingRequiredRungDependencies
+  facts: IncomingRungFacts
+}): Promise<string | null> {
+  const evidence = await input.dependencies.newestLive(input.project, input.rung)
+  if (typeof evidence === 'object' && evidence !== null)
+    return `cannot tell whether required rung ${input.rung} covers incoming commit ${input.incoming}: ${evidence.cannotTell}; establish it with ${evidence.establishingCommand}`
+  const commit = evidence
+  input.facts.proved.set(input.rung, commit)
+  if (commit) {
+    const { checked, requiredChanged } = checkIncomingReleaseLineage({
+      ...input,
+      commit,
+    })
+    if (checked.answer === 'cannot-tell')
+      return `cannot tell whether required rung ${input.rung} covers incoming commit ${input.incoming}: ${checked.reason}; establish it with ${checked.establishingCommand}`
+    input.facts.contains.set(input.rung, checked.answer === 'covered')
+    input.facts.isAncestor.set(input.rung, checked.relation === 'target-descends')
+    input.facts.requiredSinceLive.set(input.rung, requiredChanged ?? true)
+    return null
+  }
+  return null
+}
+
 /** Gather release facts for the machine-update boundary inside the release concern. */
-export function incomingRequiredRungGuard(
+export async function incomingRequiredRungGuard(
   project: ReleaseGuardProject,
   branch: string,
   dependencies: IncomingRequiredRungDependencies = incomingRequiredRungDependencies,
-): IncomingRequiredRungGuard {
+): Promise<IncomingRequiredRungGuard> {
   const started = dependencies.now()
   const incoming = dependencies.resolve(`origin/${branch}`, project)
   const current = dependencies.resolve('HEAD', project)
@@ -365,37 +596,36 @@ export function incomingRequiredRungGuard(
       canDeployRungFromReleaseTree(project, rung)
     )
   })
-  const proved = new Map<string, string | null>()
-  const contains = new Map<string, boolean>()
-  const isAncestor = new Map<string, boolean>()
-  const requiredSinceLive = new Map<string, boolean>()
+  const facts: IncomingRungFacts = {
+    proved: new Map(),
+    contains: new Map(),
+    isAncestor: new Map(),
+    requiredSinceLive: new Map(),
+  }
+  const warnings = new Map<string, string>()
   for (const rung of requiredRungs) {
-    const commit = dependencies.newestLive(project, rung)
-    proved.set(rung, commit)
-    contains.set(rung, Boolean(commit && dependencies.contains(project, incoming, commit)))
-    const commitIsAncestor = Boolean(commit && dependencies.contains(project, commit, incoming))
-    isAncestor.set(rung, commitIsAncestor)
-    if (commit && commitIsAncestor) {
-      requiredSinceLive.set(
-        rung,
-        decideRequiredRungs(
-          rungs,
-          dependencies.changedPaths(project, commit, incoming),
-          entryClosure,
-        ).includes(rung),
-      )
-    }
+    const warning = await gatherIncomingRungFacts({
+      project,
+      rung,
+      rungs,
+      incoming,
+      entryClosure,
+      dependencies,
+      facts,
+    })
+    if (warning) warnings.set(rung, warning)
   }
   return {
     refusal: machineUpdateRungRefusal({
       incomingCommit: incoming,
-      requiredRungs,
-      provedCommits: proved,
-      liveContainsIncoming: contains,
-      liveIsAncestorOfIncoming: isAncestor,
-      requiredSinceLive,
+      requiredRungs: requiredRungs.filter((rung) => !warnings.has(rung)),
+      provedCommits: facts.proved,
+      liveContainsIncoming: facts.contains,
+      liveIsAncestorOfIncoming: facts.isAncestor,
+      requiredSinceLive: facts.requiredSinceLive,
       project: project.name,
     }),
+    ...(warnings.size > 0 ? { warning: [...warnings.values()].join('\n') } : {}),
     elapsedMs: dependencies.now() - started,
   }
 }
@@ -542,29 +772,62 @@ export function releaseRequiredFlagAbsent(rungs: ReleaseRungPlan[]): RequiredRel
   }
 }
 
-export function releaseRequiredRungsAfterMainMove(input: {
+export async function releaseRequiredRungsAfterMainMove(input: {
   project: Project
   mergeCommit: string
   rungs: ReleaseRungPlan[]
   runner?: RequiredReleaseRunner
-}): RequiredReleaseReport {
+}): Promise<RequiredReleaseReport> {
   const runner = input.runner ?? requiredReleaseRunner
   const prepared = prepareRequiredReleaseReport(input.project, input.rungs)
   const outcomes = new Map<string, RequiredRungRelease>()
   for (const plan of prepared.actionable) {
     try {
-      const live = runner.newestLive(input.project, plan.rung)
-      if (live && runner.contains(input.project, input.mergeCommit, live)) {
-        outcomes.set(plan.rung, alreadyLiveOutcome(plan, live))
+      const live = await runner.newestLive(input.project, plan.rung)
+      const coverage = postMoveCoverage(input, plan, runner, live)
+      if (coverage.outcome) {
+        outcomes.set(plan.rung, coverage.outcome)
         continue
       }
       const result = runner.release(input.project, plan.rung)
-      outcomes.set(plan.rung, releaseResultOutcome(plan, result))
+      outcomes.set(
+        plan.rung,
+        releaseResultOutcome(plan, result, {
+          suffix: [
+            coverage.elapsedMs === undefined
+              ? null
+              : `required release guard: ${coverage.elapsedMs.toFixed(1)}ms`,
+            coverage.warning ? `required release guard warning: ${coverage.warning}` : null,
+          ]
+            .filter((line): line is string => line !== null)
+            .map((line) => `\n${line}`)
+            .join(''),
+        }),
+      )
     } catch (cause) {
       outcomes.set(plan.rung, failure(plan, cause instanceof Error ? cause.message : String(cause)))
     }
   }
   return finishRequiredReleaseReport(input.rungs, prepared, outcomes)
+}
+
+function postMoveCoverage(
+  input: Pick<Parameters<typeof releaseRequiredRungsAfterMainMove>[0], 'project' | 'mergeCommit'>,
+  plan: ReleaseRungPlan,
+  runner: RequiredReleaseRunner,
+  live: Awaited<ReturnType<RequiredReleaseRunner['newestLive']>>,
+): { outcome?: RequiredRungRelease; warning?: string; elapsedMs?: number } {
+  if (typeof live === 'object' && live !== null)
+    return { warning: `${live.cannotTell}; establish it with ${live.establishingCommand}` }
+  if (!live) return {}
+  try {
+    const decision = runner.contains(input.project, input.mergeCommit, live)
+    return decision.covered
+      ? { outcome: alreadyLiveOutcome(plan, live, decision.elapsedMs) }
+      : { elapsedMs: decision.elapsedMs }
+  } catch (cause) {
+    return { warning: cause instanceof Error ? cause.message : String(cause) }
+  }
 }
 
 /** Release required rungs from lifecycle-backed trees before the registered checkout moves. */
@@ -646,12 +909,16 @@ function prepareRequiredReleaseReport(
   }
 }
 
-function alreadyLiveOutcome(plan: ReleaseRungPlan, live: string): RequiredRungRelease {
+function alreadyLiveOutcome(
+  plan: ReleaseRungPlan,
+  live: string,
+  lineageElapsedMs: number,
+): RequiredRungRelease {
   return {
     rung: plan.rung,
     required: true,
     deployExit: 0,
-    outputTail: `already live at ${live}`,
+    outputTail: `already live at ${live}\nrequired release guard: ${lineageElapsedMs.toFixed(1)}ms`,
     satisfied: true,
     deployed: false,
   }
@@ -678,17 +945,17 @@ function releaseResultOutcome(
 }
 
 /** Combine pre-move proofs with the required rungs that must still run after main moves. */
-export function releaseAfterProvedRequiredRelease(input: {
+export async function releaseAfterProvedRequiredRelease(input: {
   plans: ReleaseRungPlan[]
   proved: RequiredReleaseReport
-  releaseAfter(plans: ReleaseRungPlan[]): RequiredReleaseReport
-}): RequiredReleaseReport {
+  releaseAfter(plans: ReleaseRungPlan[]): Promise<RequiredReleaseReport> | RequiredReleaseReport
+}): Promise<RequiredReleaseReport> {
   const remainingPlans = input.plans.map((plan) =>
     plan.required && plan.canDeployFromTree
       ? { ...plan, required: false, reason: 'proved before the main checkout moved' }
       : plan,
   )
-  const after = input.releaseAfter(remainingPlans)
+  const after = await input.releaseAfter(remainingPlans)
   const provedByRung = new Map(input.proved.releases.map((release) => [release.rung, release]))
   const afterByRung = new Map(after.releases.map((release) => [release.rung, release]))
   const releases = input.plans.map((plan) => {

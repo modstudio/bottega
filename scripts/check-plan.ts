@@ -245,6 +245,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-runtime-assets.test.ts',
   'scripts/check-rehearsal-image-imports.test.ts',
   'scripts/architecture-cruise.test.ts',
+  'scripts/architecture-lineage.test.ts',
   'scripts/architecture-hub-data.test.ts',
   'scripts/architecture-ui-layers.test.ts',
   'scripts/architecture-undeclared-modules.test.ts',

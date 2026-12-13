@@ -19,7 +19,11 @@ import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { git, targetGitEnvironment } from '../git/git-environment.ts'
 import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
 import { projectAt } from '../project/projects.ts'
-import { incomingRequiredRungGuard, type ReleaseGuardProject } from '../release/release-required.ts'
+import {
+  incomingRequiredRungGuard,
+  passReleaseRungUnproved,
+  type ReleaseGuardProject,
+} from '../release/release-required.ts'
 import { migrationInFlightRuns } from '../run/migration-in-flight-runs.ts'
 import { DATABASE_RESOLUTION, missingDatabaseMessage } from './database-location.ts'
 import {
@@ -192,7 +196,10 @@ type UpdateDependencies = {
   updateDistribution?: typeof updateDistribution
   handoffPostUpdate?: (input: HandoffPostUpdateInput) => void
   project?: (cwd: string, database: import('bun:sqlite').Database) => ReleaseGuardProject | null
-  requiredRungRefusal?: (project: ReleaseGuardProject, branch: string) => string | null
+  requiredRungRefusal?: (
+    project: ReleaseGuardProject,
+    branch: string,
+  ) => Promise<string | null> | string | null
 }
 
 async function applyWithMigrationGuard(input: {
@@ -521,14 +528,15 @@ async function updateCheckout(presentation: Presentation, deps: UpdateDependenci
   }
   runGit(target, ['fetch', 'origin', branch])
   let rungRefusal: string | null
-  if (deps.requiredRungRefusal) rungRefusal = deps.requiredRungRefusal(project, branch)
+  if (deps.requiredRungRefusal) rungRefusal = await deps.requiredRungRefusal(project, branch)
   else if (deps.git) rungRefusal = null
   else {
-    const guard = incomingRequiredRungGuard(project, branch)
+    const guard = await incomingRequiredRungGuard(project, branch)
     presentation.log(`required release guard: ${guard.elapsedMs.toFixed(1)}ms`)
+    if (guard.warning) presentation.log(`required release guard warning: ${guard.warning}`)
     rungRefusal = guard.refusal
   }
-  if (rungRefusal) throw new Error(rungRefusal)
+  if (rungRefusal && !passReleaseRungUnproved(project.name, branch)) throw new Error(rungRefusal)
   const journal = incomingJournal(target, branch, runGit)
   const initial = withSynchronousDatabaseForMigrationStep((database) => {
     const local = migrationState(database)

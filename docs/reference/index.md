@@ -22,6 +22,7 @@ Every command accepts `--help`.
 - [tree](./tree.md) — worktrees and branches
 - [pr](./pr.md) — pull requests
 - [gate](./gate.md) — gates and mechanical checks
+- [lineage](./lineage.md) — commit lineage and evidence coverage
 - [release](./release.md) — releases and rungs
 - [record](./record.md) — the hosted record and outbox
 - [agent](./agent.md) — agents, jobs, and routing

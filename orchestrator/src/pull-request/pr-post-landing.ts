@@ -604,7 +604,7 @@ export type PullRequestPostLandingChildAdapter = {
     project: Project
     mergeCommit: string
     rungs: ReleaseRungPlan[]
-  }): RequiredReleaseReport
+  }): Promise<RequiredReleaseReport> | RequiredReleaseReport
   cleanup(
     project: string,
     branch: string,
@@ -613,13 +613,13 @@ export type PullRequestPostLandingChildAdapter = {
   ): Promise<ShipCleanupReport> | ShipCleanupReport
 }
 
-function requiredReleaseForChild(input: {
+async function requiredReleaseForChild(input: {
   adapter: PullRequestPostLandingChildAdapter
   checkoutFailure: string | null
   payload: PullRequestPostLandingPayload
   plans: ReleaseRungPlan[]
   project: Project
-}): RequiredReleaseReport {
+}): Promise<RequiredReleaseReport> {
   const { adapter, checkoutFailure, payload, plans, project } = input
   if (payload.rungDecisionError) return undecidedRequiredRelease(plans, payload.rungDecisionError)
   if (!payload.releaseRequired) return releaseRequiredFlagAbsent(plans)
@@ -628,11 +628,15 @@ function requiredReleaseForChild(input: {
     return releaseAfterProvedRequiredRelease({
       plans,
       proved: payload.provedRequiredRelease,
-      releaseAfter: (remaining) =>
-        adapter.release({ project, mergeCommit: payload.mergeCommit, rungs: remaining }),
+      releaseAfter: (remainingPlans) =>
+        adapter.release({
+          project,
+          mergeCommit: payload.mergeCommit,
+          rungs: remainingPlans,
+        }),
     })
   }
-  return adapter.release({ project, mergeCommit: payload.mergeCommit, rungs: plans })
+  return await adapter.release({ project, mergeCommit: payload.mergeCommit, rungs: plans })
 }
 
 function guardRealPostLandingChildAdapter(
@@ -722,7 +726,7 @@ export async function runPullRequestPostLanding(
       payload.requiredRungs,
       project.settings.trunk ?? '',
     )
-  const requiredRelease = requiredReleaseForChild({
+  const requiredRelease = await requiredReleaseForChild({
     adapter,
     checkoutFailure,
     payload,
