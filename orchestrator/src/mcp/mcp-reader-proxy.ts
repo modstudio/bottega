@@ -1,13 +1,10 @@
 // concern: mcp-reader-proxy
 /** Filters one project MCP server down to tools a reading job may call. */
 
-import { realpathSync, statSync } from 'node:fs'
-import { resolve } from 'node:path'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/client'
 import { Server } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import {
   type Project,
   projectByName,
@@ -28,54 +25,16 @@ import {
 import {
   type ProjectToolPolicy,
   type ReaderToolDecision,
+  projectToolPolicyFacts,
   readerMayCallTool,
+  refusedToolCall,
   writerMayCallTool,
 } from './mcp-reader-policy.ts'
 import { connectMcpToolClient, type McpToolListLaunch } from './mcp-tool-list.ts'
+import { mcpUpstreamEnvironment, runTreePath } from './mcp-upstream-runtime.ts'
 
 const MCP_PROXY_LIST_TIMEOUT_MS = 8_000
 const MCP_PROXY_CALL_TIMEOUT_MS = 2 * 60_000
-
-export const MCP_UPSTREAM_INHERITED_ENV = [
-  'PATH',
-  'HOME',
-  'LANG',
-  'TMPDIR',
-  'USER',
-  'SHELL',
-] as const
-
-/**
- * Names the platform's own server needs to reach the operator's store. A worker
- * HOME is run-scoped, so without these the built-in upstream would serve a
- * fresh empty store instead of the operator's.
- */
-export const MCP_UPSTREAM_STORE_ENV = [
-  'BOTTEGA_ORCHESTRATOR_DB',
-  'BOTTEGA_HUB_DB',
-  STATE_HOME_ENV,
-  'XDG_STATE_HOME',
-] as const
-
-/**
- * Give an upstream only its declared environment and the variables its launch
- * needs. A `.mcp.json` entry carries its own credentials, so it keeps the
- * narrow allowlist; the platform's built-in server also inherits the store
- * names, which is how it finds the operator's store rather than a fresh one.
- */
-export function readerMcpUpstreamEnvironment(
-  environment: Record<string, string | undefined>,
-  declared: Record<string, string> | undefined,
-  builtInPlatformServer = false,
-): Record<string, string> {
-  const names: readonly string[] = builtInPlatformServer
-    ? [...MCP_UPSTREAM_INHERITED_ENV, ...MCP_UPSTREAM_STORE_ENV]
-    : MCP_UPSTREAM_INHERITED_ENV
-  const inherited = Object.fromEntries(
-    names.flatMap((name) => (environment[name] === undefined ? [] : [[name, environment[name]!]])),
-  )
-  return { ...inherited, ...declared }
-}
 
 export type ReaderMcpUpstream = {
   listTools(cursor: string | undefined): Promise<{ tools: Tool[]; nextCursor?: string }>
@@ -110,18 +69,6 @@ async function permittedTools(
     cursor = page.nextCursor
   } while (cursor)
   return tools
-}
-
-function refusedToolCall(name: string, policy: ProjectToolPolicy): CallToolResult {
-  return {
-    isError: true,
-    content: [
-      {
-        type: 'text',
-        text: `${policy === 'reader' ? 'Reading' : 'Writing'} job may not call tool ${JSON.stringify(name)}.`,
-      },
-    ],
-  }
 }
 
 /** Build the filtering server after exhausting the upstream tool catalogue. */
@@ -190,26 +137,6 @@ const readerMcpProxyDependencies: ReaderMcpProxyDependencies = {
   environment: process.env,
 }
 
-export function runTreePath(runTree: string, mainCheckout: string): string {
-  const tree = resolve(runTree)
-  const main = resolve(mainCheckout)
-  if (tree === main)
-    throw new Error(`run tree ${JSON.stringify(tree)} is the registered main checkout`)
-  try {
-    if (!statSync(tree).isDirectory()) throw new Error('not a directory')
-  } catch {
-    throw new Error(`run tree ${JSON.stringify(tree)} is not an existing directory`)
-  }
-  try {
-    if (realpathSync(tree) === realpathSync(main)) {
-      throw new Error(`run tree ${JSON.stringify(tree)} is the registered main checkout`)
-    }
-  } catch (error) {
-    if (String((error as Error)?.message ?? error).includes('registered main checkout')) throw error
-  }
-  return tree
-}
-
 /** How a launch file that could not be read is refused, naming the file and why. */
 function unreadableLaunchFileRefusal(result: Extract<McpConfigReadResult, { ok: false }>): string {
   if (result.reason === 'missing') return `MCP configuration is missing at ${result.path}`
@@ -258,7 +185,7 @@ async function serveReaderMcpProxy(
     dependencies.readMcpConfigResult(project.path),
     serverName,
   )
-  const environment = readerMcpUpstreamEnvironment(dependencies.environment, config.env, builtIn)
+  const environment = mcpUpstreamEnvironment(dependencies.environment, config.env, builtIn)
   let headers: Record<string, string> | undefined
   try {
     headers = config.url
@@ -282,19 +209,13 @@ async function serveReaderMcpProxy(
   } catch (error) {
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))
   }
-  const registeredTools =
-    project.settings.mcp?.[policy === 'reader' ? 'reader_tools' : 'writer_tools']?.[serverName] ??
-    []
   let proxy: ReaderMcpProxy
   try {
+    const filtered = projectToolPolicyFacts(project, serverName, policy)
     proxy = await createReaderMcpProxy(
       clientUpstream(connected),
-      {
-        server: serverName,
-        projectServer: project.settings.mcpServer ?? project.name,
-        registeredTools,
-      },
-      policy,
+      filtered.facts,
+      filtered.policy,
     )
   } catch (error) {
     await connected.close().catch(() => undefined)

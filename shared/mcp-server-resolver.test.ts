@@ -29,6 +29,7 @@ test('resolves an HTTP launch from declaration config reads', () => {
       kind: 'http',
       url: 'https://fixture.test/mcp',
       headers: { Authorization: 'Bearer opaque-value' },
+      auth: { header: 'Authorization', path: 'fixture/mcp/token' },
     },
   })
 })

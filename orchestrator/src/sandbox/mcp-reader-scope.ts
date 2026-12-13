@@ -1,7 +1,7 @@
 // concern: reader MCP server scope
 /** Selects the project MCP servers a reading harness reaches through the shared proxy. */
 
-import { isAbsolute, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { MCP_SERVER_NAME, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import {
@@ -12,6 +12,7 @@ import {
   readMcpConfigResult,
   resolveMcpServerLaunchFromRead,
 } from '../mcp/mcp-probe.ts'
+import { isProjectRelativeStdioServer } from '../mcp/mcp-command.ts'
 
 export type ReaderProxyServer = {
   command: string
@@ -64,11 +65,6 @@ export function withholdProjectRelativeStdioServer(
 }
 
 /** Whether a stdio launch resolves a relative path beneath its launch cwd. */
-export function isProjectRelativeStdioServer(server: { command?: string; url?: string }): boolean {
-  if (server.url || !server.command) return false
-  return server.command.includes('/') && !isAbsolute(server.command)
-}
-
 export const READER_PLATFORM_MCP_SERVERS = [MCP_SERVER_NAME, WORKER_MCP_SERVER_NAME] as const
 
 /** Build the only MCP table a Grok reader's run home may expose. */

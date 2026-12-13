@@ -37,7 +37,12 @@ export type McpServerResolution =
   | {
       kind: 'resolved'
       launch:
-        | { kind: 'http'; url: string; headers: Record<string, string> }
+        | {
+            kind: 'http'
+            url: string
+            headers: Record<string, string>
+            auth?: { header: string; path: string }
+          }
         | { kind: 'stdio'; command: string; args: string[]; env: Record<string, string> }
     }
   | { kind: 'refused'; message: string; path?: string }
@@ -202,12 +207,15 @@ export function resolveMcpServer(
   const url = reads[declaration.url]
   if (!url) return missingConfig(declaration.url)
   const headers: Record<string, string> = {}
+  let auth: { header: string; path: string } | undefined
   for (const [name, reference] of Object.entries(declaration.headers)) {
     const value = reads[reference.path]
     if (!value) return missingConfig(reference.path)
     headers[name] = reference.scheme ? `${reference.scheme} ${value}` : value
+    if (name.toLowerCase() === 'authorization' && reference.scheme === 'Bearer')
+      auth = { header: name, path: reference.path }
   }
-  return { kind: 'resolved', launch: { kind: 'http', url, headers } }
+  return { kind: 'resolved', launch: { kind: 'http', url, headers, ...(auth ? { auth } : {}) } }
 }
 
 export async function resolveMcpServerWithConfigRead(

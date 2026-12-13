@@ -1,7 +1,16 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Client, InMemoryTransport, SdkErrorCode, SdkHttpError } from '@modelcontextprotocol/client'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { createMcpConnectProxy, type McpConnectUpstream, mcpConnectCommand } from './mcp-connect.ts'
+import {
+  createMcpConnectProxy,
+  type McpConnectProxy,
+  type McpConnectUpstream,
+  mcpConnectCommand,
+} from './mcp-connect.ts'
+import { launchFailure } from './mcp-tool-list.ts'
 
 function upstream(overrides: Partial<McpConnectUpstream> = {}): McpConnectUpstream {
   return {
@@ -97,17 +106,11 @@ test('HTTP connect keeps the token out of argv and environment and rereads it in
       resolveTarget: async () => ({
         kind: 'resolved',
         project: 'fixture',
-        declaration: {
-          name: 'fixture',
-          kind: 'http',
-          url: 'fixture/mcp/url',
-          headers: { Authorization: { path: 'fixture/mcp/token', scheme: 'Bearer' } },
-          sessions: 'project',
-        },
         launch: {
           kind: 'http',
           url: 'https://fixture.test/mcp',
           headers: { Authorization: `Bearer ${fakeValues[0]}` },
+          auth: { header: 'Authorization', path: 'fixture/mcp/token' },
         },
       }),
       readConfig: async (path) => {
@@ -145,27 +148,24 @@ test('a rejected bearer names its config path without exposing the value', async
       resolveTarget: async () => ({
         kind: 'resolved',
         project: 'fixture',
-        declaration: {
-          name: 'fixture',
-          kind: 'http',
-          url: 'fixture/mcp/url',
-          headers: { Authorization: { path: 'fixture/mcp/token', scheme: 'Bearer' } },
-          sessions: 'project',
-        },
         launch: {
           kind: 'http',
           url: 'https://fixture.test/mcp',
           headers: { Authorization: 'Bearer fixture-rejected-value' },
+          auth: { header: 'Authorization', path: 'fixture/mcp/token' },
         },
       }),
       readConfig: async () => 'fixture-rejected-value',
       projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
       environment: {},
       connect: async () => {
-        throw new SdkHttpError(
-          SdkErrorCode.ClientHttpAuthentication,
-          'Server returned 401 after re-authentication',
-          { status: 401 },
+        throw launchFailure(
+          new SdkHttpError(
+            SdkErrorCode.ClientHttpAuthentication,
+            'Server returned 401 after re-authentication',
+            { status: 401 },
+          ),
+          '',
         )
       },
       error: (line) => errors.push(line),
@@ -187,15 +187,6 @@ test('stdio connect passes resolved env only to the child launch and never argv'
       resolveTarget: async () => ({
         kind: 'resolved',
         project: 'fixture',
-        declaration: {
-          name: 'tracker',
-          kind: 'stdio',
-          command: 'tracker-mcp',
-          args: ['--stdio'],
-          env: { TRACKER_TOKEN: { path: 'fixture/tracker/token' } },
-          headers: {},
-          sessions: 'project',
-        },
         launch: {
           kind: 'stdio',
           command: 'tracker-mcp',
@@ -217,4 +208,171 @@ test('stdio connect passes resolved env only to the child launch and never argv'
     },
   )
   expect(errors).toEqual(['MCP connect for tracker could not start: fixture connection stopped'])
+})
+
+test('policy commands launch in the run tree and select the matching register grants', async () => {
+  for (const policy of ['reader', 'writer'] as const) {
+    const root = mkdtempSync(join(tmpdir(), `mcp-connect-${policy}-`))
+    const tree = mkdtempSync(join(tmpdir(), `mcp-connect-${policy}-tree-`))
+    let cwd: string | undefined
+    let served: McpConnectProxy | undefined
+    const errors: string[] = []
+    await mcpConnectCommand(
+      'fixture',
+      { policy, project: 'policy-project', tree },
+      {
+        resolveTarget: async () => ({
+          kind: 'resolved',
+          project: 'owner',
+          launch: { kind: 'stdio', command: 'fixture-mcp', args: [], env: {} },
+        }),
+        projectByName: (name) =>
+          name === 'policy-project'
+            ? {
+                name,
+                path: root,
+                settings: {
+                  mcp: {
+                    reader_tools: { fixture: ['reader-grant'] },
+                    writer_tools: { fixture: ['writer-grant'] },
+                  },
+                },
+              }
+            : { name: 'owner', path: root, settings: {} },
+        environment: {},
+        connect: async (launch) => {
+          cwd = launch.cwd
+          return {
+            client: {
+              getServerCapabilities: () => ({ tools: {} }),
+              listTools: async () => ({
+                tools: [
+                  { name: 'reader-grant', inputSchema: { type: 'object' } },
+                  { name: 'writer-grant', inputSchema: { type: 'object' } },
+                ],
+              }),
+            } as never,
+            close: async () => {},
+          }
+        },
+        serve: (proxy) => {
+          served = proxy
+          return { close: async () => {} }
+        },
+        error: (line) => errors.push(line),
+        setExitCode: () => {},
+      },
+    )
+    expect(errors).toEqual([])
+    expect(cwd).toBe(tree)
+    const client = new Client({ name: `${policy}-policy-test`, version: '1' })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    await served!.server.connect(serverTransport)
+    await client.connect(clientTransport)
+    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual([
+      `${policy}-grant`,
+    ])
+    await client.close()
+    await served!.close()
+  }
+})
+
+test('policy refuses a project-relative declared command before any resolved env reaches connect', async () => {
+  const main = mkdtempSync(join(tmpdir(), 'mcp-connect-relative-main-'))
+  const tree = mkdtempSync(join(tmpdir(), 'mcp-connect-relative-tree-'))
+  const fakeValue = 'fixture-env-value'
+  const launches: unknown[] = []
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'fixture',
+    { policy: 'writer', project: 'fixture', tree },
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'fixture',
+        launch: {
+          kind: 'stdio',
+          command: './fixture-server',
+          args: [],
+          env: { FIXTURE_TOKEN: fakeValue },
+        },
+      }),
+      projectByName: () => ({ name: 'fixture', path: main, settings: {} }),
+      connect: async (launch) => {
+        launches.push(launch)
+        throw new Error('connect must not run')
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(launches).toEqual([])
+  expect(errors).toHaveLength(1)
+  expect(errors[0]).toContain('may not use a project-relative command with --policy')
+  expect(errors[0]).not.toContain(fakeValue)
+})
+
+test('startup errors redact every token returned by the in-process auth provider', async () => {
+  const fakeValue = 'fixture-reread-token'
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'fixture',
+    {},
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'fixture',
+        launch: {
+          kind: 'http',
+          url: 'https://fixture.test/mcp',
+          headers: { Authorization: 'Bearer fixture-initial-token' },
+          auth: { header: 'Authorization', path: 'fixture/mcp/token' },
+        },
+      }),
+      readConfig: async () => fakeValue,
+      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      connect: async (launch) => {
+        const token = await launch.authProvider?.token()
+        throw new Error(`remote echoed ${token}`)
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(errors).toEqual(['MCP connect for fixture could not start: remote echoed [redacted]'])
+  expect(errors.join('\n')).not.toContain(fakeValue)
+})
+
+test('downstream close closes the upstream client and retained stdio handle', async () => {
+  let closeUpstream: (() => void) | undefined
+  const upstreamClosed = new Promise<void>((resolve) => (closeUpstream = resolve))
+  let closeHandle: (() => void) | undefined
+  const handleClosed = new Promise<void>((resolve) => (closeHandle = resolve))
+  await mcpConnectCommand(
+    'fixture',
+    {},
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'fixture',
+        launch: { kind: 'stdio', command: 'fixture-mcp', args: [], env: {} },
+      }),
+      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      connect: async () => ({
+        client: { getServerCapabilities: () => ({}) } as never,
+        close: async () => closeUpstream?.(),
+      }),
+      serve: (_proxy, onClose) => {
+        onClose()
+        return {
+          close: async () => {
+            closeHandle?.()
+          },
+        }
+      },
+      setExitCode: () => {},
+    },
+  )
+  await upstreamClosed
+  await handleClosed
 })

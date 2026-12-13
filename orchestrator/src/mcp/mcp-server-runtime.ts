@@ -17,7 +17,6 @@ export type DeclaredMcpServer = { declaration: McpServerDeclaration; project: st
 export type RuntimeMcpServerResolution =
   | {
       kind: 'resolved'
-      declaration: McpServerDeclaration
       project: string
       launch: Extract<McpServerResolution, { kind: 'resolved' }>['launch']
     }
@@ -98,7 +97,6 @@ export async function resolveRuntimeMcpServerTarget(
     ? resolution
     : {
         kind: 'resolved',
-        declaration: selected.declaration,
         project: selected.project,
         launch: resolution.launch,
       }

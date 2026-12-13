@@ -8,12 +8,14 @@ import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerConfig } from './mcp-probe.ts'
 import {
   createReaderMcpProxy,
-  MCP_UPSTREAM_INHERITED_ENV,
-  MCP_UPSTREAM_STORE_ENV,
   type ReaderMcpUpstream,
   readerMcpProxyCommand,
-  readerMcpUpstreamEnvironment,
 } from './mcp-reader-proxy.ts'
+import {
+  MCP_UPSTREAM_INHERITED_ENV,
+  MCP_UPSTREAM_STORE_ENV,
+  mcpUpstreamEnvironment,
+} from './mcp-upstream-runtime.ts'
 
 test('upstream environment contains only declared and allowlisted values', () => {
   const environment = {
@@ -27,7 +29,7 @@ test('upstream environment contains only declared and allowlisted values', () =>
     SSH_AUTH_SOCK: '/tmp/agent.sock',
     OPENAI_API_KEY: 'harness-key',
   }
-  expect(readerMcpUpstreamEnvironment(environment, { TRACKER_TOKEN: 'declared-secret' })).toEqual({
+  expect(mcpUpstreamEnvironment(environment, { TRACKER_TOKEN: 'declared-secret' })).toEqual({
     PATH: '/bin',
     HOME: '/reader',
     LANG: 'en_US.UTF-8',
@@ -50,13 +52,13 @@ test('only the built-in upstream inherits the names that locate the operator sto
     BOTTEGA_RUN_TOKEN: 'run-token-secret',
   }
   // A `.mcp.json` entry brings its own values and keeps the narrow allowlist.
-  expect(readerMcpUpstreamEnvironment(environment, undefined)).toEqual({
+  expect(mcpUpstreamEnvironment(environment, undefined)).toEqual({
     PATH: '/bin',
     HOME: '/run/home',
   })
   // A worker HOME is run-scoped, so the platform's own server also inherits the
   // names that locate the operator's store instead of a fresh empty one.
-  expect(readerMcpUpstreamEnvironment(environment, undefined, true)).toEqual({
+  expect(mcpUpstreamEnvironment(environment, undefined, true)).toEqual({
     PATH: '/bin',
     HOME: '/run/home',
     BOTTEGA_ORCHESTRATOR_DB: '/state/orchestrator/orchestrator.db',
@@ -65,7 +67,7 @@ test('only the built-in upstream inherits the names that locate the operator sto
     XDG_STATE_HOME: '/xdg',
   })
   // Only a set name is inherited; an unset one never appears.
-  expect(readerMcpUpstreamEnvironment({ PATH: '/bin' }, undefined, true)).toEqual({ PATH: '/bin' })
+  expect(mcpUpstreamEnvironment({ PATH: '/bin' }, undefined, true)).toEqual({ PATH: '/bin' })
   expect(MCP_UPSTREAM_STORE_ENV).toEqual([
     'BOTTEGA_ORCHESTRATOR_DB',
     'BOTTEGA_HUB_DB',

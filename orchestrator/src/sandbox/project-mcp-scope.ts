@@ -5,14 +5,16 @@
  */
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { resolveProjectMcpCommand } from '../mcp/mcp-command.ts'
+import {
+  isProjectRelativeStdioServer,
+  resolveProjectMcpCommand,
+} from '../mcp/mcp-command.ts'
 import {
   disabledProjectMcpServers,
   type McpConfigReadResult,
   type McpServerConfig,
 } from '../mcp/mcp-probe.ts'
 import {
-  isProjectRelativeStdioServer,
   mcpConfigReadForRun,
   type ProjectMcpServerEntry,
   type ProjectMcpWithheld,
