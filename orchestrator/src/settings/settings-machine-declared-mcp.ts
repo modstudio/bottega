@@ -8,8 +8,6 @@ import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
 import type { Project } from '../project/projects.ts'
 import { stableMcpServers } from '../setup/setup-mcp.ts'
-import { renderCheckoutDeclaredMcp } from './settings-machine-declared-mcp-checkouts.ts'
-import { renderGooseDeclaredMcp } from './settings-machine-declared-mcp-goose.ts'
 
 const MCP_HEADERS_HELPER = `${PLATFORM_SLUG} mcp headers`
 
@@ -301,7 +299,7 @@ export function renderDeclaredMcpServers(input: {
   const placement = declaredMcpPlacement(input.projects, PLATFORM_SLUG, input.selection)
   const stores = declaredMcpHarnessStorePlan(input.environment, placement)
   const installed = input.installedHarnesses ?? new Set(['claude', 'codex'])
-  const skipped = ['claude', 'codex', 'goose', 'grok', 'opencode']
+  const skipped = ['claude', 'codex']
     .filter((harness) => !installed.has(harness))
     .map((harness) => ({
       target: `MCP ${harness}`,
@@ -332,17 +330,5 @@ export function renderDeclaredMcpServers(input: {
           }),
         ]
       : []),
-    ...(installed.has('goose')
-      ? [
-          renderGooseDeclaredMcp({
-            environment: input.environment,
-            declared:
-              input.selection?.renderable ?? selectDeclaredMcpServers(input.projects).renderable,
-            managedNames: placement.managedNames,
-            check: input.check,
-          }),
-        ]
-      : []),
-    ...renderCheckoutDeclaredMcp({ placement, harnesses: installed, check: input.check }),
   ]
 }

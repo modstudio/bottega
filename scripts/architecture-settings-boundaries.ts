@@ -227,6 +227,8 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       `${source}settings-permission-overlay.ts`,
       `${source}settings-machine-hooks.ts`,
       `${source}settings-machine-declared-mcp.ts`,
+      `${source}settings-machine-declared-mcp-checkouts.ts`,
+      `${source}settings-machine-declared-mcp-goose.ts`,
       `${source}settings-machine-mcp-guard.ts`,
       `${source}settings-machine-runtime.ts`,
       `${source}settings-machine-mcp-placement.ts`,

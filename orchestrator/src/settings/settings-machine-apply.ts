@@ -64,10 +64,14 @@ import {
 } from './settings-files.ts'
 import {
   type DeclaredMcpProject,
+  type DeclaredMcpRenderResult,
+  declaredMcpPlacement,
   declaredMcpProjectsOf,
   renderDeclaredMcpServers,
   selectDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
+import { renderCheckoutDeclaredMcp } from './settings-machine-declared-mcp-checkouts.ts'
+import { renderGooseDeclaredMcp } from './settings-machine-declared-mcp-goose.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
 import { declaredMcpGuardFindings, harnessMcpFindingDetail } from './settings-machine-mcp-guard.ts'
 import {
@@ -444,14 +448,38 @@ async function applyDeclaredMcpServers(
       ),
     ),
   ]
+  const installed = deps.installedMcpHarnesses()
   const rendered = renderDeclaredMcpServers({
     environment: deps.environment,
     projects: declaredProjects,
     selection,
     resolved,
-    installedHarnesses: deps.installedMcpHarnesses(),
+    installedHarnesses: installed,
     check,
-  }).map(
+  })
+  const placement = declaredMcpPlacement(declaredProjects, PLATFORM_SLUG, selection)
+  const additional: DeclaredMcpRenderResult[] = [
+    ...(['goose', 'grok', 'opencode'] as const)
+      .filter((harness) => !installed.has(harness))
+      .map((harness) => ({
+        target: `MCP ${harness}`,
+        changed: false,
+        skipped: true,
+        detail: `${harness} not installed`,
+      })),
+    ...(installed.has('goose')
+      ? [
+          renderGooseDeclaredMcp({
+            environment: deps.environment,
+            declared: selection.renderable,
+            managedNames: placement.managedNames,
+            check,
+          }),
+        ]
+      : []),
+    ...renderCheckoutDeclaredMcp({ placement, harnesses: installed, check }),
+  ]
+  const renderedResults = [...rendered, ...additional].map(
     (result): MachineSettingsApplyResult => ({
       target: result.target,
       outcome: result.refused
@@ -479,7 +507,7 @@ async function applyDeclaredMcpServers(
         }),
       )
     : []
-  return [...results, ...rendered, ...warnings]
+  return [...results, ...renderedResults, ...warnings]
 }
 
 function unmatchedDropDetail(drops: { list: string; rule: string }[]): string | undefined {

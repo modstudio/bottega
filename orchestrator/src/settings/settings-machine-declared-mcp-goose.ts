@@ -6,10 +6,15 @@ import { dirname, join } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
-import type { DeclaredMcpRenderResult } from './settings-machine-declared-mcp.ts'
 
 type OwnedServer = { owner: string; server: McpServerDeclaration }
 type JsonObject = Record<string, unknown>
+type RenderResult = {
+  target: string
+  changed: boolean
+  detail?: string
+  refused?: boolean
+}
 
 function object(value: unknown): JsonObject {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : {}
@@ -32,7 +37,7 @@ export function renderGooseDeclaredMcp(input: {
   declared: readonly OwnedServer[]
   managedNames: readonly string[]
   check: boolean
-}): DeclaredMcpRenderResult {
+}): RenderResult {
   const home = input.environment.HOME
   if (!home) throw new Error('HOME is required to locate the Goose config')
   const path = join(home, '.config', 'goose', 'config.yaml')

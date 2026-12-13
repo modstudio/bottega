@@ -40,7 +40,7 @@ test('merges Grok and OpenCode entries and excludes their machine-local files', 
     const grok = parseToml(readFileSync(join(checkout, '.grok', 'config.toml'), 'utf8')) as {
       mcp_servers: Record<string, { command: string; args?: string[] }>
     }
-    expect(grok.mcp_servers.user.command).toBe('keep')
+    expect(grok.mcp_servers.user?.command).toBe('keep')
     expect(grok.mcp_servers.fixture).toEqual({
       command: PLATFORM_SLUG,
       args: ['mcp', 'connect', 'fixture'],

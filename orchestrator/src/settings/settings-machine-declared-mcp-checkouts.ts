@@ -5,11 +5,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/toml-patch'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
 import { addGitInfoExcludes, trackedCheckoutPath } from '../git/git-info-exclude.ts'
-import type {
-  DeclaredMcpPlacement,
-  DeclaredMcpRenderResult,
-} from './settings-machine-declared-mcp.ts'
+
+type Placement = {
+  managedNames: string[]
+  user: McpServerDeclaration[]
+  local: Array<{ path: string; servers: McpServerDeclaration[] }>
+}
+type RenderResult = { target: string; changed: boolean; detail?: string; refused?: boolean }
 
 type JsonObject = Record<string, unknown>
 function object(value: unknown): JsonObject {
@@ -72,7 +76,7 @@ type CheckoutRenderInput = {
   exclude: (checkout: string, paths: readonly string[]) => string
 }
 
-function renderCheckoutTarget(input: CheckoutRenderInput): DeclaredMcpRenderResult {
+function renderCheckoutTarget(input: CheckoutRenderInput): RenderResult {
   const harness = input.relative.startsWith('.grok') ? 'grok' : 'opencode'
   const path = join(input.checkout, input.relative)
   const target = `MCP ${harness} ${path}`
@@ -102,12 +106,12 @@ function renderCheckoutTarget(input: CheckoutRenderInput): DeclaredMcpRenderResu
 }
 
 export function renderCheckoutDeclaredMcp(input: {
-  placement: DeclaredMcpPlacement
+  placement: Placement
   harnesses: ReadonlySet<string>
   check: boolean
   tracked?: (checkout: string, path: string) => boolean
   exclude?: (checkout: string, paths: readonly string[]) => string
-}): DeclaredMcpRenderResult[] {
+}): RenderResult[] {
   const managed = new Set(input.placement.managedNames)
   const targets = [
     input.harnesses.has('grok') ? '.grok/config.toml' : null,
