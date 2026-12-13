@@ -231,7 +231,10 @@ export async function runReleaseRung(
     )
   if (!isHostedRelease(environment)) return launch(environment)
 
-  const checkEnvironment = { ...environment, BOTTEGA_DEPLOY_PREPARED: 'check' }
+  const checkEnvironment: Record<string, string | undefined> = {
+    ...environment,
+    BOTTEGA_DEPLOY_PREPARED: 'check',
+  }
   delete checkEnvironment.BOTTEGA_RECORD_MIGRATE_URL
   const checkExit = await launch(checkEnvironment)
   if (checkExit !== 0) return checkExit

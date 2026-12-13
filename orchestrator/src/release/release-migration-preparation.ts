@@ -142,7 +142,10 @@ export async function prepareHostedRelease(
     )
   }
   await dependencies.migrateFolder(value, notice, candidateFolder(cwd))
-  const preparedEnvironment = { ...environment, [DEPLOY_PREPARED_MARKER]: '1' }
+  const preparedEnvironment: ReleaseEnvironment = {
+    ...environment,
+    [DEPLOY_PREPARED_MARKER]: '1',
+  }
   delete preparedEnvironment[RECORD_MIGRATE_OPERATOR_CREDENTIAL.overrideVariable]
   return preparedEnvironment
 }
