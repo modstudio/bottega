@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { register } from '../commands/lineage.ts'
+import { register } from './lineage.ts'
 
 test('lineage command records through its injected dependency', async () => {
   const priorExitCode = process.exitCode
@@ -34,6 +34,6 @@ test('lineage command records through its injected dependency', async () => {
     ])
     expect(recorded).toBe(1)
   } finally {
-    process.exitCode = priorExitCode
+    process.exitCode = priorExitCode ?? 0
   }
 })
