@@ -129,13 +129,12 @@ function credentialArgumentIndexes(args: readonly string[]): Set<number> {
   return indexes
 }
 
-function scanServer(
+function scanHeaders(
   file: string,
   server: string,
   prefix: string,
-  raw: unknown,
+  config: JsonObject,
 ): HarnessMcpFinding[] {
-  const config = object(raw)
   const findings: HarnessMcpFinding[] = []
   for (const [headerField, headers] of [
     ['headers', strings(config.headers)],
@@ -150,6 +149,17 @@ function scanServer(
       }
     }
   }
+  return findings
+}
+
+function scanServer(
+  file: string,
+  server: string,
+  prefix: string,
+  raw: unknown,
+): HarnessMcpFinding[] {
+  const config = object(raw)
+  const findings = scanHeaders(file, server, prefix, config)
   for (const [key, value] of Object.entries(strings(config.env))) {
     if (holdsLiteralCredential(key, value) || isLiteralBearer(value)) {
       findings.push({
