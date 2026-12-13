@@ -625,20 +625,15 @@ async function requiredReleaseForChild(input: {
   if (!payload.releaseRequired) return releaseRequiredFlagAbsent(plans)
   if (checkoutFailure) return failedRequiredRelease(plans, checkoutFailure)
   if (payload.provedRequiredRelease) {
-    const remainingPlans = plans.map((plan) =>
-      plan.required && plan.canDeployFromTree
-        ? { ...plan, required: false, reason: 'proved before the main checkout moved' }
-        : plan,
-    )
-    const after = await adapter.release({
-      project,
-      mergeCommit: payload.mergeCommit,
-      rungs: remainingPlans,
-    })
     return releaseAfterProvedRequiredRelease({
       plans,
       proved: payload.provedRequiredRelease,
-      releaseAfter: () => after,
+      releaseAfter: (remainingPlans) =>
+        adapter.release({
+          project,
+          mergeCommit: payload.mergeCommit,
+          rungs: remainingPlans,
+        }),
     })
   }
   return await adapter.release({ project, mergeCommit: payload.mergeCommit, rungs: plans })

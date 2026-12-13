@@ -220,7 +220,7 @@ for (const root of ['orchestrator/src', 'scripts', 'shared']) {
 const lineage = lineageCoverageViolations(lineageSources, lineageCoverageArchitectureRule)
 violations.push(...lineage.violations)
 console.log(
-  `lineage coverage ancestry baseline: ${lineageCoverageArchitectureRule.baselineSites} sites in 32 files; current ${lineage.sites} sites in ${lineage.files} files`,
+  `lineage coverage ancestry baseline: ${lineageCoverageArchitectureRule.baselineSites} sites; current ${lineage.sites} sites in ${lineage.files} files`,
 )
 for (const violation of architectureUndeclaredModules(
   sourceFiles,

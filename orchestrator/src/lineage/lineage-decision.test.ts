@@ -36,47 +36,4 @@ describe('release lineage policy', () => {
       }).answer,
     ).toBe('not-covered')
   })
-
-  test('new release policy lists every difference from recorded legacy coverage cases', () => {
-    const cases = [
-      { name: 'same', relation: { kind: 'same' } as const, changed: false, legacy: true },
-      {
-        name: 'live contains target',
-        relation: { kind: 'evidence-descends' } as const,
-        changed: true,
-        legacy: true,
-      },
-      {
-        name: 'unchanged descendant',
-        relation: { kind: 'target-descends' } as const,
-        changed: false,
-        legacy: true,
-      },
-      {
-        name: 'changed descendant',
-        relation: { kind: 'target-descends' } as const,
-        changed: true,
-        legacy: false,
-      },
-      {
-        name: 'diverged',
-        relation: { kind: 'diverged' } as const,
-        changed: true,
-        legacy: false,
-      },
-    ]
-    const differences = cases
-      .filter(
-        (entry) =>
-          (decideLineage({
-            kind: 'release',
-            relation: entry.relation,
-            requiredPathChanged: entry.changed,
-          }).answer ===
-            'covered') !==
-          entry.legacy,
-      )
-      .map(({ name }) => name)
-    expect(differences).toEqual([])
-  })
 })

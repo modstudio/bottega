@@ -3,7 +3,6 @@
 
 import type { Command } from 'commander'
 import { LINEAGE_KINDS, type LineageKind } from '../lineage/lineage-decision.ts'
-import { recordLineageDecision } from '../lineage/lineage-history.ts'
 import { checkLineage } from '../lineage/lineage-service.ts'
 import { log } from './support.ts'
 
@@ -17,13 +16,11 @@ type LineageOptions = {
 }
 
 export type LineageCommandDependencies = {
-  check: typeof checkLineage
-  record: typeof recordLineageDecision
+  lineage: typeof checkLineage
 }
 
 const lineageCommandDependencies: LineageCommandDependencies = {
-  check: checkLineage,
-  record: recordLineageDecision,
+  lineage: checkLineage,
 }
 
 function lineageKind(value: string): LineageKind {
@@ -32,18 +29,12 @@ function lineageKind(value: string): LineageKind {
 }
 
 function runLineageCheck(options: LineageOptions, dependencies: LineageCommandDependencies): void {
-  const result = dependencies.check({
+  const result = dependencies.lineage({
     cwd: options.cwd ?? process.cwd(),
     evidence: options.evidence,
     target: options.target,
     kind: lineageKind(options.kind),
     requiredPathChanged: options.requiredPathChanged,
-  })
-  dependencies.record({
-    evidence: options.evidence,
-    target: options.target,
-    kind: options.kind,
-    result,
   })
   if (options.json) {
     log(JSON.stringify(result))

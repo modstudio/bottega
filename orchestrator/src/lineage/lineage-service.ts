@@ -1,9 +1,10 @@
 // concern: lineage service
 /** The one application entry for evidence-at-a-commit questions. */
 
-import type { LineageKind } from './lineage-decision.ts'
+import type { LineageKind, LineageRelation } from './lineage-decision.ts'
 import { decideLineage } from './lineage-decision.ts'
 import { inspectGitLineage, type LineageGitRunner } from './lineage-git.ts'
+import { recordLineageDecision } from './lineage-history.ts'
 
 export type LineageCheck = ReturnType<typeof decideLineage> & { elapsedMs: number }
 
@@ -13,18 +14,27 @@ export function checkLineage(input: {
   target: string
   kind: LineageKind
   requiredPathChanged?: boolean
+  resolveRequiredPathChanged?: (relation: LineageRelation) => boolean | undefined
   git?: LineageGitRunner
   now?: () => number
-}): LineageCheck {
+}, dependencies: { record: typeof recordLineageDecision } = { record: recordLineageDecision }): LineageCheck {
   const now = input.now ?? (() => performance.now())
   const started = now()
   const relation = inspectGitLineage(input.cwd, input.evidence, input.target, input.git)
-  return {
+  const result = {
     ...decideLineage({
       kind: input.kind,
       relation,
-      requiredPathChanged: input.requiredPathChanged,
+      requiredPathChanged:
+        input.requiredPathChanged ?? input.resolveRequiredPathChanged?.(relation),
     }),
     elapsedMs: now() - started,
   }
+  dependencies.record({
+    evidence: input.evidence,
+    target: input.target,
+    kind: input.kind,
+    result,
+  })
+  return result
 }

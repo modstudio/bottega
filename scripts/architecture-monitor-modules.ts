@@ -12,6 +12,10 @@ const module = (file: string, allowed: string[]): MonitorModule => ({
 })
 
 export const monitorModules: MonitorModule[] = [
+  module('orchestrator/src/monitor/monitor-condition-append.ts', [
+    '../../../shared/record-id.ts',
+    '../database/db.ts',
+  ]),
   module('orchestrator/src/monitor/monitor-cursor-claims.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
@@ -282,6 +286,7 @@ export const monitorModules: MonitorModule[] = [
     '../worktree/keep-tree-hold.ts',
     '../mcp/mcp.ts',
     './monitor-conditions.ts',
+    './monitor-condition-append.ts',
     './monitor-run-idle-conditions.ts',
     './monitor-branches.ts',
     './monitor-gate-tooling.ts',

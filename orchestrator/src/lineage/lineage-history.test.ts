@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
+import { appendMonitorInvocation } from '../monitor/monitor-condition-append.ts'
 import { recordLineageDecision } from './lineage-history.ts'
 
 test('cannot-tell and refused lineage decisions enter monitor history with elapsed time', () => {
@@ -17,7 +18,14 @@ test('cannot-tell and refused lineage decisions enter monitor history with elaps
         elapsedMs: 12.5,
       },
     },
-    { database: () => database, warn: () => {} },
+    {
+      append: (input) =>
+        appendMonitorInvocation(input, {
+          database: () => database,
+          now: () => '2026-12-13T00:00:00.000Z',
+        }),
+      warn: () => {},
+    },
   )
   expect(
     database
@@ -53,7 +61,7 @@ test('a recorder failure warns without escaping to the lineage caller', () => {
         },
       },
       {
-        database: () => {
+        append: () => {
           throw new Error('store unavailable')
         },
         warn: (message) => warnings.push(message),

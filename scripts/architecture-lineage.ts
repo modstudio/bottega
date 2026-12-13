@@ -23,8 +23,8 @@ export const lineageCoverageArchitectureRule = {
     'orchestrator/src/recipe/tree-refresh.ts': 1,
     'orchestrator/src/release/live-reading.ts': 1,
     'orchestrator/src/release/release-checkout.ts': 1,
-    'orchestrator/src/release/release-required.ts': 2,
-    'orchestrator/src/release/release-service.ts': 4,
+    'orchestrator/src/release/release-required.ts': 1,
+    'orchestrator/src/release/release-service.ts': 3,
     'orchestrator/src/review/review-commands.ts': 1,
     'orchestrator/src/review/review-coverage.ts': 3,
     'orchestrator/src/review/review-pins.ts': 1,
@@ -65,15 +65,15 @@ export const lineageModules = [
     allowed: [
       'orchestrator/src/lineage/lineage-decision.ts',
       'orchestrator/src/lineage/lineage-git.ts',
+      'orchestrator/src/lineage/lineage-history.ts',
     ],
   },
   {
     file: 'orchestrator/src/lineage/lineage-history.ts',
     allowed: [
       'shared/brand.ts',
-      'shared/record-id.ts',
-      'orchestrator/src/database/db.ts',
-      'orchestrator/src/lineage/lineage-service.ts',
+      'orchestrator/src/lineage/lineage-decision.ts',
+      'orchestrator/src/monitor/monitor-condition-append.ts',
     ],
   },
   { file: 'orchestrator/src/lineage/release-lineage-evidence.ts', allowed: [] },
@@ -82,7 +82,6 @@ export const lineageModules = [
     allowed: [
       'commander',
       'orchestrator/src/lineage/lineage-decision.ts',
-      'orchestrator/src/lineage/lineage-history.ts',
       'orchestrator/src/lineage/lineage-service.ts',
       'orchestrator/src/commands/support.ts',
     ],
@@ -120,5 +119,9 @@ export function lineageCoverageViolations(
         `${file}: lineage coverage decisions may not add local release-ledger reads outside ${rule.moduleRoot}`,
       )
   }
+  if (sites > rule.baselineSites)
+    violations.push(
+      `lineage coverage ancestry sites grew from baseline ${rule.baselineSites} to ${sites}`,
+    )
   return { violations, sites, files }
 }
