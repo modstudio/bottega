@@ -8,8 +8,11 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { db } from '../database/db.ts'
 import { DocRevisionConflictError } from '../doc/doc-revision-conflict.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
+import { grantHookOverride } from '../refusal-override/refusal-override-grant.ts'
+import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { registerDocTools, rethrowMcpDocWriteError } from './mcp-doc-tools.ts'
 
 const project = 'mcp-canon-write'
@@ -306,4 +309,63 @@ test('remove_doc refuses a hosted miss after one authoritative read', async () =
     else process.env.BOTTEGA_RECORD_API_URL = priorUrl
     installRecordApiClient(createMemoryRecordApiClient())
   }
+})
+
+test('set_doc over the word limit passes after a granted pass and is refused once it is spent', async () => {
+  upsertProject({
+    recordId: newRecordId(),
+    name: 'mcp-word-limit',
+    path: process.cwd(),
+    settings: {},
+  })
+  const body = Array.from({ length: 601 }, (_, index) => `word${index}`).join(' ')
+  const writeArguments = {
+    scope: 'project',
+    subject: 'mcp-word-limit',
+    slug: 'large-feature',
+    title: 'Large feature',
+    body,
+    kind: 'article',
+    delivery: 'demand',
+    form: 'feature',
+    audiences: ['technical'],
+    summary: 'A deliberately large feature document.',
+    reason: 'exercise the recorded pass at the MCP carrier',
+  }
+  const subject = { kind: 'doc', id: 'project/mcp-word-limit/large-feature' }
+
+  await withDocClient(async (client) => {
+    const refused = await client.callTool({ name: 'set_doc', arguments: writeArguments })
+    expect(refused.isError).toBe(true)
+    const refusedText = (refused.content as { text: string }[])[0]!.text
+    expect(refusedText).toContain('doc.word-limit')
+    expect(refusedText).toContain('override grant --code doc.word-limit --subject-kind doc')
+
+    installOverrideRequest({
+      code: 'doc.word-limit',
+      reason: 'the fixture proves a recorded pass reaches an MCP caller',
+      type: 'bypass',
+      rulingId: null,
+    })
+    expect(
+      grantHookOverride(
+        { code: 'doc.word-limit', subjectKind: subject.kind, subjectId: subject.id },
+        db(),
+      ),
+    ).toEqual({ granted: true })
+    installOverrideRequest(null)
+
+    const passed = await client.callTool({ name: 'set_doc', arguments: writeArguments })
+    expect(passed.isError).not.toBe(true)
+    const written = JSON.parse((passed.content as { text: string }[])[0]!.text) as {
+      revision: string
+    }
+    expect(getDoc('project', 'mcp-word-limit', 'large-feature')).toMatchObject({ body })
+
+    const again = await client.callTool({
+      name: 'set_doc',
+      arguments: { ...writeArguments, body: `${body} more`, expected_revision: written.revision },
+    })
+    expect(again.isError).toBe(true)
+  })
 })

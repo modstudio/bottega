@@ -9,6 +9,7 @@ import type { FeedbackNotePort } from './refusal-override-feedback.ts'
 import { applyOverrideFlags, installOverrideRequest, passRefusal } from './refusal-override-pass.ts'
 import {
   decideRefusalPass,
+  overrideRemedy,
   PASSABLE_REFUSAL_CODES,
   unknownCodeRefusal,
 } from './refusal-override-policy.ts'
@@ -17,6 +18,7 @@ import {
   type OverrideRequest,
   overrideFlagsRefusal,
 } from './refusal-override-request.ts'
+import { findUnspentRefusalOverride } from './refusal-override-spend.ts'
 
 const USER_ONLY = 'workflow.floor-unmet'
 const BYPASSABLE = 'pull-request.triage-incomplete'
@@ -230,6 +232,56 @@ test('a call that is not the request opens nothing, not even a fenced store', ()
   } finally {
     closeDatabaseForFixture()
   }
+})
+
+const lookupFor = (code: string, id: string) => ({ code, subjectKind: subject.kind, subjectId: id })
+
+/** Seeds one unspent pass for a code and subject the way the grant verb records it. */
+function grantPass(database: Database, code: typeof BYPASSABLE, id: string): void {
+  installOverrideRequest(request({ code }))
+  expect(passRefusal(code, { kind: subject.kind, id }, database, 'bypassable')).toBe(true)
+  database
+    .query('UPDATE refusal_override SET spent_at=NULL WHERE code=? AND subject_id=?')
+    .run(code, id)
+  installOverrideRequest(null)
+}
+
+test('a recorded unspent pass passes one refusal of its code and subject, then no more', () => {
+  const database = store()
+  grantPass(database, BYPASSABLE, subject.id)
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(true)
+  expect(findUnspentRefusalOverride(database, lookupFor(BYPASSABLE, subject.id))).toBeNull()
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(false)
+  expect(rows(database)).toHaveLength(1)
+  expect(database.query('SELECT COUNT(*) n FROM refusal_override').get()).toEqual({ n: 1 })
+})
+
+test('a recorded pass for another subject or another code passes nothing', () => {
+  const database = store()
+  grantPass(database, BYPASSABLE, subject.id)
+  expect(passRefusal(BYPASSABLE, { kind: subject.kind, id: 'other' }, database)).toBe(false)
+  expect(passRefusal(BYPASSABLE, { kind: 'doc', id: subject.id }, database)).toBe(false)
+  expect(passRefusal('doc.word-limit', subject, database)).toBe(false)
+  expect(findUnspentRefusalOverride(database, lookupFor(BYPASSABLE, subject.id))).not.toBeNull()
+})
+
+test('an ambient request wins over a recorded pass and leaves it unspent', () => {
+  const database = store()
+  grantPass(database, BYPASSABLE, subject.id)
+  installOverrideRequest(request())
+  expect(passRefusal(BYPASSABLE, subject, database, 'bypassable')).toBe(true)
+  installOverrideRequest(null)
+  expect(rows(database)).toHaveLength(2)
+  expect(findUnspentRefusalOverride(database, lookupFor(BYPASSABLE, subject.id))).not.toBeNull()
+})
+
+test('a remedy that names its subject carries both the argv and the carrier form', () => {
+  const text = overrideRemedy('doc.word-limit', { kind: 'doc', id: 'project/p/a' }).text
+  expect(text).toContain('--override doc.word-limit --reason')
+  expect(text).toContain(
+    'override grant --code doc.word-limit --subject-kind doc --subject-id project/p/a, then retry the call',
+  )
+  expect(overrideRemedy('doc.word-limit').text).not.toContain('override grant')
 })
 
 const askFor = async (ruling: string) =>

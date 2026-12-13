@@ -50,6 +50,7 @@ export const pullRequestModuleSpecs = [
       './refusal-override-feedback-decision.ts',
       './refusal-override-policy.ts',
       './refusal-override-request.ts',
+      './refusal-override-spend.ts',
       './refusal-override-vocabulary.ts',
       './refusal-override.ts',
     ],
@@ -87,7 +88,7 @@ export const pullRequestModuleSpecs = [
       './refusal-override-pass.ts',
       './refusal-override-policy.ts',
     ],
-    typeOnlyAllowed: ['bun:sqlite', './refusal-override-policy.ts'],
+    typeOnlyAllowed: ['bun:sqlite'],
   },
   {
     file: 'orchestrator/src/commands/override.ts',

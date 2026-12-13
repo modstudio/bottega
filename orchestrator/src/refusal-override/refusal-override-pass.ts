@@ -4,7 +4,7 @@ import type { Database } from 'bun:sqlite'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { BYPASS_POLICIES, type BypassPolicy } from '../../../shared/refusal-bypass-policy.ts'
-import { sessionId, writableDb } from '../database/db.ts'
+import { db, isStoreFencedAfterCheckoutMove, sessionId, writableDb } from '../database/db.ts'
 import { type LandingOverrideFacts, recordRefusalOverride } from './refusal-override.ts'
 import type { FeedbackNotePort } from './refusal-override-feedback.ts'
 import { refusalOverrideFeedbackApplies } from './refusal-override-feedback-decision.ts'
@@ -18,6 +18,7 @@ import {
   type OverrideFlags,
   type OverrideRequest,
 } from './refusal-override-request.ts'
+import { findUnspentRefusalOverride, spendRefusalOverride } from './refusal-override-spend.ts'
 import type { OverrideType } from './refusal-override-vocabulary.ts'
 
 /** The one thing a pass is spent on: a task, run, commit, branch or document. */
@@ -79,12 +80,46 @@ function configuredBypassDefault(): BypassPolicy {
 }
 
 /**
- * Asks whether the override this invocation carries passes the refusal `code` on `subject`. Returns
- * false when no override was asked for this code, so the site keeps its refusal. A pass that policy
- * or an earlier use forbids throws a refusal that says why. A passed refusal is recorded once.
+ * Asks whether `code` on `subject` may pass. The override this invocation carries wins when it
+ * names the code; a caller with no command line (an MCP tool) otherwise spends one unspent
+ * recorded pass for the code and subject, by whichever session granted it. False when neither
+ * exists, so the site keeps its refusal. A pass that policy or an earlier use forbids throws a
+ * refusal that says why. A passed refusal is recorded once; a spent recorded pass records nothing.
  * @public Each refusal site adopts it as its own change lands.
  */
 export function passRefusal(
+  code: PassableRefusalCode,
+  subject: RefusalSubject,
+  database?: Database,
+  bypassDefault?: BypassPolicy,
+  landing?: LandingOverrideFacts,
+): boolean {
+  if (!ambient || ambient.request.code !== code) return spendRecordedPass(code, subject, database)
+  return recordRequestedPass(code, subject, database, bypassDefault, landing)
+}
+
+/** Spends the oldest unspent recorded pass for the code and subject once; false when none exists. */
+function spendRecordedPass(
+  code: PassableRefusalCode,
+  subject: RefusalSubject,
+  database: Database | undefined,
+): boolean {
+  // A fenced store is mid-move and cannot be read; the refusal stands rather than fail on the read.
+  if (!database && isStoreFencedAfterCheckoutMove()) return false
+  const lookup = lookupOf(code, subject)
+  if (findUnspentRefusalOverride(database ?? db(), lookup) === null) return false
+  return spendRefusalOverride(database ?? writableDb(), lookup) !== null
+}
+
+function lookupOf(code: PassableRefusalCode, subject: RefusalSubject) {
+  return { code, subjectKind: subject.kind, subjectId: subject.id }
+}
+
+/**
+ * Records the pass the override of this invocation asks for on `subject`; false when no request
+ * names `code`. The grant verb uses it alone, so it never spends a pass an earlier grant left.
+ */
+export function recordRequestedPass(
   code: PassableRefusalCode,
   subject: RefusalSubject,
   database?: Database,

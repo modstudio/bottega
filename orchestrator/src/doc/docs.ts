@@ -195,10 +195,10 @@ function assertIndividualInjectSize(input: PackSizeInput): void {
     delivery: 'inject',
     body: input.body,
     packBytes: current.bytes,
+    refusalSubject: docRefusalSubject(input),
   })
   if (!refusal) return
-  const subject = docRefusalSubject(input)
-  if (passRefusal('doc.oversized-inject', subject)) return
+  if (passRefusal('doc.oversized-inject', docRefusalSubject(input))) return
   throw new Error(renderRefusal(refusal))
 }
 

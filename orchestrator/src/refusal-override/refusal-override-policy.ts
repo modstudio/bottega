@@ -85,13 +85,19 @@ export function unknownCodeRefusal(code: string): Refusal {
 }
 
 /**
- * The remedy a passable refusal adds so an agent never has to discover the override form.
+ * The remedy a passable refusal adds so an agent never has to discover the override form. Given the
+ * subject the refusal names it also states the carrier form for a caller with no command line.
  * @public Each refusal site adopts it as it adopts `passRefusal`.
  */
-export function overrideRemedy(code: PassableRefusalCode): { kind: 'edit'; text: string } {
+export function overrideRemedy(
+  code: PassableRefusalCode,
+  subject?: { kind: string; id: string },
+): { kind: 'edit'; text: string } {
+  const argvForm = `rerun with ${PLATFORM_SLUG} --override ${code} --reason <why the refusal does not apply> before the command; add --ruling <question id> when the user confirmed it, or --disposition <false-positive|disproportionate> when the refusal is wrong or out of proportion`
+  if (!subject) return { kind: 'edit', text: argvForm }
   return {
     kind: 'edit',
-    text: `rerun with ${PLATFORM_SLUG} --override ${code} --reason <why the refusal does not apply> before the command; add --ruling <question id> when the user confirmed it, or --disposition <false-positive|disproportionate> when the refusal is wrong or out of proportion`,
+    text: `${argvForm}; for a caller with no command line, run ${PLATFORM_SLUG} --override ${code} --reason <why> override grant --code ${code} --subject-kind ${subject.kind} --subject-id ${subject.id}, then retry the call`,
   }
 }
 
