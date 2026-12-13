@@ -533,6 +533,7 @@ async function updateCheckout(presentation: Presentation, deps: UpdateDependenci
   else {
     const guard = await incomingRequiredRungGuard(project, branch)
     presentation.log(`required release guard: ${guard.elapsedMs.toFixed(1)}ms`)
+    if (guard.warning) presentation.log(`required release guard warning: ${guard.warning}`)
     rungRefusal = guard.refusal
   }
   if (rungRefusal && !passReleaseRungUnproved(project.name, branch)) throw new Error(rungRefusal)

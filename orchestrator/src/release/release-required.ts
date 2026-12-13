@@ -158,24 +158,23 @@ function releaseRungUnprovedRefusal(input: {
   project: string
   rung: string
   target: string
-  establishingCommand?: string
 }): string {
-  const lineageCommand = input.establishingCommand
-    ? input.establishingCommand.split(' ')
-    : [
-        PLATFORM_SLUG,
-        'lineage',
-        'check',
-        '--evidence',
-        '<live-commit>',
-        '--target',
-        input.target,
-        '--kind',
-        'release',
-      ]
   return renderRefusal(
     refusal('release.rung-unproved', input.condition, [
-      { kind: 'command', argv: lineageCommand },
+      {
+        kind: 'command',
+        argv: [
+          PLATFORM_SLUG,
+          'lineage',
+          'check',
+          '--evidence',
+          '<live-commit>',
+          '--target',
+          input.target,
+          '--kind',
+          'release',
+        ],
+      },
       {
         kind: 'command',
         argv: [
@@ -377,7 +376,11 @@ function changedPathsBetween(project: Pick<Project, 'path'>, from: string, to: s
   )
 }
 
-export type IncomingRequiredRungGuard = { refusal: string | null; elapsedMs: number }
+export type IncomingRequiredRungGuard = {
+  refusal: string | null
+  elapsedMs: number
+  warning?: string
+}
 
 export type ReleaseGuardProject = Pick<Project, 'recordId' | 'name' | 'path' | 'settings'>
 
@@ -389,7 +392,14 @@ export type IncomingRequiredRungDependencies = {
     commit: string,
     entries: readonly string[],
   ): EntryClosure
-  newestLive(project: ReleaseGuardProject, rung: string): Promise<string | null> | string | null
+  newestLive(
+    project: ReleaseGuardProject,
+    rung: string,
+  ):
+    | Promise<string | null | { cannotTell: string; establishingCommand: string }>
+    | string
+    | null
+    | { cannotTell: string; establishingCommand: string }
   contains(project: ReleaseGuardProject, ancestor: string, descendant: string): boolean
   lineage?(
     project: ReleaseGuardProject,
@@ -431,7 +441,14 @@ const incomingRequiredRungDependencies: IncomingRequiredRungDependencies = {
       },
       local: () => ({ commit: newestSuccessfulProvenReleaseCommit(project.name, rung) }),
     })
-    return selected.source === 'none' ? null : selected.commit
+    return selected.source === 'none'
+      ? selected.errors.length > 0
+        ? {
+            cannotTell: selected.errors.join('; '),
+            establishingCommand: `${PLATFORM_SLUG} release run ${project.name} --rung ${rung}`,
+          }
+        : null
+      : selected.commit
   },
   contains: releaseCommitContains,
   lineage: (project, evidence, target, requiredPathChanged) =>
@@ -506,7 +523,12 @@ export async function incomingRequiredRungGuard(
   const isAncestor = new Map<string, boolean>()
   const requiredSinceLive = new Map<string, boolean>()
   for (const rung of requiredRungs) {
-    const commit = await dependencies.newestLive(project, rung)
+    const evidence = await dependencies.newestLive(project, rung)
+    if (typeof evidence === 'object' && evidence !== null) {
+      const warning = `cannot tell whether required rung ${rung} covers incoming commit ${incoming}: ${evidence.cannotTell}; establish it with ${evidence.establishingCommand}`
+      return { refusal: null, warning, elapsedMs: dependencies.now() - started }
+    }
+    const commit = evidence
     proved.set(rung, commit)
     if (commit && dependencies.lineage) {
       const { checked, requiredChanged } = checkIncomingReleaseLineage({
@@ -526,13 +548,8 @@ export async function incomingRequiredRungGuard(
       })
       if (checked.answer === 'cannot-tell') {
         return {
-          refusal: releaseRungUnprovedRefusal({
-            condition: `cannot tell whether required rung ${rung} covers incoming commit ${incoming}: ${checked.reason}`,
-            project: project.name,
-            rung,
-            target: incoming,
-            establishingCommand: checked.establishingCommand,
-          }),
+          refusal: null,
+          warning: `cannot tell whether required rung ${rung} covers incoming commit ${incoming}: ${checked.reason}; establish it with ${checked.establishingCommand}`,
           elapsedMs: dependencies.now() - started,
         }
       }

@@ -123,6 +123,28 @@ test('machine update accepts unrelated commits after the newest proved release',
   ).toBeNull()
 })
 
+test('machine update reports an unfetched commit as cannot-tell without refusing', async () => {
+  let now = 0
+  const result = await incomingRequiredRungGuard(project, 'main', {
+    resolve: (ref) => (ref === 'HEAD' ? 'current' : 'incoming'),
+    changedPaths: () => ['shared/record/migrations/0251.sql'],
+    entryClosure: () => new Map(),
+    newestLive: () => 'unfetched-live',
+    contains: () => false,
+    lineage: () => ({
+      answer: 'cannot-tell',
+      relation: 'cannot-tell',
+      reason: 'missing object unfetched-live',
+      establishingCommand: 'git fetch --all --prune',
+      elapsedMs: 3,
+    }),
+    now: () => now++,
+  })
+  expect(result.refusal).toBeNull()
+  expect(result.warning).toContain('cannot tell')
+  expect(result.warning).toContain('git fetch --all --prune')
+})
+
 test('machine update derives the X-then-unrelated-Y allowance from required rung settings', async () => {
   const guarded = {
     ...project,
