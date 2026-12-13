@@ -893,6 +893,7 @@ describe('settings apply', () => {
         {
           workerProcess: () => true,
           inUseHarnesses: () => [],
+          installedMcpHarnesses: () => new Set(),
         },
       ),
     ).rejects.toThrow('refusing settings apply from an orchestrator worker run')
@@ -910,6 +911,25 @@ describe('settings apply', () => {
           local: db(),
           workerProcess: () => false,
           inUseHarnesses: () => [],
+          installedMcpHarnesses: () => new Set(),
+          runningFromRegisteredMainCheckout: false,
+          registeredMainCheckout: root,
+          binaryRepositoryRoot: root,
+        },
+      ),
+    ).rejects.toThrow(`cleared by: run \`${root}/bin/${PLATFORM_SLUG} machine settings apply\``)
+  })
+
+  test('temporary harness homes do not authorize checkout MCP writes outside temporary storage', async () => {
+    await expect(
+      applyMachineSettings(
+        { check: false },
+        {
+          ...deps(),
+          installedMcpHarnesses: () => new Set(['opencode']),
+          declaredMcpProjects: () => [
+            { name: 'fixture', path: '/operator/project', declarations: [] },
+          ],
           runningFromRegisteredMainCheckout: false,
           registeredMainCheckout: root,
           binaryRepositoryRoot: root,
@@ -931,6 +951,7 @@ describe('settings apply', () => {
           local: db(),
           workerProcess: () => false,
           inUseHarnesses: () => [],
+          installedMcpHarnesses: () => new Set(),
           runningFromRegisteredMainCheckout: false,
           registeredMainCheckout: '/projects/main',
         },

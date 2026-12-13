@@ -6,6 +6,8 @@ import { resolve } from 'node:path'
 import { gitAt } from '../../../shared/git.ts'
 import { nulPathListArgs } from '../../../shared/git-path-list.ts'
 
+export const MCP_CHECKOUT_CONFIG_PATHS = ['.grok/config.toml', 'opencode.json'] as const
+
 export function trackedCheckoutPath(checkout: string, path: string): boolean {
   return gitAt(checkout, nulPathListArgs(['ls-files', '--error-unmatch', '--', path])).code === 0
 }

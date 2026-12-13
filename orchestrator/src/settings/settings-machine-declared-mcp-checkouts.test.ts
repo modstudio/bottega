@@ -1,11 +1,22 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseToml } from '@decimalturn/toml-patch'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
-import { declaredMcpPlacement } from './settings-machine-declared-mcp.ts'
+import {
+  declaredMcpHarnessStorePlan,
+  declaredMcpPlacement,
+} from './settings-machine-declared-mcp.ts'
 import { renderCheckoutDeclaredMcp } from './settings-machine-declared-mcp-checkouts.ts'
 
 const server: McpServerDeclaration = {
@@ -17,6 +28,16 @@ const server: McpServerDeclaration = {
   sessions: 'project',
 }
 
+function plan(checkout: string) {
+  const placement = declaredMcpPlacement([
+    { name: 'fixture', path: checkout, declarations: [server] },
+  ])
+  return {
+    placement,
+    stores: declaredMcpHarnessStorePlan({ HOME: checkout }, placement).checkouts,
+  }
+}
+
 test('merges Grok and OpenCode entries and excludes their machine-local files', () => {
   const checkout = mkdtempSync(join(tmpdir(), 'declared-mcp-checkout-'))
   mkdirSync(join(checkout, '.grok'))
@@ -25,9 +46,7 @@ test('merges Grok and OpenCode entries and excludes their machine-local files', 
   const excluded: string[] = []
   try {
     const results = renderCheckoutDeclaredMcp({
-      placement: declaredMcpPlacement([
-        { name: 'fixture', path: checkout, declarations: [server] },
-      ]),
+      ...plan(checkout),
       harnesses: new Set(['grok', 'opencode']),
       check: false,
       tracked: () => false,
@@ -65,9 +84,7 @@ test('a tracked checkout config is reported and not edited', () => {
   writeFileSync(path, '{}')
   try {
     const results = renderCheckoutDeclaredMcp({
-      placement: declaredMcpPlacement([
-        { name: 'fixture', path: checkout, declarations: [server] },
-      ]),
+      ...plan(checkout),
       harnesses: new Set(['opencode']),
       check: false,
       tracked: () => true,
@@ -81,5 +98,79 @@ test('a tracked checkout config is reported and not edited', () => {
     expect(readFileSync(path, 'utf8')).toBe('{}')
   } finally {
     rmSync(checkout, { recursive: true, force: true })
+  }
+})
+
+test('a missing checkout is skipped without recreating it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'declared-mcp-missing-'))
+  const checkout = join(root, 'gone')
+  try {
+    expect(
+      renderCheckoutDeclaredMcp({
+        ...plan(checkout),
+        harnesses: new Set(['opencode']),
+        check: false,
+      }),
+    ).toEqual([
+      {
+        target: `project ${checkout}`,
+        changed: false,
+        skipped: true,
+        detail: 'checkout path does not exist',
+      },
+    ])
+    expect(existsSync(checkout)).toBe(false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('an exclusion failure refuses before writing', () => {
+  const checkout = mkdtempSync(join(tmpdir(), 'declared-mcp-exclude-'))
+  try {
+    const [result] = renderCheckoutDeclaredMcp({
+      ...plan(checkout),
+      harnesses: new Set(['opencode']),
+      check: false,
+      tracked: () => false,
+      exclude: () => {
+        throw new Error('fixture exclusion failed')
+      },
+    })
+    expect(result).toMatchObject({
+      refused: true,
+      changed: false,
+      detail: 'fixture exclusion failed',
+    })
+    expect(existsSync(join(checkout, 'opencode.json'))).toBe(false)
+  } finally {
+    rmSync(checkout, { recursive: true, force: true })
+  }
+})
+
+test('symbolic checkout config targets and parents are refused without following them', () => {
+  const checkout = mkdtempSync(join(tmpdir(), 'declared-mcp-symlink-'))
+  const outside = mkdtempSync(join(tmpdir(), 'declared-mcp-outside-'))
+  const target = join(outside, 'target.json')
+  writeFileSync(target, '{}')
+  symlinkSync(target, join(checkout, 'opencode.json'))
+  symlinkSync(outside, join(checkout, '.grok'))
+  try {
+    const results = renderCheckoutDeclaredMcp({
+      ...plan(checkout),
+      harnesses: new Set(['grok', 'opencode']),
+      check: false,
+      tracked: () => false,
+      exclude: () => '/info/exclude',
+    })
+    expect(results.every(({ refused }) => refused)).toBe(true)
+    expect(results.map(({ detail }) => detail)).toEqual([
+      `refusing to rewrite symbolic link ${join(checkout, '.grok')}`,
+      `refusing to rewrite symbolic link ${join(checkout, 'opencode.json')}`,
+    ])
+    expect(readFileSync(target, 'utf8')).toBe('{}')
+  } finally {
+    rmSync(checkout, { recursive: true, force: true })
+    rmSync(outside, { recursive: true, force: true })
   }
 })

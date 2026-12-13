@@ -64,6 +64,7 @@ function workerRun(deps: WorkerAccessDependencies): WorkerMcpRun | null {
 /** Require a worker connect invocation to use no more authority than its recorded run. */
 export function assertWorkerMcpConnectPolicy(
   policy: 'reader' | 'writer' | null,
+  tree?: string,
   overrides: Partial<WorkerAccessDependencies> = {},
 ): WorkerMcpRun | null {
   const deps = { ...defaults, ...overrides }
@@ -71,6 +72,10 @@ export function assertWorkerMcpConnectPolicy(
   if (!run) return null
   if (!policy)
     throw new Error(`worker MCP connect requires --policy; ${WORKER_LAUNCH_ENTRY_ADVICE}`)
+  if (!tree)
+    throw new Error(
+      "worker MCP connect requires --tree with --policy; pass --tree <this run's recorded worktree>",
+    )
   if (policy === 'writer' && !resolveRecordedRunJob(run).writesRepo)
     throw new Error(
       `worker run ${run.number} does not write the repository and may not use --policy writer; ${WORKER_LAUNCH_ENTRY_ADVICE}`,

@@ -16,7 +16,7 @@ test('merges managed Goose extensions, preserves user entries, and is idempotent
   )
   try {
     const input = {
-      environment: { HOME: home },
+      store: { path, names: ['current'] },
       declared: [
         {
           owner: 'fixture',
@@ -77,7 +77,7 @@ test('compares parsed managed entries while preserving Goose YAML formatting', (
 `
   writeFileSync(path, gooseFormatted)
   const input = {
-    environment: { HOME: home },
+    store: { path, names: ['current'] },
     declared: [
       {
         owner: 'fixture',
@@ -113,7 +113,7 @@ test('refuses unparseable Goose YAML with its path and preserves it', () => {
   writeFileSync(path, 'extensions: [')
   try {
     const result = renderGooseDeclaredMcp({
-      environment: { HOME: home },
+      store: { path, names: [] },
       declared: [],
       managedNames: [],
       check: false,

@@ -255,8 +255,12 @@ test('worker connect requires and cannot exceed the recorded run policy', async 
   })
   const authorizePolicy =
     (job: string) =>
-    (policy: 'reader' | 'writer' | null, environment: Record<string, string | undefined>) =>
-      void assertWorkerMcpConnectPolicy(policy, {
+    (
+      policy: 'reader' | 'writer' | null,
+      environment: Record<string, string | undefined>,
+      tree?: string,
+    ) =>
+      void assertWorkerMcpConnectPolicy(policy, tree, {
         environment,
         run: () => run(job),
       })

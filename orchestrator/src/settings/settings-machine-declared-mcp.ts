@@ -7,7 +7,10 @@ import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/tom
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
 import type { Project } from '../project/projects.ts'
+import { MCP_CHECKOUT_CONFIG_PATHS } from '../git/git-info-exclude.ts'
 import { stableMcpServers } from '../setup/setup-mcp.ts'
+import { renderCheckoutDeclaredMcp } from './settings-machine-declared-mcp-checkouts.ts'
+import { renderGooseDeclaredMcp } from './settings-machine-declared-mcp-goose.ts'
 
 const MCP_HEADERS_HELPER = `${PLATFORM_SLUG} mcp headers`
 
@@ -24,6 +27,14 @@ export type HarnessMcpStorePlan = {
   }
   projectFiles: string[]
   codex: { path: string; names: string[] }
+  goose: { path: string; names: string[] }
+  checkouts: Array<{
+    checkout: string
+    harness: 'grok' | 'opencode'
+    relative: string
+    path: string
+    names: string[]
+  }>
 }
 
 /** Read register projects into the renderer's declaration shape in one place. */
@@ -42,16 +53,15 @@ export type DeclaredMcpPlacement = {
   codex: McpServerDeclaration[]
 }
 
-export type SelectedDeclaredMcpServers = {
-  renderable: Array<{ owner: string; server: McpServerDeclaration }>
-  skipped: never[]
-}
+export type OwnedDeclaredMcpServer = { owner: string; server: McpServerDeclaration }
+
+export type SelectedDeclaredMcpServers = { renderable: OwnedDeclaredMcpServer[] }
 
 /** Select every declaration once for shared placement across harnesses. */
 export function selectDeclaredMcpServers(
   projects: readonly DeclaredMcpProject[],
 ): SelectedDeclaredMcpServers {
-  const selected: SelectedDeclaredMcpServers = { renderable: [], skipped: [] }
+  const selected: SelectedDeclaredMcpServers = { renderable: [] }
   for (const { name: owner, declarations } of projects) {
     for (const server of declarations) {
       selected.renderable.push({ owner, server })
@@ -235,6 +245,16 @@ export function declaredMcpHarnessStorePlan(
 ): HarnessMcpStorePlan {
   const home = environment.HOME
   if (!home) throw new Error('HOME is required to locate the Claude home')
+  const checkouts = placement.local.flatMap((local) => {
+    const names = [...placement.user, ...local.servers].map(({ name }) => name)
+    return MCP_CHECKOUT_CONFIG_PATHS.map((relative) => ({
+      checkout: local.path,
+      harness: relative.startsWith('.grok') ? ('grok' as const) : ('opencode' as const),
+      relative,
+      path: join(local.path, relative),
+      names,
+    }))
+  })
   return {
     managedNames: placement.managedNames,
     claude: {
@@ -249,6 +269,11 @@ export function declaredMcpHarnessStorePlan(
       path: join(codexHome(environment), 'config.toml'),
       names: placement.codex.map(({ name }) => name),
     },
+    goose: {
+      path: join(home, '.config', 'goose', 'config.yaml'),
+      names: placement.codex.map(({ name }) => name),
+    },
+    checkouts,
   }
 }
 
@@ -299,7 +324,8 @@ export function renderDeclaredMcpServers(input: {
   const placement = declaredMcpPlacement(input.projects, PLATFORM_SLUG, input.selection)
   const stores = declaredMcpHarnessStorePlan(input.environment, placement)
   const installed = input.installedHarnesses ?? new Set(['claude', 'codex'])
-  const skipped = ['claude', 'codex']
+  const harnesses = ['claude', 'codex', 'goose', 'grok', 'opencode'] as const
+  const skipped = harnesses
     .filter((harness) => !installed.has(harness))
     .map((harness) => ({
       target: `MCP ${harness}`,
@@ -330,5 +356,21 @@ export function renderDeclaredMcpServers(input: {
           }),
         ]
       : []),
+    ...(installed.has('goose')
+      ? [
+          renderGooseDeclaredMcp({
+            store: stores.goose,
+            declared: (input.selection ?? selectDeclaredMcpServers(input.projects)).renderable,
+            managedNames: placement.managedNames,
+            check: input.check,
+          }),
+        ]
+      : []),
+    ...renderCheckoutDeclaredMcp({
+      placement,
+      stores: stores.checkouts,
+      harnesses: installed,
+      check: input.check,
+    }),
   ]
 }

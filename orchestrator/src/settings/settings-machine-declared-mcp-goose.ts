@@ -2,26 +2,22 @@
 /** Merges declared MCP proxies into Goose's global extension store. */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { parse, stringify } from 'yaml'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
-
-type OwnedServer = { owner: string; server: McpServerDeclaration }
+import type {
+  DeclaredMcpRenderResult,
+  HarnessMcpStorePlan,
+  OwnedDeclaredMcpServer,
+} from './settings-machine-declared-mcp.ts'
 type JsonObject = Record<string, unknown>
-type RenderResult = {
-  target: string
-  changed: boolean
-  detail?: string
-  refused?: boolean
-}
 
 function object(value: unknown): JsonObject {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : {}
 }
 
-function gooseDeclaredMcpEntry({ owner, server }: OwnedServer): JsonObject {
+function gooseDeclaredMcpEntry({ owner, server }: OwnedDeclaredMcpServer): JsonObject {
   return {
     type: 'stdio',
     name: server.name,
@@ -34,14 +30,12 @@ function gooseDeclaredMcpEntry({ owner, server }: OwnedServer): JsonObject {
 }
 
 export function renderGooseDeclaredMcp(input: {
-  environment: NodeJS.ProcessEnv
-  declared: readonly OwnedServer[]
+  store: HarnessMcpStorePlan['goose']
+  declared: readonly OwnedDeclaredMcpServer[]
   managedNames: readonly string[]
   check: boolean
-}): RenderResult {
-  const home = input.environment.HOME
-  if (!home) throw new Error('HOME is required to locate the Goose config')
-  const path = join(home, '.config', 'goose', 'config.yaml')
+}): DeclaredMcpRenderResult {
+  const path = input.store.path
   let root: JsonObject = {}
   try {
     if (existsSync(path)) root = object(parse(readFileSync(path, 'utf8')))

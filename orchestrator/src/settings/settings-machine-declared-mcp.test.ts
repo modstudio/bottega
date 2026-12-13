@@ -44,6 +44,24 @@ test('places all-session servers at user scope and owns every managed shadow nam
   expect(placement.managedNames).toEqual(['shared', 'one'])
 })
 
+test('one coordinator reports every uninstalled harness', () => {
+  const results = renderDeclaredMcpServers({
+    environment: { HOME: '/fixture/home', CODEX_HOME: '/fixture/codex' },
+    projects: [],
+    resolved: new Map(),
+    installedHarnesses: new Set(),
+    check: true,
+  })
+  expect(results).toEqual(
+    ['claude', 'codex', 'goose', 'grok', 'opencode'].map((harness) => ({
+      target: `MCP ${harness}`,
+      changed: false,
+      detail: `${harness} not installed`,
+      skipped: true,
+    })),
+  )
+})
+
 test('renders helpers and removes managed shadows from user, local, and project scopes', () => {
   const root = mkdtempSync(join(tmpdir(), 'declared-mcp-render-'))
   const platform = join(root, PLATFORM_SLUG)

@@ -3,6 +3,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { parse as parseToml } from '@decimalturn/toml-patch'
+import { parse as parseYaml } from 'yaml'
 import {
   credentialArgumentIndexes,
   hasEnvironmentLaunchReference,
@@ -94,9 +95,17 @@ function scanServer(
       })
     }
   }
-  const args = Array.isArray(config.args)
-    ? config.args.filter((value): value is string => typeof value === 'string')
+  const commandArray = Array.isArray(config.command)
+    ? config.command.filter((value): value is string => typeof value === 'string')
     : []
+  const explicitArgs = Array.isArray(config.args)
+    ? config.args.filter((value): value is string => typeof value === 'string')
+    : null
+  const args = explicitArgs ?? commandArray.slice(1)
+  const argumentField = (index: number) =>
+    explicitArgs
+      ? `${prefix}.${server}.args[${index}]`
+      : `${prefix}.${server}.command[${index + 1}]`
   for (const index of credentialArgumentIndexes(args)) {
     const value = args[index]!
     if (!hasMcpReference(value) && !hasEnvironmentLaunchReference(value)) {
@@ -104,18 +113,27 @@ function scanServer(
         code: 'mcp.harness-credential-literal',
         file,
         server,
-        field: `${prefix}.${server}.args[${index}]`,
+        field: argumentField(index),
       })
     }
   }
-  const launch = [typeof config.command === 'string' ? config.command : '', ...args]
+  const command =
+    typeof config.command === 'string'
+      ? config.command
+      : typeof config.cmd === 'string'
+        ? config.cmd
+        : (commandArray[0] ?? '')
+  const launch = [command, ...args]
   launch.forEach((value, index) => {
     if (!hasEnvironmentLaunchReference(value)) return
     findings.push({
       code: 'mcp.harness-env-reference',
       file,
       server,
-      field: index === 0 ? `${prefix}.${server}.command` : `${prefix}.${server}.args[${index - 1}]`,
+      field:
+        index === 0
+          ? `${prefix}.${server}.${typeof config.cmd === 'string' ? 'cmd' : 'command'}`
+          : argumentField(index - 1),
     })
   })
   return findings
@@ -142,13 +160,19 @@ function scanScope(input: {
   })
 }
 
-function readObject(path: string, format: 'json' | 'toml'): StoreRead {
+function readObject(path: string, format: 'json' | 'toml' | 'yaml'): StoreRead {
   if (!existsSync(path)) return { status: 'missing' }
   try {
     const source = readFileSync(path, 'utf8')
     return {
       status: 'readable',
-      value: object(format === 'json' ? JSON.parse(source) : parseToml(source)),
+      value: object(
+        format === 'json'
+          ? JSON.parse(source)
+          : format === 'toml'
+            ? parseToml(source)
+            : parseYaml(source),
+      ),
     }
   } catch {
     return { status: 'unreadable' }
@@ -211,6 +235,36 @@ export function harnessMcpFindings(plan: HarnessMcpStorePlan): HarnessMcpFinding
         servers: codex.value.mcp_servers,
         managed,
         expected: new Set(plan.codex.names),
+      }),
+    )
+  }
+  const goose = readObject(plan.goose.path, 'yaml')
+  if (goose.status === 'unreadable') findings.push(unreadableFinding(plan.goose.path))
+  if (goose.status === 'readable') {
+    findings.push(
+      ...scanScope({
+        file: plan.goose.path,
+        prefix: 'extensions',
+        servers: goose.value.extensions,
+        managed,
+        expected: new Set(plan.goose.names),
+      }),
+    )
+  }
+  for (const store of plan.checkouts) {
+    const checkout = readObject(store.path, store.harness === 'grok' ? 'toml' : 'json')
+    if (checkout.status === 'unreadable') findings.push(unreadableFinding(store.path))
+    if (checkout.status !== 'readable') continue
+    const prefix = store.harness === 'grok' ? 'mcp_servers' : 'mcp.servers'
+    const servers =
+      store.harness === 'grok' ? checkout.value.mcp_servers : object(checkout.value.mcp).servers
+    findings.push(
+      ...scanScope({
+        file: store.path,
+        prefix,
+        servers,
+        managed,
+        expected: new Set(store.names),
       }),
     )
   }

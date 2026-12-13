@@ -64,14 +64,10 @@ import {
 } from './settings-files.ts'
 import {
   type DeclaredMcpProject,
-  type DeclaredMcpRenderResult,
-  declaredMcpPlacement,
   declaredMcpProjectsOf,
   renderDeclaredMcpServers,
   selectDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
-import { renderCheckoutDeclaredMcp } from './settings-machine-declared-mcp-checkouts.ts'
-import { renderGooseDeclaredMcp } from './settings-machine-declared-mcp-goose.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
 import { declaredMcpGuardFindings, harnessMcpFindingDetail } from './settings-machine-mcp-guard.ts'
 import {
@@ -165,7 +161,7 @@ type ApplyOverrides = Partial<Dependencies> & {
 }
 
 function dependencies(
-  overrides: Partial<Dependencies> & Pick<Dependencies, 'inUseHarnesses'>,
+  overrides: Partial<Dependencies> & Pick<Dependencies, 'inUseHarnesses' | 'installedMcpHarnesses'>,
 ): Dependencies {
   const local = overrides.local ?? db(true)
   return {
@@ -176,10 +172,6 @@ function dependencies(
     runsDirectory: resolveRunsDirectory(process.env),
     applySettings: applySettingsWrite,
     applyCanon: applyUserCanonHomePlans,
-    installedMcpHarnesses: () =>
-      new Set(
-        ['claude', 'codex', 'goose', 'grok', 'opencode'].filter((harness) => Bun.which(harness)),
-      ),
     projectPaths: () =>
       local
         .query<{ path: string }, []>(
@@ -457,29 +449,7 @@ async function applyDeclaredMcpServers(
     installedHarnesses: installed,
     check,
   })
-  const placement = declaredMcpPlacement(declaredProjects, PLATFORM_SLUG, selection)
-  const additional: DeclaredMcpRenderResult[] = [
-    ...(['goose', 'grok', 'opencode'] as const)
-      .filter((harness) => !installed.has(harness))
-      .map((harness) => ({
-        target: `MCP ${harness}`,
-        changed: false,
-        skipped: true,
-        detail: `${harness} not installed`,
-      })),
-    ...(installed.has('goose')
-      ? [
-          renderGooseDeclaredMcp({
-            environment: deps.environment,
-            declared: selection.renderable,
-            managedNames: placement.managedNames,
-            check,
-          }),
-        ]
-      : []),
-    ...renderCheckoutDeclaredMcp({ placement, harnesses: installed, check }),
-  ]
-  const renderedResults = [...rendered, ...additional].map(
+  const renderedResults = rendered.map(
     (result): MachineSettingsApplyResult => ({
       target: result.target,
       outcome: result.refused
@@ -518,6 +488,7 @@ function unmatchedDropDetail(drops: { list: string; rule: string }[]): string | 
 function assertMachineSettingsWriteAuthority(
   environment: NodeJS.ProcessEnv,
   database: Database,
+  checkoutPaths: readonly string[],
   overrides: Pick<
     ApplyOverrides,
     | 'runningFromRegisteredMainCheckout'
@@ -530,6 +501,7 @@ function assertMachineSettingsWriteAuthority(
   const targetHomes = [
     claudeHomeFromEnvironment(environment),
     ...userCanonHomesFromEnvironment(environment, runsDirectory).map((home) => home.path),
+    ...checkoutPaths,
   ]
   assertCurrentMachineHomeWriteAuthority('machine settings apply', targetHomes, database, overrides)
 }
@@ -632,7 +604,7 @@ function applyUserCanon(
 
 export async function applyMachineSettings(
   input: { check: boolean },
-  overrides: ApplyOverrides & Pick<Dependencies, 'inUseHarnesses'>,
+  overrides: ApplyOverrides & Pick<Dependencies, 'inUseHarnesses' | 'installedMcpHarnesses'>,
 ): Promise<MachineSettingsApplyResult[]> {
   const workerProcess =
     overrides.workerProcess ?? (() => isOrchWorkerProcess(process.env, process.pid))
@@ -643,10 +615,15 @@ export async function applyMachineSettings(
   }
   const environment = overrides.environment ?? process.env
   const local = overrides.local ?? db()
-  if (!input.check) {
-    assertMachineSettingsWriteAuthority(environment, local, overrides)
-  }
   const deps = dependencies({ ...overrides, environment, local, workerProcess })
+  if (!input.check) {
+    const installed = deps.installedMcpHarnesses()
+    const checkoutPaths =
+      installed.has('grok') || installed.has('opencode')
+        ? deps.declaredMcpProjects().map(({ path }) => path)
+        : []
+    assertMachineSettingsWriteAuthority(environment, local, checkoutPaths, overrides)
+  }
   const stateDirectory = resolveStatePaths(deps.environment).orchestratorDirectory
   mkdirSync(stateDirectory, { recursive: true, mode: 0o700 })
   const lease = tryKernelLease(join(stateDirectory, 'settings-apply.lock'), true)

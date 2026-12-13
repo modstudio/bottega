@@ -330,12 +330,12 @@ function registerMcpServers(program: Command): void {
       'after',
       `\nWithout --policy, tools and resources are relayed unchanged. Refusals and remedies:\n` +
         `- --policy must be reader or writer.\n` +
-        `- --project and --tree are required with --policy.\n` +
+        `- --project is required with --policy; --tree is optional outside a worker and required inside one.\n` +
         `- A policy launch refuses a project-relative stdio command; declare a bare command or absolute path.\n` +
         `- A rejected credential says "authorization from config <path> was rejected; run ${PLATFORM_SLUG} config set <path>".\n` +
         `- Missing config names its path and ${PLATFORM_SLUG} config set <path>.\n` +
         `- A worker may connect only to servers granted to its recorded run; retry from that run or update the project's MCP selection.\n` +
-        `- --tree must be a recorded worktree of --project and, in a worker, the calling run's worktree; start or retry the matching run.\n` +
+        `- In a worker, pass --tree <this run's recorded worktree>; outside a worker, any supplied --tree must be a recorded worktree of --project. Start or retry the matching run.\n` +
         `Example: ${PLATFORM_SLUG} mcp connect stopal`,
     )
     .action(async (server: string, options: { policy?: string; project?: string; tree?: string }) =>

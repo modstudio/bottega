@@ -1,13 +1,53 @@
 import { describe, expect, test } from 'bun:test'
-import { basename } from 'node:path'
+import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import {
   classifyWorktreeDirty,
+  extractWorktree,
   isUnmarkedBorrowedReaderClone,
   readerCloneCreator,
   type TreeOwnershipInput,
   treeOwnership,
 } from './worktree-attribution.ts'
 import { readOnlyWorktreePath, sharedReviewWorktreePath } from './worktree-readonly.ts'
+
+function gitAt(path: string, args: string[]): void {
+  const result = Bun.spawnSync(['git', '-C', path, ...args], { stdout: 'pipe', stderr: 'pipe' })
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString().trim() || 'git failed')
+}
+
+test('extracts a rendered config path ignored by a linked worktree shared exclude', () => {
+  const root = mkdtempSync(join(tmpdir(), 'worktree-ignored-mcp-'))
+  const main = join(root, 'main')
+  const linked = join(root, 'linked')
+  try {
+    gitAt(root, ['init', main])
+    writeFileSync(join(main, 'tracked.txt'), 'tracked\n')
+    gitAt(main, ['add', 'tracked.txt'])
+    gitAt(main, [
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=fixture@example.test',
+      'commit',
+      '-m',
+      'initial',
+    ])
+    gitAt(main, ['worktree', 'add', '-b', 'fixture-linked', linked])
+    appendFileSync(join(main, '.git', 'info', 'exclude'), 'opencode.json\n')
+    writeFileSync(join(linked, 'opencode.json'), '{}\n')
+
+    const extracted = extractWorktree(linked, null, join(root, 'runs'))
+
+    expect(extracted.ok).toBe(true)
+    if (!extracted.ok) return
+    expect(extracted.record.untrackedCount).toBe(1)
+    expect(existsSync(join(extracted.dest, 'untracked', 'opencode.json'))).toBe(true)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 describe('isUnmarkedBorrowedReaderClone', () => {
   const runId = '01990000-0000-7000-8000-000000001960'

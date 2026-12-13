@@ -359,6 +359,7 @@ type McpConnectDependencies = {
   authorizePolicy(
     policy: ProjectToolPolicy | null,
     environment: Record<string, string | undefined>,
+    tree?: string,
   ): void
   warn(line: string): void
   authorizeTree(tree: string, project: string): string
@@ -374,8 +375,8 @@ const mcpConnectDependencies: McpConnectDependencies = {
     return serveStdio(() => proxy.server)
   },
   environment: process.env,
-  authorizePolicy: (policy, environment) =>
-    void assertWorkerMcpConnectPolicy(policy, { environment }),
+  authorizePolicy: (policy, environment, tree) =>
+    void assertWorkerMcpConnectPolicy(policy, tree, { environment }),
   warn: (line) => console.error(line),
   authorizeTree: authorizedMcpPolicyTree,
 }
@@ -419,9 +420,7 @@ async function serveMcpConnect(
   dependencies: McpConnectDependencies,
 ): Promise<void> {
   const policy = commandPolicy(options)
-  dependencies.authorizePolicy(policy, dependencies.environment)
-  if (policy && dependencies.environment.BOTTEGA_RUN_ID && !options.tree)
-    throw new Error('--tree is required with --policy inside a worker')
+  dependencies.authorizePolicy(policy, dependencies.environment, options.tree)
   const target = await dependencies.resolveTarget(serverName)
   if (target.kind === 'refused') throw new Error(target.message)
   const { policyProject, cwd } = connectProjects(target, options, dependencies)

@@ -20,6 +20,7 @@ import { db } from '../database/db.ts'
 import type { FilesystemIdentityPlan, FilesystemIdentityRun } from '../filesystem-identity-plan.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { borrowedCheckoutOf, git, gitOk, gitResult } from '../git/git-environment.ts'
+import { MCP_CHECKOUT_CONFIG_PATHS } from '../git/git-info-exclude.ts'
 import type { Worktree } from './worktree-types.ts'
 
 export type OrphanSafety = {
@@ -437,7 +438,24 @@ export function extractWorktree(
 
   const status = gitResult(['status', '--porcelain', '--untracked-files=all'], tree)
   if (!status.ok) return failed('git status', status.stderr)
-  if (!status.stdout.trim()) {
+  const ignored = gitResult(
+    nulPathListArgs([
+      'ls-files',
+      '--others',
+      '--ignored',
+      '--exclude-standard',
+      '--',
+      ...MCP_CHECKOUT_CONFIG_PATHS,
+    ]),
+    tree,
+  )
+  if (!ignored.ok)
+    return failed(
+      'git ls-files --others --ignored --exclude-standard -- <MCP checkout paths>',
+      ignored.stderr,
+    )
+  const ignoredFiles = splitNulPaths(ignored.stdout)
+  if (!status.stdout.trim() && !ignoredFiles.length) {
     record.ok = true
     try {
       writeExtractionJson(dest, record)
@@ -460,7 +478,7 @@ export function extractWorktree(
 
   const others = gitResult(nulPathListArgs(['ls-files', '--others', '--exclude-standard']), tree)
   if (!others.ok) return failed('git ls-files --others --exclude-standard', others.stderr)
-  const files = splitNulPaths(others.stdout)
+  const files = [...new Set([...splitNulPaths(others.stdout), ...ignoredFiles])]
   record.untrackedCount = files.length
   if (files.length) {
     try {

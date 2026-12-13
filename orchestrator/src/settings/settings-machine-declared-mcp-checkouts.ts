@@ -1,19 +1,16 @@
 // concern: settings-machine-declared-mcp-checkouts
 /** Merges declared MCP proxies into per-checkout Grok and OpenCode stores. */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/toml-patch'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
 import { addGitInfoExcludes, trackedCheckoutPath } from '../git/git-info-exclude.ts'
-
-type Placement = {
-  managedNames: string[]
-  user: McpServerDeclaration[]
-  local: Array<{ path: string; servers: McpServerDeclaration[] }>
-}
-type RenderResult = { target: string; changed: boolean; detail?: string; refused?: boolean }
+import type {
+  DeclaredMcpPlacement,
+  DeclaredMcpRenderResult,
+  HarnessMcpStorePlan,
+} from './settings-machine-declared-mcp.ts'
 
 type JsonObject = Record<string, unknown>
 function object(value: unknown): JsonObject {
@@ -69,6 +66,8 @@ function renderOpenCode(
 type CheckoutRenderInput = {
   checkout: string
   relative: string
+  path: string
+  harness: 'grok' | 'opencode'
   names: readonly string[]
   managed: ReadonlySet<string>
   check: boolean
@@ -76,10 +75,21 @@ type CheckoutRenderInput = {
   exclude: (checkout: string, paths: readonly string[]) => string
 }
 
-function renderCheckoutTarget(input: CheckoutRenderInput): RenderResult {
-  const harness = input.relative.startsWith('.grok') ? 'grok' : 'opencode'
-  const path = join(input.checkout, input.relative)
+function symbolicLinkAt(path: string): boolean {
+  return existsSync(path) && lstatSync(path).isSymbolicLink()
+}
+
+function renderCheckoutTarget(input: CheckoutRenderInput): DeclaredMcpRenderResult {
+  const { harness, path } = input
   const target = `MCP ${harness} ${path}`
+  const parent = dirname(path)
+  if (symbolicLinkAt(path) || (harness === 'grok' && symbolicLinkAt(parent)))
+    return {
+      target,
+      changed: false,
+      refused: true,
+      detail: `refusing to rewrite symbolic link ${symbolicLinkAt(path) ? path : parent}`,
+    }
   if (input.tracked(input.checkout, input.relative))
     return {
       target,
@@ -88,12 +98,12 @@ function renderCheckoutTarget(input: CheckoutRenderInput): RenderResult {
       detail: `refusing to edit tracked checkout file ${path}`,
     }
   try {
+    if (!input.check) input.exclude(input.checkout, [input.relative])
     const rendered =
       harness === 'grok'
         ? renderGrok(path, input.names, input.managed)
         : renderOpenCode(path, input.names, input.managed)
     const changed = write(path, rendered, input.check)
-    if (!input.check) input.exclude(input.checkout, [input.relative])
     return { target, changed }
   } catch (error) {
     return {
@@ -106,27 +116,35 @@ function renderCheckoutTarget(input: CheckoutRenderInput): RenderResult {
 }
 
 export function renderCheckoutDeclaredMcp(input: {
-  placement: Placement
+  placement: DeclaredMcpPlacement
+  stores: HarnessMcpStorePlan['checkouts']
   harnesses: ReadonlySet<string>
   check: boolean
   tracked?: (checkout: string, path: string) => boolean
   exclude?: (checkout: string, paths: readonly string[]) => string
-}): RenderResult[] {
+}): DeclaredMcpRenderResult[] {
   const managed = new Set(input.placement.managedNames)
-  const targets = [
-    input.harnesses.has('grok') ? '.grok/config.toml' : null,
-    input.harnesses.has('opencode') ? 'opencode.json' : null,
-  ].filter((path): path is string => Boolean(path))
   return input.placement.local.flatMap((local) => {
-    const names = [
-      ...input.placement.user.map(({ name }) => name),
-      ...local.servers.map(({ name }) => name),
-    ]
-    return targets.map((relative) =>
+    const stores = input.stores.filter(
+      (store) => store.checkout === local.path && input.harnesses.has(store.harness),
+    )
+    if (!stores.length) return []
+    if (!existsSync(local.path))
+      return [
+        {
+          target: `project ${local.path}`,
+          changed: false,
+          skipped: true,
+          detail: 'checkout path does not exist',
+        },
+      ]
+    return stores.map((store) =>
       renderCheckoutTarget({
         checkout: local.path,
-        relative,
-        names,
+        relative: store.relative,
+        path: store.path,
+        harness: store.harness,
+        names: store.names,
         managed,
         check: input.check,
         tracked: input.tracked ?? trackedCheckoutPath,
