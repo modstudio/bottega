@@ -607,6 +607,13 @@ const declaredModules: ArchitectureModule[] = [
     'node:path',
     'node:stream',
   ]),
+  module('orchestrator/src/transport/transport-acp-environment.ts', [
+    'node:path',
+    '../../../shared/config-directory.ts',
+    '../../../shared/state-directory.ts',
+    '../run-owned-paths.ts',
+    './transport.ts',
+  ]),
   ...confinementModules,
   ...setupModuleSpecs.map((spec) => module(spec.file, [...spec.allowed, ...spec.typeOnlyAllowed])),
   ...spareModules,

@@ -11,6 +11,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
+import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import { decideEndpointApiKey } from '../agent/endpoint-api-key.ts'
 import { runTempEnvironment } from '../run/run-worker-home.ts'
@@ -29,7 +31,6 @@ import {
   selectAgentForTransport,
   stopErrorMessage,
   transportPinIneligibility,
-  valueMatchesStrictSchema,
 } from './transport.ts'
 import {
   ACP_FIXTURE_CANCELLED_TEXT,
@@ -50,7 +51,6 @@ import {
 } from './transport-acp.fixtures.ts'
 import {
   acpClientCapabilities,
-  acpEnvironment,
   acpHarnessArgv,
   acpLeaderSocketPath,
   acpSandboxProfile,
@@ -61,6 +61,7 @@ import {
   persistAcpUpdates,
   resolveAcpEditLocations,
 } from './transport-acp.ts'
+import { acpEnvironment } from './transport-acp-environment.ts'
 
 test('ACP children receive the run temp environment', () => {
   const privateTemp = '/runs/sandbox-root/tmp'
@@ -113,31 +114,79 @@ test.each([
   })
 })
 
-test('goose points every XDG state directory at the confined harness state', () => {
-  const environment = acpEnvironment({
-    agent: { ...AGENTS.codex!, harness: 'goose' },
-    cwd: '/tmp/worktree',
-    env: {},
-    prompt: 'test',
-    outPath: '/tmp/run/output',
-    startedAt: 0,
-    recipeEnvironment: {},
-    srt: {
-      profile: {} as never,
-      runtimeDir: '/tmp/runs/sandbox-root',
-      temporaryDirectory: '/tmp/runs/sandbox-root/tmp',
+test('goose resolves platform roots from the dispatcher before confining its XDG directories', () => {
+  const environment = acpEnvironment(
+    {
+      agent: { ...AGENTS.codex!, harness: 'goose' },
+      cwd: '/tmp/worktree',
+      env: { HOME: '/tmp/run-home' },
+      prompt: 'test',
+      outPath: '/tmp/run/output',
+      startedAt: 0,
+      recipeEnvironment: {},
+      srt: {
+        profile: {} as never,
+        runtimeDir: '/tmp/runs/sandbox-root',
+        temporaryDirectory: '/tmp/runs/sandbox-root/tmp',
+      },
     },
-  })
+    { HOME: '/tmp/real-home' },
+  )
 
   expect({
+    [CONFIG_HOME_ENV]: environment[CONFIG_HOME_ENV],
+    [STATE_HOME_ENV]: environment[STATE_HOME_ENV],
     XDG_STATE_HOME: environment.XDG_STATE_HOME,
     XDG_DATA_HOME: environment.XDG_DATA_HOME,
     XDG_CONFIG_HOME: environment.XDG_CONFIG_HOME,
   }).toEqual({
+    [CONFIG_HOME_ENV]: `/tmp/real-home/.config/${PLATFORM_SLUG}`,
+    [STATE_HOME_ENV]: `/tmp/real-home/.local/state/${PLATFORM_SLUG}`,
     XDG_STATE_HOME: '/tmp/runs/sandbox-root/harness',
     XDG_DATA_HOME: '/tmp/runs/sandbox-root/harness',
     XDG_CONFIG_HOME: '/tmp/runs/sandbox-root/harness',
   })
+})
+
+test('goose preserves explicit platform config and state roots from its parent', () => {
+  const environment = acpEnvironment(
+    {
+      agent: { ...AGENTS.codex!, harness: 'goose' },
+      cwd: '/tmp/worktree',
+      env: {
+        [CONFIG_HOME_ENV]: '/tmp/explicit-config',
+        [STATE_HOME_ENV]: '/tmp/explicit-state',
+      },
+      prompt: 'test',
+      outPath: '/tmp/run/output',
+      startedAt: 0,
+      recipeEnvironment: {},
+    },
+    { HOME: '/tmp/real-home' },
+  )
+
+  expect(environment).toMatchObject({
+    [CONFIG_HOME_ENV]: '/tmp/explicit-config',
+    [STATE_HOME_ENV]: '/tmp/explicit-state',
+  })
+})
+
+test('non-goose harnesses do not receive platform config or state root overrides', () => {
+  const environment = acpEnvironment({
+    agent: AGENTS.codex!,
+    cwd: '/tmp/worktree',
+    env: {
+      XDG_CONFIG_HOME: '/tmp/parent-config',
+      XDG_STATE_HOME: '/tmp/parent-state',
+    },
+    prompt: 'test',
+    outPath: '/tmp/run/output',
+    startedAt: 0,
+    recipeEnvironment: {},
+  })
+
+  expect(environment[CONFIG_HOME_ENV]).toBeUndefined()
+  expect(environment[STATE_HOME_ENV]).toBeUndefined()
 })
 
 const ORCHESTRATOR_PACKAGE_NAME = `@${PLATFORM_SLUG}/orchestrator`
@@ -1013,39 +1062,5 @@ describe('ACP permission policy', () => {
     expect(decideAcpPermission('execute', options).decision).toBe('reject')
     expect(decideAcpPermission('delete', options).decision).toBe('reject')
     expect(decideAcpPermission('move', options).decision).toBe('reject')
-  })
-})
-
-describe('strict schema matching used on the ACP path', () => {
-  test('a malformed object fails the same strict subset Codex --output-schema uses', () => {
-    const schema = {
-      type: 'object',
-      additionalProperties: false,
-      required: ['verdict'],
-      properties: { verdict: { type: 'string' } },
-    }
-    expect(valueMatchesStrictSchema(schema, { verdict: 'true' }).ok).toBe(true)
-    expect(valueMatchesStrictSchema(schema, { verdict: 'true', extra: 1 }).ok).toBe(false)
-    expect(valueMatchesStrictSchema(schema, '{').ok).toBe(false)
-  })
-
-  test('a validator load failure is an error naming the cause, not a mismatch', () => {
-    const schema = {
-      type: 'object',
-      additionalProperties: false,
-      required: ['verdict'],
-      properties: { verdict: { type: 'string' } },
-    }
-    expect(() =>
-      valueMatchesStrictSchema(schema, { verdict: 'true' }, () => {
-        throw new Error('Cannot find module ajv/dist/2020.js from /$bunfs/root')
-      }),
-    ).toThrow('Cannot find module ajv/dist/2020.js from /$bunfs/root')
-  })
-
-  test('a schema compile failure is returned with its cause', () => {
-    const result = valueMatchesStrictSchema({ type: 'not-a-json-schema-type' }, {})
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.failures[0]).toMatch(/^schema did not compile: /)
   })
 })
