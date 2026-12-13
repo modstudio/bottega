@@ -612,12 +612,6 @@ export const recordModules = [
     './record-session.ts',
     './record-pool.ts',
   ]),
-  module('orchestrator/src/record/record-release-check.ts', [
-    '../../../shared/brand.ts',
-    '../postgres/postgres-migrate.ts',
-    './record-release-decision.ts',
-  ]),
-  module('orchestrator/src/record/record-release-decision.ts', []),
   module('orchestrator/src/record/record-attribution.ts', [
     'bun:sqlite',
     '../../../shared/record-api-url.ts',
