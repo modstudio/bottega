@@ -1,5 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
@@ -301,18 +303,32 @@ test('a grant passes one later no-argv call and no second', () => {
 })
 
 test('a worker-classified caller never spends a recorded pass', () => {
-  const database = store()
-  grantPass(database, BYPASSABLE, subject.id)
-  const prior = process.env.BOTTEGA_DEPTH
-  process.env.BOTTEGA_DEPTH = '1'
-  try {
-    expect(passRefusal(BYPASSABLE, subject, database)).toBe(false)
-  } finally {
-    if (prior === undefined) delete process.env.BOTTEGA_DEPTH
-    else process.env.BOTTEGA_DEPTH = prior
-  }
-  expect(findUnspentRefusalOverride(database, lookupFor(BYPASSABLE, subject.id))).not.toBeNull()
-  expect(passRefusal(BYPASSABLE, subject, database)).toBe(true)
+  // A store under the OS temporary root lifts the restriction, so the worker runs where it is real.
+  const script = `
+    import { Database } from 'bun:sqlite'
+    import { applyMigrations } from ${JSON.stringify(resolve(import.meta.dir, '../database/migrations.ts'))}
+    import { passRefusal } from ${JSON.stringify(resolve(import.meta.dir, './refusal-override-pass.ts'))}
+    const database = new Database(':memory:')
+    applyMigrations(database)
+    database.exec('PRAGMA foreign_keys=OFF')
+    database.query("INSERT INTO refusal_override (record_id,code,type,subject_kind,subject_id,reason,disposition,at) VALUES ('r1',?,'bypass',?,?,'seed','accepted','2026-01-01')").run(${JSON.stringify(BYPASSABLE)}, ${JSON.stringify(subject.kind)}, ${JSON.stringify(subject.id)})
+    const passed = passRefusal(${JSON.stringify(BYPASSABLE)}, ${JSON.stringify(subject)}, database)
+    const unspent = database.query('SELECT COUNT(*) n FROM refusal_override WHERE spent_at IS NULL').get()
+    console.log(JSON.stringify({ passed, unspent }))
+  `
+  const run = spawnSync(process.execPath, ['--no-env-file', '-e', script], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+    env: {
+      PATH: process.env.PATH ?? '',
+      HOME: process.env.HOME ?? '',
+      BOTTEGA_DEPTH: '1',
+      BOTTEGA_ORCHESTRATOR_DB: resolve(process.cwd(), 'worker-guard-probe.db'),
+    },
+  })
+  expect(run.stdout.trim().split('\n').at(-1)).toBe(
+    JSON.stringify({ passed: false, unspent: { n: 1 } }),
+  )
 })
 
 test('a remedy that names its subject carries both the argv and the carrier form', () => {
