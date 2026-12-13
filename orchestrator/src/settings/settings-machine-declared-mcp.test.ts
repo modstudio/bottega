@@ -76,6 +76,24 @@ test('renders helpers and removes managed shadows from user, local, and project 
     '[mcp_servers.one]\ncommand = "shadow"\n[mcp_servers.keep]\ncommand = "keep"\n',
   )
   try {
+    const before = [
+      readFileSync(join(root, '.claude.json'), 'utf8'),
+      readFileSync(join(one, '.mcp.json'), 'utf8'),
+      readFileSync(join(codex, 'config.toml'), 'utf8'),
+    ]
+    const checked = renderDeclaredMcpServers({
+      environment: { HOME: root, CODEX_HOME: codex },
+      projects,
+      resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
+      check: true,
+    })
+    expect(checked.every(({ changed }) => changed)).toBe(true)
+    expect([
+      readFileSync(join(root, '.claude.json'), 'utf8'),
+      readFileSync(join(one, '.mcp.json'), 'utf8'),
+      readFileSync(join(codex, 'config.toml'), 'utf8'),
+    ]).toEqual(before)
+
     const results = renderDeclaredMcpServers({
       environment: { HOME: root, CODEX_HOME: codex },
       projects,
