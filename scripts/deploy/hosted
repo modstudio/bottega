@@ -44,7 +44,7 @@ if [[ -n "$(git -C "$PROJECT_ROOT" status --porcelain --untracked-files=no)" ]];
   exit 1
 fi
 
-if [[ "$deploy_prepared" != "1" && -z "$record_migrate_url" ]]; then
+if [[ -z "$deploy_prepared" && -z "$record_migrate_url" ]]; then
   reader_stderr_file="$(mktemp "${TMPDIR:-/tmp}/bottega-hosted-secret.XXXXXX")"
   if record_migrate_url="$(
     env -u BOTTEGA_RECORD_MIGRATE_URL \
@@ -67,6 +67,10 @@ fi
 
 "$SCRIPT_DIR/hosted-preflight" "$@"
 
+if [[ "$deploy_prepared" == "check" ]]; then
+  exit 0
+fi
+
 case "$APP" in
   api)
     deploy_config="$PROJECT_ROOT/orchestrator/deploy/api/fly.toml"
@@ -86,7 +90,7 @@ esac
 
 cd "$PROJECT_ROOT"
 
-if [[ "$deploy_prepared" != "1" ]]; then
+if [[ -z "$deploy_prepared" ]]; then
   if ! migrate_output="$(BOTTEGA_RECORD_MIGRATE_URL="$record_migrate_url" "$PROJECT_ROOT/bin/bottega" record migrate 2>&1)"; then
     if [[ -n "$migrate_output" ]]; then
       echo "REFUSE: $migrate_output; fly deploy was not run" >&2

@@ -39,7 +39,6 @@ export const releaseModules = [
       'orchestrator/src/release/release-decision.ts',
       'orchestrator/src/release/release-required.ts',
       'orchestrator/src/release/release-rung-stall.ts',
-      'orchestrator/src/release/release-migration-preparation.ts',
     ],
     typeOnlyAllowed: [
       'orchestrator/src/release/release-decision.ts',

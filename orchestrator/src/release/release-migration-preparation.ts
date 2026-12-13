@@ -90,11 +90,11 @@ export function admitReleaseMigration(
   delete preparedEnvironment[DEPLOY_PREPARED_MARKER]
   if (!isHostedRelease(preparedEnvironment)) return { ok: true, environment: preparedEnvironment }
   const dependencies = { ...migrationPreparationDependencies, ...partial }
-  let readable = false
+  let readable: boolean
   try {
     readable = migrationSetDecision(cwd, dependencies).action === 'apply'
   } catch {
-    readable = false
+    throw new Error(migrationSetUnreadableRefusal(environment))
   }
   if (readable) {
     return { ok: true, environment: preparedEnvironment }
@@ -122,7 +122,13 @@ export async function prepareHostedRelease(
   if (!isHostedRelease(environment)) return environment
   const dependencies = { ...migrationPreparationDependencies, ...partial }
   const overridePassed = environment[DEPLOY_PREPARED_MARKER] === '1'
-  if (migrationSetDecision(cwd, dependencies).action === 'refuse' && !overridePassed) {
+  let readable = false
+  try {
+    readable = migrationSetDecision(cwd, dependencies).action === 'apply'
+  } catch {
+    readable = false
+  }
+  if (!readable && !overridePassed) {
     throw new Error(migrationSetUnreadableRefusal(environment))
   }
   const credential = RECORD_MIGRATE_OPERATOR_CREDENTIAL
@@ -136,5 +142,7 @@ export async function prepareHostedRelease(
     )
   }
   await dependencies.migrateFolder(value, notice, candidateFolder(cwd))
-  return { ...environment, [DEPLOY_PREPARED_MARKER]: '1' }
+  const preparedEnvironment = { ...environment, [DEPLOY_PREPARED_MARKER]: '1' }
+  delete preparedEnvironment[RECORD_MIGRATE_OPERATOR_CREDENTIAL.overrideVariable]
+  return preparedEnvironment
 }
