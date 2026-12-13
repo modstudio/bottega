@@ -2,7 +2,7 @@
 /** Gathers a pull request's release facts and refuses required rungs before landing. */
 
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { git, targetGitEnvironment } from '../git/git-environment.ts'
 import type { Project } from '../project/projects.ts'
 import { entryClosureAtCommit } from '../release/release-entry-closure.ts'
@@ -41,7 +41,8 @@ export function decidePullRequestReleaseAdmission(input: {
     return {
       kind: 'refuse',
       message: renderRefusal(
-        uncodedRefusal(
+        refusal(
+          'pull-request.release-rungs-undecided',
           `refusing merge: required release rungs could not be decided: ${input.decision.error}`,
           {
             kind: 'edit',
@@ -56,10 +57,14 @@ export function decidePullRequestReleaseAdmission(input: {
   return {
     kind: 'refuse',
     message: renderRefusal(
-      uncodedRefusal(`refusing merge: ${requiredRungSentence(explicitlyRequired)}`, {
-        kind: 'edit',
-        text: requiredMergeCommand(input.target, input.depth),
-      }),
+      refusal(
+        'pull-request.release-rungs-required',
+        `refusing merge: ${requiredRungSentence(explicitlyRequired)}`,
+        {
+          kind: 'edit',
+          text: requiredMergeCommand(input.target, input.depth),
+        },
+      ),
     ),
   }
 }

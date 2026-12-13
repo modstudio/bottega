@@ -7,7 +7,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError } from '../../../shared/call-budgets.ts'
-import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { recordMergeBranchLandings } from '../branch/branch-landing-service.ts'
 import {
   type GitHubTokenEnvironment,
@@ -45,6 +45,7 @@ import {
   githubMergeQueueState,
   requeuePullRequest,
 } from './merge-queue-forge.ts'
+import { sourcelessMergeRefusal } from './merge-queue-refusal.ts'
 import { driveMergeQueueWait, type MergeQueueWaitAdapter } from './merge-queue-wait.ts'
 import { decideMergeability, type MergeabilityFacts } from './mergeability-decision.ts'
 import {
@@ -572,49 +573,47 @@ function throwMergeQueueRefusal(
     state.state === 'failed' || state.state === 'dequeued'
       ? failedMergeGroupRun(pullRequest, cwd, repository, enqueuedAt, adapter)
       : null
-  if (action.source === 'dequeue-reason') {
+  if (action.source === 'dequeue-reason' || action.kind === 'dequeue-unconfirmed') {
     const evidence = failed?.run ? `; ${failed.evidence}` : ''
     throw new Error(
       renderRefusal(
-        uncodedRefusal(`refusing merge: ${action.refusal}${evidence}`, {
+        refusal('pull-request.merge-dequeued', `refusing merge: ${action.refusal}${evidence}`, {
           kind: 'edit',
           text: action.remedy,
         }),
-      ).replace('\n', '; '),
+      ).replaceAll('\n', '; '),
     )
   }
   if (action.source === 'failed-check') {
     const evidence = failed ? `; ${failed.evidence}` : ''
     throw new Error(
       renderRefusal(
-        uncodedRefusal(`refusing merge: ${action.refusal}${evidence}`, {
+        refusal('pull-request.merge-check-failed', `refusing merge: ${action.refusal}${evidence}`, {
           kind: 'edit',
           text: action.remedy,
         }),
-      ).replace('\n', '; '),
+      ).replaceAll('\n', '; '),
     )
   }
   if (state.state === 'dequeued' && failed?.run) {
     throw new Error(
       renderRefusal(
-        uncodedRefusal(
+        refusal(
+          'pull-request.merge-queue-failed',
           `refusing merge: pull request #${pullRequest.number} failed in the merge queue; ${failed.evidence}`,
           {
             kind: 'edit',
             text: `push a fix if the check failure is real, or re-run ${PLATFORM_SLUG} pr merge ${pullRequest.number} to requeue the unchanged head if it flaked`,
           },
         ),
-      ).replace('\n', '; '),
+      ).replaceAll('\n', '; '),
     )
   }
   const evidence = state.state === 'failed' && failed ? `; ${failed.evidence}` : ''
   throw new Error(
     renderRefusal(
-      uncodedRefusal(`refusing merge: ${action.refusal}${evidence}`, {
-        kind: 'edit',
-        text: action.remedy,
-      }),
-    ).replace('\n', '; '),
+      sourcelessMergeRefusal(action, `refusing merge: ${action.refusal}${evidence}`),
+    ).replaceAll('\n', '; '),
   )
 }
 
@@ -751,13 +750,13 @@ async function collectMergeAdmission(
   if (checked.decision.kind === 'empty') {
     throw new Error(
       renderRefusal(
-        uncodedRefusal(`refusing merge: ${checked.decision.condition}`, {
+        refusal('pull-request.merge-head-empty', `refusing merge: ${checked.decision.condition}`, {
           kind: 'edit',
           text:
             `close pull request ${pullRequest.number}, because its head is already on ` +
             pullRequest.baseBranch,
         }),
-      ).replace('\n', '; '),
+      ).replaceAll('\n', '; '),
     )
   }
   const measured = { change: checked.change, decision: checked.decision }
@@ -984,10 +983,14 @@ export async function mergePullRequest(
   if (!landingBranch || !release) {
     throw new Error(
       renderRefusal(
-        uncodedRefusal(`project ${project.name} has no landing branch and release policy`, {
-          kind: 'edit',
-          text: `${PLATFORM_SLUG} project set ${project.name} --settings '<settings with trunk and release>'`,
-        }),
+        refusal(
+          'pull-request.merge-project-unconfigured',
+          `project ${project.name} has no landing branch and release policy`,
+          {
+            kind: 'edit',
+            text: `${PLATFORM_SLUG} project set ${project.name} --settings '<settings with trunk and release>'`,
+          },
+        ),
       ),
     )
   }

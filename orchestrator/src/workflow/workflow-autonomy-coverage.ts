@@ -1,7 +1,7 @@
 // concern: workflow autonomy coverage
 /** Refuses partial autonomy resolutions before a workflow step can dereference them. */
 
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import type { WorkflowAutonomyResolution } from './autonomy.ts'
 import { workflowComposeCommand, workflowCursorResetRemedy } from './workflow-cursor-format.ts'
 
@@ -23,7 +23,8 @@ export function assertAutonomyCoverage(
       : workflowComposeCommand(workflow, project, mode ?? '<mode>', args)
   throw new Error(
     renderRefusal(
-      uncodedRefusal(
+      refusal(
+        'workflow.autonomy-steps-uncovered',
         `workflow "${workflow}" autonomy resolution has no entry for steps: ${uncovered.join(', ')}`,
         { kind: 'edit', text: remedy },
       ),

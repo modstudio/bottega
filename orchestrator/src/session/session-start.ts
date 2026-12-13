@@ -4,7 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { callerIdentity, db, sessionId } from '../database/db.ts'
 import { publishHarnessSession } from '../harness-session/harness-session.ts'
@@ -29,8 +29,39 @@ type SessionStartDependencies = {
 }
 
 const cursorLine = (cursor: number, workflow = 'explore') => `cursor ${cursor} ${workflow}`
-const remediedLine = (condition: string, remedy: string) =>
-  renderRefusal(uncodedRefusal(condition, { kind: 'edit', text: remedy })).replace(/\s+/g, ' ')
+const remediedLine = (coded: Refusal) => renderRefusal(coded).replace(/\s+/g, ' ')
+const editRemedy = (text: string) => ({ kind: 'edit' as const, text })
+
+const publicationFailureLine = (failure: string) =>
+  remediedLine(
+    refusal(
+      'session.harness-publication-failed',
+      `harness session publication failed: ${failure}`,
+      editRemedy('start a new Claude session or run /clear'),
+    ),
+  )
+
+const projectUnregisteredLine = (cwd: string) =>
+  remediedLine(
+    refusal(
+      'session.project-unregistered',
+      `no registered project contains ${cwd}`,
+      editRemedy(
+        `${PLATFORM_SLUG} project add ${cwd}, or start the session in a registered checkout`,
+      ),
+    ),
+  )
+
+const exploreModeMissingLine = (project: string) =>
+  remediedLine(
+    refusal(
+      'session.explore-mode-missing',
+      `project ${project} has no explore default mode that opens without arguments in its workflow catalogue`,
+      editRemedy(
+        `${PLATFORM_SLUG} workflow import a workflow tree that defines explore, then run ${PLATFORM_SLUG} session start again`,
+      ),
+    ),
+  )
 
 function publishHarnessSessionFailure(
   dependencies: SessionStartDependencies,
@@ -60,10 +91,7 @@ export async function startSession(
     publicationFailure
       ? {
           ...result,
-          line: `${result.line}; ${remediedLine(
-            `harness session publication failed: ${publicationFailure}`,
-            'start a new Claude session or run /clear',
-          )}`,
+          line: `${result.line}; ${publicationFailureLine(publicationFailure)}`,
         }
       : result
   const cwd = resolve(dependencies.cwd ?? process.cwd())
@@ -93,12 +121,7 @@ export async function startSession(
     const retired = retiredProjectAt(cwd, database)
     return withPublicationFailure({
       cursor: null,
-      line: retired
-        ? retiredProjectRefusal(retired.name)
-        : remediedLine(
-            `no registered project contains ${cwd}`,
-            `${PLATFORM_SLUG} project add ${cwd}, or start the session in a registered checkout`,
-          ),
+      line: retired ? retiredProjectRefusal(retired.name) : projectUnregisteredLine(cwd),
     })
   }
   if (decision.kind === 'reuse')
@@ -130,10 +153,7 @@ export async function startSession(
   if (!composed.cursor)
     return withPublicationFailure({
       cursor: null,
-      line: remediedLine(
-        `project ${project!.name} has no explore default mode that opens without arguments in its workflow catalogue`,
-        `${PLATFORM_SLUG} workflow import a workflow tree that defines explore, then run ${PLATFORM_SLUG} session start again`,
-      ),
+      line: exploreModeMissingLine(project!.name),
     })
   return withPublicationFailure({
     cursor: composed.cursor.id,
@@ -151,8 +171,11 @@ export async function safeStartSession(
     return {
       cursor: null,
       line: remediedLine(
-        `session start could not establish an explore cursor: ${condition}`,
-        `clear the reported condition and run ${PLATFORM_SLUG} session start again`,
+        refusal(
+          'session.explore-cursor-unestablished',
+          `session start could not establish an explore cursor: ${condition}`,
+          editRemedy(`clear the reported condition and run ${PLATFORM_SLUG} session start again`),
+        ),
       ),
     }
   }

@@ -3,7 +3,7 @@
 
 import { existsSync, realpathSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { db } from '../database/db.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { conversationWorktreeSpellings } from '../resources/resource-ownership.ts'
@@ -119,14 +119,15 @@ export function prepareCursorWorktreeClear(
         )
         .join('; ')
       const failure = renderRefusal(
-        uncodedRefusal(
+        refusal(
+          'close.worktree-pointers-uncleared',
           `the tree at ${result.worktree} was ${result.outcome} but the worktree pointers for ${cursorNames || 'the affected cursors'} could not be cleared: ${detail}`,
           {
             kind: 'edit',
             text: remedy || `rebind each affected cursor with --arg worktree=<tree>`,
           },
         ),
-      ).replace('\n', '; ')
+      ).replaceAll('\n', '; ')
       return { failure, remedy: remedy || `rebind each affected cursor with --arg worktree=<tree>` }
     }
   }

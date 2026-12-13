@@ -391,7 +391,7 @@ test('workflow tree project refusal is only required for a configured record wit
     }),
   ).toBeNull()
   expect(workflowProjectRefusal({ ...input, project: null, recordConfigured: true })).toBe(
-    'refusing workflow hydrate in /fixture/unowned: no registered project owns this directory\n' +
+    'refusing workflow hydrate in /fixture/unowned: no registered project owns this directory\nrefusal: workflow.project-unregistered\n' +
       "cleared by: pass --cwd naming a registered project's checkout or worktree",
   )
   expect(
@@ -402,7 +402,7 @@ test('workflow tree project refusal is only required for a configured record wit
       recordConfigured: true,
     }),
   ).toBe(
-    'refusing workflow promote in /fixture/unowned: no registered project owns this directory\n' +
+    'refusing workflow promote in /fixture/unowned: no registered project owns this directory\nrefusal: workflow.project-unregistered\n' +
       "cleared by: run from a registered project's checkout",
   )
 })
@@ -419,7 +419,7 @@ test('workflow tree commands name their own refusal for an unowned configured di
       await expect(
         workflowCommand(['workflow', verb, ...extra, '--cwd', repositoryRoot], presentation([])),
       ).rejects.toThrow(
-        `refusing workflow ${verb} in ${repositoryRoot}: no registered project owns this directory\n` +
+        `refusing workflow ${verb} in ${repositoryRoot}: no registered project owns this directory\nrefusal: workflow.project-unregistered\n` +
           "cleared by: pass --cwd naming a registered project's checkout or worktree",
       )
   } finally {

@@ -5,7 +5,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError, budgetForArgv, CALL_BUDGETS } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
-import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import {
   type GitHubTokenEnvironment,
   githubTokenEnvironmentForRepository,
@@ -294,14 +294,15 @@ export async function admissionDecision(
 
 export function emptyCreateRefusal(change: PullRequestChange, admission: EmptyAdmission): string {
   return renderRefusal(
-    uncodedRefusal(
+    refusal(
+      'pull-request.create-head-empty',
       `refusing pull request for ${change.branch} at ${change.tip}: ${admission.condition}`,
       {
         kind: 'edit',
         text: `commit the change to ${change.branch}, then ${PLATFORM_SLUG} pr create`,
       },
     ),
-  ).replace('\n', '; ')
+  ).replaceAll('\n', '; ')
 }
 
 /** The line refusing one applicable lens, naming the path a fix used to bring it into scope. */
@@ -750,10 +751,14 @@ function pushPullRequestBranch(
   const detail = process.stderr.trim() || `exit ${process.exitCode}`
   throw new Error(
     renderRefusal(
-      uncodedRefusal(`pull request branch ${branch} could not be pushed: ${detail}`, {
-        kind: 'edit',
-        text: `push the branch with git push -u origin ${branch}, then rerun ${PLATFORM_SLUG} pr create`,
-      }),
+      refusal(
+        'pull-request.branch-push-failed',
+        `pull request branch ${branch} could not be pushed: ${detail}`,
+        {
+          kind: 'edit',
+          text: `push the branch with git push -u origin ${branch}, then rerun ${PLATFORM_SLUG} pr create`,
+        },
+      ),
     ),
   )
 }
@@ -834,11 +839,15 @@ export function emptyPrePushRefusal(
     complete: false,
     infrastructureError: null,
     refusal: renderRefusal(
-      uncodedRefusal(`refusing push of ${change.branch} at ${change.tip}: ${admission.condition}`, {
-        kind: 'edit',
-        text: `commit the change to ${change.branch} before pushing it`,
-      }),
-    ).replace('\n', '; '),
+      refusal(
+        'pull-request.push-head-empty',
+        `refusing push of ${change.branch} at ${change.tip}: ${admission.condition}`,
+        {
+          kind: 'edit',
+          text: `commit the change to ${change.branch} before pushing it`,
+        },
+      ),
+    ).replaceAll('\n', '; '),
     pendingIntent: false,
     overrideId: null,
   }

@@ -2,7 +2,7 @@
 /** Decides whether cursor evidence admits a keyed or unkeyed run turn. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { workflowCursorReference } from '../workflow/workflow-cursor-format.ts'
 
@@ -123,13 +123,17 @@ function selectHeldCursor(
     admitted = matching[0]
   }
   if (!admitted) {
+    const reason = refusalReason(refusalKind)
+    const remedy = {
+      kind: 'edit' as const,
+      text: `rerun with --cursor <number> naming one of: ${matching.map(({ number }) => number).join(', ')}`,
+    }
     return {
       kind: 'refuse',
       message: renderRefusal(
-        uncodedRefusal(refusalReason(refusalKind), {
-          kind: 'edit',
-          text: `rerun with --cursor <number> naming one of: ${matching.map(({ number }) => number).join(', ')}`,
-        }),
+        refusalKind === 'ambiguous'
+          ? refusal('dispatch.cursor-ambiguous', reason, remedy)
+          : refusal('dispatch.cursor-not-held', reason, remedy),
       ),
     }
   }

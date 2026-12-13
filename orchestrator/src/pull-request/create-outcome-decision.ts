@@ -1,7 +1,7 @@
 // concern: pull-request create outcome
 /** Decides the result of creating or rediscovering a pull request from gathered facts. */
 
-import { type Refusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import type { MergeabilityDecision } from './mergeability-decision.ts'
 
 export type CreateOutcomePullRequest = {
@@ -47,10 +47,14 @@ export function decideCreateOutcome(input: {
 
   if (input.createResult.failure !== null) {
     return {
-      refusal: uncodedRefusal(`gh pr create failed: ${input.createResult.failure}`, {
-        kind: 'edit',
-        text: `fix the reported GitHub condition, then rerun ${input.platformSlug} pr create`,
-      }),
+      refusal: refusal(
+        'pull-request.create-failed',
+        `gh pr create failed: ${input.createResult.failure}`,
+        {
+          kind: 'edit',
+          text: `fix the reported GitHub condition, then rerun ${input.platformSlug} pr create`,
+        },
+      ),
       output: '',
       finalizePullRequestNumber: null,
     }
