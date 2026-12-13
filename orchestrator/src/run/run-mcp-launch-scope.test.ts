@@ -97,6 +97,7 @@ test('a Grok reader uses a declared selection without a tree MCP entry', async (
             command: '/bin/true',
             args: [],
             env: {},
+            headers: {},
             sessions: 'project',
           },
         ],

@@ -449,7 +449,7 @@ export async function run(
   }
   prompt = acpWriter.bindContract(prompt, writingAcp)
   if (name === 'codex') enforceRunStartupRefusal(opts.reserveId, minimumCliVersionRefusal(a))
-  const { decideMcpLaunchRuling } = mcpAttachment
+  const { decideMcpLaunchRuling, usesLegacyMcpAttachment: isLegacyMcp } = mcpAttachment
   const mcpLaunchRuling = decideMcpLaunchRuling(mcpRequest, requiredMcp, a, transportPin)
   enforceRunStartupRefusal(opts.reserveId, mcpLaunchRuling.refusalReason)
   if (requestedJob.findings && resume.isFirstTurn) {
@@ -689,7 +689,7 @@ export async function run(
       console.error(`orch: run ${claim.id} ${header}`)
     }
     reportProbeOverrides(claim.id, probeLaunch.environment, probeLaunch.readerSuites)
-    if (mcpAttachment.usesLegacyMcpAttachment(mcpMode, mcpServerName, mcpLaunch.declared)) {
+    if (mcpMode && mcpServerName && isLegacyMcp(mcpMode, mcpServerName, mcpLaunch.declared)) {
       const probeConfig = mcpLaunch.config[mcpServerName]
       if (probeConfig?.url || probeConfig?.command) {
         try {
