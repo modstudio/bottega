@@ -21,6 +21,16 @@ export type MergeQueueState =
   | { state: 'failed' }
   | { state: 'unknown'; detail: string }
 
+/** Which unmet condition a source-less refusal reports, so each renders its own code. */
+type MergeQueueRefusalKind =
+  | 'closed-unmerged'
+  | 'queue-state-unknown'
+  | 'queue-timeout'
+  | 'repository-unresolved'
+  | 'landing-unconfirmed'
+  | 'dequeue-unconfirmed'
+  | 'commit-unpublished'
+
 type MergeQueueAction =
   | { action: 'complete'; mergeCommit: string }
   | { action: 'verify-landing'; mergeCommit: string }
@@ -32,6 +42,7 @@ type MergeQueueAction =
       refusal: string
       remedy: string
       source?: 'dequeue-reason' | 'failed-check'
+      kind?: MergeQueueRefusalKind
     }
 
 export type MergeQueueWaitState = {
@@ -184,6 +195,7 @@ export function mergedWithoutCommitRefusal(
   return {
     action: 'refuse',
     refusal: `GitHub reports pull request #${number} merged but has published no merge commit`,
+    kind: 'commit-unpublished',
     remedy: `once GitHub has published the merge commit, re-run ${PLATFORM_SLUG} pr merge ${number}`,
   }
 }
@@ -215,6 +227,7 @@ function closedMergeQueueStep(
     action: {
       action: 'refuse',
       refusal: `pull request #${number} was closed without merging`,
+      kind: 'closed-unmerged',
       remedy: `reopen or replace the pull request, then ${retry}`,
     },
   }
@@ -257,7 +270,9 @@ function dequeueRefusal(
       reason.toLowerCase() === 'merge_conflict'
         ? `merge origin/${landingBranch} into the pull-request branch, push it, then ${retry}`
         : retry,
-    ...(reasonRefusesOnItsOwn ? { source: 'dequeue-reason' as const } : {}),
+    ...(reasonRefusesOnItsOwn
+      ? { source: 'dequeue-reason' as const }
+      : { kind: 'dequeue-unconfirmed' as const }),
   }
 }
 
@@ -290,6 +305,7 @@ export function stepMergeQueueWait(
       action: {
         action: 'refuse',
         refusal: `pull request #${number} has an unknown merge-queue state (${queue.detail})`,
+        kind: 'queue-state-unknown',
         remedy: `inspect the pull request on GitHub, then ${retry}`,
       },
     }
@@ -300,6 +316,7 @@ export function stepMergeQueueWait(
       action: {
         action: 'refuse',
         refusal: `pull request #${number} did not merge within ${MERGE_QUEUE_WAIT_MS}ms`,
+        kind: 'queue-timeout',
         remedy: `re-run ${retry}, which will keep waiting if it is already queued`,
       },
     }
@@ -356,6 +373,7 @@ export function stepMergeQueueLanding(
     return {
       action: 'refuse',
       refusal: 'registered repository identity is unavailable',
+      kind: 'repository-unresolved',
       remedy: `restore the project remote, then ${retry}`,
     }
   }
@@ -377,6 +395,7 @@ export function stepMergeQueueLanding(
   return {
     action: 'refuse',
     refusal: `GitHub reports pull request #${number} merged as ${mergeCommit}, but the landing check could not be confirmed (${detail})`,
+    kind: 'landing-unconfirmed',
     remedy: `re-run ${retry}`,
   }
 }

@@ -169,6 +169,7 @@ describe('merge-queue action', () => {
       action: {
         action: 'refuse',
         refusal: expect.stringContaining('dequeued without a failed check (reason: unknown)'),
+        kind: 'dequeue-unconfirmed',
         remedy: `${PLATFORM_SLUG} pr merge 42`,
       },
     })
@@ -218,6 +219,7 @@ describe('merge-queue action', () => {
     ).toEqual({
       action: 'refuse',
       refusal: expect.stringContaining('merged but has published no merge commit'),
+      kind: 'commit-unpublished',
       remedy: expect.stringContaining(`re-run ${PLATFORM_SLUG} pr merge 42`),
     })
   })
@@ -281,6 +283,7 @@ describe('merge-queue action', () => {
       action: {
         action: 'refuse',
         refusal: expect.stringContaining('closed without merging'),
+        kind: 'closed-unmerged',
         remedy: expect.stringContaining('reopen or replace'),
       },
     })
@@ -361,6 +364,7 @@ describe('merge-queue action', () => {
       action: {
         action: 'refuse',
         refusal: expect.stringContaining('unknown merge-queue state'),
+        kind: 'queue-state-unknown',
         remedy: expect.any(String),
       },
     })
@@ -372,6 +376,7 @@ describe('merge-queue action', () => {
       action: {
         action: 'refuse',
         refusal: expect.stringContaining('did not merge within'),
+        kind: 'queue-timeout',
         remedy: expect.stringContaining(`re-run ${PLATFORM_SLUG} pr merge 42`),
       },
     })
@@ -402,11 +407,13 @@ describe('merge landing verification', () => {
     ).toEqual({
       action: 'refuse',
       refusal: expect.stringMatching(/merged as merge-oid.*last error: compare failed/),
+      kind: 'landing-unconfirmed',
       remedy: expect.stringContaining(`re-run ${PLATFORM_SLUG} pr merge 42`),
     })
     expect(stepMergeQueueLanding(42, 'merge-oid', false, null, 0, 10_000)).toEqual({
       action: 'refuse',
       refusal: 'registered repository identity is unavailable',
+      kind: 'repository-unresolved',
       remedy: expect.stringContaining('restore the project remote'),
     })
   })

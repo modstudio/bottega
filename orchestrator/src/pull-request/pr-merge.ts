@@ -45,6 +45,7 @@ import {
   githubMergeQueueState,
   requeuePullRequest,
 } from './merge-queue-forge.ts'
+import { sourcelessMergeRefusal } from './merge-queue-refusal.ts'
 import { driveMergeQueueWait, type MergeQueueWaitAdapter } from './merge-queue-wait.ts'
 import { decideMergeability, type MergeabilityFacts } from './mergeability-decision.ts'
 import {
@@ -572,7 +573,7 @@ function throwMergeQueueRefusal(
     state.state === 'failed' || state.state === 'dequeued'
       ? failedMergeGroupRun(pullRequest, cwd, repository, enqueuedAt, adapter)
       : null
-  if (action.source === 'dequeue-reason') {
+  if (action.source === 'dequeue-reason' || action.kind === 'dequeue-unconfirmed') {
     const evidence = failed?.run ? `; ${failed.evidence}` : ''
     throw new Error(
       renderRefusal(
@@ -609,13 +610,9 @@ function throwMergeQueueRefusal(
     )
   }
   const evidence = state.state === 'failed' && failed ? `; ${failed.evidence}` : ''
-  const condition = `refusing merge: ${action.refusal}${evidence}`
-  const remedy = { kind: 'edit', text: action.remedy } as const
   throw new Error(
     renderRefusal(
-      state.state === 'merged-without-commit'
-        ? refusal('pull-request.merge-commit-unpublished', condition, remedy)
-        : refusal('pull-request.merge-queue-refused', condition, remedy),
+      sourcelessMergeRefusal(action, `refusing merge: ${action.refusal}${evidence}`),
     ).replaceAll('\n', '; '),
   )
 }
