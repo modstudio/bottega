@@ -91,15 +91,21 @@ function registerCheck(family: Command): void {
 function registerGrant(family: Command): void {
   family
     .command('grant')
-    .description('record the pass of a hook refusal for one subject through the override entry')
-    .requiredOption('--code <code>', 'the hook refusal code, such as hook.main-checkout-guard')
-    .requiredOption('--subject-kind <kind>', 'the kind of subject the hook refuses on')
-    .requiredOption('--subject-id <id>', 'the id of that subject')
+    .description('record one pass of a passable refusal for one subject through the override entry')
+    .requiredOption(
+      '--code <code>',
+      'the passable refusal code, such as hook.main-checkout-guard or doc.word-limit',
+    )
+    .requiredOption(
+      '--subject-kind <kind>',
+      'the kind of subject the refusal names, as its remedy prints it',
+    )
+    .requiredOption('--subject-id <id>', 'the id of that subject, as its remedy prints it')
     .addHelpText(
       'after',
-      `\nUse it when a hook refused and the refusal does not apply: put the entry flags before the verb, ` +
-        `and the next refusal of that hook for that subject passes once.\n` +
-        `It refuses a code that is not a passable hook refusal (pass that on the verb that raised it), ` +
+      `\nUse it when a refusal reached a caller with no command line (a hook or an MCP tool) and the refusal does not apply: put the entry flags before the verb, ` +
+        `and the next refusal of that code for that subject passes once, whoever retries it. A user-only code needs --ruling <question id>.\n` +
+        `It refuses a code that is not a passable refusal, ` +
         `and a call without ${PLATFORM_SLUG} --override <code> --reason <why> before it, whose refusal names that form.\n` +
         `Example: ${PLATFORM_SLUG} --override hook.main-checkout-guard --reason "release from main" override grant ` +
         `--code hook.main-checkout-guard --subject-kind checkout --subject-id /repo`,

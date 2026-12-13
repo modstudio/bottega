@@ -44,13 +44,13 @@ say whether an unspent override passes a hook refusal for a subject
 
 **Synopsis:** `bottega override grant --code <code> --subject-kind <kind> --subject-id <id>`
 
-record the pass of a hook refusal for one subject through the override entry
+record one pass of a passable refusal for one subject through the override entry
 
 ### Options
 
-- `--code <code>`: the hook refusal code, such as hook.main-checkout-guard
-- `--subject-kind <kind>`: the kind of subject the hook refuses on
-- `--subject-id <id>`: the id of that subject
+- `--code <code>`: the passable refusal code, such as hook.main-checkout-guard or doc.word-limit
+- `--subject-kind <kind>`: the kind of subject the refusal names, as its remedy prints it
+- `--subject-id <id>`: the id of that subject, as its remedy prints it
 
 ### Related
 

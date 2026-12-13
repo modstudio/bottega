@@ -404,6 +404,7 @@ export function refuseOversizedInject(input: {
   body: string
   forceInject?: string
   packBytes: number
+  refusalSubject?: { kind: string; id: string }
 }): Refusal | null {
   if (input.scope === 'canon') return null
   if (input.delivery !== 'inject') return null
@@ -417,7 +418,7 @@ export function refuseOversizedInject(input: {
       'invariant: oversized narrative belongs on demand so an accepted write cannot break the canon pack gate',
     [
       { kind: 'edit', text: 'use --delivery demand or shorten the document' },
-      overrideRemedy('doc.oversized-inject'),
+      overrideRemedy('doc.oversized-inject', input.refusalSubject),
     ],
   )
 }

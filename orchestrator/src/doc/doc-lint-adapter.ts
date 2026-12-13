@@ -16,6 +16,7 @@ import {
   introducedDocUpdateFindings,
   lintDoc,
 } from './doc-lint.ts'
+import { docRefusalSubject } from './doc-refusal-subject.ts'
 import type { CanonWriteTree } from './doc-write-allowed.ts'
 
 type StoredDoc = {
@@ -141,7 +142,7 @@ export function storedDocLintRefusal(
   if (shapeRefusal) {
     return {
       ...shapeRefusal,
-      remedies: [overrideRemedy(shapeRefusal.code)],
+      remedies: [overrideRemedy(shapeRefusal.code, docRefusalSubject(doc))],
     }
   }
   const lintRefusal = docLintRefusal(doc, introduced)

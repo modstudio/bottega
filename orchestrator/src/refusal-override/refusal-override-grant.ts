@@ -1,11 +1,20 @@
 // concern: refusal-override grant
-/** Prepares one pass of a hook refusal through the one override entry. Knows the hook registry and the entry form; must not know the command line or any hook's own text. */
+/** Prepares one pass of a passable refusal through the one override entry, for a caller that has no command line to carry it. Knows the hook registry and the entry form; must not know the command line or any hook's own text. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { HOOK_REFUSALS, type HookRefusal, hookGrantCommand } from '../../../shared/hook-refusals.ts'
+import {
+  grantPassCommand,
+  HOOK_REFUSALS,
+  type HookRefusal,
+  hookGrantCommand,
+} from '../../../shared/hook-refusals.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
-import { passRefusal } from './refusal-override-pass.ts'
-import type { HookRefusalCode } from './refusal-override-policy.ts'
+import { recordRequestedPass } from './refusal-override-pass.ts'
+import {
+  type HookRefusalCode,
+  isPassableRefusalCode,
+  type PassableRefusalCode,
+} from './refusal-override-policy.ts'
 
 export type GrantRequest = { code: string; subjectKind: string; subjectId: string }
 
@@ -44,24 +53,12 @@ function hookRefusal(
   }
 }
 
-/** Names why a request cannot be granted, or null when it is a hook code with its registered subject kind. */
+/** Names why a request cannot be granted, or null when it is a passable code with a subject the refusal can name. */
 function grantRequestRefusal(request: GrantRequest): Refusal | null {
   const entry = HOOK_REFUSALS.find((candidate) => candidate.code === request.code)
-  if (!entry || entry.policy === 'never' || entry.subjectKind === null) {
-    const never = entry?.policy === 'never'
-    return refusal(
-      'override.grant-not-hook',
-      never
-        ? `refusing to grant ${request.code}: it is never passed by an override`
-        : `refusing to grant ${request.code}: it is not a passable hook refusal`,
-      {
-        kind: 'edit',
-        text: never
-          ? `no override form exists for it; ${entry.reason ?? 'it is never waived'}`
-          : `pass it on the verb that raised it: ${PLATFORM_SLUG} --override ${request.code} --reason <why> <that verb>`,
-      },
-    )
-  }
+  if (!entry) return isPassableRefusalCode(request.code) ? null : notPassableRefusal(request.code)
+  if (entry.policy === 'never' || entry.subjectKind === null)
+    return notPassableRefusal(request.code, entry)
   if (entry.subjectKind !== request.subjectKind)
     return refusal(
       'override.grant-subject-kind',
@@ -71,6 +68,35 @@ function grantRequestRefusal(request: GrantRequest): Refusal | null {
   return null
 }
 
+function notPassableRefusal(code: string, entry?: HookRefusal): Refusal {
+  const never = entry?.policy === 'never'
+  return refusal(
+    'override.grant-not-hook',
+    never
+      ? `refusing to grant ${code}: it is never passed by an override`
+      : `refusing to grant ${code}: it is not a passable refusal`,
+    {
+      kind: 'edit',
+      text: never
+        ? `no override form exists for it; ${entry.reason ?? 'it is never waived'}`
+        : `rerun with --code set to the code the refusal printed; ${PLATFORM_SLUG} --override ${code} names every passable code when it is wrong`,
+    },
+  )
+}
+
+/** The refusal a passable non-hook code raises for a subject nobody passed. */
+function plainRefusal(request: GrantRequest): Refusal {
+  const { code, subjectKind, subjectId } = request
+  return refusal(
+    'override.grant-no-override',
+    `refusing to grant a pass of ${code} on ${subjectKind}:${subjectId}: no override was given`,
+    {
+      kind: 'edit',
+      text: `rerun as ${grantPassCommand({ bin: PLATFORM_SLUG, code, subjectKind, subjectId })}; add --ruling <question id> when the user confirmed it`,
+    },
+  )
+}
+
 /** Records the pass this invocation's override asks for, or returns the refusal that carries the entry form. */
 export function grantHookOverride(
   request: GrantRequest,
@@ -78,12 +104,13 @@ export function grantHookOverride(
 ): { granted: true } | { granted: false; refusal: Refusal } {
   const refused = grantRequestRefusal(request)
   if (refused) return { granted: false, refusal: refused }
-  const code = request.code as HookRefusalCode
+  const code = request.code as PassableRefusalCode
   const subject = { kind: request.subjectKind, id: request.subjectId }
-  if (passRefusal(code, subject, database)) return { granted: true }
-  const entry = HOOK_REFUSALS.find((candidate) => candidate.code === code)!
+  if (recordRequestedPass(code, subject, database)) return { granted: true }
+  const entry = HOOK_REFUSALS.find((candidate) => candidate.code === code)
+  if (!entry) return { granted: false, refusal: plainRefusal(request) }
   const raised = hookRefusal(
-    code,
+    code as HookRefusalCode,
     `${request.subjectKind}:${request.subjectId}`,
     entryForm(entry, request.subjectId),
   )
