@@ -109,9 +109,10 @@ test('unfiltered proxy sanitizes rejected credentials without redacting results'
   await proxy.server.connect(serverTransport)
   await client.connect(clientTransport)
   try {
-    const rejection = await client
-      .callTool({ name: 'write-status', arguments: {} })
-      .then(() => '', (error) => String(error))
+    const rejection = await client.callTool({ name: 'write-status', arguments: {} }).then(
+      () => '',
+      (error) => String(error),
+    )
     expect(rejection).toContain('[redacted]')
     expect(rejection).not.toContain(namedFakeCredential)
     expect(await client.callTool({ name: 'read-status', arguments: {} })).toEqual({

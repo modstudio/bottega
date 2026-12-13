@@ -3,7 +3,6 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Agent } from '../agent/agents.ts'
-import { workerGrantedDeclaredServers } from '../mcp/mcp-worker-access.ts'
 import { literalCredentialFindings, literalCredentialLines } from '../mcp/mcp-credential-literal.ts'
 import {
   type McpServerConfig,
@@ -12,7 +11,12 @@ import {
   readMcpConfigResult,
 } from '../mcp/mcp-probe.ts'
 import { resolveRuntimeMcpServerTarget } from '../mcp/mcp-server-runtime.ts'
-import { type Project, projectAt, projects } from '../project/projects.ts'
+import {
+  type Project,
+  projectAt,
+  projects,
+  workerGrantedDeclaredServers,
+} from '../project/projects.ts'
 import { codexProjectServersFromSelection } from '../sandbox/codex-mcp-scope.ts'
 import { projectProxyServers } from '../sandbox/mcp-reader-scope.ts'
 import {

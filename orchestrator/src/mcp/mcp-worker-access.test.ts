@@ -1,12 +1,9 @@
 import { expect, test } from 'bun:test'
 import type { Project } from '../project/projects.ts'
+import { workerGrantedDeclaredServers } from '../project/projects.ts'
 import { mcpHeadersCommand } from './mcp-commands.ts'
 import { mcpConnectCommand } from './mcp-connect.ts'
-import {
-  assertWorkerMcpServerAccess,
-  authorizedMcpPolicyTree,
-  workerGrantedDeclaredServers,
-} from './mcp-worker-access.ts'
+import { assertWorkerMcpServerAccess, authorizedMcpPolicyTree } from './mcp-worker-access.ts'
 
 const server = (name: string) => ({
   name,

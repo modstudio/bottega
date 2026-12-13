@@ -4,9 +4,13 @@
 import { realpathSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { isWorkerEnvironment } from '../../../shared/caller-classification.ts'
-import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
 import { db } from '../database/db.ts'
-import { type Project, projectByName, projects } from '../project/projects.ts'
+import {
+  type Project,
+  projectByName,
+  projects,
+  workerGrantedDeclaredServers,
+} from '../project/projects.ts'
 import { resolveRunIdentifierOrNull } from '../run/run-identifier.ts'
 
 export type WorkerMcpRun = {
@@ -57,30 +61,6 @@ const defaults: WorkerAccessDependencies = {
   register: projects,
   projectTrees: recordedProjectTrees,
   realpath: realpathSync,
-}
-
-export type WorkerGrantedDeclaredServer = {
-  owner: string
-  declaration: McpServerDeclaration
-}
-
-/** Select declared servers the run project's placement and worker allowlist grant. */
-export function workerGrantedDeclaredServers(
-  project: Project,
-  register: readonly Project[],
-): WorkerGrantedDeclaredServer[] {
-  if (!project.settings.mcp?.servers?.length && project.name !== PLATFORM_SLUG) return []
-  const allowed = project.settings.workerMcpServers
-  const primary = project.settings.mcpServer ?? project.name
-  return register
-    .flatMap((owner) =>
-      (owner.settings.mcp?.servers ?? []).flatMap((server) => {
-        const placed =
-          project.name === PLATFORM_SLUG || owner.name === project.name || server.sessions === 'all'
-        const enabled = !allowed || allowed.includes(server.name) || server.name === primary
-        return placed && enabled ? [{ owner: owner.name, declaration: server }] : []
-      }),
-    )
 }
 
 /** Refuse a worker that asks the public resolver for a server outside its run selection. */
