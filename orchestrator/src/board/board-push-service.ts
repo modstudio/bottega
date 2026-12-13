@@ -42,6 +42,7 @@ import {
   recordBoardReach,
 } from './board-reach.ts'
 import {
+  BOARD_CONTEXT_LINE,
   type BoardDelivery,
   boardDeliveryForm,
   boardPendingCommand,
@@ -814,3 +815,5 @@ export async function markBoardDeliveryDelivered(input: {
       await syncCachedHostedReceipt(input.session, row.id, row.posting, { database, deadline })
     } catch {}
 }
+export const renderBoardDeliveryContext = (text: string): string =>
+  `${BOARD_CONTEXT_LINE}\n\n${text}`

@@ -3,7 +3,6 @@
 
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
-import { BOARD_CONTEXT_LINE } from '../../../shared/board-purpose.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   BOARD_READ_REFRESH_BUDGET_MS,
@@ -14,6 +13,7 @@ import {
   deliveryWarning,
   markBoardDeliveryDelivered,
   pendingBoardDelivery,
+  renderBoardDeliveryContext,
 } from '../board/board-push-service.ts'
 import { requireRealSession } from '../board/board-service.ts'
 import { db, nowIso, openReadOnlyDatabase, writableDb, writeTransaction } from '../database/db.ts'
@@ -312,7 +312,7 @@ async function claimMonitorNoticesWithHosted(
             label: noticeLabel(`board:${notice.id}`),
             since: null,
             ageMs: null,
-            detail: `${BOARD_CONTEXT_LINE}\n\n${notice.text}`,
+            detail: renderBoardDeliveryContext(notice.text),
             ownerSession,
           }),
         ),
