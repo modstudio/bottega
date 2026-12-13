@@ -1,8 +1,9 @@
 import { resolveOperatorCredential } from '../orchestrator/src/config/operator-credential.ts'
 import { registerStandardRuntime } from '../orchestrator/src/runtime/runtime-registration.ts'
+import { PLATFORM_SLUG } from '../shared/brand.ts'
 import {
   operatorCredentialPath,
-  operatorCredentialResolveCommand,
+  operatorCredentialRevealArgv,
   RECORD_MIGRATE_OPERATOR_CREDENTIAL,
 } from '../shared/operator-credentials.ts'
 import { secretResolutionFailure } from '../shared/secret-resolution-failure.ts'
@@ -34,9 +35,13 @@ export async function readHostedMigrateUrl({
     value = await resolveCredential(credential.identity, credential.overrideVariable)
   } catch (error) {
     const cause = error instanceof Error ? error.message : String(error)
+    const mappingCommand = [
+      PLATFORM_SLUG,
+      ...operatorCredentialRevealArgv(credential, ['<command>']),
+    ].join(' ')
     writeError(
       secretResolutionFailure(error) ??
-        `credential ${operatorCredentialPath(credential)} could not be resolved: ${cause}\ncleared by: ${operatorCredentialResolveCommand(credential)}`,
+        `credential ${operatorCredentialPath(credential)} could not be resolved: ${cause}\nset ${credential.overrideVariable} without printing it: ${mappingCommand}`,
     )
     return 2
   }

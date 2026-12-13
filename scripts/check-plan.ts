@@ -235,6 +235,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-hosted-release-parity.test.ts',
   'scripts/check-review-change-comparisons.test.ts',
   'scripts/check-refusal-remedy.test.ts',
+  'scripts/check-retired-config-paths.test.ts',
   'scripts/check-refusal-code.test.ts',
   'scripts/check-override-paths.test.ts',
   'scripts/check-remedy-text.test.ts',

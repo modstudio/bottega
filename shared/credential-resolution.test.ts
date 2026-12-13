@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { CONFIG_PATH_REPLACEMENTS } from './config-path-replacements.ts'
 import { type CredentialCandidate, resolveCredential } from './credential-resolution.ts'
 
 const base = {
@@ -248,4 +249,25 @@ test('a personal-only OAuth token ignores shared rows', () => {
       preferences: [],
     }),
   ).toMatchObject({ kind: 'resolved', credential: { payer: 'personal' } })
+})
+
+test('credential refusals display every replacement path instead of its retired identity', () => {
+  for (const [retired, current] of Object.entries(CONFIG_PATH_REPLACEMENTS)) {
+    const parts = retired.split('/')
+    const provider = parts[0]!
+    const type = parts.at(-1)!
+    const name = parts.length === 3 ? parts[1]! : null
+    const result = resolveCredential({
+      ...base,
+      provider,
+      name,
+      type,
+      candidates: [],
+      preferences: [],
+    })
+    expect(result.kind).toBe('refused')
+    if (result.kind !== 'refused') continue
+    expect(result.refusal).toContain(current)
+    expect(result.refusal).not.toContain(retired)
+  }
 })

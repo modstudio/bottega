@@ -99,7 +99,9 @@ function credentialSetRefusalText(
   condition: string,
   action: string,
 ): string {
-  const name = credentialIdentityPath(target.provider, target.name, target.type)
+  const name = replacementConfigPath(
+    credentialIdentityPath(target.provider, target.name, target.type),
+  )
   const binding = target.account
     ? 'account'
     : target.projectName

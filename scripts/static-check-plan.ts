@@ -211,6 +211,7 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   script('scripts/check-bun-versions.ts', run),
   script('scripts/check-hosted-hub-server-boundary.ts', run),
   script(HOSTED_REFUSAL_TEXT_CHECK, run),
+  script('scripts/check-retired-config-paths.ts', run),
   script('scripts/check-refusal-remedy.ts', run),
   script('scripts/check-refusal-code.ts', run),
   script('scripts/check-override-paths.ts', run),

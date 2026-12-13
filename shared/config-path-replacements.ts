@@ -1,5 +1,5 @@
 /** Config-store paths that replace identities retained by legacy credential readers. */
-const CONFIG_PATH_REPLACEMENTS: Readonly<Record<string, string>> = {
+export const CONFIG_PATH_REPLACEMENTS: Readonly<Record<string, string>> = {
   'postgres/owner/url': 'postgres/owner/connection-url',
   'postgres/actor/url': 'postgres/actor/connection-url',
   'better-auth/secret-key': 'better-auth/encryption-key',
