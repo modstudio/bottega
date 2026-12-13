@@ -10,6 +10,7 @@ import {
   normalizeDocSourceFiles,
   normalizeDocSummary,
 } from '../../../../shared/docs.ts'
+import { isOversizedInject, MAX_INJECT_DOC_BYTES } from '../../../../shared/inject-doc-size.ts'
 import type { MachineRef } from '../../../../shared/machine-label.ts'
 import { parseRecordSpaceMemberships } from '../../../../shared/record-space-membership.ts'
 import { recordSpaceAccessDecision } from '../../../../shared/record-space-request.ts'
@@ -365,6 +366,17 @@ const recordCoreRouter = t.router({
     )
     .mutation(async ({ ctx, input }) => {
       const client = recordClient(ctx)
+      if (
+        isOversizedInject({ ...input, delivery: 'inject' }) &&
+        (await effectiveSaveDelivery(client, input)) === 'inject'
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message:
+            `inject document is ${Buffer.byteLength(input.body)} bytes; threshold is ${MAX_INJECT_DOC_BYTES} bytes; ` +
+            'shorten the document or set delivery to on demand',
+        })
+      }
       const who = await client.whoami()
       const { spaceId, ...doc } = input
       const saved = await client.putDoc(
@@ -658,6 +670,34 @@ const recordCoreRouter = t.router({
     }
   }),
 })
+
+/** The delivery a save lands with: the one sent, else the stored doc's, else inject. */
+async function effectiveSaveDelivery(
+  client: ReturnType<typeof recordClient>,
+  input: {
+    spaceId: string
+    scope: string
+    subject: string | null
+    slug: string
+    delivery?: 'inject' | 'demand'
+  },
+): Promise<'inject' | 'demand'> {
+  if (input.delivery) return input.delivery
+  const page = await client.docs(
+    {
+      scope: input.scope,
+      subject: input.subject ?? undefined,
+      slug: input.slug,
+      owner: null,
+      limit: 50,
+    },
+    input.spaceId,
+  )
+  const stored = page.items.find(
+    (doc) => doc.subject === input.subject && doc.owner === null && doc.slug === input.slug,
+  )
+  return stored?.delivery ?? 'inject'
+}
 
 export const recordRouter = t.mergeRouters(
   recordCoreRouter,

@@ -30,6 +30,8 @@ const OVERRIDE_COMMAND_FILES: readonly string[] = [
   'orchestrator/src/commands/removed-pr-commands.ts',
 ]
 const OVERRIDE_SHAPE = /override|bypass|allow-|force-/
+/** Identifiers of removed client-supplied bypass strings; none may reappear outside the removed-flag registry. */
+const REMOVED_BYPASS_IDENTIFIERS: ReadonlySet<string> = new Set(['forceInject'])
 
 /** Files whose option names are not counted; each entry says why. A `.command('override')` is counted in every file but the override entry and the removed-verb stub. */
 const ALLOWED_FILES: readonly string[] = [
@@ -122,6 +124,8 @@ function optionFindings(file: string, text: string, skipNames: boolean): Overrid
     }
     const key = skipNames ? null : mcpKeyCandidate(file, node)
     if (key) found.push(...nameFinding(file, source, node, `--${key.replaceAll('_', '-')}`))
+    if (!skipNames && ts.isIdentifier(node) && REMOVED_BYPASS_IDENTIFIERS.has(node.text))
+      found.push({ file, line: lineOf(source, node), name: node.text })
     found.push(...overrideCommandFinding(file, source, node))
     ts.forEachChild(node, visit)
   }

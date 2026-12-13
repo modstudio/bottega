@@ -430,6 +430,7 @@ export const importBoundaries: ImportBoundary[] = [
     'orchestrator/src/doc/doc-write-allowed.ts',
     [
       '../../../shared/brand.ts',
+      '../../../shared/inject-doc-size.ts',
       '../canon/canon-hydrate.ts',
       '../canon/canon-write-gate.ts',
       '../canon/pack-budget.ts',

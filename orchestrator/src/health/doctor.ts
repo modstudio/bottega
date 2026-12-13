@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { which } from 'bun'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { MAX_INJECT_DOC_BYTES } from '../../../shared/inject-doc-size.ts'
 import {
   type MachineLevel,
   readDelegationSettings,
@@ -694,7 +695,7 @@ export async function doctorCommand(
   await reportRetrieval(configuredUrl, installed, process.env, presentation, retrievalCheck)
   const { CanonBudgetError, compilePack, findingsForPack } = await import('../canon/canon.ts')
   const { readDocs } = await import('../doc/doc-authoritative-read.ts')
-  const { DEFAULT_PACK_BYTES, MAX_INJECT_DOC_BYTES } = await import('../canon/pack-budget.ts')
+  const { DEFAULT_PACK_BYTES } = await import('../canon/pack-budget.ts')
   let doctorPack: Awaited<ReturnType<typeof compilePack>>
   try {
     doctorPack = await compilePack({ job: 'understand', cwd: process.cwd() })

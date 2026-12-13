@@ -78,7 +78,6 @@ export const recordDocUpsertSchema = z.object({
   reason: z.string().trim().min(1),
   author: z.string().trim().min(1),
   sessionId: z.string().nullable().optional(),
-  forceInject: z.string().min(1).optional(),
   op: revisionOpSchema.optional(),
   at: isoSchema.optional(),
   id: z.string().uuid().optional(),
