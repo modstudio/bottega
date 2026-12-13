@@ -9,6 +9,7 @@ import {
   type McpConnectProxy,
   type McpConnectUpstream,
   mcpConnectCommand,
+  unsupportedCapabilities,
 } from './mcp-connect.ts'
 import { launchFailure } from './mcp-tool-list.ts'
 
@@ -110,6 +111,7 @@ test('HTTP connect keeps the token out of argv and environment and rereads it in
           kind: 'http',
           url: 'https://fixture.test/mcp',
           headers: { Authorization: `Bearer ${fakeValues[0]}` },
+          secretPaths: ['fixture/mcp/token'],
           auth: { header: 'Authorization', path: 'fixture/mcp/token' },
         },
       }),
@@ -152,6 +154,7 @@ test('a rejected bearer names its config path without exposing the value', async
           kind: 'http',
           url: 'https://fixture.test/mcp',
           headers: { Authorization: 'Bearer fixture-rejected-value' },
+          secretPaths: ['fixture/mcp/token'],
           auth: { header: 'Authorization', path: 'fixture/mcp/token' },
         },
       }),
@@ -176,6 +179,44 @@ test('a rejected bearer names its config path without exposing the value', async
     `MCP connect for fixture could not start: authorization from config fixture/mcp/token was rejected; run ${PLATFORM_SLUG} config set fixture/mcp/token`,
   ])
   expect(errors.join('\n')).not.toContain('fixture-rejected-value')
+})
+
+test('a rejected non-Bearer secret header names its config path', async () => {
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'fixture',
+    {},
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'fixture',
+        launch: {
+          kind: 'http',
+          url: 'https://fixture.test/mcp',
+          headers: { 'X-Api-Key': 'fixture-api-key-value' },
+          secretPaths: ['fixture/mcp/api-key'],
+        },
+      }),
+      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      environment: {},
+      connect: async () => {
+        throw launchFailure(
+          new SdkHttpError(
+            SdkErrorCode.ClientHttpAuthentication,
+            'Server returned 401',
+            { status: 401 },
+          ),
+          '',
+        )
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(errors).toEqual([
+    `MCP connect for fixture could not start: authorization from config fixture/mcp/api-key was rejected; run ${PLATFORM_SLUG} config set fixture/mcp/api-key`,
+  ])
+  expect(errors.join('\n')).not.toContain('fixture-api-key-value')
 })
 
 test('stdio connect passes resolved env only to the child launch and never argv', async () => {
@@ -324,6 +365,7 @@ test('startup errors redact every token returned by the in-process auth provider
           kind: 'http',
           url: 'https://fixture.test/mcp',
           headers: { Authorization: 'Bearer fixture-initial-token' },
+          secretPaths: ['fixture/mcp/token'],
           auth: { header: 'Authorization', path: 'fixture/mcp/token' },
         },
       }),
@@ -373,4 +415,115 @@ test('downstream close closes the upstream client and retained stdio handle', as
   )
   await upstreamClosed
   await handleClosed
+})
+
+test('request failures redact both connected and refreshed auth values', async () => {
+  const connectedValue = 'fixture-connected-value'
+  const refreshedValue = 'fixture-refreshed-value'
+  let auth: { onUnauthorized?: (response: never) => Promise<void> } | undefined
+  let served: McpConnectProxy | undefined
+  let reads = 0
+  await mcpConnectCommand(
+    'fixture',
+    {},
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'fixture',
+        launch: {
+          kind: 'http',
+          url: 'https://fixture.test/mcp',
+          headers: { Authorization: `Bearer ${connectedValue}` },
+          secretPaths: ['fixture/mcp/token'],
+          auth: { header: 'Authorization', path: 'fixture/mcp/token' },
+        },
+      }),
+      readConfig: async () => (reads++ === 0 ? connectedValue : refreshedValue),
+      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      environment: {},
+      connect: async (launch) => {
+        auth = launch.authProvider as typeof auth
+        await launch.authProvider?.token()
+        return {
+          client: {
+            getServerCapabilities: () => ({ tools: {}, resources: {} }),
+            listTools: async () => ({
+              tools: [{ name: 'fixture-tool', inputSchema: { type: 'object' } }],
+            }),
+            callTool: async () => {
+              throw Object.assign(new Error(`upstream echoed ${connectedValue}`), {
+                data: { detail: connectedValue },
+              })
+            },
+            listResources: async () => ({ resources: [] }),
+            listResourceTemplates: async () => ({ resourceTemplates: [] }),
+            readResource: async () => {
+              throw new Error(`upstream echoed ${refreshedValue}`)
+            },
+          } as never,
+          close: async () => {},
+        }
+      },
+      serve: (proxy) => {
+        served = proxy
+        return { close: async () => {} }
+      },
+      setExitCode: () => {},
+    },
+  )
+
+  const client = new Client({ name: 'redaction-test', version: '1' })
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  await served!.server.connect(serverTransport)
+  await client.connect(clientTransport)
+  try {
+    const toolError = await client
+      .callTool({ name: 'fixture-tool', arguments: {} })
+      .then(() => undefined, (error) => error as Error & { data?: unknown })
+    const renderedToolError = JSON.stringify({
+      message: toolError?.message,
+      data: toolError?.data,
+    })
+    expect(renderedToolError).toContain('[redacted]')
+    expect(renderedToolError).not.toContain(connectedValue)
+
+    await auth?.onUnauthorized?.({} as never)
+    const resourceError = await client
+      .readResource({ uri: 'fixture://docs' })
+      .then(() => '', (error) => String(error))
+    expect(resourceError).toContain('[redacted]')
+    expect(resourceError).not.toContain(refreshedValue)
+  } finally {
+    await client.close()
+    await served!.close()
+  }
+})
+
+test('warns once when the upstream advertises an unrelayed capability', async () => {
+  const warnings: string[] = []
+  await mcpConnectCommand(
+    'fixture',
+    {},
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'fixture',
+        launch: { kind: 'stdio', command: 'fixture-mcp', args: [], env: {} },
+      }),
+      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      connect: async () => ({
+        client: { getServerCapabilities: () => ({ prompts: {} }) } as never,
+        close: async () => {},
+      }),
+      serve: () => ({ close: async () => {} }),
+      warn: (line) => warnings.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(warnings).toEqual([
+    'MCP server "fixture" advertises capabilities mcp connect does not relay: prompts',
+  ])
+  expect(
+    unsupportedCapabilities({ prompts: {}, sampling: {}, elicitation: {} } as never),
+  ).toEqual(['prompts', 'sampling', 'elicitation'])
 })

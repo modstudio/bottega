@@ -41,6 +41,7 @@ export type McpServerResolution =
             kind: 'http'
             url: string
             headers: Record<string, string>
+            secretPaths: string[]
             auth?: { header: string; path: string }
           }
         | { kind: 'stdio'; command: string; args: string[]; env: Record<string, string> }
@@ -176,11 +177,15 @@ export function parseMcpServerDeclarations(value: unknown): McpServerDeclaration
   return value as McpServerDeclaration[]
 }
 
+export function missingMcpConfigMessage(path: string): string {
+  return `config ${path} is missing; run ${PLATFORM_SLUG} config set ${path}`
+}
+
 function missingConfig(path: string): McpServerResolution {
   return {
     kind: 'refused',
     path,
-    message: `config ${path} is missing; run ${PLATFORM_SLUG} config set ${path}`,
+    message: missingMcpConfigMessage(path),
   }
 }
 
@@ -193,7 +198,8 @@ function resolvedHttpLaunch(
     ([name, reference]) => name.toLowerCase() === 'authorization' && reference.scheme === 'Bearer',
   )
   const auth = entry ? { header: entry[0], path: entry[1].path } : undefined
-  return { kind: 'http', url, headers, ...(auth ? { auth } : {}) }
+  const secretPaths = Object.values(declaration.headers).map(({ path }) => path)
+  return { kind: 'http', url, headers, secretPaths, ...(auth ? { auth } : {}) }
 }
 
 export function resolveMcpServer(

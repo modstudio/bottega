@@ -14,6 +14,7 @@ import {
 import { Server } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { missingMcpConfigMessage } from '../../../shared/mcp-server-resolver.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
 import { isProjectRelativeStdioServer } from './mcp-command.ts'
@@ -93,6 +94,7 @@ async function listedTools(
 export async function createMcpConnectProxy(
   upstream: McpConnectUpstream,
   filtered: ProjectToolPolicyFacts | null = null,
+  secrets: string[] = [],
 ): Promise<McpConnectProxy> {
   const tools = await listedTools(upstream, filtered)
   const allowed = new Set(tools.map(({ name }) => name))
@@ -109,18 +111,18 @@ export async function createMcpConnectProxy(
     server.setRequestHandler('tools/call', async (request) => {
       const { name, arguments: args } = request.params
       if (filtered && !allowed.has(name)) return refusedToolCall(name, filtered.policy)
-      return upstream.callTool(name, args ?? {})
+      return relayRequest(() => upstream.callTool(name, args ?? {}), secrets)
     })
   }
   if (upstream.capabilities.resources) {
     server.setRequestHandler('resources/list', async (request) =>
-      upstream.listResources(request.params?.cursor),
+      relayRequest(() => upstream.listResources(request.params?.cursor), secrets),
     )
     server.setRequestHandler('resources/templates/list', async (request) =>
-      upstream.listResourceTemplates(request.params?.cursor),
+      relayRequest(() => upstream.listResourceTemplates(request.params?.cursor), secrets),
     )
     server.setRequestHandler('resources/read', async (request) =>
-      upstream.readResource(request.params.uri),
+      relayRequest(() => upstream.readResource(request.params.uri), secrets),
     )
   }
   return {
@@ -132,7 +134,26 @@ export async function createMcpConnectProxy(
   }
 }
 
-function unsupportedCapabilities(capabilities: ServerCapabilities | undefined): string[] {
+function sanitizedRelayError(error: unknown, secrets: string[]): Error & { data?: string } {
+  const message = sanitizeProbeError(String((error as Error)?.message ?? error), secrets)
+  const sanitized = new Error(message) as Error & { data?: string }
+  if (error && typeof error === 'object' && 'data' in error) {
+    const data = (error as { data?: unknown }).data
+    const rendered = typeof data === 'string' ? data : JSON.stringify(data)
+    if (rendered !== undefined) sanitized.data = sanitizeProbeError(rendered, secrets)
+  }
+  return sanitized
+}
+
+async function relayRequest<T>(request: () => Promise<T>, secrets: string[]): Promise<T> {
+  try {
+    return await request()
+  } catch (error) {
+    throw sanitizedRelayError(error, secrets)
+  }
+}
+
+export function unsupportedCapabilities(capabilities: ServerCapabilities | undefined): string[] {
   if (!capabilities) return []
   const advertised = capabilities as Record<string, unknown>
   return ['prompts', 'sampling', 'elicitation'].filter((name) => advertised[name] !== undefined)
@@ -161,10 +182,6 @@ function clientUpstream(connected: ConnectedMcpToolClient): McpConnectUpstream {
   }
 }
 
-function missingConfig(path: string): Error {
-  return new Error(`config ${path} is missing; run ${PLATFORM_SLUG} config set ${path}`)
-}
-
 function sdkHttpErrorInChain(error: unknown): SdkHttpError | null {
   const seen = new Set<unknown>()
   let current = error
@@ -184,7 +201,7 @@ function authProvider(
 ): AuthProvider {
   const token = async () => {
     const value = await read(path, project)
-    if (value === undefined) throw missingConfig(path)
+    if (value === undefined) throw new Error(missingMcpConfigMessage(path))
     if (value) secrets.push(value)
     return value
   }
@@ -201,7 +218,7 @@ function launchForTarget(
   cwd: string,
   read: (path: string, project: string) => Promise<string | undefined>,
   secrets: string[],
-): { launch: McpToolListLaunch; authPath: string | null } {
+): { launch: McpToolListLaunch; authPath: string | null; secretPaths: string[] } {
   if (target.launch.kind === 'stdio') {
     return {
       launch: {
@@ -211,6 +228,7 @@ function launchForTarget(
         cwd,
       },
       authPath: null,
+      secretPaths: [],
     }
   }
   const bearer = target.launch.auth
@@ -224,6 +242,7 @@ function launchForTarget(
       ...(bearer ? { authProvider: authProvider(bearer.path, target.project, read, secrets) } : {}),
     },
     authPath: bearer?.path ?? null,
+    secretPaths: target.launch.secretPaths,
   }
 }
 
@@ -303,7 +322,12 @@ async function serveMcpConnect(
     throw new Error(
       `declared stdio server ${JSON.stringify(serverName)} may not use a project-relative command with --policy`,
     )
-  const { launch, authPath } = launchForTarget(target, cwd, dependencies.readConfig, secrets)
+  const { launch, authPath, secretPaths } = launchForTarget(
+    target,
+    cwd,
+    dependencies.readConfig,
+    secrets,
+  )
   const environment = mcpUpstreamEnvironment(dependencies.environment, undefined)
   let connected: ConnectedMcpToolClient
   try {
@@ -312,6 +336,11 @@ async function serveMcpConnect(
     if (authPath && sdkHttpErrorInChain(error)?.status === 401)
       throw new Error(
         `authorization from config ${authPath} was rejected; run ${PLATFORM_SLUG} config set ${authPath}`,
+      )
+    const rejectedPath = secretPaths[0]
+    if (rejectedPath && sdkHttpErrorInChain(error)?.status === 401)
+      throw new Error(
+        `authorization from config ${rejectedPath} was rejected; run ${PLATFORM_SLUG} config set ${rejectedPath}`,
       )
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))
   }
@@ -324,7 +353,7 @@ async function serveMcpConnect(
     policy && policyProject ? projectToolPolicyFacts(policyProject, serverName, policy) : null
   let proxy: McpConnectProxy
   try {
-    proxy = await createMcpConnectProxy(upstream, filtered)
+    proxy = await createMcpConnectProxy(upstream, filtered, secrets)
   } catch (error) {
     await connected.close().catch(() => undefined)
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))

@@ -29,6 +29,7 @@ test('resolves an HTTP launch from declaration config reads', () => {
       kind: 'http',
       url: 'https://fixture.test/mcp',
       headers: { Authorization: 'Bearer opaque-value' },
+      secretPaths: ['fixture/mcp/token'],
       auth: { header: 'Authorization', path: 'fixture/mcp/token' },
     },
   })
@@ -58,6 +59,35 @@ test('refuses an unknown server before reading config', () => {
   expect(resolveMcpServer(declarations, 'absent', {})).toEqual({
     kind: 'refused',
     message: 'unknown MCP server "absent"',
+  })
+})
+
+test('records every declared HTTP secret path in declaration order', () => {
+  const result = resolveMcpServer(
+    [
+      {
+        name: 'fixture',
+        kind: 'http',
+        url: 'fixture/mcp/url',
+        headers: {
+          'X-Api-Key': { path: 'fixture/mcp/api-key' },
+          Authorization: { path: 'fixture/mcp/authorization' },
+        },
+        sessions: 'project',
+      },
+    ],
+    'fixture',
+    {
+      'fixture/mcp/url': 'https://fixture.test/mcp',
+      'fixture/mcp/api-key': 'fixture-api-key-value',
+      'fixture/mcp/authorization': 'fixture-authorization-value',
+    },
+  )
+  expect(result).toMatchObject({
+    kind: 'resolved',
+    launch: {
+      secretPaths: ['fixture/mcp/api-key', 'fixture/mcp/authorization'],
+    },
   })
 })
 
