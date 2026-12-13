@@ -4,12 +4,14 @@
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import { readMachineValue } from '../../../shared/machine-config.ts'
-import { newRecordId } from '../../../shared/record-id.ts'
-import { writableDb, writeTransaction } from '../database/db.ts'
+import { writableDb } from '../database/db.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { cachedRows, claimCachedHostedForPush } from './board-hosted-cache.ts'
 import { markBoardDeliveryDelivered } from './board-push-service.ts'
-import { noteBoardReachRecordingFailure } from './board-reach.ts'
+import {
+  type BoardRelayAttempt,
+  recordBoardRelayAttempt,
+} from './board-relay-attempt-store.ts'
 import type { BoardRelayDeliveryPort, BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 import {
   type BoardRelayMessage,
@@ -20,33 +22,6 @@ import {
 
 export type BoardRelay = { afterSuccessfulPull(): Promise<void> }
 
-type BoardRelayAttempt = {
-  emissionId: string
-  readerSession: string
-  messageIds: readonly string[]
-  status: BoardRelayDeliveryStatus
-  recordedAt: string
-}
-
-export function recordBoardRelayAttempt(input: BoardRelayAttempt, database: Database): void {
-  const insert = database.query(
-    `INSERT INTO board_relay_attempt
-     (record_id,emission_id,reader_session,message_source,message_record_id,status,recorded_at)
-     VALUES (?,?,?,'hosted',?,?,?)`,
-  )
-  writeTransaction(() => {
-    for (const messageId of input.messageIds)
-      insert.run(
-        newRecordId(),
-        input.emissionId,
-        input.readerSession,
-        messageId,
-        input.status,
-        input.recordedAt,
-      )
-  }, database)
-}
-
 function recordBoardRelayAttemptSafely(
   input: BoardRelayAttempt,
   database: Database,
@@ -55,11 +30,7 @@ function recordBoardRelayAttemptSafely(
   try {
     recordAttempt(input, database)
   } catch {
-    try {
-      noteBoardReachRecordingFailure(database, input.recordedAt)
-    } catch {
-      // Failure evidence is best effort; relay delivery and stamping must continue.
-    }
+    // Attempt evidence is best effort; relay delivery and stamping must continue.
   }
 }
 
@@ -132,11 +103,16 @@ export function createBoardRelay(input: {
           const burst = boardRelayBurst(facts, reader, readerSeen)
           if (!burst) continue
           for (const id of burst.messageIds) seen.add(`${reader.session}\0${id}`)
-          const status = await input.delivery.deliver({
-            session: reader.session,
-            notice: burst.notice,
-          })
           const emissionId = randomUUID()
+          let status: BoardRelayDeliveryStatus
+          try {
+            status = await input.delivery.deliver({
+              session: reader.session,
+              notice: burst.notice,
+            })
+          } catch {
+            status = 'socket-error'
+          }
           const recordedAt = new Date(clock()).toISOString()
           recordBoardRelayAttemptSafely(
             {

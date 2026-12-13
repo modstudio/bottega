@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db } from '../database/db.ts'
+import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from './board-mode.ts'
 import { parseAudience } from './board-policy.ts'
@@ -220,6 +221,14 @@ test('an empty reach window has no pushes or worst messages', () => {
       partial: true,
       recordingStartedAt: '2026-10-13T12:00:00.000Z',
       recordingFailures: 2,
+      relayAttempts: {
+        delivered: 0,
+        held: 0,
+        denied: 0,
+        expired: 0,
+        'no-status': 0,
+        'socket-error': 0,
+      },
       totals: {
         ...totals,
         worstMessages: totals.worstMessages.map((message) => ({
@@ -251,8 +260,48 @@ test('an empty reach window has no pushes or worst messages', () => {
       rows: [],
     }),
   ).toBe(
-    'Covered 2026-10-13T12:00:00.000Z to 2026-10-13T13:00:00.000Z (partial window). Recording failures: 2.\nNo board pushes recorded in this window. Recording has existed since 2026-10-13T12:00:00.000Z.\nReply delivery:\nReplies with a session-authored root: 0\nDelivered to the root author: 0\nDelivered to a successor instead: 0\nFirst-delivery latency: median none, worst none\nReplies delivered to nobody: 0\nDelivery delay:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy message kind:\nBy reader machine:\nBy delivery point (this machine pushes):\nPushes measured: 0; excluded standing: 0',
+    'Covered 2026-10-13T12:00:00.000Z to 2026-10-13T13:00:00.000Z (partial window). Recording failures: 2.\nRelay attempts: delivered 0, held 0, denied 0, expired 0, no-status 0, socket-error 0\nNo board pushes recorded in this window. Recording has existed since 2026-10-13T12:00:00.000Z.\nReply delivery:\nReplies with a session-authored root: 0\nDelivered to the root author: 0\nDelivered to a successor instead: 0\nFirst-delivery latency: median none, worst none\nReplies delivered to nobody: 0\nDelivery delay:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy message kind:\nBy reader machine:\nBy delivery point (this machine pushes):\nPushes measured: 0; excluded standing: 0',
   )
+})
+
+test('reach report counts relay attempts inside its hour window', async () => {
+  const database = migratedTestDatabase()
+  const clock = Date.parse('2026-10-13T13:00:00.000Z')
+  const insert = database.query(
+    `INSERT INTO board_relay_attempt
+     (record_id,emission_id,reader_session,message_source,message_record_id,status,recorded_at)
+     VALUES (?,?,?,?,?,?,?)`,
+  )
+  for (const [status, recordedAt] of [
+    ['delivered', clock - 1_000],
+    ['held', clock - 2_000],
+    ['held', clock - 3_000],
+    ['denied', clock - 60 * 60 * 1_000 - 1],
+  ] as const)
+    insert.run(
+      newRecordId(),
+      newRecordId(),
+      'reader',
+      'hosted',
+      newRecordId(),
+      status,
+      new Date(recordedAt).toISOString(),
+    )
+
+  const report = await boardReachReport(1, clock, database)
+
+  expect(report.relayAttempts).toEqual({
+    delivered: 1,
+    held: 2,
+    denied: 0,
+    expired: 0,
+    'no-status': 0,
+    'socket-error': 0,
+  })
+  expect(renderBoardReach(report)).toContain(
+    'Relay attempts: delivered 1, held 2, denied 0, expired 0, no-status 0, socket-error 0',
+  )
+  database.close()
 })
 
 test('reach report includes delivered and never-delivered reply rows', async () => {

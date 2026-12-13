@@ -4,8 +4,8 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { BOARD_CACHE_OWNER_KEY } from './board-hosted-cache.ts'
-import { reapBoardRelayAttempts } from './board-reach.ts'
-import { createBoardRelay, recordBoardRelayAttempt } from './board-relay.ts'
+import { reapBoardRelayAttempts, recordBoardRelayAttempt } from './board-relay-attempt-store.ts'
+import { createBoardRelay } from './board-relay.ts'
 import type { BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
 const clock = Date.parse('2026-12-13T04:00:00.000Z')
@@ -164,7 +164,10 @@ test('a delivery exception for one reader does not stop the remaining readers', 
   expect(delivered).toEqual(['reader-b'])
   expect(
     database.query('SELECT reader_session AS reader,status FROM board_relay_attempt').all(),
-  ).toEqual([{ reader: 'reader-b', status: 'held' }])
+  ).toEqual([
+    { reader: 'reader-a', status: 'socket-error' },
+    { reader: 'reader-b', status: 'held' },
+  ])
   database.close()
 })
 
@@ -191,37 +194,40 @@ test('an attempt-write failure does not stop delivered stamping', async () => {
     count: 0,
   })
   expect(database.query('SELECT COUNT(*) count FROM board_reach_recording_failure').get()).toEqual({
-    count: 1,
+    count: 0,
   })
   database.close()
 })
 
-test('one delivery burst records every message under the same emission', () => {
-  const { database, messages } = fixture(['reader-a', 'reader-b'])
-  const emissionId = newRecordId()
-  recordBoardRelayAttempt(
-    {
-      emissionId,
-      readerSession: 'reader',
-      messageIds: messages.map(({ id }) => id),
-      status: 'held',
-      recordedAt: new Date(clock).toISOString(),
-    },
+test('one relay delivery burst records every message under the same emission', async () => {
+  const { database, messages } = fixture()
+  const second = message('reader')
+  database
+    .query(
+      'INSERT INTO hosted_board_message_cache(id,kind,thread_root_id,revision,payload) VALUES (?,?,?,?,?)',
+    )
+    .run(second.id, second.kind, null, second.revision, JSON.stringify(second))
+  messages.push(second)
+  const relay = createBoardRelay({
     database,
-  )
+    clock: () => clock,
+    delivery: { deliver: async () => 'held' },
+  })
 
-  expect(
-    database
-      .query(
-        `SELECT emission_id AS emission,message_record_id AS messageId,status
-         FROM board_relay_attempt ORDER BY message_record_id`,
-      )
-      .all(),
-  ).toEqual(
-    messages
-      .map(({ id }) => ({ emission: emissionId, messageId: id, status: 'held' }))
-      .sort((left, right) => left.messageId.localeCompare(right.messageId)),
+  await relay.afterSuccessfulPull()
+
+  const attempts = database
+    .query(
+      `SELECT emission_id AS emission,message_record_id AS messageId,status
+       FROM board_relay_attempt ORDER BY message_record_id`,
+    )
+    .all() as Array<{ emission: string; messageId: string; status: string }>
+  expect(attempts).toHaveLength(2)
+  expect(new Set(attempts.map(({ emission }) => emission)).size).toBe(1)
+  expect(attempts.map(({ messageId }) => messageId).sort()).toEqual(
+    messages.map(({ id }) => id).sort(),
   )
+  expect(attempts.map(({ status }) => status)).toEqual(['held', 'held'])
   database.close()
 })
 
