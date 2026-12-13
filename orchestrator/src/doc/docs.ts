@@ -812,7 +812,7 @@ type UnreadableResume = {
   slug: string
   reason: 'no-frontmatter' | 'no-readable-status' | 'unrecognized-status'
 }
-type OpenResumeList = { open: OpenResume[]; unreadable: UnreadableResume[] }
+export type OpenResumeList = { open: OpenResume[]; unreadable: UnreadableResume[] }
 
 export async function readOpenResumes(cwd: string, now = Date.now()): Promise<OpenResumeList> {
   const project = projectAt(cwd)

@@ -5,25 +5,20 @@ import { projectAt } from '../project/projects.ts'
 import { readDocs } from './doc-authoritative-read.ts'
 import { parseResumeFrontmatter, resumeAge } from './doc-resume-frontmatter.ts'
 import { resumeTimestampMs } from './doc-resume-write.ts'
+import type { OpenResumeList } from './docs.ts'
 
-type OpenResume = {
-  slug: string
-  title: string
-  age: string
-  at: number
-  writtenWithoutSession?: true
+type MarkedOpenResumeList = Omit<OpenResumeList, 'open'> & {
+  open: Array<OpenResumeList['open'][number] & { writtenWithoutSession?: true }>
 }
-type UnreadableResume = {
-  slug: string
-  reason: 'no-frontmatter' | 'no-readable-status' | 'unrecognized-status'
-}
-type OpenResumeList = { open: OpenResume[]; unreadable: UnreadableResume[] }
 
-export async function readOpenResumes(cwd: string, now = Date.now()): Promise<OpenResumeList> {
+export async function readOpenResumes(
+  cwd: string,
+  now = Date.now(),
+): Promise<MarkedOpenResumeList> {
   const project = projectAt(cwd)
   if (!project) return { open: [], unreadable: [] }
-  const open: OpenResume[] = []
-  const unreadable: UnreadableResume[] = []
+  const open: MarkedOpenResumeList['open'] = []
+  const unreadable: OpenResumeList['unreadable'] = []
   for (const doc of await readDocs({ scope: 'resume', subject: project.name })) {
     const fm = parseResumeFrontmatter(doc.body)
     if (!fm) unreadable.push({ slug: doc.slug, reason: 'no-frontmatter' })

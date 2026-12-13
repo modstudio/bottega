@@ -25,6 +25,7 @@ export const docModules: DocModule[] = [
     './doc-authoritative-read.ts',
     './doc-resume-frontmatter.ts',
     './doc-resume-write.ts',
+    './docs.ts',
   ]),
   module('orchestrator/src/doc/doc-space-selection.ts', []),
   module('orchestrator/src/doc/doc-write-space.ts', [
