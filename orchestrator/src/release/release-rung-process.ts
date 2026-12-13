@@ -8,6 +8,10 @@ import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import {
+  admitReleaseMigration,
+  type MigrationPreparationDependencies,
+} from './release-migration-preparation.ts'
+import {
   nothingLeftToSignal,
   parseReleaseRungStall,
   RELEASE_RUNG_STALLED_EXIT_CODE,
@@ -16,10 +20,6 @@ import {
   releaseRungStalledMessage,
   releaseRungStallVerdict,
 } from './release-rung-stall.ts'
-import {
-  admitReleaseMigration,
-  type MigrationPreparationDependencies,
-} from './release-migration-preparation.ts'
 
 const RELEASE_RUNG_PARENT_MARGIN_MS = 5_000
 const RELEASE_RUNG_LOG_RETENTION_MS = 30 * 24 * 60 * 60_000

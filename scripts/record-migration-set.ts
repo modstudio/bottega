@@ -2,10 +2,6 @@
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SQL } from 'bun'
-export {
-  recordMigrationSetHash,
-  recordMigrationSetHashFrom,
-} from '../shared/record-migration-set.ts'
 import { recordMigrationSetHashFrom } from '../shared/record-migration-set.ts'
 
 if (import.meta.main) {

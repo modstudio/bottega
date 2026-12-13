@@ -349,7 +349,7 @@ test('installed runner prepares a candidate with a newer local store journal bef
     ],
     {
       environment: {
-        BOTTEGA_RELEASE_PROJECT: 'bottega',
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
         BOTTEGA_RELEASE_RUNG: 'hosted-api',
         BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
       },
@@ -394,10 +394,10 @@ test('candidate-only Postgres migration refuses before migration or deploy', () 
   const result = runReleaseRungCommand({
     command: 'scripts/deploy/hosted api',
     cwd: root,
-    project: 'bottega',
+    project: PLATFORM_SLUG,
     rung: 'hosted-api',
     environment: {
-      BOTTEGA_RELEASE_PROJECT: 'bottega',
+      BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
       BOTTEGA_RELEASE_RUNG: 'hosted-api',
       BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
       BOTTEGA_STATE_HOME: root,
@@ -415,8 +415,8 @@ test('candidate-only Postgres migration refuses before migration or deploy', () 
   expect(result.exitCode).not.toBe(0)
   expect(launches).toBe(0)
   expect(result.output).toContain('refusal: release.migration-set-unreadable')
-  expect(result.output).toContain('cleared by: bottega machine update')
+  expect(result.output).toContain(`cleared by: ${PLATFORM_SLUG} machine update`)
   expect(result.output).toContain(
-    'bottega --override release.migration-set-unreadable --reason <why> release run bottega --rung hosted-api --at candidate-sha',
+    `${PLATFORM_SLUG} --override release.migration-set-unreadable --reason <why> release run ${PLATFORM_SLUG} --rung hosted-api --at candidate-sha`,
   )
 })

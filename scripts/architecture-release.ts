@@ -39,6 +39,7 @@ export const releaseModules = [
       'orchestrator/src/release/release-decision.ts',
       'orchestrator/src/release/release-required.ts',
       'orchestrator/src/release/release-rung-stall.ts',
+      'orchestrator/src/release/release-migration-preparation.ts',
     ],
     typeOnlyAllowed: [
       'orchestrator/src/release/release-decision.ts',
@@ -95,6 +96,26 @@ export const releaseModules = [
       'shared/self-spawn.ts',
       'shared/state-directory.ts',
       'orchestrator/src/release/release-rung-stall.ts',
+      'orchestrator/src/release/release-migration-preparation.ts',
+      'orchestrator/src/runtime/runtime-registration.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/release/release-migration-set-decision.ts',
+    allowed: [],
+  },
+  {
+    file: 'orchestrator/src/release/release-migration-preparation.ts',
+    allowed: [
+      'node:path',
+      'shared/brand.ts',
+      'shared/operator-credentials.ts',
+      'shared/record-migration-set.ts',
+      'shared/refusal.ts',
+      'orchestrator/src/config/operator-credential.ts',
+      'orchestrator/src/postgres/postgres-migrate.ts',
+      'orchestrator/src/refusal-override/refusal-override-pass.ts',
+      'orchestrator/src/release/release-migration-set-decision.ts',
     ],
   },
   {

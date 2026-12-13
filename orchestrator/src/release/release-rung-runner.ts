@@ -4,6 +4,11 @@
 import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
+import { registerStandardRuntime } from '../runtime/runtime-registration.ts'
+import {
+  type MigrationPreparationDependencies,
+  prepareHostedRelease,
+} from './release-migration-preparation.ts'
 import {
   nothingLeftToSignal,
   RELEASE_RUNG_STALLED_EXIT_CODE,
@@ -11,10 +16,6 @@ import {
   releaseRungStallVerdict,
   type StallBound,
 } from './release-rung-stall.ts'
-import {
-  type MigrationPreparationDependencies,
-  prepareHostedRelease,
-} from './release-migration-preparation.ts'
 
 const RELEASE_RUNG_KILL_GRACE_MS = 250
 
@@ -124,7 +125,7 @@ function removePgid(logPath: string): void {
   }
 }
 
-/** Run the hidden child entry without making any release caller asynchronous. */
+/** Run the hidden child entry, preparing hosted migration before starting the deploy group. */
 export async function runReleaseRung(
   argv: readonly string[],
   dependencies: {
@@ -224,4 +225,7 @@ export async function runReleaseRung(
   )
 }
 
-if (import.meta.main) process.exitCode = await runReleaseRung(process.argv.slice(2))
+if (import.meta.main) {
+  registerStandardRuntime()
+  process.exitCode = await runReleaseRung(process.argv.slice(2))
+}

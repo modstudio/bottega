@@ -14,8 +14,8 @@ import { migratePostgresFolder, postgresMigrationsFolder } from '../postgres/pos
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { releaseMigrationSetDecision } from './release-migration-set-decision.ts'
 
-export const RELEASE_MIGRATION_SET_REFUSAL = 'release.migration-set-unreadable' as const
-export const DEPLOY_PREPARED_MARKER = 'BOTTEGA_DEPLOY_PREPARED' as const
+const RELEASE_MIGRATION_SET_REFUSAL = 'release.migration-set-unreadable' as const
+const DEPLOY_PREPARED_MARKER = 'BOTTEGA_DEPLOY_PREPARED' as const
 
 type ReleaseEnvironment = Record<string, string | undefined>
 
@@ -27,7 +27,7 @@ export type MigrationPreparationDependencies = {
   pass: typeof passRefusal
 }
 
-export const migrationPreparationDependencies: MigrationPreparationDependencies = {
+const migrationPreparationDependencies: MigrationPreparationDependencies = {
   installedFolder: postgresMigrationsFolder,
   hashFolder: recordMigrationSetHashFrom,
   resolveCredential: resolveOperatorCredential,
@@ -35,7 +35,7 @@ export const migrationPreparationDependencies: MigrationPreparationDependencies 
   pass: passRefusal,
 }
 
-export function isHostedRelease(environment: ReleaseEnvironment): boolean {
+function isHostedRelease(environment: ReleaseEnvironment): boolean {
   return (
     environment.BOTTEGA_RELEASE_PROJECT === PLATFORM_SLUG &&
     (environment.BOTTEGA_RELEASE_RUNG === 'hosted-api' ||
@@ -54,12 +54,12 @@ function migrationSetDecision(cwd: string, dependencies: MigrationPreparationDep
   })
 }
 
-export function migrationSetUnreadableRefusal(environment: ReleaseEnvironment): string {
+function migrationSetUnreadableRefusal(environment: ReleaseEnvironment): string {
   const rung = environment.BOTTEGA_RELEASE_RUNG ?? '<rung>'
   const commit = environment.BOTTEGA_RELEASE_COMMIT ?? '<sha>'
   return renderRefusal(
     refusal(
-      RELEASE_MIGRATION_SET_REFUSAL,
+      'release.migration-set-unreadable',
       `the installed release process cannot prove it can apply the candidate's record migration set for ${rung}`,
       [
         { kind: 'command', argv: [PLATFORM_SLUG, 'machine', 'update'] },
@@ -88,7 +88,13 @@ export function admitReleaseMigration(
   delete preparedEnvironment[DEPLOY_PREPARED_MARKER]
   if (!isHostedRelease(preparedEnvironment)) return { ok: true, environment: preparedEnvironment }
   const dependencies = { ...migrationPreparationDependencies, ...partial }
-  if (migrationSetDecision(cwd, dependencies).action === 'apply') {
+  let readable = false
+  try {
+    readable = migrationSetDecision(cwd, dependencies).action === 'apply'
+  } catch {
+    readable = false
+  }
+  if (readable) {
     return { ok: true, environment: preparedEnvironment }
   }
   const subject = {
