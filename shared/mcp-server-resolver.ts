@@ -175,8 +175,7 @@ export async function resolveMcpServerWithConfigRead(
   read: McpConfigRead,
 ): Promise<McpServerResolution> {
   const declaration = declarations.find(({ name }) => name === serverName)
-  if (declaration?.kind !== 'http')
-    return resolveMcpServer(declarations, serverName, {})
+  if (declaration?.kind !== 'http') return resolveMcpServer(declarations, serverName, {})
   const paths = [declaration.url, ...Object.values(declaration.headers).map(({ path }) => path)]
   const values = await Promise.all(paths.map(async (path) => [path, await read(path)] as const))
   return resolveMcpServer(declarations, serverName, Object.fromEntries(values))

@@ -180,7 +180,7 @@ describe('hostedProjectColumns', () => {
           writer_tools: { orch: ['update'] },
           servers: [
             {
-              name: 'orch',
+              name: 'fixture',
               kind: 'stdio',
               command: PLATFORM_SLUG,
               args: ['mcp'],
@@ -203,7 +203,7 @@ describe('hostedProjectColumns', () => {
         writer_tools: { orch: ['update'] },
         servers: [
           {
-            name: 'orch',
+            name: 'fixture',
             kind: 'stdio',
             command: PLATFORM_SLUG,
             args: ['mcp'],
