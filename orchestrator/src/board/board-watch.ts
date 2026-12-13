@@ -22,6 +22,8 @@ import {
   initialBoardWatchState,
 } from './board-watch-decision.ts'
 import { type BoardStreamFrame, createBoardStreamParser } from './board-watch-frames.ts'
+import { claudeSocketBoardRelay } from './board-relay-claude-socket.ts'
+import { boardRelayEnabled, createBoardRelay } from './board-relay.ts'
 
 const BOARD_WATCH_REFRESH_BUDGET_MS = 30_000
 export const BOARD_WATCH_ERROR_DETAIL_MAX = 240
@@ -41,6 +43,7 @@ export type BoardWatchLoopInput = {
   wait: (ms: number, signal: AbortSignal) => Promise<'elapsed' | 'aborted'>
   openStream: (signal: AbortSignal) => Promise<BoardWatchOpen>
   pull: () => Promise<BoardWatchPullResult>
+  relay?: () => Promise<void>
   readCursor: () => string
   readBuild: () => string | null
   startedBuild: string | null
@@ -260,6 +263,10 @@ async function runOnePull(
   if (input.signal.aborted) return
   if (result.kind !== 'failed' && result.applied > 0)
     input.log(`${iso(input.now())} pulled ${result.applied}`)
+  if (result.kind !== 'failed' && input.relay)
+    try {
+      await input.relay()
+    } catch {}
   const event = boardWatchPullEvent(result, input.readCursor(), live.target)
   if (event === null) {
     live.target = null
@@ -471,11 +478,13 @@ export async function watchHostedBoard(): Promise<number> {
   process.once('SIGTERM', stop)
   try {
     const startedBuild = installationBuildId(import.meta.dir, process.env)
+    const relay = boardRelayEnabled() ? createBoardRelay({ delivery: claudeSocketBoardRelay() }) : null
     return await runBoardWatchLoop({
       now: Date.now,
       wait: waitFor,
       openStream: (signal) => recordApiClient().openBoardStream(signal),
       pull: pullProduction,
+      relay: relay ? () => relay.afterSuccessfulPull() : undefined,
       readCursor: () => hostedBoardCursor(),
       readBuild: () => installationBuildId(import.meta.dir, process.env),
       startedBuild,

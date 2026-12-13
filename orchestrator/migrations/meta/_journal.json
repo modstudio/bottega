@@ -1922,6 +1922,14 @@
       "tag": "0249_refusal_override_spent",
       "breakpoints": true,
       "compatibility": "additive"
+    },
+    {
+      "idx": 250,
+      "version": "6",
+      "when": 1794758400024,
+      "tag": "0250_board_socket_relay_delivery",
+      "breakpoints": true,
+      "compatibility": "fenced"
     }
   ]
 }

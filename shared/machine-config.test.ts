@@ -81,6 +81,21 @@ describe('machine config resolution', () => {
     }
   })
 
+  test('board relay defaults off and accepts only on or off', () => {
+    const root = mkdtempSync(join(tmpdir(), 'machine-board-relay-'))
+    try {
+      const env = { HOME: root, [CONFIG_HOME_ENV]: join(root, 'config') }
+      expect(readMachineValue('board.relay', env)).toBe('off')
+      setMachineValue('board.relay', 'on', env)
+      expect(readMachineValue('board.relay', env)).toBe('on')
+      expect(() => setMachineValue('board.relay', 'sometimes', env)).toThrow(
+        'must be one of on, off',
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('sleep provider defaults unset and accepts only a known provider', () => {
     const root = mkdtempSync(join(tmpdir(), 'machine-sleep-provider-'))
     try {

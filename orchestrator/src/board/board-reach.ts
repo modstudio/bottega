@@ -33,7 +33,12 @@ export const BOARD_REACH_RETENTION_HOURS = 30 * 24
 const BOARD_REACH_DELIVERY_COLUMNS =
   'record_id,message_source,message_record_id,reader_session,reader_project,delivery_point,blocked_stop,audience,acknowledgement_required,purpose,posted_at,expires_at,session_started_at,posting_timing,concern,recorded_at'
 
-export type BoardDeliveryPoint = 'session-start' | 'after-tool-call' | 'stop' | 'heartbeat-monitor'
+export type BoardDeliveryPoint =
+  | 'session-start'
+  | 'after-tool-call'
+  | 'stop'
+  | 'heartbeat-monitor'
+  | 'socket-relay'
 type BoardReachConcern = 'concerned' | 'not-concerned' | 'unqualified'
 
 export type BoardReachRow = {

@@ -90,8 +90,12 @@ function registerBoardWatchCommand(board: Command): void {
 
 const collect = (value: string, values: string[] = []) => [...values, value]
 const deliveryPoint = (value: string): BoardDeliveryPoint => {
-  if (!['session-start', 'after-tool-call', 'stop', 'heartbeat-monitor'].includes(value))
-    throw new Error('--point must be session-start, after-tool-call, stop, or heartbeat-monitor')
+  if (
+    !['session-start', 'after-tool-call', 'stop', 'heartbeat-monitor', 'socket-relay'].includes(value)
+  )
+    throw new Error(
+      '--point must be session-start, after-tool-call, stop, heartbeat-monitor, or socket-relay',
+    )
   return value as BoardDeliveryPoint
 }
 
