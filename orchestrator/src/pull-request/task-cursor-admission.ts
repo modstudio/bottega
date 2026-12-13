@@ -4,7 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { realpathSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { type Refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { taskKeyToken } from '../branch/other-branch-state.ts'
 import { classifyCaller, resolveCallerIdentity } from '../caller-classification.ts'
 import { db } from '../database/db.ts'
@@ -103,7 +103,8 @@ export function decidePullRequestTaskCursorAdmission(input: {
     return {
       kind: 'refuse',
       message: renderRefusal(
-        uncodedRefusal(
+        refusal(
+          'pull-request.cursor-step-mismatch',
           matching
             .map(
               (cursor) =>
@@ -132,7 +133,8 @@ export function decidePullRequestTaskCursorAdmission(input: {
   return {
     kind: 'refuse',
     message: renderRefusal(
-      uncodedRefusal(
+      refusal(
+        'pull-request.cursor-not-held',
         `refusing ${PLATFORM_SLUG} ${input.command} because harness session ${input.harnessSession} does not hold an open workflow cursor for project ${input.project} and task ${input.taskKey}`,
         {
           kind: 'edit',

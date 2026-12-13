@@ -39,6 +39,7 @@ describe('pull-request create outcome', () => {
       }),
     ).toEqual({
       refusal: {
+        code: 'pull-request.create-failed',
         condition: 'gh pr create failed: authentication required',
         remedies: [
           {

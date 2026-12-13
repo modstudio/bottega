@@ -3,7 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolvedPathsEqual } from '../../../shared/git.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { flagValue, flagValues } from '../cli/args.ts'
 import { db } from '../database/db.ts'
 import { contentTree, reviewChangedPaths } from '../git/git-environment.ts'
@@ -51,7 +51,8 @@ export function hydrateCommand(
   if (project && resolvedPathsEqual(root, project.path)) {
     throw new Error(
       renderRefusal(
-        uncodedRefusal(
+        refusal(
+          'workflow.hydrate-main-checkout',
           `refusing to hydrate registered main checkout ${project.path}\n` +
             'invariant: workflow hydration writes a disposable project tree, never the main checkout',
           { kind: 'edit', text: 'pass --cwd for a worktree' },

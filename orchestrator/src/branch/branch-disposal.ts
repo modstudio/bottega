@@ -5,7 +5,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { PLATFORM_SPACE_ID } from '../../../shared/record/schema.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { observeGitRef, targetGitEnvironment } from '../git/git-environment.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
@@ -143,7 +143,8 @@ export function composeContentLandedProofRefusal(input: {
   detail: string
 }): string {
   return `${renderRefusal(
-    uncodedRefusal(
+    refusal(
+      'branch.content-landed-proof-failed',
       `refusing branch disposal: content-landed proof could not run: ${input.detail}`,
       {
         kind: 'edit',

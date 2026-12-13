@@ -709,7 +709,7 @@ test('an empty admission refuses merge with the pull-request remedy', async () =
   }
   expect(failure).toStartWith('refusing merge:')
   expect(failure).toBe(
-    `refusing merge: ${pullRequest.headBranch} resolves to head-com, which is already on main, so there is no change to review; cleared by: close pull request 42, because its head is already on main`,
+    `refusing merge: ${pullRequest.headBranch} resolves to head-com, which is already on main, so there is no change to review; refusal: pull-request.merge-head-empty\ncleared by: close pull request 42, because its head is already on main`,
   )
   expect(merged).toBeFalse()
 })

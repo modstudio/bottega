@@ -7,7 +7,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError } from '../../../shared/call-budgets.ts'
-import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { recordMergeBranchLandings } from '../branch/branch-landing-service.ts'
 import {
   type GitHubTokenEnvironment,
@@ -576,7 +576,7 @@ function throwMergeQueueRefusal(
     const evidence = failed?.run ? `; ${failed.evidence}` : ''
     throw new Error(
       renderRefusal(
-        uncodedRefusal(`refusing merge: ${action.refusal}${evidence}`, {
+        refusal('pull-request.merge-dequeued', `refusing merge: ${action.refusal}${evidence}`, {
           kind: 'edit',
           text: action.remedy,
         }),
@@ -587,7 +587,7 @@ function throwMergeQueueRefusal(
     const evidence = failed ? `; ${failed.evidence}` : ''
     throw new Error(
       renderRefusal(
-        uncodedRefusal(`refusing merge: ${action.refusal}${evidence}`, {
+        refusal('pull-request.merge-check-failed', `refusing merge: ${action.refusal}${evidence}`, {
           kind: 'edit',
           text: action.remedy,
         }),
@@ -597,7 +597,8 @@ function throwMergeQueueRefusal(
   if (state.state === 'dequeued' && failed?.run) {
     throw new Error(
       renderRefusal(
-        uncodedRefusal(
+        refusal(
+          'pull-request.merge-queue-failed',
           `refusing merge: pull request #${pullRequest.number} failed in the merge queue; ${failed.evidence}`,
           {
             kind: 'edit',
@@ -610,7 +611,7 @@ function throwMergeQueueRefusal(
   const evidence = state.state === 'failed' && failed ? `; ${failed.evidence}` : ''
   throw new Error(
     renderRefusal(
-      uncodedRefusal(`refusing merge: ${action.refusal}${evidence}`, {
+      refusal('pull-request.merge-queue-refused', `refusing merge: ${action.refusal}${evidence}`, {
         kind: 'edit',
         text: action.remedy,
       }),
@@ -751,7 +752,7 @@ async function collectMergeAdmission(
   if (checked.decision.kind === 'empty') {
     throw new Error(
       renderRefusal(
-        uncodedRefusal(`refusing merge: ${checked.decision.condition}`, {
+        refusal('pull-request.merge-head-empty', `refusing merge: ${checked.decision.condition}`, {
           kind: 'edit',
           text:
             `close pull request ${pullRequest.number}, because its head is already on ` +
@@ -984,10 +985,14 @@ export async function mergePullRequest(
   if (!landingBranch || !release) {
     throw new Error(
       renderRefusal(
-        uncodedRefusal(`project ${project.name} has no landing branch and release policy`, {
-          kind: 'edit',
-          text: `${PLATFORM_SLUG} project set ${project.name} --settings '<settings with trunk and release>'`,
-        }),
+        refusal(
+          'pull-request.merge-project-unconfigured',
+          `project ${project.name} has no landing branch and release policy`,
+          {
+            kind: 'edit',
+            text: `${PLATFORM_SLUG} project set ${project.name} --settings '<settings with trunk and release>'`,
+          },
+        ),
       ),
     )
   }
