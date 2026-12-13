@@ -88,7 +88,7 @@ for (const status of [
   'no-status',
   'socket-error',
 ] as const satisfies readonly BoardRelayDeliveryStatus[]) {
-  test(`relay handles ${status} by stamping only delivered`, async () => {
+  test(`relay handles ${status} with the delivery policy`, async () => {
     const { database, messages } = fixture()
     const marks: Array<{ session: string; ids: string[]; deliveryPoint?: string }> = []
     const relay = createBoardRelay({
@@ -115,7 +115,7 @@ for (const status of [
         .all(),
     ).toEqual([{ reader: 'reader', messageId: messages[0]!.id, status }])
     expect(marks).toEqual(
-      status === 'delivered'
+      status === 'delivered' || status === 'no-status'
         ? [{ session: 'reader', ids: [messages[0]!.id], deliveryPoint: 'socket-relay' }]
         : [],
     )
@@ -199,7 +199,7 @@ test('an attempt-write failure does not stop delivered stamping', async () => {
   database.close()
 })
 
-test('one relay delivery burst records every message under the same emission', async () => {
+test('a no-status burst records and stamps every message under the same emission', async () => {
   const { database, messages } = fixture()
   const second = message('reader')
   database
@@ -208,10 +208,14 @@ test('one relay delivery burst records every message under the same emission', a
     )
     .run(second.id, second.kind, null, second.revision, JSON.stringify(second))
   messages.push(second)
+  const marks: Array<{ emissionId?: string; ids: string[] }> = []
   const relay = createBoardRelay({
     database,
     clock: () => clock,
-    delivery: { deliver: async () => 'held' },
+    delivery: { deliver: async () => 'no-status' },
+    markDelivered: async ({ emissionId, ids }) => {
+      marks.push({ emissionId, ids })
+    },
   })
 
   await relay.afterSuccessfulPull()
@@ -227,7 +231,10 @@ test('one relay delivery burst records every message under the same emission', a
   expect(attempts.map(({ messageId }) => messageId).sort()).toEqual(
     messages.map(({ id }) => id).sort(),
   )
-  expect(attempts.map(({ status }) => status)).toEqual(['held', 'held'])
+  expect(attempts.map(({ status }) => status)).toEqual(['no-status', 'no-status'])
+  expect(marks).toHaveLength(1)
+  expect(marks[0]!.emissionId).toBe(attempts[0]!.emission)
+  expect(marks[0]!.ids.sort()).toEqual(messages.map(({ id }) => id).sort())
   database.close()
 })
 

@@ -21,13 +21,13 @@ const message = (overrides: Partial<BoardRelayMessage> = {}): BoardRelayMessage 
   ...overrides,
 })
 
-test('delivery action preserves delivered-only stamping for every adapter status', () => {
+test('delivery action stamps delivered and error-free writes with no reply', () => {
   const expected: Record<BoardRelayDeliveryStatus, 'stamp' | 'fall-back'> = {
     delivered: 'stamp',
     held: 'fall-back',
     denied: 'fall-back',
     expired: 'fall-back',
-    'no-status': 'fall-back',
+    'no-status': 'stamp',
     'socket-error': 'fall-back',
   }
   for (const [status, action] of Object.entries(expected))
