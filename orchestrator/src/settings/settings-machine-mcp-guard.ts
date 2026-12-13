@@ -183,6 +183,26 @@ function unreadableFinding(path: string): UnreadableHarnessMcpFinding {
   return { code: 'mcp.harness-store-unreadable', file: path }
 }
 
+function scanPlannedStore(input: {
+  path: string
+  format: 'json' | 'toml' | 'yaml'
+  prefix: string
+  servers: (root: JsonObject) => unknown
+  managed: ReadonlySet<string>
+  expected: readonly string[]
+}): HarnessMcpFinding[] {
+  const store = readObject(input.path, input.format)
+  if (store.status === 'unreadable') return [unreadableFinding(input.path)]
+  if (store.status === 'missing') return []
+  return scanScope({
+    file: input.path,
+    prefix: input.prefix,
+    servers: input.servers(store.value),
+    managed: input.managed,
+    expected: new Set(input.expected),
+  })
+}
+
 /** Scans every MCP store in the renderer's placement plan without exposing values. */
 export function harnessMcpFindings(plan: HarnessMcpStorePlan): HarnessMcpFinding[] {
   const managed = new Set(plan.managedNames)
@@ -225,46 +245,35 @@ export function harnessMcpFindings(plan: HarnessMcpStorePlan): HarnessMcpFinding
       }),
     )
   }
-  const codex = readObject(plan.codex.path, 'toml')
-  if (codex.status === 'unreadable') findings.push(unreadableFinding(plan.codex.path))
-  if (codex.status === 'readable') {
-    findings.push(
-      ...scanScope({
-        file: plan.codex.path,
-        prefix: 'mcp_servers',
-        servers: codex.value.mcp_servers,
-        managed,
-        expected: new Set(plan.codex.names),
-      }),
-    )
-  }
-  const goose = readObject(plan.goose.path, 'yaml')
-  if (goose.status === 'unreadable') findings.push(unreadableFinding(plan.goose.path))
-  if (goose.status === 'readable') {
-    findings.push(
-      ...scanScope({
-        file: plan.goose.path,
-        prefix: 'extensions',
-        servers: goose.value.extensions,
-        managed,
-        expected: new Set(plan.goose.names),
-      }),
-    )
-  }
+  findings.push(
+    ...scanPlannedStore({
+      path: plan.codex.path,
+      format: 'toml',
+      prefix: 'mcp_servers',
+      servers: (root) => root.mcp_servers,
+      managed,
+      expected: plan.codex.names,
+    }),
+  )
+  findings.push(
+    ...scanPlannedStore({
+      path: plan.goose.path,
+      format: 'yaml',
+      prefix: 'extensions',
+      servers: (root) => root.extensions,
+      managed,
+      expected: plan.goose.names,
+    }),
+  )
   for (const store of plan.checkouts) {
-    const checkout = readObject(store.path, store.harness === 'grok' ? 'toml' : 'json')
-    if (checkout.status === 'unreadable') findings.push(unreadableFinding(store.path))
-    if (checkout.status !== 'readable') continue
-    const prefix = store.harness === 'grok' ? 'mcp_servers' : 'mcp.servers'
-    const servers =
-      store.harness === 'grok' ? checkout.value.mcp_servers : object(checkout.value.mcp).servers
     findings.push(
-      ...scanScope({
-        file: store.path,
-        prefix,
-        servers,
+      ...scanPlannedStore({
+        path: store.path,
+        format: store.harness === 'grok' ? 'toml' : 'json',
+        prefix: store.harness === 'grok' ? 'mcp_servers' : 'mcp.servers',
+        servers: (root) => (store.harness === 'grok' ? root.mcp_servers : object(root.mcp).servers),
         managed,
-        expected: new Set(store.names),
+        expected: store.names,
       }),
     )
   }

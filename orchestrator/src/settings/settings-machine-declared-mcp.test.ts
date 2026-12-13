@@ -8,8 +8,8 @@ import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.t
 import {
   declaredMcpHarnessStorePlan,
   declaredMcpPlacement,
-  renderDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
+import { renderDeclaredMcpServers } from './settings-machine-declared-mcp-render.ts'
 import { harnessMcpFindings } from './settings-machine-mcp-guard.ts'
 
 function server(name: string, sessions: 'project' | 'all'): McpServerDeclaration {

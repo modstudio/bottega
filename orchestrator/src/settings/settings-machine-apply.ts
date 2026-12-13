@@ -65,9 +65,9 @@ import {
 import {
   type DeclaredMcpProject,
   declaredMcpProjectsOf,
-  renderDeclaredMcpServers,
   selectDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
+import { renderDeclaredMcpServers } from './settings-machine-declared-mcp-render.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
 import { declaredMcpGuardFindings, harnessMcpFindingDetail } from './settings-machine-mcp-guard.ts'
 import {

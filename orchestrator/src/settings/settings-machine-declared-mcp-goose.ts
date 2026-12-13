@@ -11,6 +11,7 @@ import type {
   HarnessMcpStorePlan,
   OwnedDeclaredMcpServer,
 } from './settings-machine-declared-mcp.ts'
+
 type JsonObject = Record<string, unknown>
 
 function object(value: unknown): JsonObject {

@@ -32,6 +32,58 @@ export type OrphanSafety = {
 
 export const ORCH_RUN_MARKER = '.orch-run'
 
+function extractionStatus(
+  tree: string,
+):
+  | { ok: true; porcelain: string; ignoredFiles: string[] }
+  | { ok: false; step: string; stderr: string } {
+  const status = gitResult(['status', '--porcelain', '--untracked-files=all'], tree)
+  if (!status.ok) return { ok: false, step: 'git status', stderr: status.stderr }
+  const ignored = gitResult(
+    nulPathListArgs([
+      'ls-files',
+      '--others',
+      '--ignored',
+      '--exclude-standard',
+      '--',
+      ...MCP_CHECKOUT_CONFIG_PATHS,
+    ]),
+    tree,
+  )
+  if (!ignored.ok)
+    return {
+      ok: false,
+      step: 'git ls-files --others --ignored --exclude-standard -- <MCP checkout paths>',
+      stderr: ignored.stderr,
+    }
+  return { ok: true, porcelain: status.stdout, ignoredFiles: splitNulPaths(ignored.stdout) }
+}
+
+function copyExtractionUntrackedFiles(
+  tree: string,
+  dest: string,
+  ignoredFiles: readonly string[],
+): { ok: true; count: number } | { ok: false; step: string; detail: string } {
+  const others = gitResult(nulPathListArgs(['ls-files', '--others', '--exclude-standard']), tree)
+  if (!others.ok)
+    return {
+      ok: false,
+      step: 'git ls-files --others --exclude-standard',
+      detail: others.stderr,
+    }
+  const files = [...new Set([...splitNulPaths(others.stdout), ...ignoredFiles])]
+  try {
+    for (const rel of files) {
+      const to = join(dest, 'untracked', rel)
+      mkdirSync(dirname(to), { recursive: true })
+      cpSync(join(tree, rel), to)
+    }
+  } catch (error) {
+    return { ok: false, step: 'copy untracked files', detail: String(error) }
+  }
+  return { ok: true, count: files.length }
+}
+
 /** Remove generated and ignored tree residue without deleting its ownership identity. */
 export function cleanRunTree(path: string): void {
   git(['clean', '-fdx', '-e', ORCH_RUN_MARKER], path)
@@ -436,26 +488,9 @@ export function extractWorktree(
   const named = gitResult(['symbolic-ref', '--quiet', '--short', 'HEAD'], tree)
   record.branch = named.ok ? named.stdout.trim() : ''
 
-  const status = gitResult(['status', '--porcelain', '--untracked-files=all'], tree)
-  if (!status.ok) return failed('git status', status.stderr)
-  const ignored = gitResult(
-    nulPathListArgs([
-      'ls-files',
-      '--others',
-      '--ignored',
-      '--exclude-standard',
-      '--',
-      ...MCP_CHECKOUT_CONFIG_PATHS,
-    ]),
-    tree,
-  )
-  if (!ignored.ok)
-    return failed(
-      'git ls-files --others --ignored --exclude-standard -- <MCP checkout paths>',
-      ignored.stderr,
-    )
-  const ignoredFiles = splitNulPaths(ignored.stdout)
-  if (!status.stdout.trim() && !ignoredFiles.length) {
+  const status = extractionStatus(tree)
+  if (!status.ok) return failed(status.step, status.stderr)
+  if (!status.porcelain.trim() && !status.ignoredFiles.length) {
     record.ok = true
     try {
       writeExtractionJson(dest, record)
@@ -476,21 +511,9 @@ export function extractWorktree(
     record.trackedBytes = Buffer.byteLength(diff.stdout)
   }
 
-  const others = gitResult(nulPathListArgs(['ls-files', '--others', '--exclude-standard']), tree)
-  if (!others.ok) return failed('git ls-files --others --exclude-standard', others.stderr)
-  const files = [...new Set([...splitNulPaths(others.stdout), ...ignoredFiles])]
-  record.untrackedCount = files.length
-  if (files.length) {
-    try {
-      for (const rel of files) {
-        const to = join(dest, 'untracked', rel)
-        mkdirSync(dirname(to), { recursive: true })
-        cpSync(join(tree, rel), to)
-      }
-    } catch (error) {
-      return failed('copy untracked files', String(error))
-    }
-  }
+  const untracked = copyExtractionUntrackedFiles(tree, dest, status.ignoredFiles)
+  if (!untracked.ok) return failed(untracked.step, untracked.detail)
+  record.untrackedCount = untracked.count
 
   record.ok = true
   try {

@@ -6,11 +6,9 @@ import { dirname, join } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/toml-patch'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
-import type { Project } from '../project/projects.ts'
 import { MCP_CHECKOUT_CONFIG_PATHS } from '../git/git-info-exclude.ts'
+import type { Project } from '../project/projects.ts'
 import { stableMcpServers } from '../setup/setup-mcp.ts'
-import { renderCheckoutDeclaredMcp } from './settings-machine-declared-mcp-checkouts.ts'
-import { renderGooseDeclaredMcp } from './settings-machine-declared-mcp-goose.ts'
 
 const MCP_HEADERS_HELPER = `${PLATFORM_SLUG} mcp headers`
 
@@ -313,29 +311,16 @@ function renderCodex(input: {
   return { target: `MCP codex ${path}`, changed }
 }
 
-export function renderDeclaredMcpServers(input: {
-  environment: NodeJS.ProcessEnv
-  projects: readonly DeclaredMcpProject[]
-  selection?: SelectedDeclaredMcpServers
+export function renderClaudeCodexDeclaredMcp(input: {
+  placement: DeclaredMcpPlacement
+  stores: HarnessMcpStorePlan
   resolved: ReadonlyMap<string, ResolvedServer>
-  installedHarnesses?: ReadonlySet<string>
+  installedHarnesses: ReadonlySet<string>
   check: boolean
 }): DeclaredMcpRenderResult[] {
-  const placement = declaredMcpPlacement(input.projects, PLATFORM_SLUG, input.selection)
-  const stores = declaredMcpHarnessStorePlan(input.environment, placement)
-  const installed = input.installedHarnesses ?? new Set(['claude', 'codex'])
-  const harnesses = ['claude', 'codex', 'goose', 'grok', 'opencode'] as const
-  const skipped = harnesses
-    .filter((harness) => !installed.has(harness))
-    .map((harness) => ({
-      target: `MCP ${harness}`,
-      changed: false,
-      detail: `${harness} not installed`,
-      skipped: true,
-    }))
+  const { placement, stores } = input
   return [
-    ...skipped,
-    ...(installed.has('claude')
+    ...(input.installedHarnesses.has('claude')
       ? [
           renderClaudeUserAndLocal({
             path: stores.claude.path,
@@ -346,7 +331,7 @@ export function renderDeclaredMcpServers(input: {
           ...removeClaudeProjectShadows(stores.projectFiles, stores.managedNames, input.check),
         ]
       : []),
-    ...(installed.has('codex')
+    ...(input.installedHarnesses.has('codex')
       ? [
           renderCodex({
             path: stores.codex.path,
@@ -356,21 +341,5 @@ export function renderDeclaredMcpServers(input: {
           }),
         ]
       : []),
-    ...(installed.has('goose')
-      ? [
-          renderGooseDeclaredMcp({
-            store: stores.goose,
-            declared: (input.selection ?? selectDeclaredMcpServers(input.projects)).renderable,
-            managedNames: placement.managedNames,
-            check: input.check,
-          }),
-        ]
-      : []),
-    ...renderCheckoutDeclaredMcp({
-      placement,
-      stores: stores.checkouts,
-      harnesses: installed,
-      check: input.check,
-    }),
   ]
 }

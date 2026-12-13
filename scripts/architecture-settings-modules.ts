@@ -369,6 +369,7 @@ export const settingsModules: SettingsModule[] = [
     './settings-permission-overlay.ts',
     './settings-machine-hooks.ts',
     './settings-machine-declared-mcp.ts',
+    './settings-machine-declared-mcp-render.ts',
     './settings-machine-mcp-guard.ts',
     './settings-machine-runtime.ts',
     './settings-machine-mcp-placement.ts',
@@ -395,6 +396,10 @@ export const settingsModules: SettingsModule[] = [
     '../project/projects.ts',
     '../git/git-info-exclude.ts',
     '../setup/setup-mcp.ts',
+  ]),
+  module('orchestrator/src/settings/settings-machine-declared-mcp-render.ts', [
+    '../../../shared/brand.ts',
+    './settings-machine-declared-mcp.ts',
     './settings-machine-declared-mcp-checkouts.ts',
     './settings-machine-declared-mcp-goose.ts',
   ]),

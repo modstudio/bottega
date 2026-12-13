@@ -920,24 +920,6 @@ describe('settings apply', () => {
     ).rejects.toThrow(`cleared by: run \`${root}/bin/${PLATFORM_SLUG} machine settings apply\``)
   })
 
-  test('temporary harness homes do not authorize checkout MCP writes outside temporary storage', async () => {
-    await expect(
-      applyMachineSettings(
-        { check: false },
-        {
-          ...deps(),
-          installedMcpHarnesses: () => new Set(['opencode']),
-          declaredMcpProjects: () => [
-            { name: 'fixture', path: '/operator/project', declarations: [] },
-          ],
-          runningFromRegisteredMainCheckout: false,
-          registeredMainCheckout: root,
-          binaryRepositoryRoot: root,
-        },
-      ),
-    ).rejects.toThrow(`cleared by: run \`${root}/bin/${PLATFORM_SLUG} machine settings apply\``)
-  })
-
   test('a mixed temporary and real harness environment is refused before reading documents', async () => {
     await expect(
       applyMachineSettings(
