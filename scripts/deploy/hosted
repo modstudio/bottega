@@ -30,6 +30,7 @@ fi
 # Keep the credential out of shell traces whether it was inherited or read below,
 # and out of the environment of every command that does not need it.
 set +x
+deploy_prepared="${BOTTEGA_DEPLOY_PREPARED:-}"
 record_migrate_url="${BOTTEGA_RECORD_MIGRATE_URL:-}"
 unset BOTTEGA_RECORD_MIGRATE_URL
 
@@ -43,7 +44,7 @@ if [[ -n "$(git -C "$PROJECT_ROOT" status --porcelain --untracked-files=no)" ]];
   exit 1
 fi
 
-if [[ -z "$record_migrate_url" ]]; then
+if [[ "$deploy_prepared" != "1" && -z "$record_migrate_url" ]]; then
   reader_stderr_file="$(mktemp "${TMPDIR:-/tmp}/bottega-hosted-secret.XXXXXX")"
   if record_migrate_url="$(
     env -u BOTTEGA_RECORD_MIGRATE_URL \
@@ -85,15 +86,17 @@ esac
 
 cd "$PROJECT_ROOT"
 
-if ! migrate_output="$(BOTTEGA_RECORD_MIGRATE_URL="$record_migrate_url" "$PROJECT_ROOT/bin/bottega" record migrate 2>&1)"; then
-  if [[ -n "$migrate_output" ]]; then
-    echo "REFUSE: $migrate_output; fly deploy was not run" >&2
-  else
-    echo "REFUSE: record migration or applied-equals-shipped confirmation failed; fly deploy was not run" >&2
+if [[ "$deploy_prepared" != "1" ]]; then
+  if ! migrate_output="$(BOTTEGA_RECORD_MIGRATE_URL="$record_migrate_url" "$PROJECT_ROOT/bin/bottega" record migrate 2>&1)"; then
+    if [[ -n "$migrate_output" ]]; then
+      echo "REFUSE: $migrate_output; fly deploy was not run" >&2
+    else
+      echo "REFUSE: record migration or applied-equals-shipped confirmation failed; fly deploy was not run" >&2
+    fi
+    exit 1
   fi
-  exit 1
+  printf '%s\n' "$migrate_output"
 fi
-printf '%s\n' "$migrate_output"
 
 deploy_status=0
 deploy_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

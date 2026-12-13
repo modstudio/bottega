@@ -16,7 +16,7 @@ import { assetPath } from '../../../shared/install-root.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { withReleaseLock } from '../project/project-lock.ts'
 import { runReleaseRungCommand } from './release-rung-process.ts'
-import { killGroup } from './release-rung-runner.ts'
+import { killGroup, runReleaseRung } from './release-rung-runner.ts'
 import {
   parseReleaseRungStall,
   RELEASE_RUNG_STALLED_EXIT_CODE,
@@ -319,4 +319,104 @@ test('release lock remains held while the synchronous rung child runs', () => {
 
 test('absent rung bounds receive the release defaults', () => {
   expect(releaseRungBounds({})).toEqual({ idleMs: 300_000, totalMs: 1_200_000 })
+})
+
+test('installed runner prepares a candidate with a newer local store journal before deploy', async () => {
+  const root = scratch()
+  const installedMigrations = join(root, 'installed-record-migrations')
+  const candidateMigrations = join(root, 'shared', 'record', 'migrations')
+  mkdirSync(join(installedMigrations, '0001_base'), { recursive: true })
+  mkdirSync(join(candidateMigrations, '0001_base'), { recursive: true })
+  mkdirSync(join(root, 'orchestrator', 'migrations'), { recursive: true })
+  writeFileSync(join(installedMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  writeFileSync(join(candidateMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  writeFileSync(join(root, 'orchestrator', 'migrations', '9999_candidate_only.sql'), 'SELECT 1;')
+  const log = join(root, 'rung.log')
+  const migrated: string[] = []
+  const launched: Array<{ argv: string[]; cwd?: string; marker?: string }> = []
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      log,
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '2000',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: 'bottega',
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      },
+      migration: {
+        installedFolder: () => installedMigrations,
+        resolveCredential: async () => 'credential-never-printed',
+        migrateFolder: async (_credential, _notice, folder) => {
+          migrated.push(folder)
+        },
+      },
+      spawn: ((argv: string[], options: { cwd?: string; env?: Record<string, string> }) => {
+        launched.push({ argv, cwd: options.cwd, marker: options.env?.BOTTEGA_DEPLOY_PREPARED })
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('').body,
+          exited: Promise.resolve(0),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(0)
+  expect(migrated).toEqual([candidateMigrations])
+  expect(launched).toEqual([
+    { argv: ['/bin/sh', '-lc', 'scripts/deploy/hosted api'], cwd: root, marker: '1' },
+  ])
+  expect(readFileSync(log, 'utf8')).not.toContain('credential-never-printed')
+})
+
+test('candidate-only Postgres migration refuses before migration or deploy', () => {
+  const root = scratch()
+  const installedMigrations = join(root, 'installed-record-migrations')
+  const candidateMigrations = join(root, 'shared', 'record', 'migrations')
+  mkdirSync(join(installedMigrations, '0001_base'), { recursive: true })
+  mkdirSync(join(candidateMigrations, '0001_base'), { recursive: true })
+  mkdirSync(join(candidateMigrations, '0002_candidate'), { recursive: true })
+  writeFileSync(join(installedMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  writeFileSync(join(candidateMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  writeFileSync(join(candidateMigrations, '0002_candidate', 'migration.sql'), 'SELECT 2;')
+  let launches = 0
+  const result = runReleaseRungCommand({
+    command: 'scripts/deploy/hosted api',
+    cwd: root,
+    project: 'bottega',
+    rung: 'hosted-api',
+    environment: {
+      BOTTEGA_RELEASE_PROJECT: 'bottega',
+      BOTTEGA_RELEASE_RUNG: 'hosted-api',
+      BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      BOTTEGA_STATE_HOME: root,
+    },
+    dependencies: {
+      print: () => undefined,
+      spawn: (() => {
+        launches += 1
+        throw new Error('deploy must not launch')
+      }) as never,
+      migration: { installedFolder: () => installedMigrations, pass: () => false },
+    },
+  })
+
+  expect(result.exitCode).not.toBe(0)
+  expect(launches).toBe(0)
+  expect(result.output).toContain('refusal: release.migration-set-unreadable')
+  expect(result.output).toContain('cleared by: bottega machine update')
+  expect(result.output).toContain(
+    'bottega --override release.migration-set-unreadable --reason <why> release run bottega --rung hosted-api --at candidate-sha',
+  )
 })

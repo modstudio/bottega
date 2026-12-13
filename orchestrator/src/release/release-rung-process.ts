@@ -16,6 +16,10 @@ import {
   releaseRungStalledMessage,
   releaseRungStallVerdict,
 } from './release-rung-stall.ts'
+import {
+  admitReleaseMigration,
+  type MigrationPreparationDependencies,
+} from './release-migration-preparation.ts'
 
 const RELEASE_RUNG_PARENT_MARGIN_MS = 5_000
 const RELEASE_RUNG_LOG_RETENTION_MS = 30 * 24 * 60 * 60_000
@@ -34,6 +38,7 @@ export type ReleaseRungProcessDependencies = {
   parentMarginMs: number
   parentTimeoutMs?: number
   print: (line: string) => void
+  migration: Partial<MigrationPreparationDependencies>
 }
 
 const productionDependencies: ReleaseRungProcessDependencies = {
@@ -42,6 +47,7 @@ const productionDependencies: ReleaseRungProcessDependencies = {
   runnerArgv: () => bottegaEntryArgv('rung-runner'),
   parentMarginMs: RELEASE_RUNG_PARENT_MARGIN_MS,
   print: (line) => console.log(line),
+  migration: {},
 }
 
 function releaseRungLogPath(
@@ -129,6 +135,8 @@ export function runReleaseRungCommand(input: {
   dependencies?: Partial<ReleaseRungProcessDependencies>
 }): CommandResult {
   const dependencies = { ...productionDependencies, ...input.dependencies }
+  const admission = admitReleaseMigration(input.cwd, input.environment, dependencies.migration)
+  if (!admission.ok) return { exitCode: 1, output: `${admission.refusal}\n` }
   const { idleMs, totalMs } = releaseRungBounds(input)
   const logPath = releaseRungLogPath(
     input.project,
@@ -156,7 +164,7 @@ export function runReleaseRungCommand(input: {
     ],
     {
       cwd: input.cwd,
-      env: input.environment,
+      env: admission.environment,
       stdout: 'pipe',
       stderr: 'pipe',
       timeout: dependencies.parentTimeoutMs ?? totalMs + dependencies.parentMarginMs,

@@ -11,6 +11,10 @@ import {
   releaseRungStallVerdict,
   type StallBound,
 } from './release-rung-stall.ts'
+import {
+  type MigrationPreparationDependencies,
+  prepareHostedRelease,
+} from './release-migration-preparation.ts'
 
 const RELEASE_RUNG_KILL_GRACE_MS = 250
 
@@ -121,7 +125,14 @@ function removePgid(logPath: string): void {
 }
 
 /** Run the hidden child entry without making any release caller asynchronous. */
-export function runReleaseRung(argv: readonly string[]): Promise<number> {
+export async function runReleaseRung(
+  argv: readonly string[],
+  dependencies: {
+    migration?: Partial<MigrationPreparationDependencies>
+    spawn?: typeof Bun.spawn
+    environment?: Record<string, string | undefined>
+  } = {},
+): Promise<number> {
   let input: RunnerArguments
   try {
     input = runnerArguments(argv)
@@ -132,9 +143,21 @@ export function runReleaseRung(argv: readonly string[]): Promise<number> {
   mkdirSync(dirname(input.logPath), { recursive: true, mode: 0o700 })
   appendFileSync(input.logPath, '', { encoding: 'utf8', mode: 0o600 })
   const parentPid = process.ppid
-  const child = Bun.spawn(['/bin/sh', '-lc', input.command], {
+  let environment: Record<string, string | undefined>
+  try {
+    environment = await prepareHostedRelease(
+      input.cwd,
+      dependencies.environment ?? process.env,
+      (line) => writeLine(input.logPath, 'stdout', line),
+      dependencies.migration,
+    )
+  } catch (error) {
+    writeLine(input.logPath, 'stderr', error instanceof Error ? error.message : String(error))
+    return 1
+  }
+  const child = (dependencies.spawn ?? Bun.spawn)(['/bin/sh', '-lc', input.command], {
     cwd: input.cwd,
-    env: process.env,
+    env: environment,
     stdout: 'pipe',
     stderr: 'pipe',
     detached: true,
