@@ -4,7 +4,7 @@
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { optionalCheckoutRoot } from '../../../shared/install-root.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import type { MonitorCondition, MonitorObservation } from './monitor-types.ts'
 
@@ -87,10 +87,14 @@ export function observeRetrievalPins(
     } catch {
       throw new Error(
         renderRefusal(
-          uncodedRefusal(childErrorTail(child.stderr, child.exitCode), {
-            kind: 'command',
-            argv: [PLATFORM_SLUG, '__retrieval-search', '--check-doc-pins'],
-          }),
+          refusal(
+            'monitor.retrieval-pin-check-failed',
+            childErrorTail(child.stderr, child.exitCode),
+            {
+              kind: 'command',
+              argv: [PLATFORM_SLUG, '__retrieval-search', '--check-doc-pins'],
+            },
+          ),
         ),
       )
     }

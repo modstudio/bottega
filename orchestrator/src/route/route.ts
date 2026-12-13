@@ -1,5 +1,5 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import type { Agent } from '../agent/agents.ts'
 import {
@@ -84,7 +84,15 @@ import {
   recentTerminalRuns,
 } from './routing-cooldown.ts'
 import { boundedRoutingEvidenceRows, type RoutingEvidenceRow } from './routing-evidence-query.ts'
-import { AgentCapacityError, RoutingRefusalError } from './routing-refusal.ts'
+import {
+  AgentCapacityError,
+  constraintsLeaveNoAgentError,
+  namedAgentAtCapacityError,
+  namedAgentNotEligibleError,
+  noEligibleAgentError,
+  preferredLaneCapacityWaitError,
+  unknownAgentError,
+} from './routing-refusal.ts'
 import { runningRunsByAgent } from './running-runs.ts'
 import type { SubscriptionPacingHold } from './subscription-pacing.ts'
 import { subscriptionPacingHolds } from './subscription-pacing-adapter.ts'
@@ -708,7 +716,7 @@ function namedCandidate(
     acpRuntimeGaps: constraints.acpRuntimeGaps,
   })
   const candidate = rows.find((row) => row.agent === name)
-  if (!candidate) throw new RoutingRefusalError(uncodedRefusal(`unknown agent "${name}"`))
+  if (!candidate) throw unknownAgentError(name)
   return candidate
 }
 
@@ -742,12 +750,8 @@ function admittedCandidates(
       candidate.runningRunIds.length >= candidate.maxConcurrent,
   )
   if (blockedPreferred && !constraints.noWaitCapacity) {
-    throw new AgentCapacityError(
-      uncodedRefusal(
-        `${capacityRefusal(blockedPreferred)}\n` +
-          'invariant: a preferred local lane waits at its declared capacity instead of silently spending another lane',
-        { kind: 'edit', text: 'wait for the named runs or pass --no-wait-capacity' },
-      ),
+    throw preferredLaneCapacityWaitError(
+      capacityRefusal(blockedPreferred),
       capacityCounts([blockedPreferred]),
     )
   }
@@ -773,15 +777,13 @@ function admittedCandidates(
         ),
         capacityCounts(capacityBlocked),
       )
-    throw new RoutingRefusalError(
-      uncodedRefusal(
-        noEligibleAgentRefusal({
-          jobName,
-          capabilities: job(jobName).needs,
-          excluded,
-          undeclaredAgents,
-        }),
-      ),
+    throw noEligibleAgentError(
+      noEligibleAgentRefusal({
+        jobName,
+        capabilities: job(jobName).needs,
+        excluded,
+        undeclaredAgents,
+      }),
     )
   }
   const constrained = eligible.filter(
@@ -799,13 +801,11 @@ function admittedCandidates(
       reasons.push(`model ${model} was excluded`)
     return `${candidate.agent}: ${reasons.join(' and ')}`
   })
-  throw new RoutingRefusalError(
-    uncodedRefusal(
-      `routing constraints leave no eligible agent for job "${jobName}"; ` +
-        `excluded by constraint: ${avoided.join('; ')}` +
-        (excluded.length ? `; already ineligible: ${excluded.join('; ')}` : '') +
-        `. Widen --avoid or --distinct-from deliberately.`,
-    ),
+  throw constraintsLeaveNoAgentError(
+    `routing constraints leave no eligible agent for job "${jobName}"; ` +
+      `excluded by constraint: ${avoided.join('; ')}` +
+      (excluded.length ? `; already ineligible: ${excluded.join('; ')}` : '') +
+      `. Widen --avoid or --distinct-from deliberately.`,
   )
 }
 
@@ -855,12 +855,9 @@ function pickExternal(
     // Keep candidates()' view unchanged. Naming bypasses opt-in; only a probe bypasses cooling.
     const c = namedCandidate(jobName, override, promptBytes, ev, avoid, probe)
     if (c.maxConcurrent !== null && c.runningRunIds.length >= c.maxConcurrent) {
-      throw new AgentCapacityError(uncodedRefusal(capacityRefusal(c)), capacityCounts([c]))
+      throw namedAgentAtCapacityError(capacityRefusal(c), capacityCounts([c]))
     }
-    if (!c.eligible)
-      throw new RoutingRefusalError(
-        uncodedRefusal(`agent "${override}" not eligible for ${jobName}: ${c.why}`),
-      )
+    if (!c.eligible) throw namedAgentNotEligibleError(override, jobName, c.why)
     return { agent: override, reason: 'explicit --agent' }
   }
   let eligible = admittedCandidates(jobName, ev.cands, avoid, promptBytes)

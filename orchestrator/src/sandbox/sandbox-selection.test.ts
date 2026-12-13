@@ -21,7 +21,7 @@ test('an SRT agent profile refuses an empty project register with its remedy', (
       registeredProjects: [],
     }),
   ).toThrow(
-    `${PLATFORM_SLUG} sandbox refusal: the project register is empty\ncleared by: ${PLATFORM_SLUG} project add <path>`,
+    `${PLATFORM_SLUG} sandbox refusal: the project register is empty\nrefusal: sandbox.project-register-empty\ncleared by: ${PLATFORM_SLUG} project add <path>`,
   )
 })
 

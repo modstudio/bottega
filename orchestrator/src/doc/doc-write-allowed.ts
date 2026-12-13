@@ -9,7 +9,7 @@ import {
   docScopeHasProjectSubject,
 } from '../../../shared/docs.ts'
 import { isOversizedInject, MAX_INJECT_DOC_BYTES } from '../../../shared/inject-doc-size.ts'
-import { type Refusal, refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal, renderRemedyLine } from '../../../shared/refusal.ts'
 import { userCanonSlugTier, userCanonTierAlwaysOn } from '../../../shared/user-canon-home.ts'
 import { composeCanonRows } from '../canon/canon-hydrate.ts'
 import {
@@ -304,7 +304,8 @@ export function decideDocRevisionWrite(input: DocRevisionWriteInput): DocRevisio
     return {
       allow: false,
       reason: 'missing-hosted-revision',
-      refusal: uncodedRefusal(
+      refusal: refusal(
+        'doc.missing-hosted-revision',
         `refusing ${input.scope} write for ${address}: this row's latest revision is missing, so its revision cannot be checked`,
         {
           kind: 'edit',
@@ -317,7 +318,8 @@ export function decideDocRevisionWrite(input: DocRevisionWriteInput): DocRevisio
     return {
       allow: false,
       reason: 'already-exists',
-      refusal: uncodedRefusal(
+      refusal: refusal(
+        'doc.create-already-exists',
         `refusing create for ${address}: the row already exists at revision ${input.current}`,
         { kind: 'edit', text: revisionRemedy(input, input.current!, 'create') },
       ),
@@ -339,17 +341,22 @@ export function decideDocRevisionWrite(input: DocRevisionWriteInput): DocRevisio
     return {
       allow: false,
       reason: 'stale-revision',
-      refusal: uncodedRefusal(`refusing ${input.scope} update at current revision ${current}`, {
-        kind: 'edit',
-        text: remedy,
-      }),
+      refusal: refusal(
+        'doc.update-needs-expected-revision',
+        `refusing ${input.scope} update at current revision ${current}`,
+        {
+          kind: 'edit',
+          text: remedy,
+        },
+      ),
     }
   }
   if (input.expected !== input.current) {
     return {
       allow: false,
       reason: 'stale-revision',
-      refusal: uncodedRefusal(
+      refusal: refusal(
+        'doc.stale-revision-update',
         `refusing stale document update: expected revision ${input.expected}, current revision ${current}`,
         { kind: 'edit', text: remedy },
       ),
@@ -457,7 +464,7 @@ export function injectPackBudgetRefusal(input: {
   return renderPackBudgetBreach({
     header: `canon pack ${input.job}/${input.project} would be ${bytes} bytes; ceiling is ${input.ceiling} bytes`,
     tiers,
-    remedy: renderRefusal(uncodedRefusal('', { kind: 'edit', text: remedy })).trimStart(),
+    remedy: renderRemedyLine({ kind: 'edit', text: remedy }),
   })
 }
 

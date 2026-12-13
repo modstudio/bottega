@@ -207,7 +207,7 @@ test('machine doctor asks to declare a missing repository landing branch', () =>
 
   expect(output).toContain('\nregister questions (not run failures):')
   expect(output).toContain(
-    `  probe: probe has no landing branch\ncleared by: ${PLATFORM_SLUG} project set probe --settings '{"trunk":"<branch>"}'`,
+    `  probe: probe has no landing branch\nrefusal: project.no-landing-branch\ncleared by: ${PLATFORM_SLUG} project set probe --settings '{"trunk":"<branch>"}'`,
   )
   expect(exitCodes).toEqual([])
 })

@@ -40,7 +40,7 @@ import { githubRepository } from '../../../shared/github-repository.ts'
 import { checkoutIsUnderProject } from '../../../shared/project-path.ts'
 import { declaredTrunk } from '../../../shared/project-trunk.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
-import { refusal, renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { releaseTagVersion } from '../../../shared/release-tag.ts'
 import { db, nowIso, writableDb } from '../database/db.ts'
 import {
@@ -310,7 +310,7 @@ export function missingProjectLandingBranchProblem(
 ): string | null {
   if (declaredTrunk(project.settings) || !isProjectRepository(project)) return null
   return renderRefusal(
-    uncodedRefusal(`${project.name} has no landing branch`, {
+    refusal('project.no-landing-branch', `${project.name} has no landing branch`, {
       kind: 'edit',
       text: `${PLATFORM_SLUG} project set ${project.name} --settings '{"trunk":"<branch>"}'`,
     }),

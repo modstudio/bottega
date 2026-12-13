@@ -321,6 +321,7 @@ describe('scoped operator docs', () => {
       removeDoc('canon', null, created.slug, { reason: 'remove broken fixture' }),
     ).rejects.toThrow(
       "this row's latest revision is missing, so its revision cannot be checked\n" +
+        'refusal: doc.missing-hosted-revision\n' +
         'cleared by: repair the document revision state, then retry the write',
     )
   })

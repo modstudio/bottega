@@ -78,7 +78,7 @@ test('a preferred lane at declared capacity refuses without no-wait-capacity', (
     }
     expect(refusal).toBeInstanceOf(AgentCapacityError)
     expect((refusal as Error).message).toContain(
-      'invariant: a preferred local lane waits at its declared capacity instead of silently spending another lane\ncleared by: wait for the named runs or pass --no-wait-capacity',
+      'invariant: a preferred local lane waits at its declared capacity instead of silently spending another lane\nrefusal: route.preferred-lane-capacity-wait\ncleared by: wait for the named runs or pass --no-wait-capacity',
     )
   } finally {
     db()
