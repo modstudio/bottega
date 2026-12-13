@@ -36,7 +36,7 @@ const migrationPreparationDependencies: MigrationPreparationDependencies = {
   pass: passRefusal,
 }
 
-function isHostedRelease(environment: ReleaseEnvironment): boolean {
+export function isHostedRelease(environment: ReleaseEnvironment): boolean {
   return (
     environment.BOTTEGA_RELEASE_PROJECT === PLATFORM_SLUG &&
     (environment.BOTTEGA_RELEASE_RUNG === 'hosted-api' ||

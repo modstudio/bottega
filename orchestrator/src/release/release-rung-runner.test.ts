@@ -497,11 +497,7 @@ test('migration-set override still migrates the candidate folder before deploy',
   )
 
   expect(exitCode).toBe(0)
-  expect(events).toEqual([
-    'launch:check',
-    `migrate:${candidateMigrations}`,
-    'launch:1',
-  ])
+  expect(events).toEqual(['launch:check', `migrate:${candidateMigrations}`, 'launch:1'])
 })
 
 test('hosted check and migration share the deploy total bound', async () => {

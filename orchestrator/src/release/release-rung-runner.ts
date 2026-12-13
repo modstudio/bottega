@@ -3,11 +3,10 @@
 
 import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { RECORD_MIGRATE_OPERATOR_CREDENTIAL } from '../../../shared/operator-credentials.ts'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
 import { registerStandardRuntime } from '../runtime/runtime-registration.ts'
 import {
+  isHostedRelease,
   type MigrationPreparationDependencies,
   prepareHostedRelease,
 } from './release-migration-preparation.ts'
@@ -27,6 +26,12 @@ type RunnerArguments = {
   logPath: string
   idleMs: number
   totalMs: number
+}
+
+type RunnerDependencies = {
+  migration?: Partial<MigrationPreparationDependencies>
+  spawn?: typeof Bun.spawn
+  environment?: Record<string, string | undefined>
 }
 
 function positiveInteger(value: string | undefined, flag: string): number {
@@ -127,14 +132,82 @@ function removePgid(logPath: string): void {
   }
 }
 
+async function launchReleaseCommand(
+  input: RunnerArguments,
+  environment: Record<string, string | undefined>,
+  spawn: typeof Bun.spawn,
+  parentPid: number,
+  startedAt: number,
+): Promise<number> {
+  const child = spawn(['/bin/sh', '-lc', input.command], {
+    cwd: input.cwd,
+    env: environment,
+    stdout: 'pipe',
+    stderr: 'pipe',
+    detached: true,
+  })
+  writeFileSync(`${input.logPath}.pgid`, `${child.pid}\n`, { encoding: 'utf8', mode: 0o600 })
+  let lastOutputAt = Date.now()
+  let stall: ReleaseRungStall | null = null
+  let signalExit: number | null = null
+  let killTimer: ReturnType<typeof setTimeout> | null = null
+  const terminate = (signal: NodeJS.Signals, exit: number, bound?: StallBound): void => {
+    if (stall || signalExit !== null) return
+    if (bound) {
+      stall = {
+        bound,
+        boundMs: bound === 'idle' ? input.idleMs : bound === 'total' ? input.totalMs : 0,
+        idleSeconds: (Date.now() - lastOutputAt) / 1_000,
+        logPath: input.logPath,
+      }
+    } else signalExit = exit
+    killGroup(child.pid, signal)
+    killTimer = setTimeout(() => killGroup(child.pid, 'SIGKILL'), RELEASE_RUNG_KILL_GRACE_MS)
+  }
+  const onTerm = (): void => terminate('SIGTERM', 143)
+  const onInt = (): void => terminate('SIGINT', 130)
+  const onHup = (): void => terminate('SIGHUP', 129)
+  process.once('SIGTERM', onTerm)
+  process.once('SIGINT', onInt)
+  process.once('SIGHUP', onHup)
+  const interval = setInterval(
+    () => {
+      const now = Date.now()
+      if (process.ppid !== parentPid)
+        terminate('SIGTERM', RELEASE_RUNG_STALLED_EXIT_CODE, 'parent-gone')
+      else if (now - startedAt >= input.totalMs)
+        terminate('SIGTERM', RELEASE_RUNG_STALLED_EXIT_CODE, 'total')
+      else if (now - lastOutputAt >= input.idleMs)
+        terminate('SIGTERM', RELEASE_RUNG_STALLED_EXIT_CODE, 'idle')
+    },
+    Math.max(5, Math.min(100, Math.floor(Math.min(input.idleMs, input.totalMs) / 10))),
+  )
+  const outputAt = (): void => {
+    lastOutputAt = Date.now()
+  }
+  const streams = Promise.all([
+    streamLines(child.stdout, 'stdout', input.logPath, outputAt),
+    streamLines(child.stderr, 'stderr', input.logPath, outputAt),
+  ])
+  const commandExit = await child.exited
+  await streams
+  clearInterval(interval)
+  if (killTimer) clearTimeout(killTimer)
+  process.off('SIGTERM', onTerm)
+  process.off('SIGINT', onInt)
+  process.off('SIGHUP', onHup)
+  removePgid(input.logPath)
+  if (stall) {
+    writeLine(input.logPath, 'verdict', releaseRungStallVerdict(stall))
+    return RELEASE_RUNG_STALLED_EXIT_CODE
+  }
+  return signalExit ?? commandExit
+}
+
 /** Run the hidden child entry, checking hosted deploys before migration and final launch. */
 export async function runReleaseRung(
   argv: readonly string[],
-  dependencies: {
-    migration?: Partial<MigrationPreparationDependencies>
-    spawn?: typeof Bun.spawn
-    environment?: Record<string, string | undefined>
-  } = {},
+  dependencies: RunnerDependencies = {},
 ): Promise<number> {
   let input: RunnerArguments
   try {
@@ -147,82 +220,19 @@ export async function runReleaseRung(
   appendFileSync(input.logPath, '', { encoding: 'utf8', mode: 0o600 })
   const parentPid = process.ppid
   const startedAt = Date.now()
-  const launch = async (environment: Record<string, string | undefined>): Promise<number> => {
-    const child = (dependencies.spawn ?? Bun.spawn)(['/bin/sh', '-lc', input.command], {
-      cwd: input.cwd,
-      env: environment,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      detached: true,
-    })
-    writeFileSync(`${input.logPath}.pgid`, `${child.pid}\n`, { encoding: 'utf8', mode: 0o600 })
-    let lastOutputAt = Date.now()
-    let stall: ReleaseRungStall | null = null
-    let signalExit: number | null = null
-    let killTimer: ReturnType<typeof setTimeout> | null = null
-
-    const terminate = (signal: NodeJS.Signals, exit: number, bound?: StallBound): void => {
-      if (stall || signalExit !== null) return
-      if (bound) {
-        stall = {
-          bound,
-          boundMs: bound === 'idle' ? input.idleMs : bound === 'total' ? input.totalMs : 0,
-          idleSeconds: (Date.now() - lastOutputAt) / 1_000,
-          logPath: input.logPath,
-        }
-      } else signalExit = exit
-      killGroup(child.pid, signal)
-      killTimer = setTimeout(() => killGroup(child.pid, 'SIGKILL'), RELEASE_RUNG_KILL_GRACE_MS)
-    }
-    const onTerm = (): void => terminate('SIGTERM', 143)
-    const onInt = (): void => terminate('SIGINT', 130)
-    const onHup = (): void => terminate('SIGHUP', 129)
-    process.once('SIGTERM', onTerm)
-    process.once('SIGINT', onInt)
-    process.once('SIGHUP', onHup)
-    const interval = setInterval(
-      () => {
-        const now = Date.now()
-        if (process.ppid !== parentPid)
-          terminate('SIGTERM', RELEASE_RUNG_STALLED_EXIT_CODE, 'parent-gone')
-        else if (now - startedAt >= input.totalMs)
-          terminate('SIGTERM', RELEASE_RUNG_STALLED_EXIT_CODE, 'total')
-        else if (now - lastOutputAt >= input.idleMs)
-          terminate('SIGTERM', RELEASE_RUNG_STALLED_EXIT_CODE, 'idle')
-      },
-      Math.max(5, Math.min(100, Math.floor(Math.min(input.idleMs, input.totalMs) / 10))),
-    )
-    const outputAt = (): void => {
-      lastOutputAt = Date.now()
-    }
-    const streams = Promise.all([
-      streamLines(child.stdout, 'stdout', input.logPath, outputAt),
-      streamLines(child.stderr, 'stderr', input.logPath, outputAt),
-    ])
-    const commandExit = await child.exited
-    await streams
-    clearInterval(interval)
-    if (killTimer) clearTimeout(killTimer)
-    process.off('SIGTERM', onTerm)
-    process.off('SIGINT', onInt)
-    process.off('SIGHUP', onHup)
-    removePgid(input.logPath)
-    if (stall) {
-      writeLine(input.logPath, 'verdict', releaseRungStallVerdict(stall))
-      return RELEASE_RUNG_STALLED_EXIT_CODE
-    }
-    return signalExit ?? commandExit
-  }
-
   const environment = dependencies.environment ?? process.env
-  const hosted =
-    environment.BOTTEGA_RELEASE_PROJECT === PLATFORM_SLUG &&
-    (environment.BOTTEGA_RELEASE_RUNG === 'hosted-api' ||
-      environment.BOTTEGA_RELEASE_RUNG === 'hosted-hub')
-  if (!hosted) return launch(environment)
+  const launch = (childEnvironment: Record<string, string | undefined>) =>
+    launchReleaseCommand(
+      input,
+      childEnvironment,
+      dependencies.spawn ?? Bun.spawn,
+      parentPid,
+      startedAt,
+    )
+  if (!isHostedRelease(environment)) return launch(environment)
 
   const checkEnvironment = { ...environment, BOTTEGA_DEPLOY_PREPARED: 'check' }
-  delete checkEnvironment[RECORD_MIGRATE_OPERATOR_CREDENTIAL.overrideVariable]
+  delete checkEnvironment.BOTTEGA_RECORD_MIGRATE_URL
   const checkExit = await launch(checkEnvironment)
   if (checkExit !== 0) return checkExit
 
