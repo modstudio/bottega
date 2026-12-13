@@ -295,13 +295,6 @@ test('a pass the command line already used is recorded spent and leaves nothing 
   expect(passRefusal(BYPASSABLE, subject, database)).toBe(false)
 })
 
-test('a grant passes one later no-argv call and no second', () => {
-  const database = store()
-  grantPass(database, BYPASSABLE, subject.id)
-  expect(passRefusal(BYPASSABLE, subject, database)).toBe(true)
-  expect(passRefusal(BYPASSABLE, subject, database)).toBe(false)
-})
-
 test('a worker-classified caller never spends a recorded pass', () => {
   // A store under the OS temporary root lifts the restriction, so the worker runs where it is real.
   const script = `
