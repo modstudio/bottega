@@ -129,7 +129,7 @@ test('Grok launch scopes only a reader home while leaving a writer direct', asyn
   const proxies = {
     project: {
       command: FRONT_DOOR,
-      args: ['mcp-reader-proxy', 'reader', 'fixture', 'project', reader],
+      args: ['mcp', 'connect', 'project', '--policy', 'reader'],
     },
   }
 
@@ -148,7 +148,7 @@ test('Grok launch scopes only a reader home while leaving a writer direct', asyn
     project: null,
   })
   const readerHome = readFileSync(join(readerRun, 'config.toml'), 'utf8')
-  expect(readerHome).toContain('mcp-reader-proxy')
+  expect(readerHome).toContain('connect')
   expect(readerHome).not.toContain('user-direct')
   expect(readerHome).not.toContain('user-alias')
   expect(grokAskCommandFromConfig(readerHome)).toEqual(grokAskServerCommand('host'))

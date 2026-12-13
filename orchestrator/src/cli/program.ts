@@ -155,7 +155,6 @@ const INVOCATIONS_WITHOUT_SESSION_STAMP = new Set([
   'ask-server',
   'mcp',
   'mcp-serve-child',
-  'mcp-reader-proxy',
   'mcp-headers',
   'mcp-connect',
   'migrate',

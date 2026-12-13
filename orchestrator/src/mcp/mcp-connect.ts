@@ -18,13 +18,10 @@ import { missingMcpConfigMessage } from '../../../shared/mcp-server-resolver.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
 import { isProjectRelativeStdioServer } from './mcp-command.ts'
-import { probeSecrets, sanitizeProbeError } from './mcp-probe.ts'
+import { sanitizeProbeError } from './mcp-probe.ts'
 import {
   type ProjectToolPolicy,
-  type ProjectToolPolicyFacts,
-  projectToolPolicyFacts,
   readerMayCallTool,
-  refusedToolCall,
   writerMayCallTool,
 } from './mcp-reader-policy.ts'
 import {
@@ -37,10 +34,51 @@ import {
   connectMcpToolClient,
   type McpToolListLaunch,
 } from './mcp-tool-list.ts'
-import { mcpUpstreamEnvironment, runTreePath } from './mcp-upstream-runtime.ts'
+import { mcpUpstreamEnvironment } from './mcp-upstream-runtime.ts'
+import { assertWorkerMcpServerAccess, authorizedMcpPolicyTree } from './mcp-worker-access.ts'
 
 const MCP_CONNECT_LIST_TIMEOUT_MS = 8_000
 const MCP_CONNECT_CALL_TIMEOUT_MS = 2 * 60_000
+
+export type ProjectToolPolicyFacts = {
+  policy: ProjectToolPolicy
+  facts: {
+    server: string
+    projectServer: string
+    registeredTools: readonly string[]
+  }
+}
+
+/** Assemble register policy facts at the transport boundary that consumes them. */
+export function projectToolPolicyFacts(
+  project: McpConnectProject,
+  server: string,
+  policy: ProjectToolPolicy,
+): ProjectToolPolicyFacts {
+  return {
+    policy,
+    facts: {
+      server,
+      projectServer: project.settings.mcpServer ?? project.name,
+      registeredTools:
+        project.settings.mcp?.[policy === 'reader' ? 'reader_tools' : 'writer_tools']?.[server] ??
+        [],
+    },
+  }
+}
+
+/** Render a policy refusal as an MCP tool result. */
+export function refusedToolCall(name: string, policy: ProjectToolPolicy): CallToolResult {
+  return {
+    isError: true,
+    content: [
+      {
+        type: 'text',
+        text: `${policy === 'reader' ? 'Reading' : 'Writing'} job may not call tool ${JSON.stringify(name)}.`,
+      },
+    ],
+  }
+}
 
 type McpConnectCapabilities = {
   tools: boolean
@@ -147,10 +185,40 @@ function sanitizedRelayError(error: unknown, secrets: string[]): Error & { data?
 
 async function relayRequest<T>(request: () => Promise<T>, secrets: string[]): Promise<T> {
   try {
-    return await request()
+    return redactCredentialValues(await request(), secrets)
   } catch (error) {
     throw sanitizedRelayError(error, secrets)
   }
+}
+
+const REDACTED_MCP_CREDENTIAL = '[redacted]'
+
+/** Redact only resolved credential values, recursively, without treating URLs as secrets. */
+export function redactCredentialValues<T>(value: T, secrets: readonly string[]): T {
+  const credentialValues = secrets.filter((secret) => secret.length >= 8)
+  if (!credentialValues.length) return value
+  if (typeof value === 'string') {
+    return credentialValues.reduce(
+      (text, secret) => text.replaceAll(secret, REDACTED_MCP_CREDENTIAL),
+      value,
+    ) as T
+  }
+  if (Array.isArray(value)) return value.map((item) => redactCredentialValues(item, secrets)) as T
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, redactCredentialValues(item, secrets)]),
+    ) as T
+  }
+  return value
+}
+
+function credentialSecrets(
+  launch: Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>['launch'],
+): string[] {
+  const values = launch.kind === 'http' ? Object.values(launch.headers) : Object.values(launch.env)
+  return values
+    .flatMap((value) => [value, ...value.split(/\s+/)])
+    .filter((value) => value.length >= 8)
 }
 
 export function unsupportedCapabilities(capabilities: ServerCapabilities | undefined): string[] {
@@ -261,6 +329,8 @@ type McpConnectDependencies = {
   serve(proxy: McpConnectProxy, onClose: () => void): McpConnectServeHandle
   environment: Record<string, string | undefined>
   warn(line: string): void
+  assertServerAccess(server: string): void
+  authorizeTree(tree: string, project: string): string
 }
 
 const mcpConnectDependencies: McpConnectDependencies = {
@@ -274,6 +344,8 @@ const mcpConnectDependencies: McpConnectDependencies = {
   },
   environment: process.env,
   warn: (line) => console.error(line),
+  assertServerAccess: (server) => void assertWorkerMcpServerAccess(server),
+  authorizeTree: authorizedMcpPolicyTree,
 }
 
 type McpConnectOptions = {
@@ -304,7 +376,9 @@ function connectProjects(
   if (options.project && !policyProject)
     throw new Error(`project ${JSON.stringify(options.project)} is not registered`)
   const cwd =
-    policyProject && options.tree ? runTreePath(options.tree, policyProject.path) : owner.path
+    policyProject && options.tree
+      ? dependencies.authorizeTree(options.tree, policyProject.name)
+      : owner.path
   return { policyProject, cwd }
 }
 
@@ -314,10 +388,11 @@ async function serveMcpConnect(
   dependencies: McpConnectDependencies,
 ): Promise<void> {
   const policy = commandPolicy(options)
+  dependencies.assertServerAccess(serverName)
   const target = await dependencies.resolveTarget(serverName)
   if (target.kind === 'refused') throw new Error(target.message)
   const { policyProject, cwd } = connectProjects(target, options, dependencies)
-  const secrets = probeSecrets({ name: serverName, ...target.launch })
+  const secrets = credentialSecrets(target.launch)
   if (policy && target.launch.kind === 'stdio' && isProjectRelativeStdioServer(target.launch))
     throw new Error(
       `declared stdio server ${JSON.stringify(serverName)} may not use a project-relative command with --policy`,
@@ -353,7 +428,7 @@ async function serveMcpConnect(
     policy && policyProject ? projectToolPolicyFacts(policyProject, serverName, policy) : null
   let proxy: McpConnectProxy
   try {
-    proxy = await createMcpConnectProxy(upstream, filtered, secrets)
+    proxy = await createMcpConnectProxy(upstream, filtered, policy ? secrets : [])
   } catch (error) {
     await connected.close().catch(() => undefined)
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))

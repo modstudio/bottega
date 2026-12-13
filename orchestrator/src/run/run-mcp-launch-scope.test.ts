@@ -8,6 +8,7 @@ import type { Agent } from '../agent/agents.ts'
 import { upsertProject } from '../project/projects.ts'
 import { PROJECT_RELATIVE_NO_TREE_REASON } from '../sandbox/mcp-reader-scope.ts'
 import {
+  PROJECT_MCP_WRITER_TOOLS_ADVICE,
   PROJECT_MCP_WRITER_WITHHELD_ADVICE,
   PROJECT_MCP_WRITER_WITHHELD_REASON,
   type ProjectMcpSelection,
@@ -17,7 +18,6 @@ import {
 import { acpProjectMcpServers } from '../transport/transport-acp-mcp.ts'
 import {
   mergeLaunchMcpScopeLines,
-  PROJECT_MCP_ACP_WRITER_ADVICE,
   projectSelectionForLaunch,
   withheldScopeLine,
   workerMcpLaunchScope,
@@ -55,9 +55,9 @@ const launch = (
     connection: null,
   })
 
-test('a writing launch reads the tree and names the same direct server for every harness', () => {
+test('a writing launch reads the tree and names the same direct server for every harness', async () => {
   const cwd = tree({ local: { command: './bin/local', args: ['--serve'] } })
-  const codex = launch('codex', 'cli', true, cwd)
+  const codex = await launch('codex', 'cli', true, cwd)
   expect(Object.keys(codex.config)).toEqual(['local'])
   expect(codex.projectSelection).toEqual({
     kind: 'direct',
@@ -68,12 +68,12 @@ test('a writing launch reads the tree and names the same direct server for every
     local: { command: join(cwd, 'bin/local'), args: ['--serve'], cwd },
   })
 
-  const goose = launch('goose', 'acp', true, cwd)
+  const goose = await launch('goose', 'acp', true, cwd)
   expect(goose.projectSelection).toEqual(codex.projectSelection)
   expect(goose.codex).toBeNull()
 })
 
-test('an MCP launch reports checkout header names missing from its tree config', () => {
+test('an MCP launch reports checkout header names missing from its tree config', async () => {
   const checkout = tree({
     tracker: {
       url: 'https://checkout.test/mcp',
@@ -94,7 +94,7 @@ test('an MCP launch reports checkout header names missing from its tree config',
     settings: {},
   })
 
-  const scope = launch('codex', 'cli', true, cwd, { callerCwd: checkout })
+  const scope = await launch('codex', 'cli', true, cwd, { callerCwd: checkout })
   expect(scope.headerMismatches).toEqual([
     {
       server: 'tracker',
@@ -109,10 +109,12 @@ test('an MCP launch reports checkout header names missing from its tree config',
     'MCP scope: tracker tree config lacks checkout header names Authorization',
   )
   expect(header).not.toContain('FAKE_FIXTURE_HEADER_VALUE')
-  expect(launch('codex', 'cli', false, cwd, { callerCwd: checkout }).headerMismatches).toEqual([])
+  expect(
+    (await launch('codex', 'cli', false, cwd, { callerCwd: checkout })).headerMismatches,
+  ).toEqual([])
 })
 
-test('an MCP launch reports an invalid checkout config instead of an empty comparison', () => {
+test('an MCP launch reports an invalid checkout config instead of an empty comparison', async () => {
   const checkout = mkdtempSync(join(tmpdir(), 'orch-mcp-checkout-invalid-'))
   roots.push(checkout)
   writeFileSync(join(checkout, '.mcp.json'), '{not valid json')
@@ -127,7 +129,7 @@ test('an MCP launch reports an invalid checkout config instead of an empty compa
     settings: {},
   })
 
-  const scope = launch('codex', 'cli', true, cwd, { callerCwd: checkout })
+  const scope = await launch('codex', 'cli', true, cwd, { callerCwd: checkout })
   const checkoutConfigPath = join(checkout, '.mcp.json')
   expect(scope.headerMismatches).toEqual([
     {
@@ -141,9 +143,9 @@ test('an MCP launch reports an invalid checkout config instead of an empty compa
   )
 })
 
-test('inline credentials are withheld from the selection rather than rendered', () => {
+test('inline credentials are withheld from the selection rather than rendered', async () => {
   const cwd = tree({ secret: { command: 'secret-env', env: { TOKEN: 'literal-secret' } } })
-  const scope = launch('goose', 'acp', true, cwd)
+  const scope = await launch('goose', 'acp', true, cwd)
   expect(scope.projectSelection).toEqual({
     kind: 'direct',
     servers: {},
@@ -151,7 +153,7 @@ test('inline credentials are withheld from the selection rather than rendered', 
       {
         name: 'secret',
         reason: PROJECT_MCP_WRITER_WITHHELD_REASON,
-        advice: PROJECT_MCP_ACP_WRITER_ADVICE,
+        advice: PROJECT_MCP_WRITER_TOOLS_ADVICE.replace('<server>', 'secret'),
         remedy: projectMcpWriterRemedy(null),
       },
     ],
@@ -159,7 +161,7 @@ test('inline credentials are withheld from the selection rather than rendered', 
   expect(JSON.stringify(scope.projectSelection)).not.toContain('literal-secret')
 })
 
-test('a Grok CLI writer receives its credentialed project server through the writer proxy', () => {
+test('a Grok CLI writer receives its credentialed project server through the writer proxy', async () => {
   const cwd = tree({
     tracker: { command: 'tracker-server', env: { TRACKER_TOKEN: 'literal-secret' } },
   })
@@ -170,7 +172,7 @@ test('a Grok CLI writer receives its credentialed project server through the wri
     path: cwd,
     settings: { mcp: { writer_tools: { tracker: ['update-task'] } } },
   })
-  const scope = launch('grok', 'cli', true, cwd)
+  const scope = await launch('grok', 'cli', true, cwd)
   expect(scope.projectSelection?.withheld).toEqual([])
   expect(scope.grok?.tracker).toMatchObject({
     args: expect.arrayContaining(['writer', 'grok-writer-proxy-fixture', 'tracker', cwd]),
@@ -183,9 +185,9 @@ test('a Grok CLI writer receives its credentialed project server through the wri
   expect(scope.credentialLines[0]).not.toContain('${')
 })
 
-test('the selection-only entry derives the same selection as a full launch scope', () => {
+test('the selection-only entry derives the same selection as a full launch scope', async () => {
   const cwd = tree({ local: { command: './bin/local', args: ['--serve'] } })
-  const writes = workerMcpLaunchSelection({
+  const writes = await workerMcpLaunchSelection({
     usingMcp: true,
     writesJob: true,
     hasProjectTree: true,
@@ -193,8 +195,8 @@ test('the selection-only entry derives the same selection as a full launch scope
     cwd,
     writerProxy: writerProxyRoute('goose', 'acp'),
   })
-  expect(writes).toEqual(launch('goose', 'acp', true, cwd).projectSelection)
-  const reads = workerMcpLaunchSelection({
+  expect(writes).toEqual((await launch('goose', 'acp', true, cwd)).projectSelection)
+  const reads = await workerMcpLaunchSelection({
     usingMcp: true,
     writesJob: false,
     hasProjectTree: true,
@@ -204,7 +206,7 @@ test('the selection-only entry derives the same selection as a full launch scope
   })
   expect(reads?.kind).toBe('reader')
   expect(
-    workerMcpLaunchSelection({
+    await workerMcpLaunchSelection({
       usingMcp: false,
       writesJob: true,
       hasProjectTree: true,
@@ -215,17 +217,17 @@ test('the selection-only entry derives the same selection as a full launch scope
   ).toBeNull()
 })
 
-test('a run downgraded off MCP after the selection was decided attaches nothing on ACP', () => {
+test('a run downgraded off MCP after the selection was decided attaches nothing on ACP', async () => {
   const cwd = tree({ local: { command: './bin/local', args: ['--serve'] } })
-  const scope = launch('goose', 'acp', true, cwd)
+  const scope = await launch('goose', 'acp', true, cwd)
   const downgraded = projectSelectionForLaunch(false, scope.projectSelection)
   expect(downgraded).toBeNull()
   expect(acpProjectMcpServers(downgraded)).toEqual([])
 })
 
-test('MCP off leaves every rendering empty', () => {
+test('MCP off leaves every rendering empty', async () => {
   const cwd = tree({ local: { command: './bin/local' } })
-  const scope = launch('codex', 'cli', false, cwd)
+  const scope = await launch('codex', 'cli', false, cwd)
   expect(scope.projectSelection).toBeNull()
   expect(scope.codex).toBeNull()
   expect(scope.allowlist).toEqual([])

@@ -197,7 +197,9 @@ test('a reading run attaches the credential-free reader proxy and withholds noth
   if (selection?.kind !== 'reader') return
   expect(Object.keys(selection.servers)).toContain('local')
   expect(Object.keys(selection.servers)).toContain('remote')
-  expect(selection.servers.local!.args).toContain('reader-proxy')
+  expect(selection.servers.local!.args).toEqual(
+    expect.arrayContaining(['mcp', 'connect', 'local', '--policy', 'reader']),
+  )
   expect(selection.servers.local!.args).toContain('starship')
   expect(selection.withheld).toEqual([])
   expect(JSON.stringify(selection)).not.toContain('literal-secret')

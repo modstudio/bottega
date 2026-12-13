@@ -2,7 +2,7 @@
 /** Selects the project MCP servers a reading harness reaches through the shared proxy. */
 
 import { resolve } from 'node:path'
-import { MCP_SERVER_NAME, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
+import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { isProjectRelativeStdioServer } from '../mcp/mcp-command.ts'
 import {
@@ -32,13 +32,27 @@ export function projectProxyServers(
   projectName: string,
   cwd: string,
 ): Record<string, ReaderProxyServer> {
-  const argv = bottegaEntryArgv('mcp-reader-proxy')
+  const argv = bottegaEntryArgv(PLATFORM_SLUG)
   const command = argv[0]!
   const baseArgs = argv.slice(1)
   return Object.fromEntries(
     names.map((server) => [
       server,
-      { command, args: [...baseArgs, policy, projectName, server, cwd] },
+      {
+        command,
+        args: [
+          ...baseArgs,
+          'mcp',
+          'connect',
+          server,
+          '--policy',
+          policy,
+          '--project',
+          projectName,
+          '--tree',
+          cwd,
+        ],
+      },
     ]),
   )
 }

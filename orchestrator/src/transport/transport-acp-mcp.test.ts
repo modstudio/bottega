@@ -19,7 +19,7 @@ const direct: ProjectMcpSelection = {
   kind: 'direct',
   servers: {
     local: { command: '/project/bin/local', args: ['--serve'], cwd: '/project' },
-    remote: { url: 'https://example.test/mcp' },
+    remote: { command: '/bin/bottega', args: ['mcp', 'connect', 'remote'] },
   },
   withheld: [],
 }
@@ -77,10 +77,10 @@ test('the worker channel comes first, then the selected project servers in both 
     env: [],
   })
   expect(servers[2]).toEqual({
-    type: 'http',
     name: 'remote',
-    url: 'https://example.test/mcp',
-    headers: [],
+    command: '/bin/bottega',
+    args: ['mcp', 'connect', 'remote'],
+    env: [],
   })
 })
 

@@ -595,7 +595,7 @@ export async function run(
   }
   assertConfiguredGitGuard(gitConfigEnvironment, writableRoots)
   let [startupComplete, askLoopback]: [boolean, AskLoopback | null] = [false, null]
-  const mcpLaunch = workerMcpLaunchScope({
+  const mcpLaunch = await workerMcpLaunchScope({
     agent: a,
     transport: transportName,
     usingMcp,

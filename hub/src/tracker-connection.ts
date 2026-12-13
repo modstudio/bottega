@@ -1,10 +1,13 @@
+import type { McpServerResolution } from '../../shared/mcp-server-resolver.ts'
 import type { ToolCaller } from '../../shared/tracker-list-scope.ts'
-import { credentials, failureDetail, Mcp, trackerCredentialRefusal } from './mcp.ts'
+import { type credentials, failureDetail, Mcp, trackerCredentialRefusal } from './mcp.ts'
+import { resolveHubMcpServer } from './mcp-server-runtime.ts'
 import type { RegisteredProject } from './projects.ts'
 
 export type TrackerConnection = ToolCaller & { close(): Promise<void> }
 export type TrackerConnectionDependencies = {
   readCredentials?: typeof credentials
+  resolveServer?: (server: string) => Promise<McpServerResolution>
   connect?: (url: string, token: string) => Promise<TrackerConnection>
 }
 
@@ -14,8 +17,24 @@ export async function withTrackerConnection<T>(
   operation: (client: TrackerConnection) => Promise<T>,
   dependencies: TrackerConnectionDependencies = {},
 ): Promise<T> {
-  const auth = await (dependencies.readCredentials ?? credentials)(project.name)
-  if (!auth) throw new Error(await trackerCredentialRefusal(project.name))
+  let auth: { url: string; token: string } | null
+  if (dependencies.readCredentials) {
+    auth = await dependencies.readCredentials(project.name)
+    if (!auth) throw new Error(await trackerCredentialRefusal(project.name))
+  } else {
+    const server = project.settings.mcpServer ?? project.name
+    const resolution = await (dependencies.resolveServer ?? resolveHubMcpServer)(server)
+    if (resolution.kind === 'refused') throw new Error(resolution.message)
+    if (resolution.launch.kind !== 'http')
+      throw new Error(`tracker MCP server ${JSON.stringify(server)} is not an HTTP declaration`)
+    const authorization = Object.entries(resolution.launch.headers).find(
+      ([name]) => name.toLowerCase() === 'authorization',
+    )?.[1]
+    const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
+    if (!token)
+      throw new Error(`tracker MCP server ${JSON.stringify(server)} has no Bearer authorization`)
+    auth = { url: resolution.launch.url, token }
+  }
   let client: TrackerConnection | null = null
   let result!: T
   let operationFailure: unknown

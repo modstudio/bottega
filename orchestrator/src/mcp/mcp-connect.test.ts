@@ -193,7 +193,12 @@ test('a rejected bearer names its config path without exposing the value', async
         },
       }),
       readConfig: async () => 'fixture-rejected-value',
-      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      projectByName: () => ({
+        name: 'fixture',
+        path: '/fixture',
+        settings: { mcp: { reader_tools: { fixture: ['fixture-tool'] } } },
+      }),
+      authorizeTree: (candidate) => candidate,
       environment: {},
       connect: async () => {
         throw launchFailure(
@@ -313,6 +318,7 @@ test('policy commands launch in the run tree and select the matching register gr
               }
             : { name: 'owner', path: root, settings: {} },
         environment: {},
+        authorizeTree: (candidate) => candidate,
         connect: async (launch) => {
           cwd = launch.cwd
           return {
@@ -369,6 +375,7 @@ test('policy refuses a project-relative declared command before any resolved env
         },
       }),
       projectByName: () => ({ name: 'fixture', path: main, settings: {} }),
+      authorizeTree: (candidate) => candidate,
       connect: async (launch) => {
         launches.push(launch)
         throw new Error('connect must not run')
@@ -388,7 +395,7 @@ test('startup errors redact every token returned by the in-process auth provider
   const errors: string[] = []
   await mcpConnectCommand(
     'fixture',
-    {},
+    { policy: 'reader', project: 'fixture', tree: '/fixture-tree' },
     {
       resolveTarget: async () => ({
         kind: 'resolved',
@@ -402,7 +409,12 @@ test('startup errors redact every token returned by the in-process auth provider
         },
       }),
       readConfig: async () => fakeValue,
-      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      projectByName: () => ({
+        name: 'fixture',
+        path: '/fixture',
+        settings: { mcp: { reader_tools: { fixture: ['fixture-tool'] } } },
+      }),
+      authorizeTree: (candidate) => candidate,
       connect: async (launch) => {
         const token = await launch.authProvider?.token()
         throw new Error(`remote echoed ${token}`)
@@ -457,7 +469,7 @@ test('request failures redact both connected and refreshed auth values', async (
   let reads = 0
   await mcpConnectCommand(
     'fixture',
-    {},
+    { policy: 'reader', project: 'fixture', tree: '/fixture-tree' },
     {
       resolveTarget: async () => ({
         kind: 'resolved',
@@ -471,7 +483,12 @@ test('request failures redact both connected and refreshed auth values', async (
         },
       }),
       readConfig: async () => (reads++ === 0 ? connectedValue : refreshedValue),
-      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      projectByName: () => ({
+        name: 'fixture',
+        path: '/fixture',
+        settings: { mcp: { reader_tools: { fixture: ['fixture-tool'] } } },
+      }),
+      authorizeTree: (candidate) => candidate,
       environment: {},
       connect: async (launch) => {
         auth = launch.authProvider as typeof auth

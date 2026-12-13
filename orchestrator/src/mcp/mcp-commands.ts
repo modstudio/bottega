@@ -11,6 +11,7 @@ export async function mcpHeadersCommand(
   dependencies: {
     environment?: Readonly<Record<string, string | undefined>>
     resolve?: (serverName: string) => Promise<McpServerResolution>
+    assertServerAccess?: (serverName: string) => void
   } = {},
 ): Promise<void> {
   const serverName = server ?? (dependencies.environment ?? process.env).CLAUDE_CODE_MCP_SERVER_NAME
@@ -20,6 +21,10 @@ export async function mcpHeadersCommand(
     )
   const resolve =
     dependencies.resolve ?? (await import('./mcp-server-runtime.ts')).resolveRuntimeMcpServer
+  const assertServerAccess =
+    dependencies.assertServerAccess ??
+    ((await import('./mcp-worker-access.ts')).assertWorkerMcpServerAccess as (name: string) => void)
+  assertServerAccess(serverName)
   const resolution = await resolve(serverName)
   if (resolution.kind === 'refused') throw new Error(resolution.message)
   if (resolution.launch.kind !== 'http')

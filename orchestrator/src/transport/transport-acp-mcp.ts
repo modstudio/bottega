@@ -5,15 +5,13 @@ import { CHECKOUT_CLI_BINARY_ENV } from '../../../shared/install-root.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import type { ProjectMcpSelection } from '../sandbox/project-mcp-scope.ts'
 
-/** Render the run's project MCP selection to ACP entries; no env or header values cross. */
+/** Render the run's credential-free stdio MCP selections to ACP entries. */
 export function acpProjectMcpServers(
   selection: ProjectMcpSelection | null | undefined,
 ): acp.McpServer[] {
   if (!selection) return []
-  return Object.entries(selection.servers).map(([name, server]) =>
-    'url' in server
-      ? { type: 'http' as const, name, url: server.url, headers: [] }
-      : { name, command: server.command, args: server.args, env: [] },
+  return Object.entries(selection.servers).flatMap(([name, server]) =>
+    'command' in server ? [{ name, command: server.command, args: server.args, env: [] }] : [],
   )
 }
 
