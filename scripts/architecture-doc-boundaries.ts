@@ -18,6 +18,7 @@ export const docBoundarySpecs = [
       './doc-history-source.ts',
       './doc-order-service.ts',
       './doc-removal-service.ts',
+      './doc-resume-list.ts',
       './doc-write-miss.ts',
       '../identity/doc-revision-identity.ts',
       './doc-set-source-files.ts',

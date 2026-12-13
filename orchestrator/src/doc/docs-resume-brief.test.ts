@@ -7,7 +7,8 @@ import { consumeDoc, removeDoc, setDoc } from '../../test/fixtures/docs.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { parseResumeFrontmatter, resumeAge } from './doc-resume-frontmatter.ts'
-import { readOpenResumes, restoreDoc } from './docs.ts'
+import { readOpenResumes } from './doc-resume-list.ts'
+import { restoreDoc } from './docs.ts'
 
 const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '')
 const knownRepository = repositoryRoot

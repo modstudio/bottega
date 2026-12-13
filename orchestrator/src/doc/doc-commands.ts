@@ -39,6 +39,7 @@ import { type ConsumeDocHandoff, handleDocConsumeCommand } from './doc-consume-c
 import type { DocHistoryPresentation } from './doc-history-source.ts'
 import { reorderDocs } from './doc-order-service.ts'
 import { removeReadDoc } from './doc-removal-service.ts'
+import { readOpenResumes } from './doc-resume-list.ts'
 import { searchDocs } from './doc-search-service.ts'
 import { setDocFromCommand } from './doc-set-source-files.ts'
 import { docWriteMissRefusal } from './doc-write-miss.ts'
@@ -49,7 +50,6 @@ import {
   exportDocs,
   importDocs,
   lintStoredDoc,
-  readOpenResumes,
   restoreDoc,
   setDocStatus,
   signedInDocOwner,

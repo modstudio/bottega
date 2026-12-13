@@ -15,15 +15,9 @@ import type { RecordApiClient, RecordDocUpsertInput } from '../record/record-api
 import type { RecordDocRevision } from '../record/record-doc-mapping.ts'
 import { readDocForWrite, readDocRevision, readDocs } from './doc-authoritative-read.ts'
 import { removeReadDoc } from './doc-removal-service.ts'
+import { readOpenResumes } from './doc-resume-list.ts'
 import { setDocFromCommand } from './doc-set-source-files.ts'
-import {
-  consumeDoc,
-  importDocs,
-  readOpenResumes,
-  restoreDoc,
-  setDoc,
-  setDocStatus,
-} from './docs.ts'
+import { consumeDoc, importDocs, restoreDoc, setDoc, setDocStatus } from './docs.ts'
 import { commitDocSet } from './local-doc-write.ts'
 
 const docId = '01990000-0000-7000-8000-000000000101'
