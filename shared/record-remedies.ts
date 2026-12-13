@@ -1,5 +1,5 @@
 import { PLATFORM_SLUG } from './brand.ts'
-import { type RefusalRemedy, refusal, renderRefusal } from './refusal.ts'
+import { type RefusalRemedy, refusal, renderRefusal, renderRemedyLine } from './refusal.ts'
 
 export function recordSignInRemedy(email: string): Extract<RefusalRemedy, { kind: 'command' }> {
   return {
@@ -14,7 +14,10 @@ export const RECORD_API_REACHABILITY_REMEDY =
 export const HOSTED_HUB_CONFIGURATION_REMEDY = `run \`${PLATFORM_SLUG} machine config set hub.url <address>\``
 export const HOSTED_HUB_REACHABILITY_REMEDY =
   'check machine config hub.url and make the hosted hub reachable, then retry'
-export const RECORD_DOCTOR_REMEDY = `cleared by: ${PLATFORM_SLUG} record doctor`
+export const RECORD_DOCTOR_REMEDY = renderRemedyLine({
+  kind: 'command',
+  argv: [PLATFORM_SLUG, 'record', 'doctor'],
+})
 export const RECORD_ACTIVE_SPACE_REMEDY = `record session has no active space; run \`${PLATFORM_SLUG} record space switch <slug>\``
 export const RECORD_PERSONAL_SPACE_REMEDY = `run \`${PLATFORM_SLUG} record sign-in\` to restore the personal space`
 export const RECORD_WRITE_SPACE_REMEDY =
