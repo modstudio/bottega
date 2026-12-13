@@ -580,7 +580,7 @@ function throwMergeQueueRefusal(
           kind: 'edit',
           text: action.remedy,
         }),
-      ).replace('\n', '; '),
+      ).replaceAll('\n', '; '),
     )
   }
   if (action.source === 'failed-check') {
@@ -591,7 +591,7 @@ function throwMergeQueueRefusal(
           kind: 'edit',
           text: action.remedy,
         }),
-      ).replace('\n', '; '),
+      ).replaceAll('\n', '; '),
     )
   }
   if (state.state === 'dequeued' && failed?.run) {
@@ -605,7 +605,7 @@ function throwMergeQueueRefusal(
             text: `push a fix if the check failure is real, or re-run ${PLATFORM_SLUG} pr merge ${pullRequest.number} to requeue the unchanged head if it flaked`,
           },
         ),
-      ).replace('\n', '; '),
+      ).replaceAll('\n', '; '),
     )
   }
   const evidence = state.state === 'failed' && failed ? `; ${failed.evidence}` : ''
@@ -615,7 +615,7 @@ function throwMergeQueueRefusal(
         kind: 'edit',
         text: action.remedy,
       }),
-    ).replace('\n', '; '),
+    ).replaceAll('\n', '; '),
   )
 }
 
@@ -758,7 +758,7 @@ async function collectMergeAdmission(
             `close pull request ${pullRequest.number}, because its head is already on ` +
             pullRequest.baseBranch,
         }),
-      ).replace('\n', '; '),
+      ).replaceAll('\n', '; '),
     )
   }
   const measured = { change: checked.change, decision: checked.decision }

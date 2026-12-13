@@ -4,7 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { renderRefusal, uncodedRefusal } from '../../../shared/refusal.ts'
+import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { callerIdentity, db, sessionId } from '../database/db.ts'
 import { publishHarnessSession } from '../harness-session/harness-session.ts'
@@ -29,8 +29,8 @@ type SessionStartDependencies = {
 }
 
 const cursorLine = (cursor: number, workflow = 'explore') => `cursor ${cursor} ${workflow}`
-const remediedLine = (condition: string, remedy: string) =>
-  renderRefusal(uncodedRefusal(condition, { kind: 'edit', text: remedy })).replace(/\s+/g, ' ')
+const remediedLine = (coded: Refusal) => renderRefusal(coded).replace(/\s+/g, ' ')
+const editRemedy = (text: string) => ({ kind: 'edit' as const, text })
 
 function publishHarnessSessionFailure(
   dependencies: SessionStartDependencies,
@@ -61,8 +61,11 @@ export async function startSession(
       ? {
           ...result,
           line: `${result.line}; ${remediedLine(
-            `harness session publication failed: ${publicationFailure}`,
-            'start a new Claude session or run /clear',
+            refusal(
+              'session.harness-publication-failed',
+              `harness session publication failed: ${publicationFailure}`,
+              editRemedy('start a new Claude session or run /clear'),
+            ),
           )}`,
         }
       : result
@@ -96,8 +99,13 @@ export async function startSession(
       line: retired
         ? retiredProjectRefusal(retired.name)
         : remediedLine(
-            `no registered project contains ${cwd}`,
-            `${PLATFORM_SLUG} project add ${cwd}, or start the session in a registered checkout`,
+            refusal(
+              'session.project-unregistered',
+              `no registered project contains ${cwd}`,
+              editRemedy(
+                `${PLATFORM_SLUG} project add ${cwd}, or start the session in a registered checkout`,
+              ),
+            ),
           ),
     })
   }
@@ -131,8 +139,13 @@ export async function startSession(
     return withPublicationFailure({
       cursor: null,
       line: remediedLine(
-        `project ${project!.name} has no explore default mode that opens without arguments in its workflow catalogue`,
-        `${PLATFORM_SLUG} workflow import a workflow tree that defines explore, then run ${PLATFORM_SLUG} session start again`,
+        refusal(
+          'session.explore-mode-missing',
+          `project ${project!.name} has no explore default mode that opens without arguments in its workflow catalogue`,
+          editRemedy(
+            `${PLATFORM_SLUG} workflow import a workflow tree that defines explore, then run ${PLATFORM_SLUG} session start again`,
+          ),
+        ),
       ),
     })
   return withPublicationFailure({
@@ -151,8 +164,11 @@ export async function safeStartSession(
     return {
       cursor: null,
       line: remediedLine(
-        `session start could not establish an explore cursor: ${condition}`,
-        `clear the reported condition and run ${PLATFORM_SLUG} session start again`,
+        refusal(
+          'session.explore-cursor-unestablished',
+          `session start could not establish an explore cursor: ${condition}`,
+          editRemedy(`clear the reported condition and run ${PLATFORM_SLUG} session start again`),
+        ),
       ),
     }
   }

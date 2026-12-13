@@ -302,7 +302,7 @@ export function emptyCreateRefusal(change: PullRequestChange, admission: EmptyAd
         text: `commit the change to ${change.branch}, then ${PLATFORM_SLUG} pr create`,
       },
     ),
-  ).replace('\n', '; ')
+  ).replaceAll('\n', '; ')
 }
 
 /** The line refusing one applicable lens, naming the path a fix used to bring it into scope. */
@@ -847,7 +847,7 @@ export function emptyPrePushRefusal(
           text: `commit the change to ${change.branch} before pushing it`,
         },
       ),
-    ).replace('\n', '; '),
+    ).replaceAll('\n', '; '),
     pendingIntent: false,
     overrideId: null,
   }
