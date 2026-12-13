@@ -95,7 +95,7 @@ test('notice, question, and one-word reply render their exact compact shapes', (
     authorKind: 'architect',
     authorSession: '1234567890abcdef',
     authorHarness: 'claude-code',
-    authorProject: 'bottega',
+    authorProject: PLATFORM_SLUG,
     title: 'Notice title',
     body: 'notice body',
     expiresAt: '2026-10-16T00:00:00.000Z',
@@ -103,37 +103,37 @@ test('notice, question, and one-word reply render their exact compact shapes', (
     tags: [],
   })
   expect(notice).toBe(
-    'BOARD NOTICE 7 from architect 12345678 (bottega)\nTitle: Notice title\n> notice body',
+    `BOARD NOTICE 7 from architect 12345678 (${PLATFORM_SLUG})\nTitle: Notice title\n> notice body`,
   )
 
   const question = renderBoardQuestion({
     id: 8,
-    origin: 'architect abcdef123456 (claude-code, bottega)',
+    origin: `architect abcdef123456 (claude-code, ${PLATFORM_SLUG})`,
     title: 'Question title',
     body: 'question body',
     expiresAt: 'later',
     tags: [],
   })
   expect(question).toBe(
-    `BOARD QUESTION 8 from architect abcdef12 (bottega)\nTitle: Question title\nResponse: reply with ${PLATFORM_SLUG} board reply 8 --body <text>\n> question body`,
+    `BOARD QUESTION 8 from architect abcdef12 (${PLATFORM_SLUG})\nTitle: Question title\nResponse: reply with ${PLATFORM_SLUG} board reply 8 --body <text>\n> question body`,
   )
 
   const reply = renderBoardReply({
     id: 9,
-    origin: 'architect fedcba987654 (claude-code, bottega)',
+    origin: `architect fedcba987654 (claude-code, ${PLATFORM_SLUG})`,
     rootId: 'root-id',
     rootTitle: 'Root title',
     body: 'ok',
   })
   expect(reply).toBe(
-    'BOARD REPLY 9 from architect fedcba98 (bottega)\nThread: Root title (root-id)\n> ok',
+    `BOARD REPLY 9 from architect fedcba98 (${PLATFORM_SLUG})\nThread: Root title (root-id)\n> ok`,
   )
   expect(reply.split('\n')).toHaveLength(3)
 
   expect(
     renderBoardReplyDelivery({
       id: 9,
-      origin: 'architect fedcba987654 (claude-code, bottega)',
+      origin: `architect fedcba987654 (claude-code, ${PLATFORM_SLUG})`,
       rootId: 'root-id',
       rootTitle: 'Root title',
       body: 'ok',
@@ -142,7 +142,7 @@ test('notice, question, and one-word reply render their exact compact shapes', (
   expect(
     renderBoardNoticeOneLine({
       id: 7,
-      sender: 'architect 1234567890abcdef (claude-code, bottega)',
+      sender: `architect 1234567890abcdef (claude-code, ${PLATFORM_SLUG})`,
       title: 'Notice title',
       body: 'notice body',
       ackRequired: false,
@@ -151,7 +151,7 @@ test('notice, question, and one-word reply render their exact compact shapes', (
   expect(
     renderPendingAcknowledgement({
       id: '7',
-      author: 'architect 1234567890abcdef (claude-code, bottega)',
+      author: `architect 1234567890abcdef (claude-code, ${PLATFORM_SLUG})`,
       title: 'Notice title',
       body: 'notice body',
       deadline: 'later',
@@ -159,7 +159,7 @@ test('notice, question, and one-word reply render their exact compact shapes', (
       purpose: 'request',
     }),
   ).toBe(
-    `BOARD NOTICE 7 from architect 12345678 (bottega)\nTitle: Notice title\nAcknowledgement: required; run ${PLATFORM_SLUG} board ack 7\n> notice body`,
+    `BOARD NOTICE 7 from architect 12345678 (${PLATFORM_SLUG})\nTitle: Notice title\nAcknowledgement: required; run ${PLATFORM_SLUG} board ack 7\n> notice body`,
   )
 })
 

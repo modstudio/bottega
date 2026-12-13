@@ -768,6 +768,9 @@ function claimCachedHostedFromContext(
       )
     })
     .map(({ message, tags, successor }) => {
+      const senderTags = tags
+        .filter((tag) => tag.origin === 'sender')
+        .map((tag) => `${tag.kind}:${tag.value}`)
       const notice = {
         id: message.id,
         text: renderCachedHostedMessage(
@@ -792,9 +795,7 @@ function claimCachedHostedFromContext(
                   title: message.title ?? '',
                   body: message.body,
                   expiresAt: message.expiresAt ?? '',
-                  tags: tags
-                    .filter((tag) => tag.origin === 'sender')
-                    .map((tag) => `${tag.kind}:${tag.value}`),
+                  tags: senderTags,
                 })
               : renderBoardNoticeOneLine({
                   id: message.id,
@@ -804,9 +805,7 @@ function claimCachedHostedFromContext(
                   body: message.body,
                   kind: message.kind,
                   purpose: message.purpose ?? 'information',
-                  tags: tags
-                    .filter((tag) => tag.origin === 'sender')
-                    .map((tag) => `${tag.kind}:${tag.value}`),
+                  tags: senderTags,
                 }),
         ackRequired: message.ackRequired,
         ackDeadline: message.ackDeadline,

@@ -185,8 +185,8 @@ test('board_read MCP result is the delivery envelope with one normalized notice 
     notices: [
       {
         id: String(posted.number),
-        text: expect.stringContaining(`BOARD NOTICE ${posted.number}`),
-        oneLine: `Board message ${posted.number}: MCP read shape — from operator; acknowledgement not required. ${PLATFORM_SLUG} board thread ${posted.number} shows the body.`,
+        text: `BOARD NOTICE ${posted.number} from operator\nTitle: MCP read shape\n> Read through the envelope.`,
+        oneLine: `BOARD NOTICE ${posted.number} from operator\nTitle: MCP read shape\n> Read through the envelope.`,
         ackRequired: false,
         purpose: 'information',
         createdAt: expect.any(String),

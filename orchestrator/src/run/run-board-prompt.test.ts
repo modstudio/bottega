@@ -161,7 +161,7 @@ test('dispatch and later-turn injection use hosted instead of differing local ro
   expect(initial.prompt).not.toContain('Local prompt')
   expect(initial.prompt).toContain('Hosted prompt')
   expect(initial.prompt).not.toContain('local prompt body')
-  expect(initial.prompt).not.toContain('hosted prompt body')
+  expect(initial.prompt).toContain('> hosted prompt body')
   await markRunBoardNoticesDelivered(root.id, initial.noticeIds)
 
   const laterHosted = hosted()
@@ -176,7 +176,7 @@ test('dispatch and later-turn injection use hosted instead of differing local ro
   expect(later.prompt).not.toContain('Local later')
   expect(later.prompt).toContain('Hosted prompt')
   expect(later.prompt).not.toContain('local later body')
-  expect(later.prompt).not.toContain('hosted prompt body')
+  expect(later.prompt).toContain('> hosted prompt body')
   await markRunBoardNoticesDelivered(
     root.id,
     later.notices.map((row) => row.id),
