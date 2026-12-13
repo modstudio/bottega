@@ -108,6 +108,10 @@ export const pullRequestModuleSpecs = [
     allowed: ['./merge-queue-decision.ts'],
   },
   {
+    file: 'orchestrator/src/pull-request/merge-queue-refusal.ts',
+    allowed: ['../../../shared/refusal.ts', './merge-queue-decision.ts'],
+  },
+  {
     file: 'orchestrator/src/pull-request/task-cursor-admission.ts',
     allowed: [
       'bun:sqlite',
