@@ -4,7 +4,13 @@ import type { Database } from 'bun:sqlite'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { BYPASS_POLICIES, type BypassPolicy } from '../../../shared/refusal-bypass-policy.ts'
-import { db, isStoreFencedAfterCheckoutMove, sessionId, writableDb } from '../database/db.ts'
+import {
+  db,
+  isStoreFencedAfterCheckoutMove,
+  sessionId,
+  storeWritesRefused,
+  writableDb,
+} from '../database/db.ts'
 import { type LandingOverrideFacts, recordRefusalOverride } from './refusal-override.ts'
 import type { FeedbackNotePort } from './refusal-override-feedback.ts'
 import { refusalOverrideFeedbackApplies } from './refusal-override-feedback-decision.ts'
@@ -95,15 +101,17 @@ export function passRefusal(
   landing?: LandingOverrideFacts,
 ): boolean {
   if (!ambient || ambient.request.code !== code) return spendRecordedPass(code, subject, database)
-  return recordRequestedPass(code, subject, database, bypassDefault, landing)
+  return recordPass(code, subject, true, database, bypassDefault, landing)
 }
 
-/** Spends the oldest unspent recorded pass for the code and subject once; false when none exists. */
+/** Spends the oldest unspent recorded pass for the code and subject once; false when none exists or the caller is worker-classified. */
 function spendRecordedPass(
   code: PassableRefusalCode,
   subject: RefusalSubject,
   database: Database | undefined,
 ): boolean {
+  // A worker-classified caller never lands or edits through a pass another session recorded.
+  if (storeWritesRefused()) return false
   // A fenced store is mid-move and cannot be read; the refusal stands rather than fail on the read.
   if (!database && isStoreFencedAfterCheckoutMove()) return false
   const lookup = lookupOf(code, subject)
@@ -122,6 +130,18 @@ function lookupOf(code: PassableRefusalCode, subject: RefusalSubject) {
 export function recordRequestedPass(
   code: PassableRefusalCode,
   subject: RefusalSubject,
+  database?: Database,
+  bypassDefault?: BypassPolicy,
+  landing?: LandingOverrideFacts,
+): boolean {
+  return recordPass(code, subject, false, database, bypassDefault, landing)
+}
+
+/** Records the requested pass; `used` writes the row already spent, for a pass the site uses at once, and a grant leaves it unspent for a later caller. */
+function recordPass(
+  code: PassableRefusalCode,
+  subject: RefusalSubject,
+  used: boolean,
   database?: Database,
   bypassDefault?: BypassPolicy,
   landing?: LandingOverrideFacts,
@@ -163,6 +183,7 @@ export function recordRequestedPass(
     disposition: request.disposition ?? 'accepted',
     rulingId: request.rulingId,
     landing,
+    spent: used,
   })
   ambient.spent = true
   fileFeedback(request, subject, session, ambient.notes)

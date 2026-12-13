@@ -1,7 +1,7 @@
 // concern: refusal-override policy
 /** Decides whether an override may pass a coded refusal. Knows the passable codes and the bypass policy; must not know the database, the command line or the clock. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { PASSABLE_HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
+import { grantPassCommand, PASSABLE_HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import type { BypassPolicy } from '../../../shared/refusal-bypass-policy.ts'
 import type { OverrideType } from './refusal-override-vocabulary.ts'
@@ -97,7 +97,7 @@ export function overrideRemedy(
   if (!subject) return { kind: 'edit', text: argvForm }
   return {
     kind: 'edit',
-    text: `${argvForm}; for a caller with no command line, run ${PLATFORM_SLUG} --override ${code} --reason <why> override grant --code ${code} --subject-kind ${subject.kind} --subject-id ${subject.id}, then retry the call`,
+    text: `${argvForm}; for a caller with no command line, run ${grantPassCommand({ bin: PLATFORM_SLUG, code, subjectKind: subject.kind, subjectId: subject.id })}, then retry the call`,
   }
 }
 

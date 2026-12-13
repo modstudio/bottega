@@ -6,7 +6,12 @@ import { addRun } from '../../test/fixtures/store.ts'
 import { closeDatabaseForFixture, db, fenceStoreAfterCheckoutMove } from '../database/db.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import type { FeedbackNotePort } from './refusal-override-feedback.ts'
-import { applyOverrideFlags, installOverrideRequest, passRefusal } from './refusal-override-pass.ts'
+import {
+  applyOverrideFlags,
+  installOverrideRequest,
+  passRefusal,
+  recordRequestedPass,
+} from './refusal-override-pass.ts'
 import {
   decideRefusalPass,
   overrideRemedy,
@@ -236,14 +241,14 @@ test('a call that is not the request opens nothing, not even a fenced store', ()
 
 const lookupFor = (code: string, id: string) => ({ code, subjectKind: subject.kind, subjectId: id })
 
-/** Seeds one unspent pass for a code and subject the way the grant verb records it. */
-function grantPass(database: Database, code: typeof BYPASSABLE, id: string): void {
+/** Seeds one unspent pass for a code and subject through the record path the grant verb uses. */
+function grantPass(database: Database, code: typeof BYPASSABLE, id: string): string {
   installOverrideRequest(request({ code }))
-  expect(passRefusal(code, { kind: subject.kind, id }, database, 'bypassable')).toBe(true)
-  database
-    .query('UPDATE refusal_override SET spent_at=NULL WHERE code=? AND subject_id=?')
-    .run(code, id)
+  expect(recordRequestedPass(code, { kind: subject.kind, id }, database, 'bypassable')).toBe(true)
   installOverrideRequest(null)
+  const recordId = findUnspentRefusalOverride(database, lookupFor(code, id))
+  if (recordId === null) throw new Error('the grant left no unspent pass')
+  return recordId
 }
 
 test('a recorded unspent pass passes one refusal of its code and subject, then no more', () => {
@@ -267,19 +272,54 @@ test('a recorded pass for another subject or another code passes nothing', () =>
 
 test('an ambient request wins over a recorded pass and leaves it unspent', () => {
   const database = store()
-  grantPass(database, BYPASSABLE, subject.id)
+  const seeded = grantPass(database, BYPASSABLE, subject.id)
   installOverrideRequest(request())
   expect(passRefusal(BYPASSABLE, subject, database, 'bypassable')).toBe(true)
   installOverrideRequest(null)
   expect(rows(database)).toHaveLength(2)
+  expect(findUnspentRefusalOverride(database, lookupFor(BYPASSABLE, subject.id))).toBe(seeded)
+  expect(
+    database.query('SELECT spent_at FROM refusal_override WHERE record_id=?').get(seeded),
+  ).toEqual({ spent_at: null })
+})
+
+test('a pass the command line already used is recorded spent and leaves nothing for a later call', () => {
+  const database = store()
+  installOverrideRequest(request())
+  expect(passRefusal(BYPASSABLE, subject, database, 'bypassable')).toBe(true)
+  installOverrideRequest(null)
+  expect(rows(database)).toHaveLength(1)
+  expect(findUnspentRefusalOverride(database, lookupFor(BYPASSABLE, subject.id))).toBeNull()
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(false)
+})
+
+test('a grant passes one later no-argv call and no second', () => {
+  const database = store()
+  grantPass(database, BYPASSABLE, subject.id)
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(true)
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(false)
+})
+
+test('a worker-classified caller never spends a recorded pass', () => {
+  const database = store()
+  grantPass(database, BYPASSABLE, subject.id)
+  const prior = process.env.BOTTEGA_DEPTH
+  process.env.BOTTEGA_DEPTH = '1'
+  try {
+    expect(passRefusal(BYPASSABLE, subject, database)).toBe(false)
+  } finally {
+    if (prior === undefined) delete process.env.BOTTEGA_DEPTH
+    else process.env.BOTTEGA_DEPTH = prior
+  }
   expect(findUnspentRefusalOverride(database, lookupFor(BYPASSABLE, subject.id))).not.toBeNull()
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(true)
 })
 
 test('a remedy that names its subject carries both the argv and the carrier form', () => {
   const text = overrideRemedy('doc.word-limit', { kind: 'doc', id: 'project/p/a' }).text
   expect(text).toContain('--override doc.word-limit --reason')
   expect(text).toContain(
-    'override grant --code doc.word-limit --subject-kind doc --subject-id project/p/a, then retry the call',
+    "override grant --code doc.word-limit --subject-kind doc --subject-id 'project/p/a', then retry the call",
   )
   expect(overrideRemedy('doc.word-limit').text).not.toContain('override grant')
 })

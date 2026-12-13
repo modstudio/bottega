@@ -1,5 +1,5 @@
 // concern: refusal-override
-/** The one writer of the override record; `refusal-override-spend.ts` alone writes its `spent_at`. An override path records its use through it. Knows the record's shape; must not know which verb passed the refusal. */
+/** The one writer of the override record; `refusal-override-spend.ts` writes its `spent_at` when a recorded pass is spent, and the insert carries it for a pass already used. An override path records its use through it. Knows the record's shape; must not know which verb passed the refusal. */
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
@@ -33,6 +33,8 @@ export type RefusalOverrideInput = {
   /** The record id of the user ruling that proves a user override; one ruling passes one refusal. */
   rulingId?: string | null
   landing?: LandingOverrideFacts
+  /** True for a pass used at the moment it is recorded; a grant leaves it false so a later caller spends it. */
+  spent?: boolean
 }
 
 /** Names the first field a record cannot be written without, or null when the input is whole. */
@@ -103,8 +105,8 @@ export function recordRefusalOverride(
       .query(
         `INSERT INTO refusal_override
          (record_id,code,type,who,session_id,subject_kind,subject_id,reason,disposition,at,project,
-          project_record_id,branch,tip,tree,patch_id,zero_context_patch_id,path_set,attribution,missing_lenses,ruling_id)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          project_record_id,branch,tip,tree,patch_id,zero_context_patch_id,path_set,attribution,missing_lenses,ruling_id,spent_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       )
       .run(
         recordId,
@@ -128,6 +130,7 @@ export function recordRefusalOverride(
         landing?.attribution ?? null,
         landing ? JSON.stringify(landing.missingLenses) : null,
         input.rulingId ?? null,
+        input.spent ? at : null,
       )
     enqueueRefusalOverride(database, recordId, at)
   }, database)

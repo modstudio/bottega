@@ -2,7 +2,12 @@
 /** Prepares one pass of a passable refusal through the one override entry, for a caller that has no command line to carry it. Knows the hook registry and the entry form; must not know the command line or any hook's own text. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { HOOK_REFUSALS, type HookRefusal, hookGrantCommand } from '../../../shared/hook-refusals.ts'
+import {
+  grantPassCommand,
+  HOOK_REFUSALS,
+  type HookRefusal,
+  hookGrantCommand,
+} from '../../../shared/hook-refusals.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { recordRequestedPass } from './refusal-override-pass.ts'
 import {
@@ -87,7 +92,7 @@ function plainRefusal(request: GrantRequest): Refusal {
     `refusing to grant a pass of ${code} on ${subjectKind}:${subjectId}: no override was given`,
     {
       kind: 'edit',
-      text: `rerun as ${PLATFORM_SLUG} --override ${code} --reason <why> override grant --code ${code} --subject-kind ${subjectKind} --subject-id ${subjectId}; add --ruling <question id> when the user confirmed it`,
+      text: `rerun as ${grantPassCommand({ bin: PLATFORM_SLUG, code, subjectKind, subjectId })}; add --ruling <question id> when the user confirmed it`,
     },
   )
 }

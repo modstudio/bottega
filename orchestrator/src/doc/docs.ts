@@ -190,15 +190,15 @@ function assertIndividualInjectSize(input: PackSizeInput): void {
   const current = db().query('SELECT COALESCE(MAX(bytes), 0) AS bytes FROM canon_pack').get() as {
     bytes: number
   }
+  const subject = docRefusalSubject(input)
   const refusal = refuseOversizedInject({
     scope: input.scope,
     delivery: 'inject',
     body: input.body,
     packBytes: current.bytes,
-    refusalSubject: docRefusalSubject(input),
+    refusalSubject: subject,
   })
-  if (!refusal) return
-  if (passRefusal('doc.oversized-inject', docRefusalSubject(input))) return
+  if (!refusal || passRefusal('doc.oversized-inject', subject)) return
   throw new Error(renderRefusal(refusal))
 }
 
