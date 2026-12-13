@@ -4,8 +4,8 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { BOARD_CACHE_OWNER_KEY } from './board-hosted-cache.ts'
-import { reapBoardRelayAttempts, recordBoardRelayAttempt } from './board-relay-attempt-store.ts'
 import { createBoardRelay } from './board-relay.ts'
+import { reapBoardRelayAttempts } from './board-relay-attempt-store.ts'
 import type { BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
 const clock = Date.parse('2026-12-13T04:00:00.000Z')

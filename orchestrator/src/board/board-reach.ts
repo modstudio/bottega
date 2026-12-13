@@ -24,12 +24,12 @@ import {
   bucketBoardReachDelay,
   bucketBoardReachPushDelay,
 } from './board-reach-delay.ts'
-import { BOARD_MESSAGE_COLUMNS, type MessageRow } from './board-store.ts'
 import {
   BOARD_REACH_RETENTION_HOURS,
   countBoardRelayAttemptsSince,
   reapBoardRelayAttempts,
 } from './board-relay-attempt-store.ts'
+import { BOARD_MESSAGE_COLUMNS, type MessageRow } from './board-store.ts'
 
 export const BOARD_REACH_DEFAULT_HOURS = 24
 export const BOARD_REACH_MAX_HOURS = 7 * 24

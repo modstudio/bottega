@@ -8,7 +8,7 @@ import type { BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
 export const BOARD_REACH_RETENTION_HOURS = 30 * 24
 
-export const BOARD_RELAY_ATTEMPT_STATUSES = [
+const BOARD_RELAY_ATTEMPT_STATUSES = [
   'delivered',
   'held',
   'denied',
