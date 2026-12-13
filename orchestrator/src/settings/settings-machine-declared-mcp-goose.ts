@@ -1,0 +1,68 @@
+// concern: settings-machine-declared-mcp-goose
+/** Merges declared MCP proxies into Goose's global extension store. */
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { parse, stringify } from 'yaml'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
+import type { DeclaredMcpRenderResult } from './settings-machine-declared-mcp.ts'
+
+type OwnedServer = { owner: string; server: McpServerDeclaration }
+type JsonObject = Record<string, unknown>
+
+function object(value: unknown): JsonObject {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : {}
+}
+
+function gooseDeclaredMcpEntry({ owner, server }: OwnedServer): JsonObject {
+  return {
+    type: 'stdio',
+    name: server.name,
+    cmd: PLATFORM_SLUG,
+    args: ['mcp', 'connect', server.name, '--policy', 'reader', '--project', owner],
+    enabled: true,
+    timeout: 300,
+    description: `Managed by ${PLATFORM_NAME}`,
+  }
+}
+
+export function renderGooseDeclaredMcp(input: {
+  environment: NodeJS.ProcessEnv
+  declared: readonly OwnedServer[]
+  managedNames: readonly string[]
+  check: boolean
+}): DeclaredMcpRenderResult {
+  const home = input.environment.HOME
+  if (!home) throw new Error('HOME is required to locate the Goose config')
+  const path = join(home, '.config', 'goose', 'config.yaml')
+  let root: JsonObject = {}
+  try {
+    if (existsSync(path)) root = object(parse(readFileSync(path, 'utf8')))
+  } catch (error) {
+    return {
+      target: `MCP goose ${path}`,
+      changed: false,
+      refused: true,
+      detail: `refusing to overwrite unparseable YAML ${path}: ${String((error as Error).message ?? error)}`,
+    }
+  }
+  const managed = new Set(input.managedNames)
+  const retained = Object.fromEntries(
+    Object.entries(object(root.extensions)).filter(([name]) => !managed.has(name)),
+  )
+  root.extensions = {
+    ...retained,
+    ...Object.fromEntries(
+      input.declared.map((owned) => [owned.server.name, gooseDeclaredMcpEntry(owned)]),
+    ),
+  }
+  const rendered = stringify(root)
+  const current = existsSync(path) ? readFileSync(path, 'utf8') : ''
+  const changed = current !== rendered
+  if (changed && !input.check) {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    writeFileSync(path, rendered, { mode: 0o600 })
+  }
+  return { target: `MCP goose ${path}`, changed }
+}

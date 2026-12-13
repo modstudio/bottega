@@ -1,10 +1,11 @@
 // concern: worktree-create
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { assertBranchRefMayBeCreated } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db } from '../database/db.ts'
 import { git, gitOk, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
+import { addGitInfoExcludes } from '../git/git-info-exclude.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, type WorktreeTool } from '../project/projects.ts'
 import { dbNameFor, type Recipe, type RecipeDatabaseProvider, runRecipe } from '../recipe/recipe.ts'
@@ -185,14 +186,7 @@ function markWorktree(
     .get(runId)
   if (!owner) throw new Error(`cannot mark worktree: no run ${runId}`)
   writeFileSync(join(path, ORCH_RUN_MARKER), `${owner.record_id}\n${repoRoot}\nsource: ${source}\n`)
-  const exclude = resolve(path, git(['rev-parse', '--git-path', 'info/exclude'], path))
-  const existing = existsSync(exclude) ? readFileSync(exclude, 'utf8') : ''
-  if (!existing.split('\n').includes(ORCH_RUN_MARKER)) {
-    appendFileSync(
-      exclude,
-      `${existing && !existing.endsWith('\n') ? '\n' : ''}${ORCH_RUN_MARKER}\n`,
-    )
-  }
+  addGitInfoExcludes(path, [ORCH_RUN_MARKER])
 }
 
 /**

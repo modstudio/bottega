@@ -95,6 +95,7 @@ function deps() {
     workerProcess: () => false,
     owner: async () => OWNER,
     inUseHarnesses: () => ['codex'],
+    installedMcpHarnesses: () => new Set(['claude', 'codex']),
     projectPaths: () => [],
     claudeMcpPort: () => ({
       bin: 'claude',
@@ -951,7 +952,7 @@ describe('settings apply', () => {
     }
   })
 
-  test('renders resolvable declarations while refusing only missing URLs and skipping stdio', async () => {
+  test('renders resolvable HTTP and stdio declarations while refusing only missing URLs', async () => {
     const project = join(root, 'project')
     mkdirSync(project)
     const results = await applyMachineSettings(
@@ -999,19 +1000,19 @@ describe('settings apply', () => {
       detail: `config missing/mcp/url is missing; run ${PLATFORM_SLUG} config set missing/mcp/url`,
       changed: false,
     })
-    expect(results).toContainEqual({
-      target: 'MCP declared stdio',
-      outcome: 'skipped',
-      detail: 'stdio declarations are outside the interactive Claude Code and Codex renderer',
-      changed: false,
-    })
     const claude = JSON.parse(readFileSync(join(root, '.claude.json'), 'utf8'))
     expect(claude.projects[project].mcpServers.valid.url).toBe('https://valid.example.test/mcp')
     expect(claude.projects[project].mcpServers.missing).toBeUndefined()
+    expect(claude.projects[project].mcpServers.stdio).toEqual({
+      type: 'stdio',
+      command: PLATFORM_SLUG,
+      args: ['mcp', 'connect', 'stdio'],
+    })
     const codex = readFileSync(join(root, '.codex', 'config.toml'), 'utf8')
     expect(codex).toContain('https://valid.example.test/mcp')
     expect(codex).not.toContain('[mcp_servers.missing]')
-    expect(codex).not.toContain('[mcp_servers.stdio]')
+    expect(codex).toContain(`stdio = { command = "${PLATFORM_SLUG}"`)
+    expect(codex).toContain('"mcp", "connect", "stdio"')
   })
 
   test('presentation emits target lines and one deletion notice per superseded profile handler', () => {

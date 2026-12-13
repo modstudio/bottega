@@ -134,6 +134,7 @@ type Dependencies = {
   applySettings: typeof applySettingsWrite
   applyCanon: typeof applyUserCanonHomePlans
   inUseHarnesses(): string[]
+  installedMcpHarnesses(): ReadonlySet<string>
   projectPaths(): string[]
   declaredMcpProjects(): DeclaredMcpProject[]
   resolveDeclaredMcpUrl(path: string, project: string): Promise<string | undefined>
@@ -171,6 +172,10 @@ function dependencies(
     runsDirectory: resolveRunsDirectory(process.env),
     applySettings: applySettingsWrite,
     applyCanon: applyUserCanonHomePlans,
+    installedMcpHarnesses: () =>
+      new Set(
+        ['claude', 'codex', 'goose', 'grok', 'opencode'].filter((harness) => Bun.which(harness)),
+      ),
     projectPaths: () =>
       local
         .query<{ path: string }, []>(
@@ -416,8 +421,11 @@ async function applyDeclaredMcpServers(
 ): Promise<MachineSettingsApplyResult[]> {
   const declaredProjects = deps.declaredMcpProjects()
   const selection = selectDeclaredMcpServers(declaredProjects)
+  const httpDeclarations = selection.renderable.flatMap(({ server, owner }) =>
+    server.kind === 'http' ? [{ server, owner }] : [],
+  )
   const resolutions = await Promise.all(
-    selection.renderable.map(async ({ server, owner }) => ({
+    httpDeclarations.map(async ({ server, owner }) => ({
       declaration: server,
       url: await deps.resolveDeclaredMcpUrl(server.url, owner),
     })),
@@ -429,12 +437,6 @@ async function applyDeclaredMcpServers(
     ),
   )
   const results: MachineSettingsApplyResult[] = [
-    ...selection.skipped.map(({ server }) => ({
-      target: `MCP declared ${server.name}`,
-      outcome: 'skipped' as const,
-      detail: 'stdio declarations are outside the interactive Claude Code and Codex renderer',
-      changed: false,
-    })),
     ...refused.map(({ declaration }) =>
       refusal(
         `MCP declared ${declaration.name}`,
@@ -447,11 +449,18 @@ async function applyDeclaredMcpServers(
     projects: declaredProjects,
     selection,
     resolved,
+    installedHarnesses: deps.installedMcpHarnesses(),
     check,
   }).map(
     (result): MachineSettingsApplyResult => ({
       target: result.target,
-      outcome: result.refused ? 'refused' : result.changed ? 'applied' : 'current',
+      outcome: result.refused
+        ? 'refused'
+        : result.skipped
+          ? 'skipped'
+          : result.changed
+            ? 'applied'
+            : 'current',
       ...(result.detail
         ? { detail: result.detail }
         : result.changed && check

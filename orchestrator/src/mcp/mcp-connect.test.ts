@@ -383,6 +383,47 @@ test('a rejected non-Bearer secret header names its config path', async () => {
   expect(errors.join('\n')).not.toContain('fixture-api-key-value')
 })
 
+test('a 401 names every candidate credential path without exposing either value', async () => {
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'fixture',
+    {},
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'fixture',
+        launch: {
+          kind: 'http',
+          url: 'https://fixture.test/mcp',
+          headers: {
+            Authorization: 'Bearer fixture-bearer-value',
+            'X-Api-Key': 'fixture-second-invalid-value',
+          },
+          secretPaths: ['fixture/mcp/token', 'fixture/mcp/api-key'],
+          auth: { header: 'Authorization', path: 'fixture/mcp/token' },
+        },
+      }),
+      readConfig: async () => 'fixture-bearer-value',
+      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      environment: {},
+      connect: async () => {
+        throw launchFailure(
+          new SdkHttpError(SdkErrorCode.ClientHttpAuthentication, 'Server returned 401', {
+            status: 401,
+          }),
+          '',
+        )
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(errors.join('\n')).toContain('fixture/mcp/token')
+  expect(errors.join('\n')).toContain('fixture/mcp/api-key')
+  expect(errors.join('\n')).not.toContain('fixture-bearer-value')
+  expect(errors.join('\n')).not.toContain('fixture-second-invalid-value')
+})
+
 test('stdio connect passes resolved env only to the child launch and never argv', async () => {
   const errors: string[] = []
   await mcpConnectCommand(

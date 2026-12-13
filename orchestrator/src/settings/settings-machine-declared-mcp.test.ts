@@ -89,7 +89,7 @@ test('renders helpers and removes managed shadows from user, local, and project 
       resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
       check: true,
     })
-    expect(checked.every(({ changed }) => changed)).toBe(true)
+    expect(checked.filter(({ skipped }) => !skipped).every(({ changed }) => changed)).toBe(true)
     expect([
       readFileSync(join(root, '.claude.json'), 'utf8'),
       readFileSync(join(one, '.mcp.json'), 'utf8'),
@@ -102,7 +102,7 @@ test('renders helpers and removes managed shadows from user, local, and project 
       resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
       check: false,
     })
-    expect(results.every(({ changed }) => changed)).toBe(true)
+    expect(results.filter(({ skipped }) => !skipped).every(({ changed }) => changed)).toBe(true)
     const claude = JSON.parse(readFileSync(join(root, '.claude.json'), 'utf8'))
     expect(claude.mcpServers).toEqual({ keep: { command: 'keep' } })
     expect(claude.projects[one].mcpServers.one).toEqual({
