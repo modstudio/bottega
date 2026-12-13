@@ -1,15 +1,11 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseToml } from '@decimalturn/toml-patch'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
-import {
-  declaredMcpPlacement,
-  MCP_HEADERS_HELPER,
-  renderDeclaredMcpServers,
-} from './settings-machine-declared-mcp.ts'
+import { declaredMcpPlacement, renderDeclaredMcpServers } from './settings-machine-declared-mcp.ts'
 
 function server(name: string, sessions: 'project' | 'all'): McpServerDeclaration {
   return { name, kind: 'http', url: `${name}/mcp/url`, headers: {}, sessions }
@@ -62,6 +58,7 @@ test('renders helpers and removes managed shadows from user, local, and project 
       projects: {
         [one]: { mcpServers: { one: { command: 'shadow-local' } } },
         [platform]: { mcpServers: {} },
+        '/projects/stale': { mcpServers: { one: { command: 'stale-shadow' } } },
       },
     }),
   )
@@ -106,9 +103,12 @@ test('renders helpers and removes managed shadows from user, local, and project 
     expect(claude.projects[one].mcpServers.one).toEqual({
       type: 'http',
       url: 'https://one.example.test/mcp',
-      headersHelper: MCP_HEADERS_HELPER,
+      headersHelper: `${PLATFORM_SLUG} mcp headers`,
     })
-    expect(claude.projects[platform].mcpServers.one.headersHelper).toBe(MCP_HEADERS_HELPER)
+    expect(claude.projects[platform].mcpServers.one.headersHelper).toBe(
+      `${PLATFORM_SLUG} mcp headers`,
+    )
+    expect(claude.projects['/projects/stale'].mcpServers).toEqual({})
     expect(JSON.parse(readFileSync(join(one, '.mcp.json'), 'utf8')).mcpServers).toEqual({
       keep: { command: 'keep' },
     })
@@ -117,10 +117,76 @@ test('renders helpers and removes managed shadows from user, local, and project 
     }
     expect(codexConfig.mcp_servers.one).toEqual({
       url: 'https://one.example.test/mcp',
-      http_headers_helper: MCP_HEADERS_HELPER,
+      http_headers_helper: `${PLATFORM_SLUG} mcp headers`,
     })
     expect(codexConfig.mcp_servers.keep).toEqual({ command: 'keep' })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('refuses a symbolic-link project MCP file without changing its target', () => {
+  const root = mkdtempSync(join(tmpdir(), 'declared-mcp-symlink-'))
+  const project = join(root, 'one')
+  const target = join(root, 'outside.json')
+  mkdirSync(project)
+  writeFileSync(target, JSON.stringify({ mcpServers: { one: { command: 'outside' } } }))
+  symlinkSync(target, join(project, '.mcp.json'))
+  try {
+    const before = readFileSync(target, 'utf8')
+    const results = renderDeclaredMcpServers({
+      environment: { HOME: root, CODEX_HOME: join(root, '.codex') },
+      projects: [{ name: 'one', path: project, declarations: [server('one', 'project')] }],
+      resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
+      check: false,
+    })
+    expect(results).toContainEqual({
+      target: `MCP claude project ${join(project, '.mcp.json')}`,
+      changed: false,
+      refused: true,
+      detail: `refusing to rewrite symbolic link ${join(project, '.mcp.json')}`,
+    })
+    expect(readFileSync(target, 'utf8')).toBe(before)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('renders the Codex main server even with no declarations', () => {
+  const root = mkdtempSync(join(tmpdir(), 'declared-mcp-built-in-'))
+  try {
+    renderDeclaredMcpServers({
+      environment: { HOME: root, CODEX_HOME: join(root, '.codex') },
+      projects: [],
+      resolved: new Map(),
+      check: false,
+    })
+    const codex = parseToml(readFileSync(join(root, '.codex', 'config.toml'), 'utf8')) as {
+      mcp_servers: Record<string, unknown>
+    }
+    expect(codex.mcp_servers[PLATFORM_SLUG]).toBeDefined()
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('the Claude Code and Codex main-server registration paths exist only in machine settings apply', () => {
+  const sourceRoot = join(import.meta.dir, '..')
+  const production = [...new Bun.Glob('**/*.ts').scanSync({ cwd: sourceRoot })].filter(
+    (path) => !path.endsWith('.test.ts'),
+  )
+  const claudeRegistrationCalls = production.filter(
+    (path) =>
+      !path.endsWith('settings-machine-mcp-placement.ts') &&
+      readFileSync(join(sourceRoot, path), 'utf8').includes(
+        'reconcileClaudeMcpPlacementPlanAsync(',
+      ),
+  )
+  const codexRegistrationWrites = production.filter((path) =>
+    readFileSync(join(sourceRoot, path), 'utf8').includes(
+      '[MCP_SERVER_NAME]: { command: builtIn.command, args: builtIn.args }',
+    ),
+  )
+  expect(claudeRegistrationCalls).toEqual(['settings/settings-machine-apply.ts'])
+  expect(codexRegistrationWrites).toEqual(['settings/settings-machine-declared-mcp.ts'])
 })

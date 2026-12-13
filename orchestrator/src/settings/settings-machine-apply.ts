@@ -65,6 +65,7 @@ import {
 import {
   type DeclaredMcpProject,
   renderDeclaredMcpServers,
+  selectDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
 import {
@@ -417,43 +418,56 @@ async function applyDeclaredMcpServers(
   deps: Dependencies,
 ): Promise<MachineSettingsApplyResult[]> {
   const declaredProjects = deps.declaredMcpProjects()
-  const declarations = declaredProjects.flatMap(({ name: project, declarations }) =>
-    declarations
-      .filter((server) => server.kind === 'http')
-      .map((declaration) => ({ declaration, project })),
-  )
-  if (!declarations.length) return []
+  const selection = selectDeclaredMcpServers(declaredProjects)
   const resolutions = await Promise.all(
-    declarations.map(async ({ declaration, project }) => ({
-      declaration,
-      url: await deps.resolveDeclaredMcpUrl(declaration.url, project),
+    selection.renderable.map(async ({ server, owner }) => ({
+      declaration: server,
+      url: await deps.resolveDeclaredMcpUrl(server.url, owner),
     })),
   )
   const refused = resolutions.filter(({ url }) => !url)
-  if (refused.length) {
-    return refused.map(({ declaration }) =>
+  const resolved = new Map(
+    resolutions.flatMap(({ declaration, url }) =>
+      url ? ([[declaration.name, { name: declaration.name, url }]] as const) : [],
+    ),
+  )
+  const results: MachineSettingsApplyResult[] = [
+    ...selection.skipped.map(({ server }) => ({
+      target: `MCP declared ${server.name}`,
+      outcome: 'skipped' as const,
+      detail: 'stdio declarations are outside the interactive Claude Code and Codex renderer',
+      changed: false,
+    })),
+    ...refused.map(({ declaration }) =>
       refusal(
         `MCP declared ${declaration.name}`,
         `config ${declaration.url} is missing; run ${PLATFORM_SLUG} config set ${declaration.url}`,
       ),
-    )
-  }
-  const resolved = new Map(
-    resolutions.map(
-      ({ declaration, url }) => [declaration.name, { name: declaration.name, url: url! }] as const,
     ),
-  )
-  return renderDeclaredMcpServers({
-    environment: deps.environment,
-    projects: declaredProjects,
-    resolved,
-    check,
-  }).map((result) => ({
-    target: result.target,
-    outcome: result.changed ? 'applied' : 'current',
-    ...(result.changed && check ? { detail: 'would apply' } : {}),
-    changed: result.changed,
-  }))
+  ]
+  return [
+    ...results,
+    ...renderDeclaredMcpServers({
+      environment: deps.environment,
+      projects: declaredProjects,
+      selection,
+      resolved,
+      check,
+    }).map((result) => ({
+      target: result.target,
+      outcome: result.refused
+        ? ('refused' as const)
+        : result.changed
+          ? ('applied' as const)
+          : 'current',
+      ...(result.detail
+        ? { detail: result.detail }
+        : result.changed && check
+          ? { detail: 'would apply' }
+          : {}),
+      changed: result.changed,
+    })),
+  ]
 }
 
 function unmatchedDropDetail(drops: { list: string; rule: string }[]): string | undefined {

@@ -951,6 +951,69 @@ describe('settings apply', () => {
     }
   })
 
+  test('renders resolvable declarations while refusing only missing URLs and skipping stdio', async () => {
+    const project = join(root, 'project')
+    mkdirSync(project)
+    const results = await applyMachineSettings(
+      { check: false },
+      {
+        ...deps(),
+        declaredMcpProjects: () => [
+          {
+            name: 'project',
+            path: project,
+            declarations: [
+              {
+                name: 'valid',
+                kind: 'http',
+                url: 'valid/mcp/url',
+                headers: {},
+                sessions: 'project',
+              },
+              {
+                name: 'missing',
+                kind: 'http',
+                url: 'missing/mcp/url',
+                headers: {},
+                sessions: 'project',
+              },
+              {
+                name: 'stdio',
+                kind: 'stdio',
+                command: 'server',
+                args: [],
+                headers: {},
+                sessions: 'project',
+              },
+            ],
+          },
+        ],
+        resolveDeclaredMcpUrl: async (path) =>
+          path === 'valid/mcp/url' ? 'https://valid.example.test/mcp' : undefined,
+      },
+    )
+
+    expect(results).toContainEqual({
+      target: 'MCP declared missing',
+      outcome: 'refused',
+      detail: `config missing/mcp/url is missing; run ${PLATFORM_SLUG} config set missing/mcp/url`,
+      changed: false,
+    })
+    expect(results).toContainEqual({
+      target: 'MCP declared stdio',
+      outcome: 'skipped',
+      detail: 'stdio declarations are outside the interactive Claude Code and Codex renderer',
+      changed: false,
+    })
+    const claude = JSON.parse(readFileSync(join(root, '.claude.json'), 'utf8'))
+    expect(claude.projects[project].mcpServers.valid.url).toBe('https://valid.example.test/mcp')
+    expect(claude.projects[project].mcpServers.missing).toBeUndefined()
+    const codex = readFileSync(join(root, '.codex', 'config.toml'), 'utf8')
+    expect(codex).toContain('https://valid.example.test/mcp')
+    expect(codex).not.toContain('[mcp_servers.missing]')
+    expect(codex).not.toContain('[mcp_servers.stdio]')
+  })
+
   test('presentation emits target lines and one deletion notice per superseded profile handler', () => {
     const lines: string[] = []
     printMachineSettingsApplyResults(

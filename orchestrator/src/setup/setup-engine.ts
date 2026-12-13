@@ -303,9 +303,11 @@ function proposeHarnessRegistrations(
     })
     return []
   }
-  // machine settings apply owns the main server so setup cannot create a second registration path.
+  // machine settings apply owns the main server for the harnesses rendered in this slice.
   const desired = servers.filter(
-    (server) => server.name !== MCP_SERVER_NAME && harnessMcpServers(harness).includes(server.name),
+    (server) =>
+      !(['claude', 'codex'].includes(harness) && server.name === MCP_SERVER_NAME) &&
+      harnessMcpServers(harness).includes(server.name),
   )
   const absent = desired.filter((server) => {
     if (facts.mcp?.registrations[server.name]?.status !== 'absent') return false
