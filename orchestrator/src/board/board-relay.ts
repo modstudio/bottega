@@ -4,18 +4,56 @@
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import { readMachineValue } from '../../../shared/machine-config.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
 import { writableDb } from '../database/db.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { cachedRows, claimCachedHostedForPush } from './board-hosted-cache.ts'
 import { markBoardDeliveryDelivered } from './board-push-service.ts'
-import type { BoardRelayDeliveryPort } from './board-relay-delivery.ts'
+import {
+  BOARD_REACH_RETENTION_HOURS,
+  noteBoardReachRecordingFailure,
+} from './board-reach.ts'
+import type { BoardRelayDeliveryPort, BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 import {
   type BoardRelayMessage,
   type BoardRelayReader,
   boardRelayBurst,
+  boardRelayDeliveryAction,
 } from './board-relay-policy.ts'
 
 export type BoardRelay = { afterSuccessfulPull(): Promise<void> }
+
+type BoardRelayAttempt = {
+  emissionId: string
+  readerSession: string
+  messageIds: readonly string[]
+  status: BoardRelayDeliveryStatus
+  recordedAt: string
+}
+
+export function recordBoardRelayAttempt(input: BoardRelayAttempt, database: Database): void {
+  const insert = database.query(
+    `INSERT INTO board_relay_attempt
+     (record_id,emission_id,reader_session,message_source,message_record_id,status,recorded_at)
+     VALUES (?,?,?,'hosted',?,?,?)`,
+  )
+  database.transaction(() => {
+    for (const messageId of input.messageIds)
+      insert.run(
+        newRecordId(),
+        input.emissionId,
+        input.readerSession,
+        messageId,
+        input.status,
+        input.recordedAt,
+      )
+  })()
+}
+
+export function reapBoardRelayAttempts(clock = Date.now(), database: Database = writableDb()): number {
+  const cutoff = new Date(clock - BOARD_REACH_RETENTION_HOURS * 60 * 60 * 1_000).toISOString()
+  return database.query('DELETE FROM board_relay_attempt WHERE recorded_at<?').run(cutoff).changes
+}
 
 function relayReaders(database: Database): BoardRelayReader[] {
   return database
@@ -49,6 +87,7 @@ export function createBoardRelay(input: {
   clock?: () => number
   env?: Record<string, string | undefined>
   markDelivered?: typeof markBoardDeliveryDelivered
+  recordAttempt?: typeof recordBoardRelayAttempt
 }): BoardRelay {
   const seen = new Set<string>()
   const clock = input.clock ?? Date.now
@@ -89,11 +128,32 @@ export function createBoardRelay(input: {
             session: reader.session,
             notice: burst.notice,
           })
-          if (status !== 'delivered') continue
+          const emissionId = randomUUID()
+          const recordedAt = new Date(clock()).toISOString()
+          try {
+            const recordAttempt = input.recordAttempt ?? recordBoardRelayAttempt
+            recordAttempt(
+              {
+                emissionId,
+                readerSession: reader.session,
+                messageIds: burst.messageIds,
+                status,
+                recordedAt,
+              },
+              database,
+            )
+          } catch {
+            try {
+              noteBoardReachRecordingFailure(database, recordedAt)
+            } catch {
+              // Failure evidence is best effort; relay delivery and stamping must continue.
+            }
+          }
+          if (boardRelayDeliveryAction(status) === 'fall-back') continue
           await (input.markDelivered ?? markBoardDeliveryDelivered)({
             session: reader.session,
             ids: burst.messageIds,
-            emissionId: randomUUID(),
+            emissionId,
             deliveryPoint: 'socket-relay',
             database,
             env: input.env ?? process.env,

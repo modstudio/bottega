@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 import {
   type BoardRelayMessage,
   boardRelayBurst,
+  boardRelayDeliveryAction,
   boardRelayInterrupt,
 } from './board-relay-policy.ts'
 
@@ -17,6 +19,19 @@ const message = (overrides: Partial<BoardRelayMessage> = {}): BoardRelayMessage 
   rootAuthorSession: null,
   text: 'first',
   ...overrides,
+})
+
+test('delivery action preserves delivered-only stamping for every adapter status', () => {
+  const expected: Record<BoardRelayDeliveryStatus, 'stamp' | 'fall-back'> = {
+    delivered: 'stamp',
+    held: 'fall-back',
+    denied: 'fall-back',
+    expired: 'fall-back',
+    'no-status': 'fall-back',
+    'socket-error': 'fall-back',
+  }
+  for (const [status, action] of Object.entries(expected))
+    expect(boardRelayDeliveryAction(status as BoardRelayDeliveryStatus)).toBe(action)
 })
 
 test('interrupt rule selects acknowledged requests and ruled questions from the addressed set', () => {

@@ -2,6 +2,24 @@
 /** Selects interrupt-class messages and batches one socket notice without knowing stores or sockets. */
 
 import type { BoardPurpose } from '../../../shared/board-purpose.ts'
+import type { BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
+
+export type BoardRelayDeliveryAction = 'stamp' | 'fall-back'
+
+const DELIVERY_ACTIONS: Record<BoardRelayDeliveryStatus, BoardRelayDeliveryAction> = {
+  delivered: 'stamp',
+  held: 'fall-back',
+  denied: 'fall-back',
+  expired: 'fall-back',
+  'no-status': 'fall-back',
+  'socket-error': 'fall-back',
+}
+
+export function boardRelayDeliveryAction(
+  status: BoardRelayDeliveryStatus,
+): BoardRelayDeliveryAction {
+  return DELIVERY_ACTIONS[status]
+}
 
 export type BoardRelayMessage = {
   id: string

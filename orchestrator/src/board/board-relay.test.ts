@@ -4,7 +4,11 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { BOARD_CACHE_OWNER_KEY } from './board-hosted-cache.ts'
-import { createBoardRelay } from './board-relay.ts'
+import {
+  createBoardRelay,
+  reapBoardRelayAttempts,
+  recordBoardRelayAttempt,
+} from './board-relay.ts'
 import type { BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
 const clock = Date.parse('2026-12-13T04:00:00.000Z')
@@ -105,6 +109,14 @@ for (const status of [
 
     await relay.afterSuccessfulPull()
 
+    expect(
+      database
+        .query(
+          `SELECT reader_session AS reader,message_record_id AS messageId,status
+           FROM board_relay_attempt`,
+        )
+        .all(),
+    ).toEqual([{ reader: 'reader', messageId: messages[0]!.id, status }])
     expect(marks).toEqual(
       status === 'delivered'
         ? [{ session: 'reader', ids: [messages[0]!.id], deliveryPoint: 'socket-relay' }]
@@ -153,5 +165,94 @@ test('a delivery exception for one reader does not stop the remaining readers', 
   await relay.afterSuccessfulPull()
 
   expect(delivered).toEqual(['reader-b'])
+  expect(
+    database
+      .query('SELECT reader_session AS reader,status FROM board_relay_attempt')
+      .all(),
+  ).toEqual([{ reader: 'reader-b', status: 'held' }])
+  database.close()
+})
+
+test('an attempt-write failure does not stop delivered stamping', async () => {
+  const { database, messages } = fixture()
+  const marks: Array<{ emissionId: string; ids: string[] }> = []
+  const relay = createBoardRelay({
+    database,
+    clock: () => clock,
+    delivery: { deliver: async () => 'delivered' },
+    recordAttempt: () => {
+      throw new Error('fixture write failure')
+    },
+    markDelivered: async ({ emissionId, ids }) => {
+      marks.push({ emissionId, ids })
+    },
+  })
+
+  await relay.afterSuccessfulPull()
+
+  expect(marks).toHaveLength(1)
+  expect(marks[0]!.ids).toEqual([messages[0]!.id])
+  expect(database.query('SELECT COUNT(*) count FROM board_relay_attempt').get()).toEqual({ count: 0 })
+  expect(database.query('SELECT COUNT(*) count FROM board_reach_recording_failure').get()).toEqual({
+    count: 1,
+  })
+  database.close()
+})
+
+test('one delivery burst records every message under the same emission', () => {
+  const { database, messages } = fixture(['reader-a', 'reader-b'])
+  const emissionId = newRecordId()
+  recordBoardRelayAttempt(
+    {
+      emissionId,
+      readerSession: 'reader',
+      messageIds: messages.map(({ id }) => id),
+      status: 'held',
+      recordedAt: new Date(clock).toISOString(),
+    },
+    database,
+  )
+
+  expect(
+    database
+      .query(
+        `SELECT emission_id AS emission,message_record_id AS messageId,status
+         FROM board_relay_attempt ORDER BY message_record_id`,
+      )
+      .all(),
+  ).toEqual(
+    messages
+      .map(({ id }) => ({ emission: emissionId, messageId: id, status: 'held' }))
+      .sort((left, right) => left.messageId.localeCompare(right.messageId)),
+  )
+  database.close()
+})
+
+test('relay attempt reaping uses the board reach journal retention', () => {
+  const { database, messages } = fixture()
+  const insert = database.query(
+    `INSERT INTO board_relay_attempt
+     (record_id,emission_id,reader_session,message_source,message_record_id,status,recorded_at)
+     VALUES (?,?,?,?,?,'held',?)`,
+  )
+  insert.run(
+    newRecordId(),
+    newRecordId(),
+    'reader',
+    'hosted',
+    messages[0]!.id,
+    new Date(clock - 31 * 24 * 60 * 60 * 1_000).toISOString(),
+  )
+  insert.run(
+    newRecordId(),
+    newRecordId(),
+    'reader',
+    'hosted',
+    messages[0]!.id,
+    new Date(clock - 29 * 24 * 60 * 60 * 1_000).toISOString(),
+  )
+
+  expect(reapBoardRelayAttempts(clock, database)).toBe(1)
+  expect(database.query('SELECT COUNT(*) count FROM board_relay_attempt').get()).toEqual({ count: 1 })
   database.close()
 })
