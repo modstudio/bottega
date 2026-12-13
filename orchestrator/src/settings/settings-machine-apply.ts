@@ -25,7 +25,9 @@ import {
 import { db } from '../database/db.ts'
 import { getDocStore as getDoc, listDocsStore as listDocs } from '../doc/doc-read-store.ts'
 import { readHostedUserSettingsDocuments, signedInDocOwner } from '../doc/docs.ts'
+import { runtimeMcpConfigValue } from '../mcp/mcp-server-runtime.ts'
 import { tryKernelLease } from '../project/project-lock.ts'
+import { projects } from '../project/projects.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
 import { resolveSetupClaudeMcpBin } from '../setup/setup-claude-mcp-bin.ts'
@@ -60,6 +62,11 @@ import {
   tryReadSettingsFile,
   userSettingsPath,
 } from './settings-files.ts'
+import {
+  type DeclaredMcpProject,
+  renderDeclaredMcpServers,
+  selectDeclaredMcpServers,
+} from './settings-machine-declared-mcp.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
 import {
   readClaudeMcpPlacement,
@@ -126,6 +133,8 @@ type Dependencies = {
   applyCanon: typeof applyUserCanonHomePlans
   inUseHarnesses(): string[]
   projectPaths(): string[]
+  declaredMcpProjects(): DeclaredMcpProject[]
+  resolveDeclaredMcpUrl(path: string, project: string): Promise<string | undefined>
   projectFact: typeof registeredProjectScopeFact
   claudeMcpPort(): ClaudeMcpRegistrationAsyncPort | null
   reconcileMcp: typeof reconcileClaudeMcpRegistration
@@ -167,6 +176,13 @@ function dependencies(
         )
         .all()
         .map((row) => row.path),
+    declaredMcpProjects: () =>
+      projects(undefined, local).map((project) => ({
+        name: project.name,
+        path: project.path,
+        declarations: project.settings.mcp?.servers ?? [],
+      })),
+    resolveDeclaredMcpUrl: runtimeMcpConfigValue,
     projectFact: registeredProjectScopeFact,
     claudeMcpPort: () => {
       const bin = resolveSetupClaudeMcpBin(Bun.which('claude'))
@@ -397,6 +413,61 @@ async function applyClaudeMcpPlacement(
   return results
 }
 
+async function applyDeclaredMcpServers(
+  check: boolean,
+  deps: Dependencies,
+): Promise<MachineSettingsApplyResult[]> {
+  const declaredProjects = deps.declaredMcpProjects()
+  const selection = selectDeclaredMcpServers(declaredProjects)
+  const resolutions = await Promise.all(
+    selection.renderable.map(async ({ server, owner }) => ({
+      declaration: server,
+      url: await deps.resolveDeclaredMcpUrl(server.url, owner),
+    })),
+  )
+  const refused = resolutions.filter(({ url }) => !url)
+  const resolved = new Map(
+    resolutions.flatMap(({ declaration, url }) =>
+      url ? ([[declaration.name, { name: declaration.name, url }]] as const) : [],
+    ),
+  )
+  const results: MachineSettingsApplyResult[] = [
+    ...selection.skipped.map(({ server }) => ({
+      target: `MCP declared ${server.name}`,
+      outcome: 'skipped' as const,
+      detail: 'stdio declarations are outside the interactive Claude Code and Codex renderer',
+      changed: false,
+    })),
+    ...refused.map(({ declaration }) =>
+      refusal(
+        `MCP declared ${declaration.name}`,
+        `config ${declaration.url} is missing; run ${PLATFORM_SLUG} config set ${declaration.url}`,
+      ),
+    ),
+  ]
+  return [
+    ...results,
+    ...renderDeclaredMcpServers({
+      environment: deps.environment,
+      projects: declaredProjects,
+      selection,
+      resolved,
+      check,
+    }).map(
+      (result): MachineSettingsApplyResult => ({
+        target: result.target,
+        outcome: result.refused ? 'refused' : result.changed ? 'applied' : 'current',
+        ...(result.detail
+          ? { detail: result.detail }
+          : result.changed && check
+            ? { detail: 'would apply' }
+            : {}),
+        changed: result.changed,
+      }),
+    ),
+  ]
+}
+
 function unmatchedDropDetail(drops: { list: string; rule: string }[]): string | undefined {
   if (!drops.length) return undefined
   return `unmatched drop(s): ${drops.map(({ list, rule }) => `${list} ${rule}`).join(', ')}`
@@ -553,6 +624,7 @@ export async function applyMachineSettings(
       ...applyUserSettings(documents.settings, input.check, deps),
       ...applyUserCanon(documents.canon, documents.source, input.check, deps),
       ...(await applyClaudeMcpPlacement(input.check, deps)),
+      ...(await applyDeclaredMcpServers(input.check, deps)),
     ]
   } finally {
     lease.release()

@@ -3,7 +3,7 @@ import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../..
 import type { SetupFacts } from '../../src/setup/setup-facts.ts'
 import type { McpServer } from '../../src/setup/setup-mcp.ts'
 
-export const FRONT_DOOR = join('/', 'bin', PLATFORM_SLUG)
+const FRONT_DOOR = join('/', 'bin', PLATFORM_SLUG)
 
 export const machine = {
   machineLevel: 'full',

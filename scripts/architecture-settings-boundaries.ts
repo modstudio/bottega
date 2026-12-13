@@ -212,7 +212,9 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/database/db.ts',
       'orchestrator/src/doc/docs.ts',
       'orchestrator/src/doc/doc-read-store.ts',
+      'orchestrator/src/mcp/mcp-server-runtime.ts',
       'orchestrator/src/project/project-lock.ts',
+      'orchestrator/src/project/projects.ts',
       'orchestrator/src/record/record-write-authority.ts',
       'orchestrator/src/run/run-process.ts',
       'orchestrator/src/setup/setup-claude-mcp-bin.ts',
@@ -224,6 +226,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       `${source}settings-render.ts`,
       `${source}settings-permission-overlay.ts`,
       `${source}settings-machine-hooks.ts`,
+      `${source}settings-machine-declared-mcp.ts`,
       `${source}settings-machine-runtime.ts`,
       `${source}settings-machine-mcp-placement.ts`,
       `${source}settings-machine-projects.ts`,
@@ -234,6 +237,22 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
     typeOnlyAllowed: [],
     reason:
       'Keep machine settings application independent of CLI grammar, scheduling, and run lifecycle.',
+  },
+  {
+    name: 'settings-machine-declared-mcp-boundary',
+    file: `${source}settings-machine-declared-mcp.ts`,
+    allowed: [
+      '@decimalturn/toml-patch',
+      'node:fs',
+      'node:path',
+      'shared/brand.ts',
+      'shared/mcp-server-resolver.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/setup/setup-mcp.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep declared interactive MCP rendering independent of settings documents and commands.',
   },
   {
     name: 'settings-machine-mcp-placement-boundary',
