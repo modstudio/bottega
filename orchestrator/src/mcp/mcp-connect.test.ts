@@ -201,11 +201,9 @@ test('a rejected non-Bearer secret header names its config path', async () => {
       environment: {},
       connect: async () => {
         throw launchFailure(
-          new SdkHttpError(
-            SdkErrorCode.ClientHttpAuthentication,
-            'Server returned 401',
-            { status: 401 },
-          ),
+          new SdkHttpError(SdkErrorCode.ClientHttpAuthentication, 'Server returned 401', {
+            status: 401,
+          }),
           '',
         )
       },
@@ -477,9 +475,10 @@ test('request failures redact both connected and refreshed auth values', async (
   await served!.server.connect(serverTransport)
   await client.connect(clientTransport)
   try {
-    const toolError = await client
-      .callTool({ name: 'fixture-tool', arguments: {} })
-      .then(() => undefined, (error) => error as Error & { data?: unknown })
+    const toolError = await client.callTool({ name: 'fixture-tool', arguments: {} }).then(
+      () => undefined,
+      (error) => error as Error & { data?: unknown },
+    )
     const renderedToolError = JSON.stringify({
       message: toolError?.message,
       data: toolError?.data,
@@ -488,9 +487,10 @@ test('request failures redact both connected and refreshed auth values', async (
     expect(renderedToolError).not.toContain(connectedValue)
 
     await auth?.onUnauthorized?.({} as never)
-    const resourceError = await client
-      .readResource({ uri: 'fixture://docs' })
-      .then(() => '', (error) => String(error))
+    const resourceError = await client.readResource({ uri: 'fixture://docs' }).then(
+      () => '',
+      (error) => String(error),
+    )
     expect(resourceError).toContain('[redacted]')
     expect(resourceError).not.toContain(refreshedValue)
   } finally {
@@ -523,7 +523,9 @@ test('warns once when the upstream advertises an unrelayed capability', async ()
   expect(warnings).toEqual([
     'MCP server "fixture" advertises capabilities mcp connect does not relay: prompts',
   ])
-  expect(
-    unsupportedCapabilities({ prompts: {}, sampling: {}, elicitation: {} } as never),
-  ).toEqual(['prompts', 'sampling', 'elicitation'])
+  expect(unsupportedCapabilities({ prompts: {}, sampling: {}, elicitation: {} } as never)).toEqual([
+    'prompts',
+    'sampling',
+    'elicitation',
+  ])
 })
