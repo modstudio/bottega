@@ -318,8 +318,10 @@ export async function applyClaudeSignin(
   probeError: string | null = null,
 ): Promise<{ status: 'applied' | 'unchanged'; message: string | null }> {
   if (probeError) {
+    const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
+    const path = replacementConfigPath(credentialIdentityPath(provider, name, type))
     throw new Error(
-      `could not check anthropic/oauth-token: ${probeError}; retry ${PLATFORM_SLUG} machine setup apply`,
+      `could not check ${path}: ${probeError}; retry ${PLATFORM_SLUG} machine setup apply`,
     )
   }
   if (!project) throw new Error(claudeOAuthCredentialSetCommand())

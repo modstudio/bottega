@@ -77,7 +77,11 @@ async function resolveClaudeOAuthToken(
           ? { exhaustedRetryCommand: options.exhaustedRetryCommand ?? RUN_RETRY_REMEDY }
           : {}),
       })
-      if (failure) throw new Error(`anthropic/oauth-token could not be resolved: ${failure}`)
+      if (failure) {
+        const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
+        const path = replacementConfigPath(credentialIdentityPath(provider, name, type))
+        throw new Error(`${path} could not be resolved: ${failure}`)
+      }
       throw error
     }
   }

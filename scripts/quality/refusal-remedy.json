@@ -85,7 +85,6 @@
     "orchestrator/src/worktree/evidence-checkout.ts": 1,
     "orchestrator/src/worktree/removal-working-directory.ts": 1,
     "orchestrator/src/worktree/worktree-caller.ts": 1,
-    "scripts/read-hosted-migrate-url.ts": 1,
     "shared/bounded-json-lines-log.ts": 2,
     "shared/database-lock-refusal.ts": 1,
     "shared/install-root.ts": 1,
