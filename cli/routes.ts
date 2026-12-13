@@ -437,6 +437,7 @@ export const ROUTES = (
     },
     route('mcp serve', 'orch', 'mcp'),
     route('mcp headers', 'orch', 'mcp-headers', 'print declared server headers as JSON'),
+    route('mcp connect', 'orch', 'mcp-connect', 'serve a declared MCP server over stdio'),
     { command: ['mcp', 'serve-child'], owner: 'orch', argv: ['mcp-serve-child'], hidden: true },
     route('mcp ask-server', 'orch', 'ask-server'),
     { command: ['mcp', 'reader-proxy'], owner: 'orch', argv: ['mcp-reader-proxy'], hidden: true },

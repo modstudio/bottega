@@ -242,6 +242,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'machine wake',
   'mcp',
   'mcp ask-server',
+  'mcp connect',
   'mcp headers',
   'mcp serve',
   'note',

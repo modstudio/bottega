@@ -190,7 +190,7 @@ const readerMcpProxyDependencies: ReaderMcpProxyDependencies = {
   environment: process.env,
 }
 
-function runTreePath(runTree: string, mainCheckout: string): string {
+export function runTreePath(runTree: string, mainCheckout: string): string {
   const tree = resolve(runTree)
   const main = resolve(mainCheckout)
   if (tree === main)

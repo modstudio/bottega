@@ -461,6 +461,7 @@ export const CLI_COMMANDS = new Set([
   'mcp-serve-child',
   'mcp-reader-proxy',
   'mcp-headers',
+  'mcp-connect',
   'blockers',
   'board',
   'board-head',

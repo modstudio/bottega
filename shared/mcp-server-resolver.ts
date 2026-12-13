@@ -9,6 +9,10 @@ type McpHeaderDeclaration = {
   scheme?: 'Bearer'
 }
 
+type McpEnvironmentDeclaration = {
+  path: string
+}
+
 type McpServerDeclarationBase = {
   name: string
   headers: Record<string, McpHeaderDeclaration>
@@ -24,18 +28,25 @@ type McpStdioServerDeclaration = McpServerDeclarationBase & {
   kind: 'stdio'
   command: string
   args: string[]
+  env?: Record<string, McpEnvironmentDeclaration>
 }
 
 export type McpServerDeclaration = McpHttpServerDeclaration | McpStdioServerDeclaration
 
 export type McpServerResolution =
-  | { kind: 'resolved'; launch: { url: string; headers: Record<string, string> } }
+  | {
+      kind: 'resolved'
+      launch:
+        | { kind: 'http'; url: string; headers: Record<string, string> }
+        | { kind: 'stdio'; command: string; args: string[]; env: Record<string, string> }
+    }
   | { kind: 'refused'; message: string; path?: string }
 
 export type McpConfigRead = (path: string) => Promise<string | undefined>
 
 const SERVER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
+const ENVIRONMENT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -76,6 +87,28 @@ function headerProblems(value: unknown, location: string): string[] {
   return problems
 }
 
+function environmentProblems(value: unknown, location: string): string[] {
+  if (value === undefined) return []
+  const environment = record(value)
+  if (!environment) return [`${location} must be a map from variable names to config references`]
+  const problems: string[] = []
+  for (const [name, candidate] of Object.entries(environment)) {
+    const reference = record(candidate)
+    if (!ENVIRONMENT_NAME.test(name))
+      problems.push(`${location} variable ${JSON.stringify(name)} is invalid`)
+    if (!reference) {
+      problems.push(`${location}.${name} must be an object`)
+      continue
+    }
+    const unknown = Object.keys(reference).filter((key) => key !== 'path')
+    if (unknown.length)
+      problems.push(`${location}.${name} has unknown keys: ${unknown.sort().join(', ')}`)
+    const pathProblem = configPathProblem(reference.path, `${location}.${name}.path`)
+    if (pathProblem) problems.push(pathProblem)
+  }
+  return problems
+}
+
 function declarationProblems(value: unknown, index: number): string[] {
   const location = `mcp.servers.${index}`
   const declaration = record(value)
@@ -86,7 +119,7 @@ function declarationProblems(value: unknown, index: number): string[] {
     ...(declaration.kind === 'http'
       ? ['url']
       : declaration.kind === 'stdio'
-        ? ['command', 'args']
+        ? ['command', 'args', 'env']
         : []),
   ])
   const problems: string[] = []
@@ -114,6 +147,7 @@ function transportProblems(declaration: Record<string, unknown>, location: strin
     problems.push(`${location}.command must be a non-empty string`)
   if (!Array.isArray(declaration.args) || declaration.args.some((arg) => typeof arg !== 'string'))
     problems.push(`${location}.args must be an array of strings`)
+  problems.push(...environmentProblems(declaration.env, `${location}.env`))
   return problems
 }
 
@@ -153,11 +187,18 @@ export function resolveMcpServer(
   const declaration = declarations.find(({ name }) => name === serverName)
   if (!declaration)
     return { kind: 'refused', message: `unknown MCP server ${JSON.stringify(serverName)}` }
-  if (declaration.kind !== 'http')
-    return {
-      kind: 'refused',
-      message: `MCP server ${JSON.stringify(serverName)} is stdio and has no HTTP headers`,
+  if (declaration.kind === 'stdio') {
+    const env: Record<string, string> = {}
+    for (const [name, reference] of Object.entries(declaration.env ?? {})) {
+      const value = reads[reference.path]
+      if (!value) return missingConfig(reference.path)
+      env[name] = value
     }
+    return {
+      kind: 'resolved',
+      launch: { kind: 'stdio', command: declaration.command, args: declaration.args, env },
+    }
+  }
   const url = reads[declaration.url]
   if (!url) return missingConfig(declaration.url)
   const headers: Record<string, string> = {}
@@ -166,7 +207,7 @@ export function resolveMcpServer(
     if (!value) return missingConfig(reference.path)
     headers[name] = reference.scheme ? `${reference.scheme} ${value}` : value
   }
-  return { kind: 'resolved', launch: { url, headers } }
+  return { kind: 'resolved', launch: { kind: 'http', url, headers } }
 }
 
 export async function resolveMcpServerWithConfigRead(
@@ -175,8 +216,11 @@ export async function resolveMcpServerWithConfigRead(
   read: McpConfigRead,
 ): Promise<McpServerResolution> {
   const declaration = declarations.find(({ name }) => name === serverName)
-  if (declaration?.kind !== 'http') return resolveMcpServer(declarations, serverName, {})
-  const paths = [declaration.url, ...Object.values(declaration.headers).map(({ path }) => path)]
+  if (!declaration) return resolveMcpServer(declarations, serverName, {})
+  const paths =
+    declaration.kind === 'http'
+      ? [declaration.url, ...Object.values(declaration.headers).map(({ path }) => path)]
+      : Object.values(declaration.env ?? {}).map(({ path }) => path)
   const values = await Promise.all(paths.map(async (path) => [path, await read(path)] as const))
   return resolveMcpServer(declarations, serverName, Object.fromEntries(values))
 }

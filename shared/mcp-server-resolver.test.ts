@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from './brand.ts'
 import type { McpServerDeclaration } from './mcp-server-resolver.ts'
-import { resolveMcpServer } from './mcp-server-resolver.ts'
+import {
+  mcpServerDeclarationProblems,
+  resolveMcpServer,
+  resolveMcpServerWithConfigRead,
+} from './mcp-server-resolver.ts'
 
 const declarations: McpServerDeclaration[] = [
   {
@@ -22,6 +26,7 @@ test('resolves an HTTP launch from declaration config reads', () => {
   ).toEqual({
     kind: 'resolved',
     launch: {
+      kind: 'http',
       url: 'https://fixture.test/mcp',
       headers: { Authorization: 'Bearer opaque-value' },
     },
@@ -52,5 +57,83 @@ test('refuses an unknown server before reading config', () => {
   expect(resolveMcpServer(declarations, 'absent', {})).toEqual({
     kind: 'refused',
     message: 'unknown MCP server "absent"',
+  })
+})
+
+test('validates and resolves stdio environment config references', async () => {
+  const stdio: McpServerDeclaration[] = [
+    {
+      name: 'tracker',
+      kind: 'stdio',
+      command: 'tracker-mcp',
+      args: ['--stdio'],
+      env: {
+        TRACKER_URL: { path: 'fixture/tracker/url' },
+        TRACKER_TOKEN: { path: 'fixture/tracker/token' },
+      },
+      headers: {},
+      sessions: 'project',
+    },
+  ]
+  const reads: string[] = []
+  const resolution = await resolveMcpServerWithConfigRead(stdio, 'tracker', async (path) => {
+    reads.push(path)
+    return path.endsWith('/url') ? 'https://tracker.test' : 'fixture-token-value'
+  })
+  expect(reads).toEqual(['fixture/tracker/url', 'fixture/tracker/token'])
+  expect(resolution).toEqual({
+    kind: 'resolved',
+    launch: {
+      kind: 'stdio',
+      command: 'tracker-mcp',
+      args: ['--stdio'],
+      env: {
+        TRACKER_URL: 'https://tracker.test',
+        TRACKER_TOKEN: 'fixture-token-value',
+      },
+    },
+  })
+})
+
+test('refuses invalid stdio environment declarations and missing values', async () => {
+  expect(
+    mcpServerDeclarationProblems([
+      {
+        name: 'tracker',
+        kind: 'stdio',
+        command: 'tracker-mcp',
+        args: [],
+        env: {
+          'BAD-NAME': { path: 'fixture/tracker/token' },
+          EXTRA: { path: 'fixture/tracker/token', literal: 'not-allowed' },
+        },
+        headers: {},
+        sessions: 'project',
+      },
+    ]),
+  ).toEqual([
+    'mcp.servers.0.env variable "BAD-NAME" is invalid',
+    'mcp.servers.0.env.EXTRA has unknown keys: literal',
+  ])
+
+  const missing = await resolveMcpServerWithConfigRead(
+    [
+      {
+        name: 'tracker',
+        kind: 'stdio',
+        command: 'tracker-mcp',
+        args: [],
+        env: { TRACKER_TOKEN: { path: 'fixture/tracker/token' } },
+        headers: {},
+        sessions: 'project',
+      },
+    ],
+    'tracker',
+    async () => undefined,
+  )
+  expect(missing).toEqual({
+    kind: 'refused',
+    path: 'fixture/tracker/token',
+    message: `config fixture/tracker/token is missing; run ${PLATFORM_SLUG} config set fixture/tracker/token`,
   })
 })

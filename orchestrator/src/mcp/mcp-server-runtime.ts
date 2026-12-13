@@ -12,7 +12,16 @@ import { runtimeConfigValueText } from '../config-store/runtime.ts'
 import type { Project } from '../project/projects.ts'
 import { projects } from '../project/projects.ts'
 
-type DeclaredMcpServer = { declaration: McpServerDeclaration; project: string }
+export type DeclaredMcpServer = { declaration: McpServerDeclaration; project: string }
+
+export type RuntimeMcpServerResolution =
+  | {
+      kind: 'resolved'
+      declaration: McpServerDeclaration
+      project: string
+      launch: Extract<McpServerResolution, { kind: 'resolved' }>['launch']
+    }
+  | Extract<McpServerResolution, { kind: 'refused' }>
 
 export async function runtimeMcpConfigValue(
   path: string,
@@ -45,6 +54,20 @@ export async function resolveRuntimeMcpServer(
     read?: (path: string, project: string) => Promise<string | undefined>
   } = {},
 ): Promise<McpServerResolution> {
+  const resolution = await resolveRuntimeMcpServerTarget(serverName, dependencies)
+  return resolution.kind === 'refused'
+    ? resolution
+    : { kind: 'resolved', launch: resolution.launch }
+}
+
+/** Resolve the unique declaration, its config owner, and its launch values together. */
+export async function resolveRuntimeMcpServerTarget(
+  serverName: string,
+  dependencies: {
+    declarations?: () => DeclaredMcpServer[]
+    read?: (path: string, project: string) => Promise<string | undefined>
+  } = {},
+): Promise<RuntimeMcpServerResolution> {
   const declared = (dependencies.declarations ?? registeredMcpServers)()
   const matching = declared.filter(({ declaration }) => declaration.name === serverName)
   if (matching.length > 1) {
@@ -61,7 +84,15 @@ export async function resolveRuntimeMcpServer(
   const read =
     dependencies.read ??
     (async (path: string, project: string) => runtimeMcpConfigValue(path, project))
-  return resolveMcpServerWithConfigRead(declarations, serverName, (path) =>
+  const resolution = await resolveMcpServerWithConfigRead(declarations, serverName, (path) =>
     read(path, selected.project),
   )
+  return resolution.kind === 'refused'
+    ? resolution
+    : {
+        kind: 'resolved',
+        declaration: selected.declaration,
+        project: selected.project,
+        launch: resolution.launch,
+      }
 }
