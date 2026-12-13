@@ -158,6 +158,12 @@ export const STATE_CLASSES: readonly StateClassDeclaration[] = [
     "This machine's delivery failures",
     PORTABLE_RULING,
   ),
+  machine(
+    'orchestrator',
+    'board_relay_attempt',
+    "This machine's board relay push attempts",
+    'the user, q8538: relay attempts are machine state',
+  ),
   hosted('orchestrator', 'board_receipt', 'board_receipt', 'Local board receipt mirror'),
   planned(
     'orchestrator',

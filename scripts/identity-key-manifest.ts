@@ -1,4 +1,4 @@
-import { BOARD_READER_EXTERNAL_IDENTIFIERS } from './identity-board-reader-manifest.ts'
+import * as boardReaderIdentity from './identity-board-reader-manifest.ts'
 import { INFRASTRUCTURE_IDENTITIES } from './identity-infrastructure-manifest.ts'
 import type { DisplayLabel, KeyManifests, KeyStore, ManifestColumn } from './identity-inventory.ts'
 import { PATCH_IDENTIFIERS } from './identity-patch-manifest.ts'
@@ -525,7 +525,7 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
   ...SESSION_EVENT_IDENTITY.externalIdentifiers,
   ...REFUSAL_OVERRIDE_IDENTITY.externalIdentifiers,
   ...REFUSAL_OVERRIDE_IDENTITY.hostedLegacy,
-  ...BOARD_READER_EXTERNAL_IDENTIFIERS,
+  ...boardReaderIdentity.BOARD_READER_EXTERNAL_IDENTIFIERS,
   ...TYPED_QUESTION_IDENTITY.externalIdentifiers,
   ...manifest('hosted', 'workflow instance discriminator, not a row reference', [
     'task_flow_stage.instance_id',
@@ -547,6 +547,7 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
     'board_claim.holder_session',
     'board_message.author_session',
     'board_reach_delivery.reader_session',
+    'board_relay_attempt.reader_session',
     'branch_landing_record.recording_session',
     'calibration.session_id',
     'contention.session_id',
@@ -925,6 +926,7 @@ const UUID_COLUMNS: readonly ManifestColumn[] = [
     'workflow_version.workflow_record_id',
     'workflow_version.space_id',
   ]),
+  ...boardReaderIdentity.BOARD_RELAY_ATTEMPT_UUIDS,
   ...QUESTION_UUID_COLUMNS,
   ...TYPED_QUESTION_IDENTITY.uuids,
   ...ROUTING_POOL_IDENTITY.uuids,

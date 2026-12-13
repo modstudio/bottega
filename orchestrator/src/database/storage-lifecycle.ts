@@ -200,6 +200,11 @@ export const orchestratorTableLifecycles: readonly TableLifecycle[] = [
     'journal',
     'orchestrator/src/board/board-reach.ts#reapBoardReach',
   ),
+  ...entries(
+    ['board_relay_attempt'],
+    'journal',
+    'orchestrator/src/board/board-relay-attempt-store.ts#reapBoardRelayAttempts',
+  ),
   ...entries(['board_hosted_adoption_ledger'], 'journal', null, 'outbox'),
   {
     store: 'orchestrator',

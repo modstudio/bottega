@@ -1930,6 +1930,14 @@
       "tag": "0250_board_socket_relay_delivery",
       "breakpoints": true,
       "compatibility": "fenced"
+    },
+    {
+      "idx": 251,
+      "version": "6",
+      "when": 1794758400025,
+      "tag": "0251_board_relay_attempt",
+      "breakpoints": true,
+      "compatibility": "additive"
     }
   ]
 }

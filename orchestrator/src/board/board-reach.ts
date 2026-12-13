@@ -24,11 +24,16 @@ import {
   bucketBoardReachDelay,
   bucketBoardReachPushDelay,
 } from './board-reach-delay.ts'
+import {
+  BOARD_REACH_RETENTION_HOURS,
+  countBoardRelayAttemptsSince,
+  reapBoardRelayAttempts,
+} from './board-relay-attempt-store.ts'
 import { BOARD_MESSAGE_COLUMNS, type MessageRow } from './board-store.ts'
 
 export const BOARD_REACH_DEFAULT_HOURS = 24
 export const BOARD_REACH_MAX_HOURS = 7 * 24
-export const BOARD_REACH_RETENTION_HOURS = 30 * 24
+export { BOARD_REACH_RETENTION_HOURS }
 
 const BOARD_REACH_DELIVERY_COLUMNS =
   'record_id,message_source,message_record_id,reader_session,reader_project,delivery_point,blocked_stop,audience,acknowledgement_required,purpose,posted_at,expires_at,session_started_at,posting_timing,concern,recorded_at'
@@ -294,7 +299,8 @@ export function reapBoardReach(clock = Date.now(), database: Database = db()): n
   return (
     database.query('DELETE FROM board_reach_delivery WHERE recorded_at<?').run(cutoff).changes +
     database.query('DELETE FROM board_reach_recording_failure WHERE recorded_at<?').run(cutoff)
-      .changes
+      .changes +
+    reapBoardRelayAttempts(clock, database)
   )
 }
 
@@ -559,6 +565,7 @@ export async function boardReachReport(
   const failures = database
     .query('SELECT COUNT(*) count FROM board_reach_recording_failure WHERE recorded_at>=?')
     .get(windowStart) as { count: number }
+  const relayAttempts = countBoardRelayAttemptsSince(windowStart, database)
   const rows = (
     database
       .query(
@@ -618,6 +625,7 @@ export async function boardReachReport(
     partial: recording.started_at > windowStart,
     recordingStartedAt: recording.started_at,
     recordingFailures: failures.count,
+    relayAttempts,
     totals: {
       ...totals,
       worstMessages: totals.worstMessages.map((message) => ({
@@ -641,6 +649,9 @@ export function renderBoardReach(report: Awaited<ReturnType<typeof boardReachRep
   const coverage = `Covered ${report.coveredFrom} to ${report.coveredTo}${report.partial ? ' (partial window)' : ''}. Recording failures: ${report.recordingFailures}.`
   const totals = report.totals
   const lines = [coverage]
+  lines.push(
+    `Relay attempts: delivered ${report.relayAttempts.delivered}, held ${report.relayAttempts.held}, denied ${report.relayAttempts.denied}, expired ${report.relayAttempts.expired}, no-status ${report.relayAttempts['no-status']}, socket-error ${report.relayAttempts['socket-error']}`,
+  )
   if (!report.rows.length)
     lines.push(
       `No board pushes recorded in this window. Recording has existed since ${report.recordingStartedAt}.`,

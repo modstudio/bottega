@@ -8,14 +8,28 @@ import { writableDb } from '../database/db.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { cachedRows, claimCachedHostedForPush } from './board-hosted-cache.ts'
 import { markBoardDeliveryDelivered } from './board-push-service.ts'
-import type { BoardRelayDeliveryPort } from './board-relay-delivery.ts'
+import { type BoardRelayAttempt, recordBoardRelayAttempt } from './board-relay-attempt-store.ts'
+import type { BoardRelayDeliveryPort, BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 import {
   type BoardRelayMessage,
   type BoardRelayReader,
   boardRelayBurst,
+  boardRelayDeliveryAction,
 } from './board-relay-policy.ts'
 
 export type BoardRelay = { afterSuccessfulPull(): Promise<void> }
+
+function recordBoardRelayAttemptSafely(
+  input: BoardRelayAttempt,
+  database: Database,
+  recordAttempt: typeof recordBoardRelayAttempt,
+): void {
+  try {
+    recordAttempt(input, database)
+  } catch {
+    // Attempt evidence is best effort; relay delivery and stamping must continue.
+  }
+}
 
 function relayReaders(database: Database): BoardRelayReader[] {
   return database
@@ -43,12 +57,25 @@ function relayMessage(
   }
 }
 
+async function relayDeliveryStatus(
+  delivery: BoardRelayDeliveryPort,
+  session: string,
+  notice: string,
+): Promise<BoardRelayDeliveryStatus> {
+  try {
+    return await delivery.deliver({ session, notice })
+  } catch {
+    return 'socket-error'
+  }
+}
+
 export function createBoardRelay(input: {
   delivery: BoardRelayDeliveryPort
   database?: Database
   clock?: () => number
   env?: Record<string, string | undefined>
   markDelivered?: typeof markBoardDeliveryDelivered
+  recordAttempt?: typeof recordBoardRelayAttempt
 }): BoardRelay {
   const seen = new Set<string>()
   const clock = input.clock ?? Date.now
@@ -85,15 +112,25 @@ export function createBoardRelay(input: {
           const burst = boardRelayBurst(facts, reader, readerSeen)
           if (!burst) continue
           for (const id of burst.messageIds) seen.add(`${reader.session}\0${id}`)
-          const status = await input.delivery.deliver({
-            session: reader.session,
-            notice: burst.notice,
-          })
-          if (status !== 'delivered') continue
+          const emissionId = randomUUID()
+          const status = await relayDeliveryStatus(input.delivery, reader.session, burst.notice)
+          const recordedAt = new Date(clock()).toISOString()
+          recordBoardRelayAttemptSafely(
+            {
+              emissionId,
+              readerSession: reader.session,
+              messageIds: burst.messageIds,
+              status,
+              recordedAt,
+            },
+            database,
+            input.recordAttempt ?? recordBoardRelayAttempt,
+          )
+          if (boardRelayDeliveryAction(status) === 'fall-back') continue
           await (input.markDelivered ?? markBoardDeliveryDelivered)({
             session: reader.session,
             ids: burst.messageIds,
-            emissionId: randomUUID(),
+            emissionId,
             deliveryPoint: 'socket-relay',
             database,
             env: input.env ?? process.env,
