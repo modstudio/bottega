@@ -13,3 +13,9 @@ export const BOARD_READER_EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
   ...localReaderSessions,
   { store: 'hosted', column: 'board_receipt.reader_session', reason },
 ]
+
+export const BOARD_RELAY_ATTEMPT_UUIDS: readonly ManifestColumn[] = [
+  'board_relay_attempt.emission_id',
+  'board_relay_attempt.message_record_id',
+  'board_relay_attempt.record_id',
+].map((column) => ({ store: 'orchestrator', column, reason: 'board relay attempt UUID' }))

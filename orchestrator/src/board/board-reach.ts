@@ -294,8 +294,14 @@ export function reapBoardReach(clock = Date.now(), database: Database = db()): n
   return (
     database.query('DELETE FROM board_reach_delivery WHERE recorded_at<?').run(cutoff).changes +
     database.query('DELETE FROM board_reach_recording_failure WHERE recorded_at<?').run(cutoff)
-      .changes
+      .changes +
+    reapBoardRelayAttempts(clock, database)
   )
+}
+
+export function reapBoardRelayAttempts(clock = Date.now(), database: Database = db()): number {
+  const cutoff = new Date(clock - BOARD_REACH_RETENTION_HOURS * 60 * 60 * 1_000).toISOString()
+  return database.query('DELETE FROM board_relay_attempt WHERE recorded_at<?').run(cutoff).changes
 }
 
 export function noteBoardReachRecordingFailure(database: Database, recordedAt: string): void {

@@ -12,14 +12,7 @@ test('board relay attempt migration records only the six delivery statuses', () 
        (record_id,emission_id,reader_session,message_source,message_record_id,status,recorded_at)
        VALUES (?,?,?,?,?,?,?)`,
     )
-    for (const status of [
-      'delivered',
-      'held',
-      'denied',
-      'expired',
-      'no-status',
-      'socket-error',
-    ])
+    for (const status of ['delivered', 'held', 'denied', 'expired', 'no-status', 'socket-error'])
       expect(() =>
         insert.run(
           newRecordId(),

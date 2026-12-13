@@ -4,11 +4,8 @@ import { newRecordId } from '../../../shared/record/schema.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import type { HostedBoardMessage } from '../record/record-board-contract.ts'
 import { BOARD_CACHE_OWNER_KEY } from './board-hosted-cache.ts'
-import {
-  createBoardRelay,
-  reapBoardRelayAttempts,
-  recordBoardRelayAttempt,
-} from './board-relay.ts'
+import { reapBoardRelayAttempts } from './board-reach.ts'
+import { createBoardRelay, recordBoardRelayAttempt } from './board-relay.ts'
 import type { BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
 const clock = Date.parse('2026-12-13T04:00:00.000Z')
@@ -166,16 +163,14 @@ test('a delivery exception for one reader does not stop the remaining readers', 
 
   expect(delivered).toEqual(['reader-b'])
   expect(
-    database
-      .query('SELECT reader_session AS reader,status FROM board_relay_attempt')
-      .all(),
+    database.query('SELECT reader_session AS reader,status FROM board_relay_attempt').all(),
   ).toEqual([{ reader: 'reader-b', status: 'held' }])
   database.close()
 })
 
 test('an attempt-write failure does not stop delivered stamping', async () => {
   const { database, messages } = fixture()
-  const marks: Array<{ emissionId: string; ids: string[] }> = []
+  const marks: Array<{ emissionId?: string; ids: string[] }> = []
   const relay = createBoardRelay({
     database,
     clock: () => clock,
@@ -192,7 +187,9 @@ test('an attempt-write failure does not stop delivered stamping', async () => {
 
   expect(marks).toHaveLength(1)
   expect(marks[0]!.ids).toEqual([messages[0]!.id])
-  expect(database.query('SELECT COUNT(*) count FROM board_relay_attempt').get()).toEqual({ count: 0 })
+  expect(database.query('SELECT COUNT(*) count FROM board_relay_attempt').get()).toEqual({
+    count: 0,
+  })
   expect(database.query('SELECT COUNT(*) count FROM board_reach_recording_failure').get()).toEqual({
     count: 1,
   })
@@ -253,6 +250,8 @@ test('relay attempt reaping uses the board reach journal retention', () => {
   )
 
   expect(reapBoardRelayAttempts(clock, database)).toBe(1)
-  expect(database.query('SELECT COUNT(*) count FROM board_relay_attempt').get()).toEqual({ count: 1 })
+  expect(database.query('SELECT COUNT(*) count FROM board_relay_attempt').get()).toEqual({
+    count: 1,
+  })
   database.close()
 })
