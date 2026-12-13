@@ -359,7 +359,6 @@ describe('the live ask channel always answers', () => {
       const outputs = `${first}\n${second}`
       for (const absent of absentMarkers) {
         expect(outputs).not.toContain(absent)
-        expect(`${outputs}\n${absent}`).toContain(absent)
       }
       expect(second).toContain('ask refresh offline')
     } finally {

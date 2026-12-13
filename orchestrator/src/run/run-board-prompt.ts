@@ -1,8 +1,8 @@
 // concern: run-board-prompt
 /** Adds addressed board context after a run row exists, without changing its compiled canon pack. */
+import { BOARD_CONTEXT_LINE } from '../../../shared/board-purpose.ts'
 import { claimRunBoardNotices } from '../board/board-delivery.ts'
 import {
-  BOARD_CONTEXT_LINE,
   BOARD_DELIVERY_MAX_CHARS,
   BOARD_DELIVERY_MAX_MESSAGES,
 } from '../board/board-render.ts'

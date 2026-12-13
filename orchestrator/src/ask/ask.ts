@@ -35,13 +35,13 @@ import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelconte
 import { StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/stdio'
 import { z } from 'zod'
 import { WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
+import { BOARD_CONTEXT_LINE } from '../../../shared/board-purpose.ts'
 import { WORKER_READ_TOOLS, type WorkerReadToolName } from '../../../shared/worker-read-tools.ts'
 import {
   BOARD_ASK_REFRESH_BUDGET_MS,
   claimRunBoardNotices,
   markRunBoardNoticesDelivered,
 } from '../board/board-delivery.ts'
-import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import {
   db,
   declareStoreBrokerChannel,

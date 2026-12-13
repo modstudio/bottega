@@ -3,6 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { BOARD_CONTEXT_LINE } from '../../../shared/board-purpose.ts'
 import { writableDb, writeTransaction } from '../database/db.ts'
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import type { HostedBoardClaim } from '../record/record-board-contract.ts'
@@ -42,7 +43,6 @@ import {
   recordBoardReach,
 } from './board-reach.ts'
 import {
-  BOARD_CONTEXT_LINE,
   type BoardDelivery,
   boardDeliveryForm,
   boardPendingCommand,

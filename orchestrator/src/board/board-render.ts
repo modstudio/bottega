@@ -1,4 +1,4 @@
-import { BOARD_CONTEXT_LINE, type BoardPurpose } from '../../../shared/board-purpose.ts'
+import type { BoardPurpose } from '../../../shared/board-purpose.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   BOARD_BODY_MAX_CHARS,
@@ -10,8 +10,6 @@ import type { BoardTag } from './board-tags.ts'
 
 export const quoteBoardBody = (value: string): string =>
   `> ${value.slice(0, BOARD_BODY_MAX_CHARS).replace(HEADER_BREAK, '\n> ')}`
-
-export { BOARD_CONTEXT_LINE }
 
 export function formatBoardSender(sender: string): string {
   if (!sender.startsWith('architect ')) return boardHeaderValue(sender)

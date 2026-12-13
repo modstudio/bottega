@@ -8,7 +8,7 @@ import {
 import { markRunBoardNoticesDelivered } from '../board/board-delivery.ts'
 import { BOARD_CACHE_OWNER_KEY } from '../board/board-hosted-cache.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from '../board/board-mode.ts'
-import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
+import { BOARD_CONTEXT_LINE } from '../../../shared/board-purpose.ts'
 import {
   claimRunNotices,
   markRunNoticesDelivered as markLocalRunNoticesDelivered,

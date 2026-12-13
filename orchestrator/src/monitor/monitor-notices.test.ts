@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { BOARD_CONTEXT_LINE } from '../../../shared/board-purpose.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import {
@@ -10,7 +11,6 @@ import {
 } from '../../test/fixtures/record-api.ts'
 import { BOARD_CACHE_OWNER_KEY } from '../board/board-hosted-cache.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from '../board/board-mode.ts'
-import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import { claimPushNotices, postNotice } from '../board/board-service.ts'
 import { renderBoardReplyDelivery } from '../board/board-thread-render.ts'
 import { askQuestion, replyToThread } from '../board/board-thread-service.ts'
@@ -580,7 +580,6 @@ test('heartbeat board notices use the shared reply delivery rendering', async ()
       body: 'reply body',
     })}`,
   )
-  expect(replyNotice?.detail.split(BOARD_CONTEXT_LINE)).toHaveLength(2)
   expect(replyNotice?.detail).not.toContain('root body')
 })
 

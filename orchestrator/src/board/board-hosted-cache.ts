@@ -786,19 +786,12 @@ function claimCachedHostedFromContext(
                 rootTitle: context.messagesById.get(message.threadRootId ?? '')?.title ?? '',
                 body: message.body,
               })
-            : message.kind === 'question'
-              ? renderBoardNoticeOneLine({
-                  id: message.id,
-                  title: message.title ?? '',
-                  sender: originText(message.origin),
-                  ackRequired: message.ackRequired,
-                })
-              : renderBoardNoticeOneLine({
-                  id: message.id,
-                  title: message.title ?? '',
-                  sender: originText(message.origin),
-                  ackRequired: message.ackRequired,
-                }),
+            : renderBoardNoticeOneLine({
+                id: message.id,
+                title: message.title ?? '',
+                sender: originText(message.origin),
+                ackRequired: message.ackRequired,
+              }),
         ackRequired: message.ackRequired,
         ackDeadline: message.ackDeadline,
         createdAt: message.createdAt,

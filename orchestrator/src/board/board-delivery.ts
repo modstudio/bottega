@@ -2,7 +2,7 @@
 /** Refreshes hosted state within each caller's budget, then combines it with local delivery. */
 
 import type { Database } from 'bun:sqlite'
-import type { BoardPurpose } from '../../../shared/board-purpose.ts'
+import { BOARD_CONTEXT_LINE, type BoardPurpose } from '../../../shared/board-purpose.ts'
 import { db, writableDb } from '../database/db.ts'
 
 import {
@@ -151,6 +151,11 @@ export async function readBoardNotices(
     refresh?: typeof refreshHostedBoard
   } = {},
 ) {
+  const withContextLine = (notices: BoardDeliveryNotice[]): BoardDeliveryNotice[] =>
+    notices.map((notice, index) => ({
+      ...notice,
+      text: index === 0 ? `${BOARD_CONTEXT_LINE}\n\n${notice.text}` : notice.text,
+    }))
   const env = input.env ?? process.env
   const refreshed = await (input.refresh ?? refreshHostedBoard)({
     budgetMs: input.budgetMs ?? BOARD_READ_REFRESH_BUDGET_MS,
@@ -158,7 +163,7 @@ export async function readBoardNotices(
     claims: true,
   })
   if (refreshed.status === 'local')
-    return { notices: readNotices(all, env).map(deliveryNotice), warning: null }
+    return { notices: withContextLine(readNotices(all, env).map(deliveryNotice)), warning: null }
   if (refreshed.status !== 'success' || refreshed.claimsError)
     throw new Error(
       hostedBoardStoppedMessage('read', refreshed, HOSTED_BOARD_PRODUCT_STOPPED_REMEDY),
@@ -175,7 +180,7 @@ export async function readBoardNotices(
     hosted.map((notice) => notice.id),
   )
   return {
-    notices: hosted.map(deliveryNotice),
+    notices: withContextLine(hosted.map(deliveryNotice)),
     warning: hostedBoardVerificationWarning(),
   }
 }
