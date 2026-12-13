@@ -2,8 +2,11 @@ import { expect, test } from 'bun:test'
 import { replacementConfigPath } from './config-path-replacements.ts'
 import * as operatorCredentials from './operator-credentials.ts'
 import {
+  RECORD_MIGRATE_OPERATOR_CREDENTIAL,
   type OperatorCredentialDefinition,
   operatorCredentialPath,
+  operatorCredentialRevealArgv,
+  operatorCredentialRevealCommand,
   operatorCredentialSetCommand,
 } from './operator-credentials.ts'
 
@@ -29,4 +32,23 @@ test('operator credentials use current display paths in their commands', () => {
     expect(replacementConfigPath(path)).toBe(path)
     expect(operatorCredentialSetCommand(definition)).toContain(path)
   }
+})
+
+test('the rendered reveal command preserves every argument through bash', () => {
+  const argv = ['bottega', 'release', 'run', 'bottega', '--rung', 'hosted-api']
+  const command = operatorCredentialRevealCommand(RECORD_MIGRATE_OPERATOR_CREDENTIAL, argv)
+  const result = Bun.spawnSync(
+    [
+      'bash',
+      '-c',
+      `bottega() { printf '%s\\n' "$@"; }; ${command}`,
+    ],
+    { stdout: 'pipe', stderr: 'pipe' },
+  )
+
+  expect(result.exitCode).toBe(0)
+  expect(result.stderr.toString()).toBe('')
+  expect(result.stdout.toString().trimEnd().split('\n')).toEqual(
+    operatorCredentialRevealArgv(RECORD_MIGRATE_OPERATOR_CREDENTIAL, argv),
+  )
 })

@@ -6,6 +6,7 @@ import { replacementConfigPath } from './config-path-replacements.ts'
 import { configVariable } from './config-store.ts'
 import { type CredentialMetadataFields, credentialIdentityPath } from './credential.ts'
 import { RECORD_MIGRATE_SECRET_NAME } from './record-migrate-secret.ts'
+import { shellQuote } from './shell-quote.ts'
 
 export type OperatorCredentialIdentity = Pick<
   CredentialMetadataFields,
@@ -61,4 +62,13 @@ export function operatorCredentialRevealArgv(
     'sh',
     ...argv,
   ]
+}
+
+export function operatorCredentialRevealCommand(
+  definition: OperatorCredentialDefinition,
+  argv: readonly string[],
+): string {
+  return [PLATFORM_SLUG, ...operatorCredentialRevealArgv(definition, argv)]
+    .map(shellQuote)
+    .join(' ')
 }
