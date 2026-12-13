@@ -14,3 +14,8 @@ const CONFIG_PATH_REPLACEMENTS: Readonly<Record<string, string>> = {
 export function replacementConfigPath(path: string): string {
   return CONFIG_PATH_REPLACEMENTS[path] ?? path
 }
+
+/** Return config paths retained only as inputs to the migration replacement table. */
+export function retiredConfigPaths(): readonly string[] {
+  return Object.keys(CONFIG_PATH_REPLACEMENTS)
+}

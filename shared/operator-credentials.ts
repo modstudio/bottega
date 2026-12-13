@@ -36,7 +36,7 @@ export function operatorCredentialSetCommand(definition: OperatorCredentialDefin
   return `${PLATFORM_SLUG} config set ${operatorCredentialPath(definition)} --project ${PLATFORM_SLUG}`
 }
 
-function operatorCredentialPath(definition: OperatorCredentialDefinition): string {
+export function operatorCredentialPath(definition: OperatorCredentialDefinition): string {
   const { provider, name, type } = definition.identity
   return replacementConfigPath(credentialIdentityPath(provider, name, type))
 }
