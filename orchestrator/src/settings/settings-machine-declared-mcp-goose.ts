@@ -3,6 +3,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { parse, stringify } from 'yaml'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
@@ -52,19 +53,22 @@ export function renderGooseDeclaredMcp(input: {
       detail: `refusing to overwrite unparseable YAML ${path}: ${String((error as Error).message ?? error)}`,
     }
   }
-  const managed = new Set(input.managedNames)
+  const currentExtensions = object(root.extensions)
+  const desiredExtensions = Object.fromEntries(
+    input.declared.map((owned) => [owned.server.name, gooseDeclaredMcpEntry(owned)]),
+  )
+  const managed = new Set([...input.managedNames, ...Object.keys(desiredExtensions)])
   const retained = Object.fromEntries(
-    Object.entries(object(root.extensions)).filter(([name]) => !managed.has(name)),
+    Object.entries(currentExtensions).filter(([name]) => !managed.has(name)),
   )
   root.extensions = {
     ...retained,
-    ...Object.fromEntries(
-      input.declared.map((owned) => [owned.server.name, gooseDeclaredMcpEntry(owned)]),
-    ),
+    ...desiredExtensions,
   }
   const rendered = stringify(root)
-  const current = existsSync(path) ? readFileSync(path, 'utf8') : ''
-  const changed = current !== rendered
+  const changed = [...managed].some(
+    (name) => !isDeepStrictEqual(currentExtensions[name], desiredExtensions[name]),
+  )
   if (changed && !input.check) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     writeFileSync(path, rendered, { mode: 0o600 })
