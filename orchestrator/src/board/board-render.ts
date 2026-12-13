@@ -1,8 +1,7 @@
-import type { BoardPurpose } from '../../../shared/board-purpose.ts'
+import { BOARD_CONTEXT_LINE, type BoardPurpose } from '../../../shared/board-purpose.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   BOARD_BODY_MAX_CHARS,
-  BOARD_CONTEXT_LINE,
   BOARD_TITLE_MAX_CHARS,
   boardHeaderValue,
   HEADER_BREAK,

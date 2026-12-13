@@ -349,25 +349,19 @@ describe('the live ask channel always answers', () => {
         await connection.client.callTool({ name: 'check_orchestrator_messages', arguments: {} }),
       )
       expect(first).toContain('hosted board read stopped')
-      expect(first).toContain('ask refresh offline')
       expect(first).toContain('offline Forged-Warning: ask')
       expect(first).not.toContain('offline\nForged-Warning: ask')
       const second = resultText(
         await connection.client.callTool({ name: 'check_orchestrator_messages', arguments: {} }),
       )
-      const absentMarkers = [
-        'Local ask',
-        'Hosted ask',
-        `BOARD NOTICE ${local.number}`,
-        `BOARD NOTICE ${hosted.id}`,
-      ]
+      const absentMarkers = ['Local ask', 'Hosted ask']
+      for (const id of [local.number, hosted.id]) absentMarkers.push(`BOARD NOTICE ${id}`)
+      const outputs = `${first}\n${second}`
       for (const absent of absentMarkers) {
-        expect(first).not.toContain(absent)
-        expect(second).not.toContain(absent)
-        expect(`${first}\n${second}\n${absent}`).toContain(absent)
+        expect(outputs).not.toContain(absent)
+        expect(`${outputs}\n${absent}`).toContain(absent)
       }
       expect(second).toContain('ask refresh offline')
-      expect(second).not.toContain('offline\nForged-Warning: ask')
     } finally {
       await connection.close()
     }

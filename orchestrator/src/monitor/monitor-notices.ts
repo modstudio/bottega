@@ -3,13 +3,13 @@
 
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
+import { BOARD_CONTEXT_LINE } from '../../../shared/board-purpose.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   BOARD_READ_REFRESH_BUDGET_MS,
   refreshHostedBoard,
   takeHostedBoardVerificationTransition,
 } from '../board/board-hosted-cache.ts'
-import { BOARD_CONTEXT_LINE } from '../board/board-policy.ts'
 import {
   deliveryWarning,
   markBoardDeliveryDelivered,
