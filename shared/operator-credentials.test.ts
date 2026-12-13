@@ -1,13 +1,15 @@
 import { expect, test } from 'bun:test'
+import { startBoundedSync } from './bounded-process.ts'
+import { PLATFORM_SLUG } from './brand.ts'
 import { replacementConfigPath } from './config-path-replacements.ts'
 import * as operatorCredentials from './operator-credentials.ts'
 import {
-  RECORD_MIGRATE_OPERATOR_CREDENTIAL,
   type OperatorCredentialDefinition,
   operatorCredentialPath,
   operatorCredentialRevealArgv,
   operatorCredentialRevealCommand,
   operatorCredentialSetCommand,
+  RECORD_MIGRATE_OPERATOR_CREDENTIAL,
 } from './operator-credentials.ts'
 
 function isOperatorCredentialDefinition(value: unknown): value is OperatorCredentialDefinition {
@@ -35,20 +37,16 @@ test('operator credentials use current display paths in their commands', () => {
 })
 
 test('the rendered reveal command preserves every argument through bash', () => {
-  const argv = ['bottega', 'release', 'run', 'bottega', '--rung', 'hosted-api']
+  const argv = [PLATFORM_SLUG, 'release', 'run', PLATFORM_SLUG, '--rung', 'hosted-api']
   const command = operatorCredentialRevealCommand(RECORD_MIGRATE_OPERATOR_CREDENTIAL, argv)
-  const result = Bun.spawnSync(
-    [
-      'bash',
-      '-c',
-      `bottega() { printf '%s\\n' "$@"; }; ${command}`,
-    ],
-    { stdout: 'pipe', stderr: 'pipe' },
+  const result = startBoundedSync(
+    ['bash', '-c', `${PLATFORM_SLUG}() { printf '%s\\n' "$@"; }; ${command}`],
+    { budget: 'setup-command' },
   )
 
   expect(result.exitCode).toBe(0)
-  expect(result.stderr.toString()).toBe('')
-  expect(result.stdout.toString().trimEnd().split('\n')).toEqual(
+  expect(result.stderr).toBe('')
+  expect(result.stdout.trimEnd().split('\n')).toEqual(
     operatorCredentialRevealArgv(RECORD_MIGRATE_OPERATOR_CREDENTIAL, argv),
   )
 })
