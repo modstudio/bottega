@@ -133,7 +133,6 @@ import {
 import { hostedDocWriteIdentity, resolvedDocWriteIdentity } from './doc-write-identity.ts'
 
 export type { DocWriteContext } from './doc-article-fields.ts'
-export { readOpenResumeAtAddress } from './doc-resume-list.ts'
 
 const getDoc = getDocStore
 const listDocs = listDocsStore

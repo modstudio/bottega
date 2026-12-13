@@ -23,6 +23,7 @@ export const sessionContextModules: SessionContextModule[] = [
     '../collect/result-output.ts',
     '../database/db.ts',
     '../doc/context-service.ts',
+    '../doc/doc-resume-list.ts',
     '../doc/docs.ts',
     '../harness-session/harness-session-decision.ts',
     '../harness-session/harness-session.ts',
