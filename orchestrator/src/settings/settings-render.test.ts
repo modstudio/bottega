@@ -20,6 +20,33 @@ const source = `{
 }
 `
 
+describe('Override rules', () => {
+  const rules = {
+    allow: ['old', 'Override(doc.word-limit)'],
+    ask: ['Override(agent.capacity-loss)'],
+    deny: [],
+  }
+
+  test('a render of a rule set holding Override rules writes none of them to the file', () => {
+    const rendered = renderOwnedSettingsFile(source, { permissions: rules, hooks: {}, envKeys: [] })
+    expect(rendered).not.toContain('Override(')
+    expect(parseSettingsFile(rendered).owned.permissions).toEqual({
+      allow: ['old'],
+      ask: [],
+      deny: [],
+    })
+  })
+
+  test('a fresh file gets none of them and the drift against the store ignores them', () => {
+    const owned = { permissions: rules, hooks: {}, envKeys: [] }
+    expect(renderOwnedSettingsFile('{}', owned)).not.toContain('Override(')
+    const file = parseSettingsFile(renderOwnedSettingsFile(source, owned)).owned
+    const drift = diffOwnedSettings(file, owned)
+    expect(drift.rules.allow).toEqual({ added: [], removed: [] })
+    expect(drift.rules.ask).toEqual({ added: [], removed: [] })
+  })
+})
+
 describe('renderOwnedSettingsFile', () => {
   test('replaces owned keys and byte-preserves the others in order', () => {
     const rendered = renderOwnedSettingsFile(source, {

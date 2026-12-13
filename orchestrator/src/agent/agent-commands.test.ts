@@ -187,7 +187,7 @@ test('agent set refuses capacity loss and records an allowed override', async ()
       log: () => {},
       setExitCode: () => {},
     }),
-  ).rejects.toThrow('refusal: refusal-override.user-only')
+  ).rejects.toThrow('refusal: refusal-override.agent-refused')
   expect(db().query("SELECT model FROM agent WHERE name='codex'").get()).toEqual(current)
 
   installOverrideRequest({

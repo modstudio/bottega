@@ -152,7 +152,7 @@ test('a bypass override does not adopt an unproven owner', () => {
       actor: 'successor',
       ...unprovenOwner,
     }),
-  ).toThrow('refusal: refusal-override.user-only')
+  ).toThrow('refusal: refusal-override.agent-refused')
 })
 
 test('cut-off adopts only when recent last_seen is the sole reason liveness is unknown', () => {

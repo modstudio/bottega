@@ -2,6 +2,7 @@
 /** Pure settings-file parse, render, and drift. Must not know filesystems, stores, commands, or transports. */
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../../shared/canonical-json.ts'
+import { isOverrideRule } from '../../../shared/override-rule.ts'
 import {
   AUTO_MODE_LISTS,
   type AutoModeList,
@@ -166,7 +167,7 @@ function fingerprintValue(value: string): string {
 
 export function diffOwnedSettings(file: OwnedSettings, store: OwnedSettings): SettingsDrift {
   const fileLists = permissionLists(file.permissions)
-  const storeLists = permissionLists(store.permissions)
+  const storeLists = permissionLists(withoutOverrideRules(store.permissions))
   const rules = Object.fromEntries(
     PERMISSION_LISTS.map((name) => [
       name,
@@ -318,8 +319,21 @@ function insertOwnedKeys(
   return `${text.slice(0, last.valueEnd)}${comma}\n${inserted}${text.slice(parsed.close)}`
 }
 
+/** What a harness file carries for one owned key; Override rules are Bottega's own and are never written to a harness. */
 function ownedValue(owned: OwnedSettings, name: (typeof OWNED_KEYS)[number]): unknown {
-  return owned[name]
+  return name === 'permissions' ? withoutOverrideRules(owned.permissions) : owned[name]
+}
+
+function withoutOverrideRules(permissions: unknown): unknown {
+  if (!isPlainObject(permissions)) return permissions
+  return Object.fromEntries(
+    Object.entries(permissions).map(([list, rules]) => [
+      list,
+      Array.isArray(rules)
+        ? rules.filter((rule) => typeof rule !== 'string' || !isOverrideRule(rule))
+        : rules,
+    ]),
+  )
 }
 
 function locateObject(text: string): {

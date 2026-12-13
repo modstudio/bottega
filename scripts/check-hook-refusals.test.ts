@@ -6,7 +6,6 @@ const DENY = `print(json.dumps({"hookSpecificOutput": {"permissionDecision": "de
 const never = (hook: string, over: Partial<HookRefusal> = {}): HookRefusal => ({
   code: 'hook.fixture-refused',
   hook,
-  policy: 'never',
   subjectKind: null,
   condition: 'a fixture',
   reason: 'a fixture never passes',
@@ -15,7 +14,6 @@ const never = (hook: string, over: Partial<HookRefusal> = {}): HookRefusal => ({
 const passable = (hook: string): HookRefusal => ({
   code: 'hook.fixture-passable',
   hook,
-  policy: 'bypassable',
   subjectKind: 'branch',
   condition: 'a fixture',
   remedy: '{bin} --override {code} override grant --subject-id {id}',
@@ -25,7 +23,7 @@ describe('hookRefusalFindings', () => {
   test('fails a fixture hook that refuses without a registry entry', () => {
     const findings = hookRefusalFindings({ 'orchestrator/hooks/fixture.py': DENY }, [])
     expect(findings).toEqual([
-      'orchestrator/hooks/fixture.py: can refuse but is not classified in shared/hook-refusals.json; add an entry with a policy and, for never, a reason',
+      'orchestrator/hooks/fixture.py: can refuse but is not classified in shared/hook-refusals.json; add an entry with a subjectKind and remedy, or with a reason and no subjectKind',
     ])
   })
 
@@ -45,7 +43,7 @@ describe('hookRefusalFindings', () => {
     const file = 'orchestrator/hooks/fixture.py'
     expect(hookRefusalFindings({ [file]: DENY }, [never(file)])).toEqual([])
     expect(hookRefusalFindings({ [file]: DENY }, [never(file, { reason: ' ' })])).toEqual([
-      'hook.fixture-refused: a never entry needs a one-line reason',
+      'hook.fixture-refused: an entry with no subjectKind needs a one-line reason',
     ])
   })
 

@@ -27,7 +27,7 @@ import {
 } from './refusal-override-request.ts'
 import { findUnspentRefusalOverride } from './refusal-override-spend.ts'
 
-const USER_ONLY = 'workflow.floor-unmet'
+const USER_ONLY = 'database.runs-in-flight'
 const BYPASSABLE = 'pull-request.triage-incomplete'
 const UNDECLARED = 'dispatch.unbound-run'
 const subject = { kind: 'branch', id: 'fixture:DEV-1@tip' }
@@ -92,7 +92,7 @@ afterEach(() => installOverrideRequest(null))
 test('a coded refusal passes once on one subject and writes one record', () => {
   const database = store()
   installOverrideRequest(request())
-  expect(passRefusal(BYPASSABLE, subject, database, 'bypassable')).toBe(true)
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(true)
   expect(rows(database)).toEqual([
     { code: BYPASSABLE, type: 'bypass', subject_id: subject.id, ruling_id: null },
   ])
@@ -102,67 +102,85 @@ test('a coded refusal passes once on one subject and writes one record', () => {
 test('a second use of the same pass is refused and writes nothing more', () => {
   const database = store()
   installOverrideRequest(request())
-  passRefusal(BYPASSABLE, subject, database, 'bypassable')
-  expect(() =>
-    passRefusal(BYPASSABLE, { kind: 'branch', id: 'other' }, database, 'bypassable'),
-  ).toThrow(/refusal: refusal-override\.pass-spent[\s\S]*cleared by:/)
+  passRefusal(BYPASSABLE, subject, database)
+  expect(() => passRefusal(BYPASSABLE, { kind: 'branch', id: 'other' }, database)).toThrow(
+    /refusal: refusal-override\.pass-spent[\s\S]*cleared by:/,
+  )
   expect(rows(database)).toHaveLength(1)
 })
 
 test('no request, or a request for another code, leaves the refusal standing', () => {
   const database = store()
-  expect(passRefusal(BYPASSABLE, subject, database, 'bypassable')).toBe(false)
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(false)
   installOverrideRequest(request({ code: UNDECLARED }))
-  expect(passRefusal(BYPASSABLE, subject, database, 'bypassable')).toBe(false)
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(false)
   expect(rows(database)).toEqual([])
 })
 
-test('a user-only refusal refuses an agent bypass and records nothing', () => {
+test('an ask refusal refuses an agent bypass and records nothing', () => {
   const database = store()
   installOverrideRequest(request({ code: USER_ONLY }))
-  expect(() => passRefusal(USER_ONLY, subject, database, 'bypassable')).toThrow(
-    /refusal: refusal-override\.user-only/,
+  expect(() => passRefusal(USER_ONLY, subject, database)).toThrow(
+    /refusal: refusal-override\.agent-refused/,
   )
   expect(rows(database)).toEqual([])
 })
 
-test('a code with no declared policy follows the bypass default', () => {
-  const undeclared = (bypassDefault: 'user-only' | 'bypassable') =>
-    decideRefusalPass({
-      code: UNDECLARED,
-      type: 'bypass',
-      declared: undefined,
-      bypassDefault,
-    })
-  expect(undeclared('user-only').pass).toBe(false)
-  expect(undeclared('bypassable').pass).toBe(true)
+test('allow lets an agent pass, ask refuses it and lets the user pass, deny refuses both', () => {
+  const decide = (type: 'user' | 'bypass', actors: 'allow' | 'ask' | 'deny') =>
+    decideRefusalPass({ code: UNDECLARED, type, actors })
+  expect(decide('bypass', 'allow').pass).toBe(true)
+  expect(decide('user', 'allow').pass).toBe(true)
+  const asked = decide('bypass', 'ask')
+  expect(asked.pass).toBe(false)
+  if (!asked.pass) expect(asked.refusal.code).toBe('refusal-override.agent-refused')
+  expect(decide('user', 'ask').pass).toBe(true)
+  for (const type of ['user', 'bypass'] as const) {
+    const denied = decide(type, 'deny')
+    expect(denied.pass).toBe(false)
+    if (!denied.pass) {
+      expect(denied.refusal.code).toBe('refusal-override.denied')
+      expect(
+        denied.refusal.remedies[0]?.kind === 'edit' ? denied.refusal.remedies[0].text : '',
+      ).toContain('machine settings permission remove')
+    }
+  }
+})
+
+test('a stored deny rule refuses an override that reaches the pass and records nothing', () => {
+  const database = store()
+  installOverrideRequest(request(), undefined, 'deny')
+  expect(() => passRefusal(BYPASSABLE, subject, database)).toThrow(
+    /refusal: refusal-override\.denied/,
+  )
+  expect(rows(database)).toEqual([])
 })
 
 test.each([
-  'dispatch.unbound-run',
   'session.adopt-owner-unproven',
-  'session.heartbeat-unarmed',
+  'agent.capacity-loss',
+  'database.runs-in-flight',
 ] as const)(
-  '%s is user-only: a bypass override is refused and records nothing, a user override passes',
+  '%s is ask by default: an agent override is refused and records nothing, a user override passes',
   (code) => {
     const database = store()
     installOverrideRequest(request({ code }))
-    expect(() => passRefusal(code, subject, database, 'bypassable')).toThrow(
-      /refusal: refusal-override\.user-only/,
+    expect(() => passRefusal(code, subject, database)).toThrow(
+      /refusal: refusal-override\.agent-refused/,
     )
     expect(rows(database)).toEqual([])
     installOverrideRequest(request({ code, type: 'user', rulingId: newRecordId() }))
-    expect(passRefusal(code, subject, database, 'bypassable')).toBe(true)
+    expect(passRefusal(code, subject, database)).toBe(true)
     expect(rows(database)).toHaveLength(1)
   },
 )
 
-test('a user override passes a user-only refusal, and a ruling passes exactly one refusal', () => {
+test('a user override passes an ask refusal, and a ruling passes exactly one refusal', () => {
   const database = store()
   installOverrideRequest(request({ code: USER_ONLY, type: 'user', rulingId: 'ruling-1' }))
-  expect(passRefusal(USER_ONLY, subject, database, 'user-only')).toBe(true)
+  expect(passRefusal(USER_ONLY, subject, database)).toBe(true)
   installOverrideRequest(request({ code: BYPASSABLE, type: 'user', rulingId: 'ruling-1' }))
-  expect(() => passRefusal(BYPASSABLE, subject, database, 'user-only')).toThrow(
+  expect(() => passRefusal(BYPASSABLE, subject, database)).toThrow(
     /refusal: refusal-override\.ruling-spent/,
   )
   expect(rows(database)).toHaveLength(1)
@@ -227,7 +245,7 @@ test('an invocation without override flags clears a pass installed earlier', asy
   await applyOverrideFlags({}, () => {
     throw new Error('no flags means the store is never opened')
   })
-  expect(passRefusal(BYPASSABLE, subject, store(), 'bypassable')).toBe(false)
+  expect(passRefusal(BYPASSABLE, subject, store())).toBe(false)
 })
 
 test('a call that is not the request opens nothing, not even a fenced store', () => {
@@ -246,7 +264,7 @@ const lookupFor = (code: string, id: string) => ({ code, subjectKind: subject.ki
 /** Seeds one unspent pass for a code and subject through the record path the grant verb uses. */
 function grantPass(database: Database, code: typeof BYPASSABLE, id: string): string {
   installOverrideRequest(request({ code }))
-  expect(recordRequestedPass(code, { kind: subject.kind, id }, database, 'bypassable')).toBe(true)
+  expect(recordRequestedPass(code, { kind: subject.kind, id }, database)).toBe(true)
   installOverrideRequest(null)
   const recordId = findUnspentRefusalOverride(database, lookupFor(code, id))
   if (recordId === null) throw new Error('the grant left no unspent pass')
@@ -276,7 +294,7 @@ test('an ambient request wins over a recorded pass and leaves it unspent', () =>
   const database = store()
   const seeded = grantPass(database, BYPASSABLE, subject.id)
   installOverrideRequest(request())
-  expect(passRefusal(BYPASSABLE, subject, database, 'bypassable')).toBe(true)
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(true)
   installOverrideRequest(null)
   expect(rows(database)).toHaveLength(2)
   expect(findUnspentRefusalOverride(database, lookupFor(BYPASSABLE, subject.id))).toBe(seeded)
@@ -288,7 +306,7 @@ test('an ambient request wins over a recorded pass and leaves it unspent', () =>
 test('a pass the command line already used is recorded spent and leaves nothing for a later call', () => {
   const database = store()
   installOverrideRequest(request())
-  expect(passRefusal(BYPASSABLE, subject, database, 'bypassable')).toBe(true)
+  expect(passRefusal(BYPASSABLE, subject, database)).toBe(true)
   installOverrideRequest(null)
   expect(rows(database)).toHaveLength(1)
   expect(findUnspentRefusalOverride(database, lookupFor(BYPASSABLE, subject.id))).toBeNull()
@@ -375,7 +393,7 @@ test('a stated disposition is recorded on the row, and a user override ignores i
     await buildOverrideRequest(database, { ...flags, disposition: 'disproportionate' }),
     { list: async () => [], file: async () => undefined },
   )
-  passRefusal(BYPASSABLE, subject, database, 'bypassable')
+  passRefusal(BYPASSABLE, subject, database)
   const ruling = seedQuestion(90210)
   installOverrideRequest(
     await buildOverrideRequest(db(), {
@@ -384,7 +402,7 @@ test('a stated disposition is recorded on the row, and a user override ignores i
       disposition: 'false-positive',
     }),
   )
-  passRefusal(BYPASSABLE, { kind: 'branch', id: 'second' }, database, 'bypassable')
+  passRefusal(BYPASSABLE, { kind: 'branch', id: 'second' }, database)
   expect(
     database.query('SELECT type,disposition,ruling_id FROM refusal_override ORDER BY rowid').all(),
   ).toEqual([
@@ -425,7 +443,7 @@ test('a judged-wrong bypass files one note, a repeat adds a sighting, and others
   const database = store()
   const first = recordingNotes()
   installOverrideRequest(request({ disposition: 'false-positive' }), first.port)
-  expect(passRefusal(BYPASSABLE, { kind: 'branch', id: 'one' }, database, 'bypassable')).toBe(true)
+  expect(passRefusal(BYPASSABLE, { kind: 'branch', id: 'one' }, database)).toBe(true)
   await settle(first.calls, 1)
   expect(first.calls).toHaveLength(1)
   expect(first.calls[0]).toMatchObject({ new: true })
@@ -435,19 +453,19 @@ test('a judged-wrong bypass files one note, a repeat adds a sighting, and others
     { label: 'N-1', text: `Refusal ${BYPASSABLE} is bypassed as false-positive by agents: x` },
   ])
   installOverrideRequest(request({ disposition: 'false-positive' }), second.port)
-  passRefusal(BYPASSABLE, { kind: 'branch', id: 'two' }, database, 'bypassable')
+  passRefusal(BYPASSABLE, { kind: 'branch', id: 'two' }, database)
   await settle(second.calls, 1)
   expect(second.calls).toHaveLength(1)
   expect(second.calls[0]).toMatchObject({ same_as: 'N-1' })
 
   const none = recordingNotes()
   installOverrideRequest(request({ disposition: 'accepted' }), none.port)
-  passRefusal(BYPASSABLE, { kind: 'branch', id: 'three' }, database, 'bypassable')
+  passRefusal(BYPASSABLE, { kind: 'branch', id: 'three' }, database)
   installOverrideRequest(
     request({ type: 'user', disposition: 'false-positive', rulingId: seedQuestion(5) }),
     none.port,
   )
-  passRefusal(BYPASSABLE, { kind: 'branch', id: 'four' }, database, 'bypassable')
+  passRefusal(BYPASSABLE, { kind: 'branch', id: 'four' }, database)
   await settle(none.calls, 1)
   expect(none.calls).toHaveLength(0)
 })
