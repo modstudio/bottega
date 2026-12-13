@@ -502,7 +502,6 @@ describe('record API doc write refusals', () => {
         slug: string
         body: string
         delivery: 'inject' | 'demand'
-        forceInject?: string
       }) => {
         const { refuseDocWrite } = await import('../doc/doc-write-allowed.ts')
         const { RecordDocError } = await import('./record-docs.ts')
@@ -512,7 +511,6 @@ describe('record API doc write refusals', () => {
           slug: input.slug,
           body: input.body,
           delivery: input.delivery,
-          forceInject: input.forceInject,
           packBytes: 0,
           globalCanonSlugs: ['.agents/rules/shared.md'],
           projectCanonSlugs: [],
@@ -549,7 +547,7 @@ describe('record API doc write refusals', () => {
     })
   })
 
-  test('refuses oversized inject', async () => {
+  test('accepts an oversized inject write the adapter already passed', async () => {
     const response = await put({
       scope: 'job',
       subject: 'understand',
@@ -557,10 +555,7 @@ describe('record API doc write refusals', () => {
       body: 'x'.repeat(9 * 1024),
       delivery: 'inject',
     })
-    expect(response.status).toBe(400)
-    expect(await response.json()).toMatchObject({
-      error: expect.stringContaining('threshold is 8192 bytes'),
-    })
+    expect(response.status).toBe(200)
   })
 
   test('refuses a colliding canon path', async () => {

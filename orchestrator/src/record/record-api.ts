@@ -218,7 +218,6 @@ type RecordApiDeps = RecordSessionRouteDeps &
         reason: string
         author: string
         sessionId?: string | null
-        forceInject?: string
         op?: RecordDocRevision['op']
         at?: string
         id?: string

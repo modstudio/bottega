@@ -609,7 +609,6 @@ export function createMemoryRecordApiClient(
         slug: input.slug,
         body: input.body,
         delivery: input.delivery,
-        forceInject: input.forceInject,
         packBytes: 0,
         globalCanonSlugs: [...docs.values()]
           .filter((doc) => doc.scope === 'canon' && doc.subject === null && !doc.deletedAt)

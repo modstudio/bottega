@@ -32,7 +32,6 @@ export type RecordDocWriteInput = { url: string } & TenantPrincipal & {
     reason: string
     author: string
     sessionId?: string | null
-    forceInject?: string
     op?: DocRevisionOp
     at?: string
     id?: string

@@ -34,7 +34,7 @@ import { recordDocArticleCompatibilityRefusal } from '../record/record-doc-trans
 import { applyRecordReadAuthority } from '../record/record-read-authority.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { RefusalError } from '../refusal-error.ts'
-import { overrideRequestFacts, passRefusal } from '../refusal-override/refusal-override-pass.ts'
+import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { isPassableRefusalCode } from '../refusal-override/refusal-override-policy.ts'
 import {
   assertLocalArticleDelivery,
@@ -557,7 +557,6 @@ async function writeDocWithOp(
         replacementSlug: lifecycle.replacementSlug,
         projectName,
         ...hostedDocWriteIdentity(identity),
-        forceInject: overrideRequestFacts('doc.oversized-inject')?.reason,
         op: hostedDocWriteOperation(requestedOp, prior, input.expectedRevision),
         id: prior?.record_id ?? undefined,
         expectedRevision: input.expectedRevision ?? prior?.revision ?? undefined,

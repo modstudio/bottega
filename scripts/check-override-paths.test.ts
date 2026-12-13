@@ -98,3 +98,10 @@ test('the ratchet refuses a rise and an unrecorded fall', () => {
     'override path baseline may only shrink; lower count in scripts/quality/override-paths.json from 2 to 1',
   ])
 })
+
+test('the removed forceInject identifier is found in production and allowed in the removed-flag registry', () => {
+  const body = `export const input = { forceInject: 'x' }`
+  expect(find({ 'orchestrator/src/doc/example.ts': body }).options).toHaveLength(1)
+  expect(find({ 'orchestrator/src/commands/removed-bypass-flags.ts': body }).options).toEqual([])
+  expect(find({ 'orchestrator/src/doc/example.test.ts': body }).options).toEqual([])
+})

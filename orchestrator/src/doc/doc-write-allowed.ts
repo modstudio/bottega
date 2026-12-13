@@ -402,14 +402,13 @@ export function refuseOversizedInject(input: {
   scope: string
   delivery: DocDelivery
   body: string
-  forceInject?: string
   packBytes: number
   refusalSubject?: { kind: string; id: string }
 }): Refusal | null {
   if (input.scope === 'canon') return null
   if (input.delivery !== 'inject') return null
   const bytes = Buffer.byteLength(input.body)
-  if (bytes <= MAX_INJECT_DOC_BYTES || input.forceInject?.trim()) return null
+  if (bytes <= MAX_INJECT_DOC_BYTES) return null
   const headroom = DEFAULT_PACK_BYTES - input.packBytes
   return refusal(
     'doc.oversized-inject',
@@ -523,7 +522,6 @@ export function refuseDocWrite(input: {
   slug: string
   body: string
   delivery: DocDelivery
-  forceInject?: string
   packBytes: number
   globalCanonSlugs: string[]
   projectCanonSlugs: string[]
@@ -534,10 +532,8 @@ export function refuseDocWrite(input: {
   sourceTexts?: CanonSourceText[]
   allowCanonBootstrap?: boolean
 }): string | null {
-  const oversizedInject = refuseOversizedInject(input)
   return (
     refuseProjectOrGlobalInject(input.scope, input.delivery) ??
-    (oversizedInject ? renderRefusal(oversizedInject) : null) ??
     refuseSettingsBody(input.scope, input.body) ??
     refuseCanonPathCollision({
       scope: input.scope,

@@ -246,7 +246,6 @@ export async function upsertRecordDoc(
         slug: input.slug,
         body: input.body,
         delivery,
-        forceInject: input.forceInject,
         packBytes: 0,
         ...facts,
       }),
