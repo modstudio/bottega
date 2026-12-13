@@ -156,6 +156,8 @@ export const PLATFORM_COMMAND_WORDS = [
   'gate test-substance',
   'gate test-substance help',
   'gate test-substance judge',
+  'lineage',
+  'lineage check',
   'machine',
   'machine anchor',
   'machine approve',

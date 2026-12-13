@@ -52,6 +52,7 @@ export function register(program: Command): void {
     .command('lineage')
     .description('check whether evidence recorded at one commit still stands for another')
     .command('check')
+    .description('report the relation and coverage answer for two commits')
     .requiredOption('--evidence <commit>', 'commit where the evidence was recorded')
     .requiredOption('--target <commit>', 'commit the evidence must cover')
     .requiredOption('--kind <kind>', `evidence kind: ${LINEAGE_KINDS.join(', ')}`)

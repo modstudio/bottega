@@ -491,6 +491,66 @@ function checkIncomingReleaseLineage(input: {
   }
 }
 
+type IncomingRungFacts = {
+  proved: Map<string, string | null>
+  contains: Map<string, boolean>
+  isAncestor: Map<string, boolean>
+  requiredSinceLive: Map<string, boolean>
+}
+
+async function gatherIncomingRungFacts(input: {
+  project: ReleaseGuardProject
+  rung: string
+  rungs: readonly RequiredReleaseRung[]
+  incoming: string
+  entryClosure: EntryClosure
+  dependencies: IncomingRequiredRungDependencies
+  facts: IncomingRungFacts
+}): Promise<string | null> {
+  const evidence = await input.dependencies.newestLive(input.project, input.rung)
+  if (typeof evidence === 'object' && evidence !== null)
+    return `cannot tell whether required rung ${input.rung} covers incoming commit ${input.incoming}: ${evidence.cannotTell}; establish it with ${evidence.establishingCommand}`
+  const commit = evidence
+  input.facts.proved.set(input.rung, commit)
+  if (commit && input.dependencies.lineage) {
+    const { checked, requiredChanged } = checkIncomingReleaseLineage({
+      ...input,
+      commit,
+    })
+    recordLineageDecision({
+      evidence: commit,
+      target: input.incoming,
+      kind: 'release',
+      result: checked,
+    })
+    if (checked.answer === 'cannot-tell')
+      return `cannot tell whether required rung ${input.rung} covers incoming commit ${input.incoming}: ${checked.reason}; establish it with ${checked.establishingCommand}`
+    input.facts.contains.set(input.rung, checked.answer === 'covered')
+    input.facts.isAncestor.set(input.rung, checked.relation === 'target-descends')
+    input.facts.requiredSinceLive.set(input.rung, requiredChanged ?? true)
+    return null
+  }
+  input.facts.contains.set(
+    input.rung,
+    Boolean(commit && input.dependencies.contains(input.project, input.incoming, commit)),
+  )
+  const commitIsAncestor = Boolean(
+    commit && input.dependencies.contains(input.project, commit, input.incoming),
+  )
+  input.facts.isAncestor.set(input.rung, commitIsAncestor)
+  if (commit && commitIsAncestor) {
+    input.facts.requiredSinceLive.set(
+      input.rung,
+      decideRequiredRungs(
+        input.rungs,
+        input.dependencies.changedPaths(input.project, commit, input.incoming),
+        input.entryClosure,
+      ).includes(input.rung),
+    )
+  }
+  return null
+}
+
 /** Gather release facts for the machine-update boundary inside the release concern. */
 export async function incomingRequiredRungGuard(
   project: ReleaseGuardProject,
@@ -518,68 +578,32 @@ export async function incomingRequiredRungGuard(
       canDeployRungFromReleaseTree(project, rung)
     )
   })
-  const proved = new Map<string, string | null>()
-  const contains = new Map<string, boolean>()
-  const isAncestor = new Map<string, boolean>()
-  const requiredSinceLive = new Map<string, boolean>()
+  const facts: IncomingRungFacts = {
+    proved: new Map(),
+    contains: new Map(),
+    isAncestor: new Map(),
+    requiredSinceLive: new Map(),
+  }
   for (const rung of requiredRungs) {
-    const evidence = await dependencies.newestLive(project, rung)
-    if (typeof evidence === 'object' && evidence !== null) {
-      const warning = `cannot tell whether required rung ${rung} covers incoming commit ${incoming}: ${evidence.cannotTell}; establish it with ${evidence.establishingCommand}`
-      return { refusal: null, warning, elapsedMs: dependencies.now() - started }
-    }
-    const commit = evidence
-    proved.set(rung, commit)
-    if (commit && dependencies.lineage) {
-      const { checked, requiredChanged } = checkIncomingReleaseLineage({
-        project,
-        rung,
-        rungs,
-        commit,
-        incoming,
-        entryClosure,
-        dependencies,
-      })
-      recordLineageDecision({
-        evidence: commit,
-        target: incoming,
-        kind: 'release',
-        result: checked,
-      })
-      if (checked.answer === 'cannot-tell') {
-        return {
-          refusal: null,
-          warning: `cannot tell whether required rung ${rung} covers incoming commit ${incoming}: ${checked.reason}; establish it with ${checked.establishingCommand}`,
-          elapsedMs: dependencies.now() - started,
-        }
-      }
-      contains.set(rung, checked.answer === 'covered')
-      isAncestor.set(rung, checked.relation === 'target-descends')
-      requiredSinceLive.set(rung, requiredChanged ?? true)
-      continue
-    }
-    contains.set(rung, Boolean(commit && dependencies.contains(project, incoming, commit)))
-    const commitIsAncestor = Boolean(commit && dependencies.contains(project, commit, incoming))
-    isAncestor.set(rung, commitIsAncestor)
-    if (commit && commitIsAncestor) {
-      requiredSinceLive.set(
-        rung,
-        decideRequiredRungs(
-          rungs,
-          dependencies.changedPaths(project, commit, incoming),
-          entryClosure,
-        ).includes(rung),
-      )
-    }
+    const warning = await gatherIncomingRungFacts({
+      project,
+      rung,
+      rungs,
+      incoming,
+      entryClosure,
+      dependencies,
+      facts,
+    })
+    if (warning) return { refusal: null, warning, elapsedMs: dependencies.now() - started }
   }
   return {
     refusal: machineUpdateRungRefusal({
       incomingCommit: incoming,
       requiredRungs,
-      provedCommits: proved,
-      liveContainsIncoming: contains,
-      liveIsAncestorOfIncoming: isAncestor,
-      requiredSinceLive,
+      provedCommits: facts.proved,
+      liveContainsIncoming: facts.contains,
+      liveIsAncestorOfIncoming: facts.isAncestor,
+      requiredSinceLive: facts.requiredSinceLive,
       project: project.name,
     }),
     elapsedMs: dependencies.now() - started,
