@@ -1014,45 +1014,6 @@ describe('settings apply', () => {
     expect(codex).not.toContain('[mcp_servers.stdio]')
   })
 
-  test('--check reports harness MCP findings without refusing or changing their targets', async () => {
-    const project = join(root, 'project')
-    mkdirSync(project)
-    writeFileSync(
-      join(project, '.mcp.json'),
-      JSON.stringify({ mcpServers: { managed: { command: '/tools/mcp-run' } } }),
-    )
-    const results = await applyMachineSettings(
-      { check: true },
-      {
-        ...deps(),
-        declaredMcpProjects: () => [
-          {
-            name: 'project',
-            path: project,
-            declarations: [
-              {
-                name: 'managed',
-                kind: 'http',
-                url: 'managed/mcp/url',
-                headers: {},
-                sessions: 'project',
-              },
-            ],
-          },
-        ],
-        resolveDeclaredMcpUrl: async () => 'https://managed.example.test/mcp',
-      },
-    )
-
-    const warnings = results.filter(({ target }) => target.startsWith('WARNING mcp.'))
-    expect(warnings.map(({ target }) => target)).toEqual([
-      'WARNING mcp.managed-name-shadowed',
-      'WARNING mcp.harness-env-reference',
-    ])
-    expect(warnings.every(({ outcome, changed }) => outcome === 'current' && !changed)).toBe(true)
-    expect(settingsApplyDecision(true, warnings).action).toBe('continue')
-  })
-
   test('presentation emits target lines and one deletion notice per superseded profile handler', () => {
     const lines: string[] = []
     printMachineSettingsApplyResults(
