@@ -366,7 +366,10 @@ const recordCoreRouter = t.router({
     )
     .mutation(async ({ ctx, input }) => {
       const client = recordClient(ctx)
-      if (isOversizedInject({ ...input, delivery: await effectiveSaveDelivery(client, input) })) {
+      if (
+        isOversizedInject({ ...input, delivery: 'inject' }) &&
+        (await effectiveSaveDelivery(client, input)) === 'inject'
+      ) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message:
