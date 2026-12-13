@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type HostedProjectColumns,
   hostedProjectColumns,
@@ -181,7 +182,7 @@ describe('hostedProjectColumns', () => {
             {
               name: 'orch',
               kind: 'stdio',
-              command: 'bottega',
+              command: PLATFORM_SLUG,
               args: ['mcp'],
               headers: {},
               sessions: 'all',
@@ -204,7 +205,7 @@ describe('hostedProjectColumns', () => {
           {
             name: 'orch',
             kind: 'stdio',
-            command: 'bottega',
+            command: PLATFORM_SLUG,
             args: ['mcp'],
             headers: {},
             sessions: 'all',

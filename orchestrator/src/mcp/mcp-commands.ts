@@ -1,7 +1,8 @@
 // concern: mcp-commands
 /** Owns MCP server entry and configuration presentation. Must not know CLI grammar. */
-import { processStartTime } from '../../../shared/process-identity.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerResolution } from '../../../shared/mcp-server-resolver.ts'
+import { processStartTime } from '../../../shared/process-identity.ts'
 import { serveMcpSupervisor } from './mcp-supervisor.ts'
 
 export async function mcpHeadersCommand(
@@ -15,7 +16,7 @@ export async function mcpHeadersCommand(
   const serverName = server ?? (dependencies.environment ?? process.env).CLAUDE_CODE_MCP_SERVER_NAME
   if (!serverName)
     throw new Error(
-      'MCP server name is required; pass it to `bottega mcp headers <server>` or set CLAUDE_CODE_MCP_SERVER_NAME',
+      `MCP server name is required; pass it to \`${PLATFORM_SLUG} mcp headers <server>\` or set CLAUDE_CODE_MCP_SERVER_NAME`,
     )
   const resolve =
     dependencies.resolve ?? (await import('./mcp-server-runtime.ts')).resolveRuntimeMcpServer

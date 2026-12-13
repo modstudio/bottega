@@ -6,9 +6,9 @@ import type {
   McpServerResolution,
 } from '../../../shared/mcp-server-resolver.ts'
 import { resolveMcpServerWithConfigRead } from '../../../shared/mcp-server-resolver.ts'
+import { runtimeOptionalConfigValue } from '../config-store/runtime.ts'
 import type { Project } from '../project/projects.ts'
 import { projects } from '../project/projects.ts'
-import { runtimeOptionalConfigValue } from '../config-store/runtime.ts'
 
 type DeclaredMcpServer = { declaration: McpServerDeclaration; project: string }
 

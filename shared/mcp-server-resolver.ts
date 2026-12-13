@@ -4,7 +4,7 @@
 import { PLATFORM_SLUG } from './brand.ts'
 import { parseConfigPath } from './config-store.ts'
 
-export type McpHeaderDeclaration = {
+type McpHeaderDeclaration = {
   path: string
   scheme?: 'Bearer'
 }
@@ -15,12 +15,12 @@ type McpServerDeclarationBase = {
   sessions: 'project' | 'all'
 }
 
-export type McpHttpServerDeclaration = McpServerDeclarationBase & {
+type McpHttpServerDeclaration = McpServerDeclarationBase & {
   kind: 'http'
   url: string
 }
 
-export type McpStdioServerDeclaration = McpServerDeclarationBase & {
+type McpStdioServerDeclaration = McpServerDeclarationBase & {
   kind: 'stdio'
   command: string
   args: string[]
@@ -99,16 +99,21 @@ function declarationProblems(value: unknown, index: number): string[] {
   if (declaration.sessions !== 'project' && declaration.sessions !== 'all')
     problems.push(`${location}.sessions must be project or all`)
   problems.push(...headerProblems(declaration.headers, `${location}.headers`))
+  problems.push(...transportProblems(declaration, location))
+  return problems
+}
+
+function transportProblems(declaration: Record<string, unknown>, location: string): string[] {
   if (declaration.kind === 'http') {
     const pathProblem = configPathProblem(declaration.url, `${location}.url`)
-    if (pathProblem) problems.push(pathProblem)
+    return pathProblem ? [pathProblem] : []
   }
-  if (declaration.kind === 'stdio') {
-    if (typeof declaration.command !== 'string' || !declaration.command.trim())
-      problems.push(`${location}.command must be a non-empty string`)
-    if (!Array.isArray(declaration.args) || declaration.args.some((arg) => typeof arg !== 'string'))
-      problems.push(`${location}.args must be an array of strings`)
-  }
+  if (declaration.kind !== 'stdio') return []
+  const problems: string[] = []
+  if (typeof declaration.command !== 'string' || !declaration.command.trim())
+    problems.push(`${location}.command must be a non-empty string`)
+  if (!Array.isArray(declaration.args) || declaration.args.some((arg) => typeof arg !== 'string'))
+    problems.push(`${location}.args must be an array of strings`)
   return problems
 }
 
@@ -170,7 +175,7 @@ export async function resolveMcpServerWithConfigRead(
   read: McpConfigRead,
 ): Promise<McpServerResolution> {
   const declaration = declarations.find(({ name }) => name === serverName)
-  if (!declaration || declaration.kind !== 'http')
+  if (declaration?.kind !== 'http')
     return resolveMcpServer(declarations, serverName, {})
   const paths = [declaration.url, ...Object.values(declaration.headers).map(({ path }) => path)]
   const values = await Promise.all(paths.map(async (path) => [path, await read(path)] as const))

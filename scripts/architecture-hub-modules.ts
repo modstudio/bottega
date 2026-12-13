@@ -3,6 +3,10 @@ import { noteEvaluationModuleSpecs } from './architecture-note-evaluation-module
 export const hubModuleSpecs = [
   ...noteEvaluationModuleSpecs,
   {
+    file: 'hub/src/mcp-config-reader.ts',
+    allowed: ['../../shared/config-store-read.ts', '../../shared/mcp-server-resolver.ts'],
+  },
+  {
     file: 'hub/src/orch-view.ts',
     allowed: [
       '../../shared/interval.ts',

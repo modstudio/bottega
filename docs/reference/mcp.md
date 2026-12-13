@@ -6,6 +6,7 @@ model-context-protocol services
 
 - [bottega mcp](#bottega-mcp)
 - [bottega mcp ask-server](#bottega-mcp-ask-server)
+- [bottega mcp headers](#bottega-mcp-headers)
 - [bottega mcp serve](#bottega-mcp-serve)
 
 ## bottega mcp
@@ -17,6 +18,7 @@ model-context-protocol services
 ### Related
 
 - [bottega mcp ask-server](./mcp.md#bottega-mcp-ask-server)
+- [bottega mcp headers](./mcp.md#bottega-mcp-headers)
 - [bottega mcp serve](./mcp.md#bottega-mcp-serve)
 
 ## bottega mcp ask-server
@@ -29,11 +31,21 @@ serve the worker question channel
 
 - [bottega mcp](./mcp.md#bottega-mcp)
 
+## bottega mcp headers
+
+**Synopsis:** `bottega mcp headers [server]`
+
+print declared server headers as JSON
+
+### Related
+
+- [bottega mcp](./mcp.md#bottega-mcp)
+
 ## bottega mcp serve
 
-**Synopsis:** `bottega mcp serve [verb] [--config] [--project <value>]`
+**Synopsis:** `bottega mcp serve [verb] [server] [--config] [--project <value>]`
 
-serve an orchestrator model-context-protocol endpoint
+serve an MCP endpoint or resolve declared server headers
 
 ### Options
 

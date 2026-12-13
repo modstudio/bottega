@@ -1,11 +1,11 @@
 // concern: record-project-columns
 /** Maps local project settings onto hosted project columns. Must not know SQL or HTTP. */
 
+import { parseMcpServerDeclarations } from '../../../shared/mcp-server-resolver.ts'
 import {
   type RepositoryVisibility,
   repositoryVisibility,
 } from '../../../shared/repository-visibility.ts'
-import { parseMcpServerDeclarations } from '../../../shared/mcp-server-resolver.ts'
 import type { ProjectSettings } from '../project/project-settings.ts'
 
 export const PROJECT_SETTINGS_NOT_IMPORTED = [

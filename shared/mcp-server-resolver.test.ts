@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from './brand.ts'
 import type { McpServerDeclaration } from './mcp-server-resolver.ts'
 import { resolveMcpServer } from './mcp-server-resolver.ts'
 
@@ -33,7 +34,7 @@ test('refuses a missing URL with its config-set remedy', () => {
   })
   expect(result).toMatchObject({ kind: 'refused', path: 'fixture/mcp/url' })
   if (result.kind === 'refused')
-    expect(result.message).toContain('bottega config set fixture/mcp/url')
+    expect(result.message).toContain(`${PLATFORM_SLUG} config set fixture/mcp/url`)
 })
 
 test('refuses a missing header value without exposing other values', () => {
@@ -43,7 +44,7 @@ test('refuses a missing header value without exposing other values', () => {
   expect(result).toMatchObject({ kind: 'refused', path: 'fixture/mcp/token' })
   if (result.kind === 'refused')
     expect(result.message).toBe(
-      'config fixture/mcp/token is missing; run bottega config set fixture/mcp/token',
+      `config fixture/mcp/token is missing; run ${PLATFORM_SLUG} config set fixture/mcp/token`,
     )
 })
 

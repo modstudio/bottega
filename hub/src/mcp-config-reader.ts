@@ -3,9 +3,9 @@
 
 import {
   type ConfigProject,
+  type ConfigStoreReadDeps,
   ConfigValueMissingError,
   type ConfigValueOpener,
-  type ConfigStoreReadDeps,
   openSelectedConfigValue,
   selectConfigValue,
 } from '../../shared/config-store-read.ts'

@@ -12,6 +12,11 @@ const module = (file: string, allowed: string[]): McpModule => ({
 })
 
 export const mcpModules: McpModule[] = [
+  module('orchestrator/src/mcp/mcp-server-runtime.ts', [
+    '../../../shared/mcp-server-resolver.ts',
+    '../config-store/runtime.ts',
+    '../project/projects.ts',
+  ]),
   module('orchestrator/src/mcp/mcp-config-tools.ts', [
     '@modelcontextprotocol/server',
     'zod',

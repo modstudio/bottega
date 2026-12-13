@@ -309,6 +309,12 @@ const TREE_DESCRIPTIONS = {
 
 function registerMcpServers(program: Command): void {
   program
+    .command('mcp-headers [server]', { hidden: true })
+    .allowExcessArguments(false)
+    .action(async (server: string | undefined) =>
+      (await import('../mcp/mcp-commands.ts')).mcpHeadersCommand(server, presentation),
+    )
+  program
     .command('ask-server')
     .description('serve the worker question channel')
     .allowExcessArguments(false)
@@ -836,7 +842,7 @@ export function register(program: Command, dependencies: LogicDependencies = {})
     .allowExcessArguments(false)
     .addHelpText(
       'after',
-      '\nUse `bottega mcp headers <server>` for a harness header helper. Missing config is refused with the `bottega config set <path>` remedy. Example: bottega mcp headers stopal',
+      `\nUse \`${PLATFORM_SLUG} mcp headers <server>\` for a harness header helper. Missing config is refused with the \`${PLATFORM_SLUG} config set <path>\` remedy. Example: ${PLATFORM_SLUG} mcp headers stopal`,
     )
     .action(async (verb, server, options) =>
       (await import('../mcp/mcp-commands.ts')).mcpCommand(

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { mcpHeadersCommand } from './mcp-commands.ts'
 
 test('headers uses its argument and emits only the JSON header object', async () => {
@@ -51,9 +52,11 @@ test('headers preserves a missing-path refusal and remedy', async () => {
         resolve: async () => ({
           kind: 'refused',
           path: 'fixture/mcp/token',
-          message: 'config fixture/mcp/token is missing; run bottega config set fixture/mcp/token',
+          message: `config fixture/mcp/token is missing; run ${PLATFORM_SLUG} config set fixture/mcp/token`,
         }),
       },
     ),
-  ).rejects.toThrow('fixture/mcp/token is missing; run bottega config set fixture/mcp/token')
+  ).rejects.toThrow(
+    `fixture/mcp/token is missing; run ${PLATFORM_SLUG} config set fixture/mcp/token`,
+  )
 })

@@ -51,11 +51,13 @@ export const mcpBoundarySpecs: ImportBoundary[] = [
     [
       '../../../shared/brand.ts',
       '../../../shared/process-identity.ts',
+      './mcp-server-runtime.ts',
       './mcp-compatibility-record.ts',
       './mcp-probe.ts',
       './mcp-supervisor.ts',
     ],
     'Keep MCP command adapters independent of the run nucleus and the CLI: they compose concern modules for one verb and own no lifecycle.',
+    ['../../../shared/mcp-server-resolver.ts'],
   ),
   boundary(
     'mcp-supervisor-boundary',
