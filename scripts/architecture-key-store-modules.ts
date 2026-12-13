@@ -21,6 +21,7 @@ export const keyStoreModules: KeyStoreModule[] = [
   module('shared/file-backed-secret-paths.ts', [
     'node:fs',
     './config-directory.ts',
+    './refusal.ts',
     './state-directory.ts',
   ]),
   module('shared/machine-key-store.ts', [

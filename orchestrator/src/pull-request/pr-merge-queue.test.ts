@@ -759,7 +759,7 @@ test('a GitHub branch-policy enqueue refusal names pending checks and does not r
         }),
       ),
   ).toThrow(
-    `refusing merge: GitHub's branch policy blocks the merge: Check pending; cleared by: wait for pending checks, then rerun ${PLATFORM_SLUG} pr merge 42`,
+    `refusing merge: GitHub's branch policy blocks the merge: Check pending\nrefusal: pull-request.merge-policy-blocked\ncleared by: wait for pending checks, then rerun ${PLATFORM_SLUG} pr merge 42`,
   )
 })
 

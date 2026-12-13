@@ -25,3 +25,27 @@ export function sourcelessMergeRefusal(
       throw new Error('this merge-queue refusal is rendered by its source arm')
   }
 }
+
+/** The merge GitHub's branch policy blocks, with the condition and the step that clears it. */
+export function mergePolicyBlockedRefusal(decision: {
+  condition: string
+  remedy: string
+}): Refusal {
+  return refusal('pull-request.merge-policy-blocked', `refusing merge: ${decision.condition}`, {
+    kind: 'edit',
+    text: decision.remedy,
+  })
+}
+
+/** The merge a pull request's conflicts with the landing branch block. */
+export function mergeConflictsRefusal(input: {
+  url: string
+  landingBranch: string
+  rebaseRemedy: string
+}): Refusal {
+  return refusal(
+    'pull-request.merge-conflicts',
+    `refusing merge: ${input.url} conflicts with ${input.landingBranch}`,
+    { kind: 'edit', text: input.rebaseRemedy },
+  )
+}

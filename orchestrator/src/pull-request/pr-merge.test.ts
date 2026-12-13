@@ -731,7 +731,7 @@ test('a dirty pull request refuses with the rebase remedy without merging', asyn
         }),
       ),
   ).toThrow(
-    'refusing merge: https://github.example/pulls/42 conflicts with main: rebase it on the landing branch before merging',
+    `refusing merge: https://github.example/pulls/42 conflicts with main\nrefusal: pull-request.merge-conflicts\ncleared by: rebase the pull request's branch on main, resolve the conflicts and push it, then rerun ${PLATFORM_SLUG} pr merge 42`,
   )
   expect(merged).toBe(false)
 })
@@ -909,7 +909,7 @@ test('a GitHub branch-policy merge refusal names pending and failing checks', as
         }),
       ),
   ).toThrow(
-    `refusing merge: GitHub's branch policy blocks the merge: Check pending, Build demo failing; cleared by: wait for pending checks, and fix failing checks with gh pr checks 42, then rerun ${PLATFORM_SLUG} pr merge 42`,
+    `refusing merge: GitHub's branch policy blocks the merge: Check pending, Build demo failing\nrefusal: pull-request.merge-policy-blocked\ncleared by: wait for pending checks, and fix failing checks with gh pr checks 42, then rerun ${PLATFORM_SLUG} pr merge 42`,
   )
 })
 
@@ -938,7 +938,7 @@ test('a GitHub branch-policy merge refusal names another requirement when checks
         }),
       ),
   ).toThrow(
-    `refusing merge: GitHub's branch policy blocks the merge: the block is not a check, but another branch requirement such as a review approval, conversation resolution or a required deployment; cleared by: gh pr view 42 to see the unmet requirement, then rerun ${PLATFORM_SLUG} pr merge 42`,
+    `refusing merge: GitHub's branch policy blocks the merge: the block is not a check, but another branch requirement such as a review approval, conversation resolution or a required deployment\nrefusal: pull-request.merge-policy-blocked\ncleared by: gh pr view 42 to see the unmet requirement, then rerun ${PLATFORM_SLUG} pr merge 42`,
   )
 })
 
@@ -962,7 +962,7 @@ test('a GitHub branch-policy merge refusal names both inspect commands when the 
         }),
       ),
   ).toThrow(
-    `refusing merge: GitHub's branch policy blocks the merge: the checks could not be listed and the block may be a check or another requirement; cleared by: gh pr checks 42, gh pr view 42, then rerun ${PLATFORM_SLUG} pr merge 42`,
+    `refusing merge: GitHub's branch policy blocks the merge: the checks could not be listed and the block may be a check or another requirement\nrefusal: pull-request.merge-policy-blocked\ncleared by: gh pr checks 42, gh pr view 42, then rerun ${PLATFORM_SLUG} pr merge 42`,
   )
 })
 

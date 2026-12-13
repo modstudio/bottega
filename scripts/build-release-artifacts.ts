@@ -13,6 +13,7 @@ import { basename, join, resolve } from 'node:path'
 import { startBounded } from '../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
 import { inspectionGitEnv } from '../shared/git.ts'
+import { refusal, renderRefusal } from '../shared/refusal.ts'
 import { artifactName, BINARY_TARGETS } from '../shared/release-artifacts.ts'
 import { buildBinary } from './build-binary.ts'
 import { RELEASE_BUN_VERSION, requireReleaseBun } from './release-config.ts'
@@ -97,7 +98,19 @@ export async function buildReleaseArtifacts(
   const version = releaseVersion(tag)
   const dirty = await ports.git(['status', '--porcelain'])
   if (dirty.exitCode !== 0) throw new Error('could not establish whether the working tree is clean')
-  if (dirty.stdout) throw new Error('refusing to build release artifacts from a dirty working tree')
+  if (dirty.stdout)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'scripts.release-artifacts-dirty-tree',
+          'refusing to build release artifacts from a dirty working tree',
+          {
+            kind: 'edit',
+            text: 'commit or stash the changes git status --porcelain lists, then rerun the build',
+          },
+        ),
+      ),
+    )
   const head = await ports.git(['rev-parse', 'HEAD'])
   if (head.exitCode !== 0 || !/^[0-9a-f]{40}$/.test(head.stdout)) {
     throw new Error('could not resolve the release artifact commit')

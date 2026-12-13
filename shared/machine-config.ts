@@ -11,7 +11,6 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { patch as patchToml } from '@decimalturn/toml-patch'
-import { z } from 'zod'
 import { AUTONOMY_PRESETS, AUTONOMY_STAGES, AUTONOMY_VALUES } from './autonomy.ts'
 import { PLATFORM_SLUG } from './brand.ts'
 import { type ConfigEnvironment, resolveConfigRoot } from './config-directory.ts'
@@ -22,8 +21,15 @@ import {
   type DelegationSettings,
 } from './delegation-mode.ts'
 import { KEYSTORE_DEFAULT, KEYSTORE_ENV, KEYSTORE_VALUES } from './key-store-constants.ts'
+import {
+  type MachineConfigEntry,
+  validateFile,
+  valueSchema,
+  warnedMachineConfigMessages,
+  writeWarning,
+} from './machine-config-validation.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 import { BYPASS_POLICIES } from './refusal-bypass-policy.ts'
-import { containsSecretShaped } from './secret-shaped.ts'
 import {
   SETTINGS_PERMISSION_LISTS,
   type SettingsPermissionList,
@@ -35,15 +41,6 @@ import {
   SHIP_TO_VALUES,
   storedShipToLevel,
 } from './ship-to.ts'
-
-export type MachineConfigEntry = {
-  environment?: string
-  legacyEnvironment?: string
-  type: 'string' | 'integer'
-  default: string | number
-  values?: readonly string[]
-  validator?: (value: string | number) => string | null
-}
 
 export const MACHINE_LEVELS = ['record', 'full'] as const
 export type MachineLevel = (typeof MACHINE_LEVELS)[number]
@@ -214,26 +211,6 @@ export type MachineConfigValue<Entry extends MachineConfigEntry> = Entry['type']
   ? number
   : string
 
-const warnedMachineConfigMessages = new Set<string>()
-
-function writeWarning(message: string): void {
-  process.stderr.write(`${message}\n`)
-}
-
-function warnUnknownMachineKey(
-  path: string,
-  key: string,
-  warn: (message: string) => void,
-  warned: Set<string>,
-): void {
-  const warningKey = `unknown:${path}:${key}`
-  if (warned.has(warningKey)) return
-  warned.add(warningKey)
-  warn(
-    `machine config ${path}: ignoring unknown key ${key}; a newer ${PLATFORM_SLUG} may have written it`,
-  )
-}
-
 export function isMachineConfigKey(key: string): key is MachineConfigKey {
   return Object.hasOwn(MACHINE_CONFIG, key)
 }
@@ -269,31 +246,6 @@ export type MachinePermissionOverlay = {
   drop: Record<SettingsPermissionList, string[]>
 }
 
-const permissionRuleSchema = z
-  .string()
-  .refine((rule) => !containsSecretShaped(rule), 'secret-shaped permission rule')
-const permissionListsSchema = z
-  .object(
-    Object.fromEntries(
-      SETTINGS_PERMISSION_LISTS.map((list) => [list, z.array(permissionRuleSchema).optional()]),
-    ) as Record<SettingsPermissionList, z.ZodOptional<z.ZodArray<typeof permissionRuleSchema>>>,
-  )
-  .strict()
-const permissionsSchema = permissionListsSchema
-  .extend({ drop: permissionListsSchema.optional() })
-  .strict()
-
-function valueSchema(entry: MachineConfigEntry, environmentValue: boolean) {
-  if (entry.type === 'string') return z.string()
-  return environmentValue
-    ? z
-        .string()
-        .regex(/^-?\d+$/)
-        .transform(Number)
-        .pipe(z.number().int())
-    : z.number().int()
-}
-
 function assertAllowedMachineValue(key: string, entry: MachineConfigEntry, value: unknown): void {
   if (!entry.values || typeof value !== 'string' || entry.values.includes(value)) return
   throw new Error(
@@ -308,126 +260,6 @@ function fileValue(parsed: unknown, key: string): unknown {
     value = (value as Record<string, unknown>)[part]
   }
   return value
-}
-
-function validatedChildTable(
-  table: Record<string, MachineConfigEntry>,
-  known: string[],
-  child: unknown,
-  key: string,
-  path: string,
-  warn: (message: string) => void,
-  warned: Set<string>,
-): Record<string, unknown> | null {
-  const entry = table[key]
-  if (entry) {
-    const result = valueSchema(entry, false).safeParse(child)
-    if (!result.success) {
-      throw new Error(
-        `refusing machine config ${path}: key ${key} must be ${entry.type === 'integer' ? 'an integer' : 'a string'}`,
-      )
-    }
-    return null
-  }
-  if (!known.some((candidate) => candidate.startsWith(`${key}.`))) {
-    warnUnknownMachineKey(path, key, warn, warned)
-    return null
-  }
-  if (typeof child !== 'object' || child === null || Array.isArray(child)) {
-    throw new Error(`refusing machine config ${path}: key ${key} must be a table`)
-  }
-  return child as Record<string, unknown>
-}
-
-function validateAutonomyTable(
-  name: string,
-  child: unknown,
-  prefix: string,
-  path: string,
-): boolean {
-  if (prefix || name !== 'autonomy') return false
-  if (typeof child !== 'object' || child === null || Array.isArray(child))
-    throw new Error(`refusing machine config ${path}: key autonomy must be a table`)
-  return true
-}
-
-function validatePermissionsTable(
-  name: string,
-  child: unknown,
-  prefix: string,
-  path: string,
-): boolean {
-  if (prefix || name !== 'permissions') return false
-  const result = permissionsSchema.safeParse(child)
-  if (result.success) return true
-  const secretIssue = result.error.issues.find(
-    (issue) => issue.message === 'secret-shaped permission rule',
-  )
-  if (secretIssue) {
-    const location = secretIssue.path.reduce<string>(
-      (current, part) =>
-        typeof part === 'number' ? `${current}[${part}]` : `${current}.${String(part)}`,
-      'permissions',
-    )
-    throw new Error(`refusing machine config ${path}: secret-shaped permission rule at ${location}`)
-  }
-  if (!result.success)
-    throw new Error(
-      `refusing machine config ${path}: permissions must contain only optional allow, ask, deny string lists and a drop table with the same lists`,
-    )
-  return true
-}
-
-function validateProjectTable(
-  child: unknown,
-  prefix: string,
-  key: string,
-  path: string,
-  warn: (message: string) => void,
-  warned: Set<string>,
-): boolean {
-  if (prefix !== 'projects' || key === 'projects.clone_root') return false
-  if (typeof child !== 'object' || child === null || Array.isArray(child))
-    throw new Error(`refusing machine config ${path}: key ${key} must be a table`)
-  const project = child as Record<string, unknown>
-  for (const projectKey of Object.keys(project)) {
-    if (projectKey !== 'autonomy') warnUnknownMachineKey(path, `${key}.${projectKey}`, warn, warned)
-  }
-  if (
-    project.autonomy !== undefined &&
-    (typeof project.autonomy !== 'object' ||
-      project.autonomy === null ||
-      Array.isArray(project.autonomy))
-  )
-    throw new Error(`refusing machine config ${path}: key ${key}.autonomy must be a table`)
-  return true
-}
-
-function validateFile(
-  table: Record<string, MachineConfigEntry>,
-  parsed: unknown,
-  path: string,
-  warn: (message: string) => void = writeWarning,
-  warned: Set<string> = warnedMachineConfigMessages,
-): void {
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`refusing machine config ${path}: expected a TOML table`)
-  }
-  const known = Object.keys(table)
-  const visit = (value: Record<string, unknown>, prefix = ''): void => {
-    for (const [name, child] of Object.entries(value)) {
-      const key = prefix ? `${prefix}.${name}` : name
-      if (
-        validateAutonomyTable(name, child, prefix, path) ||
-        validatePermissionsTable(name, child, prefix, path) ||
-        validateProjectTable(child, prefix, key, path, warn, warned)
-      )
-        continue
-      const childTable = validatedChildTable(table, known, child, key, path, warn, warned)
-      if (childTable) visit(childTable, key)
-    }
-  }
-  visit(parsed as Record<string, unknown>)
 }
 
 function resolvedDefault(entry: MachineConfigEntry, env: ConfigEnvironment, key: string): unknown {
@@ -502,7 +334,19 @@ export function resolveMachineValue<
 } {
   validateFile(table, parsed, path, warn, warned)
   const entry = table[key]
-  if (!entry) throw new Error(`refusing machine config ${path}: unknown key ${key}`)
+  if (!entry)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'machine-config.unknown-key',
+          `refusing machine config ${path}: unknown key ${key}`,
+          {
+            kind: 'edit',
+            text: `read a key from the machine catalogue; ${PLATFORM_SLUG} machine config list --machine names them`,
+          },
+        ),
+      ),
+    )
 
   const environmentValue = resolveMachineEnvironmentValue(entry, env, key, warn, warned)
   if (environmentValue) return environmentValue
@@ -514,7 +358,18 @@ export function resolveMachineValue<
   const result = valueSchema(entry, false).safeParse(value)
   if (!result.success) {
     const expected = entry.type === 'integer' ? 'an integer' : 'a string'
-    throw new Error(`refusing machine config ${path}: key ${key} must be ${expected}`)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'machine-config.value-wrong-type',
+          `refusing machine config ${path}: key ${key} must be ${expected}`,
+          {
+            kind: 'edit',
+            text: `edit ${path} so ${key} is ${expected}, or write it with ${PLATFORM_SLUG} machine config set --machine ${key} <value>`,
+          },
+        ),
+      ),
+    )
   }
   assertAllowedMachineValue(key, entry, result.data)
   return {
@@ -534,14 +389,30 @@ function readMachineText(path: string): string {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''
     const detail = error instanceof Error ? error.message : String(error)
-    throw new Error(`refusing machine config ${path}: cannot read file: ${detail}`)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'machine-config.unreadable',
+          `refusing machine config ${path}: cannot read file: ${detail}`,
+          { kind: 'edit', text: `make ${path} a readable file for this user, then retry` },
+        ),
+      ),
+    )
   }
   try {
     Bun.TOML.parse(text)
     return text
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
-    throw new Error(`refusing machine config ${path}: invalid TOML: ${detail}`)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'machine-config.invalid-toml',
+          `refusing machine config ${path}: invalid TOML: ${detail}`,
+          { kind: 'edit', text: `edit ${path} to fix the TOML error named above` },
+        ),
+      ),
+    )
   }
 }
 
@@ -877,7 +748,18 @@ export function readMachineFileValue(
   const result = valueSchema(entry, false).safeParse(value)
   if (!result.success) {
     const expected = entry.type === 'integer' ? 'an integer' : 'a string'
-    throw new Error(`refusing machine config ${path}: key ${key} must be ${expected}`)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'machine-config.stored-value-wrong-type',
+          `refusing machine config ${path}: key ${key} must be ${expected}`,
+          {
+            kind: 'edit',
+            text: `edit ${path} so ${key} is ${expected}, or write it with ${PLATFORM_SLUG} machine config set --machine ${key} <value>`,
+          },
+        ),
+      ),
+    )
   }
   assertAllowedMachineValue(key, entry, result.data)
   return result.data
@@ -893,7 +775,15 @@ export function setMachineValue(
   const result = valueSchema(entry, false).safeParse(parsedValue)
   if (!result.success) {
     const expected = entry.type === 'integer' ? 'an integer' : 'a string'
-    throw new Error(`refusing machine config key ${key}: value must be ${expected}`)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'machine-config.set-value-wrong-type',
+          `refusing machine config key ${key}: value must be ${expected}`,
+          { kind: 'edit', text: `pass ${expected} as the value for ${key}` },
+        ),
+      ),
+    )
   }
   assertAllowedMachineValue(key, entry, result.data)
   const validation = entry.validator?.(result.data)
@@ -1058,7 +948,19 @@ export function machineId(
     const stored = storedMachineId(env)
     if (stored) return stored
     const id = existing ?? Bun.randomUUIDv7()
-    if (!MACHINE_ID.test(id)) throw new Error(`refusing legacy machine identity: expected a UUID`)
+    if (!MACHINE_ID.test(id))
+      throw new Error(
+        renderRefusal(
+          refusal(
+            'machine-config.legacy-identity-not-uuid',
+            `refusing legacy machine identity: expected a UUID`,
+            {
+              kind: 'edit',
+              text: `write a valid identity with \`${PLATFORM_SLUG} machine config set --machine machine.id <uuid>\``,
+            },
+          ),
+        ),
+      )
     atomicPatch((root) => {
       root.machine = { ...((root.machine as Record<string, unknown> | undefined) ?? {}), id }
     }, env)

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { startBoundedSync } from '../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
+import { refusal, renderRefusal } from '../shared/refusal.ts'
 
 const LARGE_TABLE_ROW_THRESHOLD = 10_000
 const SLOW_AUDIT_STATEMENT_MS = 25
@@ -188,7 +189,14 @@ async function main(): Promise<void> {
   if (!Bun.which('sqlite3')) throw new Error('sqlite3 CLI is required on PATH')
   const liveStore = process.env.BOTTEGA_ORCHESTRATOR_DB
   if (liveStore && sameFile(store, liveStore) && !args.includes('--allow-live-store')) {
-    throw new Error(`refusing live operator store ${store}; pass --allow-live-store explicitly`)
+    throw new Error(
+      renderRefusal(
+        refusal('scripts.audit-live-store-refused', `refusing live operator store ${store}`, {
+          kind: 'edit',
+          text: 'pass --allow-live-store to audit the live store, or audit a copy of it',
+        }),
+      ),
+    )
   }
 
   const work = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-planner-audit-`))
