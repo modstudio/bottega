@@ -453,20 +453,18 @@ async function applyDeclaredMcpServers(
       selection,
       resolved,
       check,
-    }).map((result) => ({
-      target: result.target,
-      outcome: result.refused
-        ? ('refused' as const)
-        : result.changed
-          ? ('applied' as const)
-          : 'current',
-      ...(result.detail
-        ? { detail: result.detail }
-        : result.changed && check
-          ? { detail: 'would apply' }
-          : {}),
-      changed: result.changed,
-    })),
+    }).map(
+      (result): MachineSettingsApplyResult => ({
+        target: result.target,
+        outcome: result.refused ? 'refused' : result.changed ? 'applied' : 'current',
+        ...(result.detail
+          ? { detail: result.detail }
+          : result.changed && check
+            ? { detail: 'would apply' }
+            : {}),
+        changed: result.changed,
+      }),
+    ),
   ]
 }
 
