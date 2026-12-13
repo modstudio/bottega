@@ -59,10 +59,7 @@ const defaults: WorkerAccessDependencies = {
 }
 
 /** Names declared servers the run project's placement and worker allowlist grant. */
-export function workerGrantedDeclaredServers(
-  project: Project,
-  register: readonly Project[],
-): string[] {
+function workerGrantedDeclaredServers(project: Project, register: readonly Project[]): string[] {
   const allowed = project.settings.workerMcpServers
   const primary = project.settings.mcpServer ?? project.name
   return register
