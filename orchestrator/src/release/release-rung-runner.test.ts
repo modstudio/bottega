@@ -357,7 +357,7 @@ test('installed runner prepares a candidate with a newer local store journal bef
         installedFolder: () => installedMigrations,
         resolveCredential: async () => 'credential-never-printed',
         migrateFolder: async (_credential, _notice, folder) => {
-          migrated.push(folder)
+          migrated.push(folder as string)
         },
       },
       spawn: ((argv: string[], options: { cwd?: string; env?: Record<string, string> }) => {
