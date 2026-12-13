@@ -217,7 +217,7 @@ export function prepareRecordedWorkerHome(
     grokEnvironment: Record<string, string>
     repoJob: boolean
     writesJob: boolean
-    mcpLaunch: ReturnType<typeof workerMcpLaunchScope>
+    mcpLaunch: Awaited<ReturnType<typeof workerMcpLaunchScope>>
     mcpMode: McpMode | null
     project: Project | null
   },

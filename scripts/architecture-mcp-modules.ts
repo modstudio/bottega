@@ -18,6 +18,7 @@ export const mcpModules: McpModule[] = [
     '../../../shared/mcp-server-resolver.ts',
     '../config-store/runtime.ts',
     '../project/projects.ts',
+    './mcp-worker-access.ts',
   ]),
   module('orchestrator/src/mcp/mcp-config-tools.ts', [
     '@modelcontextprotocol/server',
@@ -184,19 +185,6 @@ export const mcpModules: McpModule[] = [
     '../../../shared/brand.ts',
     './mcp-probe.ts',
   ]),
-  module('orchestrator/src/mcp/mcp-reader-proxy.ts', [
-    '../../../shared/brand.ts',
-    '@modelcontextprotocol/client',
-    '@modelcontextprotocol/server',
-    '@modelcontextprotocol/server/stdio',
-    '../project/projects.ts',
-    './mcp-headers-helper.ts',
-    './mcp-command.ts',
-    './mcp-probe.ts',
-    './mcp-reader-policy.ts',
-    './mcp-tool-list.ts',
-    './mcp-upstream-runtime.ts',
-  ]),
   module('orchestrator/src/mcp/mcp-connect.ts', [
     '../../../shared/brand.ts',
     '../../../shared/mcp-server-resolver.ts',
@@ -210,10 +198,17 @@ export const mcpModules: McpModule[] = [
     './mcp-server-runtime.ts',
     './mcp-tool-list.ts',
     './mcp-upstream-runtime.ts',
+    './mcp-worker-access.ts',
   ]),
-  module('orchestrator/src/mcp/mcp-reader-policy.ts', [
-    '@modelcontextprotocol/client',
+  module('orchestrator/src/mcp/mcp-reader-policy.ts', []),
+  module('orchestrator/src/mcp/mcp-worker-access.ts', [
+    'node:fs',
+    '../../../shared/brand.ts',
+    '../../../shared/caller-classification.ts',
+    '../database/db.ts',
+    '../jobs/jobs.ts',
     '../project/projects.ts',
+    '../run/run-identifier.ts',
   ]),
   module('orchestrator/src/mcp/mcp-upstream-runtime.ts', [
     'node:fs',

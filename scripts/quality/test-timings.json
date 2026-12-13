@@ -2040,13 +2040,6 @@
       "spawns": 0
     },
     {
-      "path": "orchestrator/src/mcp/mcp-reader-proxy.test.ts",
-      "wallMs": 63,
-      "tests": 4,
-      "cliShaped": false,
-      "spawns": 0
-    },
-    {
       "path": "orchestrator/src/mcp/mcp-search-tools.test.ts",
       "wallMs": 15,
       "tests": 1,

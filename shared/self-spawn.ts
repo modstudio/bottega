@@ -14,7 +14,6 @@ export const BOTTEGA_ENTRY_PROTOCOL = {
   'ask-server': { compiledArguments: ['mcp', 'ask-server'], usage: 'nested' },
   'ask-proxy': { compiledArguments: ['__ask-proxy'], usage: 'hidden' },
   'mcp-serve-child': { compiledArguments: ['mcp', 'serve-child'], usage: 'hidden' },
-  'mcp-reader-proxy': { compiledArguments: ['mcp', 'reader-proxy'], usage: 'hidden' },
   'retrieval-search': { compiledArguments: ['__retrieval-search'], usage: 'hidden' },
   'check-attribution': { compiledArguments: ['__check-attribution'], usage: 'hidden' },
   'schema-check': { compiledArguments: ['__schema-check'], usage: 'hidden' },
@@ -81,8 +80,6 @@ function sourceArguments(
         assetPath('orchestrator', 'src', 'ask', 'ask-proxy.ts'),
         'ask-server',
       ]
-    case 'mcp-reader-proxy':
-      return [assetPath('bin', PLATFORM_SLUG), 'mcp', 'reader-proxy']
     case 'mcp-serve-child':
       return [assetPath('bin', PLATFORM_SLUG), 'mcp', 'serve-child']
     case 'retrieval-search':

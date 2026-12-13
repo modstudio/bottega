@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import type { ConfigClient } from '../../shared/config-client.ts'
-import type { ConfigValue, ConfigValueRecordReadClient } from '../../shared/config-store-read.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
 import {
   credentialRefusalText,
@@ -22,7 +20,7 @@ afterEach(() => {
 
 describe('tracker credential refusal', () => {
   const resolution = (
-    statuses: Array<['url' | 'token', 'resolved' | 'missing' | 'blank']>,
+    statuses: Array<['url' | 'token', 'resolved' | 'missing']>,
     sessionMissing = false,
   ) => ({
     sessionMissing,
@@ -75,17 +73,17 @@ describe('tracker credential refusal', () => {
     )
   })
 
-  test('distinguishes a stored blank token from an absent one', () => {
+  test('reports a blank token through the resolver missing status', () => {
     expect(
       credentialRefusalText(
         'starship',
         resolution([
           ['url', 'resolved'],
-          ['token', 'blank'],
+          ['token', 'missing'],
         ]),
       ),
     ).toBe(
-      `credentials for starship tracker do not resolve: starship/mcp/token is stored but blank (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --type token)`,
+      `credentials for starship tracker do not resolve: starship/mcp/token did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/token --type token)`,
     )
   })
 
@@ -107,166 +105,62 @@ describe('tracker credential refusal', () => {
     )
   })
 
-  test('re-reads the failed credentials without exposing a value', async () => {
-    const tokenRow: ConfigValue = {
-      id: crypto.randomUUID(),
-      path: 'starship/mcp/token',
-      variable: 'STARSHIP_MCP_TOKEN',
-      type: 'token',
-      mode: 'default',
-      environment: 'local',
-      scope: 'space',
-      projectId: null,
-      reachSpaceIds: null,
-      envelope: 'sealed:resolved-token-value',
-      dekId: crypto.randomUUID(),
-      hint: null,
-      rowVersion: 1,
-      updatedAt: new Date(0).toISOString(),
-    }
+  test('preserves the resolver missing path without exposing a value', async () => {
     const refusal = await trackerCredentialRefusal('starship', {
       readToken: async () => 'session-token',
-      hosted: () =>
-        ({
-          whoami: async () => ({
-            user: { id: 'user-id' },
-            activeSpaceId: 'space-id',
-            personalSpaceId: null,
-            memberships: [{ space_id: 'space-id', slug: 'team', permission: 'write' }],
-          }),
-        }) as ConfigClient,
-      record: () =>
-        ({
-          list: async ({ path }: { path?: string }) => (path === tokenRow.path ? [tokenRow] : []),
-          get: async () => tokenRow,
-        }) as ConfigValueRecordReadClient,
-      project: async () => ({
-        id: null,
-        spaceId: 'space-id',
-        destinationSpaceId: 'space-id',
+      declaration: () => ({
+        name: 'starship',
+        kind: 'http',
+        url: 'starship/mcp/url',
+        headers: {
+          Authorization: { path: 'starship/mcp/token', scheme: 'Bearer' },
+        },
+        sessions: 'project',
       }),
-      opener: () => async () => 'resolved-token-value',
+      resolveServer: async () => ({
+        kind: 'refused',
+        path: 'starship/mcp/url',
+        message: 'config starship/mcp/url is missing',
+      }),
     })
 
     expect(refusal).toBe(
       `credentials for starship tracker do not resolve: starship/mcp/url did not resolve (set it with: ${PLATFORM_SLUG} config set starship/mcp/url --type url)`,
     )
-    expect(refusal).not.toContain('resolved-token-value')
   })
 })
 
 describe('Mcp tool discovery', () => {
-  test('resolves the four registered tracker credentials through one config-store setup', async () => {
-    const names = ['stopal', 'starship', 'alephbeis', 'adanim']
-    const listReads: Array<{
-      filters: Parameters<ConfigValueRecordReadClient['list']>[0]
-      destination: Parameters<ConfigValueRecordReadClient['list']>[1]
-    }> = []
-    const getReads: Array<{
-      address: Parameters<ConfigValueRecordReadClient['get']>[0]
-      destination: Parameters<ConfigValueRecordReadClient['get']>[1]
-    }> = []
-    const row = (path: string): ConfigValue => {
-      const name = path.split('/')[0]!
-      return {
-        id: crypto.randomUUID(),
-        path,
-        variable: path.replaceAll('/', '_').toUpperCase(),
-        type: path.endsWith('/url') ? 'url' : 'token',
-        mode: 'default',
-        environment: 'local',
-        scope: 'space',
-        projectId: null,
-        reachSpaceIds: null,
-        ...(path.endsWith('/url')
-          ? { plainValue: `https://${name}.example.test/mcp` }
-          : { envelope: `sealed:${name}-token` }),
-        dekId: path.endsWith('/token') ? crypto.randomUUID() : null,
-        hint: null,
-        rowVersion: 1,
-        updatedAt: new Date(0).toISOString(),
-      }
-    }
-    const record = {
-      list: async (
-        filters: Parameters<ConfigValueRecordReadClient['list']>[0],
-        destination: Parameters<ConfigValueRecordReadClient['list']>[1],
-      ) => {
-        listReads.push({ filters, destination })
-        const { path } = filters
-        if (!path || destination.destinationSpaceId !== 'space-id') return []
-        const { envelope: _envelope, ...listed } = row(path)
-        return [listed]
-      },
-      get: async (
-        address: Parameters<ConfigValueRecordReadClient['get']>[0],
-        destination: Parameters<ConfigValueRecordReadClient['get']>[1],
-      ) => {
-        getReads.push({ address, destination })
-        const expected = {
-          path: address.path,
-          scope: 'space',
-          projectId: null,
-          mode: 'default',
-          environment: 'local',
-        }
-        if (
-          destination.destinationSpaceId !== 'space-id' ||
-          Object.entries(expected).some(
-            ([key, value]) => address[key as keyof typeof address] !== value,
-          )
-        )
-          throw new Error('config value read used a bound or foreign-space address')
-        return row(address.path)
-      },
-    } as ConfigValueRecordReadClient
-    const hosted = {
-      whoami: async () => ({
-        user: { id: 'user-id' },
-        activeSpaceId: 'space-id',
-        personalSpaceId: null,
-        memberships: [{ space_id: 'space-id', slug: 'team', permission: 'write' }],
-      }),
-    } as ConfigClient
+  test('resolves tracker credentials through the declared paths and shared resolver launch', async () => {
+    let selected = ''
     const dependencies = {
       readToken: async () => 'session-token',
-      hosted: () => hosted,
-      record: () => record,
-      project: async () => ({
-        id: null,
-        spaceId: 'space-id',
-        destinationSpaceId: 'space-id',
+      declaration: () => ({
+        name: 'starship',
+        kind: 'http' as const,
+        url: 'shared/tracker-url',
+        headers: { Authorization: { path: 'shared/tracker-secret', scheme: 'Bearer' as const } },
+        sessions: 'project' as const,
       }),
-      opener:
-        () =>
-        async ({ row: selected }: { row: ConfigValue }) =>
-          selected.envelope?.replace('sealed:', '') ?? '',
+      resolveServer: async (server: string) => {
+        selected = server
+        return {
+          kind: 'resolved' as const,
+          launch: {
+            kind: 'http' as const,
+            url: 'https://tracker.example.test/mcp',
+            headers: { Authorization: 'Bearer named-fake-tracker-credential' },
+            secretPaths: ['shared/tracker-secret'],
+            auth: { header: 'Authorization', path: 'shared/tracker-secret' },
+          },
+        }
+      },
     }
-
-    for (const name of names)
-      await expect(credentials(name.toUpperCase(), dependencies)).resolves.toEqual({
-        url: `https://${name}.example.test/mcp`,
-        token: `${name}-token`,
-      })
-    const expectedPaths = names.flatMap((name) => [`${name}/mcp/url`, `${name}/mcp/token`])
-    expect(listReads).toHaveLength(expectedPaths.length)
-    expect(getReads).toHaveLength(expectedPaths.length)
-    for (const path of expectedPaths) {
-      expect(listReads).toContainEqual({
-        filters: { path },
-        destination: { destinationSpaceId: 'space-id' },
-      })
-      expect(getReads).toContainEqual({
-        address: {
-          path,
-          scope: 'space',
-          projectId: null,
-          mode: 'default',
-          environment: 'local',
-        },
-        destination: { destinationSpaceId: 'space-id' },
-      })
-    }
+    await expect(credentials('STARSHIP', dependencies)).resolves.toEqual({
+      url: 'https://tracker.example.test/mcp',
+      token: 'named-fake-tracker-credential',
+    })
+    expect(selected).toBe('starship')
   })
 
   test('returns no tracker credentials without a signed-in record session', async () => {

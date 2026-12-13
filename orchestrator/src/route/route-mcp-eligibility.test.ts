@@ -151,11 +151,7 @@ test.each(AGENT_CASES)(
       },
       writerProxyRoute(agent.harness ?? agent.name, agent.defaultTransport ?? 'cli'),
     )
-    if (agent.defaultTransport === 'acp') {
-      expect(why).toContain('ACP writers do not receive proxied project servers yet')
-    } else {
-      expect(why).toBeNull()
-    }
+    expect(why).toBeNull()
   },
 )
 

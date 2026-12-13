@@ -3,7 +3,6 @@
  * Knows the fixed Codex CLI configuration pins and the MCP servers granted to
  * one run. Must not know dispatch, project lookup, transports, or credentials.
  */
-import { join } from 'node:path'
 /** Parent environment names Codex may forward into the bottega-ask subprocess. */
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
@@ -38,6 +37,7 @@ type CodexMcpServer = {
   args?: string[]
   cwd?: string
   url?: string
+  http_headers_helper?: string
   env_vars?: readonly string[]
 }
 
@@ -69,6 +69,9 @@ function serverOverlay(name: string, server: CodexMcpServer): string {
     ...(server.args ? [`args=${JSON.stringify(server.args)}`] : []),
     ...(server.cwd ? [`cwd=${JSON.stringify(server.cwd)}`] : []),
     ...(server.url ? [`url=${JSON.stringify(server.url)}`] : []),
+    ...(server.http_headers_helper
+      ? [`http_headers_helper=${JSON.stringify(server.http_headers_helper)}`]
+      : []),
     ...(server.env_vars ? [`env_vars=${JSON.stringify(server.env_vars)}`] : []),
   ]
   return `mcp_servers.${name}={${fields.join(',')}}`
@@ -166,18 +169,6 @@ export function codexScopeArgs(opts: CodexScopeOpts): string[] {
     if (name !== WORKER_MCP_SERVER_NAME && name !== MCP_SERVER_NAME) {
       args.push('-c', serverOverlay(name, server))
     }
-  }
-  if (
-    opts.mcpServer &&
-    opts.mcpServer !== MCP_SERVER_NAME &&
-    !opts.projectServers?.[opts.mcpServer] &&
-    !opts.withheldProjectServers?.includes(opts.mcpServer)
-  ) {
-    const fallback = {
-      command: join(opts.home ?? '', '.claude', 'mcp', 'mcp-run'),
-      args: [opts.mcpServer],
-    }
-    args.push('-c', serverOverlay(opts.mcpServer, fallback))
   }
   return args
 }

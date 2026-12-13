@@ -13,7 +13,8 @@ export async function mcpHeadersCommand(
     resolve?: (serverName: string) => Promise<McpServerResolution>
   } = {},
 ): Promise<void> {
-  const serverName = server ?? (dependencies.environment ?? process.env).CLAUDE_CODE_MCP_SERVER_NAME
+  const environment = dependencies.environment ?? process.env
+  const serverName = server ?? environment.CLAUDE_CODE_MCP_SERVER_NAME
   if (!serverName)
     throw new Error(
       `MCP server name is required; pass it to \`${PLATFORM_SLUG} mcp headers <server>\` or set CLAUDE_CODE_MCP_SERVER_NAME`,

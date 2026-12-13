@@ -31,6 +31,15 @@ export type McpLaunchRuling = {
   refusalReason: string | null
 }
 
+/** Whether a run still uses the tree's legacy MCP probe and mirror checks. */
+export function usesLegacyMcpAttachment(
+  mode: McpMode | null,
+  server: string | null,
+  declared: boolean,
+): boolean {
+  return Boolean(mode && server && !declared)
+}
+
 /** Decide native project-server availability before any stack or probe work begins. */
 export function decideMcpLaunchRuling(
   request: McpRequest | undefined,

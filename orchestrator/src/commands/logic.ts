@@ -328,7 +328,15 @@ function registerMcpServers(program: Command): void {
     .allowExcessArguments(false)
     .addHelpText(
       'after',
-      `\nWithout --policy, tools and resources are relayed unchanged. --policy requires --project and --tree. Example: ${PLATFORM_SLUG} mcp connect stopal`,
+      `\nWithout --policy, tools and resources are relayed unchanged. Refusals and remedies:\n` +
+        `- --policy must be reader or writer.\n` +
+        `- --project and --tree are required with --policy.\n` +
+        `- A policy launch refuses a project-relative stdio command; declare a bare command or absolute path.\n` +
+        `- A rejected credential says "authorization from config <path> was rejected; run ${PLATFORM_SLUG} config set <path>".\n` +
+        `- Missing config names its path and ${PLATFORM_SLUG} config set <path>.\n` +
+        `- A worker may connect only to servers granted to its recorded run; retry from that run or update the project's MCP selection.\n` +
+        `- --tree must be a recorded worktree of --project and, in a worker, the calling run's worktree; start or retry the matching run.\n` +
+        `Example: ${PLATFORM_SLUG} mcp connect stopal`,
     )
     .action(async (server: string, options: { policy?: string; project?: string; tree?: string }) =>
       (await import('../mcp/mcp-connect.ts')).mcpConnectCommand(server, options),
@@ -358,17 +366,6 @@ function registerMcpServers(program: Command): void {
         pid !== null && harnessStartTime ? { pid, startTime: harnessStartTime } : null,
       )
     })
-  program
-    .command('mcp-reader-proxy <policy> <project> <server> <tree>', { hidden: true })
-    .allowExcessArguments(false)
-    .action(async (policy: string, project: string, server: string, tree: string) =>
-      (await import('../mcp/mcp-reader-proxy.ts')).readerMcpProxyCommand(
-        policy,
-        project,
-        server,
-        tree,
-      ),
-    )
 }
 
 function epicRegisteredProjectWorkingDirectoryRefusal(): string {

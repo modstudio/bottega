@@ -1,5 +1,7 @@
 // concern: run-mcp-launch-scope
 /** The MCP servers one worker launch attaches, before any harness renders them. */
+
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Agent } from '../agent/agents.ts'
 import { literalCredentialFindings, literalCredentialLines } from '../mcp/mcp-credential-literal.ts'
 import {
@@ -8,33 +10,39 @@ import {
   readMcpConfig,
   readMcpConfigResult,
 } from '../mcp/mcp-probe.ts'
-import { type Project, projectAt } from '../project/projects.ts'
+import { resolveRuntimeMcpServerTarget } from '../mcp/mcp-server-runtime.ts'
+import {
+  type Project,
+  projectAt,
+  projects,
+  workerGrantedDeclaredServers,
+} from '../project/projects.ts'
 import { codexProjectServersFromSelection } from '../sandbox/codex-mcp-scope.ts'
+import { projectProxyServers } from '../sandbox/mcp-reader-scope.ts'
 import {
   type HeaderMismatchDiagnostic,
   headerMismatchFindings,
   headerMismatchScopeLine,
   mergeMcpSetupHeader,
+  PROJECT_MCP_WRITER_TOOLS_ADVICE,
   type ProjectMcpSelection,
+  type ProjectMcpWithheld,
   projectMcpWithheldLine,
   selectProjectMcpServers,
   type WriterProxyDecision,
+  writerWithheld,
 } from '../sandbox/project-mcp-scope.ts'
 import { codexMcpMode } from './run-mcp-mode.ts'
 import { grokReaderServersForRun, projectMcpServerName } from './run-worker-home.ts'
 
 const PROJECT_MCP_UNSUPPORTED_WRITER_ADVICE =
-  'only codex and grok CLI writers receive proxied project servers; use one of those launches or declare the server without inline credentials'
-
-export const PROJECT_MCP_ACP_WRITER_ADVICE =
-  'ACP writers do not receive proxied project servers yet'
+  'only codex and grok CLI writers, and ACP sessions, receive proxied project servers; use one of those launches or declare the server without inline credentials'
 
 /** Resolve harness and transport facts into the sandbox's writer-proxy decision. */
 export function writerProxyRoute(harness: string, transport: string): WriterProxyDecision {
-  if (transport === 'cli' && (harness === 'codex' || harness === 'grok')) {
+  if ((transport === 'cli' && (harness === 'codex' || harness === 'grok')) || transport === 'acp') {
     return { kind: 'proxy' }
   }
-  if (transport === 'acp') return { kind: 'withhold', advice: PROJECT_MCP_ACP_WRITER_ADVICE }
   return { kind: 'withhold', advice: PROJECT_MCP_UNSUPPORTED_WRITER_ADVICE }
 }
 
@@ -62,23 +70,64 @@ function launchProjectSelection(
  * Read the tree and the register once, then decide one launch's project MCP
  * selection. Every caller shares this one read-and-decide path.
  */
-function launchSelectionFacts(input: {
+export async function declaredSelection(
+  project: Project,
+  cwd: string,
+  writesJob: boolean,
+  register: readonly Project[] = projects(),
+  resolveTarget: typeof resolveRuntimeMcpServerTarget = resolveRuntimeMcpServerTarget,
+): Promise<ProjectMcpSelection | null> {
+  const declared = workerGrantedDeclaredServers(project, register)
+  if (!declared.length) return null
+  const policy = writesJob ? 'writer' : 'reader'
+  const selected: string[] = []
+  const withheld: ProjectMcpWithheld[] = []
+  for (const { declaration } of declared) {
+    if (writesJob && !project.settings.mcp?.writer_tools?.[declaration.name]?.length) {
+      withheld.push(
+        writerWithheld(
+          declaration.name,
+          project,
+          PROJECT_MCP_WRITER_TOOLS_ADVICE.replace('<server>', declaration.name),
+        ),
+      )
+      continue
+    }
+    const resolved = await resolveTarget(declaration.name)
+    if (resolved.kind === 'refused') {
+      withheld.push({
+        name: declaration.name,
+        reason: resolved.message,
+        advice: resolved.path ? `run ${PLATFORM_SLUG} config set ${resolved.path}` : undefined,
+      })
+      continue
+    }
+    selected.push(declaration.name)
+  }
+  const servers = projectProxyServers(selected, policy, project.name, cwd)
+  return { kind: writesJob ? 'direct' : 'reader', servers, withheld }
+}
+
+async function launchSelectionFacts(input: {
   usingMcp: boolean
   writesJob: boolean
   hasProjectTree: boolean
   callerCwd: string
   cwd: string
   writerProxy: WriterProxyDecision
-}): {
+}): Promise<{
   config: Record<string, McpServerConfig>
   headerMismatches: HeaderMismatchDiagnostic[]
   project: Project | null
   selection: ProjectMcpSelection | null
-} {
+  declared: boolean
+}> {
   const config = readMcpConfig(input.cwd)
   const project = projectAt(input.callerCwd)
+  const selectedDeclared =
+    input.usingMcp && project ? await declaredSelection(project, input.cwd, input.writesJob) : null
   const checkoutRead =
-    input.usingMcp && project && project.path !== input.cwd
+    input.usingMcp && project && !selectedDeclared && project.path !== input.cwd
       ? readMcpConfigResult(project.path)
       : null
   const headerMismatches: HeaderMismatchDiagnostic[] =
@@ -97,28 +146,31 @@ function launchSelectionFacts(input: {
     config,
     headerMismatches,
     project,
-    selection: launchProjectSelection(
-      input.usingMcp,
-      input.writesJob,
-      config,
-      project,
-      input.cwd,
-      input.hasProjectTree,
-      input.writerProxy,
-    ),
+    selection:
+      selectedDeclared ??
+      launchProjectSelection(
+        input.usingMcp,
+        input.writesJob,
+        config,
+        project,
+        input.cwd,
+        input.hasProjectTree,
+        input.writerProxy,
+      ),
+    declared: Boolean(selectedDeclared),
   }
 }
 
 /** Decide one launch's project MCP selection alone, reading the tree and the register itself. */
-export function workerMcpLaunchSelection(input: {
+export async function workerMcpLaunchSelection(input: {
   usingMcp: boolean
   writesJob: boolean
   hasProjectTree: boolean
   callerCwd: string
   cwd: string
   writerProxy: WriterProxyDecision
-}): ProjectMcpSelection | null {
-  return launchSelectionFacts(input).selection
+}): Promise<ProjectMcpSelection | null> {
+  return (await launchSelectionFacts(input)).selection
 }
 
 /**
@@ -170,7 +222,7 @@ export function mergeLaunchMcpScopeLines(
 }
 
 /** Decide every MCP scope one launch needs from the tree, the register and the job shape. */
-export function workerMcpLaunchScope(input: {
+export async function workerMcpLaunchScope(input: {
   agent: Agent
   transport: string
   usingMcp: boolean
@@ -187,7 +239,8 @@ export function workerMcpLaunchScope(input: {
     headerMismatches,
     project,
     selection: projectSelection,
-  } = launchSelectionFacts({
+    declared,
+  } = await launchSelectionFacts({
     ...input,
     writerProxy,
   })
@@ -196,23 +249,26 @@ export function workerMcpLaunchScope(input: {
     headerMismatches,
     codex: codexProjectServersFromSelection(projectSelection, input.agent.name, input.transport),
     grok:
-      grokReaderServersForRun(
-        input.agent,
-        input.usingMcp,
-        input.writesJob,
-        config,
-        project,
-        input.cwd,
-        input.hasProjectTree,
-      ) ??
-      (writerProxy.kind === 'proxy' && harness === 'grok' && input.writesJob
+      declared && harness === 'grok'
         ? (projectSelection?.servers ?? null)
-        : null),
+        : (grokReaderServersForRun(
+            input.agent,
+            input.usingMcp,
+            input.writesJob,
+            config,
+            project,
+            input.cwd,
+            input.hasProjectTree,
+          ) ??
+          (writerProxy.kind === 'proxy' && harness === 'grok' && input.writesJob
+            ? (projectSelection?.servers ?? null)
+            : null)),
     projectSelection,
+    declared,
     serverName: projectMcpServerName(input.connection, project),
     allowlist: mcpConfigAllowlist(config),
     credentialLines:
-      input.usingMcp && project
+      input.usingMcp && project && !declared
         ? literalCredentialLines(project.name, literalCredentialFindings(config))
         : [],
   }

@@ -162,7 +162,7 @@ function observedProbeCompactions(
   return gooseSessionContextProfile(join(scratchDir, 'goose'), sessionId)?.compactions ?? null
 }
 
-function startProbeTransport(
+async function startProbeTransport(
   input: ProbeTurnInput,
   recordId: string,
   started: number,
@@ -199,7 +199,7 @@ function startProbeTransport(
       : {}),
     mcp: input.mcp ?? false,
     projectMcpSelection: input.mcp
-      ? workerMcpLaunchSelection({
+      ? await workerMcpLaunchSelection({
           usingMcp: true,
           writesJob: true,
           hasProjectTree: true,

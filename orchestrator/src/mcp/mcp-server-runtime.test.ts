@@ -3,7 +3,12 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
-import { resolveRuntimeMcpServer, runtimeMcpConfigValue } from './mcp-server-runtime.ts'
+import type { Project } from '../project/projects.ts'
+import {
+  resolveRuntimeMcpServer,
+  resolveRuntimeMcpServerTarget,
+  runtimeMcpConfigValue,
+} from './mcp-server-runtime.ts'
 
 test('MCP config reads map a missing value to undefined', async () => {
   await expect(
@@ -40,4 +45,61 @@ test('MCP resolution refuses a server name declared by two projects', async () =
   if (resolution.kind !== 'refused') throw new Error('expected a refusal')
   expect(resolution.message).toContain('alpha, beta')
   expect(resolution.message).toContain(`${PLATFORM_SLUG} project set`)
+})
+
+test('runtime resolution enforces the calling worker project grant', async () => {
+  const declaration = (name: string): McpServerDeclaration => ({
+    name,
+    kind: 'http',
+    url: `${name}/mcp/url`,
+    headers: {},
+    sessions: 'project',
+  })
+  const alpha = {
+    name: 'alpha',
+    path: '/projects/alpha',
+    settings: { mcp: { servers: [declaration('alpha')] } },
+  } as Project
+  const beta = {
+    name: 'beta',
+    path: '/projects/beta',
+    settings: { mcp: { servers: [declaration('beta')] } },
+  } as Project
+  const run = {
+    id: 'run-a',
+    number: 41,
+    project: 'alpha',
+    tree: '/trees/alpha',
+    job: 'review-lens',
+    branch: null,
+    minted_branch: null,
+  }
+
+  await expect(
+    resolveRuntimeMcpServerTarget('beta', {
+      declarations: () => [
+        { declaration: declaration('alpha'), project: 'alpha' },
+        { declaration: declaration('beta'), project: 'beta' },
+      ],
+      workerAccess: {
+        environment: { BOTTEGA_RUN_ID: run.id },
+        run: () => run,
+        project: (name) => (name === 'alpha' ? alpha : name === 'beta' ? beta : null),
+        register: () => [alpha, beta],
+      },
+    }),
+  ).rejects.toThrow('MCP server "beta" is not granted to worker run 41')
+})
+
+test('header resolution is refused outright inside a worker', async () => {
+  await expect(
+    resolveRuntimeMcpServer('fixture', {
+      workerAccess: { environment: { BOTTEGA_RUN_ID: 'run-a' } },
+      declarations: () => {
+        throw new Error('must not read declarations')
+      },
+    }),
+  ).rejects.toThrow(
+    'MCP headers are unavailable in a worker; a worker reaches project servers only through its launch entries',
+  )
 })

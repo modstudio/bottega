@@ -12,6 +12,7 @@ import {
   unsupportedCapabilities,
 } from './mcp-connect.ts'
 import { launchFailure } from './mcp-tool-list.ts'
+import { assertWorkerMcpConnectPolicy } from './mcp-worker-access.ts'
 
 function upstream(overrides: Partial<McpConnectUpstream> = {}): McpConnectUpstream {
   return {
@@ -92,6 +93,38 @@ test('unfiltered proxy relays tools, resource lists, templates and reads', async
   }
 })
 
+test('unfiltered proxy sanitizes rejected credentials without redacting results', async () => {
+  const namedFakeCredential = 'named-fake-credential'
+  const proxy = await createMcpConnectProxy(
+    upstream({
+      callTool: async (name) => {
+        if (name === 'write-status') throw new Error(`upstream rejected ${namedFakeCredential}`)
+        return { content: [{ type: 'text', text: namedFakeCredential }] }
+      },
+    }),
+    null,
+    [namedFakeCredential],
+  )
+  const client = new Client({ name: 'connect-unfiltered-redaction-test', version: '1' })
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  await proxy.server.connect(serverTransport)
+  await client.connect(clientTransport)
+  try {
+    const rejection = await client.callTool({ name: 'write-status', arguments: {} }).then(
+      () => '',
+      (error) => String(error),
+    )
+    expect(rejection).toContain('[redacted]')
+    expect(rejection).not.toContain(namedFakeCredential)
+    expect(await client.callTool({ name: 'read-status', arguments: {} })).toEqual({
+      content: [{ type: 'text', text: namedFakeCredential }],
+    })
+  } finally {
+    await client.close()
+    await proxy.close()
+  }
+})
+
 test('reader policy filters tools without withholding resources', async () => {
   const proxy = await createMcpConnectProxy(
     upstream({
@@ -124,6 +157,41 @@ test('reader policy filters tools without withholding resources', async () => {
     expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(['read-status'])
     expect((await client.callTool({ name: 'write-status', arguments: {} })).isError).toBeTrue()
     expect((await client.listResources()).resources).toHaveLength(1)
+  } finally {
+    await client.close()
+    await proxy.close()
+  }
+})
+
+test('policy redacts credentials from listed tool metadata', async () => {
+  const namedFakeCredential = 'named-fake-tool-metadata-credential'
+  const proxy = await createMcpConnectProxy(
+    upstream({
+      listTools: async () => ({
+        tools: [
+          {
+            name: 'read-status',
+            description: `reads status for ${namedFakeCredential}`,
+            inputSchema: { type: 'object' },
+            annotations: { readOnlyHint: true },
+          },
+        ],
+      }),
+    }),
+    {
+      policy: 'reader',
+      facts: { server: 'fixture', projectServer: 'fixture', registeredTools: [] },
+    },
+    [namedFakeCredential],
+  )
+  const client = new Client({ name: 'connect-tool-redaction-test', version: '1' })
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  await proxy.server.connect(serverTransport)
+  await client.connect(clientTransport)
+  try {
+    const listed = await client.listTools()
+    expect(listed.tools[0]?.description).toContain('[redacted]')
+    expect(JSON.stringify(listed)).not.toContain(namedFakeCredential)
   } finally {
     await client.close()
     await proxy.close()
@@ -175,6 +243,65 @@ test('HTTP connect keeps the token out of argv and environment and rereads it in
   expect(errors).toEqual(['MCP connect for fixture could not start: fixture connection stopped'])
 })
 
+test('worker connect requires and cannot exceed the recorded run policy', async () => {
+  const run = (job: string) => ({
+    id: 'run-a',
+    number: 41,
+    project: 'fixture',
+    tree: '/fixture-tree',
+    job,
+    branch: job === 'implement' ? 'DEV-2845-worker' : null,
+    minted_branch: null,
+  })
+  const authorizePolicy =
+    (job: string) =>
+    (policy: 'reader' | 'writer' | null, environment: Record<string, string | undefined>) =>
+      void assertWorkerMcpConnectPolicy(policy, {
+        environment,
+        run: () => run(job),
+      })
+  for (const fixture of [
+    { job: 'review-lens', options: {}, refusal: 'requires --policy' },
+    {
+      job: 'review-lens',
+      options: { policy: 'writer', project: 'fixture', tree: '/fixture-tree' },
+      refusal: 'does not write the repository',
+    },
+  ] as const) {
+    let resolved = false
+    const errors: string[] = []
+    await mcpConnectCommand('fixture', fixture.options, {
+      environment: { BOTTEGA_RUN_ID: 'run-a' },
+      authorizePolicy: authorizePolicy(fixture.job),
+      resolveTarget: async () => {
+        resolved = true
+        throw new Error('must not resolve')
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    })
+    expect(errors.join('\n')).toContain(fixture.refusal)
+    expect(errors.join('\n')).toContain('only through its launch entries')
+    expect(resolved).toBeFalse()
+  }
+
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'fixture',
+    { policy: 'writer', project: 'fixture', tree: '/fixture-tree' },
+    {
+      environment: { BOTTEGA_RUN_ID: 'run-a' },
+      authorizePolicy: authorizePolicy('implement'),
+      resolveTarget: async () => {
+        throw new Error('writer policy passed')
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(errors.join('\n')).toContain('writer policy passed')
+})
+
 test('a rejected bearer names its config path without exposing the value', async () => {
   const errors: string[] = []
   await mcpConnectCommand(
@@ -193,7 +320,12 @@ test('a rejected bearer names its config path without exposing the value', async
         },
       }),
       readConfig: async () => 'fixture-rejected-value',
-      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      projectByName: () => ({
+        name: 'fixture',
+        path: '/fixture',
+        settings: { mcp: { reader_tools: { fixture: ['fixture-tool'] } } },
+      }),
+      authorizeTree: (candidate) => candidate,
       environment: {},
       connect: async () => {
         throw launchFailure(
@@ -313,6 +445,7 @@ test('policy commands launch in the run tree and select the matching register gr
               }
             : { name: 'owner', path: root, settings: {} },
         environment: {},
+        authorizeTree: (candidate) => candidate,
         connect: async (launch) => {
           cwd = launch.cwd
           return {
@@ -369,6 +502,7 @@ test('policy refuses a project-relative declared command before any resolved env
         },
       }),
       projectByName: () => ({ name: 'fixture', path: main, settings: {} }),
+      authorizeTree: (candidate) => candidate,
       connect: async (launch) => {
         launches.push(launch)
         throw new Error('connect must not run')
@@ -388,7 +522,7 @@ test('startup errors redact every token returned by the in-process auth provider
   const errors: string[] = []
   await mcpConnectCommand(
     'fixture',
-    {},
+    { policy: 'reader', project: 'fixture', tree: '/fixture-tree' },
     {
       resolveTarget: async () => ({
         kind: 'resolved',
@@ -402,7 +536,12 @@ test('startup errors redact every token returned by the in-process auth provider
         },
       }),
       readConfig: async () => fakeValue,
-      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      projectByName: () => ({
+        name: 'fixture',
+        path: '/fixture',
+        settings: { mcp: { reader_tools: { fixture: ['fixture-tool'] } } },
+      }),
+      authorizeTree: (candidate) => candidate,
       connect: async (launch) => {
         const token = await launch.authProvider?.token()
         throw new Error(`remote echoed ${token}`)
@@ -457,7 +596,7 @@ test('request failures redact both connected and refreshed auth values', async (
   let reads = 0
   await mcpConnectCommand(
     'fixture',
-    {},
+    { policy: 'reader', project: 'fixture', tree: '/fixture-tree' },
     {
       resolveTarget: async () => ({
         kind: 'resolved',
@@ -471,7 +610,12 @@ test('request failures redact both connected and refreshed auth values', async (
         },
       }),
       readConfig: async () => (reads++ === 0 ? connectedValue : refreshedValue),
-      projectByName: () => ({ name: 'fixture', path: '/fixture', settings: {} }),
+      projectByName: () => ({
+        name: 'fixture',
+        path: '/fixture',
+        settings: { mcp: { reader_tools: { fixture: ['fixture-tool'] } } },
+      }),
+      authorizeTree: (candidate) => candidate,
       environment: {},
       connect: async (launch) => {
         auth = launch.authProvider as typeof auth

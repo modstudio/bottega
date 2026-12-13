@@ -18,13 +18,10 @@ import { missingMcpConfigMessage } from '../../../shared/mcp-server-resolver.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
 import { isProjectRelativeStdioServer } from './mcp-command.ts'
-import { probeSecrets, sanitizeProbeError } from './mcp-probe.ts'
+import { sanitizeProbeError } from './mcp-probe.ts'
 import {
   type ProjectToolPolicy,
-  type ProjectToolPolicyFacts,
-  projectToolPolicyFacts,
   readerMayCallTool,
-  refusedToolCall,
   writerMayCallTool,
 } from './mcp-reader-policy.ts'
 import {
@@ -37,10 +34,51 @@ import {
   connectMcpToolClient,
   type McpToolListLaunch,
 } from './mcp-tool-list.ts'
-import { mcpUpstreamEnvironment, runTreePath } from './mcp-upstream-runtime.ts'
+import { mcpUpstreamEnvironment } from './mcp-upstream-runtime.ts'
+import { assertWorkerMcpConnectPolicy, authorizedMcpPolicyTree } from './mcp-worker-access.ts'
 
 const MCP_CONNECT_LIST_TIMEOUT_MS = 8_000
 const MCP_CONNECT_CALL_TIMEOUT_MS = 2 * 60_000
+
+export type ProjectToolPolicyFacts = {
+  policy: ProjectToolPolicy
+  facts: {
+    server: string
+    projectServer: string
+    registeredTools: readonly string[]
+  }
+}
+
+/** Assemble register policy facts at the transport boundary that consumes them. */
+export function projectToolPolicyFacts(
+  project: McpConnectProject,
+  server: string,
+  policy: ProjectToolPolicy,
+): ProjectToolPolicyFacts {
+  return {
+    policy,
+    facts: {
+      server,
+      projectServer: project.settings.mcpServer ?? project.name,
+      registeredTools:
+        project.settings.mcp?.[policy === 'reader' ? 'reader_tools' : 'writer_tools']?.[server] ??
+        [],
+    },
+  }
+}
+
+/** Render a policy refusal as an MCP tool result. */
+export function refusedToolCall(name: string, policy: ProjectToolPolicy): CallToolResult {
+  return {
+    isError: true,
+    content: [
+      {
+        type: 'text',
+        text: `${policy === 'reader' ? 'Reading' : 'Writing'} job may not call tool ${JSON.stringify(name)}.`,
+      },
+    ],
+  }
+}
 
 type McpConnectCapabilities = {
   tools: boolean
@@ -96,7 +134,8 @@ export async function createMcpConnectProxy(
   filtered: ProjectToolPolicyFacts | null = null,
   secrets: string[] = [],
 ): Promise<McpConnectProxy> {
-  const tools = await listedTools(upstream, filtered)
+  const resultSecrets = filtered ? secrets : []
+  const tools = redactCredentialValues(await listedTools(upstream, filtered), resultSecrets)
   const allowed = new Set(tools.map(({ name }) => name))
   const capabilities = {
     ...(upstream.capabilities.tools ? { tools: {} } : {}),
@@ -111,18 +150,22 @@ export async function createMcpConnectProxy(
     server.setRequestHandler('tools/call', async (request) => {
       const { name, arguments: args } = request.params
       if (filtered && !allowed.has(name)) return refusedToolCall(name, filtered.policy)
-      return relayRequest(() => upstream.callTool(name, args ?? {}), secrets)
+      return relayRequest(() => upstream.callTool(name, args ?? {}), resultSecrets, secrets)
     })
   }
   if (upstream.capabilities.resources) {
     server.setRequestHandler('resources/list', async (request) =>
-      relayRequest(() => upstream.listResources(request.params?.cursor), secrets),
+      relayRequest(() => upstream.listResources(request.params?.cursor), resultSecrets, secrets),
     )
     server.setRequestHandler('resources/templates/list', async (request) =>
-      relayRequest(() => upstream.listResourceTemplates(request.params?.cursor), secrets),
+      relayRequest(
+        () => upstream.listResourceTemplates(request.params?.cursor),
+        resultSecrets,
+        secrets,
+      ),
     )
     server.setRequestHandler('resources/read', async (request) =>
-      relayRequest(() => upstream.readResource(request.params.uri), secrets),
+      relayRequest(() => upstream.readResource(request.params.uri), resultSecrets, secrets),
     )
   }
   return {
@@ -145,12 +188,46 @@ function sanitizedRelayError(error: unknown, secrets: string[]): Error & { data?
   return sanitized
 }
 
-async function relayRequest<T>(request: () => Promise<T>, secrets: string[]): Promise<T> {
+async function relayRequest<T>(
+  request: () => Promise<T>,
+  resultSecrets: string[],
+  rejectionSecrets: string[],
+): Promise<T> {
   try {
-    return await request()
+    return redactCredentialValues(await request(), resultSecrets)
   } catch (error) {
-    throw sanitizedRelayError(error, secrets)
+    throw sanitizedRelayError(error, rejectionSecrets)
   }
+}
+
+const REDACTED_MCP_CREDENTIAL = '[redacted]'
+
+/** Redact only resolved credential values, recursively, without treating URLs as secrets. */
+export function redactCredentialValues<T>(value: T, secrets: readonly string[]): T {
+  const credentialValues = secrets.filter((secret) => secret.length >= 8)
+  if (!credentialValues.length) return value
+  if (typeof value === 'string') {
+    return credentialValues.reduce(
+      (text, secret) => text.replaceAll(secret, REDACTED_MCP_CREDENTIAL),
+      value,
+    ) as T
+  }
+  if (Array.isArray(value)) return value.map((item) => redactCredentialValues(item, secrets)) as T
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, redactCredentialValues(item, secrets)]),
+    ) as T
+  }
+  return value
+}
+
+function credentialSecrets(
+  launch: Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>['launch'],
+): string[] {
+  const values = launch.kind === 'http' ? Object.values(launch.headers) : Object.values(launch.env)
+  return values
+    .flatMap((value) => [value, ...value.split(/\s+/)])
+    .filter((value) => value.length >= 8)
 }
 
 export function unsupportedCapabilities(capabilities: ServerCapabilities | undefined): string[] {
@@ -191,6 +268,15 @@ function sdkHttpErrorInChain(error: unknown): SdkHttpError | null {
     current = (current as { cause?: unknown }).cause
   }
   return null
+}
+
+function rejectedAuthorizationPath(
+  error: unknown,
+  authPath: string | null,
+  secretPaths: readonly string[],
+): string | null {
+  if (sdkHttpErrorInChain(error)?.status !== 401) return null
+  return authPath ?? secretPaths[0] ?? null
 }
 
 function authProvider(
@@ -260,7 +346,12 @@ type McpConnectDependencies = {
   ): Promise<ConnectedMcpToolClient>
   serve(proxy: McpConnectProxy, onClose: () => void): McpConnectServeHandle
   environment: Record<string, string | undefined>
+  authorizePolicy(
+    policy: ProjectToolPolicy | null,
+    environment: Record<string, string | undefined>,
+  ): void
   warn(line: string): void
+  authorizeTree(tree: string, project: string): string
 }
 
 const mcpConnectDependencies: McpConnectDependencies = {
@@ -273,7 +364,10 @@ const mcpConnectDependencies: McpConnectDependencies = {
     return serveStdio(() => proxy.server)
   },
   environment: process.env,
+  authorizePolicy: (policy, environment) =>
+    void assertWorkerMcpConnectPolicy(policy, { environment }),
   warn: (line) => console.error(line),
+  authorizeTree: authorizedMcpPolicyTree,
 }
 
 type McpConnectOptions = {
@@ -304,7 +398,9 @@ function connectProjects(
   if (options.project && !policyProject)
     throw new Error(`project ${JSON.stringify(options.project)} is not registered`)
   const cwd =
-    policyProject && options.tree ? runTreePath(options.tree, policyProject.path) : owner.path
+    policyProject && options.tree
+      ? dependencies.authorizeTree(options.tree, policyProject.name)
+      : owner.path
   return { policyProject, cwd }
 }
 
@@ -314,10 +410,11 @@ async function serveMcpConnect(
   dependencies: McpConnectDependencies,
 ): Promise<void> {
   const policy = commandPolicy(options)
+  dependencies.authorizePolicy(policy, dependencies.environment)
   const target = await dependencies.resolveTarget(serverName)
   if (target.kind === 'refused') throw new Error(target.message)
   const { policyProject, cwd } = connectProjects(target, options, dependencies)
-  const secrets = probeSecrets({ name: serverName, ...target.launch })
+  const secrets = credentialSecrets(target.launch)
   if (policy && target.launch.kind === 'stdio' && isProjectRelativeStdioServer(target.launch))
     throw new Error(
       `declared stdio server ${JSON.stringify(serverName)} may not use a project-relative command with --policy`,
@@ -333,12 +430,8 @@ async function serveMcpConnect(
   try {
     connected = await dependencies.connect(launch, environment)
   } catch (error) {
-    if (authPath && sdkHttpErrorInChain(error)?.status === 401)
-      throw new Error(
-        `authorization from config ${authPath} was rejected; run ${PLATFORM_SLUG} config set ${authPath}`,
-      )
-    const rejectedPath = secretPaths[0]
-    if (rejectedPath && sdkHttpErrorInChain(error)?.status === 401)
+    const rejectedPath = rejectedAuthorizationPath(error, authPath, secretPaths)
+    if (rejectedPath)
       throw new Error(
         `authorization from config ${rejectedPath} was rejected; run ${PLATFORM_SLUG} config set ${rejectedPath}`,
       )

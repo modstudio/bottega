@@ -449,7 +449,7 @@ export async function run(
   }
   prompt = acpWriter.bindContract(prompt, writingAcp)
   if (name === 'codex') enforceRunStartupRefusal(opts.reserveId, minimumCliVersionRefusal(a))
-  const { decideMcpLaunchRuling } = mcpAttachment
+  const { decideMcpLaunchRuling, usesLegacyMcpAttachment: isLegacyMcp } = mcpAttachment
   const mcpLaunchRuling = decideMcpLaunchRuling(mcpRequest, requiredMcp, a, transportPin)
   enforceRunStartupRefusal(opts.reserveId, mcpLaunchRuling.refusalReason)
   if (requestedJob.findings && resume.isFirstTurn) {
@@ -595,7 +595,7 @@ export async function run(
   }
   assertConfiguredGitGuard(gitConfigEnvironment, writableRoots)
   let [startupComplete, askLoopback]: [boolean, AskLoopback | null] = [false, null]
-  const mcpLaunch = workerMcpLaunchScope({
+  const mcpLaunch = await workerMcpLaunchScope({
     agent: a,
     transport: transportName,
     usingMcp,
@@ -689,7 +689,7 @@ export async function run(
       console.error(`orch: run ${claim.id} ${header}`)
     }
     reportProbeOverrides(claim.id, probeLaunch.environment, probeLaunch.readerSuites)
-    if (mcpMode && mcpServerName) {
+    if (mcpMode && mcpServerName && isLegacyMcp(mcpMode, mcpServerName, mcpLaunch.declared)) {
       const probeConfig = mcpLaunch.config[mcpServerName]
       if (probeConfig?.url || probeConfig?.command) {
         try {

@@ -197,7 +197,9 @@ test('a reading run attaches the credential-free reader proxy and withholds noth
   if (selection?.kind !== 'reader') return
   expect(Object.keys(selection.servers)).toContain('local')
   expect(Object.keys(selection.servers)).toContain('remote')
-  expect(selection.servers.local!.args).toContain('reader-proxy')
+  expect(selection.servers.local!.args).toEqual(
+    expect.arrayContaining(['mcp', 'connect', 'local', '--policy', 'reader']),
+  )
   expect(selection.servers.local!.args).toContain('starship')
   expect(selection.withheld).toEqual([])
   expect(JSON.stringify(selection)).not.toContain('literal-secret')
@@ -241,9 +243,10 @@ test('a reading run of the project that owns the platform server is handed its p
   expect(selection?.kind).toBe('reader')
   if (selection?.kind !== 'reader') return
   expect(Object.keys(selection.servers)).toEqual([MCP_SERVER_NAME])
-  expect(selection.servers[MCP_SERVER_NAME]!.args.slice(-3)).toEqual([
+  expect(selection.servers[MCP_SERVER_NAME]!.args.slice(-4)).toEqual([
+    '--project',
     PLATFORM_SLUG,
-    MCP_SERVER_NAME,
+    '--tree',
     '/project',
   ])
 })

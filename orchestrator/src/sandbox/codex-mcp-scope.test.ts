@@ -71,9 +71,8 @@ function serverEntries(argv: string[]): string[] {
   return argv.filter((arg) => arg.startsWith('mcp_servers.'))
 }
 
-test(`MCP Codex receives only ${WORKER_MCP_SERVER_NAME}, ${MCP_SERVER_NAME}, and its required project server`, () => {
-  const home = '/operator'
-  const argv = codexScopeArgs({ mcp: true, mcpServer: 'starship', home })
+test(`MCP Codex receives only ${WORKER_MCP_SERVER_NAME} and ${MCP_SERVER_NAME} without a selected project overlay`, () => {
+  const argv = codexScopeArgs({ mcp: true, mcpServer: 'starship', home: '/operator' })
   expect(argv).toContain('--ignore-user-config')
   expect(argv).toContain('features.apps=false')
   expect(argv).toContain('features.plugins=false')
@@ -81,12 +80,9 @@ test(`MCP Codex receives only ${WORKER_MCP_SERVER_NAME}, ${MCP_SERVER_NAME}, and
   expect(serverEntries(argv).map((entry) => entry.match(/^mcp_servers\.([^=]+)/)![1])).toEqual([
     WORKER_MCP_SERVER_NAME,
     MCP_SERVER_NAME,
-    'starship',
   ])
   expect(serverEntries(argv).join('\n')).not.toContain('alephbeis')
-  expect(argv).toContain(
-    `mcp_servers.starship={command=${JSON.stringify(join(home, '.claude/mcp/mcp-run'))},args=["starship"]}`,
-  )
+  expect(argv.join('\n')).not.toContain('mcp-run')
 })
 
 test('project server overlay takes the place of the mcp-run definition for the same name', () => {
@@ -106,7 +102,7 @@ test('project server overlay takes the place of the mcp-run definition for the s
   expect(entries.join('\n')).not.toContain('.claude/mcp/mcp-run')
 })
 
-test('withheld project server suppresses mcp-run while an undeclared server keeps the fallback', () => {
+test('neither withheld nor undeclared project servers recreate the retired mcp-run fallback', () => {
   const withheld = serverEntries(
     codexScopeArgs({
       mcp: true,
@@ -126,12 +122,11 @@ test('withheld project server suppresses mcp-run while an undeclared server keep
       withheldProjectServers: ['different-server'],
     }),
   )
-  expect(undeclared).toContain(
-    'mcp_servers.starship={command="/operator/.claude/mcp/mcp-run",args=["starship"]}',
-  )
+  expect(undeclared.some((entry) => entry.startsWith('mcp_servers.starship='))).toBe(false)
+  expect(undeclared.join('\n')).not.toContain('mcp-run')
 })
 
-test('reading-job project overlays all use the credential-free reader proxy', () => {
+test('reading-job project overlays all use credential-free public connect', () => {
   const scope = scopeForRun(
     'codex',
     'cli',
@@ -153,8 +148,8 @@ test('reading-job project overlays all use the credential-free reader proxy', ()
   const local = entries.find((entry) => entry.startsWith('mcp_servers.local='))!
   const fallback = entries.find((entry) => entry.startsWith('mcp_servers.secret='))!
   for (const entry of [local, fallback]) {
-    expect(entry).toContain('reader-proxy')
-    expect(entry).toContain('starship')
+    expect(entry).toContain('mcp","connect')
+    expect(entry).toContain('--project","starship')
     expect(entry).toContain('/project')
     expect(entry).not.toContain('literal-secret')
     expect(entry).not.toContain('.claude/mcp/mcp-run')
@@ -233,5 +228,5 @@ test('resume keeps the complete scope before resume', () => {
   for (const expected of ['--ignore-user-config', 'features.apps=false', 'features.plugins=false'])
     expect(argv.indexOf(expected)).toBeLessThan(resume)
   for (const entry of serverEntries(argv)) expect(argv.indexOf(entry)).toBeLessThan(resume)
-  expect(serverEntries(argv)).toHaveLength(3)
+  expect(serverEntries(argv)).toHaveLength(2)
 })

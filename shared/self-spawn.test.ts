@@ -36,11 +36,6 @@ test('source entries preserve their current argv prefixes', () => {
     'mcp',
     'ask-server',
   ])
-  expect(bottegaEntryArgv('mcp-reader-proxy')).toEqual([
-    assetPath('bin', PLATFORM_SLUG),
-    'mcp',
-    'reader-proxy',
-  ])
   expect(bottegaEntryArgv('mcp-serve-child')).toEqual([
     assetPath('bin', PLATFORM_SLUG),
     'mcp',

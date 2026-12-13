@@ -126,6 +126,29 @@ export { projectLifecycleForm, resolvedWorktreeTool } from './project-worktree-r
 export type { MainStackConsumer, Project, ProjectSettings, WorktreeTool }
 export { projectByName, projectByRecordId, projectRowByName, projects }
 
+export type WorkerGrantedDeclaredServer = {
+  owner: string
+  declaration: NonNullable<NonNullable<Project['settings']['mcp']>['servers']>[number]
+}
+
+/** Select declared servers the run project's placement and worker allowlist grant. */
+export function workerGrantedDeclaredServers(
+  project: Project,
+  register: readonly Project[],
+): WorkerGrantedDeclaredServer[] {
+  if (!project.settings.mcp?.servers?.length && project.name !== PLATFORM_SLUG) return []
+  const allowed = project.settings.workerMcpServers
+  const primary = project.settings.mcpServer ?? project.name
+  return register.flatMap((owner) =>
+    (owner.settings.mcp?.servers ?? []).flatMap((server) => {
+      const placed =
+        project.name === PLATFORM_SLUG || owner.name === project.name || server.sessions === 'all'
+      const enabled = !allowed || allowed.includes(server.name) || server.name === primary
+      return placed && enabled ? [{ owner: owner.name, declaration: server }] : []
+    }),
+  )
+}
+
 /** Every registered project, including retired rows. */
 export function projectsIncludingRetired(database: Database = db()): Project[] {
   return [...projects({}, database), ...projects({ retired: true }, database)]

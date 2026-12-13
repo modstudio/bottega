@@ -4,7 +4,7 @@ import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../..
 import { grokReaderMcpInspectionError } from './grok-reader-mcp-inspect.ts'
 
 const FRONT_DOOR = join('/', 'bin', PLATFORM_SLUG)
-const proxy = { project: { command: FRONT_DOOR, args: ['mcp-reader-proxy'] } }
+const proxy = { project: { command: FRONT_DOOR, args: ['mcp', 'connect', 'project'] } }
 const runConfig = '/run/config.toml'
 const source = { type: 'configToml', path: runConfig }
 const configSources = { layers: [{ role: 'user', path: runConfig }] }

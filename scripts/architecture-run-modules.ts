@@ -81,12 +81,16 @@ export const runModuleSpecs = [
   {
     file: 'orchestrator/src/run/run-mcp-launch-scope.ts',
     allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/mcp-server-resolver.ts',
       '../agent/agents.ts',
       '../mcp/mcp-credential-literal.ts',
       '../mcp/mcp-probe.ts',
+      '../mcp/mcp-server-runtime.ts',
       '../project/projects.ts',
       '../sandbox/codex-mcp-scope.ts',
       '../sandbox/project-mcp-scope.ts',
+      '../sandbox/mcp-reader-scope.ts',
       './run-mcp-mode.ts',
       './run-worker-home.ts',
     ],

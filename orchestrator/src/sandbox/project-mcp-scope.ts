@@ -136,7 +136,7 @@ export type ProjectMcpSelection =
     }
 
 /** Select project MCP launch definitions that are safe to expose without inline credentials. */
-function writerWithheld(
+export function writerWithheld(
   name: string,
   project: { name: string; path: string } | null,
   advice = PROJECT_MCP_WRITER_WITHHELD_ADVICE,
