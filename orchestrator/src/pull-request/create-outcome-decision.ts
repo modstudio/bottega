@@ -39,11 +39,10 @@ export function decideCreateOutcome(input: {
 
   if (!input.createResult) {
     return {
-      refusal: {
-        code: 'pull-request.create-not-run',
-        condition: 'gh pr create was not run',
-        remedies: [],
-      },
+      refusal: refusal('pull-request.create-not-run', 'gh pr create was not run', {
+        kind: 'edit',
+        text: `rerun ${input.platformSlug} pr create`,
+      }),
       output: '',
       finalizePullRequestNumber: null,
     }
