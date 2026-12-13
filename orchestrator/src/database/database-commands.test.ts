@@ -327,7 +327,7 @@ test('migrate refuses a non-additive pending range under live runs unless explic
   })
   try {
     await expect(migrateCommand({ log: (line) => lines.push(line) }, forced.value)).rejects.toThrow(
-      'refusal-override.user-only',
+      'refusal-override.agent-refused',
     )
     installOverrideRequest({
       code: 'database.runs-in-flight',

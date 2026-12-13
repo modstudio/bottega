@@ -1,9 +1,10 @@
 // concern: refusal-override policy
-/** Decides whether an override may pass a coded refusal. Knows the passable codes and the bypass policy; must not know the database, the command line or the clock. */
+/** Decides whether an override may pass a coded refusal. Knows the passable codes and the default and resolved Override rule of each; must not know the database, the command line or the clock. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { grantPassCommand, PASSABLE_HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
+import { grantPassCommand, HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
+import { overrideRule } from '../../../shared/override-rule.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
-import type { BypassPolicy } from '../../../shared/refusal-bypass-policy.ts'
+import type { SettingsPermissionList } from '../../../shared/settings-permission-lists.ts'
 import type { OverrideType } from './refusal-override-vocabulary.ts'
 
 /** Every refusal an override can pass. A site adopts the pass by adding its code here. */
@@ -38,41 +39,45 @@ export type PassableRefusalCode = (typeof NON_HOOK_PASSABLE_CODES)[number] | Hoo
 
 export const PASSABLE_REFUSAL_CODES: readonly PassableRefusalCode[] = [
   ...NON_HOOK_PASSABLE_CODES,
-  ...PASSABLE_HOOK_REFUSALS.map((entry) => entry.code as HookRefusalCode),
+  ...HOOK_REFUSALS.map((entry) => entry.code as HookRefusalCode),
 ]
 
-/** The one table of declared policy; a passable code left out follows `refusal.bypass-default`. */
-export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode, BypassPolicy>>> =
-  {
-    'pull-request.triage-incomplete': 'bypassable',
-    'pull-request.class-guard-line-missing': 'user-only',
-    'pull-request.class-guard-line-malformed': 'user-only',
-    'pull-request.class-guard-name-missing': 'user-only',
-    'pull-request.class-guard-before-count-mismatch': 'user-only',
-    'pull-request.class-guard-worktree-missing': 'user-only',
-    'pull-request.class-guard-measurement-missing': 'user-only',
-    'pull-request.class-guard-after-count-mismatch': 'user-only',
-    'dispatch.unbound-run': 'user-only',
-    'session.adopt-owner-unproven': 'user-only',
-    'session.heartbeat-unarmed': 'user-only',
-    'workflow.floor-unmet': 'user-only',
-    'task.possible-duplicate': 'bypassable',
-    'agent.capacity-loss': 'user-only',
-    'doc.word-limit': 'bypassable',
-    'doc.form-missing': 'bypassable',
-    'doc.oversized-inject': 'bypassable',
-    'database.runs-in-flight': 'user-only',
-    'project.incomplete-declaration': 'bypassable',
-    'release.rung-unproved': 'bypassable',
-    'release.migration-set-unreadable': 'user-only',
-    ...hookBypassPolicy(),
-  }
+/** The codes only the user may pass by default: each guards another session's work, runs in flight, or a hosted migration. */
+const ASK_BY_DEFAULT: readonly PassableRefusalCode[] = [
+  'session.adopt-owner-unproven',
+  'agent.capacity-loss',
+  'database.runs-in-flight',
+  'release.migration-set-unreadable',
+]
 
-/** The declared policy of each passable hook code, read from the one hook registry. */
-function hookBypassPolicy(): Partial<Record<PassableRefusalCode, BypassPolicy>> {
-  return Object.fromEntries(
-    PASSABLE_HOOK_REFUSALS.map((entry) => [entry.code, entry.policy]),
-  ) as Partial<Record<PassableRefusalCode, BypassPolicy>>
+/** The hook codes with no grant form: a hook that never passes is denied by default. */
+const DENIED_HOOK_CODES: ReadonlySet<string> = new Set(
+  HOOK_REFUSALS.filter((entry) => entry.subjectKind === null).map((entry) => entry.code),
+)
+
+/** Who may pass a code when no stored rule names it: allow for an agent, ask for the user only, deny for nobody. */
+export function defaultOverrideRule(code: PassableRefusalCode): SettingsPermissionList {
+  if (DENIED_HOOK_CODES.has(code)) return 'deny'
+  return ASK_BY_DEFAULT.includes(code) ? 'ask' : 'allow'
+}
+
+/** The shipped default rule of every passable code. */
+export const DEFAULT_OVERRIDE_RULES: Readonly<Record<string, SettingsPermissionList>> =
+  Object.fromEntries(PASSABLE_REFUSAL_CODES.map((code) => [code, defaultOverrideRule(code)]))
+
+/**
+ * Resolves who may pass `code` from the stored permission lists: an Override rule naming the code
+ * wins over the default, and deny beats ask beats allow. No rule names it, so the default stands.
+ */
+export function resolveOverrideActors(
+  code: PassableRefusalCode,
+  stored: Readonly<Record<SettingsPermissionList, readonly string[]>>,
+): SettingsPermissionList {
+  const rule = overrideRule(code)
+  for (const list of ['deny', 'ask', 'allow'] as const) {
+    if (stored[list].includes(rule)) return list
+  }
+  return defaultOverrideRule(code)
 }
 
 export function isPassableRefusalCode(code: string): code is PassableRefusalCode {
@@ -107,21 +112,34 @@ export function overrideRemedy(
 
 export type PassDecision = { pass: true } | { pass: false; refusal: Refusal }
 
-/** Applies the bypass policy to one requested pass. */
+/**
+ * Applies the resolved Override rule to one requested pass: the user passes on allow or ask, an
+ * agent passes only on allow, and deny refuses both.
+ */
 export function decideRefusalPass(input: {
   code: PassableRefusalCode
   type: OverrideType
-  declared: BypassPolicy | undefined
-  bypassDefault: BypassPolicy
+  actors: SettingsPermissionList
 }): PassDecision {
-  if (input.type === 'user') return { pass: true }
-  const policy = input.declared ?? input.bypassDefault
-  if (policy === 'bypassable') return { pass: true }
+  if (input.actors === 'deny') {
+    return {
+      pass: false,
+      refusal: refusal(
+        'refusal-override.denied',
+        `refusing an override of ${input.code}: its ${overrideRule(input.code)} rule is deny, so nobody may pass it`,
+        {
+          kind: 'edit',
+          text: `run ${PLATFORM_SLUG} machine settings permission remove --machine --list deny --rule '${overrideRule(input.code)}' when a stored deny rule holds it; a default deny is lifted with ${PLATFORM_SLUG} machine settings permission add --machine --list ask --rule '${overrideRule(input.code)}'`,
+        },
+      ),
+    }
+  }
+  if (input.type === 'user' || input.actors === 'allow') return { pass: true }
   return {
     pass: false,
     refusal: refusal(
-      'refusal-override.user-only',
-      `refusing an agent bypass of ${input.code}: only a user override passes it`,
+      'refusal-override.agent-refused',
+      `refusing an agent override of ${input.code}: its ${overrideRule(input.code)} rule is ask, so only the user may pass it`,
       {
         kind: 'edit',
         text: `ask the user, wait for the recorded answer, then rerun with --ruling <question id> naming that question`,

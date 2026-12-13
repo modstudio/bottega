@@ -70,7 +70,7 @@ export const sharedModules: ArchitectureModule[] = [
   ]),
   module('shared/delegation-mode.ts', []),
   module('shared/hook-refusals.ts', ['./hook-refusals.json']),
-  module('shared/refusal-bypass-policy.ts', []),
+  module('shared/override-rule.ts', []),
   module('shared/machine-config.ts', [
     '@decimalturn/toml-patch',
     'node:fs',
@@ -81,7 +81,6 @@ export const sharedModules: ArchitectureModule[] = [
     './delegation-mode.ts',
     './key-store-constants.ts',
     './machine-config-validation.ts',
-    './refusal-bypass-policy.ts',
     './refusal.ts',
     './ship-to.ts',
     './settings-permission-lists.ts',

@@ -144,13 +144,15 @@ test.each(cases)('a second use of the same ruling is refused for $name', async (
 })
 
 test.each(cases)(
-  'an agent bypass of a $name floor is refused and records nothing',
+  'an agent bypass of a $name floor whose rule is ask is refused and records nothing',
   async ({ step, kind }) => {
     const d = floorDatabase()
     installOverrideRequest(
       await buildOverrideRequest(d, { override: CODE, reason: 'agent says the floor is moot' }),
+      undefined,
+      'ask',
     )
-    await expect(close(d, step, kind)).rejects.toThrow(/refusal-override\.user-only/)
+    await expect(close(d, step, kind)).rejects.toThrow(/refusal-override\.agent-refused/)
     expect(records(d)).toEqual([])
   },
 )
@@ -170,10 +172,10 @@ test.each(cases)(
   },
 )
 
-test('the floor-unmet pass is declared user-only and passes through the one entry', () => {
+test('the floor-unmet pass is allowed by default and passes through the one entry', () => {
   const d = floorDatabase()
   installOverrideRequest({ code: CODE, reason: 'x', type: 'bypass', rulingId: null })
-  expect(() => passRefusal(CODE, { kind: 'workflow-step', id: 'a/b' }, d)).toThrow(/user-only/)
+  expect(passRefusal(CODE, { kind: 'workflow-step', id: 'a/b' }, d)).toBe(true)
 })
 
 const roots = [join(import.meta.dir, '..'), join(import.meta.dir, '..', '..', '..', 'shared')]

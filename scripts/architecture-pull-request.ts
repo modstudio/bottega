@@ -15,7 +15,6 @@ export const pullRequestModuleSpecs = [
     allowed: [
       '../../../shared/brand.ts',
       '../../../shared/hook-refusals.ts',
-      '../../../shared/refusal-bypass-policy.ts',
       '../../../shared/refusal.ts',
       './refusal-override-vocabulary.ts',
     ],
@@ -43,7 +42,6 @@ export const pullRequestModuleSpecs = [
     allowed: [
       'bun:sqlite',
       '../../../shared/machine-config.ts',
-      '../../../shared/refusal-bypass-policy.ts',
       '../../../shared/refusal.ts',
       '../database/db.ts',
       './refusal-override-feedback.ts',

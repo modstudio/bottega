@@ -17,7 +17,7 @@ export function register(program: Command): void {
     .allowExcessArguments(false)
   family
     .command('report')
-    .description('count recorded overrides by refusal code, type and disposition')
+    .description('count recorded overrides by refusal code, actor (user or agent) and disposition')
     .option('--json', 'write the report as JSON')
     .addHelpText(
       'after',
@@ -104,7 +104,7 @@ function registerGrant(family: Command): void {
     .addHelpText(
       'after',
       `\nUse it when a refusal reached a caller with no command line (a hook or an MCP tool) and the refusal does not apply: put the entry flags before the verb, ` +
-        `and the next refusal of that code for that subject passes once, whoever retries it. A user-only code needs --ruling <question id>.\n` +
+        `and the next refusal of that code for that subject passes once, whoever retries it. A code whose Override rule is ask needs --ruling <question id>; one whose rule is deny cannot be passed.\n` +
         `It refuses a code that is not a passable refusal, ` +
         `and a call without ${PLATFORM_SLUG} --override <code> --reason <why> before it, whose refusal names that form.\n` +
         `Example: ${PLATFORM_SLUG} --override hook.main-checkout-guard --reason "release from main" override grant ` +

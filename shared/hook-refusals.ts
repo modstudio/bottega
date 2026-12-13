@@ -1,13 +1,10 @@
 // concern: hook-refusals
-/** The one registry of hook refusals and their bypass policy; the Python hooks read the same JSON file. Fills each entry's remedy template for a subject; must not know the database. */
+/** The one registry of hook refusals; the Python hooks read the same JSON file. Fills each entry's remedy template for a subject; must not know the database. */
 import registry from './hook-refusals.json' with { type: 'json' }
-
-type HookRefusalPolicy = 'bypassable' | 'user-only' | 'never'
 
 export type HookRefusal = {
   code: string
   hook: string
-  policy: HookRefusalPolicy
   subjectKind: string | null
   condition: string
   remedy?: string
@@ -16,10 +13,9 @@ export type HookRefusal = {
 
 export const HOOK_REFUSALS: readonly HookRefusal[] = registry.entries as HookRefusal[]
 
-/** The hook refusals a pass can admit: every entry whose policy is not `never`. */
-export const PASSABLE_HOOK_REFUSALS = HOOK_REFUSALS.filter(
-  (entry): entry is HookRefusal & { policy: 'bypassable' | 'user-only'; subjectKind: string } =>
-    entry.policy !== 'never' && entry.subjectKind !== null,
+/** The hook refusals with a grant form: every entry that names the subject kind it refuses on. An entry with no subject kind has a `reason` and no grant form, and its default rule is deny. */
+export const GRANTABLE_HOOK_REFUSALS = HOOK_REFUSALS.filter(
+  (entry): entry is HookRefusal & { subjectKind: string } => entry.subjectKind !== null,
 )
 
 /** One POSIX shell word for a value, so a pasted remedy keeps spaces, quotes and metacharacters inside the subject id. */

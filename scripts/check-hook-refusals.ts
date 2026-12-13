@@ -45,15 +45,17 @@ function classificationFindings(
   const findings: string[] = []
   if (REFUSES.some((pattern) => pattern.test(text)) && classified.length === 0)
     findings.push(
-      `${path}: can refuse but is not classified in shared/hook-refusals.json; add an entry with a policy and, for never, a reason`,
+      `${path}: can refuse but is not classified in shared/hook-refusals.json; add an entry with a subjectKind and remedy, or with a reason and no subjectKind`,
     )
   for (const entry of classified) findings.push(...entryFindings(path, text, entry))
   return findings
 }
 
 function entryFindings(path: string, text: string, entry: HookRefusal): string[] {
-  if (entry.policy === 'never')
-    return entry.reason?.trim() ? [] : [`${entry.code}: a never entry needs a one-line reason`]
+  if (entry.subjectKind === null)
+    return entry.reason?.trim()
+      ? []
+      : [`${entry.code}: an entry with no subjectKind needs a one-line reason`]
   const findings: string[] = []
   if (!entry.subjectKind || !entry.remedy)
     findings.push(`${entry.code}: a passable entry needs a subjectKind and a remedy template`)

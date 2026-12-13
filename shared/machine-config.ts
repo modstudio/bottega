@@ -29,7 +29,6 @@ import {
   writeWarning,
 } from './machine-config-validation.ts'
 import { refusal, renderRefusal } from './refusal.ts'
-import { BYPASS_POLICIES } from './refusal-bypass-policy.ts'
 import {
   SETTINGS_PERMISSION_LISTS,
   type SettingsPermissionList,
@@ -179,11 +178,6 @@ export const MACHINE_CONFIG = {
     },
   },
   'jev.auto_rule': { type: 'string', default: 'off', values: ['on', 'off'] },
-  'refusal.bypass-default': {
-    type: 'string',
-    default: 'bypassable',
-    values: BYPASS_POLICIES,
-  },
   'prose.check': { type: 'string', default: 'on', values: ['on', 'off'] },
   // The spare-hands lane: best-effort nightly jobs for free-tier agents only.
   // A task key that owns the lane's cost, so an operator can move it to a
