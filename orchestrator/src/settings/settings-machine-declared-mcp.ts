@@ -6,7 +6,6 @@ import { dirname, join } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/toml-patch'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
-import type { HarnessMcpStorePlan } from '../mcp/mcp-credential-literal.ts'
 import type { Project } from '../project/projects.ts'
 import { stableMcpServers } from '../setup/setup-mcp.ts'
 
@@ -14,6 +13,26 @@ const MCP_HEADERS_HELPER = `${PLATFORM_SLUG} mcp headers`
 
 export type DeclaredMcpProject = Pick<Project, 'name' | 'path'> & {
   declarations: McpServerDeclaration[]
+}
+
+export type HarnessMcpStorePlan = {
+  managedNames: string[]
+  claude: {
+    path: string
+    topLevelNames: string[]
+    projectNames: Record<string, string[]>
+  }
+  projectFiles: string[]
+  codex: { path: string; names: string[] }
+}
+
+/** Read register projects into the renderer's declaration shape in one place. */
+export function declaredMcpProjectsOf(projects: readonly Project[]): DeclaredMcpProject[] {
+  return projects.map((project) => ({
+    name: project.name,
+    path: project.path,
+    declarations: project.settings.mcp?.servers ?? [],
+  }))
 }
 
 export type DeclaredMcpPlacement = {
@@ -126,12 +145,12 @@ function writeIfChanged(path: string, rendered: string, check: boolean): boolean
 }
 
 function renderClaudeUserAndLocal(input: {
-  home: string
+  path: string
   placement: DeclaredMcpPlacement
   resolved: ReadonlyMap<string, ResolvedServer>
   check: boolean
 }): DeclaredMcpRenderResult {
-  const path = join(input.home, '.claude.json')
+  const { path } = input
   const root = readJson(path)
   const managed = new Set(input.placement.managedNames)
   root.mcpServers = mergeManagedServerMap(
@@ -170,12 +189,12 @@ function renderClaudeUserAndLocal(input: {
 }
 
 function removeClaudeProjectShadows(
-  placement: DeclaredMcpPlacement,
+  paths: readonly string[],
+  managedNames: readonly string[],
   check: boolean,
 ): DeclaredMcpRenderResult[] {
-  const managed = new Set(placement.managedNames)
-  return placement.local.flatMap(({ path: root }) => {
-    const path = join(root, '.mcp.json')
+  const managed = new Set(managedNames)
+  return paths.flatMap((path) => {
     if (!existsSync(path)) return []
     if (lstatSync(path).isSymbolicLink()) {
       return [
@@ -225,12 +244,12 @@ export function declaredMcpHarnessStorePlan(
 }
 
 function renderCodex(input: {
-  environment: NodeJS.ProcessEnv
+  path: string
   placement: DeclaredMcpPlacement
   resolved: ReadonlyMap<string, ResolvedServer>
   check: boolean
 }): DeclaredMcpRenderResult {
-  const path = join(codexHome(input.environment), 'config.toml')
+  const { path } = input
   const root = existsSync(path)
     ? (parseToml(readFileSync(path, 'utf8')) as JsonObject)
     : ({} as JsonObject)
@@ -266,14 +285,14 @@ export function renderDeclaredMcpServers(input: {
   const stores = declaredMcpHarnessStorePlan(input.environment, placement)
   return [
     renderClaudeUserAndLocal({
-      home: dirname(stores.claude.path),
+      path: stores.claude.path,
       placement,
       resolved: input.resolved,
       check: input.check,
     }),
-    ...removeClaudeProjectShadows(placement, input.check),
+    ...removeClaudeProjectShadows(stores.projectFiles, stores.managedNames, input.check),
     renderCodex({
-      environment: input.environment,
+      path: stores.codex.path,
       placement,
       resolved: input.resolved,
       check: input.check,

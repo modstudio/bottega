@@ -25,7 +25,6 @@ import {
 import { db } from '../database/db.ts'
 import { getDocStore as getDoc, listDocsStore as listDocs } from '../doc/doc-read-store.ts'
 import { readHostedUserSettingsDocuments, signedInDocOwner } from '../doc/docs.ts'
-import { harnessMcpFindingLine } from '../mcp/mcp-credential-literal.ts'
 import { runtimeMcpConfigValue } from '../mcp/mcp-server-runtime.ts'
 import { tryKernelLease } from '../project/project-lock.ts'
 import { projects } from '../project/projects.ts'
@@ -65,11 +64,12 @@ import {
 } from './settings-files.ts'
 import {
   type DeclaredMcpProject,
+  declaredMcpProjectsOf,
   renderDeclaredMcpServers,
   selectDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
-import { declaredMcpGuardFindings } from './settings-machine-mcp-guard.ts'
+import { declaredMcpGuardFindings, harnessMcpFindingDetail } from './settings-machine-mcp-guard.ts'
 import {
   readClaudeMcpPlacement,
   reconcileClaudeMcpPlacementPlanAsync,
@@ -178,12 +178,7 @@ function dependencies(
         )
         .all()
         .map((row) => row.path),
-    declaredMcpProjects: () =>
-      projects(undefined, local).map((project) => ({
-        name: project.name,
-        path: project.path,
-        declarations: project.settings.mcp?.servers ?? [],
-      })),
+    declaredMcpProjects: () => declaredMcpProjectsOf(projects(undefined, local)),
     resolveDeclaredMcpUrl: runtimeMcpConfigValue,
     projectFact: registeredProjectScopeFact,
     claudeMcpPort: () => {
@@ -470,7 +465,7 @@ async function applyDeclaredMcpServers(
         (finding): MachineSettingsApplyResult => ({
           target: `WARNING ${finding.code}`,
           outcome: 'current',
-          detail: harnessMcpFindingLine(finding).replace(`${finding.code} `, ''),
+          detail: harnessMcpFindingDetail(finding),
           changed: false,
         }),
       )

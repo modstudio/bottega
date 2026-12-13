@@ -1,11 +1,8 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  credentialArgumentIndexes,
   credentialLinesFromRead,
-  harnessMcpFindings,
   literalCredentialFindings,
   literalCredentialLines,
   MCP_CREDENTIAL_KEY_PATTERN,
@@ -77,72 +74,6 @@ test('reports unreadable config results while leaving a missing config silent', 
   ])
 })
 
-test('scans every rendered harness store for credential, environment, and shadow findings', () => {
-  const root = mkdtempSync(join(tmpdir(), 'harness-mcp-guard-'))
-  const project = join(root, 'project')
-  const codex = join(root, '.codex')
-  const claudePath = join(root, '.claude.json')
-  const projectPath = join(project, '.mcp.json')
-  const codexPath = join(codex, 'config.toml')
-  mkdirSync(project)
-  mkdirSync(codex)
-  writeFileSync(
-    claudePath,
-    JSON.stringify({
-      mcpServers: { managed: { command: '/tools/mcp-run' } },
-      projects: {
-        [project]: {
-          mcpServers: { managed: { headers: { Authorization: `Bearer \${MCP_TOKEN}` } } },
-        },
-      },
-    }),
-  )
-  writeFileSync(
-    projectPath,
-    JSON.stringify({
-      mcpServers: {
-        managed: { headers: { Authorization: ['Bearer', 'fixture-value'].join(' ') } },
-        legacy: { command: 'server', args: ['--env-file', '.env'] },
-      },
-    }),
-  )
-  writeFileSync(
-    codexPath,
-    '[mcp_servers.legacy]\ncommand = "server"\nargs = ["fixturevaluefixturevalue12"]\n',
-  )
-  try {
-    const findings = harnessMcpFindings({
-      managedNames: ['managed'],
-      claude: {
-        path: claudePath,
-        topLevelNames: [],
-        projectNames: { [project]: ['managed'] },
-      },
-      projectFiles: [projectPath],
-      codex: { path: codexPath, names: ['managed'] },
-    })
-    expect(new Set(findings.map(({ code }) => code))).toEqual(
-      new Set([
-        'mcp.harness-credential-literal',
-        'mcp.harness-env-reference',
-        'mcp.managed-name-shadowed',
-      ]),
-    )
-    expect(findings.every(({ file, server, field }) => file && server && field)).toBe(true)
-    expect(JSON.stringify(findings)).not.toContain('fixture-value')
-    expect(JSON.stringify(findings)).not.toContain('MCP_TOKEN')
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
-})
-
-test('a missing clean set of harness stores has no findings', () => {
-  expect(
-    harnessMcpFindings({
-      managedNames: ['managed'],
-      claude: { path: '/missing/.claude.json', topLevelNames: [], projectNames: {} },
-      projectFiles: ['/missing/project/.mcp.json'],
-      codex: { path: '/missing/.codex/config.toml', names: ['managed'] },
-    }),
-  ).toEqual([])
+test('does not treat a long command path as a credential argument', () => {
+  expect(credentialArgumentIndexes(['/Users/x/Projects/app/scripts/mcp/run'])).toEqual(new Set())
 })

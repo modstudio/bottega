@@ -5,12 +5,12 @@ import { join } from 'node:path'
 import { parse as parseToml } from '@decimalturn/toml-patch'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
-import { harnessMcpFindings } from '../mcp/mcp-credential-literal.ts'
 import {
   declaredMcpHarnessStorePlan,
   declaredMcpPlacement,
   renderDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
+import { harnessMcpFindings } from './settings-machine-mcp-guard.ts'
 
 function server(name: string, sessions: 'project' | 'all'): McpServerDeclaration {
   return { name, kind: 'http', url: `${name}/mcp/url`, headers: {}, sessions }
