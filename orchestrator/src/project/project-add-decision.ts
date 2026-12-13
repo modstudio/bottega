@@ -111,7 +111,9 @@ function hostedSettingDiffs(requested: ProjectSettings, hosted: ProjectSettings)
           stableSettingsJson(hostedColumns.mcpReaderTools) !==
             stableSettingsJson(requestedColumns.mcpReaderTools) ||
           stableSettingsJson(hostedColumns.mcpWriterTools) !==
-            stableSettingsJson(requestedColumns.mcpWriterTools)
+            stableSettingsJson(requestedColumns.mcpWriterTools) ||
+          stableSettingsJson(hostedColumns.mcpServers) !==
+            stableSettingsJson(requestedColumns.mcpServers)
         )
       }
       return (

@@ -103,7 +103,7 @@ async function targetState(sql: SQL): Promise<unknown> {
     SELECT id, space_id, name, key_prefixes, checkout_path, stack, canon, managed_context,
       visibility, landing_branch, production_branch, gate, worker_check, gate_input, focused_tests, agent_keys,
       require_clean_main, color, color_dark, env_prefix, mcp_server, worker_mcp_servers,
-      secret_paths, mcp_probe_tool, mcp_reader_tools, mcp_writer_tools, docs, reference, signals, review,
+      secret_paths, mcp_probe_tool, mcp_reader_tools, mcp_writer_tools, mcp_servers, docs, reference, signals, review,
       test_substance, mechanical_checks, release, states, tracker, worktree, retired_at, created_at
     FROM project ORDER BY name
   `
@@ -247,6 +247,7 @@ realPostgres('project import against copied live SQLite data', () => {
       ]),
       ['mcp.reader_tools', project.mcpReaderTools.name],
       ['mcp.writer_tools', project.mcpWriterTools.name],
+      ['mcp.servers', project.mcpServers.name],
     ])
     const notImported = new Set<string>(PROJECT_SETTINGS_NOT_IMPORTED.map(({ key }) => key))
     expect(

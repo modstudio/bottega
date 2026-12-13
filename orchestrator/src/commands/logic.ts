@@ -309,6 +309,17 @@ const TREE_DESCRIPTIONS = {
 
 function registerMcpServers(program: Command): void {
   program
+    .command('mcp-headers [server]', { hidden: true })
+    .description('print declared server headers as JSON')
+    .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      `\nUsed by harness header helpers. Missing config is refused with the \`${PLATFORM_SLUG} config set <path>\` remedy. Example: ${PLATFORM_SLUG} mcp headers stopal`,
+    )
+    .action(async (server: string | undefined) =>
+      (await import('../mcp/mcp-commands.ts')).mcpHeadersCommand(server, presentation),
+    )
+  program
     .command('ask-server')
     .description('serve the worker question channel')
     .allowExcessArguments(false)

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type HostedProjectColumns,
   hostedProjectColumns,
@@ -121,11 +122,20 @@ describe('hostedProjectColumns', () => {
     })
   })
 
-  test('round trips probe, reader, and writer MCP settings through separate hosted columns', () => {
+  test('round trips MCP policy and server declarations through separate hosted columns', () => {
     const mcp = {
       probe_tool: 'ping',
       reader_tools: { starship: ['get-task', 'list-tasks'], hosted: ['search'] },
       writer_tools: { starship: ['update-task'] },
+      servers: [
+        {
+          name: 'starship',
+          kind: 'http',
+          url: 'starship/mcp/url',
+          headers: { Authorization: { path: 'starship/mcp/token', scheme: 'Bearer' } },
+          sessions: 'project',
+        },
+      ],
     }
     const columns = hostedProjectColumns({ mcp }, 'round-trip')
     expect(columns.mcpProbeTool).toBe('ping')
@@ -134,10 +144,12 @@ describe('hostedProjectColumns', () => {
       hosted: ['search'],
     })
     expect(columns.mcpWriterTools).toEqual({ starship: ['update-task'] })
+    expect(columns.mcpServers).toEqual(mcp.servers)
     expect({
       probe_tool: columns.mcpProbeTool,
       reader_tools: columns.mcpReaderTools,
       writer_tools: columns.mcpWriterTools,
+      servers: columns.mcpServers,
     }).toEqual(mcp)
   })
 
@@ -146,6 +158,7 @@ describe('hostedProjectColumns', () => {
     expect(columns.mcpProbeTool).toBeNull()
     expect(columns.mcpReaderTools).toBeNull()
     expect(columns.mcpWriterTools).toBeNull()
+    expect(columns.mcpServers).toBeNull()
   })
 
   test('refuses malformed hosted gate tooling with the project named', () => {
@@ -165,6 +178,16 @@ describe('hostedProjectColumns', () => {
           probe_tool: 'ping',
           reader_tools: { orch: ['list'] },
           writer_tools: { orch: ['update'] },
+          servers: [
+            {
+              name: 'fixture',
+              kind: 'stdio',
+              command: PLATFORM_SLUG,
+              args: ['mcp'],
+              headers: {},
+              sessions: 'all',
+            },
+          ],
         },
       },
       'round-trip',
@@ -178,6 +201,16 @@ describe('hostedProjectColumns', () => {
         probe_tool: 'ping',
         reader_tools: { orch: ['list'] },
         writer_tools: { orch: ['update'] },
+        servers: [
+          {
+            name: 'fixture',
+            kind: 'stdio',
+            command: PLATFORM_SLUG,
+            args: ['mcp'],
+            headers: {},
+            sessions: 'all',
+          },
+        ],
       },
     })
   })

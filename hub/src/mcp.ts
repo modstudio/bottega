@@ -11,17 +11,15 @@ import { type ConfigClient, configClient } from '../../shared/config-client.ts'
 import {
   activeConfigProject,
   type ConfigProject,
-  ConfigValueMissingError,
   type ConfigValueOpener,
   type ConfigValueRecordReadClient,
   createHostedConfigStoreReadDeps,
   createHostedConfigValueOpener,
-  openSelectedConfigValue,
-  selectConfigValue,
 } from '../../shared/config-store-read.ts'
 import { readRecordSessionTokenAsync } from '../../shared/record-session.ts'
 import { containsSecretShaped } from '../../shared/secret-shaped.ts'
 import { ToolCallRefused } from '../../shared/tracker-list-scope.ts'
+import { hubMcpConfigReader } from './mcp-config-reader.ts'
 
 class McpError extends Error {
   override name = 'McpError'
@@ -345,18 +343,14 @@ async function resolveTrackerCredentials(
     dependencies.record ? () => dependencies.record!(sessionToken) : undefined,
   )
   const open = (dependencies.opener ?? createHostedConfigValueOpener)(hosted)
+  const readConfig = hubMcpConfigReader(read, project, open)
   return {
     sessionMissing: false,
     paths: await Promise.all(
       paths.map(async (path): Promise<CredentialPathResolution> => {
-        try {
-          const selected = await selectConfigValue(read, path.path, project)
-          const value = await openSelectedConfigValue(selected, open)
-          return value ? { ...path, status: 'resolved', value } : { ...path, status: 'blank' }
-        } catch (error) {
-          if (error instanceof ConfigValueMissingError) return { ...path, status: 'missing' }
-          throw error
-        }
+        const value = await readConfig(path.path)
+        if (value === undefined) return { ...path, status: 'missing' }
+        return value ? { ...path, status: 'resolved', value } : { ...path, status: 'blank' }
       }),
     ),
   }
