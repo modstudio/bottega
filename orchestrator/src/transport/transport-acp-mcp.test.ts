@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import { join } from 'node:path'
 import { PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { type ProjectMcpSelection, selectProjectMcpServers } from '../sandbox/project-mcp-scope.ts'
 import type { TransportStartOpts } from './transport.ts'
@@ -20,7 +19,7 @@ const direct: ProjectMcpSelection = {
   kind: 'direct',
   servers: {
     local: { command: '/project/bin/local', args: ['--serve'], cwd: '/project' },
-    remote: { command: join('/', 'bin', PLATFORM_SLUG), args: ['mcp', 'connect', 'remote'] },
+    remote: { url: 'https://remote.example.test/mcp' },
   },
   withheld: [],
 }
@@ -78,10 +77,10 @@ test('the worker channel comes first, then the selected project servers in both 
     env: [],
   })
   expect(servers[2]).toEqual({
+    type: 'http',
     name: 'remote',
-    command: join('/', 'bin', PLATFORM_SLUG),
-    args: ['mcp', 'connect', 'remote'],
-    env: [],
+    url: 'https://remote.example.test/mcp',
+    headers: [],
   })
 })
 

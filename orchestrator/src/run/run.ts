@@ -689,7 +689,7 @@ export async function run(
       console.error(`orch: run ${claim.id} ${header}`)
     }
     reportProbeOverrides(claim.id, probeLaunch.environment, probeLaunch.readerSuites)
-    if (mcpMode && mcpServerName) {
+    if (mcpMode && mcpServerName && !mcpLaunch.declared) {
       const probeConfig = mcpLaunch.config[mcpServerName]
       if (probeConfig?.url || probeConfig?.command) {
         try {

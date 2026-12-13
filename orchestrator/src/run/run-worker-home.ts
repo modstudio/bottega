@@ -107,6 +107,7 @@ export type WorkerMcpLaunch = {
   grok: Record<string, ProjectMcpServerEntry> | null
   projectSelection: ProjectMcpSelection | null
   headerMismatches: HeaderMismatchDiagnostic[]
+  declared: boolean
 }
 
 /**

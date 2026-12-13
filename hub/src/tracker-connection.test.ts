@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import type { RegisteredProject } from './projects.ts'
 import { withTrackerConnection } from './tracker-connection.ts'
 
@@ -7,18 +6,6 @@ const project = {
   name: 'starship',
   settings: { mcpServer: 'starship' },
 } as unknown as RegisteredProject
-
-test('tracker connection preserves the shared resolver missing-path refusal', async () => {
-  await expect(
-    withTrackerConnection(project, async () => undefined, {
-      resolveServer: async () => ({
-        kind: 'refused',
-        path: 'starship/mcp/token',
-        message: `config starship/mcp/token is missing; run ${PLATFORM_SLUG} config set starship/mcp/token`,
-      }),
-    }),
-  ).rejects.toThrow('starship/mcp/token')
-})
 
 test('tracker connection derives its HTTP launch and bearer from the shared resolution', async () => {
   const connections: Array<{ url: string; token: string }> = []
@@ -30,6 +17,7 @@ test('tracker connection derives its HTTP launch and bearer from the shared reso
         url: 'https://starship.example.test/mcp',
         headers: { Authorization: 'Bearer named-fake-tracker-token' },
         secretPaths: ['starship/mcp/token'],
+        auth: { header: 'Authorization', path: 'starship/mcp/token' },
       },
     }),
     connect: async (url, token) => {

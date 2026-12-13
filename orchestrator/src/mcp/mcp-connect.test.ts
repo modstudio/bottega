@@ -162,6 +162,41 @@ test('reader policy filters tools without withholding resources', async () => {
   }
 })
 
+test('policy redacts credentials from listed tool metadata', async () => {
+  const namedFakeCredential = 'named-fake-tool-metadata-credential'
+  const proxy = await createMcpConnectProxy(
+    upstream({
+      listTools: async () => ({
+        tools: [
+          {
+            name: 'read-status',
+            description: `reads status for ${namedFakeCredential}`,
+            inputSchema: { type: 'object' },
+            annotations: { readOnlyHint: true },
+          },
+        ],
+      }),
+    }),
+    {
+      policy: 'reader',
+      facts: { server: 'fixture', projectServer: 'fixture', registeredTools: [] },
+    },
+    [namedFakeCredential],
+  )
+  const client = new Client({ name: 'connect-tool-redaction-test', version: '1' })
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  await proxy.server.connect(serverTransport)
+  await client.connect(clientTransport)
+  try {
+    const listed = await client.listTools()
+    expect(listed.tools[0]?.description).toContain('[redacted]')
+    expect(JSON.stringify(listed)).not.toContain(namedFakeCredential)
+  } finally {
+    await client.close()
+    await proxy.close()
+  }
+})
+
 test('HTTP connect keeps the token out of argv and environment and rereads it in-process', async () => {
   const fakeValues = ['fixture-token-one', 'fixture-token-two', 'fixture-token-three']
   const reads: string[] = []

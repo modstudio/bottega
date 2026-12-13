@@ -78,6 +78,43 @@ test('a Codex reader uses the policy proxy for a declared HTTP server', async ()
   expect(JSON.stringify(selected)).not.toContain('named-fake-worker-token')
 })
 
+test('a Grok reader uses a declared selection without a tree MCP entry', async () => {
+  const checkout = mkdtempSync(join(tmpdir(), 'orch-grok-declared-'))
+  roots.push(checkout)
+  execFileSync('git', ['init', '--quiet'], { cwd: checkout })
+  const projectName = `grok-declared-${newRecordId()}`
+  upsertProject({
+    recordId: newRecordId(),
+    name: projectName,
+    path: checkout,
+    settings: {
+      mcp: {
+        servers: [
+          {
+            name: projectName,
+            kind: 'stdio',
+            command: '/bin/true',
+            args: [],
+            env: {},
+            sessions: 'project',
+          },
+        ],
+      },
+    },
+  })
+
+  const scope = await launch('grok', 'cli', true, checkout, {
+    writesJob: false,
+    callerCwd: checkout,
+  })
+  expect(scope.config).toEqual({})
+  expect(scope.declared).toBeTrue()
+  expect(scope.grok?.[projectName]).toEqual(scope.projectSelection?.servers[projectName])
+  expect(scope.grok?.[projectName]).toMatchObject({
+    args: expect.arrayContaining(['mcp', 'connect', projectName, '--policy', 'reader']),
+  })
+})
+
 function tree(servers: Record<string, unknown>): string {
   const root = mkdtempSync(join(tmpdir(), 'orch-mcp-launch-'))
   roots.push(root)

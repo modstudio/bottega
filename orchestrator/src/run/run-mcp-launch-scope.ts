@@ -25,19 +25,18 @@ import {
   headerMismatchScopeLine,
   mergeMcpSetupHeader,
   PROJECT_MCP_WRITER_TOOLS_ADVICE,
-  PROJECT_MCP_WRITER_WITHHELD_REASON,
   type ProjectMcpSelection,
   type ProjectMcpWithheld,
   projectMcpWithheldLine,
-  projectMcpWriterRemedy,
   selectProjectMcpServers,
   type WriterProxyDecision,
+  writerWithheld,
 } from '../sandbox/project-mcp-scope.ts'
 import { codexMcpMode } from './run-mcp-mode.ts'
 import { grokReaderServersForRun, projectMcpServerName } from './run-worker-home.ts'
 
 const PROJECT_MCP_UNSUPPORTED_WRITER_ADVICE =
-  'only codex and grok CLI writers receive proxied project servers; use one of those launches or declare the server without inline credentials'
+  'only codex and grok CLI writers, and ACP sessions, receive proxied project servers; use one of those launches or declare the server without inline credentials'
 
 /** Resolve harness and transport facts into the sandbox's writer-proxy decision. */
 export function writerProxyRoute(harness: string, transport: string): WriterProxyDecision {
@@ -85,12 +84,13 @@ export async function declaredSelection(
   const withheld: ProjectMcpWithheld[] = []
   for (const { declaration } of declared) {
     if (writesJob && !project.settings.mcp?.writer_tools?.[declaration.name]?.length) {
-      withheld.push({
-        name: declaration.name,
-        reason: PROJECT_MCP_WRITER_WITHHELD_REASON,
-        advice: PROJECT_MCP_WRITER_TOOLS_ADVICE.replace('<server>', declaration.name),
-        remedy: projectMcpWriterRemedy(project),
-      })
+      withheld.push(
+        writerWithheld(
+          declaration.name,
+          project,
+          PROJECT_MCP_WRITER_TOOLS_ADVICE.replace('<server>', declaration.name),
+        ),
+      )
       continue
     }
     const resolved = await resolveTarget(declaration.name)
@@ -249,19 +249,22 @@ export async function workerMcpLaunchScope(input: {
     headerMismatches,
     codex: codexProjectServersFromSelection(projectSelection, input.agent.name, input.transport),
     grok:
-      grokReaderServersForRun(
-        input.agent,
-        input.usingMcp,
-        input.writesJob,
-        config,
-        project,
-        input.cwd,
-        input.hasProjectTree,
-      ) ??
-      (writerProxy.kind === 'proxy' && harness === 'grok' && input.writesJob
+      declared && harness === 'grok'
         ? (projectSelection?.servers ?? null)
-        : null),
+        : (grokReaderServersForRun(
+            input.agent,
+            input.usingMcp,
+            input.writesJob,
+            config,
+            project,
+            input.cwd,
+            input.hasProjectTree,
+          ) ??
+          (writerProxy.kind === 'proxy' && harness === 'grok' && input.writesJob
+            ? (projectSelection?.servers ?? null)
+            : null)),
     projectSelection,
+    declared,
     serverName: projectMcpServerName(input.connection, project),
     allowlist: mcpConfigAllowlist(config),
     credentialLines:

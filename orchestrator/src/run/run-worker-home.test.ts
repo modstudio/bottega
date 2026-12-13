@@ -143,7 +143,13 @@ test('Grok launch scopes only a reader home while leaving a writer direct', asyn
     environment: {},
     grokEnvironment: {},
     includeStore: true,
-    mcpLaunch: { codex: null, grok: proxies, projectSelection: null, headerMismatches: [] },
+    mcpLaunch: {
+      codex: null,
+      grok: proxies,
+      projectSelection: null,
+      headerMismatches: [],
+      declared: false,
+    },
     mcpMode: null,
     project: null,
   })
@@ -178,7 +184,13 @@ test('Grok launch scopes only a reader home while leaving a writer direct', asyn
     environment: {},
     grokEnvironment: {},
     includeStore: false,
-    mcpLaunch: { codex: null, grok: null, projectSelection: null, headerMismatches: [] },
+    mcpLaunch: {
+      codex: null,
+      grok: null,
+      projectSelection: null,
+      headerMismatches: [],
+      declared: false,
+    },
     mcpMode: null,
     project: null,
   })
@@ -214,6 +226,7 @@ function starshipLaunch(input: {
       grok: null,
       projectSelection: input.projectSelection,
       headerMismatches: [],
+      declared: false,
     },
     mcpMode: input.mcpMode,
     project: input.project,

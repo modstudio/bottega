@@ -10,8 +10,10 @@ export function acpProjectMcpServers(
   selection: ProjectMcpSelection | null | undefined,
 ): acp.McpServer[] {
   if (!selection) return []
-  return Object.entries(selection.servers).flatMap(([name, server]) =>
-    'command' in server ? [{ name, command: server.command, args: server.args, env: [] }] : [],
+  return Object.entries(selection.servers).map(([name, server]) =>
+    'command' in server
+      ? { name, command: server.command, args: server.args, env: [] }
+      : { type: 'http' as const, name, url: server.url, headers: [] },
   )
 }
 

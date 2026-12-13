@@ -25,12 +25,12 @@ async function trackerAuth(
   if (resolution.kind === 'refused') throw new Error(resolution.message)
   if (resolution.launch.kind !== 'http')
     throw new Error(`tracker MCP server ${JSON.stringify(server)} is not an HTTP declaration`)
-  const authorization = Object.entries(resolution.launch.headers).find(
-    ([name]) => name.toLowerCase() === 'authorization',
-  )?.[1]
-  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
-  if (!token)
-    throw new Error(`tracker MCP server ${JSON.stringify(server)} has no Bearer authorization`)
+  const auth = resolution.launch.auth
+  if (!auth)
+    throw new Error(`tracker MCP server ${JSON.stringify(server)} has no bearer from config`)
+  const authorization = resolution.launch.headers[auth.header]
+  const token = authorization?.slice('Bearer '.length)
+  if (!token) throw new Error(`tracker MCP server ${JSON.stringify(server)} has no ${auth.path}`)
   return { url: resolution.launch.url, token }
 }
 
