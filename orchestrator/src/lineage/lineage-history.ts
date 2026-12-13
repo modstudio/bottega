@@ -16,12 +16,15 @@ const lineageHistoryDependencies: LineageHistoryDependencies = {
   warn: console.warn,
 }
 
-export function recordLineageDecision(input: {
-  evidence: string
-  target: string
-  kind: string
-  result: LineageCheck
-}, dependencies: LineageHistoryDependencies = lineageHistoryDependencies): void {
+export function recordLineageDecision(
+  input: {
+    evidence: string
+    target: string
+    kind: string
+    result: LineageCheck
+  },
+  dependencies: LineageHistoryDependencies = lineageHistoryDependencies,
+): void {
   if (input.result.answer === 'covered') return
   try {
     const database = dependencies.database()

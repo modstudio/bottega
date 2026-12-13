@@ -4,18 +4,21 @@ import { recordLineageDecision } from './lineage-history.ts'
 
 test('cannot-tell and refused lineage decisions enter monitor history with elapsed time', () => {
   const database = migratedTestDatabase()
-  recordLineageDecision({
-    evidence: 'missing',
-    target: 'target',
-    kind: 'release',
-    result: {
-      answer: 'cannot-tell',
-      relation: 'cannot-tell',
-      reason: 'missing object',
-      establishingCommand: 'git fetch --all --prune',
-      elapsedMs: 12.5,
+  recordLineageDecision(
+    {
+      evidence: 'missing',
+      target: 'target',
+      kind: 'release',
+      result: {
+        answer: 'cannot-tell',
+        relation: 'cannot-tell',
+        reason: 'missing object',
+        establishingCommand: 'git fetch --all --prune',
+        elapsedMs: 12.5,
+      },
     },
-  }, { database: () => database, warn: () => {} })
+    { database: () => database, warn: () => {} },
+  )
   expect(
     database
       .query(
@@ -57,7 +60,5 @@ test('a recorder failure warns without escaping to the lineage caller', () => {
       },
     ),
   ).not.toThrow()
-  expect(warnings).toEqual([
-    'could not record lineage cannot-tell decision: store unavailable',
-  ])
+  expect(warnings).toEqual(['could not record lineage cannot-tell decision: store unavailable'])
 })

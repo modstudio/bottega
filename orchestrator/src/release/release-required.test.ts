@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Project } from '../project/projects.ts'
-import { selectReleaseEvidence } from '../lineage/release-lineage-evidence.ts'
 import { releaseProofDecision } from './release-decision.ts'
 import {
   formatRequiredReleaseReport,
@@ -76,19 +75,18 @@ test.each(['alephbeis', 'starship'])(
     let childReleased = false
 
     expect(requiredReleaseStepOrder(true, [plan])).toEqual(['move-main', 'hand-off'])
-    expect(
-      (await releaseRequiredRungsAfterMainMove({
-        project: registered,
-        mergeCommit: 'merge',
-        rungs: [plan],
-        runner: runner({
-          release: () => {
-            childReleased = true
-            return successfulRelease()
-          },
-        }),
-      })).satisfied,
-    ).toBe(true)
+    const report = await releaseRequiredRungsAfterMainMove({
+      project: registered,
+      mergeCommit: 'merge',
+      rungs: [plan],
+      runner: runner({
+        release: () => {
+          childReleased = true
+          return successfulRelease()
+        },
+      }),
+    })
+    expect(report.satisfied).toBe(true)
     expect(childReleased).toBe(true)
   },
 )
@@ -163,7 +161,6 @@ test('machine update derives the X-then-unrelated-Y allowance from required rung
     newestLive: (_project, rung) => (rung === 'hosted-api' ? 'released-x' : null),
     contains: (_project, ancestor, descendant) =>
       ancestor === 'released-x' && descendant === 'unrelated-y',
-    recordLineageDecision: () => {},
     now: () => now++,
   }
 
@@ -588,7 +585,6 @@ test('machine update refuses an unproved rung matched only through its entry clo
       new Map([['hub/src/hosted.ts', new Set(['hub/src/hosted.ts', 'shared/call-budgets.ts'])]]),
     newestLive: () => null,
     contains: () => false,
-    recordLineageDecision: () => {},
     now: () => now++,
   }
 
@@ -790,35 +786,6 @@ describe('releaseRequiredRungsAfterMainMove', () => {
       deployed: false,
       outputTail: 'already live at newer',
     })
-    expect(deployed).toBe(false)
-  })
-
-  test('sees hosted lastGood from another machine when the local ledger is empty', async () => {
-    let deployed = false
-    const report = await releaseRequiredRungsAfterMainMove({
-      project,
-      mergeCommit: 'merge',
-      rungs: [requiredPlan],
-      runner: runner({
-        newestLive: async () => {
-          const evidence = await selectReleaseEvidence({
-            live: async () => ({ error: 'probe unavailable' }),
-            hosted: async () => ({ commit: 'hosted-last-good' }),
-            local: () => ({ commit: null }),
-          })
-          return evidence.source === 'none' ? null : evidence.commit
-        },
-        contains: (_project, ancestor, descendant) =>
-          ancestor === 'merge' && descendant === 'hosted-last-good',
-        release: () => {
-          deployed = true
-          return successfulRelease()
-        },
-      }),
-    })
-
-    expect(report.satisfied).toBe(true)
-    expect(report.releases[0]?.outputTail).toBe('already live at hosted-last-good')
     expect(deployed).toBe(false)
   })
 

@@ -31,10 +31,7 @@ function lineageKind(value: string): LineageKind {
   throw new Error(`lineage kind must be one of ${LINEAGE_KINDS.join(', ')}`)
 }
 
-function runLineageCheck(
-  options: LineageOptions,
-  dependencies: LineageCommandDependencies,
-): void {
+function runLineageCheck(options: LineageOptions, dependencies: LineageCommandDependencies): void {
   const result = dependencies.check({
     cwd: options.cwd ?? process.cwd(),
     evidence: options.evidence,

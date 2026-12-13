@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Command } from 'commander'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { register } from '../commands/lineage.ts'
 
 test('lineage command records through its injected dependency', async () => {
@@ -21,7 +22,7 @@ test('lineage command records through its injected dependency', async () => {
   try {
     await program.parseAsync([
       'node',
-      'bottega',
+      PLATFORM_SLUG,
       'lineage',
       'check',
       '--evidence',

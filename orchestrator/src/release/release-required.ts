@@ -367,7 +367,12 @@ function releaseCommitContains(
     target: ancestor,
     kind: 'release',
   })
-  recordLineageDecision({ evidence: descendant, target: ancestor, kind: 'release', result: checked })
+  recordLineageDecision({
+    evidence: descendant,
+    target: ancestor,
+    kind: 'release',
+    result: checked,
+  })
   if (checked.answer === 'cannot-tell')
     throw new Error(`${checked.reason}; ${checked.establishingCommand}, then retry`)
   return checked.answer === 'covered'
@@ -417,7 +422,7 @@ export type IncomingRequiredRungDependencies = {
     target: string,
     requiredPathChanged?: boolean,
   ): LineageCheck
-  recordLineageDecision: typeof recordLineageDecision
+  recordLineageDecision?: typeof recordLineageDecision
   now(): number
 }
 
@@ -535,7 +540,7 @@ async function gatherIncomingRungFacts(input: {
       ...input,
       commit,
     })
-    input.dependencies.recordLineageDecision({
+    input.dependencies.recordLineageDecision?.({
       evidence: commit,
       target: input.incoming,
       kind: 'release',
