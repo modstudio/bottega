@@ -16,20 +16,33 @@ type LineageOptions = {
   json?: boolean
 }
 
+export type LineageCommandDependencies = {
+  check: typeof checkLineage
+  record: typeof recordLineageDecision
+}
+
+const lineageCommandDependencies: LineageCommandDependencies = {
+  check: checkLineage,
+  record: recordLineageDecision,
+}
+
 function lineageKind(value: string): LineageKind {
   if (LINEAGE_KINDS.includes(value as LineageKind)) return value as LineageKind
   throw new Error(`lineage kind must be one of ${LINEAGE_KINDS.join(', ')}`)
 }
 
-function runLineageCheck(options: LineageOptions): void {
-  const result = checkLineage({
+function runLineageCheck(
+  options: LineageOptions,
+  dependencies: LineageCommandDependencies,
+): void {
+  const result = dependencies.check({
     cwd: options.cwd ?? process.cwd(),
     evidence: options.evidence,
     target: options.target,
     kind: lineageKind(options.kind),
     requiredPathChanged: options.requiredPathChanged,
   })
-  recordLineageDecision({
+  dependencies.record({
     evidence: options.evidence,
     target: options.target,
     kind: options.kind,
@@ -47,7 +60,10 @@ function runLineageCheck(options: LineageOptions): void {
   if (result.answer !== 'covered') process.exitCode = 1
 }
 
-export function register(program: Command): void {
+export function register(
+  program: Command,
+  dependencies: LineageCommandDependencies = lineageCommandDependencies,
+): void {
   program
     .command('lineage')
     .description('check whether evidence recorded at one commit still stands for another')
@@ -63,5 +79,5 @@ export function register(program: Command): void {
     )
     .option('--json', 'write the relation, answer, reason, remedy, and elapsed time as JSON')
     .allowExcessArguments(false)
-    .action(runLineageCheck)
+    .action((options: LineageOptions) => runLineageCheck(options, dependencies))
 }

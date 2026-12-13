@@ -38,6 +38,7 @@ test('machine update reports an unfetched commit as cannot-tell without refusing
       establishingCommand: 'git fetch --all --prune',
       elapsedMs: 3,
     }),
+    recordLineageDecision: () => {},
     now: () => now++,
   })
   expect(result.refusal).toBeNull()

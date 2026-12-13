@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
-import { db } from '../database/db.ts'
+import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import { recordLineageDecision } from './lineage-history.ts'
 
 test('cannot-tell and refused lineage decisions enter monitor history with elapsed time', () => {
+  const database = migratedTestDatabase()
   recordLineageDecision({
     evidence: 'missing',
     target: 'target',
@@ -14,9 +15,9 @@ test('cannot-tell and refused lineage decisions enter monitor history with elaps
       establishingCommand: 'git fetch --all --prune',
       elapsedMs: 12.5,
     },
-  })
+  }, { database: () => database, warn: () => {} })
   expect(
-    db()
+    database
       .query(
         `SELECT kind,subject,age_ms,detail,action FROM monitor_condition
          WHERE kind='lineage-cannot-tell' ORDER BY number DESC LIMIT 1`,
@@ -29,4 +30,34 @@ test('cannot-tell and refused lineage decisions enter monitor history with elaps
     detail: 'cannot-tell: missing object',
     action: 'git fetch --all --prune',
   })
+  database.close()
+})
+
+test('a recorder failure warns without escaping to the lineage caller', () => {
+  const warnings: string[] = []
+  expect(() =>
+    recordLineageDecision(
+      {
+        evidence: 'missing',
+        target: 'target',
+        kind: 'release',
+        result: {
+          answer: 'cannot-tell',
+          relation: 'cannot-tell',
+          reason: 'missing object',
+          establishingCommand: 'git fetch --all --prune',
+          elapsedMs: 12.5,
+        },
+      },
+      {
+        database: () => {
+          throw new Error('store unavailable')
+        },
+        warn: (message) => warnings.push(message),
+      },
+    ),
+  ).not.toThrow()
+  expect(warnings).toEqual([
+    'could not record lineage cannot-tell decision: store unavailable',
+  ])
 })

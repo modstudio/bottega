@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Project } from '../project/projects.ts'
+import { selectReleaseEvidence } from '../lineage/release-lineage-evidence.ts'
 import { releaseProofDecision } from './release-decision.ts'
 import {
   formatRequiredReleaseReport,
@@ -46,7 +47,7 @@ const project = {
 
 test.each(['alephbeis', 'starship'])(
   '%s production uses CI live-wait after the main checkout moves',
-  (name) => {
+  async (name) => {
     const production: RequiredReleaseRung = {
       name: 'production',
       branch: 'master',
@@ -76,7 +77,7 @@ test.each(['alephbeis', 'starship'])(
 
     expect(requiredReleaseStepOrder(true, [plan])).toEqual(['move-main', 'hand-off'])
     expect(
-      releaseRequiredRungsAfterMainMove({
+      (await releaseRequiredRungsAfterMainMove({
         project: registered,
         mergeCommit: 'merge',
         rungs: [plan],
@@ -86,7 +87,7 @@ test.each(['alephbeis', 'starship'])(
             return successfulRelease()
           },
         }),
-      }).satisfied,
+      })).satisfied,
     ).toBe(true)
     expect(childReleased).toBe(true)
   },
@@ -162,6 +163,7 @@ test('machine update derives the X-then-unrelated-Y allowance from required rung
     newestLive: (_project, rung) => (rung === 'hosted-api' ? 'released-x' : null),
     contains: (_project, ancestor, descendant) =>
       ancestor === 'released-x' && descendant === 'unrelated-y',
+    recordLineageDecision: () => {},
     now: () => now++,
   }
 
@@ -418,7 +420,7 @@ describe('requiredRungDecision', () => {
     )
   })
 
-  test('deploys rungs matched explicitly and by reach with the flag', () => {
+  test('deploys rungs matched explicitly and by reach with the flag', async () => {
     let deployed = 0
     const bothProject = {
       ...project,
@@ -457,7 +459,7 @@ describe('requiredRungDecision', () => {
       expect.objectContaining({ rung: 'reach', required: true, requiredBy: 'reach' }),
     ])
 
-    const report = releaseRequiredRungsAfterMainMove({
+    const report = await releaseRequiredRungsAfterMainMove({
       project: bothProject,
       mergeCommit: 'merge',
       rungs: decision.rungs,
@@ -474,7 +476,7 @@ describe('requiredRungDecision', () => {
     expect(deployed).toBe(2)
   })
 
-  test('defers a reached non-landing production rung to promote-release', () => {
+  test('defers a reached non-landing production rung to promote-release', async () => {
     let releases = 0
     const productionProject = {
       ...project,
@@ -492,7 +494,7 @@ describe('requiredRungDecision', () => {
       () => ['src/app.ts'],
       () => new Map(),
     )
-    const report = releaseRequiredRungsAfterMainMove({
+    const report = await releaseRequiredRungsAfterMainMove({
       project: productionProject,
       mergeCommit: 'merge',
       rungs: decision.rungs,
@@ -586,6 +588,7 @@ test('machine update refuses an unproved rung matched only through its entry clo
       new Map([['hub/src/hosted.ts', new Set(['hub/src/hosted.ts', 'shared/call-budgets.ts'])]]),
     newestLive: () => null,
     contains: () => false,
+    recordLineageDecision: () => {},
     now: () => now++,
   }
 
@@ -684,9 +687,9 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     canDeployFromTree: true,
   }
 
-  test('releases required rungs after the main checkout move', () => {
+  test('releases required rungs after the main checkout move', async () => {
     let released = false
-    const report = releaseRequiredRungsAfterMainMove({
+    const report = await releaseRequiredRungsAfterMainMove({
       project,
       mergeCommit: 'merge',
       rungs: [requiredPlan],
@@ -702,8 +705,8 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     expect(released).toBe(true)
   })
 
-  test('requires a matching live check for a released rung', () => {
-    const report = releaseRequiredRungsAfterMainMove({
+  test('requires a matching live check for a released rung', async () => {
+    const report = await releaseRequiredRungsAfterMainMove({
       project,
       mergeCommit: 'merge',
       rungs: [requiredPlan],
@@ -723,8 +726,8 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     ])
   })
 
-  test('reports a failed rung with depth-preserving recovery commands', () => {
-    const report = releaseRequiredRungsAfterMainMove({
+  test('reports a failed rung with depth-preserving recovery commands', async () => {
+    const report = await releaseRequiredRungsAfterMainMove({
       project,
       mergeCommit: 'merge',
       rungs: [requiredPlan],
@@ -740,8 +743,8 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     expect(output.match(/--release-required --depth staging/g)).toHaveLength(2)
   })
 
-  test('reports a stalled required rung with its bound and log path', () => {
-    const report = releaseRequiredRungsAfterMainMove({
+  test('reports a stalled required rung with its bound and log path', async () => {
+    const report = await releaseRequiredRungsAfterMainMove({
       project,
       mergeCommit: 'merge',
       rungs: [requiredPlan],
@@ -765,9 +768,9 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     )
   })
 
-  test('skips a live-proved rung whose candidate contains the merge', () => {
+  test('skips a live-proved rung whose candidate contains the merge', async () => {
     let deployed = false
-    const report = releaseRequiredRungsAfterMainMove({
+    const report = await releaseRequiredRungsAfterMainMove({
       project,
       mergeCommit: 'merge',
       rungs: [requiredPlan],
@@ -790,9 +793,38 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     expect(deployed).toBe(false)
   })
 
-  test('deploys when the newest live release does not contain the merge', () => {
+  test('sees hosted lastGood from another machine when the local ledger is empty', async () => {
     let deployed = false
-    const report = releaseRequiredRungsAfterMainMove({
+    const report = await releaseRequiredRungsAfterMainMove({
+      project,
+      mergeCommit: 'merge',
+      rungs: [requiredPlan],
+      runner: runner({
+        newestLive: async () => {
+          const evidence = await selectReleaseEvidence({
+            live: async () => ({ error: 'probe unavailable' }),
+            hosted: async () => ({ commit: 'hosted-last-good' }),
+            local: () => ({ commit: null }),
+          })
+          return evidence.source === 'none' ? null : evidence.commit
+        },
+        contains: (_project, ancestor, descendant) =>
+          ancestor === 'merge' && descendant === 'hosted-last-good',
+        release: () => {
+          deployed = true
+          return successfulRelease()
+        },
+      }),
+    })
+
+    expect(report.satisfied).toBe(true)
+    expect(report.releases[0]?.outputTail).toBe('already live at hosted-last-good')
+    expect(deployed).toBe(false)
+  })
+
+  test('deploys when the newest live release does not contain the merge', async () => {
+    let deployed = false
+    const report = await releaseRequiredRungsAfterMainMove({
       project,
       mergeCommit: 'merge',
       rungs: [requiredPlan],
@@ -811,7 +843,7 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     expect(deployed).toBe(true)
   })
 
-  test('a failed required rung is retried and may then succeed', () => {
+  test('a failed required rung is retried and may then succeed', async () => {
     let attempts = 0
     const retrying = runner({
       release: () => {
@@ -829,12 +861,12 @@ describe('releaseRequiredRungsAfterMainMove', () => {
         runner: retrying,
       })
 
-    expect(release().satisfied).toBe(false)
-    expect(release().satisfied).toBe(true)
+    expect((await release()).satisfied).toBe(false)
+    expect((await release()).satisfied).toBe(true)
     expect(attempts).toBe(2)
   })
 
-  test('a landing-branch rung without deploy or live reports only the register remedy', () => {
+  test('a landing-branch rung without deploy or live reports only the register remedy', async () => {
     let released = false
     const unprovableProject = {
       ...project,
@@ -846,7 +878,7 @@ describe('releaseRequiredRungsAfterMainMove', () => {
         },
       },
     } as Project
-    const report = releaseRequiredRungsAfterMainMove({
+    const report = await releaseRequiredRungsAfterMainMove({
       project: unprovableProject,
       mergeCommit: 'merge',
       rungs: [
@@ -877,7 +909,7 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     expect(released).toBe(false)
   })
 
-  test('a deploy-only rung is refused before release with the complete register remedy', () => {
+  test('a deploy-only rung is refused before release with the complete register remedy', async () => {
     let released = false
     const deployOnlyProject = {
       ...project,
@@ -889,7 +921,7 @@ describe('releaseRequiredRungsAfterMainMove', () => {
         },
       },
     } as Project
-    const report = releaseRequiredRungsAfterMainMove({
+    const report = await releaseRequiredRungsAfterMainMove({
       project: deployOnlyProject,
       mergeCommit: 'merge',
       rungs: [
@@ -921,7 +953,7 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     expect(released).toBe(false)
   })
 
-  test('an unprovable rung does not suppress another failed rung remedy', () => {
+  test('an unprovable rung does not suppress another failed rung remedy', async () => {
     const mixedProject = {
       ...project,
       settings: {
@@ -940,7 +972,7 @@ describe('releaseRequiredRungsAfterMainMove', () => {
         },
       },
     } as Project
-    const report = releaseRequiredRungsAfterMainMove({
+    const report = await releaseRequiredRungsAfterMainMove({
       project: mixedProject,
       mergeCommit: 'merge',
       rungs: [
@@ -970,7 +1002,7 @@ describe('releaseRequiredRungsAfterMainMove', () => {
 })
 
 describe('declared-rung report class guard', () => {
-  test('reports every declared rung exactly once with its outcome', () => {
+  test('reports every declared rung exactly once with its outcome', async () => {
     const guardedProject = {
       ...project,
       settings: {
@@ -1010,7 +1042,7 @@ describe('declared-rung report class guard', () => {
       () => new Map(),
       'unconditioned',
     )
-    const report = releaseRequiredRungsAfterMainMove({
+    const report = await releaseRequiredRungsAfterMainMove({
       project: guardedProject,
       mergeCommit: 'merge',
       rungs: decision.rungs,

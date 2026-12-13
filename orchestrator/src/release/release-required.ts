@@ -332,14 +332,21 @@ export function requiredRungDecision(
 }
 
 export type RequiredReleaseRunner = {
-  newestLive(project: Project, rung: string): string | null
+  newestLive(
+    project: Project,
+    rung: string,
+  ):
+    | Promise<string | null | { cannotTell: string; establishingCommand: string }>
+    | string
+    | null
+    | { cannotTell: string; establishingCommand: string }
   contains(project: Project, ancestor: string, descendant: string): boolean
   release(project: Project, rung: string): ReleaseResult
 }
 
 const requiredReleaseRunner: RequiredReleaseRunner = {
   newestLive(project, rung) {
-    return newestSuccessfulProvenReleaseCommit(project.name, rung)
+    return newestReleaseEvidence(project, rung)
   },
   contains(project, ancestor, descendant) {
     return releaseCommitContains(project, ancestor, descendant)
@@ -360,6 +367,7 @@ function releaseCommitContains(
     target: ancestor,
     kind: 'release',
   })
+  recordLineageDecision({ evidence: descendant, target: ancestor, kind: 'release', result: checked })
   if (checked.answer === 'cannot-tell')
     throw new Error(`${checked.reason}; ${checked.establishingCommand}, then retry`)
   return checked.answer === 'covered'
@@ -409,6 +417,7 @@ export type IncomingRequiredRungDependencies = {
     target: string,
     requiredPathChanged?: boolean,
   ): LineageCheck
+  recordLineageDecision: typeof recordLineageDecision
   now(): number
 }
 
@@ -416,43 +425,7 @@ const incomingRequiredRungDependencies: IncomingRequiredRungDependencies = {
   resolve: (ref, project) => git(['rev-parse', ref], project.path),
   changedPaths: changedPathsBetween,
   entryClosure: entryClosureAtCommit,
-  newestLive: async (project, rung) => {
-    const declaration = project.settings.release?.rungs.find((candidate) => candidate.name === rung)
-    const selected = await selectReleaseEvidence({
-      live: async () => {
-        if (!declaration?.live) return { error: 'rung has no commit live probe' }
-        const reading = readLiveCommit(declaration.live, project.path)
-        return reading.ok ? { commit: reading.commit } : { error: reading.failure }
-      },
-      hosted: async () => {
-        try {
-          if (!project.recordId) return { error: 'project has no hosted record identity' }
-          const destinationSpaceId = await requireProjectRecordDestination(
-            project.name,
-            project.settings,
-            recordApiClient(),
-          )
-          const response = await readLatestRecordReleases(project.recordId, destinationSpaceId)
-          return {
-            commit:
-              response.items.find((candidate) => candidate.rung === rung)?.lastGood
-                ?.candidateCommit ?? null,
-          }
-        } catch (cause) {
-          return { error: cause instanceof Error ? cause.message : String(cause) }
-        }
-      },
-      local: () => ({ commit: newestSuccessfulProvenReleaseCommit(project.name, rung) }),
-    })
-    return selected.source === 'none'
-      ? selected.errors.length > 0
-        ? {
-            cannotTell: selected.errors.join('; '),
-            establishingCommand: `${PLATFORM_SLUG} release run ${project.name} --rung ${rung}`,
-          }
-        : null
-      : selected.commit
-  },
+  newestLive: newestReleaseEvidence,
   contains: releaseCommitContains,
   lineage: (project, evidence, target, requiredPathChanged) =>
     checkLineage({
@@ -462,7 +435,49 @@ const incomingRequiredRungDependencies: IncomingRequiredRungDependencies = {
       kind: 'release',
       requiredPathChanged,
     }),
+  recordLineageDecision,
   now: () => performance.now(),
+}
+
+async function newestReleaseEvidence(
+  project: ReleaseGuardProject,
+  rung: string,
+): Promise<string | null | { cannotTell: string; establishingCommand: string }> {
+  const declaration = project.settings.release?.rungs.find((candidate) => candidate.name === rung)
+  const selected = await selectReleaseEvidence({
+    live: async () => {
+      if (!declaration?.live) return { error: 'rung has no commit live probe' }
+      const reading = readLiveCommit(declaration.live, project.path)
+      return reading.ok ? { commit: reading.commit } : { error: reading.failure }
+    },
+    hosted: async () => {
+      try {
+        if (!project.recordId) return { error: 'project has no hosted record identity' }
+        const destinationSpaceId = await requireProjectRecordDestination(
+          project.name,
+          project.settings,
+          recordApiClient(),
+        )
+        const response = await readLatestRecordReleases(project.recordId, destinationSpaceId)
+        return {
+          commit:
+            response.items.find((candidate) => candidate.rung === rung)?.lastGood
+              ?.candidateCommit ?? null,
+        }
+      } catch (cause) {
+        return { error: cause instanceof Error ? cause.message : String(cause) }
+      }
+    },
+    local: () => ({ commit: newestSuccessfulProvenReleaseCommit(project.name, rung) }),
+  })
+  return selected.source === 'none'
+    ? selected.errors.length > 0
+      ? {
+          cannotTell: selected.errors.join('; '),
+          establishingCommand: `${PLATFORM_SLUG} release run ${project.name} --rung ${rung}`,
+        }
+      : null
+    : selected.commit
 }
 
 function checkIncomingReleaseLineage(input: {
@@ -520,7 +535,7 @@ async function gatherIncomingRungFacts(input: {
       ...input,
       commit,
     })
-    recordLineageDecision({
+    input.dependencies.recordLineageDecision({
       evidence: commit,
       target: input.incoming,
       kind: 'release',
@@ -755,18 +770,20 @@ export function releaseRequiredFlagAbsent(rungs: ReleaseRungPlan[]): RequiredRel
   }
 }
 
-export function releaseRequiredRungsAfterMainMove(input: {
+export async function releaseRequiredRungsAfterMainMove(input: {
   project: Project
   mergeCommit: string
   rungs: ReleaseRungPlan[]
   runner?: RequiredReleaseRunner
-}): RequiredReleaseReport {
+}): Promise<RequiredReleaseReport> {
   const runner = input.runner ?? requiredReleaseRunner
   const prepared = prepareRequiredReleaseReport(input.project, input.rungs)
   const outcomes = new Map<string, RequiredRungRelease>()
   for (const plan of prepared.actionable) {
     try {
-      const live = runner.newestLive(input.project, plan.rung)
+      const live = await runner.newestLive(input.project, plan.rung)
+      if (typeof live === 'object' && live !== null)
+        throw new Error(`${live.cannotTell}; establish it with ${live.establishingCommand}`)
       if (live && runner.contains(input.project, input.mergeCommit, live)) {
         outcomes.set(plan.rung, alreadyLiveOutcome(plan, live))
         continue
