@@ -1,7 +1,11 @@
 // concern: run-board-prompt
 /** Adds addressed board context after a run row exists, without changing its compiled canon pack. */
 import { claimRunBoardNotices } from '../board/board-delivery.ts'
-import { BOARD_DELIVERY_MAX_CHARS, BOARD_DELIVERY_MAX_MESSAGES } from '../board/board-render.ts'
+import {
+  BOARD_CONTEXT_LINE,
+  BOARD_DELIVERY_MAX_CHARS,
+  BOARD_DELIVERY_MAX_MESSAGES,
+} from '../board/board-render.ts'
 import { recordRunPrompt } from './run-prompt-record.ts'
 
 export const BOARD_PACK_MAX_NOTICES = BOARD_DELIVERY_MAX_MESSAGES
@@ -20,7 +24,7 @@ export function renderRunBoardSection(notices: RunNotice[]): {
       Date.parse(right.createdAt) - Date.parse(left.createdAt),
   )
   const selected: RunNotice[] = []
-  const heading = 'BOARD NOTICES FOR THIS RUN\n\n'
+  const heading = `BOARD NOTICES FOR THIS RUN\n\n${BOARD_CONTEXT_LINE}\n\n`
   for (const notice of ordered) {
     if (selected.length === BOARD_PACK_MAX_NOTICES) break
     const trial = [...selected, notice]

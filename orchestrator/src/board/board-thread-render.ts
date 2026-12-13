@@ -6,9 +6,7 @@ export function renderBoardQuestion(message: {
   id: number | string
   origin: string
   title: string
-  audience?: string
   body: string
-  expiresAt: string
   tags: string[]
 }): string {
   return [
@@ -25,7 +23,6 @@ export function renderBoardReply(message: {
   origin: string
   rootId: number | string
   rootTitle: string
-  audience?: string
   body: string
 }): string {
   return [

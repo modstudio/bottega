@@ -438,9 +438,8 @@ class AssembleAdditionalContext(unittest.TestCase):
                         "Acknowledgement: required; run bottega board ack 7\n> " + body
                     ),
                     "oneLine": (
-                        "BOARD NOTICE 7 from operator\n"
-                        "Title: Important title\n"
-                        "Acknowledgement: required; run bottega board ack 7\n> " + body
+                        "Board message 7: Important title — from operator; "
+                        "acknowledgement required. bottega board thread 7 shows the body."
                     ),
                     "ackRequired": True,
                 }],
@@ -462,15 +461,16 @@ class AssembleAdditionalContext(unittest.TestCase):
         output = {"hookSpecificOutput": {"additionalContext": context}}
         self.assertEqual(session_brief._emitted_board_ids(output, full, ids), ["7"])
 
-    def test_session_start_degrades_to_count_when_compact_body_does_not_fit(self):
+    def test_session_start_degrades_to_titles_without_stamping(self):
         full, ids, titles, count, _withheld = session_brief._board_start_slice(
             self.board_completed("body" * 100)
         )
         context, mode, notice = session_brief.assemble_session_start_context(
-            {"autonomy": "protected"}, full, titles, count, budget=180
+            {"autonomy": "protected"}, full, titles, count, budget=220
         )
-        self.assertEqual(mode, "count")
-        self.assertEqual(notice, "1 board message is waiting; bottega board read shows them.")
+        self.assertEqual(mode, "titles")
+        self.assertIsNone(notice)
+        self.assertIn("Important title", context)
         self.assertNotIn("bodybody", context)
         output = {"hookSpecificOutput": {"additionalContext": context}}
         self.assertEqual(session_brief._emitted_board_ids(output, full, ids), [])
@@ -504,7 +504,19 @@ class AssembleAdditionalContext(unittest.TestCase):
             stdout=json.dumps([{"id": "7", "text": "notice one", "oneLine": "one"}, {"id": "8", "text": "notice two", "oneLine": "two"}]),
         )
         full, ids, titles, count, withheld = session_brief._board_start_slice(completed)
-        self.assertEqual((full, ids, titles, count, withheld), ("notice one\n\nnotice two", ["7", "8"], "one\ntwo", 2, 0))
+        self.assertEqual((full, ids, titles, count, withheld), (session_brief.BOARD_CONTEXT_LINE + "\n\nnotice one\n\nnotice two", ["7", "8"], session_brief.BOARD_CONTEXT_LINE + "\none\ntwo", 2, 0))
+
+    def test_board_start_slice_carries_one_boundary_line_for_one_or_several_messages(self):
+        for count in (1, 3):
+            with self.subTest(count=count):
+                rows = [
+                    {"id": str(index + 1), "text": f"notice {index}", "oneLine": f"title {index}"}
+                    for index in range(count)
+                ]
+                completed = SimpleNamespace(returncode=0, stdout=json.dumps(rows))
+                full, _ids, titles, _count, _withheld = session_brief._board_start_slice(completed)
+                self.assertEqual(full.count(session_brief.BOARD_CONTEXT_LINE), 1)
+                self.assertEqual(titles.count(session_brief.BOARD_CONTEXT_LINE), 1)
 
     def test_board_start_slice_keeps_accepting_integer_ids_for_post_emit_delivery(self):
         completed = SimpleNamespace(
@@ -529,7 +541,7 @@ class AssembleAdditionalContext(unittest.TestCase):
                 "warning": "Hosted board cache is unverified.",
             }),
         )
-        self.assertEqual(session_brief._board_start_slice(completed)[:3], ("notice\n\nHosted board cache is unverified.", ["7"], "title\nHosted board cache is unverified."))
+        self.assertEqual(session_brief._board_start_slice(completed)[:3], (session_brief.BOARD_CONTEXT_LINE + "\n\nnotice\n\nHosted board cache is unverified.", ["7"], session_brief.BOARD_CONTEXT_LINE + "\ntitle\nHosted board cache is unverified."))
 
     def test_board_start_slice_renders_warning_with_no_notices(self):
         completed = SimpleNamespace(

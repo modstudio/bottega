@@ -344,9 +344,6 @@ function localPendingAcknowledgements(
         author: originText(boardOrigin(row)),
         title: row.title ?? '',
         body: row.body,
-        deadline: row.ack_deadline ?? '',
-        deliveredAt: receiptAt(database, 'local', row.record_id, session).delivered_at,
-        purpose: row.purpose ?? 'information',
       }),
     }))
   return candidates.filter(
@@ -412,9 +409,6 @@ async function hostedPendingAcknowledgements(
         author: originText(message.origin),
         title: message.title ?? '',
         body: message.body,
-        deadline: message.ackDeadline ?? '',
-        deliveredAt: receiptAt(database, 'hosted', message.id, session).delivered_at,
-        purpose: message.purpose ?? 'information',
       }),
     }))
   return candidates.filter(

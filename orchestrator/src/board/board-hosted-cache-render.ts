@@ -20,7 +20,6 @@ export function renderCachedHostedMessage(
       origin: originText(message.origin),
       rootId: message.threadRootId ?? 'unknown',
       rootTitle: root?.title ?? '',
-      audience: root?.audienceDescription,
       body: message.body,
     })
   }
@@ -29,9 +28,7 @@ export function renderCachedHostedMessage(
       id: message.id,
       origin: originText(message.origin),
       title: message.title ?? '',
-      audience: message.audienceDescription,
       body: message.body,
-      expiresAt: message.expiresAt ?? '',
       tags: tags.filter((tag) => tag.origin === 'sender').map((tag) => `${tag.kind}:${tag.value}`),
     })
   return renderBoardNotice({
@@ -44,9 +41,7 @@ export function renderCachedHostedMessage(
     authorProject: message.origin.project,
     authorRunId: message.origin.runId,
     title: message.title ?? '',
-    audience: message.audienceDescription,
     body: message.body,
-    expiresAt: message.expiresAt ?? '',
     ackRequired: message.ackRequired,
     tags: tags.filter((tag) => tag.origin === 'sender'),
     worker,

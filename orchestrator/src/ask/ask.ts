@@ -41,6 +41,7 @@ import {
   claimRunBoardNotices,
   markRunBoardNoticesDelivered,
 } from '../board/board-delivery.ts'
+import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import {
   db,
   declareStoreBrokerChannel,
@@ -951,6 +952,7 @@ export function createAskMcpServer(
           delivery.notices.map((notice) => notice.id),
         )
         const items = [
+          ...(delivery.notices.length ? [BOARD_CONTEXT_LINE] : []),
           ...messages.map((note) => `[message ${note.number}] ${note.body}`),
           ...delivery.notices.map((notice) => notice.text),
           ...(delivery.warning ? [delivery.warning] : []),

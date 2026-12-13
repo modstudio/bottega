@@ -333,20 +333,15 @@ function render(
         origin: originText(boardOrigin(message)),
         title: message.title ?? '',
         body: message.body,
-        expiresAt: message.expires_at ?? '',
         tags: tags
           .filter((tag) => tag.origin === 'sender')
           .map((tag) => `${tag.kind}:${tag.value}`),
       }),
-      oneLine: renderBoardQuestion({
+      oneLine: renderBoardNoticeOneLine({
         id: message.number,
-        origin: originText(boardOrigin(message)),
         title: message.title ?? '',
-        body: message.body,
-        expiresAt: message.expires_at ?? '',
-        tags: tags
-          .filter((tag) => tag.origin === 'sender')
-          .map((tag) => `${tag.kind}:${tag.value}`),
+        sender: originText(boardOrigin(message)),
+        ackRequired: message.ack_required === 1,
       }),
       purpose: 'request' as const,
     }
@@ -365,7 +360,6 @@ function render(
       authorRunId: message.author_run_record_id,
       title: message.title ?? '',
       body: message.body,
-      expiresAt: message.expires_at ?? '',
       ackRequired: message.ack_required === 1,
       tags: tags.filter((tag) => tag.origin === 'sender'),
       worker,
@@ -375,10 +369,6 @@ function render(
       title: message.title ?? '',
       sender: originText(boardOrigin(message)),
       ackRequired: message.ack_required === 1,
-      body: message.body,
-      kind: message.kind,
-      purpose: message.purpose ?? 'information',
-      tags: tags.filter((tag) => tag.origin === 'sender').map((tag) => `${tag.kind}:${tag.value}`),
     }),
     purpose: message.purpose ?? 'information',
   }

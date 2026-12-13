@@ -7,6 +7,7 @@ import {
 import { markRunBoardNoticesDelivered } from '../board/board-delivery.ts'
 import { BOARD_CACHE_OWNER_KEY } from '../board/board-hosted-cache.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from '../board/board-mode.ts'
+import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import {
   claimRunNotices,
   markRunNoticesDelivered as markLocalRunNoticesDelivered,
@@ -161,7 +162,8 @@ test('dispatch and later-turn injection use hosted instead of differing local ro
   expect(initial.prompt).not.toContain('Local prompt')
   expect(initial.prompt).toContain('Hosted prompt')
   expect(initial.prompt).not.toContain('local prompt body')
-  expect(initial.prompt).toContain('> hosted prompt body')
+  expect(initial.prompt).toContain('bottega board thread')
+  expect(initial.prompt).not.toContain('hosted prompt body')
   await markRunBoardNoticesDelivered(root.id, initial.noticeIds)
 
   const laterHosted = hosted()
@@ -176,7 +178,8 @@ test('dispatch and later-turn injection use hosted instead of differing local ro
   expect(later.prompt).not.toContain('Local later')
   expect(later.prompt).toContain('Hosted prompt')
   expect(later.prompt).not.toContain('local later body')
-  expect(later.prompt).toContain('> hosted prompt body')
+  expect(later.prompt).toContain('bottega board thread')
+  expect(later.prompt).not.toContain('hosted prompt body')
   await markRunBoardNoticesDelivered(
     root.id,
     later.notices.map((row) => row.id),
@@ -200,6 +203,19 @@ test('dispatch board section orders acknowledgements first, then newest, and rep
     '1 more notice omitted; check_orchestrator_messages returns them.',
   )
   expect(rendered.text.length).toBeLessThanOrEqual(BOARD_PACK_MAX_CHARS)
+})
+
+test('dispatch board section carries one boundary line for one or several messages', () => {
+  for (const count of [1, 3]) {
+    const rendered = renderRunBoardSection(
+      Array.from({ length: count }, (_, index) =>
+        notice(index + 1, false, new Date(index).toISOString()),
+      ),
+    )
+    expect(rendered.text.match(new RegExp(BOARD_CONTEXT_LINE.replaceAll('.', '\\.'), 'g'))).toHaveLength(
+      1,
+    )
+  }
 })
 
 test('dispatch board section keeps the character bound and counts every omitted notice', () => {

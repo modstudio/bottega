@@ -16,6 +16,7 @@ from registered_scope import should_hook_act
 from hook_emission import record_emission
 
 from board_hook_common import (
+    BOARD_CONTEXT_LINE,
     board_bin,
     marker_path,
     mark_delivered,
@@ -31,6 +32,15 @@ BOARD_PRESENCE_CALL_TIMEOUT_SECONDS = 1
 # remaining far below machine.sleep.idle_minutes.
 PRESENCE_STALE_SECONDS = 5 * 60
 WITHDRAWAL_SUPERSESSION_GRACE_DAYS = 0.0020833333333333333
+
+
+def delivery_context(notices, overflow=None) -> str:
+    context = "\n\n".join(
+        [BOARD_CONTEXT_LINE, *(item["text"] for item in notices)]
+    )
+    if overflow:
+        context += "\n\n" + overflow
+    return context
 
 
 def iso_utc_from_unix(seconds: float) -> str:
@@ -404,9 +414,7 @@ def main() -> int:
             )
             return 0
         if notices:
-            context = "\n\n".join(item["text"] for item in notices)
-            if overflow:
-                context += "\n\n" + overflow
+            context = delivery_context(notices, overflow)
             output = {
                 "hookSpecificOutput": {
                     "hookEventName": "PostToolUse",

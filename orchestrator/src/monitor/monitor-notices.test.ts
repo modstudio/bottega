@@ -12,6 +12,7 @@ import { BOARD_CACHE_OWNER_KEY } from '../board/board-hosted-cache.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from '../board/board-mode.ts'
 import { claimPushNotices, postNotice } from '../board/board-service.ts'
 import { renderBoardReplyDelivery } from '../board/board-thread-render.ts'
+import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import { askQuestion, replyToThread } from '../board/board-thread-service.ts'
 import { DB_PATH, db } from '../database/db.ts'
 import { projectAt } from '../project/projects.ts'
@@ -571,14 +572,15 @@ test('heartbeat board notices use the shared reply delivery rendering', async ()
   const delivery = await claimMonitorNoticesForCommand(reader, { skipBoardRefresh: true })
   const replyNotice = delivery.notices.find((notice) => notice.noticeId === `board:${reply.number}`)
   expect(replyNotice?.detail).toBe(
-    renderBoardReplyDelivery({
+    `${BOARD_CONTEXT_LINE}\n\n${renderBoardReplyDelivery({
       id: reply.number,
       origin: 'architect monitor-thread-author (claude-code, monitor-project)',
       rootId: question.recordId,
       rootTitle: 'Monitor thread',
       body: 'reply body',
-    }),
+    })}`,
   )
+  expect(replyNotice?.detail.split(BOARD_CONTEXT_LINE)).toHaveLength(2)
   expect(replyNotice?.detail).not.toContain('root body')
 })
 

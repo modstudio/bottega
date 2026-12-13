@@ -17,6 +17,7 @@ import {
 import { requireRealSession } from '../board/board-service.ts'
 import { db, nowIso, openReadOnlyDatabase, writableDb, writeTransaction } from '../database/db.ts'
 import type { MonitorSeverity } from '../review/review-vocabulary.ts'
+import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import {
   abandonedBootstrapConditions,
   askingRuns,
@@ -311,7 +312,7 @@ async function claimMonitorNoticesWithHosted(
             label: noticeLabel(`board:${notice.id}`),
             since: null,
             ageMs: null,
-            detail: notice.text,
+            detail: `${BOARD_CONTEXT_LINE}\n\n${notice.text}`,
             ownerSession,
           }),
         ),
