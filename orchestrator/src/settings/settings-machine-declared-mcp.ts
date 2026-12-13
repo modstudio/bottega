@@ -15,6 +15,26 @@ export type DeclaredMcpProject = Pick<Project, 'name' | 'path'> & {
   declarations: McpServerDeclaration[]
 }
 
+export type HarnessMcpStorePlan = {
+  managedNames: string[]
+  claude: {
+    path: string
+    topLevelNames: string[]
+    projectNames: Record<string, string[]>
+  }
+  projectFiles: string[]
+  codex: { path: string; names: string[] }
+}
+
+/** Read register projects into the renderer's declaration shape in one place. */
+export function declaredMcpProjectsOf(projects: readonly Project[]): DeclaredMcpProject[] {
+  return projects.map((project) => ({
+    name: project.name,
+    path: project.path,
+    declarations: project.settings.mcp?.servers ?? [],
+  }))
+}
+
 export type DeclaredMcpPlacement = {
   managedNames: string[]
   user: McpServerDeclaration[]
@@ -125,12 +145,12 @@ function writeIfChanged(path: string, rendered: string, check: boolean): boolean
 }
 
 function renderClaudeUserAndLocal(input: {
-  home: string
+  path: string
   placement: DeclaredMcpPlacement
   resolved: ReadonlyMap<string, ResolvedServer>
   check: boolean
 }): DeclaredMcpRenderResult {
-  const path = join(input.home, '.claude.json')
+  const { path } = input
   const root = readJson(path)
   const managed = new Set(input.placement.managedNames)
   root.mcpServers = mergeManagedServerMap(
@@ -169,12 +189,12 @@ function renderClaudeUserAndLocal(input: {
 }
 
 function removeClaudeProjectShadows(
-  placement: DeclaredMcpPlacement,
+  paths: readonly string[],
+  managedNames: readonly string[],
   check: boolean,
 ): DeclaredMcpRenderResult[] {
-  const managed = new Set(placement.managedNames)
-  return placement.local.flatMap(({ path: root }) => {
-    const path = join(root, '.mcp.json')
+  const managed = new Set(managedNames)
+  return paths.flatMap((path) => {
     if (!existsSync(path)) return []
     if (lstatSync(path).isSymbolicLink()) {
       return [
@@ -199,13 +219,37 @@ function codexHome(environment: NodeJS.ProcessEnv): string {
   return join(environment.HOME, '.codex')
 }
 
+/** The paths and placements shared by rendering and the harness-store guard. */
+export function declaredMcpHarnessStorePlan(
+  environment: NodeJS.ProcessEnv,
+  placement: DeclaredMcpPlacement,
+): HarnessMcpStorePlan {
+  const home = environment.HOME
+  if (!home) throw new Error('HOME is required to locate the Claude home')
+  return {
+    managedNames: placement.managedNames,
+    claude: {
+      path: join(home, '.claude.json'),
+      topLevelNames: placement.user.map(({ name }) => name),
+      projectNames: Object.fromEntries(
+        placement.local.map(({ path, servers }) => [path, servers.map(({ name }) => name)]),
+      ),
+    },
+    projectFiles: placement.local.map(({ path }) => join(path, '.mcp.json')),
+    codex: {
+      path: join(codexHome(environment), 'config.toml'),
+      names: placement.codex.map(({ name }) => name),
+    },
+  }
+}
+
 function renderCodex(input: {
-  environment: NodeJS.ProcessEnv
+  path: string
   placement: DeclaredMcpPlacement
   resolved: ReadonlyMap<string, ResolvedServer>
   check: boolean
 }): DeclaredMcpRenderResult {
-  const path = join(codexHome(input.environment), 'config.toml')
+  const { path } = input
   const root = existsSync(path)
     ? (parseToml(readFileSync(path, 'utf8')) as JsonObject)
     : ({} as JsonObject)
@@ -238,13 +282,17 @@ export function renderDeclaredMcpServers(input: {
   check: boolean
 }): DeclaredMcpRenderResult[] {
   const placement = declaredMcpPlacement(input.projects, PLATFORM_SLUG, input.selection)
-  const home = input.environment.HOME
-  if (!home) throw new Error('HOME is required to locate the Claude home')
+  const stores = declaredMcpHarnessStorePlan(input.environment, placement)
   return [
-    renderClaudeUserAndLocal({ home, placement, resolved: input.resolved, check: input.check }),
-    ...removeClaudeProjectShadows(placement, input.check),
+    renderClaudeUserAndLocal({
+      path: stores.claude.path,
+      placement,
+      resolved: input.resolved,
+      check: input.check,
+    }),
+    ...removeClaudeProjectShadows(stores.projectFiles, stores.managedNames, input.check),
     renderCodex({
-      environment: input.environment,
+      path: stores.codex.path,
       placement,
       resolved: input.resolved,
       check: input.check,

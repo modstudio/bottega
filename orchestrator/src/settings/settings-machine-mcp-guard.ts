@@ -1,0 +1,243 @@
+// concern: settings-machine-mcp-guard
+/** Reads and scans exactly the MCP stores and placements owned by the renderer. */
+
+import { existsSync, readFileSync } from 'node:fs'
+import { parse as parseToml } from '@decimalturn/toml-patch'
+import {
+  credentialArgumentIndexes,
+  hasEnvironmentLaunchReference,
+  hasMcpReference,
+  holdsLiteralCredential,
+  isLiteralBearer,
+  MCP_CREDENTIAL_KEY_PATTERN,
+} from '../mcp/mcp-credential-literal.ts'
+import type { Project } from '../project/projects.ts'
+import {
+  type DeclaredMcpProject,
+  declaredMcpHarnessStorePlan,
+  declaredMcpPlacement,
+  declaredMcpProjectsOf,
+  type HarnessMcpStorePlan,
+  type SelectedDeclaredMcpServers,
+} from './settings-machine-declared-mcp.ts'
+
+type ScannedHarnessMcpFinding = {
+  code: 'mcp.harness-credential-literal' | 'mcp.harness-env-reference' | 'mcp.managed-name-shadowed'
+  file: string
+  server: string
+  field: string
+}
+
+type UnreadableHarnessMcpFinding = {
+  code: 'mcp.harness-store-unreadable'
+  file: string
+}
+
+export type HarnessMcpFinding = ScannedHarnessMcpFinding | UnreadableHarnessMcpFinding
+
+type JsonObject = Record<string, unknown>
+type StoreRead =
+  | { status: 'missing' }
+  | { status: 'readable'; value: JsonObject }
+  | { status: 'unreadable' }
+
+function object(value: unknown): JsonObject {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : {}
+}
+
+function strings(value: unknown): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(object(value)).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  )
+}
+
+function scanHeaders(
+  file: string,
+  server: string,
+  prefix: string,
+  config: JsonObject,
+): HarnessMcpFinding[] {
+  const findings: HarnessMcpFinding[] = []
+  for (const [headerField, headers] of [
+    ['headers', strings(config.headers)],
+    ['http_headers', strings(config.http_headers)],
+  ] as const) {
+    for (const [key, value] of Object.entries(headers)) {
+      const field = `${prefix}.${server}.${headerField}.${key}`
+      if (MCP_CREDENTIAL_KEY_PATTERN.test(key) && hasMcpReference(value)) {
+        findings.push({ code: 'mcp.harness-env-reference', file, server, field })
+      } else if (holdsLiteralCredential(key, value) || isLiteralBearer(value)) {
+        findings.push({ code: 'mcp.harness-credential-literal', file, server, field })
+      }
+    }
+  }
+  return findings
+}
+
+function scanServer(
+  file: string,
+  server: string,
+  prefix: string,
+  raw: unknown,
+): HarnessMcpFinding[] {
+  const config = object(raw)
+  const findings = scanHeaders(file, server, prefix, config)
+  for (const [key, value] of Object.entries(strings(config.env))) {
+    if (holdsLiteralCredential(key, value) || isLiteralBearer(value)) {
+      findings.push({
+        code: 'mcp.harness-credential-literal',
+        file,
+        server,
+        field: `${prefix}.${server}.env.${key}`,
+      })
+    }
+  }
+  const args = Array.isArray(config.args)
+    ? config.args.filter((value): value is string => typeof value === 'string')
+    : []
+  for (const index of credentialArgumentIndexes(args)) {
+    const value = args[index]!
+    if (!hasMcpReference(value) && !hasEnvironmentLaunchReference(value)) {
+      findings.push({
+        code: 'mcp.harness-credential-literal',
+        file,
+        server,
+        field: `${prefix}.${server}.args[${index}]`,
+      })
+    }
+  }
+  const launch = [typeof config.command === 'string' ? config.command : '', ...args]
+  launch.forEach((value, index) => {
+    if (!hasEnvironmentLaunchReference(value)) return
+    findings.push({
+      code: 'mcp.harness-env-reference',
+      file,
+      server,
+      field: index === 0 ? `${prefix}.${server}.command` : `${prefix}.${server}.args[${index - 1}]`,
+    })
+  })
+  return findings
+}
+
+function scanScope(input: {
+  file: string
+  prefix: string
+  servers: unknown
+  managed: ReadonlySet<string>
+  expected: ReadonlySet<string>
+}): HarnessMcpFinding[] {
+  return Object.entries(object(input.servers)).flatMap(([server, config]) => {
+    const findings = scanServer(input.file, server, input.prefix, config)
+    if (input.managed.has(server) && !input.expected.has(server)) {
+      findings.unshift({
+        code: 'mcp.managed-name-shadowed',
+        file: input.file,
+        server,
+        field: `${input.prefix}.${server}`,
+      })
+    }
+    return findings
+  })
+}
+
+function readObject(path: string, format: 'json' | 'toml'): StoreRead {
+  if (!existsSync(path)) return { status: 'missing' }
+  try {
+    const source = readFileSync(path, 'utf8')
+    return {
+      status: 'readable',
+      value: object(format === 'json' ? JSON.parse(source) : parseToml(source)),
+    }
+  } catch {
+    return { status: 'unreadable' }
+  }
+}
+
+function unreadableFinding(path: string): UnreadableHarnessMcpFinding {
+  return { code: 'mcp.harness-store-unreadable', file: path }
+}
+
+/** Scans every MCP store in the renderer's placement plan without exposing values. */
+export function harnessMcpFindings(plan: HarnessMcpStorePlan): HarnessMcpFinding[] {
+  const managed = new Set(plan.managedNames)
+  const findings: HarnessMcpFinding[] = []
+  const claude = readObject(plan.claude.path, 'json')
+  if (claude.status === 'unreadable') findings.push(unreadableFinding(plan.claude.path))
+  if (claude.status === 'readable') {
+    findings.push(
+      ...scanScope({
+        file: plan.claude.path,
+        prefix: 'mcpServers',
+        servers: claude.value.mcpServers,
+        managed,
+        expected: new Set(plan.claude.topLevelNames),
+      }),
+    )
+    for (const [projectPath, value] of Object.entries(object(claude.value.projects))) {
+      findings.push(
+        ...scanScope({
+          file: plan.claude.path,
+          prefix: `projects.${projectPath}.mcpServers`,
+          servers: object(value).mcpServers,
+          managed,
+          expected: new Set(plan.claude.projectNames[projectPath] ?? []),
+        }),
+      )
+    }
+  }
+  for (const path of plan.projectFiles) {
+    const project = readObject(path, 'json')
+    if (project.status === 'unreadable') findings.push(unreadableFinding(path))
+    if (project.status !== 'readable') continue
+    findings.push(
+      ...scanScope({
+        file: path,
+        prefix: 'mcpServers',
+        servers: project.value.mcpServers ?? project.value.servers,
+        managed,
+        expected: new Set(),
+      }),
+    )
+  }
+  const codex = readObject(plan.codex.path, 'toml')
+  if (codex.status === 'unreadable') findings.push(unreadableFinding(plan.codex.path))
+  if (codex.status === 'readable') {
+    findings.push(
+      ...scanScope({
+        file: plan.codex.path,
+        prefix: 'mcp_servers',
+        servers: codex.value.mcp_servers,
+        managed,
+        expected: new Set(plan.codex.names),
+      }),
+    )
+  }
+  return findings
+}
+
+export function harnessMcpFindingDetail(finding: HarnessMcpFinding): string {
+  if (finding.code === 'mcp.harness-store-unreadable') {
+    return `file ${finding.file} could not be scanned; fix the file so the check can run`
+  }
+  return `file ${finding.file} server ${finding.server} field ${finding.field}`
+}
+
+export function declaredMcpGuardFindings(
+  environment: NodeJS.ProcessEnv,
+  projects: readonly DeclaredMcpProject[],
+  selection?: SelectedDeclaredMcpServers,
+): HarnessMcpFinding[] {
+  const placement = declaredMcpPlacement(projects, undefined, selection)
+  return harnessMcpFindings(declaredMcpHarnessStorePlan(environment, placement))
+}
+
+export function registeredMcpGuardLines(
+  environment: NodeJS.ProcessEnv,
+  projects: readonly Project[],
+): string[] {
+  return declaredMcpGuardFindings(environment, declaredMcpProjectsOf(projects)).map(
+    (finding) => `WARNING ${finding.code} ${harnessMcpFindingDetail(finding)}`,
+  )
+}

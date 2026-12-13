@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  credentialArgumentIndexes,
   credentialLinesFromRead,
   literalCredentialFindings,
   literalCredentialLines,
@@ -71,4 +72,8 @@ test('reports unreadable config results while leaving a missing config silent', 
   ).toEqual([
     'project example .mcp.json at /projects/example/.mcp.json could not be scanned for literal credentials (invalid); fix the file so the check can run',
   ])
+})
+
+test('does not treat a long command path as a credential argument', () => {
+  expect(credentialArgumentIndexes(['/Users/x/Projects/app/scripts/mcp/run'])).toEqual(new Set())
 })

@@ -369,6 +369,7 @@ export const settingsModules: SettingsModule[] = [
     './settings-permission-overlay.ts',
     './settings-machine-hooks.ts',
     './settings-machine-declared-mcp.ts',
+    './settings-machine-mcp-guard.ts',
     './settings-machine-runtime.ts',
     './settings-machine-mcp-placement.ts',
     './settings-machine-projects.ts',
@@ -393,6 +394,13 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/mcp-server-resolver.ts',
     '../project/projects.ts',
     '../setup/setup-mcp.ts',
+  ]),
+  module('orchestrator/src/settings/settings-machine-mcp-guard.ts', [
+    '@decimalturn/toml-patch',
+    'node:fs',
+    '../mcp/mcp-credential-literal.ts',
+    '../project/projects.ts',
+    './settings-machine-declared-mcp.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-mcp-placement.ts', [
     'node:crypto',

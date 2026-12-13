@@ -227,6 +227,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       `${source}settings-permission-overlay.ts`,
       `${source}settings-machine-hooks.ts`,
       `${source}settings-machine-declared-mcp.ts`,
+      `${source}settings-machine-mcp-guard.ts`,
       `${source}settings-machine-runtime.ts`,
       `${source}settings-machine-mcp-placement.ts`,
       `${source}settings-machine-projects.ts`,
@@ -253,6 +254,19 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
     typeOnlyAllowed: [],
     reason:
       'Keep declared interactive MCP rendering independent of settings documents and commands.',
+  },
+  {
+    name: 'settings-machine-mcp-guard-boundary',
+    file: `${source}settings-machine-mcp-guard.ts`,
+    allowed: [
+      '@decimalturn/toml-patch',
+      'node:fs',
+      'orchestrator/src/mcp/mcp-credential-literal.ts',
+      'orchestrator/src/project/projects.ts',
+      `${source}settings-machine-declared-mcp.ts`,
+    ],
+    typeOnlyAllowed: ['orchestrator/src/project/projects.ts'],
+    reason: 'Keep the harness guard bound to the renderer-owned stores and placements.',
   },
   {
     name: 'settings-machine-mcp-placement-boundary',

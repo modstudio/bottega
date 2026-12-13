@@ -35,8 +35,6 @@ import {
   validateFocusedTestDeclaration,
 } from '../focused-test/focused-test-decision.ts'
 import { JOBS } from '../jobs/jobs.ts'
-import { credentialLinesFromRead } from '../mcp/mcp-credential-literal.ts'
-import { readMcpConfigResult } from '../mcp/mcp-probe.ts'
 import {
   absentTreeTeardownPlan,
   isProjectRepository,
@@ -63,6 +61,7 @@ import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
 import { type RuntimeAvailability, sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
 import { gwetAc1, quadraticWeightedKappa } from '../score/agreement.ts'
 import { DELIVERY, FIDELITY, QUALITY } from '../score/score.ts'
+import { registeredMcpGuardLines } from '../settings/settings-machine-mcp-guard.ts'
 import {
   harnessInstallPrerequisiteAvailability,
   harnessInstallPrerequisiteNotice,
@@ -531,11 +530,9 @@ async function reportProjectAgentKeys(log: DoctorPresentation['log']): Promise<v
 }
 
 async function reportProjectMcpCredentials(log: DoctorPresentation['log']): Promise<void> {
-  const lines = registeredProjects().flatMap((project) =>
-    credentialLinesFromRead(project.name, readMcpConfigResult(project.path)),
-  )
+  const lines = registeredMcpGuardLines(process.env, registeredProjects())
   if (!lines.length) return
-  log('project MCP credentials')
+  log('harness MCP warnings')
   for (const line of lines) log(`  ${line}`)
 }
 
