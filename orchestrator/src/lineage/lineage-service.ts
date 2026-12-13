@@ -8,16 +8,19 @@ import { recordLineageDecision } from './lineage-history.ts'
 
 export type LineageCheck = ReturnType<typeof decideLineage> & { elapsedMs: number }
 
-export function checkLineage(input: {
-  cwd: string
-  evidence: string
-  target: string
-  kind: LineageKind
-  requiredPathChanged?: boolean
-  resolveRequiredPathChanged?: (relation: LineageRelation) => boolean | undefined
-  git?: LineageGitRunner
-  now?: () => number
-}, dependencies: { record: typeof recordLineageDecision } = { record: recordLineageDecision }): LineageCheck {
+export function checkLineage(
+  input: {
+    cwd: string
+    evidence: string
+    target: string
+    kind: LineageKind
+    requiredPathChanged?: boolean
+    resolveRequiredPathChanged?: (relation: LineageRelation) => boolean | undefined
+    git?: LineageGitRunner
+    now?: () => number
+  },
+  dependencies: { record: typeof recordLineageDecision } = { record: recordLineageDecision },
+): LineageCheck {
   const now = input.now ?? (() => performance.now())
   const started = now()
   const relation = inspectGitLineage(input.cwd, input.evidence, input.target, input.git)

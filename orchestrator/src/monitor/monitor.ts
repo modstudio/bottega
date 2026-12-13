@@ -9,7 +9,7 @@ import { isDatabaseLocked } from '../../../shared/database-lock-refusal.ts'
 import { pidAlive } from '../../../shared/process-identity.ts'
 import { boardEscalations } from '../board/board-service.ts'
 import { storedPackDrift } from '../canon/canon.ts'
-import { type db, nowIso, writableDb, writeTransaction } from '../database/db.ts'
+import { type db, type writableDb, writeTransaction } from '../database/db.ts'
 import { sampleHostLoad } from '../host-load-sample.ts'
 import { sampleHostPressure } from '../host-pressure/host-pressure-service.ts'
 import { projectLockState } from '../project/project-lock.ts'
@@ -45,13 +45,13 @@ import { hostPressureObservation, persistedHostPressureDetail } from './host-pre
 import { branchInventoryDecision, branchMonitorConditions } from './monitor-branches.ts'
 import { observeProjectCanonDrift } from './monitor-canon-drift.ts'
 import { monitorCanonSummary } from './monitor-canon-summary.ts'
+import { observeCollectLease } from './monitor-collect-lease.ts'
 import {
   appendMonitorConditions,
   beginMonitorInvocation,
   finishMonitorInvocation,
   setMonitorInvocationHostLoad,
 } from './monitor-condition-append.ts'
-import { observeCollectLease } from './monitor-collect-lease.ts'
 import {
   abandonedBootstrapConditions,
   askingRuns,
