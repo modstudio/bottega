@@ -20,7 +20,9 @@ function isOperatorCredentialDefinition(value: unknown): value is OperatorCreden
 }
 
 test('operator credentials use current display paths in their commands', () => {
-  const definitions = Object.values(operatorCredentials).filter(isOperatorCredentialDefinition)
+  const definitions = (Object.values(operatorCredentials) as unknown[]).filter(
+    isOperatorCredentialDefinition,
+  )
 
   expect(definitions.length).toBeGreaterThan(0)
   for (const definition of definitions) {
