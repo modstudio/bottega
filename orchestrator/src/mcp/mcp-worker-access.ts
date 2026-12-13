@@ -4,6 +4,7 @@
 import { realpathSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { isWorkerEnvironment } from '../../../shared/caller-classification.ts'
+import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
 import { db } from '../database/db.ts'
 import { type Project, projectByName, projects } from '../project/projects.ts'
 import { resolveRunIdentifierOrNull } from '../run/run-identifier.ts'
@@ -58,8 +59,17 @@ const defaults: WorkerAccessDependencies = {
   realpath: realpathSync,
 }
 
-/** Names declared servers the run project's placement and worker allowlist grant. */
-function workerGrantedDeclaredServers(project: Project, register: readonly Project[]): string[] {
+export type WorkerGrantedDeclaredServer = {
+  owner: string
+  declaration: McpServerDeclaration
+}
+
+/** Select declared servers the run project's placement and worker allowlist grant. */
+export function workerGrantedDeclaredServers(
+  project: Project,
+  register: readonly Project[],
+): WorkerGrantedDeclaredServer[] {
+  if (!project.settings.mcp?.servers?.length && project.name !== PLATFORM_SLUG) return []
   const allowed = project.settings.workerMcpServers
   const primary = project.settings.mcpServer ?? project.name
   return register
@@ -68,10 +78,9 @@ function workerGrantedDeclaredServers(project: Project, register: readonly Proje
         const placed =
           project.name === PLATFORM_SLUG || owner.name === project.name || server.sessions === 'all'
         const enabled = !allowed || allowed.includes(server.name) || server.name === primary
-        return placed && enabled ? [server.name] : []
+        return placed && enabled ? [{ owner: owner.name, declaration: server }] : []
       }),
     )
-    .sort()
 }
 
 /** Refuse a worker that asks the public resolver for a server outside its run selection. */
@@ -93,6 +102,8 @@ export function assertWorkerMcpServerAccess(
       `worker run ${run.number} project ${JSON.stringify(run.project)} is not registered`,
     )
   const granted = workerGrantedDeclaredServers(project, deps.register())
+    .map(({ declaration }) => declaration.name)
+    .sort()
   if (!granted.includes(server))
     throw new Error(
       `MCP server ${JSON.stringify(server)} is not granted to worker run ${run.number}; granted servers: ${granted.length ? granted.join(', ') : '(none)'}`,

@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import type { Agent } from '../agent/agents.ts'
 import { type Project, upsertProject } from '../project/projects.ts'
@@ -32,7 +31,7 @@ afterEach(() => {
   while (roots.length) rmSync(roots.pop()!, { recursive: true, force: true })
 })
 
-test('declared workers use connect while Codex receives the resolved URL and header helper', async () => {
+test('a Codex reader uses the policy proxy for a declared HTTP server', async () => {
   const declaration = {
     name: 'starship',
     kind: 'http' as const,
@@ -61,7 +60,7 @@ test('declared workers use connect while Codex receives the resolved URL and hea
       },
     }),
   )
-  expect(selected?.selection.servers.starship).toMatchObject({
+  expect(selected?.servers.starship).toMatchObject({
     args: expect.arrayContaining([
       'mcp',
       'connect',
@@ -74,10 +73,8 @@ test('declared workers use connect while Codex receives the resolved URL and hea
       '/runs/starship',
     ]),
   })
-  expect(selected?.codexServers.starship).toEqual({
-    url: 'https://starship.example.test/mcp',
-    http_headers_helper: `${PLATFORM_SLUG} mcp headers starship`,
-  })
+  expect(selected?.servers.starship).not.toHaveProperty('url')
+  expect(selected?.servers.starship).not.toHaveProperty('http_headers_helper')
   expect(JSON.stringify(selected)).not.toContain('named-fake-worker-token')
 })
 

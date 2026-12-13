@@ -134,6 +134,7 @@ export async function createMcpConnectProxy(
   filtered: ProjectToolPolicyFacts | null = null,
   secrets: string[] = [],
 ): Promise<McpConnectProxy> {
+  const resultSecrets = filtered ? secrets : []
   const tools = await listedTools(upstream, filtered)
   const allowed = new Set(tools.map(({ name }) => name))
   const capabilities = {
@@ -149,18 +150,22 @@ export async function createMcpConnectProxy(
     server.setRequestHandler('tools/call', async (request) => {
       const { name, arguments: args } = request.params
       if (filtered && !allowed.has(name)) return refusedToolCall(name, filtered.policy)
-      return relayRequest(() => upstream.callTool(name, args ?? {}), secrets)
+      return relayRequest(() => upstream.callTool(name, args ?? {}), resultSecrets, secrets)
     })
   }
   if (upstream.capabilities.resources) {
     server.setRequestHandler('resources/list', async (request) =>
-      relayRequest(() => upstream.listResources(request.params?.cursor), secrets),
+      relayRequest(() => upstream.listResources(request.params?.cursor), resultSecrets, secrets),
     )
     server.setRequestHandler('resources/templates/list', async (request) =>
-      relayRequest(() => upstream.listResourceTemplates(request.params?.cursor), secrets),
+      relayRequest(
+        () => upstream.listResourceTemplates(request.params?.cursor),
+        resultSecrets,
+        secrets,
+      ),
     )
     server.setRequestHandler('resources/read', async (request) =>
-      relayRequest(() => upstream.readResource(request.params.uri), secrets),
+      relayRequest(() => upstream.readResource(request.params.uri), resultSecrets, secrets),
     )
   }
   return {
@@ -183,11 +188,15 @@ function sanitizedRelayError(error: unknown, secrets: string[]): Error & { data?
   return sanitized
 }
 
-async function relayRequest<T>(request: () => Promise<T>, secrets: string[]): Promise<T> {
+async function relayRequest<T>(
+  request: () => Promise<T>,
+  resultSecrets: string[],
+  rejectionSecrets: string[],
+): Promise<T> {
   try {
-    return redactCredentialValues(await request(), secrets)
+    return redactCredentialValues(await request(), resultSecrets)
   } catch (error) {
-    throw sanitizedRelayError(error, secrets)
+    throw sanitizedRelayError(error, rejectionSecrets)
   }
 }
 
@@ -433,7 +442,7 @@ async function serveMcpConnect(
     policy && policyProject ? projectToolPolicyFacts(policyProject, serverName, policy) : null
   let proxy: McpConnectProxy
   try {
-    proxy = await createMcpConnectProxy(upstream, filtered, policy ? secrets : [])
+    proxy = await createMcpConnectProxy(upstream, filtered, secrets)
   } catch (error) {
     await connected.close().catch(() => undefined)
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))

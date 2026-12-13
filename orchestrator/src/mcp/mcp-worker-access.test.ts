@@ -2,7 +2,11 @@ import { expect, test } from 'bun:test'
 import type { Project } from '../project/projects.ts'
 import { mcpHeadersCommand } from './mcp-commands.ts'
 import { mcpConnectCommand } from './mcp-connect.ts'
-import { assertWorkerMcpServerAccess, authorizedMcpPolicyTree } from './mcp-worker-access.ts'
+import {
+  assertWorkerMcpServerAccess,
+  authorizedMcpPolicyTree,
+  workerGrantedDeclaredServers,
+} from './mcp-worker-access.ts'
 
 const server = (name: string) => ({
   name,
@@ -62,6 +66,13 @@ test('a worker cannot resolve another project server through headers or connect'
   expect(errors).toHaveLength(1)
   expect(errors[0]).toContain('not granted to worker run 41')
   expect(resolved).toBe(false)
+})
+
+test('a project without declarations receives no declared worker grants', () => {
+  const alpha = { name: 'alpha', path: '/projects/alpha', settings: {} } as Project
+  const shared = project('shared')
+  shared.settings.mcp!.servers![0]!.sessions = 'all'
+  expect(workerGrantedDeclaredServers(alpha, [alpha, shared])).toEqual([])
 })
 
 test('policy trees belong to the calling run in a worker and to the project otherwise', () => {

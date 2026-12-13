@@ -92,6 +92,37 @@ test('unfiltered proxy relays tools, resource lists, templates and reads', async
   }
 })
 
+test('unfiltered proxy sanitizes rejected credentials without redacting results', async () => {
+  const namedFakeCredential = 'named-fake-credential'
+  const proxy = await createMcpConnectProxy(
+    upstream({
+      callTool: async (name) => {
+        if (name === 'write-status') throw new Error(`upstream rejected ${namedFakeCredential}`)
+        return { content: [{ type: 'text', text: namedFakeCredential }] }
+      },
+    }),
+    null,
+    [namedFakeCredential],
+  )
+  const client = new Client({ name: 'connect-unfiltered-redaction-test', version: '1' })
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  await proxy.server.connect(serverTransport)
+  await client.connect(clientTransport)
+  try {
+    const rejection = await client
+      .callTool({ name: 'write-status', arguments: {} })
+      .then(() => '', (error) => String(error))
+    expect(rejection).toContain('[redacted]')
+    expect(rejection).not.toContain(namedFakeCredential)
+    expect(await client.callTool({ name: 'read-status', arguments: {} })).toEqual({
+      content: [{ type: 'text', text: namedFakeCredential }],
+    })
+  } finally {
+    await client.close()
+    await proxy.close()
+  }
+})
+
 test('reader policy filters tools without withholding resources', async () => {
   const proxy = await createMcpConnectProxy(
     upstream({
