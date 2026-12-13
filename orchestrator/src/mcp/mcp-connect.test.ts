@@ -45,6 +45,21 @@ test('unfiltered proxy relays tools, resource lists, templates and reads', async
   const calls: string[] = []
   const proxy = await createMcpConnectProxy(
     upstream({
+      listTools: async (cursor) =>
+        cursor
+          ? {
+              tools: [{ name: 'write-status', inputSchema: { type: 'object' } }],
+            }
+          : {
+              tools: [
+                {
+                  name: 'read-status',
+                  inputSchema: { type: 'object' },
+                  annotations: { readOnlyHint: true },
+                },
+              ],
+              nextCursor: 'second-page',
+            },
       callTool: async (name) => {
         calls.push(name)
         return { content: [{ type: 'text', text: name }] }
@@ -78,10 +93,29 @@ test('unfiltered proxy relays tools, resource lists, templates and reads', async
 })
 
 test('reader policy filters tools without withholding resources', async () => {
-  const proxy = await createMcpConnectProxy(upstream(), {
-    policy: 'reader',
-    facts: { server: 'fixture', projectServer: 'fixture', registeredTools: [] },
-  })
+  const proxy = await createMcpConnectProxy(
+    upstream({
+      listTools: async (cursor) =>
+        cursor
+          ? {
+              tools: [
+                {
+                  name: 'read-status',
+                  inputSchema: { type: 'object' },
+                  annotations: { readOnlyHint: true },
+                },
+              ],
+            }
+          : {
+              tools: [{ name: 'write-status', inputSchema: { type: 'object' } }],
+              nextCursor: 'second-page',
+            },
+    }),
+    {
+      policy: 'reader',
+      facts: { server: 'fixture', projectServer: 'fixture', registeredTools: [] },
+    },
+  )
   const client = new Client({ name: 'connect-reader-test', version: '1' })
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
   await proxy.server.connect(serverTransport)

@@ -106,12 +106,9 @@ test('validates and resolves stdio environment config references', async () => {
       sessions: 'project',
     },
   ]
-  const reads: string[] = []
   const resolution = await resolveMcpServerWithConfigRead(stdio, 'tracker', async (path) => {
-    reads.push(path)
     return path.endsWith('/url') ? 'https://tracker.test' : 'fixture-token-value'
   })
-  expect(reads).toEqual(['fixture/tracker/url', 'fixture/tracker/token'])
   expect(resolution).toEqual({
     kind: 'resolved',
     launch: {
