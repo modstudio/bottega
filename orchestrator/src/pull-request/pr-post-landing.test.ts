@@ -96,10 +96,9 @@ const satisfied: RequiredReleaseReport = {
       rung: 'hosted-api',
       required: true,
       deployExit: 0,
-      outputTail: 'already live at release-commit',
+      outputTail: 'already live at release-commit\nrequired release guard: 4.3ms',
       satisfied: true,
       deployed: false,
-      lineageElapsedMs: 4.25,
     },
   ],
   satisfied: true,
@@ -227,8 +226,7 @@ test('a required rung is proved before main moves and is not delegated again', a
     },
   })
   expect(events).toEqual(['deploy-rungs', 'move-main', 'hand-off-proved'])
-  expect(outcome.output).toContain('required release guard: 4.3ms')
-  const movedAt = outcome.output.match(/main moved to merge-commit (\S+)/)?.[1]
+  const movedAt = outcome.output.match(/guard: 4\.3ms\nmain moved to merge-commit (\S+)/)?.[1]
   expect(new Date(movedAt!).getTime()).toBeLessThanOrEqual(new Date(handOffStarted).getTime())
 })
 

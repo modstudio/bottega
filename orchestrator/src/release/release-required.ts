@@ -72,7 +72,6 @@ type RequiredRungRelease = {
   outputTail: string
   satisfied: boolean
   deployed: boolean
-  lineageElapsedMs?: number
   unprovable?: true
 }
 
@@ -785,37 +784,50 @@ export async function releaseRequiredRungsAfterMainMove(input: {
   for (const plan of prepared.actionable) {
     try {
       const live = await runner.newestLive(input.project, plan.rung)
-      let warning: string | undefined
-      let lineageElapsedMs: number | undefined
-      if (typeof live === 'object' && live !== null) {
-        warning = `${live.cannotTell}; establish it with ${live.establishingCommand}`
-      } else if (live) {
-        try {
-          const decision = runner.contains(input.project, input.mergeCommit, live)
-          lineageElapsedMs = decision.elapsedMs
-          if (decision.covered) {
-            outcomes.set(plan.rung, alreadyLiveOutcome(plan, live, lineageElapsedMs))
-            continue
-          }
-        } catch (cause) {
-          warning = cause instanceof Error ? cause.message : String(cause)
-        }
+      const coverage = postMoveCoverage(input, plan, runner, live)
+      if (coverage.outcome) {
+        outcomes.set(plan.rung, coverage.outcome)
+        continue
       }
       const result = runner.release(input.project, plan.rung)
       outcomes.set(
         plan.rung,
-        {
-          ...releaseResultOutcome(plan, result, {
-            suffix: warning ? `\nrequired release guard warning: ${warning}` : undefined,
-          }),
-          ...(lineageElapsedMs === undefined ? {} : { lineageElapsedMs }),
-        },
+        releaseResultOutcome(plan, result, {
+          suffix: [
+            coverage.elapsedMs === undefined
+              ? null
+              : `required release guard: ${coverage.elapsedMs.toFixed(1)}ms`,
+            coverage.warning ? `required release guard warning: ${coverage.warning}` : null,
+          ]
+            .filter((line): line is string => line !== null)
+            .map((line) => `\n${line}`)
+            .join(''),
+        }),
       )
     } catch (cause) {
       outcomes.set(plan.rung, failure(plan, cause instanceof Error ? cause.message : String(cause)))
     }
   }
   return finishRequiredReleaseReport(input.rungs, prepared, outcomes)
+}
+
+function postMoveCoverage(
+  input: Pick<Parameters<typeof releaseRequiredRungsAfterMainMove>[0], 'project' | 'mergeCommit'>,
+  plan: ReleaseRungPlan,
+  runner: RequiredReleaseRunner,
+  live: Awaited<ReturnType<RequiredReleaseRunner['newestLive']>>,
+): { outcome?: RequiredRungRelease; warning?: string; elapsedMs?: number } {
+  if (typeof live === 'object' && live !== null)
+    return { warning: `${live.cannotTell}; establish it with ${live.establishingCommand}` }
+  if (!live) return {}
+  try {
+    const decision = runner.contains(input.project, input.mergeCommit, live)
+    return decision.covered
+      ? { outcome: alreadyLiveOutcome(plan, live, decision.elapsedMs) }
+      : { elapsedMs: decision.elapsedMs }
+  } catch (cause) {
+    return { warning: cause instanceof Error ? cause.message : String(cause) }
+  }
 }
 
 /** Release required rungs from lifecycle-backed trees before the registered checkout moves. */
@@ -906,10 +918,9 @@ function alreadyLiveOutcome(
     rung: plan.rung,
     required: true,
     deployExit: 0,
-    outputTail: `already live at ${live}`,
+    outputTail: `already live at ${live}\nrequired release guard: ${lineageElapsedMs.toFixed(1)}ms`,
     satisfied: true,
     deployed: false,
-    lineageElapsedMs,
   }
 }
 

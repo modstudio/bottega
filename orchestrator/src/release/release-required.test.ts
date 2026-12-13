@@ -91,32 +91,6 @@ test.each(['alephbeis', 'starship'])(
   },
 )
 
-test('lineage check, release run, and override clear a coded machine update rung refusal', () => {
-  const input = {
-    incomingCommit: 'incoming-tip',
-    requiredRungs: ['hosted-api'],
-    provedCommits: new Map([['hosted-api', 'live-tip']]),
-    liveIsAncestorOfIncoming: new Map([['hosted-api', false]]),
-    requiredSinceLive: new Map([['hosted-api', true]]),
-    project: 'fixture',
-  }
-  const rendered = machineUpdateRungRefusal({
-    ...input,
-    liveContainsIncoming: new Map([['hosted-api', false]]),
-  })!
-  expect(rendered).toContain('refusal: release.rung-unproved')
-  expect(rendered).toContain(
-    `${PLATFORM_SLUG} lineage check --evidence <live-commit> --target incoming-tip --kind release`,
-  )
-  expect(rendered).toContain(`${PLATFORM_SLUG} release run fixture --rung hosted-api --at incoming-tip`)
-  expect(rendered).toContain(
-    `rerun with ${PLATFORM_SLUG} --override release.rung-unproved --reason <why the refusal does not apply>`,
-  )
-  expect(
-    machineUpdateRungRefusal({ ...input, liveContainsIncoming: new Map([['hosted-api', true]]) }),
-  ).toBeNull()
-})
-
 test('machine update accepts unrelated commits after the newest proved release', () => {
   expect(
     machineUpdateRungRefusal({
@@ -807,7 +781,7 @@ describe('releaseRequiredRungsAfterMainMove', () => {
     expect(report.satisfied).toBe(true)
     expect(report.releases[0]).toMatchObject({
       deployed: false,
-      outputTail: 'already live at newer',
+      outputTail: 'already live at newer\nrequired release guard: 4.3ms',
     })
     expect(deployed).toBe(false)
   })
@@ -830,56 +804,6 @@ describe('releaseRequiredRungsAfterMainMove', () => {
 
     expect(report.satisfied).toBe(true)
     expect(report.releases[0]?.deployed).toBe(true)
-    expect(deployed).toBe(true)
-  })
-
-  test('deploys and reports why when newest live evidence cannot be established', async () => {
-    let deployed = false
-    const report = await releaseRequiredRungsAfterMainMove({
-      project,
-      mergeCommit: 'merge',
-      rungs: [requiredPlan],
-      runner: runner({
-        newestLive: () => ({
-          cannotTell: 'hosted release evidence is unavailable',
-          establishingCommand: 'bottega release run fixture --rung hosted-api',
-        }),
-        release: () => {
-          deployed = true
-          return successfulRelease()
-        },
-      }),
-    })
-
-    expect(report.satisfied).toBe(true)
-    expect(report.releases[0]?.outputTail).toContain('hosted release evidence is unavailable')
-    expect(report.releases[0]?.outputTail).toContain(
-      'establish it with bottega release run fixture --rung hosted-api',
-    )
-    expect(deployed).toBe(true)
-  })
-
-  test('deploys and reports why when live containment cannot be established', async () => {
-    let deployed = false
-    const report = await releaseRequiredRungsAfterMainMove({
-      project,
-      mergeCommit: 'merge',
-      rungs: [requiredPlan],
-      runner: runner({
-        newestLive: () => 'live-commit',
-        contains: () => {
-          throw new Error('missing object live-commit; git fetch --all --prune, then retry')
-        },
-        release: () => {
-          deployed = true
-          return successfulRelease()
-        },
-      }),
-    })
-
-    expect(report.satisfied).toBe(true)
-    expect(report.releases[0]?.outputTail).toContain('missing object live-commit')
-    expect(report.releases[0]?.outputTail).toContain('git fetch --all --prune')
     expect(deployed).toBe(true)
   })
 

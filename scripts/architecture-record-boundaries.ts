@@ -75,12 +75,6 @@ export const recordAuthCommandBoundaries: ImportBoundary[] = [
 
 export const recordApiBoundaries: ImportBoundary[] = [
   boundary(
-    'record-api-client-releases-boundary',
-    'orchestrator/src/record/record-api-client-releases.ts',
-    ['zod', './record-api-client.ts'],
-    'Keep the hosted release reader with the record API client family.',
-  ),
-  boundary(
     'record-port-contract-boundary',
     'orchestrator/src/record/record-port-contract.ts',
     ['zod'],
