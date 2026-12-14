@@ -2,7 +2,7 @@
 /** Registers answer, retry, and continue options without owning their actions. */
 
 import type { Command } from 'commander'
-import { addRemovedRunFlags } from './removed-run-flags.ts'
+import { addRemovedFlags } from './removed-flags.ts'
 import { describedCommand, unboundEntryHelp } from './support.ts'
 
 export const answerCommandDefinition = (program: Command): Command =>
@@ -24,7 +24,7 @@ export const answerCommandDefinition = (program: Command): Command =>
     .option('--json', 'write the answer result as JSON')
 
 export const retryCommandDefinition = (program: Command): Command =>
-  addRemovedRunFlags(
+  addRemovedFlags(
     describedCommand(
       program,
       'retry <id>',
@@ -36,10 +36,11 @@ export const retryCommandDefinition = (program: Command): Command =>
       .option('--detach', 'return after starting the retry')
       .option('--quiet', 'suppress collection guidance and followed output')
       .option('--cursor <number>', 'select the held workflow cursor for this keyed retry'),
+    'run retry',
   ).allowExcessArguments(false)
 
 export const continueCommandDefinition = (program: Command): Command =>
-  addRemovedRunFlags(
+  addRemovedFlags(
     describedCommand(
       program,
       'continue <id> [message...]',
@@ -52,4 +53,5 @@ export const continueCommandDefinition = (program: Command): Command =>
       .option('--quiet', 'suppress collection guidance and followed output')
       .option('--cursor <number>', 'select the held workflow cursor for this keyed continuation')
       .option('--findings', 'include prior review findings in the continuation'),
+    'run continue',
   )

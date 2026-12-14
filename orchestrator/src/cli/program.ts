@@ -12,6 +12,7 @@ import {
   publicCommandUsage,
 } from '../../../shared/commander-public-path.ts'
 import { databaseLockHolder, isDatabaseLocked } from '../../../shared/database-lock-refusal.ts'
+import { OVERRIDE_FLAGS, overrideFlagDeclaration } from '../../../shared/override-vocabulary.ts'
 import { processCommandLine } from '../../../shared/process-identity.ts'
 import { recordDatabaseLockRefusal } from '../../../shared/store-lock-refusal-log.ts'
 import {
@@ -61,13 +62,6 @@ import { classifyRunIdentifier } from '../run/run-identifier.ts'
 export const program = new Command()
   .name(PLATFORM_SLUG)
   .option('--version', 'identify this release or development checkout')
-  .option('--override <code>', 'pass one coded refusal once; needs --reason')
-  .option('--reason <text>', 'why the refusal named by --override does not apply')
-  .option('--ruling <question-id>', 'the question the user answered to confirm --override')
-  .option(
-    '--disposition <how>',
-    'how an agent bypass is judged: false-positive, disproportionate or accepted (default)',
-  )
   .enablePositionalOptions()
   .exitOverride()
   .configureOutput({
@@ -81,6 +75,8 @@ export const program = new Command()
     commandUsage: publicCommandUsage,
     optionDescription: (option) => `${option.description}${option.mandatory ? ' (required)' : ''}`,
   })
+
+for (const flag of OVERRIDE_FLAGS) program.option(overrideFlagDeclaration(flag), flag.description)
 
 // The override flags are validated once here; each refusal site then asks `passRefusal`.
 program.hook('preAction', async (root) => {

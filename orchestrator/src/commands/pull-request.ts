@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import type { writableDb } from '../database/db.ts'
 import type { createPullRequest } from '../pull-request/pr-admission.ts'
@@ -338,7 +339,7 @@ function registerPullRequestAdmission(pr: Command): void {
     .description('read-only pre-push triage check')
     .addHelpText(
       'after',
-      `\nIts refusal names the entry form: ${PLATFORM_SLUG} --override pull-request.triage-incomplete --reason <why> before the verb; ` +
+      `\nIts refusal names the entry form: ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: 'pull-request.triage-incomplete', followedBy: 'before the verb' })}; ` +
         `a recorded override of that code for the branch passes this check for the pushed tip, also after a rebase.`,
     )
     .requiredOption('--local-ref <ref>', 'name the local ref being pushed')

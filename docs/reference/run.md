@@ -95,7 +95,7 @@ release a terminal run worktree and its claims
 
 **Synopsis:** `bottega run continue <id> [message...]`
 
-continue a finished run as another turn; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason "<why>" [--ruling <question id>] run continue ...
+continue a finished run as another turn; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason <why> [--ruling <question id>] run continue ...
 
 ### Options
 
@@ -250,7 +250,7 @@ collect a finished run result
 
 **Synopsis:** `bottega run retry <id> [--agent <value>] [--model <value>] [--follow] [--detach] [--quiet] [--cursor <number>]`
 
-retry a failed run with its saved prompt; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason "<why>" [--ruling <question id>] run retry ...
+retry a failed run with its saved prompt; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason <why> [--ruling <question id>] run retry ...
 
 ### Options
 
@@ -313,9 +313,9 @@ report subagent spawn-gate decisions
 
 **Synopsis:** `bottega run start <job> [prompt...]`
 
-dispatch a job to a routed agent; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason "<why>" [--ruling <question id>] run start ...
+dispatch a job to a routed agent; a turn without its open workflow cursor is refused, and the user passes it with bottega --override dispatch.unbound-run --reason <why> [--ruling <question id>] run start ...
 
-Refuses before reserving a run when the calling session has neither an armed heartbeat nor a heartbeat start recorded in the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: bottega --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.
+Refuses before reserving a run when the calling session has neither an armed heartbeat nor a heartbeat start recorded in the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: bottega --override session.heartbeat-unarmed --reason <why> [--ruling <question id>] before the command.
 
 ### Options
 

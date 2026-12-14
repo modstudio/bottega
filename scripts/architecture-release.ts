@@ -108,6 +108,7 @@ export const releaseModules = [
       'node:path',
       'shared/brand.ts',
       'shared/operator-credentials.ts',
+      'shared/override-vocabulary.ts',
       'shared/record-migration-set.ts',
       'shared/refusal.ts',
       'orchestrator/src/config/operator-credential.ts',

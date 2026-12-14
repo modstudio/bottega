@@ -8,7 +8,13 @@ HOOK = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".git
 
 STUB = """#!/bin/sh
 echo "$@" >> "$STUB_LOG"
-if [ "$1" = override ]; then exit "${STUB_OVERRIDE_EXIT:-1}"; fi
+if [ "$1" = override ]; then
+  case " $* " in
+  *" --consume "*) ;;
+  *) echo "no unspent override"; echo "bottega --override hook.commit-subject-key --reason <why the refusal does not apply> override grant --code hook.commit-subject-key --subject-kind branch --subject-id '$8'" ;;
+  esac
+  exit "${STUB_OVERRIDE_EXIT:-1}"
+fi
 exit 0
 """
 
@@ -47,6 +53,8 @@ class CommitMsgHookTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("override grant --code hook.commit-subject-key", result.stderr)
         self.assertIn("--subject-kind branch --subject-id 'DEV-9-work'", result.stderr)
+        self.assertIn("to pass it once through the override entry: bottega --override", result.stderr)
+        self.assertNotIn("no unspent override", result.stderr)
         self.assertIn("override check --code hook.commit-subject-key --subject-kind branch --subject-id DEV-9-work --consume", calls)
 
     def test_a_recorded_override_admits_the_commit(self):

@@ -1,7 +1,8 @@
 // concern: refusal-override policy
 /** Decides whether an override may pass a coded refusal. Knows the passable codes and the default and resolved Override rule of each; must not know the database, the command line or the clock. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { grantPassCommand, HOOK_REFUSALS, hasGrantForm } from '../../../shared/hook-refusals.ts'
+import { HOOK_REFUSALS, hasGrantForm } from '../../../shared/hook-refusals.ts'
+import { renderOverrideRemedy } from '../../../shared/override-vocabulary.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import type { SettingsPermissionList } from '../../../shared/settings-permission-lists.ts'
 import { overrideRule } from './override-rule.ts'
@@ -104,12 +105,7 @@ export function overrideRemedy(
   code: PassableRefusalCode,
   subject?: { kind: string; id: string },
 ): { kind: 'edit'; text: string } {
-  const argvForm = `rerun with ${PLATFORM_SLUG} --override ${code} --reason <why the refusal does not apply> before the command; add --ruling <question id> when the user confirmed it, or --disposition <false-positive|disproportionate> when the refusal is wrong or out of proportion`
-  if (!subject) return { kind: 'edit', text: argvForm }
-  return {
-    kind: 'edit',
-    text: `${argvForm}; for a caller with no command line, run ${grantPassCommand({ bin: PLATFORM_SLUG, code, subjectKind: subject.kind, subjectId: subject.id })}, then retry the call`,
-  }
+  return { kind: 'edit', text: renderOverrideRemedy({ bin: PLATFORM_SLUG, code, subject }) }
 }
 
 export type PassDecision = { pass: true } | { pass: false; refusal: Refusal }

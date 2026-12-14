@@ -179,7 +179,7 @@ class SpawnIdentityTest(unittest.TestCase):
             out, logged, lookup = self.run_denied_candidate(block_agent, False)
         reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertIn("override grant --code hook.delegation-blocked", reason)
-        self.assertIn("--subject-kind session --subject-id session-1", reason)
+        self.assertIn("--subject-kind session --subject-id 'session-1'", reason)
         lookup.assert_called_once_with("hook.delegation-blocked", "session", "session-1")
         self.assertEqual(logged.call_args.args[0], "denied")
 

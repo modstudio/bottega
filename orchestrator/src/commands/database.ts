@@ -2,7 +2,7 @@
 /** Registers machine database verbs without owning their decisions. */
 
 import type { Command } from 'commander'
-import { addRemovedBypassFlags, refuseRemovedBypassFlags } from './removed-bypass-flags.ts'
+import { addRemovedFlags, refuseRemovedFlags } from './removed-flags.ts'
 
 export function registerDatabaseCommands(
   program: Command,
@@ -58,7 +58,7 @@ export function registerDatabaseCommands(
         })
       },
     )
-  addRemovedBypassFlags(
+  addRemovedFlags(
     program
       .command('migrate')
       .description('apply pending orchestrator store migrations')
@@ -67,7 +67,7 @@ export function registerDatabaseCommands(
   )
     .allowExcessArguments(false)
     .action(async (options) => {
-      refuseRemovedBypassFlags(options, 'machine migrate')
+      refuseRemovedFlags(options, 'machine migrate')
       return (await import('../database/database-commands.ts')).migrateCommand(
         presentation,
         undefined,

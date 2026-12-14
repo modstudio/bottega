@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { z } from 'zod'
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
+import { renderOverrideEntryArgv } from '../../../shared/override-vocabulary.ts'
 import { db, enableSchemaReload, sessionId } from '../database/db.ts'
 import type { ContextMomentPorts } from '../doc/context-moment-adapter.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
@@ -389,10 +390,7 @@ export async function fileIssue(
   let stdout: string
   try {
     stdout = await hubOutput([
-      '--override',
-      'task.possible-duplicate',
-      '--reason',
-      'orchestrator file_issue',
+      ...renderOverrideEntryArgv('task.possible-duplicate', 'orchestrator file_issue'),
       'task',
       'new',
       '--project',

@@ -157,3 +157,15 @@ test('a grant judged disproportionate is checked and consumed once', async () =>
   expect((await binary([...check, '--consume'])).exitCode).toBe(0)
   expect((await binary([...check, '--consume'])).exitCode).toBe(1)
 })
+
+test('a check that finds no pass prints the grant form only when it does not consume', async () => {
+  const subject = ['--code', 'hook.commit-subject-key', '--subject-kind', 'branch']
+  const check = ['override', 'check', ...subject, '--subject-id', 'DEV-1-none']
+  const grantForm = `${PLATFORM_SLUG} --override hook.commit-subject-key --reason <why the refusal does not apply> override grant --code hook.commit-subject-key --subject-kind branch --subject-id 'DEV-1-none'`
+  const looked = await binary(check)
+  expect(looked.exitCode).toBe(1)
+  expect(looked.output.trim().split('\n')[1]).toBe(grantForm)
+  const consumed = await binary([...check, '--consume'])
+  expect(consumed.exitCode).toBe(1)
+  expect(consumed.output).not.toContain('override grant')
+})

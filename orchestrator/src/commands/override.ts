@@ -2,7 +2,15 @@
 /** Registers the override report, check and grant adapters. Must not own their behavior. */
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { renderGrantForm, renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 import { log } from './support.ts'
+
+const GRANT_PLACEHOLDERS = renderGrantForm({
+  bin: PLATFORM_SLUG,
+  code: '<code>',
+  subjectKind: '<kind>',
+  subjectId: '<id>',
+})
 
 export function register(program: Command): void {
   const family = program
@@ -10,7 +18,7 @@ export function register(program: Command): void {
     .description('inspect and prepare recorded overrides')
     .addHelpText(
       'after',
-      `\nAn agent bypass states how the refusal was judged with ${PLATFORM_SLUG} --override <code> --reason <why> --disposition <false-positive|disproportionate|accepted> before the command; the default is accepted. ` +
+      `\nAn agent bypass states how the refusal was judged with ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: '<code>', disposition: 'optional', followedBy: 'before the command' })}; the default is accepted. ` +
         `The first bypass of a code judged false-positive or disproportionate files one note for it and each later one adds a sighting to that note. ` +
         `An accepted bypass and any user override file no note, and a user override ignores --disposition. A note that cannot be filed prints one line naming the remedy and never undoes the pass.`,
     )
@@ -77,9 +85,9 @@ function registerCheck(family: Command): void {
     .addHelpText(
       'after',
       `\nA hook calls it only when it is about to refuse. It exits 0 and prints the row id when an ` +
-        `unspent override exists for the code and subject, and exits 1 with one line otherwise. ` +
+        `unspent override exists for the code and subject. Otherwise it exits 1 with one line and, without --consume, a second line holding the grant form that passes the refusal once. ` +
         `--consume marks the row spent in the same call. It refuses nothing else and never reaches the network.\n` +
-        `A refused check is cleared by ${PLATFORM_SLUG} --override <code> --reason <why> override grant --code <code> --subject-kind <kind> --subject-id <id>.\n` +
+        `A refused check is cleared by ${GRANT_PLACEHOLDERS}, which a check run without --consume also prints.\n` +
         `Example: ${PLATFORM_SLUG} override check --code hook.main-checkout-guard --subject-kind checkout --subject-id /repo --consume`,
     )
     .allowExcessArguments(false)
@@ -106,6 +114,16 @@ function registerCheck(family: Command): void {
           log(
             `no unspent override of ${options.code} for ${options.subjectKind}:${options.subjectId}`,
           )
+          // A check that only looks also says how to pass the refusal, for a caller that echoes it.
+          if (!options.consume)
+            log(
+              renderGrantForm({
+                bin: PLATFORM_SLUG,
+                code: options.code,
+                subjectKind: options.subjectKind,
+                subjectId: options.subjectId,
+              }),
+            )
           process.exitCode = 1
           return
         }
@@ -132,8 +150,8 @@ function registerGrant(family: Command): void {
       `\nUse it when a refusal reached a caller with no command line (a hook or an MCP tool) and the refusal does not apply: put the entry flags before the verb, ` +
         `and the next refusal of that code for that subject passes once, whoever retries it. A code whose Override rule is ask needs --ruling <question id>; one whose rule is deny cannot be passed.\n` +
         `It refuses a code that is not a passable refusal, ` +
-        `and a call without ${PLATFORM_SLUG} --override <code> --reason <why> before it, whose refusal names that form.\n` +
-        `Example: ${PLATFORM_SLUG} --override hook.main-checkout-guard --reason "release from main" override grant ` +
+        `and a call without ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: '<code>', followedBy: 'before it' })}, whose refusal names that form.\n` +
+        `Example: ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: 'hook.main-checkout-guard', reason: '"release from main"', followedBy: 'override grant' })} ` +
         `--code hook.main-checkout-guard --subject-kind checkout --subject-id /repo`,
     )
     .allowExcessArguments(false)

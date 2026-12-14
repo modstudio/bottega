@@ -1,13 +1,13 @@
 // concern: hook-refusals
-/** The one registry of hook refusals; the Python hooks read the same JSON file. Fills each entry's remedy template for a subject; must not know the database. */
+/** The one registry of hook refusals; the Python hooks read the same JSON file. Fills the grant form template for a subject; must not know the database. */
 import registry from './hook-refusals.json' with { type: 'json' }
+import { shellWord } from './override-vocabulary.ts'
 
 export type HookRefusal = {
   code: string
   hook: string
   subjectKind: string | null
   condition: string
-  remedy?: string
   reason?: string
 }
 
@@ -18,24 +18,9 @@ export function hasGrantForm(entry: HookRefusal): boolean {
   return entry.subjectKind !== null
 }
 
-/** One POSIX shell word for a value, so a pasted remedy keeps spaces, quotes and metacharacters inside the subject id. */
-function shellWord(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`
-}
-
-/** The one command that records a pass of `code` on a subject through the override entry, spelled with the command name `bin`; the subject id is shell-quoted. */
-export function grantPassCommand(input: {
-  bin: string
-  code: string
-  subjectKind: string
-  subjectId: string
-}): string {
-  return `${input.bin} --override ${input.code} --reason <why the refusal does not apply> override grant --code ${input.code} --subject-kind ${input.subjectKind} --subject-id ${shellWord(input.subjectId)}`
-}
-
-/** Fills the remedy template of one passable entry for one subject id (shell-quoted), spelled with the command name `bin`. */
+/** Fills the grant form of one passable entry for one subject id (shell-quoted), spelled with the command name `bin`. */
 export function hookGrantCommand(entry: HookRefusal, subjectId: string, bin: string): string {
-  return (entry.remedy ?? '')
+  return registry.grantForm
     .replaceAll('{bin}', bin)
     .replaceAll('{code}', entry.code)
     .replaceAll('{kind}', entry.subjectKind ?? '')

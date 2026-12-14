@@ -19,6 +19,7 @@ export const pullRequestModuleSpecs = [
     allowed: [
       '../../../shared/brand.ts',
       '../../../shared/hook-refusals.ts',
+      '../../../shared/override-vocabulary.ts',
       './override-rule.ts',
       '../../../shared/refusal.ts',
       '../../../shared/settings-permission-lists.ts',
@@ -46,6 +47,7 @@ export const pullRequestModuleSpecs = [
     allowed: [
       'bun:sqlite',
       '../../../shared/brand.ts',
+      '../../../shared/override-vocabulary.ts',
       '../../../shared/question-vocabulary.ts',
       '../../../shared/refusal.ts',
       '../../../shared/secret-shaped.ts',
@@ -106,6 +108,7 @@ export const pullRequestModuleSpecs = [
       'bun:sqlite',
       '../../../shared/brand.ts',
       '../../../shared/hook-refusals.ts',
+      '../../../shared/override-vocabulary.ts',
       '../../../shared/refusal.ts',
       './refusal-override-pass.ts',
       './refusal-override-policy.ts',
@@ -118,6 +121,7 @@ export const pullRequestModuleSpecs = [
       'commander',
       '../../../shared/board-duration.ts',
       '../../../shared/brand.ts',
+      '../../../shared/override-vocabulary.ts',
       '../../../shared/refusal.ts',
       '../database/db.ts',
       '../refusal-override/refusal-override-grant.ts',

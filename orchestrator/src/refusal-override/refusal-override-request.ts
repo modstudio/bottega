@@ -2,6 +2,7 @@
 /** Validates the override flags once, at the command edge, and proves a user ruling. Knows the flag shapes and what a user ruling is; must not know which refusal site consumes the pass. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 import { ANSWERER_KIND_OPERATOR } from '../../../shared/question-vocabulary.ts'
 import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
@@ -18,6 +19,9 @@ import {
   type RefusalOverrideDisposition,
   unknownDispositionRefusal,
 } from './refusal-override-vocabulary.ts'
+
+/** The entry form without a binary name, which these refusals name as the form to rerun with. */
+const ENTRY_SHAPE = renderOverrideEntry({ code: '<code>' })
 
 export type OverrideFlags = {
   override?: string
@@ -45,14 +49,14 @@ export function overrideFlagsRefusal(flags: OverrideFlags): Refusal | null {
         'refusing --disposition without --override: the disposition judges the refusal named by --override',
         {
           kind: 'edit',
-          text: 'rerun with --override <code> --reason <why> --disposition <how>, or drop --disposition',
+          text: `rerun with ${ENTRY_SHAPE} --disposition <how>, or drop --disposition`,
         },
       )
     if (flags.reason !== undefined)
       return refusal(
         'refusal-override.reason-without-override',
         'refusing --reason without --override: the reason belongs to the refusal named by --override',
-        { kind: 'edit', text: 'rerun with --override <code> --reason <why>, or drop --reason' },
+        { kind: 'edit', text: `rerun with ${ENTRY_SHAPE}, or drop --reason` },
       )
     return flags.ruling === undefined
       ? null
@@ -61,7 +65,7 @@ export function overrideFlagsRefusal(flags: OverrideFlags): Refusal | null {
           'refusing --ruling without --override: a ruling proves the pass of one named refusal',
           {
             kind: 'edit',
-            text: `rerun with --override <code> --reason <why> --ruling ${flags.ruling}, or drop --ruling`,
+            text: `rerun with ${ENTRY_SHAPE} --ruling ${flags.ruling}, or drop --ruling`,
           },
         )
   }

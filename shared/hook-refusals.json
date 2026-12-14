@@ -1,25 +1,24 @@
 {
+  "entryForm": "{bin} --override {code} --reason <why the refusal does not apply>",
+  "grantForm": "{bin} --override {code} --reason <why the refusal does not apply> override grant --code {code} --subject-kind {kind} --subject-id {id}",
   "entries": [
     {
       "code": "hook.delegation-blocked",
       "hook": "orchestrator/hooks/block-agent.py",
       "subjectKind": "session",
-      "condition": "a Claude subagent spawn that an external agent can do",
-      "remedy": "{bin} --override {code} --reason <why the refusal does not apply> override grant --code {code} --subject-kind {kind} --subject-id {id}"
+      "condition": "a Claude subagent spawn that an external agent can do"
     },
     {
       "code": "hook.main-checkout-guard",
       "hook": "orchestrator/hooks/protect-main-checkout.py",
       "subjectKind": "checkout",
-      "condition": "a tracked edit, mutating git command or commit in a registered main checkout",
-      "remedy": "{bin} --override {code} --reason <why the refusal does not apply> override grant --code {code} --subject-kind {kind} --subject-id {id}"
+      "condition": "a tracked edit, mutating git command or commit in a registered main checkout"
     },
     {
       "code": "hook.commit-subject-key",
       "hook": ".githooks/commit-msg",
       "subjectKind": "branch",
-      "condition": "a commit subject with no DEV-<digits> task key",
-      "remedy": "{bin} --override {code} --reason <why the refusal does not apply> override grant --code {code} --subject-kind {kind} --subject-id {id}"
+      "condition": "a commit subject with no DEV-<digits> task key"
     },
     {
       "code": "hook.attribution-refused",

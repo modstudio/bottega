@@ -39,7 +39,7 @@ architect session lifecycle
 
 **Synopsis:** `bottega session adopt <session> --reason <text> [--cut-off] [--json]`
 
-take over another session's run chains; an owner whose process cannot be established is passed only by the user's override entry: bottega --override session.adopt-owner-unproven --reason "<why>" [--ruling <question id>] session adopt <session> --reason <text>
+take over another session's run chains; an owner whose process cannot be established is passed only by the user's override entry: bottega --override session.adopt-owner-unproven --reason <why> [--ruling <question id>] session adopt <session> --reason <text>
 
 ### Options
 
@@ -71,7 +71,7 @@ Example: bottega session brief 01234567-89ab-cdef-0123-456789abcdef
 
 release and verify everything one session owns
 
-Refuses when the session has live runs or queued or running landings but has neither an armed heartbeat nor a heartbeat start from the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: bottega --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.
+Refuses when the session has live runs or queued or running landings but has neither an armed heartbeat nor a heartbeat start from the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: bottega --override session.heartbeat-unarmed --reason <why> [--ruling <question id>] before the command.
 
 ### Options
 
