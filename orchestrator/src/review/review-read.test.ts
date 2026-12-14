@@ -87,7 +87,7 @@ test('only the root run session owns architect reads for its branch', () => {
   ).run(projectId)
   expect(requireBranchRunOwner(d, 'fixture', 'DEV-977-work', 'owner-session')).toBe('owner-session')
   expect(() => requireBranchRunOwner(d, 'fixture', 'DEV-977-work', 'foreign-session')).toThrow(
-    'calling session does not own DEV-977-work',
+    'calling session does not own branch DEV-977-work from --cwd or the current directory',
   )
 })
 

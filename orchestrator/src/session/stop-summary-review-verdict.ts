@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ReviewFunnelVerdict } from '../review-funnel/decide-review-funnel.ts'
+import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 
 type ReviewVerdictFields = Pick<ReviewFunnelVerdict, 'change' | 'lenses' | 'next'>
 
@@ -31,7 +32,7 @@ export function stopSummaryReviewVerdictLine(fact: StopSummaryReviewVerdictFact)
     return `${label}: ${owed.length} review ${noun} owed → ${PLATFORM_SLUG} review tier ${label}`
   }
   if (verdict.next.action === 'record-read') {
-    return `${label}: architect read owed → ${PLATFORM_SLUG} review read --sha ${verdict.change.head} --note "<what was read and why it lands>"`
+    return `${label}: architect read owed → ${reviewReadRemedy({ sha: verdict.change.head })}`
   }
   return null
 }

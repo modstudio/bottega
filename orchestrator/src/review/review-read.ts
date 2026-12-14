@@ -15,6 +15,7 @@ import { resolveReviewCommandCwd } from './review-command-cwd.ts'
 import { branchRunOwnerSession, measureChangeGroup, serializePathSet } from './review-group.ts'
 import { reviewLineage } from './review-lineage-store.ts'
 import { enqueueReviewRead } from './review-outbox.ts'
+import { reviewReadRemedy } from './review-read-remedy.ts'
 import { sameStoredChangeOrWitness } from './same-change.ts'
 import { type ExactChangeReplayContext, replayWitnessesForCurrent } from './same-change-git.ts'
 
@@ -102,13 +103,13 @@ export function requireBranchRunOwner(
 ): string {
   if (!caller)
     throw new Error(
-      `${PLATFORM_SLUG} review read is reserved for the branch run owner; ${callerIdentityRefusal(callerIdentity(), 'record an architect read')}`,
+      `${PLATFORM_SLUG} review read is reserved for the branch run owner; ${callerIdentityRefusal(callerIdentity(), 'record an architect read')}; ${reviewReadRemedy({})}`,
     )
   const owner = branchRunOwnerSession(database, project, branch)
   if (!owner) return caller
   if (caller !== owner)
     throw new Error(
-      `${PLATFORM_SLUG} review read is reserved for the branch run owner; calling session does not own ${branch}`,
+      `${PLATFORM_SLUG} review read is reserved for the branch run owner; calling session does not own branch ${branch} from --cwd or the current directory; ${reviewReadRemedy({})}`,
     )
   return caller
 }
@@ -122,7 +123,7 @@ export function recordArchitectRead(
   const deps = { ...defaultDeps, ...suppliedDeps }
   if (process.env.BOTTEGA_DEPTH !== undefined) {
     throw new Error(
-      `${PLATFORM_SLUG} review read is reserved for architect sessions; BOTTEGA_DEPTH is set`,
+      `${PLATFORM_SLUG} review read is reserved for architect sessions; BOTTEGA_DEPTH is set; ${reviewReadRemedy({})}`,
     )
   }
   const note = input.note.trim()

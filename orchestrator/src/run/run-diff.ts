@@ -7,6 +7,7 @@ import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts
 import { db } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { projectByName } from '../project/projects.ts'
+import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
 
 type RunDiffFlags = { has(name: string): boolean }
@@ -69,7 +70,7 @@ export function chooseSinceReadBound(input: {
       kind: 'refusal',
       message:
         `no architect read is recorded for branch ${input.branch}\n` +
-        `cleared by: record one with ${PLATFORM_SLUG} review read --note <note>, or run ${PLATFORM_SLUG} run diff ${input.runId} for the whole change`,
+        `cleared by: record one with ${reviewReadRemedy({})}, or run ${PLATFORM_SLUG} run diff ${input.runId} for the whole change`,
     }
   }
   if (!input.readIsAncestor) {

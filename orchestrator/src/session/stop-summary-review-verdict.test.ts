@@ -111,7 +111,7 @@ test('tier zero architect read names the read command', () => {
       verdict: verdict({ next: { action: 'record-read' } }),
     }),
   ).toBe(
-    `DEV-1234: architect read owed → ${PLATFORM_SLUG} review read --sha head-sha --note "<what was read and why it lands>"`,
+    `DEV-1234: architect read owed → ${PLATFORM_SLUG} review read --cwd <tree> --sha head-sha --note "<what was read and why it lands>"`,
   )
 })
 

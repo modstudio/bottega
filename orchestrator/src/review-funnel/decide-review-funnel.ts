@@ -11,6 +11,7 @@ import {
   selectReviewApplicability,
 } from '../review/review-applicability.ts'
 import type { TriageReviewRow } from '../review/review-group.ts'
+import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import {
   type LensProvenanceSubjectFacts,
   lensProvenanceSubject,
@@ -440,8 +441,7 @@ function remedyForNext(
   if (next.action === 'wait' || next.action === 'wait-build')
     return `${PLATFORM_SLUG} run wait ${runId}`
   if (next.action === 'triage') return `${PLATFORM_SLUG} score ${runId} ...`
-  if (next.action === 'record-read')
-    return `${PLATFORM_SLUG} review read --sha ${change.head} --note "<what was read and why it lands>"`
+  if (next.action === 'record-read') return reviewReadRemedy({ sha: change.head })
   if (next.action === 'ask-ceiling-ruling') {
     const ceiling = ceilingGapDecision(facts)
     if (ceiling.waivable)

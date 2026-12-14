@@ -30,7 +30,7 @@ test('since-read refuses a missing read with both remedies', () => {
     kind: 'refusal',
     message:
       'no architect read is recorded for branch DEV-1257-work\n' +
-      `cleared by: record one with ${PLATFORM_SLUG} review read --note <note>, or run ${PLATFORM_SLUG} run diff 1257 for the whole change`,
+      `cleared by: record one with ${PLATFORM_SLUG} review read --cwd <tree> --sha <tip> --note "<what was read and why it lands>", or run ${PLATFORM_SLUG} run diff 1257 for the whole change`,
   })
 })
 

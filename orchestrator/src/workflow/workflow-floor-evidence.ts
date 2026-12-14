@@ -25,6 +25,7 @@ import {
 } from '../review/review-group.ts'
 import { resolveReviewIdentifier } from '../review/review-identifier.ts'
 import { reviewLineage } from '../review/review-lineage-store.ts'
+import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import { rulingStatus } from '../run/question-vocabulary.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
@@ -536,7 +537,7 @@ async function resolveStoredArtifact(
   const flag = `--artifact review-read:${ref.recordId}`
   if (!row)
     throw new Error(
-      `${flag} does not exist; record a fresh read with \`${PLATFORM_SLUG} review read --cwd <tree> --sha <tip> --note <text>\` and pass its id as \`--artifact review-read:<UUID>\``,
+      `${flag} does not exist; record a fresh read with \`${reviewReadRemedy({})}\` and pass its id as \`--artifact review-read:<UUID>\``,
     )
   const decision = decideReviewReadArtifact({ reviewedCommit: row.tip, branchTip })
   if (!decision.accepted) throw new Error(`${flag} ${decision.message}`)

@@ -51,7 +51,7 @@ test('a missing review read is refused with the recording remedy', async () => {
         d: database(),
       }),
   ).toThrow(
-    `record a fresh read with \`${PLATFORM_SLUG} review read --cwd <tree> --sha <tip> --note <text>\` and pass its id as \`--artifact review-read:<UUID>\``,
+    `record a fresh read with \`${PLATFORM_SLUG} review read --cwd <tree> --sha <tip> --note "<what was read and why it lands>"\` and pass its id as \`--artifact review-read:<UUID>\``,
   )
 })
 
@@ -83,7 +83,7 @@ test.each([
       })
     if (!accepted) {
       await expect(readEvidence()).rejects.toThrow(
-        `review-read commit ${tip} is not this cursor's branch tip tip-commit; record a fresh read with \`${PLATFORM_SLUG} review read --cwd <tree> --sha <tip> --note <text>\` and pass its id as \`--artifact review-read:<UUID>\``,
+        `review-read commit ${tip} is not this cursor's branch tip tip-commit; record a fresh read with \`${PLATFORM_SLUG} review read --cwd <tree> --sha <tip> --note "<what was read and why it lands>"\` and pass its id as \`--artifact review-read:<UUID>\``,
       )
       return
     }

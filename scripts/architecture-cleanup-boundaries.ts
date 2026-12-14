@@ -22,7 +22,7 @@ export const cleanupBoundarySpecs = [
   {
     name: 'stop-summary-review-verdict-decision-boundary',
     file: 'orchestrator/src/session/stop-summary-review-verdict.ts',
-    allowed: ['../../../shared/brand.ts'],
+    allowed: ['../../../shared/brand.ts', '../review/review-read-remedy.ts'],
     typeOnlyAllowed: ['../review-funnel/decide-review-funnel.ts'],
     reason: 'Keep the compact review verdict presentation independent of stores and processes.',
   },
