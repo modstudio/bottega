@@ -42,7 +42,7 @@ afterEach(() => {
 
 test('worker sessions cannot record an architect read', () => {
   expect(() => recordArchitectRead({ cwd: '/unused', note: 'read the final fix' })).toThrow(
-    'reserved for architect sessions',
+    `${PLATFORM_SLUG} review read is reserved for architect sessions; BOTTEGA_DEPTH is set`,
   )
 })
 
@@ -109,7 +109,7 @@ test('a branch no run owns still requires a caller for architect reads', () => {
     "INSERT INTO project (record_id,name,path,settings) VALUES (?,'fixture','/fixture','{}')",
   ).run(newRecordId())
   expect(() => requireBranchRunOwner(d, 'fixture', 'DEV-1621-inline-fix', null)).toThrow(
-    'reserved for the branch run owner',
+    `${PLATFORM_SLUG} review read is reserved for the branch run owner; this caller is a worker; a worker cannot record an architect read`,
   )
 })
 
