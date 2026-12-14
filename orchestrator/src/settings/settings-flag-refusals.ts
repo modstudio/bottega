@@ -1,5 +1,5 @@
 // concern: settings-flag-refusals
-/** Knows the refusals for settings command flags shared by command modules; it must not know stores, rows or rendering. */
+/** Knows the refusals for settings command flags shared by command modules and the import command line their remedies cite; it must not know stores, rows or rendering. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import { SETTINGS_PERMISSION_LISTS } from '../../../shared/settings-permission-lists.ts'
@@ -59,7 +59,7 @@ export function managedContextOffRefusal(name: string): RefusalError {
 }
 
 /** The `machine settings import` invocation, with the target flag, that creates a missing settings row. */
-export function settingsImportCommand(
+export function rowImportCommand(
   target: { kind: 'user' } | { kind: 'project'; name: string },
 ): string {
   const flag = target.kind === 'user' ? '--user' : `--project ${target.name}`

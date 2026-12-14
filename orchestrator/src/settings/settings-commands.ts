@@ -48,10 +48,10 @@ import {
   userSettingsPath,
 } from './settings-files.ts'
 import {
-  settingsImportCommand as importCommandFor,
   managedContextOffRefusal,
   permissionListRefusal,
   permissionRuleRefusal,
+  rowImportCommand,
   settingsTargetBothRefusal,
   settingsTargetRequiredRefusal,
 } from './settings-flag-refusals.ts'
@@ -186,7 +186,7 @@ function autoModeNoRowRefusal(
       `refusing settings auto-mode ${operation}: no settings row for ${targetLabel(target)}`,
       {
         kind: 'edit',
-        text: `create the settings row with ${importCommandFor(target)}, then re-run`,
+        text: `create the settings row with ${rowImportCommand(target)}, then re-run`,
       },
     ),
   )
@@ -202,7 +202,7 @@ function permissionNoRowRefusal(
       `refusing settings permission ${operation}: no settings row for ${targetLabel(target)}`,
       {
         kind: 'edit',
-        text: `create the settings row with ${importCommandFor(target)}, then re-run`,
+        text: `create the settings row with ${rowImportCommand(target)}, then re-run`,
       },
     ),
   )

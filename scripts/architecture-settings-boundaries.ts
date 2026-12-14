@@ -190,7 +190,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/refusal-error.ts',
     ],
     typeOnlyAllowed: [],
-    reason: 'Keep settings flag refusals independent of stores, rows, rendering, and commands.',
+    reason: 'Keep settings flag refusals independent of stores, rows, and rendering.',
   },
   {
     name: 'settings-auto-mode-boundary',

@@ -48,7 +48,7 @@ import {
 } from './settings-files.ts'
 import {
   managedContextOffRefusal,
-  settingsImportCommand,
+  rowImportCommand,
   settingsTargetBothRefusal,
   settingsTargetRequiredRefusal,
 } from './settings-flag-refusals.ts'
@@ -142,7 +142,7 @@ export async function settingsEnvImportCommand(
         'refusing settings env import: no user settings row',
         {
           kind: 'edit',
-          text: `create the user settings row with ${PLATFORM_SLUG} machine settings import --user, then re-run the env import`,
+          text: `create the user settings row with ${rowImportCommand({ kind: 'user' })}, then re-run the env import`,
         },
       ),
     )
@@ -197,7 +197,7 @@ export async function settingsAdoptCommand(
         `refusing settings adopt: no settings row for ${targetLabel(target)}`,
         {
           kind: 'edit',
-          text: `create the settings row with ${settingsImportCommand(target)}, then re-run the adopt`,
+          text: `create the settings row with ${rowImportCommand(target)}, then re-run the adopt`,
         },
       ),
     )
@@ -304,7 +304,7 @@ export async function settingsRenderWriteCommand(
         `refusing settings render: no settings row for ${targetLabel(target)}`,
         {
           kind: 'edit',
-          text: `create the settings row with ${settingsImportCommand(target)}, then re-run the render`,
+          text: `create the settings row with ${rowImportCommand(target)}, then re-run the render`,
         },
       ),
     )
