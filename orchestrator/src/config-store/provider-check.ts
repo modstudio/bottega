@@ -9,6 +9,11 @@ export type ConfigCheckResult = {
   reason?: string
 }
 
+export const NO_DECLARED_CONFIG_CHECK_REASON = 'no check is declared'
+
+export const missingConfigCheckSiblingReason = (path: string) =>
+  `same-address sibling ${path} is missing`
+
 export type ConfigCheckTransport = (url: string, init: RequestInit) => Promise<Response>
 
 type CredentialPlacement =
@@ -163,7 +168,8 @@ export async function runDeclaredConfigCheck(input: {
   transport: ConfigCheckTransport
 }): Promise<ConfigCheckResult> {
   const declaration = declaredConfigCheck(input.path)
-  if (!declaration) return { path: input.path, status: 'unchecked', reason: 'no check is declared' }
+  if (!declaration)
+    return { path: input.path, status: 'unchecked', reason: NO_DECLARED_CONFIG_CHECK_REASON }
   const url = checkedUrl(declaration, input.siblingUrl)
   if (!url) {
     if ('siblingPath' in declaration && !input.siblingUrl)

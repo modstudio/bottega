@@ -106,6 +106,18 @@ export function runtimeConfigMigration() {
   })
 }
 
+async function boundConfigProject(
+  project: ProjectConfigTarget,
+  hosted: ReturnType<typeof configClient>,
+): Promise<ConfigProject> {
+  const binding = await projectCredentialBinding(project, hosted)
+  return {
+    id: binding.projectId,
+    spaceId: binding.destinationSpaceId,
+    destinationSpaceId: binding.destinationSpaceId,
+  }
+}
+
 export async function runtimeAllConfigCheck() {
   const hosted = configClient()
   const identity = await hosted.whoami()
@@ -117,14 +129,7 @@ export async function runtimeAllConfigCheck() {
     },
     ...projects().map((project) => ({
       project: project.name,
-      load: async () => {
-        const binding = await projectCredentialBinding(project, hosted)
-        return {
-          id: binding.projectId,
-          spaceId: binding.destinationSpaceId,
-          destinationSpaceId: binding.destinationSpaceId,
-        }
-      },
+      load: () => boundConfigProject(project, hosted),
     })),
   ]
   return configStoreFor(hosted).checkAllConfig(
@@ -142,12 +147,7 @@ export async function runtimeConfigProject(input: {
   if (input.project) {
     const project = projectByName(input.project)
     if (!project) throw new Error(`no project ${input.project}`)
-    const binding = await projectCredentialBinding(project, hosted)
-    return {
-      id: binding.projectId,
-      spaceId: binding.destinationSpaceId,
-      destinationSpaceId: binding.destinationSpaceId,
-    }
+    return boundConfigProject(project, hosted)
   }
   if (input.account) {
     const who = await hosted.whoami()

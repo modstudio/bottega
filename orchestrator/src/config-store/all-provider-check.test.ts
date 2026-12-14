@@ -1,18 +1,12 @@
 import { expect, test } from 'bun:test'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ListedConfig, SelectedConfig } from '../../../shared/config-store-read.ts'
-import {
-  type AllConfigCheckScope,
-  checkAllConfigRows,
-  configDeleteCommand,
-} from './all-provider-check.ts'
+import { type AllConfigCheckScope, checkAllConfigRows } from './all-provider-check.ts'
 
 const project = (id: string | null, spaceId: string) => ({
   id,
   spaceId,
   destinationSpaceId: spaceId,
 })
-
 function row(
   id: string,
   input: Partial<ListedConfig> & Pick<ListedConfig, 'path' | 'ownerSpaceId'>,
@@ -34,7 +28,7 @@ function row(
   }
 }
 
-test('checks every exact row once across scopes and composes refused delete commands', async () => {
+test('checks every exact row once across scopes and returns its delete address', async () => {
   const account = row('account', {
     path: 'cloudflare/token',
     ownerSpaceId: 'personal-space',
@@ -63,8 +57,13 @@ test('checks every exact row once across scopes and composes refused delete comm
     ownerSpaceId: 'project-space',
     scope: 'space',
   })
+  const personalShared = row('personal-shared', {
+    path: 'github/token',
+    ownerSpaceId: 'personal-space',
+    scope: 'space',
+  })
   const byScope = new Map<string, ListedConfig[]>([
-    ['none', [account, noProjectShared]],
+    ['none', [account, noProjectShared, personalShared]],
     ['project-id', [account, projectPersonal, projectShared, shadowed]],
     ['duplicate-id', [account]],
   ])
@@ -91,6 +90,7 @@ test('checks every exact row once across scopes and composes refused delete comm
   expect(report.unreachable).toEqual([])
   expect(report.rows.map(({ id }) => id).sort()).toEqual([
     'account',
+    'personal-shared',
     'project-personal',
     'project-shared',
     'shadowed',
@@ -99,17 +99,23 @@ test('checks every exact row once across scopes and composes refused delete comm
   expect(report.rows.find(({ id }) => id === 'account')).toMatchObject({
     space: 'personal',
     project: null,
-    deleteCommand: `${PLATFORM_SLUG} config delete cloudflare/token --account`,
+    ownerPersonalSpace: true,
   })
   expect(report.rows.find(({ id }) => id === 'project-personal')).toMatchObject({
     project: 'starship',
-    deleteCommand: `${PLATFORM_SLUG} config delete runpod/api-key --project starship`,
+    ownerPersonalSpace: false,
   })
   expect(report.rows.find(({ id }) => id === 'project-shared')).toMatchObject({
-    deleteCommand: `${PLATFORM_SLUG} config delete github/token --project starship --shared --mode test`,
+    ownerPersonalSpace: false,
   })
   expect(report.rows.find(({ id }) => id === 'space-shared')).toMatchObject({
-    deleteCommand: `${PLATFORM_SLUG} config delete github/token --space work --shared`,
+    ownerPersonalSpace: false,
+  })
+  expect(report.rows.find(({ id }) => id === 'personal-shared')).toMatchObject({
+    space: 'personal',
+    project: null,
+    scope: 'space',
+    ownerPersonalSpace: true,
   })
 })
 
@@ -154,6 +160,7 @@ test('reports unreachable scopes and unchecked non-credential rows without hidin
       scope: 'user',
       mode: 'default',
       environment: 'local',
+      ownerPersonalSpace: true,
       status: 'unchecked',
       reason: 'not a checked credential type',
     },
@@ -188,16 +195,3 @@ test('caps provider requests at eight', async () => {
   expect(maximum).toBe(8)
 })
 
-test('delete command composition follows the config delete binding grammar', () => {
-  expect(
-    configDeleteCommand({
-      row: row('fixture', {
-        path: 'github/token',
-        ownerSpaceId: 'personal-space',
-      }),
-      project: null,
-      space: 'personal',
-      personalSpaceId: 'personal-space',
-    }),
-  ).toBe(`${PLATFORM_SLUG} config delete github/token --account`)
-})

@@ -47,9 +47,12 @@ import {
   type AllConfigCheckSpace,
   checkAllConfigRows,
 } from './all-provider-check.ts'
+import { configValueAddress, sameConfigValueAddress } from './config-value-address.ts'
 import {
   type ConfigCheckTransport,
   declaredConfigCheck,
+  missingConfigCheckSiblingReason,
+  NO_DECLARED_CONFIG_CHECK_REASON,
   runDeclaredConfigCheck,
 } from './provider-check.ts'
 import {
@@ -95,22 +98,6 @@ export type DeleteConfigInput = Pick<
   'path' | 'project' | 'scope' | 'account' | 'mode' | 'environment'
 >
 export type ConfigValueComparison = 'absent' | 'equal' | 'different'
-
-export function configValueAddress(input: {
-  path: string
-  scope: ConfigSetScope
-  project: ConfigProject
-  mode?: 'live' | 'test' | 'default'
-  environment?: 'local'
-}): ConfigValueAddress {
-  return {
-    path: input.path,
-    scope: input.scope === 'personal' ? 'user' : 'space',
-    projectId: input.project.id,
-    mode: input.mode ?? 'default',
-    environment: input.environment ?? 'local',
-  }
-}
 
 const listedConfig = (row: ConfigValue & { ownerSpaceId: string }): ListedConfig => ({
   id: row.id,
@@ -424,7 +411,7 @@ async function checkOneConfigValue(
   transport: ConfigCheckTransport,
 ) {
   const declaration = declaredConfigCheck(path)
-  if (!declaration) return unchecked(path, 'no check is declared')
+  if (!declaration) return unchecked(path, NO_DECLARED_CONFIG_CHECK_REASON)
   let selected: SelectedConfig
   let value: string
   try {
@@ -435,30 +422,11 @@ async function checkOneConfigValue(
   }
   let siblingUrl: string | undefined
   if ('siblingPath' in declaration) {
-    const siblingAddress = configValueAddress({
-      path: declaration.siblingPath,
-      scope: selected.scope === 'user' ? 'personal' : 'shared',
-      project: { ...project, id: selected.projectId },
-      mode: selected.mode as 'live' | 'test' | 'default',
-      environment: selected.environment as 'local',
-    })
-    const sibling = (await configCandidates(deps, declaration.siblingPath, project)).find((row) => {
-      const rowAddress = configValueAddress({
-        path: row.path,
-        scope: row.scope === 'user' ? 'personal' : 'shared',
-        project: { ...project, id: row.projectId },
-        mode: row.mode as 'live' | 'test' | 'default',
-        environment: row.environment as 'local',
-      })
-      return (
-        row.ownerSpaceId === selected.ownerSpaceId &&
-        Object.entries(siblingAddress).every(
-          ([key, value]) => rowAddress[key as keyof ConfigValueAddress] === value,
-        )
-      )
-    })
+    const sibling = (await configCandidates(deps, declaration.siblingPath, project)).find((row) =>
+      sameConfigValueAddress(row, { ...selected, path: declaration.siblingPath }),
+    )
     if (!sibling)
-      return unchecked(path, `same-address sibling ${declaration.siblingPath} is missing`)
+      return unchecked(path, missingConfigCheckSiblingReason(declaration.siblingPath))
     try {
       siblingUrl = await openSelectedConfigValue(
         await loadConfigValue(deps, sibling),

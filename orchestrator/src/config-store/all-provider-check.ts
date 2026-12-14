@@ -1,7 +1,6 @@
 // concern: config-store-all-provider-check
 /** Enumerates and checks every reachable config row without applying precedence. */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type ConfigProject,
   type ConfigValueOpener,
@@ -9,12 +8,18 @@ import {
   openSelectedConfigValue,
   type SelectedConfig,
 } from '../../../shared/config-store-read.ts'
+import { sameConfigValueAddress } from './config-value-address.ts'
 import type {
   ConfigCheckDeclaration,
   ConfigCheckResult,
   ConfigCheckTransport,
 } from './provider-check.ts'
-import { declaredConfigCheck, runDeclaredConfigCheck } from './provider-check.ts'
+import {
+  declaredConfigCheck,
+  missingConfigCheckSiblingReason,
+  NO_DECLARED_CONFIG_CHECK_REASON,
+  runDeclaredConfigCheck,
+} from './provider-check.ts'
 
 export type AllConfigCheckScope = {
   project: string | null
@@ -23,14 +28,14 @@ export type AllConfigCheckScope = {
 
 export type AllConfigCheckSpace = { id: string; slug: string }
 
-type AllConfigCheckRow = ConfigCheckResult & {
+export type AllConfigCheckRow = ConfigCheckResult & {
   id: string
   space: string
   project: string | null
   scope: ListedConfig['scope']
   mode: string
   environment: string
-  deleteCommand?: string
+  ownerPersonalSpace: boolean
 }
 
 type AllConfigCheckUnreachable = {
@@ -59,21 +64,6 @@ const NOT_CHECKED_CREDENTIAL_TYPES = new Set([
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export function configDeleteCommand(input: {
-  row: Pick<ListedConfig, 'path' | 'scope' | 'mode' | 'ownerSpaceId'>
-  project: string | null
-  space: string
-  personalSpaceId: string | null
-}): string {
-  const argv = [PLATFORM_SLUG, 'config', 'delete', input.row.path]
-  if (input.project) argv.push('--project', input.project)
-  else if (input.row.ownerSpaceId === input.personalSpaceId) argv.push('--account')
-  else argv.push('--space', input.space)
-  if (input.row.scope === 'space') argv.push('--shared')
-  if (input.row.mode !== 'default') argv.push('--mode', input.row.mode)
-  return argv.join(' ')
-}
-
 function sameAddressSibling(
   listed: readonly ListedRow[],
   selected: ListedConfig,
@@ -81,14 +71,8 @@ function sameAddressSibling(
 ): ListedConfig | null {
   if (!('siblingPath' in declaration)) return null
   return (
-    listed.find(
-      ({ row }) =>
-        row.ownerSpaceId === selected.ownerSpaceId &&
-        row.path === declaration.siblingPath &&
-        row.scope === selected.scope &&
-        row.projectId === selected.projectId &&
-        row.mode === selected.mode &&
-        row.environment === selected.environment,
+    listed.find(({ row }) =>
+      sameConfigValueAddress(row, { ...selected, path: declaration.siblingPath }),
     )?.row ?? null
   )
 }
@@ -112,6 +96,7 @@ async function checkListedRow(input: {
     scope: row.scope,
     mode: row.mode,
     environment: row.environment,
+    ownerPersonalSpace: row.ownerSpaceId === input.personalSpaceId,
   }
   if (NOT_CHECKED_CREDENTIAL_TYPES.has(row.type))
     return {
@@ -120,7 +105,8 @@ async function checkListedRow(input: {
       reason: 'not a checked credential type',
     }
   const declaration = declaredConfigCheck(row.path)
-  if (!declaration) return { ...common, status: 'unchecked', reason: 'no check is declared' }
+  if (!declaration)
+    return { ...common, status: 'unchecked', reason: NO_DECLARED_CONFIG_CHECK_REASON }
   let value: string
   let siblingUrl: string | undefined
   try {
@@ -131,7 +117,7 @@ async function checkListedRow(input: {
         return {
           ...common,
           status: 'unchecked',
-          reason: `same-address sibling ${declaration.siblingPath} is missing`,
+          reason: missingConfigCheckSiblingReason(declaration.siblingPath),
         }
       siblingUrl = await openSelectedConfigValue(await input.load(sibling), input.open)
     }
@@ -144,15 +130,7 @@ async function checkListedRow(input: {
     siblingUrl,
     transport: input.transport,
   })
-  const result: AllConfigCheckRow = { ...common, ...checked }
-  if (result.status === 'refused')
-    result.deleteCommand = configDeleteCommand({
-      row,
-      project: input.item.project,
-      space,
-      personalSpaceId: input.personalSpaceId,
-    })
-  return result
+  return { ...common, ...checked }
 }
 
 async function mapConcurrent<T, R>(

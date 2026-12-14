@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { parseConfigMigrationMapping, registerConfigValueCommands } from './config-values.ts'
+import {
+  configDeleteCommand,
+  parseConfigMigrationMapping,
+  registerConfigValueCommands,
+} from './config-values.ts'
 
 const project = { id: 'project-id', spaceId: 'space-id', destinationSpaceId: 'space-id' }
 const row = {
@@ -69,6 +73,7 @@ function fixture() {
             scope: 'user' as const,
             mode: 'default',
             environment: 'local',
+            ownerPersonalSpace: false,
             status: 'ok' as const,
           },
         ],
@@ -240,9 +245,9 @@ test('config check --all exits nonzero for refused rows and unreachable scopes',
         scope: 'user',
         mode: 'default',
         environment: 'local',
+        ownerPersonalSpace: false,
         status: 'refused',
         reason: 'HTTP 401',
-        deleteCommand: `${PLATFORM_SLUG} config delete runpod/api-key --project starship`,
       },
     ],
     unreachable: [
@@ -261,6 +266,33 @@ test('config check --all exits nonzero for refused rows and unreachable scopes',
     refused: 1,
     unchecked: 0,
   })
+  expect(state.output.map((line) => JSON.parse(line))).toContainEqual({
+    id: 'refused-row',
+    path: 'runpod/api-key',
+    space: 'fixture',
+    project: 'starship',
+    scope: 'user',
+    mode: 'default',
+    environment: 'local',
+    status: 'refused',
+    reason: 'HTTP 401',
+    deleteCommand: `${PLATFORM_SLUG} config delete runpod/api-key --project starship`,
+  })
+})
+
+test('personal-space shared delete command uses the accepted space binding', async () => {
+  const command = configDeleteCommand({
+    path: 'github/token',
+    project: null,
+    space: 'personal',
+    scope: 'space',
+    mode: 'default',
+    ownerPersonalSpace: true,
+  })
+  expect(command).toBe(`${PLATFORM_SLUG} config delete github/token --space personal --shared`)
+  await expect(
+    invoke(command.split(' ').slice(1), fixture()),
+  ).resolves.toBeUndefined()
 })
 
 test('config check --all refuses every single-selection flag with a remedy', async () => {

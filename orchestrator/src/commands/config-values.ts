@@ -12,6 +12,7 @@ import {
 } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
+import type { AllConfigCheckRow } from '../config-store/all-provider-check.ts'
 import type { ConfigMigrationMapping } from '../config-store/migrate-decision.ts'
 import { presentConfigValue } from '../config-store/presentation.ts'
 import {
@@ -39,6 +40,28 @@ function validateBinding(options: BindingOptions): void {
   if (options.account && options.shared)
     throw new Error('--account and --shared are mutually exclusive')
   if (options.reach !== undefined && !options.account) throw new Error('--reach requires --account')
+}
+
+export function configDeleteCommand(
+  row: Pick<
+    AllConfigCheckRow,
+    'path' | 'project' | 'space' | 'scope' | 'mode' | 'ownerPersonalSpace'
+  >,
+): string {
+  const argv = [PLATFORM_SLUG, 'config', 'delete', row.path]
+  if (row.project) argv.push('--project', row.project)
+  else if (row.scope === 'user' && row.ownerPersonalSpace) argv.push('--account')
+  else argv.push('--space', row.space)
+  if (row.scope === 'space') argv.push('--shared')
+  if (row.mode !== 'default') argv.push('--mode', row.mode)
+  return argv.join(' ')
+}
+
+function presentAllConfigCheckRow(row: AllConfigCheckRow) {
+  const { ownerPersonalSpace: _, ...presented } = row
+  return row.status === 'refused'
+    ? { ...presented, deleteCommand: configDeleteCommand(row) }
+    : presented
 }
 
 function bindingOptions(command: Command): Command {
@@ -237,7 +260,8 @@ Example: ${PLATFORM_SLUG} config check --all
             )
           const report = await ports.checkAll()
           for (const unreachable of report.unreachable) ports.present(JSON.stringify(unreachable))
-          for (const result of report.rows) ports.present(JSON.stringify(result))
+          for (const result of report.rows)
+            ports.present(JSON.stringify(presentAllConfigCheckRow(result)))
           const summary = report.rows.reduce(
             (counts, result) => {
               counts[result.status] += 1
