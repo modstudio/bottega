@@ -227,7 +227,6 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
   module('orchestrator/src/workflow/workflow-floor-operator-remedy.ts', [
     '../../../shared/brand.ts',
   ]),
-  module('orchestrator/src/workflow/workflow-cursor-run-branch.ts', ['bun:sqlite']),
   module('orchestrator/src/workflow/workflow-required-sections-floor.ts', [
     '../../../shared/brand.ts',
     './workflow-required-headings.ts',
@@ -328,8 +327,8 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../database/db.ts',
     '../refusal-override/refusal-override-pass.ts',
     '../refusal-override/refusal-override-policy.ts',
+    './workflow-cursor-binding.ts',
     './workflow-cursor-format.ts',
-    './workflow-cursor-run-branch.ts',
     './workflow-cursor-selection.ts',
     './workflow-cursor-trail.ts',
     './workflow-cursor-transition.ts',

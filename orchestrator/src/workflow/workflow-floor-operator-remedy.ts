@@ -48,6 +48,8 @@ function missingOperatorQuestionRemedy(
 ): string {
   if (!strandedQuestionRemedy && newerUserAnswer)
     return newerUserAnswerRemedy(newerUserAnswer, suppliedRuling)
+  if (strandedQuestionRemedy && newerUserAnswer)
+    return `${missingOperatorQuestionRemedy(suppliedRuling, strandedQuestionRemedy)}; ${newerUserAnswerRemedy(newerUserAnswer).replace(/^floor ruling is unmet: /, '')}`
   if (strandedQuestionRemedy)
     return `floor ruling is unmet: ${suppliedRuling ? `the supplied ruling ${suppliedRuling} cannot close the step; ` : ''}${strandedQuestionRemedy}`
   return `floor ruling is unmet: no operator answer on this step; ${suppliedRuling ? 'the supplied ruling cannot close it; ' : ''}record the question with \`${PLATFORM_SLUG} workflow await\`; the operator answers it`

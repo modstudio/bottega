@@ -27,8 +27,9 @@ export function gatherNoAcceptedFindingsFact(
   projectName: string,
   args: Record<string, string>,
   database: Database,
+  runBranch: string | null,
 ): DispatchWaiverEvidence {
-  const resolved = resolveBranchUnderReview(projectName, args, database)
+  const resolved = resolveBranchUnderReview(projectName, args, database, runBranch)
   if (resolved.action === 'refuse') {
     if (resolved.kind === 'project')
       return refusal(

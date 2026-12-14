@@ -68,7 +68,7 @@ export function resolveBranchUnderReview(
   projectName: string,
   args: Record<string, string>,
   database: Database,
-  runBranch: string | null = null,
+  runBranch: string | null,
 ): BranchUnderReviewResolution {
   const project = projectByName(projectName, database)
   if (!project)

@@ -91,7 +91,7 @@ test('--since counts only rows inside the window, inclusive at the boundary', ()
   record('2026-12-07T12:00:00.000Z', 'false-positive') // exactly 7d before: inside
   record('2026-12-07T11:59:59.999Z', 'accepted') // 1 ms outside
   record('2026-12-13T00:00:00.000Z', 'accepted')
-  const resolved = refusalOverrideWindow('7d', now)
+  const resolved = refusalOverrideWindow('7d', 7 * 86_400_000, now)
   if ('refusal' in resolved) throw new Error(resolved.refusal)
   const report = refusalOverrideReport(database, resolved.window)
   expect(report.total).toBe(2)
@@ -102,15 +102,12 @@ test('--since counts only rows inside the window, inclusive at the boundary', ()
   })
   expect(report.counts.map((row) => row.disposition).sort()).toEqual(['accepted', 'false-positive'])
   expect(refusalOverrideReport(database).total).toBe(3)
-  const hours = refusalOverrideWindow('24h', now)
+  const hours = refusalOverrideWindow('24h', 86_400_000, now)
   expect('window' in hours && hours.window.since).toBe('2026-12-13T12:00:00.000Z')
 })
 
-test('a malformed --since refuses and names the accepted forms', () => {
-  for (const bad of ['', '7', '7w', '0d', '-1d', '1.5d', 'week'])
-    expect(refusalOverrideWindow(bad, 0)).toMatchObject({
-      refusal: expect.stringMatching(
-        new RegExp(`7d or 24h.*${PLATFORM_SLUG} override report --since 7d`),
-      ),
-    })
+test('a --since reaching back past the date range refuses and names a shorter form', () => {
+  expect(refusalOverrideWindow('100000000000d', 100_000_000_000 * 86_400_000, 0)).toMatchObject({
+    refusal: expect.stringMatching(new RegExp(`7d, 24h or 30m.*${PLATFORM_SLUG} override report`)),
+  })
 })

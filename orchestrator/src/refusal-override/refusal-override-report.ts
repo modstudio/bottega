@@ -18,23 +18,21 @@ export type RefusalOverrideReport = {
   window?: RefusalOverrideWindow
 }
 
-const DURATION_UNIT_MS = { h: 3_600_000, d: 86_400_000 } as const
-
-/** Answers: what window does `--since <duration>` name at this instant? The clock arrives as a value. */
+/** Answers: what window does `--since <duration>` name at this instant? The clock and the parsed length arrive as values. */
 export function refusalOverrideWindow(
   duration: string,
+  durationMs: number,
   nowMs: number,
 ): { window: RefusalOverrideWindow } | { refusal: string } {
-  const match = /^([1-9][0-9]*)([dh])$/.exec(duration.trim())
-  if (!match)
+  const since = new Date(nowMs - durationMs)
+  if (Number.isNaN(since.getTime()))
     return {
-      refusal: `--since ${JSON.stringify(duration)} is not a duration; use a whole number of days or hours such as 7d or 24h, as in \`${PLATFORM_SLUG} override report --since 7d\``,
+      refusal: `--since ${JSON.stringify(duration)} reaches back past the earliest date a window can name; use a shorter duration such as 7d, 24h or 30m, as in \`${PLATFORM_SLUG} override report --since 7d\``,
     }
-  const since = nowMs - Number(match[1]) * DURATION_UNIT_MS[match[2] as 'd' | 'h']
   return {
     window: {
       duration: duration.trim(),
-      since: new Date(since).toISOString(),
+      since: since.toISOString(),
       until: new Date(nowMs).toISOString(),
     },
   }

@@ -117,6 +117,7 @@ export const pullRequestModuleSpecs = [
     file: 'orchestrator/src/commands/override.ts',
     allowed: [
       'commander',
+      '../../../shared/board-duration.ts',
       '../../../shared/brand.ts',
       '../../../shared/refusal.ts',
       '../database/db.ts',

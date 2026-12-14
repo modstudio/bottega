@@ -75,7 +75,7 @@ count recorded overrides by refusal code, actor (user or agent) and disposition
 ### Options
 
 - `--json`: write the report as JSON
-- `--since <duration>`: count only overrides recorded within this window, such as 7d or 24h
+- `--since <duration>`: count only overrides recorded within this window, such as 7d, 24h or 30m
 
 ### Related
 

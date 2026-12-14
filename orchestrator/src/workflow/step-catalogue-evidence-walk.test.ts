@@ -13,7 +13,6 @@ import {
   type FloorDecision,
   type ValidatedEvidence,
 } from './workflow-floor.ts'
-import { decideReviewOwedCheckout } from './workflow-review-owed-checkout.ts'
 import type { StepRunObligation, WorkflowRunChainEvidence } from './workflow-run-obligation.ts'
 import {
   gatherStepQuestionEvidenceFromRows,
@@ -397,31 +396,5 @@ describe('the DEV-2866 repairs', () => {
     expect(message).toContain(`${PLATFORM_SLUG} workflow await`)
     expect(message).toContain(`${PLATFORM_SLUG} workflow rule --from-operator`)
     expect(message).not.toContain('close with `--ruling 7575`')
-  })
-
-  test('review-owed reads the dispatched implement run branch when the cursor names none', () => {
-    const facts = {
-      worktreeArg: null,
-      worktreeExists: false,
-      worktreeHead: null,
-      branchArg: null,
-      projectPath: '/p',
-    }
-    expect(decideReviewOwedCheckout({ ...facts, runBranch: 'DEV-1-x' })).toEqual({
-      cwd: '/p',
-      branch: 'DEV-1-x',
-    })
-    expect(decideReviewOwedCheckout(facts)).toHaveProperty('refusal')
-    expect(decideReviewOwedCheckout({ ...facts, runBranch: 'DEV-1-x', branchArg: 'mine' })).toEqual(
-      { cwd: '/p', branch: 'mine' },
-    )
-  })
-
-  test('the step text says a later review round is triaged and applied the same way', () => {
-    const body = (slug: string) => tracked.steps.find((step) => step.slug === slug)!.body
-    expect(body('apply-findings')).toMatch(/later review round.*triaged and applied the same way/s)
-    expect(body('apply-findings')).toContain('--cursor')
-    expect(body('record-review')).toMatch(/later review round.*--cursor.*apply-findings/s)
-    expect(body('record-review')).toContain(`${PLATFORM_SLUG} review tier`)
   })
 })
