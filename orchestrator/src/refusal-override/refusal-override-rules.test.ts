@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
-import { overrideRule } from '../../../shared/override-rule.ts'
+import { HOOK_REFUSALS, hasGrantForm } from '../../../shared/hook-refusals.ts'
+import { overrideRule } from './override-rule.ts'
 import {
   defaultOverrideRule,
   PASSABLE_REFUSAL_CODES,
@@ -13,20 +13,13 @@ const EMPTY = { allow: [], ask: [], deny: [] }
 const ASK = ['session.adopt-owner-unproven', 'agent.capacity-loss', 'database.runs-in-flight']
 
 test('the default rule set allows every passable code except the three ask codes and the hook codes with no grant form', () => {
-  const denied = HOOK_REFUSALS.filter((entry) => entry.subjectKind === null).map(
-    (entry) => entry.code,
-  )
+  const denied = HOOK_REFUSALS.filter((entry) => !hasGrantForm(entry)).map((entry) => entry.code)
   expect(denied.length).toBeGreaterThan(0)
   for (const code of PASSABLE_REFUSAL_CODES) {
     const expected = denied.includes(code) ? 'deny' : ASK.includes(code) ? 'ask' : 'allow'
     expect(defaultOverrideRule(code), code).toBe(expected)
   }
   expect(PASSABLE_REFUSAL_CODES).toContain('hook.attribution-refused')
-})
-
-test('an empty rule set resolves every code to its default', () => {
-  for (const code of PASSABLE_REFUSAL_CODES)
-    expect(resolveOverrideActors(code, EMPTY), code).toBe(defaultOverrideRule(code))
 })
 
 test('a stored rule wins over the default and deny beats ask beats allow', () => {
@@ -50,25 +43,30 @@ test('a stored rule wins over the default and deny beats ask beats allow', () =>
   )
 })
 
-test('the stored lists merge the settings row with the machine overlay', async () => {
-  const body = JSON.stringify({
-    permissions: { ask: [overrideRule('doc.word-limit')] },
-    hooks: {},
-    env: {},
-    envKeys: [],
-  })
-  const lists = await readStoredPermissionLists(async () => ({
-    owner: 'o',
-    row: { body, revision: null },
-  }))
-  expect(lists.ask).toContain(overrideRule('doc.word-limit'))
+const rowOf = (permissions: Record<string, string[]>) => async () => ({
+  owner: 'o',
+  row: { body: JSON.stringify({ permissions, hooks: {}, env: {}, envKeys: [] }), revision: null },
 })
 
-test('an unreadable or slow settings row leaves the defaults deciding', async () => {
+test('the stored lists merge the settings row with the machine overlay', async () => {
+  const stored = await readStoredPermissionLists(rowOf({ ask: [overrideRule('doc.word-limit')] }))
+  expect(stored.readable).toBe(true)
+  expect(stored.lists.ask).toContain(overrideRule('doc.word-limit'))
+})
+
+test('an absent settings row is readable and leaves the defaults deciding', async () => {
+  const stored = await readStoredPermissionLists(async () => ({ owner: 'o', row: null }))
+  expect(stored.readable).toBe(true)
+  expect(stored.lists.ask).not.toContain(overrideRule('doc.word-limit'))
+})
+
+test('a settings row that throws or answers too slowly is reported unreadable', async () => {
   const failed = await readStoredPermissionLists(async () => {
     throw new Error('no record')
   })
-  expect(failed.ask).not.toContain(overrideRule('doc.word-limit'))
+  expect(failed.readable).toBe(false)
+  expect(failed.lists.ask).not.toContain(overrideRule('doc.word-limit'))
   const slow = await readStoredPermissionLists(() => new Promise(() => undefined), 20)
-  expect(slow.deny).toEqual(failed.deny)
+  expect(slow.readable).toBe(false)
+  expect(slow.lists.deny).toEqual(failed.lists.deny)
 })

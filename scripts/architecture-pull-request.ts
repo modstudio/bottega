@@ -1,5 +1,9 @@
 export const pullRequestModuleSpecs = [
   {
+    file: 'orchestrator/src/refusal-override/override-rule.ts',
+    allowed: [],
+  },
+  {
     file: 'orchestrator/src/refusal-override/refusal-override.ts',
     allowed: [
       'bun:sqlite',
@@ -15,7 +19,7 @@ export const pullRequestModuleSpecs = [
     allowed: [
       '../../../shared/brand.ts',
       '../../../shared/hook-refusals.ts',
-      '../../../shared/override-rule.ts',
+      './override-rule.ts',
       '../../../shared/refusal.ts',
       '../../../shared/settings-permission-lists.ts',
       './refusal-override-vocabulary.ts',

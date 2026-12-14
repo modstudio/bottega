@@ -6,6 +6,7 @@ import {
   grantPassCommand,
   HOOK_REFUSALS,
   type HookRefusal,
+  hasGrantForm,
   hookGrantCommand,
 } from '../../../shared/hook-refusals.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
@@ -57,7 +58,7 @@ function hookRefusal(
 function grantRequestRefusal(request: GrantRequest): Refusal | null {
   const entry = HOOK_REFUSALS.find((candidate) => candidate.code === request.code)
   if (!entry) return isPassableRefusalCode(request.code) ? null : notPassableRefusal(request.code)
-  if (entry.subjectKind !== null && entry.subjectKind !== request.subjectKind)
+  if (hasGrantForm(entry) && entry.subjectKind !== request.subjectKind)
     return refusal(
       'override.grant-subject-kind',
       `refusing to grant ${request.code} on subject kind ${request.subjectKind}: the hook refuses on ${entry.subjectKind}`,
@@ -107,8 +108,7 @@ export function grantHookOverride(
   if (recordRequestedPass(code, subject, database)) return { granted: true }
   const entry = HOOK_REFUSALS.find((candidate) => candidate.code === code)
   if (!entry) return { granted: false, refusal: plainRefusal(request) }
-  if (entry.subjectKind === null)
-    return { granted: false, refusal: notPassableRefusal(code, entry) }
+  if (!hasGrantForm(entry)) return { granted: false, refusal: notPassableRefusal(code, entry) }
   const raised = hookRefusal(
     code as HookRefusalCode,
     `${request.subjectKind}:${request.subjectId}`,

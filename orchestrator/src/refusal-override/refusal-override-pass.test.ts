@@ -7,6 +7,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { closeDatabaseForFixture, db, fenceStoreAfterCheckoutMove } from '../database/db.ts'
 import { applyMigrations } from '../database/migrations.ts'
+import { overrideRule } from './override-rule.ts'
 import type { FeedbackNotePort } from './refusal-override-feedback.ts'
 import {
   applyOverrideFlags,
@@ -25,6 +26,7 @@ import {
   type OverrideRequest,
   overrideFlagsRefusal,
 } from './refusal-override-request.ts'
+import { readStoredPermissionLists } from './refusal-override-rules.ts'
 import { findUnspentRefusalOverride } from './refusal-override-spend.ts'
 
 const USER_ONLY = 'database.runs-in-flight'
@@ -257,6 +259,75 @@ test('a call that is not the request opens nothing, not even a fenced store', ()
   } finally {
     closeDatabaseForFixture()
   }
+})
+
+test('an agent override passes on allow only while the stored rules were readable', () => {
+  const agentAllowed = (rulesReadable: boolean) =>
+    decideRefusalPass({ code: UNDECLARED, type: 'bypass', actors: 'allow', rulesReadable })
+  expect(agentAllowed(true).pass).toBe(true)
+  const unreadable = agentAllowed(false)
+  expect(unreadable.pass).toBe(false)
+  if (!unreadable.pass) expect(unreadable.refusal.code).toBe('refusal-override.rules-unreadable')
+  expect(
+    decideRefusalPass({ code: UNDECLARED, type: 'user', actors: 'allow', rulesReadable: false })
+      .pass,
+  ).toBe(true)
+})
+
+/** One invocation end to end: the stored settings row (or its failure) through the injected reader, the resolved actors, then the pass. */
+async function passThroughStoredRow(
+  readRow: Parameters<typeof readStoredPermissionLists>[0],
+  flags: { override: string; reason: string; ruling?: string },
+  database: Database,
+): Promise<boolean> {
+  await applyOverrideFlags(
+    flags,
+    () => db(),
+    () => readStoredPermissionLists(readRow),
+  )
+  return passRefusal(flags.override as typeof BYPASSABLE, subject, database)
+}
+
+const rowWith = (permissions: Record<string, string[]>) => async () => ({
+  owner: 'o',
+  row: { body: JSON.stringify({ permissions, hooks: {}, env: {}, envKeys: [] }), revision: null },
+})
+
+test('a stored row decides an override end to end: allow by default, ask and deny by rule', async () => {
+  const flags = { override: BYPASSABLE, reason: 'the tier asks for more than the change needs' }
+  const database = store()
+  expect(await passThroughStoredRow(rowWith({}), flags, database)).toBe(true)
+  expect(rows(database)).toHaveLength(1)
+  await expect(
+    passThroughStoredRow(rowWith({ ask: [overrideRule(BYPASSABLE)] }), flags, database),
+  ).rejects.toThrow(/refusal-override\.agent-refused/)
+  await expect(
+    passThroughStoredRow(rowWith({ deny: [overrideRule(BYPASSABLE)] }), flags, database),
+  ).rejects.toThrow(/refusal-override\.denied/)
+  expect(rows(database)).toHaveLength(1)
+})
+
+test('an absent settings row is not an error: the defaults decide and an agent passes', async () => {
+  const database = store()
+  const flags = { override: BYPASSABLE, reason: 'the tier asks for more than the change needs' }
+  expect(await passThroughStoredRow(async () => ({ owner: 'o', row: null }), flags, database)).toBe(
+    true,
+  )
+})
+
+test('an unreadable settings row refuses an agent override and still lets the user pass', async () => {
+  const database = store()
+  const unreadable = async () => {
+    throw new Error('record unreachable')
+  }
+  const flags = { override: BYPASSABLE, reason: 'the tier asks for more than the change needs' }
+  await expect(passThroughStoredRow(unreadable, flags, database)).rejects.toThrow(
+    /refusal-override\.rules-unreadable/,
+  )
+  expect(rows(database)).toEqual([])
+  const ruling = seedQuestion(81010)
+  expect(await passThroughStoredRow(unreadable, { ...flags, ruling }, database)).toBe(true)
+  expect(rows(database)).toHaveLength(1)
 })
 
 const lookupFor = (code: string, id: string) => ({ code, subjectKind: subject.kind, subjectId: id })

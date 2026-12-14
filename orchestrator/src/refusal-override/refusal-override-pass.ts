@@ -17,7 +17,7 @@ import {
   decideRefusalPass,
   type PassableRefusalCode,
   resolveOverrideActors,
-  type StoredPermissionLists,
+  type StoredRules,
 } from './refusal-override-policy.ts'
 import {
   buildOverrideRequest,
@@ -34,6 +34,8 @@ let ambient: {
   request: OverrideRequest
   /** Who the stored Override rule lets pass the code the request names, resolved once when the request is installed; undefined means no stored rule, so the default decides. */
   actors: SettingsPermissionList | undefined
+  /** False when the stored settings row could not be read, so an agent override fails closed. */
+  rulesReadable: boolean
   spent: boolean
   notes: FeedbackNotePort | undefined
 } | null = null
@@ -46,24 +48,26 @@ export function installOverrideRequest(
   request: OverrideRequest | null,
   notes?: FeedbackNotePort,
   actors?: SettingsPermissionList,
+  rulesReadable = true,
 ): void {
   ambient = request
     ? {
         request,
         actors,
+        rulesReadable,
         spent: false,
         notes,
       }
     : null
 }
 
-const NO_STORED_RULES: StoredPermissionLists = { allow: [], ask: [], deny: [] }
+const NO_STORED_RULES: StoredRules = { lists: { allow: [], ask: [], deny: [] }, readable: true }
 
 /** Installs this invocation's request, or clears the pass when no override flag is present. */
 export async function applyOverrideFlags(
   flags: OverrideFlags,
   openDatabase: () => Database,
-  readStoredLists: () => Promise<StoredPermissionLists> = async () => NO_STORED_RULES,
+  readStoredLists: () => Promise<StoredRules> = async () => NO_STORED_RULES,
 ): Promise<void> {
   const asked =
     flags.override !== undefined ||
@@ -72,8 +76,19 @@ export async function applyOverrideFlags(
     flags.disposition !== undefined
   const request = asked ? await buildOverrideRequest(openDatabase(), flags) : null
   // One bounded read of the stored rules per invocation: the request names exactly one code.
-  const actors = request ? resolveOverrideActors(request.code, await readStoredLists()) : undefined
-  installOverrideRequest(request, undefined, actors)
+  if (!request) {
+    installOverrideRequest(null)
+    return
+  }
+  const stored = await readStoredLists().catch(
+    (): StoredRules => ({ ...NO_STORED_RULES, readable: false }),
+  )
+  installOverrideRequest(
+    request,
+    undefined,
+    resolveOverrideActors(request.code, stored.lists),
+    stored.readable,
+  )
 }
 
 /**
@@ -172,7 +187,8 @@ function recordPass(
   const decision = decideRefusalPass({
     code,
     type: request.type,
-    actors: ambient.actors ?? resolveOverrideActors(code, NO_STORED_RULES),
+    actors: ambient.actors ?? resolveOverrideActors(code, NO_STORED_RULES.lists),
+    rulesReadable: ambient.rulesReadable,
   })
   if (!decision.pass) throw new Error(renderRefusal(decision.refusal))
   const store = database ?? writableDb()

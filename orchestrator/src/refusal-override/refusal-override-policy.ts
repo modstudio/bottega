@@ -1,10 +1,10 @@
 // concern: refusal-override policy
 /** Decides whether an override may pass a coded refusal. Knows the passable codes and the default and resolved Override rule of each; must not know the database, the command line or the clock. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { grantPassCommand, HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
-import { overrideRule } from '../../../shared/override-rule.ts'
+import { grantPassCommand, HOOK_REFUSALS, hasGrantForm } from '../../../shared/hook-refusals.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import type { SettingsPermissionList } from '../../../shared/settings-permission-lists.ts'
+import { overrideRule } from './override-rule.ts'
 import type { OverrideType } from './refusal-override-vocabulary.ts'
 
 /** Every refusal an override can pass. A site adopts the pass by adding its code here. */
@@ -52,7 +52,7 @@ const ASK_BY_DEFAULT: readonly PassableRefusalCode[] = [
 
 /** The hook codes with no grant form: a hook that never passes is denied by default. */
 const DENIED_HOOK_CODES: ReadonlySet<string> = new Set(
-  HOOK_REFUSALS.filter((entry) => entry.subjectKind === null).map((entry) => entry.code),
+  HOOK_REFUSALS.filter((entry) => !hasGrantForm(entry)).map((entry) => entry.code),
 )
 
 /** Who may pass a code when no stored rule names it: allow for an agent, ask for the user only, deny for nobody. */
@@ -63,6 +63,9 @@ export function defaultOverrideRule(code: PassableRefusalCode): SettingsPermissi
 
 /** The permission lists as stored, from which an Override rule is read. */
 export type StoredPermissionLists = Readonly<Record<SettingsPermissionList, readonly string[]>>
+
+/** What one read of the stored lists found: the lists, and whether the settings row could be read at all. A row that is absent is readable; one that threw or timed out is not. */
+export type StoredRules = { lists: StoredPermissionLists; readable: boolean }
 
 /**
  * Resolves who may pass `code` from the stored permission lists: an Override rule naming the code
@@ -119,6 +122,8 @@ export function decideRefusalPass(input: {
   code: PassableRefusalCode
   type: OverrideType
   actors: SettingsPermissionList
+  /** False when the stored settings row could not be read, so an agent cannot be shown to be allowed. */
+  rulesReadable?: boolean
 }): PassDecision {
   if (input.actors === 'deny') {
     return {
@@ -133,7 +138,21 @@ export function decideRefusalPass(input: {
       ),
     }
   }
-  if (input.type === 'user' || input.actors === 'allow') return { pass: true }
+  if (input.type === 'user') return { pass: true }
+  if (input.actors === 'allow') {
+    if (input.rulesReadable !== false) return { pass: true }
+    return {
+      pass: false,
+      refusal: refusal(
+        'refusal-override.rules-unreadable',
+        `refusing an agent override of ${input.code}: the stored override rules could not be read, so its ${overrideRule(input.code)} rule is unknown`,
+        {
+          kind: 'edit',
+          text: `rerun once the settings record is reachable, or have the user pass it with --ruling <question id> naming their answer`,
+        },
+      ),
+    }
+  }
   return {
     pass: false,
     refusal: refusal(

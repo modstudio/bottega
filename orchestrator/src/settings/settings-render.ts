@@ -2,7 +2,7 @@
 /** Pure settings-file parse, render, and drift. Must not know filesystems, stores, commands, or transports. */
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../../shared/canonical-json.ts'
-import { isOverrideRule } from '../../../shared/override-rule.ts'
+import { isOverrideRule } from '../refusal-override/override-rule.ts'
 import {
   AUTO_MODE_LISTS,
   type AutoModeList,
@@ -165,9 +165,22 @@ function fingerprintValue(value: string): string {
   return createHash('sha256').update(value).digest('hex').slice(0, HOOK_FINGERPRINT_LENGTH)
 }
 
-export function diffOwnedSettings(file: OwnedSettings, store: OwnedSettings): SettingsDrift {
+/** The view of owned settings a harness file can carry: Override rules are Bottega's own, so the diff, the equality check and the drift log all compare this view and never the raw store. */
+export function renderableOwnedSettings(owned: OwnedSettings): OwnedSettings {
+  return {
+    ...owned,
+    permissions: withoutOverrideRules(owned.permissions) as OwnedSettings['permissions'],
+  }
+}
+
+export function diffOwnedSettings(
+  fileSide: OwnedSettings,
+  storeSide: OwnedSettings,
+): SettingsDrift {
+  const file = renderableOwnedSettings(fileSide)
+  const store = renderableOwnedSettings(storeSide)
   const fileLists = permissionLists(file.permissions)
-  const storeLists = permissionLists(withoutOverrideRules(store.permissions))
+  const storeLists = permissionLists(store.permissions)
   const rules = Object.fromEntries(
     PERMISSION_LISTS.map((name) => [
       name,

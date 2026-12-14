@@ -23,7 +23,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
     allowed: [
       'node:crypto',
       'shared/canonical-json.ts',
-      'shared/override-rule.ts',
+      'orchestrator/src/refusal-override/override-rule.ts',
       `${source}settings.ts`,
     ],
     typeOnlyAllowed: [],

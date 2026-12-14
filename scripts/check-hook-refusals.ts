@@ -3,7 +3,7 @@
 // a passable one names the override entry in its own text, and no hook keeps an override path of its own.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { HOOK_REFUSALS, type HookRefusal } from '../shared/hook-refusals.ts'
+import { HOOK_REFUSALS, type HookRefusal, hasGrantForm } from '../shared/hook-refusals.ts'
 
 const startedAt = performance.now()
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
@@ -52,7 +52,7 @@ function classificationFindings(
 }
 
 function entryFindings(path: string, text: string, entry: HookRefusal): string[] {
-  if (entry.subjectKind === null)
+  if (!hasGrantForm(entry))
     return entry.reason?.trim()
       ? []
       : [`${entry.code}: an entry with no subjectKind needs a one-line reason`]

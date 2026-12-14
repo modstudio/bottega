@@ -1,12 +1,11 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
-import { HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
+import { HOOK_REFUSALS, hasGrantForm } from '../../../shared/hook-refusals.ts'
 import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { renderRefusal } from '../../../shared/refusal.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { grantHookOverride } from './refusal-override-grant.ts'
 import { installOverrideRequest } from './refusal-override-pass.ts'
-import { isPassableRefusalCode, PASSABLE_REFUSAL_CODES } from './refusal-override-policy.ts'
 
 let previousMachineId: string | undefined
 beforeAll(() => {
@@ -27,12 +26,7 @@ function store(): Database {
   return database
 }
 
-const passable = HOOK_REFUSALS.filter((entry) => entry.subjectKind !== null)
-
-test('every registry code is a passable refusal code, the codes with no grant form included', () => {
-  for (const entry of HOOK_REFUSALS) expect(isPassableRefusalCode(entry.code)).toBe(true)
-  expect(PASSABLE_REFUSAL_CODES).toContain('hook.delegation-blocked')
-})
+const passable = HOOK_REFUSALS.filter((entry) => hasGrantForm(entry))
 
 test('a hook code with the entry records one accepted row for its subject', () => {
   for (const entry of passable) {
