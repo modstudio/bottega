@@ -294,15 +294,11 @@ function branchReportFor(
   const productionBranch = project.settings.productionBranch?.trim() ?? ''
   git(project.path, 'remote', 'get-url', 'origin')
   const { pullRequests: listedPullRequests, truncated } = mergedPullRequests(project)
-  const pullRequests = listedPullRequests.sort((left, right) =>
-    right.mergedAt.localeCompare(left.mergedAt),
-  )
+  const pullRequests = listedPullRequests.sort((a, b) => b.mergedAt.localeCompare(a.mergedAt))
   const fetchedPullRequests = new Map<number, string | null>()
   const runs = projectRuns(project)
   const branchDetails = localBranchDetails(project)
-  const branches = new Map(
-    [...branchDetails].map(([branch, detail]) => [branch, detail.tip] as const),
-  )
+  const branches = new Map([...branchDetails].map(([name, detail]) => [name, detail.tip] as const))
   const checkedOut = checkedOutBranches(project)
   let recordedLandings = recordedBranchLandings()
   let newlyRecordedLandings: RecordedLandingReport[] = []

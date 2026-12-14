@@ -348,7 +348,8 @@ export function pullRequestNameCheck<T extends PullRequestHead>(
         failure ??= `PR #${pullRequest.number} head containment check failed: ${mergeBase.reason}; establish it with ${mergeBase.establishingCommand}`
         continue
       }
-      if (mergeBase.commit === branchTip) return { pullRequest, containsTip: true }
+      if (mergeBase.kind === 'found' && mergeBase.commit === branchTip)
+        return { pullRequest, containsTip: true }
       mismatch = pullRequest
     } catch (error) {
       if (error instanceof BoundExceededError) throw error
