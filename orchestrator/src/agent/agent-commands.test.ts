@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { addRun } from '../../test/fixtures/store.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import type { RecordSpaceAgent } from '../record/record-space-agents.ts'
@@ -176,7 +177,7 @@ test('agent set refuses capacity loss and records an allowed override', async ()
   )
   expect(db().query("SELECT model FROM agent WHERE name='codex'").get()).toEqual(current)
 
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'agent.capacity-loss',
     reason: 'fixture',
     type: 'bypass',
@@ -190,7 +191,7 @@ test('agent set refuses capacity loss and records an allowed override', async ()
   ).rejects.toThrow('refusal: refusal-override.agent-refused')
   expect(db().query("SELECT model FROM agent WHERE name='codex'").get()).toEqual(current)
 
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'agent.capacity-loss',
     reason: 'fixture',
     type: 'user',

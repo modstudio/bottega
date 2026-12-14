@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { MACHINE_UPDATE_LOCK_HELD_ENV, withMachineUpdateLock } from '../../../shared/update-lock.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { PRELOAD_RUNS } from '../../test/preload.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import type { MigrationInFlightRun } from '../run/migration-in-flight-runs.ts'
@@ -319,7 +320,7 @@ test('migrate refuses a non-additive pending range under live runs unless explic
   forced.value.inFlightRuns = async () => [run]
   forced.value.migrationDecision = refused.value.migrationDecision
   const lines: string[] = []
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'database.runs-in-flight',
     reason: 'emergency maintenance',
     type: 'bypass',
@@ -329,7 +330,7 @@ test('migrate refuses a non-additive pending range under live runs unless explic
     await expect(migrateCommand({ log: (line) => lines.push(line) }, forced.value)).rejects.toThrow(
       'refusal-override.agent-refused',
     )
-    installOverrideRequest({
+    installResolvedOverrideRequest({
       code: 'database.runs-in-flight',
       reason: 'emergency maintenance',
       type: 'user',

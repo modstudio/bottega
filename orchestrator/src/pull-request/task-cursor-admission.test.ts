@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { CANON_MIRROR_JOB } from '../run/synthetic-lifecycle-job.ts'
 import { renderClassMeasurementCommand } from '../workflow/workflow-class-measured-floor.ts'
@@ -17,7 +18,7 @@ afterEach(() => installOverrideRequest(null))
 
 /** Installs the user override the root `--override` flags would for the missing class guard line. */
 const askToPassClassGuardLine = () =>
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'pull-request.class-guard-line-missing',
     type: 'user',
     reason: 'operator ruling',

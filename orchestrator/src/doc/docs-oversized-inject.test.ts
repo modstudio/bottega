@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { setDoc } from '../../test/fixtures/docs.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 
@@ -14,7 +15,7 @@ test('an oversized inject doc refuses naming the entry form, and the entry passe
   }
   const refused = await setDoc(doc).catch((error: unknown) => error)
   expect((refused as Error).message).toContain('--override doc.oversized-inject')
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'doc.oversized-inject',
     reason: 'operator override',
     type: 'bypass',

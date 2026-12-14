@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { HOOK_REFUSALS, hasGrantForm } from '../../../shared/hook-refusals.ts'
 import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { renderRefusal } from '../../../shared/refusal.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { grantHookOverride } from './refusal-override-grant.ts'
 import { installOverrideRequest } from './refusal-override-pass.ts'
@@ -31,7 +32,7 @@ const passable = HOOK_REFUSALS.filter((entry) => hasGrantForm(entry))
 test('a hook code with the entry records one accepted row for its subject', () => {
   for (const entry of passable) {
     const database = store()
-    installOverrideRequest({
+    installResolvedOverrideRequest({
       code: entry.code as never,
       reason: 'it does not apply',
       type: 'bypass',
@@ -87,7 +88,7 @@ test('a code that is not passable is refused with the remedy to use the printed 
 
 test('an allow non-hook code with a reason records one unspent pass for the subject', () => {
   const database = store()
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'doc.word-limit',
     reason: 'the document is a deliberate long form',
     type: 'bypass',
@@ -103,7 +104,7 @@ test('an allow non-hook code with a reason records one unspent pass for the subj
 
 test('an ask non-hook code is refused for an agent and records nothing', () => {
   const database = store()
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'database.runs-in-flight',
     reason: 'an agent wants to pass it',
     type: 'bypass',
@@ -120,7 +121,7 @@ test('an ask non-hook code is refused for an agent and records nothing', () => {
 
 test('an override of a hook code with no grant form returns the deny refusal', () => {
   const database = store()
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'hook.attribution-refused',
     reason: 'an agent wants to pass it',
     type: 'bypass',
@@ -152,7 +153,7 @@ test('a passable non-hook code without the entry refuses with the entry form and
 
 test('a grant never spends a pass an earlier grant left', () => {
   const database = store()
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'doc.word-limit',
     reason: 'the document is a deliberate long form',
     type: 'bypass',

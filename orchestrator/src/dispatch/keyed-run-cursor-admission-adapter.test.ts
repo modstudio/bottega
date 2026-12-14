@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { addRun } from '../../test/fixtures/store.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { admitKeyedTurn, passUnboundRun } from './keyed-run-cursor-admission-adapter.ts'
@@ -26,15 +27,14 @@ function passTheStart(
   type: 'user' | 'bypass' = 'user',
   actors?: 'allow' | 'ask' | 'deny',
 ): string | null {
-  installOverrideRequest(
+  installResolvedOverrideRequest(
     {
       code: 'dispatch.unbound-run',
       reason: 'the user ruled the keyed run may start without its cursor',
       type,
       rulingId: null,
     },
-    undefined,
-    actors,
+    { actors },
   )
   const warning = passUnboundRun({ kind: 'task', id: key })
   installOverrideRequest(null)
@@ -102,7 +102,7 @@ test('an unkeyed chain carries its project-subject pass into later turns of the 
   await expect(admitKeyedTurn({ runId: root, turn: 'continue' })).rejects.toThrow(
     'dispatch.unbound-run',
   )
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'dispatch.unbound-run',
     reason: 'the user ruled the unkeyed run may start without its cursor',
     type: 'user',

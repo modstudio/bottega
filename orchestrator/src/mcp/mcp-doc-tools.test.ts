@@ -8,6 +8,7 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { DocRevisionConflictError } from '../doc/doc-revision-conflict.ts'
 import { projectByName, upsertProject } from '../project/projects.ts'
@@ -341,7 +342,7 @@ test('set_doc over the word limit passes after a granted pass and is refused onc
     expect(refusedText).toContain('doc.word-limit')
     expect(refusedText).toContain('override grant --code doc.word-limit --subject-kind doc')
 
-    installOverrideRequest({
+    installResolvedOverrideRequest({
       code: 'doc.word-limit',
       reason: 'the fixture proves a recorded pass reaches an MCP caller',
       type: 'bypass',

@@ -30,44 +30,46 @@ import type { OverrideType } from './refusal-override-vocabulary.ts'
 /** The one thing a pass is spent on: a task, run, commit, branch or document. */
 export type RefusalSubject = { kind: string; id: string }
 
-let ambient: {
-  request: OverrideRequest
-  /** Who the stored Override rule lets pass the code the request names, resolved once when the request is installed; undefined means no stored rule, so the default decides. */
-  actors: SettingsPermissionList | undefined
+/** What the stored Override rules decided for the code a request names, resolved once at the install. */
+export type OverrideResolution = {
+  /** Who the stored Override rule lets pass the code: the default rule set decides when no stored rule names it. */
+  actors: SettingsPermissionList
   /** False when the stored settings row could not be read, so an agent override fails closed. */
   rulesReadable: boolean
-  spent: boolean
-  notes: FeedbackNotePort | undefined
-} | null = null
-
-/**
- * Installs the validated request for this invocation; the root command calls it once. `notes`
- * replaces the note store the feedback of a judged-wrong bypass files into, for a test.
- */
-export function installOverrideRequest(
-  request: OverrideRequest | null,
-  notes?: FeedbackNotePort,
-  actors?: SettingsPermissionList,
-  rulesReadable = true,
-): void {
-  ambient = request
-    ? {
-        request,
-        actors,
-        rulesReadable,
-        spent: false,
-        notes,
-      }
-    : null
 }
 
-const NO_STORED_RULES: StoredRules = { lists: { allow: [], ask: [], deny: [] }, readable: true }
+let ambient:
+  | ({
+      request: OverrideRequest
+      spent: boolean
+      notes: FeedbackNotePort | undefined
+    } & OverrideResolution)
+  | null = null
+
+/**
+ * Installs the validated request for this invocation with the rule resolution that decides it;
+ * the root command calls it once. `null` clears the pass. `notes` replaces the note store the
+ * feedback of a judged-wrong bypass files into, for a test.
+ */
+export function installOverrideRequest(request: null): void
+export function installOverrideRequest(
+  request: OverrideRequest,
+  resolution: OverrideResolution,
+  notes?: FeedbackNotePort,
+): void
+export function installOverrideRequest(
+  request: OverrideRequest | null,
+  resolution?: OverrideResolution,
+  notes?: FeedbackNotePort,
+): void {
+  ambient = request && resolution ? { request, ...resolution, spent: false, notes } : null
+}
 
 /** Installs this invocation's request, or clears the pass when no override flag is present. */
 export async function applyOverrideFlags(
   flags: OverrideFlags,
   openDatabase: () => Database,
-  readStoredLists: () => Promise<StoredRules> = async () => NO_STORED_RULES,
+  readStoredLists: () => Promise<StoredRules>,
 ): Promise<void> {
   const asked =
     flags.override !== undefined ||
@@ -81,14 +83,12 @@ export async function applyOverrideFlags(
     return
   }
   const stored = await readStoredLists().catch(
-    (): StoredRules => ({ ...NO_STORED_RULES, readable: false }),
+    (): StoredRules => ({ lists: { allow: [], ask: [], deny: [] }, readable: false }),
   )
-  installOverrideRequest(
-    request,
-    undefined,
-    resolveOverrideActors(request.code, stored.lists),
-    stored.readable,
-  )
+  installOverrideRequest(request, {
+    actors: resolveOverrideActors(request.code, stored.lists),
+    rulesReadable: stored.readable,
+  })
 }
 
 /**
@@ -187,7 +187,7 @@ function recordPass(
   const decision = decideRefusalPass({
     code,
     type: request.type,
-    actors: ambient.actors ?? resolveOverrideActors(code, NO_STORED_RULES.lists),
+    actors: ambient.actors,
     rulesReadable: ambient.rulesReadable,
   })
   if (!decision.pass) throw new Error(renderRefusal(decision.refusal))

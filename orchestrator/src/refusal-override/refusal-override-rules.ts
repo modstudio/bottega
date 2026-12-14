@@ -34,8 +34,9 @@ async function withinDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
 export async function readStoredPermissionLists(
   readRow: typeof readSignedInUserSettingsRow = readSignedInUserSettingsRow,
   deadlineMs = STORED_RULES_DEADLINE_MS,
+  readOverlay: typeof readMachinePermissions = readMachinePermissions,
 ): Promise<StoredRules> {
-  const overlay = readMachinePermissions()
+  const overlay = readOverlay()
   let hosted: OwnedSettings = { permissions: {}, hooks: {}, envKeys: [] }
   let readable = true
   try {

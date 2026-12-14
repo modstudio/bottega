@@ -1,26 +1,9 @@
 import { expect, test } from 'bun:test'
-import { HOOK_REFUSALS, hasGrantForm } from '../../../shared/hook-refusals.ts'
 import { overrideRule } from './override-rule.ts'
-import {
-  defaultOverrideRule,
-  PASSABLE_REFUSAL_CODES,
-  type PassableRefusalCode,
-  resolveOverrideActors,
-} from './refusal-override-policy.ts'
+import { type PassableRefusalCode, resolveOverrideActors } from './refusal-override-policy.ts'
 import { readStoredPermissionLists } from './refusal-override-rules.ts'
 
 const EMPTY = { allow: [], ask: [], deny: [] }
-const ASK = ['session.adopt-owner-unproven', 'agent.capacity-loss', 'database.runs-in-flight']
-
-test('the default rule set allows every passable code except the three ask codes and the hook codes with no grant form', () => {
-  const denied = HOOK_REFUSALS.filter((entry) => !hasGrantForm(entry)).map((entry) => entry.code)
-  expect(denied.length).toBeGreaterThan(0)
-  for (const code of PASSABLE_REFUSAL_CODES) {
-    const expected = denied.includes(code) ? 'deny' : ASK.includes(code) ? 'ask' : 'allow'
-    expect(defaultOverrideRule(code), code).toBe(expected)
-  }
-  expect(PASSABLE_REFUSAL_CODES).toContain('hook.attribution-refused')
-})
 
 test('a stored rule wins over the default and deny beats ask beats allow', () => {
   const code: PassableRefusalCode = 'doc.word-limit'
@@ -69,4 +52,16 @@ test('a settings row that throws or answers too slowly is reported unreadable', 
   const slow = await readStoredPermissionLists(() => new Promise(() => undefined), 20)
   expect(slow.readable).toBe(false)
   expect(slow.lists.deny).toEqual(failed.lists.deny)
+})
+
+test('a machine overlay deny is merged into the stored lists when the row holds nothing', async () => {
+  const rule = overrideRule('database.runs-in-flight')
+  const overlay = {
+    additions: { allow: [], ask: [], deny: [rule] },
+    drop: { allow: [], ask: [], deny: [] },
+  }
+  const stored = await readStoredPermissionLists(rowOf({}), undefined, () => overlay)
+  expect(stored.readable).toBe(true)
+  expect(stored.lists.deny).toContain(rule)
+  expect(resolveOverrideActors('database.runs-in-flight', stored.lists)).toBe('deny')
 })

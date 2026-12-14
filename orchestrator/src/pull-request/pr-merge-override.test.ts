@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { projectByName } from '../project/projects.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
@@ -186,7 +187,7 @@ test("merge honors create's triage override for the same patch after a rebase", 
   registerProject()
   const database = db()
   const recorded = changeAt(recordedHead)
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'pull-request.triage-incomplete',
     type: 'user',
     reason: 'Dana Example accepts the reviewed risk',

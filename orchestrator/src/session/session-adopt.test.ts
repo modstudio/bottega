@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { addRun } from '../../test/fixtures/store.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { transferRunMutationOwnership } from '../run/run-authority.ts'
@@ -112,7 +113,7 @@ test('an owner whose process cannot be established is adopted only through the o
     })
   expect(adopt).toThrow('refusal: session.adopt-owner-unproven')
 
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'session.adopt-owner-unproven',
     reason: 'the user confirmed the owner is gone',
     type: 'user',
@@ -140,7 +141,7 @@ test('an owner whose process cannot be established is adopted only through the o
 
 test('a bypass override does not adopt an unproven owner', () => {
   addRun({ agent: 'codex', job: 'implement', status: 'ok', session: 'unproven-bypass' })
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'session.adopt-owner-unproven',
     reason: 'an agent wants it',
     type: 'bypass',

@@ -133,7 +133,7 @@ export function decideRefusalPass(input: {
         `refusing an override of ${input.code}: its ${overrideRule(input.code)} rule is deny, so nobody may pass it`,
         {
           kind: 'edit',
-          text: `run ${PLATFORM_SLUG} machine settings permission remove --machine --list deny --rule '${overrideRule(input.code)}' when a stored deny rule holds it; a default deny is lifted with ${PLATFORM_SLUG} machine settings permission add --machine --list ask --rule '${overrideRule(input.code)}'`,
+          text: `run ${PLATFORM_SLUG} machine settings permission remove --user --list deny --rule '${overrideRule(input.code)}' when the signed-in user's stored settings hold the deny, or the same with --machine when this machine's overlay holds it; a default deny is lifted with ${PLATFORM_SLUG} machine settings permission add --user --list ask --rule '${overrideRule(input.code)}'`,
         },
       ),
     }

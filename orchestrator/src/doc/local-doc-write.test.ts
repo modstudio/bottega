@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { getDocRevision, listDocRevisions, listDocs } from '../../test/fixtures/doc-local-read.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
@@ -396,7 +397,7 @@ test('article fields validate, keep omitted values, clear explicitly, and restor
     sourceFiles: ['src/one.ts'],
     checkedAgainstCommit: '1111111111111111111111111111111111111111',
   })
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'doc.form-missing',
     reason: 'this fixture proves an explicit clear remains available through the override',
     type: 'bypass',

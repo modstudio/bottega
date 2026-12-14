@@ -4,6 +4,7 @@ import { DB_PATH } from '../orchestrator/src/database/db.ts'
 import { applyMigrations } from '../orchestrator/src/database/migrations.ts'
 import { installOverrideRequest } from '../orchestrator/src/refusal-override/refusal-override-pass.ts'
 import { registerStandardRuntime } from '../orchestrator/src/runtime/runtime-registration.ts'
+import { installResolvedOverrideRequest } from '../orchestrator/test/override-install.ts'
 import { setMachineValue } from '../shared/machine-config.ts'
 import { cliRefusalPass } from './refusal-pass-adapter.ts'
 
@@ -24,7 +25,7 @@ beforeAll(() => {
 afterEach(() => installOverrideRequest(null))
 
 test('an installed request passes its own passable code once through the adapter', () => {
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'pull-request.triage-incomplete',
     reason: 'probe',
     type: 'bypass',
@@ -37,7 +38,7 @@ test('an installed request passes its own passable code once through the adapter
 })
 
 test('a code that is not passable never passes and its remedy says so', () => {
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'pull-request.triage-incomplete',
     reason: 'probe',
     type: 'bypass',

@@ -65,7 +65,7 @@ function checkoutPathMatch(
   start: number,
 ): CheckoutPathMatch | null {
   const beforeRoot = argument[start - 1]
-  if (beforeRoot !== undefined && /[A-Za-z0-9._\/-]/.test(beforeRoot)) return null
+  if (beforeRoot !== undefined && /[A-Za-z0-9._/-]/.test(beforeRoot)) return null
   const afterRoot = argument[start + root.length]
   if (afterRoot !== undefined && afterRoot !== '/') return null
   let end = start + root.length

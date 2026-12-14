@@ -8,6 +8,7 @@ import { CALLER_ENVIRONMENT_KEY, recordCallerToken } from '../../../shared/recor
 import { refusal } from '../../../shared/refusal.ts'
 import { readStoreLockRefusalsSince } from '../../../shared/store-lock-refusal-log.ts'
 import { dir } from '../../test/fixtures/store.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { write } from '../commands/support.ts'
 import {
   MIGRATION_DRAIN_REFUSAL_EXIT_CODE,
@@ -417,7 +418,12 @@ test('session status is read-only lifecycle observation and skips the session st
 
 test('the root preAction leaves an installed override alone unless its own argv carries flags', async () => {
   const code = 'pull-request.triage-incomplete'
-  installOverrideRequest({ code, reason: 'from the dispatcher', type: 'bypass', rulingId: null })
+  installResolvedOverrideRequest({
+    code,
+    reason: 'from the dispatcher',
+    type: 'bypass',
+    rulingId: null,
+  })
   try {
     expect(await run(['load', '--since', '1h', '--json'])).not.toBe(2)
     expect(overrideRequestType(code)).toBe('bypass')

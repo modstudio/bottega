@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { isOverrideRule } from '../refusal-override/override-rule.ts'
 import { ownedSettingsEqual, SETTINGS_PARSE_REFUSAL } from './settings.ts'
 import {
   diffOwnedSettings,
@@ -35,6 +36,10 @@ describe('Override rules', () => {
       ask: [],
       deny: [],
     })
+  })
+
+  test('a rule with an unclosed parenthesis is not an Override rule', () => {
+    expect(isOverrideRule('Override(unclosed')).toBe(false)
   })
 
   test('a fresh file gets none of them and the drift against the store ignores them', () => {

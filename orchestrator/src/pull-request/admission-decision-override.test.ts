@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import type { ReviewFunnelVerdict } from '../review-funnel/decide-review-funnel.ts'
@@ -90,7 +91,7 @@ test('the admission decision credits a recorded override to the pushed tip and t
     ).complete,
   ).toBe(false)
 
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'pull-request.triage-incomplete',
     type: 'user',
     reason: 'the user accepted this change',
