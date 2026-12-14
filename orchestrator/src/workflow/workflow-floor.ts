@@ -759,11 +759,7 @@ function operatorRulingRemedy(
   newerUserAnswer?: ValidatedEvidence['newerUserAnswer'],
 ): string {
   if (!question)
-    return missingOperatorQuestionRemedy(
-      suppliedRuling,
-      strandedQuestionRemedy,
-      newerUserAnswer,
-    )
+    return missingOperatorQuestionRemedy(suppliedRuling, strandedQuestionRemedy, newerUserAnswer)
   if (question.state === 'closed')
     return `floor ruling is unmet: the step's question ${question.id} is closed; ${suppliedRuling ? 'the supplied ruling cannot close it; ' : ''}record the question with \`${PLATFORM_SLUG} workflow await\`; the operator answers it`
   if (question.state === 'open')
@@ -805,7 +801,9 @@ function newerUserAnswerRemedy(
     staleQuestionId === undefined
       ? ''
       : `the step's own answer ${staleQuestionId} is older and is not the ruling to close with; `
-  const supplied = suppliedRuling ? `the supplied ruling ${suppliedRuling} cannot close the step; ` : ''
+  const supplied = suppliedRuling
+    ? `the supplied ruling ${suppliedRuling} cannot close the step; `
+    : ''
   return `floor ruling is unmet: ${supplied}${stale}the user's newest answer is question ${newer.id}, recorded at step ${newer.stepSlug}, not at this step; record the question at this step with \`${PLATFORM_SLUG} workflow await\`, relay the user's answer with \`${PLATFORM_SLUG} workflow rule --from-operator\`, then close with that ruling`
 }
 

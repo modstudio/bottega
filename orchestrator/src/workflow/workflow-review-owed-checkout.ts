@@ -38,8 +38,7 @@ export function decideReviewOwedCheckout(
   const worktree = facts.worktreeArg?.trim() || null
   const worktreeHead = facts.worktreeHead?.trim() || null
   const runBranch = facts.runBranch?.trim() || null
-  const branch =
-    facts.branchArg?.trim() || (worktree ? null : runBranch) || null
+  const branch = facts.branchArg?.trim() || (worktree ? null : runBranch) || null
 
   if (worktree && facts.worktreeExists) {
     if (worktreeHead && worktreeHead !== 'HEAD') return { cwd: worktree, branch: worktreeHead }

@@ -24,9 +24,7 @@ export async function gatherStepQuestionEvidence(
   factsOf: (
     row: QuestionEvidenceRow,
   ) => Pick<NonNullable<ValidatedEvidence['stepQuestion']>, 'state' | 'answeredAt' | 'replacement'>,
-): Promise<
-  Pick<ValidatedEvidence, 'stepQuestion' | 'strandedQuestionRemedy' | 'newerUserAnswer'>
-> {
+): Promise<Pick<ValidatedEvidence, 'stepQuestion' | 'strandedQuestionRemedy' | 'newerUserAnswer'>> {
   if (!input.floors.some(isOperatorRulingFloor)) return {}
   const questions = await questionsForWorkflowCursor(d, input.cursorId)
   const strandedQuestion = strandedWorkflowQuestionRemedy(questions, input.cursorState)
@@ -98,7 +96,5 @@ export function newerUserAnswerOnOtherStep(
         row.answered_at > floor,
     )
     .sort((a, b) => String(b.answered_at).localeCompare(String(a.answered_at)))[0]
-  return newer
-    ? { id: Number(newer.number), stepSlug: String(newer.workflow_step_slug) }
-    : null
+  return newer ? { id: Number(newer.number), stepSlug: String(newer.workflow_step_slug) } : null
 }
