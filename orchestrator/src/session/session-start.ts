@@ -8,7 +8,9 @@ import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { callerIdentity, db, sessionId } from '../database/db.ts'
 import { publishHarnessSession } from '../harness-session/harness-session.ts'
+import { harnessPidPastShells } from '../harness-session/harness-session-decision.ts'
 import { projectAt, retiredProjectAt, retiredProjectRefusal } from '../project/projects.ts'
+import { processTableSnapshot } from '../resources/process-inventory.ts'
 import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
 import { composeWorkflowWithCursor } from '../workflow/workflow-cursor.ts'
 import { resolveWorkflowLiveAutonomy } from '../workflow/workflow-cursor-live-autonomy.ts'
@@ -26,18 +28,21 @@ type SessionStartDependencies = {
   harnessPid?: number
   source?: string
   observeHarnessStartTime?: (pid: number) => string | null
+  observeProcessTable?: typeof processTableSnapshot
 }
+
+type HarnessPublicationFailure = { condition: string; remedy: string }
 
 const cursorLine = (cursor: number, workflow = 'explore') => `cursor ${cursor} ${workflow}`
 const remediedLine = (coded: Refusal) => renderRefusal(coded).replace(/\s+/g, ' ')
 const editRemedy = (text: string) => ({ kind: 'edit' as const, text })
 
-const publicationFailureLine = (failure: string) =>
+const publicationFailureLine = (failure: HarnessPublicationFailure) =>
   remediedLine(
     refusal(
       'session.harness-publication-failed',
-      `harness session publication failed: ${failure}`,
-      editRemedy('start a new Claude session or run /clear'),
+      `harness session publication failed: ${failure.condition}`,
+      editRemedy(failure.remedy),
     ),
   )
 
@@ -66,18 +71,31 @@ const exploreModeMissingLine = (project: string) =>
 function publishHarnessSessionFailure(
   dependencies: SessionStartDependencies,
   session: string | null,
-): string | null {
+): HarnessPublicationFailure | null {
   if (!session || dependencies.harnessPid === undefined) return null
   try {
+    const observed = (dependencies.observeProcessTable ?? processTableSnapshot)()
+    const decision = harnessPidPastShells(
+      dependencies.harnessPid,
+      observed.error ? null : observed.facts,
+    )
+    if (decision.kind === 'refuse')
+      return {
+        condition: observed.error ? `${decision.reason}: ${observed.error}` : decision.reason,
+        remedy: `${PLATFORM_SLUG} session start --harness-pid ${dependencies.harnessPid}`,
+      }
     publishHarnessSession({
-      pid: dependencies.harnessPid,
+      pid: decision.pid,
       session,
       source: dependencies.source ?? 'startup',
       observeStartTime: dependencies.observeHarnessStartTime,
     })
     return null
   } catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return {
+      condition: error instanceof Error ? error.message : String(error),
+      remedy: 'start a new Claude session or run /clear',
+    }
   }
 }
 

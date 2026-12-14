@@ -6,7 +6,11 @@ export const sessionStartBoundarySpecs = [
     name: 'harness-session-decision-boundary',
     file: 'orchestrator/src/harness-session/harness-session-decision.ts',
     allowed: [],
-    typeOnlyAllowed: ['../../../shared/harness-name.ts', '../../../shared/process-identity.ts'],
+    typeOnlyAllowed: [
+      '../../../shared/harness-name.ts',
+      '../../../shared/process-identity.ts',
+      '../resources/session-process-anchoring.ts',
+    ],
     reason: 'Keep harness publication measurement pure over process identities.',
   },
   {
@@ -42,8 +46,10 @@ export const sessionStartBoundarySpecs = [
       '../../../shared/refusal.ts',
       '../caller-classification.ts',
       '../database/db.ts',
+      '../harness-session/harness-session-decision.ts',
       '../harness-session/harness-session.ts',
       '../project/projects.ts',
+      '../resources/process-inventory.ts',
       '../workflow/task-flow-store.ts',
       '../workflow/workflow-cursor-live-autonomy.ts',
       '../workflow/workflow-cursor.ts',
