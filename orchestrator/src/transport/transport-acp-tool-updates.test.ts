@@ -91,6 +91,40 @@ describe('tool_call_update folds into its tool_call', () => {
     expect(registrationProbeReadsRepo(result.events, result.output)).toBe(true)
   })
 
+  test('a Goose MCP call preserves its server and tool identity through completion', () => {
+    const result = normalizeAcpTurn({
+      sessionId: 's',
+      stopReason: 'end_turn',
+      updates: [
+        {
+          update: {
+            sessionUpdate: 'tool_call',
+            toolCallId: 'minted-call',
+            title: 'minted: ping',
+            kind: 'other',
+            status: 'pending',
+            rawInput: {},
+          },
+        },
+        {
+          update: {
+            sessionUpdate: 'tool_call_update',
+            toolCallId: 'minted-call',
+            status: 'completed',
+            rawOutput: 'pong',
+          },
+        },
+      ],
+    })
+    expect(result.events.find((event) => event.kind === 'tool')).toMatchObject({
+      kind: 'tool',
+      title: 'minted: ping',
+      toolKind: 'other',
+      status: 'completed',
+      result: 'pong',
+    })
+  })
+
   test('an update naming no known call stays an update event, and an unrelated tool plus a hallucinated output without the sentinel still fails the gate', () => {
     const result = normalizeAcpTurn({
       sessionId: 's',

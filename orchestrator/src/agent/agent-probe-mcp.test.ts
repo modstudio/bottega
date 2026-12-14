@@ -40,7 +40,12 @@ function fakeTransport(observation: 'observed' | 'failed'): AgentTransport {
   const handle = (opts: TransportStartOpts): TransportHandle => {
     const events: TransportResult['events'] = []
     if (opts.mcp && observation === 'observed')
-      events.push({ kind: 'tool', status: 'completed', title: 'ping', toolKind: 'mcp' } as never)
+      events.push({
+        kind: 'tool',
+        status: 'completed',
+        title: 'minted: ping',
+        toolKind: 'other',
+      })
     return {
       pid: null,
       kill() {},

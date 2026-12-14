@@ -1,18 +1,44 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 
-/** True when a transcript contains a completed MCP/tool call the probe can observe. */
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { bottegaMcpServeArgv, sourceBunExecutable } from '../../../shared/self-spawn.ts'
 import { resolveProjectMcpCommand } from './mcp-command.ts'
 import { type McpHeadersConfig, resolveMcpHeaders } from './mcp-headers-helper.ts'
-export function mcpToolCallsObservable(
-  events: { kind: string; status?: string }[],
-  output: string,
-): boolean {
+
+const MINTED_SERVER = 'minted'
+const MINTED_TOOL = 'ping'
+
+type McpProbeEvent = {
+  kind: string
+  status?: string
+  toolCallId?: string
+  title?: string
+  toolKind?: string
+  server?: string
+}
+
+function isMintedPing(event: McpProbeEvent): boolean {
+  if (event.server === MINTED_SERVER) return event.title === MINTED_TOOL
+  // Grok exposes the one probe tool by its native tool identity. Goose ACP
+  // renders an extension tool title as "server: tool".
+  return (
+    (event.title === MINTED_TOOL && event.toolKind === MINTED_TOOL) ||
+    event.title === `${MINTED_SERVER}: ${MINTED_TOOL}`
+  )
+}
+
+/** True only when the harness completed the minted probe server's native ping tool. */
+export function mcpToolCallsObservable(events: McpProbeEvent[]): boolean {
   const tools = events.filter((event) => event.kind === 'tool')
-  if (tools.some((event) => event.status === 'completed')) return true
-  return /\bping\b/i.test(output) && /\bpong\b/i.test(output)
+  const mintedCallIds = new Set(
+    tools.flatMap((event) => (isMintedPing(event) && event.toolCallId ? [event.toolCallId] : [])),
+  )
+  return tools.some(
+    (event) =>
+      event.status === 'completed' &&
+      (isMintedPing(event) || (event.toolCallId ? mintedCallIds.has(event.toolCallId) : false)),
+  )
 }
 
 /** Mint a one-tool stdio MCP server used by the registration MCP probe. */
@@ -39,8 +65,8 @@ process.stdin.on('data', (chunk) => {
     } catch {
       continue
     }
-    if (message.method === 'initialize') reply(message.id, { protocolVersion: '2024-11-05', capabilities: {}, serverInfo: { name: 'minted' } })
-    else if (message.method === 'tools/list') reply(message.id, { tools: [{ name: 'ping', inputSchema: { type: 'object' } }] })
+    if (message.method === 'initialize') reply(message.id, { protocolVersion: '2024-11-05', capabilities: {}, serverInfo: { name: ${JSON.stringify(MINTED_SERVER)} } })
+    else if (message.method === 'tools/list') reply(message.id, { tools: [{ name: ${JSON.stringify(MINTED_TOOL)}, inputSchema: { type: 'object' } }] })
     else if (message.method === 'tools/call') reply(message.id, ${
       toolErrorText
         ? `{ isError: true, content: [{ type: 'text', text: ${JSON.stringify(toolErrorText)} }] }`
@@ -53,7 +79,7 @@ process.stdin.on('data', (chunk) => {
   writeFileSync(
     join(dir, '.mcp.json'),
     JSON.stringify({
-      mcpServers: { minted: { command: sourceBunExecutable(), args: [server] } },
+      mcpServers: { [MINTED_SERVER]: { command: sourceBunExecutable(), args: [server] } },
     }),
   )
   return server
