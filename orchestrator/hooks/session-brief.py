@@ -51,6 +51,43 @@ COMPACT_FIRST_ACT = (
     "is a single reference; anything else is refused with the accepted forms. A line "
     "containing a single quote must be escaped for the shell."
 )
+MISSING_SESSION_BRIEFS_FILE = "session-brief-missing.json"
+
+
+def _missing_session_brief_notices(env=None):
+    try:
+        path = os.path.join(
+            _state_root(env), "orchestrator", MISSING_SESSION_BRIEFS_FILE
+        )
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(descriptor, "r", encoding="utf-8") as source:
+            value = json.load(source)
+        if not isinstance(value, list) or any(
+            not isinstance(item, dict)
+            or not isinstance(item.get("session"), str)
+            or not item["session"]
+            or not isinstance(item.get("reason"), str)
+            or not item["reason"]
+            for item in value
+        ):
+            return []
+        return [
+            f"Session {item['session']} left no resume brief before sleep: "
+            f"{item['reason']}\nRemedy: bottega session brief {item['session']}."
+            for item in value
+        ]
+    except Exception:
+        return []
+
+
+def _acknowledge_missing_session_brief_notices(env=None):
+    try:
+        path = os.path.join(
+            _state_root(env), "orchestrator", MISSING_SESSION_BRIEFS_FILE
+        )
+        os.unlink(path)
+    except Exception:
+        pass
 
 
 def _start(bottega, *args, env=None, cwd=None):
@@ -553,6 +590,7 @@ def main() -> int:
         return 0
     if orch_worker_session():
         return 0
+    missing_session_brief_notices = _missing_session_brief_notices()
     os.environ["BOTTEGA_CALLER"] = "hook:session-brief"
     session_started_at = datetime.now(timezone.utc).isoformat(
         timespec="milliseconds"
@@ -592,7 +630,7 @@ def main() -> int:
             output = {
                 "hookSpecificOutput": {
                     "hookEventName": "SessionStart",
-                    "additionalContext": "",
+                    "additionalContext": "\n\n".join(missing_session_brief_notices),
                 },
                 "systemMessage": message,
             }
@@ -812,7 +850,7 @@ def main() -> int:
             )
 
         autonomy_section, autonomy_failure = _autonomy_slice(autonomy)
-        notices = []
+        notices = list(missing_session_brief_notices)
         inbox_lines = []
         issues_lines = []
         if inbox_failure:
@@ -911,7 +949,7 @@ def main() -> int:
             health_notices.append(board_count_notice)
         if brief_source:
             health_context = _context_brief_slice(brief, sid)
-            health_notices = []
+            health_notices = list(missing_session_brief_notices)
             board_mode = "count"
         else:
             health_context = _join_sections(_context_protocol(), health_context)
@@ -1053,6 +1091,11 @@ def main() -> int:
                 record_emission(payload, "systemMessage", message)
             sys.stdout.write(json.dumps(output) + "\n")
             sys.stdout.flush()
+            message = output.get("systemMessage")
+            if missing_session_brief_notices and isinstance(message, str) and all(
+                notice in message for notice in missing_session_brief_notices
+            ):
+                _acknowledge_missing_session_brief_notices()
         emitted_board_ids = (
             _emitted_board_ids(output, board_text, board_ids) if board_mode == "full" else []
         )

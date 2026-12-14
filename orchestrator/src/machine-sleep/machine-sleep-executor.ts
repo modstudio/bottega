@@ -2,6 +2,7 @@
 /** Applies the pure sleep order through injected provider and quiesce ports. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { SessionBriefStepResult } from '../session/session-brief-step.ts'
 import type { HetznerClient, HetznerImage } from './hetzner-client.ts'
 import { requireValidSnapshotRetention } from './machine-sleep-config.ts'
 import { snapshotsToDelete } from './machine-sleep-plan.ts'
@@ -13,6 +14,7 @@ export type QuiescedResources = { userUnits: string[]; composeStacks: string[] }
 
 export type MachineSleepExecutorDependencies = {
   client: HetznerClient
+  briefSessions: () => Promise<SessionBriefStepResult>
   quiesce: () => Promise<QuiescedResources>
   restore: (resources: QuiescedResources) => Promise<void>
   wait: (milliseconds: number) => Promise<void>
@@ -65,6 +67,17 @@ export async function executeMachineSleep(
   dependencies: MachineSleepExecutorDependencies,
 ): Promise<MachineSleepExecutionResult> {
   requireValidSnapshotRetention(input.keepSnapshots)
+  try {
+    const briefs = await dependencies.briefSessions()
+    console.log(
+      `session brief step: ${briefs.briefed.length} briefed, ${briefs.missing.length} missing, ${briefs.elapsedMs}ms elapsed`,
+    )
+    if (briefs.diagnostic) console.error(`session brief step: ${briefs.diagnostic}`)
+  } catch (error) {
+    console.error(
+      `session brief step failed: ${error instanceof Error ? error.message : String(error)}; sleep will continue\nremedy: retry each missing session with ${PLATFORM_SLUG} session brief <session> after wake`,
+    )
+  }
   let stopped: QuiescedResources | null = null
   let unconfirmedSnapshotId: number | null = null
   try {

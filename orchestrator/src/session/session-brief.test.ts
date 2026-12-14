@@ -1,21 +1,24 @@
 import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { MAX_INJECT_DOC_BYTES } from '../../../shared/inject-doc-size.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { installTaskRows } from '../../test/fixtures/task-reader.ts'
 import { db } from '../database/db.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import { resumeFrontmatter } from '../doc/doc-resume-frontmatter.ts'
 import { resumeWriteRefusal } from '../doc/doc-resume-write.ts'
 import type { setDoc } from '../doc/docs.ts'
+import { publishHarnessSession } from '../harness-session/harness-session.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import { composeWorkflowWithCursor } from '../workflow/workflow-cursor.ts'
 import { seedCurrentWorkflowTreeFixture } from '../workflow/workflow-store.fixture.ts'
 import {
   gatherSessionBriefInputs,
+  listOpenSessions,
   type OpenSession,
   openSessionsFromFacts,
   type SessionBriefInputs,
@@ -80,6 +83,54 @@ test('open sessions come only from live harness publications and presence only e
       },
     },
   ])
+})
+
+test.serial('open sessions require presence on this machine and a live publication', async () => {
+  const database = migratedTestDatabase()
+  const stateRoot = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-session-brief-open-`))
+  const priorStateRoot = process.env[STATE_HOME_ENV]
+  process.env[STATE_HOME_ENV] = stateRoot
+  const goneHarness = Bun.spawn([process.execPath, '-e', 'setInterval(() => {}, 1_000)'], {
+    stdout: 'ignore',
+    stderr: 'ignore',
+  })
+  const now = new Date().toISOString()
+  const insertPresence = database.query(
+    `INSERT INTO presence
+     (session_id,harness,role,machine,project,cwd,current_task_key,first_seen,last_seen)
+     VALUES (?,'claude-code',?,?,'fixture','/fixture','DEV-2851',?,?)`,
+  )
+
+  try {
+    insertPresence.run('open-live', 'architect', hostname(), now, now)
+    insertPresence.run('presence-only', 'architect', hostname(), now, now)
+    insertPresence.run('publication-gone', 'architect', hostname(), now, now)
+    publishHarnessSession({ pid: process.pid, session: 'open-live', source: 'test' })
+    publishHarnessSession({ pid: goneHarness.pid, session: 'publication-gone', source: 'test' })
+    goneHarness.kill()
+    await goneHarness.exited
+
+    expect(listOpenSessions(database)).toEqual([
+      {
+        session: 'open-live',
+        harness: 'claude-code',
+        pid: process.pid,
+        presence: {
+          session: 'open-live',
+          project: 'fixture',
+          cwd: '/fixture',
+          currentTask: 'DEV-2851',
+        },
+      },
+    ])
+  } finally {
+    goneHarness.kill()
+    await goneHarness.exited
+    database.close()
+    rmSync(stateRoot, { recursive: true, force: true })
+    if (priorStateRoot === undefined) delete process.env[STATE_HOME_ENV]
+    else process.env[STATE_HOME_ENV] = priorStateRoot
+  }
 })
 
 test.serial('session brief inputs state when an open session has no transcript', async () => {
@@ -317,6 +368,198 @@ test('session brief stores an ordinary validated open brief marked as written wi
   expect(writtenBody).toContain('NEXT ACTION: finish slice 2.')
 })
 
+test('session brief uses the newest keyed cursor and registered main checkout when presence is incomplete', async () => {
+  const database = migratedTestDatabase()
+  const registeredPath = '/registered/fixture'
+  database
+    .query(
+      `INSERT INTO project (record_id,name,path,stack,canon,settings)
+       VALUES (?,?,?,NULL,1,'{}')`,
+    )
+    .run(newRecordId(), 'fixture', registeredPath)
+  const open = openSession('session-cursor-address')
+  open.presence = {
+    session: open.session,
+    project: null,
+    cwd: '/stale/presence/checkout',
+    currentTask: null,
+  }
+  const inputs: SessionBriefInputs = {
+    session: open,
+    cursors: [
+      {
+        project: 'fixture',
+        task: 'DEV-1000',
+        workflow: 'ship-task',
+        step: 2,
+        stepSlug: 'old',
+        state: 'running',
+        awaitedQuestion: null,
+        updatedAt: '2026-12-13T11:00:00.000Z',
+      },
+      {
+        project: 'fixture',
+        task: null,
+        workflow: 'explore',
+        step: 1,
+        stepSlug: 'start',
+        state: 'running',
+        awaitedQuestion: null,
+        updatedAt: '2026-12-13T13:00:00.000Z',
+      },
+      {
+        project: 'fixture',
+        task: 'DEV-2851',
+        workflow: 'ship-task',
+        step: 3,
+        stepSlug: 'implement',
+        state: 'running',
+        awaitedQuestion: null,
+        updatedAt: '2026-12-13T12:00:00.000Z',
+      },
+    ],
+    context: [],
+    cleared: [],
+    transcriptPath: '/durable/transcript.jsonl',
+    transcriptExcerpt: 'latest work',
+  }
+  let dispatchCwd = ''
+  let written: Parameters<typeof setDoc>[0] | null = null
+
+  await writeSessionBrief(open.session, {
+    database,
+    open: () => [open],
+    gather: async () => inputs,
+    read: async () => null,
+    dispatch: async (_job, _prompt, options) => {
+      if (options.cwd === undefined) {
+        throw new Error('expected the brief dispatch to name its checkout')
+      }
+      dispatchCwd = options.cwd
+      return 'run-cursor-address'
+    },
+    collect: async () => ({
+      kind: 'finished',
+      runs: [
+        {
+          requestedId: 'run-cursor-address',
+          finalId: 'run-cursor-address',
+          status: 'ok',
+          output: 'NEXT ACTION: continue.',
+          error: null,
+          exitCode: 0,
+          failureKind: null,
+          ok: true,
+          line: 'ok',
+          attempts: [],
+          observedDead: false,
+        },
+      ],
+    }),
+    write: (async (input: Parameters<typeof setDoc>[0]) => {
+      written = input
+      return { subject: input.subject, slug: input.slug } as never
+    }) as never,
+    drop: async () => [],
+  })
+
+  expect(dispatchCwd).toBe(registeredPath)
+  expect(written).toMatchObject({
+    subject: 'fixture',
+    slug: 'dev-2851',
+    title: 'Resume DEV-2851',
+  })
+  expect(written!.body).toContain('task: DEV-2851\nproject: fixture')
+  database.close()
+})
+
+test('session brief refuses an unregistered cursor project despite an incomplete presence cwd', async () => {
+  const database = migratedTestDatabase()
+  const open = openSession('session-unregistered-cursor-address')
+  open.presence = {
+    session: open.session,
+    project: null,
+    cwd: '/stale/presence/checkout',
+    currentTask: null,
+  }
+  let dispatchCalls = 0
+
+  try {
+    await expect(
+      writeSessionBrief(open.session, {
+        database,
+        open: () => [open],
+        gather: async () => ({
+          session: open,
+          cursors: [
+            {
+              project: 'unregistered',
+              task: 'DEV-2851',
+              workflow: 'ship-task',
+              step: 3,
+              stepSlug: 'implement',
+              state: 'running',
+              awaitedQuestion: null,
+              updatedAt: '2026-12-13T12:00:00.000Z',
+            },
+          ],
+          context: [],
+          cleared: [],
+          transcriptPath: '/durable/transcript.jsonl',
+          transcriptExcerpt: 'latest work',
+        }),
+        dispatch: async () => {
+          dispatchCalls++
+          return 'unexpected'
+        },
+      }),
+    ).rejects.toThrow(
+      `register it with ${PLATFORM_SLUG} project add <checkout> --name unregistered, then retry ${PLATFORM_SLUG} session brief ${open.session}`,
+    )
+    expect(dispatchCalls).toBe(0)
+  } finally {
+    database.close()
+  }
+})
+
+test('session brief refuses incomplete presence when no open cursor has a task key', async () => {
+  const open = openSession('session-keyless')
+  let dispatchCalls = 0
+
+  await expect(
+    writeSessionBrief(open.session, {
+      database: db(),
+      open: () => [open],
+      gather: async () => ({
+        session: open,
+        cursors: [
+          {
+            project: 'fixture',
+            task: null,
+            workflow: 'explore',
+            step: 1,
+            stepSlug: 'start',
+            state: 'running',
+            awaitedQuestion: null,
+            updatedAt: '2026-12-13T12:00:00.000Z',
+          },
+        ],
+        context: [],
+        cleared: [],
+        transcriptPath: '/durable/transcript.jsonl',
+        transcriptExcerpt: 'latest work',
+      }),
+      dispatch: async () => {
+        dispatchCalls++
+        return 'unexpected'
+      },
+    }),
+  ).rejects.toThrow(
+    `compose a keyed workflow with ${PLATFORM_SLUG} workflow compose <workflow> --key <KEY>, then retry ${PLATFORM_SLUG} session brief ${open.session}`,
+  )
+  expect(dispatchCalls).toBe(0)
+})
+
 test('stale context is cleared only after the brief is stored', async () => {
   const open: OpenSession = {
     session: 'session-one',
@@ -471,4 +714,47 @@ test('an existing user-approved open brief is not replaced', async () => {
 
   expect(dispatchCalls).toBe(0)
   expect(writeCalls).toBe(0)
+})
+
+test('aborting a session brief stops its summarize run and reports a retry remedy', async () => {
+  const controller = new AbortController()
+  const open: OpenSession = {
+    session: 'session-one',
+    harness: 'claude-code',
+    pid: 42,
+    presence: {
+      session: 'session-one',
+      project: 'fixture',
+      cwd: '/fixture',
+      currentTask: 'DEV-2851',
+    },
+  }
+  const stopped: string[] = []
+  const result = writeSessionBrief('session-one', {
+    database: db(),
+    open: () => [open],
+    gather: async () => ({
+      session: open,
+      cursors: [],
+      context: [],
+      cleared: [],
+      transcriptPath: '/durable/transcript.jsonl',
+      transcriptExcerpt: 'latest work',
+    }),
+    read: async () => null,
+    dispatch: async () => {
+      controller.abort()
+      return 'run-one'
+    },
+    collect: async () => new Promise(() => {}),
+    stop: async (runId) => {
+      stopped.push(runId)
+    },
+    signal: controller.signal,
+  })
+
+  await expect(result).rejects.toThrow(
+    `retry ${PLATFORM_SLUG} session brief session-one when the machine is staying awake`,
+  )
+  expect(stopped).toEqual(['run-one'])
 })

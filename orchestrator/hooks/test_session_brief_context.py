@@ -925,6 +925,61 @@ class MonitorDelivery(unittest.TestCase):
 
 
 class SettingsApplyNotice(unittest.TestCase):
+    def missing_fixture(self, state):
+        fixture = (
+            Path(session_brief.__file__).parent.parent
+            / "test"
+            / "fixtures"
+            / "session-brief-missing.json"
+        )
+        directory = Path(state, "orchestrator")
+        directory.mkdir()
+        missing = directory / "session-brief-missing.json"
+        missing.write_bytes(fixture.read_bytes())
+        return missing, json.loads(fixture.read_text(encoding="utf-8"))
+
+    def run_session_start(self, state, source, cwd="/tmp", stdout=None):
+        payload = {"session_id": "session-a", "source": source}
+        if cwd is not None:
+            payload["cwd"] = cwd
+        stdin = io.StringIO(json.dumps(payload))
+        output = stdout or io.StringIO()
+        overrides = (
+            {("agent", "context", "brief"): f"{source} context brief"}
+            if source in ("compact", "resume")
+            else {}
+        )
+        start, wait = stubbed_session_brief_commands(self, overrides)
+        completed = SimpleNamespace(returncode=0, stdout="", stderr="")
+        environment = {
+            "HOME": state,
+            "BOTTEGA_STATE_HOME": state,
+        }
+        with mock.patch.dict(session_brief.os.environ, environment, clear=True):
+            with mock.patch.object(session_brief.sys, "stdin", stdin):
+                with mock.patch.object(session_brief.sys, "stdout", output):
+                    with mock.patch.object(session_brief, "_start", side_effect=start):
+                        with mock.patch.object(session_brief, "_wait", side_effect=wait):
+                            with mock.patch.object(
+                                session_brief,
+                                "_start_settings_apply",
+                                return_value=(None, None, None),
+                            ):
+                                with mock.patch.object(
+                                    session_brief.subprocess, "run", return_value=completed
+                                ):
+                                    with mock.patch.object(
+                                        session_brief, "_record_injection"
+                                    ):
+                                        with mock.patch.object(
+                                            session_brief, "record_emission"
+                                        ):
+                                            with mock.patch.object(
+                                                session_brief.os, "access", return_value=True
+                                            ):
+                                                code = session_brief.main()
+        return code, output
+
     def completed(self, returncode=0, stdout="", stderr=""):
         return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
 
@@ -997,6 +1052,73 @@ class SettingsApplyNotice(unittest.TestCase):
         for environment, expected in cases:
             with self.subTest(environment=environment):
                 self.assertEqual(session_brief._state_root(environment), expected)
+
+    def test_missing_session_brief_fixture_is_read_without_consuming(self):
+        with tempfile.TemporaryDirectory() as state:
+            missing, expected = self.missing_fixture(state)
+            with mock.patch.object(session_brief, "_state_root", return_value=state):
+                notices = session_brief._missing_session_brief_notices()
+            self.assertTrue(missing.exists())
+
+        self.assertEqual(len(notices), len(expected))
+        for notice, item in zip(notices, expected):
+            self.assertIn(item["session"], notice)
+            self.assertIn(item["reason"], notice)
+            self.assertIn(f"bottega session brief {item['session']}", notice)
+
+    def test_missing_session_briefs_survive_a_start_without_cwd(self):
+        with tempfile.TemporaryDirectory() as state:
+            missing, expected = self.missing_fixture(state)
+            code, output = self.run_session_start(state, "startup", cwd=None)
+            self.assertEqual(code, 0)
+            self.assertEqual(output.getvalue(), "")
+            self.assertTrue(missing.exists())
+            self.assertEqual(json.loads(missing.read_text(encoding="utf-8")), expected)
+
+    def test_compact_and_resume_emit_every_missing_session_then_acknowledge(self):
+        for source in ("compact", "resume"):
+            with self.subTest(source=source):
+                with tempfile.TemporaryDirectory() as state:
+                    missing, expected = self.missing_fixture(state)
+                    code, output = self.run_session_start(state, source)
+                    self.assertEqual(code, 0)
+                    message = json.loads(output.getvalue())["systemMessage"]
+                    for item in expected:
+                        self.assertIn(item["session"], message)
+                        self.assertIn(item["reason"], message)
+                        self.assertIn(
+                            f"bottega session brief {item['session']}", message
+                        )
+                    self.assertFalse(missing.exists())
+
+    def test_failed_missing_session_emission_leaves_the_file(self):
+        class FailedOutput(io.StringIO):
+            def write(self, _value):
+                raise OSError("stdout closed")
+
+        with tempfile.TemporaryDirectory() as state:
+            missing, _expected = self.missing_fixture(state)
+            with self.assertRaisesRegex(OSError, "stdout closed"):
+                self.run_session_start(state, "compact", stdout=FailedOutput())
+            self.assertTrue(missing.exists())
+
+    def test_missing_session_brief_file_failure_never_blocks_start(self):
+        with tempfile.TemporaryDirectory() as state:
+            directory = Path(state, "orchestrator")
+            directory.mkdir()
+            Path(directory, "session-brief-missing.json").write_text(
+                "not json", encoding="utf-8"
+            )
+            with mock.patch.object(session_brief, "_state_root", return_value=state):
+                self.assertEqual(session_brief._missing_session_brief_notices(), [])
+
+    def test_missing_session_state_root_failure_never_escapes_main(self):
+        stdin = io.StringIO(json.dumps({"source": "startup"}))
+        with mock.patch.object(session_brief.sys, "stdin", stdin):
+            with mock.patch.object(
+                session_brief, "_state_root", side_effect=RuntimeError("state unavailable")
+            ):
+                self.assertEqual(session_brief.main(), 0)
 
     def test_relative_state_override_is_refused_instead_of_falling_back(self):
         environment = {

@@ -3,12 +3,16 @@
 
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { machineNames } from '../record/machine-identity.ts'
+import { briefOpenSessions } from '../session/session-brief-step.ts'
 import { createHetznerClient } from './hetzner-client.ts'
 import { machineSleepEvaluation } from './machine-sleep-command.ts'
+import { requireValidBriefMinutes } from './machine-sleep-config.ts'
 import { executeMachineSleep, type MachineSleepExecutionResult } from './machine-sleep-executor.ts'
 import { quiesceMachineForSleep, restoreMachineSleepResources } from './machine-sleep-quiesce.ts'
 
 async function runMachineSleep(): Promise<MachineSleepExecutionResult> {
+  const briefMinutes = Number(readMachineValue('machine.sleep.brief_minutes'))
+  requireValidBriefMinutes(briefMinutes)
   return executeMachineSleep(
     {
       machineName: machineNames().shortName,
@@ -16,6 +20,7 @@ async function runMachineSleep(): Promise<MachineSleepExecutionResult> {
     },
     {
       client: await createHetznerClient(),
+      briefSessions: () => briefOpenSessions({ boundMs: briefMinutes * 60_000 }),
       quiesce: quiesceMachineForSleep,
       restore: restoreMachineSleepResources,
       wait: Bun.sleep,

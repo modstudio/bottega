@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { newRecordId } from '../../../shared/record-id.ts'
+import { db } from '../database/db.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import {
   gatherMachineSleepFacts,
@@ -90,5 +92,35 @@ test('the durable last-busy observation round trips through the configured state
     expect(readMachineSleepLastBusy(env)).toBe(1_797_163_200_000)
   } finally {
     rmSync(root, { recursive: true })
+  }
+})
+
+test('only a running run makes the live-run sleep fact busy', async () => {
+  const database = db()
+  const insert = database.query(
+    `INSERT INTO run
+      (record_id,number,started_at,agent,job,prompt_sha,prompt_bytes,prompt_head,status,pid,probe)
+     VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM run),?,'codex','implement','x',1,'x',?,?,1)`,
+  )
+  const asking = newRecordId()
+  const running = newRecordId()
+  try {
+    insert.run(asking, new Date().toISOString(), 'asking', process.pid)
+    let facts = await gatherMachineSleepFacts(database, Date.now(), 30)
+    expect(facts.find((fact) => fact.name === 'live runs')).toEqual({
+      name: 'live runs',
+      state: 'clear',
+    })
+
+    insert.run(running, new Date().toISOString(), 'running', process.pid)
+    facts = await gatherMachineSleepFacts(database, Date.now(), 30)
+    expect(facts.find((fact) => fact.name === 'live runs')).toEqual({
+      name: 'live runs',
+      state: 'active',
+      detail: 'a run is running',
+      ids: [running],
+    })
+  } finally {
+    database.query('DELETE FROM run WHERE record_id IN (?,?)').run(asking, running)
   }
 })

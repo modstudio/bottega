@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { briefOpenSessions } from '../session/session-brief-step.ts'
 import type { HetznerClient, HetznerImage } from './hetzner-client.ts'
 import {
   executeMachineSleep,
@@ -7,6 +8,13 @@ import {
   PURPOSE_LABEL_KEY,
 } from './machine-sleep-executor.ts'
 import { snapshotsToDelete } from './machine-sleep-plan.ts'
+
+const noBriefs = async () => ({
+  briefed: [],
+  missing: [],
+  elapsedMs: 0,
+  diagnostic: null,
+})
 
 const image = (id: number, created: string): HetznerImage => ({
   id,
@@ -140,6 +148,7 @@ describe('sleep failure restoration', () => {
         { machineName: 'box', keepSnapshots: 1 },
         {
           client,
+          briefSessions: noBriefs,
           quiesce: async () => ({ userUnits: ['orch-sweep.service'], composeStacks: ['app'] }),
           restore: async () => {
             restored = true
@@ -161,6 +170,31 @@ describe('sleep failure restoration', () => {
   }
 })
 
+test('a throwing session brief port is recorded and never keeps the machine', async () => {
+  const { client, calls } = stubClient()
+  let quiesced = false
+
+  const result = await executeMachineSleep(
+    { machineName: 'box', keepSnapshots: 1 },
+    {
+      client,
+      briefSessions: async () => {
+        throw new Error('session brief step failed')
+      },
+      quiesce: async () => {
+        quiesced = true
+        return { userUnits: [], composeStacks: [] }
+      },
+      restore: async () => {},
+      wait: async () => {},
+    },
+  )
+
+  expect(result).toEqual({ status: 'deleted', snapshotId: 30 })
+  expect(quiesced).toBe(true)
+  expect(calls.at(-1)).toBe('deleteServer')
+})
+
 test('failed cleanup reports the unconfirmed snapshot id before restoring', async () => {
   const { client, calls } = stubClient('getAction')
   client.deleteImage = async () => {
@@ -173,6 +207,7 @@ test('failed cleanup reports the unconfirmed snapshot id before restoring', asyn
     { machineName: 'box', keepSnapshots: 2 },
     {
       client,
+      briefSessions: noBriefs,
       quiesce: async () => ({ userUnits: ['orch-sweep.service'], composeStacks: [] }),
       restore: async () => {
         restoredAfterCleanup = calls.at(-1) === 'deleteImage'
@@ -201,6 +236,7 @@ test('bounded confirmation failure deletes the unconfirmed snapshot and never de
     { machineName: 'box', keepSnapshots: 2 },
     {
       client,
+      briefSessions: noBriefs,
       quiesce: async () => ({ userUnits: [], composeStacks: [] }),
       restore: async () => {
         calls.push('restore')
@@ -225,6 +261,7 @@ test('successful confirmation and retention delete the server last', async () =>
     { machineName: 'box', keepSnapshots: 1 },
     {
       client,
+      briefSessions: noBriefs,
       quiesce: async () => ({ userUnits: [], composeStacks: [] }),
       restore: async () => {},
       wait: async () => {},
@@ -253,6 +290,7 @@ test('invalid snapshot retention refuses before quiesce or provider calls', asyn
       { machineName: 'box', keepSnapshots: Number.NaN },
       {
         client,
+        briefSessions: noBriefs,
         quiesce: async () => {
           quiesced = true
           return { userUnits: [], composeStacks: [] }
@@ -264,4 +302,45 @@ test('invalid snapshot retention refuses before quiesce or provider calls', asyn
   ).rejects.toThrow(`${PLATFORM_SLUG} machine config set --machine machine.sleep.keep_snapshots 2`)
   expect(quiesced).toBe(false)
   expect(calls).toEqual([])
+})
+
+test('all open sessions finish briefing before quiesce begins', async () => {
+  const { client } = stubClient()
+  const briefed: string[] = []
+  let quiesced = false
+
+  const result = await executeMachineSleep(
+    { machineName: 'box', keepSnapshots: 1 },
+    {
+      client,
+      briefSessions: () =>
+        briefOpenSessions(
+          { boundMs: 5_000 },
+          {
+            list: () =>
+              ['one', 'two', 'three'].map((session) => ({
+                session,
+                harness: 'claude-code',
+                pid: 42,
+                presence: null,
+              })),
+            write: async (session) => {
+              briefed.push(session.session)
+            },
+            scheduleDeadline: () => () => {},
+            writeMissing: () => {},
+          },
+        ),
+      quiesce: async () => {
+        expect(briefed).toEqual(['one', 'two', 'three'])
+        quiesced = true
+        return { userUnits: [], composeStacks: [] }
+      },
+      restore: async () => {},
+      wait: async () => {},
+    },
+  )
+
+  expect(result.status).toBe('deleted')
+  expect(quiesced).toBe(true)
 })

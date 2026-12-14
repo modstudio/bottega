@@ -123,6 +123,7 @@ export const MACHINE_CONFIG = {
     values: MACHINE_SLEEP_PROVIDER_VALUES,
   },
   'machine.sleep.idle_minutes': { type: 'integer', default: 30 },
+  'machine.sleep.brief_minutes': { type: 'integer', default: 5 },
   'machine.sleep.keep_snapshots': { type: 'integer', default: 2 },
   'machine.wake.ssh_hosts': { type: 'string', default: '' },
   'machine.tunnels': { type: 'string', default: '' },

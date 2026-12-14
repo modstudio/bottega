@@ -16,7 +16,11 @@ import { setDoc } from '../doc/docs.ts'
 import { reapHarnessSessions } from '../harness-session/harness-session.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import { transcriptSourcesBySession } from '../metric/transcript-reader.ts'
+import { projectByName } from '../project/project-read.ts'
 import { detach } from '../run/run-dispatch.ts'
+import { confirmRunProcessTermination, planRecordedRunTermination } from '../run/run-process.ts'
+import { stopRun } from '../run/run-stop.ts'
+import { terminalSharedGitConfigForRecordedRun } from '../run/shared-git-config-run.ts'
 import { contextReviewSnapshot } from '../session/context-review.ts'
 import { decideContextReview } from '../session/context-review-decision.ts'
 
@@ -57,7 +61,7 @@ export function openSessionsFromFacts(
   return [...sessions.values()].sort((left, right) => left.session.localeCompare(right.session))
 }
 
-function listOpenSessions(database: Database = db()): OpenSession[] {
+export function listOpenSessions(database: Database = db()): OpenSession[] {
   const presences = database
     .query<SessionBriefPresence, [string]>(
       `SELECT session_id AS session,project,cwd,current_task_key AS currentTask
@@ -65,6 +69,71 @@ function listOpenSessions(database: Database = db()): OpenSession[] {
     )
     .all(hostname())
   return openSessionsFromFacts(reapHarnessSessions().publications, presences)
+}
+
+async function stopSessionBriefRun(runId: string): Promise<void> {
+  await stopRun(
+    runId,
+    {
+      force: false,
+      auditReason: 'session brief deadline elapsed',
+      presentation: {
+        log: () => {},
+        error: () => {},
+        setExitCode: () => {},
+        keptBranchLine: () => '',
+      },
+    },
+    {
+      lifecycleCheckpoint: () => {},
+      planRunProcessTermination: planRecordedRunTermination,
+      terminateRunProcesses: confirmRunProcessTermination,
+      checkSharedGitConfig: terminalSharedGitConfigForRecordedRun,
+    },
+  )
+}
+
+function abortedSessionBriefError(sessionId: string, runId?: string): Error {
+  const run = runId ? ` agent run ${runId}` : ''
+  return new Error(
+    `resume brief${run} for session ${sessionId} was stopped before completion\nremedy: retry ${PLATFORM_SLUG} session brief ${sessionId} when the machine is staying awake`,
+  )
+}
+
+async function collectSessionBriefRun(input: {
+  database: Database
+  runId: string
+  sessionId: string
+  signal?: AbortSignal
+  collect: typeof collectWaitForRuns
+  stop: (runId: string) => Promise<void>
+}) {
+  if (!input.signal) return input.collect(input.database, [input.runId])
+  if (input.signal.aborted) {
+    await input.stop(input.runId)
+    throw abortedSessionBriefError(input.sessionId, input.runId)
+  }
+  let abort: (() => void) | undefined
+  const stopped = new Promise<never>((_resolve, reject) => {
+    abort = () => {
+      void input.stop(input.runId).then(
+        () => reject(abortedSessionBriefError(input.sessionId, input.runId)),
+        (error) =>
+          reject(
+            new Error(
+              `resume brief agent run ${input.runId} for session ${input.sessionId} could not be stopped: ${error instanceof Error ? error.message : String(error)}\nremedy: inspect it with ${PLATFORM_SLUG} run result ${input.runId}, stop it with ${PLATFORM_SLUG} run stop ${input.runId}, then retry ${PLATFORM_SLUG} session brief ${input.sessionId}`,
+              { cause: error },
+            ),
+          ),
+      )
+    }
+    input.signal!.addEventListener('abort', abort, { once: true })
+  })
+  try {
+    return await Promise.race([input.collect(input.database, [input.runId]), stopped])
+  } finally {
+    if (abort) input.signal.removeEventListener('abort', abort)
+  }
 }
 
 export type SessionBriefInputs = {
@@ -77,6 +146,7 @@ export type SessionBriefInputs = {
     stepSlug: string
     state: string
     awaitedQuestion: string | null
+    updatedAt?: string
   }>
   context: Array<Pick<StoredContextItem, 'holder' | 'id' | 'kind' | 'body' | 'source'>>
   cleared: Array<
@@ -127,6 +197,7 @@ export async function gatherSessionBriefInputs(
       stepSlug: cursor.step_slug,
       state: cursor.state,
       awaitedQuestion: cursor.question ?? null,
+      updatedAt: cursor.updated_at,
     })),
     context: storedItems(snapshot)
       .filter((item) => freshKeys.has(`${item.holder}\0${item.id}`))
@@ -176,15 +247,53 @@ function summaryText(output: string): string {
   return trimmed
 }
 
-function resumeBody(input: SessionBriefInputs, summary: string, written: string): string {
-  const task = input.session.presence!.currentTask!
+type SessionBriefAddress = {
+  project: string
+  task: string
+  cwd: string
+}
+
+function sessionBriefAddress(
+  sessionId: string,
+  session: OpenSession,
+  inputs: SessionBriefInputs,
+  database: Database,
+): SessionBriefAddress {
+  const presence = session.presence
+  if (presence?.project && presence.currentTask && presence.cwd)
+    return { project: presence.project, task: presence.currentTask, cwd: presence.cwd }
+
+  const cursor = inputs.cursors
+    .filter((candidate) => candidate.task)
+    .toSorted((left, right) => (right.updatedAt ?? '').localeCompare(left.updatedAt ?? ''))[0]
+  if (!cursor)
+    throw new Error(
+      `session ${sessionId} has incomplete presence and no open workflow cursor with a task key\nremedy: compose a keyed workflow with ${PLATFORM_SLUG} workflow compose <workflow> --key <KEY>, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
+    )
+
+  const project = cursor.project
+  const task = cursor.task!
+  const cwd = projectByName(project, database)?.path
+  if (!cwd)
+    throw new Error(
+      `session ${sessionId} brief project ${project} has no registered main checkout\nremedy: register it with ${PLATFORM_SLUG} project add <checkout> --name ${project}, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
+    )
+  return { project, task, cwd }
+}
+
+function resumeBody(
+  input: SessionBriefInputs,
+  address: SessionBriefAddress,
+  summary: string,
+  written: string,
+): string {
   const cleared = input.cleared.length
     ? `\n\nStale context excluded from this brief:\n${input.cleared.map((item) => `- ${item.holder}/${item.id}: ${item.reason}`).join('\n')}`
     : ''
   return `---
 status: open
-task: ${task}
-project: ${input.session.presence!.project!}
+task: ${address.task}
+project: ${address.project}
 written: ${written}
 written_without_session: true
 ---
@@ -243,8 +352,11 @@ export async function writeSessionBrief(
     read?: typeof readOpenResumeAtAddress
     write?: typeof setDoc
     now?: () => string
+    signal?: AbortSignal
+    stop?: (runId: string) => Promise<void>
   } = {},
 ) {
+  if (dependencies.signal?.aborted) throw abortedSessionBriefError(sessionId)
   const database = dependencies.database ?? db()
   const session = (dependencies.open ?? listOpenSessions)(database).find(
     (candidate) => candidate.session === sessionId,
@@ -253,27 +365,31 @@ export async function writeSessionBrief(
     throw new Error(
       `session ${sessionId} is not an open published harness session\nremedy: run ${PLATFORM_SLUG} session start from that live session, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
     )
-  if (!session.presence?.project || !session.presence.currentTask || !session.presence.cwd)
-    throw new Error(
-      `session ${sessionId} has no presence project, cwd, or current task\nremedy: refresh session presence while a keyed run is active with ${PLATFORM_SLUG} run start <job> --key <KEY>, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
-    )
   const inputs = await (dependencies.gather ?? gatherSessionBriefInputs)(session, database)
+  const address = sessionBriefAddress(sessionId, session, inputs, database)
   if (!inputs.cursors.length && !inputs.context.length && !inputs.transcriptPath)
     throw new Error(
       `session ${sessionId} has no workflow cursor, context item, or transcript to brief\nremedy: record work with ${PLATFORM_SLUG} workflow compose or ${PLATFORM_SLUG} agent context set, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
     )
-  const slug = session.presence.currentTask.toLowerCase()
+  const slug = address.task.toLowerCase()
   await assertBriefMayBeReplaced({
-    project: session.presence.project,
+    project: address.project,
     slug,
     sessionId,
     read: dependencies.read ?? readOpenResumeAtAddress,
   })
   const runId = await (dependencies.dispatch ?? detach)('summarize', briefPrompt(inputs), {
-    cwd: session.presence.cwd,
+    cwd: address.cwd,
     label: `resume brief for session ${sessionId}`,
   })
-  const collected = await (dependencies.collect ?? collectWaitForRuns)(database, [runId])
+  const collected = await collectSessionBriefRun({
+    database,
+    runId,
+    sessionId,
+    signal: dependencies.signal,
+    collect: dependencies.collect ?? collectWaitForRuns,
+    stop: dependencies.stop ?? stopSessionBriefRun,
+  })
   if (collected.kind === 'timed-out')
     throw new Error(
       `resume brief agent run ${runId} did not finish\nremedy: inspect it with ${PLATFORM_SLUG} run result ${runId}, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
@@ -285,14 +401,14 @@ export async function writeSessionBrief(
       `resume brief agent run ${run.finalId} failed: ${run.error ?? run.line}\nremedy: inspect it with ${PLATFORM_SLUG} run result ${run.finalId}, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
     )
   const written = (dependencies.now ?? nowIso)()
-  const body = resumeBody(inputs, summary, written)
+  const body = resumeBody(inputs, address, summary, written)
   let stored: Awaited<ReturnType<typeof setDoc>>
   try {
     stored = await (dependencies.write ?? setDoc)({
       scope: 'resume',
-      subject: session.presence.project,
+      subject: address.project,
       slug,
-      title: `Resume ${session.presence.currentTask}`,
+      title: `Resume ${address.task}`,
       body,
       delivery: 'demand',
       reason: `write external resume brief for session ${sessionId}`,
@@ -305,7 +421,7 @@ export async function writeSessionBrief(
   }
   await dropStaleContextAfterBrief({
     sessionId,
-    project: session.presence.project,
+    project: address.project,
     slug,
     inputs,
     drop: dependencies.drop ?? dropContextItemsForSessionBrief,

@@ -57,7 +57,7 @@ take over another session's run chains; an owner whose process cannot be establi
 
 write one live session's resume brief without resuming that session
 
-Use before this machine sleeps or restarts. The live harness publication is the open-session authority; today that registry publishes Claude Code sessions only. Refuses an unknown session, missing presence project/current task, empty inputs, agent failure, or document-write failure; each refusal names the command or state change that clears it.
+Use before this machine sleeps or restarts. The live harness publication is the open-session authority; today that registry publishes Claude Code sessions only. The brief is addressed to the session's presence project and task, or else to its newest open task cursor and that project's registered checkout. Refuses an unknown session, no open task cursor, a project with no registered checkout, empty inputs, agent failure, or document-write failure; each refusal names the command or state change that clears it.
 
 Example: bottega session brief 01234567-89ab-cdef-0123-456789abcdef
 

@@ -1,0 +1,4 @@
+[
+  { "session": "session-one", "reason": "agent timed out" },
+  { "session": "session-two", "reason": "brief write failed" }
+]

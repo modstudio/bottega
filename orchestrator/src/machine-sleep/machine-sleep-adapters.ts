@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import { db } from '../database/db.ts'
 import { capacityWaitSinceForRun } from '../events.ts'
-import { liveRunIds } from '../run/run-liveness.ts'
+import { runningLiveRunIds } from '../run/run-liveness.ts'
 import type { MachineSleepFact, MachineSleepFactName } from './machine-sleep-decision.ts'
 
 const LAST_BUSY_FILE = 'machine-sleep-last-busy.json'
@@ -31,7 +31,7 @@ async function observedFact(
 }
 
 function hasLiveRun(database: Database, nowMs: number): string[] {
-  return [...liveRunIds(database, nowMs)]
+  return [...runningLiveRunIds(database, nowMs)]
 }
 
 function hasCapacityWait(database: Database): string[] {
@@ -60,7 +60,7 @@ export async function gatherMachineSleepFacts(
 ): Promise<MachineSleepFact[]> {
   database ??= db()
   return Promise.all([
-    observedFact('live runs', () => hasLiveRun(database, nowMs), 'a run is running or asking'),
+    observedFact('live runs', () => hasLiveRun(database, nowMs), 'a run is running'),
     observedFact(
       'capacity waits',
       () => hasCapacityWait(database),
