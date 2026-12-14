@@ -2,10 +2,10 @@
 /** Classifies the machine-local board watcher pull record. */
 
 import type { Database } from 'bun:sqlite'
-import { boardWatchUnitName } from '../../../shared/board-watch.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { BOARD_WATCH_SCHEDULE_LABEL, SYSTEMD_UNITS } from '../../../shared/schedule-policy.ts'
 import type { BoardWatchRecord } from '../board/board-watch-decision.ts'
-import { boardWatchLastPullValue } from '../board/board-watch-record.ts'
+import { readBoardWatchRecord } from '../board/board-watch-record.ts'
 import { db } from '../database/db.ts'
 import { machineNames } from '../record/machine-identity.ts'
 import type { MonitorCondition } from './monitor-types.ts'
@@ -13,42 +13,18 @@ import type { MonitorCondition } from './monitor-types.ts'
 const BOARD_WATCH_LAG_TARGET_MS = 120_000
 export const BOARD_WATCH_LAG_WINDOW_MS = 30 * 60_000
 const BOARD_WATCH_SILENT_MS = 15 * 60_000
-export const BOARD_WATCH_STALE_KEY_MS = 7 * 24 * 60 * 60_000
 
 export type BoardWatchFacts = {
   machine: string
   platform: NodeJS.Platform
-  value: string | null
-}
-
-function parsedRecord(value: string | null): {
   record: BoardWatchRecord | null
   error: string | null
-} {
-  if (value === null) return { record: null, error: null }
-  try {
-    const record = JSON.parse(value) as Partial<BoardWatchRecord>
-    const pullAt = typeof record.pullAt === 'string' ? Date.parse(record.pullAt) : Number.NaN
-    const appliedAt =
-      typeof record.appliedAt === 'string' ? Date.parse(record.appliedAt) : record.appliedAt
-    if (
-      Number.isNaN(pullAt) ||
-      (appliedAt !== null && (typeof appliedAt !== 'number' || Number.isNaN(appliedAt))) ||
-      (record.lagMs !== null &&
-        (typeof record.lagMs !== 'number' || !Number.isFinite(record.lagMs) || record.lagMs < 0))
-    )
-      throw new Error('invalid board watch pull record')
-    return {
-      record: {
-        pullAt: record.pullAt!,
-        appliedAt: record.appliedAt ?? null,
-        lagMs: record.lagMs ?? null,
-      },
-      error: null,
-    }
-  } catch (cause) {
-    return { record: null, error: cause instanceof Error ? cause.message : String(cause) }
-  }
+}
+
+function boardWatchUnitName(platform: NodeJS.Platform): string {
+  return platform === 'linux'
+    ? SYSTEMD_UNITS[BOARD_WATCH_SCHEDULE_LABEL][0]!
+    : BOARD_WATCH_SCHEDULE_LABEL
 }
 
 function watcherLog(platform: NodeJS.Platform): string {
@@ -66,11 +42,11 @@ function restartWatcher(platform: NodeJS.Platform): string {
 
 /** Classify lag and silence from one already-observed watcher record. */
 export function boardWatchConditions(facts: BoardWatchFacts, now: number): MonitorCondition[] {
-  const record = parsedRecord(facts.value).record
+  const record = facts.record
   if (!record) return []
   const pullAt = Date.parse(record.pullAt)
   const pullAge = now - pullAt
-  if (pullAge < 0 || pullAge >= BOARD_WATCH_STALE_KEY_MS) return []
+  if (pullAge < 0) return []
   const conditions: MonitorCondition[] = []
   if (record.appliedAt !== null && record.lagMs !== null) {
     const appliedAt = Date.parse(record.appliedAt)
@@ -108,16 +84,15 @@ export function observeBoardWatch(
 ): { conditions: MonitorCondition[]; errors: string[]; unobservedKinds: Set<never> } {
   const machine = machineNames().displayName
   try {
-    const value = boardWatchLastPullValue(database)
-    const parsed = parsedRecord(value)
-    if (parsed.error)
+    const observed = readBoardWatchRecord(database)
+    if (observed.error)
       return {
         conditions: [],
-        errors: [`board watcher observation on ${machine}: ${parsed.error}`],
+        errors: [`board watcher observation on ${machine}: ${observed.error}`],
         unobservedKinds: new Set(),
       }
     return {
-      conditions: boardWatchConditions({ machine, platform, value }, now),
+      conditions: boardWatchConditions({ machine, platform, ...observed }, now),
       errors: [],
       unobservedKinds: new Set(),
     }

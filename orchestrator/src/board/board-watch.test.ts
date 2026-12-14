@@ -19,10 +19,8 @@ import {
   BOARD_WATCH_SLOW_INTERVAL_MS,
   type BoardWatchDecision,
   type BoardWatchEvent,
-  type BoardWatchRecord,
   type BoardWatchState,
   decideBoardWatch,
-  nextBoardWatchRecord,
 } from './board-watch-decision.ts'
 import { BOARD_WATCH_FRAME_BUFFER_MAX } from './board-watch-frames.ts'
 
@@ -163,7 +161,6 @@ async function startLoop(
   const pulls: Array<() => void> = []
   const decisions: BoardWatchDecision[] = []
   const recordedPulls: Array<{ pullAt: number; applied: number; lagMs: number | null }> = []
-  let lastPullRecord: BoardWatchRecord | null = null
   let cursor = '0'
   let build: string | null =
     overrides.startedBuild === undefined ? 'build-a' : overrides.startedBuild
@@ -216,7 +213,6 @@ async function startLoop(
       overrides.recordPull ??
       ((pullAt, applied, lagMs) => {
         recordedPulls.push({ pullAt, applied, lagMs })
-        lastPullRecord = nextBoardWatchRecord(lastPullRecord, pullAt, applied, lagMs)
       }),
     relay: overrides.relay,
     readCursor: () => cursor,
@@ -243,7 +239,6 @@ async function startLoop(
     buildReads: () => buildReads,
     decisions: () => decisions,
     recordedPulls: () => recordedPulls,
-    lastPullRecord: () => lastPullRecord,
     releasePull: () => pulls.shift()?.(),
     setCursor: (value: string) => {
       cursor = value
@@ -294,7 +289,7 @@ test('a successful pull logs its outcome and invokes the relay; a failed pull do
   await failed.done
 })
 
-test('completed pulls record zero and positive applications while a failed pull leaves the record unchanged', async () => {
+test('completed pulls invoke the record port while a failed pull does not', async () => {
   const run = await startLoop({
     pullResults: [
       { kind: 'ok', applied: 0, newestCreatedAt: null },
@@ -303,11 +298,6 @@ test('completed pulls record zero and positive applications while a failed pull 
     ],
   })
   expect(run.recordedPulls()).toEqual([{ pullAt: run.clock.nowMs, applied: 0, lagMs: null }])
-  expect(run.lastPullRecord()).toEqual({
-    pullAt: '2026-10-13T12:00:00.000Z',
-    appliedAt: null,
-    lagMs: null,
-  })
 
   run.source().push(eventFrame('2'))
   await run.clock.flush()
@@ -316,21 +306,11 @@ test('completed pulls record zero and positive applications while a failed pull 
     { pullAt: run.clock.nowMs, applied: 0, lagMs: null },
     { pullAt: run.clock.nowMs, applied: 2, lagMs: 5_000 },
   ])
-  expect(run.lastPullRecord()).toEqual({
-    pullAt: '2026-10-13T12:00:00.000Z',
-    appliedAt: '2026-10-13T12:00:00.000Z',
-    lagMs: 5_000,
-  })
 
   run.source().push(eventFrame('3'))
   await run.clock.flush()
   await run.clock.flush()
   expect(run.recordedPulls()).toHaveLength(2)
-  expect(run.lastPullRecord()).toEqual({
-    pullAt: '2026-10-13T12:00:00.000Z',
-    appliedAt: '2026-10-13T12:00:00.000Z',
-    lagMs: 5_000,
-  })
   run.ac.abort()
   await run.done
 })

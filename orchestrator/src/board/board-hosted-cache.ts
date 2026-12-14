@@ -92,11 +92,11 @@ export type HostedBoardRefresh = {
   claimsError?: string
 }
 
-export const meta = (database: Database, key: string) =>
+const meta = (database: Database, key: string) =>
   (database.query('SELECT value FROM schema_meta WHERE key=?').get(key) as { value: string } | null)
     ?.value ?? null
 
-export function setMeta(database: Database, key: string, value: string): void {
+function setMeta(database: Database, key: string, value: string): void {
   database
     .query(
       'INSERT INTO schema_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',

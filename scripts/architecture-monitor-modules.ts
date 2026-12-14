@@ -14,8 +14,8 @@ const module = (file: string, allowed: string[]): MonitorModule => ({
 export const monitorModules: MonitorModule[] = [
   module('orchestrator/src/monitor/monitor-board-watch.ts', [
     'bun:sqlite',
-    '../../../shared/board-watch.ts',
     '../../../shared/brand.ts',
+    '../../../shared/schedule-policy.ts',
     '../board/board-watch-decision.ts',
     '../board/board-watch-record.ts',
     '../database/db.ts',

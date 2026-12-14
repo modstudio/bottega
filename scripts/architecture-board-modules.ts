@@ -166,7 +166,6 @@ export const boardModules: BoardModule[] = [
   module('orchestrator/src/board/board-watch-record.ts', [
     'bun:sqlite',
     '../database/db.ts',
-    './board-hosted-cache.ts',
     './board-watch-decision.ts',
   ]),
   module('orchestrator/src/board/board-watch.ts', [
