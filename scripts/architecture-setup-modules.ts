@@ -489,6 +489,13 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
     reason: 'Keep setup install fact collection and rendering separate from its pure decision.',
   },
   {
+    name: 'ssh-tunnel-command-boundary',
+    file: 'orchestrator/src/commands/tunnels.ts',
+    allowed: ['commander', '../setup/ssh-tunnel-pac.ts'],
+    typeOnlyAllowed: ['commander'],
+    reason: 'Keep the hidden supervisor command a thin surface over the setup-owned PAC service.',
+  },
+  {
     name: 'ssh-tunnels-boundary',
     file: 'orchestrator/src/setup/ssh-tunnels.ts',
     allowed: [
@@ -500,12 +507,31 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/brand.ts',
       '../../../shared/machine-config.ts',
       '../../../shared/state-directory.ts',
+      '../../../shared/self-spawn.ts',
       './setup-systemd-schedules.ts',
+      './ssh-tunnel-pac.ts',
       './ssh-tunnels-policy.ts',
     ],
     typeOnlyAllowed: [],
     reason:
       'Keep dynamic SSH tunnel observation and supervisor reconciliation independent of setup planning, presentation, and stores.',
+  },
+  {
+    name: 'ssh-tunnel-pac-boundary',
+    file: 'orchestrator/src/setup/ssh-tunnel-pac.ts',
+    allowed: [
+      'node:fs',
+      'node:fs/promises',
+      'node:path',
+      '../../../shared/bounded-process.ts',
+      '../../../shared/brand.ts',
+      '../../../shared/state-directory.ts',
+      '../local-listener.ts',
+      './ssh-tunnels-policy.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep the supervised PAC responder and operating-system proxy adapters independent of setup planning, stores, and command presentation.',
   },
   {
     name: 'ssh-tunnels-policy-boundary',

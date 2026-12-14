@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
+import { LOCAL_LISTENER_IDLE_TIMEOUT_SECONDS } from '../local-listener.ts'
 import {
   type AutomaticProxyService,
   automaticProxyActions,
@@ -114,6 +115,7 @@ async function reconcileSystemd(desired: boolean, deps: PacDependencies): Promis
 }
 
 async function reconcileLaunchd(desired: boolean, deps: PacDependencies): Promise<boolean> {
+  if (deps.platform !== 'darwin') throw new Error('launchd PAC reconciliation requires macOS')
   const target = join(deps.launchdDirectory, `${TUNNEL_PAC_LAUNCHD_LABEL}.plist`)
   const present = existsSync(target)
   if (!desired && !present) return false
@@ -124,6 +126,7 @@ async function reconcileLaunchd(desired: boolean, deps: PacDependencies): Promis
     )
   const loaded = deps.loaded('launchd', TUNNEL_PAC_LAUNCHD_LABEL)
   if (!desired) {
+    if (deps.platform !== 'darwin') throw new Error('launchd PAC reconciliation requires macOS')
     if (loaded)
       runOrThrow(deps, [launchctl, 'bootout', `gui/${deps.uid}/${TUNNEL_PAC_LAUNCHD_LABEL}`])
     await rm(target, { force: true })
@@ -139,6 +142,7 @@ async function reconcileLaunchd(desired: boolean, deps: PacDependencies): Promis
   ])
   const current = await readIfPresent(target)
   if (current === rendered && loaded) return false
+  if (deps.platform !== 'darwin') throw new Error('launchd PAC reconciliation requires macOS')
   if (loaded)
     runOrThrow(deps, [launchctl, 'bootout', `gui/${deps.uid}/${TUNNEL_PAC_LAUNCHD_LABEL}`])
   await writeFile(target, rendered, { encoding: 'utf8', mode: 0o644 })
@@ -198,15 +202,13 @@ export async function reconcileAutomaticProxy(
   }
 }
 
-export async function serveTunnelPac(
-  stateRoot = resolveStateRoot(process.env),
-  serve = Bun.serve,
-): Promise<never> {
+export async function serveTunnelPac(stateRoot = resolveStateRoot(process.env)): Promise<never> {
   const path = join(stateRoot, 'proxy.pac')
   try {
-    serve({
+    Bun.serve({
       hostname: '127.0.0.1',
       port: TUNNEL_PAC_PORT,
+      idleTimeout: LOCAL_LISTENER_IDLE_TIMEOUT_SECONDS,
       fetch: (request) => tunnelPacResponse(path, request),
     })
   } catch (error) {

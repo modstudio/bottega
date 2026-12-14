@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type PacDependencies,
   reconcileAutomaticProxy,
@@ -40,7 +41,7 @@ test('macOS proxy reconciliation sets owned services, skips disabled services, a
     uid: 501,
     which: (name) => `/usr/bin/${name}`,
     loaded: () => false,
-    platformArgv: ['/bin/bottega'],
+    platformArgv: [`/bin/${PLATFORM_SLUG}`],
     run: (argv) => {
       commands.push(argv)
       if (argv.includes('-listallnetworkservices'))

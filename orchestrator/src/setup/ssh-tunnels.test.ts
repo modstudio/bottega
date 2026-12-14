@@ -55,7 +55,7 @@ async function fixture(platform: 'linux' | 'darwin') {
       return { exitCode: 0, stdout: '', stderr: '' }
     },
     systemdUserManagerAvailable: () => true,
-    platformArgv: ['/bin/bottega'],
+    platformArgv: [`/bin/${PLATFORM_SLUG}`],
   }
   return { root, stateRoot, systemdDirectory, launchdDirectory, commands, loaded, deps }
 }

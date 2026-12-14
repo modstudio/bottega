@@ -61,6 +61,7 @@ export const worktreeModules: WorktreeModule[] = [
     './worktree-types.ts',
   ]),
   module('orchestrator/src/worktree/worktree-create.ts', [
+    '../../../shared/machine-config.ts',
     '../branch/branch-ref-guard.ts',
     '../branch/create-time-settlement.ts',
     '../database/db.ts',
