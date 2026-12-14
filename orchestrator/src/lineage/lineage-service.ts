@@ -6,6 +6,8 @@ import { decideLineage } from './lineage-decision.ts'
 import { inspectGitLineage, type LineageGitRunner } from './lineage-git.ts'
 import { recordLineageDecision } from './lineage-history.ts'
 
+export { gitTreesDiffer } from './lineage-git.ts'
+
 export type LineageCheck = ReturnType<typeof decideLineage> & { elapsedMs: number }
 
 export function checkLineage(
