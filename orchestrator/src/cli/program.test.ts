@@ -94,6 +94,7 @@ test('confined reader and writer MCP relay clients do not open the store', () =>
       }),
     ).toEqual(confinedArgv)
     expect(isStoreFreeInvocation(confinedArgv)).toBeTrue()
+    expect(isStoreFreeInvocation(['mcp-relay', name])).toBeTrue()
   }
   expect(isStoreFreeInvocation(['mcp', 'connect', 'reader-server'])).toBeFalse()
   expect(isStoreFreeInvocation(['mcp', 'serve'])).toBeFalse()
@@ -147,6 +148,7 @@ test('public routes preserve every store-free owner invocation at the executable
       publicPath: ['machine', 'store-path'],
     },
     { argv: ['check', '--enabled'], ownerPath: ['check'], publicPath: ['gate', 'check'] },
+    { argv: ['mcp-relay', 'stopal'], ownerPath: ['mcp-relay'], publicPath: ['mcp', 'relay'] },
   ] satisfies Array<{ argv: string[] } & PublicCommandInvocation>
   const env = { [FROZEN_ENV_NAMES.gateFacts]: '/tmp/facts.json' }
 

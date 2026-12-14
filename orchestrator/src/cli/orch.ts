@@ -77,6 +77,7 @@ export function isStoreFreeInvocation(
     (argv[0] === 'board-head' && argv[1] === 'judge') ||
     (argv[0] === 'hub-import' && argv[1] === 'judge') ||
     (argv[0] === 'release' && argv[1] === 'check') ||
+    argv[0] === 'mcp-relay' ||
     (argv[0] === 'mcp' && argv[1] === 'relay') ||
     argv[0] === 'journal' ||
     argv[0] === 'store-path' ||
