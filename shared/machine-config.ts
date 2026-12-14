@@ -51,6 +51,12 @@ function machineIdValidation(value: string | number): string | null {
   return typeof value === 'string' && MACHINE_ID.test(value) ? null : 'value must be a UUID'
 }
 
+function claudeTokenValidation(value: string | number): string | null {
+  return typeof value === 'string' && (value === '' || /^[a-z0-9][a-z0-9-]{0,31}$/.test(value))
+    ? null
+    : 'value must be empty or a lowercase token name of at most 32 letters, numbers, and hyphens'
+}
+
 /**
  * Machine configuration keys and their sources. Precedence is canonical
  * environment, legacy environment, machine.toml, then default.
@@ -96,6 +102,11 @@ export const MACHINE_CONFIG = {
     type: 'string',
     default: 'off',
     values: ['on', 'off'],
+  },
+  'machine.claude_token': {
+    type: 'string',
+    default: '',
+    validator: claudeTokenValidation,
   },
   'machine.browser_tools': {
     type: 'string',
@@ -783,7 +794,7 @@ export function setMachineValue(
   const validation = entry.validator?.(result.data)
   if (validation)
     throw new Error(
-      `refusing machine config key ${key}: ${validation}; write a valid value with \`${PLATFORM_SLUG} machine config set --machine ${key} <uuid>\``,
+      `refusing machine config key ${key}: ${validation}; write a valid value with \`${PLATFORM_SLUG} machine config set --machine ${key} ${key === 'machine.id' ? '<uuid>' : '<value>'}\``,
     )
   atomicPatch((root) => {
     const parts = key.split('.')

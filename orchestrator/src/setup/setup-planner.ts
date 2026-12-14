@@ -104,7 +104,13 @@ export type SetupAction =
     }
   | { kind: 'migrate-environment' }
   | { kind: 'gh-sign-in'; bin: string }
-  | { kind: 'install-claude-signin'; project: string | null; probeError: string | null }
+  | {
+      kind: 'install-claude-signin'
+      project: string | null
+      token: string | null
+      tokenResolved: boolean | null
+      probeError: string | null
+    }
   | { kind: 'remove-claude-signin' }
   | { kind: 'install-ssh-wake'; hosts: SshWakeHost[] }
   | { kind: 'remove-ssh-wake' }
@@ -514,6 +520,8 @@ export function planSetupActions(plan: SetupPlan, answers: SetupAnswers): SetupA
     ? {
         kind: 'install-claude-signin',
         project: plan.claudeSignin.project,
+        token: plan.claudeSignin.token,
+        tokenResolved: plan.claudeSignin.tokenResolved,
         probeError: plan.claudeSignin.probeError,
       }
     : plan.claudeSignin?.residue

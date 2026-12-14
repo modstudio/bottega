@@ -14,15 +14,14 @@ import {
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { replacementConfigPath } from '../../../shared/config-path-replacements.ts'
-import { credentialIdentityPath } from '../../../shared/credential.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { resolveStatePaths } from '../../../shared/state-directory.ts'
 import {
   CLAUDE_OAUTH_ENV_NAME,
-  CLAUDE_OAUTH_IDENTITY,
   claudeOAuthCredentialSetCommand,
+  claudeTokenChoice,
+  namedClaudeTokenSetCommand,
 } from '../agent/claude-oauth-token.ts'
 import {
   type OptionalConfigResolution,
@@ -36,6 +35,8 @@ export const CLAUDE_SIGNIN_END = `# <<< ${PLATFORM_SLUG} claude wrapper <<<`
 export type ClaudeSigninPlanFact = {
   enabled: boolean
   project: string | null
+  token: string | null
+  tokenResolved: boolean | null
   probeError: string | null
   residue: boolean
 }
@@ -56,6 +57,34 @@ type OptionalCredentialResolver = (
   project?: Project | null,
 ) => Promise<OptionalConfigResolution>
 
+async function gatherNamedClaudeSigninPlanFact(
+  name: string,
+  path: string,
+  residue: boolean,
+  resolver: OptionalCredentialResolver,
+): Promise<ClaudeSigninPlanFact> {
+  try {
+    const tokenResolved = (await resolver(path, null)).state === 'resolved'
+    return {
+      enabled: true,
+      project: null,
+      token: name,
+      tokenResolved,
+      probeError: null,
+      residue,
+    }
+  } catch (error) {
+    return {
+      enabled: true,
+      project: null,
+      token: name,
+      tokenResolved: false,
+      probeError: error instanceof Error ? error.message : String(error),
+      residue,
+    }
+  }
+}
+
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`
 }
@@ -75,21 +104,30 @@ export function claudeSigninPaths(
 
 export function renderClaudeSignin(input: {
   bottegaBin: string
-  project: string
+  project: string | null
+  token?: string | null
   binDirectory: string
   environmentFile: string
 }): ClaudeSigninRendered {
   const bin = shellQuote(input.binDirectory)
   const platformBin = shellQuote(input.bottegaBin)
-  const project = shellQuote(input.project)
   const environmentFile = input.environmentFile.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
-  const credential = replacementConfigPath(
-    credentialIdentityPath(
-      CLAUDE_OAUTH_IDENTITY.provider,
-      CLAUDE_OAUTH_IDENTITY.name,
-      CLAUDE_OAUTH_IDENTITY.type,
-    ),
-  )
+  const choice = claudeTokenChoice(input.token ?? '')
+  if (choice.kind === 'project' && !input.project)
+    throw new Error('project is required to render the project Claude token wrapper')
+  const loginPreference =
+    choice.kind === 'project'
+      ? `unset ${CLAUDE_OAUTH_ENV_NAME}
+if "$real_claude" auth status >/dev/null 2>&1; then
+  exec "$real_claude" "$@"
+fi
+
+`
+      : ''
+  const configTarget =
+    choice.kind === 'named'
+      ? `--path ${choice.path}`
+      : `--project ${shellQuote(input.project!)} --path ${choice.path}`
   return {
     environment: `# Managed by ${PLATFORM_SLUG} machine setup.
 _bottega_path_input=\${PATH-}
@@ -151,12 +189,7 @@ if [ "\${1-}" = auth ]; then
   exec "$real_claude" "$@"
 fi
 
-unset ${CLAUDE_OAUTH_ENV_NAME}
-if "$real_claude" auth status >/dev/null 2>&1; then
-  exec "$real_claude" "$@"
-fi
-
-exec ${platformBin} config run --project ${project} --path ${credential} -- "$real_claude" "$@"
+${loginPreference}exec ${platformBin} config run ${configTarget} -- "$real_claude" "$@"
 `,
   }
 }
@@ -316,15 +349,18 @@ export async function applyClaudeSignin(
   project: string | null,
   environment: Record<string, string | undefined> = process.env,
   probeError: string | null = null,
+  token: string | null = null,
+  tokenResolved: boolean | null = null,
 ): Promise<{ status: 'applied' | 'unchanged'; message: string | null }> {
+  const choice = claudeTokenChoice(token ?? '')
+  if (choice.kind === 'named' && tokenResolved !== true)
+    throw new Error(namedClaudeTokenSetCommand(choice.name))
   if (probeError) {
-    const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
-    const path = replacementConfigPath(credentialIdentityPath(provider, name, type))
     throw new Error(
-      `could not check ${path}: ${probeError}; retry ${PLATFORM_SLUG} machine setup apply`,
+      `could not check ${choice.path}: ${probeError}; retry ${PLATFORM_SLUG} machine setup apply`,
     )
   }
-  if (!project) throw new Error(claudeOAuthCredentialSetCommand())
+  if (choice.kind === 'project' && !project) throw new Error(claudeOAuthCredentialSetCommand())
   const home = environment.HOME
   if (!home)
     throw new Error(`HOME is unset; set HOME, then re-run ${PLATFORM_SLUG} machine setup apply`)
@@ -333,6 +369,7 @@ export async function applyClaudeSignin(
   const rendered = renderClaudeSignin({
     bottegaBin,
     project,
+    token,
     binDirectory: paths.binDirectory,
     environmentFile: paths.environmentFile,
   })
@@ -374,6 +411,7 @@ export async function removeClaudeSignin(
 export async function inspectClaudeSigninInstallation(
   project: string | null,
   environment: Record<string, string | undefined> = process.env,
+  token: string | null = null,
 ): Promise<ClaudeSigninInstallationState> {
   try {
     const home = environment.HOME
@@ -386,12 +424,16 @@ export async function inspectClaudeSigninInstallation(
     if (shim === null || environmentFile === null || rcTexts.some((text) => text === null)) {
       return 'missing'
     }
+    const choice = claudeTokenChoice(token ?? '')
     const renderedProject =
-      project ?? shim.match(/--project\s+'((?:[^']|'"'"')+)'\s+--path/)?.[1] ?? null
-    if (!renderedProject) return 'drifted'
+      choice.kind === 'project'
+        ? (project ?? shim.match(/--project\s+'((?:[^']|'"'"')+)'\s+--path/)?.[1] ?? null)
+        : null
+    if (choice.kind === 'project' && !renderedProject) return 'drifted'
     const rendered = renderClaudeSignin({
       bottegaBin: bottegaEntryArgv(PLATFORM_SLUG)[0]!,
-      project: renderedProject.replaceAll(`'"'"'`, "'"),
+      project: renderedProject?.replaceAll(`'"'"'`, "'") ?? null,
+      token,
       binDirectory: paths.binDirectory,
       environmentFile: paths.environmentFile,
     })
@@ -416,9 +458,21 @@ export async function gatherClaudeSigninPlanFact(
   resolver: OptionalCredentialResolver = (path, project) =>
     runtimeOptionalConfigValue(path, { project: project?.name }),
 ): Promise<ClaudeSigninPlanFact> {
-  const enabled = readMachineValue('machine.claude_token_signin', environment) === 'on'
+  const choice = claudeTokenChoice(readMachineValue('machine.claude_token', environment))
+  const enabled =
+    choice.kind === 'named' || readMachineValue('machine.claude_token_signin', environment) === 'on'
   const residue = await hasClaudeSigninResidue(environment)
-  if (!enabled) return { enabled, project: null, probeError: null, residue }
+  if (!enabled)
+    return {
+      enabled,
+      project: null,
+      token: null,
+      tokenResolved: null,
+      probeError: null,
+      residue,
+    }
+  if (choice.kind === 'named')
+    return gatherNamedClaudeSigninPlanFact(choice.name, choice.path, residue, resolver)
   const preferred = projects.find((project) => project.name === PLATFORM_SLUG)
   const ordered = preferred
     ? [preferred, ...projects.filter((project) => project !== preferred)]
@@ -426,17 +480,26 @@ export async function gatherClaudeSigninPlanFact(
   let probeError: string | null = null
   for (const project of ordered) {
     try {
-      const path = credentialIdentityPath(
-        CLAUDE_OAUTH_IDENTITY.provider,
-        CLAUDE_OAUTH_IDENTITY.name,
-        CLAUDE_OAUTH_IDENTITY.type,
-      )
-      if ((await resolver(path, project)).state === 'resolved') {
-        return { enabled, project: project.name, probeError: null, residue }
+      if ((await resolver(choice.path, project)).state === 'resolved') {
+        return {
+          enabled,
+          project: project.name,
+          token: null,
+          tokenResolved: null,
+          probeError: null,
+          residue,
+        }
       }
     } catch (error) {
       probeError ??= error instanceof Error ? error.message : String(error)
     }
   }
-  return { enabled, project: null, probeError, residue }
+  return {
+    enabled,
+    project: null,
+    token: null,
+    tokenResolved: null,
+    probeError,
+    residue,
+  }
 }

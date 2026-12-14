@@ -10,6 +10,10 @@ import { nulPathListArgs, splitNulPaths } from '../shared/git-path-list.ts'
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const DECLARATION = 'shared/config-path-replacements.ts'
 const RETIRED_PATHS = Object.keys(CONFIG_PATH_REPLACEMENTS)
+const LEGACY_IDENTITY_CONSTANTS = new Set([
+  'CLAUDE_OAUTH_IDENTITY',
+  'RECORD_MIGRATE_OPERATOR_CREDENTIAL.identity',
+])
 
 function isProductionSource(path: string): boolean {
   if (path === DECLARATION) return false
@@ -45,6 +49,73 @@ function typescriptLiteralFindings(path: string, source: string): string[] {
       }
     }
   }
+  return findings
+}
+
+function literalCredentialPath(call: ts.CallExpression): string | null {
+  if (call.arguments.length !== 3) return null
+  const parts = call.arguments.map((argument) => {
+    if (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))
+      return argument.text
+    if (argument.kind === ts.SyntaxKind.NullKeyword) return null
+    return undefined
+  })
+  if (parts.some((part) => part === undefined)) return null
+  return parts.filter((part): part is string => part !== null).join('/')
+}
+
+function legacyIdentityConstant(call: ts.CallExpression, sourceFile: ts.SourceFile): string | null {
+  if (call.arguments.length !== 3) return null
+  const properties = ['provider', 'name', 'type']
+  const bases = call.arguments.map((argument, index) => {
+    if (!ts.isPropertyAccessExpression(argument) || argument.name.text !== properties[index])
+      return null
+    return argument.expression.getText(sourceFile)
+  })
+  if (bases.some((base) => base === null) || new Set(bases).size !== 1) return null
+  return LEGACY_IDENTITY_CONSTANTS.has(bases[0]!) ? bases[0]! : null
+}
+
+function isDirectReplacementArgument(call: ts.CallExpression): boolean {
+  const parent = call.parent
+  return (
+    ts.isCallExpression(parent) &&
+    parent.arguments[0] === call &&
+    ts.isIdentifier(parent.expression) &&
+    parent.expression.text === 'replacementConfigPath'
+  )
+}
+
+function credentialIdentityFindings(path: string, source: string): string[] {
+  if (!source.includes('credentialIdentityPath')) return []
+  const sourceFile = ts.createSourceFile(
+    path,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  const findings: string[] = []
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'credentialIdentityPath' &&
+      !isDirectReplacementArgument(node)
+    ) {
+      const literalPath = literalCredentialPath(node)
+      const identity = legacyIdentityConstant(node, sourceFile)
+      if ((literalPath && RETIRED_PATHS.includes(literalPath)) || identity) {
+        const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
+        const detail = identity ? `legacy identity ${identity}` : `retired path '${literalPath}'`
+        findings.push(
+          `${path}:${line}: credentialIdentityPath builds ${detail} without replacementConfigPath`,
+        )
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
   return findings
 }
 
@@ -90,7 +161,7 @@ export function retiredConfigPathFindings(root: string, files: readonly string[]
     .flatMap((path) => {
       const source = readFileSync(resolve(root, path), 'utf8')
       return path.endsWith('.ts') || path.endsWith('.tsx')
-        ? typescriptLiteralFindings(path, source)
+        ? [...typescriptLiteralFindings(path, source), ...credentialIdentityFindings(path, source)]
         : shellLiteralFindings(path, source)
     })
 }

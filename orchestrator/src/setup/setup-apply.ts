@@ -366,7 +366,13 @@ function applySignInOrCloneAction(
   | ReturnType<typeof applySshWake>
   | null {
   if (action.kind === 'install-claude-signin')
-    return applyClaudeSignin(action.project, process.env, action.probeError)
+    return applyClaudeSignin(
+      action.project,
+      process.env,
+      action.probeError,
+      action.token,
+      action.tokenResolved,
+    )
   if (action.kind === 'remove-claude-signin') return removeClaudeSignin()
   if (action.kind === 'install-ssh-wake') return applySshWake(action.hosts)
   if (action.kind === 'remove-ssh-wake') return applySshWake([])

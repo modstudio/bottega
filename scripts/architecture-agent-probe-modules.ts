@@ -76,6 +76,7 @@ export const agentProbeModules = [
     '../../../shared/brand.ts',
     '../../../shared/config-path-replacements.ts',
     '../../../shared/credential.ts',
+    '../../../shared/machine-config.ts',
     '../../../shared/record-remedies.ts',
     '../../../shared/secret-resolution-failure.ts',
     '../config-store/runtime.ts',

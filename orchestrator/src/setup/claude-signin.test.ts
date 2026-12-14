@@ -345,6 +345,14 @@ test('apply refuses a failed token probe with the retry remedy', async () => {
   )
 })
 
+test('apply refuses a missing named token with its exact account-scope remedy', async () => {
+  await expect(
+    applyClaudeSignin(null, { HOME: temporaryRoot() }, null, 'personal', false),
+  ).rejects.toThrow(
+    `${PLATFORM_SLUG} config set claude-code/personal/oauth/token --account --type token`,
+  )
+})
+
 test('plan fact is off by default and selects the platform before another project', async () => {
   const root = temporaryRoot()
   const environment = { HOME: join(root, 'home'), BOTTEGA_CONFIG_HOME: join(root, 'config') }
@@ -352,6 +360,8 @@ test('plan fact is off by default and selects the platform before another projec
   expect(await gatherClaudeSigninPlanFact([], environment)).toEqual({
     enabled: false,
     project: null,
+    token: null,
+    tokenResolved: null,
     probeError: null,
     residue: false,
   })
@@ -389,6 +399,8 @@ test('plan fact continues after a failed project probe and reports the first err
   expect(resolved).toEqual({
     enabled: true,
     project: 'next',
+    token: null,
+    tokenResolved: null,
     probeError: null,
     residue: false,
   })
@@ -399,9 +411,48 @@ test('plan fact continues after a failed project probe and reports the first err
   expect(unresolved).toEqual({
     enabled: true,
     project: null,
+    token: null,
+    tokenResolved: null,
     probeError: 'first probe failed',
     residue: false,
   })
+})
+
+test('named token enables the wrapper and probes without a project', async () => {
+  const root = temporaryRoot()
+  const environment = {
+    HOME: join(root, 'home'),
+    BOTTEGA_CONFIG_HOME: join(root, 'config'),
+    BOTTEGA_STATE_HOME: join(root, 'state'),
+  }
+  mkdirSync(environment.HOME)
+  setMachineValue('machine.claude_token', 'personal', environment)
+  let observed: unknown
+  expect(
+    await gatherClaudeSigninPlanFact([], environment, async (path, project) => {
+      observed = { path, project }
+      return { state: 'resolved', value: 'not-exposed' }
+    }),
+  ).toEqual({
+    enabled: true,
+    project: null,
+    token: 'personal',
+    tokenResolved: true,
+    probeError: null,
+    residue: false,
+  })
+  expect(observed).toEqual({ path: 'claude-code/personal/oauth/token', project: null })
+})
+
+test('named installation inspection rejects a different token name or project mode', async () => {
+  const root = temporaryRoot()
+  const home = join(root, 'home')
+  mkdirSync(home)
+  const environment = { HOME: home, SHELL: '/bin/zsh', BOTTEGA_STATE_HOME: join(root, 'state') }
+  await applyClaudeSignin(null, environment, null, 'personal', true)
+  expect(await inspectClaudeSigninInstallation(null, environment, 'personal')).toBe('installed')
+  expect(await inspectClaudeSigninInstallation(null, environment, 'starship')).toBe('drifted')
+  expect(await inspectClaudeSigninInstallation(PLATFORM_SLUG, environment)).toBe('drifted')
 })
 
 test.each([
@@ -433,6 +484,8 @@ test.each([
   expect(await gatherClaudeSigninPlanFact([], environment)).toEqual({
     enabled: false,
     project: null,
+    token: null,
+    tokenResolved: null,
     probeError: null,
     residue: true,
   })
@@ -465,24 +518,58 @@ test('planner installs only when opted in and removes only when off with residue
     }) as unknown as SetupPlan
   const kinds = (claudeSignin: SetupPlan['claudeSignin']) =>
     planSetupActions(plan(claudeSignin), {}).map((action) => action.kind)
-  expect(kinds({ enabled: false, project: null, probeError: null, residue: false })).not.toContain(
-    'install-claude-signin',
-  )
   expect(
-    kinds({ enabled: true, project: null, probeError: 'probe failed', residue: false }),
+    kinds({
+      enabled: false,
+      project: null,
+      token: null,
+      tokenResolved: null,
+      probeError: null,
+      residue: false,
+    }),
+  ).not.toContain('install-claude-signin')
+  expect(
+    kinds({
+      enabled: true,
+      project: null,
+      token: null,
+      tokenResolved: null,
+      probeError: 'probe failed',
+      residue: false,
+    }),
   ).toContain('install-claude-signin')
   expect(
     planSetupActions(
-      plan({ enabled: true, project: null, probeError: 'probe failed', residue: false }),
+      plan({
+        enabled: true,
+        project: null,
+        token: null,
+        tokenResolved: null,
+        probeError: 'probe failed',
+        residue: false,
+      }),
       {},
     ),
-  ).toContainEqual({ kind: 'install-claude-signin', project: null, probeError: 'probe failed' })
-  expect(kinds({ enabled: false, project: null, probeError: null, residue: true })).toContain(
-    'remove-claude-signin',
-  )
+  ).toContainEqual({
+    kind: 'install-claude-signin',
+    project: null,
+    token: null,
+    tokenResolved: null,
+    probeError: 'probe failed',
+  })
+  expect(
+    kinds({
+      enabled: false,
+      project: null,
+      token: null,
+      tokenResolved: null,
+      probeError: null,
+      residue: true,
+    }),
+  ).toContain('remove-claude-signin')
 })
 
-function shimFixture(): {
+function shimFixture(token: string | null = null): {
   shim: string
   realBin: string
   platformBinary: string
@@ -499,7 +586,8 @@ function shimFixture(): {
   const shim = join(shimBin, 'claude')
   const rendered = renderClaudeSignin({
     bottegaBin: platformBinary,
-    project: PLATFORM_SLUG,
+    project: token ? null : PLATFORM_SLUG,
+    token,
     binDirectory: shimBin,
     environmentFile: join(root, 'env.sh'),
   })
@@ -551,6 +639,16 @@ describe('rendered shim', () => {
     expect(readFileSync(fixture.log, 'utf8').trim().split('\n').at(-1)).toBe(
       '-p|unset|unset|unset|unset',
     )
+  })
+
+  test('a named token wins over a stored login and has no project selector', () => {
+    const fixture = shimFixture('personal')
+    expect(readFileSync(fixture.shim, 'utf8')).toContain(
+      'config run --path claude-code/personal/oauth/token --',
+    )
+    expect(readFileSync(fixture.shim, 'utf8')).not.toContain('--project')
+    expect(fixture.run(['-p'], { FAKE_LOGIN: 'yes' }).exitCode).toBe(0)
+    expect(readFileSync(fixture.log, 'utf8')).toBe('-p|fixture-token|unset|unset|unset\n')
   })
 
   test('a signed-out login resolves the token only in the child environment', () => {

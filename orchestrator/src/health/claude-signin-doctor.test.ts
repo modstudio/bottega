@@ -7,6 +7,8 @@ test('doctor reports the default-off state without a failure', () => {
     renderClaudeSigninDoctor({
       enabled: false,
       installation: null,
+      token: null,
+      tokenResolved: null,
       signIn: 'none',
       loginEnds: null,
       probeError: null,
@@ -19,6 +21,8 @@ test('doctor reports an installed wrapper and the stored login expiry', () => {
     renderClaudeSigninDoctor({
       enabled: true,
       installation: 'installed',
+      token: null,
+      tokenResolved: null,
       signIn: 'login',
       loginEnds: '2027-01-02',
       probeError: null,
@@ -34,6 +38,8 @@ test('doctor reports token fallback for a drifted wrapper with the setup remedy'
     renderClaudeSigninDoctor({
       enabled: true,
       installation: 'drifted',
+      token: null,
+      tokenResolved: null,
       signIn: 'token',
       loginEnds: null,
       probeError: null,
@@ -52,6 +58,8 @@ test('doctor reports a missing wrapper and token with both remedies', () => {
     renderClaudeSigninDoctor({
       enabled: true,
       installation: 'missing',
+      token: null,
+      tokenResolved: null,
       signIn: 'none',
       loginEnds: null,
       probeError: null,
@@ -71,6 +79,8 @@ test('doctor reports an unknown token state when the credential probe failed', (
     renderClaudeSigninDoctor({
       enabled: true,
       installation: 'installed',
+      token: null,
+      tokenResolved: null,
       signIn: 'none',
       loginEnds: null,
       probeError: 'record service unavailable',
@@ -79,6 +89,39 @@ test('doctor reports an unknown token state when the credential probe failed', (
     lines: [
       'claude sign-in on · installed · would use unknown (could not check the token: record service unavailable)',
       `  ${PLATFORM_SLUG} machine setup apply`,
+    ],
+    failed: true,
+  })
+})
+
+test('doctor reports a named token without deferring to login mode', () => {
+  expect(
+    renderClaudeSigninDoctor({
+      enabled: true,
+      installation: 'installed',
+      token: 'personal',
+      tokenResolved: true,
+      signIn: 'none',
+      loginEnds: null,
+      probeError: null,
+    }),
+  ).toEqual({ lines: ['claude token personal · resolved'], failed: false })
+
+  expect(
+    renderClaudeSigninDoctor({
+      enabled: true,
+      installation: 'drifted',
+      token: 'personal',
+      tokenResolved: false,
+      signIn: 'none',
+      loginEnds: null,
+      probeError: null,
+    }),
+  ).toEqual({
+    lines: [
+      'claude token personal · missing',
+      `  ${PLATFORM_SLUG} machine setup apply`,
+      `  ${PLATFORM_SLUG} config set claude-code/personal/oauth/token --account --type token`,
     ],
     failed: true,
   })
