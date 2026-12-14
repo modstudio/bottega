@@ -20,6 +20,7 @@ export const branchModuleSpecs = [
       '../../../shared/call-budgets.ts',
       '../database/db.ts',
       '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
       '../project/project-lock.ts',
       '../project/projects.ts',
       './branch-base-claim.ts',
@@ -55,6 +56,7 @@ export const branchModuleSpecs = [
     allowed: [
       '../../../shared/bounded-process.ts',
       '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       './branch-landing-match.ts',
       './branch-state.ts',
@@ -115,7 +117,10 @@ export const branchModuleSpecs = [
     allowed: ['bun:sqlite', '../database/db.ts'],
   },
   { file: 'orchestrator/src/branch/branch-state.ts', allowed: ['./merged-pull-request.ts'] },
-  { file: 'orchestrator/src/branch/branch-trunk-tip.ts', allowed: [] },
+  {
+    file: 'orchestrator/src/branch/branch-trunk-tip.ts',
+    allowed: ['../lineage/lineage-decision.ts'],
+  },
   {
     file: 'orchestrator/src/branch/offline-branch-landing.ts',
     allowed: [
@@ -125,6 +130,7 @@ export const branchModuleSpecs = [
       '../config/github-token.ts',
       '../database/db.ts',
       '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       './branch-landing-records.ts',
       './branch-state.ts',
@@ -147,6 +153,7 @@ export const branchModuleSpecs = [
       '../../../shared/call-budgets.ts',
       '../config/github-token.ts',
       '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       './pull-request-view.ts',
     ],

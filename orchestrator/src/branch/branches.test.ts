@@ -14,7 +14,40 @@ import {
   recordAutomaticBranchLandingEvidence,
   recordBranchLanding,
 } from './branch-landing-service.ts'
-import { pruneBranch } from './branches.ts'
+import { branchesReport, pruneBranch } from './branches.ts'
+
+test('an unrelated other branch stays unknown with its fork-point error', () => {
+  const repository = gitRepository('unrelated-other-branch')
+  const bin = mkdtempSync(join(tmpdir(), 'orch-unrelated-other-branch-bin-'))
+  const originalPath = process.env.PATH
+  const project = 'unrelated-other-branch'
+  const branch = 'DEV-2868-unrelated'
+  try {
+    git(repository, 'remote', 'add', 'origin', repository)
+    git(repository, 'switch', '--orphan', branch)
+    writeFileSync(join(repository, 'unrelated.txt'), 'unrelated\n')
+    git(repository, 'add', '--all')
+    git(repository, 'commit', '-m', 'unrelated')
+    const tip = git(repository, 'rev-parse', 'HEAD')
+    git(repository, 'switch', 'main')
+    const trunkTip = git(repository, 'rev-parse', 'HEAD')
+    addProject(project, repository)
+    writeFileSync(join(bin, 'gh'), "#!/bin/sh\nprintf '%s\\n' '[]'\n")
+    chmodSync(join(bin, 'gh'), 0o755)
+    process.env.PATH = `${bin}:${originalPath ?? ''}`
+
+    const report = branchesReport({ project, allLocal: true })
+    expect(report.projects[0]?.other?.find((row) => row.branch === branch)).toMatchObject({
+      state: 'unknown',
+      error: `git merge-base ${trunkTip} ${tip} found no common ancestor`,
+    })
+  } finally {
+    if (originalPath === undefined) delete process.env.PATH
+    else process.env.PATH = originalPath
+    rmSync(bin, { recursive: true, force: true })
+    removeGitRepository(repository)
+  }
+})
 
 test('landing refusal explains that only a run-minted branch can be recorded', async () => {
   await expect(recordBranchLanding('DEV-1070-shipping', 1070)).rejects.toThrow(

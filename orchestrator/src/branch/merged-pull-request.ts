@@ -9,6 +9,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.ts'
 import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { forkPointOrThrow } from '../lineage/lineage-git.ts'
 import type { Project } from '../project/projects.ts'
 
 export const GH_MERGED_PR_LIMIT = 1000
@@ -342,7 +343,7 @@ export function pullRequestNameCheck<T extends PullRequestHead>(
       continue
     }
     try {
-      const mergeBase = git(project.path, 'merge-base', branchTip, pullRequest.headRefOid)
+      const mergeBase = forkPointOrThrow(project.path, branchTip, pullRequest.headRefOid)
       if (mergeBase === branchTip) return { pullRequest, containsTip: true }
       mismatch = pullRequest
     } catch (error) {

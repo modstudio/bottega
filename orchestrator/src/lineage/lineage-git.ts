@@ -1,22 +1,28 @@
 // concern: lineage git adapter
-/** Gathers commit relations without collapsing missing objects or failed git commands into "no". */
+/** Public primitive entry for gathering commit relations without collapsing failed Git into "no". */
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
-import type { LineageRelation } from './lineage-decision.ts'
+import type {
+  AncestryAnswer,
+  CannotTell,
+  ForkPointAnswer,
+  LineageRelation,
+} from './lineage-decision.ts'
 
 type LineageGitResult = { exitCode: number; output: string }
 export type LineageGitRunner = (cwd: string, args: readonly string[]) => LineageGitResult
-
 const runGit: LineageGitRunner = (cwd, args) => {
   const result = startBoundedSync(['git', ...args], {
     budget: 'git-plumbing',
     cwd,
     env: targetGitEnvironment(cwd),
   })
+  const stdout = result.stdout.toString().trim()
+  const stderr = result.stderr.toString().trim()
   return {
     exitCode: result.exitCode ?? -1,
-    output: [result.stdout.toString(), result.stderr.toString()].filter(Boolean).join('').trim(),
+    output: result.exitCode === 0 ? stdout : [stdout, stderr].filter(Boolean).join('\n'),
   }
 }
 
@@ -38,13 +44,56 @@ function cannotTell(
   target: string,
   args: readonly string[],
   result: LineageGitResult,
-): LineageRelation {
+): CannotTell {
   const command = `git ${args.join(' ')}`
   return {
     kind: 'cannot-tell',
     reason: `${command} failed for evidence ${evidence} and target ${target}: ${result.output || `exit ${result.exitCode}`}`,
     establishingCommand: 'git fetch --all --prune',
   }
+}
+
+/** Ask one ancestry question. Exit one is a known "no"; every other failure is unknown. */
+export function isAncestor(
+  cwd: string,
+  ancestor: string,
+  descendant: string,
+  runner: LineageGitRunner = runGit,
+): AncestryAnswer {
+  const args = ['merge-base', '--is-ancestor', ancestor, descendant]
+  const result = runner(cwd, args)
+  if (result.exitCode === 0) return { kind: 'yes' }
+  if (result.exitCode === 1) return { kind: 'no' }
+  return cannotTell(ancestor, descendant, args, result)
+}
+
+/** Read one fork point without collapsing a missing object or failed command into an empty value. */
+export function forkPoint(
+  cwd: string,
+  left: string,
+  right: string,
+  runner: LineageGitRunner = runGit,
+): ForkPointAnswer {
+  const args = ['merge-base', left, right]
+  const result = runner(cwd, args)
+  if (result.exitCode === 0 && result.output) return { kind: 'found', commit: result.output }
+  if (result.exitCode === 1) return { kind: 'unrelated' }
+  return cannotTell(left, right, args, result)
+}
+
+/** Read one fork point with the throwing contract of a direct Git invocation. */
+export function forkPointOrThrow(
+  cwd: string,
+  left: string,
+  right: string,
+  runner: LineageGitRunner = runGit,
+): string {
+  const answer = forkPoint(cwd, left, right, runner)
+  if (answer.kind === 'found') return answer.commit
+  if (answer.kind === 'unrelated') {
+    throw new Error(`git merge-base ${left} ${right} found no common ancestor`)
+  }
+  throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
 }
 
 /** Read the repository relation. Exit 1 means "not ancestor"; every other failure is unknown. */
@@ -55,17 +104,13 @@ export function inspectGitLineage(
   runner: LineageGitRunner = runGit,
 ): LineageRelation {
   if (evidence === target) return { kind: 'same' }
-  const evidenceToTarget = ['merge-base', '--is-ancestor', evidence, target]
-  const evidenceResult = runner(cwd, evidenceToTarget)
-  if (evidenceResult.exitCode === 0) return { kind: 'target-descends' }
-  if (evidenceResult.exitCode !== 1)
-    return cannotTell(evidence, target, evidenceToTarget, evidenceResult)
+  const evidenceResult = isAncestor(cwd, evidence, target, runner)
+  if (evidenceResult.kind === 'yes') return { kind: 'target-descends' }
+  if (evidenceResult.kind === 'cannot-tell') return evidenceResult
 
-  const targetToEvidence = ['merge-base', '--is-ancestor', target, evidence]
-  const targetResult = runner(cwd, targetToEvidence)
-  if (targetResult.exitCode === 0) return { kind: 'evidence-descends' }
-  if (targetResult.exitCode !== 1)
-    return cannotTell(evidence, target, targetToEvidence, targetResult)
+  const targetResult = isAncestor(cwd, target, evidence, runner)
+  if (targetResult.kind === 'yes') return { kind: 'evidence-descends' }
+  if (targetResult.kind === 'cannot-tell') return targetResult
 
   const tree = ['diff', '--quiet', evidence, target, '--']
   const treeResult = runner(cwd, tree)

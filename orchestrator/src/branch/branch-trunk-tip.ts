@@ -4,27 +4,32 @@
  * which environment it uses.
  */
 
+import type { AncestryAnswer } from '../lineage/lineage-decision.ts'
+
 export function landingTrunkRef(
   trunk: string,
-  facts: { remoteTrackingRefExists: boolean; localIsAncestorOfRemote: boolean },
+  facts: { remoteTrackingRefExists: boolean; localIsAncestorOfRemote: AncestryAnswer },
 ): string {
-  return facts.remoteTrackingRefExists && facts.localIsAncestorOfRemote ? `origin/${trunk}` : trunk
+  // Any non-yes answer selects the local trunk, as the old empty catch did.
+  return facts.remoteTrackingRefExists && facts.localIsAncestorOfRemote.kind === 'yes'
+    ? `origin/${trunk}`
+    : trunk
 }
 
-export function resolveLandingTrunkTip(trunk: string, git: (args: string[]) => string): string {
+export function resolveLandingTrunkTip(
+  trunk: string,
+  git: (args: string[]) => string,
+  ancestry: (ancestor: string, descendant: string) => AncestryAnswer,
+): string {
   let remoteTrackingRefExists = false
   try {
     git(['show-ref', '--verify', '--quiet', `refs/remotes/origin/${trunk}`])
     remoteTrackingRefExists = true
   } catch {}
 
-  let localIsAncestorOfRemote = false
-  if (remoteTrackingRefExists) {
-    try {
-      git(['merge-base', '--is-ancestor', '--end-of-options', trunk, `origin/${trunk}`])
-      localIsAncestorOfRemote = true
-    } catch {}
-  }
+  const localIsAncestorOfRemote = remoteTrackingRefExists
+    ? ancestry(trunk, `origin/${trunk}`)
+    : { kind: 'no' as const }
   const ref = landingTrunkRef(trunk, {
     remoteTrackingRefExists,
     localIsAncestorOfRemote,

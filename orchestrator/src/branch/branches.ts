@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.ts'
 import { db, writableDb } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { forkPointOrThrow, isAncestor } from '../lineage/lineage-git.ts'
 
 export { type GitRefObservation, observeGitRef } from '../git/git-environment.ts'
 
@@ -293,21 +294,18 @@ function branchReportFor(
   const productionBranch = project.settings.productionBranch?.trim() ?? ''
   git(project.path, 'remote', 'get-url', 'origin')
   const { pullRequests: listedPullRequests, truncated } = mergedPullRequests(project)
-  const pullRequests = listedPullRequests.sort((left, right) =>
-    right.mergedAt.localeCompare(left.mergedAt),
-  )
+  const pullRequests = listedPullRequests.sort((a, b) => b.mergedAt.localeCompare(a.mergedAt))
   const fetchedPullRequests = new Map<number, string | null>()
   const runs = projectRuns(project)
   const branchDetails = localBranchDetails(project)
-  const branches = new Map(
-    [...branchDetails].map(([branch, detail]) => [branch, detail.tip] as const),
-  )
+  const branches = new Map([...branchDetails].map(([name, detail]) => [name, detail.tip] as const))
   const checkedOut = checkedOutBranches(project)
   let recordedLandings = recordedBranchLandings()
   let newlyRecordedLandings: RecordedLandingReport[] = []
   let wouldRecordLandings: AutomaticLandingPreview[] = []
   let observations: string[] = []
-  const trunkTip = resolveLandingTrunkTip(trunk, (args) => git(project.path, ...args))
+  const ancestry = isAncestor.bind(null, project.path)
+  const trunkTip = resolveLandingTrunkTip(trunk, (args) => git(project.path, ...args), ancestry)
   const minted = new Map<string, Map<string, RunRow[]>>()
   const protectedRuns = new Map<string, RunRow[]>()
   for (const run of runs) {
@@ -449,7 +447,7 @@ function observeOtherBranchProof(input: OtherBranchReportInput): OtherBranchProo
     const landedByName = nameCheck && 'pullRequest' in nameCheck && nameCheck.containsTip
     const nameCheckFailed = nameCheck && 'error' in nameCheck
     if (!landedByName && !nameCheckFailed && commitsNotOnTrunk > 0) {
-      const mergeBase = git(project.path, 'merge-base', input.trunkTip, detail.tip)
+      const mergeBase = forkPointOrThrow(project.path, input.trunkTip, detail.tip)
       patchEquivalent = taskBranchPatchEquivalent({
         cwd: project.path,
         trunkTip: input.trunkTip,

@@ -13,6 +13,10 @@ export type LineageRelation =
   | { kind: 'diverged' }
   | { kind: 'cannot-tell'; reason: string; establishingCommand: string }
 
+export type CannotTell = Extract<LineageRelation, { kind: 'cannot-tell' }>
+export type AncestryAnswer = { kind: 'yes' } | { kind: 'no' } | CannotTell
+export type ForkPointAnswer = { kind: 'found'; commit: string } | { kind: 'unrelated' } | CannotTell
+
 export type LineageAnswer =
   | { answer: 'covered'; relation: LineageRelation['kind']; reason: string }
   | { answer: 'not-covered'; relation: LineageRelation['kind']; reason: string }

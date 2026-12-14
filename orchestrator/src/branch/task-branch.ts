@@ -10,6 +10,7 @@ import { refusal as refusalValue, renderRefusal } from '../../../shared/refusal.
 import { db } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { checkedOutWorktree, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
+import { forkPointOrThrow, isAncestor } from '../lineage/lineage-git.ts'
 import type { Project } from '../project/projects.ts'
 import { projectAt, projects } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
@@ -481,16 +482,10 @@ export function taskBranchContentLanded(input: {
 
 /** Exit zero is true, exit one is false; any other exit throws naming the command. */
 export function taskBranchIsAncestor(cwd: string, ancestor: string, descendant: string): boolean {
-  const process = startBoundedSync(
-    ['git', '-C', cwd, 'merge-base', '--is-ancestor', ancestor, descendant],
-    { budget: 'git-plumbing', env: targetGitEnvironment(cwd) },
-  )
-  if (process.exitCode === 0) return true
-  if (process.exitCode === 1) return false
-  throw new Error(
-    'git merge-base --is-ancestor failed while resolving the task branch: ' +
-      (process.stderr.toString().trim() || `exit ${process.exitCode}`),
-  )
+  const answer = isAncestor(cwd, ancestor, descendant)
+  if (answer.kind === 'yes') return true
+  if (answer.kind === 'no') return false
+  throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
 }
 
 function resolvedTaskBranchWorktree(input: {
@@ -606,7 +601,8 @@ export function resolveTaskBranchCandidates(cwd: string, launchKey: string): Tas
 
   const byBranch = new Map<string, typeof rows>()
   for (const row of rows) byBranch.set(row.branch, [...(byBranch.get(row.branch) ?? []), row])
-  const trunkTip = resolveLandingTrunkTip(trunk, (args) => taskBranchGit(repoRoot, args))
+  const ancestry = isAncestor.bind(null, repoRoot)
+  const trunkTip = resolveLandingTrunkTip(trunk, taskBranchGit.bind(null, repoRoot), ancestry)
   const candidates: TaskBranchCandidate[] = []
   const liveBranches = [...byBranch].filter(([branch]) => !isTaskBranchSuperseded(branch, rows))
   for (const [branch, branchRows] of liveBranches) {
@@ -621,7 +617,7 @@ export function resolveTaskBranchCandidates(cwd: string, launchKey: string): Tas
     } catch {
       continue
     }
-    const mergeBase = taskBranchGit(repoRoot, ['merge-base', trunkTip, tip])
+    const mergeBase = forkPointOrThrow(repoRoot, trunkTip, tip)
     const commitCount = Number(
       taskBranchGit(repoRoot, ['rev-list', '--count', `${mergeBase}..${tip}`]),
     )
