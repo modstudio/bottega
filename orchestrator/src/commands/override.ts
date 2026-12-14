@@ -19,19 +19,26 @@ export function register(program: Command): void {
     .command('report')
     .description('count recorded overrides by refusal code, actor (user or agent) and disposition')
     .option('--json', 'write the report as JSON')
+    .option('--since <duration>', 'count only overrides recorded within this window, such as 7d or 24h')
     .addHelpText(
       'after',
       `\nUse it to see which recorded overrides are passed most often and how each pass was judged. ` +
+        `--since takes a whole number of days or hours (7d, 24h) and refuses anything else; the JSON carries the window. ` +
         `It covers landing overrides today; other override paths join the record in later slices.\n` +
-        `It only reads; it refuses nothing. Example: ${PLATFORM_SLUG} override report --json`,
+        `It only reads; it refuses nothing. Example: ${PLATFORM_SLUG} override report --since 7d --json`,
     )
     .allowExcessArguments(false)
-    .action(async (options: { json?: boolean }) => {
+    .action(async (options: { json?: boolean; since?: string }) => {
       const [{ db }, report] = await Promise.all([
         import('../database/db.ts'),
         import('../refusal-override/refusal-override-report.ts'),
       ])
-      const result = report.refusalOverrideReport(db())
+      const resolved =
+        options.since === undefined
+          ? undefined
+          : report.refusalOverrideWindow(options.since, Date.now())
+      if (resolved && 'refusal' in resolved) throw new Error(resolved.refusal)
+      const result = report.refusalOverrideReport(db(), resolved?.window)
       log(
         options.json ? JSON.stringify(result, null, 2) : report.renderRefusalOverrideReport(result),
       )

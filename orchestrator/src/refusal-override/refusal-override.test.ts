@@ -3,7 +3,11 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { hasRefusalOverride, recordRefusalOverride } from './refusal-override.ts'
-import { refusalOverrideReport, renderRefusalOverrideReport } from './refusal-override-report.ts'
+import {
+  refusalOverrideReport,
+  refusalOverrideWindow,
+  renderRefusalOverrideReport,
+} from './refusal-override-report.ts'
 
 // An outbox entry needs a machine identity; the test preload isolates the config it lands in.
 let previousMachineId: string | undefined
@@ -74,4 +78,36 @@ test('a recorded override is held by its own session whatever its disposition', 
   recordRefusalOverride(database, { ...base, type: 'bypass', disposition: 'false-positive' })
   expect(hasRefusalOverride(database, query)).toBe(true)
   expect(hasRefusalOverride(database, { ...query, sessionId: 'session-2' })).toBe(false)
+})
+
+test('--since counts only rows inside the window, inclusive at the boundary', () => {
+  const database = store()
+  const record = (at: string, disposition: 'false-positive' | 'accepted') => {
+    const id = recordRefusalOverride(database, { ...base, type: 'bypass', disposition })
+    database.query('UPDATE refusal_override SET at=? WHERE record_id=?').run(at, id)
+  }
+  const now = Date.parse('2026-12-14T12:00:00.000Z')
+  record('2026-12-07T12:00:00.000Z', 'false-positive') // exactly 7d before: inside
+  record('2026-12-07T11:59:59.999Z', 'accepted') // 1 ms outside
+  record('2026-12-13T00:00:00.000Z', 'accepted')
+  const resolved = refusalOverrideWindow('7d', now)
+  if ('refusal' in resolved) throw new Error(resolved.refusal)
+  const report = refusalOverrideReport(database, resolved.window)
+  expect(report.total).toBe(2)
+  expect(report.window).toEqual({
+    duration: '7d',
+    since: '2026-12-07T12:00:00.000Z',
+    until: '2026-12-14T12:00:00.000Z',
+  })
+  expect(report.counts.map((row) => row.disposition).sort()).toEqual(['accepted', 'false-positive'])
+  expect(refusalOverrideReport(database).total).toBe(3)
+  const hours = refusalOverrideWindow('24h', now)
+  expect('window' in hours && hours.window.since).toBe('2026-12-13T12:00:00.000Z')
+})
+
+test('a malformed --since refuses and names the accepted forms', () => {
+  for (const bad of ['', '7', '7w', '0d', '-1d', '1.5d', 'week'])
+    expect(refusalOverrideWindow(bad, 0)).toMatchObject({
+      refusal: expect.stringMatching(/7d or 24h.*bottega override report --since 7d/),
+    })
 })
