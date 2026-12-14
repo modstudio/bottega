@@ -7,7 +7,7 @@ import { recordApiConfigured } from '../../../shared/record-api-url.ts'
 import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { enableSchemaReload } from '../database/db.ts'
 import { type RecordBoardStreamOpen, recordApiClient } from '../record/record-api-client.ts'
-import { hostedBoardCursor, refreshHostedBoard } from './board-hosted-cache.ts'
+import { hostedBoardCursor } from './board-hosted-cache.ts'
 import { type BoardRelay, boardRelayEnabled, createBoardRelay } from './board-relay.ts'
 import { claudeSocketBoardRelay } from './board-relay-claude-socket.ts'
 import {
@@ -19,11 +19,13 @@ import {
   boardWatchAdoptBuild,
   boardWatchDueEvent,
   boardWatchPullEvent,
+  boardWatchPullOutcomeLine,
   boardWatchWaitMs,
   decideBoardWatch,
   initialBoardWatchState,
 } from './board-watch-decision.ts'
 import { type BoardStreamFrame, createBoardStreamParser } from './board-watch-frames.ts'
+import { type BoardWatchPullResult, pullHostedBoardForWatch } from './board-watch-pull.ts'
 
 const BOARD_WATCH_REFRESH_BUDGET_MS = 30_000
 export const BOARD_WATCH_ERROR_DETAIL_MAX = 240
@@ -33,10 +35,7 @@ export type BoardWatchOpen = RecordBoardStreamOpen
 
 type PullGate = { pulling: boolean; queued: boolean }
 
-export type BoardWatchPullResult =
-  | { kind: 'ok'; applied: number }
-  | { kind: 'incomplete'; applied: number }
-  | { kind: 'failed'; reason: string }
+export type { BoardWatchPullResult } from './board-watch-pull.ts'
 
 export type BoardWatchLoopInput = {
   now: () => number
@@ -261,8 +260,11 @@ async function runOnePull(
     result = { kind: 'failed', reason: error instanceof Error ? error.message : String(error) }
   }
   if (input.signal.aborted) return
-  if (result.kind !== 'failed' && result.applied > 0)
-    input.log(`${iso(input.now())} pulled ${result.applied}`)
+  if (result.kind !== 'failed') {
+    const completedAt = input.now()
+    if (result.applied > 0) input.log(`${iso(completedAt)} pulled ${result.applied}`)
+    input.log(boardWatchPullOutcomeLine(completedAt, result, input.readCursor()))
+  }
   await relayAfterPull(input, result)
   const event = boardWatchPullEvent(result, input.readCursor(), live.target)
   if (event === null) {
@@ -466,17 +468,6 @@ async function applyTimer(
   return { exit: null, reconnect: false }
 }
 
-async function pullProduction(): Promise<BoardWatchPullResult> {
-  try {
-    const result = await refreshHostedBoard({ budgetMs: BOARD_WATCH_REFRESH_BUDGET_MS })
-    if (result.status === 'failed') return { kind: 'failed', reason: result.reason ?? 'failed' }
-    if (result.status === 'incomplete') return { kind: 'incomplete', applied: result.applied }
-    return { kind: 'ok', applied: result.applied }
-  } catch (error) {
-    return { kind: 'failed', reason: error instanceof Error ? error.message : String(error) }
-  }
-}
-
 export function createBoardWatchRelay(
   input: { enabled?: () => boolean; create?: () => BoardRelay } = {},
 ): () => Promise<void> {
@@ -502,7 +493,7 @@ export async function watchHostedBoard(): Promise<number> {
       now: Date.now,
       wait: waitFor,
       openStream: (signal) => recordApiClient().openBoardStream(signal),
-      pull: pullProduction,
+      pull: () => pullHostedBoardForWatch(BOARD_WATCH_REFRESH_BUDGET_MS),
       relay: createBoardWatchRelay(),
       readCursor: () => hostedBoardCursor(),
       readBuild: () => installationBuildId(import.meta.dir, process.env),

@@ -202,11 +202,11 @@ async function startLoop(
               resolve()
             })
           })
-          return { kind: 'ok', applied: 1 }
+          return { kind: 'ok', applied: 1, newestCreatedAt: clock.now() }
         }
         if (overrides.pullResults && overrides.pullResults.length > 0)
           return overrides.pullResults.shift()!
-        return overrides.pullResult ?? { kind: 'ok', applied: 1 }
+        return overrides.pullResult ?? { kind: 'ok', applied: 1, newestCreatedAt: clock.now() }
       }),
     relay: overrides.relay,
     readCursor: () => cursor,
@@ -257,16 +257,7 @@ test('an unconfigured machine prints the remedy and exits zero', async () => {
   expect(run.pullCount()).toBe(0)
 })
 
-test('a successful connect pulls', async () => {
-  const run = await startLoop()
-  expect(run.pullCount()).toBe(1)
-  expect(run.logs.some((line) => ended(line, ' connected'))).toBe(true)
-  expect(run.logs.some((line) => ended(line, ' pulled 1'))).toBe(true)
-  run.ac.abort()
-  expect(await run.done).toBe(0)
-})
-
-test('a successful pull invokes the relay while a failed pull leaves fallback untouched', async () => {
+test('a successful pull logs its outcome and invokes the relay; a failed pull does neither', async () => {
   let relays = 0
   const run = await startLoop({
     relay: async () => {
@@ -274,6 +265,9 @@ test('a successful pull invokes the relay while a failed pull leaves fallback un
     },
   })
   expect(relays).toBe(1)
+  expect(run.logs.some((line) => ended(line, ' connected'))).toBe(true)
+  expect(run.logs.some((line) => ended(line, ' pulled 1'))).toBe(true)
+  expect(run.logs.some((line) => ended(line, ' pull applied 1 cursor 0 lag 0ms'))).toBe(true)
   run.ac.abort()
   await run.done
 
@@ -321,10 +315,12 @@ test('relay enablement takes effect between pulls without restarting the watcher
   await run.done
 })
 
-test('a pull that applied nothing prints nothing', async () => {
-  const run = await startLoop({ pullResult: { kind: 'ok', applied: 0 } })
-  expect(run.pullCount()).toBe(1)
+test('a pull that applied nothing logs its outcome but keeps the pulled line absent', async () => {
+  const run = await startLoop({
+    pullResult: { kind: 'ok', applied: 0, newestCreatedAt: null },
+  })
   expect(run.logs.some((line) => line.includes('pulled'))).toBe(false)
+  expect(run.logs.some((line) => ended(line, ' pull applied 0 cursor 0'))).toBe(true)
   run.ac.abort()
   await run.done
 })
@@ -445,10 +441,11 @@ test('an API refusal is logged and retried without ending the stream', async () 
   const run = await startLoop({
     pullResults: [
       { kind: 'failed', reason: 'record API 500' },
-      { kind: 'ok', applied: 2 },
+      { kind: 'ok', applied: 2, newestCreatedAt: 0 },
     ],
   })
   expect(run.logs.some((line) => line.includes('pull failed record API 500'))).toBe(true)
+  expect(run.logs.some((line) => line.includes(' pull applied '))).toBe(false)
   expect(run.opens()).toBe(1)
   expect(run.pullCount()).toBe(1)
   await run.clock.advance(BOARD_WATCH_BACKOFF_BASE_MS)
@@ -456,6 +453,7 @@ test('an API refusal is logged and retried without ending the stream', async () 
   expect(run.pullCount()).toBe(2)
   expect(run.opens()).toBe(1)
   expect(run.logs.some((line) => ended(line, ' pulled 2'))).toBe(true)
+  expect(run.logs.some((line) => line.includes(' pull applied 2 cursor 0 lag '))).toBe(true)
   run.ac.abort()
   await run.done
 })
@@ -463,10 +461,10 @@ test('an API refusal is logged and retried without ending the stream', async () 
 test('an incomplete pull does not run before backoff and resets that delay on progress', async () => {
   const run = await startLoop({
     pullResults: [
-      { kind: 'incomplete', applied: 0 },
-      { kind: 'incomplete', applied: 3 },
-      { kind: 'incomplete', applied: 0 },
-      { kind: 'ok', applied: 1 },
+      { kind: 'incomplete', applied: 0, newestCreatedAt: null },
+      { kind: 'incomplete', applied: 3, newestCreatedAt: 0 },
+      { kind: 'incomplete', applied: 0, newestCreatedAt: null },
+      { kind: 'ok', applied: 1, newestCreatedAt: 0 },
     ],
   })
   await run.clock.flush()
@@ -478,6 +476,7 @@ test('an incomplete pull does not run before backoff and resets that delay on pr
   await run.clock.flush()
   expect(run.pullCount()).toBe(2)
   expect(run.logs.some((line) => ended(line, ' pulled 3'))).toBe(true)
+  expect(run.logs.some((line) => line.includes(' pull applied 3 cursor 0 lag '))).toBe(true)
   await run.clock.advance(BOARD_WATCH_BACKOFF_BASE_MS - 1)
   await run.clock.flush()
   expect(run.pullCount()).toBe(2)
@@ -600,7 +599,7 @@ test('a failing pull is announced once until the reason changes or it succeeds',
       { kind: 'failed', reason: 'record API 500' },
       { kind: 'failed', reason: 'record API 500' },
       { kind: 'failed', reason: 'offline' },
-      { kind: 'ok', applied: 2 },
+      { kind: 'ok', applied: 2, newestCreatedAt: 0 },
     ],
   })
   expect(run.logs.filter((line) => line.includes('pull failed')).length).toBe(1)
@@ -656,7 +655,7 @@ test('a throwing pull is handled and does not end the process or the stream', as
     pull: async () => {
       calls += 1
       if (calls === 1) throw new Error('boom')
-      return { kind: 'ok', applied: 0 }
+      return { kind: 'ok', applied: 0, newestCreatedAt: null }
     },
   })
   expect(run.logs.some((line) => line.includes('pull failed boom'))).toBe(true)
