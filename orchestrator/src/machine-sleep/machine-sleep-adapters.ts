@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import { db } from '../database/db.ts'
 import { capacityWaitSinceForRun } from '../events.ts'
-import { liveRunIds } from '../run/run-liveness.ts'
+import { runningLiveRunIds } from '../run/run-liveness.ts'
 import type { MachineSleepFact, MachineSleepFactName } from './machine-sleep-decision.ts'
 
 const LAST_BUSY_FILE = 'machine-sleep-last-busy.json'
@@ -31,11 +31,7 @@ async function observedFact(
 }
 
 function hasLiveRun(database: Database, nowMs: number): string[] {
-  const live = liveRunIds(database, nowMs)
-  return database
-    .query<{ record_id: string }, []>("SELECT record_id FROM run WHERE status='running'")
-    .all()
-    .flatMap((run) => (live.has(run.record_id) ? [run.record_id] : []))
+  return [...runningLiveRunIds(database, nowMs)]
 }
 
 function hasCapacityWait(database: Database): string[] {

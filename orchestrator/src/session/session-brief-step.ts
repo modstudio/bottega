@@ -8,6 +8,7 @@ import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import { listOpenSessions, type OpenSession, writeSessionBrief } from './session-brief.ts'
 
 const SESSION_BRIEF_MISSING_FILE = 'session-brief-missing.json'
+const WRITER_SETTLEMENT_GRACE_MS = 40_000
 
 type MissingSessionBrief = { session: string; reason: string }
 export type SessionBriefStepResult = {
@@ -124,17 +125,25 @@ export async function briefOpenSessions(
 
   const controller = new AbortController()
   const deadlineAt = briefStepDeadline(startedAtMs, input.boundMs)
-  const outcomes = sessions.map(async (session): Promise<SessionBriefOutcome> => {
-    try {
-      await (
-        dependencies.write ??
-        ((candidate, signal) => writeSessionBrief(candidate.session, { signal }))
-      )(session, controller.signal)
-      return { session: session.session, status: 'briefed' }
-    } catch (error) {
-      return { session: session.session, status: 'missing', reason: errorText(error) }
-    }
+  const writers = sessions.map((session) => {
+    let outcome: SessionBriefOutcome | undefined
+    const promise = (async (): Promise<SessionBriefOutcome> => {
+      try {
+        await (
+          dependencies.write ??
+          ((candidate, signal) => writeSessionBrief(candidate.session, { signal }))
+        )(session, controller.signal)
+        return { session: session.session, status: 'briefed' }
+      } catch (error) {
+        return { session: session.session, status: 'missing', reason: errorText(error) }
+      }
+    })().then((settled) => {
+      outcome = settled
+      return settled
+    })
+    return { session: session.session, promise, outcome: () => outcome }
   })
+  const outcomes = writers.map((writer) => writer.promise)
   let deadlineElapsed!: () => void
   const deadline = new Promise<void>((resolve) => {
     deadlineElapsed = () => {
@@ -153,9 +162,28 @@ export async function briefOpenSessions(
     controller.abort()
     diagnostic = `session brief deadline could not be scheduled: ${errorText(error)}\nremedy: correct the machine timer failure, then retry ${PLATFORM_SLUG} machine sleep --if-idle`
   }
-  if (controller.signal.aborted) await Promise.all(outcomes)
+  let cancelSettlementGrace: () => void = () => {}
+  if (controller.signal.aborted) {
+    let settlementGraceElapsed!: () => void
+    const settlementGrace = new Promise<void>((resolve) => {
+      settlementGraceElapsed = resolve
+    })
+    try {
+      cancelSettlementGrace = (dependencies.scheduleDeadline ?? defaultScheduleDeadline)(
+        WRITER_SETTLEMENT_GRACE_MS,
+        settlementGraceElapsed,
+      )
+      await Promise.race([Promise.all(outcomes), settlementGrace])
+    } catch (error) {
+      diagnostic = diagnosticWith(
+        diagnostic,
+        `session brief writer settlement grace could not be scheduled: ${errorText(error)}\nremedy: correct the machine timer failure, then retry ${PLATFORM_SLUG} machine sleep --if-idle`,
+      )
+    }
+  }
   try {
     cancelDeadline()
+    cancelSettlementGrace()
   } catch (error) {
     diagnostic = diagnosticWith(
       diagnostic,
@@ -163,7 +191,15 @@ export async function briefOpenSessions(
     )
   }
 
-  const settled = await Promise.all(outcomes)
+  const settled = writers.map((writer): SessionBriefOutcome => {
+    const outcome = writer.outcome()
+    if (outcome) return outcome
+    return {
+      session: writer.session,
+      status: 'missing',
+      reason: `session brief writer for session ${writer.session} did not settle within ${WRITER_SETTLEMENT_GRACE_MS}ms after it was aborted\nremedy: inspect and stop its summarize run with ${PLATFORM_SLUG} run list and ${PLATFORM_SLUG} run stop <run>, then retry ${PLATFORM_SLUG} session brief ${writer.session}`,
+    }
+  })
   let result = sessionBriefStepResult(settled, startedAtMs, readNow(), diagnostic)
   try {
     writeMissing(result.missing)

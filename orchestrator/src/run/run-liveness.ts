@@ -54,15 +54,17 @@ type LiveRunRow = {
   harness_wall_bound_ms: number | null
 }
 
-/** Return the ids of runs whose shared process and session facts say they are alive. */
-export function liveRunIds(database: Database, now = Date.now()): Set<string> {
-  const rows = database
+function liveRunRows(database: Database): LiveRunRow[] {
+  return database
     .query(
       `SELECT record_id,status,pid,executor,session_id,started_at,harness_wall_bound_ms,
               (SELECT last_seen FROM session_seen WHERE session_id=run.session_id) session_last_seen
          FROM run WHERE status IN ('running','asking')`,
     )
     .all() as LiveRunRow[]
+}
+
+function liveRunIdsFromRows(rows: readonly LiveRunRow[], database: Database, now: number) {
   return new Set(
     rows
       .filter((row) =>
@@ -79,6 +81,21 @@ export function liveRunIds(database: Database, now = Date.now()): Set<string> {
         }),
       )
       .map((row) => row.record_id),
+  )
+}
+
+/** Return the ids of runs whose shared process and session facts say they are alive. */
+export function liveRunIds(database: Database, now = Date.now()): Set<string> {
+  return liveRunIdsFromRows(liveRunRows(database), database, now)
+}
+
+/** Return the ids of running (not asking) runs whose process and session facts say alive. */
+export function runningLiveRunIds(database: Database, now = Date.now()): Set<string> {
+  const rows = liveRunRows(database)
+  return liveRunIdsFromRows(
+    rows.filter((row) => row.status === 'running'),
+    database,
+    now,
   )
 }
 

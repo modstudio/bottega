@@ -18,6 +18,8 @@ PLATFORM_SLUG = os.path.basename(bottega_bin())
 
 def claude_harness_pid(start_pid=None, proc_root="/proc"):
     """Return the nearest Claude Code process in the hook's real ancestor chain."""
+    if not Path(proc_root).is_dir():
+        return os.getppid()
     pid = os.getppid() if start_pid is None else start_pid
     visited = set()
     while pid > 1 and pid not in visited:

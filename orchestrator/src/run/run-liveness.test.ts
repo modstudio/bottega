@@ -16,6 +16,7 @@ import {
   closeStaleChainQuestions,
   reapStale,
   repairAskingTurns,
+  runningLiveRunIds,
   STALE_QUESTION_SWEEP_INTERVAL_MS,
   staleQuestionSweepDue,
 } from './run-liveness.ts'
@@ -23,6 +24,29 @@ import { STALE_AFTER_MS } from './run-liveness-policy.ts'
 import { sharedGitConfigCheckSkipReason } from './shared-git-config-check.ts'
 
 const noSharedGitConfigCheck = () => null
+
+test('running live run ids exclude asking and dead running processes', () => {
+  const database = db()
+  const insert = database.query(
+    `INSERT INTO run
+      (record_id,number,started_at,agent,job,prompt_sha,prompt_bytes,prompt_head,status,pid,probe)
+     VALUES (?,(SELECT COALESCE(MAX(number),0)+1 FROM run),?,'codex','implement','x',1,'x',?,?,1)`,
+  )
+  const runningAlive = newRecordId()
+  const askingAlive = newRecordId()
+  const runningDead = newRecordId()
+  try {
+    insert.run(runningAlive, new Date().toISOString(), 'running', process.pid)
+    insert.run(askingAlive, new Date().toISOString(), 'asking', process.pid)
+    insert.run(runningDead, new Date().toISOString(), 'running', 2_147_483_647)
+
+    expect(runningLiveRunIds(database)).toEqual(new Set([runningAlive]))
+  } finally {
+    database
+      .query('DELETE FROM run WHERE record_id IN (?,?,?)')
+      .run(runningAlive, askingAlive, runningDead)
+  }
+})
 
 beforeEach(() => {
   spyOn(resourceOwnership, 'teardownTerminalRunResources').mockReturnValue({

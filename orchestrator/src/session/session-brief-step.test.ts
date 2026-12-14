@@ -90,6 +90,45 @@ test('the shared deadline aborts a hung writer and reports fake-clock elapsed ti
   ])
 })
 
+test('a writer that ignores abort is missing after the settlement grace', async () => {
+  let now = 1_000
+  const scheduled: Array<{ milliseconds: number; elapsed: () => void }> = []
+  const resultPromise = briefOpenSessions(
+    { boundMs: 5_000 },
+    {
+      list: () => [session('unsettled')],
+      write: async () => new Promise(() => {}),
+      now: () => now,
+      scheduleDeadline: (milliseconds, elapsed) => {
+        scheduled.push({ milliseconds, elapsed })
+        return () => {}
+      },
+      writeMissing: () => {},
+    },
+  )
+  expect(scheduled[0]?.milliseconds).toBe(5_000)
+  now = 6_000
+  scheduled[0]!.elapsed()
+  for (let turn = 0; turn < 5 && scheduled.length < 2; turn++) await Promise.resolve()
+  expect(scheduled[1]?.milliseconds).toBe(40_000)
+  now = 46_000
+  scheduled[1]!.elapsed()
+
+  const result = await resultPromise
+  expect(result.elapsedMs).toBe(45_000)
+  expect(result.missing).toEqual([
+    {
+      session: 'unsettled',
+      reason: expect.stringContaining(
+        `session brief writer for session unsettled did not settle within 40000ms after it was aborted`,
+      ),
+    },
+  ])
+  expect(result.missing[0]!.reason).toContain(
+    `retry ${PLATFORM_SLUG} session brief unsettled`,
+  )
+})
+
 test('listing and missing-file failures become diagnostics instead of throws', async () => {
   const result = await briefOpenSessions(
     { boundMs: 5_000 },

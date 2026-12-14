@@ -101,6 +101,24 @@ class SessionStartHook(unittest.TestCase):
                     self.assertEqual(process.returncode, 0, stderr)
                     self.assertEqual(int(stdout.strip()), process.pid)
 
+    def test_falls_back_to_parent_pid_when_proc_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            session_start.os, "getppid", return_value=27721
+        ):
+            missing_proc = str(Path(directory) / "no-proc")
+            self.assertEqual(
+                session_start.claude_harness_pid(proc_root=missing_proc), 27721
+            )
+
+    def test_existing_proc_without_claude_ancestor_returns_none(self):
+        with tempfile.TemporaryDirectory() as directory:
+            proc = Path(directory)
+            process = proc / "42"
+            process.mkdir()
+            (process / "cmdline").write_bytes(b"python\0probe.py\0")
+            (process / "status").write_text("Name:\tpython\nPPid:\t1\n")
+            self.assertIsNone(session_start.claude_harness_pid(42, proc))
+
     def test_skips_publication_with_remedy_when_no_claude_ancestor_exists(self):
         result = session_start.subprocess.CompletedProcess([], 0, "cursor 7 explore\n", "")
         with mock.patch.object(

@@ -327,6 +327,12 @@ test('session brief uses the newest keyed cursor and registered main checkout wh
     )
     .run(newRecordId(), 'fixture', registeredPath)
   const open = openSession('session-cursor-address')
+  open.presence = {
+    session: open.session,
+    project: null,
+    cwd: '/stale/presence/checkout',
+    currentTask: null,
+  }
   const inputs: SessionBriefInputs = {
     session: open,
     cursors: [
@@ -414,6 +420,55 @@ test('session brief uses the newest keyed cursor and registered main checkout wh
   })
   expect(written!.body).toContain('task: DEV-2851\nproject: fixture')
   database.close()
+})
+
+test('session brief refuses an unregistered cursor project despite an incomplete presence cwd', async () => {
+  const database = migratedTestDatabase()
+  const open = openSession('session-unregistered-cursor-address')
+  open.presence = {
+    session: open.session,
+    project: null,
+    cwd: '/stale/presence/checkout',
+    currentTask: null,
+  }
+  let dispatchCalls = 0
+
+  try {
+    await expect(
+      writeSessionBrief(open.session, {
+        database,
+        open: () => [open],
+        gather: async () => ({
+          session: open,
+          cursors: [
+            {
+              project: 'unregistered',
+              task: 'DEV-2851',
+              workflow: 'ship-task',
+              step: 3,
+              stepSlug: 'implement',
+              state: 'running',
+              awaitedQuestion: null,
+              updatedAt: '2026-12-13T12:00:00.000Z',
+            },
+          ],
+          context: [],
+          cleared: [],
+          transcriptPath: '/durable/transcript.jsonl',
+          transcriptExcerpt: 'latest work',
+        }),
+        dispatch: async () => {
+          dispatchCalls++
+          return 'unexpected'
+        },
+      }),
+    ).rejects.toThrow(
+      `register it with ${PLATFORM_SLUG} project add <checkout> --name unregistered, then retry ${PLATFORM_SLUG} session brief ${open.session}`,
+    )
+    expect(dispatchCalls).toBe(0)
+  } finally {
+    database.close()
+  }
 })
 
 test('session brief refuses incomplete presence when no open cursor has a task key', async () => {

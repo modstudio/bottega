@@ -271,10 +271,9 @@ function sessionBriefAddress(
       `session ${sessionId} has incomplete presence and no open workflow cursor with a task key\nremedy: compose a keyed workflow with ${PLATFORM_SLUG} workflow compose <workflow> --key <KEY>, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
     )
 
-  const useCursorAddress = !presence?.project || !presence.currentTask
-  const project = useCursorAddress ? cursor.project : presence.project!
-  const task = useCursorAddress ? cursor.task! : presence.currentTask!
-  const cwd = presence?.cwd ?? projectByName(project, database)?.path
+  const project = cursor.project
+  const task = cursor.task!
+  const cwd = projectByName(project, database)?.path
   if (!cwd)
     throw new Error(
       `session ${sessionId} brief project ${project} has no registered main checkout\nremedy: register it with ${PLATFORM_SLUG} project add <checkout> --name ${project}, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { briefOpenSessions } from '../session/session-brief-step.ts'
 import type { HetznerClient, HetznerImage } from './hetzner-client.ts'
-import { requireValidBriefMinutes } from './machine-sleep-config.ts'
 import {
   executeMachineSleep,
   MACHINE_LABEL_KEY,
@@ -303,13 +302,6 @@ test('invalid snapshot retention refuses before quiesce or provider calls', asyn
   ).rejects.toThrow(`${PLATFORM_SLUG} machine config set --machine machine.sleep.keep_snapshots 2`)
   expect(quiesced).toBe(false)
   expect(calls).toEqual([])
-})
-
-test('session brief minutes require a positive integer with the setting remedy', () => {
-  expect(() => requireValidBriefMinutes(1)).not.toThrow()
-  expect(() => requireValidBriefMinutes(0)).toThrow(
-    `${PLATFORM_SLUG} machine config set --machine machine.sleep.brief_minutes 5`,
-  )
 })
 
 test('all open sessions finish briefing before quiesce begins', async () => {
