@@ -5,9 +5,13 @@ import { startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { db, writableDb } from '../database/db.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
-import { changeIdentity, withGitDiffFile, zeroContextChangeIdentity } from './change-identity.ts'
+import {
+  changeIdentity,
+  type ReviewGitResult,
+  withGitDiffFile,
+  zeroContextChangeIdentity,
+} from './change-identity.ts'
 import { reviewLineageRunner } from './review-lineage-git.ts'
-import type { ReviewGitResult } from './review-lineage-git.ts'
 import type { CoverageGitRunner, ReviewChangeRange, RunRow } from './review-types.ts'
 
 export const targetGitEnvironment = (repo: string) =>

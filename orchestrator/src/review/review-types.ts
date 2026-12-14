@@ -1,7 +1,6 @@
 // concern: review-types
 
-import type { ChangeIdentityGitRunner } from './change-identity.ts'
-import type { ReviewGitResult } from './review-lineage-git.ts'
+import type { ChangeIdentityGitRunner, ReviewGitResult } from './change-identity.ts'
 import type { ReviewRole } from './review-role.ts'
 import type {
   ReviewCoverage,
