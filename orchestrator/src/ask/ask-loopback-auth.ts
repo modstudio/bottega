@@ -38,6 +38,16 @@ export function authenticateAskLoopbackSocket(
   expectedToken: string,
   timeoutMs = ASK_AUTH_PREAMBLE_TIMEOUT_MS,
 ): Promise<boolean> {
+  return authenticateLoopbackSocket(socket, expectedToken, tokenFromPreamble, timeoutMs)
+}
+
+/** Authenticate one bounded JSON-line loopback preamble without exposing its token. */
+export function authenticateLoopbackSocket(
+  socket: Socket,
+  expectedToken: string,
+  tokenFromLine: (line: Buffer) => string | null,
+  timeoutMs = ASK_AUTH_PREAMBLE_TIMEOUT_MS,
+): Promise<boolean> {
   if (!expectedToken) {
     socket.destroy()
     return Promise.resolve(false)
@@ -76,7 +86,7 @@ export function authenticateAskLoopbackSocket(
         finish(false)
         return
       }
-      const candidate = tokenFromPreamble(buffered.subarray(0, newline))
+      const candidate = tokenFromLine(buffered.subarray(0, newline))
       finish(
         candidate !== null && matchingToken(candidate, expectedToken),
         buffered.subarray(newline + 1),

@@ -17,12 +17,13 @@ import {
 export type ReaderProxyServer = {
   command: string
   args: string[]
+  env_vars?: readonly string[]
 }
 
 /** One project server shape a harness renderer accepts. */
 export type ProjectMcpServerEntry =
   | ReaderProxyServer
-  | { command: string; args: string[]; cwd: string }
+  | { command: string; args: string[]; cwd: string; env_vars?: readonly string[] }
   | { url: string }
 
 /** Build credential-free proxy launches for already-selected server names. */

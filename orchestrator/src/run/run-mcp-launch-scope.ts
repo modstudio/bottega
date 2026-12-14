@@ -32,6 +32,7 @@ import {
   type WriterProxyDecision,
   writerWithheld,
 } from '../sandbox/project-mcp-scope.ts'
+import type { McpRelayLaunch } from '../mcp/mcp-relay.ts'
 import { codexMcpMode } from './run-mcp-mode.ts'
 import { grokReaderServersForRun, projectMcpServerName } from './run-worker-home.ts'
 
@@ -183,6 +184,50 @@ export function projectSelectionForLaunch(
   selection: ProjectMcpSelection | null,
 ): ProjectMcpSelection | null {
   return usingMcp ? selection : null
+}
+
+export const MCP_RELAY_ENV_VARS = [
+  'BOTTEGA_MCP_RELAY_URL',
+  'BOTTEGA_RUN_TOKEN',
+  'HTTP_PROXY',
+  'http_proxy',
+  'NO_PROXY',
+  'no_proxy',
+] as const
+
+export type RelayedProjectMcpSelection = {
+  selection: ProjectMcpSelection
+  hostServers: Record<string, McpRelayLaunch>
+}
+
+/** Replace selected host MCP commands with the credential-free in-sandbox relay client. */
+export function relayProjectMcpSelection(
+  selection: ProjectMcpSelection,
+): RelayedProjectMcpSelection {
+  const servers: ProjectMcpSelection['servers'] = {}
+  const hostServers: Record<string, McpRelayLaunch> = {}
+  for (const [name, entry] of Object.entries(selection.servers)) {
+    if (!('command' in entry)) {
+      throw new Error(
+        `MCP relay refusal: server ${JSON.stringify(name)} is not rendered through ${PLATFORM_SLUG} mcp connect; declare it so it renders through ${PLATFORM_SLUG} mcp connect`,
+      )
+    }
+    const mcpIndex = entry.args.findIndex(
+      (value, index) => value === 'mcp' && entry.args[index + 1] === 'connect',
+    )
+    if (mcpIndex < 0 || entry.args[mcpIndex + 2] !== name) {
+      throw new Error(
+        `MCP relay refusal: server ${JSON.stringify(name)} is not rendered through ${PLATFORM_SLUG} mcp connect; declare it so it renders through ${PLATFORM_SLUG} mcp connect`,
+      )
+    }
+    hostServers[name] = { command: entry.command, args: [...entry.args] }
+    servers[name] = {
+      command: entry.command,
+      args: [...entry.args.slice(0, mcpIndex), 'mcp', 'relay', name],
+      env_vars: MCP_RELAY_ENV_VARS,
+    }
+  }
+  return { selection: { ...selection, servers } as ProjectMcpSelection, hostServers }
 }
 
 /**

@@ -20,6 +20,7 @@ import {
   declaredSelection,
   mergeLaunchMcpScopeLines,
   projectSelectionForLaunch,
+  relayProjectMcpSelection,
   withheldScopeLine,
   workerMcpLaunchScope,
   workerMcpLaunchSelection,
@@ -309,6 +310,46 @@ test('a run downgraded off MCP after the selection was decided attaches nothing 
   const downgraded = projectSelectionForLaunch(false, scope.projectSelection)
   expect(downgraded).toBeNull()
   expect(acpProjectMcpServers(downgraded)).toEqual([])
+})
+
+test('an srt selection relays each bottega connect entry and retains its host launch', () => {
+  const selection: ProjectMcpSelection = {
+    kind: 'reader',
+    servers: {
+      stopal: {
+        command: '/bin/bottega',
+        args: [
+          'mcp',
+          'connect',
+          'stopal',
+          '--policy',
+          'reader',
+          '--project',
+          'stopal',
+          '--tree',
+          '/runs/stopal',
+        ],
+      },
+    },
+    withheld: [],
+  }
+  const relayed = relayProjectMcpSelection(selection)
+  expect(relayed.hostServers.stopal).toEqual(selection.servers.stopal)
+  expect(relayed.selection.servers.stopal).toMatchObject({
+    command: '/bin/bottega',
+    args: ['mcp', 'relay', 'stopal'],
+    env_vars: expect.arrayContaining(['BOTTEGA_MCP_RELAY_URL', 'BOTTEGA_RUN_TOKEN']),
+  })
+})
+
+test('an srt selection refuses a server that bypasses bottega connect', () => {
+  expect(() =>
+    relayProjectMcpSelection({
+      kind: 'direct',
+      servers: { unsafe: { command: '/bin/unsafe', args: [], cwd: '/runs/tree' } },
+      withheld: [],
+    }),
+  ).toThrow('declare it so it renders through bottega mcp connect')
 })
 
 test('MCP off leaves every rendering empty', async () => {

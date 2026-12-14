@@ -8,11 +8,19 @@ import type { ProjectMcpSelection } from '../sandbox/project-mcp-scope.ts'
 /** Render the run's credential-free stdio MCP selections to ACP entries. */
 export function acpProjectMcpServers(
   selection: ProjectMcpSelection | null | undefined,
+  environment: Record<string, string | undefined> = {},
 ): acp.McpServer[] {
   if (!selection) return []
   return Object.entries(selection.servers).map(([name, server]) =>
     'command' in server
-      ? { name, command: server.command, args: server.args, env: [] }
+      ? {
+          name,
+          command: server.command,
+          args: server.args,
+          env: (server.env_vars ?? []).flatMap((name) =>
+            environment[name] ? [{ name, value: environment[name]! }] : [],
+          ),
+        }
       : { type: 'http' as const, name, url: server.url, headers: [] },
   )
 }

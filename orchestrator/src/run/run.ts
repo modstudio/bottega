@@ -37,6 +37,7 @@ import {
   storedMcpRequest,
 } from '../mcp/mcp-preflight.ts'
 import { namesSeenAt, probeMcpServer, storedMcpProbe } from '../mcp/mcp-probe.ts'
+import { type McpRelayLoopback, startMcpRelayLoopback } from '../mcp/mcp-relay.ts'
 import type { OutcomeStatus } from '../outcome.ts'
 import type { RunResourceObserver } from '../process-resource-sampler.ts'
 import { projectAt, projectByName, projectsIncludingRetired, stackAt } from '../project/projects.ts'
@@ -52,7 +53,11 @@ import * as rt from '../review/review-target.ts'
 import { pick } from '../route/route.ts'
 import { runningRunCountForHarness } from '../route/running-runs.ts'
 import { runTemporaryDirectory as tempDir } from '../run-owned-paths.ts'
-import { type CodexMcpCatalogue, codexMcpSetupHeader } from '../sandbox/codex-mcp-scope.ts'
+import {
+  type CodexMcpCatalogue,
+  codexMcpSetupHeader,
+  codexProjectServersFromSelection,
+} from '../sandbox/codex-mcp-scope.ts'
 import { decideCodexSandbox } from '../sandbox/codex-sandbox.ts'
 import {
   isWritingAcpRun,
@@ -60,6 +65,7 @@ import {
   resetSandbox,
   sandboxReasonPrefix,
   selectReadonlySandbox,
+  selectReadonlySandboxKind,
   srtLauncher,
 } from '../sandbox/sandbox.ts'
 import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
@@ -100,6 +106,7 @@ import { enforceRunMcpGrammar } from './run-mcp-grammar.ts'
 import {
   mergeLaunchMcpScopeLines,
   projectSelectionForLaunch,
+  relayProjectMcpSelection,
   workerMcpLaunchScope,
 } from './run-mcp-launch-scope.ts'
 import { prepareRunMcpPreflight, selectAgentAndPreflightMcp } from './run-mcp-main-stack.ts'
@@ -595,6 +602,8 @@ export async function run(
   }
   assertConfiguredGitGuard(gitConfigEnvironment, writableRoots)
   let [startupComplete, askLoopback]: [boolean, AskLoopback | null] = [false, null]
+  let mcpRelay: McpRelayLoopback | null = null
+  let relayEnvironment: Record<string, string> = {}
   const mcpLaunch = await workerMcpLaunchScope({
     agent: a,
     transport: transportName,
@@ -613,6 +622,32 @@ export async function run(
     try {
       const writingAcpAsk = acpWriter.prepareWritingAcpAsk(writingAcp, claim.id, runToken)
       askLoopback = writingAcpAsk.loopback
+      const sandboxKind = selectReadonlySandboxKind({
+        agent: name,
+        readsRepo: repoJob,
+        writesRepo: writesJob,
+        worktreePresent: Boolean(worktree?.path ?? isolatedCwd),
+        projectPresent: Boolean(runProject),
+        override: process.env.BOTTEGA_SANDBOX,
+        mcp: Boolean(mcpMode),
+        writingAcp,
+      })
+      if (
+        sandboxKind.sandbox === 'srt' &&
+        mcpLaunch.projectSelection &&
+        Object.keys(mcpLaunch.projectSelection.servers).length > 0
+      ) {
+        const relayed = relayProjectMcpSelection(mcpLaunch.projectSelection)
+        mcpRelay = await startMcpRelayLoopback(claim.id, runToken, relayed.hostServers)
+        relayEnvironment = { BOTTEGA_MCP_RELAY_URL: mcpRelay.url }
+        mcpLaunch.projectSelection = relayed.selection
+        mcpLaunch.codex = codexProjectServersFromSelection(
+          relayed.selection,
+          a.name,
+          transportName,
+        )
+        if (mcpLaunch.grok) mcpLaunch.grok = relayed.selection.servers
+      }
       sandboxSelection = selectReadonlySandbox({
         agent: name,
         readsRepo: repoJob,
@@ -629,6 +664,7 @@ export async function run(
         mcpAllowlist: mcpMode ? mcpLaunch.allowlist : [],
         writingAcp,
         sharedReader: worktree?.sharedReader === true,
+        relayAddress: mcpRelay ? new URL(mcpRelay.url).host : undefined,
         ...writingAcpAsk.sandbox,
       })
       const home = await prepareRecordedWorkerHome(db(), {
@@ -639,7 +675,10 @@ export async function run(
         path: runtimeDir,
         runNumber: claim.number,
         runToken,
-        environment: await endpoint.resolveEnvironment(gitConfigEnvironment),
+        environment: {
+          ...(await endpoint.resolveEnvironment(gitConfigEnvironment)),
+          ...relayEnvironment,
+        },
         grokEnvironment: grokMcpEnvironment,
         repoJob,
         writesJob,
@@ -799,6 +838,7 @@ export async function run(
     startupComplete = completeRunStartup()
   } finally {
     await acpWriter.disposeAskAfterStartup(askLoopback, startupComplete)
+    if (!startupComplete) await mcpRelay?.close()
   }
   const sharedGitConfigSnapshot = snapshotWritingRunSharedGitConfig({
     runId: claim.id,
@@ -954,6 +994,7 @@ export async function run(
           initialBoardNoticeIds: initialBoard.noticeIds,
           throttleConcurrency: () => runningRunCountForHarness('codex'),
           askLoopback,
+          mcpRelay,
           ...acpWriter.lifecycleFacts(writingAcp, checkpointContainment, brokerNeedsNetwork),
         }))
         if (failureKind === 'auth') {

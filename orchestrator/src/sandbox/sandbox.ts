@@ -415,6 +415,7 @@ export function writerProfile(input: {
   runtimeDir: string
   scratchDir: string
   askAddress: string
+  relayAddress?: string
   project: Project
   registeredProjects: readonly Project[]
   agent: string
@@ -444,6 +445,7 @@ export function writerProfile(input: {
       allowedDomains: [
         ...profile.network.allowedDomains.filter((entry) => !broadLoopback.has(entry)),
         input.askAddress,
+        ...(input.relayAddress ? [input.relayAddress] : []),
         ...gateAddresses,
       ],
       allowLocalBinding: false,
@@ -610,13 +612,6 @@ export function selectReadonlySandboxKind(input: {
       missingRoot: false,
     }
   }
-  if (input.mcp) {
-    return {
-      sandbox: 'host',
-      reason: 'MCP was requested; srt blocks MCP transports; run is unconfined',
-      missingRoot: false,
-    }
-  }
   if (!input.worktreePresent) {
     return { sandbox: 'srt', reason: null, missingRoot: true }
   }
@@ -640,6 +635,7 @@ export function selectReadonlySandbox(input: {
   environment?: ConfigEnvironment
   writingAcp?: boolean
   askAddress?: string
+  relayAddress?: string
   sharedReader?: boolean
   socketDenyPaths?: readonly string[]
 }): SandboxSelection {
@@ -677,6 +673,7 @@ export function selectReadonlySandbox(input: {
         runtimeDir: input.runtimeDir,
         scratchDir: input.scratchDir,
         askAddress: input.askAddress,
+        relayAddress: input.relayAddress,
         project: input.project,
         registeredProjects: input.registeredProjects,
         agent: input.agent,

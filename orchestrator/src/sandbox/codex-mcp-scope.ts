@@ -93,6 +93,7 @@ function codexServers(
             command: server.command,
             args: server.args,
             ...('cwd' in server ? { cwd: server.cwd } : {}),
+            ...(server.env_vars ? { env_vars: server.env_vars } : {}),
           }
   }
   return rendered
