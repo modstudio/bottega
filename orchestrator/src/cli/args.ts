@@ -557,6 +557,7 @@ export const CLI_COMMANDS = new Set([
   'tell',
   'test-substance',
   'tree',
+  'tunnels',
   'update',
   'wait',
   'waiting',

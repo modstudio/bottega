@@ -210,6 +210,12 @@ describe('tracked recipe refusal rules', () => {
     expect(recipeSchema.safeParse(recipe).success).toBe(true)
   })
 
+  test('accepts browser_host in a recipe step', () => {
+    const recipe = minimal()
+    recipe.create[0]!.run = { command: 'serve', args: ['--host', '{browser_host}'] }
+    expect(recipeSchema.safeParse(recipe).success).toBe(true)
+  })
+
   test('accepts compose.project only when the recipe declares Compose', () => {
     const step = {
       name: 'probe',
@@ -297,7 +303,7 @@ describe('tracked recipe refusal rules', () => {
         create: [],
       }).join('\n'),
     ).toContain(
-      'placeholder rule: string allocation "cookie" may use only {branch} {name} {base} {key} {seed} {path} {main} {index}',
+      'placeholder rule: string allocation "cookie" may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}',
     )
   })
 
@@ -322,7 +328,7 @@ describe('tracked recipe refusal rules', () => {
         create: [],
       }).join('\n'),
     ).toContain(
-      'placeholder rule: database allocation "app" may use only {branch} {name} {base} {key} {seed} {path} {main} {index}',
+      'placeholder rule: database allocation "app" may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}',
     )
   })
 

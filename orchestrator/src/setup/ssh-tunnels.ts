@@ -8,11 +8,13 @@ import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
+import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import {
   requireSystemdUserManager,
   systemdUserManagerAvailable,
 } from './setup-systemd-schedules.ts'
+import { pacAgentPresent, reconcileAutomaticProxy, reconcilePacAgent } from './ssh-tunnel-pac.ts'
 import {
   parseTunnels,
   type ResolvedSshTunnel,
@@ -22,6 +24,9 @@ import {
   SSH_TUNNEL_LAUNCHD_PREFIX,
   SSH_TUNNEL_SYSTEMD_PREFIX,
   type SshTunnel,
+  TUNNEL_PAC_NAME,
+  TUNNEL_PAC_SYSTEMD_UNIT,
+  TUNNEL_PAC_URL,
   tunnelAuthorizedKeysLine,
   tunnelLaunchdLabel,
   tunnelRemoteHostsLine,
@@ -29,7 +34,6 @@ import {
 } from './ssh-tunnels-policy.ts'
 
 const KEY_PREFIX = 'id_ed25519-'
-const PAC_NAME = 'proxy.pac'
 
 export type SshTunnelPlanFact = { tunnels: SshTunnel[]; residue: boolean }
 export type SshTunnelApplyResult = { changed: boolean; message: string | null }
@@ -45,6 +49,7 @@ export type SshTunnelApplyDependencies = {
   run(argv: string[]): CommandResult
   systemdUserManagerAvailable(): boolean
   loaded(kind: 'systemd' | 'launchd', identity: string): boolean
+  platformArgv: string[]
 }
 
 function tunnelStateDirectory(stateRoot: string): string {
@@ -52,20 +57,31 @@ function tunnelStateDirectory(stateRoot: string): string {
 }
 
 function proxyPacPath(stateRoot: string): string {
-  return join(stateRoot, PAC_NAME)
+  return join(stateRoot, TUNNEL_PAC_NAME)
 }
 
 function isManagedName(name: string, prefix: string, suffix: string): boolean {
   return name.startsWith(prefix) && name.endsWith(suffix)
 }
 
-function hasManagedNames(directory: string, prefix: string, suffix: string): boolean {
+function hasManagedNames(
+  directory: string,
+  prefix: string,
+  suffix: string,
+  excluded: (name: string) => boolean = () => false,
+): boolean {
   try {
-    return readdirSync(directory).some((name) => isManagedName(name, prefix, suffix))
+    return readdirSync(directory).some(
+      (name) => isManagedName(name, prefix, suffix) && !excluded(name),
+    )
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
     throw error
   }
+}
+
+function isTunnelSystemdUnit(name: string): boolean {
+  return name !== TUNNEL_PAC_SYSTEMD_UNIT
 }
 
 function supervisorDirectories(environment: Record<string, string | undefined>): {
@@ -90,9 +106,15 @@ export function gatherSshTunnelPlanFact(
     existsSync(proxyPacPath(stateRoot)) ||
     hasManagedNames(tunnelStateDirectory(stateRoot), KEY_PREFIX, '') ||
     (platform === 'linux' &&
-      hasManagedNames(systemdDirectory, SSH_TUNNEL_SYSTEMD_PREFIX, '.service')) ||
+      hasManagedNames(
+        systemdDirectory,
+        SSH_TUNNEL_SYSTEMD_PREFIX,
+        '.service',
+        (name) => !isTunnelSystemdUnit(name),
+      )) ||
     (platform === 'darwin' &&
-      hasManagedNames(launchdDirectory, SSH_TUNNEL_LAUNCHD_PREFIX, '.plist'))
+      hasManagedNames(launchdDirectory, SSH_TUNNEL_LAUNCHD_PREFIX, '.plist')) ||
+    pacAgentPresent(platform, systemdDirectory, launchdDirectory)
   return { tunnels, residue }
 }
 
@@ -109,6 +131,7 @@ function defaultDependencies(): SshTunnelApplyDependencies {
     which: (name) => Bun.which(name),
     run,
     systemdUserManagerAvailable,
+    platformArgv: bottegaEntryArgv(PLATFORM_SLUG),
     loaded: (kind, identity) => {
       if (kind === 'systemd') {
         const systemctl = Bun.which('systemctl')
@@ -272,7 +295,11 @@ async function reconcileSystemd(
   tunnels: readonly ResolvedSshTunnel[],
   deps: SshTunnelApplyDependencies,
 ): Promise<boolean> {
-  const installed = await managedNames(deps.systemdDirectory, SSH_TUNNEL_SYSTEMD_PREFIX, '.service')
+  const installed = await managedNames(
+    deps.systemdDirectory,
+    SSH_TUNNEL_SYSTEMD_PREFIX,
+    '.service',
+  ).then((names) => names.filter(isTunnelSystemdUnit))
   const desired = new Set(tunnels.map(({ name }) => tunnelSystemdUnitName(name)))
   if (!tunnels.length && !installed.length) return false
   const systemctl = requireSystemdUserManager({
@@ -382,17 +409,34 @@ export async function applySshTunnels(
     proxyPacPath(deps.stateRoot),
     tunnels.length ? renderTunnelProxyPac(tunnels) : null,
   )
+  const pacAgentChanged = await reconcilePacAgent(tunnels.length > 0, deps)
+  const automaticProxy = await reconcileAutomaticProxy(tunnels.length > 0, deps)
   const keysChanged = await removeDroppedKeys(directory, tunnels)
-  if (!tunnels.length) return { changed: unitsChanged || pacChanged || keysChanged, message: null }
+  if (!tunnels.length)
+    return {
+      changed:
+        unitsChanged || pacChanged || pacAgentChanged || automaticProxy.changed || keysChanged,
+      message: null,
+    }
   const lines = resolved.tunnels.flatMap((tunnel) => [
     `${tunnel.name} authorized_keys: ${tunnelAuthorizedKeysLine(tunnel, tunnel.publicKey)}`,
     `${tunnel.name} remote /etc/hosts: ${tunnelRemoteHostsLine(tunnel)}`,
   ])
+  if (automaticProxy.set.length)
+    lines.push(`Automatic proxy set to ${TUNNEL_PAC_URL} for: ${automaticProxy.set.join(', ')}`)
+  for (const service of automaticProxy.left)
+    lines.push(`Automatic proxy left unchanged for ${service.name}: ${service.url}`)
   lines.push(
-    `Set the browser proxy auto-config URL to file://${proxyPacPath(deps.stateRoot)}; Firefox also requires network.proxy.socks_remote_dns=true`,
+    `For a browser with its own proxy setting, use ${TUNNEL_PAC_URL}; Firefox also requires network.proxy.socks_remote_dns=true`,
   )
   return {
-    changed: resolved.changed || unitsChanged || pacChanged || keysChanged,
+    changed:
+      resolved.changed ||
+      unitsChanged ||
+      pacChanged ||
+      pacAgentChanged ||
+      automaticProxy.changed ||
+      keysChanged,
     message: lines.join('\n'),
   }
 }

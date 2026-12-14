@@ -17,7 +17,7 @@ type WorktreeCreateArg =
   | string
   | {
       value: string
-      omitWhenEmpty: 'branch' | 'name' | 'base' | 'seed' | 'key' | 'path'
+      omitWhenEmpty: 'branch' | 'name' | 'base' | 'seed' | 'key' | 'path' | 'browser_host'
     }
   | {
       expand: 'seed'
@@ -38,7 +38,7 @@ export type WorktreeCreate =
       pipeline: string
     }
 
-const CREATE_VARS = new Set(['branch', 'name', 'base', 'seed', 'key', 'path'])
+const CREATE_VARS = new Set(['branch', 'name', 'base', 'seed', 'key', 'path', 'browser_host'])
 
 function placeholders(template: string): string[] {
   return [...template.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!)
@@ -486,7 +486,7 @@ export function fillTool(template: string, vars: Record<string, string>): string
 /** Capabilities declared by structured argv, never inferred from shell text. */
 export function createHasPlaceholder(
   create: WorktreeCreate | string | undefined,
-  variable: 'branch' | 'name' | 'base' | 'seed' | 'key' | 'path',
+  variable: 'branch' | 'name' | 'base' | 'seed' | 'key' | 'path' | 'browser_host',
 ): boolean {
   // Legacy rows remain readable during the register migration. Registration
   // still refuses this shape; this substring inference exists only on the

@@ -125,6 +125,7 @@ describe('tracked recipe lifecycle planning', () => {
         main: '/main',
         label: 'orch.run=2',
         treeExists: true,
+        browserHost: 'localhost',
         compose: { projectName: 'Example App', rootRunId: '2' },
         allocations: {
           index: 3,

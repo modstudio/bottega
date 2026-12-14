@@ -22,11 +22,12 @@ import {
   cloneProvisionRecorder,
   measureProvisioningPhase,
 } from '../worktree/provisioning-measurement.ts'
-import { type ProvisionSkip, provisionWorktree } from '../worktree/worktree-provision.ts'
+import { provisionWorktree } from '../worktree/worktree-provision.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { type ComposeSpawn, createCompose, downCompose } from './compose-provision.ts'
 import { composeProjectName } from './compose-provision-plan.ts'
 import { createProvisionedDatabases, dropProvisionedDatabases } from './database-provision.ts'
+import { recipeBrowserHost } from './recipe-browser-host.ts'
 import { assertRecipeExecutables } from './recipe-executable-preflight.ts'
 import {
   compensationPlan,
@@ -530,6 +531,7 @@ export type TrackedCreateInput = {
   name: string
   path: string
   projectName?: string
+  browserHost: string
   attribute(worktree: Worktree): void
   verify(worktree: Worktree): void
   remove(worktree: Worktree): { removed: boolean; detail: string }
@@ -562,6 +564,7 @@ function prepareTrackedCreate(
     seed: input.seed ?? '',
     path: input.path,
     main: input.repoRoot,
+    browser_host: input.browserHost,
   }
   const allocationAttempt = allocator.allocate({
     runId: input.runId,
@@ -703,9 +706,7 @@ function createTrackedCompose(input: {
 
 function prepareTrackedWorktreeAdd(input: TrackedCreateInput, branch: string, path: string): void {
   mkdirSync(dirname(path), { recursive: true })
-  if (!input.detached && !input.existingBranch) {
-    assertBranchRefMayBeCreated(input.repoRoot, branch)
-  }
+  if (!input.detached && !input.existingBranch) assertBranchRefMayBeCreated(input.repoRoot, branch)
 }
 
 /** Build the one git worktree-add shape used by every tracked creation form. */
@@ -717,10 +718,6 @@ export function trackedWorktreeAddArgv(input: TrackedWorktreeAddInput): string[]
  * Missing optional sources are expected; retain diagnostics for every other
  * provisioning skip.
  */
-function reportedProvisionSkips(skipped: readonly ProvisionSkip[]): ProvisionSkip[] {
-  return skipped.filter((entry) => entry.reason !== 'missing source')
-}
-
 export function createTrackedRecipe(
   input: TrackedCreateInput,
   runStep: StepRunner = kernelRunStep,
@@ -765,7 +762,7 @@ export function createTrackedRecipe(
   const context = { treeRoot: path, vars }
   try {
     const skipped = provisionTrackedDependencies(input, path, snapshot)
-    for (const entry of reportedProvisionSkips(skipped)) {
+    for (const entry of skipped.filter((entry) => entry.reason !== 'missing source')) {
       console.error(`orch: provision skipped "${entry.path}": ${entry.reason}`)
     }
   } catch (error) {
@@ -941,6 +938,7 @@ function runTrackedTeardown(input: {
       main: worktree.repoRoot,
       label: orchRunLabelForRun(stored.rootRunId ?? readSnapshot(runId).rootRunId),
       treeExists,
+      browserHost: recipeBrowserHost(),
       allocations: stored.snapshot.allocations,
       compose: composeVariableIdentity(
         stored.snapshot.recipe,

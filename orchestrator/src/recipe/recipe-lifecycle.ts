@@ -56,6 +56,7 @@ export function teardownVars(input: {
   main: string
   label: string
   treeExists: boolean
+  browserHost: string
   compose?: { projectName: string; rootRunId: string }
   allocations?: {
     index: number
@@ -74,6 +75,7 @@ export function teardownVars(input: {
     main: input.main,
     label: input.label,
     tree_exists: String(input.treeExists),
+    browser_host: input.browserHost,
     ...(input.compose
       ? {
           'compose.project': composeProjectName(input.compose.projectName, input.compose.rootRunId),

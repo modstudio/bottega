@@ -18,6 +18,12 @@ const boundary = (
 
 export const recipeBoundarySpecs: ImportBoundary[] = [
   boundary(
+    'recipe-browser-host-boundary',
+    'orchestrator/src/recipe/recipe-browser-host.ts',
+    ['../../../shared/machine-config.ts'],
+    'Keep machine-owned recipe lifecycle context independent of execution, persistence, and filesystem adapters.',
+  ),
+  boundary(
     'recipe-lifecycle-boundary',
     'orchestrator/src/recipe/recipe-lifecycle.ts',
     [

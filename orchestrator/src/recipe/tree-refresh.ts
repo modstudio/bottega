@@ -17,6 +17,7 @@ import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invar
 import { projectAt, resolvedWorktreeTool } from '../project/projects.ts'
 import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
+import { recipeBrowserHost } from './recipe-browser-host.ts'
 import { assertRecipeExecutables } from './recipe-executable-preflight.ts'
 import { teardownVars } from './recipe-lifecycle.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
@@ -202,6 +203,7 @@ export function refreshStepContext(input: {
   branch: string
   head: string
   owner: RefreshOwner | null
+  browserHost: string
 }): StepContext {
   const { owner } = input
   if (!owner?.snapshot) {
@@ -216,6 +218,7 @@ export function refreshStepContext(input: {
         main: input.main,
         label: '',
         treeExists: true,
+        browserHost: input.browserHost,
       }),
     }
   }
@@ -230,6 +233,7 @@ export function refreshStepContext(input: {
       main: input.main,
       label: orchRunLabelForRun(owner.rootRunId),
       treeExists: true,
+      browserHost: input.browserHost,
       allocations: owner.snapshot.allocations,
       compose: input.recipe.compose
         ? { projectName: input.projectName, rootRunId: owner.rootRunId }
@@ -362,6 +366,7 @@ function refreshWorktree(target: ReturnType<typeof registeredRefreshTarget>): st
       branch,
       head: git(['rev-parse', 'HEAD'], treeRoot),
       owner,
+      browserHost: recipeBrowserHost(),
     }),
     runStep,
   )

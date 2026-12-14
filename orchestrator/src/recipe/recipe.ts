@@ -25,6 +25,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { recipeBrowserHost } from './recipe-browser-host.ts'
 
 /**
  * How a worktree gets a database of its own.
@@ -260,6 +261,7 @@ export function teardownRecipe(
     path: worktreePath,
     port,
     name: worktreePath.split('/').pop() ?? '',
+    browser_host: recipeBrowserHost(),
   }
   if (recipe.stop) {
     const stopped = sh(fill(recipe.stop, vars), processCwd, {

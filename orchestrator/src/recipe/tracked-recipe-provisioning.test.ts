@@ -53,6 +53,7 @@ test('records declared dependencies once and clone mechanisms separately', () =>
       branch: `DEV-1492-orch-${runId}`,
       name: `orch-${runId}`,
       path,
+      browserHost: 'localhost',
       attribute() {},
       verify() {},
       remove: () => ({ removed: false, detail: 'unused' }),

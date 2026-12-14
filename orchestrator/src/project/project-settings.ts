@@ -37,6 +37,10 @@ export type WorktreeTool = {
    * whole point of a project being able to adopt this rather than write its
    * fourth several-hundred-line worktree script.
    */
+  /**
+   * Command templates may use `{path}`, `{base}`, `{branch}`, and `{browser_host}`.
+   * The browser host comes from machine.browser_host and defaults to localhost.
+   */
   create?: WorktreeCreate
   /**
    * Optionally provisions a detached shared clone that borrows the main

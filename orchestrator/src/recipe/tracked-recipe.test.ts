@@ -141,6 +141,7 @@ describe('tracked recipe execution', () => {
         branch: `DEV-1067-orch-${runId}`,
         name: `orch-${runId}`,
         path,
+        browserHost: 'localhost',
         attribute() {},
         verify() {},
         remove: () => ({ removed: false, detail: 'unused' }),
@@ -218,6 +219,7 @@ describe('tracked recipe execution', () => {
         branch,
         name: `orch-${runId}`,
         path,
+        browserHost: 'localhost',
         attribute(worktree) {
           database
             .query('UPDATE run SET cwd=?,worktree=?,branch=?,minted_branch=? WHERE record_id=?')

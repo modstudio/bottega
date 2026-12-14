@@ -46,7 +46,17 @@ const provisionEntrySchema = strictObject({
   }
 })
 
-const placeholderName = z.enum(['branch', 'name', 'base', 'seed', 'key', 'path', 'main', 'index'])
+const placeholderName = z.enum([
+  'branch',
+  'name',
+  'base',
+  'seed',
+  'key',
+  'path',
+  'main',
+  'index',
+  'browser_host',
+])
 
 const worktreeCreateArgSchema = z.union([
   z.string(),
@@ -90,7 +100,7 @@ const allocationsSchema = strictObject({
   strings: z
     .record(z.string(), z.string())
     .describe(
-      'Named claimed string values. Templates may use only {branch} {name} {base} {key} {seed} {path} {main} {index}; include {index} when simultaneous worktrees could otherwise collide.',
+      'Named claimed string values. Templates may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}; include {index} when simultaneous worktrees could otherwise collide.',
     )
     .optional(),
 })
@@ -226,6 +236,7 @@ const STATIC_PLACEHOLDERS = new Set([
   'index',
   'label',
   'tree_exists',
+  'browser_host',
   'compose.project',
 ])
 const ALLOCATION_STATIC_PLACEHOLDERS = new Set(
@@ -412,7 +423,7 @@ function validateAllocationTemplate(
     context.addIssue({
       code: 'custom',
       path: ['allocate', allocation === 'string' ? 'strings' : 'databases', name],
-      message: `placeholder rule: ${allocation} allocation "${name}" may use only {branch} {name} {base} {key} {seed} {path} {main} {index}`,
+      message: `placeholder rule: ${allocation} allocation "${name}" may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}`,
     })
   }
 }

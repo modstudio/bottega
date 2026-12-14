@@ -1,11 +1,15 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
+  automaticProxyActions,
   parseTunnels,
   type ResolvedSshTunnel,
   renderTunnelLaunchdPlist,
   renderTunnelProxyPac,
   renderTunnelSystemdUnit,
+  TUNNEL_PAC_LAUNCHD_LABEL,
+  TUNNEL_PAC_SYSTEMD_UNIT,
+  TUNNEL_PAC_URL,
   tunnelAuthorizedKeysLine,
   tunnelLaunchdLabel,
   tunnelRemoteHostsLine,
@@ -55,6 +59,37 @@ test('derives unit identities and renders both supervisor definitions', () => {
   expect(plist).toContain('<string>com.user.tunnel.gx10</string>')
   expect(plist).toContain('<string>127.0.0.1:1081</string>')
   expect(plist).toContain('<integer>30</integer>')
+})
+
+test('PAC identity is excluded from bounded tunnel ownership and proxy changes preserve other URLs', () => {
+  expect(TUNNEL_PAC_LAUNCHD_LABEL.startsWith('com.user.tunnel.')).toBe(false)
+  expect(TUNNEL_PAC_SYSTEMD_UNIT).not.toBe(tunnelSystemdUnitName('pac'))
+  expect(TUNNEL_PAC_SYSTEMD_UNIT.startsWith(`${PLATFORM_SLUG}-tunnel-`)).toBe(false)
+  expect(
+    automaticProxyActions(
+      [
+        { name: 'Ethernet', url: '' },
+        { name: 'Wi-Fi', url: 'file:///state/proxy.pac' },
+        { name: 'VPN', url: 'https://other.example/proxy.pac' },
+      ],
+      true,
+      'file:///state/proxy.pac',
+    ),
+  ).toEqual([
+    { kind: 'set', name: 'Ethernet' },
+    { kind: 'set', name: 'Wi-Fi' },
+    { kind: 'leave', name: 'VPN', url: 'https://other.example/proxy.pac' },
+  ])
+  expect(
+    automaticProxyActions(
+      [
+        { name: 'Ethernet', url: TUNNEL_PAC_URL },
+        { name: 'VPN', url: 'https://other.example/proxy.pac' },
+      ],
+      false,
+      'file:///state/proxy.pac',
+    ),
+  ).toEqual([{ kind: 'clear', name: 'Ethernet' }])
 })
 
 test('renders remote setup lines and an exact-name PAC for two hosts', () => {

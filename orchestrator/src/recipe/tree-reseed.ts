@@ -7,6 +7,7 @@ import { db, sessionId } from '../database/db.ts'
 import { recordedChainRootsForWorktree } from '../dispatch/dispatch-preflight.ts'
 import { git } from '../git/git-environment.ts'
 import { withWorktreeLease } from '../project/project-lock.ts'
+import { recipeBrowserHost } from './recipe-browser-host.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
 import { runStep } from './recipe-step.ts'
@@ -87,6 +88,7 @@ function reseedTree(path: string, requestedSeed: string | undefined): string[] {
     branch,
     head: git(['rev-parse', 'HEAD'], treeRoot),
     owner,
+    browserHost: recipeBrowserHost(),
   })
   context.vars.seed = seed
   const result = runStep(reseed, context)
