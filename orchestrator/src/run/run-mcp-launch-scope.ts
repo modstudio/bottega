@@ -18,7 +18,11 @@ import {
   workerGrantedDeclaredServers,
 } from '../project/projects.ts'
 import { type CodexMcpScope, codexProjectServersFromSelection } from '../sandbox/codex-mcp-scope.ts'
-import { type ProjectMcpServerEntry, projectProxyServers } from '../sandbox/mcp-reader-scope.ts'
+import {
+  type ProjectMcpServerEntry,
+  projectProxyServers,
+  relayedProjectProxyArgs,
+} from '../sandbox/mcp-reader-scope.ts'
 import {
   type HeaderMismatchDiagnostic,
   headerMismatchFindings,
@@ -207,23 +211,18 @@ export type RelayedProjectMcpSelection = {
 export function relayProjectMcpSelection(
   selection: ProjectMcpSelection,
 ): RelayedProjectMcpSelection {
-  const servers: ProjectMcpSelection['servers'] = {}
-  const hostServers: Record<string, { command: string; args: string[] }> = {}
+  const servers: ProjectMcpSelection['servers'] = Object.create(null)
+  const hostServers: Record<string, { command: string; args: string[] }> = Object.create(null)
   for (const [name, entry] of Object.entries(selection.servers)) {
-    const mcpIndex =
-      'command' in entry
-        ? entry.args.findIndex(
-            (value, index) => value === 'mcp' && entry.args[index + 1] === 'connect',
-          )
-        : -1
-    if (!('command' in entry) || mcpIndex < 0 || entry.args[mcpIndex + 2] !== name) {
+    const relayArgs = relayedProjectProxyArgs(entry, name)
+    if (!('command' in entry) || !relayArgs) {
       servers[name] = entry
       continue
     }
     hostServers[name] = { command: entry.command, args: [...entry.args] }
     servers[name] = {
       command: entry.command,
-      args: [...entry.args.slice(0, mcpIndex), 'mcp', 'relay', name],
+      args: relayArgs,
       env_vars: MCP_RELAY_ENV_VARS,
     }
   }

@@ -103,11 +103,3 @@ export function prepareWritingAcpAsk(
     sandbox: { askAddress: new URL(loopback.url).host },
   }
 }
-
-/** The startup scope owns the listener until control transfers to runLive. */
-export async function disposeAskAfterStartup(
-  loopback: AskLoopback | null,
-  startupComplete: boolean,
-): Promise<void> {
-  if (!startupComplete) await loopback?.close()
-}

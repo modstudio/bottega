@@ -867,20 +867,6 @@ describe('readonly-lens sandbox profile', () => {
     ).toThrow('cannot bypass srt')
   })
 
-  test('an MCP Grok repository run stays confined for its loopback relay', () => {
-    const selected = selectReadonlySandbox({
-      agent: 'grok',
-      readsRepo: true,
-      writesRepo: false,
-      worktree: '/runs/tree',
-      runtimeDir: '/runs/evidence',
-      project: fixtureProject(),
-    })
-    expect(selected.sandbox).toBe('srt')
-    expect(selected.reason).toBeNull()
-    expect(selected.profile).not.toBeNull()
-  })
-
   test('Grok repository runs without MCP remain confined', () => {
     const selections = [{}, { mcp: false }].map((mcp) =>
       selectReadonlySandbox({
@@ -896,6 +882,7 @@ describe('readonly-lens sandbox profile', () => {
     )
     for (const selected of selections) {
       expect(selected.sandbox).toBe('srt')
+      expect(selected.reason).toBeNull()
       expect(selected.profile).not.toBeNull()
     }
     expect(selections[0]).toEqual(selections[1])

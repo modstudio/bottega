@@ -147,6 +147,7 @@ import {
   recordSharedGitConfigSnapshotFailure,
   snapshotWritingRunSharedGitConfig,
 } from './shared-git-config.ts'
+import { disposeStartupLoopback } from './startup-loopback.ts'
 
 type RunDependencies = { renewTaskClaim?: RenewTaskClaim }
 
@@ -791,8 +792,8 @@ export async function run(
     }
     startupComplete = completeRunStartup()
   } finally {
-    await acpWriter.disposeAskAfterStartup(askLoopback, startupComplete)
-    await relay.disposeMcpRelayAfterStartup(mcpRelay, startupComplete)
+    await disposeStartupLoopback(askLoopback, startupComplete)
+    await disposeStartupLoopback(mcpRelay, startupComplete)
   }
   const sharedGitConfigSnapshot = snapshotWritingRunSharedGitConfig({
     runId: claim.id,
@@ -1080,6 +1081,10 @@ export async function run(
       })
     })()
   } finally {
-    releaseCloseOutLease()
+    try {
+      await mcpRelay?.close()
+    } finally {
+      releaseCloseOutLease()
+    }
   }
 }

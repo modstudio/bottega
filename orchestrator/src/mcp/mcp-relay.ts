@@ -4,8 +4,14 @@
  * host while forwarding only MCP bytes to one authenticated run loopback.
  */
 import { startParentBound } from '../../../shared/bounded-process.ts'
-import { startRunLoopbackServer } from '../ask/ask-loopback-auth.ts'
-import { decideAskLoopbackConnection, openAskLoopbackSocket } from '../ask/ask-loopback-client.ts'
+import {
+  decideRunLoopbackConnection,
+  forwardStdioToLoopback,
+  openRunLoopbackSocket,
+  parseRunLoopbackPreamble,
+  startRunLoopbackServer,
+} from '../loopback/run-loopback.ts'
+import { sanitizeProbeError } from './mcp-probe.ts'
 
 export type McpRelayLaunch = { command: string; args: string[] }
 
@@ -17,29 +23,20 @@ export type McpRelayLoopback = {
 export const MCP_RELAY_MAX_LIVE_CHILDREN_PER_SERVER = 2
 
 type McpRelayPreamble = { runToken: string; server: string }
+const MCP_RELAY_PREAMBLE_KEY = 'bottega_mcp_relay'
+const MCP_RELAY_URL_REFUSAL =
+  'BOTTEGA_MCP_RELAY_URL must name a tcp://127.0.0.1:<port> endpoint; re-dispatch the run from current main'
 
 export function mcpRelayPreamble(runToken: string, server: string): string {
-  return `${JSON.stringify({ bottega_mcp_relay: { run_token: runToken, server } })}\n`
+  return `${JSON.stringify({ [MCP_RELAY_PREAMBLE_KEY]: { run_token: runToken, server } })}\n`
 }
 
 function relayPreamble(line: Buffer): McpRelayPreamble | null {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(line.toString('utf8'))
-  } catch {
-    return null
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
-  const outer = parsed as Record<string, unknown>
-  if (Object.keys(outer).length !== 1) return null
-  const relay = outer.bottega_mcp_relay
-  if (!relay || typeof relay !== 'object' || Array.isArray(relay)) return null
-  const inner = relay as Record<string, unknown>
-  return Object.keys(inner).length === 2 &&
-    typeof inner.run_token === 'string' &&
-    typeof inner.server === 'string'
-    ? { runToken: inner.run_token, server: inner.server }
-    : null
+  const parsed = parseRunLoopbackPreamble(line, MCP_RELAY_PREAMBLE_KEY, [
+    'run_token',
+    'server',
+  ] as const)
+  return parsed ? { runToken: parsed.run_token, server: parsed.server } : null
 }
 
 /** Start the host-owned side of a confined run's project MCP relay. */
@@ -59,7 +56,7 @@ export async function startMcpRelayLoopback(
       return parsed ? { runToken: parsed.runToken, context: parsed.server } : null
     },
     onAuthenticatedSocket: (socket, requestedServer) => {
-      const launch = servers[requestedServer]
+      const launch = Object.hasOwn(servers, requestedServer) ? servers[requestedServer] : undefined
       if (!launch) {
         socket.destroy()
         return
@@ -106,20 +103,27 @@ export async function startMcpRelayLoopback(
         .pipeTo(
           new WritableStream({
             write: (chunk) => {
-              process.stderr.write(chunk)
+              const secrets = [token, ...Object.values(environment)].filter(
+                (value): value is string => typeof value === 'string' && value.length >= 8,
+              )
+              process.stderr.write(sanitizeProbeError(Buffer.from(chunk).toString('utf8'), secrets))
             },
           }),
         )
         .catch(() => {})
     },
   })
+  let closePromise: Promise<void> | null = null
   return {
     url: loopback.url,
-    close: async () => {
-      const closingChildren = [...children]
-      for (const child of closingChildren) child.kill()
-      await loopback.close()
-      await Promise.allSettled(closingChildren.map((child) => child.exited))
+    close: () => {
+      closePromise ??= (async () => {
+        const closingChildren = [...children]
+        for (const child of closingChildren) child.kill()
+        await loopback.close()
+        await Promise.allSettled(closingChildren.map((child) => child.exited))
+      })()
+      return closePromise
     },
   }
 }
@@ -132,26 +136,22 @@ export async function connectMcpRelay(server: string): Promise<void> {
   const token = process.env.BOTTEGA_RUN_TOKEN
   if (!token)
     throw new Error('BOTTEGA_RUN_TOKEN is required; re-dispatch the run from current main')
-  const connection = decideAskLoopbackConnection({
+  const connection = decideRunLoopbackConnection({
     platform: process.platform,
-    askUrl: url,
+    urlValue: url,
     endpointName: 'BOTTEGA_MCP_RELAY_URL',
+    endpointRefusal: MCP_RELAY_URL_REFUSAL,
     HTTP_PROXY: process.env.HTTP_PROXY,
     http_proxy: process.env.http_proxy,
   })
-  const socket = await openAskLoopbackSocket(connection)
+  const socket = await openRunLoopbackSocket(connection, (host, port, status) =>
+    new Error(
+      `MCP relay proxy CONNECT through ${host}:${port} failed with status ${String(status ?? 'unknown')}; re-dispatch the run`,
+    ),
+  )
   socket.write(mcpRelayPreamble(token, server))
-  let receivedMcpBytes = false
-  socket.on('data', () => {
-    receivedMcpBytes = true
-  })
-  process.stdin.pipe(socket)
-  socket.pipe(process.stdout)
-  await new Promise<void>((resolve, reject) => {
-    socket.once('close', () => {
-      if (receivedMcpBytes) resolve()
-      else reject(new Error('MCP relay closed before accepting the handshake; re-dispatch the run'))
-    })
-    socket.once('error', reject)
-  })
+  await forwardStdioToLoopback(
+    socket,
+    () => new Error('MCP relay closed before accepting the handshake; re-dispatch the run'),
+  )
 }

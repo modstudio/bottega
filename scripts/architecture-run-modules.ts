@@ -115,6 +115,10 @@ export const runModuleSpecs = [
     ],
   },
   {
+    file: 'orchestrator/src/run/startup-loopback.ts',
+    allowed: [],
+  },
+  {
     file: 'orchestrator/src/run/stopped-worktree-decision.ts',
     allowed: [],
   },

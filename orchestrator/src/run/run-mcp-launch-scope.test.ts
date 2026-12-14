@@ -7,7 +7,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import type { Agent } from '../agent/agents.ts'
 import { type Project, upsertProject } from '../project/projects.ts'
-import { PROJECT_RELATIVE_NO_TREE_REASON } from '../sandbox/mcp-reader-scope.ts'
+import { PROJECT_RELATIVE_NO_TREE_REASON, projectProxyServers } from '../sandbox/mcp-reader-scope.ts'
 import {
   PROJECT_MCP_WRITER_TOOLS_ADVICE,
   PROJECT_MCP_WRITER_WITHHELD_ADVICE,
@@ -314,33 +314,23 @@ test('a run downgraded off MCP after the selection was decided attaches nothing 
 })
 
 test(`an srt selection relays each ${PLATFORM_SLUG} connect entry and retains its host launch`, () => {
+  const proxies = projectProxyServers(['stopal'], 'reader', 'stopal', '/runs/stopal')
   const selection: ProjectMcpSelection = {
     kind: 'reader',
-    servers: {
-      stopal: {
-        command: `/bin/${PLATFORM_SLUG}`,
-        args: [
-          'mcp',
-          'connect',
-          'stopal',
-          '--policy',
-          'reader',
-          '--project',
-          'stopal',
-          '--tree',
-          '/runs/stopal',
-        ],
-      },
-    },
+    servers: proxies,
     withheld: [],
   }
   const relayed = relayProjectMcpSelection(selection)
   expect(relayed.hostServers.stopal).toEqual(selection.servers.stopal)
   expect(relayed.selection.servers.stopal).toMatchObject({
-    command: `/bin/${PLATFORM_SLUG}`,
-    args: ['mcp', 'relay', 'stopal'],
+    command: proxies.stopal!.command,
     env_vars: expect.arrayContaining(['BOTTEGA_MCP_RELAY_URL', 'BOTTEGA_RUN_TOKEN']),
   })
+  expect((relayed.selection.servers.stopal as { args: string[] }).args.slice(-3)).toEqual([
+    'mcp',
+    'relay',
+    'stopal',
+  ])
 })
 
 test(`an srt selection relays only ${PLATFORM_SLUG} connect entries in a mixed selection`, () => {
@@ -356,7 +346,7 @@ test(`an srt selection relays only ${PLATFORM_SLUG} connect entries in a mixed s
     withheld: [],
   })
 
-  expect(relayed.hostServers).toEqual({
+  expect({ ...relayed.hostServers }).toEqual({
     connected: { command: `/bin/${PLATFORM_SLUG}`, args: ['mcp', 'connect', 'connected'] },
   })
   expect(relayed.selection.servers.connected).toMatchObject({ args: ['mcp', 'relay', 'connected'] })

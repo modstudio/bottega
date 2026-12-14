@@ -206,10 +206,9 @@ export const mcpModules: McpModule[] = [
     './mcp-worker-access.ts',
   ]),
   module('orchestrator/src/mcp/mcp-relay.ts', [
-    'node:net',
     '../../../shared/bounded-process.ts',
-    '../ask/ask-loopback-auth.ts',
-    '../ask/ask-loopback-client.ts',
+    '../loopback/run-loopback.ts',
+    './mcp-probe.ts',
   ]),
   module('orchestrator/src/mcp/mcp-reader-policy.ts', []),
   module('orchestrator/src/mcp/mcp-worker-access.ts', [

@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 import { createConnection, type Socket } from 'node:net'
 import { addRun } from '../../test/fixtures/store.ts'
 import { startAskLoopback } from './ask.ts'
-import { ASK_AUTH_PREAMBLE_MAX_BYTES, askAuthPreamble } from './ask-loopback-auth.ts'
+import { RUN_LOOPBACK_PREAMBLE_MAX_BYTES } from '../loopback/run-loopback.ts'
+import { askAuthPreamble } from './ask-loopback-auth.ts'
 
 const TOKEN = 'run-token-for-test'
 
@@ -66,7 +67,7 @@ test('the real loopback refuses invalid authentication before tools/list', async
   try {
     await expectLoopbackRefusal(port)
     await expectLoopbackRefusal(port, askAuthPreamble('wrong-token'))
-    await expectLoopbackRefusal(port, 'x'.repeat(ASK_AUTH_PREAMBLE_MAX_BYTES + 1))
+    await expectLoopbackRefusal(port, 'x'.repeat(RUN_LOOPBACK_PREAMBLE_MAX_BYTES + 1))
     const late = await connect(port)
     await closed(late)
   } finally {

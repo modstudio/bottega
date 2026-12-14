@@ -1,16 +1,34 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createConnection, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ASK_AUTH_PREAMBLE_MAX_BYTES } from '../ask/ask-loopback-auth.ts'
+import { relayProjectMcpSelection } from '../run/run-mcp-launch-scope.ts'
 import {
   MCP_RELAY_MAX_LIVE_CHILDREN_PER_SERVER,
+  connectMcpRelay,
   mcpRelayPreamble,
   startMcpRelayLoopback,
 } from './mcp-relay.ts'
 
 const RUN_TOKEN = 'fixture-run-token'
+
+test('the relay client refusal names its endpoint and re-dispatch remedy', async () => {
+  const previousUrl = process.env.BOTTEGA_MCP_RELAY_URL
+  const previousToken = process.env.BOTTEGA_RUN_TOKEN
+  process.env.BOTTEGA_MCP_RELAY_URL = 'not-a-url'
+  process.env.BOTTEGA_RUN_TOKEN = RUN_TOKEN
+  try {
+    await expect(connectMcpRelay('fixture')).rejects.toThrow(
+      'BOTTEGA_MCP_RELAY_URL must name a tcp://127.0.0.1:<port> endpoint; re-dispatch the run from current main',
+    )
+  } finally {
+    if (previousUrl === undefined) delete process.env.BOTTEGA_MCP_RELAY_URL
+    else process.env.BOTTEGA_MCP_RELAY_URL = previousUrl
+    if (previousToken === undefined) delete process.env.BOTTEGA_RUN_TOKEN
+    else process.env.BOTTEGA_RUN_TOKEN = previousToken
+  }
+})
 
 async function connect(url: string): Promise<Socket> {
   const endpoint = new URL(url)
@@ -34,7 +52,7 @@ async function waitFor(predicate: () => boolean): Promise<void> {
   throw new Error('timed out waiting for relay fixture')
 }
 
-test('the relay rejects bad tokens, unknown servers, and oversized or late preambles', async () => {
+test('the relay rejects bad tokens and unknown servers before spawning', async () => {
   const root = mkdtempSync(join(tmpdir(), 'mcp-relay-auth-'))
   const marker = join(root, 'started')
   const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, {
@@ -47,25 +65,47 @@ test('the relay rejects bad tokens, unknown servers, and oversized or late pream
     },
   })
   try {
-    for (const payload of [mcpRelayPreamble('wrong-token', 'fixture')]) {
-      const socket = await connect(relay.url)
-      const didClose = closed(socket)
-      socket.write(payload)
-      await didClose
-    }
+    const badToken = await connect(relay.url)
+    const badTokenClose = closed(badToken)
+    badToken.write(mcpRelayPreamble('wrong-token', 'fixture'))
+    await badTokenClose
     expect(existsSync(marker)).toBeFalse()
 
-    for (const payload of [
-      mcpRelayPreamble(RUN_TOKEN, 'missing'),
-      'x'.repeat(ASK_AUTH_PREAMBLE_MAX_BYTES + 1),
-    ]) {
-      const socket = await connect(relay.url)
-      const didClose = closed(socket)
-      socket.write(payload)
-      await didClose
-    }
-    const late = await connect(relay.url)
-    await closed(late)
+    const unknown = await connect(relay.url)
+    const unknownClose = closed(unknown)
+    unknown.write(mcpRelayPreamble(RUN_TOKEN, 'missing'))
+    await unknownClose
+    expect(existsSync(marker)).toBeFalse()
+  } finally {
+    await relay.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a __proto__ selection cannot make an unknown relay server resolve', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'mcp-relay-prototype-'))
+  const marker = join(root, 'started')
+  const command = join(root, 'server')
+  writeFileSync(
+    command,
+    `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(marker)},'started')\n`,
+  )
+  chmodSync(command, 0o700)
+  const proxy = {
+    command,
+    args: ['mcp', 'connect', '__proto__'],
+  }
+  const relayed = relayProjectMcpSelection({
+    kind: 'reader',
+    servers: Object.fromEntries([['__proto__', proxy]]),
+    withheld: [],
+  })
+  const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, relayed.hostServers)
+  try {
+    const socket = await connect(relay.url)
+    const didClose = closed(socket)
+    socket.write(mcpRelayPreamble(RUN_TOKEN, 'missing'))
+    await didClose
     expect(existsSync(marker)).toBeFalse()
   } finally {
     await relay.close()

@@ -58,6 +58,19 @@ export function projectProxyServers(
   )
 }
 
+/** Rewrite one proxy argv for the host relay, or reject an entry this producer did not build. */
+export function relayedProjectProxyArgs(
+  entry: ProjectMcpServerEntry,
+  server: string,
+): string[] | null {
+  if (!('command' in entry)) return null
+  const mcpIndex = entry.args.findIndex(
+    (value, index) => value === 'mcp' && entry.args[index + 1] === 'connect',
+  )
+  if (mcpIndex < 0 || entry.args[mcpIndex + 2] !== server) return null
+  return [...entry.args.slice(0, mcpIndex), 'mcp', 'relay', server]
+}
+
 export type ProjectMcpWithheld = {
   name: string
   reason: string

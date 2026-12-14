@@ -46,11 +46,3 @@ export function env(
     ...(loopback ? { BOTTEGA_MCP_RELAY_URL: loopback.url } : {}),
   }
 }
-
-/** Close startup-owned loopbacks when control did not transfer to the live run. */
-export async function disposeMcpRelayAfterStartup(
-  loopback: McpRelayLoopback | null,
-  startupComplete: boolean,
-): Promise<void> {
-  if (!startupComplete) await loopback?.close()
-}
