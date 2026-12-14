@@ -8,25 +8,31 @@ export type BoardWatchPullResult =
   | { kind: 'incomplete'; applied: number; newestCreatedAt: number | null }
   | { kind: 'failed'; reason: string }
 
-const cachedRevisions = () =>
-  new Map(cachedHostedBoardMessages().map((message) => [message.id, message.revision]))
+type MessageCreatedAt = { id: string; createdAt: string }
 
-function newestAppliedCreatedAt(before: Map<string, string>): number | null {
+export function newestNewMessageCreatedAt(
+  beforeIds: ReadonlySet<string>,
+  afterMessages: readonly MessageCreatedAt[],
+): number | null {
   let newest: number | null = null
-  for (const message of cachedHostedBoardMessages()) {
-    const prior = before.get(message.id)
-    if (prior !== undefined && BigInt(prior) >= BigInt(message.revision)) continue
-    newest = Math.max(newest ?? Number.NEGATIVE_INFINITY, Date.parse(message.createdAt))
+  for (const message of afterMessages) {
+    if (beforeIds.has(message.id)) continue
+    const createdAt = Date.parse(message.createdAt)
+    if (Number.isNaN(createdAt)) continue
+    newest = Math.max(newest ?? Number.NEGATIVE_INFINITY, createdAt)
   }
   return newest
 }
 
 export async function pullHostedBoardForWatch(budgetMs: number): Promise<BoardWatchPullResult> {
   try {
-    const before = cachedRevisions()
+    const beforeIds = new Set(cachedHostedBoardMessages().map((message) => message.id))
     const result = await refreshHostedBoard({ budgetMs })
     if (result.status === 'failed') return { kind: 'failed', reason: result.reason ?? 'failed' }
-    const newestCreatedAt = result.applied === 0 ? null : newestAppliedCreatedAt(before)
+    const newestCreatedAt =
+      result.applied === 0
+        ? null
+        : newestNewMessageCreatedAt(beforeIds, cachedHostedBoardMessages())
     if (result.status === 'incomplete')
       return { kind: 'incomplete', applied: result.applied, newestCreatedAt }
     return { kind: 'ok', applied: result.applied, newestCreatedAt }
