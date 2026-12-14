@@ -766,7 +766,7 @@ test('PostToolUse injects a pending reply with its escaped body and root context
       title: 'Hook thread title',
       body: 'root body must not be pushed',
     },
-    { CLAUDE_CODE_SESSION_ID: 'hook-thread-author' },
+    { CLAUDE_CODE_SESSION_ID: 'hook-one-author' },
     clock,
     postingCwd,
   )
@@ -790,7 +790,7 @@ test('PostToolUse injects a pending reply with its escaped body and root context
   const reply = replyToThread(
     question.recordId,
     'reply first line\nreply second line\tcontrolled\u0000',
-    { CLAUDE_CODE_SESSION_ID: 'hook-thread-author' },
+    { CLAUDE_CODE_SESSION_ID: 'hook-one-author' },
     clock + 3,
     postingCwd,
   )
@@ -801,7 +801,7 @@ test('PostToolUse injects a pending reply with its escaped body and root context
   })
   expect(pending.delivery.map((message) => message.id)).toEqual([String(reply.number)])
   const text = pending.delivery[0]!.text
-  expect(text).toContain(`BOARD REPLY ${reply.number} from architect hook-thr (push-project)`)
+  expect(text).toContain(`BOARD REPLY ${reply.number} from architect hook-one (push-project)`)
   expect(text).toContain(`Thread: Hook thread title (${question.recordId})`)
   expect(text).toContain('> reply first line\n> reply second line\tcontrolled\u0000')
   expect(text).not.toContain('root body must not be pushed')
