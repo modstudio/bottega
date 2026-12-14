@@ -434,6 +434,21 @@ describe('local task tracker', () => {
     ).toEqual([])
   })
 
+  test("siblings under the new task's parent are not candidates; other near-duplicates still are", () => {
+    const row = (key: string, parentKey: string | null) => ({
+      key,
+      status: 'open',
+      title: 'Release notes for alpha beta',
+      parent_key: parentKey,
+    })
+    const tasks = [row('DEV-1', 'DEV-9'), row('DEV-2', 'DEV-8'), row('DEV-3', null)]
+    expect(duplicateCandidates(tasks, 'Release notes for alpha beta', 'DEV-9')).toEqual([
+      expect.objectContaining({ key: 'DEV-2' }),
+      expect.objectContaining({ key: 'DEV-3' }),
+    ])
+    expect(duplicateCandidates(tasks, 'Release notes for alpha beta')).toHaveLength(3)
+  })
+
   test('a live near-duplicate still scores above the threshold', () => {
     const row = { key: 'DEV-1', status: 'open', title: 'Release 0.5.42 notes' }
     expect(duplicateCandidates([row], 'Release 0.5.43 notes')).toEqual([

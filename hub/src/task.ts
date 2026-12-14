@@ -114,18 +114,21 @@ const DUPLICATE_THRESHOLD = 0.2
 const DUPLICATE_LIMIT = 3
 
 type DuplicateCandidateTask = Pick<TaskRow, 'key' | 'status' | 'title'> &
-  Partial<Pick<TaskRow, 'status_category'>>
+  Partial<Pick<TaskRow, 'status_category' | 'parent_key'>>
 
+/** Answers: which unfinished tasks look like a new task with this title? Siblings under `parent` split one parent's work, so they are never candidates. */
 export function duplicateCandidates(
   tasks: DuplicateCandidateTask[],
   title: string,
+  parent?: string | null,
 ): DuplicateCandidate[] {
   return tasks
     .filter(
       (task): task is DuplicateCandidateTask & { title: string } =>
         !!task.title &&
         !isFinishedTaskStatus(task.status) &&
-        !isFinishedTaskStatus(task.status_category),
+        !isFinishedTaskStatus(task.status_category) &&
+        !(parent && task.parent_key === parent),
     )
     .map((task) => ({
       key: task.key,
@@ -257,6 +260,7 @@ export function createLocalTaskInTransaction(
       .query<TaskRow, [string]>(`SELECT * FROM task WHERE project = ? ORDER BY key`)
       .all(input.project),
     input.title,
+    parent,
   )
   options.afterDuplicateSearch?.()
   refuseUnpassedDuplicates(candidates, input.title, options.skipDuplicateCheck)
@@ -455,7 +459,11 @@ export async function createTask(
   const parent = input.parent?.toUpperCase()
   assertParent(parent, input.project)
   void prefix
-  const candidates = duplicateCandidates(await listTasks({ project: input.project }), input.title)
+  const candidates = duplicateCandidates(
+    await listTasks({ project: input.project }),
+    input.title,
+    parent,
+  )
   options.afterDuplicateSearch?.()
   refuseUnpassedDuplicates(candidates, input.title, options.skipDuplicateCheck)
   const hosted = await hostedCreateTask(

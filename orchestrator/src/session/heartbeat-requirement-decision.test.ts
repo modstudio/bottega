@@ -37,10 +37,7 @@ describe('session heartbeat requirement', () => {
   })
 
   test('accepts a recent start marker and refuses it after fifteen minutes', () => {
-    expect(decide({ markerAgeMs: FIFTEEN_MINUTES_MS })).toEqual({
-      kind: 'allow',
-      consumeStartMarker: true,
-    })
+    expect(decide({ markerAgeMs: FIFTEEN_MINUTES_MS })).toEqual({ kind: 'allow' })
     expect(decide({ markerAgeMs: FIFTEEN_MINUTES_MS + 1 }).kind).toBe('refuse')
   })
 

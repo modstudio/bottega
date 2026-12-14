@@ -1,8 +1,8 @@
 // concern: session heartbeat start marker
-/** Records the recent heartbeat start that bridges an idle heartbeat's exit to its first dispatch. */
+/** Records the recent heartbeat start that bridges an idle heartbeat's exit to every dispatch inside the marker window. */
 
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { concernStateDirectory, type StateEnvironment } from '../../../shared/state-directory.ts'
 
@@ -74,13 +74,4 @@ export function readHeartbeatStartMarkerAgeMs(
   } catch {
     return null
   }
-}
-
-export function consumeHeartbeatStartMarker(
-  sessionId: string,
-  env: StateEnvironment = process.env,
-): void {
-  try {
-    unlinkSync(markerPath(sessionId, env))
-  } catch {}
 }

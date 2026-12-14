@@ -68,13 +68,14 @@ display help for command
 
 ## bottega override report
 
-**Synopsis:** `bottega override report [--json] [--since <duration>]`
+**Synopsis:** `bottega override report [--json] [--wrong] [--since <duration>]`
 
 count recorded overrides by refusal code, actor (user or agent) and disposition
 
 ### Options
 
 - `--json`: write the report as JSON
+- `--wrong`: count only passes judged false-positive or disproportionate, ranked by count
 - `--since <duration>`: count only overrides recorded within this window, such as 7d, 24h or 30m
 
 ### Related
