@@ -37,7 +37,7 @@ export function claudeTokenChoice(settingValue: string): ClaudeTokenChoice {
     return {
       kind: 'named',
       name: settingValue,
-      path: `claude-code/${settingValue}/oauth/token`,
+      path: `claude-code/${settingValue}/token`,
     }
   const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
   return {

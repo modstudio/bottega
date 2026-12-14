@@ -14,6 +14,7 @@ import {
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { configVariable } from '../../../shared/config-store.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { resolveStatePaths } from '../../../shared/state-directory.ts'
@@ -124,10 +125,12 @@ fi
 
 `
       : ''
-  const configTarget =
+  const configExecution =
     choice.kind === 'named'
-      ? `--path ${choice.path}`
-      : `--project ${shellQuote(input.project!)} --path ${choice.path}`
+      ? `exec ${platformBin} config run --path ${choice.path} -- sh -c ${shellQuote(
+          `export ${CLAUDE_OAUTH_ENV_NAME}="$${configVariable(choice.path)}"; unset ${configVariable(choice.path)}; exec "$@"`,
+        )} sh "$real_claude" "$@"`
+      : `exec ${platformBin} config run --project ${shellQuote(input.project!)} --path ${choice.path} -- "$real_claude" "$@"`
   return {
     environment: `# Managed by ${PLATFORM_SLUG} machine setup.
 _bottega_path_input=\${PATH-}
@@ -189,7 +192,7 @@ if [ "\${1-}" = auth ]; then
   exec "$real_claude" "$@"
 fi
 
-${loginPreference}exec ${platformBin} config run ${configTarget} -- "$real_claude" "$@"
+${loginPreference}${configExecution}
 `,
   }
 }

@@ -121,7 +121,7 @@ test('doctor reports a named token without deferring to login mode', () => {
     lines: [
       'claude token personal · missing',
       `  ${PLATFORM_SLUG} machine setup apply`,
-      `  ${PLATFORM_SLUG} config set claude-code/personal/oauth/token --account --type token`,
+      `  ${PLATFORM_SLUG} config set claude-code/personal/token --account --type token`,
     ],
     failed: true,
   })

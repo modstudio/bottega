@@ -348,9 +348,7 @@ test('apply refuses a failed token probe with the retry remedy', async () => {
 test('apply refuses a missing named token with its exact account-scope remedy', async () => {
   await expect(
     applyClaudeSignin(null, { HOME: temporaryRoot() }, null, 'personal', false),
-  ).rejects.toThrow(
-    `${PLATFORM_SLUG} config set claude-code/personal/oauth/token --account --type token`,
-  )
+  ).rejects.toThrow(`${PLATFORM_SLUG} config set claude-code/personal/token --account --type token`)
 })
 
 test('plan fact is off by default and selects the platform before another project', async () => {
@@ -441,7 +439,7 @@ test('named token enables the wrapper and probes without a project', async () =>
     probeError: null,
     residue: false,
   })
-  expect(observed).toEqual({ path: 'claude-code/personal/oauth/token', project: null })
+  expect(observed).toEqual({ path: 'claude-code/personal/token', project: null })
 })
 
 test('named installation inspection rejects a different token name or project mode', async () => {
@@ -607,7 +605,7 @@ exit "\${FAKE_EXIT-0}"
     `#!/bin/sh
 while [ "$1" != -- ]; do shift; done
 shift
-${CLAUDE_OAUTH_ENV_NAME}=fixture-token; export ${CLAUDE_OAUTH_ENV_NAME}
+${token ? configVariable(`claude-code/${token}/token`) : CLAUDE_OAUTH_ENV_NAME}=fixture-token; export ${token ? configVariable(`claude-code/${token}/token`) : CLAUDE_OAUTH_ENV_NAME}
 exec "$@"
 `,
   )
@@ -644,7 +642,10 @@ describe('rendered shim', () => {
   test('a named token wins over a stored login and has no project selector', () => {
     const fixture = shimFixture('personal')
     expect(readFileSync(fixture.shim, 'utf8')).toContain(
-      'config run --path claude-code/personal/oauth/token --',
+      'config run --path claude-code/personal/token --',
+    )
+    expect(readFileSync(fixture.shim, 'utf8')).toContain(
+      `export ${CLAUDE_OAUTH_ENV_NAME}="$CLAUDE_CODE_PERSONAL_TOKEN"`,
     )
     expect(readFileSync(fixture.shim, 'utf8')).not.toContain('--project')
     expect(fixture.run(['-p'], { FAKE_LOGIN: 'yes' }).exitCode).toBe(0)

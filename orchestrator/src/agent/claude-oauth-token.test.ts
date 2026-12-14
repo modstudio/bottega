@@ -47,7 +47,7 @@ test('named Claude token choice is pure and resolves without a project', async (
   expect(claudeTokenChoice('personal')).toEqual({
     kind: 'named',
     name: 'personal',
-    path: 'claude-code/personal/oauth/token',
+    path: 'claude-code/personal/token',
   })
   expect(claudeTokenChoice('')).toEqual({ kind: 'project', path: 'claude-code/oauth/token' })
   let observed: unknown
@@ -60,7 +60,7 @@ test('named Claude token choice is pure and resolves without a project', async (
     },
     { tokenSetting: 'personal' },
   )
-  expect(observed).toEqual({ path: 'claude-code/personal/oauth/token', target: null })
+  expect(observed).toEqual({ path: 'claude-code/personal/token', target: null })
 })
 
 test('an absent named Claude token refuses instead of falling back to login', async () => {
@@ -71,9 +71,7 @@ test('an absent named Claude token refuses instead of falling back to login', as
       async () => ({ state: 'absent' }),
       { tokenSetting: 'personal' },
     ),
-  ).rejects.toThrow(
-    `${PLATFORM_SLUG} config set claude-code/personal/oauth/token --account --type token`,
-  )
+  ).rejects.toThrow(`${PLATFORM_SLUG} config set claude-code/personal/token --account --type token`)
 })
 
 test('an unreadable Claude OAuth token refuses with its resolution remedy', async () => {

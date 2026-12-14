@@ -23,6 +23,7 @@ import { log } from './support.ts'
 
 const SUBSCRIPTION_PRICE_HELP = `\nSubscription monthly prices are user-scope keys named subscription.<harness>.monthly_usd, for example ${subscriptionMonthlyUsdKey('codex')} and ${subscriptionMonthlyUsdKey('grok')}.\nExamples:\n  ${PLATFORM_SLUG} machine config set ${subscriptionMonthlyUsdKey('codex')} <usd>\n  ${PLATFORM_SLUG} machine config set ${subscriptionMonthlyUsdKey('grok')} <usd>\n`
 const KEYSTORE_HELP = `\nmachine.keystore selects keychain or file storage for the record session and the machine key. ${KEYSTORE_ENV} overrides it, and ${PLATFORM_SLUG} machine setup chooses file on Linux when no usable keychain is found.\n`
+const CLAUDE_TOKEN_HELP = `\nmachine.claude_token chooses the named account-scope Claude Code token for this machine.\nExample:\n  ${PLATFORM_SLUG} machine config set machine.claude_token personal --machine\n`
 
 function registerConfigSet(config: Command): void {
   config
@@ -30,7 +31,7 @@ function registerConfigSet(config: Command): void {
     .description(
       'set one configuration value; subscription.<harness>.monthly_usd is a user-scope monthly price in USD',
     )
-    .addHelpText('after', `${SUBSCRIPTION_PRICE_HELP}${KEYSTORE_HELP}`)
+    .addHelpText('after', `${SUBSCRIPTION_PRICE_HELP}${KEYSTORE_HELP}${CLAUDE_TOKEN_HELP}`)
     .option('--space <slug>', 'write the value in this record space')
     .option('--machine', 'write the value in machine configuration')
     .option('--expect <rowVersion>', 'row version required before writing')
