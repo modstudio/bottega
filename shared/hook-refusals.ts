@@ -13,10 +13,7 @@ export type HookRefusal = {
 
 export const HOOK_REFUSALS: readonly HookRefusal[] = registry.entries as HookRefusal[]
 
-/** The hook refusals with a grant form: every entry that names the subject kind it refuses on. An entry with no subject kind has a `reason` and no grant form, and its default rule is deny. */
-export const GRANTABLE_HOOK_REFUSALS = HOOK_REFUSALS.filter(
-  (entry): entry is HookRefusal & { subjectKind: string } => entry.subjectKind !== null,
-)
+/** An entry with a subject kind has a grant form; one without has a `reason` and no grant form, and its default Override rule is deny. */
 
 /** One POSIX shell word for a value, so a pasted remedy keeps spaces, quotes and metacharacters inside the subject id. */
 function shellWord(value: string): string {

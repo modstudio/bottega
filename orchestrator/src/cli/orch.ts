@@ -137,7 +137,10 @@ export async function applyLeadingOverrideFlags(flags: OverrideFlags): Promise<v
   await registerFrontDoorRuntime()
   const { applyOverrideFlags } = await import('../refusal-override/refusal-override-pass.ts')
   const { db } = await import('../database/db.ts')
-  await applyOverrideFlags(flags, db)
+  const { readStoredPermissionLists } = await import(
+    '../refusal-override/refusal-override-rules.ts'
+  )
+  await applyOverrideFlags(flags, db, readStoredPermissionLists)
 }
 
 export async function keylessCursorIdleAdmission(

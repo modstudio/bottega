@@ -15,9 +15,23 @@ export const pullRequestModuleSpecs = [
     allowed: [
       '../../../shared/brand.ts',
       '../../../shared/hook-refusals.ts',
+      '../../../shared/override-rule.ts',
       '../../../shared/refusal.ts',
+      '../../../shared/settings-permission-lists.ts',
       './refusal-override-vocabulary.ts',
     ],
+    typeOnlyAllowed: ['../../../shared/settings-permission-lists.ts'],
+  },
+  {
+    file: 'orchestrator/src/refusal-override/refusal-override-rules.ts',
+    allowed: [
+      '../../../shared/machine-config.ts',
+      '../settings/settings-permission-overlay.ts',
+      '../settings/settings-user-row.ts',
+      '../settings/settings.ts',
+      './refusal-override-policy.ts',
+    ],
+    typeOnlyAllowed: ['./refusal-override-policy.ts'],
   },
   {
     file: 'orchestrator/src/refusal-override/refusal-override-vocabulary.ts',
@@ -41,18 +55,22 @@ export const pullRequestModuleSpecs = [
     file: 'orchestrator/src/refusal-override/refusal-override-pass.ts',
     allowed: [
       'bun:sqlite',
-      '../../../shared/machine-config.ts',
       '../../../shared/refusal.ts',
+      '../../../shared/settings-permission-lists.ts',
       '../database/db.ts',
       './refusal-override-feedback.ts',
       './refusal-override-feedback-decision.ts',
       './refusal-override-policy.ts',
       './refusal-override-request.ts',
+      './refusal-override-rules.ts',
       './refusal-override-spend.ts',
       './refusal-override-vocabulary.ts',
       './refusal-override.ts',
     ],
-    typeOnlyAllowed: ['./refusal-override-vocabulary.ts'],
+    typeOnlyAllowed: [
+      '../../../shared/settings-permission-lists.ts',
+      './refusal-override-vocabulary.ts',
+    ],
   },
   {
     file: 'orchestrator/src/refusal-override/refusal-override-feedback.ts',

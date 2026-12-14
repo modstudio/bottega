@@ -17,13 +17,13 @@ import {
   decideRefusalPass,
   type PassableRefusalCode,
   resolveOverrideActors,
+  type StoredPermissionLists,
 } from './refusal-override-policy.ts'
 import {
   buildOverrideRequest,
   type OverrideFlags,
   type OverrideRequest,
 } from './refusal-override-request.ts'
-import { readStoredPermissionLists } from './refusal-override-rules.ts'
 import { findUnspentRefusalOverride, spendRefusalOverride } from './refusal-override-spend.ts'
 import type { OverrideType } from './refusal-override-vocabulary.ts'
 
@@ -32,8 +32,8 @@ export type RefusalSubject = { kind: string; id: string }
 
 let ambient: {
   request: OverrideRequest
-  /** Who the stored Override rule lets pass the code the request names, resolved once when the request is installed. */
-  actors: SettingsPermissionList
+  /** Who the stored Override rule lets pass the code the request names, resolved once when the request is installed; undefined means no stored rule, so the default decides. */
+  actors: SettingsPermissionList | undefined
   spent: boolean
   notes: FeedbackNotePort | undefined
 } | null = null
@@ -50,19 +50,20 @@ export function installOverrideRequest(
   ambient = request
     ? {
         request,
-        actors: actors ?? resolveOverrideActors(request.code, NO_STORED_RULES),
+        actors,
         spent: false,
         notes,
       }
     : null
 }
 
-const NO_STORED_RULES = { allow: [], ask: [], deny: [] }
+const NO_STORED_RULES: StoredPermissionLists = { allow: [], ask: [], deny: [] }
 
 /** Installs this invocation's request, or clears the pass when no override flag is present. */
 export async function applyOverrideFlags(
   flags: OverrideFlags,
   openDatabase: () => Database,
+  readStoredLists: () => Promise<StoredPermissionLists> = async () => NO_STORED_RULES,
 ): Promise<void> {
   const asked =
     flags.override !== undefined ||
@@ -71,9 +72,7 @@ export async function applyOverrideFlags(
     flags.disposition !== undefined
   const request = asked ? await buildOverrideRequest(openDatabase(), flags) : null
   // One bounded read of the stored rules per invocation: the request names exactly one code.
-  const actors = request
-    ? resolveOverrideActors(request.code, await readStoredPermissionLists())
-    : undefined
+  const actors = request ? resolveOverrideActors(request.code, await readStoredLists()) : undefined
   installOverrideRequest(request, undefined, actors)
 }
 
@@ -170,7 +169,11 @@ function recordPass(
         ),
       ),
     )
-  const decision = decideRefusalPass({ code, type: request.type, actors: ambient.actors })
+  const decision = decideRefusalPass({
+    code,
+    type: request.type,
+    actors: ambient.actors ?? resolveOverrideActors(code, NO_STORED_RULES),
+  })
   if (!decision.pass) throw new Error(renderRefusal(decision.refusal))
   const store = database ?? writableDb()
   const session = sessionId(store)

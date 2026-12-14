@@ -61,9 +61,8 @@ export function defaultOverrideRule(code: PassableRefusalCode): SettingsPermissi
   return ASK_BY_DEFAULT.includes(code) ? 'ask' : 'allow'
 }
 
-/** The shipped default rule of every passable code. */
-export const DEFAULT_OVERRIDE_RULES: Readonly<Record<string, SettingsPermissionList>> =
-  Object.fromEntries(PASSABLE_REFUSAL_CODES.map((code) => [code, defaultOverrideRule(code)]))
+/** The permission lists as stored, from which an Override rule is read. */
+export type StoredPermissionLists = Readonly<Record<SettingsPermissionList, readonly string[]>>
 
 /**
  * Resolves who may pass `code` from the stored permission lists: an Override rule naming the code
@@ -71,7 +70,7 @@ export const DEFAULT_OVERRIDE_RULES: Readonly<Record<string, SettingsPermissionL
  */
 export function resolveOverrideActors(
   code: PassableRefusalCode,
-  stored: Readonly<Record<SettingsPermissionList, readonly string[]>>,
+  stored: StoredPermissionLists,
 ): SettingsPermissionList {
   const rule = overrideRule(code)
   for (const list of ['deny', 'ask', 'allow'] as const) {
