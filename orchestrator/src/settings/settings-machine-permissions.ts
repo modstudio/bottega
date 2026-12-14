@@ -13,28 +13,7 @@ import {
 } from '../../../shared/settings-permission-lists.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
-
-/** The refusal for a permission list name that is not allow, ask or deny. */
-export function permissionListRefusal(): RefusalError {
-  return new RefusalError(
-    refusal(
-      'settings.permission-list-invalid',
-      `refusing settings permission: --list must be ${SETTINGS_PERMISSION_LISTS.join(', ')}`,
-      { kind: 'edit', text: `pass --list as one of ${SETTINGS_PERMISSION_LISTS.join(', ')}` },
-    ),
-  )
-}
-
-/** The refusal for a permission edit that names no rule. */
-export function permissionRuleRefusal(): RefusalError {
-  return new RefusalError(
-    refusal(
-      'settings.permission-rule-required',
-      'refusing settings permission: --rule is required',
-      { kind: 'edit', text: 'pass --rule with the permission rule to edit' },
-    ),
-  )
-}
+import { permissionListRefusal, permissionRuleRefusal } from './settings-flag-refusals.ts'
 
 export function machinePermissionListPresentation(
   overlay: MachinePermissionOverlay,

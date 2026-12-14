@@ -47,9 +47,16 @@ import {
   userLocalSettingsPath,
   userSettingsPath,
 } from './settings-files.ts'
+import {
+  settingsImportCommand as importCommandFor,
+  managedContextOffRefusal,
+  permissionListRefusal,
+  permissionRuleRefusal,
+  settingsTargetBothRefusal,
+  settingsTargetRequiredRefusal,
+} from './settings-flag-refusals.ts'
 import { adoptionCandidates, lintSettings, type SettingsTarget } from './settings-lint.ts'
 import { withMachineProductHooks } from './settings-machine-hooks.ts'
-import { permissionListRefusal, permissionRuleRefusal } from './settings-machine-permissions.ts'
 import { resolveMachineHookRuntime } from './settings-machine-runtime.ts'
 import { editSettingsPermission, type SettingsPermissionOperation } from './settings-permission.ts'
 import { mergeMachinePermissionOverlay } from './settings-permission-overlay.ts'
@@ -92,7 +99,7 @@ export async function settingsAutoModeCommand(
     target,
     owner,
     expectedRevision,
-    missingRowMessage: `refusing settings auto-mode ${operation}: no settings row for ${targetLabel(target)}`,
+    missingRow: () => autoModeNoRowRefusal(operation, target),
     reason: flags.flag('reason')?.trim() || 'updated auto-mode rule',
     edit: (settings) => editSettingsAutoMode(settings, { list, rule, operation }),
     counts: autoModeCounts,
@@ -162,11 +169,43 @@ export async function settingsPermissionCommand(
     target,
     owner,
     expectedRevision,
-    missingRowMessage: `refusing settings permission ${operation}: no settings row for ${targetLabel(target)}`,
+    missingRow: () => permissionNoRowRefusal(operation, target),
     reason: flags.flag('reason')?.trim() || 'updated permission rule',
     edit: (settings) => editSettingsPermission(settings, { list, rule, operation }),
     counts: permissionCounts,
   })
+}
+
+function autoModeNoRowRefusal(
+  operation: SettingsAutoModeOperation,
+  target: SettingsTargetKind,
+): RefusalError {
+  return new RefusalError(
+    codedRefusal(
+      'settings.auto-mode-no-row',
+      `refusing settings auto-mode ${operation}: no settings row for ${targetLabel(target)}`,
+      {
+        kind: 'edit',
+        text: `create the settings row with ${importCommandFor(target)}, then re-run`,
+      },
+    ),
+  )
+}
+
+function permissionNoRowRefusal(
+  operation: SettingsPermissionOperation,
+  target: SettingsTargetKind,
+): RefusalError {
+  return new RefusalError(
+    codedRefusal(
+      'settings.permission-no-row',
+      `refusing settings permission ${operation}: no settings row for ${targetLabel(target)}`,
+      {
+        kind: 'edit',
+        text: `create the settings row with ${importCommandFor(target)}, then re-run`,
+      },
+    ),
+  )
 }
 
 type SettingsListEdit = { settings: OwnedSettings; changed: boolean; message?: string }
@@ -175,13 +214,13 @@ async function applySettingsListEdit<Counts>(input: {
   target: SettingsTargetKind
   owner: string | null
   expectedRevision: string
-  missingRowMessage: string
+  missingRow(): RefusalError
   reason: string
   edit(settings: OwnedSettings): SettingsListEdit
   counts(settings: OwnedSettings): Counts
 }): Promise<{ revision: string; counts: Counts; changed: boolean; message?: string }> {
   const row = await settingsRow(input.target, input.owner)
-  if (!row) throw new Error(input.missingRowMessage)
+  if (!row) throw input.missingRow()
   assertNoUnknownStoredSettingsEdit(row.body)
   const revision = decideDocRevisionWrite({
     expected: input.expectedRevision,
@@ -253,28 +292,10 @@ function permissionCounts(owned: OwnedSettings): Record<PermissionList, number> 
 function resolveSettingsTarget(flags: SettingsFlags): SettingsTargetKind {
   const user = flags.has('user')
   const project = flags.flag('project')
-  if (user && project) {
-    throw new RefusalError(
-      codedRefusal(
-        'settings.target-both',
-        'refusing settings: pass --user or --project, not both',
-        { kind: 'edit', text: 'pass only one of --user or --project <name>' },
-      ),
-    )
-  }
+  if (user && project) throw settingsTargetBothRefusal()
   if (user) return { kind: 'user' }
   if (project) return { kind: 'project', name: project }
   throw settingsTargetRequiredRefusal()
-}
-
-/** The refusal for a settings command that names neither or both of --user and --project. */
-export function settingsTargetRequiredRefusal(): RefusalError {
-  return new RefusalError(
-    codedRefusal('settings.target-required', 'refusing settings: pass --user or --project <name>', {
-      kind: 'edit',
-      text: 'pass --user, or pass --project with a project name',
-    }),
-  )
 }
 
 function settingsFilePath(target: SettingsTargetKind, env: NodeJS.ProcessEnv, cwd: string): string {
@@ -547,17 +568,6 @@ function projectRoot(name: string, cwd: string): string {
 
 function targetLabel(target: SettingsTargetKind): string {
   return target.kind === 'user' ? 'user' : target.name
-}
-
-/** The refusal for a project whose register row has not turned managedContext on. */
-export function managedContextOffRefusal(name: string): RefusalError {
-  return new RefusalError(
-    codedRefusal(
-      'settings.project-managed-context-off',
-      `refusing settings: project ${name} does not have managedContext on`,
-      { kind: 'edit', text: 'set managedContext true on the project register row' },
-    ),
-  )
 }
 
 function settingsImportRemedy(target: SettingsTargetKind): string {

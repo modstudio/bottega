@@ -345,10 +345,17 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/settings-permission-lists.ts',
     './settings.ts',
   ]),
+  module('orchestrator/src/settings/settings-flag-refusals.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../../../shared/settings-permission-lists.ts',
+    '../refusal-error.ts',
+  ]),
   module('orchestrator/src/settings/settings-machine-permissions.ts', [
     '../../../shared/machine-config.ts',
     '../../../shared/settings-permission-lists.ts',
     '../run/run-process.ts',
+    './settings-flag-refusals.ts',
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
   ]),

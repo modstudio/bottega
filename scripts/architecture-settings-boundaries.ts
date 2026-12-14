@@ -140,7 +140,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       `${source}settings-permission-overlay.ts`,
       `${source}settings-write.ts`,
       'orchestrator/src/refusal-error.ts',
-      `${source}settings-commands.ts`,
+      `${source}settings-flag-refusals.ts`,
     ],
     typeOnlyAllowed: [],
     reason:
@@ -174,11 +174,23 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       `${source}settings-permission-overlay.ts`,
       `${source}settings-render.ts`,
       'orchestrator/src/refusal-error.ts',
-      `${source}settings-machine-permissions.ts`,
+      `${source}settings-flag-refusals.ts`,
     ],
     typeOnlyAllowed: [],
     reason:
       'Keep settings commands independent of runs, routing, transports, the CLI, and worktrees.',
+  },
+  {
+    name: 'settings-flag-refusals-boundary',
+    file: `${source}settings-flag-refusals.ts`,
+    allowed: [
+      'shared/brand.ts',
+      'shared/refusal.ts',
+      'shared/settings-permission-lists.ts',
+      'orchestrator/src/refusal-error.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason: 'Keep settings flag refusals independent of stores, rows, rendering, and commands.',
   },
   {
     name: 'settings-auto-mode-boundary',
@@ -214,6 +226,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/run/run-process.ts',
       'shared/refusal.ts',
       'orchestrator/src/refusal-error.ts',
+      `${source}settings-flag-refusals.ts`,
     ],
     typeOnlyAllowed: [],
     reason: 'Keep machine permission edits independent of CLI grammar and hosted settings.',

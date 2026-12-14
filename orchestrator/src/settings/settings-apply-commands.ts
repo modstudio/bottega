@@ -24,7 +24,6 @@ import {
   SETTINGS_SLUG,
   serializeOwnedSettings,
 } from './settings.ts'
-import { managedContextOffRefusal, settingsTargetRequiredRefusal } from './settings-commands.ts'
 import { assertNoUnknownStoredSettingsEdit } from './settings-edit-refusal.ts'
 import {
   mergeSettingsEnv,
@@ -47,6 +46,12 @@ import {
   userLocalSettingsPath,
   userSettingsPath,
 } from './settings-files.ts'
+import {
+  managedContextOffRefusal,
+  settingsImportCommand,
+  settingsTargetBothRefusal,
+  settingsTargetRequiredRefusal,
+} from './settings-flag-refusals.ts'
 import { withMachineProductHooks } from './settings-machine-hooks.ts'
 import { resolveMachineHookRuntime } from './settings-machine-runtime.ts'
 import { assertCurrentMachineHomeWriteAuthority } from './settings-machine-write-authority.ts'
@@ -192,7 +197,7 @@ export async function settingsAdoptCommand(
         `refusing settings adopt: no settings row for ${targetLabel(target)}`,
         {
           kind: 'edit',
-          text: `create the settings row with ${PLATFORM_SLUG} machine settings import, then re-run the adopt`,
+          text: `create the settings row with ${settingsImportCommand(target)}, then re-run the adopt`,
         },
       ),
     )
@@ -299,7 +304,7 @@ export async function settingsRenderWriteCommand(
         `refusing settings render: no settings row for ${targetLabel(target)}`,
         {
           kind: 'edit',
-          text: `create the settings row with ${PLATFORM_SLUG} machine settings import, then re-run the render`,
+          text: `create the settings row with ${settingsImportCommand(target)}, then re-run the render`,
         },
       ),
     )
@@ -459,7 +464,8 @@ export function settingsRestoreCommand(
 function resolveTarget(flags: Flags): Target {
   const user = flags.has('user')
   const project = flags.flag('project')
-  if (user === Boolean(project)) throw settingsTargetRequiredRefusal()
+  if (user && project) throw settingsTargetBothRefusal()
+  if (!user && !project) throw settingsTargetRequiredRefusal()
   return user ? { kind: 'user' } : { kind: 'project', name: project! }
 }
 

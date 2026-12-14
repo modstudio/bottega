@@ -147,7 +147,7 @@ export function assertMachineHomeWriteAuthority(input: {
   let remedy: string
   let detail: string | null = null
   if (input.registeredMainCheckout || remedyRoot !== runningRoot) {
-    const refusal = decideMachineHomeWriteRefusal({
+    const decision = decideMachineHomeWriteRefusal({
       command: input.command,
       registered: {
         path: remedyRoot,
@@ -162,8 +162,8 @@ export function assertMachineHomeWriteAuthority(input: {
         version: installationVersion(runningRoot),
       },
     })
-    detail = refusal.detail
-    remedy = refusal.remedy
+    detail = decision.detail
+    remedy = decision.remedy
   } else {
     remedy =
       `run \`${remedyExecutable} project add ${remedyRoot}\`, then ` +
