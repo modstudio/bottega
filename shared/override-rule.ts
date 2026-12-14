@@ -12,8 +12,3 @@ export function overrideRule(code: string): string {
 export function isOverrideRule(rule: string): boolean {
   return rule.startsWith(PREFIX) && rule.endsWith(')')
 }
-
-/** The refusal code an Override rule governs, or null for any other rule. */
-export function overrideRuleCode(rule: string): string | null {
-  return isOverrideRule(rule) ? rule.slice(PREFIX.length, -1) : null
-}

@@ -1,7 +1,6 @@
 // concern: refusal-override rules
 /** Reads the stored permission lists an Override rule can sit in: the signed-in user's settings row merged with this machine's overlay. Knows where those lists live; must not know which code is asked or who may pass it. */
 import { readMachinePermissions } from '../../../shared/machine-config.ts'
-import type { SettingsPermissionList } from '../../../shared/settings-permission-lists.ts'
 import {
   type OwnedSettings,
   parseStoredOwnedSettings,
@@ -9,11 +8,10 @@ import {
 } from '../settings/settings.ts'
 import { mergeMachinePermissionOverlay } from '../settings/settings-permission-overlay.ts'
 import { readSignedInUserSettingsRow } from '../settings/settings-user-row.ts'
+import type { StoredPermissionLists } from './refusal-override-policy.ts'
 
 /** The most one pass decision waits for the stored settings row. */
-export const STORED_RULES_DEADLINE_MS = 3000
-
-export type StoredPermissionLists = Record<SettingsPermissionList, string[]>
+const STORED_RULES_DEADLINE_MS = 3000
 
 async function withinDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined

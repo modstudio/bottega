@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
 import { overrideRule } from '../../../shared/override-rule.ts'
 import {
-  DEFAULT_OVERRIDE_RULES,
+  defaultOverrideRule,
   PASSABLE_REFUSAL_CODES,
   type PassableRefusalCode,
   resolveOverrideActors,
@@ -19,14 +19,14 @@ test('the default rule set allows every passable code except the three ask codes
   expect(denied.length).toBeGreaterThan(0)
   for (const code of PASSABLE_REFUSAL_CODES) {
     const expected = denied.includes(code) ? 'deny' : ASK.includes(code) ? 'ask' : 'allow'
-    expect(DEFAULT_OVERRIDE_RULES[code], code).toBe(expected)
+    expect(defaultOverrideRule(code), code).toBe(expected)
   }
   expect(PASSABLE_REFUSAL_CODES).toContain('hook.attribution-refused')
 })
 
 test('an empty rule set resolves every code to its default', () => {
   for (const code of PASSABLE_REFUSAL_CODES)
-    expect(resolveOverrideActors(code, EMPTY), code).toBe(DEFAULT_OVERRIDE_RULES[code]!)
+    expect(resolveOverrideActors(code, EMPTY), code).toBe(defaultOverrideRule(code))
 })
 
 test('a stored rule wins over the default and deny beats ask beats allow', () => {
