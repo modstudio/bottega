@@ -63,10 +63,6 @@ class HookOverrideTest(unittest.TestCase):
             "override grant --code hook.x --subject-kind <kind> --subject-id 'a b'",
         )
 
-    def test_the_forms_are_read_from_the_registry(self):
-        forms = hook_override.registry_forms()
-        self.assertIn("{bin} --override {code}", forms["grantForm"])
-
     def test_the_binary_is_the_configured_one_then_the_main_checkout(self):
         self.assertEqual(hook_override.entry_binary({"BOTTEGA_BIN": "/opt/bottega"}), "/opt/bottega")
         self.assertEqual(

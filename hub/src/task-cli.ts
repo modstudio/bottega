@@ -1,7 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
-import { REMOVED_OVERRIDE_FLAGS, renderOverrideEntry } from '../../shared/override-vocabulary.ts'
+import {
+  REMOVED_OVERRIDE_FLAGS,
+  renderOverrideEntry,
+  renderRemovedFlagRefusal,
+} from '../../shared/override-vocabulary.ts'
 import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
@@ -111,16 +115,15 @@ const removedAllowDuplicateOption = (): Option =>
 function refuseRemovedAllowDuplicate(options: TaskOptions): void {
   if (options.allowDuplicate === undefined) return
   const row = REMOVED_ALLOW_DUPLICATE
+  const rendered = renderRemovedFlagRefusal({
+    bin: PLATFORM_SLUG,
+    verb: 'task new',
+    used: [row],
+    remedy: refusalPass().remedy(row.passes).text,
+  })
   throw new Error(
     renderRefusal(
-      refusal(
-        row.refusalCode,
-        `refusing ${removedAllowDuplicateOption().long} on task new: it was removed and passes nothing`,
-        {
-          kind: 'edit',
-          text: `${refusalPass().remedy(row.passes).text}; for example ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: row.passes, followedBy: 'task new ...' })}`,
-        },
-      ),
+      refusal(rendered.code, rendered.condition, { kind: 'edit', text: rendered.remedy }),
     ),
   )
 }

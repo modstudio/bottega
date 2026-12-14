@@ -6,6 +6,7 @@ import {
   renderGrantForm,
   renderOverrideEntry,
   renderOverrideRemedy,
+  renderRemovedFlagRefusal,
 } from './override-vocabulary.ts'
 
 test('the four flags declare themselves in the form the command line reads', () => {
@@ -63,4 +64,38 @@ test('every removed row names a verb, a flag, a passed code and a refusal code',
     expect(row.passes).toMatch(/^[a-z-]+\.[a-z-]+$/)
     expect(row.refusalCode.endsWith('-removed')).toBe(true)
   }
+})
+
+test('a removed-flag refusal counts its flags, names the code and shows the example its row asks for', () => {
+  const row = (flag: string) => REMOVED_OVERRIDE_FLAGS.find((entry) => entry.flag === flag)!
+  const remedy = 'rerun with the entry form'
+  const turn = REMOVED_OVERRIDE_FLAGS.filter((entry) => entry.verbs.includes('run continue'))
+  expect(
+    renderRemovedFlagRefusal({ bin: 'bottega', verb: 'run continue', used: turn, remedy }),
+  ).toEqual({
+    code: 'run.override-unbound-removed',
+    condition:
+      'refusing --override-unbound and --from-operator on run continue: they were removed and pass nothing',
+    remedy: `${remedy}; for example bottega --override dispatch.unbound-run --reason <why> --ruling <question id> run continue ...`,
+  })
+  expect(
+    renderRemovedFlagRefusal({
+      bin: 'bottega',
+      verb: 'task new',
+      used: [row('--allow-duplicate [reason]')],
+      remedy,
+    }),
+  ).toEqual({
+    code: 'task.allow-duplicate-removed',
+    condition: 'refusing --allow-duplicate on task new: it was removed and passes nothing',
+    remedy: `${remedy}; for example bottega --override task.possible-duplicate --reason <why> task new ...`,
+  })
+  expect(
+    renderRemovedFlagRefusal({
+      bin: 'bottega',
+      verb: 'doc set',
+      used: [row('--force-inject <value>')],
+      remedy,
+    }).remedy,
+  ).toBe(remedy)
 })

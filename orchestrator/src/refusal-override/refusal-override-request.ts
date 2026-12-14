@@ -2,7 +2,11 @@
 /** Validates the override flags once, at the command edge, and proves a user ruling. Knows the flag shapes and what a user ruling is; must not know which refusal site consumes the pass. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { REMEDY_REASON, renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
+import {
+  type OverrideFlagName,
+  REMEDY_REASON,
+  renderOverrideEntry,
+} from '../../../shared/override-vocabulary.ts'
 import { ANSWERER_KIND_OPERATOR } from '../../../shared/question-vocabulary.ts'
 import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
@@ -23,12 +27,7 @@ import {
 /** The entry form without a binary name, which these refusals name as the form to rerun with. */
 const ENTRY_SHAPE = renderOverrideEntry({ code: '<code>' })
 
-export type OverrideFlags = {
-  override?: string
-  reason?: string
-  ruling?: string
-  disposition?: string
-}
+export type OverrideFlags = Partial<Record<OverrideFlagName, string>>
 
 /** One validated request: the code to pass, why, how it is judged, and the user ruling that proves it when there is one. */
 export type OverrideRequest = {

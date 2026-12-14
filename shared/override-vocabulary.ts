@@ -26,6 +26,9 @@ export const OVERRIDE_FLAGS = [
   },
 ] as const
 
+/** The name of one override flag, such as `override`; the one type every shape that holds the flags' values derives from. */
+export type OverrideFlagName = (typeof OVERRIDE_FLAGS)[number]['name']
+
 /** The Commander declaration of one flag, such as `--override <code>`. */
 export function overrideFlagDeclaration(flag: (typeof OVERRIDE_FLAGS)[number]): string {
   return `--${flag.name} ${flag.argument}`
@@ -41,8 +44,8 @@ export type RemovedOverrideFlag = {
   passes: string
   /** The code of the refusal its use earns. */
   refusalCode: string
-  /** True when the refusal also shows a worked example of the entry form for the verb. */
-  example?: true
+  /** Shows a worked example of the entry form for the verb: with a required `--ruling` ('ruling') or without one ('plain'). */
+  example?: 'ruling' | 'plain'
 }
 
 const RUN_TURN_VERBS = ['run start', 'run continue', 'run retry'] as const
@@ -54,14 +57,14 @@ export const REMOVED_OVERRIDE_FLAGS: readonly RemovedOverrideFlag[] = [
     flag: '--override-unbound <reason>',
     passes: 'dispatch.unbound-run',
     refusalCode: 'run.override-unbound-removed',
-    example: true,
+    example: 'ruling',
   },
   {
     verbs: RUN_TURN_VERBS,
     flag: '--from-operator',
     passes: 'dispatch.unbound-run',
     refusalCode: 'run.override-unbound-removed',
-    example: true,
+    example: 'ruling',
   },
   {
     verbs: ['doc set'],
@@ -116,8 +119,37 @@ export const REMOVED_OVERRIDE_FLAGS: readonly RemovedOverrideFlag[] = [
     flag: '--allow-duplicate [reason]',
     passes: 'task.possible-duplicate',
     refusalCode: 'task.allow-duplicate-removed',
+    example: 'plain',
   },
 ]
+
+/** The refusal a removed flag earns: its code, its condition and its remedy text. */
+export type RemovedFlagRefusal = { code: string; condition: string; remedy: string }
+
+/** Renders the refusal for the removed flags of one verb a caller used. `remedy` is the entry-form remedy for the code those flags passed, from the caller's own pass; the first row decides the code and the worked example. */
+export function renderRemovedFlagRefusal(input: {
+  bin: string
+  verb: string
+  used: readonly RemovedOverrideFlag[]
+  remedy: string
+}): RemovedFlagRefusal {
+  const first = input.used[0]
+  if (!first) throw new Error('a removed-flag refusal needs at least one used flag')
+  const names = input.used.map((row) => row.flag.split(' ')[0]).join(' and ')
+  const condition = `refusing ${names} on ${input.verb}: ${input.used.length === 1 ? 'it was removed and passes' : 'they were removed and pass'} nothing`
+  if (!first.example) return { code: first.refusalCode, condition, remedy: input.remedy }
+  const example = renderOverrideEntry({
+    bin: input.bin,
+    code: first.passes,
+    ruling: first.example === 'ruling' ? 'required' : undefined,
+    followedBy: `${input.verb} ...`,
+  })
+  return {
+    code: first.refusalCode,
+    condition,
+    remedy: `${input.remedy}; for example ${example}`,
+  }
+}
 
 /** The reason placeholder a refusal's own remedy and a grant carry. */
 export const REMEDY_REASON = '<why the refusal does not apply>'
@@ -160,7 +192,7 @@ export function renderOverrideEntryArgv(code: string, reason: string): string[] 
 const PLACEHOLDER = /^<[a-z ]+>$/
 
 /** One POSIX shell word for a value, so a pasted form keeps spaces, quotes and metacharacters inside the subject id; a `<placeholder>` stays bare. */
-export function shellWord(value: string): string {
+function shellWord(value: string): string {
   return PLACEHOLDER.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`
 }
 

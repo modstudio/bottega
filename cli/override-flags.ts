@@ -5,15 +5,14 @@ import {
   unknownDispositionRefusal,
 } from '../orchestrator/src/refusal-override/refusal-override-vocabulary.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
-import { OVERRIDE_FLAGS, renderOverrideEntry } from '../shared/override-vocabulary.ts'
+import {
+  OVERRIDE_FLAGS,
+  type OverrideFlagName,
+  renderOverrideEntry,
+} from '../shared/override-vocabulary.ts'
 import { refusal, renderRefusal } from '../shared/refusal.ts'
 
-export type LeadingOverrideFlags = {
-  override?: string
-  reason?: string
-  ruling?: string
-  disposition?: string
-}
+export type LeadingOverrideFlags = Partial<Record<OverrideFlagName, string>>
 
 const FLAG_NAMES = OVERRIDE_FLAGS.map((flag) => flag.name)
 

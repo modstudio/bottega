@@ -22,7 +22,16 @@ case "$changed" in
     (cd "$root" && "$main_checkout/bin/bottega" machine migrate)
     migrate_status=$?
     if [ "$migrate_status" -eq 75 ]; then
-      echo "post-merge: migration left for the update drain. Use '$main_checkout/bin/bottega machine update' instead of git pull so runs can be answered or stopped before the old code moves. If the store is already behind and the named lease holders cannot finish, run: '$main_checkout/bin/bottega --override database.runs-in-flight --reason \"<why>\" --ruling <question id> machine migrate'. Checkout: $root" >&2
+      echo "post-merge: migration left for the update drain. Use '$main_checkout/bin/bottega machine update' instead of git pull so runs can be answered or stopped before the old code moves. Checkout: $root" >&2
+      # If the store is already behind and the named lease holders cannot finish, the override check
+      # prints the grant form, so this hook spells no override form of its own. A lookup that cannot
+      # run prints nothing, and the hint then names the check to run.
+      grant=$("$main_checkout/bin/bottega" override check --code database.runs-in-flight --subject-kind machine --subject-id migrate 2>&1 | sed -n '2p') || grant=
+      if [ -n "$grant" ]; then
+        echo "post-merge: if the named lease holders cannot finish, pass it once with: $grant; then run '$main_checkout/bin/bottega machine migrate'" >&2
+      else
+        echo "post-merge: if the named lease holders cannot finish, run '$main_checkout/bin/bottega override check --code database.runs-in-flight --subject-kind machine --subject-id migrate' for the grant form, then '$main_checkout/bin/bottega machine migrate'" >&2
+      fi
     elif [ "$migrate_status" -ne 0 ]; then
       echo "post-merge: migration failed; run by hand: cd '$root' && $main_checkout/bin/bottega machine migrate" >&2
     fi

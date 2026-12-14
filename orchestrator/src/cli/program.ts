@@ -12,7 +12,11 @@ import {
   publicCommandUsage,
 } from '../../../shared/commander-public-path.ts'
 import { databaseLockHolder, isDatabaseLocked } from '../../../shared/database-lock-refusal.ts'
-import { OVERRIDE_FLAGS, overrideFlagDeclaration } from '../../../shared/override-vocabulary.ts'
+import {
+  OVERRIDE_FLAGS,
+  type OverrideFlagName,
+  overrideFlagDeclaration,
+} from '../../../shared/override-vocabulary.ts'
 import { processCommandLine } from '../../../shared/process-identity.ts'
 import { recordDatabaseLockRefusal } from '../../../shared/store-lock-refusal-log.ts'
 import {
@@ -80,12 +84,7 @@ for (const flag of OVERRIDE_FLAGS) program.option(overrideFlagDeclaration(flag),
 
 // The override flags are validated once here; each refusal site then asks `passRefusal`.
 program.hook('preAction', async (root) => {
-  const flags = root.opts<{
-    override?: string
-    reason?: string
-    ruling?: string
-    disposition?: string
-  }>()
+  const flags = root.opts<Partial<Record<OverrideFlagName, string>>>()
   // The binary's dispatcher may already have installed a request; only this argv's own flags replace it.
   if (
     flags.override === undefined &&
