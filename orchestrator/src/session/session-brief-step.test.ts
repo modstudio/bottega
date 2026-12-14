@@ -124,9 +124,7 @@ test('a writer that ignores abort is missing after the settlement grace', async 
       ),
     },
   ])
-  expect(result.missing[0]!.reason).toContain(
-    `retry ${PLATFORM_SLUG} session brief unsettled`,
-  )
+  expect(result.missing[0]!.reason).toContain(`retry ${PLATFORM_SLUG} session brief unsettled`)
 })
 
 test('listing and missing-file failures become diagnostics instead of throws', async () => {

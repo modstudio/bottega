@@ -22,6 +22,52 @@ type SessionBriefOutcome =
   | { session: string; status: 'briefed' }
   | { session: string; status: 'missing'; reason: string }
 
+type SessionBriefWriter = {
+  session: string
+  promise: Promise<SessionBriefOutcome>
+  outcome: () => SessionBriefOutcome | undefined
+}
+
+function startSessionBriefWriters(
+  sessions: readonly OpenSession[],
+  write: (session: OpenSession, signal: AbortSignal) => Promise<unknown>,
+  signal: AbortSignal,
+): SessionBriefWriter[] {
+  return sessions.map((session) => {
+    let outcome: SessionBriefOutcome | undefined
+    let pending: Promise<unknown>
+    try {
+      pending = Promise.resolve(write(session, signal))
+    } catch (error) {
+      pending = Promise.reject(error)
+    }
+    const promise = pending
+      .then<SessionBriefOutcome>(() => ({ session: session.session, status: 'briefed' }))
+      .catch<SessionBriefOutcome>((error) => ({
+        session: session.session,
+        status: 'missing',
+        reason: errorText(error),
+      }))
+      .then((settled) => {
+        outcome = settled
+        return settled
+      })
+    return { session: session.session, promise, outcome: () => outcome }
+  })
+}
+
+function settledWriterOutcomes(writers: readonly SessionBriefWriter[]): SessionBriefOutcome[] {
+  return writers.map((writer) => {
+    const outcome = writer.outcome()
+    if (outcome) return outcome
+    return {
+      session: writer.session,
+      status: 'missing',
+      reason: `session brief writer for session ${writer.session} did not settle within ${WRITER_SETTLEMENT_GRACE_MS}ms after it was aborted\nremedy: inspect and stop its summarize run with ${PLATFORM_SLUG} run list and ${PLATFORM_SLUG} run stop <run>, then retry ${PLATFORM_SLUG} session brief ${writer.session}`,
+    }
+  })
+}
+
 function briefStepDeadline(startedAtMs: number, boundMs: number): number {
   return startedAtMs + Math.max(0, boundMs)
 }
@@ -125,24 +171,11 @@ export async function briefOpenSessions(
 
   const controller = new AbortController()
   const deadlineAt = briefStepDeadline(startedAtMs, input.boundMs)
-  const writers = sessions.map((session) => {
-    let outcome: SessionBriefOutcome | undefined
-    const promise = (async (): Promise<SessionBriefOutcome> => {
-      try {
-        await (
-          dependencies.write ??
-          ((candidate, signal) => writeSessionBrief(candidate.session, { signal }))
-        )(session, controller.signal)
-        return { session: session.session, status: 'briefed' }
-      } catch (error) {
-        return { session: session.session, status: 'missing', reason: errorText(error) }
-      }
-    })().then((settled) => {
-      outcome = settled
-      return settled
-    })
-    return { session: session.session, promise, outcome: () => outcome }
-  })
+  const writers = startSessionBriefWriters(
+    sessions,
+    dependencies.write ?? ((candidate, signal) => writeSessionBrief(candidate.session, { signal })),
+    controller.signal,
+  )
   const outcomes = writers.map((writer) => writer.promise)
   let deadlineElapsed!: () => void
   const deadline = new Promise<void>((resolve) => {
@@ -191,15 +224,7 @@ export async function briefOpenSessions(
     )
   }
 
-  const settled = writers.map((writer): SessionBriefOutcome => {
-    const outcome = writer.outcome()
-    if (outcome) return outcome
-    return {
-      session: writer.session,
-      status: 'missing',
-      reason: `session brief writer for session ${writer.session} did not settle within ${WRITER_SETTLEMENT_GRACE_MS}ms after it was aborted\nremedy: inspect and stop its summarize run with ${PLATFORM_SLUG} run list and ${PLATFORM_SLUG} run stop <run>, then retry ${PLATFORM_SLUG} session brief ${writer.session}`,
-    }
-  })
+  const settled = settledWriterOutcomes(writers)
   let result = sessionBriefStepResult(settled, startedAtMs, readNow(), diagnostic)
   try {
     writeMissing(result.missing)
