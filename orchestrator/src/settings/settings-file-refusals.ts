@@ -143,19 +143,13 @@ export function envImportEnvNotObjectRefusal(path: string): RefusalError {
   )
 }
 
-/** The refusal for an env variable name that is not valid; `surface` names the operation that met it, such as "env import". */
-export function envNameInvalidRefusal(name: string, surface: string): RefusalError {
+/** The refusal for an env variable name that is not valid; `condition` is the caller's own wording of what it refused. */
+export function envNameInvalidRefusal(name: string, condition: string): RefusalError {
   return new RefusalError(
-    refusal(
-      'settings.env-name-invalid',
-      surface === 'env import'
-        ? `refusing settings ${surface}: invalid env name ${name}`
-        : `refusing settings ${surface}: invalid name ${name}`,
-      {
-        kind: 'edit',
-        text: `rename ${name} to start with a letter or underscore and use only letters, digits and underscores`,
-      },
-    ),
+    refusal('settings.env-name-invalid', condition, {
+      kind: 'edit',
+      text: `rename ${name} to start with a letter or underscore and use only letters, digits and underscores`,
+    }),
   )
 }
 

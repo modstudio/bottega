@@ -98,13 +98,11 @@ function storedSettingsShapeRemedy(path: string, issue: z.core.$ZodIssue): strin
 
 function storedSettingsShapeMessage(path: string, issue: z.core.$ZodIssue): string {
   const condition = `stored settings row has an invalid shape at ${JSON.stringify(path)}`
-  return storedSettingsShapeRemedy(path, issue) === STORED_SETTINGS_REMEDY_TEXT
+  const remedy = storedSettingsShapeRemedy(path, issue)
+  return remedy === STORED_SETTINGS_REMEDY_TEXT
     ? `${condition}\n${STORED_SETTINGS_REMEDY}`
     : renderRefusal(
-        refusal('store.settings-row-invalid-shape', condition, {
-          kind: 'edit',
-          text: storedSettingsShapeRemedy(path, issue),
-        }),
+        refusal('store.settings-row-invalid-shape', condition, { kind: 'edit', text: remedy }),
       )
 }
 

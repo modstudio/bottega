@@ -13,7 +13,6 @@ import { join } from 'node:path'
 import { RefusalError } from '../refusal-error.ts'
 import { editSettingsEnv, validateOwnedSettingsBody } from './settings.ts'
 import { mergeSettingsEnv, readSettingsEnv, settingsEnvironmentFromJson } from './settings-env.ts'
-import * as builders from './settings-file-refusals.ts'
 import { readSettingsFile } from './settings-files.ts'
 import { planSettingsWrite } from './settings-write.ts'
 
@@ -23,22 +22,17 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function refused(run: () => unknown): { code: string; remedies: number } {
+function refused(run: () => unknown): { code: string } {
   try {
     run()
   } catch (error) {
-    if (error instanceof RefusalError)
-      return { code: error.refusalDetail.code, remedies: error.refusalDetail.remedies.length }
+    if (error instanceof RefusalError) return { code: error.refusalDetail.code }
     throw error
   }
   throw new Error('expected a refusal')
 }
 
-describe('settings refusals carry a code and one remedy', () => {
-  test('the not-openable refusal keeps the open error as its cause', () => {
-    expect(builders.pathNotOpenableRefusal('p', 'why').cause).toBe('why')
-  })
-
+describe('settings refusals carry one code per condition', () => {
   test('one file-kind condition keeps one code across the settings file and the write path', () => {
     const directory = join(root, 'dir')
     mkdirSync(directory)

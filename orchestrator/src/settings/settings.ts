@@ -254,7 +254,10 @@ export function editSettingsEnv(
   input: { operation: SettingsEnvOperation; name: string; value?: string },
 ): SettingsEnvEdit {
   if (!ENV_NAME.test(input.name)) {
-    throw envNameInvalidRefusal(input.name, `env ${input.operation}`)
+    throw envNameInvalidRefusal(
+      input.name,
+      `refusing settings env ${input.operation}: invalid name ${input.name}`,
+    )
   }
   assertPlainSettingsEnvSet(input)
   const current = owned.env ?? {}

@@ -54,7 +54,8 @@ export function settingsEnvironmentFromJson(path: string): Record<string, string
   }
   const result: Record<string, string> = {}
   for (const [name, value] of Object.entries(environment)) {
-    if (!ENV_NAME.test(name)) throw envNameInvalidRefusal(name, 'env import')
+    if (!ENV_NAME.test(name))
+      throw envNameInvalidRefusal(name, `refusing settings env import: invalid env name ${name}`)
     if (typeof value !== 'string') throw envImportValueRefusal(name)
     result[name] = value
   }
