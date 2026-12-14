@@ -375,6 +375,9 @@ test('session brief uses the newest keyed cursor and registered main checkout wh
     gather: async () => inputs,
     read: async () => null,
     dispatch: async (_job, _prompt, options) => {
+      if (options.cwd === undefined) {
+        throw new Error('expected the brief dispatch to name its checkout')
+      }
       dispatchCwd = options.cwd
       return 'run-cursor-address'
     },
