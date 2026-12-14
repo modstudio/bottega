@@ -98,7 +98,7 @@ function legacyIdentityConstant(
   const bases = call.arguments.map((argument, index) => {
     if (ts.isIdentifier(argument)) {
       const bound = bindings.get(argument.text)
-      return bound?.property === properties[index] ? bound.base : null
+      return bound !== undefined && bound.property === properties[index] ? bound.base : null
     }
     if (!ts.isPropertyAccessExpression(argument) || argument.name.text !== properties[index])
       return null
