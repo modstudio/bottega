@@ -16,7 +16,7 @@ import { assetPath } from '../../../shared/install-root.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { withReleaseLock } from '../project/project-lock.ts'
 import { runReleaseRungCommand } from './release-rung-process.ts'
-import { killGroup } from './release-rung-runner.ts'
+import { killGroup, runReleaseRung } from './release-rung-runner.ts'
 import {
   parseReleaseRungStall,
   RELEASE_RUNG_STALLED_EXIT_CODE,
@@ -35,6 +35,12 @@ function scratch(): string {
   const root = mkdtempSync(join(tmpdir(), 'release-rung-runner-'))
   roots.push(root)
   return root
+}
+
+function writeMarkerAwareHostedScript(root: string): void {
+  const folder = join(root, 'scripts', 'deploy')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'hosted'), 'BOTTEGA_DEPLOY_PREPARED\n')
 }
 
 function runner(
@@ -319,4 +325,553 @@ test('release lock remains held while the synchronous rung child runs', () => {
 
 test('absent rung bounds receive the release defaults', () => {
   expect(releaseRungBounds({})).toEqual({ idleMs: 300_000, totalMs: 1_200_000 })
+})
+
+test('installed runner prepares a candidate with a newer local store journal before deploy', async () => {
+  const root = scratch()
+  writeMarkerAwareHostedScript(root)
+  const installedMigrations = join(root, 'installed-record-migrations')
+  const candidateMigrations = join(root, 'shared', 'record', 'migrations')
+  mkdirSync(join(installedMigrations, '0001_base'), { recursive: true })
+  mkdirSync(join(candidateMigrations, '0001_base'), { recursive: true })
+  mkdirSync(join(root, 'orchestrator', 'migrations'), { recursive: true })
+  writeFileSync(join(installedMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  writeFileSync(join(candidateMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  writeFileSync(join(root, 'orchestrator', 'migrations', '9999_candidate_only.sql'), 'SELECT 1;')
+  const log = join(root, 'rung.log')
+  const migrated: string[] = []
+  const launched: Array<{
+    argv: string[]
+    cwd?: string
+    marker?: string
+    credential?: string
+  }> = []
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      log,
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '2000',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+        BOTTEGA_RECORD_MIGRATE_URL: 'credential-carrier-must-be-scrubbed',
+      },
+      migration: {
+        installedFolder: () => installedMigrations,
+        resolveCredential: async () => 'credential-never-printed',
+        migrateFolder: async (_credential, _notice, folder) => {
+          migrated.push(folder as string)
+        },
+      },
+      spawn: ((argv: string[], options: { cwd?: string; env?: Record<string, string> }) => {
+        launched.push({
+          argv,
+          cwd: options.cwd,
+          marker: options.env?.BOTTEGA_DEPLOY_PREPARED,
+          credential: options.env?.BOTTEGA_RECORD_MIGRATE_URL,
+        })
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('').body,
+          exited: Promise.resolve(0),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(0)
+  expect(migrated).toEqual([candidateMigrations])
+  expect(launched).toEqual([
+    {
+      argv: ['/bin/sh', '-lc', 'scripts/deploy/hosted api'],
+      cwd: root,
+      marker: 'check',
+      credential: undefined,
+    },
+    {
+      argv: ['/bin/sh', '-lc', 'scripts/deploy/hosted api'],
+      cwd: root,
+      marker: '1',
+      credential: undefined,
+    },
+  ])
+  expect(readFileSync(log, 'utf8')).not.toContain('credential-never-printed')
+})
+
+test('hosted check refusal stops before migration and deploy', async () => {
+  const root = scratch()
+  writeMarkerAwareHostedScript(root)
+  const log = join(root, 'rung.log')
+  let migrations = 0
+  const markers: Array<string | undefined> = []
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      log,
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '2000',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      },
+      migration: {
+        installedFolder: () => 'installed-migrations',
+        hashFolder: () => 'fixture-hash',
+        resolveCredential: async () => 'fixture-value',
+        migrateFolder: async () => {
+          migrations += 1
+        },
+      },
+      spawn: ((_argv: string[], options: { env?: Record<string, string> }) => {
+        markers.push(options.env?.BOTTEGA_DEPLOY_PREPARED)
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('preflight refused').body,
+          exited: Promise.resolve(1),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(1)
+  expect(markers).toEqual(['check'])
+  expect(migrations).toBe(0)
+})
+
+test('migration-set override still migrates the candidate folder before deploy', async () => {
+  const root = scratch()
+  writeMarkerAwareHostedScript(root)
+  const installedMigrations = join(root, 'installed-record-migrations')
+  const candidateMigrations = join(root, 'shared', 'record', 'migrations')
+  mkdirSync(join(installedMigrations, '0001_base'), { recursive: true })
+  mkdirSync(join(candidateMigrations, '0002_candidate'), { recursive: true })
+  writeFileSync(join(installedMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  writeFileSync(join(candidateMigrations, '0002_candidate', 'migration.sql'), 'SELECT 2;')
+  const events: string[] = []
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      join(root, 'rung.log'),
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '2000',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+        BOTTEGA_DEPLOY_PREPARED: '1',
+      },
+      migration: {
+        installedFolder: () => installedMigrations,
+        resolveCredential: async () => 'credential-never-printed',
+        migrateFolder: async (_credential, _notice, folder) => {
+          events.push(`migrate:${folder}`)
+        },
+      },
+      spawn: ((_argv: string[], options: { env?: Record<string, string> }) => {
+        events.push(`launch:${options.env?.BOTTEGA_DEPLOY_PREPARED}`)
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('').body,
+          exited: Promise.resolve(0),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(0)
+  expect(events).toEqual(['launch:check', `migrate:${candidateMigrations}`, 'launch:1'])
+})
+
+test('hosted check and migration share the deploy total bound', async () => {
+  const root = scratch()
+  writeMarkerAwareHostedScript(root)
+  const installedMigrations = join(root, 'installed-record-migrations')
+  const candidateMigrations = join(root, 'shared', 'record', 'migrations')
+  mkdirSync(join(installedMigrations, '0001_base'), { recursive: true })
+  mkdirSync(join(candidateMigrations, '0001_base'), { recursive: true })
+  writeFileSync(join(installedMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  writeFileSync(join(candidateMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  const markers: Array<string | undefined> = []
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      join(root, 'rung.log'),
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '30',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      },
+      migration: {
+        installedFolder: () => installedMigrations,
+        resolveCredential: async () => 'credential-never-printed',
+        migrateFolder: async () => {
+          await Bun.sleep(50)
+        },
+      },
+      spawn: ((_argv: string[], options: { env?: Record<string, string> }) => {
+        markers.push(options.env?.BOTTEGA_DEPLOY_PREPARED)
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('').body,
+          exited: Promise.resolve(0),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
+  expect(markers).toEqual(['check'])
+})
+
+test('hosted candidate that predates the prepared marker launches once without migration', async () => {
+  const root = scratch()
+  const markers: Array<string | undefined> = []
+  let migrations = 0
+  const log = join(root, 'rung.log')
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      log,
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '2000',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+        BOTTEGA_DEPLOY_PREPARED: 'stale-caller-value',
+      },
+      migration: {
+        resolveCredential: async () => 'fixture-value',
+        migrateFolder: async () => {
+          migrations += 1
+        },
+      },
+      spawn: ((_argv: string[], options: { env?: Record<string, string> }) => {
+        markers.push(options.env?.BOTTEGA_DEPLOY_PREPARED)
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('').body,
+          exited: Promise.resolve(0),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(0)
+  expect(markers).toEqual([undefined])
+  expect(migrations).toBe(0)
+  expect(readFileSync(log, 'utf8')).toContain(
+    'candidate predates BOTTEGA_DEPLOY_PREPARED; launching once',
+  )
+})
+
+test('existing hosted script that predates the prepared marker launches once without migration', async () => {
+  const root = scratch()
+  const hostedFolder = join(root, 'scripts', 'deploy')
+  mkdirSync(hostedFolder, { recursive: true })
+  writeFileSync(
+    join(hostedFolder, 'hosted'),
+    '#!/usr/bin/env bash\nset -euo pipefail\nfly deploy --config fly.api.toml\n',
+  )
+  const markers: Array<string | undefined> = []
+  let migrations = 0
+  const log = join(root, 'rung.log')
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      log,
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '2000',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+        BOTTEGA_DEPLOY_PREPARED: 'stale-caller-value',
+      },
+      migration: {
+        resolveCredential: async () => 'fixture-value',
+        migrateFolder: async () => {
+          migrations += 1
+        },
+      },
+      spawn: ((_argv: string[], options: { env?: Record<string, string> }) => {
+        markers.push(options.env?.BOTTEGA_DEPLOY_PREPARED)
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('').body,
+          exited: Promise.resolve(0),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(0)
+  expect(markers).toEqual([undefined])
+  expect(migrations).toBe(0)
+  expect(readFileSync(log, 'utf8')).toContain(
+    'candidate predates BOTTEGA_DEPLOY_PREPARED; launching once',
+  )
+})
+
+test('record migration mismatch stops before prepared deploy launch', async () => {
+  const root = scratch()
+  writeMarkerAwareHostedScript(root)
+  const markers: Array<string | undefined> = []
+  const log = join(root, 'rung.log')
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      log,
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '2000',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      },
+      migration: {
+        installedFolder: () => 'installed-migrations',
+        hashFolder: () => 'fixture-hash',
+        resolveCredential: async () => 'fixture-value',
+        migrateFolder: async () => {
+          throw new Error(
+            'record migration confirmation failed: applied 1; shipped 2; resolve the schema mismatch before deploying',
+          )
+        },
+      },
+      spawn: ((_argv: string[], options: { env?: Record<string, string> }) => {
+        markers.push(options.env?.BOTTEGA_DEPLOY_PREPARED)
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('').body,
+          exited: Promise.resolve(0),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(1)
+  expect(markers).toEqual(['check'])
+  expect(readFileSync(log, 'utf8')).toContain(
+    'record migration confirmation failed: applied 1; shipped 2',
+  )
+})
+
+test('candidate-only Postgres migration refuses before migration or deploy', () => {
+  const root = scratch()
+  const installedMigrations = join(root, 'installed-record-migrations')
+  const candidateMigrations = join(root, 'shared', 'record', 'migrations')
+  mkdirSync(join(installedMigrations, '0001_base'), { recursive: true })
+  mkdirSync(join(candidateMigrations, '0001_base'), { recursive: true })
+  mkdirSync(join(candidateMigrations, '0002_candidate'), { recursive: true })
+  writeFileSync(join(installedMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  writeFileSync(join(candidateMigrations, '0001_base', 'migration.sql'), 'SELECT 1;')
+  writeFileSync(join(candidateMigrations, '0002_candidate', 'migration.sql'), 'SELECT 2;')
+  let launches = 0
+  const result = runReleaseRungCommand({
+    command: 'scripts/deploy/hosted api',
+    cwd: root,
+    project: PLATFORM_SLUG,
+    rung: 'hosted-api',
+    environment: {
+      BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+      BOTTEGA_RELEASE_RUNG: 'hosted-api',
+      BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      BOTTEGA_STATE_HOME: root,
+    },
+    dependencies: {
+      print: () => undefined,
+      spawn: (() => {
+        launches += 1
+        throw new Error('deploy must not launch')
+      }) as never,
+      migration: { installedFolder: () => installedMigrations, pass: () => false },
+    },
+  })
+
+  expect(result.exitCode).not.toBe(0)
+  expect(launches).toBe(0)
+  expect(result.output).toContain('refusal: release.migration-set-unreadable')
+  expect(result.output).toContain(`cleared by: ${PLATFORM_SLUG} machine update`)
+  expect(result.output).toContain(
+    `${PLATFORM_SLUG} --override release.migration-set-unreadable --reason <why> release run ${PLATFORM_SLUG} --rung hosted-api --at candidate-sha`,
+  )
+})
+
+test('throwing migration-set decision follows the ambient pass or coded refusal', () => {
+  const passedRoot = scratch()
+  let passedEnvironment: Record<string, string | undefined> | undefined
+  const passed = runReleaseRungCommand({
+    command: 'scripts/deploy/hosted api',
+    cwd: passedRoot,
+    project: PLATFORM_SLUG,
+    rung: 'hosted-api',
+    environment: {
+      BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+      BOTTEGA_RELEASE_RUNG: 'hosted-api',
+      BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      BOTTEGA_STATE_HOME: passedRoot,
+    },
+    dependencies: {
+      print: () => undefined,
+      spawn: ((_argv, options) => {
+        passedEnvironment = options?.env as Record<string, string | undefined> | undefined
+        return {
+          exitCode: 0,
+          stdout: Buffer.from(''),
+          stderr: Buffer.from(''),
+          success: true,
+          exitedDueToTimeout: false,
+        } as ReturnType<typeof Bun.spawnSync>
+      }) as typeof Bun.spawnSync,
+      migration: {
+        hashFolder: () => {
+          throw new Error('unreadable migration set')
+        },
+        pass: () => true,
+      },
+    },
+  })
+
+  expect(passed.exitCode).toBe(0)
+  expect(passedEnvironment?.BOTTEGA_DEPLOY_PREPARED).toBe('1')
+
+  const refusedRoot = scratch()
+  let refusedLaunches = 0
+  const refused = runReleaseRungCommand({
+    command: 'scripts/deploy/hosted api',
+    cwd: refusedRoot,
+    project: PLATFORM_SLUG,
+    rung: 'hosted-api',
+    environment: {
+      BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+      BOTTEGA_RELEASE_RUNG: 'hosted-api',
+      BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      BOTTEGA_STATE_HOME: refusedRoot,
+    },
+    dependencies: {
+      print: () => undefined,
+      spawn: (() => {
+        refusedLaunches += 1
+        throw new Error('deploy must not launch')
+      }) as never,
+      migration: {
+        hashFolder: () => {
+          throw new Error('unreadable migration set')
+        },
+        pass: () => false,
+      },
+    },
+  })
+
+  expect(refused.exitCode).toBe(1)
+  expect(refusedLaunches).toBe(0)
+  expect(refused.output).toContain('refusal: release.migration-set-unreadable')
+})
+
+test('prepared hosted deploy launches no candidate process that opens the local store', () => {
+  const lines = readFileSync(assetPath('scripts', 'deploy', 'hosted'), 'utf8').split('\n')
+  const markedPathActive = [true]
+  let storeOpeningLaunches = 0
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (
+      markedPathActive.at(-1) !== false &&
+      (line.includes('scripts/read-hosted-migrate-url.ts') ||
+        line.includes(`"$PROJECT_ROOT/bin/${PLATFORM_SLUG}" record migrate`))
+    ) {
+      storeOpeningLaunches += 1
+    }
+    if (trimmed.startsWith('if ')) {
+      markedPathActive.push(
+        markedPathActive.at(-1) !== false && !trimmed.includes('-z "$deploy_prepared"'),
+      )
+      continue
+    }
+    if (trimmed === 'fi') {
+      markedPathActive.pop()
+      continue
+    }
+  }
+  expect(storeOpeningLaunches).toBe(0)
+})
+
+test('hosted deploy validates the prepared marker before credential reads and preflight', () => {
+  const source = readFileSync(assetPath('scripts', 'deploy', 'hosted'), 'utf8')
+  const validation = source.indexOf('REFUSE: unrecognized BOTTEGA_DEPLOY_PREPARED=$deploy_prepared')
+  const credentialRead = source.indexOf('scripts/read-hosted-migrate-url.ts')
+  const preflight = source.indexOf('"$SCRIPT_DIR/hosted-preflight" "$@"')
+
+  expect(source).toContain('""|check|1) ;;')
+  expect(validation).toBeGreaterThan(-1)
+  expect(validation).toBeLessThan(credentialRead)
+  expect(validation).toBeLessThan(preflight)
 })

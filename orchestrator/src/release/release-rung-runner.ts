@@ -1,9 +1,15 @@
 // concern: release rung process
 /** Streams one deploy command, bounds silence and runtime, and reaps its process group. */
 
-import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { appendFileSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
+import { registerStandardRuntime } from '../runtime/runtime-registration.ts'
+import {
+  isHostedRelease,
+  type MigrationPreparationDependencies,
+  prepareHostedRelease,
+} from './release-migration-preparation.ts'
 import {
   nothingLeftToSignal,
   RELEASE_RUNG_STALLED_EXIT_CODE,
@@ -20,6 +26,12 @@ type RunnerArguments = {
   logPath: string
   idleMs: number
   totalMs: number
+}
+
+type RunnerDependencies = {
+  migration?: Partial<MigrationPreparationDependencies>
+  spawn?: typeof Bun.spawn
+  environment?: Record<string, string | undefined>
 }
 
 function positiveInteger(value: string | undefined, flag: string): number {
@@ -120,32 +132,25 @@ function removePgid(logPath: string): void {
   }
 }
 
-/** Run the hidden child entry without making any release caller asynchronous. */
-export function runReleaseRung(argv: readonly string[]): Promise<number> {
-  let input: RunnerArguments
-  try {
-    input = runnerArguments(argv)
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error))
-    return Promise.resolve(2)
-  }
-  mkdirSync(dirname(input.logPath), { recursive: true, mode: 0o700 })
-  appendFileSync(input.logPath, '', { encoding: 'utf8', mode: 0o600 })
-  const parentPid = process.ppid
-  const child = Bun.spawn(['/bin/sh', '-lc', input.command], {
+async function launchReleaseCommand(
+  input: RunnerArguments,
+  environment: Record<string, string | undefined>,
+  spawn: typeof Bun.spawn,
+  parentPid: number,
+  startedAt: number,
+): Promise<number> {
+  const child = spawn(['/bin/sh', '-lc', input.command], {
     cwd: input.cwd,
-    env: process.env,
+    env: environment,
     stdout: 'pipe',
     stderr: 'pipe',
     detached: true,
   })
   writeFileSync(`${input.logPath}.pgid`, `${child.pid}\n`, { encoding: 'utf8', mode: 0o600 })
-  const startedAt = Date.now()
-  let lastOutputAt = startedAt
+  let lastOutputAt = Date.now()
   let stall: ReleaseRungStall | null = null
   let signalExit: number | null = null
   let killTimer: ReturnType<typeof setTimeout> | null = null
-
   const terminate = (signal: NodeJS.Signals, exit: number, bound?: StallBound): void => {
     if (stall || signalExit !== null) return
     if (bound) {
@@ -184,21 +189,97 @@ export function runReleaseRung(argv: readonly string[]): Promise<number> {
     streamLines(child.stdout, 'stdout', input.logPath, outputAt),
     streamLines(child.stderr, 'stderr', input.logPath, outputAt),
   ])
-  return child.exited.then((commandExit) =>
-    streams.then(() => {
-      clearInterval(interval)
-      if (killTimer) clearTimeout(killTimer)
-      process.off('SIGTERM', onTerm)
-      process.off('SIGINT', onInt)
-      process.off('SIGHUP', onHup)
-      removePgid(input.logPath)
-      if (stall) {
-        writeLine(input.logPath, 'verdict', releaseRungStallVerdict(stall))
-        return RELEASE_RUNG_STALLED_EXIT_CODE
-      }
-      return signalExit ?? commandExit
-    }),
-  )
+  const commandExit = await child.exited
+  await streams
+  clearInterval(interval)
+  if (killTimer) clearTimeout(killTimer)
+  process.off('SIGTERM', onTerm)
+  process.off('SIGINT', onInt)
+  process.off('SIGHUP', onHup)
+  removePgid(input.logPath)
+  if (stall) {
+    writeLine(input.logPath, 'verdict', releaseRungStallVerdict(stall))
+    return RELEASE_RUNG_STALLED_EXIT_CODE
+  }
+  return signalExit ?? commandExit
 }
 
-if (import.meta.main) process.exitCode = await runReleaseRung(process.argv.slice(2))
+/** Run the hidden child entry, checking hosted deploys before migration and final launch. */
+export async function runReleaseRung(
+  argv: readonly string[],
+  dependencies: RunnerDependencies = {},
+): Promise<number> {
+  let input: RunnerArguments
+  try {
+    input = runnerArguments(argv)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    return Promise.resolve(2)
+  }
+  mkdirSync(dirname(input.logPath), { recursive: true, mode: 0o700 })
+  appendFileSync(input.logPath, '', { encoding: 'utf8', mode: 0o600 })
+  const parentPid = process.ppid
+  const startedAt = Date.now()
+  const environment = dependencies.environment ?? process.env
+  const launch = (childEnvironment: Record<string, string | undefined>) =>
+    launchReleaseCommand(
+      input,
+      childEnvironment,
+      dependencies.spawn ?? Bun.spawn,
+      parentPid,
+      startedAt,
+    )
+  if (!isHostedRelease(environment)) return launch(environment)
+
+  let markerAware = false
+  try {
+    markerAware = readFileSync(join(input.cwd, 'scripts', 'deploy', 'hosted'), 'utf8').includes(
+      'BOTTEGA_DEPLOY_PREPARED',
+    )
+  } catch {
+    markerAware = false
+  }
+  if (!markerAware) {
+    const legacyEnvironment = { ...environment }
+    delete legacyEnvironment.BOTTEGA_DEPLOY_PREPARED
+    writeLine(input.logPath, 'stdout', 'candidate predates BOTTEGA_DEPLOY_PREPARED; launching once')
+    return launch(legacyEnvironment)
+  }
+
+  const checkEnvironment: Record<string, string | undefined> = {
+    ...environment,
+    BOTTEGA_DEPLOY_PREPARED: 'check',
+  }
+  delete checkEnvironment.BOTTEGA_RECORD_MIGRATE_URL
+  const checkExit = await launch(checkEnvironment)
+  if (checkExit !== 0) return checkExit
+
+  let preparedEnvironment: Record<string, string | undefined>
+  try {
+    preparedEnvironment = await prepareHostedRelease(
+      input.cwd,
+      environment,
+      (line) => writeLine(input.logPath, 'stdout', line),
+      dependencies.migration,
+    )
+  } catch (error) {
+    writeLine(input.logPath, 'stderr', error instanceof Error ? error.message : String(error))
+    return 1
+  }
+  if (Date.now() - startedAt >= input.totalMs) {
+    const stall: ReleaseRungStall = {
+      bound: 'total',
+      boundMs: input.totalMs,
+      idleSeconds: 0,
+      logPath: input.logPath,
+    }
+    writeLine(input.logPath, 'verdict', releaseRungStallVerdict(stall))
+    return RELEASE_RUNG_STALLED_EXIT_CODE
+  }
+  return launch(preparedEnvironment)
+}
+
+if (import.meta.main) {
+  registerStandardRuntime()
+  process.exitCode = await runReleaseRung(process.argv.slice(2))
+}

@@ -5,13 +5,13 @@ import { fileURLToPath } from 'node:url'
 import { startBoundedSync } from '../shared/bounded-process.ts'
 import { budgetForArgv } from '../shared/call-budgets.ts'
 import { nulPathListArgs, splitNulPaths } from '../shared/git-path-list.ts'
+import { recordMigrationSetHashFrom } from '../shared/record-migration-set.ts'
 import {
   headHasSecondParent,
   PullRequestChangeBaseRefusal,
   type PullRequestChangeEvent,
   pullRequestChangeBase,
 } from './pull-request-change-base.ts'
-import { recordMigrationSetHashFrom } from './record-migration-set.ts'
 import {
   RECORD_REHEARSAL_STATUS_CONTEXT,
   recordRehearsalDescription,

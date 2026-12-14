@@ -576,7 +576,6 @@ export const recordModules = [
   ]),
   module('orchestrator/src/record/record-command.ts', [
     '../../../shared/brand.ts',
-    '../../../shared/machine-config.ts',
     '../../../shared/moderation-hide-reason.ts',
     '../../../shared/record-space-owner-destination.ts',
     '../../../shared/removal-report.ts',
@@ -590,11 +589,11 @@ export const recordModules = [
     './record-pool.ts',
     './record-session.ts',
     './record-doctor.ts',
+    './record-migrate-service.ts',
     './record-public-doc-designation.ts',
     './record-space-move.ts',
     './record-space.ts',
     './record-space-built-ins.ts',
-    './record-tunnel-error.ts',
     './record-sync.ts',
   ]),
   module('orchestrator/src/record/record-tunnel-error.ts', [

@@ -10,7 +10,7 @@ import postgres from 'postgres'
 import { requireCheckoutRoot } from '../../../shared/install-root.ts'
 import { migrationSessionSettings } from '../../../shared/record/migration-session.ts'
 
-function postgresMigrationsFolder(): string {
+export function postgresMigrationsFolder(): string {
   return join(
     requireCheckoutRoot(
       import.meta.dir,

@@ -18,6 +18,7 @@ import {
   recordSpaceMoveProjectCommand,
   renderPublicDocDesignationList,
 } from './record-command.ts'
+import { recordMigrateService } from './record-migrate-service.ts'
 import { recordTunnelUnconfiguredRemedy } from './record-tunnel-error.ts'
 
 const project = {
@@ -162,7 +163,7 @@ test('record migrate names the unconfigured tunnel remedy for connection failure
         { log: () => {} },
         {
           appliedMigrationCount: async () => 0,
-          migrate: async () => {
+          migrateFolder: async () => {
             throw new Error('Failed to connect')
           },
           migrationCount: () => 0,
@@ -179,6 +180,65 @@ test('record migrate names the unconfigured tunnel remedy for connection failure
     else process.env.BOTTEGA_RECORD_MIGRATE_URL = previousMigrateUrl
     rmSync(configHome, { recursive: true, force: true })
   }
+})
+
+test('record migrate service uses the candidate folder and backfills built-ins after migration', async () => {
+  const events: string[] = []
+  const output: string[] = []
+  const candidateFolder = '/fixture/candidate/shared/record/migrations'
+  const applied = [0, 2]
+
+  await recordMigrateService(
+    'postgres://fixture.invalid/database',
+    { log: (line) => output.push(line) },
+    candidateFolder,
+    {
+      appliedMigrationCount: async () => applied.shift() ?? 2,
+      migrateFolder: async (_url, notice, folder) => {
+        events.push(`migrate:${folder}`)
+        if (!notice) throw new Error('migration notice sink was not provided')
+        notice('migration notice')
+      },
+      migrationCount: (folder) => {
+        events.push(`count:${folder}`)
+        return 2
+      },
+      ensureBuiltIns: async () => {
+        events.push('built-ins')
+        return { inserted: 3, alreadyPresent: 4 }
+      },
+    },
+  )
+
+  expect(events).toEqual([`migrate:${candidateFolder}`, `count:${candidateFolder}`, 'built-ins'])
+  expect(output).toEqual([
+    'migration notice',
+    'record migrations applied before 0; after 2; shipped 2',
+    'space built-ins inserted 3; already present 4',
+  ])
+})
+
+test('record migrate service refuses a mismatch before built-in backfill', async () => {
+  let builtIns = 0
+  await expect(
+    recordMigrateService(
+      'postgres://fixture.invalid/database',
+      { log: () => {} },
+      '/fixture/candidate/shared/record/migrations',
+      {
+        appliedMigrationCount: async () => 1,
+        migrateFolder: async () => {},
+        migrationCount: () => 2,
+        ensureBuiltIns: async () => {
+          builtIns += 1
+          return { inserted: 0, alreadyPresent: 0 }
+        },
+      },
+    ),
+  ).rejects.toThrow(
+    'record migration confirmation failed: applied 1; shipped 2; resolve the schema mismatch before deploying',
+  )
+  expect(builtIns).toBe(0)
 })
 
 test('break: omitting unresolved rows makes list hide an existing public designation', () => {

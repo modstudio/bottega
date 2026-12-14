@@ -2,7 +2,10 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { recordMigrationSetHash, recordMigrationSetHashFrom } from './record-migration-set.ts'
+import {
+  recordMigrationSetHash,
+  recordMigrationSetHashFrom,
+} from '../shared/record-migration-set.ts'
 import { recordRehearsalDescription } from './record-rehearsal-status.ts'
 
 const migration = (name: string, sql: string) => ({ name, sql: Buffer.from(sql) })

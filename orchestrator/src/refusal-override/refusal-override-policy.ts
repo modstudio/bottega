@@ -28,6 +28,7 @@ const NON_HOOK_PASSABLE_CODES = [
   'database.runs-in-flight',
   'project.incomplete-declaration',
   'release.rung-unproved',
+  'release.migration-set-unreadable',
 ] as const
 
 /** A hook refusal code; the registry in `shared/hook-refusals.json` is the only list of them. */
@@ -63,6 +64,7 @@ export const DECLARED_BYPASS_POLICY: Readonly<Partial<Record<PassableRefusalCode
     'database.runs-in-flight': 'user-only',
     'project.incomplete-declaration': 'bypassable',
     'release.rung-unproved': 'bypassable',
+    'release.migration-set-unreadable': 'user-only',
     ...hookBypassPolicy(),
   }
 
