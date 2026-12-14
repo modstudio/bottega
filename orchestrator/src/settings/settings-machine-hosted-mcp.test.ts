@@ -56,18 +56,21 @@ test('reads declarations from every readable space through the project client', 
     'space-a': [hostedProject('starship', 'space-a')],
     'space-b': [hostedProject('alephbeis', 'space-b')],
   }
-  const client = {
+  const client: Pick<RecordApiClient, 'whoami' | 'listProjects'> = {
     whoami: async () => ({
+      user: { id: 'user-a' },
+      activeSpaceId: 'space-a',
+      personalSpaceId: null,
       memberships: [
         { space_id: 'space-a', slug: 'a', permission: 'read' },
         { space_id: 'space-b', slug: 'b', permission: 'write' },
       ],
     }),
-    listProjects: async ({ destinationSpaceId }: { destinationSpaceId: string }) => {
+    listProjects: async ({ destinationSpaceId }) => {
       calls.push(destinationSpaceId)
       return rows[destinationSpaceId as keyof typeof rows]
     },
-  } as Pick<RecordApiClient, 'whoami' | 'listProjects'>
+  }
 
   expect((await readHostedDeclaredMcpOwners(client)).map(({ name }) => name)).toEqual([
     'starship',
