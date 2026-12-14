@@ -170,7 +170,6 @@ export async function briefOpenSessions(
   }
 
   const controller = new AbortController()
-  const deadlineAt = briefStepDeadline(startedAtMs, input.boundMs)
   const writers = startSessionBriefWriters(
     sessions,
     dependencies.write ?? ((candidate, signal) => writeSessionBrief(candidate.session, { signal })),
@@ -187,7 +186,7 @@ export async function briefOpenSessions(
   let cancelDeadline: () => void = () => {}
   try {
     cancelDeadline = (dependencies.scheduleDeadline ?? defaultScheduleDeadline)(
-      Math.max(0, deadlineAt - readNow()),
+      Math.max(0, briefStepDeadline(startedAtMs, input.boundMs) - readNow()),
       deadlineElapsed,
     )
     await Promise.race([Promise.all(outcomes), deadline])
