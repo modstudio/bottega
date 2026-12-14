@@ -8,6 +8,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import {
+  type AutomaticProxyService,
   automaticProxyActions,
   renderTunnelPacLaunchdPlist,
   renderTunnelPacSystemdUnit,
@@ -15,7 +16,6 @@ import {
   TUNNEL_PAC_PORT,
   TUNNEL_PAC_SYSTEMD_UNIT,
   TUNNEL_PAC_URL,
-  type AutomaticProxyService,
 } from './ssh-tunnels-policy.ts'
 
 type CommandResult = { exitCode: number; stdout: string; stderr: string }
@@ -65,7 +65,12 @@ function portHolder(deps: PacDependencies): string | null {
   if (!lsof) return null
   const result = deps.run([lsof, '-nP', `-iTCP:${TUNNEL_PAC_PORT}`, '-sTCP:LISTEN'])
   if (result.exitCode !== 0) return null
-  return result.stdout.split(/\r?\n/).find((line, index) => index > 0 && line.trim())?.trim() ?? null
+  return (
+    result.stdout
+      .split(/\r?\n/)
+      .find((line, index) => index > 0 && line.trim())
+      ?.trim() ?? null
+  )
 }
 
 function refuseOccupiedPort(deps: PacDependencies, kind: 'systemd' | 'launchd', identity: string) {
@@ -82,7 +87,8 @@ async function reconcileSystemd(desired: boolean, deps: PacDependencies): Promis
   const present = existsSync(target)
   if (!desired && !present) return false
   const systemctl = deps.which('systemctl')
-  if (!systemctl) throw new Error('systemctl is unavailable; install systemd user services, then retry')
+  if (!systemctl)
+    throw new Error('systemctl is unavailable; install systemd user services, then retry')
   if (!desired) {
     runOrThrow(deps, [systemctl, '--user', 'disable', '--now', TUNNEL_PAC_SYSTEMD_UNIT])
     await rm(target, { force: true })
@@ -91,7 +97,12 @@ async function reconcileSystemd(desired: boolean, deps: PacDependencies): Promis
   }
   refuseOccupiedPort(deps, 'systemd', TUNNEL_PAC_SYSTEMD_UNIT)
   await mkdir(deps.systemdDirectory, { recursive: true })
-  const rendered = renderTunnelPacSystemdUnit([...deps.platformArgv, 'tunnels', 'serve-pac'])
+  const rendered = renderTunnelPacSystemdUnit([
+    ...deps.platformArgv,
+    'machine',
+    'tunnels',
+    'serve-pac',
+  ])
   const current = await readIfPresent(target)
   const loaded = deps.loaded('systemd', TUNNEL_PAC_SYSTEMD_UNIT)
   if (current === rendered && loaded) return false
@@ -108,7 +119,9 @@ async function reconcileLaunchd(desired: boolean, deps: PacDependencies): Promis
   if (!desired && !present) return false
   const launchctl = deps.which('launchctl')
   if (!launchctl || deps.uid === undefined)
-    throw new Error('launchd user service control is unavailable; run setup from a logged-in macOS session')
+    throw new Error(
+      'launchd user service control is unavailable; run setup from a logged-in macOS session',
+    )
   const loaded = deps.loaded('launchd', TUNNEL_PAC_LAUNCHD_LABEL)
   if (!desired) {
     if (loaded)
@@ -118,7 +131,12 @@ async function reconcileLaunchd(desired: boolean, deps: PacDependencies): Promis
   }
   refuseOccupiedPort(deps, 'launchd', TUNNEL_PAC_LAUNCHD_LABEL)
   await mkdir(deps.launchdDirectory, { recursive: true })
-  const rendered = renderTunnelPacLaunchdPlist([...deps.platformArgv, 'tunnels', 'serve-pac'])
+  const rendered = renderTunnelPacLaunchdPlist([
+    ...deps.platformArgv,
+    'machine',
+    'tunnels',
+    'serve-pac',
+  ])
   const current = await readIfPresent(target)
   if (current === rendered && loaded) return false
   if (loaded)
@@ -154,7 +172,9 @@ export async function reconcileAutomaticProxy(
   const networksetup = deps.which('networksetup')
   if (!networksetup)
     throw new Error('networksetup is unavailable; restore macOS network tools, then re-run setup')
-  const names = enabledNetworkServices(runOrThrow(deps, [networksetup, '-listallnetworkservices']).stdout)
+  const names = enabledNetworkServices(
+    runOrThrow(deps, [networksetup, '-listallnetworkservices']).stdout,
+  )
   const services = names.map((name) => ({
     name,
     url: proxyUrl(runOrThrow(deps, [networksetup, '-getautoproxyurl', name]).stdout),
@@ -187,17 +207,7 @@ export async function serveTunnelPac(
     serve({
       hostname: '127.0.0.1',
       port: TUNNEL_PAC_PORT,
-      async fetch(request) {
-        if (new URL(request.url).pathname !== '/proxy.pac') return new Response('Not Found', { status: 404 })
-        try {
-          return new Response(await readFile(path), {
-            headers: { 'content-type': 'application/x-ns-proxy-autoconfig' },
-          })
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Response('Not Found', { status: 404 })
-          throw error
-        }
-      },
+      fetch: (request) => tunnelPacResponse(path, request),
     })
   } catch (error) {
     const result = startBoundedSync(['lsof', '-nP', `-iTCP:${TUNNEL_PAC_PORT}`, '-sTCP:LISTEN'], {
@@ -209,4 +219,18 @@ export async function serveTunnelPac(
     )
   }
   return await new Promise<never>(() => {})
+}
+
+export async function tunnelPacResponse(path: string, request: Request): Promise<Response> {
+  if (new URL(request.url).pathname !== '/proxy.pac')
+    return new Response('Not Found', { status: 404 })
+  try {
+    return new Response(await readFile(path), {
+      headers: { 'content-type': 'application/x-ns-proxy-autoconfig' },
+    })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      return new Response('Not Found', { status: 404 })
+    throw error
+  }
 }

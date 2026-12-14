@@ -13,10 +13,18 @@ describe('worktreeCreateVariables', () => {
       branch: 'orch/42',
       name: 'orch-42',
       base: 'base-sha',
+      browser_host: 'localhost',
       seed: '',
       key: '',
       path: '',
     })
+  })
+
+  test('fills the declared browser host from the machine lifecycle input', () => {
+    expect(
+      worktreeCreateVariables(undefined, undefined, '42', undefined, undefined, 'base', 'hetzner')
+        .browser_host,
+    ).toBe('hetzner')
   })
 
   test('substitutes the run id and key throughout a project template', () => {

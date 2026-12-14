@@ -3,9 +3,9 @@
 
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
 import { gitToplevel, inspectCheckout, resolvedPathsEqual } from '../../../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import {
   moveRegisteredMainCheckout,
   projectMovesInstallation,

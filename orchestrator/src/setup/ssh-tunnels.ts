@@ -14,6 +14,7 @@ import {
   requireSystemdUserManager,
   systemdUserManagerAvailable,
 } from './setup-systemd-schedules.ts'
+import { pacAgentPresent, reconcileAutomaticProxy, reconcilePacAgent } from './ssh-tunnel-pac.ts'
 import {
   parseTunnels,
   type ResolvedSshTunnel,
@@ -23,18 +24,13 @@ import {
   SSH_TUNNEL_LAUNCHD_PREFIX,
   SSH_TUNNEL_SYSTEMD_PREFIX,
   type SshTunnel,
+  TUNNEL_PAC_SYSTEMD_UNIT,
+  TUNNEL_PAC_URL,
   tunnelAuthorizedKeysLine,
   tunnelLaunchdLabel,
   tunnelRemoteHostsLine,
   tunnelSystemdUnitName,
-  TUNNEL_PAC_SYSTEMD_UNIT,
-  TUNNEL_PAC_URL,
 } from './ssh-tunnels-policy.ts'
-import {
-  pacAgentPresent,
-  reconcileAutomaticProxy,
-  reconcilePacAgent,
-} from './ssh-tunnel-pac.ts'
 
 const KEY_PREFIX = 'id_ed25519-'
 const PAC_NAME = 'proxy.pac'
@@ -78,7 +74,9 @@ function hasManagedNames(directory: string, prefix: string, suffix: string): boo
 }
 
 function isTunnelSystemdUnit(name: string): boolean {
-  return name !== TUNNEL_PAC_SYSTEMD_UNIT && isManagedName(name, SSH_TUNNEL_SYSTEMD_PREFIX, '.service')
+  return (
+    name !== TUNNEL_PAC_SYSTEMD_UNIT && isManagedName(name, SSH_TUNNEL_SYSTEMD_PREFIX, '.service')
+  )
 }
 
 function supervisorDirectories(environment: Record<string, string | undefined>): {
@@ -294,8 +292,11 @@ async function reconcileSystemd(
   tunnels: readonly ResolvedSshTunnel[],
   deps: SshTunnelApplyDependencies,
 ): Promise<boolean> {
-  const installed = await managedNames(deps.systemdDirectory, SSH_TUNNEL_SYSTEMD_PREFIX, '.service')
-    .then((names) => names.filter(isTunnelSystemdUnit))
+  const installed = await managedNames(
+    deps.systemdDirectory,
+    SSH_TUNNEL_SYSTEMD_PREFIX,
+    '.service',
+  ).then((names) => names.filter(isTunnelSystemdUnit))
   const desired = new Set(tunnels.map(({ name }) => tunnelSystemdUnitName(name)))
   if (!tunnels.length && !installed.length) return false
   const systemctl = requireSystemdUserManager({

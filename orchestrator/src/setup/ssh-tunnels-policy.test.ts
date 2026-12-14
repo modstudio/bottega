@@ -7,13 +7,13 @@ import {
   renderTunnelLaunchdPlist,
   renderTunnelProxyPac,
   renderTunnelSystemdUnit,
+  TUNNEL_PAC_LAUNCHD_LABEL,
+  TUNNEL_PAC_SYSTEMD_UNIT,
+  TUNNEL_PAC_URL,
   tunnelAuthorizedKeysLine,
   tunnelLaunchdLabel,
   tunnelRemoteHostsLine,
   tunnelSystemdUnitName,
-  TUNNEL_PAC_LAUNCHD_LABEL,
-  TUNNEL_PAC_SYSTEMD_UNIT,
-  TUNNEL_PAC_URL,
 } from './ssh-tunnels-policy.ts'
 
 const resolved: ResolvedSshTunnel = {
@@ -64,6 +64,7 @@ test('derives unit identities and renders both supervisor definitions', () => {
 test('PAC identity is excluded from bounded tunnel ownership and proxy changes preserve other URLs', () => {
   expect(TUNNEL_PAC_LAUNCHD_LABEL.startsWith('com.user.tunnel.')).toBe(false)
   expect(TUNNEL_PAC_SYSTEMD_UNIT).not.toBe(tunnelSystemdUnitName('pac'))
+  expect(TUNNEL_PAC_SYSTEMD_UNIT.startsWith(`${PLATFORM_SLUG}-tunnel-`)).toBe(false)
   expect(
     automaticProxyActions(
       [

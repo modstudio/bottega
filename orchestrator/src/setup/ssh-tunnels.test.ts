@@ -11,7 +11,7 @@ import {
   gatherSshTunnelPlanFact,
   type SshTunnelApplyDependencies,
 } from './ssh-tunnels.ts'
-import type { SshTunnel } from './ssh-tunnels-policy.ts'
+import { type SshTunnel, TUNNEL_PAC_SYSTEMD_UNIT } from './ssh-tunnels-policy.ts'
 
 const gx10: SshTunnel = { alias: 'gx10-stopal', name: 'gx10', socksPort: 1081 }
 const hetzner: SshTunnel = { alias: 'hetzner-dev', name: 'hetzner', socksPort: 1082 }
@@ -153,7 +153,10 @@ test('launchd install is unchanged when the exact agent remains loaded', async (
     f.commands.length = 0
     const second = await applySshTunnels([gx10], f.deps)
     expect(second.changed).toBe(false)
-    expect(f.commands).toEqual([['/bin/ssh', '-G', 'gx10-stopal']])
+    expect(f.commands).toEqual([
+      ['/bin/ssh', '-G', 'gx10-stopal'],
+      ['/bin/networksetup', '-listallnetworkservices'],
+    ])
   } finally {
     await rm(f.root, { recursive: true, force: true })
   }
@@ -201,6 +204,9 @@ test('gathers declared tunnels and only exact managed residue', async () => {
     await rm(join(systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`))
     writeFileSync(join(systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service.bak`), 'stray')
     expect(gatherSshTunnelPlanFact(environment, 'linux').residue).toBe(false)
+    writeFileSync(join(systemdDirectory, TUNNEL_PAC_SYSTEMD_UNIT), 'managed PAC')
+    expect(gatherSshTunnelPlanFact(environment, 'linux').residue).toBe(true)
+    await rm(join(systemdDirectory, TUNNEL_PAC_SYSTEMD_UNIT))
 
     await mkdir(launchdDirectory, { recursive: true })
     writeFileSync(join(launchdDirectory, 'com.user.tunnel.gx10.plist'), 'managed')
