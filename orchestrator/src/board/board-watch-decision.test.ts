@@ -11,6 +11,7 @@ import {
   boardWatchDueEvent,
   boardWatchLagMs,
   boardWatchPullEvent,
+  boardWatchPullOutcomeLine,
   boardWatchWaitMs,
   decideBoardWatch,
   initialBoardWatchState,
@@ -22,6 +23,19 @@ test('watch lag is absent without a message and floors future timestamps at zero
   expect(boardWatchLagMs(10_000, null)).toBeNull()
   expect(boardWatchLagMs(10_000, 8_500)).toBe(1_500)
   expect(boardWatchLagMs(10_000, 10_001)).toBe(0)
+})
+
+test('pull outcome line includes lag only for applied messages with a known creation time', () => {
+  const now = Date.parse('2026-12-14T21:05:16.222Z')
+  expect(boardWatchPullOutcomeLine(now, { applied: 2, newestCreatedAt: now - 1_500 }, '<c>')).toBe(
+    '2026-12-14T21:05:16.222Z pull applied 2 cursor <c> lag 1500ms',
+  )
+  expect(boardWatchPullOutcomeLine(now, { applied: 1, newestCreatedAt: null }, '<c>')).toBe(
+    '2026-12-14T21:05:16.222Z pull applied 1 cursor <c>',
+  )
+  expect(boardWatchPullOutcomeLine(now, { applied: 0, newestCreatedAt: now - 1_500 }, '<c>')).toBe(
+    '2026-12-14T21:05:16.222Z pull applied 0 cursor <c>',
+  )
 })
 
 test('missing record API configuration exits zero', () => {
