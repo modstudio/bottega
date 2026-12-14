@@ -20,6 +20,10 @@ export function register(program: Command): void {
     .description('count recorded overrides by refusal code, actor (user or agent) and disposition')
     .option('--json', 'write the report as JSON')
     .option(
+      '--wrong',
+      'count only passes judged false-positive or disproportionate, ranked by count',
+    )
+    .option(
       '--since <duration>',
       'count only overrides recorded within this window, such as 7d, 24h or 30m',
     )
@@ -27,11 +31,12 @@ export function register(program: Command): void {
       'after',
       `\nUse it to see which recorded overrides are passed most often and how each pass was judged. ` +
         `--since takes a positive whole number with a unit (7d, 24h, 30m); a duration that does not parse is refused, and the refusal names those forms. The JSON carries the window. ` +
+        `--wrong keeps only passes judged false-positive or disproportionate and ranks them by count, so the refusals agents call wrong come first; without it the output is unchanged. ` +
         `It covers landing overrides today; other override paths join the record in later slices.\n` +
-        `It reads the record and writes nothing. Example: ${PLATFORM_SLUG} override report --since 7d --json`,
+        `It reads the record and writes nothing. Example: ${PLATFORM_SLUG} override report --wrong --since 7d --json`,
     )
     .allowExcessArguments(false)
-    .action(async (options: { json?: boolean; since?: string }) => {
+    .action(async (options: { json?: boolean; since?: string; wrong?: boolean }) => {
       const [{ db }, report, { parseBoardDuration }] = await Promise.all([
         import('../database/db.ts'),
         import('../refusal-override/refusal-override-report.ts'),
@@ -50,7 +55,9 @@ export function register(program: Command): void {
         resolved = report.refusalOverrideWindow(options.since, durationMs, Date.now())
       }
       if (resolved && 'refusal' in resolved) throw new Error(resolved.refusal)
-      const result = report.refusalOverrideReport(db(), resolved?.window)
+      const result = report.refusalOverrideReport(db(), resolved?.window, {
+        wrongOnly: options.wrong,
+      })
       log(
         options.json ? JSON.stringify(result, null, 2) : report.renderRefusalOverrideReport(result),
       )

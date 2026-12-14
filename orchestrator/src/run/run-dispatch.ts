@@ -49,7 +49,6 @@ import {
   HEARTBEAT_REQUIRED_REFUSAL_CODE,
   heartbeatRequirementDecision,
 } from '../session/heartbeat-requirement-decision.ts'
-import { consumeHeartbeatStartMarker } from '../session/heartbeat-start-marker.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
 import { sha } from './prompt-sha.ts'
 import { clearQuestionDeliveryPendingForRuns } from './question-delivery-pending.ts'
@@ -133,19 +132,17 @@ function refuseLiveRetryOwner(spec: DetachSpec): void {
   )
 }
 
-function assertHeartbeatAllowsDispatch(): string | null {
+function assertHeartbeatAllowsDispatch(): void {
   const input = gatherHeartbeatRequirementInput(sessionId(), 'dispatch', false)
   const decision = heartbeatRequirementDecision(input)
-  if (decision.kind === 'allow') {
-    return decision.consumeStartMarker ? input.sessionId : null
-  }
+  if (decision.kind === 'allow') return
   if (
     passRefusal(HEARTBEAT_REQUIRED_REFUSAL_CODE, {
       kind: 'session',
       id: input.sessionId!,
     })
   ) {
-    return null
+    return
   }
   throw new Error(decision.message)
 }
@@ -214,10 +211,8 @@ function claimDetachedRun<T extends SynchronousResult>(
 function settleDetachedResumeClaim(
   inserted: { record_id: string; number: number } | null,
   spec: ResolvedDetachSpec,
-  heartbeatStartMarker: string | null,
 ): void {
   clearResumedQuestionDelivery(inserted, spec)
-  if (inserted && heartbeatStartMarker) consumeHeartbeatStartMarker(heartbeatStartMarker)
   if (!inserted || !spec.resume || spec.resume.kind === 'retry-root') return
   writeTransaction(() => {
     const decisions = supersededAskingTurnDecisions(db(), spec.resume!.parent)
@@ -308,7 +303,7 @@ export async function detach(
   const decision = installLevelDispatchDecision(level, jobName)
   if (decision.kind === 'refuse') throw new Error(decision.message)
   assertDispatchDatabase(spec.resume !== undefined)
-  const heartbeatStartMarker = assertHeartbeatAllowsDispatch()
+  assertHeartbeatAllowsDispatch()
   return detachResolved(
     jobName,
     prompt,
@@ -316,7 +311,6 @@ export async function detach(
     selectedAgent,
     spawnCoordinator,
     beforeClaim,
-    heartbeatStartMarker,
   )
 }
 
@@ -388,7 +382,6 @@ async function detachResolved(
   selectedAgent?: string,
   spawnCoordinator: typeof spawn = spawn,
   beforeClaim: () => void = () => {},
-  heartbeatStartMarker: string | null = null,
 ): Promise<string> {
   const cwd = spec.cwd ?? process.cwd()
   const detachedLinks = await detachedRunLinks(cwd, spec)
@@ -455,7 +448,7 @@ async function detachResolved(
         identity.parent_run_record_id,
         identity.parent_run_record_id,
       ) as { record_id: string; number: number } | null
-    settleDetachedResumeClaim(inserted, spec, heartbeatStartMarker)
+    settleDetachedResumeClaim(inserted, spec)
     if (inserted && spec.resume?.kind === 'retry-root' && spec.resume.retireAsking) {
       db()
         .query(

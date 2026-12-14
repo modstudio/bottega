@@ -1,6 +1,10 @@
 // concern: refusal-override feedback decision
 /** Decides whether a recorded pass is a defect observation for its refusal. Knows which passes judge a refusal wrong and that one note stands per code; must not know the note store or read any state. */
-import type { OverrideType, RefusalOverrideDisposition } from './refusal-override-vocabulary.ts'
+import {
+  type OverrideType,
+  type RefusalOverrideDisposition,
+  WRONG_REFUSAL_OVERRIDE_DISPOSITIONS,
+} from './refusal-override-vocabulary.ts'
 
 /** What a pass owes the note record: nothing, a new note for its code, or a sighting of the code's note. */
 export type FeedbackDecision =
@@ -13,7 +17,10 @@ export function refusalOverrideFeedbackApplies(
   type: OverrideType,
   disposition: RefusalOverrideDisposition,
 ): boolean {
-  return type === 'bypass' && disposition !== 'accepted'
+  return (
+    type === 'bypass' &&
+    (WRONG_REFUSAL_OVERRIDE_DISPOSITIONS as readonly string[]).includes(disposition)
+  )
 }
 
 /**

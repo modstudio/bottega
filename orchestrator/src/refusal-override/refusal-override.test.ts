@@ -111,3 +111,24 @@ test('a --since reaching back past the date range refuses and names a shorter fo
     refusal: expect.stringMatching(new RegExp(`7d, 24h or 30m.*${PLATFORM_SLUG} override report`)),
   })
 })
+
+test('--wrong counts only false-positive and disproportionate passes, ranked by count then code', () => {
+  const database = store()
+  const record = (code: string, disposition: 'false-positive' | 'disproportionate' | 'accepted') =>
+    recordRefusalOverride(database, { ...base, code, type: 'bypass', disposition })
+  record('b.code', 'false-positive')
+  record('a.code', 'disproportionate')
+  record('a.code', 'accepted')
+  record('a.code', 'accepted')
+  record('a.code', 'accepted')
+  record('c.code', 'false-positive')
+  record('c.code', 'false-positive')
+  const report = refusalOverrideReport(database, undefined, { wrongOnly: true })
+  expect(report.total).toBe(4)
+  expect(report.counts).toEqual([
+    { code: 'c.code', actor: 'agent', disposition: 'false-positive', count: 2 },
+    { code: 'a.code', actor: 'agent', disposition: 'disproportionate', count: 1 },
+    { code: 'b.code', actor: 'agent', disposition: 'false-positive', count: 1 },
+  ])
+  expect(refusalOverrideReport(database).total).toBe(7)
+})

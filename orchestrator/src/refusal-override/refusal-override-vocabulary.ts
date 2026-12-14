@@ -9,6 +9,12 @@ export type OverrideType = (typeof OVERRIDE_TYPES)[number]
 const REFUSAL_OVERRIDE_DISPOSITIONS = ['false-positive', 'disproportionate', 'accepted'] as const
 export type RefusalOverrideDisposition = (typeof REFUSAL_OVERRIDE_DISPOSITIONS)[number]
 
+/** The one declaration of which dispositions judge a refusal wrong; the report filter and the feedback note both read it. */
+export const WRONG_REFUSAL_OVERRIDE_DISPOSITIONS = [
+  'false-positive',
+  'disproportionate',
+] as const satisfies readonly RefusalOverrideDisposition[]
+
 /** Whether a flag value names one of the three dispositions. */
 export function isRefusalOverrideDisposition(value: string): value is RefusalOverrideDisposition {
   return (REFUSAL_OVERRIDE_DISPOSITIONS as readonly string[]).includes(value)

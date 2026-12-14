@@ -7,9 +7,7 @@ import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 
 export const HEARTBEAT_REQUIRED_REFUSAL_CODE = 'session.heartbeat-unarmed' as const
 
-export type HeartbeatRequirementDecision =
-  | { kind: 'allow'; consumeStartMarker?: true }
-  | { kind: 'refuse'; message: string }
+export type HeartbeatRequirementDecision = { kind: 'allow' } | { kind: 'refuse'; message: string }
 
 export type HeartbeatRequirementInput = {
   sessionId: string | null
@@ -39,9 +37,7 @@ export function heartbeatRequirementDecision(
     input.markerAgeMs >= 0 &&
     input.markerAgeMs <= HEARTBEAT_START_MARKER_MAX_AGE_MS
   ) {
-    return input.point === 'dispatch'
-      ? { kind: 'allow', consumeStartMarker: true }
-      : { kind: 'allow' }
+    return { kind: 'allow' }
   }
   if (input.point === 'close-out' && !input.liveWork) return { kind: 'allow' }
   return {

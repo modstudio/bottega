@@ -64,7 +64,7 @@ test('detach refuses an unarmed session before reserving a run row', async () =>
   expect(db().query('SELECT 1 FROM run WHERE prompt_head=?').get(prompt)).toBeNull()
 })
 
-test('a marker-only dispatch consumes its start marker only after claiming a run', async () => {
+test('a start marker covers every dispatch inside its window and is never consumed', async () => {
   const stateHome = mkdtempSync(join(tmpdir(), 'dispatch-heartbeat-marker-'))
   temporary.push(stateHome)
   process.env.BOTTEGA_STATE_HOME = stateHome
@@ -101,10 +101,10 @@ test('a marker-only dispatch consumes its start marker only after claiming a run
     'codex',
     spawnCoordinator,
   )
-  expect(readHeartbeatStartMarkerAgeMs('dispatch-marker-session')).toBeNull()
+  expect(readHeartbeatStartMarkerAgeMs('dispatch-marker-session')).not.toBeNull()
   await expect(
     detach('summarize', 'second marker admission', { cwd: '/unregistered' }),
-  ).rejects.toThrow('no heartbeat is armed for session dispatch-marker-session')
+  ).rejects.toThrow(RUN_REFERENCE_REFUSAL)
   db().query("UPDATE run SET status='stopped' WHERE record_id=?").run(runId)
 })
 
