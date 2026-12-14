@@ -1,8 +1,8 @@
 // concern: release rung process
 /** Streams one deploy command, bounds silence and runtime, and reaps its process group. */
 
-import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { appendFileSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { redactSecretShaped } from '../../../shared/secret-shaped.ts'
 import { registerStandardRuntime } from '../runtime/runtime-registration.ts'
 import {
@@ -230,6 +230,21 @@ export async function runReleaseRung(
       startedAt,
     )
   if (!isHostedRelease(environment)) return launch(environment)
+
+  let markerAware = false
+  try {
+    markerAware = readFileSync(join(input.cwd, 'scripts', 'deploy', 'hosted'), 'utf8').includes(
+      'BOTTEGA_DEPLOY_PREPARED',
+    )
+  } catch {
+    markerAware = false
+  }
+  if (!markerAware) {
+    const legacyEnvironment = { ...environment }
+    delete legacyEnvironment.BOTTEGA_DEPLOY_PREPARED
+    writeLine(input.logPath, 'stdout', 'candidate predates BOTTEGA_DEPLOY_PREPARED; launching once')
+    return launch(legacyEnvironment)
+  }
 
   const checkEnvironment: Record<string, string | undefined> = {
     ...environment,

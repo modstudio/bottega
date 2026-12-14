@@ -33,6 +33,13 @@ set +x
 deploy_prepared="${BOTTEGA_DEPLOY_PREPARED:-}"
 record_migrate_url="${BOTTEGA_RECORD_MIGRATE_URL:-}"
 unset BOTTEGA_RECORD_MIGRATE_URL
+case "$deploy_prepared" in
+  ""|check|1) ;;
+  *)
+    echo "REFUSE: unrecognized BOTTEGA_DEPLOY_PREPARED=$deploy_prepared; deploy with bottega release run" >&2
+    exit 1
+    ;;
+esac
 
 commit="$(git -C "$PROJECT_ROOT" rev-parse HEAD)"
 if [[ "$BOTTEGA_RELEASE_COMMIT" != "$commit" ]]; then

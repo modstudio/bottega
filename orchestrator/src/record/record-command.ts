@@ -9,7 +9,8 @@ import { renderRemovalReport as renderRecordRemovalReport } from '../../../share
 import { openReadOnlyDatabase } from '../database/db.ts'
 import {
   appliedRecordMigrationCount,
-  migratePostgres,
+  migratePostgresFolder,
+  postgresMigrationsFolder,
   recordMigrationCount,
 } from '../postgres/postgres-migrate.ts'
 import { projectByName, setProjectRecordSpace } from '../project/projects.ts'
@@ -103,22 +104,22 @@ function recordOwnerUrl(): string {
   return url
 }
 
-export async function recordMigrateCommand(
+export async function recordMigrateService(
+  url: string,
   presentation: Presentation,
+  migrationsFolder = postgresMigrationsFolder(),
   dependencies = {
     appliedMigrationCount: appliedRecordMigrationCount,
-    migrate: migratePostgres,
+    migrateFolder: migratePostgresFolder,
     migrationCount: recordMigrationCount,
     ensureBuiltIns: ensureAllSpaceBuiltIns,
   },
 ): Promise<void> {
-  const url = process.env.BOTTEGA_RECORD_MIGRATE_URL
-  if (!url) throw new Error('BOTTEGA_RECORD_MIGRATE_URL is required to migrate the record')
   let before: number
   let after: number
   try {
     before = await dependencies.appliedMigrationCount(url)
-    await dependencies.migrate(url)
+    await dependencies.migrateFolder(url, (line) => presentation.log(line), migrationsFolder)
     after = await dependencies.appliedMigrationCount(url)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -134,7 +135,7 @@ export async function recordMigrateCommand(
       ),
     )
   }
-  const shipped = dependencies.migrationCount()
+  const shipped = dependencies.migrationCount(migrationsFolder)
   presentation.log(`record migrations applied before ${before}; after ${after}; shipped ${shipped}`)
   if (after !== shipped) {
     throw new Error(
@@ -145,6 +146,20 @@ export async function recordMigrateCommand(
   presentation.log(
     `space built-ins inserted ${builtIns.inserted}; already present ${builtIns.alreadyPresent}`,
   )
+}
+
+export async function recordMigrateCommand(
+  presentation: Presentation,
+  dependencies: Parameters<typeof recordMigrateService>[3] = {
+    appliedMigrationCount: appliedRecordMigrationCount,
+    migrateFolder: migratePostgresFolder,
+    migrationCount: recordMigrationCount,
+    ensureBuiltIns: ensureAllSpaceBuiltIns,
+  },
+): Promise<void> {
+  const url = process.env.BOTTEGA_RECORD_MIGRATE_URL
+  if (!url) throw new Error('BOTTEGA_RECORD_MIGRATE_URL is required to migrate the record')
+  await recordMigrateService(url, presentation, postgresMigrationsFolder(), dependencies)
 }
 
 export async function recordPublicDocDesignateCommand(

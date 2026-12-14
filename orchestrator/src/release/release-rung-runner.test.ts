@@ -37,6 +37,12 @@ function scratch(): string {
   return root
 }
 
+function writeMarkerAwareHostedScript(root: string): void {
+  const folder = join(root, 'scripts', 'deploy')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'hosted'), 'BOTTEGA_DEPLOY_PREPARED\n')
+}
+
 function runner(
   root: string,
   command: string,
@@ -323,6 +329,7 @@ test('absent rung bounds receive the release defaults', () => {
 
 test('installed runner prepares a candidate with a newer local store journal before deploy', async () => {
   const root = scratch()
+  writeMarkerAwareHostedScript(root)
   const installedMigrations = join(root, 'installed-record-migrations')
   const candidateMigrations = join(root, 'shared', 'record', 'migrations')
   mkdirSync(join(installedMigrations, '0001_base'), { recursive: true })
@@ -404,6 +411,7 @@ test('installed runner prepares a candidate with a newer local store journal bef
 
 test('hosted check refusal stops before migration and deploy', async () => {
   const root = scratch()
+  writeMarkerAwareHostedScript(root)
   const log = join(root, 'rung.log')
   let migrations = 0
   const markers: Array<string | undefined> = []
@@ -453,6 +461,7 @@ test('hosted check refusal stops before migration and deploy', async () => {
 
 test('migration-set override still migrates the candidate folder before deploy', async () => {
   const root = scratch()
+  writeMarkerAwareHostedScript(root)
   const installedMigrations = join(root, 'installed-record-migrations')
   const candidateMigrations = join(root, 'shared', 'record', 'migrations')
   mkdirSync(join(installedMigrations, '0001_base'), { recursive: true })
@@ -505,6 +514,7 @@ test('migration-set override still migrates the candidate folder before deploy',
 
 test('hosted check and migration share the deploy total bound', async () => {
   const root = scratch()
+  writeMarkerAwareHostedScript(root)
   const installedMigrations = join(root, 'installed-record-migrations')
   const candidateMigrations = join(root, 'shared', 'record', 'migrations')
   mkdirSync(join(installedMigrations, '0001_base'), { recursive: true })
@@ -552,6 +562,110 @@ test('hosted check and migration share the deploy total bound', async () => {
 
   expect(exitCode).toBe(RELEASE_RUNG_STALLED_EXIT_CODE)
   expect(markers).toEqual(['check'])
+})
+
+test('hosted candidate that predates the prepared marker launches once without migration', async () => {
+  const root = scratch()
+  const markers: Array<string | undefined> = []
+  let migrations = 0
+  const log = join(root, 'rung.log')
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      log,
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '2000',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+        BOTTEGA_DEPLOY_PREPARED: 'stale-caller-value',
+      },
+      migration: {
+        resolveCredential: async () => 'fixture-value',
+        migrateFolder: async () => {
+          migrations += 1
+        },
+      },
+      spawn: ((_argv: string[], options: { env?: Record<string, string> }) => {
+        markers.push(options.env?.BOTTEGA_DEPLOY_PREPARED)
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('').body,
+          exited: Promise.resolve(0),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(0)
+  expect(markers).toEqual([undefined])
+  expect(migrations).toBe(0)
+  expect(readFileSync(log, 'utf8')).toContain(
+    'candidate predates BOTTEGA_DEPLOY_PREPARED; launching once',
+  )
+})
+
+test('record migration mismatch stops before prepared deploy launch', async () => {
+  const root = scratch()
+  writeMarkerAwareHostedScript(root)
+  const markers: Array<string | undefined> = []
+  const log = join(root, 'rung.log')
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      log,
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '2000',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      },
+      migration: {
+        installedFolder: () => 'installed-migrations',
+        hashFolder: () => 'fixture-hash',
+        resolveCredential: async () => 'fixture-value',
+        migrateFolder: async () => {
+          throw new Error(
+            'record migration confirmation failed: applied 1; shipped 2; resolve the schema mismatch before deploying',
+          )
+        },
+      },
+      spawn: ((_argv: string[], options: { env?: Record<string, string> }) => {
+        markers.push(options.env?.BOTTEGA_DEPLOY_PREPARED)
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('').body,
+          exited: Promise.resolve(0),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(1)
+  expect(markers).toEqual(['check'])
+  expect(readFileSync(log, 'utf8')).toContain(
+    'record migration confirmation failed: applied 1; shipped 2',
+  )
 })
 
 test('candidate-only Postgres migration refuses before migration or deploy', () => {
@@ -691,4 +805,16 @@ test('prepared hosted deploy launches no candidate process that opens the local 
     }
   }
   expect(storeOpeningLaunches).toBe(0)
+})
+
+test('hosted deploy validates the prepared marker before credential reads and preflight', () => {
+  const source = readFileSync(assetPath('scripts', 'deploy', 'hosted'), 'utf8')
+  const validation = source.indexOf('REFUSE: unrecognized BOTTEGA_DEPLOY_PREPARED=$deploy_prepared')
+  const credentialRead = source.indexOf('scripts/read-hosted-migrate-url.ts')
+  const preflight = source.indexOf('"$SCRIPT_DIR/hosted-preflight" "$@"')
+
+  expect(source).toContain('""|check|1) ;;')
+  expect(validation).toBeGreaterThan(-1)
+  expect(validation).toBeLessThan(credentialRead)
+  expect(validation).toBeLessThan(preflight)
 })

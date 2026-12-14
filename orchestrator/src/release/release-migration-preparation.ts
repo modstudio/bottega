@@ -10,7 +10,8 @@ import {
 import { recordMigrationSetHashFrom } from '../../../shared/record-migration-set.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { resolveOperatorCredential } from '../config/operator-credential.ts'
-import { migratePostgresFolder, postgresMigrationsFolder } from '../postgres/postgres-migrate.ts'
+import { postgresMigrationsFolder } from '../postgres/postgres-migrate.ts'
+import { recordMigrateService } from '../record/record-command.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { releaseMigrationSetDecision } from './release-migration-set-decision.ts'
@@ -24,7 +25,7 @@ export type MigrationPreparationDependencies = {
   installedFolder: () => string
   hashFolder: typeof recordMigrationSetHashFrom
   resolveCredential: typeof resolveOperatorCredential
-  migrateFolder: typeof migratePostgresFolder
+  migrateFolder: typeof recordMigrateService
   pass: typeof passRefusal
 }
 
@@ -32,7 +33,7 @@ const migrationPreparationDependencies: MigrationPreparationDependencies = {
   installedFolder: postgresMigrationsFolder,
   hashFolder: recordMigrationSetHashFrom,
   resolveCredential: resolveOperatorCredential,
-  migrateFolder: migratePostgresFolder,
+  migrateFolder: recordMigrateService,
   pass: passRefusal,
 }
 
@@ -141,7 +142,7 @@ export async function prepareHostedRelease(
       `credential ${operatorCredentialPath(credential)} is missing; set it with ${PLATFORM_SLUG} config set ${operatorCredentialPath(credential)} --project ${PLATFORM_SLUG}`,
     )
   }
-  await dependencies.migrateFolder(value, notice, candidateFolder(cwd))
+  await dependencies.migrateFolder(value, { log: notice }, candidateFolder(cwd))
   const preparedEnvironment: ReleaseEnvironment = {
     ...environment,
     [DEPLOY_PREPARED_MARKER]: '1',
