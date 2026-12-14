@@ -9,6 +9,7 @@ import { db, sessionId, writableDb } from '../database/db.ts'
 import { boundedGateOutputTail, GATE_OUTPUT_TAIL_BYTES } from '../gate/gate-decision.ts'
 import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { gitTreesDiffer } from '../lineage/lineage-git.ts'
 import { checkLineage } from '../lineage/lineage-service.ts'
 import { projectLockState, withReleaseLock } from '../project/project-lock.ts'
 import { projectByName } from '../project/projects.ts'
@@ -550,6 +551,10 @@ function candidateIsLiveAncestor(candidate: string, live: string, path: string):
     evidence: live,
     target: candidate,
     kind: 'release',
+    resolveRequiredPathChanged: (relation) =>
+      relation.kind === 'target-descends'
+        ? gitTreesDiffer(path, live, candidate)
+        : undefined,
   })
   if (checked.answer === 'cannot-tell')
     throw new Error(`${checked.reason}; ${checked.establishingCommand}, then retry`)

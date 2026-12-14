@@ -20,6 +20,19 @@ const runGit: LineageGitRunner = (cwd, args) => {
   }
 }
 
+/** Compare complete commit trees. Git's ordinary diff exit codes are facts; failures are unknown. */
+export function gitTreesDiffer(
+  cwd: string,
+  left: string,
+  right: string,
+  runner: LineageGitRunner = runGit,
+): boolean | undefined {
+  const result = runner(cwd, ['diff', '--quiet', left, right, '--'])
+  if (result.exitCode === 0) return false
+  if (result.exitCode === 1) return true
+  return undefined
+}
+
 function cannotTell(
   evidence: string,
   target: string,
