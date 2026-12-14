@@ -19,7 +19,12 @@ test('merges managed Goose extensions, preserves user entries, and is idempotent
       store: { path, names: ['current'] },
       declared: [
         {
-          owner: 'fixture',
+          owner: {
+            recordId: 'fixture-id',
+            spaceId: 'fixture-space',
+            name: 'fixture',
+            declarations: [],
+          },
           server: {
             name: 'current',
             kind: 'stdio' as const,
@@ -80,7 +85,12 @@ test('compares parsed managed entries while preserving Goose YAML formatting', (
     store: { path, names: ['current'] },
     declared: [
       {
-        owner: 'fixture',
+        owner: {
+          recordId: 'fixture-id',
+          spaceId: 'fixture-space',
+          name: 'fixture',
+          declarations: [],
+        },
         server: {
           name: 'current',
           kind: 'stdio' as const,

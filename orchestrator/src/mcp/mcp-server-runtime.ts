@@ -108,11 +108,12 @@ async function resolveMachineDeclaredMcpServer(
   serverName: string,
   dependencies: RuntimeDeclaredMcpDependencies,
 ): Promise<RuntimeMcpServerResolution> {
-  const local =
+  const localInputs =
     dependencies.owners?.() ??
     declaredMcpProjectsOf(projects(), cachedProjectSpaces(db())).map(
       ({ path: _path, ...owner }) => owner,
     )
+  const local = selectMachineDeclaredMcpServers(localInputs, []).owners
   const hosted = await runtimeHostedOwners(serverName, local, dependencies)
   if ('kind' in hosted) return hosted
   const selection = selectMachineDeclaredMcpServers(local, hosted.owners)
@@ -123,7 +124,13 @@ async function resolveMachineDeclaredMcpServer(
   const selected = selection.renderable.find(({ server }) => server.name === serverName)
   const declarations = selection.renderable.map(({ server }) => server)
   if (!selected) {
-    return resolveMcpServerWithConfigRead(declarations, serverName, async () => undefined)
+    const unresolved = await resolveMcpServerWithConfigRead(
+      declarations,
+      serverName,
+      async () => undefined,
+    )
+    if (unresolved.kind === 'resolved') throw new Error('unselected MCP server resolved')
+    return unresolved
   }
   const read =
     dependencies.readOwner ??

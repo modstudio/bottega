@@ -11,6 +11,7 @@ import { readHostedProjects } from '../record/record-cache-projects.ts'
 import type { RecordWriteDecision } from '../record/record-write-decision.ts'
 import {
   type DeclaredMcpOwner,
+  type DeclaredMcpOwnerInput,
   type SelectedDeclaredMcpServers,
   selectMachineDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
@@ -50,7 +51,7 @@ export async function readHostedDeclaredMcpOwners(
 }
 
 export async function readMachineDeclaredMcpSelection(
-  local: readonly DeclaredMcpOwner[],
+  local: readonly DeclaredMcpOwnerInput[],
   authority: RecordWriteDecision,
   readHosted: () => Promise<DeclaredMcpOwner[]> = readHostedDeclaredMcpOwners,
 ): Promise<{ selection: SelectedDeclaredMcpServers; hostedReadFailure: string | null }> {
