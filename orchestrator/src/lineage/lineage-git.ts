@@ -44,7 +44,7 @@ function cannotTell(
   target: string,
   args: readonly string[],
   result: LineageGitResult,
-): LineageRelation {
+): CannotTell {
   const command = `git ${args.join(' ')}`
   return {
     kind: 'cannot-tell',

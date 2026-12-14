@@ -650,7 +650,7 @@ export function resolveTaskBranchCandidates(cwd: string, launchKey: string): Tas
       branch,
       tip,
       commitCount,
-      mergeBase,
+      mergeBase: mergeBase.commit,
       projectId: project.recordId,
       projectName: project.name,
       nominatingRuns: nominatingRuns(branchRows),

@@ -961,6 +961,7 @@ export const importBoundaries: ImportBoundary[] = [
       '../git/checkout-identity.ts',
       '../database/db.ts',
       '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
       '../refusal-error.ts',
       './merged-pull-request.ts',
       '../project/projects.ts',
