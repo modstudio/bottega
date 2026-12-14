@@ -43,12 +43,6 @@ const OVERRIDE_SHAPE = /override|bypass|allow-|force-/
 /** Identifiers of removed client-supplied bypass strings; none may reappear outside the removed-flag registry. */
 const REMOVED_BYPASS_IDENTIFIERS: ReadonlySet<string> = new Set(['forceInject'])
 
-/** Files whose option names are not counted; each entry says why. A `.command('override')` is counted in every file but the override entry and the removed-verb stub. */
-const ALLOWED_FILES: readonly string[] = [
-  // hidden removed `--allow-duplicate`, declared only to refuse it and pass nothing
-  'hub/src/task-cli.ts',
-]
-
 /** The one file that defines the override flags, the removed flags and the entry form; the form checks skip it. */
 const VOCABULARY_FILE = 'shared/override-vocabulary.ts'
 /** `--from-operator` stays a live attribution flag on other verbs, so only its row in the table names it. */
@@ -77,10 +71,6 @@ type OverridePathFindings = {
   options: OverridePathFinding[]
   remedies: OverridePathFinding[]
   forms: OverridePathFinding[]
-}
-
-function allowed(file: string): boolean {
-  return ALLOWED_FILES.includes(file)
 }
 
 function stringLiteral(node: ts.Node | undefined): string | null {
@@ -141,19 +131,19 @@ function overrideCommandFinding(
     : []
 }
 
-function optionFindings(file: string, text: string, skipNames: boolean): OverridePathFinding[] {
+function optionFindings(file: string, text: string): OverridePathFinding[] {
   const scoped = optionScope(file)
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   const found: OverridePathFinding[] = []
   const visit = (node: ts.Node): void => {
-    if (!skipNames && scoped && (ts.isCallExpression(node) || ts.isNewExpression(node))) {
+    if (scoped && (ts.isCallExpression(node) || ts.isNewExpression(node))) {
       const option = declaredOption(node)
       const literal = node.arguments?.[0]
       if (option && literal) found.push(...nameFinding(file, source, literal, `--${option}`))
     }
-    const key = skipNames ? null : mcpKeyCandidate(file, node)
+    const key = mcpKeyCandidate(file, node)
     if (key) found.push(...nameFinding(file, source, node, `--${key.replaceAll('_', '-')}`))
-    if (!skipNames && ts.isIdentifier(node) && REMOVED_BYPASS_IDENTIFIERS.has(node.text))
+    if (ts.isIdentifier(node) && REMOVED_BYPASS_IDENTIFIERS.has(node.text))
       found.push({ file, line: lineOf(source, node), name: node.text })
     found.push(...overrideCommandFinding(file, source, node))
     ts.forEachChild(node, visit)
@@ -234,7 +224,7 @@ export function overridePathFindings(
   const forms: OverridePathFinding[] = []
   for (const [file, text] of Object.entries(files)) {
     if (!productionPath(file)) continue
-    options.push(...optionFindings(file, text, allowed(file)))
+    options.push(...optionFindings(file, text))
     remedies.push(...remedyFindings(file, text, codes))
     if (file !== VOCABULARY_FILE) forms.push(...formFindings(file, text))
   }

@@ -20,11 +20,11 @@ LOOKUP_TIMEOUT_SECONDS = 10
 
 
 def registry_forms(path: str = REGISTRY_PATH) -> dict | None:
-    """The registry's top-level entry and grant form templates, or None when they cannot be read."""
+    """The registry's top-level grant form template, or None when it cannot be read."""
     try:
         with open(path, encoding="utf-8") as handle:
             registry = json.load(handle)
-        return {"entryForm": registry["entryForm"], "grantForm": registry["grantForm"]}
+        return {"grantForm": registry["grantForm"]}
     except (OSError, ValueError, KeyError):
         return None
 

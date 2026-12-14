@@ -1,7 +1,7 @@
 // concern: hook-refusals
-/** The one registry of hook refusals; the Python hooks read the same JSON file. Fills the grant form template for a subject; must not know the database. */
+/** The one registry of hook refusals; the Python hooks read the same JSON file. Names the grant form for a subject; must not know the database. */
 import registry from './hook-refusals.json' with { type: 'json' }
-import { shellWord } from './override-vocabulary.ts'
+import { renderGrantForm } from './override-vocabulary.ts'
 
 export type HookRefusal = {
   code: string
@@ -18,11 +18,7 @@ export function hasGrantForm(entry: HookRefusal): boolean {
   return entry.subjectKind !== null
 }
 
-/** Fills the grant form of one passable entry for one subject id (shell-quoted), spelled with the command name `bin`. */
+/** The grant form of one passable entry for one subject id (shell-quoted), spelled with the command name `bin`; the JSON `grantForm` carries the same text for the Python hooks. */
 export function hookGrantCommand(entry: HookRefusal, subjectId: string, bin: string): string {
-  return registry.grantForm
-    .replaceAll('{bin}', bin)
-    .replaceAll('{code}', entry.code)
-    .replaceAll('{kind}', entry.subjectKind ?? '')
-    .replaceAll('{id}', shellWord(subjectId))
+  return renderGrantForm({ bin, code: entry.code, subjectKind: entry.subjectKind ?? '', subjectId })
 }

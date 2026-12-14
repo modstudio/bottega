@@ -93,10 +93,34 @@ export const REMOVED_OVERRIDE_FLAGS: readonly RemovedOverrideFlag[] = [
     passes: 'agent.capacity-loss',
     refusalCode: 'agent.allow-capacity-loss-removed',
   },
+  {
+    verbs: ['pr create'],
+    flag: '--override-triage <reason>',
+    passes: 'pull-request.triage-incomplete',
+    refusalCode: 'pull-request.create-flag-removed',
+  },
+  {
+    verbs: ['pr create'],
+    flag: '--ceiling-ruling <reason>',
+    passes: 'pull-request.triage-incomplete',
+    refusalCode: 'pull-request.create-flag-removed',
+  },
+  {
+    verbs: ['pr create'],
+    flag: '--from-operator',
+    passes: 'pull-request.triage-incomplete',
+    refusalCode: 'pull-request.create-flag-removed',
+  },
+  {
+    verbs: ['task new'],
+    flag: '--allow-duplicate [reason]',
+    passes: 'task.possible-duplicate',
+    refusalCode: 'task.allow-duplicate-removed',
+  },
 ]
 
 /** The reason placeholder a refusal's own remedy and a grant carry. */
-const REMEDY_REASON = '<why the refusal does not apply>'
+export const REMEDY_REASON = '<why the refusal does not apply>'
 
 /** What an entry form names; everything absent is left out. */
 export type OverrideEntryShape = {

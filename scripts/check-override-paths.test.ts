@@ -7,10 +7,10 @@ const commandFile = (body: string, file = 'orchestrator/src/commands/example.ts'
   [file]: `import { Command } from 'commander'\nconst program = new Command()\n${body}`,
 })
 
-test('a second override flag fails and the same flag inside an allowance file passes', () => {
+test('a second override flag fails in every command file, hub included', () => {
   const body = `program.option('--allow-duplicate <reason>', 'x')`
   expect(find(commandFile(body)).options).toHaveLength(1)
-  expect(find(commandFile(body, 'hub/src/task-cli.ts')).options).toEqual([])
+  expect(find(commandFile(body, 'hub/src/task-cli.ts')).options).toHaveLength(1)
 })
 
 test('the o helper, hidden Option and MCP input keys are found', () => {

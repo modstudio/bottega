@@ -29,7 +29,7 @@ function refusalOf(options: Record<string, unknown>, verb: string): RefusalError
 test.each(rows.map(({ row, verb }) => [verb, row.flag, row] as const))(
   '%s hides %s from --help and still refuses it with the entry form',
   (verb, flag, row) => {
-    const typed = flag.includes('<') ? [flag.split(' ')[0]!, 'why'] : [flag]
+    const typed = /[<[]/.test(flag) ? [flag.split(' ')[0]!, 'why'] : [flag]
     expect(isPassableRefusalCode(row.passes)).toBe(true)
     const command = parsed(verb, typed)
     expect(command.helpInformation()).not.toContain(typed[0]!)

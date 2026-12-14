@@ -2,7 +2,7 @@
 /** Validates the override flags once, at the command edge, and proves a user ruling. Knows the flag shapes and what a user ruling is; must not know which refusal site consumes the pass. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
+import { REMEDY_REASON, renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 import { ANSWERER_KIND_OPERATOR } from '../../../shared/question-vocabulary.ts'
 import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
@@ -72,7 +72,7 @@ export function overrideFlagsRefusal(flags: OverrideFlags): Refusal | null {
   if (flags.reason === undefined || flags.reason.trim() === '')
     return refusal('refusal-override.reason-required', '--override needs a non-empty --reason', {
       kind: 'edit',
-      text: 'rerun with --reason <why the refusal does not apply>',
+      text: `rerun with --reason ${REMEDY_REASON}`,
     })
   if (containsSecretShaped(flags.reason))
     return refusal(

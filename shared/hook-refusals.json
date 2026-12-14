@@ -1,5 +1,4 @@
 {
-  "entryForm": "{bin} --override {code} --reason <why the refusal does not apply>",
   "grantForm": "{bin} --override {code} --reason <why the refusal does not apply> override grant --code {code} --subject-kind {kind} --subject-id {id}",
   "entries": [
     {

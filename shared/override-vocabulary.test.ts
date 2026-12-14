@@ -60,7 +60,7 @@ test('every removed row names a verb, a flag, a passed code and a refusal code',
   for (const row of REMOVED_OVERRIDE_FLAGS) {
     expect(row.verbs.length).toBeGreaterThan(0)
     expect(row.flag.startsWith('--')).toBe(true)
-    expect(row.passes).toMatch(/^[a-z]+\.[a-z-]+$/)
+    expect(row.passes).toMatch(/^[a-z-]+\.[a-z-]+$/)
     expect(row.refusalCode.endsWith('-removed')).toBe(true)
   }
 })

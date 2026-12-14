@@ -11,9 +11,8 @@ import {
   createPullRequestCommand,
   mergePullRequestCommand,
   PR_MERGE_OPTIONS,
-  type RemovedCreateFlags,
-  refuseRemovedCreateFlags,
 } from '../commands/pull-request.ts'
+import { refuseRemovedFlags } from '../commands/removed-flags.ts'
 import { productArgv, write } from '../commands/support.ts'
 import { doCommand } from '../dispatch/dispatch-cli-service.ts'
 import { positive } from './workflow-command-arguments.ts'
@@ -76,10 +75,10 @@ export async function dispatchForStepCommand(
 
 async function createForStepCommand(
   githubArgs: string[],
-  options: StepLandCreateOptions & RemovedCreateFlags & { cursor: string },
+  options: StepLandCreateOptions & Record<string, unknown> & { cursor: string },
   ports: StepActionCommandPorts = {},
 ): Promise<void> {
-  refuseRemovedCreateFlags(options)
+  refuseRemovedFlags(options, 'pr create')
   const { cursor, ...createOptions } = options
   await createForStep(
     { cursor: cursorNumber(cursor), args: [githubArgs, createOptions] },

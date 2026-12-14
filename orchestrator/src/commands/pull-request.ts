@@ -6,7 +6,6 @@ import { resolve } from 'node:path'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import type { writableDb } from '../database/db.ts'
 import type { createPullRequest } from '../pull-request/pr-admission.ts'
 import type { PullRequestCiCounts } from '../pull-request/pr-ci-record.ts'
@@ -16,45 +15,13 @@ import {
   POST_LANDING_FLAG,
   type PullRequestPostLandingPayload,
 } from '../pull-request/pr-post-landing-payload.ts'
-import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
+import { addRemovedFlags, refuseRemovedFlags } from './removed-flags.ts'
 import { addRemovedPrCommands } from './removed-pr-commands.ts'
 import { log } from './support.ts'
 
 export const PR_CREATE_OPTIONS = [
   { flags: '--cwd <tree>', description: 'verify and create from this worktree' },
 ] as const
-
-/** Flags `pr create` once read; each stays declared only so its use earns the refusal below. */
-const REMOVED_CREATE_FLAGS = [
-  { flags: '--override-triage <reason>', description: 'removed: use the override entry' },
-  { flags: '--ceiling-ruling <reason>', description: 'removed: use the override entry' },
-  { flags: '--from-operator', description: 'removed: use the override entry' },
-] as const
-
-export type RemovedCreateFlags = {
-  overrideTriage?: string
-  ceilingRuling?: string
-  fromOperator?: boolean
-}
-
-/** Refuses a removed create flag, naming the entry form that replaces it. Records and passes nothing. */
-export function refuseRemovedCreateFlags(options: RemovedCreateFlags): void {
-  const used = [
-    options.overrideTriage !== undefined ? '--override-triage' : null,
-    options.ceilingRuling !== undefined ? '--ceiling-ruling' : null,
-    options.fromOperator ? '--from-operator' : null,
-  ].filter((flag) => flag !== null)
-  if (used.length === 0) return
-  throw new Error(
-    renderRefusal(
-      refusal(
-        'pull-request.create-flag-removed',
-        `refusing ${used.join(' and ')} on pr create: ${used.length === 1 ? 'it was' : 'they were'} removed and pass nothing`,
-        overrideRemedy('pull-request.triage-incomplete'),
-      ),
-    ),
-  )
-}
 
 export const PR_MERGE_OPTIONS = [
   { flags: '--cwd <tree>', description: 'verify and merge from this worktree' },
@@ -76,9 +43,7 @@ export function addPullRequestOptions(
 /** Declares the create options, plus the removed flags hidden so their use is refused by name. */
 export function addPullRequestCreateOptions(command: Command): Command {
   addPullRequestOptions(command, PR_CREATE_OPTIONS)
-  for (const option of REMOVED_CREATE_FLAGS)
-    command.addOption(new Option(option.flags, option.description).hideHelp())
-  return command
+  return addRemovedFlags(command, 'pr create')
 }
 
 const forbiddenGithubFlag = (value: string): string | null => {
@@ -139,7 +104,7 @@ export function githubArgsWithStdinBody(args: readonly string[], body: string): 
   return rewritten
 }
 
-export type PullRequestCreateOptions = RemovedCreateFlags & { cwd?: string }
+export type PullRequestCreateOptions = { cwd?: string } & Record<string, unknown>
 
 const defaultCreatePullRequest: typeof createPullRequest = async (...args) =>
   (await import('../pull-request/pr-admission.ts')).createPullRequest(...args)
@@ -154,7 +119,7 @@ export async function createPullRequestCommand(
     import('../review/review-command-cwd.ts'),
     import('../prose-service.ts'),
   ])
-  refuseRemovedCreateFlags(options)
+  refuseRemovedFlags(options, 'pr create')
   validateGithubArguments(githubArgs)
   const cwd = resolveReviewCommandCwd(options.cwd)
   const title = githubValue(githubArgs, '--title', '-t')
