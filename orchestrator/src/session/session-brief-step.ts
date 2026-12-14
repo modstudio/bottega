@@ -89,13 +89,28 @@ export async function briefOpenSessions(
   dependencies: SessionBriefStepDependencies = {},
 ): Promise<SessionBriefStepResult> {
   const now = dependencies.now ?? Date.now
-  const startedAtMs = now()
+  let diagnostic: string | null = null
+  const readNow = () => {
+    try {
+      return now()
+    } catch (error) {
+      diagnostic = diagnosticWith(
+        diagnostic,
+        `session brief clock could not be read: ${errorText(error)}\nremedy: correct the machine clock failure, then retry ${PLATFORM_SLUG} machine sleep --if-idle`,
+      )
+      return Date.now()
+    }
+  }
+  const startedAtMs = readNow()
   const writeMissing = dependencies.writeMissing ?? writeMissingSessionBriefs
   let sessions: OpenSession[]
   try {
     sessions = (dependencies.list ?? listOpenSessions)()
   } catch (error) {
-    let diagnostic = `open sessions could not be listed: ${errorText(error)}\nremedy: correct the reported session registry error, then retry ${PLATFORM_SLUG} machine sleep --if-idle`
+    diagnostic = diagnosticWith(
+      diagnostic,
+      `open sessions could not be listed: ${errorText(error)}\nremedy: correct the reported session registry error, then retry ${PLATFORM_SLUG} machine sleep --if-idle`,
+    )
     try {
       writeMissing([])
     } catch (writeError) {
@@ -104,7 +119,7 @@ export async function briefOpenSessions(
         `the stale missing-session list could not be cleared: ${errorText(writeError)}\nremedy: correct the orchestrator state directory, then retry ${PLATFORM_SLUG} machine sleep --if-idle`,
       )
     }
-    return sessionBriefStepResult([], startedAtMs, now(), diagnostic)
+    return sessionBriefStepResult([], startedAtMs, readNow(), diagnostic)
   }
 
   const controller = new AbortController()
@@ -127,11 +142,10 @@ export async function briefOpenSessions(
       resolve()
     }
   })
-  let diagnostic: string | null = null
   let cancelDeadline: () => void = () => {}
   try {
     cancelDeadline = (dependencies.scheduleDeadline ?? defaultScheduleDeadline)(
-      Math.max(0, deadlineAt - now()),
+      Math.max(0, deadlineAt - readNow()),
       deadlineElapsed,
     )
     await Promise.race([Promise.all(outcomes), deadline])
@@ -150,7 +164,7 @@ export async function briefOpenSessions(
   }
 
   const settled = await Promise.all(outcomes)
-  let result = sessionBriefStepResult(settled, startedAtMs, now(), diagnostic)
+  let result = sessionBriefStepResult(settled, startedAtMs, readNow(), diagnostic)
   try {
     writeMissing(result.missing)
   } catch (error) {

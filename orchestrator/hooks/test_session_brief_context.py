@@ -1015,6 +1015,7 @@ class SettingsApplyNotice(unittest.TestCase):
             with mock.patch.object(session_brief, "_state_root", return_value=state):
                 notices = session_brief._missing_session_brief_notices()
                 repeated = session_brief._missing_session_brief_notices()
+            self.assertFalse(missing.exists())
 
         self.assertEqual(len(notices), 2)
         self.assertIn("session-one", notices[0])
@@ -1022,7 +1023,6 @@ class SettingsApplyNotice(unittest.TestCase):
         self.assertIn("bottega session brief session-one", notices[0])
         self.assertIn("session-two", notices[1])
         self.assertEqual(repeated, [])
-        self.assertFalse(missing.exists())
 
     def test_missing_session_brief_file_failure_never_blocks_start(self):
         with tempfile.TemporaryDirectory() as state:
