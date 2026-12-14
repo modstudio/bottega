@@ -19,7 +19,6 @@ function row(
 ): ListedConfig {
   return {
     id,
-    path: input.path,
     variable: input.path.replaceAll('/', '_').toUpperCase(),
     type: 'token',
     mode: 'default',
@@ -31,7 +30,6 @@ function row(
     hint: 'fixt…cret',
     rowVersion: 1,
     updatedAt: new Date(0).toISOString(),
-    ownerSpaceId: input.ownerSpaceId,
     ...input,
   }
 }
