@@ -55,7 +55,7 @@ function machineIdValidation(value: string | number): string | null {
 /** The name whose path is the project-mode token path claude-code/oauth/token. */
 const CLAUDE_PROJECT_TOKEN_NAME = 'oauth'
 
-function claudeTokenValidation(value: string | number): string | null {
+export function claudeTokenValidation(value: string | number): string | null {
   if (typeof value !== 'string') return 'value must be a token name'
   if (value === '') return null
   if (value === CLAUDE_PROJECT_TOKEN_NAME)

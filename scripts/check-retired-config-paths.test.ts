@@ -33,12 +33,16 @@ test('rejects legacy credential identity builders unless directly replaced', () 
 )
 credentialIdentityPath('postgres', 'owner', 'url')
 replacementConfigPath(credentialIdentityPath('anthropic', null, 'oauth-token'))
+const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
+credentialIdentityPath(provider, name, type)
+replacementConfigPath(credentialIdentityPath(provider, name, type))
 `,
     )
 
     expect(retiredConfigPathFindings(root, ['identity.ts'])).toEqual([
       'identity.ts:1: credentialIdentityPath builds legacy identity CLAUDE_OAUTH_IDENTITY without replacementConfigPath',
       "identity.ts:6: credentialIdentityPath builds retired path 'postgres/owner/url' without replacementConfigPath",
+      'identity.ts:9: credentialIdentityPath builds legacy identity CLAUDE_OAUTH_IDENTITY without replacementConfigPath',
     ])
   } finally {
     rmSync(root, { recursive: true, force: true })

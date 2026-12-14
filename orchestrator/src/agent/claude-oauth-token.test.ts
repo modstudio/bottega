@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
 import { HostedSecretError } from '../../../shared/hosted-secrets.ts'
+import { setMachineValue } from '../../../shared/machine-config.ts'
 import { claudeOAuthTokenEnvironment, claudeTokenChoice } from './claude-oauth-token.ts'
 
 const resolved = async () => ({ state: 'resolved' as const, value: 'fake_claude_oauth_token' })
@@ -119,4 +120,29 @@ test('Claude OAuth resolution uses the endpoint key transient retry policy', asy
   expect(environment).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'fake_claude_oauth_token' })
   expect(attempts).toBe(2)
   expect(delays).toEqual([2_000])
+})
+
+test('without an explicit setting the worker reads machine.claude_token and resolves it with no project', async () => {
+  const reads: Array<[string, unknown]> = []
+  setMachineValue('machine.claude_token', 'personal')
+  try {
+    expect(
+      await claudeOAuthTokenEnvironment(
+        { name: 'claude', harness: 'claude-code' },
+        { name: 'bottega' } as never,
+        async (path, project) => {
+          reads.push([path, project])
+          return { state: 'resolved', value: 'fake_named_token' }
+        },
+      ),
+    ).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'fake_named_token' })
+    expect(reads).toEqual([['claude-code/personal/token', null]])
+  } finally {
+    setMachineValue('machine.claude_token', '')
+  }
+})
+
+test('a hand-edited token name that no config path can hold refuses', () => {
+  expect(() => claudeTokenChoice('oauth')).toThrow('oauth names the project token path')
+  expect(() => claudeTokenChoice('a--b')).toThrow('value must be empty or a token name')
 })

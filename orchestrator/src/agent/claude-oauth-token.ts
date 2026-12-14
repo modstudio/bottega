@@ -4,7 +4,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { replacementConfigPath } from '../../../shared/config-path-replacements.ts'
 import { credentialIdentityPath } from '../../../shared/credential.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
+import { claudeTokenValidation, readMachineValue } from '../../../shared/machine-config.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import {
   classifySecretResolutionFailure,
@@ -33,6 +33,11 @@ export type ClaudeTokenChoice =
   | { kind: 'project'; path: string }
 
 export function claudeTokenChoice(settingValue: string): ClaudeTokenChoice {
+  const invalid = claudeTokenValidation(settingValue)
+  if (invalid)
+    throw new Error(
+      `machine.claude_token ${settingValue}: ${invalid}; fix it with ${PLATFORM_SLUG} machine config set machine.claude_token <name> --machine`,
+    )
   if (settingValue)
     return {
       kind: 'named',

@@ -64,10 +64,42 @@ function literalCredentialPath(call: ts.CallExpression): string | null {
   return parts.filter((part): part is string => part !== null).join('/')
 }
 
-function legacyIdentityConstant(call: ts.CallExpression, sourceFile: ts.SourceFile): string | null {
+/** Maps each name bound by `const { provider, name, type } = <constant>` to its constant and property. */
+function destructuredIdentityBindings(
+  sourceFile: ts.SourceFile,
+): Map<string, { base: string; property: string }> {
+  const bindings = new Map<string, { base: string; property: string }>()
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isObjectBindingPattern(node.name) &&
+      node.initializer &&
+      LEGACY_IDENTITY_CONSTANTS.has(node.initializer.getText(sourceFile))
+    ) {
+      for (const element of node.name.elements) {
+        if (!ts.isIdentifier(element.name)) continue
+        const property = element.propertyName?.getText(sourceFile) ?? element.name.text
+        bindings.set(element.name.text, { base: node.initializer.getText(sourceFile), property })
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return bindings
+}
+
+function legacyIdentityConstant(
+  call: ts.CallExpression,
+  sourceFile: ts.SourceFile,
+  bindings: Map<string, { base: string; property: string }>,
+): string | null {
   if (call.arguments.length !== 3) return null
   const properties = ['provider', 'name', 'type']
   const bases = call.arguments.map((argument, index) => {
+    if (ts.isIdentifier(argument)) {
+      const bound = bindings.get(argument.text)
+      return bound?.property === properties[index] ? bound.base : null
+    }
     if (!ts.isPropertyAccessExpression(argument) || argument.name.text !== properties[index])
       return null
     return argument.expression.getText(sourceFile)
@@ -96,6 +128,7 @@ function credentialIdentityFindings(path: string, source: string): string[] {
     path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   )
   const findings: string[] = []
+  const bindings = destructuredIdentityBindings(sourceFile)
   const visit = (node: ts.Node): void => {
     if (
       ts.isCallExpression(node) &&
@@ -104,7 +137,7 @@ function credentialIdentityFindings(path: string, source: string): string[] {
       !isDirectReplacementArgument(node)
     ) {
       const literalPath = literalCredentialPath(node)
-      const identity = legacyIdentityConstant(node, sourceFile)
+      const identity = legacyIdentityConstant(node, sourceFile, bindings)
       if ((literalPath && RETIRED_PATHS.includes(literalPath)) || identity) {
         const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
         const detail = identity ? `legacy identity ${identity}` : `retired path '${literalPath}'`
