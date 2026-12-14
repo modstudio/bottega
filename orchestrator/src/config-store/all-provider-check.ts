@@ -6,13 +6,13 @@ import {
   type ConfigProject,
   type ConfigValueOpener,
   type ListedConfig,
-  type SelectedConfig,
   openSelectedConfigValue,
+  type SelectedConfig,
 } from '../../../shared/config-store-read.ts'
 import type {
+  ConfigCheckDeclaration,
   ConfigCheckResult,
   ConfigCheckTransport,
-  ConfigCheckDeclaration,
 } from './provider-check.ts'
 import { declaredConfigCheck, runDeclaredConfigCheck } from './provider-check.ts'
 
@@ -23,7 +23,7 @@ export type AllConfigCheckScope = {
 
 export type AllConfigCheckSpace = { id: string; slug: string }
 
-export type AllConfigCheckRow = ConfigCheckResult & {
+type AllConfigCheckRow = ConfigCheckResult & {
   id: string
   space: string
   project: string | null
@@ -33,7 +33,7 @@ export type AllConfigCheckRow = ConfigCheckResult & {
   deleteCommand?: string
 }
 
-export type AllConfigCheckUnreachable = {
+type AllConfigCheckUnreachable = {
   status: 'not-reachable'
   project: string | null
   reason: string
@@ -120,8 +120,7 @@ async function checkListedRow(input: {
       reason: 'not a checked credential type',
     }
   const declaration = declaredConfigCheck(row.path)
-  if (!declaration)
-    return { ...common, status: 'unchecked', reason: 'no check is declared' }
+  if (!declaration) return { ...common, status: 'unchecked', reason: 'no check is declared' }
   let value: string
   let siblingUrl: string | undefined
   try {

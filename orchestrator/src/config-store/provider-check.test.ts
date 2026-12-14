@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { CALLER_HEADER_NAME } from '../../../shared/record-caller.ts'
 import {
   RECORD_SPACE_HEADER_NAME,
@@ -69,7 +70,7 @@ test('declares each fixed provider request and credential placement', async () =
     expect(seen[0]!.init.method).toBe(method)
     const headers = new Headers(seen[0]!.init.headers)
     expect(headers.get('authorization')).toBe(authorization)
-    expect(headers.get('user-agent')).toBe('bottega-config-check')
+    expect(headers.get('user-agent')).toBe(`${PLATFORM_SLUG}-config-check`)
     expect(headers.has(CALLER_HEADER_NAME)).toBeFalse()
     expect(headers.has(RECORD_SPACE_HEADER_NAME)).toBeFalse()
   }
@@ -89,9 +90,7 @@ test('declares Anthropic OAuth, RunPod, sibling YouTrack and MCP request details
   const youtrack = await checked('fixture/youtrack/token', {
     siblingUrl: 'https://youtrack.example/base',
   })
-  expect(youtrack.seen[0]!.url).toBe(
-    'https://youtrack.example/base/api/users/me?fields=id',
-  )
+  expect(youtrack.seen[0]!.url).toBe('https://youtrack.example/base/api/users/me?fields=id')
 
   const mcp = await checked('fixture/mcp/token', { siblingUrl: 'https://mcp.example/rpc' })
   expect(mcp.seen[0]!.url).toBe('https://mcp.example/rpc')

@@ -1,6 +1,8 @@
 // concern: config-store-provider-check
 /** Pure provider-check declarations and their bounded HTTP adapter. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+
 export type ConfigCheckResult = {
   path: string
   status: 'ok' | 'refused' | 'unchecked'
@@ -23,12 +25,10 @@ type ConfigCheckRequest = {
 }
 
 export type ConfigCheckDeclaration = ConfigCheckRequest &
-  (
-    | { url: string }
-    | { siblingPath: string; suffix: string; allowLoopbackHttp?: boolean }
-  )
+  ({ url: string } | { siblingPath: string; suffix: string; allowLoopbackHttp?: boolean })
 
 const DEFAULT_REFUSED = [401, 403] as const
+const CONFIG_CHECK_AGENT = `${PLATFORM_SLUG}-config-check`
 const bearerGet = (url: string): ConfigCheckDeclaration => ({
   url,
   method: 'GET',
@@ -89,12 +89,12 @@ const siblingDeclaration = (
         },
         body: JSON.stringify({
           jsonrpc: '2.0',
-          id: 'bottega-config-check',
+          id: CONFIG_CHECK_AGENT,
           method: 'initialize',
           params: {
             protocolVersion: '2025-06-18',
             capabilities: {},
-            clientInfo: { name: 'bottega-config-check', version: '1' },
+            clientInfo: { name: CONFIG_CHECK_AGENT, version: '1' },
           },
         }),
       }
@@ -121,19 +121,9 @@ export function declaredConfigCheck(path: string): ConfigCheckDeclaration | null
       'api/users/me?fields=id',
     )
   if (path.endsWith('/local-mcp/token'))
-    return siblingDeclaration(
-      path,
-      `${path.slice(0, -'/token'.length)}/url`,
-      '',
-      'POST',
-    )
+    return siblingDeclaration(path, `${path.slice(0, -'/token'.length)}/url`, '', 'POST')
   if (path.endsWith('/mcp/token'))
-    return siblingDeclaration(
-      path,
-      `${path.slice(0, -'/token'.length)}/url`,
-      '',
-      'POST',
-    )
+    return siblingDeclaration(path, `${path.slice(0, -'/token'.length)}/url`, '', 'POST')
   const segments = path.split('/')
   if (segments.length === 2 && segments[1] === 'api-key')
     return siblingDeclaration(path, `${segments[0]}/url`, 'models')
@@ -173,8 +163,7 @@ export async function runDeclaredConfigCheck(input: {
   transport: ConfigCheckTransport
 }): Promise<ConfigCheckResult> {
   const declaration = declaredConfigCheck(input.path)
-  if (!declaration)
-    return { path: input.path, status: 'unchecked', reason: 'no check is declared' }
+  if (!declaration) return { path: input.path, status: 'unchecked', reason: 'no check is declared' }
   const url = checkedUrl(declaration, input.siblingUrl)
   if (!url) {
     if ('siblingPath' in declaration && !input.siblingUrl)
@@ -185,7 +174,7 @@ export async function runDeclaredConfigCheck(input: {
     const response = await input.transport(url, {
       method: declaration.method,
       headers: {
-        'user-agent': 'bottega-config-check',
+        'user-agent': CONFIG_CHECK_AGENT,
         ...declaration.headers,
         ...credentialHeaders(declaration.credential, input.value),
       },

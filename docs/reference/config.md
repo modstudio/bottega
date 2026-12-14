@@ -33,12 +33,13 @@ typed configuration values
 
 ## bottega config check
 
-**Synopsis:** `bottega config check [--project <name>] [--mode <mode>] [--env <environment>]`
+**Synopsis:** `bottega config check [--all] [--project <name>] [--mode <mode>] [--env <environment>]`
 
-check declared provider credentials
+check declared provider credentials; use --all before credential cleanup
 
 ### Options
 
+- `--all`: check every reachable row across registered projects, modes, and environments
 - `--project <name>`: check values for a registered project
 - `--mode <mode>`: live or test or default (default: default)
 - `--env <environment>`: local (default: local)

@@ -50,9 +50,15 @@ export const configStoreModules = [
     '../config/credential-presentation.ts',
     '../config/data-key-access.ts',
     '../sandbox/record-connection-env.ts',
+    './all-provider-check.ts',
     './provider-check.ts',
   ]),
-  module('orchestrator/src/config-store/provider-check.ts', []),
+  module('orchestrator/src/config-store/all-provider-check.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/config-store-read.ts',
+    './provider-check.ts',
+  ]),
+  module('orchestrator/src/config-store/provider-check.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/config-store/presentation.ts', ['../../../shared/config-store.ts']),
   module('orchestrator/src/config-store/migrate-decision.ts', [
     '../../../shared/config-client.ts',

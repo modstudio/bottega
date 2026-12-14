@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ListedConfig, SelectedConfig } from '../../../shared/config-store-read.ts'
 import {
+  type AllConfigCheckScope,
   checkAllConfigRows,
   configDeleteCommand,
-  type AllConfigCheckScope,
 } from './all-provider-check.ts'
 
 const project = (id: string | null, spaceId: string) => ({
@@ -100,17 +101,17 @@ test('checks every exact row once across scopes and composes refused delete comm
   expect(report.rows.find(({ id }) => id === 'account')).toMatchObject({
     space: 'personal',
     project: null,
-    deleteCommand: 'bottega config delete cloudflare/token --account',
+    deleteCommand: `${PLATFORM_SLUG} config delete cloudflare/token --account`,
   })
   expect(report.rows.find(({ id }) => id === 'project-personal')).toMatchObject({
     project: 'starship',
-    deleteCommand: 'bottega config delete runpod/api-key --project starship',
+    deleteCommand: `${PLATFORM_SLUG} config delete runpod/api-key --project starship`,
   })
   expect(report.rows.find(({ id }) => id === 'project-shared')).toMatchObject({
-    deleteCommand: 'bottega config delete github/token --project starship --shared --mode test',
+    deleteCommand: `${PLATFORM_SLUG} config delete github/token --project starship --shared --mode test`,
   })
   expect(report.rows.find(({ id }) => id === 'space-shared')).toMatchObject({
-    deleteCommand: 'bottega config delete github/token --space work --shared',
+    deleteCommand: `${PLATFORM_SLUG} config delete github/token --space work --shared`,
   })
 })
 
@@ -200,5 +201,5 @@ test('delete command composition follows the config delete binding grammar', () 
       space: 'personal',
       personalSpaceId: 'personal-space',
     }),
-  ).toBe('bottega config delete github/token --account')
+  ).toBe(`${PLATFORM_SLUG} config delete github/token --account`)
 })

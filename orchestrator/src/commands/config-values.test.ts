@@ -242,7 +242,7 @@ test('config check --all exits nonzero for refused rows and unreachable scopes',
         environment: 'local',
         status: 'refused',
         reason: 'HTTP 401',
-        deleteCommand: 'bottega config delete runpod/api-key --project starship',
+        deleteCommand: `${PLATFORM_SLUG} config delete runpod/api-key --project starship`,
       },
     ],
     unreachable: [

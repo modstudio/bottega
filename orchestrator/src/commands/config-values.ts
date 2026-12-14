@@ -203,7 +203,10 @@ function registerRunConfigCommand(config: Command, ports: ConfigCommandPorts): v
 function registerCheckConfigCommand(config: Command, ports: ConfigCommandPorts): void {
   config
     .command('check')
-    .option('--all', 'check every reachable row across registered projects, modes, and environments')
+    .option(
+      '--all',
+      'check every reachable row across registered projects, modes, and environments',
+    )
     .option('--project <name>', 'check values for a registered project')
     .option('--mode <mode>', CREDENTIAL_MODES.join(' or '), 'default')
     .option('--env <environment>', 'local', 'local')
@@ -233,8 +236,7 @@ Example: ${PLATFORM_SLUG} config check --all
               '--all cannot be combined with --project, --mode, or --env; remove those selectors to check all rows, or omit --all to check one selection',
             )
           const report = await ports.checkAll()
-          for (const unreachable of report.unreachable)
-            ports.present(JSON.stringify(unreachable))
+          for (const unreachable of report.unreachable) ports.present(JSON.stringify(unreachable))
           for (const result of report.rows) ports.present(JSON.stringify(result))
           const summary = report.rows.reduce(
             (counts, result) => {
