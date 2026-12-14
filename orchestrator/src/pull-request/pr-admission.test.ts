@@ -854,7 +854,7 @@ test('tier zero without a read names the architect-read command', () => {
   expect(decision).toMatchObject({ complete: false, architectReadRequired: true })
   if (decision.complete) throw new Error('expected incomplete triage')
   const message = triageRefusal(change, decision)
-  expect(message).toContain(`${PLATFORM_SLUG} review read --sha tip-abc --note`)
+  expect(message).toContain(`${PLATFORM_SLUG} review read --cwd <tree> --sha tip-abc --note`)
   expect(message).not.toContain('run start review-lens')
   expect(message).not.toContain('no earlier complete review round')
 })
@@ -903,7 +903,7 @@ test('a creditable composed round refusal names only the architect read', () => 
   if (decision.complete) throw new Error('expected incomplete triage')
 
   const message = triageRefusal(change, decision)
-  expect(message).toContain(`${PLATFORM_SLUG} review read --sha tip`)
+  expect(message).toContain(`${PLATFORM_SLUG} review read --cwd <tree> --sha tip`)
   expect(message).not.toContain('run start review-lens')
   expect(message).not.toContain('run and record the tier 2 review')
 })

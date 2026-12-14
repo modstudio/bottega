@@ -329,6 +329,7 @@ export const runModuleBoundarySpecs = [
       '../database/db.ts',
       '../git/git-environment.ts',
       '../project/projects.ts',
+      '../review/review-read-remedy.ts',
     ],
     typeOnlyAllowed: ['../synchronous-result.ts'],
     reason:

@@ -82,11 +82,13 @@ export const reviewModules: ReviewModule[] = [
     './review-group.ts',
     './review-lineage-store.ts',
     './review-outbox.ts',
+    './review-read-remedy.ts',
     './review-pins.ts',
     './same-change-git.ts',
     './same-change.ts',
     '../../../shared/bounded-process.ts',
   ]),
+  module('orchestrator/src/review/review-read-remedy.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/review/review-pins.ts', [
     '../../../shared/git-path-list.ts',
     '../database/db.ts',

@@ -15,6 +15,7 @@ import { resolveReviewCommandCwd } from './review-command-cwd.ts'
 import { branchRunOwnerSession, measureChangeGroup, serializePathSet } from './review-group.ts'
 import { reviewLineage } from './review-lineage-store.ts'
 import { enqueueReviewRead } from './review-outbox.ts'
+import { reviewReadRemedy } from './review-read-remedy.ts'
 import { sameStoredChangeOrWitness } from './same-change.ts'
 import { type ExactChangeReplayContext, replayWitnessesForCurrent } from './same-change-git.ts'
 
@@ -108,7 +109,7 @@ export function requireBranchRunOwner(
   if (!owner) return caller
   if (caller !== owner)
     throw new Error(
-      `${PLATFORM_SLUG} review read is reserved for the branch run owner; calling session does not own ${branch}`,
+      `${PLATFORM_SLUG} review read is reserved for the branch run owner; calling session does not own branch ${branch} from --cwd or the current directory; ${reviewReadRemedy({})}`,
     )
   return caller
 }

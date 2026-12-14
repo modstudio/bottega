@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { WITHHELD_SECRET_SHAPED } from '../../../shared/secret-shaped.ts'
+import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import {
   type NoteFloorEvidence,
   pullRequestRequirement,
@@ -225,7 +226,7 @@ export function decideReviewReadArtifact(input: {
   if (input.reviewedCommit === input.branchTip) return { accepted: true }
   return {
     accepted: false,
-    message: `review-read commit ${input.reviewedCommit} is not this cursor's branch tip ${input.branchTip}; record a fresh read with \`${PLATFORM_SLUG} review read --cwd <tree> --sha <tip> --note <text>\` and pass its id as \`--artifact review-read:<UUID>\``,
+    message: `review-read commit ${input.reviewedCommit} is not this cursor's branch tip ${input.branchTip}; record a fresh read with \`${reviewReadRemedy({})}\` and pass its id as \`--artifact review-read:<UUID>\``,
   }
 }
 

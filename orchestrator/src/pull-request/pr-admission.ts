@@ -20,6 +20,7 @@ import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import type { ApplicableReview, ReviewFunnelPlan } from '../review/review-applicability.ts'
 import { type ChangeGroup, measureChangeGroup, serializePathSet } from '../review/review-group.ts'
 import { gatherPostFixReviewFacts, postFixReviewDecision } from '../review/review-post-fix.ts'
+import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import type { ReviewRoundBudgetDecision } from '../review/review-round-budget.ts'
 import {
   emptyReviewCondition,
@@ -71,8 +72,6 @@ import { pullRequestStoreMigrationNotice } from './pr-store-migration-notice.ts'
 import { decidePrePush, destinationBranch } from './pre-push-decision.ts'
 import { assertPullRequestTaskCursorAdmission } from './task-cursor-admission.ts'
 import { refuseWorkerSessionPass } from './worker-session-guard.ts'
-
-export const REVIEW_READ_VERB = `${PLATFORM_SLUG} review read`
 
 type Git = (cwd: string, args: string[]) => string
 
@@ -368,7 +367,7 @@ export function triageRefusal(
       ? `review ${decision.earlierReviewNumber} can be credited only after an architect reads this exact patch`
       : `tier ${change.tier} requires an architect read of this exact patch`
     lines.push(
-      `architect-read path failed: ${credit}; cleared by: ${REVIEW_READ_VERB} --sha ${change.tip} --note "<what was read and why it lands>"`,
+      `architect-read path failed: ${credit}; cleared by: ${reviewReadRemedy({ sha: change.tip })}`,
     )
   } else if (decision.finalTierRaised) {
     lines.push(

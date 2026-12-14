@@ -42,7 +42,7 @@ afterEach(() => {
 
 test('worker sessions cannot record an architect read', () => {
   expect(() => recordArchitectRead({ cwd: '/unused', note: 'read the final fix' })).toThrow(
-    'reserved for architect sessions',
+    `${PLATFORM_SLUG} review read is reserved for architect sessions; BOTTEGA_DEPTH is set`,
   )
 })
 
@@ -86,9 +86,21 @@ test('only the root run session owns architect reads for its branch', () => {
      VALUES ('${newRecordId()}',(SELECT COALESCE(MAX(number),0)+1 FROM run),'2026-09-27','codex','implementation','sha',1,'head','running','fixture',?,'DEV-977-work','owner-session')`,
   ).run(projectId)
   expect(requireBranchRunOwner(d, 'fixture', 'DEV-977-work', 'owner-session')).toBe('owner-session')
-  expect(() => requireBranchRunOwner(d, 'fixture', 'DEV-977-work', 'foreign-session')).toThrow(
-    'calling session does not own DEV-977-work',
+  const rejectForeignSession = () =>
+    requireBranchRunOwner(d, 'fixture', 'DEV-977-work', 'foreign-session')
+  expect(rejectForeignSession).toThrow(
+    'calling session does not own branch DEV-977-work from --cwd or the current directory',
   )
+  try {
+    rejectForeignSession()
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    expect(
+      error.message.endsWith(
+        `${PLATFORM_SLUG} review read --cwd <tree> --sha <tip> --note "<what was read and why it lands>"`,
+      ),
+    ).toBe(true)
+  }
 })
 
 test('a branch no run owns accepts the identified calling session for architect reads', () => {
@@ -109,7 +121,7 @@ test('a branch no run owns still requires a caller for architect reads', () => {
     "INSERT INTO project (record_id,name,path,settings) VALUES (?,'fixture','/fixture','{}')",
   ).run(newRecordId())
   expect(() => requireBranchRunOwner(d, 'fixture', 'DEV-1621-inline-fix', null)).toThrow(
-    'reserved for the branch run owner',
+    `${PLATFORM_SLUG} review read is reserved for the branch run owner; this caller is a worker; a worker cannot record an architect read`,
   )
 })
 
