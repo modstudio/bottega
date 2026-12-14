@@ -69,6 +69,20 @@ export function boardWatchBackoffMs(attempt: number, jitter: number): number {
   return Math.floor(cap * (0.5 + 0.5 * unit))
 }
 
+export function boardWatchLagMs(now: number, newestCreatedAt: number | null): number | null {
+  return newestCreatedAt === null ? null : Math.max(0, now - newestCreatedAt)
+}
+
+export function boardWatchPullOutcomeLine(
+  now: number,
+  result: { applied: number; newestCreatedAt: number | null },
+  cursor: string,
+): string {
+  const start = `${new Date(now).toISOString()} pull applied ${result.applied} cursor ${cursor}`
+  const lag = boardWatchLagMs(now, result.newestCreatedAt)
+  return lag === null || result.applied === 0 ? start : `${start} lag ${lag}ms`
+}
+
 export function boardWatchWaitMs(input: {
   now: number
   lastByte: number

@@ -162,6 +162,7 @@ export const boardModules: BoardModule[] = [
   module('orchestrator/src/board/board-hosted-verification-policy.ts', []),
   module('orchestrator/src/board/board-watch-decision.ts', []),
   module('orchestrator/src/board/board-watch-frames.ts', ['../record/record-board-stream.ts']),
+  module('orchestrator/src/board/board-watch-pull.ts', ['./board-hosted-cache.ts']),
   module('orchestrator/src/board/board-watch.ts', [
     '../../../shared/brand.ts',
     '../../../shared/install-root.ts',
@@ -174,6 +175,7 @@ export const boardModules: BoardModule[] = [
     './board-relay.ts',
     './board-watch-decision.ts',
     './board-watch-frames.ts',
+    './board-watch-pull.ts',
   ]),
   module('orchestrator/src/board/board-relay-policy.ts', [
     '../../../shared/board-purpose.ts',

@@ -9,6 +9,7 @@ import {
   boardWatchAdoptBuild,
   boardWatchBackoffMs,
   boardWatchDueEvent,
+  boardWatchLagMs,
   boardWatchPullEvent,
   boardWatchWaitMs,
   decideBoardWatch,
@@ -16,6 +17,12 @@ import {
 } from './board-watch-decision.ts'
 
 const fullJitter = 1
+
+test('watch lag is absent without a message and floors future timestamps at zero', () => {
+  expect(boardWatchLagMs(10_000, null)).toBeNull()
+  expect(boardWatchLagMs(10_000, 8_500)).toBe(1_500)
+  expect(boardWatchLagMs(10_000, 10_001)).toBe(0)
+})
 
 test('missing record API configuration exits zero', () => {
   const decision = decideBoardWatch(initialBoardWatchState(), { kind: 'unconfigured' }, fullJitter)
