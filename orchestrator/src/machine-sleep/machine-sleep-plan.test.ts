@@ -161,6 +161,29 @@ describe('sleep failure restoration', () => {
   }
 })
 
+test('a throwing step before quiesce currently keeps the machine', async () => {
+  const { client, calls } = stubClient()
+  let quiesced = false
+
+  const result = await executeMachineSleep(
+    { machineName: 'box', keepSnapshots: 1 },
+    {
+      client,
+      quiesce: async () => {
+        await Promise.reject(new Error('session brief step failed'))
+        quiesced = true
+        return { userUnits: [], composeStacks: [] }
+      },
+      restore: async () => {},
+      wait: async () => {},
+    },
+  )
+
+  expect(result).toEqual({ status: 'kept', error: 'session brief step failed' })
+  expect(quiesced).toBe(false)
+  expect(calls).toEqual([])
+})
+
 test('failed cleanup reports the unconfirmed snapshot id before restoring', async () => {
   const { client, calls } = stubClient('getAction')
   client.deleteImage = async () => {
