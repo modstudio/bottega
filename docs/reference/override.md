@@ -70,7 +70,7 @@ display help for command
 
 **Synopsis:** `bottega override report [--json]`
 
-count recorded overrides by refusal code, type and disposition
+count recorded overrides by refusal code, actor (user or agent) and disposition
 
 ### Options
 
