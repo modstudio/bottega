@@ -6,17 +6,17 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Project } from '../project/projects.ts'
 import {
-  type IncomingRequiredRungDependencies,
   explicitlyRequiredRungs,
+  type IncomingRequiredRungDependencies,
   incomingRequiredRungGuard,
   type ReleaseRungPlan,
   type RequiredReleaseRung,
   type RequiredRungDecision,
   requiredRungDecision,
 } from '../release/release-required.ts'
+import { pullRequestCreationOutput } from './pr-admission.ts'
 import { adapter, cwd, recordPassingGate, registerProject } from './pr-merge.fixture.ts'
 import { mergePullRequest } from './pr-merge.ts'
-import { pullRequestCreationOutput } from './pr-admission.ts'
 import {
   decidePullRequestReleaseAdmission,
   pullRequestReleaseDecisionAtHead,
