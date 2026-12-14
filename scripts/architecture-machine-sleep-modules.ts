@@ -45,6 +45,7 @@ export const machineSleepModules: MachineSleepModule[] = [
   ]),
   module('orchestrator/src/machine-sleep/machine-sleep-executor.ts', [
     '../../../shared/brand.ts',
+    '../session/session-brief-step.ts',
     './hetzner-client.ts',
     './machine-sleep-config.ts',
     './machine-sleep-plan.ts',
@@ -58,8 +59,10 @@ export const machineSleepModules: MachineSleepModule[] = [
   module('orchestrator/src/machine-sleep/machine-sleep-run.ts', [
     '../../../shared/machine-config.ts',
     '../record/machine-identity.ts',
+    '../session/session-brief-step.ts',
     './hetzner-client.ts',
     './machine-sleep-command.ts',
+    './machine-sleep-config.ts',
     './machine-sleep-executor.ts',
     './machine-sleep-quiesce.ts',
   ]),

@@ -36,7 +36,7 @@ test('brief step deadline and result arithmetic are pure', () => {
 test('three open sessions are briefed in parallel and recorded before the step returns', async () => {
   const active: string[] = []
   const releases: Array<() => void> = []
-  let recorded: readonly { session: string; reason: string }[] | null = null
+  const recorded: Array<readonly { session: string; reason: string }[]> = []
   const resultPromise = briefOpenSessions(
     { boundMs: 300_000 },
     {
@@ -48,7 +48,7 @@ test('three open sessions are briefed in parallel and recorded before the step r
       now: () => 100,
       scheduleDeadline: () => () => {},
       writeMissing: (missing) => {
-        recorded = missing
+        recorded.push(missing)
       },
     },
   )
@@ -62,7 +62,7 @@ test('three open sessions are briefed in parallel and recorded before the step r
     elapsedMs: 0,
     diagnostic: null,
   })
-  expect(recorded).toEqual([])
+  expect(recorded).toEqual([[]])
 })
 
 test('the shared deadline aborts a hung writer and reports fake-clock elapsed time', async () => {
