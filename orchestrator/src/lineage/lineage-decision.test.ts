@@ -18,6 +18,7 @@ describe('release lineage policy', () => {
   })
 
   test('accepts newer live evidence and unchanged descendants, but not changed descendants', () => {
+    expect(decideLineage({ kind: 'release', relation: { kind: 'same' } }).answer).toBe('covered')
     expect(decideLineage({ kind: 'release', relation: { kind: 'evidence-descends' } }).answer).toBe(
       'covered',
     )
