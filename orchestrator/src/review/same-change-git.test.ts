@@ -149,7 +149,13 @@ test('gatherSameChange recomputes old identities and falls back to a real trivia
     const runner: CoverageGitRunner = (args, stdin, stdinFile) => {
       if (args[0] === 'cat-file') {
         const missing = args[2]?.startsWith('0000000000000000000000000000000000000000')
-        return { ok: !missing, out: '', stdout: new Uint8Array(), err: missing ? 'missing' : '' }
+        return {
+          ok: !missing,
+          out: '',
+          stdout: new Uint8Array(),
+          err: missing ? 'missing' : '',
+          exitCode: missing ? 1 : 0,
+        }
       }
       if (args[0] === 'patch-id') {
         const patch = stdinFile ? readFileSync(stdinFile) : (stdin ?? new Uint8Array())
@@ -161,14 +167,20 @@ test('gatherSameChange recomputes old identities and falls back to a real trivia
             .join('\n'),
         )
         const out = `${hashBytes(normalized)} fixture`
-        return { ok: true, out, stdout: encoder.encode(out), err: '' }
+        return { ok: true, out, stdout: encoder.encode(out), err: '', exitCode: 0 }
       }
       if (args[0] === 'diff') {
         const synthetic = syntheticDiffs.get(args.find((arg) => arg.includes('..')) ?? '')
         if (synthetic) {
           const output = args.find((arg) => arg.startsWith('--output='))?.slice('--output='.length)
           if (output) writeFileSync(output, synthetic)
-          return { ok: true, out: synthetic, stdout: encoder.encode(synthetic), err: '' }
+          return {
+            ok: true,
+            out: synthetic,
+            stdout: encoder.encode(synthetic),
+            err: '',
+            exitCode: 0,
+          }
         }
       }
       const output = args.find((arg) => arg.startsWith('--output='))?.slice('--output='.length)

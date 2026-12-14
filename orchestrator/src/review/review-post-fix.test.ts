@@ -490,7 +490,7 @@ function recordCompletedReview(input: {
   return runId
 }
 
-test('a missing comparison commit is reported through post-fix comparisonError', () => {
+test('a missing reviewed pin commit is reported through post-fix comparisonError', () => {
   const repo = mkdtempSync(join(tmpdir(), 'orch-review-post-fix-missing-'))
   const database = migratedTestDatabase()
   try {
@@ -522,6 +522,29 @@ test('a missing comparison commit is reported through post-fix comparisonError',
     git(repo, 'add', 'later.txt')
     git(repo, 'commit', '-m', 'later change')
     const missing = git(repo, 'rev-parse', 'HEAD')
+    const missingRunId = newRecordId()
+    const reviewRecordId = database
+      .query<{ record_id: string }, []>('SELECT record_id FROM review LIMIT 1')
+      .get()?.record_id
+    if (!reviewRecordId) throw new Error('fixture review was not recorded')
+    database
+      .query(
+        `INSERT INTO run
+           (record_id,number,started_at,agent,job,prompt_sha,prompt_bytes,prompt_head,status,
+            repo,project_record_id,branch,launch_key,base_commit,input_tree,head_commit)
+         VALUES (?,2,'2026-10-22','codex','review-lens','sha',1,'head','ok',
+            'fixture',?,?, 'AB-3097',?,?,?)`,
+      )
+      .run(missingRunId, projectRecordId, branch, git(repo, 'rev-parse', 'main'), missing, missing)
+    database
+      .query(
+        `INSERT INTO review_lens
+           (record_id,review_record_id,run_record_id,lens,agent,standards_read,files_covered,
+            commands_run,could_not_verify)
+         VALUES (?,?,?,'safety','codex','[]','["later.txt"]','[]','[]')`,
+      )
+      .run(newRecordId(), reviewRecordId, missingRunId)
+    git(repo, 'update-ref', pinRef(missingRunId), missing)
     git(repo, 'checkout', '--detach', reviewed)
     git(repo, 'branch', '-D', branch)
     rmSync(join(repo, '.git', 'objects', missing.slice(0, 2), missing.slice(2)))
@@ -536,7 +559,9 @@ test('a missing comparison commit is reported through post-fix comparisonError',
     })
 
     expect(facts).toMatchObject({ reviewedTip: reviewed })
-    expect(facts.comparisonError).toContain('establish it with git fetch --all --prune')
+    expect('comparisonError' in facts ? facts.comparisonError : undefined).toContain(
+      'establish it with git fetch --all --prune',
+    )
   } finally {
     database.close()
     rmSync(repo, { recursive: true, force: true })

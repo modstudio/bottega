@@ -20,12 +20,18 @@ test('change identities pass a temporary file to patch-id instead of diff bytes'
       const output = args.find((arg) => arg.startsWith('--output='))?.slice('--output='.length)
       expect(output).toBeTruthy()
       writeFileSync(output!, 'diff payload that must not return through the runner')
-      return { ok: true, out: '', err: '', stdout: new Uint8Array() }
+      return { ok: true, out: '', err: '', stdout: new Uint8Array(), exitCode: 0 }
     }
     expect(args[0]).toBe('patch-id')
     expect(stdin).toBeUndefined()
     expect(stdinFile).toBeTruthy()
-    return { ok: true, out: 'identity fixture', err: '', stdout: new Uint8Array() }
+    return {
+      ok: true,
+      out: 'identity fixture',
+      err: '',
+      stdout: new Uint8Array(),
+      exitCode: 0,
+    }
   }
 
   expect(changeIdentity(runner, 'base', 'head')).toBe('identity')
