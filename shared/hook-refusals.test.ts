@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
-import { renderGrantForm } from '../../../shared/override-vocabulary.ts'
+import { PLATFORM_SLUG } from './brand.ts'
+import { HOOK_REFUSALS } from './hook-refusals.ts'
+import { renderGrantForm } from './override-vocabulary.ts'
 
-const HOOKS = join(import.meta.dir, '..', '..', 'hooks')
+const HOOKS = join(import.meta.dir, '..', 'orchestrator', 'hooks')
 
 /** The grant command the Python hook helper prints for one code and subject. */
 function pythonGrantCommand(code: string, subjectId: string): string {

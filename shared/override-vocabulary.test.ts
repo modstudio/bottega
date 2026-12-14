@@ -74,7 +74,6 @@ test('a removed-flag refusal counts its flags, names the code and shows the exam
   const remedy = 'rerun with the entry form'
   const turn = REMOVED_OVERRIDE_FLAGS.filter((entry) => entry.verbs.includes('run continue'))
   expect(renderRemovedFlagRefusal({ bin: BIN, verb: 'run continue', used: turn, remedy })).toEqual({
-    code: 'run.override-unbound-removed',
     condition:
       'refusing --override-unbound and --from-operator on run continue: they were removed and pass nothing',
     remedy: `${remedy}; for example ${BIN} --override dispatch.unbound-run --reason <why> --ruling <question id> run continue ...`,
@@ -87,7 +86,6 @@ test('a removed-flag refusal counts its flags, names the code and shows the exam
       remedy,
     }),
   ).toEqual({
-    code: 'task.allow-duplicate-removed',
     condition: 'refusing --allow-duplicate on task new: it was removed and passes nothing',
     remedy: `${remedy}; for example ${BIN} --override task.possible-duplicate --reason <why> task new ...`,
   })

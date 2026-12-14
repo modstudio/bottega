@@ -123,7 +123,10 @@ function refuseRemovedAllowDuplicate(options: TaskOptions): void {
   })
   throw new Error(
     renderRefusal(
-      refusal(rendered.code, rendered.condition, { kind: 'edit', text: rendered.remedy }),
+      refusal('task.allow-duplicate-removed', rendered.condition, {
+        kind: 'edit',
+        text: rendered.remedy,
+      }),
     ),
   )
 }

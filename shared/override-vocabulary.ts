@@ -34,6 +34,16 @@ export function overrideFlagDeclaration(flag: (typeof OVERRIDE_FLAGS)[number]): 
   return `--${flag.name} ${flag.argument}`
 }
 
+/** The refusal codes a removed flag can earn; the adapters name each as a literal so the refusal-code check sees it. */
+export type RemovedRefusalCode =
+  | 'run.override-unbound-removed'
+  | 'doc.force-inject-removed'
+  | 'database.force-in-flight-removed'
+  | 'project.allow-incomplete-removed'
+  | 'agent.allow-capacity-loss-removed'
+  | 'pull-request.create-flag-removed'
+  | 'task.allow-duplicate-removed'
+
 /** A flag a verb once read to skip a refusal. Each stays declared, hidden, only so its use earns the refusal it names. */
 export type RemovedOverrideFlag = {
   /** The verbs that read it, as typed after the binary name. */
@@ -43,7 +53,7 @@ export type RemovedOverrideFlag = {
   /** The code of the refusal the flag used to skip, which the entry form now passes. */
   passes: string
   /** The code of the refusal its use earns. */
-  refusalCode: string
+  refusalCode: RemovedRefusalCode
   /** Shows a worked example of the entry form for the verb: with a required `--ruling` ('ruling') or without one ('plain'). */
   example?: 'ruling' | 'plain'
 }
@@ -123,8 +133,8 @@ export const REMOVED_OVERRIDE_FLAGS: readonly RemovedOverrideFlag[] = [
   },
 ]
 
-/** The refusal a removed flag earns: its code, its condition and its remedy text. */
-export type RemovedFlagRefusal = { code: string; condition: string; remedy: string }
+/** The refusal a removed flag earns: its condition and its remedy text; the caller names the code as a literal. */
+export type RemovedFlagRefusal = { condition: string; remedy: string }
 
 /** Renders the refusal for the removed flags of one verb a caller used. `remedy` is the entry-form remedy for the code those flags passed, from the caller's own pass; the first row decides the code and the worked example. */
 export function renderRemovedFlagRefusal(input: {
@@ -137,18 +147,14 @@ export function renderRemovedFlagRefusal(input: {
   if (!first) throw new Error('a removed-flag refusal needs at least one used flag')
   const names = input.used.map((row) => row.flag.split(' ')[0]).join(' and ')
   const condition = `refusing ${names} on ${input.verb}: ${input.used.length === 1 ? 'it was removed and passes' : 'they were removed and pass'} nothing`
-  if (!first.example) return { code: first.refusalCode, condition, remedy: input.remedy }
+  if (!first.example) return { condition, remedy: input.remedy }
   const example = renderOverrideEntry({
     bin: input.bin,
     code: first.passes,
     ruling: first.example === 'ruling' ? 'required' : undefined,
     followedBy: `${input.verb} ...`,
   })
-  return {
-    code: first.refusalCode,
-    condition,
-    remedy: `${input.remedy}; for example ${example}`,
-  }
+  return { condition, remedy: `${input.remedy}; for example ${example}` }
 }
 
 /** The reason placeholder a refusal's own remedy and a grant carry. */

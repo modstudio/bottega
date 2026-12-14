@@ -6,7 +6,10 @@ import { RefusalError } from '../refusal-error.ts'
 import { isPassableRefusalCode } from '../refusal-override/refusal-override-policy.ts'
 import { addRemovedFlags, refuseRemovedFlags } from './removed-flags.ts'
 
-const rows = REMOVED_OVERRIDE_FLAGS.flatMap((row) => row.verbs.map((verb) => ({ row, verb })))
+// Hub refuses the task new row itself, under its own test.
+const rows = REMOVED_OVERRIDE_FLAGS.filter(
+  (row) => row.refusalCode !== 'task.allow-duplicate-removed',
+).flatMap((row) => row.verbs.map((verb) => ({ row, verb })))
 
 /** The command a verb's hidden flags are declared on, with the flag typed the way a caller would. */
 function parsed(verb: string, typed: readonly string[]): Command {

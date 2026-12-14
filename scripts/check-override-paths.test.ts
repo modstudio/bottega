@@ -105,7 +105,7 @@ const forms = (body: string, file = 'orchestrator/src/example.ts') => find({ [fi
 const names = (body: string) => forms(body).map((finding) => finding.name)
 
 test('a hand-spelled entry form fails in a string, a template and an argv-free sentence', () => {
-  expect(names(`const a = 'run bottega --override x.y --reason <why> before it'`)).toEqual([
+  expect(names(`const a = 'run the tool --override x.y --reason <why> before it'`)).toEqual([
     'entry form literal',
   ])
   expect(names(`const a = \`\${bin} --override \${code} --reason "<why>" run\``)).toEqual([
