@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 from hook_paths import bottega_bin
@@ -13,6 +14,38 @@ from hook_emission import record_emission
 
 CLI_TIMEOUT_SECONDS = 10
 PLATFORM_SLUG = os.path.basename(bottega_bin())
+
+
+def claude_harness_pid(start_pid=None, proc_root="/proc"):
+    """Return the nearest Claude Code process in the hook's real ancestor chain."""
+    pid = os.getppid() if start_pid is None else start_pid
+    visited = set()
+    while pid > 1 and pid not in visited:
+        visited.add(pid)
+        process = Path(proc_root) / str(pid)
+        try:
+            command = (process / "cmdline").read_bytes().split(b"\0", 1)[0]
+            executable = os.path.basename(os.fsdecode(command))
+            status = (process / "status").read_text()
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            return None
+        if executable == "claude":
+            return pid
+        parent = next(
+            (
+                line.split(":", 1)[1].strip()
+                for line in status.splitlines()
+                if line.startswith("PPid:")
+            ),
+            None,
+        )
+        if parent is None:
+            return None
+        try:
+            pid = int(parent)
+        except ValueError:
+            return None
+    return None
 
 
 def emit(payload, text):
@@ -55,12 +88,13 @@ def main():
         environment = os.environ.copy()
         environment["CLAUDE_CODE_SESSION_ID"] = session
         source = payload.get("source") or "startup"
+        harness_pid = claude_harness_pid()
+        command = [bottega_bin(), "session", "start"]
+        if harness_pid is not None:
+            command.extend(["--harness-pid", str(harness_pid)])
+        command.extend(["--source", source])
         result = subprocess.run(
-            [
-                bottega_bin(), "session", "start",
-                "--harness-pid", str(os.getppid()),
-                "--source", source,
-            ],
+            command,
             cwd=cwd,
             env=environment,
             capture_output=True,
@@ -74,6 +108,12 @@ def main():
             line = (
                 f"session start could not establish an explore cursor: {condition}; cleared by: "
                 f"clear the reported condition and run {PLATFORM_SLUG} session start again"
+            )
+        if harness_pid is None:
+            line = (
+                f"{line}; harness session publication skipped: no Claude process was found "
+                "among the SessionStart hook ancestors; cleared by: start a new Claude "
+                "session or run /clear"
             )
         emit(payload, line)
     except Exception as error:

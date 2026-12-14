@@ -5,7 +5,10 @@ import importlib.util
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -42,9 +45,10 @@ class SessionStartHook(unittest.TestCase):
 
     def test_passes_cursor_line_as_session_context(self):
         result = session_start.subprocess.CompletedProcess([], 0, "cursor 7 explore\n", "")
-        code, output = self.run_hook(
-            {"cwd": "/tmp/project", "session_id": "session"}, result
-        )
+        with mock.patch.object(session_start, "claude_harness_pid", return_value=27721):
+            code, output = self.run_hook(
+                {"cwd": "/tmp/project", "session_id": "session"}, result
+            )
         self.assertEqual(code, 0)
         self.assertEqual(
             output["hookSpecificOutput"]["additionalContext"], "cursor 7 explore"
@@ -54,7 +58,7 @@ class SessionStartHook(unittest.TestCase):
         result = session_start.subprocess.CompletedProcess([], 0, "cursor 7 explore\n", "")
         for source in ("startup", "resume", "clear", "compact"):
             with self.subTest(source=source), mock.patch.object(
-                session_start.os, "getppid", return_value=27721
+                session_start, "claude_harness_pid", return_value=27721
             ), mock.patch.object(
                 session_start.subprocess, "run", return_value=result
             ) as run:
@@ -63,6 +67,53 @@ class SessionStartHook(unittest.TestCase):
                     session_start.bottega_bin(), "session", "start",
                     "--harness-pid", "27721", "--source", source,
                 ])
+
+    def test_finds_claude_harness_in_real_child_process_trees(self):
+        with tempfile.TemporaryDirectory() as directory:
+            claude = Path(directory) / "claude"
+            shutil.copy2(sys.executable, claude)
+            probe = Path(directory) / "probe.py"
+            module_path = repr(str(Path(session_start.__file__)))
+            probe.write_text(
+                "import importlib.util, shlex, subprocess, sys\n"
+                "spec = importlib.util.spec_from_file_location"
+                f"('session_start_probe', {module_path})\n"
+                "module = importlib.util.module_from_spec(spec)\n"
+                "spec.loader.exec_module(module)\n"
+                "mode = sys.argv[1]\n"
+                "if mode == 'direct':\n"
+                "    subprocess.run([sys.executable, __file__, 'nested'], check=True)\n"
+                "elif mode == 'shell':\n"
+                "    command = f'{shlex.quote(sys.executable)} {shlex.quote(__file__)} nested'\n"
+                "    subprocess.run(['/bin/sh', '-c', command], check=True)\n"
+                "else:\n"
+                "    print(module.claude_harness_pid())\n"
+            )
+            for mode in ("direct", "shell"):
+                with self.subTest(mode=mode):
+                    process = subprocess.Popen(
+                        [str(claude), str(probe), mode],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                    )
+                    stdout, stderr = process.communicate()
+                    self.assertEqual(process.returncode, 0, stderr)
+                    self.assertEqual(int(stdout.strip()), process.pid)
+
+    def test_skips_publication_with_remedy_when_no_claude_ancestor_exists(self):
+        result = session_start.subprocess.CompletedProcess([], 0, "cursor 7 explore\n", "")
+        with mock.patch.object(
+            session_start, "claude_harness_pid", return_value=None
+        ), mock.patch.object(session_start.subprocess, "run", return_value=result) as run:
+            _, output = self.run_hook({"cwd": "/tmp/project", "session_id": "session"})
+        self.assertEqual(
+            run.call_args.args[0],
+            [session_start.bottega_bin(), "session", "start", "--source", "startup"],
+        )
+        text = output["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("publication skipped", text)
+        self.assertIn("start a new Claude session or run /clear", text)
 
     def test_missing_session_is_a_nonblocking_remedied_line(self):
         with mock.patch.dict(os.environ, {}, clear=True):
