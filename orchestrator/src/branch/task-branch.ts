@@ -618,7 +618,7 @@ export function resolveTaskBranchCandidates(cwd: string, launchKey: string): Tas
       continue
     }
     const mergeBase = forkPoint(repoRoot, trunkTip, tip)
-    if (mergeBase.kind === 'cannot-tell') continue
+    if (mergeBase.kind !== 'found') continue
     const commitCount = Number(
       taskBranchGit(repoRoot, ['rev-list', '--count', `${mergeBase.commit}..${tip}`]),
     )

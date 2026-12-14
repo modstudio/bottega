@@ -40,7 +40,9 @@ function forkPointDifference(name: string, cwd: string, left: string, right: str
   const newDecision =
     answer.kind === 'found'
       ? `found:${answer.commit}`
-      : `cannot-tell; establish with ${answer.establishingCommand}`
+      : answer.kind === 'unrelated'
+        ? 'unrelated'
+        : `cannot-tell; establish with ${answer.establishingCommand}`
   return changedDecision(name, oldDecision, newDecision)
 }
 
@@ -67,15 +69,13 @@ test('single-call lineage primitives preserve yes, no, and failed git as distinc
     kind: 'found',
     commit: 'abc123',
   })
-  for (const [exitCode, output] of [
-    [1, ''],
-    [128, 'fatal: bad object missing'],
-  ] as const) {
-    expect(forkPoint('/repo', 'left', 'right', runner(exitCode, output))).toMatchObject({
-      kind: 'cannot-tell',
-      establishingCommand: 'git fetch --all --prune',
-    })
-  }
+  expect(forkPoint('/repo', 'left', 'right', runner(1))).toEqual({ kind: 'unrelated' })
+  expect(
+    forkPoint('/repo', 'left', 'right', runner(128, 'fatal: bad object missing')),
+  ).toMatchObject({
+    kind: 'cannot-tell',
+    establishingCommand: 'git fetch --all --prune',
+  })
 })
 
 test('branch lineage decisions differ from direct git only by naming cannot-tell', () => {
