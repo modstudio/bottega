@@ -90,11 +90,11 @@ export function admitReleaseMigration(
   delete preparedEnvironment[DEPLOY_PREPARED_MARKER]
   if (!isHostedRelease(preparedEnvironment)) return { ok: true, environment: preparedEnvironment }
   const dependencies = { ...migrationPreparationDependencies, ...partial }
-  let readable: boolean
+  let readable = false
   try {
     readable = migrationSetDecision(cwd, dependencies).action === 'apply'
   } catch {
-    throw new Error(migrationSetUnreadableRefusal(environment))
+    readable = false
   }
   if (readable) {
     return { ok: true, environment: preparedEnvironment }

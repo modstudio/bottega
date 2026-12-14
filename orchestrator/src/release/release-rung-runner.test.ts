@@ -592,6 +592,77 @@ test('candidate-only Postgres migration refuses before migration or deploy', () 
   )
 })
 
+test('throwing migration-set decision follows the ambient pass or coded refusal', () => {
+  const passedRoot = scratch()
+  let passedEnvironment: Record<string, string | undefined> | undefined
+  const passed = runReleaseRungCommand({
+    command: 'scripts/deploy/hosted api',
+    cwd: passedRoot,
+    project: PLATFORM_SLUG,
+    rung: 'hosted-api',
+    environment: {
+      BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+      BOTTEGA_RELEASE_RUNG: 'hosted-api',
+      BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      BOTTEGA_STATE_HOME: passedRoot,
+    },
+    dependencies: {
+      print: () => undefined,
+      spawn: ((_argv, options) => {
+        passedEnvironment = options.env as Record<string, string | undefined>
+        return {
+          exitCode: 0,
+          stdout: Buffer.from(''),
+          stderr: Buffer.from(''),
+          success: true,
+          exitedDueToTimeout: false,
+        } as ReturnType<typeof Bun.spawnSync>
+      }) as typeof Bun.spawnSync,
+      migration: {
+        hashFolder: () => {
+          throw new Error('unreadable migration set')
+        },
+        pass: () => true,
+      },
+    },
+  })
+
+  expect(passed.exitCode).toBe(0)
+  expect(passedEnvironment?.BOTTEGA_DEPLOY_PREPARED).toBe('1')
+
+  const refusedRoot = scratch()
+  let refusedLaunches = 0
+  const refused = runReleaseRungCommand({
+    command: 'scripts/deploy/hosted api',
+    cwd: refusedRoot,
+    project: PLATFORM_SLUG,
+    rung: 'hosted-api',
+    environment: {
+      BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+      BOTTEGA_RELEASE_RUNG: 'hosted-api',
+      BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+      BOTTEGA_STATE_HOME: refusedRoot,
+    },
+    dependencies: {
+      print: () => undefined,
+      spawn: (() => {
+        refusedLaunches += 1
+        throw new Error('deploy must not launch')
+      }) as never,
+      migration: {
+        hashFolder: () => {
+          throw new Error('unreadable migration set')
+        },
+        pass: () => false,
+      },
+    },
+  })
+
+  expect(refused.exitCode).toBe(1)
+  expect(refusedLaunches).toBe(0)
+  expect(refused.output).toContain('refusal: release.migration-set-unreadable')
+})
+
 test('prepared hosted deploy launches no candidate process that opens the local store', () => {
   const lines = readFileSync(assetPath('scripts', 'deploy', 'hosted'), 'utf8').split('\n')
   const markedPathActive = [true]
