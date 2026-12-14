@@ -609,7 +609,7 @@ test('throwing migration-set decision follows the ambient pass or coded refusal'
     dependencies: {
       print: () => undefined,
       spawn: ((_argv, options) => {
-        passedEnvironment = options.env as Record<string, string | undefined>
+        passedEnvironment = options?.env as Record<string, string | undefined> | undefined
         return {
           exitCode: 0,
           stdout: Buffer.from(''),
