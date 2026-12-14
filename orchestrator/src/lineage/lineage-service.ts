@@ -3,12 +3,22 @@
 
 import type { LineageKind, LineageRelation } from './lineage-decision.ts'
 import { decideLineage } from './lineage-decision.ts'
-import { inspectGitLineage, type LineageGitRunner } from './lineage-git.ts'
+import { gitTreesDiffer, inspectGitLineage, type LineageGitRunner } from './lineage-git.ts'
 import { recordLineageDecision } from './lineage-history.ts'
 
-export { gitTreesDiffer } from './lineage-git.ts'
-
 export type LineageCheck = ReturnType<typeof decideLineage> & { elapsedMs: number }
+
+export function releaseRequiredPathChanged(
+  cwd: string,
+  evidence: string,
+  target: string,
+  git?: LineageGitRunner,
+): (relation: LineageRelation) => boolean | undefined {
+  return (relation) =>
+    relation.kind === 'target-descends'
+      ? gitTreesDiffer(cwd, evidence, target, git)
+      : undefined
+}
 
 export function checkLineage(
   input: {

@@ -6,24 +6,8 @@ import {
   gitRepository,
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
-import { gitTreesDiffer, type LineageGitRunner } from './lineage-git.ts'
-import { checkLineage } from './lineage-service.ts'
-
-function releaseLineage(repository: string, live: string, candidate: string) {
-  return checkLineage(
-    {
-      cwd: repository,
-      evidence: live,
-      target: candidate,
-      kind: 'release',
-      resolveRequiredPathChanged: (relation) =>
-        relation.kind === 'target-descends'
-          ? gitTreesDiffer(repository, live, candidate)
-          : undefined,
-    },
-    { record: () => {} },
-  )
-}
+import type { LineageGitRunner } from './lineage-git.ts'
+import { checkLineage, releaseRequiredPathChanged } from './lineage-service.ts'
 
 test('a merge candidate is covered by its merged-in parent when their trees are equal', () => {
   const repository = gitRepository('release-equal-tree')
@@ -38,7 +22,20 @@ test('a merge candidate is covered by its merged-in parent when their trees are 
     git(repository, 'merge', '--no-ff', 'develop', '-m', 'merge develop')
     const candidate = git(repository, 'rev-parse', 'HEAD')
 
-    expect(releaseLineage(repository, live, candidate)).toMatchObject({
+    const resolveRequiredPathChanged = releaseRequiredPathChanged(repository, live, candidate)
+    expect(resolveRequiredPathChanged({ kind: 'target-descends' })).toBeFalse()
+    expect(
+      checkLineage(
+        {
+          cwd: repository,
+          evidence: live,
+          target: candidate,
+          kind: 'release',
+          resolveRequiredPathChanged,
+        },
+        { record: () => {} },
+      ),
+    ).toMatchObject({
       answer: 'covered',
       relation: 'target-descends',
     })
@@ -61,7 +58,20 @@ test('a descendant candidate with a differing tree stays not covered', () => {
     git(repository, 'commit', '-m', 'candidate differs')
     const candidate = git(repository, 'rev-parse', 'HEAD')
 
-    expect(releaseLineage(repository, live, candidate)).toMatchObject({
+    const resolveRequiredPathChanged = releaseRequiredPathChanged(repository, live, candidate)
+    expect(resolveRequiredPathChanged({ kind: 'target-descends' })).toBeTrue()
+    expect(
+      checkLineage(
+        {
+          cwd: repository,
+          evidence: live,
+          target: candidate,
+          kind: 'release',
+          resolveRequiredPathChanged,
+        },
+        { record: () => {} },
+      ),
+    ).toMatchObject({
       answer: 'not-covered',
       relation: 'target-descends',
     })
@@ -70,42 +80,25 @@ test('a descendant candidate with a differing tree stays not covered', () => {
   }
 })
 
-test('a failed tree comparison stays unknown and does not cover a descendant', () => {
+test('a failed tree comparison stays unknown', () => {
   const runner: LineageGitRunner = (_cwd, args) => ({
-    exitCode: args[0] === 'merge-base' ? 0 : 128,
+    exitCode: 128,
     output: 'fatal: object unavailable',
   })
 
-  expect(gitTreesDiffer('/repo', 'live', 'candidate', runner)).toBeUndefined()
   expect(
-    checkLineage(
-      {
-        cwd: '/repo',
-        evidence: 'live',
-        target: 'candidate',
-        kind: 'release',
-        git: runner,
-        resolveRequiredPathChanged: (relation) =>
-          relation.kind === 'target-descends'
-            ? gitTreesDiffer('/repo', 'live', 'candidate', runner)
-            : undefined,
-      },
-      { record: () => {} },
-    ),
-  ).toMatchObject({ answer: 'not-covered', relation: 'target-descends' })
+    releaseRequiredPathChanged('/repo', 'live', 'candidate', runner)({
+      kind: 'target-descends',
+    }),
+  ).toBeUndefined()
 })
 
-test('a failed ancestry inspection remains cannot-tell', () => {
+test('a relation other than target-descends does not compare trees', () => {
+  const runner: LineageGitRunner = () => {
+    throw new Error('tree comparison must not run')
+  }
+
   expect(
-    checkLineage(
-      {
-        cwd: '/repo',
-        evidence: 'missing',
-        target: 'candidate',
-        kind: 'release',
-        git: () => ({ exitCode: 128, output: 'fatal: object unavailable' }),
-      },
-      { record: () => {} },
-    ),
-  ).toMatchObject({ answer: 'cannot-tell', relation: 'cannot-tell' })
+    releaseRequiredPathChanged('/repo', 'live', 'candidate', runner)({ kind: 'same' }),
+  ).toBeUndefined()
 })
