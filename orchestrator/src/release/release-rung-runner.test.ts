@@ -427,6 +427,9 @@ test('hosted check refusal stops before migration and deploy', async () => {
         BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
       },
       migration: {
+        installedFolder: () => 'installed-migrations',
+        hashFolder: () => 'fixture-hash',
+        resolveCredential: async () => 'fixture-value',
         migrateFolder: async () => {
           migrations += 1
         },
