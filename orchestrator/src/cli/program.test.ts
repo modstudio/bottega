@@ -18,6 +18,7 @@ import {
   installOverrideRequest,
   overrideRequestType,
 } from '../refusal-override/refusal-override-pass.ts'
+import { projectProxyServers, relayedProjectProxyArgs } from '../sandbox/mcp-reader-scope.ts'
 import { CLI_COMMANDS } from './args.ts'
 import {
   isHelpShapedInvocation,
@@ -75,6 +76,27 @@ test('the outer CLI classifies every informational invocation without consulting
       publicPath: ['gate', 'check'],
     }),
   ).toEqual(['gate', 'check', '--enabled'])
+})
+
+test('confined reader and writer MCP relay clients do not open the store', () => {
+  for (const policy of ['reader', 'writer'] as const) {
+    const name = `${policy}-server`
+    const entry = projectProxyServers([name], policy, 'fixture-project', '/fixture/tree')[name]!
+    const relayArgs = relayedProjectProxyArgs(entry, name)!
+    const mcpIndex = relayArgs.indexOf('mcp')
+
+    expect(mcpIndex).not.toBe(-1)
+    const confinedArgv = relayArgs.slice(mcpIndex)
+    expect(
+      storeFreeInvocationArgv(['mcp-relay', name], {
+        ownerPath: ['mcp-relay'],
+        publicPath: ['mcp', 'relay'],
+      }),
+    ).toEqual(confinedArgv)
+    expect(isStoreFreeInvocation(confinedArgv)).toBeTrue()
+  }
+  expect(isStoreFreeInvocation(['mcp', 'connect', 'reader-server'])).toBeFalse()
+  expect(isStoreFreeInvocation(['mcp', 'serve'])).toBeFalse()
 })
 
 test('public routes preserve every store-free owner invocation at the executable entry', async () => {
