@@ -361,6 +361,7 @@ export const pullRequestModuleSpecs = [
       '../review/review-applicability.ts',
       '../review/review-lineage-store.ts',
       '../review/review-post-fix.ts',
+      '../review/review-read-remedy.ts',
       '../review/review-round-budget.ts',
       '../review/same-change-git.ts',
       '../review-funnel/review-funnel-plan-service.ts',

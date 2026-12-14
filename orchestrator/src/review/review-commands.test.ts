@@ -587,7 +587,7 @@ test('admission follows the exhausted round budget and requires an architect rea
     const triage = withoutRead.triage
     if (triage.complete) throw new Error('expected incomplete triage without an architect read')
     expect(triageRefusal(change, triage)).toContain(
-      `${PLATFORM_SLUG} review read --sha ${change.tip}`,
+      `${PLATFORM_SLUG} review read --cwd <tree> --sha ${change.tip}`,
     )
 
     db()

@@ -3,6 +3,6 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 
-export function reviewReadRemedy(input: { sha?: string; tree?: string }): string {
-  return `${PLATFORM_SLUG} review read --cwd ${input.tree ?? '<tree>'} --sha ${input.sha ?? '<tip>'} --note "<what was read and why it lands>"`
+export function reviewReadRemedy(input: { sha?: string }): string {
+  return `${PLATFORM_SLUG} review read --cwd <tree> --sha ${input.sha ?? '<tip>'} --note "<what was read and why it lands>"`
 }

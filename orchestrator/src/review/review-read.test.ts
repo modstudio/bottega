@@ -86,9 +86,21 @@ test('only the root run session owns architect reads for its branch', () => {
      VALUES ('${newRecordId()}',(SELECT COALESCE(MAX(number),0)+1 FROM run),'2026-09-27','codex','implementation','sha',1,'head','running','fixture',?,'DEV-977-work','owner-session')`,
   ).run(projectId)
   expect(requireBranchRunOwner(d, 'fixture', 'DEV-977-work', 'owner-session')).toBe('owner-session')
-  expect(() => requireBranchRunOwner(d, 'fixture', 'DEV-977-work', 'foreign-session')).toThrow(
+  const rejectForeignSession = () =>
+    requireBranchRunOwner(d, 'fixture', 'DEV-977-work', 'foreign-session')
+  expect(rejectForeignSession).toThrow(
     'calling session does not own branch DEV-977-work from --cwd or the current directory',
   )
+  try {
+    rejectForeignSession()
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    expect(
+      error.message.endsWith(
+        'bottega review read --cwd <tree> --sha <tip> --note "<what was read and why it lands>"',
+      ),
+    ).toBe(true)
+  }
 })
 
 test('a branch no run owns accepts the identified calling session for architect reads', () => {
