@@ -18,6 +18,7 @@ import {
   installOverrideRequest,
   overrideRequestType,
 } from '../refusal-override/refusal-override-pass.ts'
+import { projectProxyServers, relayedProjectProxyArgs } from '../sandbox/mcp-reader-scope.ts'
 import { CLI_COMMANDS } from './args.ts'
 import {
   isHelpShapedInvocation,
@@ -77,6 +78,28 @@ test('the outer CLI classifies every informational invocation without consulting
   ).toEqual(['gate', 'check', '--enabled'])
 })
 
+test('confined reader and writer MCP relay clients do not open the store', () => {
+  for (const policy of ['reader', 'writer'] as const) {
+    const name = `${policy}-server`
+    const entry = projectProxyServers([name], policy, 'fixture-project', '/fixture/tree')[name]!
+    const relayArgs = relayedProjectProxyArgs(entry, name)!
+    const mcpIndex = relayArgs.indexOf('mcp')
+
+    expect(mcpIndex).not.toBe(-1)
+    const confinedArgv = relayArgs.slice(mcpIndex)
+    expect(
+      storeFreeInvocationArgv(['mcp-relay', name], {
+        ownerPath: ['mcp-relay'],
+        publicPath: ['mcp', 'relay'],
+      }),
+    ).toEqual(confinedArgv)
+    expect(isStoreFreeInvocation(confinedArgv)).toBeTrue()
+    expect(isStoreFreeInvocation(['mcp-relay', name])).toBeTrue()
+  }
+  expect(isStoreFreeInvocation(['mcp', 'connect', 'reader-server'])).toBeFalse()
+  expect(isStoreFreeInvocation(['mcp', 'serve'])).toBeFalse()
+})
+
 test('public routes preserve every store-free owner invocation at the executable entry', async () => {
   const routes = [
     { argv: ['monitor', '--help'], ownerPath: ['monitor'], publicPath: ['machine', 'monitor'] },
@@ -125,6 +148,7 @@ test('public routes preserve every store-free owner invocation at the executable
       publicPath: ['machine', 'store-path'],
     },
     { argv: ['check', '--enabled'], ownerPath: ['check'], publicPath: ['gate', 'check'] },
+    { argv: ['mcp-relay', 'stopal'], ownerPath: ['mcp-relay'], publicPath: ['mcp', 'relay'] },
   ] satisfies Array<{ argv: string[] } & PublicCommandInvocation>
   const env = { [FROZEN_ENV_NAMES.gateFacts]: '/tmp/facts.json' }
 
