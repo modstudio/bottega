@@ -98,16 +98,17 @@ export function selectDeclaredMcpServers(
 ): SelectedDeclaredMcpServers {
   const projects = inputs.map(ownerOf)
   const refused: DeclaredMcpSelectionRefusal[] = []
+  const declaringProjects = projects.filter(({ declarations }) => declarations.length > 0)
   const duplicateProjectNames = new Set(
-    projects
+    declaringProjects
       .filter(
         (owner, index) =>
-          projects.findIndex((candidate) => candidate.name === owner.name) !== index,
+          declaringProjects.findIndex((candidate) => candidate.name === owner.name) !== index,
       )
       .map(({ name }) => name),
   )
   for (const name of duplicateProjectNames) {
-    const owners = projects.filter((owner) => owner.name === name)
+    const owners = declaringProjects.filter((owner) => owner.name === name)
     refused.push({
       name,
       detail: `project name ${JSON.stringify(name)} is shared by ${owners.map(ownerLabel).join(', ')}; that project's declarations were not rendered`,
