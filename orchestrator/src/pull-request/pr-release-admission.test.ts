@@ -1,8 +1,13 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Project } from '../project/projects.ts'
 import {
   type IncomingRequiredRungDependencies,
+  explicitlyRequiredRungs,
   incomingRequiredRungGuard,
   type ReleaseRungPlan,
   type RequiredReleaseRung,
@@ -11,11 +16,34 @@ import {
 } from '../release/release-required.ts'
 import { adapter, cwd, recordPassingGate, registerProject } from './pr-merge.fixture.ts'
 import { mergePullRequest } from './pr-merge.ts'
+import { pullRequestCreationOutput } from './pr-admission.ts'
 import {
   decidePullRequestReleaseAdmission,
   pullRequestReleaseDecisionAtHead,
 } from './pr-release-admission.ts'
 import { pullRequestReleaseNotice } from './pr-release-notice.ts'
+import { pullRequestStoreMigrationNotice } from './pr-store-migration-notice.ts'
+
+const temporaryRepositories: string[] = []
+
+afterAll(() => {
+  for (const repository of temporaryRepositories)
+    rmSync(repository, { recursive: true, force: true })
+})
+
+function fixtureGit(repository: string, ...args: string[]): string {
+  return execFileSync(
+    'git',
+    ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args],
+    { cwd: repository, encoding: 'utf8' },
+  ).trim()
+}
+
+function writeFixture(repository: string, path: string): void {
+  const absolute = join(repository, path)
+  mkdirSync(join(absolute, '..'), { recursive: true })
+  writeFileSync(absolute, `${path}\n`)
+}
 
 function plan(rung: string, requiredBy: ReleaseRungPlan['requiredBy']): ReleaseRungPlan {
   return {
@@ -255,7 +283,76 @@ test('a project without explicit release requirements returns before changed-pat
       headCommit: 'head',
       baseBranch: 'main',
     }),
-  ).toEqual({ decided: true, required: [], rungs: [], error: null })
+  ).toEqual({ decided: true, required: [], rungs: [], error: null, changedPaths: [] })
+})
+
+test('a migration-carrying commit preserves one path read for release and local store notices', () => {
+  const repository = mkdtempSync(join(tmpdir(), 'pr-release-migrations-'))
+  temporaryRepositories.push(repository)
+  fixtureGit(repository, 'init', '--initial-branch=main')
+  writeFixture(repository, 'README.md')
+  fixtureGit(repository, 'add', 'README.md')
+  fixtureGit(repository, 'commit', '-m', 'base')
+  const base = fixtureGit(repository, 'rev-parse', 'HEAD')
+  const origin = join(repository, 'origin.git')
+  fixtureGit(repository, 'init', '--bare', origin)
+  fixtureGit(repository, 'remote', 'add', 'origin', origin)
+  fixtureGit(repository, 'push', '-u', 'origin', 'main')
+
+  fixtureGit(repository, 'switch', '-c', 'migration-change')
+  const migrationPaths = [
+    'shared/record/migrations/0042_record.sql',
+    'orchestrator/migrations/0251_orchestrator.sql',
+    'hub/migrations/0064_hub.sql',
+  ]
+  for (const path of migrationPaths) writeFixture(repository, path)
+  fixtureGit(repository, 'add', ...migrationPaths)
+  fixtureGit(repository, 'commit', '-m', 'add migrations')
+  const head = fixtureGit(repository, 'rev-parse', 'HEAD')
+  const project = {
+    path: repository,
+    name: 'fixture',
+    settings: {
+      trunk: 'main',
+      release: {
+        rungs: [
+          {
+            name: 'hosted-api',
+            branch: 'main',
+            requiredWhenChanged: ['shared/record/migrations/**'],
+          },
+        ],
+      },
+    },
+  } as Project
+  const migrationDecision = pullRequestReleaseDecisionAtHead(project, repository, {
+    headCommit: head,
+    baseBranch: 'main',
+  })
+  expect(migrationDecision.decided).toBe(true)
+  expect(explicitlyRequiredRungs(migrationDecision)).toEqual(['hosted-api'])
+  expect(pullRequestStoreMigrationNotice(migrationDecision.changedPaths ?? [])).toContain(
+    `${PLATFORM_SLUG} machine update on each machine`,
+  )
+  expect(
+    pullRequestCreationOutput({
+      output: 'created pull request',
+      releaseDecision: migrationDecision,
+      target: '42',
+    }),
+  ).toContain(
+    `this change changes 1 local store migration file in orchestrator/migrations/ (first: orchestrator/migrations/0251_orchestrator.sql); after it merges, run ${PLATFORM_SLUG} machine update on each machine to apply them`,
+  )
+
+  fixtureGit(repository, 'switch', '-c', 'ordinary-change', base)
+  writeFixture(repository, 'ordinary.txt')
+  fixtureGit(repository, 'add', 'ordinary.txt')
+  fixtureGit(repository, 'commit', '-m', 'ordinary change')
+  const ordinaryDecision = pullRequestReleaseDecisionAtHead(project, repository, {
+    headCommit: fixtureGit(repository, 'rev-parse', 'HEAD'),
+    baseBranch: 'main',
+  })
+  expect(pullRequestStoreMigrationNotice(ordinaryDecision.changedPaths ?? [])).toBeNull()
 })
 
 test('an explicitly required release rung refuses before the pull request is merged', async () => {

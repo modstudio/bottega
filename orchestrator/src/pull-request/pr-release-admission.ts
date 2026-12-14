@@ -20,6 +20,10 @@ export type PullRequestReleaseFacts = {
   baseBranch: string
 }
 
+export type PullRequestReleaseDecision = RequiredRungDecision & {
+  changedPaths: readonly string[] | null
+}
+
 export type PullRequestReleaseDecisionAdapter = {
   releaseDecision(
     project: Project,
@@ -74,9 +78,9 @@ export function pullRequestReleaseDecisionAtHead(
   cwd: string,
   pullRequest: PullRequestReleaseFacts,
   depth?: string,
-): RequiredRungDecision {
+): PullRequestReleaseDecision {
   if (!rungsCanBeExplicitlyRequired(project.settings.release?.rungs ?? []))
-    return { decided: true, required: [], rungs: [], error: null }
+    return { decided: true, required: [], rungs: [], error: null, changedPaths: [] }
   const environment = targetGitEnvironment(cwd)
   git(['fetch', 'origin', pullRequest.baseBranch], cwd, environment, ' during release base fetch')
   const remoteBase = `refs/remotes/origin/${pullRequest.baseBranch}`
@@ -87,20 +91,24 @@ export function pullRequestReleaseDecisionAtHead(
     ' during release merge-base lookup',
   )
   const projectAtHead = { ...project, path: cwd }
-  return requiredRungDecision(
+  let changedPaths: readonly string[] | null = null
+  const decision = requiredRungDecision(
     projectAtHead,
-    () =>
-      splitNulPaths(
+    () => {
+      changedPaths = splitNulPaths(
         git(
           nulPathListArgs(['diff', '--name-only', mergeBase, pullRequest.headCommit]),
           cwd,
           environment,
           ' during pull-request changed-path lookup',
         ),
-      ),
+      )
+      return changedPaths
+    },
     (entries) => entryClosureAtCommit(projectAtHead, pullRequest.headCommit, entries),
     depth,
   )
+  return { ...decision, changedPaths: decision.decided ? changedPaths : null }
 }
 
 function assertPullRequestReleaseAdmission(input: {
