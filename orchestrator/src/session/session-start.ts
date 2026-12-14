@@ -8,7 +8,9 @@ import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { callerIdentity, db, sessionId } from '../database/db.ts'
 import { publishHarnessSession } from '../harness-session/harness-session.ts'
+import { harnessPidPastShells } from '../harness-session/harness-session-decision.ts'
 import { projectAt, retiredProjectAt, retiredProjectRefusal } from '../project/projects.ts'
+import { processTableSnapshot } from '../resources/process-inventory.ts'
 import { taskFlowReadStore } from '../workflow/task-flow-store.ts'
 import { composeWorkflowWithCursor } from '../workflow/workflow-cursor.ts'
 import { resolveWorkflowLiveAutonomy } from '../workflow/workflow-cursor-live-autonomy.ts'
@@ -26,6 +28,7 @@ type SessionStartDependencies = {
   harnessPid?: number
   source?: string
   observeHarnessStartTime?: (pid: number) => string | null
+  observeProcessTable?: typeof processTableSnapshot
 }
 
 const cursorLine = (cursor: number, workflow = 'explore') => `cursor ${cursor} ${workflow}`
@@ -69,8 +72,15 @@ function publishHarnessSessionFailure(
 ): string | null {
   if (!session || dependencies.harnessPid === undefined) return null
   try {
+    const observed = (dependencies.observeProcessTable ?? processTableSnapshot)()
+    const decision = harnessPidPastShells(
+      dependencies.harnessPid,
+      observed.error ? null : observed.facts,
+    )
+    if (decision.kind === 'refuse')
+      return observed.error ? `${decision.reason}: ${observed.error}` : decision.reason
     publishHarnessSession({
-      pid: dependencies.harnessPid,
+      pid: decision.pid,
       session,
       source: dependencies.source ?? 'startup',
       observeStartTime: dependencies.observeHarnessStartTime,
