@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { specTypeSchemas } from '@modelcontextprotocol/server'
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import {
   decodeMessages,
@@ -206,6 +207,49 @@ test('the newline-only minted server answers initialize, tools/list and tools/ca
   expect(result.listedTools).toEqual(['ping'])
   expect(result.tool).toBe('ping')
   expect(result.detail).toBe('listed: 1 tools; called ping')
+})
+
+test('the minted server returns MCP-spec initialize, tools/list and tools/call results', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mcp-probe-spec-'))
+  const server = mintStdioPingServer(dir)
+  const child = Bun.spawn([process.execPath, server], {
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const timeout = setTimeout(() => child.kill(), 2_000)
+
+  try {
+    const requests = [
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'ping', arguments: {} } },
+    ]
+    child.stdin.write(`${requests.map((request) => JSON.stringify(request)).join('\n')}\n`)
+    child.stdin.end()
+
+    const stdout = await new Response(child.stdout).text()
+    expect(await child.exited).toBe(0)
+    const replies = stdout
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { result: unknown })
+    expect(replies).toHaveLength(3)
+
+    const schemas = [
+      specTypeSchemas.InitializeResult,
+      specTypeSchemas.ListToolsResult,
+      specTypeSchemas.CallToolResult,
+    ]
+    for (const [index, schema] of schemas.entries()) {
+      const validation = await schema['~standard'].validate(replies[index]!.result)
+      expect('issues' in validation ? validation.issues : undefined).toBeUndefined()
+    }
+  } finally {
+    clearTimeout(timeout)
+    child.kill()
+    await child.exited
+  }
 })
 
 test('a tools/call result with isError fails the in-process probe and sanitizes its text', async () => {

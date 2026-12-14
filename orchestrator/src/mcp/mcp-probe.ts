@@ -65,7 +65,7 @@ process.stdin.on('data', (chunk) => {
     } catch {
       continue
     }
-    if (message.method === 'initialize') reply(message.id, { protocolVersion: '2024-11-05', capabilities: {}, serverInfo: { name: ${JSON.stringify(MINTED_SERVER)} } })
+    if (message.method === 'initialize') reply(message.id, { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: ${JSON.stringify(MINTED_SERVER)}, version: '1.0.0' } })
     else if (message.method === 'tools/list') reply(message.id, { tools: [{ name: ${JSON.stringify(MINTED_TOOL)}, inputSchema: { type: 'object' } }] })
     else if (message.method === 'tools/call') reply(message.id, ${
       toolErrorText
