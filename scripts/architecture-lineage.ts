@@ -9,7 +9,7 @@ export type LineageCoverageRule = {
 /** Frozen call-site manifest: additions must enter through orchestrator/src/lineage. */
 export const lineageCoverageArchitectureRule = {
   moduleRoot: 'orchestrator/src/lineage/',
-  baselineSites: 33,
+  baselineSites: 32,
   mergeBaseSites: {
     'orchestrator/src/landing-tree/release-observation.ts': 1,
     'orchestrator/src/pull-request/pr-merge.ts': 1,
