@@ -497,6 +497,14 @@ describe('settings apply', () => {
     }
   })
 
+  test('env keys only in the settings file refuse with the import remedy and no drop option', async () => {
+    writeFileSync(join(root, '.claude', 'settings.json'), '{"env": {"ONLY_IN_FILE":"x"}}\n')
+    const refused = JSON.stringify(await applyMachineSettings({ check: false }, deps()))
+    expect(refused).toContain('settings.write-env-only-in-file')
+    expect(refused).toContain(`${PLATFORM_SLUG} machine settings env import --user`)
+    expect(refused).not.toContain('--drop-env')
+  })
+
   test('missing per-machine env values on a fresh file still apply plain env and owned settings', async () => {
     const row = getDoc('settings', null, 'settings', OWNER)!
     db()

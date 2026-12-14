@@ -74,7 +74,10 @@ test('the declared home chooses machine and hosted keys and refuses an unsupport
 
 test('machine delete refuses an unknown key with every accepted family and the list remedy', () => {
   expect(() => deleteMachineEntry('unknown.key')).toThrow(
-    `accepted families are machine catalogue keys and autonomy.*; inspect machine keys with \`${PLATFORM_SLUG} machine config list --machine\``,
+    'accepted families are machine catalogue keys and autonomy.*',
+  )
+  expect(() => deleteMachineEntry('unknown.key')).toThrow(
+    `inspect machine keys with \`${PLATFORM_SLUG} machine config list --machine\``,
   )
 })
 

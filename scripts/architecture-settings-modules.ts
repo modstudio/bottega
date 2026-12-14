@@ -96,6 +96,8 @@ export const settingsModules: SettingsModule[] = [
     './display-timezone-cache.ts',
     './hosted-config-call-outcome.ts',
     './personal-config-write-destination.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/config/config-write-verification.ts', [
     '../../../shared/config-client.ts',
@@ -303,6 +305,8 @@ export const settingsModules: SettingsModule[] = [
     '../settings/settings-machine-permissions.ts',
     '../settings/settings-subagents.ts',
     './support.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/settings/settings-auto-mode.ts', ['./settings.ts']),
   module('orchestrator/src/settings/settings-env-commands.ts', [
@@ -310,12 +314,16 @@ export const settingsModules: SettingsModule[] = [
     '../doc/docs.ts',
     './settings.ts',
     './settings-edit-refusal.ts',
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/settings/settings-environment-selection.ts', [
     '../../../shared/brand.ts',
     '../../../shared/refusal.ts',
     './settings-render.ts',
     './settings.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/settings/settings-subagents.ts', [
     '../../../shared/brand.ts',
@@ -324,6 +332,7 @@ export const settingsModules: SettingsModule[] = [
     './settings.ts',
     './settings-edit-refusal.ts',
     './settings-user-row.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/settings/settings-user-row.ts', [
     '../doc/doc-authoritative-read.ts',
@@ -336,10 +345,19 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/settings-permission-lists.ts',
     './settings.ts',
   ]),
+  module('orchestrator/src/settings/settings-flag-refusals.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../../../shared/settings-permission-lists.ts',
+    '../refusal-error.ts',
+  ]),
   module('orchestrator/src/settings/settings-machine-permissions.ts', [
     '../../../shared/machine-config.ts',
     '../../../shared/settings-permission-lists.ts',
     '../run/run-process.ts',
+    './settings-flag-refusals.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-apply.ts', [
     '../../../shared/brand.ts',
@@ -377,6 +395,7 @@ export const settingsModules: SettingsModule[] = [
     './settings-machine-scope.ts',
     './settings-machine-write-authority.ts',
     './settings-write.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-apply-runtime.ts', [
     '../setup/setup-in-use-harnesses-runtime.ts',
@@ -454,6 +473,7 @@ export const settingsModules: SettingsModule[] = [
     'node:path',
     '../database/db.ts',
     '../project/projects.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-hooks.ts', [
     '../../../shared/brand.ts',

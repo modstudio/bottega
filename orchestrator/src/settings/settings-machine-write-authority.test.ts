@@ -79,7 +79,7 @@ test('a newer registered checkout keeps the existing rerun remedy', () => {
     }),
   ).toEqual({
     detail: null,
-    remedy: `cleared by: run \`/registered/bin/${PLATFORM_SLUG} machine settings apply\``,
+    remedy: `run \`/registered/bin/${PLATFORM_SLUG} machine settings apply\``,
   })
 })
 
@@ -96,9 +96,7 @@ test('an older registered checkout requires pulling before rerunning there', () 
   expect(refusal.detail).toContain('/registered is version 0.5.14')
   expect(refusal.detail).toContain('/secondary is version 0.5.21')
   expect(refusal.remedy).toContain('git -C /registered pull --ff-only')
-  expect(refusal.remedy).not.toBe(
-    `cleared by: run \`/registered/bin/${PLATFORM_SLUG} machine settings apply\``,
-  )
+  expect(refusal.remedy).not.toBe(`run \`/registered/bin/${PLATFORM_SLUG} machine settings apply\``)
 })
 
 test('an unreadable version keeps the existing remedy and names the comparison failure', () => {
@@ -114,7 +112,7 @@ test('an unreadable version keeps the existing remedy and names the comparison f
     }),
   ).toEqual({
     detail: 'could not compare versions: manifest unreadable',
-    remedy: `cleared by: run \`/registered/bin/${PLATFORM_SLUG} machine settings apply\``,
+    remedy: `run \`/registered/bin/${PLATFORM_SLUG} machine settings apply\``,
   })
 })
 

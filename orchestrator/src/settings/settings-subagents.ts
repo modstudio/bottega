@@ -3,6 +3,7 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { setDoc } from '../doc/docs.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   parseStoredOwnedSettings,
   SETTINGS_SCOPE,
@@ -49,7 +50,16 @@ export async function settingsSubagentsCommand(
   adapters: { read?: typeof readSignedInUserSettingsRow } = {},
 ): Promise<SubagentResult> {
   if (choice !== undefined && choice !== 'allow' && choice !== 'block') {
-    throw new Error('refusing settings subagents: expected allow or block')
+    throw new RefusalError(
+      refusal(
+        'settings.subagents-choice-invalid',
+        'refusing settings subagents: expected allow or block',
+        {
+          kind: 'edit',
+          text: 'pass allow or block as the choice',
+        },
+      ),
+    )
   }
   const { owner, row } = await (adapters.read ?? readSignedInUserSettingsRow)()
   if (!row) {
@@ -71,8 +81,12 @@ export async function settingsSubagentsCommand(
   const result = editSubagentChoice(owned, choice)
   if (!result.changed) return result
   if (!row.revision) {
-    throw new Error(
-      'refusing settings subagents: the settings row has no revision; upgrade the hosted record and retry',
+    throw new RefusalError(
+      refusal(
+        'settings.subagents-row-no-revision',
+        'refusing settings subagents: the settings row has no revision',
+        { kind: 'edit', text: 'upgrade the hosted record, then retry the command' },
+      ),
     )
   }
   await setDoc({

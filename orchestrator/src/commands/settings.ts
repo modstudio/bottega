@@ -3,6 +3,8 @@
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { collect, log, optionFlags } from './support.ts'
 
 const collectedOption = (flags: string, description: string) =>
@@ -188,8 +190,15 @@ function registerRender(settings: Command): void {
     .action(async (options) => {
       const flags = optionFlags(options)
       if (flags.has('check') === flags.has('write')) {
-        throw new Error(
-          'refusing settings render: pass --check or --write\ncleared by: choose one render operation',
+        throw new RefusalError(
+          refusal(
+            'settings.render-operation-required',
+            'refusing settings render: pass --check or --write',
+            {
+              kind: 'edit',
+              text: 'choose one render operation: pass exactly one of --check or --write',
+            },
+          ),
         )
       }
       const presentation = {
@@ -220,8 +229,15 @@ function registerPermissionList(permission: Command): void {
     .option('--json', 'write the permission overlay as JSON')
     .action(async (options) => {
       if (!options.machine) {
-        throw new Error(
-          `refusing hosted permission listing; run ${PLATFORM_SLUG} machine settings permission list --machine`,
+        throw new RefusalError(
+          refusal(
+            'settings.permission-list-hosted',
+            'refusing hosted permission listing: only the machine overlay can be listed',
+            {
+              kind: 'edit',
+              text: `run ${PLATFORM_SLUG} machine settings permission list --machine`,
+            },
+          ),
         )
       }
       for (const line of (
@@ -257,8 +273,15 @@ export function register(program: Command): void {
             flags.flag('expect') ||
             flags.flag('reason'))
         )
-          throw new Error(
-            'refusing machine permission edit: --machine cannot be combined with --user, --project, --expect, or --reason',
+          throw new RefusalError(
+            refusal(
+              'settings.machine-permission-flags-conflict',
+              'refusing machine permission edit: --machine cannot be combined with --user, --project, --expect, or --reason',
+              {
+                kind: 'edit',
+                text: 'drop --user, --project, --expect and --reason from the command, or drop --machine to edit a hosted settings row',
+              },
+            ),
           )
         if (flags.has('machine')) {
           const result = (

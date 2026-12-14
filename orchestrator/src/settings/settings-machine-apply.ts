@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachinePermissions, readMachineValue } from '../../../shared/machine-config.ts'
+import { refusal as codedRefusal } from '../../../shared/refusal.ts'
 import {
   resolveOrchestratorDatabase,
   resolveRunsDirectory,
@@ -29,6 +30,7 @@ import { runtimeMcpConfigValue } from '../mcp/mcp-server-runtime.ts'
 import { tryKernelLease } from '../project/project-lock.ts'
 import { projects } from '../project/projects.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
 import { resolveSetupClaudeMcpBin } from '../setup/setup-claude-mcp-bin.ts'
 import {
@@ -56,6 +58,7 @@ import {
 import {
   environmentForSettingsApply,
   missingSettingsEnvironmentRefusal,
+  unprotectedEnvironmentRefusal,
 } from './settings-environment-selection.ts'
 import {
   claudeHomeFromEnvironment,
@@ -276,10 +279,7 @@ function applyUserSettings(
       const removed = parsed.envKeys.filter((name) => !names.has(name))
       const unprotected = removed.filter((name) => !secrets.has(name))
       if (unprotected.length) {
-        throw new Error(
-          `refusing settings write: env key(s) exist only in ${path}: ${unprotected.join(', ')}\n` +
-            `cleared by: run \`${PLATFORM_SLUG} machine settings env import --user\` first`,
-        )
+        throw unprotectedEnvironmentRefusal(path, unprotected, false)
       }
       const selection = selectedSettingsEnvironment(secrets, owned.envKeys ?? [])
       missingEnvironment = selection.missing
@@ -609,8 +609,12 @@ export async function applyMachineSettings(
   const workerProcess =
     overrides.workerProcess ?? (() => isOrchWorkerProcess(process.env, process.pid))
   if (workerProcess()) {
-    throw new Error(
-      `refusing settings apply from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine settings apply`,
+    throw new RefusalError(
+      codedRefusal(
+        'settings.apply-from-worker',
+        'refusing settings apply from an orchestrator worker run',
+        { kind: 'edit', text: `an operator must run ${PLATFORM_SLUG} machine settings apply` },
+      ),
     )
   }
   const environment = overrides.environment ?? process.env

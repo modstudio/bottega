@@ -412,7 +412,7 @@ describe('settings subagents', () => {
         }),
       }),
     ).rejects.toThrow(
-      'refusing settings subagents: the settings row has no revision; upgrade the hosted record and retry',
+      'refusing settings subagents: the settings row has no revision\nrefusal: settings.subagents-row-no-revision\ncleared by: upgrade the hosted record, then retry the command',
     )
   })
 })
@@ -664,7 +664,7 @@ describe('worker settings apply refusals', () => {
     await expect(
       settingsEnvImportCommand(flags({ user: true }), shown().port, () => true),
     ).rejects.toThrow(
-      `refusing settings env import from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine settings env import --user`,
+      `refusing settings env import from an orchestrator worker run\nrefusal: settings.env-import-from-worker\ncleared by: an operator must run ${PLATFORM_SLUG} machine settings env import --user`,
     )
   })
 
@@ -672,7 +672,7 @@ describe('worker settings apply refusals', () => {
     await expect(
       settingsRenderWriteCommand(flags({ user: true, write: true, yes: true }), shown().port),
     ).rejects.toThrow(
-      `refusing settings render --write from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine settings render --write`,
+      `refusing settings render --write from an orchestrator worker run\nrefusal: settings.render-write-from-worker\ncleared by: an operator must run ${PLATFORM_SLUG} machine settings render --write`,
     )
   })
 
@@ -680,7 +680,7 @@ describe('worker settings apply refusals', () => {
     expect(() =>
       settingsRestoreCommand(flags({ user: true }), '/tmp/settings-backup', shown().port),
     ).toThrow(
-      `refusing settings restore from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine settings restore`,
+      `refusing settings restore from an orchestrator worker run\nrefusal: settings.restore-from-worker\ncleared by: an operator must run ${PLATFORM_SLUG} machine settings restore`,
     )
   })
 

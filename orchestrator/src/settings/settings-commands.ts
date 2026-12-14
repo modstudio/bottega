@@ -4,13 +4,14 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachinePermissions, readMachineValue } from '../../../shared/machine-config.ts'
 import type { Finding } from '../../../shared/ratchet.ts'
-import { renderRefusal } from '../../../shared/refusal.ts'
+import { refusal as codedRefusal, renderRefusal } from '../../../shared/refusal.ts'
 import { summarizeSettings } from '../../../shared/settings-summary.ts'
 import { resolveOrchestratorDatabase } from '../../../shared/state-directory.ts'
 import { readDoc } from '../doc/doc-authoritative-read.ts'
 import { decideDocRevisionWrite } from '../doc/doc-write-allowed.ts'
 import { setDoc, signedInDocOwner } from '../doc/docs.ts'
 import { projectAt, projectByName, projects } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   AUTO_MODE_LISTS,
   type AutoModeList,
@@ -46,6 +47,14 @@ import {
   userLocalSettingsPath,
   userSettingsPath,
 } from './settings-files.ts'
+import {
+  managedContextOffRefusal,
+  permissionListRefusal,
+  permissionRuleRefusal,
+  rowImportCommand,
+  settingsTargetBothRefusal,
+  settingsTargetRequiredRefusal,
+} from './settings-flag-refusals.ts'
 import { adoptionCandidates, lintSettings, type SettingsTarget } from './settings-lint.ts'
 import { withMachineProductHooks } from './settings-machine-hooks.ts'
 import { resolveMachineHookRuntime } from './settings-machine-runtime.ts'
@@ -90,7 +99,7 @@ export async function settingsAutoModeCommand(
     target,
     owner,
     expectedRevision,
-    missingRowMessage: `refusing settings auto-mode ${operation}: no settings row for ${targetLabel(target)}`,
+    missingRow: () => autoModeNoRowRefusal(operation, target),
     reason: flags.flag('reason')?.trim() || 'updated auto-mode rule',
     edit: (settings) => editSettingsAutoMode(settings, { list, rule, operation }),
     counts: autoModeCounts,
@@ -103,13 +112,33 @@ function settingsAutoModeInput(flags: SettingsFlags): {
   rule: string
 } {
   const expectedRevision = flags.flag('expect')
-  if (!expectedRevision) throw new Error('refusing settings auto-mode: --expect is required')
+  if (!expectedRevision)
+    throw new RefusalError(
+      codedRefusal(
+        'settings.auto-mode-expect-required',
+        'refusing settings auto-mode: --expect is required',
+        { kind: 'edit', text: 'pass --expect with the settings row revision you last read' },
+      ),
+    )
   const list = flags.flag('list')
   if (!AUTO_MODE_LISTS.includes(list as AutoModeList)) {
-    throw new Error(`refusing settings auto-mode: --list must be ${AUTO_MODE_LISTS.join(', ')}`)
+    throw new RefusalError(
+      codedRefusal(
+        'settings.auto-mode-list-invalid',
+        `refusing settings auto-mode: --list must be ${AUTO_MODE_LISTS.join(', ')}`,
+        { kind: 'edit', text: `pass --list as one of ${AUTO_MODE_LISTS.join(', ')}` },
+      ),
+    )
   }
   const rule = flags.flag('rule')?.trim()
-  if (!rule) throw new Error('refusing settings auto-mode: --rule is required')
+  if (!rule)
+    throw new RefusalError(
+      codedRefusal(
+        'settings.auto-mode-rule-required',
+        'refusing settings auto-mode: --rule is required',
+        { kind: 'edit', text: 'pass --rule with the auto-mode rule to edit' },
+      ),
+    )
   return { expectedRevision, list: list as AutoModeList, rule }
 }
 
@@ -140,11 +169,43 @@ export async function settingsPermissionCommand(
     target,
     owner,
     expectedRevision,
-    missingRowMessage: `refusing settings permission ${operation}: no settings row for ${targetLabel(target)}`,
+    missingRow: () => permissionNoRowRefusal(operation, target),
     reason: flags.flag('reason')?.trim() || 'updated permission rule',
     edit: (settings) => editSettingsPermission(settings, { list, rule, operation }),
     counts: permissionCounts,
   })
+}
+
+function autoModeNoRowRefusal(
+  operation: SettingsAutoModeOperation,
+  target: SettingsTargetKind,
+): RefusalError {
+  return new RefusalError(
+    codedRefusal(
+      'settings.auto-mode-no-row',
+      `refusing settings auto-mode ${operation}: no settings row for ${targetLabel(target)}`,
+      {
+        kind: 'edit',
+        text: `create the settings row with ${rowImportCommand(target)}, then re-run`,
+      },
+    ),
+  )
+}
+
+function permissionNoRowRefusal(
+  operation: SettingsPermissionOperation,
+  target: SettingsTargetKind,
+): RefusalError {
+  return new RefusalError(
+    codedRefusal(
+      'settings.permission-no-row',
+      `refusing settings permission ${operation}: no settings row for ${targetLabel(target)}`,
+      {
+        kind: 'edit',
+        text: `create the settings row with ${rowImportCommand(target)}, then re-run`,
+      },
+    ),
+  )
 }
 
 type SettingsListEdit = { settings: OwnedSettings; changed: boolean; message?: string }
@@ -153,13 +214,13 @@ async function applySettingsListEdit<Counts>(input: {
   target: SettingsTargetKind
   owner: string | null
   expectedRevision: string
-  missingRowMessage: string
+  missingRow(): RefusalError
   reason: string
   edit(settings: OwnedSettings): SettingsListEdit
   counts(settings: OwnedSettings): Counts
 }): Promise<{ revision: string; counts: Counts; changed: boolean; message?: string }> {
   const row = await settingsRow(input.target, input.owner)
-  if (!row) throw new Error(input.missingRowMessage)
+  if (!row) throw input.missingRow()
   assertNoUnknownStoredSettingsEdit(row.body)
   const revision = decideDocRevisionWrite({
     expected: input.expectedRevision,
@@ -206,13 +267,20 @@ function settingsPermissionInput(flags: SettingsFlags): {
   rule: string
 } {
   const expectedRevision = flags.flag('expect')
-  if (!expectedRevision) throw new Error('refusing settings permission: --expect is required')
+  if (!expectedRevision)
+    throw new RefusalError(
+      codedRefusal(
+        'settings.permission-expect-required',
+        'refusing settings permission: --expect is required',
+        { kind: 'edit', text: 'pass --expect with the settings row revision you last read' },
+      ),
+    )
   const list = flags.flag('list')
   if (!PERMISSION_LISTS.includes(list as PermissionList)) {
-    throw new Error(`refusing settings permission: --list must be ${PERMISSION_LISTS.join(', ')}`)
+    throw permissionListRefusal()
   }
   const rule = flags.flag('rule')?.trim()
-  if (!rule) throw new Error('refusing settings permission: --rule is required')
+  if (!rule) throw permissionRuleRefusal()
   return { expectedRevision, list: list as PermissionList, rule }
 }
 
@@ -224,12 +292,10 @@ function permissionCounts(owned: OwnedSettings): Record<PermissionList, number> 
 function resolveSettingsTarget(flags: SettingsFlags): SettingsTargetKind {
   const user = flags.has('user')
   const project = flags.flag('project')
-  if (user && project) {
-    throw new Error('refusing settings: pass --user or --project, not both')
-  }
+  if (user && project) throw settingsTargetBothRefusal()
   if (user) return { kind: 'user' }
   if (project) return { kind: 'project', name: project }
-  throw new Error('refusing settings: pass --user or --project <name>')
+  throw settingsTargetRequiredRefusal()
 }
 
 function settingsFilePath(target: SettingsTargetKind, env: NodeJS.ProcessEnv, cwd: string): string {
@@ -306,8 +372,12 @@ export async function settingsRenderCheckCommand(
     target.kind === 'project' &&
     ((storeOwned.envKeys?.length ?? 0) > 0 || Object.keys(storeOwned.env ?? {}).length > 0)
   ) {
-    throw new Error(
-      'refusing settings render: env is user-only; remove project env and envKeys from the row',
+    throw new RefusalError(
+      codedRefusal(
+        'settings.render-project-env-user-only',
+        'refusing settings render: env is user-only',
+        { kind: 'edit', text: 'remove project env and envKeys from the project settings row' },
+      ),
     )
   }
   const secretsPath = userSettingsEnvPath(claudeHomeFromEnvironment(process.env))
@@ -490,10 +560,7 @@ function projectRoot(name: string, cwd: string): string {
   const project = projectByName(name)
   if (!project) throw new Error(`unknown project "${name}"`)
   if (project.settings.managedContext !== true) {
-    throw new Error(
-      `refusing settings: project ${name} does not have managedContext on\n` +
-        'cleared by: set managedContext true on the project register row',
-    )
+    throw managedContextOffRefusal(name)
   }
   const at = projectAt(cwd)
   return at?.name === name ? cwd : project.path
