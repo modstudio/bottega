@@ -177,7 +177,7 @@ export const REAL_CODE_QUERIES: BenchmarkQuery[] = [
     'real-review-merge-base',
     'What resolves the merge base for a review target?',
     'orchestrator/src/review/review-target.ts',
-    "return gitContext(cwd, 'merge-base', tip, trunkCommit)",
+    'const answer = forkPoint(cwd, tip, trunkCommit)',
   ),
   codeQuestion(
     'real-continue-tree',
