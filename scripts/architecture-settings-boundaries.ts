@@ -20,7 +20,12 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
   {
     name: 'settings-render-boundary',
     file: `${source}settings-render.ts`,
-    allowed: ['node:crypto', 'shared/canonical-json.ts', `${source}settings.ts`],
+    allowed: [
+      'node:crypto',
+      'shared/canonical-json.ts',
+      'orchestrator/src/refusal-override/override-rule.ts',
+      `${source}settings.ts`,
+    ],
     typeOnlyAllowed: [],
     reason: 'Keep settings file render and drift pure.',
   },

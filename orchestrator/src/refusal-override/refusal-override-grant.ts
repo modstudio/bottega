@@ -6,6 +6,7 @@ import {
   grantPassCommand,
   HOOK_REFUSALS,
   type HookRefusal,
+  hasGrantForm,
   hookGrantCommand,
 } from '../../../shared/hook-refusals.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
@@ -57,9 +58,7 @@ function hookRefusal(
 function grantRequestRefusal(request: GrantRequest): Refusal | null {
   const entry = HOOK_REFUSALS.find((candidate) => candidate.code === request.code)
   if (!entry) return isPassableRefusalCode(request.code) ? null : notPassableRefusal(request.code)
-  if (entry.policy === 'never' || entry.subjectKind === null)
-    return notPassableRefusal(request.code, entry)
-  if (entry.subjectKind !== request.subjectKind)
+  if (hasGrantForm(entry) && entry.subjectKind !== request.subjectKind)
     return refusal(
       'override.grant-subject-kind',
       `refusing to grant ${request.code} on subject kind ${request.subjectKind}: the hook refuses on ${entry.subjectKind}`,
@@ -69,16 +68,16 @@ function grantRequestRefusal(request: GrantRequest): Refusal | null {
 }
 
 function notPassableRefusal(code: string, entry?: HookRefusal): Refusal {
-  const never = entry?.policy === 'never'
+  const formless = entry !== undefined
   return refusal(
     'override.grant-not-hook',
-    never
-      ? `refusing to grant ${code}: it is never passed by an override`
+    formless
+      ? `refusing to grant ${code}: its hook has no grant form`
       : `refusing to grant ${code}: it is not a passable refusal`,
     {
       kind: 'edit',
-      text: never
-        ? `no override form exists for it; ${entry.reason ?? 'it is never waived'}`
+      text: formless
+        ? `no grant form exists for it; ${entry.reason ?? 'the hook never waives it'}`
         : `rerun with --code set to the code the refusal printed; ${PLATFORM_SLUG} --override ${code} names every passable code when it is wrong`,
     },
   )
@@ -109,6 +108,7 @@ export function grantHookOverride(
   if (recordRequestedPass(code, subject, database)) return { granted: true }
   const entry = HOOK_REFUSALS.find((candidate) => candidate.code === code)
   if (!entry) return { granted: false, refusal: plainRefusal(request) }
+  if (!hasGrantForm(entry)) return { granted: false, refusal: notPassableRefusal(code, entry) }
   const raised = hookRefusal(
     code as HookRefusalCode,
     `${request.subjectKind}:${request.subjectId}`,

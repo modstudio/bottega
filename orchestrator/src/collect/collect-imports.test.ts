@@ -23,7 +23,6 @@ const DEGRADED_COLLECTION_GRAPH = [
   '../../../shared/question-vocabulary.ts',
   '../question-store/question-text-refusal.ts',
   '../../../shared/record-id.ts',
-  '../../../shared/refusal-bypass-policy.ts',
   '../../../shared/refusal.ts',
   '../../../shared/reference-refusal.ts',
   '../../../shared/reference.ts',

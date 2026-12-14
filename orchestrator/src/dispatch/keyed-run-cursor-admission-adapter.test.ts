@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { addRun } from '../../test/fixtures/store.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { admitKeyedTurn, passUnboundRun } from './keyed-run-cursor-admission-adapter.ts'
@@ -21,13 +22,20 @@ function keyedChain(key: string): string {
   return root
 }
 
-function passTheStart(key: string, type: 'user' | 'bypass' = 'user'): string | null {
-  installOverrideRequest({
-    code: 'dispatch.unbound-run',
-    reason: 'the user ruled the keyed run may start without its cursor',
-    type,
-    rulingId: null,
-  })
+function passTheStart(
+  key: string,
+  type: 'user' | 'bypass' = 'user',
+  actors?: 'allow' | 'ask' | 'deny',
+): string | null {
+  installResolvedOverrideRequest(
+    {
+      code: 'dispatch.unbound-run',
+      reason: 'the user ruled the keyed run may start without its cursor',
+      type,
+      rulingId: null,
+    },
+    { actors },
+  )
   const warning = passUnboundRun({ kind: 'task', id: key })
   installOverrideRequest(null)
   return warning
@@ -81,9 +89,9 @@ test('an answer refusal offers no override and a continue refusal names the entr
   expect(continued).not.toContain('--override-unbound')
 })
 
-test('a bypass override cannot pass the keyed refusal and leaves no carried pass', async () => {
+test('a bypass override cannot pass the keyed refusal whose rule is ask and leaves no carried pass', async () => {
   const root = keyedChain('DEV-2805')
-  expect(() => passTheStart('DEV-2805', 'bypass')).toThrow('refusal-override.user-only')
+  expect(() => passTheStart('DEV-2805', 'bypass', 'ask')).toThrow('refusal-override.agent-refused')
   await expect(admitKeyedTurn({ runId: root, turn: 'continue' })).rejects.toThrow(
     'dispatch.unbound-run',
   )
@@ -94,7 +102,7 @@ test('an unkeyed chain carries its project-subject pass into later turns of the 
   await expect(admitKeyedTurn({ runId: root, turn: 'continue' })).rejects.toThrow(
     'dispatch.unbound-run',
   )
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'dispatch.unbound-run',
     reason: 'the user ruled the unkeyed run may start without its cursor',
     type: 'user',

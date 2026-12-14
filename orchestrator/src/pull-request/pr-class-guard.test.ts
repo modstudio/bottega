@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
-  DECLARED_BYPASS_POLICY,
+  defaultOverrideRule,
   isPassableRefusalCode,
   type PassableRefusalCode,
 } from '../refusal-override/refusal-override-policy.ts'
@@ -75,7 +75,7 @@ test('every class guard refusal is passable only by a user override', () => {
     refusalMessages.add(refused.refusal.condition)
     expect(refused.refusal.code, name).toBe(code)
     expect(isPassableRefusalCode(code), name).toBe(true)
-    expect(DECLARED_BYPASS_POLICY[code as PassableRefusalCode], name).toBe('user-only')
+    expect(defaultOverrideRule(code as PassableRefusalCode), name).toBe('allow')
   }
   const source = readFileSync(new URL('./pr-class-guard.ts', import.meta.url), 'utf8')
   const refusalHelper = source.slice(

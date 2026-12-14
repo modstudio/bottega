@@ -9,6 +9,7 @@ import { encodeContextItem } from '../../test/fixtures/context-item.ts'
 import { setDoc } from '../../test/fixtures/docs.ts'
 import { addRun, dir, score } from '../../test/fixtures/store.ts'
 import { catalogueVersionRecordId, workflowVersionRecordId } from '../../test/fixtures/workflow.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { register as registerSessionCommands } from '../commands/session.ts'
 import { db } from '../database/db.ts'
 import { CONTEXT_FACTS_PORTS_KEY, type ContextFactsPorts } from '../doc/context-write-adapter.ts'
@@ -177,7 +178,7 @@ test('close-out records and accepts the declared heartbeat override', async () =
   setCallingSession(session)
   addRun({ agent: 'codex', job: 'craft', status: 'running', session })
   process.env.BOTTEGA_HEARTBEAT_PROCESS_LIST = ''
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'session.heartbeat-unarmed',
     reason: 'operator is watching this short-lived fixture directly',
     type: 'user',

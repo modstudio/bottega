@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import { installOverrideRequest, passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
@@ -94,7 +95,7 @@ const records = (d: Database) =>
   d.query('SELECT code,type,subject_kind,subject_id,ruling_id FROM refusal_override').all()
 
 async function userOverride(d: Database, number: number) {
-  installOverrideRequest(
+  installResolvedOverrideRequest(
     await buildOverrideRequest(d, {
       override: CODE,
       reason: 'the floor does not apply here',
@@ -136,21 +137,22 @@ test.each(cases)('a second use of the same ruling is refused for $name', async (
   const d = floorDatabase()
   const ruling = seedAnswered(d, 91002)
   const flags = { override: CODE, reason: 'the floor does not apply here', ruling }
-  installOverrideRequest(await buildOverrideRequest(d, flags))
+  installResolvedOverrideRequest(await buildOverrideRequest(d, flags))
   await close(d, step, kind)
-  installOverrideRequest(await buildOverrideRequest(d, flags))
+  installResolvedOverrideRequest(await buildOverrideRequest(d, flags))
   await expect(close(d, step, kind)).rejects.toThrow(/refusal-override\.ruling-spent/)
   expect(records(d)).toHaveLength(1)
 })
 
 test.each(cases)(
-  'an agent bypass of a $name floor is refused and records nothing',
+  'an agent bypass of a $name floor whose rule is ask is refused and records nothing',
   async ({ step, kind }) => {
     const d = floorDatabase()
-    installOverrideRequest(
+    installResolvedOverrideRequest(
       await buildOverrideRequest(d, { override: CODE, reason: 'agent says the floor is moot' }),
+      { actors: 'ask' },
     )
-    await expect(close(d, step, kind)).rejects.toThrow(/refusal-override\.user-only/)
+    await expect(close(d, step, kind)).rejects.toThrow(/refusal-override\.agent-refused/)
     expect(records(d)).toEqual([])
   },
 )
@@ -170,10 +172,10 @@ test.each(cases)(
   },
 )
 
-test('the floor-unmet pass is declared user-only and passes through the one entry', () => {
+test('the floor-unmet pass is allowed by default and passes through the one entry', () => {
   const d = floorDatabase()
-  installOverrideRequest({ code: CODE, reason: 'x', type: 'bypass', rulingId: null })
-  expect(() => passRefusal(CODE, { kind: 'workflow-step', id: 'a/b' }, d)).toThrow(/user-only/)
+  installResolvedOverrideRequest({ code: CODE, reason: 'x', type: 'bypass', rulingId: null })
+  expect(passRefusal(CODE, { kind: 'workflow-step', id: 'a/b' }, d)).toBe(true)
 })
 
 const roots = [join(import.meta.dir, '..'), join(import.meta.dir, '..', '..', '..', 'shared')]

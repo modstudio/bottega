@@ -4,6 +4,7 @@ import {
   createMemoryRecordApiClient,
   installRecordApiClient,
 } from '../../test/fixtures/record-api.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { projectCommand } from './project-commands.ts'
 import { projectByName, upsertProject } from './projects.ts'
@@ -55,7 +56,7 @@ test('project set refuses an incomplete worktree declaration unless the entry pa
     'refusal: project.incomplete-declaration',
   )
   expect(projectByName('incomplete-declaration')?.settings.worktree).toBeUndefined()
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'project.incomplete-declaration',
     reason: 'the fixture checkout declares no worktree recipe',
     type: 'bypass',

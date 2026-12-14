@@ -162,7 +162,7 @@ describe('Fly CLI lookup', () => {
 
   test('keeps direct Fly CLI lookup in one place', () => {
     const root = resolve(import.meta.dir, '..')
-    const directLookup = new RegExp(String.raw`Bun\.which\(\s*['"](?:fly|flyctl)['"]\s*[,)]`)
+    const directLookup = /Bun\.which\(\s*['"](?:fly|flyctl)['"]\s*[,)]/
     const discovered = [...CONCERNS, 'shared', 'scripts'].flatMap((concern) => [
       ...new Bun.Glob(`${concern}/**/*.{ts,tsx}`).scanSync({ cwd: root, onlyFiles: true }),
     ])

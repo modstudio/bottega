@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { getDoc } from '../../test/fixtures/doc-local-read.ts'
 import { setDoc } from '../../test/fixtures/docs.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
@@ -37,7 +38,7 @@ test('an over-limit write has a coded refusal and a recorded override passes it'
   })
   expect(getDoc('project', 'known', input.slug)).toBeNull()
 
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'doc.word-limit',
     reason: 'this fixture proves the universal override reaches the document write guard',
     type: 'bypass',
@@ -118,7 +119,7 @@ test('a shape override does not pass another introduced lint error', async () =>
   expect(refusal).toBeInstanceOf(RefusalError)
   expect((refusal as RefusalError).refusalDetail.code).toBe('doc.lint')
 
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'doc.word-limit',
     reason: 'prove the shape override cannot pass the accompanying prose error',
     type: 'bypass',

@@ -1,12 +1,12 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
-import { HOOK_REFUSALS } from '../../../shared/hook-refusals.ts'
+import { HOOK_REFUSALS, hasGrantForm } from '../../../shared/hook-refusals.ts'
 import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { renderRefusal } from '../../../shared/refusal.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { grantHookOverride } from './refusal-override-grant.ts'
 import { installOverrideRequest } from './refusal-override-pass.ts'
-import { isPassableRefusalCode, PASSABLE_REFUSAL_CODES } from './refusal-override-policy.ts'
 
 let previousMachineId: string | undefined
 beforeAll(() => {
@@ -27,21 +27,15 @@ function store(): Database {
   return database
 }
 
-const passable = HOOK_REFUSALS.filter((entry) => entry.policy !== 'never')
-
-test('every passable registry code is a passable refusal code and no never code is', () => {
-  for (const entry of HOOK_REFUSALS)
-    expect(isPassableRefusalCode(entry.code)).toBe(entry.policy !== 'never')
-  expect(PASSABLE_REFUSAL_CODES).toContain('hook.delegation-blocked')
-})
+const passable = HOOK_REFUSALS.filter((entry) => hasGrantForm(entry))
 
 test('a hook code with the entry records one accepted row for its subject', () => {
   for (const entry of passable) {
     const database = store()
-    installOverrideRequest({
+    installResolvedOverrideRequest({
       code: entry.code as never,
       reason: 'it does not apply',
-      type: entry.policy === 'user-only' ? 'user' : 'bypass',
+      type: 'bypass',
       rulingId: null,
     })
     const result = grantHookOverride(
@@ -92,9 +86,9 @@ test('a code that is not passable is refused with the remedy to use the printed 
   }
 })
 
-test('a bypassable non-hook code with a reason records one unspent pass for the subject', () => {
+test('an allow non-hook code with a reason records one unspent pass for the subject', () => {
   const database = store()
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'doc.word-limit',
     reason: 'the document is a deliberate long form',
     type: 'bypass',
@@ -108,20 +102,37 @@ test('a bypassable non-hook code with a reason records one unspent pass for the 
   ).toEqual([{ code: 'doc.word-limit', subject_kind: 'doc', subject_id: 'a/_/b', spent_at: null }])
 })
 
-test('a user-only non-hook code is refused for an agent bypass and records nothing', () => {
+test('an ask non-hook code is refused for an agent and records nothing', () => {
   const database = store()
-  installOverrideRequest({
-    code: 'workflow.floor-unmet',
-    reason: 'an agent wants to pass the floor',
+  installResolvedOverrideRequest({
+    code: 'database.runs-in-flight',
+    reason: 'an agent wants to pass it',
     type: 'bypass',
     rulingId: null,
   })
   expect(() =>
     grantHookOverride(
-      { code: 'workflow.floor-unmet', subjectKind: 'workflow', subjectId: 'x' },
+      { code: 'database.runs-in-flight', subjectKind: 'machine', subjectId: 'migrate' },
       database,
     ),
-  ).toThrow('only a user override passes it')
+  ).toThrow('only the user may pass it')
+  expect(database.query('SELECT COUNT(*) n FROM refusal_override').get()).toEqual({ n: 0 })
+})
+
+test('an override of a hook code with no grant form returns the deny refusal', () => {
+  const database = store()
+  installResolvedOverrideRequest({
+    code: 'hook.attribution-refused',
+    reason: 'an agent wants to pass it',
+    type: 'bypass',
+    rulingId: null,
+  })
+  expect(() =>
+    grantHookOverride(
+      { code: 'hook.attribution-refused', subjectKind: 'x', subjectId: 'x' },
+      database,
+    ),
+  ).toThrow('refusal-override.denied')
   expect(database.query('SELECT COUNT(*) n FROM refusal_override').get()).toEqual({ n: 0 })
 })
 
@@ -142,7 +153,7 @@ test('a passable non-hook code without the entry refuses with the entry form and
 
 test('a grant never spends a pass an earlier grant left', () => {
   const database = store()
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'doc.word-limit',
     reason: 'the document is a deliberate long form',
     type: 'bypass',
@@ -157,13 +168,13 @@ test('a grant never spends a pass an earlier grant left', () => {
   ])
 })
 
-test('a never hook code is refused with its recorded reason and no override form', () => {
+test('a hook code with no grant form is refused with its recorded reason and no override form', () => {
   const entry = HOOK_REFUSALS.find((candidate) => candidate.code === 'hook.attribution-refused')!
   const never = grantHookOverride({ code: entry.code, subjectKind: 'x', subjectId: 'x' }, store())
   expect(never.granted).toBe(false)
   if (never.granted) return
   const text = renderRefusal(never.refusal)
-  expect(text).toContain('it is never passed by an override')
+  expect(text).toContain('its hook has no grant form')
   expect(text).toContain(entry.reason!)
   expect(text).not.toContain('--override hook.attribution-refused')
 })

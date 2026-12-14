@@ -1,9 +1,8 @@
 // concern: refusal-override pass
 /** Holds the one override a command invocation asked for and hands it to the refusal site that earns it. Knows the ambient request and its single use; must not know which verb refuses. */
 import type { Database } from 'bun:sqlite'
-import { readMachineValue } from '../../../shared/machine-config.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
-import { BYPASS_POLICIES, type BypassPolicy } from '../../../shared/refusal-bypass-policy.ts'
+import type { SettingsPermissionList } from '../../../shared/settings-permission-lists.ts'
 import {
   db,
   isStoreFencedAfterCheckoutMove,
@@ -15,9 +14,10 @@ import { type LandingOverrideFacts, recordRefusalOverride } from './refusal-over
 import type { FeedbackNotePort } from './refusal-override-feedback.ts'
 import { refusalOverrideFeedbackApplies } from './refusal-override-feedback-decision.ts'
 import {
-  DECLARED_BYPASS_POLICY,
   decideRefusalPass,
   type PassableRefusalCode,
+  resolveOverrideActors,
+  type StoredRules,
 } from './refusal-override-policy.ts'
 import {
   buildOverrideRequest,
@@ -30,34 +30,65 @@ import type { OverrideType } from './refusal-override-vocabulary.ts'
 /** The one thing a pass is spent on: a task, run, commit, branch or document. */
 export type RefusalSubject = { kind: string; id: string }
 
-let ambient: {
-  request: OverrideRequest
-  spent: boolean
-  notes: FeedbackNotePort | undefined
-} | null = null
+/** What the stored Override rules decided for the code a request names, resolved once at the install. */
+export type OverrideResolution = {
+  /** Who the stored Override rule lets pass the code: the default rule set decides when no stored rule names it. */
+  actors: SettingsPermissionList
+  /** False when the stored settings row could not be read, so an agent override fails closed. */
+  rulesReadable: boolean
+}
+
+let ambient:
+  | ({
+      request: OverrideRequest
+      spent: boolean
+      notes: FeedbackNotePort | undefined
+    } & OverrideResolution)
+  | null = null
 
 /**
- * Installs the validated request for this invocation; the root command calls it once. `notes`
- * replaces the note store the feedback of a judged-wrong bypass files into, for a test.
+ * Installs the validated request for this invocation with the rule resolution that decides it;
+ * the root command calls it once. `null` clears the pass. `notes` replaces the note store the
+ * feedback of a judged-wrong bypass files into, for a test.
  */
+export function installOverrideRequest(request: null): void
+export function installOverrideRequest(
+  request: OverrideRequest,
+  resolution: OverrideResolution,
+  notes?: FeedbackNotePort,
+): void
 export function installOverrideRequest(
   request: OverrideRequest | null,
+  resolution?: OverrideResolution,
   notes?: FeedbackNotePort,
 ): void {
-  ambient = request ? { request, spent: false, notes } : null
+  ambient = request && resolution ? { request, ...resolution, spent: false, notes } : null
 }
 
 /** Installs this invocation's request, or clears the pass when no override flag is present. */
 export async function applyOverrideFlags(
   flags: OverrideFlags,
   openDatabase: () => Database,
+  readStoredLists: () => Promise<StoredRules>,
 ): Promise<void> {
   const asked =
     flags.override !== undefined ||
     flags.reason !== undefined ||
     flags.ruling !== undefined ||
     flags.disposition !== undefined
-  installOverrideRequest(asked ? await buildOverrideRequest(openDatabase(), flags) : null)
+  const request = asked ? await buildOverrideRequest(openDatabase(), flags) : null
+  // One bounded read of the stored rules per invocation: the request names exactly one code.
+  if (!request) {
+    installOverrideRequest(null)
+    return
+  }
+  const stored = await readStoredLists().catch(
+    (): StoredRules => ({ lists: { allow: [], ask: [], deny: [] }, readable: false }),
+  )
+  installOverrideRequest(request, {
+    actors: resolveOverrideActors(request.code, stored.lists),
+    rulesReadable: stored.readable,
+  })
 }
 
 /**
@@ -80,11 +111,6 @@ export function overrideRequestFacts(
   return { type, reason, rulingId }
 }
 
-function configuredBypassDefault(): BypassPolicy {
-  const value = readMachineValue('refusal.bypass-default')
-  return BYPASS_POLICIES.find((policy) => policy === value) ?? 'bypassable'
-}
-
 /**
  * Asks whether `code` on `subject` may pass. The override this invocation carries wins when it
  * names the code; a caller with no command line (an MCP tool) otherwise spends one unspent
@@ -97,11 +123,10 @@ export function passRefusal(
   code: PassableRefusalCode,
   subject: RefusalSubject,
   database?: Database,
-  bypassDefault?: BypassPolicy,
   landing?: LandingOverrideFacts,
 ): boolean {
   if (!ambient || ambient.request.code !== code) return spendRecordedPass(code, subject, database)
-  return recordPass(code, subject, true, database, bypassDefault, landing)
+  return recordPass(code, subject, true, database, landing)
 }
 
 /** Spends the oldest unspent recorded pass for the code and subject once; false when none exists or the caller is worker-classified. */
@@ -131,10 +156,9 @@ export function recordRequestedPass(
   code: PassableRefusalCode,
   subject: RefusalSubject,
   database?: Database,
-  bypassDefault?: BypassPolicy,
   landing?: LandingOverrideFacts,
 ): boolean {
-  return recordPass(code, subject, false, database, bypassDefault, landing)
+  return recordPass(code, subject, false, database, landing)
 }
 
 /** Records the requested pass; `used` writes the row already spent, for a pass the site uses at once, and a grant leaves it unspent for a later caller. */
@@ -143,7 +167,6 @@ function recordPass(
   subject: RefusalSubject,
   used: boolean,
   database?: Database,
-  bypassDefault?: BypassPolicy,
   landing?: LandingOverrideFacts,
 ): boolean {
   if (!ambient || ambient.request.code !== code) return false
@@ -161,13 +184,11 @@ function recordPass(
         ),
       ),
     )
-  const declared = DECLARED_BYPASS_POLICY[code]
   const decision = decideRefusalPass({
     code,
     type: request.type,
-    declared,
-    bypassDefault:
-      declared === undefined ? (bypassDefault ?? configuredBypassDefault()) : 'bypassable',
+    actors: ambient.actors,
+    rulesReadable: ambient.rulesReadable,
   })
   if (!decision.pass) throw new Error(renderRefusal(decision.refusal))
   const store = database ?? writableDb()

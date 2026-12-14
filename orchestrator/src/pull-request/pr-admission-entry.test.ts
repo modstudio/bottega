@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { createPullRequestCommand, refuseRemovedCreateFlags } from '../commands/pull-request.ts'
 import { db } from '../database/db.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
@@ -19,7 +20,12 @@ const NEW_FORM = `${PLATFORM_SLUG} --override ${CODE} --reason <why the refusal 
 afterEach(() => installOverrideRequest(null))
 
 const ask = (type: 'user' | 'bypass') =>
-  installOverrideRequest({ code: CODE, type, reason: 'the remaining gap is safe', rulingId: null })
+  installResolvedOverrideRequest({
+    code: CODE,
+    type,
+    reason: 'the remaining gap is safe',
+    rulingId: null,
+  })
 
 function change(name: string): PullRequestChange {
   const recordId = db()

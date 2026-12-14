@@ -64,6 +64,7 @@ import {
   diffOwnedSettings,
   displayHookDrift,
   displaySettingsValue,
+  renderableOwnedSettings,
   renderedSettingsEnvironment,
   renderOwnedSettingsFile,
   type SettingsDrift,
@@ -395,7 +396,10 @@ export async function settingsRenderCheckCommand(
       : parsed.owned
     : emptyOwned()
   const drift = diffOwnedSettings(fileOwned, storeOwned)
-  const drifted = !ownedSettingsEqual(fileOwned, storeOwned)
+  const drifted = !ownedSettingsEqual(
+    renderableOwnedSettings(fileOwned),
+    renderableOwnedSettings(storeOwned),
+  )
   const findings = lintSettings(lintTargets(target, parsed?.owned ?? emptyOwned(), cwd))
   if (flags.has('json')) {
     presentation.log(
@@ -613,7 +617,7 @@ function logDrift(
   drift: SettingsDrift,
   log: (...values: unknown[]) => void,
 ): void {
-  if (ownedSettingsEqual(file, store)) {
+  if (ownedSettingsEqual(renderableOwnedSettings(file), renderableOwnedSettings(store))) {
     log('drift: none')
     return
   }

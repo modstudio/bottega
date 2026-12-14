@@ -42,7 +42,7 @@ Two lock purposes, two files. Creation and resume attachment take `project-lock.
 
 Detach claims an id before routing; the asking session owns it. `bottega run result` exits `2` for unfinished and `1` for failed. `bottega run wait` is bounded. `bottega run retry` re-sends the prompt to its agent and keeps the failure. Writing continues via `bottega run continue` in its worktree. **Keep both ends of a failure. Both claim paths set every meaningful column**, including `parent_run_id` and `turn`.
 
-A turn needs the session's open cursor: the task's, or when unkeyed the project's keyless one (never for a repo-writing job), unless its chain is bound; compose one. Only the user overrides, never on answer.
+A turn needs the session's open cursor: the task's, or when unkeyed the project's keyless one (never for a repo-writing job), unless its chain is bound; compose one. An agent passes this refusal only where the code's `Override(<code>)` permission rule is allow; on ask only the user passes it, with a recorded ruling and never on answer; on deny nobody passes it.
 
 # Delegating implementation
 

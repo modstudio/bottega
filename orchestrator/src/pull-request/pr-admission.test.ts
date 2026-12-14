@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { db } from '../database/db.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import { reviewRoundBudgetDecision } from '../review/review-round-budget.ts'
@@ -22,7 +23,7 @@ afterEach(() => installOverrideRequest(null))
 
 /** Installs the one override this command carries, as the root `--override` flags would. */
 const askForOverride = (type: 'user' | 'bypass') =>
-  installOverrideRequest({
+  installResolvedOverrideRequest({
     code: 'pull-request.triage-incomplete',
     type,
     reason: 'the remaining gap cannot cause harm',

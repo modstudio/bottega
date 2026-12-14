@@ -434,7 +434,6 @@ export function passTriageRefusalForChange(
     TRIAGE_INCOMPLETE_CODE,
     { kind: 'pull-request', id: `${change.branch}@${change.tip}` },
     database,
-    undefined,
     landingOverrideFacts(change, decision.attribution, decision.missingLenses),
   )
 }

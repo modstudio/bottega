@@ -3,7 +3,6 @@
     {
       "code": "hook.delegation-blocked",
       "hook": "orchestrator/hooks/block-agent.py",
-      "policy": "user-only",
       "subjectKind": "session",
       "condition": "a Claude subagent spawn that an external agent can do",
       "remedy": "{bin} --override {code} --reason <why the refusal does not apply> override grant --code {code} --subject-kind {kind} --subject-id {id}"
@@ -11,7 +10,6 @@
     {
       "code": "hook.main-checkout-guard",
       "hook": "orchestrator/hooks/protect-main-checkout.py",
-      "policy": "bypassable",
       "subjectKind": "checkout",
       "condition": "a tracked edit, mutating git command or commit in a registered main checkout",
       "remedy": "{bin} --override {code} --reason <why the refusal does not apply> override grant --code {code} --subject-kind {kind} --subject-id {id}"
@@ -19,7 +17,6 @@
     {
       "code": "hook.commit-subject-key",
       "hook": ".githooks/commit-msg",
-      "policy": "bypassable",
       "subjectKind": "branch",
       "condition": "a commit subject with no DEV-<digits> task key",
       "remedy": "{bin} --override {code} --reason <why the refusal does not apply> override grant --code {code} --subject-kind {kind} --subject-id {id}"
@@ -27,7 +24,6 @@
     {
       "code": "hook.attribution-refused",
       "hook": "orchestrator/hooks/no-attribution.py",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a commit or pull request message crediting an AI",
       "reason": "attribution is settled and never waived"
@@ -35,7 +31,6 @@
     {
       "code": "hook.bun-cache-refused",
       "hook": "orchestrator/hooks/bun-cache-guard.py",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a command that destroys the shared bun cache",
       "reason": "the shared store is destructive to every tree and cannot be rebuilt in place"
@@ -43,7 +38,6 @@
     {
       "code": "hook.canon-edit-refused",
       "hook": "orchestrator/hooks/canon-edit-guard.ts",
-      "policy": "never",
       "subjectKind": null,
       "condition": "an edit to a hydrated canon file",
       "reason": "cleared by reading the canon doc and editing the store; no pass is needed"
@@ -51,7 +45,6 @@
     {
       "code": "hook.worker-push-refused",
       "hook": ".githooks/pre-push",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a push from a harness run's tree",
       "reason": "workers never push"
@@ -59,7 +52,6 @@
     {
       "code": "hook.worker-ref-refused",
       "hook": "orchestrator/hooks/reference-transaction",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a shared ref update outside the worker's own branch",
       "reason": "workers never push or move shared refs"
@@ -67,7 +59,6 @@
     {
       "code": "hook.hub-import-judged",
       "hook": "orchestrator/hooks/hub-import-guard.py",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a hub edit the import judge refuses",
       "reason": "the in-file waiver is the visible suppression"
@@ -75,7 +66,6 @@
     {
       "code": "hook.board-head-judged",
       "hook": "orchestrator/hooks/board-head-guard.py",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a board edit the head judge refuses",
       "reason": "the in-file waiver is the visible suppression"
@@ -83,7 +73,6 @@
     {
       "code": "hook.test-substance-judged",
       "hook": "orchestrator/hooks/test-substance-guard.py",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a test edit the substance judge refuses",
       "reason": "the in-file waiver is the visible suppression"
@@ -91,7 +80,6 @@
     {
       "code": "hook.editor-judge-refused",
       "hook": "orchestrator/hooks/editor_tool_judge.py",
-      "policy": "never",
       "subjectKind": null,
       "condition": "an editor tool call the shared judge refuses",
       "reason": "the judged guard's in-file waiver is the visible suppression"
@@ -99,7 +87,6 @@
     {
       "code": "hook.git-push-asks",
       "hook": "orchestrator/hooks/git-guard.py",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a destructive push, which the hook asks the user about",
       "reason": "the hook asks the user; it never denies, so no pass exists"
@@ -107,7 +94,6 @@
     {
       "code": "hook.board-ack-blocks-stop",
       "hook": "orchestrator/hooks/board-ack-guard.py",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a stop while a board message is unacknowledged",
       "reason": "it blocks a stop once and is cleared by acknowledging the message"
@@ -115,7 +101,6 @@
     {
       "code": "hook.heartbeat-blocks-stop",
       "hook": "orchestrator/hooks/heartbeat-guard.py",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a stop with no heartbeat armed",
       "reason": "it blocks a stop once and is cleared by arming the heartbeat"
@@ -123,7 +108,6 @@
     {
       "code": "hook.stop-summary-blocks-stop",
       "hook": "orchestrator/hooks/stop-summary.py",
-      "policy": "never",
       "subjectKind": null,
       "condition": "a stop with an unreported summary",
       "reason": "it blocks a stop once and is cleared by reporting"

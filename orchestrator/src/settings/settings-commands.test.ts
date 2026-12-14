@@ -467,6 +467,52 @@ describe('settings render --check', () => {
     expect(shown.code()).toBe(0)
   })
 
+  test('a stored Override rule the file cannot carry is not drift in text or JSON output', async () => {
+    const root = fixtureProject('override-no-drift')
+    // The file a render writes: the Override rules are gone and the emptied list stays an empty list.
+    writeFileSync(
+      join(root, '.claude', 'settings.json'),
+      `${JSON.stringify(
+        {
+          env: { SECRET: 'no' },
+          permissions: { allow: [`Bash(${PLATFORM_SLUG} run result *)`], ask: [] },
+          hooks: { PreToolUse: [{ matcher: 'Bash' }] },
+        },
+        null,
+        2,
+      )}\n`,
+    )
+    await setDoc({
+      scope: 'settings',
+      subject: 'override-no-drift',
+      slug: 'settings',
+      title: 'settings',
+      body: serializeOwnedSettings({
+        permissions: {
+          allow: [`Bash(${PLATFORM_SLUG} run result *)`, 'Override(doc.word-limit)'],
+          ask: ['Override(agent.capacity-loss)'],
+        },
+        hooks: { PreToolUse: [{ matcher: 'Bash' }] },
+      }),
+      reason: 'seed store',
+    })
+    const text = presentation()
+    await settingsRenderCheckCommand(
+      text.flags({ project: 'override-no-drift', check: true }),
+      text.port(root),
+    )
+    expect(text.logs.join('\n')).toContain('drift: none')
+    expect(text.code()).toBe(0)
+
+    const json = presentation()
+    await settingsRenderCheckCommand(
+      json.flags({ project: 'override-no-drift', check: true, json: true }),
+      json.port(root),
+    )
+    expect(JSON.parse(json.logs[0]!)).toMatchObject({ drifted: false })
+    expect(json.code()).toBe(0)
+  })
+
   test('stored options are not harness-file drift in text or JSON output', async () => {
     const root = fixtureProject('options-no-drift')
     await setDoc({

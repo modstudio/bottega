@@ -55,10 +55,11 @@ test('a passed refusal is one row and one outbox entry, and the report counts it
   const report = refusalOverrideReport(database)
   expect(report.total).toBe(3)
   expect(report.counts).toEqual([
-    { code: base.code, type: 'bypass', disposition: 'false-positive', count: 2 },
-    { code: base.code, type: 'user', disposition: 'accepted', count: 1 },
+    { code: base.code, actor: 'agent', disposition: 'false-positive', count: 2 },
+    { code: base.code, actor: 'user', disposition: 'accepted', count: 1 },
   ])
   expect(renderRefusalOverrideReport(report)).toContain('3 override(s)')
+  expect(renderRefusalOverrideReport(report)).toContain('agent')
 })
 
 test('a recorded override is held by its own session whatever its disposition', () => {

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { installResolvedOverrideRequest } from '../../test/override-install.ts'
 import { register } from '../commands/docs.ts'
 import { drainStdout } from '../commands/support.ts'
 import { upsertProject } from '../project/projects.ts'
@@ -295,7 +296,7 @@ test(`${PLATFORM_SLUG} doc commands preserve, clear, and list article fields by 
   ] as const
   for (const [flag, expected] of clearCases) {
     if (flag === '--no-form') {
-      installOverrideRequest({
+      installResolvedOverrideRequest({
         code: 'doc.form-missing',
         reason: 'this fixture proves the CLI can explicitly clear through the override',
         type: 'bypass',

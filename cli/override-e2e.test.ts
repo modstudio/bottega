@@ -78,7 +78,7 @@ test('a leading bypass override with a reason reads the writable store and runs 
   expect(result.exitCode).toBe(0)
 })
 
-test('a user-only override reads its ruling from the same store', async () => {
+test('an ask override reads its ruling from the same store', async () => {
   const flags = ['--override', 'workflow.floor-unmet', '--reason', 'the floor does not apply']
   const answered = await binary([...flags, '--ruling', ANSWERED, 'override', 'report'])
   expect(answered.output).toContain('no refusal has been overridden')
