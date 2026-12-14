@@ -86,7 +86,9 @@ export function registerBoardSharedSpaceApiProof(
         Date.parse('2098-01-01T00:00:00.000Z'),
         store,
       )
-      expect(claimed.find((message) => message.id === id)?.text).toContain(phrase)
+      const claimedNotice = claimed.find((message) => message.id === id)?.text
+      expect(claimedNotice).toStartWith(`BOARD NOTICE ${id} from `)
+      expect(claimedNotice).not.toContain('Audience:')
     } finally {
       store.close()
     }

@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from board_hook_common import (
+    BOARD_CONTEXT_LINE,
     marker_path,
     pending,
     read_marker,
@@ -40,7 +41,9 @@ def notice_summary(notices, stopping: bool = False) -> str:
         "Acknowledge with:\n"
         f"{commands}"
     )
-    return lead + "\n\n" + "\n\n".join(item["text"] for item in notices)
+    return lead + "\n\n" + BOARD_CONTEXT_LINE + "\n\n" + "\n\n".join(
+        item["text"] for item in notices
+    )
 
 
 def main() -> int:

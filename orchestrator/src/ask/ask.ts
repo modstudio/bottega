@@ -41,6 +41,7 @@ import {
   claimRunBoardNotices,
   markRunBoardNoticesDelivered,
 } from '../board/board-delivery.ts'
+import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import {
   db,
   declareStoreBrokerChannel,
@@ -766,6 +767,9 @@ function registerGateResultTool(input: {
   )
 }
 
+const checkedBoardText = (text: string, index: number): string =>
+  index === 0 ? `${BOARD_CONTEXT_LINE}\n\n${text}` : text
+
 export function createAskMcpServer(
   runId: string,
   token: string,
@@ -952,7 +956,7 @@ export function createAskMcpServer(
         )
         const items = [
           ...messages.map((note) => `[message ${note.number}] ${note.body}`),
-          ...delivery.notices.map((notice) => notice.text),
+          ...delivery.notices.map((notice, index) => checkedBoardText(notice.text, index)),
           ...(delivery.warning ? [delivery.warning] : []),
         ]
         const body = items.length

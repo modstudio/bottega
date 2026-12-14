@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { renderedBoardHeartbeatGuidance } from '../../../shared/heartbeat-guidance.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { BOARD_TITLE_MAX_CHARS } from '../board/board-policy.ts'
+import { BOARD_CONTEXT_LINE } from '../board/board-render.ts'
 import { postNotice } from '../board/board-service.ts'
 import { db } from '../database/db.ts'
 import { registerBoardTools } from './mcp-board-tools.ts'
@@ -172,26 +173,47 @@ test('heartbeat guidance carries the installed binary only for a distribution', 
   )
 })
 
-test('board_read MCP result is the delivery envelope with one normalized notice shape', async () => {
-  const posted = postNotice(
+test('board_read MCP result wraps several notices in one context line and leaves empty reads bare', async () => {
+  const first = postNotice(
     { audience: 'operator', title: 'MCP read shape', body: 'Read through the envelope.' },
     {},
   )
-  const result = await withBoardClient((client) =>
-    client.callTool({ name: 'board_read', arguments: {} }),
+  const second = postNotice(
+    { audience: 'operator', title: 'MCP read second', body: 'Keep one delivery warning.' },
+    {},
   )
-  const parsed = JSON.parse((result.content as { type: 'text'; text: string }[])[0]!.text)
+  const [parsed, empty] = await withBoardClient(async (client) => {
+    const read = await client.callTool({ name: 'board_read', arguments: {} })
+    const reread = await client.callTool({ name: 'board_read', arguments: {} })
+    return [read, reread].map((result) =>
+      JSON.parse((result.content as { type: 'text'; text: string }[])[0]!.text),
+    )
+  })
+  expect(parsed.notices).toHaveLength(2)
+  expect(parsed.notices.map((notice: { id: string }) => notice.id)).toEqual([
+    String(first.number),
+    String(second.number),
+  ])
+  expect(parsed.notices.map((notice: { text: string }) => notice.text).join('\n')).toContain(
+    'MCP read shape',
+  )
+  expect(
+    parsed.notices
+      .map((notice: { text: string }) => notice.text)
+      .join('\n')
+      .split(BOARD_CONTEXT_LINE),
+  ).toHaveLength(2)
   expect(parsed).toEqual({
-    notices: [
-      {
-        id: String(posted.number),
-        text: expect.stringContaining(`BOARD NOTICE ${posted.number}`),
-        oneLine: `Board message ${posted.number}: MCP read shape — from operator; acknowledgement not required. ${PLATFORM_SLUG} board thread ${posted.number} shows the body.`,
-        ackRequired: false,
-        purpose: 'information',
-        createdAt: expect.any(String),
-      },
-    ],
+    notices: expect.arrayContaining([
+      expect.objectContaining({
+        id: String(first.number),
+        text: `${BOARD_CONTEXT_LINE}\n\nBOARD NOTICE ${first.number} from operator\nTitle: MCP read shape\n> Read through the envelope.`,
+        oneLine: `Board message ${first.number}: MCP read shape — from operator. ${PLATFORM_SLUG} board thread ${first.number} shows the body.`,
+      }),
+      expect.objectContaining({ id: String(second.number) }),
+    ]),
     warning: null,
   })
+  expect(empty).toEqual({ notices: [], warning: null })
+  expect(JSON.stringify(empty)).not.toContain(BOARD_CONTEXT_LINE)
 })

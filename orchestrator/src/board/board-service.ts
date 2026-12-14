@@ -314,6 +314,7 @@ function render(
         body: message.body,
       }),
       oneLine: renderBoardReplyDelivery({
+        id: message.number,
         origin: originText(boardOrigin(message)),
         rootId: root.record_id,
         rootTitle: root.title,
@@ -332,7 +333,6 @@ function render(
         origin: originText(boardOrigin(message)),
         title: message.title ?? '',
         body: message.body,
-        expiresAt: message.expires_at ?? '',
         tags: tags
           .filter((tag) => tag.origin === 'sender')
           .map((tag) => `${tag.kind}:${tag.value}`),
@@ -341,7 +341,7 @@ function render(
         id: message.number,
         title: message.title ?? '',
         sender: originText(boardOrigin(message)),
-        ackRequired: false,
+        ackRequired: message.ack_required === 1,
       }),
       purpose: 'request' as const,
     }
@@ -360,7 +360,6 @@ function render(
       authorRunId: message.author_run_record_id,
       title: message.title ?? '',
       body: message.body,
-      expiresAt: message.expires_at ?? '',
       ackRequired: message.ack_required === 1,
       tags: tags.filter((tag) => tag.origin === 'sender'),
       worker,

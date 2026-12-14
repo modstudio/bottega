@@ -20,6 +20,7 @@ from notice_transport import (
     refused_notice_name,
     transportable_notice_id,
 )
+from board_hook_common import BOARD_CONTEXT_LINE
 from registered_scope import orch_worker_session
 from registered_scope import should_hook_act
 from hook_emission import launch_detached, record_emission, text_stats
@@ -340,9 +341,10 @@ def _board_start_slice(completed):
     except ValueError:
         failure = "Board could not be read; bottega board read shows it."
         return failure, [], failure, 0, 0
-    full = "\n\n".join([*(row["text"] for row in rows), *([warning] if warning else [])])
+    prefix = [BOARD_CONTEXT_LINE] if rows else []
+    full = "\n\n".join([*prefix, *(row["text"] for row in rows), *([warning] if warning else [])])
     compact = [row["oneLine"] for row in rows]
-    compact_text = "\n".join([*compact, *([warning] if warning else [])])
+    compact_text = "\n".join([*prefix, *compact, *([warning] if warning else [])])
     return full, [_board_id(row) for row in rows], compact_text, len(rows), withheld
 
 

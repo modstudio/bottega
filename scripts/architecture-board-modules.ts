@@ -207,6 +207,7 @@ export const boardModules: BoardModule[] = [
     './board-relay-attempt-store.ts',
     './board-relay-delivery.ts',
     './board-relay-policy.ts',
+    './board-render.ts',
   ]),
   module('orchestrator/src/board/board-delivery.ts', [
     '../../../shared/board-purpose.ts',

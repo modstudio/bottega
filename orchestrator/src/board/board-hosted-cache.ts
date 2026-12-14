@@ -768,17 +768,19 @@ function claimCachedHostedFromContext(
       )
     })
     .map(({ message, tags, successor }) => {
+      const text = renderCachedHostedMessage(
+        message,
+        tags,
+        context.messages,
+        context.readerRunRecordId !== null,
+      )
       const notice = {
         id: message.id,
-        text: renderCachedHostedMessage(
-          message,
-          tags,
-          context.messages,
-          context.readerRunRecordId !== null,
-        ),
+        text,
         oneLine:
           message.kind === 'reply'
             ? renderBoardReplyDelivery({
+                id: message.id,
                 origin: originText(message.origin),
                 rootId: message.threadRootId ?? 'unknown',
                 rootTitle: context.messagesById.get(message.threadRootId ?? '')?.title ?? '',

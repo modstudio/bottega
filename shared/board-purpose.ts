@@ -1,5 +1,4 @@
 export const BOARD_PURPOSES = ['information', 'request', 'standing'] as const
-
 export type BoardPurpose = (typeof BOARD_PURPOSES)[number]
 
 export function parseBoardPurpose(value?: string): BoardPurpose {

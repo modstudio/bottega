@@ -30,6 +30,14 @@ def orchestrator_store(path):
 
 
 class BoardInterruptPresenceTest(unittest.TestCase):
+    def test_delivery_context_carries_one_boundary_line_for_one_or_several_messages(self):
+        for count in (1, 3):
+            with self.subTest(count=count):
+                context = board_interrupt.delivery_context(
+                    [{"text": f"message {index}"} for index in range(count)]
+                )
+                self.assertEqual(context.count(board_interrupt.BOARD_CONTEXT_LINE), 1)
+
     def test_presence_refreshes_when_missing_or_stale_but_not_when_fresh(self):
         now = datetime(2026, 10, 13, 12, 0, tzinfo=timezone.utc).timestamp()
         cases = (

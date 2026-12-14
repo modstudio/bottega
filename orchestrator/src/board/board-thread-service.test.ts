@@ -259,7 +259,7 @@ test('an explicit reply recipient is looped into the thread and can read and rep
   const received = claimNotices(false, architect('reach-outside'), clock + 3).find(
     (notice) => notice.recordId === looped.recordId,
   )
-  expect(received?.text).toContain(`Thread: ${question.recordId}`)
+  expect(received?.text).toContain(`Thread: Can this reply narrow? (${question.recordId})`)
   expect(readThread(question.recordId, architect('reach-outside'), clock + 3).replies).toHaveLength(
     2,
   )
