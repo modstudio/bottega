@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachinePermissions, readMachineValue } from '../../../shared/machine-config.ts'
+import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { refusal as codedRefusal } from '../../../shared/refusal.ts'
 import {
   resolveOrchestratorDatabase,
@@ -29,6 +30,8 @@ import { readHostedUserSettingsDocuments, signedInDocOwner } from '../doc/docs.t
 import { runtimeMcpConfigValue } from '../mcp/mcp-server-runtime.ts'
 import { tryKernelLease } from '../project/project-lock.ts'
 import { projects } from '../project/projects.ts'
+import { recordApiClient } from '../record/record-api-client.ts'
+import { readHostedProjects } from '../record/record-cache-projects.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
@@ -67,8 +70,10 @@ import {
 } from './settings-files.ts'
 import {
   type DeclaredMcpProject,
+  type DeclaredMcpOwner,
+  declaredMcpOwnersOfHosted,
   declaredMcpProjectsOf,
-  selectDeclaredMcpServers,
+  selectMachineDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
 import { renderDeclaredMcpServers } from './settings-machine-declared-mcp-render.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
@@ -140,6 +145,7 @@ type Dependencies = {
   installedMcpHarnesses(): ReadonlySet<string>
   projectPaths(): string[]
   declaredMcpProjects(): DeclaredMcpProject[]
+  hostedDeclaredMcpProjects(): Promise<DeclaredMcpOwner[]>
   resolveDeclaredMcpUrl(path: string, project: string): Promise<string | undefined>
   projectFact: typeof registeredProjectScopeFact
   claudeMcpPort(): ClaudeMcpRegistrationAsyncPort | null
@@ -183,6 +189,15 @@ function dependencies(
         .all()
         .map((row) => row.path),
     declaredMcpProjects: () => declaredMcpProjectsOf(projects(undefined, local)),
+    hostedDeclaredMcpProjects: async () => {
+      const client = recordApiClient()
+      const memberships = parseRecordSpaceMemberships((await client.whoami()).memberships)
+      const hosted = await readHostedProjects(
+        memberships.map(({ spaceId }) => spaceId),
+        client,
+      )
+      return declaredMcpOwnersOfHosted(hosted)
+    },
     resolveDeclaredMcpUrl: runtimeMcpConfigValue,
     projectFact: registeredProjectScopeFact,
     claudeMcpPort: () => {
@@ -416,7 +431,19 @@ async function applyDeclaredMcpServers(
   deps: Dependencies,
 ): Promise<MachineSettingsApplyResult[]> {
   const declaredProjects = deps.declaredMcpProjects()
-  const selection = selectDeclaredMcpServers(declaredProjects)
+  let hostedProjects: DeclaredMcpOwner[] = []
+  let hostedReadFailure: MachineSettingsApplyResult | null = null
+  try {
+    hostedProjects = await deps.hostedDeclaredMcpProjects()
+  } catch (error) {
+    hostedReadFailure = {
+      target: 'MCP hosted declarations',
+      outcome: 'current',
+      detail: `hosted read failed (${error instanceof Error ? error.message : String(error)}); kept local register placement; run \`${PLATFORM_SLUG} record sign-in --email <email>\`, then \`${PLATFORM_SLUG} machine settings apply\``,
+      changed: false,
+    }
+  }
+  const selection = selectMachineDeclaredMcpServers(declaredProjects, hostedProjects)
   const httpDeclarations = selection.renderable.flatMap(({ server, owner }) =>
     server.kind === 'http' ? [{ server, owner }] : [],
   )
@@ -433,6 +460,7 @@ async function applyDeclaredMcpServers(
     ),
   )
   const results: MachineSettingsApplyResult[] = [
+    ...(hostedReadFailure ? [hostedReadFailure] : []),
     ...refused.map(({ declaration }) =>
       refusal(
         `MCP declared ${declaration.name}`,

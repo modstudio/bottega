@@ -1,12 +1,25 @@
 // concern: settings-machine-declared-mcp
 /** Places declared MCP servers and coordinates the interactive harness stores. */
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/toml-patch'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
+import {
+  type McpServerDeclaration,
+  parseMcpServerDeclarations,
+} from '../../../shared/mcp-server-resolver.ts'
+import type { RecordProject } from '../../../shared/record-project-contract.ts'
 import { MCP_CHECKOUT_CONFIG_PATHS } from '../git/git-info-exclude.ts'
+import { hasEnvironmentLaunchReference } from '../mcp/mcp-credential-literal.ts'
 import type { Project } from '../project/projects.ts'
 import { stableMcpServers } from '../setup/setup-mcp.ts'
 
@@ -15,6 +28,8 @@ const MCP_HEADERS_HELPER = `${PLATFORM_SLUG} mcp headers`
 export type DeclaredMcpProject = Pick<Project, 'name' | 'path'> & {
   declarations: McpServerDeclaration[]
 }
+
+export type DeclaredMcpOwner = Pick<DeclaredMcpProject, 'name' | 'declarations'>
 
 export type HarnessMcpStorePlan = {
   managedNames: string[]
@@ -44,6 +59,22 @@ export function declaredMcpProjectsOf(projects: readonly Project[]): DeclaredMcp
   }))
 }
 
+/** Validate hosted project declarations at the record-client edge. */
+export function declaredMcpOwnersOfHosted(projects: readonly RecordProject[]): DeclaredMcpOwner[] {
+  return projects.flatMap((project) => {
+    if (project.retiredAt !== null) return []
+    const settings = object(project.settings)
+    const mcp = object(settings.mcp)
+    return [
+      {
+        name: project.name,
+        declarations:
+          mcp.servers === undefined ? [] : parseMcpServerDeclarations(mcp.servers),
+      },
+    ]
+  })
+}
+
 export type DeclaredMcpPlacement = {
   managedNames: string[]
   user: McpServerDeclaration[]
@@ -57,7 +88,7 @@ export type SelectedDeclaredMcpServers = { renderable: OwnedDeclaredMcpServer[] 
 
 /** Select every declaration once for shared placement across harnesses. */
 export function selectDeclaredMcpServers(
-  projects: readonly DeclaredMcpProject[],
+  projects: readonly DeclaredMcpOwner[],
 ): SelectedDeclaredMcpServers {
   const selected: SelectedDeclaredMcpServers = { renderable: [] }
   for (const { name: owner, declarations } of projects) {
@@ -66,6 +97,18 @@ export function selectDeclaredMcpServers(
     }
   }
   return selected
+}
+
+/** Hosted declarations extend the machine register while replacing the same hosted project. */
+export function selectMachineDeclaredMcpServers(
+  local: readonly DeclaredMcpOwner[],
+  hosted: readonly DeclaredMcpOwner[],
+): SelectedDeclaredMcpServers {
+  const hostedNames = new Set(hosted.map(({ name }) => name))
+  return selectDeclaredMcpServers([
+    ...hosted,
+    ...local.filter(({ name }) => !hostedNames.has(name)),
+  ])
 }
 
 function isPlatformCheckout(project: DeclaredMcpProject, platformProject: string): boolean {
@@ -161,6 +204,24 @@ function mergeManagedServerMap(
   return { ...retained, ...desired }
 }
 
+/** Names entries launched through the retired mcp-run shim. */
+export function retiredEnvironmentLaunchEntries(servers: unknown): string[] {
+  return Object.entries(object(servers)).flatMap(([name, raw]) => {
+    const server = object(raw)
+    const command =
+      typeof server.command === 'string'
+        ? [server.command]
+        : Array.isArray(server.command)
+          ? server.command.filter((value): value is string => typeof value === 'string')
+          : []
+    const args = Array.isArray(server.args)
+      ? server.args.filter((value): value is string => typeof value === 'string')
+      : command.slice(1)
+    const launch = command.length > 0 ? [command[0]!, ...args] : args
+    return launch.some(hasEnvironmentLaunchReference) ? [name] : []
+  })
+}
+
 function writeIfChanged(path: string, rendered: string, check: boolean): boolean {
   const current = existsSync(path) ? readFileSync(path, 'utf8') : ''
   if (current === rendered) return false
@@ -224,9 +285,29 @@ function removeClaudeProjectShadows(
       ]
     }
     const config = readJson(path)
+    const retired = retiredEnvironmentLaunchEntries(config.mcpServers)
+    const retiredNames = new Set(retired)
     config.mcpServers = mergeManagedServerMap(config.mcpServers, managed, {})
-    const changed = writeIfChanged(path, stableJson(config), check)
-    return [{ target: `MCP claude project ${path}`, changed }]
+    config.mcpServers = Object.fromEntries(
+      Object.entries(object(config.mcpServers)).filter(([name]) => !retiredNames.has(name)),
+    )
+    const rendered = stableJson(config)
+    const changed = readFileSync(path, 'utf8') !== rendered
+    if (changed && retired.length > 0 && !check) {
+      try {
+        copyFileSync(path, `${path}.bak-mcp-run`, constants.COPYFILE_EXCL)
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+      }
+    }
+    if (changed && !check) writeFileSync(path, rendered, { mode: 0o600 })
+    return [
+      {
+        target: `MCP claude project ${path}`,
+        changed,
+        ...(retired.length ? { detail: `retired mcp-run entries ${retired.join(', ')}` } : {}),
+      },
+    ]
   })
 }
 
