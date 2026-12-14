@@ -7,9 +7,9 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import { listOpenSessions, type OpenSession, writeSessionBrief } from './session-brief.ts'
 
-export const SESSION_BRIEF_MISSING_FILE = 'session-brief-missing.json'
+const SESSION_BRIEF_MISSING_FILE = 'session-brief-missing.json'
 
-export type MissingSessionBrief = { session: string; reason: string }
+type MissingSessionBrief = { session: string; reason: string }
 export type SessionBriefStepResult = {
   briefed: string[]
   missing: MissingSessionBrief[]
@@ -46,11 +46,11 @@ export function sessionBriefStepResult(
   }
 }
 
-export function sessionBriefMissingPath(env: NodeJS.ProcessEnv = process.env): string {
+function sessionBriefMissingPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(concernStateDirectory('orchestrator', env), SESSION_BRIEF_MISSING_FILE)
 }
 
-export function writeMissingSessionBriefs(
+function writeMissingSessionBriefs(
   missing: readonly MissingSessionBrief[],
   env: NodeJS.ProcessEnv = process.env,
 ): void {

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { OpenSession } from './session-brief.ts'
 import {
   briefOpenSessions,
@@ -78,7 +79,11 @@ test('the shared deadline aborts a hung writer and reports fake-clock elapsed ti
             'abort',
             () => {
               stopped = true
-              reject(new Error('summarize run stopped\nremedy: retry bottega session brief hung'))
+              reject(
+                new Error(
+                  `summarize run stopped\nremedy: retry ${PLATFORM_SLUG} session brief hung`,
+                ),
+              )
             },
             { once: true },
           )
@@ -100,7 +105,7 @@ test('the shared deadline aborts a hung writer and reports fake-clock elapsed ti
   expect(result.missing).toEqual([
     {
       session: 'hung',
-      reason: 'summarize run stopped\nremedy: retry bottega session brief hung',
+      reason: `summarize run stopped\nremedy: retry ${PLATFORM_SLUG} session brief hung`,
     },
   ])
 })
