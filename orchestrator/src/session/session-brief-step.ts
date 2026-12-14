@@ -56,16 +56,25 @@ function startSessionBriefWriters(
   })
 }
 
-function settledWriterOutcomes(writers: readonly SessionBriefWriter[]): SessionBriefOutcome[] {
+function settledWriterOutcomes(
+  writers: readonly SessionBriefWriter[],
+  retryCommand: string,
+): SessionBriefOutcome[] {
   return writers.map((writer) => {
     const outcome = writer.outcome()
     if (outcome) return outcome
     return {
       session: writer.session,
       status: 'missing',
-      reason: `session brief writer for session ${writer.session} did not settle within ${WRITER_SETTLEMENT_GRACE_MS}ms after it was aborted\nremedy: inspect and stop its summarize run with ${PLATFORM_SLUG} run list and ${PLATFORM_SLUG} run stop <run>, then retry ${PLATFORM_SLUG} session brief ${writer.session}`,
+      reason: `session brief writer for session ${writer.session} did not settle within ${WRITER_SETTLEMENT_GRACE_MS}ms after it was aborted\nremedy: inspect and stop its summarize run with ${PLATFORM_SLUG} run list and ${PLATFORM_SLUG} run stop <run>, then retry ${unsettledWriterRetryCommand(retryCommand, writer.session)}`,
     }
   })
+}
+
+function unsettledWriterRetryCommand(retryCommand: string, session: string): string {
+  return retryCommand === `${PLATFORM_SLUG} machine sleep --if-idle`
+    ? `${PLATFORM_SLUG} session brief ${session}`
+    : retryCommand
 }
 
 function briefStepDeadline(startedAtMs: number, boundMs: number): number {
@@ -132,7 +141,7 @@ function defaultScheduleDeadline(milliseconds: number, elapsed: () => void): () 
 }
 
 export async function briefOpenSessions(
-  input: { boundMs: number },
+  input: { boundMs: number; retryCommand: string },
   dependencies: SessionBriefStepDependencies = {},
 ): Promise<SessionBriefStepResult> {
   const now = dependencies.now ?? Date.now
@@ -143,7 +152,7 @@ export async function briefOpenSessions(
     } catch (error) {
       diagnostic = diagnosticWith(
         diagnostic,
-        `session brief clock could not be read: ${errorText(error)}\nremedy: correct the machine clock failure, then retry ${PLATFORM_SLUG} machine sleep --if-idle`,
+        `session brief clock could not be read: ${errorText(error)}\nremedy: correct the machine clock failure, then retry ${input.retryCommand}`,
       )
       return Date.now()
     }
@@ -156,14 +165,14 @@ export async function briefOpenSessions(
   } catch (error) {
     diagnostic = diagnosticWith(
       diagnostic,
-      `open sessions could not be listed: ${errorText(error)}\nremedy: correct the reported session registry error, then retry ${PLATFORM_SLUG} machine sleep --if-idle`,
+      `open sessions could not be listed: ${errorText(error)}\nremedy: correct the reported session registry error, then retry ${input.retryCommand}`,
     )
     try {
       writeMissing([])
     } catch (writeError) {
       diagnostic = diagnosticWith(
         diagnostic,
-        `the stale missing-session list could not be cleared: ${errorText(writeError)}\nremedy: correct the orchestrator state directory, then retry ${PLATFORM_SLUG} machine sleep --if-idle`,
+        `the stale missing-session list could not be cleared: ${errorText(writeError)}\nremedy: correct the orchestrator state directory, then retry ${input.retryCommand}`,
       )
     }
     return sessionBriefStepResult([], startedAtMs, readNow(), diagnostic)
@@ -192,7 +201,7 @@ export async function briefOpenSessions(
     await Promise.race([Promise.all(outcomes), deadline])
   } catch (error) {
     controller.abort()
-    diagnostic = `session brief deadline could not be scheduled: ${errorText(error)}\nremedy: correct the machine timer failure, then retry ${PLATFORM_SLUG} machine sleep --if-idle`
+    diagnostic = `session brief deadline could not be scheduled: ${errorText(error)}\nremedy: correct the machine timer failure, then retry ${input.retryCommand}`
   }
   let cancelSettlementGrace: () => void = () => {}
   if (controller.signal.aborted) {
@@ -209,7 +218,7 @@ export async function briefOpenSessions(
     } catch (error) {
       diagnostic = diagnosticWith(
         diagnostic,
-        `session brief writer settlement grace could not be scheduled: ${errorText(error)}\nremedy: correct the machine timer failure, then retry ${PLATFORM_SLUG} machine sleep --if-idle`,
+        `session brief writer settlement grace could not be scheduled: ${errorText(error)}\nremedy: correct the machine timer failure, then retry ${input.retryCommand}`,
       )
     }
   }
@@ -219,11 +228,11 @@ export async function briefOpenSessions(
   } catch (error) {
     diagnostic = diagnosticWith(
       diagnostic,
-      `session brief deadline could not be cleared: ${errorText(error)}\nremedy: correct the machine timer failure, then retry ${PLATFORM_SLUG} machine sleep --if-idle`,
+      `session brief deadline could not be cleared: ${errorText(error)}\nremedy: correct the machine timer failure, then retry ${input.retryCommand}`,
     )
   }
 
-  const settled = settledWriterOutcomes(writers)
+  const settled = settledWriterOutcomes(writers, input.retryCommand)
   let result = sessionBriefStepResult(settled, startedAtMs, readNow(), diagnostic)
   try {
     writeMissing(result.missing)
@@ -232,7 +241,7 @@ export async function briefOpenSessions(
       ...result,
       diagnostic: diagnosticWith(
         result.diagnostic,
-        `missing session briefs could not be recorded: ${errorText(error)}\nremedy: correct the orchestrator state directory, then retry ${PLATFORM_SLUG} machine sleep --if-idle`,
+        `missing session briefs could not be recorded: ${errorText(error)}\nremedy: correct the orchestrator state directory, then retry ${input.retryCommand}`,
       ),
     }
   }

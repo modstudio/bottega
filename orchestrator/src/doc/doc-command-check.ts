@@ -18,20 +18,40 @@ export type CustomerGuideCommandInput = {
   audiences: readonly string[]
 }
 
+type DocCommandInput = CustomerGuideCommandInput & { scope: string }
+
 const loadGeneratedCommands = (): readonly string[] =>
   PLATFORM_COMMAND_WORDS.map((words) => `${PLATFORM_SLUG} ${words}`)
 
 export function checkCustomerGuideCommands(
   input: CustomerGuideCommandInput,
 ): CustomerGuideCommandCheck {
+  return checkDocCommands({ ...input, scope: 'global' })
+}
+
+export function checkDocCommands(input: DocCommandInput): CustomerGuideCommandCheck {
   if (
-    input.kind !== 'article' ||
-    input.form === 'reference' ||
-    !input.audiences.includes('customer')
+    input.scope !== 'machine' &&
+    (input.kind !== 'article' ||
+      input.form === 'reference' ||
+      !input.audiences.includes('customer'))
   ) {
     return { findings: [] }
   }
   return { findings: unknownCommandMentions(input.body, loadGeneratedCommands()) }
+}
+
+export function docCommandRefusal(
+  scope: string,
+  findings: readonly UnknownCommandMention[],
+): string | null {
+  if (scope !== 'machine') return customerGuideCommandRefusal(findings)
+  if (!findings.length) return null
+  return (
+    `refusing machine document write; unknown command mention${findings.length === 1 ? '' : 's'}:\n` +
+    findings.map(({ mention }) => `- ${mention}`).join('\n') +
+    `\ncleared by: correct the named mentions; ${PLATFORM_SLUG} --help lists the commands`
+  )
 }
 
 export function customerGuideCommandRefusal(
@@ -45,33 +65,27 @@ export function customerGuideCommandRefusal(
   )
 }
 
-function assertCustomerGuideCommands(input: CustomerGuideCommandInput): void {
-  const checked = checkCustomerGuideCommands(input)
-  const refusal = customerGuideCommandRefusal(checked.findings)
+function assertDocCommands(input: DocCommandInput): void {
+  const checked = checkDocCommands(input)
+  const refusal = docCommandRefusal(input.scope, checked.findings)
   if (refusal) throw new Error(refusal)
 }
 
-function assertDocCommands(
-  input: { body: string },
-  fields: Omit<CustomerGuideCommandInput, 'body' | 'audiences'> & { audiences: DocAudiences },
-): void {
-  assertCustomerGuideCommands({ body: input.body, ...fields })
-}
-
 export function assertDocBodyCommands(
-  input: { body: string },
+  input: { body: string; scope: string },
   fields: Omit<CustomerGuideCommandInput, 'body' | 'audiences'> & { audiences: DocAudiences },
 ): void {
   assertDocSections(input.body, fields.audiences)
-  assertDocCommands(input, fields)
+  assertDocCommands({ body: input.body, scope: input.scope, ...fields })
 }
 
 export function assertStoredDocBodyCommands(
   revision: Pick<CustomerGuideCommandInput, 'body' | 'kind' | 'form'>,
   audiences: DocAudiences,
+  scope: string,
 ): void {
   assertDocBodyCommands(
-    { body: revision.body },
+    { body: revision.body, scope },
     { kind: revision.kind, form: revision.form, audiences },
   )
 }

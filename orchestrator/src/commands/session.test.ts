@@ -90,6 +90,20 @@ test('session losses requires an explicit transcript selection', async () => {
   expect(result.output).toContain('--all')
 })
 
+test('session brief requires exactly one of a session or --all', async () => {
+  const neither = await runRegisteredCommand(['session', 'brief'])
+  expect(neither).toMatchObject({ code: 1 })
+  expect(neither.output).toContain(
+    'choose exactly one form: bottega session brief <session> or bottega session brief --all',
+  )
+
+  const both = await runRegisteredCommand(['session', 'brief', 'session-a', '--all'])
+  expect(both).toMatchObject({ code: 1 })
+  expect(both.output).toContain(
+    'choose exactly one form: bottega session brief <session> or bottega session brief --all',
+  )
+})
+
 test('session heartbeat-start writes the session marker', async () => {
   const prior = process.env.BOTTEGA_STATE_HOME
   const stateHome = mkdtempSync(join(tmpdir(), 'session-heartbeat-start-'))

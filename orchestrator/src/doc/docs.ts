@@ -946,7 +946,7 @@ export async function restoreDoc(
     },
     current,
   )
-  assertStoredDocBodyCommands(revision, tree.audiences)
+  assertStoredDocBodyCommands(revision, tree.audiences, scope)
   return applyRecordWriteAuthority({
     // A removed local document needs a new UUID; its history remains continuous by address.
     local: () =>

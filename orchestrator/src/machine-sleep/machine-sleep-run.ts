@@ -1,6 +1,7 @@
 // concern: machine sleep live service
 /** Wires the provider and quiesce adapters only after the idle decision says sleep. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { machineNames } from '../record/machine-identity.ts'
 import { briefOpenSessions } from '../session/session-brief-step.ts'
@@ -20,7 +21,11 @@ async function runMachineSleep(): Promise<MachineSleepExecutionResult> {
     },
     {
       client: await createHetznerClient(),
-      briefSessions: () => briefOpenSessions({ boundMs: briefMinutes * 60_000 }),
+      briefSessions: () =>
+        briefOpenSessions({
+          boundMs: briefMinutes * 60_000,
+          retryCommand: `${PLATFORM_SLUG} machine sleep --if-idle`,
+        }),
       quiesce: quiesceMachineForSleep,
       restore: restoreMachineSleepResources,
       wait: Bun.sleep,

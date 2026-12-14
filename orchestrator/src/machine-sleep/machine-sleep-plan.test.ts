@@ -315,7 +315,7 @@ test('all open sessions finish briefing before quiesce begins', async () => {
       client,
       briefSessions: () =>
         briefOpenSessions(
-          { boundMs: 5_000 },
+          { boundMs: 5_000, retryCommand: `${PLATFORM_SLUG} machine sleep --if-idle` },
           {
             list: () =>
               ['one', 'two', 'three'].map((session) => ({

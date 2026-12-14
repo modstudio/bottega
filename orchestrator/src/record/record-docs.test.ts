@@ -88,14 +88,19 @@ test('hosted import refuses an unknown customer command and accepts a known one'
     audiences: ['customer'],
   } as const
   expect(() =>
-    checkRecordCommands(imported, imported.kind, imported.form, imported.audiences),
+    checkRecordCommands(imported, 'global', imported.kind, imported.form, imported.audiences),
   ).toThrow(`${PLATFORM_SLUG} task not-a-command`)
   expect(() =>
     checkRecordCommands(
       { ...imported, body: `Run \`${PLATFORM_SLUG} task show DEV-1353\`.` },
+      'global',
       imported.kind,
       imported.form,
       imported.audiences,
     ),
   ).not.toThrow()
+
+  expect(() => checkRecordCommands(imported, 'machine', 'working', null, ['internal'])).toThrow(
+    `refusing machine document write; unknown command mention`,
+  )
 })

@@ -48,6 +48,38 @@ describe('customer guide command write check', () => {
     )
   })
 
+  test('machine documents refuse unknown commands outside customer guides', async () => {
+    await expect(
+      setDoc({
+        scope: 'machine',
+        subject: null,
+        slug: 'machine-command-runbook',
+        title: 'Machine command runbook',
+        body: `Run \`${PLATFORM_SLUG} machine invented-verb\`.`,
+        delivery: 'demand',
+        audiences: ['technical'],
+        kind: 'working',
+        reason: 'test machine command validation',
+      }),
+    ).rejects.toThrow(
+      `refusing machine document write; unknown command mention:\n- ${PLATFORM_SLUG} machine invented-verb`,
+    )
+
+    await expect(
+      setDoc({
+        scope: 'machine',
+        subject: null,
+        slug: 'machine-command-runbook',
+        title: 'Machine command runbook',
+        body: `Run \`${PLATFORM_SLUG} session brief --all\`.`,
+        delivery: 'demand',
+        audiences: ['technical'],
+        kind: 'working',
+        reason: 'test known machine command',
+      }),
+    ).resolves.toMatchObject({ slug: 'machine-command-runbook' })
+  })
+
   test('local restore refuses an unknown command and accepts a known command', async () => {
     const input = {
       scope: 'global',
