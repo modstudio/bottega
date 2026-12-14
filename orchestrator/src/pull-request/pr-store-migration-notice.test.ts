@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { readTrackedReleaseRungs } from '../release/release-rungs.ts'
 import { declaredGlobsMatch } from '../review/review-declared-globs.ts'
 import {
   LOCAL_STORE_MIGRATION_FOLDERS,
@@ -47,10 +48,6 @@ describe('pullRequestStoreMigrationNotice', () => {
   })
 })
 
-type ReleaseRungsFile = {
-  rungs: { requiredWhenChanged?: string[] }[]
-}
-
 function migrationFolders(root: string): string[] {
   const found: string[] = []
   const visit = (directory: string): void => {
@@ -70,9 +67,7 @@ function migrationFolders(root: string): string[] {
 
 test('every migration folder is covered by a release rung or the local store notice', () => {
   const root = join(import.meta.dir, '../../..')
-  const releaseRungs = JSON.parse(
-    readFileSync(join(root, 'scripts/quality/release-rungs.json'), 'utf8'),
-  ) as ReleaseRungsFile
+  const releaseRungs = readTrackedReleaseRungs(root)
   const requiredGlobs = releaseRungs.rungs.flatMap((rung) => rung.requiredWhenChanged ?? [])
   const uncovered = migrationFolders(root).filter(
     (folder) =>

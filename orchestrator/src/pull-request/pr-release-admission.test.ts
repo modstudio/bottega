@@ -283,7 +283,7 @@ test('a project without explicit release requirements returns before changed-pat
       headCommit: 'head',
       baseBranch: 'main',
     }),
-  ).toEqual({ decided: true, required: [], rungs: [], error: null, changedPaths: [] })
+  ).toEqual({ decided: true, required: [], rungs: [], error: null, changedPaths: null })
 })
 
 test('a migration-carrying commit preserves one path read for release and local store notices', () => {
