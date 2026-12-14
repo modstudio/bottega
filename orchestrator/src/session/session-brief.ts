@@ -16,7 +16,6 @@ import { setDoc } from '../doc/docs.ts'
 import { reapHarnessSessions } from '../harness-session/harness-session.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import { transcriptSourcesBySession } from '../metric/transcript-reader.ts'
-import { projectsIncludingRetired } from '../project/projects.ts'
 import { detach } from '../run/run-dispatch.ts'
 import { confirmRunProcessTermination, planRecordedRunTermination } from '../run/run-process.ts'
 import { stopRun } from '../run/run-stop.ts'
@@ -274,9 +273,11 @@ function sessionBriefAddress(
   const useCursorAddress = !presence?.project || !presence.currentTask
   const project = useCursorAddress ? cursor.project : presence.project!
   const task = useCursorAddress ? cursor.task! : presence.currentTask!
-  const registered = projectsIncludingRetired(database).find(
-    (candidate) => candidate.name === project && !candidate.retiredAt,
-  )
+  const registered = database
+    .query<{ path: string }, [string]>(
+      'SELECT path FROM project WHERE name=? AND retired_at IS NULL',
+    )
+    .get(project)
   const cwd = presence?.cwd ?? registered?.path
   if (!cwd)
     throw new Error(
