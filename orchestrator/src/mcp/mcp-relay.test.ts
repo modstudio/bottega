@@ -174,19 +174,24 @@ test('the relay redacts a host child credential before forwarding stderr', async
 test('closing the relay kills an authenticated server child', async () => {
   const root = mkdtempSync(join(tmpdir(), 'mcp-relay-close-'))
   const marker = join(root, 'stopped')
+  const ready = join(root, 'ready')
   const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, {
     fixture: {
       command: process.execPath,
       args: [
         '-e',
-        `process.on('SIGTERM',()=>{require('node:fs').writeFileSync(${JSON.stringify(marker)},'stopped');process.exit(0)});process.stdin.resume()`,
+        `const fs=require('node:fs');process.on('SIGTERM',()=>{fs.writeFileSync(${JSON.stringify(marker)},'stopped');process.exit(0)});fs.writeFileSync(${JSON.stringify(ready)},'ready');process.stdin.resume()`,
       ],
     },
   })
   const socket = await connect(relay.url)
   try {
     socket.write(mcpRelayPreamble(RUN_TOKEN, 'fixture'))
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // The child must have installed its SIGTERM handler before the relay closes.
+    for (let attempt = 0; attempt < 500 && !existsSync(ready); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    expect(existsSync(ready)).toBeTrue()
     await relay.close()
     await relay.close()
     for (let attempt = 0; attempt < 20 && !existsSync(marker); attempt += 1) {
