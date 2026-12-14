@@ -543,6 +543,78 @@ describe('vendor event log', () => {
     ).toMatchObject({ kind: 'tool', title: 'Read', target: 'a.ts' })
   })
 
+  test('Codex preserves the minted server and ping tool identity on completion', () => {
+    expect(
+      eventsFromVendorLine(
+        JSON.stringify({
+          type: 'item.completed',
+          item: {
+            id: 'minted-call',
+            type: 'mcp_tool_call',
+            server: 'minted',
+            tool: 'ping',
+          },
+        }),
+      ),
+    ).toEqual([
+      {
+        kind: 'tool',
+        phase: 'update',
+        toolCallId: 'minted-call',
+        title: 'ping',
+        toolKind: 'mcp',
+        server: 'minted',
+        status: 'completed',
+        locations: undefined,
+        target: undefined,
+        result: undefined,
+      },
+    ])
+  })
+
+  test('Grok preserves the native ping identity and correlates its completion', () => {
+    const events = probeEvents(
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          content: [{ type: 'tool_use', id: 'minted-call', name: 'ping', input: {} }],
+        },
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'minted-call',
+              content: 'pong',
+              is_error: false,
+            },
+          ],
+        },
+      }),
+    )
+    expect(events).toEqual([
+      {
+        kind: 'tool',
+        phase: 'start',
+        toolCallId: 'minted-call',
+        title: 'ping',
+        toolKind: 'ping',
+        target: undefined,
+        locations: undefined,
+      },
+      {
+        kind: 'tool',
+        phase: 'update',
+        toolCallId: 'minted-call',
+        title: 'minted-call',
+        status: 'completed',
+        result: 'pong',
+      },
+    ])
+  })
+
   test('codex 0.160.0 command_execution of the probe file is a repo read', () => {
     const events = probeEvents(CODEX_PROBE_COMMAND_STARTED, CODEX_PROBE_COMMAND_COMPLETED)
     expect(events).toEqual([

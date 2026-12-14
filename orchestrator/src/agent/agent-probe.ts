@@ -531,7 +531,7 @@ export async function probeAgent(
   const attempts = Array.isArray(previousProbe?.attempts) ? previousProbe.attempts : []
   const { contextTokens, contextSource } = await probeContextWindow(row, prior)
   const mcpVerifiable = mcpProbeRequired
-    ? mcpToolCallsObservable(mcpRun.events, mcpRun.output)
+    ? mcpToolCallsObservable(mcpRun.events)
     : null
   const replyOk = reply.status === 'ok' && reply.output.trim().toLowerCase() === 'ok'
   const toolOk = needs.tool

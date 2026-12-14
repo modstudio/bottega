@@ -9,12 +9,54 @@ import {
   type McpServerConfig,
   mcpCallEvidence,
   mcpRequestsAnswered,
+  mcpToolCallsObservable,
   mintStdioPingServer,
   probeMcpServer,
   readMcpConfig,
   resolveMcpServerLaunch,
   resolveMcpServerLaunchFromRead,
 } from './mcp-probe.ts'
+
+test('MCP observation ignores reply words and completed non-minted tools', () => {
+  expect(
+    mcpToolCallsObservable([
+      { kind: 'text', text: 'I called ping and received pong' },
+      { kind: 'tool', title: 'shell', toolKind: 'execute', status: 'completed' },
+      {
+        kind: 'tool',
+        title: 'ping',
+        toolKind: 'mcp',
+        server: 'another-server',
+        status: 'completed',
+      },
+    ]),
+  ).toBe(false)
+})
+
+test('MCP observation accepts each native minted ping event shape only after completion', () => {
+  const completed = { status: 'completed' as const }
+  expect(
+    mcpToolCallsObservable([
+      { kind: 'tool', title: 'ping', toolKind: 'mcp', server: 'minted', ...completed },
+    ]),
+  ).toBe(true)
+  expect(
+    mcpToolCallsObservable([
+      { kind: 'tool', title: 'ping', toolKind: 'ping', toolCallId: 'grok-1' },
+      { kind: 'tool', phase: 'update', title: 'grok-1', toolCallId: 'grok-1', ...completed },
+    ]),
+  ).toBe(true)
+  expect(
+    mcpToolCallsObservable([
+      { kind: 'tool', title: 'minted: ping', toolKind: 'other', ...completed },
+    ]),
+  ).toBe(true)
+  expect(
+    mcpToolCallsObservable([
+      { kind: 'tool', title: 'ping', toolKind: 'mcp', server: 'minted', status: 'in_progress' },
+    ]),
+  ).toBe(false)
+})
 
 test('the stdio probe waits only for responses to the requests it sent', () => {
   const requestIds = [1, 'list']
