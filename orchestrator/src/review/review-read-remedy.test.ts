@@ -31,7 +31,7 @@ test('Review read remedies built outside the one builder', () => {
 
   const elapsedMs = performance.now() - began
   console.log(
-    `Class guard: Review read remedies built outside the one builder (before 5, after ${violations.length}); ${elapsedMs.toFixed(3)}ms`,
+    `Class guard: Review read remedies built outside the one builder (before 6, after ${violations.length}); ${elapsedMs.toFixed(3)}ms`,
   )
   expect(scannedFiles).toBeGreaterThan(0)
   expect(violations).toEqual([])
