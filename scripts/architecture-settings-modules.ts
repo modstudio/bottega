@@ -352,6 +352,10 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/settings-permission-lists.ts',
     '../refusal-error.ts',
   ]),
+  module('orchestrator/src/settings/settings-file-refusals.ts', [
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
+  ]),
   module('orchestrator/src/settings/settings-machine-permissions.ts', [
     '../../../shared/machine-config.ts',
     '../../../shared/settings-permission-lists.ts',

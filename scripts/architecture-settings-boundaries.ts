@@ -13,6 +13,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       'shared/secret-shaped.ts',
       'shared/settings-permission-lists.ts',
       'shared/stored-settings.ts',
+      'orchestrator/src/refusal-error.ts',
     ],
     typeOnlyAllowed: [],
     reason: 'Keep owned settings schema and extraction pure.',
@@ -44,6 +45,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       'node:path',
       `${source}settings.ts`,
       `${source}settings-render.ts`,
+      `${source}settings-file-refusals.ts`,
       'shared/refusal.ts',
       'orchestrator/src/refusal-error.ts',
     ],
@@ -53,7 +55,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
   {
     name: 'settings-env-boundary',
     file: `${source}settings-env.ts`,
-    allowed: ['node:fs', 'node:path', `${source}settings.ts`],
+    allowed: ['node:fs', 'node:path', `${source}settings.ts`, `${source}settings-file-refusals.ts`],
     typeOnlyAllowed: [],
     reason: 'Keep settings secrets-file access independent of stores and commands.',
   },
@@ -113,7 +115,13 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
   {
     name: 'settings-write-boundary',
     file: `${source}settings-write.ts`,
-    allowed: ['node:crypto', 'node:fs', 'node:path', 'shared/state-directory.ts'],
+    allowed: [
+      'node:crypto',
+      'node:fs',
+      'node:path',
+      'shared/state-directory.ts',
+      `${source}settings-file-refusals.ts`,
+    ],
     typeOnlyAllowed: [],
     reason: 'Keep guarded settings writes independent of stores and commands.',
   },
@@ -196,6 +204,13 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
     ],
     typeOnlyAllowed: [],
     reason: 'Keep settings flag refusals independent of stores, rows, and rendering.',
+  },
+  {
+    name: 'settings-file-refusals-boundary',
+    file: `${source}settings-file-refusals.ts`,
+    allowed: ['shared/refusal.ts', 'orchestrator/src/refusal-error.ts'],
+    typeOnlyAllowed: [],
+    reason: 'Keep settings file refusals independent of stores, rows, and rendering.',
   },
   {
     name: 'settings-auto-mode-boundary',

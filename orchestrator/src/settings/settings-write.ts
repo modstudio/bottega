@@ -22,6 +22,20 @@ import {
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { resolveStatePaths, type StateEnvironment } from '../../../shared/state-directory.ts'
+import {
+  backupsDirectoryOwnerRefusal,
+  backupsDirectoryRefusal,
+  pathHardLinkRefusal,
+  pathNotOpenableRefusal,
+  pathNotRegularRefusal,
+  pathSymlinkRefusal,
+  restoreBackupMetadataRefusal,
+  restoreBackupTargetRefusal,
+  restoreBackupUnrecognizedRefusal,
+  restoreTargetChangedRefusal,
+  restoreTargetMissingRefusal,
+  writeChangedAfterPlanRefusal,
+} from './settings-file-refusals.ts'
 
 const SETTINGS_BACKUP_LIMIT = 10
 const SETTINGS_STALE_FILE_AGE_MS = 24 * 60 * 60 * 1_000
@@ -199,41 +213,33 @@ export function restoreSettingsBackup(
     dirname(resolvedBackup) !== resolve(directory) ||
     !BACKUP_NAME.test(basename(resolvedBackup))
   ) {
-    throw new Error(`refusing settings restore: ${backup} is not a recognized settings backup`)
+    throw restoreBackupUnrecognizedRefusal(backup)
   }
   const metadata = readCompleteMetadata(resolvedBackup)
   if (!metadata || metadata.target !== resolve(target)) {
-    throw new Error(
-      `refusing settings restore: ${backup} is not a recognized complete backup for ${target}`,
-    )
+    throw restoreBackupTargetRefusal(backup, target)
   }
   const text = readRegularNoFollow(resolvedBackup)
   if (hash(text) !== metadata.backupHash) {
-    throw new Error(`refusing settings restore: ${backup} does not match its metadata`)
+    throw restoreBackupMetadataRefusal(backup)
   }
   if (!existsSync(target)) {
     if (!force || missingMode === undefined) {
-      throw new Error(`refusing settings restore: ${target} no longer exists`)
+      throw restoreTargetMissingRefusal(target, backup)
     }
     writeNewSettingsFileAtomically(target, text, missingMode)
     return
   }
   const current = readRegularNoFollow(target)
   if (!force && hash(current) !== metadata.installedHash) {
-    throw new Error(
-      `refusing settings restore: ${target} changed after the backup was installed\n` +
-        'cleared by: inspect the later edits, or pass --force to discard them',
-    )
+    throw restoreTargetChangedRefusal(target)
   }
   const mode = lstatRegular(target).mode & 0o777
   atomicWrite(target, text, mode)
 }
 
 function changedAfterPlanning(path: string): never {
-  throw new Error(
-    `refusing settings write: ${path} changed after planning\n` +
-      'cleared by: inspect the change and run the render command again',
-  )
+  throw writeChangedAfterPlanRefusal(path)
 }
 
 function assertUnchanged(plan: SettingsWritePlan): void {
@@ -246,11 +252,11 @@ function prepareBackupDirectory(environment: StateEnvironment): string {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const stat = lstatSync(directory)
   if (stat.isSymbolicLink() || !stat.isDirectory()) {
-    throw new Error(`refusing settings backups path ${directory}: expected a real directory`)
+    throw backupsDirectoryRefusal(directory)
   }
   const uid = process.getuid?.()
   if (uid !== undefined && stat.uid !== uid) {
-    throw new Error(`refusing settings backups path ${directory}: not owned by the current user`)
+    throw backupsDirectoryOwnerRefusal(directory)
   }
   chmodSync(directory, 0o700)
   return directory
@@ -419,13 +425,10 @@ function readRegularNoFollow(path: string): string {
   try {
     fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   } catch (error) {
-    throw new Error(`refusing settings path ${path}: could not open a regular file`, {
-      cause: error,
-    })
+    throw pathNotOpenableRefusal(path, error)
   }
   try {
-    if (!fstatSync(fd).isFile())
-      throw new Error(`refusing settings path ${path}: expected a regular file`)
+    if (!fstatSync(fd).isFile()) throw pathNotRegularRefusal(path)
     return readFileSync(fd, 'utf8')
   } finally {
     closeSync(fd)
@@ -434,11 +437,9 @@ function readRegularNoFollow(path: string): string {
 
 function lstatRegular(path: string) {
   const stat = lstatSync(path)
-  if (stat.isSymbolicLink())
-    throw new Error(`refusing settings path ${path}: symbolic links are not allowed`)
-  if (!stat.isFile()) throw new Error(`refusing settings path ${path}: expected a regular file`)
-  if (stat.nlink !== 1)
-    throw new Error(`refusing settings path ${path}: hard links are not allowed`)
+  if (stat.isSymbolicLink()) throw pathSymlinkRefusal(path)
+  if (!stat.isFile()) throw pathNotRegularRefusal(path)
+  if (stat.nlink !== 1) throw pathHardLinkRefusal(path)
   return stat
 }
 

@@ -17,6 +17,19 @@ import {
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { ENV_NAME, SETTINGS_PARSE_REFUSAL } from './settings.ts'
+import {
+  envImportConflictRefusal,
+  envImportNameRefusal,
+  envImportShapeRefusal,
+  envImportValueRefusal,
+  pathHardLinkRefusal,
+  pathNotRegularRefusal,
+  secretsFileDuplicateRefusal,
+  secretsFileLineRefusal,
+  secretsFileModeRefusal,
+  secretsFileNotOwnedRefusal,
+  secretsFileQuoteRefusal,
+} from './settings-file-refusals.ts'
 
 let temporarySequence = 0
 
@@ -32,20 +45,16 @@ export function settingsEnvironmentFromJson(path: string): Record<string, string
     if (error instanceof SyntaxError) throw new Error(SETTINGS_PARSE_REFUSAL)
     throw error
   }
-  if (!plainObject(parsed))
-    throw new Error(`refusing settings env import: expected an object in ${path}`)
+  if (!plainObject(parsed)) throw envImportShapeRefusal(path, 'file')
   const environment = parsed.env
   if (environment === undefined) return {}
   if (!plainObject(environment)) {
-    throw new Error(`refusing settings env import: env must be an object in ${path}`)
+    throw envImportShapeRefusal(path, 'env')
   }
   const result: Record<string, string> = {}
   for (const [name, value] of Object.entries(environment)) {
-    if (!ENV_NAME.test(name))
-      throw new Error(`refusing settings env import: invalid env name ${name}`)
-    if (typeof value !== 'string') {
-      throw new Error(`refusing settings env import: ${name} must have a string value`)
-    }
+    if (!ENV_NAME.test(name)) throw envImportNameRefusal(name)
+    if (typeof value !== 'string') throw envImportValueRefusal(name)
     result[name] = value
   }
   return result
@@ -82,10 +91,7 @@ export function mergeSettingsEnv(
   for (const [name, value] of Object.entries(imported)) {
     const prior = current.get(name)
     if (prior !== undefined && prior !== value) {
-      throw new Error(
-        `refusing settings env import: ${name} already has a different value in ${path}\n` +
-          `cleared by: reconcile ${name} without printing either value`,
-      )
+      throw envImportConflictRefusal(name, path)
     }
     if (prior === value) present++
     else {
@@ -140,32 +146,28 @@ export function writeSettingsEnv(
 function refuseUnsafeDestination(path: string): void {
   const stat = lstatSync(path)
   if (stat.isSymbolicLink() || !stat.isFile()) {
-    throw new Error(`refusing settings secrets file ${path}: expected a regular file`)
+    throw pathNotRegularRefusal(path, 'settings secrets file')
   }
   if (stat.nlink !== 1) {
-    throw new Error(`refusing settings secrets file ${path}: hard links are not allowed`)
+    throw pathHardLinkRefusal(path, 'settings secrets file')
   }
   const uid = process.getuid?.()
   if (uid !== undefined && stat.uid !== uid) {
-    throw new Error(`refusing settings secrets file ${path}: file is not owned by the current user`)
+    throw secretsFileNotOwnedRefusal(path)
   }
 }
 
 function refuseUnsafeMode(path: string): void {
   const mode = lstatSync(path).mode & 0o777
   if ((mode & 0o077) !== 0) {
-    throw new Error(
-      `refusing settings secrets file ${path}: mode ${mode.toString(8).padStart(4, '0')} permits group or other access\n` +
-        `cleared by: chmod 600 ${path}`,
-    )
+    throw secretsFileModeRefusal(path, mode)
   }
 }
 
 function readRegular(path: string): string {
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
-    if (!fstatSync(fd).isFile())
-      throw new Error(`refusing settings path ${path}: expected a regular file`)
+    if (!fstatSync(fd).isFile()) throw pathNotRegularRefusal(path)
     return readFileSync(fd, 'utf8')
   } finally {
     closeSync(fd)
@@ -178,10 +180,10 @@ function parseDotenv(text: string, path: string): Map<string, string> {
     const line = raw.trim()
     if (!line || line.startsWith('#')) continue
     const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line)
-    if (!match) throw new Error(`refusing settings secrets file ${path}: invalid line ${index + 1}`)
+    if (!match) throw secretsFileLineRefusal(path, index + 1)
     const name = match[1]!
     if (values.has(name)) {
-      throw new Error(`refusing settings secrets file ${path}: duplicate key ${name}`)
+      throw secretsFileDuplicateRefusal(path, name)
     }
     values.set(name, parseDotenvValue(match[2]!, path, index + 1))
   }
@@ -195,7 +197,7 @@ function parseDotenvValue(raw: string, path: string, line: number): string {
       const value = JSON.parse(token) as unknown
       if (typeof value === 'string') return value
     } catch {}
-    throw new Error(`refusing settings secrets file ${path}: invalid quoted value at line ${line}`)
+    throw secretsFileQuoteRefusal(path, line)
   }
   if (raw.startsWith("'")) {
     const token = quotedToken(raw, "'", path, line)
@@ -219,7 +221,7 @@ function quotedToken(raw: string, quote: '"' | "'", path: string, line: number):
     }
     escaped = false
   }
-  throw new Error(`refusing settings secrets file ${path}: invalid quoted value at line ${line}`)
+  throw secretsFileQuoteRefusal(path, line)
 }
 
 function plainObject(value: unknown): value is Record<string, unknown> {
