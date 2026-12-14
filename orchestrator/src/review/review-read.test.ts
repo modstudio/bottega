@@ -97,7 +97,7 @@ test('only the root run session owns architect reads for its branch', () => {
     if (!(error instanceof Error)) throw error
     expect(
       error.message.endsWith(
-        'bottega review read --cwd <tree> --sha <tip> --note "<what was read and why it lands>"',
+        `${PLATFORM_SLUG} review read --cwd <tree> --sha <tip> --note "<what was read and why it lands>"`,
       ),
     ).toBe(true)
   }
