@@ -67,6 +67,20 @@ export function isAncestor(
   return cannotTell(ancestor, descendant, args, result)
 }
 
+/** Ask one ancestry question while preserving direct Git's throwing failure contract. */
+export function isAncestorOrThrow(
+  cwd: string,
+  ancestor: string,
+  descendant: string,
+  runner: LineageGitRunner = runGit,
+): boolean {
+  const answer = isAncestor(cwd, ancestor, descendant, runner)
+  if (answer.kind === 'cannot-tell') {
+    throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
+  }
+  return answer.kind === 'yes'
+}
+
 /** Read one fork point without collapsing a missing object or failed command into an empty value. */
 export function forkPoint(
   cwd: string,

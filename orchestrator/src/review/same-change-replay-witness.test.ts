@@ -10,6 +10,7 @@ const result = (ok: boolean, out = ''): CoverageGitResult => ({
   out,
   stdout: encoder.encode(out),
   err: ok ? '' : 'fixture refusal',
+  exitCode: ok ? 0 : 1,
 })
 
 const row = {

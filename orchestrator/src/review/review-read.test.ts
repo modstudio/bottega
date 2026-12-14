@@ -291,19 +291,51 @@ test('a tip unreachable from the checked-out branch is refused without a review 
   const runGit = (_cwd: string, args: string[]): string => {
     if (args[0] === 'branch') return 'DEV-1068-work'
     if (args[0] === 'rev-parse') return 'unreachable-tip'
-    if (args[0] === 'merge-base') throw new Error('not an ancestor')
     throw new Error(`unexpected git call: ${args.join(' ')}`)
   }
 
   expect(() =>
     recordArchitectRead({ cwd, sha: 'unreachable', note: 'read the final fix' }, d, undefined, {
       runGit,
+      runLineageGit: () => ({ exitCode: 1, output: '' }),
       resolveCommit: (checkout) =>
         checkout === cwd ? 'unreachable-tip' : `resolved in ${checkout}`,
     }),
   ).toThrow(
     `could not reconcile branch DEV-1068-work with tip unreachable-tip; run ${PLATFORM_SLUG} review read from the worktree that has the branch containing that commit checked out (${PLATFORM_SLUG} tree open <run> opens one)`,
   )
+  expect(
+    d.query<{ count: number }, []>('SELECT COUNT(*) AS count FROM review_read').get()?.count,
+  ).toBe(0)
+})
+
+test('a failed ancestry check refuses a review read with the establishing command', () => {
+  delete process.env.BOTTEGA_DEPTH
+  process.env.CLAUDE_CODE_SESSION_ID = 'owner-session'
+  const d = new Database(':memory:')
+  applyMigrations(d)
+  const cwd = import.meta.dir
+  d.query(
+    'INSERT INTO project (record_id,name,path,settings) VALUES (lower(hex(randomblob(4))) || char(45) || lower(hex(randomblob(2))) || char(45,55) || substr(lower(hex(randomblob(2))),2) || char(45,56) || substr(lower(hex(randomblob(2))),2) || char(45) || lower(hex(randomblob(6))),?,?,?)',
+  ).run('fixture', resolve(import.meta.dir, '../../..'), '{}')
+  d.query(
+    `INSERT INTO run
+      (record_id,number,started_at,agent,job,prompt_sha,prompt_bytes,prompt_head,status,repo,project_record_id,branch,session_id)
+     VALUES ('${newRecordId()}',(SELECT COALESCE(MAX(number),0)+1 FROM run),'2026-10-02','codex','implementation','sha',1,'head','running','fixture',
+             (SELECT record_id FROM project WHERE name='fixture'),'DEV-1068-work','owner-session')`,
+  ).run()
+  const runGit = (_cwd: string, args: string[]): string => {
+    if (args[0] === 'branch') return 'DEV-1068-work'
+    throw new Error(`unexpected git call: ${args.join(' ')}`)
+  }
+
+  expect(() =>
+    recordArchitectRead({ cwd, sha: 'missing', note: 'read the final fix' }, d, undefined, {
+      runGit,
+      runLineageGit: () => ({ exitCode: 128, output: 'fatal: bad object missing-tip' }),
+      resolveCommit: () => 'missing-tip',
+    }),
+  ).toThrow('establish it with git fetch --all --prune')
   expect(
     d.query<{ count: number }, []>('SELECT COUNT(*) AS count FROM review_read').get()?.count,
   ).toBe(0)

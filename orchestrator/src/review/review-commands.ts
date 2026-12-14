@@ -14,6 +14,7 @@ import { DB_PATH, db } from '../database/db.ts'
 import { resolveBase, targetGitEnvironment } from '../git/git-environment.ts'
 import { job } from '../jobs/jobs.ts'
 import { formatLensProfileSource, resolveLens } from '../lens/lenses.ts'
+import { forkPoint } from '../lineage/lineage-git.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
 import { recordReviewFunnelDecision } from '../review-funnel/review-funnel-decision-log.ts'
 import { budgetedReviewPlanForResolvedChange } from '../review-funnel/review-funnel-plan-service.ts'
@@ -77,20 +78,22 @@ function resolveTierRangeInRepo(repo: string, from: string, to: string, fromLabe
   }
   const fromEndpoint = endpoint(from, fromLabel)
   const toEndpoint = endpoint(to)
-  const base =
+  const baseAnswer =
     fromEndpoint.kind === 'commit' && toEndpoint.kind === 'commit'
-      ? startBoundedSync(['git', 'merge-base', fromEndpoint.commit!, toEndpoint.commit!], {
-          budget: 'git-plumbing',
-          cwd: repo,
-          env: targetGitEnvironment(repo),
-        })
+      ? forkPoint(repo, fromEndpoint.commit!, toEndpoint.commit!)
       : null
   const resolution = resolveTierRange({
     from: fromEndpoint,
     to: toEndpoint,
-    mergeBase: base?.exitCode === 0 ? base.stdout.toString().trim() || null : null,
+    mergeBase: baseAnswer?.kind === 'found' ? baseAnswer.commit : null,
   })
-  if ('refusal' in resolution) throw new Error(resolution.refusal)
+  if ('refusal' in resolution) {
+    const remedy =
+      baseAnswer?.kind === 'cannot-tell'
+        ? `; establish it with ${baseAnswer.establishingCommand}`
+        : ''
+    throw new Error(`${resolution.refusal}${remedy}`)
+  }
   return resolution
 }
 

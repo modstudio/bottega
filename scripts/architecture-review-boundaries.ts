@@ -31,6 +31,11 @@ export const reviewFunnelPrivateDecisionImports = [
 
 export const reviewModuleSpecs = [
   {
+    file: 'orchestrator/src/review/review-lineage-git.ts',
+    allowed: ['../lineage/lineage-git.ts'],
+    typeOnlyAllowed: ['./change-identity.ts'],
+  },
+  {
     file: 'orchestrator/src/review-funnel/review-funnel-lens-status.ts',
     allowed: [],
   },
@@ -639,6 +644,7 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
       '../git/git-environment.ts',
       '../jobs/jobs.ts',
       '../lens/lenses.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       '../review-funnel/review-funnel-decision-log.ts',
       '../run/run-identifier.ts',
@@ -674,12 +680,14 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     file: 'orchestrator/src/review/review-post-fix.ts',
     allowed: [
       '../../../shared/git-path-list.ts',
+      '../lineage/lineage-git.ts',
       './review-applicability.ts',
       './review-coverage-match.ts',
       './review-evidence-sql.ts',
       './review-group.ts',
       './review-role.ts',
       './review-lineage-store.ts',
+      './review-lineage-git.ts',
       './review-pins.ts',
       './review-round-identity.ts',
       './same-change.ts',
@@ -816,6 +824,7 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
       '../git/commit-resolution.ts',
       '../worktree/evidence-checkout.ts',
       '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       './review-command-cwd.ts',
       './review-group.ts',
@@ -835,6 +844,7 @@ export const reviewBoundarySpecs: ReviewBoundarySpec[] = [
     allowed: [
       'node:path',
       '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       '../worktree/worktree-caller.ts',
       '../../../shared/bounded-process.ts',

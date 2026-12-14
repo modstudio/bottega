@@ -7,6 +7,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { readMergedBranchLandingTip } from '../branch/branch-landing-records.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { job } from '../jobs/jobs.ts'
+import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projectByName } from '../project/projects.ts'
 import { resolveReviewBase } from '../review/review-target.ts'
 import { reviewFunnelVerdictForChange } from '../review-funnel/review-funnel-verdict-service.ts'
@@ -130,7 +131,7 @@ function registeredBranchProject(branch: InFlightBranch, database: Database) {
   return project
 }
 
-function branchLandingIdentity(
+export function branchLandingIdentity(
   branch: InFlightBranch,
   tip: string,
   database: Database,
@@ -151,16 +152,7 @@ function branchLandingIdentity(
   }
   const head = headResult.stdout.toString().trim()
   if (head === tip) return { head, headIsAncestorOfTip: false }
-  const ancestorResult = startBoundedSync(['git', 'merge-base', '--is-ancestor', head, tip], {
-    budget: 'git-plumbing',
-    cwd,
-    env: targetGitEnvironment(cwd),
-  })
-  if (ancestorResult.exitCode === 0) return { head, headIsAncestorOfTip: true }
-  if (ancestorResult.exitCode === 1) return { head, headIsAncestorOfTip: false }
-  throw new Error(
-    ancestorResult.stderr.trim() || `git could not compare branch ${branch.branch} with ${tip}`,
-  )
+  return { head, headIsAncestorOfTip: isAncestorOrThrow(cwd, head, tip) }
 }
 
 async function gatherBranchReviewVerdict(

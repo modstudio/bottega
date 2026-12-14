@@ -1,12 +1,54 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import type { WorkflowCursorListRow } from '../workflow/workflow-cursor-list.ts'
 import {
+  branchLandingIdentity,
   landedBranchOwesNoReviewLine,
   sessionReviewVerdictLines,
 } from './session-review-verdicts.ts'
+
+test('landing identity distinguishes unrelated history from a missing object', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'session-review-lineage-'))
+  const database = migratedTestDatabase()
+  const git = (...args: string[]) => {
+    const result = spawnFixtureGitSync(args, { cwd: repo })
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+    return result.stdout.toString().trim()
+  }
+  try {
+    git('init', '-b', 'main')
+    git('config', 'user.name', 'Fixture')
+    git('config', 'user.email', 'fixture@example.com')
+    writeFileSync(join(repo, 'main.txt'), 'main\n')
+    git('add', 'main.txt')
+    git('commit', '-m', 'main')
+    const main = git('rev-parse', 'main')
+    git('switch', '--orphan', 'feature')
+    writeFileSync(join(repo, 'feature.txt'), 'feature\n')
+    git('add', 'feature.txt')
+    git('commit', '-m', 'feature')
+
+    database
+      .query("INSERT INTO project (record_id,name,path,settings) VALUES (?,'fixture',?,'{}')")
+      .run(newRecordId(), repo)
+    const branch = { project: 'fixture', branch: 'feature', taskKey: 'DEV-2877', worktree: repo }
+    expect(branchLandingIdentity(branch, main, database).headIsAncestorOfTip).toBeFalse()
+
+    rmSync(join(repo, '.git', 'objects', main.slice(0, 2), main.slice(2)))
+    expect(() => branchLandingIdentity(branch, main, database)).toThrow(
+      'establish it with git fetch --all --prune',
+    )
+  } finally {
+    database.close()
+    rmSync(repo, { recursive: true, force: true })
+  }
+})
 
 test('landed branch review-line decisions use commit identity and ancestry', () => {
   expect(

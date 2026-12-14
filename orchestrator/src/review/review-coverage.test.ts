@@ -19,7 +19,7 @@ const review: ReviewCoverageInput = {
 }
 
 function result(ok: boolean, out = '', err = ''): CoverageGitResult {
-  return { ok, out, err, stdout: new Uint8Array() }
+  return { ok, out, err, stdout: new Uint8Array(), exitCode: ok ? 0 : err ? 128 : 1 }
 }
 
 describe('review coverage', () => {
@@ -50,14 +50,16 @@ describe('review coverage', () => {
     const withRemote = verdictFor(true)
     expect(withRemote.verdict).toEqual({
       kind: 'invalid',
-      reason: 'git merge-base tip main failed: no merge base',
+      reason:
+        'git merge-base tip main failed: git merge-base tip origin/main failed for evidence tip and target origin/main: no merge base; establish it with git fetch --all --prune',
       resolution: 'pin',
     })
 
     const withoutRemote = verdictFor(false)
     expect(withoutRemote.verdict).toEqual({
       kind: 'invalid',
-      reason: 'git merge-base tip main failed: no merge base',
+      reason:
+        'git merge-base tip main failed: git merge-base tip main failed for evidence tip and target main: no merge base; establish it with git fetch --all --prune',
       resolution: 'pin',
     })
   })

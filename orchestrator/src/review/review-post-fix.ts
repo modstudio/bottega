@@ -7,6 +7,7 @@ import {
   splitNulNameStatus,
   splitNulPaths,
 } from '../../../shared/git-path-list.ts'
+import { forkPoint, forkPointOrThrow, isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import type { ReviewSettings } from '../project/project-injection.ts'
 import {
   type ApplicableReview,
@@ -17,6 +18,7 @@ import {
 import { filesCoveredIncludesPath } from './review-coverage-match.ts'
 import { completedReviewEvidenceSql } from './review-evidence-sql.ts'
 import { serializePathSet } from './review-group.ts'
+import { reviewLineageRunner } from './review-lineage-git.ts'
 import { reviewLineage } from './review-lineage-store.ts'
 import { git, mapGitDiffSections, measureChangeIdentity, pinRef } from './review-pins.ts'
 import { type ReviewRole, reviewCountsAsRound } from './review-role.ts'
@@ -31,6 +33,11 @@ import type { ReviewRoundEvidenceRow } from './review-yield.ts'
 import { pathNeutralContentIdentity, sameChange, sameExactHunks } from './same-change.ts'
 
 const POST_FIX_RELENS_TIER: ReviewTier['tier'] = 3
+const lineageRunner = reviewLineageRunner(git)
+
+function ancestorOrThrow(repo: string, ancestor: string, descendant: string): boolean {
+  return isAncestorOrThrow(repo, ancestor, descendant, lineageRunner)
+}
 
 export type CompletedReview = {
   number: number
@@ -234,9 +241,17 @@ function recordedReviewedTip(repo: string, to: string, review: CompletedReview):
     const commit = git(repo, ['rev-parse', '--verify', `${pinRef(runId)}^{commit}`])
     if (!commit.ok) continue
     recorded ??= commit.out
-    if (git(repo, ['merge-base', '--is-ancestor', commit.out, to]).ok) return commit.out
+    if (ancestorOrThrow(repo, commit.out, to)) return commit.out
   }
   return recorded
+}
+
+function firstRecordedReviewedTip(repo: string, review: CompletedReview): string | null {
+  for (const runId of review.runIds) {
+    const commit = git(repo, ['rev-parse', '--verify', `${pinRef(runId)}^{commit}`])
+    if (commit.ok) return commit.out
+  }
+  return null
 }
 
 type ReviewedTipMatch = {
@@ -253,7 +268,7 @@ function matchingReviewedTip(
 ): ReviewedTipMatch | null {
   const recorded = recordedReviewedTip(repo, to, review)
   if (recorded) {
-    if (git(repo, ['merge-base', '--is-ancestor', recorded, to]).ok) {
+    if (ancestorOrThrow(repo, recorded, to)) {
       return { reviewedTip: recorded }
     }
     return {
@@ -266,9 +281,12 @@ function matchingReviewedTip(
   if (!history.ok) return null
   let match: string | null = null
   for (const candidate of history.out.split('\n').filter(Boolean)) {
-    const mergeBase = git(repo, ['merge-base', trunkRef, candidate])
-    if (!mergeBase.ok) continue
-    const identity = measureChangeIdentity(repo, mergeBase.out, candidate)
+    const mergeBase = forkPoint(repo, trunkRef, candidate, lineageRunner)
+    if (mergeBase.kind === 'unrelated') continue
+    if (mergeBase.kind === 'cannot-tell') {
+      throw new Error(`${mergeBase.reason}; establish it with ${mergeBase.establishingCommand}`)
+    }
+    const identity = measureChangeIdentity(repo, mergeBase.commit, candidate)
     if (!identity) continue
     const candidateRound = reviewRoundIdentity({
       launch_key: review.launchKey,
@@ -305,9 +323,8 @@ function changePatches(
   tip: string,
   trunkRef: string,
 ): { mergeBase: string; patches: PerPathPatch[] } {
-  const mergeBase = git(repo, ['merge-base', tip, trunkRef])
-  if (!mergeBase.ok) throw new Error(mergeBase.err)
-  return { mergeBase: mergeBase.out, patches: patchesForRange(repo, mergeBase.out, tip) }
+  const mergeBase = forkPointOrThrow(repo, tip, trunkRef, lineageRunner)
+  return { mergeBase, patches: patchesForRange(repo, mergeBase, tip) }
 }
 
 function patchesForRange(repo: string, base: string, tip: string): PerPathPatch[] {
@@ -378,20 +395,18 @@ export function compareReplayedReviewFacts(
   trunkRef: string,
   pathsByLens: Readonly<Record<string, readonly string[]>>,
 ): { files: RebaseFileComparison[]; pathsByLens: Readonly<Record<string, readonly string[]>> } {
-  const reviewedBase = git(repo, ['merge-base', reviewedTip, trunkRef])
-  if (!reviewedBase.ok) throw new Error(reviewedBase.err)
-  const currentBase = git(repo, ['merge-base', currentTip, trunkRef])
-  if (!currentBase.ok) throw new Error(currentBase.err)
+  const reviewedBase = forkPointOrThrow(repo, reviewedTip, trunkRef, lineageRunner)
+  const currentBase = forkPointOrThrow(repo, currentTip, trunkRef, lineageRunner)
   const replay = mergeTreeReplay({
     repo,
-    reviewedBase: reviewedBase.out,
-    currentBase: currentBase.out,
+    reviewedBase,
+    currentBase,
     reviewedTip,
   })
-  const replayed = patchesForRange(repo, currentBase.out, replay.tree)
-  const reviewed = patchesForRange(repo, reviewedBase.out, reviewedTip)
-  const current = patchesForRange(repo, currentBase.out, currentTip)
-  const trunk = trunkChange(repo, reviewedBase.out, currentBase.out)
+  const replayed = patchesForRange(repo, currentBase, replay.tree)
+  const reviewed = patchesForRange(repo, reviewedBase, reviewedTip)
+  const current = patchesForRange(repo, currentBase, currentTip)
+  const trunk = trunkChange(repo, reviewedBase, currentBase)
   const replayedByPath = new Map(replayed.map((file) => [file.path, file]))
   const reviewedByPath = new Map(reviewed.map((file) => [file.path, file]))
   const currentByPath = new Map(current.map((file) => [file.path, file]))
@@ -458,7 +473,7 @@ function branchFixFiles(
 ): ReviewTierFile[] {
   const reviewed = changePatches(repo, reviewedTip, trunkRef)
   const current = changePatches(repo, currentTip, trunkRef)
-  const rebased = !git(repo, ['merge-base', '--is-ancestor', reviewedTip, currentTip]).ok
+  const rebased = !ancestorOrThrow(repo, reviewedTip, currentTip)
   const trunk = trunkChange(repo, reviewed.mergeBase, current.mergeBase)
   return fixFilesFromPatches(
     mapPatchPaths(reviewed.patches, trunk.renames),
@@ -468,9 +483,8 @@ function branchFixFiles(
 }
 
 function currentChangeFiles(repo: string, currentTip: string, trunkRef: string): ReviewTierFile[] {
-  const mergeBase = git(repo, ['merge-base', currentTip, trunkRef])
-  if (!mergeBase.ok) throw new Error(mergeBase.err)
-  return diffNumstat(repo, mergeBase.out, currentTip)
+  const mergeBase = forkPointOrThrow(repo, currentTip, trunkRef, lineageRunner)
+  return diffNumstat(repo, mergeBase, currentTip)
 }
 
 /** Gather repository and review-store evidence without making the review-policy decision. */
@@ -503,7 +517,7 @@ export function gatherPostFixReviewFacts(input: {
     }
   } catch (cause) {
     const comparisonError = String((cause as Error)?.message ?? cause)
-    const reviewedTip = match?.reviewedTip ?? recordedReviewedTip(input.repo, input.to, completed)
+    const reviewedTip = match?.reviewedTip ?? firstRecordedReviewedTip(input.repo, completed)
     let fixFiles: ReviewTierFile[] = []
     try {
       fixFiles = currentChangeFiles(input.repo, input.to, input.trunkRef)

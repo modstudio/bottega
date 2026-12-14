@@ -12,6 +12,7 @@ import {
   reviewChangedPaths,
   targetGitEnvironment,
 } from '../git/git-environment.ts'
+import { forkPoint, isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projectAt, recordedReviewBranch, resolveBranchRef } from '../project/projects.ts'
 import { resolveBase } from '../worktree/worktree-caller.ts'
 
@@ -120,7 +121,10 @@ export function reviewTargetRef(input: {
 export function resolveReviewBase(cwd: string, tip: string, trunk: string): string | null {
   const remoteTrackingRefExists = reviewRemoteTrunkRefExists(trunk, spawnGitProbe(cwd))
   const trunkCommit = resolveBase(cwd, `${reviewTrunkRef(remoteTrackingRefExists, trunk)}^{commit}`)
-  return gitContext(cwd, 'merge-base', tip, trunkCommit)
+  const answer = forkPoint(cwd, tip, trunkCommit)
+  if (answer.kind === 'found') return answer.commit
+  if (answer.kind === 'unrelated') return null
+  throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
 }
 
 export function emptyReviewCondition(
@@ -291,9 +295,9 @@ export function resolveReviewTarget(
             ? recordedReviewBranch(project.recordId, commit, launchKey)
             : null,
           callerBranch,
-          callerBranchContainsCommit: Boolean(
-            callerBranch && probe(['merge-base', '--is-ancestor', commit, callerBranch]),
-          ),
+          callerBranchContainsCommit: callerBranch
+            ? isAncestorOrThrow(cwd, commit, callerBranch)
+            : false,
         })
       : resolved.branch
   if (carry && callerBranch !== branch) {

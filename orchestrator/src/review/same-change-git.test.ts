@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { changeIdentity, zeroContextChangeIdentity } from './change-identity.ts'
 import type { CoverageGitResult, CoverageGitRunner } from './review-types.ts'
-import { gatherSameChange } from './same-change-git.ts'
+import { gatherSameChange, replayWitnessesForCurrent } from './same-change-git.ts'
 
 const encoder = new TextEncoder()
 
@@ -64,6 +64,7 @@ function cachedFixtureResult(input: {
     out,
     stdout,
     err: result.stderr.toString().trim() || `exit ${result.exitCode}`,
+    exitCode: result.exitCode,
   }
   input.cache.set(key, value)
   return value
@@ -112,6 +113,7 @@ test('gatherSameChange recomputes old identities and falls back to a real trivia
       fixtureCommit('b-tip', 10, 9, 'resolved b', base.replace('two', 'resolved-two')),
       fixtureCommit('c-reviewed', 11, 1, 'reviewed c', `${base}reviewed-c\n`),
       fixtureCommit('c-tip', 12, 1, 'edited c', `${base}reviewed-c\npost-review-edit\n`),
+      fixtureCommit('unrelated', 13, null, 'unrelated', 'unrelated\n'),
     ].join('')
     spawnedGit(['fast-import', '--quiet'], encoder.encode(stream))
     const names = [
@@ -131,6 +133,7 @@ test('gatherSameChange recomputes old identities and falls back to a real trivia
       'b-tip^{tree}',
       'c-tip^{tree}',
       'e-tip^{tree}',
+      'unrelated',
     ]
     const resolved = spawnedGit(['rev-parse', ...names])
       .stdout.toString()
@@ -146,7 +149,13 @@ test('gatherSameChange recomputes old identities and falls back to a real trivia
     const runner: CoverageGitRunner = (args, stdin, stdinFile) => {
       if (args[0] === 'cat-file') {
         const missing = args[2]?.startsWith('0000000000000000000000000000000000000000')
-        return { ok: !missing, out: '', stdout: new Uint8Array(), err: missing ? 'missing' : '' }
+        return {
+          ok: !missing,
+          out: '',
+          stdout: new Uint8Array(),
+          err: missing ? 'missing' : '',
+          exitCode: missing ? 1 : 0,
+        }
       }
       if (args[0] === 'patch-id') {
         const patch = stdinFile ? readFileSync(stdinFile) : (stdin ?? new Uint8Array())
@@ -158,14 +167,20 @@ test('gatherSameChange recomputes old identities and falls back to a real trivia
             .join('\n'),
         )
         const out = `${hashBytes(normalized)} fixture`
-        return { ok: true, out, stdout: encoder.encode(out), err: '' }
+        return { ok: true, out, stdout: encoder.encode(out), err: '', exitCode: 0 }
       }
       if (args[0] === 'diff') {
         const synthetic = syntheticDiffs.get(args.find((arg) => arg.includes('..')) ?? '')
         if (synthetic) {
           const output = args.find((arg) => arg.startsWith('--output='))?.slice('--output='.length)
           if (output) writeFileSync(output, synthetic)
-          return { ok: true, out: synthetic, stdout: encoder.encode(synthetic), err: '' }
+          return {
+            ok: true,
+            out: synthetic,
+            stdout: encoder.encode(synthetic),
+            err: '',
+            exitCode: 0,
+          }
         }
       }
       const output = args.find((arg) => arg.startsWith('--output='))?.slice('--output='.length)
@@ -188,6 +203,37 @@ test('gatherSameChange recomputes old identities and falls back to a real trivia
       message: null,
     })
     const ref = (name: string) => refs.get(name)!
+
+    const witnessInput = (tip: string) => ({
+      context: {
+        repo,
+        base: ref('base'),
+        tip: ref('c-tip'),
+        tree: ref('c-tip^{tree}'),
+        trunk: ref('base'),
+        witnesses: new Map<string, boolean>(),
+      },
+      runner,
+      rows: [
+        {
+          tip,
+          patchId: 'stored-patch',
+          zeroContextPatchId: 'stored-zero',
+          pathSet: '["app.txt"]',
+        },
+      ],
+      current: {
+        patchId: 'current-patch',
+        zeroContextPatchId: 'current-zero',
+        pathSet: '["app.txt"]',
+      },
+    })
+    expect(replayWitnessesForCurrent(witnessInput(ref('unrelated')))[0]?.replayMatchesCurrent).toBe(
+      false,
+    )
+    expect(() =>
+      replayWitnessesForCurrent(witnessInput('1111111111111111111111111111111111111111')),
+    ).toThrow('establish it with git fetch --all --prune')
 
     const replay = gatherSameChange({
       runner,
