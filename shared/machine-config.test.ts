@@ -126,25 +126,6 @@ describe('machine config resolution', () => {
     }
   })
 
-  test('named Claude token defaults empty and accepts one safe path segment', () => {
-    const root = mkdtempSync(join(tmpdir(), 'machine-claude-token-'))
-    try {
-      const env = { HOME: root, [CONFIG_HOME_ENV]: join(root, 'config') }
-      expect(readMachineValue('machine.claude_token', env)).toBe('')
-      setMachineValue('machine.claude_token', 'personal-2', env)
-      expect(readMachineValue('machine.claude_token', env)).toBe('personal-2')
-      for (const name of ['Personal/token', 'a'.repeat(33), 'personal-', 'a--b'])
-        expect(() => setMachineValue('machine.claude_token', name, env)).toThrow(
-          'value must be empty or a token name',
-        )
-      expect(() => setMachineValue('machine.claude_token', 'oauth', env)).toThrow(
-        'oauth names the project token path',
-      )
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
-
   test('former machine name parsing removes duplicate tokens', () => {
     expect(parseFormerShortNames('old,older,old')).toEqual(['old', 'older'])
   })

@@ -3,8 +3,8 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { replacementConfigPath } from '../../../shared/config-path-replacements.ts'
-import { credentialIdentityPath } from '../../../shared/credential.ts'
-import { claudeTokenValidation, readMachineValue } from '../../../shared/machine-config.ts'
+import { CREDENTIAL_SLUG_PATTERN, credentialIdentityPath } from '../../../shared/credential.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import {
   classifySecretResolutionFailure,
@@ -32,23 +32,32 @@ export type ClaudeTokenChoice =
   | { kind: 'named'; name: string; path: string }
   | { kind: 'project'; path: string }
 
-export function claudeTokenChoice(settingValue: string): ClaudeTokenChoice {
-  const invalid = claudeTokenValidation(settingValue)
-  if (invalid)
-    throw new Error(
-      `machine.claude_token ${settingValue}: ${invalid}; fix it with ${PLATFORM_SLUG} machine config set machine.claude_token <name> --machine`,
-    )
-  if (settingValue)
-    return {
-      kind: 'named',
-      name: settingValue,
-      path: credentialIdentityPath('claude-code', settingValue, 'token'),
-    }
+const CLAUDE_TOKEN_NAME_MAX_LENGTH = 32
+
+function projectClaudeTokenPath(): string {
   const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
-  return {
-    kind: 'project',
-    path: replacementConfigPath(credentialIdentityPath(provider, name, type)),
-  }
+  return replacementConfigPath(credentialIdentityPath(provider, name, type))
+}
+
+/** Why a machine.claude_token name cannot select its own token path, or null when it can. */
+function claudeTokenNameProblem(name: string, path: string): string | null {
+  if (name.length > CLAUDE_TOKEN_NAME_MAX_LENGTH)
+    return `the name is longer than ${CLAUDE_TOKEN_NAME_MAX_LENGTH} characters`
+  if (!CREDENTIAL_SLUG_PATTERN.test(name))
+    return 'the name must be lowercase letters and numbers joined by single hyphens'
+  if (path === projectClaudeTokenPath()) return `${path} is the project token path`
+  return null
+}
+
+export function claudeTokenChoice(settingValue: string): ClaudeTokenChoice {
+  if (!settingValue) return { kind: 'project', path: projectClaudeTokenPath() }
+  const path = credentialIdentityPath('claude-code', settingValue, 'token')
+  const problem = claudeTokenNameProblem(settingValue, path)
+  if (problem)
+    throw new Error(
+      `machine.claude_token ${settingValue} cannot name a token: ${problem}; choose another with ${PLATFORM_SLUG} machine config set machine.claude_token <name> --machine`,
+    )
+  return { kind: 'named', name: settingValue, path }
 }
 
 export function namedClaudeTokenMissing(name: string): string {

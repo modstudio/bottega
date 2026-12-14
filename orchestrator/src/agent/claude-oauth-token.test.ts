@@ -142,7 +142,13 @@ test('without an explicit setting the worker reads machine.claude_token and reso
   }
 })
 
-test('a hand-edited token name that no config path can hold refuses', () => {
-  expect(() => claudeTokenChoice('oauth')).toThrow('oauth names the project token path')
-  expect(() => claudeTokenChoice('a--b')).toThrow('value must be empty or a token name')
+test('a token name that no config path can hold refuses with the setting remedy', () => {
+  expect(() => claudeTokenChoice('oauth')).toThrow(
+    'claude-code/oauth/token is the project token path',
+  )
+  for (const name of ['a--b', 'personal-', 'Personal'])
+    expect(() => claudeTokenChoice(name)).toThrow(
+      'lowercase letters and numbers joined by single hyphens',
+    )
+  expect(() => claudeTokenChoice('a'.repeat(33))).toThrow('longer than 32 characters')
 })
