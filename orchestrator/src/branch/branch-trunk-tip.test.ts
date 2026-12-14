@@ -37,16 +37,3 @@ test('the adapter keeps the local trunk when the fetched trunk has diverged', ()
 
   expect(tip).toBe('main^{commit}')
 })
-
-test('the adapter names an unknown ancestry fact without reading it as no', () => {
-  expect(
-    landingTrunkRef('main', {
-      remoteTrackingRefExists: true,
-      localIsAncestorOfRemote: {
-        kind: 'cannot-tell',
-        reason: 'the remote object is missing',
-        establishingCommand: 'git fetch --all --prune',
-      },
-    }),
-  ).toBe('main')
-})

@@ -8,7 +8,7 @@ import {
 import type { Project } from '../project/projects.ts'
 import { pullRequestNameCheck } from './merged-pull-request.ts'
 
-test('an unrelated pull-request head is an existing containment mismatch', () => {
+test('an unrelated pull-request head is an existing containment failure', () => {
   const repository = gitRepository('unrelated-pull-request-head')
   try {
     const branchTip = git(repository, 'rev-parse', 'HEAD')
@@ -27,7 +27,9 @@ test('an unrelated pull-request head is an existing containment mismatch', () =>
         branchTip,
         new Map([[pullRequest.number, null]]),
       ),
-    ).toEqual({ pullRequest, containsTip: false })
+    ).toEqual({
+      error: `PR #42 head containment check failed: git merge-base ${branchTip} ${headRefOid} found no common ancestor`,
+    })
   } finally {
     removeGitRepository(repository)
   }

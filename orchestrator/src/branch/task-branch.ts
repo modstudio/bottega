@@ -10,7 +10,7 @@ import { refusal as refusalValue, renderRefusal } from '../../../shared/refusal.
 import { db } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { checkedOutWorktree, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
-import { forkPoint, isAncestor } from '../lineage/lineage-git.ts'
+import { forkPointOrThrow, isAncestor } from '../lineage/lineage-git.ts'
 import type { Project } from '../project/projects.ts'
 import { projectAt, projects } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
@@ -617,10 +617,9 @@ export function resolveTaskBranchCandidates(cwd: string, launchKey: string): Tas
     } catch {
       continue
     }
-    const mergeBase = forkPoint(repoRoot, trunkTip, tip)
-    if (mergeBase.kind !== 'found') continue
+    const mergeBase = forkPointOrThrow(repoRoot, trunkTip, tip)
     const commitCount = Number(
-      taskBranchGit(repoRoot, ['rev-list', '--count', `${mergeBase.commit}..${tip}`]),
+      taskBranchGit(repoRoot, ['rev-list', '--count', `${mergeBase}..${tip}`]),
     )
     if (!Number.isSafeInteger(commitCount) || commitCount < 1) continue
 
@@ -633,7 +632,7 @@ export function resolveTaskBranchCandidates(cwd: string, launchKey: string): Tas
         tip,
         trunk,
         trunkTip,
-        mergeBase: mergeBase.commit,
+        mergeBase,
       })
     )
       continue
@@ -650,7 +649,7 @@ export function resolveTaskBranchCandidates(cwd: string, launchKey: string): Tas
       branch,
       tip,
       commitCount,
-      mergeBase: mergeBase.commit,
+      mergeBase,
       projectId: project.recordId,
       projectName: project.name,
       nominatingRuns: nominatingRuns(branchRows),

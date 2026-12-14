@@ -3,7 +3,7 @@
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
-import { forkPoint } from '../lineage/lineage-git.ts'
+import { forkPointOrThrow } from '../lineage/lineage-git.ts'
 import type { Project } from '../project/projects.ts'
 import { matchAutomaticBranchLandingForTip } from './branch-landing-match.ts'
 import type { PatchEquivalentForm } from './branch-state.ts'
@@ -63,15 +63,14 @@ export function observeBranchLandingProof(input: {
   const matchingPr = matchAutomaticBranchLandingForTip(input.branch, input.tip, input.pullRequests)
   let patchEquivalent: PatchEquivalentForm | null = null
   if (!matchingPr && commitCount > 0) {
-    const mergeBase = forkPoint(input.project.path, input.trunkTip, input.tip)
-    if (mergeBase.kind === 'found')
-      patchEquivalent = taskBranchPatchEquivalent({
-        cwd: input.project.path,
-        trunkTip: input.trunkTip,
-        branchTip: input.tip,
-        mergeBase: mergeBase.commit,
-        commitMessage: `orchestrator branch report ${input.branch}`,
-      })
+    const mergeBase = forkPointOrThrow(input.project.path, input.trunkTip, input.tip)
+    patchEquivalent = taskBranchPatchEquivalent({
+      cwd: input.project.path,
+      trunkTip: input.trunkTip,
+      branchTip: input.tip,
+      mergeBase,
+      commitMessage: `orchestrator branch report ${input.branch}`,
+    })
   }
   return {
     branch: input.branch,

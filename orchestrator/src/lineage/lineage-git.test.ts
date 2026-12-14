@@ -7,7 +7,7 @@ import {
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
 import type { LineageGitRunner } from './lineage-git.ts'
-import { forkPoint, isAncestor } from './lineage-git.ts'
+import { forkPoint, forkPointOrThrow, isAncestor } from './lineage-git.ts'
 import { checkLineage, releaseRequiredPathChanged } from './lineage-service.ts'
 
 const fixtureRunner: LineageGitRunner = (cwd, args) => {
@@ -76,6 +76,14 @@ test('single-call lineage primitives preserve yes, no, and failed git as distinc
     kind: 'cannot-tell',
     establishingCommand: 'git fetch --all --prune',
   })
+  expect(() => forkPointOrThrow('/repo', 'left', 'right', runner(1))).toThrow(
+    'git merge-base left right found no common ancestor',
+  )
+  expect(() =>
+    forkPointOrThrow('/repo', 'left', 'right', runner(128, 'fatal: bad object missing')),
+  ).toThrow(
+    'git merge-base left right failed for evidence left and target right: fatal: bad object missing; establish it with git fetch --all --prune',
+  )
 })
 
 test('branch lineage decisions differ from direct git only by naming cannot-tell', () => {

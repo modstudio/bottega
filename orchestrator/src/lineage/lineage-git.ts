@@ -1,17 +1,17 @@
 // concern: lineage git adapter
-/** Gathers commit relations without collapsing missing objects or failed git commands into "no". */
+/** Public primitive entry for gathering commit relations without collapsing failed Git into "no". */
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
-import type { LineageRelation } from './lineage-decision.ts'
+import type {
+  AncestryAnswer,
+  CannotTell,
+  ForkPointAnswer,
+  LineageRelation,
+} from './lineage-decision.ts'
 
 type LineageGitResult = { exitCode: number; output: string }
 export type LineageGitRunner = (cwd: string, args: readonly string[]) => LineageGitResult
-type CannotTell = Extract<LineageRelation, { kind: 'cannot-tell' }>
-
-export type AncestryAnswer = { kind: 'yes' } | { kind: 'no' } | CannotTell
-export type ForkPointAnswer = { kind: 'found'; commit: string } | { kind: 'unrelated' } | CannotTell
-
 const runGit: LineageGitRunner = (cwd, args) => {
   const result = startBoundedSync(['git', ...args], {
     budget: 'git-plumbing',
@@ -79,6 +79,21 @@ export function forkPoint(
   if (result.exitCode === 0 && result.output) return { kind: 'found', commit: result.output }
   if (result.exitCode === 1) return { kind: 'unrelated' }
   return cannotTell(left, right, args, result)
+}
+
+/** Read one fork point with the throwing contract of a direct Git invocation. */
+export function forkPointOrThrow(
+  cwd: string,
+  left: string,
+  right: string,
+  runner: LineageGitRunner = runGit,
+): string {
+  const answer = forkPoint(cwd, left, right, runner)
+  if (answer.kind === 'found') return answer.commit
+  if (answer.kind === 'unrelated') {
+    throw new Error(`git merge-base ${left} ${right} found no common ancestor`)
+  }
+  throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
 }
 
 /** Read the repository relation. Exit 1 means "not ancestor"; every other failure is unknown. */

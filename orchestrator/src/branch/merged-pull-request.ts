@@ -348,6 +348,10 @@ export function pullRequestNameCheck<T extends PullRequestHead>(
         failure ??= `PR #${pullRequest.number} head containment check failed: ${mergeBase.reason}; establish it with ${mergeBase.establishingCommand}`
         continue
       }
+      if (mergeBase.kind === 'unrelated') {
+        failure ??= `PR #${pullRequest.number} head containment check failed: git merge-base ${branchTip} ${pullRequest.headRefOid} found no common ancestor`
+        continue
+      }
       if (mergeBase.kind === 'found' && mergeBase.commit === branchTip)
         return { pullRequest, containsTip: true }
       mismatch = pullRequest

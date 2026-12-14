@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
+import {
+  addProject,
+  git,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
 import { db, nowIso } from '../database/db.ts'
 import type { Project } from '../project/projects.ts'
 import { claimTreePlanForCandidate } from '../run/run-claim-plan.ts'
@@ -19,6 +25,7 @@ import {
   decideTaskBranchPullRequestCheck,
   isTaskBranchSuperseded,
   resolveTaskBranch,
+  resolveTaskBranchCandidates,
   selectContinuedTaskBranch,
   selectMaximalTaskBranchCandidates,
   type TaskBranchCandidate,
@@ -36,6 +43,33 @@ import {
 afterEach(() => {
   mock.restore()
   rmSync(join(dir, 'landing-tree-owner-repo'), { recursive: true, force: true })
+})
+
+test('task branch resolution rejects an unrelated candidate history', () => {
+  const repository = gitRepository('unrelated-task-branch')
+  const project = 'unrelated-task-branch'
+  const launchKey = 'DEV-2868'
+  const branch = `${launchKey}-unrelated`
+  try {
+    const projectId = addProject(project, repository)
+    git(repository, 'switch', '--orphan', branch)
+    writeFileSync(join(repository, 'unrelated.txt'), 'unrelated\n')
+    git(repository, 'add', '--all')
+    git(repository, 'commit', '-m', 'unrelated')
+    const tip = git(repository, 'rev-parse', 'HEAD')
+    git(repository, 'switch', 'main')
+    const trunkTip = git(repository, 'rev-parse', 'HEAD')
+    const runId = addRun({ agent: 'codex', job: 'unrelated candidate', repo: project })
+    db()
+      .query('UPDATE run SET project_record_id=?,launch_key=?,branch=? WHERE record_id=?')
+      .run(projectId, launchKey, branch, runId)
+
+    expect(() => resolveTaskBranchCandidates(repository, launchKey)).toThrow(
+      `git merge-base ${trunkTip} ${tip} found no common ancestor`,
+    )
+  } finally {
+    removeGitRepository(repository)
+  }
 })
 
 test('task branch candidate notice lists continuation commands for every candidate', () => {

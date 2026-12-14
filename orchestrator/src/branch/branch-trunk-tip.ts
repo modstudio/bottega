@@ -4,12 +4,13 @@
  * which environment it uses.
  */
 
-import type { AncestryAnswer } from '../lineage/lineage-git.ts'
+import type { AncestryAnswer } from '../lineage/lineage-decision.ts'
 
 export function landingTrunkRef(
   trunk: string,
   facts: { remoteTrackingRefExists: boolean; localIsAncestorOfRemote: AncestryAnswer },
 ): string {
+  // Any non-yes answer selects the local trunk, as the old empty catch did.
   return facts.remoteTrackingRefExists && facts.localIsAncestorOfRemote.kind === 'yes'
     ? `origin/${trunk}`
     : trunk
