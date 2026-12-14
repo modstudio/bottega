@@ -47,6 +47,8 @@ type Sample = {
   outcome?: string
   /** The epic floor selection input, for the step that selects between floors. */
   hasChildren?: boolean
+  /** Closed by `workflow handoff`, which names no outcome. */
+  handoff?: boolean
   evidence: ValidatedEvidence
 }
 
@@ -128,7 +130,13 @@ const openNote = {
 /** One row per step and declared outcome: the evidence its step text tells the agent to produce. */
 const samples: Record<string, Sample> = {}
 const row = (sample: Sample, ...artifacts: ValidatedArtifactEvidence[]) => {
-  samples[sample.outcome ? `${sample.step}:${sample.outcome}` : sample.step] = {
+  samples[
+    sample.outcome
+      ? `${sample.step}:${sample.outcome}`
+      : sample.handoff
+        ? `${sample.step}:handoff`
+        : sample.step
+  ] = {
     ...sample,
     evidence: { ...sample.evidence, ...(artifacts.length ? { artifacts } : {}) },
   }
@@ -140,7 +148,10 @@ artifactRow('scope', text())
 row({ step: 'rebase-trunk', evidence: {} }, exec())
 row({ step: 'review-lenses', evidence: { dispatchRuns: [run('review-lens')] } }, text())
 row({ step: 'triage-findings', evidence: { ruling: ruling(), judgedRuns: [] } })
-row({ step: 'apply-findings', outcome: 'applied', evidence: { dispatchRuns: [run('implement')] } }, exec())
+row(
+  { step: 'apply-findings', outcome: 'applied', evidence: { dispatchRuns: [run('implement')] } },
+  exec(),
+)
 row({ step: 'apply-findings', outcome: 'architect-fix', evidence: {} }, reviewRead())
 row({ step: 'record-review', evidence: {} }, exec())
 row({ step: 'docs-deviations', outcome: 'deviations', evidence: { ruling: ruling() } })
@@ -150,7 +161,11 @@ row({ step: 'run-gate', evidence: gate() })
 row({ step: 'acceptance', outcome: 'settled', evidence: {} }, text())
 row({ step: 'acceptance', outcome: 'owed', evidence: {} }, text())
 row({ step: 'open-pr', evidence: {} }, pullRequest())
-row({ step: 'waiting-for-review', outcome: 'review', evidence: { task: task('waiting', 'review') } })
+row({
+  step: 'waiting-for-review',
+  outcome: 'review',
+  evidence: { task: task('waiting', 'review') },
+})
 row({
   step: 'waiting-for-review',
   outcome: 'slice',
@@ -158,10 +173,13 @@ row({
 })
 artifactRow('judge-after-ci', text())
 row({ step: 'merge-pr', outcome: 'merged', evidence: {} }, exec())
-row({ step: 'merge-pr', outcome: 'merged-with-residue', evidence: {} }, {
-  ...exec(),
-  exec: { ...exec().exec!, exitCode: 20 },
-})
+row(
+  { step: 'merge-pr', outcome: 'merged-with-residue', evidence: {} },
+  {
+    ...exec(),
+    exec: { ...exec().exec!, exitCode: 20 },
+  },
+)
 row({ step: 'finish-ship-cleanup', evidence: {} }, exec())
 artifactRow('judge-after-landing', text())
 row({ step: 'promote-release', evidence: {} }, exec())
@@ -187,16 +205,25 @@ artifactRow('decompose', text())
 row({ step: 'signoff', evidence: { ruling: { ...ruling(), answeredByOperator: false } } })
 artifactRow('write', text())
 const dispatched = { dispatchRuns: [run('implement')] }
-row({ step: 'start', outcome: 'epic-done', hasChildren: true, evidence: {
-  task: task('done', 'done'),
-  descendants: [
-    { key: 'DEV-2', status: 'done', statusCategory: 'done' },
-    { key: 'DEV-3', status: 'dropped', statusCategory: 'dropped' },
-  ],
-} })
+row({
+  step: 'start',
+  outcome: 'epic-done',
+  hasChildren: true,
+  evidence: {
+    task: task('done', 'done'),
+    descendants: [
+      { key: 'DEV-2', status: 'done', statusCategory: 'done' },
+      { key: 'DEV-3', status: 'dropped', statusCategory: 'dropped' },
+    ],
+  },
+})
 row({ step: 'start', outcome: 'no-ship', evidence: { task: task('done', 'done') } })
 /** The leaf path hands off with no outcome once its implementation run is judged. */
-row({ step: 'start', evidence: { task: task('in_progress', 'active'), ...dispatched } })
+row({
+  step: 'start',
+  handoff: true,
+  evidence: { task: task('in_progress', 'active'), ...dispatched },
+})
 artifactRow('reproduce', text())
 row({ step: 'recurrence', outcome: 'new-symptom', evidence: {} }, text())
 row({ step: 'recurrence', outcome: 'original-fix-wrong', evidence: {} }, text())
@@ -267,14 +294,19 @@ describe('step evidence walk', () => {
     expect(Object.values(samples).filter(({ step }) => !known.has(step))).toEqual([])
   })
 
-  test.each(Object.keys(samples))('the floor accepts the evidence its step text names: %s', (key) => {
-    const sample = samples[key]!
-    const catalogued = tracked.steps.find((step) => step.slug === sample.step)!
-    const outcome = decideStepOutcome(sample.step, catalogued.outcomes, sample.outcome)
-    expect(outcome).toEqual({ action: 'allow' })
-    const decision = decideClose(sample)
-    expect(decision.action === 'refuse' ? decision.message : 'allow').toBe('allow')
-  })
+  test.each(Object.keys(samples))(
+    'the floor accepts the evidence its step text names: %s',
+    (key) => {
+      const sample = samples[key]!
+      const catalogued = tracked.steps.find((step) => step.slug === sample.step)!
+      if (!sample.handoff)
+        expect(decideStepOutcome(sample.step, catalogued.outcomes, sample.outcome)).toEqual({
+          action: 'allow',
+        })
+      const decision = decideClose(sample)
+      expect(decision.action === 'refuse' ? decision.message : 'allow').toBe('allow')
+    },
+  )
 })
 
 describe('the repairs each refuse the evidence they do not accept', () => {
