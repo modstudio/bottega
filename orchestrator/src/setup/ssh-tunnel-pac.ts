@@ -9,7 +9,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolveStateRoot } from '../../../shared/state-directory.ts'
 import { LOCAL_LISTENER_IDLE_TIMEOUT_SECONDS } from '../local-listener.ts'
 import {
-  type AutomaticProxyService,
+  type AutomaticProxyAction,
   automaticProxyActions,
   renderTunnelPacLaunchdPlist,
   renderTunnelPacSystemdUnit,
@@ -171,7 +171,11 @@ function proxyUrl(output: string): string {
 export async function reconcileAutomaticProxy(
   desired: boolean,
   deps: PacDependencies,
-): Promise<{ changed: boolean; left: AutomaticProxyService[]; set: string[] }> {
+): Promise<{
+  changed: boolean
+  left: Extract<AutomaticProxyAction, { kind: 'leave' }>[]
+  set: string[]
+}> {
   if (deps.platform !== 'darwin') return { changed: false, left: [], set: [] }
   const networksetup = deps.which('networksetup')
   if (!networksetup)
@@ -197,7 +201,10 @@ export async function reconcileAutomaticProxy(
   }
   return {
     changed: actions.some(({ kind }) => kind !== 'leave'),
-    left: actions.filter((action) => action.kind === 'leave'),
+    left: actions.filter(
+      (action): action is Extract<AutomaticProxyAction, { kind: 'leave' }> =>
+        action.kind === 'leave',
+    ),
     set: actions.filter((action) => action.kind === 'set').map(({ name }) => name),
   }
 }
