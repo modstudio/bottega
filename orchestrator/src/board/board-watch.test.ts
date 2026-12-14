@@ -335,6 +335,20 @@ test('completed pulls record zero and positive applications while a failed pull 
   await run.done
 })
 
+test('a pull record failure is logged without stopping the watcher', async () => {
+  const run = await startLoop({
+    recordPull: () => {
+      throw new Error('store unavailable')
+    },
+  })
+  expect(run.logs.some((line) => ended(line, ' pull record failed Error: store unavailable'))).toBe(
+    true,
+  )
+  expect(run.opens()).toBe(1)
+  run.ac.abort()
+  expect(await run.done).toBe(0)
+})
+
 test('relay enablement takes effect between pulls without restarting the watcher', async () => {
   let enabled = false
   let creations = 0
