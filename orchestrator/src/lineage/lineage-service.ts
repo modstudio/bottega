@@ -15,9 +15,7 @@ export function releaseRequiredPathChanged(
   git?: LineageGitRunner,
 ): (relation: LineageRelation) => boolean | undefined {
   return (relation) =>
-    relation.kind === 'target-descends'
-      ? gitTreesDiffer(cwd, evidence, target, git)
-      : undefined
+    relation.kind === 'target-descends' ? gitTreesDiffer(cwd, evidence, target, git) : undefined
 }
 
 export function checkLineage(

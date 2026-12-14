@@ -87,7 +87,12 @@ test('a failed tree comparison stays unknown', () => {
   })
 
   expect(
-    releaseRequiredPathChanged('/repo', 'live', 'candidate', runner)({
+    releaseRequiredPathChanged(
+      '/repo',
+      'live',
+      'candidate',
+      runner,
+    )({
       kind: 'target-descends',
     }),
   ).toBeUndefined()
