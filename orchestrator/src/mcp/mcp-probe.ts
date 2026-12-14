@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 
-/** True when a transcript contains a completed MCP/tool call the probe can observe. */
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
 import { bottegaMcpServeArgv, sourceBunExecutable } from '../../../shared/self-spawn.ts'
 import { resolveProjectMcpCommand } from './mcp-command.ts'
@@ -12,13 +11,11 @@ const MINTED_TOOL = 'ping'
 
 type McpProbeEvent = {
   kind: string
-  phase?: 'start' | 'update'
   status?: string
   toolCallId?: string
   title?: string
   toolKind?: string
   server?: string
-  text?: string
 }
 
 function isMintedPing(event: McpProbeEvent): boolean {
@@ -68,8 +65,8 @@ process.stdin.on('data', (chunk) => {
     } catch {
       continue
     }
-    if (message.method === 'initialize') reply(message.id, { protocolVersion: '2024-11-05', capabilities: {}, serverInfo: { name: 'minted' } })
-    else if (message.method === 'tools/list') reply(message.id, { tools: [{ name: 'ping', inputSchema: { type: 'object' } }] })
+    if (message.method === 'initialize') reply(message.id, { protocolVersion: '2024-11-05', capabilities: {}, serverInfo: { name: ${JSON.stringify(MINTED_SERVER)} } })
+    else if (message.method === 'tools/list') reply(message.id, { tools: [{ name: ${JSON.stringify(MINTED_TOOL)}, inputSchema: { type: 'object' } }] })
     else if (message.method === 'tools/call') reply(message.id, ${
       toolErrorText
         ? `{ isError: true, content: [{ type: 'text', text: ${JSON.stringify(toolErrorText)} }] }`
@@ -82,7 +79,7 @@ process.stdin.on('data', (chunk) => {
   writeFileSync(
     join(dir, '.mcp.json'),
     JSON.stringify({
-      mcpServers: { minted: { command: sourceBunExecutable(), args: [server] } },
+      mcpServers: { [MINTED_SERVER]: { command: sourceBunExecutable(), args: [server] } },
     }),
   )
   return server
