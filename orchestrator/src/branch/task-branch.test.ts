@@ -4,13 +4,13 @@ import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError } from '../../../shared/call-budgets.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { addRun, dir } from '../../test/fixtures/store.ts'
 import {
   addProject,
   git,
   gitRepository,
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
+import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db, nowIso } from '../database/db.ts'
 import type { Project } from '../project/projects.ts'
 import { claimTreePlanForCandidate } from '../run/run-claim-plan.ts'

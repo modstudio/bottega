@@ -343,17 +343,8 @@ export function pullRequestNameCheck<T extends PullRequestHead>(
       continue
     }
     try {
-      const mergeBase = forkPoint(project.path, branchTip, pullRequest.headRefOid)
-      if (mergeBase.kind === 'cannot-tell') {
-        failure ??= `PR #${pullRequest.number} head containment check failed: ${mergeBase.reason}; establish it with ${mergeBase.establishingCommand}`
-        continue
-      }
-      if (mergeBase.kind === 'unrelated') {
-        failure ??= `PR #${pullRequest.number} head containment check failed: git merge-base ${branchTip} ${pullRequest.headRefOid} found no common ancestor`
-        continue
-      }
-      if (mergeBase.kind === 'found' && mergeBase.commit === branchTip)
-        return { pullRequest, containsTip: true }
+      const mergeBase = pullRequestForkPoint(project.path, branchTip, pullRequest.headRefOid)
+      if (mergeBase === branchTip) return { pullRequest, containsTip: true }
       mismatch = pullRequest
     } catch (error) {
       if (error instanceof BoundExceededError) throw error
@@ -362,4 +353,11 @@ export function pullRequestNameCheck<T extends PullRequestHead>(
   }
   if (failure) return { error: failure }
   return mismatch ? { pullRequest: mismatch, containsTip: false } : null
+}
+
+function pullRequestForkPoint(cwd: string, left: string, right: string): string {
+  const answer = forkPoint(cwd, left, right)
+  if (answer.kind === 'found') return answer.commit
+  if (answer.kind === 'unrelated') throw `git merge-base ${left} ${right} found no common ancestor`
+  throw `${answer.reason}; establish it with ${answer.establishingCommand}`
 }
