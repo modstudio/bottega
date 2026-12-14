@@ -18,7 +18,6 @@ export type BoardWatchFacts = {
   machine: string
   platform: NodeJS.Platform
   record: BoardWatchRecord | null
-  error: string | null
 }
 
 function boardWatchUnitName(platform: NodeJS.Platform): string {
@@ -92,7 +91,7 @@ export function observeBoardWatch(
         unobservedKinds: new Set(),
       }
     return {
-      conditions: boardWatchConditions({ machine, platform, ...observed }, now),
+      conditions: boardWatchConditions({ machine, platform, record: observed.record }, now),
       errors: [],
       unobservedKinds: new Set(),
     }

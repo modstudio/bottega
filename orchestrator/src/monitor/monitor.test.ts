@@ -6,8 +6,10 @@ import { fileURLToPath } from 'node:url'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
+import { recordBoardWatchPull } from '../board/board-watch-record.ts'
 import { db, nowIso } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
+import { machineNames } from '../record/machine-identity.ts'
 import {
   groupMonitorConditions,
   monitor,
@@ -81,6 +83,37 @@ function insertRun4177PackRows(): string {
 }
 
 describe('operational monitor conditions', () => {
+  test('invoked monitor reports lagging and silent board watchers', async () => {
+    const clock = Date.parse('2026-12-14T22:00:00.000Z')
+    const spawn = spyOn(Bun, 'spawnSync').mockReturnValue({
+      exitCode: 0,
+      stdout: Buffer.from(''),
+      stderr: Buffer.from(''),
+      success: true,
+    } as unknown as ReturnType<typeof Bun.spawnSync>)
+    try {
+      recordBoardWatchPull(clock - 20 * 60_000, 0, null, db())
+      const silent = await monitor('invoked', clock)
+      expect(silent.conditions).toContainEqual(
+        expect.objectContaining({
+          kind: 'board-watch-silent',
+          subject: `machine:${machineNames().displayName}`,
+        }),
+      )
+
+      recordBoardWatchPull(clock - 5_000, 1, 380_000, db())
+      const lagging = await monitor('invoked', clock)
+      expect(lagging.conditions).toContainEqual(
+        expect.objectContaining({
+          kind: 'board-watch-lag',
+          subject: `machine:${machineNames().displayName}`,
+        }),
+      )
+    } finally {
+      spawn.mockRestore()
+    }
+  })
+
   test('a prunable worktree action names a surviving index lock before prune', () => {
     const commonDir = mkdtempSync(join(tmpdir(), 'prunable-worktree-common-'))
     const projectPath = '/projects/example'

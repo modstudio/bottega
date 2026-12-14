@@ -20,7 +20,7 @@ function record(input: { pullAgo: number; appliedAgo: number | null; lagMs: numb
 
 describe('board watcher monitor condition', () => {
   test('replayed lag fixture is absent before the record and present after it', () => {
-    const facts = { machine, platform: 'darwin' as const, record: null, error: null }
+    const facts = { machine, platform: 'darwin' as const, record: null }
     expect(boardWatchConditions(facts, now)).toEqual([])
 
     const replayed = {
@@ -43,7 +43,6 @@ describe('board watcher monitor condition', () => {
           machine,
           platform: 'linux',
           record: record({ pullAgo: 5_000, appliedAgo: 5_000, lagMs: 5_000 }),
-          error: null,
         },
         now,
       ),
@@ -61,7 +60,6 @@ describe('board watcher monitor condition', () => {
             appliedAgo: BOARD_WATCH_LAG_WINDOW_MS + 1,
             lagMs: 380_000,
           }),
-          error: null,
         },
         now,
       ),
@@ -75,7 +73,6 @@ describe('board watcher monitor condition', () => {
           machine,
           platform: 'linux',
           record: record({ pullAgo: 20 * 60_000, appliedAgo: null, lagMs: null }),
-          error: null,
         },
         now,
       ),
@@ -95,13 +92,12 @@ describe('board watcher monitor condition', () => {
           machine,
           platform: 'linux',
           record: record({ pullAgo: 8 * 24 * 60 * 60_000, appliedAgo: null, lagMs: null }),
-          error: null,
         },
         now,
       ),
     ).toEqual([expect.objectContaining({ kind: 'board-watch-silent' })])
     expect(
-      boardWatchConditions({ machine, platform: 'linux', record: null, error: null }, now),
+      boardWatchConditions({ machine, platform: 'linux', record: null }, now),
     ).toEqual([])
   })
 

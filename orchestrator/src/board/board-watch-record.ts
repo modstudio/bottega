@@ -18,10 +18,10 @@ function parseBoardWatchRecord(value: string | null): BoardWatchRecordRead {
     const parsed = JSON.parse(value) as Partial<BoardWatchRecord>
     const pullAt = typeof parsed.pullAt === 'string' ? Date.parse(parsed.pullAt) : Number.NaN
     const appliedAt =
-      typeof parsed.appliedAt === 'string' ? Date.parse(parsed.appliedAt) : parsed.appliedAt
+      typeof parsed.appliedAt === 'string' ? Date.parse(parsed.appliedAt) : Number.NaN
     if (
       Number.isNaN(pullAt) ||
-      (appliedAt !== null && (typeof appliedAt !== 'number' || Number.isNaN(appliedAt))) ||
+      (parsed.appliedAt !== null && Number.isNaN(appliedAt)) ||
       (parsed.lagMs !== null &&
         (typeof parsed.lagMs !== 'number' || !Number.isFinite(parsed.lagMs) || parsed.lagMs < 0))
     )

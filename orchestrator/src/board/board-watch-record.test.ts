@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
 import { writableDb } from '../database/db.ts'
-import { readBoardWatchRecord, recordBoardWatchPull } from './board-watch-record.ts'
+import {
+  BOARD_WATCH_LAST_PULL_KEY,
+  readBoardWatchRecord,
+  recordBoardWatchPull,
+} from './board-watch-record.ts'
 
 test('stored pull records preserve or replace applied lag from completed pulls', () => {
   const database = writableDb()
@@ -38,5 +42,24 @@ test('stored pull records preserve or replace applied lag from completed pulls',
       lagMs: 5_000,
     },
     error: null,
+  })
+})
+
+test('a stored pull record with a numeric applied time reports an error', () => {
+  const database = writableDb()
+  database
+    .query('INSERT INTO schema_meta(key,value) VALUES (?,?)')
+    .run(
+      BOARD_WATCH_LAST_PULL_KEY,
+      JSON.stringify({
+        pullAt: '2026-12-14T21:00:00.000Z',
+        appliedAt: 1_700_000_000_000,
+        lagMs: 380_000,
+      }),
+    )
+
+  expect(readBoardWatchRecord(database)).toEqual({
+    record: null,
+    error: 'invalid board watch pull record',
   })
 })
