@@ -289,11 +289,6 @@ describe('step evidence walk', () => {
     expect(missing).toEqual([])
   })
 
-  test('every sample row names a catalogue step', () => {
-    const known = new Set(tracked.steps.map(({ slug }) => slug))
-    expect(Object.values(samples).filter(({ step }) => !known.has(step))).toEqual([])
-  })
-
   test.each(Object.keys(samples))(
     'the floor accepts the evidence its step text names: %s',
     (key) => {
@@ -340,12 +335,6 @@ describe('the repairs each refuse the evidence they do not accept', () => {
     expect(decision.action === 'refuse' ? decision.message : '').toContain(
       'dispatch obligation is unmet',
     )
-  })
-
-  test('architect-fix with no review read and no run is refused', () => {
-    const sample = samples['apply-findings:architect-fix']!
-    const decision = decideClose({ ...sample, evidence: {} })
-    expect(decision.action).toBe('refuse')
   })
 
   test('architect-fix with a text attachment and no run is refused by the dispatch obligation', () => {

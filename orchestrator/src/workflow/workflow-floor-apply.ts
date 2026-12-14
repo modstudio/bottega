@@ -82,7 +82,7 @@ async function gatherDispatchWaiverFacts(
     if (checksReviewOwed && reviewOwed.action === 'refuse') return { facts, refusal: reviewOwed }
     if (reviewOwed.noLensOwed) facts.push('no-lens-owed')
   }
-  if (isApplyFindingsStep(step)) {
+  if (isApplyFindingsStep(step) && step.closeOutcome !== 'architect-fix') {
     const gathered = invokeFloorEvidencePort(
       ports,
       'noAcceptedFindings',

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -355,7 +355,8 @@ test.each([
         ordinal: 0,
         step_slug: 'review-lenses',
         state: 'running',
-        closed: '[]',
+        closed:
+          '[{"n":1,"slug":"triage-findings","note":"triaged","at":"2026-11-19T01:00:00.000Z"}]',
       },
       [floor('review-owed')],
       {
@@ -684,4 +685,60 @@ test('a foreign keyed advance keeps the recorded taken-over claim behavior', asy
   expect(claims).toHaveLength(2)
   expect(claims[0]).toMatchObject({ holder: 'session-one', closeReason: 'taken-over' })
   expect(claims[1]).toMatchObject({ holder: 'foreign-session', live: true })
+})
+
+describe('apply-findings closes against a refusing no-accepted-findings port', () => {
+  const refusingPort = () => ({
+    action: 'refuse' as const,
+    message: 'no-accepted-findings cannot be established: fixture',
+  })
+  const closeWith = async (outcome: string) => {
+    installTaskReader(taskPort)
+    const d = floorDatabase()
+    return applyFloorDecision(
+      {
+        id: 1215,
+        record_id: newRecordId(),
+        project: 'fixture',
+        workflow_slug: 'fix-defect',
+        mode_slug: 'default',
+        workflow_key: 'DEV-1',
+        task_record_id: null,
+        args: '{"key":"DEV-1"}',
+        session_id: 'session-a',
+        created_at: '2026-11-19T00:00:00.000Z',
+        ordinal: 1,
+        step_slug: 'apply-findings',
+        state: 'running',
+        closed:
+          '[{"n":1,"slug":"triage-findings","note":"triaged","at":"2026-11-19T01:00:00.000Z"}]',
+      },
+      [floor('recorded-artifact')],
+      {
+        slug: 'apply-findings',
+        jobs: ['implement'],
+        dispatch: 'required',
+        dispatchWaivedBy: ['no-accepted-findings', 'architect-fix'],
+        closeOutcome: outcome,
+      },
+      {},
+      { noAcceptedFindings: refusingPort },
+      true,
+      d,
+    )
+  }
+
+  test('an architect-fix close is not refused by the gather', async () => {
+    const result = await closeWith('architect-fix')
+    expect(result.action === 'refuse' ? result.message : '').not.toContain(
+      'no-accepted-findings cannot be established',
+    )
+  })
+
+  test('an applied close is still refused by the gather', async () => {
+    const result = await closeWith('applied')
+    expect(result.action === 'refuse' ? result.message : '').toContain(
+      'no-accepted-findings cannot be established',
+    )
+  })
 })

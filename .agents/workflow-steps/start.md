@@ -7,10 +7,6 @@ floor:
 outcomes:
   - epic-done
   - no-ship
-outcomeFloors:
-  no-ship:
-    - tracker-transition
-    - descendants-closed
 expectedStatus:
   - "{{tracker.states.active}}"
   - "{{tracker.states.done}}"
