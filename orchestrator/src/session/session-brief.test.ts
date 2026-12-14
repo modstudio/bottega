@@ -317,6 +317,140 @@ test('session brief stores an ordinary validated open brief marked as written wi
   expect(writtenBody).toContain('NEXT ACTION: finish slice 2.')
 })
 
+test('session brief uses the newest keyed cursor and registered main checkout when presence is incomplete', async () => {
+  const database = migratedTestDatabase()
+  const registeredPath = '/registered/fixture'
+  database
+    .query(
+      `INSERT INTO project (record_id,name,path,stack,canon,settings)
+       VALUES (?,?,?,NULL,1,'{}')`,
+    )
+    .run(newRecordId(), 'fixture', registeredPath)
+  const open = openSession('session-cursor-address')
+  const inputs: SessionBriefInputs = {
+    session: open,
+    cursors: [
+      {
+        project: 'fixture',
+        task: 'DEV-1000',
+        workflow: 'ship-task',
+        step: 2,
+        stepSlug: 'old',
+        state: 'running',
+        awaitedQuestion: null,
+        updatedAt: '2026-12-13T11:00:00.000Z',
+      },
+      {
+        project: 'fixture',
+        task: null,
+        workflow: 'explore',
+        step: 1,
+        stepSlug: 'start',
+        state: 'running',
+        awaitedQuestion: null,
+        updatedAt: '2026-12-13T13:00:00.000Z',
+      },
+      {
+        project: 'fixture',
+        task: 'DEV-2851',
+        workflow: 'ship-task',
+        step: 3,
+        stepSlug: 'implement',
+        state: 'running',
+        awaitedQuestion: null,
+        updatedAt: '2026-12-13T12:00:00.000Z',
+      },
+    ],
+    context: [],
+    cleared: [],
+    transcriptPath: '/durable/transcript.jsonl',
+    transcriptExcerpt: 'latest work',
+  }
+  let dispatchCwd = ''
+  let written: Parameters<typeof setDoc>[0] | null = null
+
+  await writeSessionBrief(open.session, {
+    database,
+    open: () => [open],
+    gather: async () => inputs,
+    read: async () => null,
+    dispatch: async (_job, _prompt, options) => {
+      dispatchCwd = options.cwd
+      return 'run-cursor-address'
+    },
+    collect: async () => ({
+      kind: 'finished',
+      runs: [
+        {
+          requestedId: 'run-cursor-address',
+          finalId: 'run-cursor-address',
+          status: 'ok',
+          output: 'NEXT ACTION: continue.',
+          error: null,
+          exitCode: 0,
+          failureKind: null,
+          ok: true,
+          line: 'ok',
+          attempts: [],
+          observedDead: false,
+        },
+      ],
+    }),
+    write: (async (input: Parameters<typeof setDoc>[0]) => {
+      written = input
+      return { subject: input.subject, slug: input.slug } as never
+    }) as never,
+    drop: async () => [],
+  })
+
+  expect(dispatchCwd).toBe(registeredPath)
+  expect(written).toMatchObject({
+    subject: 'fixture',
+    slug: 'dev-2851',
+    title: 'Resume DEV-2851',
+  })
+  expect(written!.body).toContain('task: DEV-2851\nproject: fixture')
+  database.close()
+})
+
+test('session brief refuses incomplete presence when no open cursor has a task key', async () => {
+  const open = openSession('session-keyless')
+  let dispatchCalls = 0
+
+  await expect(
+    writeSessionBrief(open.session, {
+      database: db(),
+      open: () => [open],
+      gather: async () => ({
+        session: open,
+        cursors: [
+          {
+            project: 'fixture',
+            task: null,
+            workflow: 'explore',
+            step: 1,
+            stepSlug: 'start',
+            state: 'running',
+            awaitedQuestion: null,
+            updatedAt: '2026-12-13T12:00:00.000Z',
+          },
+        ],
+        context: [],
+        cleared: [],
+        transcriptPath: '/durable/transcript.jsonl',
+        transcriptExcerpt: 'latest work',
+      }),
+      dispatch: async () => {
+        dispatchCalls++
+        return 'unexpected'
+      },
+    }),
+  ).rejects.toThrow(
+    `compose a keyed workflow with ${PLATFORM_SLUG} workflow compose <workflow> --key <KEY>, then retry ${PLATFORM_SLUG} session brief ${open.session}`,
+  )
+  expect(dispatchCalls).toBe(0)
+})
+
 test('stale context is cleared only after the brief is stored', async () => {
   const open: OpenSession = {
     session: 'session-one',
