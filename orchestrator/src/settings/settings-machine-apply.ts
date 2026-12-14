@@ -65,9 +65,9 @@ import {
 import {
   type DeclaredMcpProject,
   declaredMcpProjectsOf,
-  renderDeclaredMcpServers,
   selectDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
+import { renderDeclaredMcpServers } from './settings-machine-declared-mcp-render.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
 import { declaredMcpGuardFindings, harnessMcpFindingDetail } from './settings-machine-mcp-guard.ts'
 import {
@@ -134,6 +134,7 @@ type Dependencies = {
   applySettings: typeof applySettingsWrite
   applyCanon: typeof applyUserCanonHomePlans
   inUseHarnesses(): string[]
+  installedMcpHarnesses(): ReadonlySet<string>
   projectPaths(): string[]
   declaredMcpProjects(): DeclaredMcpProject[]
   resolveDeclaredMcpUrl(path: string, project: string): Promise<string | undefined>
@@ -160,7 +161,7 @@ type ApplyOverrides = Partial<Dependencies> & {
 }
 
 function dependencies(
-  overrides: Partial<Dependencies> & Pick<Dependencies, 'inUseHarnesses'>,
+  overrides: Partial<Dependencies> & Pick<Dependencies, 'inUseHarnesses' | 'installedMcpHarnesses'>,
 ): Dependencies {
   const local = overrides.local ?? db(true)
   return {
@@ -416,8 +417,11 @@ async function applyDeclaredMcpServers(
 ): Promise<MachineSettingsApplyResult[]> {
   const declaredProjects = deps.declaredMcpProjects()
   const selection = selectDeclaredMcpServers(declaredProjects)
+  const httpDeclarations = selection.renderable.flatMap(({ server, owner }) =>
+    server.kind === 'http' ? [{ server, owner }] : [],
+  )
   const resolutions = await Promise.all(
-    selection.renderable.map(async ({ server, owner }) => ({
+    httpDeclarations.map(async ({ server, owner }) => ({
       declaration: server,
       url: await deps.resolveDeclaredMcpUrl(server.url, owner),
     })),
@@ -429,12 +433,6 @@ async function applyDeclaredMcpServers(
     ),
   )
   const results: MachineSettingsApplyResult[] = [
-    ...selection.skipped.map(({ server }) => ({
-      target: `MCP declared ${server.name}`,
-      outcome: 'skipped' as const,
-      detail: 'stdio declarations are outside the interactive Claude Code and Codex renderer',
-      changed: false,
-    })),
     ...refused.map(({ declaration }) =>
       refusal(
         `MCP declared ${declaration.name}`,
@@ -442,16 +440,25 @@ async function applyDeclaredMcpServers(
       ),
     ),
   ]
+  const installed = deps.installedMcpHarnesses()
   const rendered = renderDeclaredMcpServers({
     environment: deps.environment,
     projects: declaredProjects,
     selection,
     resolved,
+    installedHarnesses: installed,
     check,
-  }).map(
+  })
+  const renderedResults = rendered.map(
     (result): MachineSettingsApplyResult => ({
       target: result.target,
-      outcome: result.refused ? 'refused' : result.changed ? 'applied' : 'current',
+      outcome: result.refused
+        ? 'refused'
+        : result.skipped
+          ? 'skipped'
+          : result.changed
+            ? 'applied'
+            : 'current',
       ...(result.detail
         ? { detail: result.detail }
         : result.changed && check
@@ -470,7 +477,7 @@ async function applyDeclaredMcpServers(
         }),
       )
     : []
-  return [...results, ...rendered, ...warnings]
+  return [...results, ...renderedResults, ...warnings]
 }
 
 function unmatchedDropDetail(drops: { list: string; rule: string }[]): string | undefined {
@@ -481,6 +488,7 @@ function unmatchedDropDetail(drops: { list: string; rule: string }[]): string | 
 function assertMachineSettingsWriteAuthority(
   environment: NodeJS.ProcessEnv,
   database: Database,
+  checkoutPaths: readonly string[],
   overrides: Pick<
     ApplyOverrides,
     | 'runningFromRegisteredMainCheckout'
@@ -493,6 +501,7 @@ function assertMachineSettingsWriteAuthority(
   const targetHomes = [
     claudeHomeFromEnvironment(environment),
     ...userCanonHomesFromEnvironment(environment, runsDirectory).map((home) => home.path),
+    ...checkoutPaths,
   ]
   assertCurrentMachineHomeWriteAuthority('machine settings apply', targetHomes, database, overrides)
 }
@@ -595,7 +604,7 @@ function applyUserCanon(
 
 export async function applyMachineSettings(
   input: { check: boolean },
-  overrides: ApplyOverrides & Pick<Dependencies, 'inUseHarnesses'>,
+  overrides: ApplyOverrides & Pick<Dependencies, 'inUseHarnesses' | 'installedMcpHarnesses'>,
 ): Promise<MachineSettingsApplyResult[]> {
   const workerProcess =
     overrides.workerProcess ?? (() => isOrchWorkerProcess(process.env, process.pid))
@@ -606,10 +615,15 @@ export async function applyMachineSettings(
   }
   const environment = overrides.environment ?? process.env
   const local = overrides.local ?? db()
-  if (!input.check) {
-    assertMachineSettingsWriteAuthority(environment, local, overrides)
-  }
   const deps = dependencies({ ...overrides, environment, local, workerProcess })
+  if (!input.check) {
+    const installed = deps.installedMcpHarnesses()
+    const checkoutPaths =
+      installed.has('grok') || installed.has('opencode')
+        ? deps.declaredMcpProjects().map(({ path }) => path)
+        : []
+    assertMachineSettingsWriteAuthority(environment, local, checkoutPaths, overrides)
+  }
   const stateDirectory = resolveStatePaths(deps.environment).orchestratorDirectory
   mkdirSync(stateDirectory, { recursive: true, mode: 0o700 })
   const lease = tryKernelLease(join(stateDirectory, 'settings-apply.lock'), true)

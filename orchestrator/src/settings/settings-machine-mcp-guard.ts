@@ -3,6 +3,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { parse as parseToml } from '@decimalturn/toml-patch'
+import { parse as parseYaml } from 'yaml'
 import {
   credentialArgumentIndexes,
   hasEnvironmentLaunchReference,
@@ -94,9 +95,17 @@ function scanServer(
       })
     }
   }
-  const args = Array.isArray(config.args)
-    ? config.args.filter((value): value is string => typeof value === 'string')
+  const commandArray = Array.isArray(config.command)
+    ? config.command.filter((value): value is string => typeof value === 'string')
     : []
+  const explicitArgs = Array.isArray(config.args)
+    ? config.args.filter((value): value is string => typeof value === 'string')
+    : null
+  const args = explicitArgs ?? commandArray.slice(1)
+  const argumentField = (index: number) =>
+    explicitArgs
+      ? `${prefix}.${server}.args[${index}]`
+      : `${prefix}.${server}.command[${index + 1}]`
   for (const index of credentialArgumentIndexes(args)) {
     const value = args[index]!
     if (!hasMcpReference(value) && !hasEnvironmentLaunchReference(value)) {
@@ -104,18 +113,27 @@ function scanServer(
         code: 'mcp.harness-credential-literal',
         file,
         server,
-        field: `${prefix}.${server}.args[${index}]`,
+        field: argumentField(index),
       })
     }
   }
-  const launch = [typeof config.command === 'string' ? config.command : '', ...args]
+  const command =
+    typeof config.command === 'string'
+      ? config.command
+      : typeof config.cmd === 'string'
+        ? config.cmd
+        : (commandArray[0] ?? '')
+  const launch = [command, ...args]
   launch.forEach((value, index) => {
     if (!hasEnvironmentLaunchReference(value)) return
     findings.push({
       code: 'mcp.harness-env-reference',
       file,
       server,
-      field: index === 0 ? `${prefix}.${server}.command` : `${prefix}.${server}.args[${index - 1}]`,
+      field:
+        index === 0
+          ? `${prefix}.${server}.${typeof config.cmd === 'string' ? 'cmd' : 'command'}`
+          : argumentField(index - 1),
     })
   })
   return findings
@@ -142,13 +160,19 @@ function scanScope(input: {
   })
 }
 
-function readObject(path: string, format: 'json' | 'toml'): StoreRead {
+function readObject(path: string, format: 'json' | 'toml' | 'yaml'): StoreRead {
   if (!existsSync(path)) return { status: 'missing' }
   try {
     const source = readFileSync(path, 'utf8')
     return {
       status: 'readable',
-      value: object(format === 'json' ? JSON.parse(source) : parseToml(source)),
+      value: object(
+        format === 'json'
+          ? JSON.parse(source)
+          : format === 'toml'
+            ? parseToml(source)
+            : parseYaml(source),
+      ),
     }
   } catch {
     return { status: 'unreadable' }
@@ -157,6 +181,26 @@ function readObject(path: string, format: 'json' | 'toml'): StoreRead {
 
 function unreadableFinding(path: string): UnreadableHarnessMcpFinding {
   return { code: 'mcp.harness-store-unreadable', file: path }
+}
+
+function scanPlannedStore(input: {
+  path: string
+  format: 'json' | 'toml' | 'yaml'
+  prefix: string
+  servers: (root: JsonObject) => unknown
+  managed: ReadonlySet<string>
+  expected: readonly string[]
+}): HarnessMcpFinding[] {
+  const store = readObject(input.path, input.format)
+  if (store.status === 'unreadable') return [unreadableFinding(input.path)]
+  if (store.status === 'missing') return []
+  return scanScope({
+    file: input.path,
+    prefix: input.prefix,
+    servers: input.servers(store.value),
+    managed: input.managed,
+    expected: new Set(input.expected),
+  })
 }
 
 /** Scans every MCP store in the renderer's placement plan without exposing values. */
@@ -201,16 +245,35 @@ export function harnessMcpFindings(plan: HarnessMcpStorePlan): HarnessMcpFinding
       }),
     )
   }
-  const codex = readObject(plan.codex.path, 'toml')
-  if (codex.status === 'unreadable') findings.push(unreadableFinding(plan.codex.path))
-  if (codex.status === 'readable') {
+  findings.push(
+    ...scanPlannedStore({
+      path: plan.codex.path,
+      format: 'toml',
+      prefix: 'mcp_servers',
+      servers: (root) => root.mcp_servers,
+      managed,
+      expected: plan.codex.names,
+    }),
+  )
+  findings.push(
+    ...scanPlannedStore({
+      path: plan.goose.path,
+      format: 'yaml',
+      prefix: 'extensions',
+      servers: (root) => root.extensions,
+      managed,
+      expected: plan.goose.names,
+    }),
+  )
+  for (const store of plan.checkouts) {
     findings.push(
-      ...scanScope({
-        file: plan.codex.path,
-        prefix: 'mcp_servers',
-        servers: codex.value.mcp_servers,
+      ...scanPlannedStore({
+        path: store.path,
+        format: store.harness === 'grok' ? 'toml' : 'json',
+        prefix: store.harness === 'grok' ? 'mcp_servers' : 'mcp.servers',
+        servers: (root) => (store.harness === 'grok' ? root.mcp_servers : object(root.mcp).servers),
         managed,
-        expected: new Set(plan.codex.names),
+        expected: store.names,
       }),
     )
   }

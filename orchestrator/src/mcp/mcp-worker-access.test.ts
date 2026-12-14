@@ -55,13 +55,18 @@ test('worker connect policy cannot exceed the recorded job', () => {
     environment: { BOTTEGA_RUN_ID: 'run-a' },
     run: () => worker(job),
   })
-  expect(() => assertWorkerMcpConnectPolicy(null, dependencies('review-lens'))).toThrow(
+  expect(() => assertWorkerMcpConnectPolicy(null, undefined, dependencies('review-lens'))).toThrow(
     'worker MCP connect requires --policy',
   )
-  expect(() => assertWorkerMcpConnectPolicy('writer', dependencies('review-lens'))).toThrow(
-    'does not write the repository and may not use --policy writer',
-  )
-  expect(assertWorkerMcpConnectPolicy('writer', dependencies('implement'))?.number).toBe(41)
+  expect(() =>
+    assertWorkerMcpConnectPolicy('writer', '/trees/alpha', dependencies('review-lens')),
+  ).toThrow('does not write the repository and may not use --policy writer')
+  expect(() =>
+    assertWorkerMcpConnectPolicy('reader', undefined, dependencies('implement')),
+  ).toThrow("pass --tree <this run's recorded worktree>")
+  expect(
+    assertWorkerMcpConnectPolicy('writer', '/trees/alpha', dependencies('implement'))?.number,
+  ).toBe(41)
 })
 
 test('a project without declarations receives no declared worker grants', () => {

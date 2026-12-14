@@ -1,11 +1,12 @@
 // concern: settings-machine-declared-mcp
-/** Renders declared HTTP MCP servers into the interactive Claude Code and Codex stores. */
+/** Places declared MCP servers and coordinates the interactive harness stores. */
 
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/toml-patch'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
+import { MCP_CHECKOUT_CONFIG_PATHS } from '../git/git-info-exclude.ts'
 import type { Project } from '../project/projects.ts'
 import { stableMcpServers } from '../setup/setup-mcp.ts'
 
@@ -24,6 +25,14 @@ export type HarnessMcpStorePlan = {
   }
   projectFiles: string[]
   codex: { path: string; names: string[] }
+  goose: { path: string; names: string[] }
+  checkouts: Array<{
+    checkout: string
+    harness: 'grok' | 'opencode'
+    relative: string
+    path: string
+    names: string[]
+  }>
 }
 
 /** Read register projects into the renderer's declaration shape in one place. */
@@ -42,20 +51,18 @@ export type DeclaredMcpPlacement = {
   codex: McpServerDeclaration[]
 }
 
-export type SelectedDeclaredMcpServers = {
-  renderable: Array<{ owner: string; server: Extract<McpServerDeclaration, { kind: 'http' }> }>
-  skipped: Array<{ owner: string; server: Extract<McpServerDeclaration, { kind: 'stdio' }> }>
-}
+export type OwnedDeclaredMcpServer = { owner: string; server: McpServerDeclaration }
 
-/** Select the declarations owned by this HTTP-only renderer once for resolution and placement. */
+export type SelectedDeclaredMcpServers = { renderable: OwnedDeclaredMcpServer[] }
+
+/** Select every declaration once for shared placement across harnesses. */
 export function selectDeclaredMcpServers(
   projects: readonly DeclaredMcpProject[],
 ): SelectedDeclaredMcpServers {
-  const selected: SelectedDeclaredMcpServers = { renderable: [], skipped: [] }
+  const selected: SelectedDeclaredMcpServers = { renderable: [] }
   for (const { name: owner, declarations } of projects) {
     for (const server of declarations) {
-      if (server.kind === 'http') selected.renderable.push({ owner, server })
-      else selected.skipped.push({ owner, server })
+      selected.renderable.push({ owner, server })
     }
   }
   return selected
@@ -97,6 +104,7 @@ export type DeclaredMcpRenderResult = {
   changed: boolean
   detail?: string
   refused?: boolean
+  skipped?: boolean
 }
 
 type JsonObject = Record<string, unknown>
@@ -120,6 +128,25 @@ function httpEntries(servers: readonly ResolvedServer[]): JsonObject {
       name,
       { type: 'http', url, headersHelper: MCP_HEADERS_HELPER },
     ]),
+  )
+}
+
+function declarationEntries(
+  servers: readonly McpServerDeclaration[],
+  resolved: ReadonlyMap<string, ResolvedServer>,
+): JsonObject {
+  return Object.fromEntries(
+    servers.flatMap((server) => {
+      if (server.kind === 'stdio')
+        return [
+          [
+            server.name,
+            { type: 'stdio', command: PLATFORM_SLUG, args: ['mcp', 'connect', server.name] },
+          ],
+        ]
+      const target = resolved.get(server.name)
+      return target ? Object.entries(httpEntries([target])) : []
+    }),
   )
 }
 
@@ -156,12 +183,7 @@ function renderClaudeUserAndLocal(input: {
   root.mcpServers = mergeManagedServerMap(
     root.mcpServers,
     managed,
-    httpEntries(
-      input.placement.user.flatMap((server) => {
-        const resolved = input.resolved.get(server.name)
-        return resolved ? [resolved] : []
-      }),
-    ),
+    declarationEntries(input.placement.user, input.resolved),
   )
   const projects = object(root.projects)
   for (const [path, value] of Object.entries(projects)) {
@@ -174,12 +196,7 @@ function renderClaudeUserAndLocal(input: {
     project.mcpServers = mergeManagedServerMap(
       project.mcpServers,
       managed,
-      httpEntries(
-        local.servers.flatMap((server) => {
-          const resolved = input.resolved.get(server.name)
-          return resolved ? [resolved] : []
-        }),
-      ),
+      declarationEntries(local.servers, input.resolved),
     )
     projects[local.path] = project
   }
@@ -226,6 +243,16 @@ export function declaredMcpHarnessStorePlan(
 ): HarnessMcpStorePlan {
   const home = environment.HOME
   if (!home) throw new Error('HOME is required to locate the Claude home')
+  const checkouts = placement.local.flatMap((local) => {
+    const names = [...placement.user, ...local.servers].map(({ name }) => name)
+    return MCP_CHECKOUT_CONFIG_PATHS.map((relative) => ({
+      checkout: local.path,
+      harness: relative.startsWith('.grok') ? ('grok' as const) : ('opencode' as const),
+      relative,
+      path: join(local.path, relative),
+      names,
+    }))
+  })
   return {
     managedNames: placement.managedNames,
     claude: {
@@ -240,6 +267,11 @@ export function declaredMcpHarnessStorePlan(
       path: join(codexHome(environment), 'config.toml'),
       names: placement.codex.map(({ name }) => name),
     },
+    goose: {
+      path: join(home, '.config', 'goose', 'config.yaml'),
+      names: placement.codex.map(({ name }) => name),
+    },
+    checkouts,
   }
 }
 
@@ -258,14 +290,19 @@ function renderCodex(input: {
   const builtIn = stableMcpServers().find(({ name }) => name === MCP_SERVER_NAME)
   if (!builtIn) throw new Error(`stable MCP server ${MCP_SERVER_NAME} is missing`)
   managed.add(MCP_SERVER_NAME)
-  const desired = Object.fromEntries(
-    input.placement.codex.flatMap((server) => {
-      const resolved = input.resolved.get(server.name)
-      return resolved
-        ? [[server.name, { url: resolved.url, http_headers_helper: MCP_HEADERS_HELPER }]]
-        : []
-    }),
-  )
+  const desired: JsonObject = {}
+  for (const server of input.placement.codex) {
+    if (server.kind === 'stdio') {
+      desired[server.name] = {
+        command: PLATFORM_SLUG,
+        args: ['mcp', 'connect', server.name],
+      }
+      continue
+    }
+    const resolved = input.resolved.get(server.name)
+    if (resolved)
+      desired[server.name] = { url: resolved.url, http_headers_helper: MCP_HEADERS_HELPER }
+  }
   root.mcp_servers = mergeManagedServerMap(current, managed, {
     [MCP_SERVER_NAME]: { command: builtIn.command, args: builtIn.args },
     ...desired,
@@ -274,28 +311,35 @@ function renderCodex(input: {
   return { target: `MCP codex ${path}`, changed }
 }
 
-export function renderDeclaredMcpServers(input: {
-  environment: NodeJS.ProcessEnv
-  projects: readonly DeclaredMcpProject[]
-  selection?: SelectedDeclaredMcpServers
+export function renderClaudeCodexDeclaredMcp(input: {
+  placement: DeclaredMcpPlacement
+  stores: HarnessMcpStorePlan
   resolved: ReadonlyMap<string, ResolvedServer>
+  installedHarnesses: ReadonlySet<string>
   check: boolean
 }): DeclaredMcpRenderResult[] {
-  const placement = declaredMcpPlacement(input.projects, PLATFORM_SLUG, input.selection)
-  const stores = declaredMcpHarnessStorePlan(input.environment, placement)
+  const { placement, stores } = input
   return [
-    renderClaudeUserAndLocal({
-      path: stores.claude.path,
-      placement,
-      resolved: input.resolved,
-      check: input.check,
-    }),
-    ...removeClaudeProjectShadows(stores.projectFiles, stores.managedNames, input.check),
-    renderCodex({
-      path: stores.codex.path,
-      placement,
-      resolved: input.resolved,
-      check: input.check,
-    }),
+    ...(input.installedHarnesses.has('claude')
+      ? [
+          renderClaudeUserAndLocal({
+            path: stores.claude.path,
+            placement,
+            resolved: input.resolved,
+            check: input.check,
+          }),
+          ...removeClaudeProjectShadows(stores.projectFiles, stores.managedNames, input.check),
+        ]
+      : []),
+    ...(input.installedHarnesses.has('codex')
+      ? [
+          renderCodex({
+            path: stores.codex.path,
+            placement,
+            resolved: input.resolved,
+            check: input.check,
+          }),
+        ]
+      : []),
   ]
 }

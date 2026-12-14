@@ -8,8 +8,8 @@ import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.t
 import {
   declaredMcpHarnessStorePlan,
   declaredMcpPlacement,
-  renderDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
+import { renderDeclaredMcpServers } from './settings-machine-declared-mcp-render.ts'
 import { harnessMcpFindings } from './settings-machine-mcp-guard.ts'
 
 function server(name: string, sessions: 'project' | 'all'): McpServerDeclaration {
@@ -42,6 +42,24 @@ test('places all-session servers at user scope and owns every managed shadow nam
   expect(placement.user).toEqual([server('shared', 'all')])
   expect(placement.local).toEqual([{ path: '/projects/one', servers: [server('one', 'project')] }])
   expect(placement.managedNames).toEqual(['shared', 'one'])
+})
+
+test('one coordinator reports every uninstalled harness', () => {
+  const results = renderDeclaredMcpServers({
+    environment: { HOME: '/fixture/home', CODEX_HOME: '/fixture/codex' },
+    projects: [],
+    resolved: new Map(),
+    installedHarnesses: new Set(),
+    check: true,
+  })
+  expect(results).toEqual(
+    ['claude', 'codex', 'goose', 'grok', 'opencode'].map((harness) => ({
+      target: `MCP ${harness}`,
+      changed: false,
+      detail: `${harness} not installed`,
+      skipped: true,
+    })),
+  )
 })
 
 test('renders helpers and removes managed shadows from user, local, and project scopes', () => {
@@ -89,7 +107,7 @@ test('renders helpers and removes managed shadows from user, local, and project 
       resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
       check: true,
     })
-    expect(checked.every(({ changed }) => changed)).toBe(true)
+    expect(checked.filter(({ skipped }) => !skipped).every(({ changed }) => changed)).toBe(true)
     expect([
       readFileSync(join(root, '.claude.json'), 'utf8'),
       readFileSync(join(one, '.mcp.json'), 'utf8'),
@@ -102,7 +120,7 @@ test('renders helpers and removes managed shadows from user, local, and project 
       resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
       check: false,
     })
-    expect(results.every(({ changed }) => changed)).toBe(true)
+    expect(results.filter(({ skipped }) => !skipped).every(({ changed }) => changed)).toBe(true)
     const claude = JSON.parse(readFileSync(join(root, '.claude.json'), 'utf8'))
     expect(claude.mcpServers).toEqual({ keep: { command: 'keep' } })
     expect(claude.projects[one].mcpServers.one).toEqual({

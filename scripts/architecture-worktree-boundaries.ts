@@ -12,6 +12,7 @@ export const worktreeBoundarySpecs = [
       '../database/database-location.ts',
       '../database/db.ts',
       '../git/git-environment.ts',
+      '../git/git-info-exclude.ts',
       './worktree-types.ts',
     ],
     typeOnlyAllowed: ['./worktree.ts'],

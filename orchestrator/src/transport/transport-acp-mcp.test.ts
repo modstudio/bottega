@@ -84,6 +84,23 @@ test('the worker channel comes first, then the selected project servers in both 
   })
 })
 
+test('a writing OpenCode launch config receives only its run-scoped MCP entries', () => {
+  const servers = acpMcpServers(
+    opts({
+      agent: { name: 'opencode', harness: 'opencode' } as TransportStartOpts['agent'],
+      writingAcp: true,
+      ask: { kind: 'endpoint', url: 'http://127.0.0.1/worker' },
+      projectMcpSelection: direct,
+    }),
+  )
+  expect(servers.map(({ name }) => name)).toEqual([WORKER_MCP_SERVER_NAME, 'local', 'remote'])
+  expect(servers[0]).toMatchObject({
+    type: 'http',
+    name: WORKER_MCP_SERVER_NAME,
+    url: 'http://127.0.0.1/worker',
+  })
+})
+
 test('no run identity plus a selection gives the project servers and no worker channel', () => {
   const servers = acpMcpServers(opts({ env: {}, projectMcpSelection: direct }))
   expect(servers.map((entry) => entry.name)).toEqual(['local', 'remote'])

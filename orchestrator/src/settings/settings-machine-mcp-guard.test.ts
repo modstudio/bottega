@@ -12,8 +12,13 @@ test('scans every rendered harness store for credentials, references, and shadow
   const claudePath = join(root, '.claude.json')
   const projectPath = join(project, '.mcp.json')
   const codexPath = join(codex, 'config.toml')
+  const goosePath = join(root, '.config', 'goose', 'config.yaml')
+  const grokPath = join(project, '.grok', 'config.toml')
+  const opencodePath = join(project, 'opencode.json')
   mkdirSync(project)
   mkdirSync(codex)
+  mkdirSync(join(root, '.config', 'goose'), { recursive: true })
+  mkdirSync(join(project, '.grok'))
   writeFileSync(
     claudePath,
     JSON.stringify({
@@ -39,6 +44,12 @@ test('scans every rendered harness store for credentials, references, and shadow
     codexPath,
     '[mcp_servers.legacy]\ncommand = "server"\nargs = ["--token", "aaaabbbb.ccccdddd.eeeeffff"]\n',
   )
+  writeFileSync(goosePath, 'extensions:\n  managed:\n    cmd: server\n    args: ["${MCP_TOKEN}"]\n')
+  writeFileSync(grokPath, '[mcp_servers.managed]\ncommand = "server"\nargs = ["${MCP_TOKEN}"]\n')
+  writeFileSync(
+    opencodePath,
+    JSON.stringify({ mcp: { servers: { managed: { command: ['server', '${MCP_TOKEN}'] } } } }),
+  )
   try {
     const findings = harnessMcpFindings({
       managedNames: ['managed'],
@@ -49,6 +60,23 @@ test('scans every rendered harness store for credentials, references, and shadow
       },
       projectFiles: [projectPath],
       codex: { path: codexPath, names: ['managed'] },
+      goose: { path: goosePath, names: [] },
+      checkouts: [
+        {
+          checkout: project,
+          harness: 'grok',
+          relative: '.grok/config.toml',
+          path: grokPath,
+          names: [],
+        },
+        {
+          checkout: project,
+          harness: 'opencode',
+          relative: 'opencode.json',
+          path: opencodePath,
+          names: [],
+        },
+      ],
     })
     expect(new Set(findings.map(({ code }) => code))).toEqual(
       new Set([
@@ -70,6 +98,8 @@ test('scans every rendered harness store for credentials, references, and shadow
     )
     expect(JSON.stringify(findings)).not.toContain('fixture-value')
     expect(JSON.stringify(findings)).not.toContain('MCP_TOKEN')
+    for (const path of [goosePath, grokPath, opencodePath])
+      expect(findings.some(({ file }) => file === path)).toBe(true)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -90,6 +120,8 @@ test('reports each existing unreadable user store without exposing its contents'
         claude: { path: claudePath, topLevelNames: [], projectNames: {} },
         projectFiles: [],
         codex: { path: codexPath, names: [] },
+        goose: { path: join(root, '.config', 'goose', 'config.yaml'), names: [] },
+        checkouts: [],
       }),
     ).toEqual([
       { code: 'mcp.harness-store-unreadable', file: claudePath },

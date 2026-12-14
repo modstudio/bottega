@@ -313,9 +313,10 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
   {
     name: 'setup-in-use-harnesses-runtime-boundary',
     file: 'orchestrator/src/setup/setup-in-use-harnesses-runtime.ts',
-    allowed: ['../agent/agent-registry.ts', './harness-install-prerequisites.ts'],
+    allowed: ['../agent/agent-registry.ts', './harness-install-prerequisites.ts', './setup-mcp.ts'],
     typeOnlyAllowed: [],
-    reason: 'Keep the live harness-in-use answer owned by setup and shared by its consumers.',
+    reason:
+      'Keep live harness use and installation answers owned by setup and shared by consumers.',
   },
   {
     name: 'provider-credential-trust-boundary',

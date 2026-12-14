@@ -270,13 +270,23 @@ function sdkHttpErrorInChain(error: unknown): SdkHttpError | null {
   return null
 }
 
-function rejectedAuthorizationPath(
+function rejectedAuthorizationPaths(
   error: unknown,
   authPath: string | null,
   secretPaths: readonly string[],
-): string | null {
-  if (sdkHttpErrorInChain(error)?.status !== 401) return null
-  return authPath ?? secretPaths[0] ?? null
+): string[] {
+  if (sdkHttpErrorInChain(error)?.status !== 401) return []
+  return [...new Set([...(authPath ? [authPath] : []), ...secretPaths])]
+}
+
+function rejectedAuthorizationError(error: unknown, paths: readonly string[]): Error | null {
+  const rejectedPaths = rejectedAuthorizationPaths(error, null, paths)
+  if (!rejectedPaths.length) return null
+  const named = rejectedPaths.join(', ')
+  const remedy = rejectedPaths.map((path) => `${PLATFORM_SLUG} config set ${path}`).join(' or ')
+  return new Error(
+    `authorization from config ${rejectedPaths.length === 1 ? named : `paths ${named}`} was rejected; run ${remedy}`,
+  )
 }
 
 function authProvider(
@@ -349,6 +359,7 @@ type McpConnectDependencies = {
   authorizePolicy(
     policy: ProjectToolPolicy | null,
     environment: Record<string, string | undefined>,
+    tree?: string,
   ): void
   warn(line: string): void
   authorizeTree(tree: string, project: string): string
@@ -364,8 +375,8 @@ const mcpConnectDependencies: McpConnectDependencies = {
     return serveStdio(() => proxy.server)
   },
   environment: process.env,
-  authorizePolicy: (policy, environment) =>
-    void assertWorkerMcpConnectPolicy(policy, { environment }),
+  authorizePolicy: (policy, environment, tree) =>
+    void assertWorkerMcpConnectPolicy(policy, tree, { environment }),
   warn: (line) => console.error(line),
   authorizeTree: authorizedMcpPolicyTree,
 }
@@ -383,7 +394,6 @@ function commandPolicy(options: McpConnectOptions): ProjectToolPolicy | null {
   if (options.policy !== 'reader' && options.policy !== 'writer')
     throw new Error('--policy must be reader or writer')
   if (!options.project) throw new Error('--project is required with --policy')
-  if (!options.tree) throw new Error('--tree is required with --policy')
   return options.policy
 }
 
@@ -410,7 +420,7 @@ async function serveMcpConnect(
   dependencies: McpConnectDependencies,
 ): Promise<void> {
   const policy = commandPolicy(options)
-  dependencies.authorizePolicy(policy, dependencies.environment)
+  dependencies.authorizePolicy(policy, dependencies.environment, options.tree)
   const target = await dependencies.resolveTarget(serverName)
   if (target.kind === 'refused') throw new Error(target.message)
   const { policyProject, cwd } = connectProjects(target, options, dependencies)
@@ -430,11 +440,11 @@ async function serveMcpConnect(
   try {
     connected = await dependencies.connect(launch, environment)
   } catch (error) {
-    const rejectedPath = rejectedAuthorizationPath(error, authPath, secretPaths)
-    if (rejectedPath)
-      throw new Error(
-        `authorization from config ${rejectedPath} was rejected; run ${PLATFORM_SLUG} config set ${rejectedPath}`,
-      )
+    const rejection = rejectedAuthorizationError(error, [
+      ...(authPath ? [authPath] : []),
+      ...secretPaths,
+    ])
+    if (rejection) throw rejection
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))
   }
   const upstream = clientUpstream(connected)
