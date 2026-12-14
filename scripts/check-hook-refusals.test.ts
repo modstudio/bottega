@@ -16,14 +16,13 @@ const passable = (hook: string): HookRefusal => ({
   hook,
   subjectKind: 'branch',
   condition: 'a fixture',
-  remedy: '{bin} --override {code} override grant --subject-id {id}',
 })
 
 describe('hookRefusalFindings', () => {
   test('fails a fixture hook that refuses without a registry entry', () => {
     const findings = hookRefusalFindings({ 'orchestrator/hooks/fixture.py': DENY }, [])
     expect(findings).toEqual([
-      'orchestrator/hooks/fixture.py: can refuse but is not classified in shared/hook-refusals.json; add an entry with a subjectKind and remedy, or with a reason and no subjectKind',
+      'orchestrator/hooks/fixture.py: can refuse but is not classified in shared/hook-refusals.json; add an entry with a subjectKind, or with a reason and no subjectKind',
     ])
   })
 

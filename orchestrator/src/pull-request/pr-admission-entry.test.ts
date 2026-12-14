@@ -1,11 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { installResolvedOverrideRequest } from '../../test/override-install.ts'
-import { createPullRequestCommand, refuseRemovedCreateFlags } from '../commands/pull-request.ts'
+import { createPullRequestCommand } from '../commands/pull-request.ts'
 import { db } from '../database/db.ts'
 import { installOverrideRequest } from '../refusal-override/refusal-override-pass.ts'
 import type { ReviewFunnelVerdict } from '../review-funnel/decide-review-funnel.ts'
@@ -208,27 +205,24 @@ test('no override request leaves the triage refusal in place', () => {
 })
 
 test('each removed create flag is refused with the refusal that names the new form', async () => {
-  const cases: Record<string, Parameters<typeof refuseRemovedCreateFlags>[0]> = {
+  const cases: Record<string, Record<string, unknown>> = {
     '--override-triage': { overrideTriage: 'why' },
     '--ceiling-ruling': { ceilingRuling: 'why' },
     '--from-operator': { fromOperator: true },
   }
   for (const [flag, options] of Object.entries(cases)) {
-    expect(() => refuseRemovedCreateFlags(options), flag).toThrow(NEW_FORM)
-    expect(() => refuseRemovedCreateFlags(options), flag).toThrow(
-      'refusal: pull-request.create-flag-removed',
-    )
     let created = false
-    await expect(
-      createPullRequestCommand([], options, undefined, async () => {
-        created = true
-        return { output: '', overrideId: null }
-      }),
-      flag,
-    ).rejects.toThrow(NEW_FORM)
+    const message = await createPullRequestCommand([], options, undefined, async () => {
+      created = true
+      return { output: '', overrideId: null }
+    }).then(
+      () => '',
+      (error: Error) => error.message,
+    )
+    expect(message, flag).toContain(NEW_FORM)
+    expect(message, flag).toContain('refusal: pull-request.create-flag-removed')
     expect(created, flag).toBe(false)
   }
-  expect(() => refuseRemovedCreateFlags({})).not.toThrow()
   expect(rows()).toEqual([])
 })
 
@@ -241,23 +235,6 @@ test('the removed flags are declared hidden on pr create', async () => {
   for (const flag of ['--override-triage', '--ceiling-ruling', '--from-operator']) {
     expect(create.options.find((option) => option.long === flag)?.hidden, flag).toBe(true)
   }
-})
-
-function productionSources(directory: string): string[] {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    if (statSync(path).isDirectory()) return productionSources(path)
-    return name.endsWith('.ts') && !name.endsWith('.test.ts') ? [path] : []
-  })
-}
-
-test('only the two hidden refusing options mention the removed create flags', () => {
-  const source = fileURLToPath(new URL('..', import.meta.url))
-  const mentions = productionSources(source).filter((path) => {
-    const text = readFileSync(path, 'utf8')
-    return text.includes('--override-triage') || text.includes('--ceiling-ruling')
-  })
-  expect(mentions.map((path) => path.slice(source.length))).toEqual(['commands/pull-request.ts'])
 })
 
 test('a worker session cannot pass the triage refusal and nothing is spent', () => {

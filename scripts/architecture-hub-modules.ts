@@ -43,7 +43,7 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/refusal-pass-port.ts',
-    allowed: ['../../shared/brand.ts'],
+    allowed: ['../../shared/brand.ts', '../../shared/override-vocabulary.ts'],
   },
   {
     file: 'hub/src/caller-session.ts',
@@ -898,6 +898,7 @@ export const hubModuleSpecs = [
     file: 'hub/src/task-cli.ts',
     allowed: [
       '../../shared/brand.ts',
+      '../../shared/override-vocabulary.ts',
       '../../shared/refusal.ts',
       '../../shared/task-close-exit.ts',
       '../../shared/trackers.ts',

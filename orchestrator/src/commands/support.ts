@@ -4,6 +4,7 @@
 import { format } from 'node:util'
 import type { Command, OptionValues } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 
 export type CliFlags = {
   has(name: string): boolean
@@ -136,6 +137,14 @@ export async function drainStdout(): Promise<void> {
   while (pending.length) await Promise.all(pending.splice(0))
 }
 
+/** The entry form that passes a refusal for a session with no armed heartbeat, for a verb's help. */
+export const HEARTBEAT_UNARMED_ENTRY = renderOverrideEntry({
+  bin: PLATFORM_SLUG,
+  code: 'session.heartbeat-unarmed',
+  ruling: 'optional',
+  followedBy: 'before the command',
+})
+
 /** The help sentence that names the user's override entry for a turn refused for lack of an open workflow cursor. */
 export const unboundEntryHelp = (verb: string): string =>
-  `; a turn without its open workflow cursor is refused, and the user passes it with ${PLATFORM_SLUG} --override dispatch.unbound-run --reason "<why>" [--ruling <question id>] run ${verb} ...`
+  `; a turn without its open workflow cursor is refused, and the user passes it with ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: 'dispatch.unbound-run', ruling: 'optional', followedBy: `run ${verb} ...` })}`

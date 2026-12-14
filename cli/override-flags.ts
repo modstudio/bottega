@@ -5,18 +5,24 @@ import {
   unknownDispositionRefusal,
 } from '../orchestrator/src/refusal-override/refusal-override-vocabulary.ts'
 import { PLATFORM_SLUG } from '../shared/brand.ts'
+import {
+  OVERRIDE_FLAGS,
+  type OverrideFlagName,
+  renderOverrideEntry,
+} from '../shared/override-vocabulary.ts'
 import { refusal, renderRefusal } from '../shared/refusal.ts'
 
-export type LeadingOverrideFlags = {
-  override?: string
-  reason?: string
-  ruling?: string
-  disposition?: string
-}
+export type LeadingOverrideFlags = Partial<Record<OverrideFlagName, string>>
 
-const FLAG_NAMES = ['override', 'reason', 'ruling', 'disposition'] as const
+const FLAG_NAMES = OVERRIDE_FLAGS.map((flag) => flag.name)
 
-const WORKING_FORM = `${PLATFORM_SLUG} --override <code> --reason <why> [--ruling <question id>] [--disposition <false-positive|disproportionate>] <command>`
+const WORKING_FORM = renderOverrideEntry({
+  bin: PLATFORM_SLUG,
+  code: '<code>',
+  ruling: 'optional',
+  disposition: 'optional',
+  followedBy: '<command>',
+})
 
 /** Takes `--override`, `--reason`, `--ruling` and `--disposition` off the front of `argv`, up to the first other token. */
 export function splitLeadingOverrideFlags(

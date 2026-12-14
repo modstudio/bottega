@@ -240,7 +240,7 @@ class MainCheckoutHookTest(unittest.TestCase):
         for decision in (git, edit):
             reason = decision["permissionDecisionReason"]
             self.assertIn("override grant --code hook.main-checkout-guard", reason)
-            self.assertIn("--subject-kind checkout --subject-id " + self.main, reason)
+            self.assertIn("--subject-kind checkout --subject-id '" + self.main + "'", reason)
 
     def test_a_recorded_override_allows_each_form_and_is_asked_only_on_refusal(self):
         lookups = []

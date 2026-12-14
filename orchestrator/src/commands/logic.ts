@@ -32,8 +32,7 @@ import { registerLensCommands } from './lens.ts'
 import { registerMachineJournalCommand } from './machine-journal.ts'
 import { registerMachineStorePathCommand } from './machine-store-path.ts'
 import { registerMcpRelayCommand } from './mcp-relay-command.ts'
-import { addRemovedAgentFlags, refuseRemovedAgentFlags } from './removed-agent-flags.ts'
-import { addRemovedRunFlags, refuseRemovedRunFlags } from './removed-run-flags.ts'
+import { addRemovedFlags, refuseRemovedFlags } from './removed-flags.ts'
 import {
   answerCommandDefinition,
   continueCommandDefinition,
@@ -42,6 +41,7 @@ import {
 import {
   collect,
   describedCommand,
+  HEARTBEAT_UNARMED_ENTRY,
   log,
   productArgv,
   rawArgv,
@@ -632,7 +632,7 @@ function registerTreeCommands(program: Command): void {
 }
 
 function registerAgentCommands(program: Command, runAgentCommand?: typeof agentCommand): void {
-  addRemovedAgentFlags(
+  addRemovedFlags(
     describedCommand(program, 'agent [args...]', 'inspect and change agent registrations')
       .option('--space <slug>', 'record space for share or unshare')
       .option('--all', 'share every local agent')
@@ -662,9 +662,10 @@ function registerAgentCommands(program: Command, runAgentCommand?: typeof agentC
       .option('--enabled <value>', 'enable or disable the agent')
       .option('--reason <value>', 'record why the agent is disabled')
       .option('--fresh', 'probe again even when a passed probe result is cached'),
+    'agent set',
   ).action(async (args, options) => {
     const argv = productArgv('agent', args, options)
-    refuseRemovedAgentFlags(argv)
+    refuseRemovedFlags(options, 'agent set')
     return (runAgentCommand ?? (await import('../agent/agent-commands.ts')).agentCommand)(
       argv,
       presentation,
@@ -754,17 +755,17 @@ function registerDoCommand(program: Command): void {
     'do <job> [prompt...]',
     `dispatch a job to a routed agent${unboundEntryHelp('start')}
 
-Refuses before reserving a run when the calling session has neither an armed heartbeat nor a heartbeat start recorded in the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.`,
+Refuses before reserving a run when the calling session has neither an armed heartbeat nor a heartbeat start recorded in the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: ${HEARTBEAT_UNARMED_ENTRY}.`,
   )
   for (const option of ORCH_DO_OPTIONS) {
     if ('name' in option && option.name === 'deliverable')
       doVerb.addOption(collectedOption(option.flags, option.description))
     else doVerb.option(option.flags, option.description)
   }
-  addRemovedRunFlags(doVerb)
-  doVerb.action(async (_job, _prompt, _options, command) => {
+  addRemovedFlags(doVerb, 'run start')
+  doVerb.action(async (_job, _prompt, options, command) => {
     const argv = rawArgv(command)
-    refuseRemovedRunFlags(argv, 'run start')
+    refuseRemovedFlags(options, 'run start')
     await doCommand(argv, {
       error: console.error,
       printRunId: (id) => write(`${formatReference('run', id)}\n`),
@@ -935,8 +936,8 @@ export function register(program: Command, dependencies: LogicDependencies = {})
   describedCommand(program, 'wait <ids...>', 'wait for runs to reach a terminal state')
     .option('--timeout <value>', 'stop waiting after this duration')
     .action(async (ids, options) => waitByIdentifiers(ids, options))
-  retryCommandDefinition(program).action((id, options, command) => {
-    refuseRemovedRunFlags(rawArgv(command), 'run retry')
+  retryCommandDefinition(program).action((id, options) => {
+    refuseRemovedFlags(options, 'run retry')
     return retryCommand(
       localRunId(id),
       { agent: options.agent, model: options.model, flags: runFlags(options) },
@@ -948,7 +949,7 @@ export function register(program: Command, dependencies: LogicDependencies = {})
     answerByIdentifier(id, message, command, options),
   )
   continueCommandDefinition(program).action(async (_id, _message, options, command) => {
-    refuseRemovedRunFlags(rawArgv(command), 'run continue')
+    refuseRemovedFlags(options, 'run continue')
     const parsed = parseContinueArgs(rawArgv(command).slice(1), CONTINUE_USAGE)
     const defaultFindings = (await import('../review/review-continuation-findings.ts'))
       .continuationFindingsForRun

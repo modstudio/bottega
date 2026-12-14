@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
+import re
 import subprocess
 
 from hook_paths import bottega_bin, configured_bottega_bin
@@ -17,6 +17,16 @@ from hook_paths import bottega_bin, configured_bottega_bin
 GRANT_BIN = "bottega"
 REGISTRY_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "shared", "hook-refusals.json")
 LOOKUP_TIMEOUT_SECONDS = 10
+
+
+def registry_forms(path: str = REGISTRY_PATH) -> dict | None:
+    """The registry's top-level grant form template, or None when it cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            registry = json.load(handle)
+        return {"grantForm": registry["grantForm"]}
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def registry_entry(code: str, path: str = REGISTRY_PATH) -> dict | None:
@@ -41,27 +51,33 @@ def entry_binary(env=None) -> str:
     return bottega_bin()
 
 
+def shell_word(value: str) -> str:
+    """One POSIX shell word for a value, written as the TypeScript renderer writes it; a `<placeholder>` stays bare."""
+    if re.fullmatch(r"<[a-z ]+>", value):
+        return value
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
 def grant_command(code: str, subject_id: str, path: str = REGISTRY_PATH) -> str:
-    """The exact `override grant` command for this refusal and subject, from the registry template."""
+    """The exact `override grant` command for this refusal and subject, from the registry grant form."""
+    forms = registry_forms(path)
+    if not forms:
+        return ""
     entry = registry_entry(code, path)
-    quoted_id = shlex.quote(subject_id)
-    if not entry or not entry.get("remedy"):
-        return (
-            f"{GRANT_BIN} --override {code} --reason <why the refusal does not apply> "
-            f"override grant --code {code} --subject-kind <kind> --subject-id {quoted_id}"
-        )
+    kind = (entry.get("subjectKind") if entry else None) or "<kind>"
     return (
-        entry["remedy"]
+        forms["grantForm"]
         .replace("{bin}", GRANT_BIN)
         .replace("{code}", code)
-        .replace("{kind}", entry.get("subjectKind") or "")
-        .replace("{id}", quoted_id)
+        .replace("{kind}", kind)
+        .replace("{id}", shell_word(subject_id))
     )
 
 
 def entry_line(code: str, subject_id: str) -> str:
     """The line a denial adds so the refusal names the override entry."""
-    return f"to pass it once through the override entry: {grant_command(code, subject_id)}"
+    command = grant_command(code, subject_id) or f"{GRANT_BIN} override grant --help"
+    return f"to pass it once through the override entry: {command}"
 
 
 def override_passes(code: str, subject_kind: str, subject_id: str, run=subprocess.run) -> bool:

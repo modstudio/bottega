@@ -95,6 +95,7 @@ export const cliModules = [
     allowed: [
       'orchestrator/src/refusal-override/refusal-override-vocabulary.ts',
       'shared/brand.ts',
+      'shared/override-vocabulary.ts',
       'shared/refusal.ts',
     ],
   },
@@ -115,7 +116,10 @@ export const cliModules = [
     file: 'cli/storage-report.ts',
     allowed: ['shared/storage-lifecycle.ts'],
   },
-  { file: 'cli/routes.ts', allowed: ['shared/task-close-exit.ts'] },
+  {
+    file: 'cli/routes.ts',
+    allowed: ['shared/override-vocabulary.ts', 'shared/task-close-exit.ts'],
+  },
   {
     file: 'cli/routes.test.ts',
     allowed: [

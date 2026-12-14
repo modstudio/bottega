@@ -3,12 +3,12 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
-  grantPassCommand,
   HOOK_REFUSALS,
   type HookRefusal,
   hasGrantForm,
   hookGrantCommand,
 } from '../../../shared/hook-refusals.ts'
+import { renderGrantForm } from '../../../shared/override-vocabulary.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { recordRequestedPass } from './refusal-override-pass.ts'
 import {
@@ -91,7 +91,7 @@ function plainRefusal(request: GrantRequest): Refusal {
     `refusing to grant a pass of ${code} on ${subjectKind}:${subjectId}: no override was given`,
     {
       kind: 'edit',
-      text: `rerun as ${grantPassCommand({ bin: PLATFORM_SLUG, code, subjectKind, subjectId })}; add --ruling <question id> when the user confirmed it`,
+      text: `rerun as ${renderGrantForm({ bin: PLATFORM_SLUG, code, subjectKind, subjectId })}; add --ruling <question id> when the user confirmed it`,
     },
   )
 }

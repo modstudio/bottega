@@ -40,21 +40,23 @@ class HookOverrideTest(unittest.TestCase):
         self.assertEqual(
             command,
             "bottega --override hook.main-checkout-guard --reason <why the refusal does not apply> "
-            "override grant --code hook.main-checkout-guard --subject-kind checkout --subject-id /repo",
+            "override grant --code hook.main-checkout-guard --subject-kind checkout --subject-id '/repo'",
         )
 
     def test_the_grant_command_quotes_a_subject_id_with_a_space_and_a_quote(self):
         command = hook_override.grant_command("hook.main-checkout-guard", "/my repo/it's")
-        self.assertTrue(command.endswith("--subject-id '/my repo/it'\"'\"'s'"))
+        self.assertTrue(command.endswith("--subject-id '/my repo/it'\\''s'"))
 
-    def test_the_fallback_keeps_the_subject_kind_and_the_template_command_name(self):
+    def test_a_placeholder_subject_stays_bare(self):
+        command = hook_override.grant_command("hook.delegation-blocked", "<session id>")
+        self.assertTrue(command.endswith("--subject-id <session id>"))
+
+    def test_an_unreadable_registry_leaves_the_entry_line_pointing_at_help(self):
         with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "empty.json")
-            with open(path, "w") as handle:
-                json.dump({"entries": []}, handle)
-            fallback = hook_override.grant_command("hook.x", "a b", path)
-        template = hook_override.grant_command("hook.main-checkout-guard", "a b")
-        self.assertEqual(fallback.split()[0], template.split()[0])
+            self.assertEqual(hook_override.grant_command("hook.x", "a", os.path.join(folder, "none.json")), "")
+
+    def test_an_unknown_code_keeps_the_placeholder_kind_and_the_template_command_name(self):
+        fallback = hook_override.grant_command("hook.x", "a b")
         self.assertEqual(
             fallback,
             "bottega --override hook.x --reason <why the refusal does not apply> "

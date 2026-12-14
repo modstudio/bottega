@@ -263,6 +263,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     '../../../shared/reference.ts',
     '../commands/do-options.ts',
     '../commands/pull-request.ts',
+    '../commands/removed-flags.ts',
     '../commands/support.ts',
     '../dispatch/dispatch-cli-service.ts',
     './workflow-command-arguments.ts',

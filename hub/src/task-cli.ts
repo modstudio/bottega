@@ -1,6 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import {
+  REMOVED_OVERRIDE_FLAGS,
+  renderOverrideEntry,
+  renderRemovedFlagRefusal,
+} from '../../shared/override-vocabulary.ts'
 import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../../shared/task-close-exit.ts'
 import { ARRAY_MCP_STATUS_WRITE_CONFIRM } from '../../shared/trackers.ts'
@@ -99,19 +104,29 @@ function taskBody(options: TaskOptions): string | undefined {
   return options.body === undefined ? undefined : required(options, 'body')
 }
 
+/** The row the shared vocabulary keeps for the removed `--allow-duplicate`. */
+const REMOVED_ALLOW_DUPLICATE = REMOVED_OVERRIDE_FLAGS.find((row) =>
+  row.verbs.includes('task new'),
+)!
+const removedAllowDuplicateOption = (): Option =>
+  new Option(REMOVED_ALLOW_DUPLICATE.flag).hideHelp()
+
 /** Refuses the removed `--allow-duplicate`, naming the entry form that replaces it. Passes nothing. */
 function refuseRemovedAllowDuplicate(options: TaskOptions): void {
   if (options.allowDuplicate === undefined) return
+  const row = REMOVED_ALLOW_DUPLICATE
+  const rendered = renderRemovedFlagRefusal({
+    bin: PLATFORM_SLUG,
+    verb: 'task new',
+    used: [row],
+    remedy: refusalPass().remedy(row.passes).text,
+  })
   throw new Error(
     renderRefusal(
-      refusal(
-        'task.allow-duplicate-removed',
-        'refusing --allow-duplicate on task new: it was removed and passes nothing',
-        {
-          kind: 'edit',
-          text: `${refusalPass().remedy('task.possible-duplicate').text}; for example ${PLATFORM_SLUG} --override task.possible-duplicate --reason "<why>" task new ...`,
-        },
-      ),
+      refusal('task.allow-duplicate-removed', rendered.condition, {
+        kind: 'edit',
+        text: rendered.remedy,
+      }),
     ),
   )
 }
@@ -228,13 +243,13 @@ function registerTaskCreationCommands(task: Command): void {
     task
       .command('new')
       .description(
-        `create a task in its configured destination; a possible duplicate passes only through ${PLATFORM_SLUG} --override task.possible-duplicate --reason <why> task new ...`,
+        `create a task in its configured destination; a possible duplicate passes only through ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: 'task.possible-duplicate', followedBy: 'task new ...' })}`,
       )
       .option('--project <X>', 'name the task project')
       .option('--title <text>', 'set the task title')
       .option('--status <Y>', 'set the initial task status')
       .option('--parent <key>', 'set the parent task key')
-      .addOption(new Option('--allow-duplicate [reason]').hideHelp()),
+      .addOption(removedAllowDuplicateOption()),
   ).action(async (_options, command) => {
     refuseRemovedAllowDuplicate(taskOptions(command))
     open()

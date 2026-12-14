@@ -32,12 +32,9 @@ Merge\ *|fixup!*|squash!*) ;;
     else
       echo "commit-msg: subject must contain a DEV-<digits> task key" >&2
       echo "commit-msg: bottega task new --project bottega --title \"...\"" >&2
-      if [ -n "$branch" ]; then
-        branch_arg="'$(printf '%s' "$branch" | sed "s/'/'\\\\''/g")'"
-      else
-        branch_arg='<branch>'
-      fi
-      echo "commit-msg: to pass it once through the override entry: bottega --override hook.commit-subject-key --reason <why the refusal does not apply> override grant --code hook.commit-subject-key --subject-kind branch --subject-id $branch_arg" >&2
+      # Echo what the override check prints for this branch; its second line is the grant form, so
+      # this hook spells no override form of its own. A lookup that cannot run prints nothing.
+      "$main_checkout/bin/bottega" override check --code hook.commit-subject-key --subject-kind branch --subject-id "${branch:-<branch>}" 2>&1 | sed '1d; s/^/commit-msg: to pass it once through the override entry: /' >&2 || true
       status=1
     fi
   fi

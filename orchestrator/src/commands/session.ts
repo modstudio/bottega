@@ -4,7 +4,8 @@
 import { type Command, InvalidArgumentError, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
-import { collect, log } from './support.ts'
+import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
+import { collect, HEARTBEAT_UNARMED_ENTRY, log } from './support.ts'
 
 async function repairAskingTurnsBeforeServiceRead(): Promise<void> {
   const { db, storeWritesRefused } = await import('../database/db.ts')
@@ -219,7 +220,7 @@ export function register(program: Command): void {
   session
     .command('close-out')
     .description(
-      `release and verify everything one session owns\n\nRefuses when the session has live runs or queued or running landings but has neither an armed heartbeat nor a heartbeat start from the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: ${PLATFORM_SLUG} --override session.heartbeat-unarmed --reason "<why>" [--ruling <question id>] before the command.`,
+      `release and verify everything one session owns\n\nRefuses when the session has live runs or queued or running landings but has neither an armed heartbeat nor a heartbeat start from the last 15 minutes. Arm the command supplied at session start, then retry. The refusal is passed only by the user's override entry: ${HEARTBEAT_UNARMED_ENTRY}.`,
     )
     .option('--session <id>', 'select a session other than the calling harness session')
     .option('--dry-run', 'report releases without changing anything')
@@ -241,7 +242,7 @@ export function register(program: Command): void {
   session
     .command('adopt <session>')
     .description(
-      `take over another session's run chains; an owner whose process cannot be established is passed only by the user's override entry: ${PLATFORM_SLUG} --override session.adopt-owner-unproven --reason "<why>" [--ruling <question id>] session adopt <session> --reason <text>`,
+      `take over another session's run chains; an owner whose process cannot be established is passed only by the user's override entry: ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: 'session.adopt-owner-unproven', ruling: 'optional', followedBy: 'session adopt <session> --reason <text>' })}`,
     )
     .requiredOption('--reason <text>', 'record why this session is taking ownership')
     .option('--cut-off', 'adopt when every owner process is gone but last_seen is recent')

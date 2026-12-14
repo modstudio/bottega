@@ -7,11 +7,21 @@
 // Declared as NOT override-shaped, so never matched: plain `--force` (destructive confirmation),
 // `--operator` and `--from-operator` (attribution). Override-shaped means a name matching
 // OVERRIDE_SHAPE after an MCP snake_case key is turned into kebab-case.
+//
+// The vocabulary in shared/override-vocabulary.ts is the one definition of the flags, the removed
+// flags and the entry form. Outside it, a literal spelling the entry form (`--override <code>
+// --reason ...`), a literal equal to a live flag declaration, a removed flag name as a literal,
+// and an array listing two or more live or removed flag names are findings too.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
 import { PASSABLE_REFUSAL_CODES } from '../orchestrator/src/refusal-override/refusal-override-policy.ts'
+import {
+  OVERRIDE_FLAGS,
+  overrideFlagDeclaration,
+  REMOVED_OVERRIDE_FLAGS,
+} from '../shared/override-vocabulary.ts'
 import { ratchetDecision } from '../shared/ratchet.ts'
 import {
   isRefusalCall,
@@ -33,25 +43,34 @@ const OVERRIDE_SHAPE = /override|bypass|allow-|force-/
 /** Identifiers of removed client-supplied bypass strings; none may reappear outside the removed-flag registry. */
 const REMOVED_BYPASS_IDENTIFIERS: ReadonlySet<string> = new Set(['forceInject'])
 
-/** Files whose option names are not counted; each entry says why. A `.command('override')` is counted in every file but the override entry and the removed-verb stub. */
-const ALLOWED_FILES: readonly string[] = [
-  // hidden removed `--allow-duplicate`, declared only to refuse it and pass nothing
-  'hub/src/task-cli.ts',
-  // removed-flag refusals: declare the retired flag only to refuse it, passing nothing
-  'orchestrator/src/commands/removed-run-flags.ts',
-  'orchestrator/src/commands/removed-agent-flags.ts',
-  // removed-flag refusals for doc set, machine migrate and project add|set: declare each retired flag only to refuse it
-  'orchestrator/src/commands/removed-bypass-flags.ts',
-]
+/** The one file that defines the override flags, the removed flags and the entry form; the form checks skip it. */
+const VOCABULARY_FILE = 'shared/override-vocabulary.ts'
+/** `--from-operator` stays a live attribution flag on other verbs, so only its row in the table names it. */
+const ATTRIBUTION_FLAGS: ReadonlySet<string> = new Set(['--from-operator'])
+/** A literal that spells the entry form: the override flag, a code or placeholder (a dot, an angle bracket or a template expression), then the reason flag. */
+const ENTRY_FORM = /--override\s+\S*[.<\0]\S*\s+--reason/
+const LIVE_DECLARATIONS: ReadonlySet<string> = new Set(
+  OVERRIDE_FLAGS.filter((flag) => flag.name !== 'reason').map(overrideFlagDeclaration),
+)
+const LIVE_NAMES: ReadonlySet<string> = new Set(OVERRIDE_FLAGS.map((flag) => `--${flag.name}`))
+const REMOVED_NAMES: ReadonlySet<string> = new Set(
+  REMOVED_OVERRIDE_FLAGS.map((row) => row.flag.split(' ')[0]!).filter(
+    (name) => !ATTRIBUTION_FLAGS.has(name),
+  ),
+)
+/** Every form finding needs one of these flag names in the text, so a file without any is not parsed again. */
+const MENTIONS_A_FLAG = new RegExp(
+  `--(?:${[...LIVE_NAMES, ...REMOVED_NAMES].map((name) => name.slice(2)).join('|')})`,
+)
+const REMOVED_NAME = new RegExp(
+  `(?:^|[\\s'"\`])(?:${[...REMOVED_NAMES].map((name) => name.replaceAll('-', '\\-')).join('|')})(?=$|[\\s=,;.)'"\`<])`,
+)
 
 type OverridePathFinding = { file: string; line: number; name: string }
 type OverridePathFindings = {
   options: OverridePathFinding[]
   remedies: OverridePathFinding[]
-}
-
-function allowed(file: string): boolean {
-  return ALLOWED_FILES.includes(file)
+  forms: OverridePathFinding[]
 }
 
 function stringLiteral(node: ts.Node | undefined): string | null {
@@ -112,19 +131,19 @@ function overrideCommandFinding(
     : []
 }
 
-function optionFindings(file: string, text: string, skipNames: boolean): OverridePathFinding[] {
+function optionFindings(file: string, text: string): OverridePathFinding[] {
   const scoped = optionScope(file)
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   const found: OverridePathFinding[] = []
   const visit = (node: ts.Node): void => {
-    if (!skipNames && scoped && (ts.isCallExpression(node) || ts.isNewExpression(node))) {
+    if (scoped && (ts.isCallExpression(node) || ts.isNewExpression(node))) {
       const option = declaredOption(node)
       const literal = node.arguments?.[0]
       if (option && literal) found.push(...nameFinding(file, source, literal, `--${option}`))
     }
-    const key = skipNames ? null : mcpKeyCandidate(file, node)
+    const key = mcpKeyCandidate(file, node)
     if (key) found.push(...nameFinding(file, source, node, `--${key.replaceAll('_', '-')}`))
-    if (!skipNames && ts.isIdentifier(node) && REMOVED_BYPASS_IDENTIFIERS.has(node.text))
+    if (ts.isIdentifier(node) && REMOVED_BYPASS_IDENTIFIERS.has(node.text))
       found.push({ file, line: lineOf(source, node), name: node.text })
     found.push(...overrideCommandFinding(file, source, node))
     ts.forEachChild(node, visit)
@@ -155,25 +174,68 @@ function remedyFindings(file: string, text: string, codes: ReadonlySet<string>) 
   return found
 }
 
+/** The text a literal spells; a template's expressions stand as a NUL so a form split across them still reads in order. */
+function literalText(node: ts.Node): string | null {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text
+  if (ts.isTemplateExpression(node))
+    return node.head.text + node.templateSpans.map((span) => `\0${span.literal.text}`).join('')
+  return null
+}
+
+function listedNames(node: ts.ArrayLiteralExpression, names: ReadonlySet<string>): number {
+  const found = new Set<string>()
+  for (const element of node.elements) {
+    const text = ts.isStringLiteral(element) ? element.text.split(' ')[0]! : null
+    if (text && names.has(text)) found.add(text)
+  }
+  return found.size
+}
+
+/** A literal that spells the entry form, a live flag declaration or a removed flag, and an array listing two of either kind of name, outside the vocabulary. */
+function formFindings(file: string, text: string): OverridePathFinding[] {
+  if (!MENTIONS_A_FLAG.test(text)) return []
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const found: OverridePathFinding[] = []
+  const add = (node: ts.Node, name: string): number =>
+    found.push({ file, line: lineOf(source, node), name })
+  const visit = (node: ts.Node): void => {
+    const spelled = literalText(node)
+    if (spelled !== null) {
+      if (ENTRY_FORM.test(spelled)) add(node, 'entry form literal')
+      else if (LIVE_DECLARATIONS.has(spelled)) add(node, 'live flag declaration')
+      else if (REMOVED_NAME.test(spelled)) add(node, 'removed flag name')
+    }
+    if (ts.isArrayLiteralExpression(node)) {
+      if (listedNames(node, LIVE_NAMES) >= 2) add(node, 'second list of override flags')
+      if (listedNames(node, REMOVED_NAMES) >= 2) add(node, 'second list of removed flags')
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
 export function overridePathFindings(
   files: Readonly<Record<string, string>>,
   codes: ReadonlySet<string>,
 ): OverridePathFindings {
   const options: OverridePathFinding[] = []
   const remedies: OverridePathFinding[] = []
+  const forms: OverridePathFinding[] = []
   for (const [file, text] of Object.entries(files)) {
     if (!productionPath(file)) continue
-    options.push(...optionFindings(file, text, allowed(file)))
+    options.push(...optionFindings(file, text))
     remedies.push(...remedyFindings(file, text, codes))
+    if (file !== VOCABULARY_FILE) forms.push(...formFindings(file, text))
   }
-  return { options, remedies }
+  return { options, remedies, forms }
 }
 
 export function overridePathViolations(
   findings: OverridePathFindings,
   baseline: { count: number },
 ): string[] {
-  const all = [...findings.options, ...findings.remedies]
+  const all = [...findings.options, ...findings.remedies, ...findings.forms]
   const count = all.length
   const measured = (measure: number) => [
     {
@@ -219,11 +281,15 @@ function check(): boolean {
   )
   // Hook codes carry the grant entry form (hookGrantCommand), which scripts/check-hook-refusals.ts checks.
   const violations = overridePathViolations(findings, baseline)
-  const total = findings.options.length + findings.remedies.length
+  const total = findings.options.length + findings.remedies.length + findings.forms.length
   if (violations.length) {
     for (const finding of findings.options) console.error(describe('second override path', finding))
     for (const finding of findings.remedies)
       console.error(describe('passable code without remedy', finding))
+    for (const finding of findings.forms)
+      console.error(
+        describe('override vocabulary spelled outside shared/override-vocabulary.ts', finding),
+      )
     for (const violation of violations) console.error(violation)
     return false
   }

@@ -28,7 +28,8 @@ const REFUSES = [
 ]
 // BOTTEGA_ALLOWED_GIT_REF names the one branch a worker may update; it widens nothing and is no override.
 const OWN_OVERRIDE_PATH = /\b[A-Z]+_ALLOW(?!ED_GIT_REF)\w*/
-const NAMES_THE_ENTRY = ['entry_line', 'override grant']
+// The githook echoes the form `override check` prints on a refusal, so naming that verb names the entry.
+const NAMES_THE_ENTRY = ['entry_line', 'override grant', 'override check']
 
 export function isHookFile(path: string): boolean {
   const name = path.split('/').pop() ?? ''
@@ -45,7 +46,7 @@ function classificationFindings(
   const findings: string[] = []
   if (REFUSES.some((pattern) => pattern.test(text)) && classified.length === 0)
     findings.push(
-      `${path}: can refuse but is not classified in shared/hook-refusals.json; add an entry with a subjectKind and remedy, or with a reason and no subjectKind`,
+      `${path}: can refuse but is not classified in shared/hook-refusals.json; add an entry with a subjectKind, or with a reason and no subjectKind`,
     )
   for (const entry of classified) findings.push(...entryFindings(path, text, entry))
   return findings
@@ -57,8 +58,6 @@ function entryFindings(path: string, text: string, entry: HookRefusal): string[]
       ? []
       : [`${entry.code}: an entry with no subjectKind needs a one-line reason`]
   const findings: string[] = []
-  if (!entry.subjectKind || !entry.remedy)
-    findings.push(`${entry.code}: a passable entry needs a subjectKind and a remedy template`)
   if (!text.includes(entry.code) || !NAMES_THE_ENTRY.some((marker) => text.includes(marker)))
     findings.push(
       `${path}: ${entry.code} is passable but the hook text does not name the override entry; print entry_line(${JSON.stringify(entry.code)}, <subject>)`,

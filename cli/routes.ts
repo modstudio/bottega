@@ -1,3 +1,4 @@
+import { renderOverrideEntry } from '../shared/override-vocabulary.ts'
 import { TASK_CLOSED_WITH_RESIDUE_EXIT_CODE } from '../shared/task-close-exit.ts'
 
 type RouteOwner = 'orch' | 'hub' | 'local' | 'composite' | 'outbox' | 'storage'
@@ -283,7 +284,12 @@ export const ROUTES = (
       'agent set',
       'orch',
       'agent set',
-      'change one agent registration; a change that leaves a job with no eligible agent is refused, and the user passes it by placing the entry before the verb: --override agent.capacity-loss --reason "<why>" --ruling <question id> agent set ...',
+      'change one agent registration; a change that leaves a job with no eligible agent is refused, and the user passes it by placing the entry before the verb: ' +
+        renderOverrideEntry({
+          code: 'agent.capacity-loss',
+          ruling: 'required',
+          followedBy: 'agent set ...',
+        }),
     ),
     route('agent remove', 'orch', 'agent remove'),
     {

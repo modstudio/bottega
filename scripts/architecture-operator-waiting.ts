@@ -14,17 +14,13 @@ const module = (file: string, allowed: string[]): OperatorWaitingModule => ({
 export const operatorWaitingModules: OperatorWaitingModule[] = [
   module('orchestrator/src/commands/run-message-options.ts', [
     'commander',
-    './removed-run-flags.ts',
+    './removed-flags.ts',
     './support.ts',
   ]),
-  module('orchestrator/src/commands/removed-agent-flags.ts', [
+  module('orchestrator/src/commands/removed-flags.ts', [
     'commander',
-    '../../../shared/refusal.ts',
-    '../refusal-error.ts',
-    '../refusal-override/refusal-override-policy.ts',
-  ]),
-  module('orchestrator/src/commands/removed-bypass-flags.ts', [
-    'commander',
+    '../../../shared/brand.ts',
+    '../../../shared/override-vocabulary.ts',
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
     '../refusal-override/refusal-override-policy.ts',
@@ -33,12 +29,6 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     'commander',
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
-    '../refusal-override/refusal-override-policy.ts',
-  ]),
-  module('orchestrator/src/commands/removed-run-flags.ts', [
-    'commander',
-    '../../../shared/brand.ts',
-    '../../../shared/refusal.ts',
     '../refusal-override/refusal-override-policy.ts',
   ]),
   module('orchestrator/src/dispatch/keyed-run-cursor-admission.ts', [

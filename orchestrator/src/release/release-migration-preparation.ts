@@ -7,6 +7,7 @@ import {
   operatorCredentialPath,
   RECORD_MIGRATE_OPERATOR_CREDENTIAL,
 } from '../../../shared/operator-credentials.ts'
+import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 import { recordMigrationSetHashFrom } from '../../../shared/record-migration-set.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { resolveOperatorCredential } from '../config/operator-credential.ts'
@@ -69,7 +70,7 @@ function migrationSetUnreadableRefusal(environment: ReleaseEnvironment): string 
           kind: 'edit',
           text:
             `machine update refuses until the rung proves the commit; the user breaks the circle with ` +
-            `${PLATFORM_SLUG} --override ${RELEASE_MIGRATION_SET_REFUSAL} --reason <why> release run ${PLATFORM_SLUG} --rung ${rung} --at ${commit}; ` +
+            `${renderOverrideEntry({ bin: PLATFORM_SLUG, code: RELEASE_MIGRATION_SET_REFUSAL, followedBy: 'release run' })} ${PLATFORM_SLUG} --rung ${rung} --at ${commit}; ` +
             overrideRemedy('release.migration-set-unreadable').text,
         },
       ],
