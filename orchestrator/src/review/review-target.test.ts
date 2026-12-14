@@ -14,8 +14,9 @@ import {
   implicitReviewBranch,
   implicitReviewBranchFrom,
   implicitReviewRefusal,
-  reviewArtifactBlock,
   resolveReviewBase,
+  resolveReviewTarget,
+  reviewArtifactBlock,
   reviewTargetRef,
   reviewTrunkRef,
 } from './review-target.ts'
@@ -201,8 +202,25 @@ describe('review target', () => {
       const unrelated = git('rev-parse', 'HEAD')
 
       expect(resolveReviewBase(repo, unrelated, 'main')).toBeNull()
-      expect(() => resolveReviewBase(repo, '1111111111111111111111111111111111111111', 'main'))
-        .toThrow('establish it with git fetch --all --prune')
+      expect(() =>
+        resolveReviewBase(repo, '1111111111111111111111111111111111111111', 'main'),
+      ).toThrow('establish it with git fetch --all --prune')
+
+      upsertProject({
+        recordId: newRecordId(),
+        name: 'review-target-lineage',
+        path: repo,
+        settings: { trunk: 'main' },
+      })
+      git('switch', 'main')
+      expect(() => resolveReviewTarget('review-lens', repo, unrelated, false, 'DEV-2877')).toThrow(
+        'dispatch with --review <branch>',
+      )
+      const main = git('rev-parse', 'main')
+      rmSync(join(repo, '.git', 'objects', main.slice(0, 2), main.slice(2)))
+      expect(() => resolveReviewTarget('review-lens', repo, unrelated, false, 'DEV-2877')).toThrow(
+        'establish it with git fetch --all --prune',
+      )
     } finally {
       rmSync(repo, { recursive: true, force: true })
     }

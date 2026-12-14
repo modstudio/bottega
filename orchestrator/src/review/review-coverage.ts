@@ -5,6 +5,7 @@ import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts
 import { db } from '../database/db.ts'
 import { forkPoint } from '../lineage/lineage-git.ts'
 import { changeIdentity } from './change-identity.ts'
+import { reviewLineageRunner } from './review-lineage-git.ts'
 import { git, reviewGit, targetGitEnvironment } from './review-pins.ts'
 import { reviewRemoteTrunkRefExists, reviewTrunkRef } from './review-target.ts'
 import type {
@@ -46,14 +47,40 @@ function commitsFrom(runner: CoverageGitRunner, args: string[]): string[] {
 }
 
 function coverageForkPoint(runner: CoverageGitRunner, left: string, right: string) {
-  const result = runner(['merge-base', left, right])
+  let result: CoverageGitResult | undefined
+  const answer = forkPoint(
+    '',
+    left,
+    right,
+    reviewLineageRunner((_repo, args) => {
+      result = runner(args)
+      return result
+    }),
+  )
+  if (!result) throw new Error('lineage runner did not execute git')
   return {
-    answer: forkPoint('', left, right, () => ({
-      exitCode: result.exitCode ?? (result.ok ? 0 : -1),
-      output: result.ok ? result.out : result.err,
-    })),
+    answer,
     result,
   }
+}
+
+function coverageBase(input: {
+  runner: CoverageGitRunner
+  left: string
+  right: string
+  displayRight: string
+  resolution: 'pin' | 'walk'
+}): string | CoverageVerdict {
+  const measured = coverageForkPoint(input.runner, input.left, input.right)
+  if (measured.answer.kind === 'found') return measured.answer.commit
+  const reason =
+    measured.answer.kind === 'unrelated'
+      ? 'no common ancestor'
+      : `${measured.result.err}; establish it with ${measured.answer.establishingCommand}`
+  return invalidCoverage(
+    `git merge-base ${input.left} ${input.displayRight} failed: ${reason}`,
+    input.resolution,
+  )
 }
 
 function commitForTree(
@@ -191,46 +218,32 @@ export function reviewCoverageVerdict(
   if (!runner(['cat-file', '-e', `${baseCommit}^{commit}`]).ok) {
     return invalidCoverage('reviewed commit not found', resolved.resolution)
   }
-  const oldBase = coverageForkPoint(runner, reviewedCommit, baseCommit)
-  const oldBaseResult = oldBase.answer
-  if (oldBaseResult.kind === 'unrelated') {
-    return invalidCoverage(
-      `git merge-base ${reviewedCommit} ${baseCommit} failed: no common ancestor`,
-      resolved.resolution,
-    )
-  }
-  if (oldBaseResult.kind === 'cannot-tell') {
-    return invalidCoverage(
-      `git merge-base ${reviewedCommit} ${baseCommit} failed: ${oldBase.result.err}; establish it with ${oldBaseResult.establishingCommand}`,
-      resolved.resolution,
-    )
-  }
-  const oldBaseCommit = oldBaseResult.commit
+  const oldBase = coverageBase({
+    runner,
+    left: reviewedCommit,
+    right: baseCommit,
+    displayRight: baseCommit,
+    resolution: resolved.resolution,
+  })
+  if (typeof oldBase !== 'string') return oldBase
   const remoteTrackingRefExists = reviewRemoteTrunkRefExists(trunk, (args) => runner(args).ok)
   const newTrunk = reviewTrunkRef(remoteTrackingRefExists, trunk)
-  const newBase = coverageForkPoint(runner, tip, newTrunk)
-  const newBaseResult = newBase.answer
-  if (newBaseResult.kind === 'unrelated') {
-    return invalidCoverage(
-      `git merge-base ${tip} ${trunk} failed: no common ancestor`,
-      resolved.resolution,
-    )
-  }
-  if (newBaseResult.kind === 'cannot-tell') {
-    return invalidCoverage(
-      `git merge-base ${tip} ${trunk} failed: ${newBase.result.err}; establish it with ${newBaseResult.establishingCommand}`,
-      resolved.resolution,
-    )
-  }
-  const newBaseCommit = newBaseResult.commit
+  const newBase = coverageBase({
+    runner,
+    left: tip,
+    right: newTrunk,
+    displayRight: trunk,
+    resolution: resolved.resolution,
+  })
+  if (typeof newBase !== 'string') return newBase
   const comparison = compareCoverageChange({
     runner,
     review,
     reviewedCommit,
-    oldBase: oldBaseCommit,
+    oldBase,
     tip,
     tipTree: tree,
-    newBase: newBaseCommit,
+    newBase,
   })
   if (!comparison.decision.same) {
     return invalidCoverage(comparison.decision.reason ?? 'change differs', resolved.resolution)

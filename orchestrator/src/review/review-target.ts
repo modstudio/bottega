@@ -12,8 +12,8 @@ import {
   reviewChangedPaths,
   targetGitEnvironment,
 } from '../git/git-environment.ts'
-import { projectAt, recordedReviewBranch, resolveBranchRef } from '../project/projects.ts'
 import { forkPoint, isAncestor } from '../lineage/lineage-git.ts'
+import { projectAt, recordedReviewBranch, resolveBranchRef } from '../project/projects.ts'
 import { resolveBase } from '../worktree/worktree-caller.ts'
 
 const EXPLICIT_REVIEW_JOBS = new Set(['review-lens', 'safety', 'craft'])

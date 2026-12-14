@@ -6,8 +6,8 @@ import { existsSync } from 'node:fs'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { readMergedBranchLandingTip } from '../branch/branch-landing-records.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
-import { isAncestor } from '../lineage/lineage-git.ts'
 import { job } from '../jobs/jobs.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import { projectByName } from '../project/projects.ts'
 import { resolveReviewBase } from '../review/review-target.ts'
 import { reviewFunnelVerdictForChange } from '../review-funnel/review-funnel-verdict-service.ts'
@@ -131,7 +131,7 @@ function registeredBranchProject(branch: InFlightBranch, database: Database) {
   return project
 }
 
-function branchLandingIdentity(
+export function branchLandingIdentity(
   branch: InFlightBranch,
   tip: string,
   database: Database,

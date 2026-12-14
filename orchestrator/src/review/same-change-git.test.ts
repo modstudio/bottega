@@ -219,8 +219,9 @@ test('gatherSameChange recomputes old identities and falls back to a real trivia
     expect(replayWitnessesForCurrent(witnessInput(ref('unrelated')))[0]?.replayMatchesCurrent).toBe(
       false,
     )
-    expect(() => replayWitnessesForCurrent(witnessInput('1111111111111111111111111111111111111111')))
-      .toThrow('establish it with git fetch --all --prune')
+    expect(() =>
+      replayWitnessesForCurrent(witnessInput('1111111111111111111111111111111111111111')),
+    ).toThrow('establish it with git fetch --all --prune')
 
     const replay = gatherSameChange({
       runner,

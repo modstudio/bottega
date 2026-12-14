@@ -210,6 +210,30 @@ export type ReviewPin = {
   deleted: boolean
 }
 
+function reviewBranchLanded(
+  project: { path: string },
+  branch: string | null,
+  trunk: string,
+): boolean {
+  if (
+    !branch ||
+    !trunk ||
+    !git(project.path, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]).ok
+  ) {
+    return false
+  }
+  const answer = isAncestor(
+    project.path,
+    `refs/heads/${branch}`,
+    `refs/heads/${trunk}`,
+    reviewLineageRunner(git),
+  )
+  if (answer.kind === 'cannot-tell') {
+    throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
+  }
+  return answer.kind === 'yes'
+}
+
 /** Inspect keepalive refs; pruning is an explicit act and never part of cleanup. */
 export function reviewPins(prune = false, database: Database = db()): ReviewPin[] {
   if (prune) writableDb()
@@ -270,23 +294,7 @@ export function reviewPins(prune = false, database: Database = db()): ReviewPin[
         .get(row.review_number, row.project_record_id, row.branch),
     )
     const trunk = typeof project.settings.trunk === 'string' ? project.settings.trunk.trim() : ''
-    let landed = false
-    if (
-      row.branch &&
-      trunk &&
-      git(project.path, ['show-ref', '--verify', '--quiet', `refs/heads/${row.branch}`]).ok
-    ) {
-      const answer = isAncestor(
-        project.path,
-        `refs/heads/${row.branch}`,
-        `refs/heads/${trunk}`,
-        reviewLineageRunner(git),
-      )
-      if (answer.kind === 'cannot-tell') {
-        throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
-      }
-      landed = answer.kind === 'yes'
-    }
+    const landed = reviewBranchLanded(project, row.branch, trunk)
     let deleted = false
     if (prune && row.completed_at !== null && landed) {
       // branch-ref-guard: non-local refs/orch/

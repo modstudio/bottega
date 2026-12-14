@@ -7,8 +7,8 @@ import {
   splitNulNameStatus,
   splitNulPaths,
 } from '../../../shared/git-path-list.ts'
-import type { ReviewSettings } from '../project/project-injection.ts'
 import { forkPoint, forkPointOrThrow, isAncestor } from '../lineage/lineage-git.ts'
+import type { ReviewSettings } from '../project/project-injection.ts'
 import {
   type ApplicableReview,
   applicablePostFixReview,
@@ -18,8 +18,8 @@ import {
 import { filesCoveredIncludesPath } from './review-coverage-match.ts'
 import { completedReviewEvidenceSql } from './review-evidence-sql.ts'
 import { serializePathSet } from './review-group.ts'
-import { reviewLineage } from './review-lineage-store.ts'
 import { reviewLineageRunner } from './review-lineage-git.ts'
+import { reviewLineage } from './review-lineage-store.ts'
 import { git, mapGitDiffSections, measureChangeIdentity, pinRef } from './review-pins.ts'
 import { type ReviewRole, reviewCountsAsRound } from './review-role.ts'
 import { reviewRoundIdentity } from './review-round-identity.ts'

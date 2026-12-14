@@ -1,10 +1,10 @@
 // concern: review-same-change-git
 /** Gathers Git facts for the pure same-change decision. */
 
-import { changeIdentity, zeroContextChangeIdentity } from './change-identity.ts'
 import { forkPoint } from '../lineage/lineage-git.ts'
-import { git } from './review-pins.ts'
+import { changeIdentity, zeroContextChangeIdentity } from './change-identity.ts'
 import { reviewLineageRunner } from './review-lineage-git.ts'
+import { git } from './review-pins.ts'
 import { reviewRemoteTrunkRefExists, reviewTrunkRef, spawnGitProbe } from './review-target.ts'
 import type { CoverageGitRunner } from './review-types.ts'
 import {
