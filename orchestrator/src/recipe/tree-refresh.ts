@@ -5,7 +5,6 @@ import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel, inspectCheckout, resolvedPathsEqual } from '../../../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
 import {
   moveRegisteredMainCheckout,
   projectMovesInstallation,
@@ -19,7 +18,7 @@ import { projectAt, resolvedWorktreeTool } from '../project/projects.ts'
 import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { assertRecipeExecutables } from './recipe-executable-preflight.ts'
-import { teardownVars } from './recipe-lifecycle.ts'
+import { recipeBrowserHost, teardownVars } from './recipe-lifecycle.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
 import { phasedRecipeSteps, stepPlaceholders, type TrackedRecipe } from './recipe-schema.ts'
 import { hostExecutableOnPath, runStep, type StepContext } from './recipe-step.ts'
@@ -203,7 +202,7 @@ export function refreshStepContext(input: {
   branch: string
   head: string
   owner: RefreshOwner | null
-  browserHost?: string
+  browserHost: string
 }): StepContext {
   const { owner } = input
   if (!owner?.snapshot) {
@@ -366,7 +365,7 @@ function refreshWorktree(target: ReturnType<typeof registeredRefreshTarget>): st
       branch,
       head: git(['rev-parse', 'HEAD'], treeRoot),
       owner,
-      browserHost: readMachineValue('machine.browser_host'),
+      browserHost: recipeBrowserHost(),
     }),
     runStep,
   )

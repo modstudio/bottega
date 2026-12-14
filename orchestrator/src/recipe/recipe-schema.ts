@@ -236,6 +236,7 @@ const STATIC_PLACEHOLDERS = new Set([
   'index',
   'label',
   'tree_exists',
+  'browser_host',
   'compose.project',
 ])
 const ALLOCATION_STATIC_PLACEHOLDERS = new Set(

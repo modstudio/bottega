@@ -17,6 +17,7 @@ import {
 import { pacAgentPresent, reconcileAutomaticProxy, reconcilePacAgent } from './ssh-tunnel-pac.ts'
 import {
   parseTunnels,
+  proxyPacPath,
   type ResolvedSshTunnel,
   renderTunnelLaunchdPlist,
   renderTunnelProxyPac,
@@ -33,7 +34,6 @@ import {
 } from './ssh-tunnels-policy.ts'
 
 const KEY_PREFIX = 'id_ed25519-'
-const PAC_NAME = 'proxy.pac'
 
 export type SshTunnelPlanFact = { tunnels: SshTunnel[]; residue: boolean }
 export type SshTunnelApplyResult = { changed: boolean; message: string | null }
@@ -56,17 +56,20 @@ function tunnelStateDirectory(stateRoot: string): string {
   return join(stateRoot, 'ssh-tunnels')
 }
 
-function proxyPacPath(stateRoot: string): string {
-  return join(stateRoot, PAC_NAME)
-}
-
 function isManagedName(name: string, prefix: string, suffix: string): boolean {
   return name.startsWith(prefix) && name.endsWith(suffix)
 }
 
-function hasManagedNames(directory: string, prefix: string, suffix: string): boolean {
+function hasManagedNames(
+  directory: string,
+  prefix: string,
+  suffix: string,
+  excluded: (name: string) => boolean = () => false,
+): boolean {
   try {
-    return readdirSync(directory).some((name) => isManagedName(name, prefix, suffix))
+    return readdirSync(directory).some(
+      (name) => isManagedName(name, prefix, suffix) && !excluded(name),
+    )
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
     throw error
@@ -74,9 +77,7 @@ function hasManagedNames(directory: string, prefix: string, suffix: string): boo
 }
 
 function isTunnelSystemdUnit(name: string): boolean {
-  return (
-    name !== TUNNEL_PAC_SYSTEMD_UNIT && isManagedName(name, SSH_TUNNEL_SYSTEMD_PREFIX, '.service')
-  )
+  return name !== TUNNEL_PAC_SYSTEMD_UNIT
 }
 
 function supervisorDirectories(environment: Record<string, string | undefined>): {
@@ -101,14 +102,12 @@ export function gatherSshTunnelPlanFact(
     existsSync(proxyPacPath(stateRoot)) ||
     hasManagedNames(tunnelStateDirectory(stateRoot), KEY_PREFIX, '') ||
     (platform === 'linux' &&
-      (() => {
-        try {
-          return readdirSync(systemdDirectory).some(isTunnelSystemdUnit)
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
-          throw error
-        }
-      })()) ||
+      hasManagedNames(
+        systemdDirectory,
+        SSH_TUNNEL_SYSTEMD_PREFIX,
+        '.service',
+        (name) => !isTunnelSystemdUnit(name),
+      )) ||
     (platform === 'darwin' &&
       hasManagedNames(launchdDirectory, SSH_TUNNEL_LAUNCHD_PREFIX, '.plist')) ||
     pacAgentPresent(platform, systemdDirectory, launchdDirectory)

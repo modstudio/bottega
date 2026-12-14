@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 
 export const SSH_TUNNEL_SYSTEMD_PREFIX = `${PLATFORM_SLUG}-tunnel-`
@@ -6,6 +7,11 @@ export const TUNNEL_PAC_PORT = 1090
 export const TUNNEL_PAC_LAUNCHD_LABEL = `com.user.${PLATFORM_SLUG}-proxy-pac`
 export const TUNNEL_PAC_SYSTEMD_UNIT = `${PLATFORM_SLUG}-proxy-pac.service`
 export const TUNNEL_PAC_URL = `http://127.0.0.1:${TUNNEL_PAC_PORT}/proxy.pac`
+const PAC_NAME = 'proxy.pac'
+
+export function proxyPacPath(stateRoot: string): string {
+  return join(stateRoot, PAC_NAME)
+}
 
 export type SshTunnel = { alias: string; name: string; socksPort: number }
 

@@ -8,7 +8,15 @@ import {
 describe('worktreeCreateVariables', () => {
   test('uses the default branch template and derives the worktree name', () => {
     expect(
-      worktreeCreateVariables(undefined, undefined, '42', undefined, undefined, 'base-sha'),
+      worktreeCreateVariables(
+        undefined,
+        undefined,
+        '42',
+        undefined,
+        undefined,
+        'base-sha',
+        'localhost',
+      ),
     ).toEqual({
       branch: 'orch/42',
       name: 'orch-42',
@@ -20,13 +28,6 @@ describe('worktreeCreateVariables', () => {
     })
   })
 
-  test('fills the declared browser host from the machine lifecycle input', () => {
-    expect(
-      worktreeCreateVariables(undefined, undefined, '42', undefined, undefined, 'base', 'hetzner')
-        .browser_host,
-    ).toBe('hetzner')
-  })
-
   test('substitutes the run id and key throughout a project template', () => {
     expect(
       worktreeCreateVariables(
@@ -36,6 +37,7 @@ describe('worktreeCreateVariables', () => {
         'DEV-736',
         'small',
         'base-sha',
+        'localhost',
       ),
     ).toMatchObject({
       branch: 'DEV-736-orch-42-DEV-736-42',
@@ -46,8 +48,15 @@ describe('worktreeCreateVariables', () => {
 
   test('substitutes an absent key with the empty string', () => {
     expect(
-      worktreeCreateVariables('{key}-orch-{id}', undefined, '42', undefined, undefined, 'base-sha')
-        .branch,
+      worktreeCreateVariables(
+        '{key}-orch-{id}',
+        undefined,
+        '42',
+        undefined,
+        undefined,
+        'base-sha',
+        'localhost',
+      ).branch,
     ).toBe('-orch-42')
   })
 
@@ -60,6 +69,7 @@ describe('worktreeCreateVariables', () => {
         'DEV-736',
         undefined,
         'base-sha',
+        'localhost',
       ).branch,
     ).toBe('kept/{key}/{id}')
   })
@@ -73,6 +83,7 @@ describe('leftoverRemedy', () => {
     'DEV-736',
     undefined,
     'base-sha',
+    'localhost',
   )
 
   test('names the branch and fills the project remove command', () => {

@@ -1,6 +1,7 @@
 // concern: tracked recipe lifecycle planning
 /** Plans tracked recipe lifecycle order and failure selection without executing or persisting anything. */
 import { composeProjectName } from './compose-provision-plan.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
 import type { Step, StepResult } from './recipe-step.ts'
 
@@ -56,7 +57,7 @@ export function teardownVars(input: {
   main: string
   label: string
   treeExists: boolean
-  browserHost?: string
+  browserHost: string
   compose?: { projectName: string; rootRunId: string }
   allocations?: {
     index: number
@@ -75,7 +76,7 @@ export function teardownVars(input: {
     main: input.main,
     label: input.label,
     tree_exists: String(input.treeExists),
-    browser_host: input.browserHost ?? 'localhost',
+    browser_host: input.browserHost,
     ...(input.compose
       ? {
           'compose.project': composeProjectName(input.compose.projectName, input.compose.rootRunId),
@@ -94,6 +95,13 @@ export function teardownVars(input: {
     vars[`alloc.${name}`] = value
   }
   return vars
+}
+
+/** Resolve the browser-reachable host once at each recipe lifecycle entry point. */
+export function recipeBrowserHost(
+  environment: Record<string, string | undefined> = process.env,
+): string {
+  return readMachineValue('machine.browser_host', environment)
 }
 
 export function lifecycleFailure(results: readonly StepResult[]): StepResult | null {

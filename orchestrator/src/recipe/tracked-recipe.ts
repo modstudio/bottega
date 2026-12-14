@@ -4,7 +4,6 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { readMachineValue } from '../../../shared/machine-config.ts'
 import { assertBranchRefMayBeCreated } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
@@ -30,6 +29,7 @@ import { composeProjectName } from './compose-provision-plan.ts'
 import { createProvisionedDatabases, dropProvisionedDatabases } from './database-provision.ts'
 import { assertRecipeExecutables } from './recipe-executable-preflight.ts'
 import {
+  recipeBrowserHost,
   compensationPlan,
   destroyPlan,
   lifecycleFailure,
@@ -531,7 +531,7 @@ export type TrackedCreateInput = {
   name: string
   path: string
   projectName?: string
-  browserHost?: string
+  browserHost: string
   attribute(worktree: Worktree): void
   verify(worktree: Worktree): void
   remove(worktree: Worktree): { removed: boolean; detail: string }
@@ -564,7 +564,7 @@ function prepareTrackedCreate(
     seed: input.seed ?? '',
     path: input.path,
     main: input.repoRoot,
-    browser_host: input.browserHost ?? 'localhost',
+    browser_host: input.browserHost,
   }
   const allocationAttempt = allocator.allocate({
     runId: input.runId,
@@ -938,7 +938,7 @@ function runTrackedTeardown(input: {
       main: worktree.repoRoot,
       label: orchRunLabelForRun(stored.rootRunId ?? readSnapshot(runId).rootRunId),
       treeExists,
-      browserHost: readMachineValue('machine.browser_host'),
+      browserHost: recipeBrowserHost(),
       allocations: stored.snapshot.allocations,
       compose: composeVariableIdentity(
         stored.snapshot.recipe,

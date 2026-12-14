@@ -154,6 +154,7 @@ describe('tree refresh recipe context', () => {
         branch: 'DEV-675-tree-refresh',
         head: 'new-head',
         owner: { snapshot, key: 'DEV-675', seed: 'small', rootRunId },
+        browserHost: 'localhost',
       }),
       (_step, received) => {
         vars = received.vars

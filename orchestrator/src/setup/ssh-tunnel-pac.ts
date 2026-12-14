@@ -11,6 +11,7 @@ import { LOCAL_LISTENER_IDLE_TIMEOUT_SECONDS } from '../local-listener.ts'
 import {
   type AutomaticProxyAction,
   automaticProxyActions,
+  proxyPacPath,
   renderTunnelPacLaunchdPlist,
   renderTunnelPacSystemdUnit,
   TUNNEL_PAC_LAUNCHD_LABEL,
@@ -187,7 +188,7 @@ export async function reconcileAutomaticProxy(
     name,
     url: proxyUrl(runOrThrow(deps, [networksetup, '-getautoproxyurl', name]).stdout),
   }))
-  const oldUrl = `file://${join(deps.stateRoot, 'proxy.pac')}`
+  const oldUrl = `file://${proxyPacPath(deps.stateRoot)}`
   const actions = automaticProxyActions(services, desired, oldUrl)
   for (const action of actions) {
     if (action.kind === 'leave') continue
@@ -210,7 +211,7 @@ export async function reconcileAutomaticProxy(
 }
 
 export async function serveTunnelPac(stateRoot = resolveStateRoot(process.env)): Promise<never> {
-  const path = join(stateRoot, 'proxy.pac')
+  const path = proxyPacPath(stateRoot)
   try {
     Bun.serve({
       hostname: '127.0.0.1',
@@ -219,12 +220,16 @@ export async function serveTunnelPac(stateRoot = resolveStateRoot(process.env)):
       fetch: (request) => tunnelPacResponse(path, request),
     })
   } catch (error) {
-    const result = startBoundedSync(['lsof', '-nP', `-iTCP:${TUNNEL_PAC_PORT}`, '-sTCP:LISTEN'], {
-      budget: 'process-table',
-    })
-    const holder = result.stdout.split(/\r?\n/).find((line, index) => index > 0 && line.trim())
+    const lsof = Bun.which('lsof')
+    const holder = lsof
+      ? startBoundedSync([lsof, '-nP', `-iTCP:${TUNNEL_PAC_PORT}`, '-sTCP:LISTEN'], {
+          budget: 'process-table',
+        })
+          .stdout.split(/\r?\n/)
+          .find((line, index) => index > 0 && line.trim())
+      : undefined
     throw new Error(
-      `tunnel PAC port ${TUNNEL_PAC_PORT} could not be bound${holder ? `; held by ${holder.trim()}` : `: ${String((error as Error).message ?? error)}`}`,
+      `tunnel PAC port ${TUNNEL_PAC_PORT} could not be bound${holder ? `; held by ${holder.trim()}` : `: ${String((error as Error).message ?? error)}`}; stop the process holding the port, then re-run \`${PLATFORM_SLUG} machine setup apply\``,
     )
   }
   return await new Promise<never>(() => {})

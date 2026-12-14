@@ -1,7 +1,6 @@
 // concern: worktree-create
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { readMachineValue } from '../../../shared/machine-config.ts'
 import { assertBranchRefMayBeCreated } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db } from '../database/db.ts'
@@ -11,6 +10,7 @@ import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, type WorktreeTool } from '../project/projects.ts'
 import { dbNameFor, type Recipe, type RecipeDatabaseProvider, runRecipe } from '../recipe/recipe.ts'
 import { createTrackedRecipe } from '../recipe/tracked-recipe.ts'
+import { recipeBrowserHost } from '../recipe/recipe-lifecycle.ts'
 import { ORCH_RUN_MARKER } from './worktree-attribution.ts'
 import { resolveBase } from './worktree-caller.ts'
 import { branchTip, removeFor, removeWorktree } from './worktree-remove.ts'
@@ -35,7 +35,7 @@ export function worktreeCreateVariables(
   key: string | undefined,
   seed: string | undefined,
   base: string,
-  browserHost = 'localhost',
+  browserHost: string,
 ) {
   const branch =
     existingBranch ??
@@ -339,7 +339,7 @@ function createWithToolUnlocked(
   requestedBranch?: string,
   templateBaseRef?: string,
 ): Worktree {
-  const browserHost = readMachineValue('machine.browser_host')
+  const browserHost = recipeBrowserHost()
   // The project's own naming rule wins where it has one. `orch/<id>` is fine
   // where nothing enforces a convention and is refused outright where something
   // does — imposing our name on a repository whose tooling reads branch names
@@ -358,6 +358,7 @@ function createWithToolUnlocked(
       tool,
       repoRoot,
       runId,
+      browserHost,
       seed,
       key,
       baseRef,
@@ -368,7 +369,6 @@ function createWithToolUnlocked(
       claimRecipePort,
       requestedBranch,
       projectName,
-      browserHost,
     )
   }
   // A base is a commit; the branch is cut there even without a {base} template slot.
@@ -536,6 +536,7 @@ function createWithoutCommand(
   tool: WorktreeTool,
   repoRoot: string,
   runId: string,
+  browserHost: string,
   seed?: string,
   key?: string,
   baseRef?: string,
@@ -546,7 +547,6 @@ function createWithoutCommand(
   claimRecipePort?: ClaimRecipePort,
   requestedBranch?: string,
   projectName = '(unregistered)',
-  browserHost = 'localhost',
 ): Worktree {
   if (tool.recipePath) {
     return createTrackedRecipe({
