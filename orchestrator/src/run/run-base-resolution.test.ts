@@ -23,12 +23,12 @@ test("a read-only run's base is not resolved in the caller checkout", () => {
   expect(shouldResolveRunBase('topic', '/registered/project')).toBeFalse()
   expect(shouldResolveRunBase('topic', null)).toBeTrue()
 
-  const source = readFileSync(new URL('./run.ts', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('./run-base-resolution.ts', import.meta.url), 'utf8')
   const readOnlyResolution = source.indexOf('const readOnlyBase =')
   const writableResolution = source.indexOf('resolveRunBase({', readOnlyResolution)
   const guardedResolution = source.slice(readOnlyResolution, writableResolution)
 
   expect(readOnlyResolution).toBeGreaterThanOrEqual(0)
   expect(writableResolution).toBeGreaterThan(readOnlyResolution)
-  expect(guardedResolution).toContain('if (shouldResolveRunBase(opts.base, readOnlyBase))')
+  expect(guardedResolution).toContain('if (shouldResolveRunBase(input.base, readOnlyBase))')
 })

@@ -80,20 +80,24 @@ export async function startMcpRelayLoopback(
       })
       socket.on('data', (chunk) => child?.stdin.write(chunk))
       socket.once('end', () => child?.stdin.end())
-      void child.stdout.pipeTo(
-        new WritableStream({
-          write: (chunk) => {
-            socket.write(chunk)
-          },
-        }),
-      )
-      void child.stderr.pipeTo(
-        new WritableStream({
-          write: (chunk) => {
-            process.stderr.write(chunk)
-          },
-        }),
-      )
+      void child.stdout
+        .pipeTo(
+          new WritableStream({
+            write: (chunk) => {
+              socket.write(chunk)
+            },
+          }),
+        )
+        .catch(() => socket.destroy())
+      void child.stderr
+        .pipeTo(
+          new WritableStream({
+            write: (chunk) => {
+              process.stderr.write(chunk)
+            },
+          }),
+        )
+        .catch(() => {})
       socket.resume()
     })
   })
@@ -137,10 +141,17 @@ export async function connectMcpRelay(server: string): Promise<void> {
   })
   const socket = await openAskLoopbackSocket(connection)
   socket.write(mcpRelayPreamble(token, server))
+  let receivedMcpBytes = false
+  socket.on('data', () => {
+    receivedMcpBytes = true
+  })
   process.stdin.pipe(socket)
   socket.pipe(process.stdout)
   await new Promise<void>((resolve, reject) => {
-    socket.once('close', resolve)
+    socket.once('close', () => {
+      if (receivedMcpBytes) resolve()
+      else reject(new Error('MCP relay closed before accepting the handshake; re-dispatch the run'))
+    })
     socket.once('error', reject)
   })
 }

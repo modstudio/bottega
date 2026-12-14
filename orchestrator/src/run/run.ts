@@ -178,7 +178,7 @@ export async function run(
     ...opts,
     readsRepo: repoJob,
     writesRepo: writesJob,
-    resumeWorktree: opts.resume?.worktree,
+    resumeWorktreePresent: Boolean(opts.resume?.worktree),
     resumeReadOnlyBase: opts.resume?.readOnlyBase,
     reviewCommit: reviewTarget?.commit,
     cwd: callerCwd,

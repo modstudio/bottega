@@ -84,6 +84,33 @@ test('the worker channel comes first, then the selected project servers in both 
   })
 })
 
+test('an ACP relay child receives only its declared run and loopback environment', () => {
+  const selection: ProjectMcpSelection = {
+    kind: 'reader',
+    servers: {
+      project: {
+        command: '/bin/relay',
+        args: ['mcp', 'relay', 'project'],
+        env_vars: ['BOTTEGA_MCP_RELAY_URL', 'BOTTEGA_RUN_TOKEN', 'HTTP_PROXY'],
+      },
+    },
+    withheld: [],
+  }
+  const servers = acpMcpServers(
+    opts({
+      env: {
+        BOTTEGA_RUN_ID: 'run-1',
+        BOTTEGA_RUN_TOKEN: 'token-1',
+        BOTTEGA_MCP_RELAY_URL: 'tcp://127.0.0.1:43128',
+      },
+      projectMcpSelection: selection,
+    }),
+  )
+  const relay = servers.find((server) => server.name === 'project')
+  const env = relay && 'env' in relay && Array.isArray(relay.env) ? relay.env : []
+  expect(env.map((entry) => entry.name)).toEqual(['BOTTEGA_MCP_RELAY_URL', 'BOTTEGA_RUN_TOKEN'])
+})
+
 test('a writing OpenCode launch config receives only its run-scoped MCP entries', () => {
   const servers = acpMcpServers(
     opts({

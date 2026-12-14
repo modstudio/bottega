@@ -14,7 +14,7 @@ export function prepareRunBase(input: {
   automaticFailover?: boolean
   readsRepo: boolean
   writesRepo: boolean
-  resumeWorktree?: string
+  resumeWorktreePresent: boolean
   resumeReadOnlyBase?: string
   reviewCommit?: string
   carry?: boolean
@@ -30,7 +30,7 @@ export function prepareRunBase(input: {
     }
   }
   const readOnlyBase =
-    input.readsRepo && !input.writesRepo && !input.resumeWorktree
+    input.readsRepo && !input.writesRepo && !input.resumeWorktreePresent
       ? resolveNewTreeBase({
           cwd: input.cwd,
           ref: input.resumeReadOnlyBase ?? input.reviewCommit ?? input.base ?? null,
