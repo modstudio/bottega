@@ -1,7 +1,13 @@
 export const runResumeModuleSpecs = [
   {
     file: 'orchestrator/src/run/run-base-resolution.ts',
-    allowed: ['bun:sqlite', '../database/db.ts', '../git/git-environment.ts'],
+    allowed: [
+      'bun:sqlite',
+      '../database/db.ts',
+      '../git/git-environment.ts',
+      '../worktree/trunk-base-choice.ts',
+      './run-project-context.ts',
+    ],
   },
   {
     file: 'orchestrator/src/run/resume-tree.ts',

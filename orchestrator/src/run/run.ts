@@ -26,7 +26,6 @@ import {
   assertMigrationDispatchAllowedAndRecord,
   recordMigrationDispatchRefusal,
 } from '../database/migration-drain.ts'
-import { preflight } from '../dispatch/dispatch-preflight.ts'
 import type { StreamEvent } from '../events.ts'
 import { type classify, notify } from '../failure/failure.ts'
 import { job } from '../jobs/jobs.ts'
@@ -37,7 +36,6 @@ import {
   storedMcpRequest,
 } from '../mcp/mcp-preflight.ts'
 import { namesSeenAt, probeMcpServer, storedMcpProbe } from '../mcp/mcp-probe.ts'
-import type { McpRelayLoopback } from '../mcp/mcp-relay.ts'
 import type { OutcomeStatus } from '../outcome.ts'
 import type { RunResourceObserver } from '../process-resource-sampler.ts'
 import { projectAt, projectByName, projectsIncludingRetired, stackAt } from '../project/projects.ts'
@@ -69,14 +67,13 @@ import {
   EMPTY_VENDOR_USAGE,
   selectAgentForTransport,
 } from '../transport/transport.ts'
-import { resolveNewTreeBase } from '../worktree/trunk-base-choice.ts'
 import { toolFor } from '../worktree/worktree-preflight.ts'
 import { sha } from './prompt-sha.ts'
 import { assertAcpPolicyAllowed } from './run-acp-policy.ts'
 import * as acpWriter from './run-acp-writer.ts'
 import { capacityStartupFailure, selectAgentWithCapacityEvents } from './run-agent-capacity.ts'
 import { pruneRuns, RUNS_DIR, unclaimedPaths } from './run-artifacts.ts'
-import { resolveRunBase, shouldResolveRunBase } from './run-base-resolution.ts'
+import { prepareRunBase } from './run-base-resolution.ts'
 import { prepareRunBoard as board } from './run-board-prompt.ts'
 import { claimRun } from './run-claim.ts'
 import { inheritedRunBinding } from './run-claim-inheritance.ts'
@@ -104,13 +101,14 @@ import {
   workerMcpLaunchScope,
 } from './run-mcp-launch-scope.ts'
 import { prepareRunMcpPreflight, selectAgentAndPreflightMcp } from './run-mcp-main-stack.ts'
-import { prepareMcpRelayLaunch } from './run-mcp-relay-launch.ts'
+import * as relay from './run-mcp-relay-launch.ts'
 import type { RunOptions } from './run-options.ts'
 import {
   bindReviewInstructions,
   checksReviewedCommit,
   operatorKnowledgeSection,
 } from './run-pack-prompt.ts'
+import { prepareRunPreflight } from './run-preflight.ts'
 import { carriedRefusalFailure, refuseUnstartedRun } from './run-prelaunch-refusal.ts'
 import {
   prepareRunProbeLaunch,
@@ -119,7 +117,7 @@ import {
 } from './run-probe-launch.ts'
 import { completeRunStartup } from './run-process.ts'
 import { runProjectAttribution } from './run-project-attribution.ts'
-import { readOnlyBaseProjectPath, repoOf } from './run-project-context.ts'
+import { repoOf } from './run-project-context.ts'
 import { recordRunPrompt } from './run-prompt-record.ts'
 import { runInfrastructurePrompt } from './run-readonly-infrastructure.ts'
 import {
@@ -169,48 +167,24 @@ export async function run(
   const requestedTransport = resolveRunTransport(opts)
   const callerCwd = opts.cwd ?? process.cwd(),
     runProjectName = opts.repo ?? repoOf(callerCwd)
-  const reviewTarget =
-    opts.resolvedReviewTarget ??
-    rt.resolveReviewTarget(opts.job, callerCwd, opts.review, opts.carry, opts.key)
-  const seed = preflight(
-    opts.job,
+  const { reviewTarget, seed, implicitReview } = prepareRunPreflight(
+    opts,
     callerCwd,
-    opts.seed,
-    opts.key,
-    opts.base,
-    !resume.isFirstTurn,
-    opts.reserveId !== undefined,
-    opts.lens,
-    reviewTarget ? undefined : opts.review,
-    opts.carry,
-    runProjectName ?? undefined,
-    reviewTarget !== null,
+    runProjectName,
+    resume.isFirstTurn,
+    Boolean(requestedJob.findings),
   )
-  const implicitReview = rt.implicitReviewClaim(callerCwd, !!reviewTarget, !!requestedJob.findings)
-  // Programmatic callers also refuse a bad ref before a run row or worktree exists.
-  if (opts.base) {
-    const internalRepositoryFailover = opts.automaticFailover && requestedJob.needs.readsRepo
-    if (opts.job !== 'implement' && opts.job !== 'fix' && !internalRepositoryFailover) {
-      throw new Error('--base is only valid for the implement and fix jobs')
-    }
-  }
-  const readOnlyBase =
-    repoJob && !writesJob && !opts.resume?.worktree
-      ? resolveNewTreeBase({
-          cwd: callerCwd,
-          ref: opts.resume?.readOnlyBase ?? reviewTarget?.commit ?? opts.base ?? null,
-          carry: Boolean(opts.carry),
-          automaticFailover: opts.automaticFailover,
-          registeredProjectPath: readOnlyBaseProjectPath(runProjectName ?? undefined, callerCwd),
-        })
-      : null
-  if (shouldResolveRunBase(opts.base, readOnlyBase))
-    resolveRunBase({
-      cwd: callerCwd,
-      base: opts.base,
-      resumeParent: opts.resume?.parent,
-      launchBase: opts.launchBase,
-    })
+  const readOnlyBase = prepareRunBase({
+    ...opts,
+    readsRepo: repoJob,
+    writesRepo: writesJob,
+    resumeWorktree: opts.resume?.worktree,
+    resumeReadOnlyBase: opts.resume?.readOnlyBase,
+    reviewCommit: reviewTarget?.commit,
+    cwd: callerCwd,
+    projectName: runProjectName ?? undefined,
+    resumeParent: opts.resume?.parent,
+  })
   // Reachability is routing input, not a run outcome. Configuration stays true while a model host
   // is off, causing jobs and failures to be misrouted; this cheap probe replaces a doomed run.
   //
@@ -597,8 +571,7 @@ export async function run(
   }
   assertConfiguredGitGuard(gitConfigEnvironment, writableRoots)
   let [startupComplete, askLoopback]: [boolean, AskLoopback | null] = [false, null]
-  let mcpRelay: McpRelayLoopback | null = null
-  let relayEnvironment: Record<string, string> = {}
+  let mcpRelay: relay.PreparedMcpRelayLaunch['loopback'] = null
   const mcpLaunch = await workerMcpLaunchScope({
     agent: a,
     transport: transportName,
@@ -617,7 +590,7 @@ export async function run(
     try {
       const writingAcpAsk = acpWriter.prepareWritingAcpAsk(writingAcp, claim.id, runToken)
       askLoopback = writingAcpAsk.loopback
-      const preparedRelay = await prepareMcpRelayLaunch({
+      const preparedRelay = await relay.prepareMcpRelayLaunch({
         agent: name,
         harnessAgent: a.name,
         transport: transportName,
@@ -630,12 +603,9 @@ export async function run(
         writingAcp,
         runId: claim.id,
         runToken,
-        selection: mcpLaunch.projectSelection,
-        codex: mcpLaunch.codex,
-        grok: mcpLaunch.grok,
+        launch: mcpLaunch,
       })
       mcpRelay = preparedRelay.loopback
-      relayEnvironment = preparedRelay.environment
       mcpLaunch.projectSelection = preparedRelay.selection
       mcpLaunch.codex = preparedRelay.codex
       mcpLaunch.grok = preparedRelay.grok
@@ -666,10 +636,7 @@ export async function run(
         path: runtimeDir,
         runNumber: claim.number,
         runToken,
-        environment: {
-          ...(await endpoint.resolveEnvironment(gitConfigEnvironment)),
-          ...relayEnvironment,
-        },
+        environment: relay.env(await endpoint.resolveEnvironment(gitConfigEnvironment), mcpRelay),
         grokEnvironment: grokMcpEnvironment,
         repoJob,
         writesJob,
@@ -829,7 +796,7 @@ export async function run(
     startupComplete = completeRunStartup()
   } finally {
     await acpWriter.disposeAskAfterStartup(askLoopback, startupComplete)
-    if (!startupComplete) await mcpRelay?.close()
+    await relay.disposeMcpRelayAfterStartup(mcpRelay, startupComplete)
   }
   const sharedGitConfigSnapshot = snapshotWritingRunSharedGitConfig({
     runId: claim.id,

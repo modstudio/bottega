@@ -8,6 +8,7 @@ model-context-protocol services
 - [bottega mcp ask-server](#bottega-mcp-ask-server)
 - [bottega mcp connect](#bottega-mcp-connect)
 - [bottega mcp headers](#bottega-mcp-headers)
+- [bottega mcp relay](#bottega-mcp-relay)
 - [bottega mcp serve](#bottega-mcp-serve)
 
 ## bottega mcp
@@ -21,6 +22,7 @@ model-context-protocol services
 - [bottega mcp ask-server](./mcp.md#bottega-mcp-ask-server)
 - [bottega mcp connect](./mcp.md#bottega-mcp-connect)
 - [bottega mcp headers](./mcp.md#bottega-mcp-headers)
+- [bottega mcp relay](./mcp.md#bottega-mcp-relay)
 - [bottega mcp serve](./mcp.md#bottega-mcp-serve)
 
 ## bottega mcp ask-server
@@ -54,6 +56,16 @@ serve a declared MCP server over stdio
 **Synopsis:** `bottega mcp headers [server]`
 
 print declared server headers as JSON
+
+### Related
+
+- [bottega mcp](./mcp.md#bottega-mcp)
+
+## bottega mcp relay
+
+**Synopsis:** `bottega mcp relay <server>`
+
+connect a confined worker to its host MCP server
 
 ### Related
 

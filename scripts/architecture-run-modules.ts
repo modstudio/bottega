@@ -1,5 +1,13 @@
 export const runModuleSpecs = [
   {
+    file: 'orchestrator/src/run/run-preflight.ts',
+    allowed: [
+      '../dispatch/dispatch-preflight.ts',
+      '../review/review-target.ts',
+      './run-options.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/sandbox/checkout-cli-freshness.ts',
     allowed: [
       'node:fs',

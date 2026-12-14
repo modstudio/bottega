@@ -174,11 +174,6 @@ const declaredModules: ArchitectureModule[] = [
     'commander',
     '../../../shared/state-directory.ts',
   ]),
-  module('orchestrator/src/commands/mcp-relay-command.ts', [
-    'commander',
-    '../../../shared/brand.ts',
-    '../mcp/mcp-relay.ts',
-  ]),
   module('orchestrator/src/commands/launch-agent-refresh.ts', [
     'commander',
     '../../../shared/launch-agent-skip.ts',

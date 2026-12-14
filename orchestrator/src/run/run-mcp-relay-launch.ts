@@ -19,14 +19,17 @@ type RelayLaunchInput = {
   writingAcp: boolean
   runId: string
   runToken: string
-  selection: ProjectMcpSelection | null
+  launch: RelayMcpLaunch
+}
+
+type RelayMcpLaunch = {
+  projectSelection: ProjectMcpSelection | null
   codex: CodexMcpScope | null
   grok: Record<string, ProjectMcpServerEntry> | null
 }
 
 export type PreparedMcpRelayLaunch = {
   loopback: McpRelayLoopback | null
-  environment: Record<string, string>
   relayAddress?: string
   selection: ProjectMcpSelection | null
   codex: CodexMcpScope | null
@@ -49,25 +52,42 @@ export async function prepareMcpRelayLaunch(
   })
   if (
     kind.sandbox !== 'srt' ||
-    !input.selection ||
-    Object.keys(input.selection.servers).length === 0
+    !input.launch.projectSelection ||
+    Object.keys(input.launch.projectSelection.servers).length === 0
   ) {
     return {
       loopback: null,
-      environment: {},
-      selection: input.selection,
-      codex: input.codex,
-      grok: input.grok,
+      selection: input.launch.projectSelection,
+      codex: input.launch.codex,
+      grok: input.launch.grok,
     }
   }
-  const relayed = relayProjectMcpSelection(input.selection)
+  const relayed = relayProjectMcpSelection(input.launch.projectSelection)
   const loopback = await startMcpRelayLoopback(input.runId, input.runToken, relayed.hostServers)
   return {
     loopback,
-    environment: { BOTTEGA_MCP_RELAY_URL: loopback.url },
     relayAddress: new URL(loopback.url).host,
     selection: relayed.selection,
     codex: codexProjectServersFromSelection(relayed.selection, input.harnessAgent, input.transport),
-    grok: input.grok ? relayed.selection.servers : null,
+    grok: input.launch.grok ? relayed.selection.servers : null,
   }
+}
+
+/** Add only the relay address to the already-resolved worker environment. */
+export function env(
+  environment: Record<string, string>,
+  loopback: McpRelayLoopback | null,
+): Record<string, string> {
+  return {
+    ...environment,
+    ...(loopback ? { BOTTEGA_MCP_RELAY_URL: loopback.url } : {}),
+  }
+}
+
+/** Close startup-owned loopbacks when control did not transfer to the live run. */
+export async function disposeMcpRelayAfterStartup(
+  loopback: McpRelayLoopback | null,
+  startupComplete: boolean,
+): Promise<void> {
+  if (!startupComplete) await loopback?.close()
 }

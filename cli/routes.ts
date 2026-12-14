@@ -440,6 +440,7 @@ export const ROUTES = (
     route('mcp serve', 'orch', 'mcp'),
     route('mcp headers', 'orch', 'mcp-headers', 'print declared server headers as JSON'),
     route('mcp connect', 'orch', 'mcp-connect', 'serve a declared MCP server over stdio'),
+    route('mcp relay', 'orch', 'mcp-relay', 'connect a confined worker to its host MCP server'),
     { command: ['mcp', 'serve-child'], owner: 'orch', argv: ['mcp-serve-child'], hidden: true },
     route('mcp ask-server', 'orch', 'ask-server'),
   ] satisfies CommandRoute[]

@@ -246,6 +246,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'mcp ask-server',
   'mcp connect',
   'mcp headers',
+  'mcp relay',
   'mcp serve',
   'note',
   'note class-answers',
