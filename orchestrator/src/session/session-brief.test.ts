@@ -1,21 +1,24 @@
 import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { MAX_INJECT_DOC_BYTES } from '../../../shared/inject-doc-size.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { installTaskRows } from '../../test/fixtures/task-reader.ts'
 import { db } from '../database/db.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import { resumeFrontmatter } from '../doc/doc-resume-frontmatter.ts'
 import { resumeWriteRefusal } from '../doc/doc-resume-write.ts'
 import type { setDoc } from '../doc/docs.ts'
+import { publishHarnessSession } from '../harness-session/harness-session.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import { composeWorkflowWithCursor } from '../workflow/workflow-cursor.ts'
 import { seedCurrentWorkflowTreeFixture } from '../workflow/workflow-store.fixture.ts'
 import {
   gatherSessionBriefInputs,
+  listOpenSessions,
   type OpenSession,
   openSessionsFromFacts,
   type SessionBriefInputs,
@@ -80,6 +83,54 @@ test('open sessions come only from live harness publications and presence only e
       },
     },
   ])
+})
+
+test.serial('open sessions require presence on this machine and a live publication', async () => {
+  const database = migratedTestDatabase()
+  const stateRoot = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-session-brief-open-`))
+  const priorStateRoot = process.env[STATE_HOME_ENV]
+  process.env[STATE_HOME_ENV] = stateRoot
+  const goneHarness = Bun.spawn([process.execPath, '-e', 'setInterval(() => {}, 1_000)'], {
+    stdout: 'ignore',
+    stderr: 'ignore',
+  })
+  const now = new Date().toISOString()
+  const insertPresence = database.query(
+    `INSERT INTO presence
+     (session_id,harness,role,machine,project,cwd,current_task_key,first_seen,last_seen)
+     VALUES (?,'claude-code',?,?,'fixture','/fixture','DEV-2851',?,?)`,
+  )
+
+  try {
+    insertPresence.run('open-live', 'architect', hostname(), now, now)
+    insertPresence.run('presence-only', 'architect', hostname(), now, now)
+    insertPresence.run('publication-gone', 'architect', hostname(), now, now)
+    publishHarnessSession({ pid: process.pid, session: 'open-live', source: 'test' })
+    publishHarnessSession({ pid: goneHarness.pid, session: 'publication-gone', source: 'test' })
+    goneHarness.kill()
+    await goneHarness.exited
+
+    expect(listOpenSessions(database)).toEqual([
+      {
+        session: 'open-live',
+        harness: 'claude-code',
+        pid: process.pid,
+        presence: {
+          session: 'open-live',
+          project: 'fixture',
+          cwd: '/fixture',
+          currentTask: 'DEV-2851',
+        },
+      },
+    ])
+  } finally {
+    goneHarness.kill()
+    await goneHarness.exited
+    database.close()
+    rmSync(stateRoot, { recursive: true, force: true })
+    if (priorStateRoot === undefined) delete process.env[STATE_HOME_ENV]
+    else process.env[STATE_HOME_ENV] = priorStateRoot
+  }
 })
 
 test.serial('session brief inputs state when an open session has no transcript', async () => {
