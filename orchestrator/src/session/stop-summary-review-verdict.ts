@@ -2,8 +2,8 @@
 /** Renders at most one review-funnel obligation line for one in-flight branch. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { ReviewFunnelVerdict } from '../review-funnel/decide-review-funnel.ts'
 import { reviewReadRemedy } from '../review/review-read-remedy.ts'
+import type { ReviewFunnelVerdict } from '../review-funnel/decide-review-funnel.ts'
 
 type ReviewVerdictFields = Pick<ReviewFunnelVerdict, 'change' | 'lenses' | 'next'>
 
