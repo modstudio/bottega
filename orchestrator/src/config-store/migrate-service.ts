@@ -1,6 +1,7 @@
 // concern: config-store-migrate-service
 /** Executes the two-phase legacy config_secret to config_value move. */
 
+import { configValueAddress, sameConfigValueAddress } from './config-value-address.ts'
 import type { LegacyConfigReader, UnreachableLegacySpace } from './legacy-reader.ts'
 import {
   type ConfigMigrationMapping,
@@ -9,7 +10,7 @@ import {
   legacyConfigSelectors,
   type MigrationTarget,
 } from './migrate-decision.ts'
-import { configValueAddress, type createConfigStore } from './service.ts'
+import type { createConfigStore } from './service.ts'
 
 type ConfigStore = ReturnType<typeof createConfigStore>
 type MigrationDeps = { store: ConfigStore; legacy: LegacyConfigReader }
@@ -132,15 +133,11 @@ async function listedMigrationTargets(input: MigrationDeps, opened: readonly Ope
     const target = item.target
     const address = configValueAddress(target.input)
     const rows = await input.store.listConfig(target.input.project, target.input.path)
-    const matches = rows.filter(
-      (row) =>
-        row.ownerSpaceId === target.input.project.destinationSpaceId &&
-        row.path === address.path &&
-        row.scope === address.scope &&
-        row.projectId === address.projectId &&
-        row.mode === address.mode &&
-        row.environment === address.environment,
-    )
+    const targetAddress = {
+      ...address,
+      ownerSpaceId: target.input.project.destinationSpaceId,
+    }
+    const matches = rows.filter((row) => sameConfigValueAddress(row, targetAddress))
     listed.push(...matches.map(() => target))
   }
   return listed

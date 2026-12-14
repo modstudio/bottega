@@ -23,7 +23,7 @@ import { recordWriteSpace } from '../../../shared/record-write-space.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
 import type { Project } from '../project/projects.ts'
-import { projectByName } from '../project/projects.ts'
+import { projectByName, projects } from '../project/projects.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { createLegacyConfigReader } from './legacy-reader.ts'
 import { createConfigMigrationService } from './migrate-service.ts'
@@ -106,6 +106,38 @@ export function runtimeConfigMigration() {
   })
 }
 
+async function boundConfigProject(
+  project: ProjectConfigTarget,
+  hosted: ReturnType<typeof configClient>,
+): Promise<ConfigProject> {
+  const binding = await projectCredentialBinding(project, hosted)
+  return {
+    id: binding.projectId,
+    spaceId: binding.destinationSpaceId,
+    destinationSpaceId: binding.destinationSpaceId,
+  }
+}
+
+export async function runtimeAllConfigCheck() {
+  const hosted = configClient()
+  const identity = await hosted.whoami()
+  const memberships = parseRecordSpaceMemberships(identity.memberships)
+  const scopes = [
+    {
+      project: null,
+      load: () => activeConfigProject(hosted),
+    },
+    ...projects().map((project) => ({
+      project: project.name,
+      load: () => boundConfigProject(project, hosted),
+    })),
+  ]
+  return configStoreFor(hosted).checkAllConfig(
+    scopes,
+    memberships.map(({ spaceId, slug }) => ({ id: spaceId, slug })),
+  )
+}
+
 export async function runtimeConfigProject(input: {
   project?: string
   space?: string
@@ -115,12 +147,7 @@ export async function runtimeConfigProject(input: {
   if (input.project) {
     const project = projectByName(input.project)
     if (!project) throw new Error(`no project ${input.project}`)
-    const binding = await projectCredentialBinding(project, hosted)
-    return {
-      id: binding.projectId,
-      spaceId: binding.destinationSpaceId,
-      destinationSpaceId: binding.destinationSpaceId,
-    }
+    return boundConfigProject(project, hosted)
   }
   if (input.account) {
     const who = await hosted.whoami()
