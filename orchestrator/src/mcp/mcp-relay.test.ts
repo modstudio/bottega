@@ -75,13 +75,12 @@ test('the relay rejects bad tokens, unknown servers, and oversized or late pream
 test('the relay caps live children per server and admits another after one exits', async () => {
   const root = mkdtempSync(join(tmpdir(), 'mcp-relay-cap-'))
   const marker = join(root, 'starts')
-  const stopped = join(root, 'stopped')
   const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, {
     fixture: {
       command: process.execPath,
       args: [
         '-e',
-        `const fs=require('node:fs');fs.appendFileSync(${JSON.stringify(marker)},'start\\n');process.on('SIGTERM',()=>{fs.writeFileSync(${JSON.stringify(stopped)},'stopped');process.exit(0)});process.stdin.resume()`,
+        `const fs=require('node:fs');fs.appendFileSync(${JSON.stringify(marker)},'start\\n');process.stdin.resume()`,
       ],
     },
   })
@@ -104,12 +103,17 @@ test('the relay caps live children per server and admits another after one exits
     expect(readFileSync(marker, 'utf8').split('\n').filter(Boolean)).toHaveLength(2)
 
     admitted.shift()!.destroy()
-    await waitFor(() => existsSync(stopped))
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    const replacement = await connect(relay.url)
-    replacement.write(mcpRelayPreamble(RUN_TOKEN, 'fixture'))
-    admitted.push(replacement)
-    await waitFor(() => readFileSync(marker, 'utf8').split('\n').filter(Boolean).length === 3)
+    // The child may exit on stdin end before any signal, so admission is the only signal
+    // that its slot is free.
+    const starts = () => readFileSync(marker, 'utf8').split('\n').filter(Boolean).length
+    for (let attempt = 0; attempt < 100 && starts() < 3; attempt += 1) {
+      const replacement = await connect(relay.url)
+      admitted.push(replacement)
+      const replacementClosed = closed(replacement).then(() => true)
+      replacement.write(mcpRelayPreamble(RUN_TOKEN, 'fixture'))
+      await Promise.race([replacementClosed, new Promise((resolve) => setTimeout(resolve, 20))])
+    }
+    await waitFor(() => starts() === 3)
   } finally {
     for (const socket of admitted) socket.destroy()
     await relay.close()
