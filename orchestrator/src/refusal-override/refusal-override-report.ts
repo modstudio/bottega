@@ -1,6 +1,7 @@
 // concern: refusal-override-report
 /** Counts recorded overrides by refusal code, actor and disposition. Must not write. */
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 
 type RefusalOverrideCount = {
   code: string
@@ -27,7 +28,7 @@ export function refusalOverrideWindow(
   const match = /^([1-9][0-9]*)([dh])$/.exec(duration.trim())
   if (!match)
     return {
-      refusal: `--since ${JSON.stringify(duration)} is not a duration; use a whole number of days or hours such as 7d or 24h, as in \`bottega override report --since 7d\``,
+      refusal: `--since ${JSON.stringify(duration)} is not a duration; use a whole number of days or hours such as 7d or 24h, as in \`${PLATFORM_SLUG} override report --since 7d\``,
     }
   const since = nowMs - Number(match[1]) * DURATION_UNIT_MS[match[2] as 'd' | 'h']
   return {

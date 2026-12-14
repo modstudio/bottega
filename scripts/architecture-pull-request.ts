@@ -92,7 +92,10 @@ export const pullRequestModuleSpecs = [
     allowed: ['./refusal-override-vocabulary.ts'],
     typeOnlyAllowed: ['./refusal-override-vocabulary.ts'],
   },
-  { file: 'orchestrator/src/refusal-override/refusal-override-report.ts', allowed: ['bun:sqlite'] },
+  {
+    file: 'orchestrator/src/refusal-override/refusal-override-report.ts',
+    allowed: ['bun:sqlite', '../../../shared/brand.ts'],
+  },
   {
     file: 'orchestrator/src/refusal-override/refusal-override-spend.ts',
     allowed: ['bun:sqlite', '../database/db.ts', '../record/landing-outbox.ts'],

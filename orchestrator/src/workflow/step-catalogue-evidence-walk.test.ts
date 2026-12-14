@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ValidatedArtifactEvidence } from './workflow-artifact-evidence.ts'
 import { decideStepOutcome } from './workflow-cursor-transition.ts'
 import { selectEpicStartFloors } from './workflow-epic-floor.ts'
@@ -393,8 +394,8 @@ describe('the DEV-2866 repairs', () => {
     })
     const message = decision.action === 'refuse' ? decision.message : ''
     expect(message).toContain('question 7578, recorded at step design')
-    expect(message).toContain('bottega workflow await')
-    expect(message).toContain('bottega workflow rule --from-operator')
+    expect(message).toContain(`${PLATFORM_SLUG} workflow await`)
+    expect(message).toContain(`${PLATFORM_SLUG} workflow rule --from-operator`)
     expect(message).not.toContain('close with `--ruling 7575`')
   })
 
@@ -421,6 +422,6 @@ describe('the DEV-2866 repairs', () => {
     expect(body('apply-findings')).toMatch(/later review round.*triaged and applied the same way/s)
     expect(body('apply-findings')).toContain('--cursor')
     expect(body('record-review')).toMatch(/later review round.*--cursor.*apply-findings/s)
-    expect(body('record-review')).toContain('bottega review tier')
+    expect(body('record-review')).toContain(`${PLATFORM_SLUG} review tier`)
   })
 })

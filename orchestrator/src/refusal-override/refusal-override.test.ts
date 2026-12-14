@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue, setMachineValue } from '../../../shared/machine-config.ts'
 import { applyMigrations } from '../database/migrations.ts'
 import { hasRefusalOverride, recordRefusalOverride } from './refusal-override.ts'
@@ -108,6 +109,8 @@ test('--since counts only rows inside the window, inclusive at the boundary', ()
 test('a malformed --since refuses and names the accepted forms', () => {
   for (const bad of ['', '7', '7w', '0d', '-1d', '1.5d', 'week'])
     expect(refusalOverrideWindow(bad, 0)).toMatchObject({
-      refusal: expect.stringMatching(/7d or 24h.*bottega override report --since 7d/),
+      refusal: expect.stringMatching(
+        new RegExp(`7d or 24h.*${PLATFORM_SLUG} override report --since 7d`),
+      ),
     })
 })
