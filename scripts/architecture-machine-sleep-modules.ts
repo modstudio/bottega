@@ -57,6 +57,7 @@ export const machineSleepModules: MachineSleepModule[] = [
     './machine-sleep-executor.ts',
   ]),
   module('orchestrator/src/machine-sleep/machine-sleep-run.ts', [
+    '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',
     '../record/machine-identity.ts',
     '../session/session-brief-step.ts',

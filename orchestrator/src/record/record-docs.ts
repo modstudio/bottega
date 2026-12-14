@@ -94,7 +94,7 @@ function assertRestoredRecordDoc(
   audiences: readonly string[],
 ): void {
   assertDocSections(body, recordDocAudiences(audiences))
-  checkRecordCommands({ body }, kind, form, audiences)
+  checkRecordCommands({ body }, scope, kind, form, audiences)
   if (scope === 'resume') {
     assertWrite(resumeRestoreRefusal(resumeWriteRefusal(slug, body, resumeFrontmatter(body))))
   }
@@ -117,7 +117,7 @@ function assertImportedRecordDoc(
     ReturnType<typeof importedLiveArticleFields>,
   existing: StoredDocRow | undefined,
 ): void {
-  checkRecordCommands(doc, doc.kind, doc.form, recordDocAudiences(doc.audiences))
+  checkRecordCommands(doc, doc.scope, doc.kind, doc.form, recordDocAudiences(doc.audiences))
   assertWrite(
     recordDocLintRefusal(
       doc,
@@ -265,7 +265,7 @@ export async function upsertRecordDoc(
       resolvedProject,
     )
     const audiences = storedDocAudiences(input, existing[0])
-    checkRecordCommands(input, kind, articleFields.form, audiences)
+    checkRecordCommands(input, input.scope, kind, articleFields.form, audiences)
     const now = input.at ?? new Date().toISOString()
     const docId = existing[0] ? String(existing[0].id) : (input.id ?? newRecordId())
     assertDocSections(input.body, audiences)

@@ -53,13 +53,19 @@ take over another session's run chains; an owner whose process cannot be establi
 
 ## bottega session brief
 
-**Synopsis:** `bottega session brief <session>`
+**Synopsis:** `bottega session brief [session] [--all]`
 
-write one live session's resume brief without resuming that session
+write one or every live session's resume brief without resuming it
 
-Use before this machine sleeps or restarts. The live harness publication is the open-session authority; today that registry publishes Claude Code sessions only. The brief is addressed to the session's presence project and task, or else to its newest open task cursor and that project's registered checkout. Refuses an unknown session, no open task cursor, a project with no registered checkout, empty inputs, agent failure, or document-write failure; each refusal names the command or state change that clears it.
+Use the session form for one session, or --all after announcing a user-present restart and waiting for running work to finish. The live harness publication is the open-session authority; today that registry publishes Claude Code sessions only. A brief is addressed to the session's presence project and task, or else to its newest open task cursor and that project's registered checkout. The single-session form refuses an unknown session, no open task cursor, a project with no registered checkout, empty inputs, agent failure, or document-write failure. The --all form refuses while any run is running and names every run; announce with bottega board post, wait or use bottega run stop <run>, then retry. Both forms name the command or state change that clears each refusal.
 
-Example: bottega session brief 01234567-89ab-cdef-0123-456789abcdef
+Examples:
+  bottega session brief 01234567-89ab-cdef-0123-456789abcdef
+  bottega session brief --all
+
+### Options
+
+- `--all`: brief every open session before a user-present restart
 
 ### Related
 

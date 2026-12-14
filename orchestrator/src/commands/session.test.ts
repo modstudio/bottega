@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Command, CommanderError } from 'commander'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
@@ -88,6 +89,20 @@ test('session losses requires an explicit transcript selection', async () => {
   expect(result.code).toBe(1)
   expect(result.output).toContain('--session <id>')
   expect(result.output).toContain('--all')
+})
+
+test('session brief requires exactly one of a session or --all', async () => {
+  const neither = await runRegisteredCommand(['session', 'brief'])
+  expect(neither).toMatchObject({ code: 1 })
+  expect(neither.output).toContain(
+    `choose exactly one form: ${PLATFORM_SLUG} session brief <session> or ${PLATFORM_SLUG} session brief --all`,
+  )
+
+  const both = await runRegisteredCommand(['session', 'brief', 'session-a', '--all'])
+  expect(both).toMatchObject({ code: 1 })
+  expect(both.output).toContain(
+    `choose exactly one form: ${PLATFORM_SLUG} session brief <session> or ${PLATFORM_SLUG} session brief --all`,
+  )
 })
 
 test('session heartbeat-start writes the session marker', async () => {

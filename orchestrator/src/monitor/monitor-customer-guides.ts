@@ -3,13 +3,13 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readDocs } from '../doc/doc-authoritative-read.ts'
-import { checkCustomerGuideCommands } from '../doc/doc-command-check.ts'
+import { checkDocCommands } from '../doc/doc-command-check.ts'
 import type { MonitorCondition } from './monitor-types.ts'
 
 export async function staleCustomerGuideCommandConditions(): Promise<MonitorCondition[]> {
   return (await readDocs({ kind: 'article', audience: 'customer', status: 'current' })).flatMap(
     (doc): MonitorCondition[] => {
-      const checked = checkCustomerGuideCommands(doc)
+      const checked = checkDocCommands(doc)
       if (!checked.findings.length) return []
       const mentions = checked.findings.map(({ mention }) => mention).join(', ')
       return [

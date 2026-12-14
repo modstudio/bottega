@@ -157,12 +157,25 @@ function registerHeartbeatStart(session: Command): void {
 
 function registerBrief(session: Command): void {
   session
-    .command('brief <session>')
+    .command('brief [session]')
     .description(
-      `write one live session's resume brief without resuming that session\n\nUse before this machine sleeps or restarts. The live harness publication is the open-session authority; today that registry publishes Claude Code sessions only. The brief is addressed to the session's presence project and task, or else to its newest open task cursor and that project's registered checkout. Refuses an unknown session, no open task cursor, a project with no registered checkout, empty inputs, agent failure, or document-write failure; each refusal names the command or state change that clears it.\n\nExample: ${PLATFORM_SLUG} session brief 01234567-89ab-cdef-0123-456789abcdef`,
+      `write one or every live session's resume brief without resuming it\n\nUse the session form for one session, or --all after announcing a user-present restart and waiting for running work to finish. The live harness publication is the open-session authority; today that registry publishes Claude Code sessions only. A brief is addressed to the session's presence project and task, or else to its newest open task cursor and that project's registered checkout. The single-session form refuses an unknown session, no open task cursor, a project with no registered checkout, empty inputs, agent failure, or document-write failure. The --all form refuses while any run is running and names every run; announce with ${PLATFORM_SLUG} board post, wait or use ${PLATFORM_SLUG} run stop <run>, then retry. Both forms name the command or state change that clears each refusal.\n\nExamples:\n  ${PLATFORM_SLUG} session brief 01234567-89ab-cdef-0123-456789abcdef\n  ${PLATFORM_SLUG} session brief --all`,
     )
+    .option('--all', 'brief every open session before a user-present restart')
     .allowExcessArguments(false)
-    .action(async (sessionId) => {
+    .action(async (sessionId, options) => {
+      if (Boolean(sessionId) === Boolean(options.all)) {
+        throw new Error(
+          `choose exactly one form: ${PLATFORM_SLUG} session brief <session> or ${PLATFORM_SLUG} session brief --all`,
+        )
+      }
+      if (options.all) {
+        const { briefAllOpenSessions } = await import('../session/session-brief-all.ts')
+        const report = await briefAllOpenSessions()
+        log(report.lines.join('\n'))
+        if (report.exitCode) process.exitCode = report.exitCode
+        return
+      }
       const { writeSessionBrief } = await import('../session/session-brief.ts')
       const result = await writeSessionBrief(sessionId)
       log(

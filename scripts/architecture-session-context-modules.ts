@@ -12,6 +12,14 @@ const module = (file: string, allowed: string[]): SessionContextModule => ({
 })
 
 export const sessionContextModules: SessionContextModule[] = [
+  module('orchestrator/src/session/session-brief-all.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/machine-config.ts',
+    '../database/db.ts',
+    '../machine-sleep/machine-sleep-config.ts',
+    '../run/run-liveness.ts',
+    './session-brief-step.ts',
+  ]),
   module('orchestrator/src/session/session-brief.ts', [
     'bun:sqlite',
     'node:fs',
