@@ -3,10 +3,10 @@
 
 import { startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
 import {
   CLAUDE_OAUTH_ENV_NAME,
   claudeOAuthCredentialSetCommand,
+  namedClaudeTokenSetCommand,
 } from '../agent/claude-oauth-token.ts'
 import { type Project, projects as registeredProjects } from '../project/projects.ts'
 import {
@@ -19,6 +19,8 @@ import type { DoctorReporter } from './doctor-reporter.ts'
 export type ClaudeSigninDoctorFact = {
   enabled: boolean
   installation: ClaudeSigninInstallationState | null
+  token: string | null
+  tokenResolved: boolean | null
   signIn: 'login' | 'token' | 'none'
   loginEnds: string | null
   probeError: string | null
@@ -26,8 +28,22 @@ export type ClaudeSigninDoctorFact = {
 
 export type ClaudeSigninDoctorReport = { lines: string[]; failed: boolean }
 
+function renderNamedClaudeTokenDoctor(
+  fact: ClaudeSigninDoctorFact & { token: string },
+): ClaudeSigninDoctorReport {
+  const resolved = fact.tokenResolved === true
+  const state = resolved ? 'resolved' : fact.probeError ? 'unchecked' : 'missing'
+  const lines = [`claude token ${fact.token} · ${state}`]
+  if (fact.installation !== 'installed') lines.push(`  ${PLATFORM_SLUG} machine setup apply`)
+  if (state === 'unchecked')
+    lines.push(`  could not check: ${fact.probeError}; retry ${PLATFORM_SLUG} machine doctor`)
+  if (state === 'missing') lines.push(`  ${namedClaudeTokenSetCommand(fact.token)}`)
+  return { lines, failed: fact.installation !== 'installed' || !resolved }
+}
+
 export function renderClaudeSigninDoctor(fact: ClaudeSigninDoctorFact): ClaudeSigninDoctorReport {
   if (!fact.enabled) return { lines: ['claude sign-in off'], failed: false }
+  if (fact.token) return renderNamedClaudeTokenDoctor({ ...fact, token: fact.token })
   const probeFailed = fact.signIn !== 'login' && fact.probeError !== null
   const use =
     fact.signIn === 'login'
@@ -73,20 +89,23 @@ async function claudeSigninDoctorReport(
   environment: Record<string, string | undefined> = process.env,
   probeLogin: LoginProbe = storedLoginProbe,
 ): Promise<ClaudeSigninDoctorReport> {
-  const enabled = readMachineValue('machine.claude_token_signin', environment) === 'on'
-  if (!enabled)
+  const plan = await gatherClaudeSigninPlanFact(projects, environment)
+  if (!plan.enabled)
     return renderClaudeSigninDoctor({
-      enabled,
+      enabled: false,
       installation: null,
+      token: null,
+      tokenResolved: null,
       signIn: 'none',
       loginEnds: null,
       probeError: null,
     })
-  const plan = await gatherClaudeSigninPlanFact(projects, environment)
-  const login = probeLogin()
+  const login = plan.token ? { signedIn: false, ends: null } : probeLogin()
   return renderClaudeSigninDoctor({
-    enabled,
-    installation: await inspectClaudeSigninInstallation(plan.project, environment),
+    enabled: true,
+    installation: await inspectClaudeSigninInstallation(plan.project, environment, plan.token),
+    token: plan.token,
+    tokenResolved: plan.tokenResolved,
     signIn: login.signedIn ? 'login' : plan.project ? 'token' : 'none',
     loginEnds: login.ends,
     probeError: plan.probeError,

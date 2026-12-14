@@ -3,7 +3,8 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { replacementConfigPath } from '../../../shared/config-path-replacements.ts'
-import { credentialIdentityPath } from '../../../shared/credential.ts'
+import { CREDENTIAL_SLUG_PATTERN, credentialIdentityPath } from '../../../shared/credential.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import { RUN_RETRY_REMEDY } from '../../../shared/record-remedies.ts'
 import {
   classifySecretResolutionFailure,
@@ -20,12 +21,52 @@ import {
 } from './secret-resolution-retry.ts'
 import { workerHarnessName } from './worker-launch-env.ts'
 
-export const CLAUDE_OAUTH_IDENTITY = {
+const CLAUDE_OAUTH_IDENTITY = {
   provider: 'anthropic',
   name: null,
   type: 'oauth-token',
 } as const
 export const CLAUDE_OAUTH_ENV_NAME = 'CLAUDE_CODE_OAUTH_TOKEN'
+
+export type ClaudeTokenChoice =
+  | { kind: 'named'; name: string; path: string }
+  | { kind: 'project'; path: string }
+
+const CLAUDE_TOKEN_NAME_MAX_LENGTH = 32
+
+function projectClaudeTokenPath(): string {
+  const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
+  return replacementConfigPath(credentialIdentityPath(provider, name, type))
+}
+
+/** Why a machine.claude_token name cannot select its own token path, or null when it can. */
+function claudeTokenNameProblem(name: string, path: string): string | null {
+  if (name.length > CLAUDE_TOKEN_NAME_MAX_LENGTH)
+    return `the name is longer than ${CLAUDE_TOKEN_NAME_MAX_LENGTH} characters`
+  if (!CREDENTIAL_SLUG_PATTERN.test(name))
+    return 'the name must be lowercase letters and numbers joined by single hyphens'
+  if (path === projectClaudeTokenPath()) return `${path} is the project token path`
+  return null
+}
+
+export function claudeTokenChoice(settingValue: string): ClaudeTokenChoice {
+  if (!settingValue) return { kind: 'project', path: projectClaudeTokenPath() }
+  const path = credentialIdentityPath('claude-code', settingValue, 'token')
+  const problem = claudeTokenNameProblem(settingValue, path)
+  if (problem)
+    throw new Error(
+      `machine.claude_token ${settingValue} cannot name a token: ${problem}; choose another with ${PLATFORM_SLUG} machine config set machine.claude_token <name> --machine`,
+    )
+  return { kind: 'named', name: settingValue, path }
+}
+
+export function namedClaudeTokenMissing(name: string): string {
+  return `${claudeTokenChoice(name).path} is not stored; machine.claude_token names ${name}; store it with ${namedClaudeTokenSetCommand(name)}`
+}
+
+export function namedClaudeTokenSetCommand(name: string): string {
+  return `${PLATFORM_SLUG} config set ${claudeTokenChoice(name).path} --account --type token`
+}
 
 export function claudeOAuthCredentialSetCommand(): string {
   const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
@@ -44,6 +85,16 @@ export type ClaudeOAuthResolutionOptions = {
   sleep?: (delayMs: number) => Promise<void>
   random?: () => number
   exhaustedRetryCommand?: string
+  tokenSetting?: string
+}
+
+function resolvedClaudeToken(
+  result: OptionalConfigResolution,
+  choice: ClaudeTokenChoice,
+): string | undefined {
+  if (result.state === 'resolved') return result.value
+  if (choice.kind === 'named') throw new Error(namedClaudeTokenMissing(choice.name))
+  return undefined
 }
 
 async function resolveClaudeOAuthToken(
@@ -51,17 +102,11 @@ async function resolveClaudeOAuthToken(
   resolver: ClaudeOAuthResolver = resolveClaudeOAuthConfig,
   options: ClaudeOAuthResolutionOptions = {},
 ): Promise<string | undefined> {
+  const choice = claudeTokenChoice(options.tokenSetting ?? readMachineValue('machine.claude_token'))
   for (let attempt = 1; attempt <= SECRET_RESOLUTION_MAX_ATTEMPTS; attempt += 1) {
     try {
-      const result = await resolver(
-        credentialIdentityPath(
-          CLAUDE_OAUTH_IDENTITY.provider,
-          CLAUDE_OAUTH_IDENTITY.name,
-          CLAUDE_OAUTH_IDENTITY.type,
-        ),
-        project,
-      )
-      return result.state === 'resolved' ? result.value : undefined
+      const result = await resolver(choice.path, choice.kind === 'named' ? null : project)
+      return resolvedClaudeToken(result, choice)
     } catch (error) {
       const retry = decideSecretResolutionRetry(
         classifySecretResolutionFailure(error),
@@ -78,9 +123,7 @@ async function resolveClaudeOAuthToken(
           : {}),
       })
       if (failure) {
-        const { provider, name, type } = CLAUDE_OAUTH_IDENTITY
-        const path = replacementConfigPath(credentialIdentityPath(provider, name, type))
-        throw new Error(`${path} could not be resolved: ${failure}`)
+        throw new Error(`${choice.path} could not be resolved: ${failure}`)
       }
       throw error
     }

@@ -97,6 +97,10 @@ export const MACHINE_CONFIG = {
     default: 'off',
     values: ['on', 'off'],
   },
+  'machine.claude_token': {
+    type: 'string',
+    default: '',
+  },
   'machine.browser_tools': {
     type: 'string',
     default: 'off',
@@ -783,7 +787,7 @@ export function setMachineValue(
   const validation = entry.validator?.(result.data)
   if (validation)
     throw new Error(
-      `refusing machine config key ${key}: ${validation}; write a valid value with \`${PLATFORM_SLUG} machine config set --machine ${key} <uuid>\``,
+      `refusing machine config key ${key}: ${validation}; write a valid value with \`${PLATFORM_SLUG} machine config set --machine ${key} ${key === 'machine.id' ? '<uuid>' : '<value>'}\``,
     )
   atomicPatch((root) => {
     const parts = key.split('.')
