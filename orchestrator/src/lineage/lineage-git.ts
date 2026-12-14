@@ -10,10 +10,7 @@ export type LineageGitRunner = (cwd: string, args: readonly string[]) => Lineage
 type CannotTell = Extract<LineageRelation, { kind: 'cannot-tell' }>
 
 export type AncestryAnswer = { kind: 'yes' } | { kind: 'no' } | CannotTell
-export type ForkPointAnswer =
-  | { kind: 'found'; commit: string }
-  | { kind: 'unrelated' }
-  | CannotTell
+export type ForkPointAnswer = { kind: 'found'; commit: string } | { kind: 'unrelated' } | CannotTell
 
 const runGit: LineageGitRunner = (cwd, args) => {
   const result = startBoundedSync(['git', ...args], {
