@@ -7,6 +7,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   type PacDependencies,
   reconcileAutomaticProxy,
+  reconcilePacAgent,
   tunnelPacResponse,
 } from './ssh-tunnel-pac.ts'
 import { TUNNEL_PAC_URL } from './ssh-tunnels-policy.ts'
@@ -29,6 +30,29 @@ test('PAC responder serves only proxy.pac and reads its current contents', async
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('PAC agent installation refuses an occupied port and names its holder', async () => {
+  const deps: PacDependencies = {
+    platform: 'linux',
+    stateRoot: '/state',
+    systemdDirectory: '/systemd',
+    launchdDirectory: '/launchd',
+    uid: 501,
+    which: (name) => `/usr/bin/${name}`,
+    loaded: () => false,
+    platformArgv: [`/bin/${PLATFORM_SLUG}`],
+    run: (argv) =>
+      argv[0]?.endsWith('/lsof')
+        ? {
+            exitCode: 0,
+            stdout:
+              'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\notherd 42 user 1u IPv4 0 0t0 TCP 127.0.0.1:1090 (LISTEN)\n',
+            stderr: '',
+          }
+        : { exitCode: 0, stdout: '', stderr: '' },
+  }
+  await expect(reconcilePacAgent(true, deps)).rejects.toThrow('held by otherd 42 user')
 })
 
 test('macOS proxy reconciliation sets owned services, skips disabled services, and preserves others', async () => {
