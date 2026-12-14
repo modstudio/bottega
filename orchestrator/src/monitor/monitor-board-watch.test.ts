@@ -96,9 +96,7 @@ describe('board watcher monitor condition', () => {
         now,
       ),
     ).toEqual([expect.objectContaining({ kind: 'board-watch-silent' })])
-    expect(
-      boardWatchConditions({ machine, platform: 'linux', record: null }, now),
-    ).toEqual([])
+    expect(boardWatchConditions({ machine, platform: 'linux', record: null }, now)).toEqual([])
   })
 
   test('observer reads the stored key and reports malformed content as an error', () => {
