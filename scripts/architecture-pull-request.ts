@@ -214,6 +214,10 @@ export const pullRequestModuleSpecs = [
     ],
   },
   {
+    file: 'orchestrator/src/pull-request/pr-store-migration-notice.ts',
+    allowed: ['../../../shared/brand.ts'],
+  },
+  {
     file: 'orchestrator/src/pull-request/pr-merge.fixture.ts',
     allowed: [
       'node:url',
@@ -368,6 +372,7 @@ export const pullRequestModuleSpecs = [
       './pre-push-decision.ts',
       './pr-release-admission.ts',
       './pr-release-notice.ts',
+      './pr-store-migration-notice.ts',
       './task-cursor-admission.ts',
       './worker-session-guard.ts',
     ],

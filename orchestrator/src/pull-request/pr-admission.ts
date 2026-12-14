@@ -62,8 +62,12 @@ import {
   type MergeabilityFacts,
 } from './mergeability-decision.ts'
 import { decideTriageOverride, type TriageOverrideAttribution } from './override-decision.ts'
-import { pullRequestReleaseDecisionAtHead } from './pr-release-admission.ts'
+import {
+  type PullRequestReleaseDecision,
+  pullRequestReleaseDecisionAtHead,
+} from './pr-release-admission.ts'
 import { pullRequestReleaseNotice } from './pr-release-notice.ts'
+import { pullRequestStoreMigrationNotice } from './pr-store-migration-notice.ts'
 import { decidePrePush, destinationBranch } from './pre-push-decision.ts'
 import { assertPullRequestTaskCursorAdmission } from './task-cursor-admission.ts'
 import { refuseWorkerSessionPass } from './worker-session-guard.ts'
@@ -638,6 +642,21 @@ type CreatePullRequestOptions = {
   body?: string
 }
 
+export function pullRequestCreationOutput(input: {
+  output: string
+  releaseDecision: PullRequestReleaseDecision
+  target: string | null
+}): string {
+  const releaseNotice = pullRequestReleaseNotice({
+    decision: input.releaseDecision,
+    target: input.target,
+  })
+  const storeMigrationNotice = pullRequestStoreMigrationNotice(
+    input.releaseDecision.changedPaths ?? [],
+  )
+  return [input.output, releaseNotice, storeMigrationNotice].filter(Boolean).join('\n')
+}
+
 function createPullRequestAdmittedChange(
   args: string[],
   cwd: string,
@@ -686,7 +705,7 @@ function createPullRequestAdmittedChange(
     })
   } catch (cause) {
     const error = cause instanceof Error ? cause.message : String(cause)
-    releaseDecision = { decided: false, required: [], rungs: [], error }
+    releaseDecision = { decided: false, required: [], rungs: [], error, changedPaths: null }
   }
 
   let createResult: PullRequestCreateResult | null = null
@@ -726,12 +745,13 @@ function createPullRequestAdmittedChange(
   if (outcome.finalizePullRequestNumber !== null) {
     finalizeTriageIntent(change.project.name, change.branch, outcome.finalizePullRequestNumber)
   }
-  const releaseNotice = pullRequestReleaseNotice({
-    decision: releaseDecision,
+  const output = pullRequestCreationOutput({
+    output: outcome.output,
+    releaseDecision,
     target: outcome.finalizePullRequestNumber?.toString() ?? null,
   })
   return {
-    output: [outcome.output, releaseNotice].filter(Boolean).join('\n'),
+    output,
     overrideId: checked.overrideId,
   }
 }
