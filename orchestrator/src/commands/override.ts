@@ -19,7 +19,10 @@ export function register(program: Command): void {
     .command('report')
     .description('count recorded overrides by refusal code, actor (user or agent) and disposition')
     .option('--json', 'write the report as JSON')
-    .option('--since <duration>', 'count only overrides recorded within this window, such as 7d or 24h')
+    .option(
+      '--since <duration>',
+      'count only overrides recorded within this window, such as 7d or 24h',
+    )
     .addHelpText(
       'after',
       `\nUse it to see which recorded overrides are passed most often and how each pass was judged. ` +

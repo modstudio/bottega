@@ -64,5 +64,7 @@ export function renderRefusalOverrideReport(report: RefusalOverrideReport): stri
   const rows = report.counts.map(
     (row) => `${String(row.count).padStart(6)}  ${row.code}  ${row.actor}  ${row.disposition}`,
   )
-  return [`${report.total} override(s)${within}`, ' count  code  actor  disposition', ...rows].join('\n')
+  return [`${report.total} override(s)${within}`, ' count  code  actor  disposition', ...rows].join(
+    '\n',
+  )
 }

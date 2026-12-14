@@ -2,6 +2,7 @@
 /** Gathers floor facts and applies prerequisite and evidence-floor decisions. */
 
 import type { Database } from 'bun:sqlite'
+import { readCursorImplementRunBranch } from './workflow-cursor-run-branch.ts'
 import { nowIso } from '../database/db.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
@@ -78,6 +79,9 @@ async function gatherDispatchWaiverFacts(
       },
       row.project,
       args,
+      args.branch?.trim() || args.worktree?.trim()
+        ? null
+        : readCursorImplementRunBranch(row.record_id, database),
     )
     if (checksReviewOwed && reviewOwed.action === 'refuse') return { facts, refusal: reviewOwed }
     if (reviewOwed.noLensOwed) facts.push('no-lens-owed')

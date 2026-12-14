@@ -38,6 +38,7 @@ export type FloorEvidencePorts = {
   reviewOwed?: (
     project: string,
     args: Record<string, string>,
+    cursorRunBranch?: string | null,
   ) => ReviewOwedFloorDecision | Promise<ReviewOwedFloorDecision>
   noAcceptedFindings?: (
     project: string,

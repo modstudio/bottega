@@ -11,6 +11,8 @@ export interface ReviewOwedCheckoutFacts {
   worktreeExists: boolean
   worktreeHead: string | null
   branchArg: string | null
+  /** Branch of the implement run dispatched from the cursor; used only when no argument names one. */
+  runBranch?: string | null
   projectPath: string
 }
 
@@ -35,7 +37,9 @@ export function decideReviewOwedCheckout(
 ): ReviewOwedCheckoutDecision {
   const worktree = facts.worktreeArg?.trim() || null
   const worktreeHead = facts.worktreeHead?.trim() || null
-  const branch = facts.branchArg?.trim() || null
+  const runBranch = facts.runBranch?.trim() || null
+  const branch =
+    facts.branchArg?.trim() || (worktree ? null : runBranch) || null
 
   if (worktree && facts.worktreeExists) {
     if (worktreeHead && worktreeHead !== 'HEAD') return { cwd: worktree, branch: worktreeHead }
@@ -65,6 +69,7 @@ export function resolveBranchUnderReview(
   projectName: string,
   args: Record<string, string>,
   database: Database,
+  runBranch: string | null = null,
 ): BranchUnderReviewResolution {
   const project = projectByName(projectName, database)
   if (!project)
@@ -83,6 +88,7 @@ export function resolveBranchUnderReview(
         ? gitText(worktreeArg, ['rev-parse', '--abbrev-ref', 'HEAD'])
         : null,
     branchArg: args.branch?.trim() || null,
+    runBranch,
     projectPath: project.path,
   })
   if ('refusal' in checkout)
