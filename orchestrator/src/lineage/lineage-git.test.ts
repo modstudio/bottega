@@ -10,6 +10,40 @@ import type { LineageGitRunner } from './lineage-git.ts'
 import { forkPoint, isAncestor } from './lineage-git.ts'
 import { checkLineage, releaseRequiredPathChanged } from './lineage-service.ts'
 
+const fixtureRunner: LineageGitRunner = (cwd, args) => {
+  const process = Bun.spawnSync(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })
+  return {
+    exitCode: process.exitCode,
+    output: [process.stdout.toString(), process.stderr.toString()].filter(Boolean).join('').trim(),
+  }
+}
+
+function changedDecision(name: string, oldDecision: string, newDecision: string): string[] {
+  return oldDecision === newDecision ? [] : [`${name}: ${oldDecision} -> ${newDecision}`]
+}
+
+function ancestryDifference(name: string, cwd: string, left: string, right: string): string[] {
+  const oldResult = fixtureRunner(cwd, ['merge-base', '--is-ancestor', left, right])
+  const oldDecision = oldResult.exitCode === 0 ? 'yes' : oldResult.exitCode === 1 ? 'no' : 'failed'
+  const answer = isAncestor(cwd, left, right, fixtureRunner)
+  const newDecision =
+    answer.kind === 'cannot-tell'
+      ? `cannot-tell; establish with ${answer.establishingCommand}`
+      : answer.kind
+  return changedDecision(name, oldDecision, newDecision)
+}
+
+function forkPointDifference(name: string, cwd: string, left: string, right: string): string[] {
+  const oldResult = fixtureRunner(cwd, ['merge-base', left, right])
+  const oldDecision = oldResult.exitCode === 0 ? `found:${oldResult.output}` : 'failed'
+  const answer = forkPoint(cwd, left, right, fixtureRunner)
+  const newDecision =
+    answer.kind === 'found'
+      ? `found:${answer.commit}`
+      : `cannot-tell; establish with ${answer.establishingCommand}`
+  return changedDecision(name, oldDecision, newDecision)
+}
+
 test('single-call lineage primitives preserve yes, no, and failed git as distinct answers', () => {
   const runner =
     (exitCode: number, output = ''): LineageGitRunner =>
@@ -47,16 +81,6 @@ test('single-call lineage primitives preserve yes, no, and failed git as distinc
 test('branch lineage decisions differ from direct git only by naming cannot-tell', () => {
   const descendantRepository = gitRepository('lineage-differential-descendant')
   const divergedRepository = gitRepository('lineage-differential-diverged')
-  const fixtureRunner: LineageGitRunner = (cwd, args) => {
-    const process = Bun.spawnSync(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })
-    return {
-      exitCode: process.exitCode,
-      output: [process.stdout.toString(), process.stderr.toString()]
-        .filter(Boolean)
-        .join('')
-        .trim(),
-    }
-  }
   try {
     const descendantBase = git(descendantRepository, 'rev-parse', 'HEAD')
     writeFileSync(join(descendantRepository, 'descendant.txt'), 'descendant\n')
@@ -77,56 +101,13 @@ test('branch lineage decisions differ from direct git only by naming cannot-tell
     const right = git(divergedRepository, 'rev-parse', 'HEAD')
     const missing = '0000000000000000000000000000000000000000'
 
-    const cases = [
-      {
-        name: 'ancestor yes',
-        cwd: descendantRepository,
-        left: descendantBase,
-        right: descendantTip,
-      },
-      {
-        name: 'ancestor no',
-        cwd: descendantRepository,
-        left: descendantTip,
-        right: descendantBase,
-      },
-      { name: 'fork point', cwd: divergedRepository, left, right },
-      { name: 'missing ancestor', cwd: descendantRepository, left: missing, right: descendantTip },
-      {
-        name: 'missing fork point',
-        cwd: descendantRepository,
-        left: missing,
-        right: descendantTip,
-      },
-    ] as const
-    const differences: string[] = []
-    for (const fixture of cases) {
-      const isForkPoint = fixture.name.includes('fork point')
-      const args = isForkPoint
-        ? ['merge-base', fixture.left, fixture.right]
-        : ['merge-base', '--is-ancestor', fixture.left, fixture.right]
-      const oldResult = fixtureRunner(fixture.cwd, args)
-      const oldDecision = isForkPoint
-        ? oldResult.exitCode === 0
-          ? `found:${oldResult.output}`
-          : 'failed'
-        : oldResult.exitCode === 0
-          ? 'yes'
-          : oldResult.exitCode === 1
-            ? 'no'
-            : 'failed'
-      const newResult = isForkPoint
-        ? forkPoint(fixture.cwd, fixture.left, fixture.right, fixtureRunner)
-        : isAncestor(fixture.cwd, fixture.left, fixture.right, fixtureRunner)
-      const newDecision =
-        newResult.kind === 'found'
-          ? `found:${newResult.commit}`
-          : newResult.kind === 'cannot-tell'
-            ? `cannot-tell; establish with ${newResult.establishingCommand}`
-            : newResult.kind
-      if (oldDecision !== newDecision)
-        differences.push(`${fixture.name}: ${oldDecision} -> ${newDecision}`)
-    }
+    const differences = [
+      ...ancestryDifference('ancestor yes', descendantRepository, descendantBase, descendantTip),
+      ...ancestryDifference('ancestor no', descendantRepository, descendantTip, descendantBase),
+      ...forkPointDifference('fork point', divergedRepository, left, right),
+      ...ancestryDifference('missing ancestor', descendantRepository, missing, descendantTip),
+      ...forkPointDifference('missing fork point', descendantRepository, missing, descendantTip),
+    ]
 
     expect(differences).toEqual([
       'missing ancestor: failed -> cannot-tell; establish with git fetch --all --prune',

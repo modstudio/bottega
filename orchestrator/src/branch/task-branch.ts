@@ -601,11 +601,8 @@ export function resolveTaskBranchCandidates(cwd: string, launchKey: string): Tas
 
   const byBranch = new Map<string, typeof rows>()
   for (const row of rows) byBranch.set(row.branch, [...(byBranch.get(row.branch) ?? []), row])
-  const trunkTip = resolveLandingTrunkTip(
-    trunk,
-    (args) => taskBranchGit(repoRoot, args),
-    (ancestor, descendant) => isAncestor(repoRoot, ancestor, descendant),
-  )
+  const ancestry = isAncestor.bind(null, repoRoot)
+  const trunkTip = resolveLandingTrunkTip(trunk, taskBranchGit.bind(null, repoRoot), ancestry)
   const candidates: TaskBranchCandidate[] = []
   const liveBranches = [...byBranch].filter(([branch]) => !isTaskBranchSuperseded(branch, rows))
   for (const [branch, branchRows] of liveBranches) {

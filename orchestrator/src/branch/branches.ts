@@ -294,25 +294,18 @@ function branchReportFor(
   const productionBranch = project.settings.productionBranch?.trim() ?? ''
   git(project.path, 'remote', 'get-url', 'origin')
   const { pullRequests: listedPullRequests, truncated } = mergedPullRequests(project)
-  const pullRequests = listedPullRequests.sort((left, right) =>
-    right.mergedAt.localeCompare(left.mergedAt),
-  )
+  const pullRequests = listedPullRequests.sort((a, b) => b.mergedAt.localeCompare(a.mergedAt))
   const fetchedPullRequests = new Map<number, string | null>()
   const runs = projectRuns(project)
   const branchDetails = localBranchDetails(project)
-  const branches = new Map(
-    [...branchDetails].map(([branch, detail]) => [branch, detail.tip] as const),
-  )
+  const branches = new Map([...branchDetails].map(([name, detail]) => [name, detail.tip] as const))
   const checkedOut = checkedOutBranches(project)
   let recordedLandings = recordedBranchLandings()
   let newlyRecordedLandings: RecordedLandingReport[] = []
   let wouldRecordLandings: AutomaticLandingPreview[] = []
   let observations: string[] = []
-  const trunkTip = resolveLandingTrunkTip(
-    trunk,
-    (args) => git(project.path, ...args),
-    (ancestor, descendant) => isAncestor(project.path, ancestor, descendant),
-  )
+  const ancestry = isAncestor.bind(null, project.path)
+  const trunkTip = resolveLandingTrunkTip(trunk, (args) => git(project.path, ...args), ancestry)
   const minted = new Map<string, Map<string, RunRow[]>>()
   const protectedRuns = new Map<string, RunRow[]>()
   for (const run of runs) {

@@ -118,7 +118,7 @@
     "orchestrator/src/branch/merged-pull-request.ts": 1,
     "orchestrator/src/branch/offline-branch-landing.ts": 1,
     "orchestrator/src/branch/task-branch-reuse.ts": 1,
-    "orchestrator/src/branch/task-branch.ts": 2,
+    "orchestrator/src/branch/task-branch.ts": 1,
     "orchestrator/src/canon/evals.ts": 1,
     "orchestrator/src/check/check-comment-extraction.ts": 1,
     "orchestrator/src/code/code-search.ts": 1,

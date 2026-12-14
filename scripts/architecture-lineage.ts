@@ -94,11 +94,11 @@ export function lineageCoverageViolations(
   let sites = 0
   let files = 0
   for (const [file, source] of sources) {
-    if (file.startsWith(rule.moduleRoot)) continue
     const mergeBase = literalCount(source, /['"]merge-base['"]/g)
     const localLedger = literalCount(source, /\bnewestSuccessfulProvenReleaseCommit\b/g)
+    sites += mergeBase + localLedger
+    if (file.startsWith(rule.moduleRoot)) continue
     if (mergeBase > 0) {
-      sites += mergeBase
       files += 1
     }
     if (mergeBase > (rule.mergeBaseSites[file] ?? 0))
