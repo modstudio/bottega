@@ -33,7 +33,7 @@ export function nextBoardWatchRecord(
   lagMs: number | null,
 ): BoardWatchRecord {
   const pullAt = new Date(now).toISOString()
-  return applied > 0
+  return applied > 0 && lagMs !== null
     ? { pullAt, appliedAt: pullAt, lagMs }
     : {
         pullAt,

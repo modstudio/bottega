@@ -28,6 +28,14 @@ test('first pull records its time without an applied message', () => {
   })
 })
 
+test('first pull with a positive applied count and unknown lag keeps null applied fields', () => {
+  expect(nextBoardWatchRecord(null, Date.parse('2026-12-14T21:00:00.000Z'), 1, null)).toEqual({
+    pullAt: '2026-12-14T21:00:00.000Z',
+    appliedAt: null,
+    lagMs: null,
+  })
+})
+
 test('zero applied keeps the prior applied time and lag', () => {
   expect(
     nextBoardWatchRecord(
@@ -47,7 +55,26 @@ test('zero applied keeps the prior applied time and lag', () => {
   })
 })
 
-test('positive applied replaces the applied time and lag', () => {
+test('positive applied with unknown lag keeps the prior applied time and lag', () => {
+  expect(
+    nextBoardWatchRecord(
+      {
+        pullAt: '2026-12-14T21:00:00.000Z',
+        appliedAt: '2026-12-14T20:59:00.000Z',
+        lagMs: 380_000,
+      },
+      Date.parse('2026-12-14T21:05:00.000Z'),
+      2,
+      null,
+    ),
+  ).toEqual({
+    pullAt: '2026-12-14T21:05:00.000Z',
+    appliedAt: '2026-12-14T20:59:00.000Z',
+    lagMs: 380_000,
+  })
+})
+
+test('positive applied with known lag replaces the applied time and lag', () => {
   expect(
     nextBoardWatchRecord(
       {
