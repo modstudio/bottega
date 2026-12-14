@@ -1,20 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-
-export type ChangeIdentityGitResult = {
-  ok: boolean
-  out: string
-  err: string
-  stdout: Uint8Array
-  exitCode?: number
-}
+import type { ReviewGitResult } from './review-lineage-git.ts'
 
 export type ChangeIdentityGitRunner = (
   args: string[],
   stdin?: Uint8Array,
   stdinFile?: string,
-) => ChangeIdentityGitResult
+) => ReviewGitResult
 
 export function withGitDiffFile<T>(
   runner: ChangeIdentityGitRunner,

@@ -7,7 +7,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { readMergedBranchLandingTip } from '../branch/branch-landing-records.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { job } from '../jobs/jobs.ts'
-import { isAncestor } from '../lineage/lineage-git.ts'
+import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projectByName } from '../project/projects.ts'
 import { resolveReviewBase } from '../review/review-target.ts'
 import { reviewFunnelVerdictForChange } from '../review-funnel/review-funnel-verdict-service.ts'
@@ -152,10 +152,7 @@ export function branchLandingIdentity(
   }
   const head = headResult.stdout.toString().trim()
   if (head === tip) return { head, headIsAncestorOfTip: false }
-  const ancestor = isAncestor(cwd, head, tip)
-  if (ancestor.kind === 'yes') return { head, headIsAncestorOfTip: true }
-  if (ancestor.kind === 'no') return { head, headIsAncestorOfTip: false }
-  throw new Error(`${ancestor.reason}; establish it with ${ancestor.establishingCommand}`)
+  return { head, headIsAncestorOfTip: isAncestorOrThrow(cwd, head, tip) }
 }
 
 async function gatherBranchReviewVerdict(

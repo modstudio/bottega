@@ -7,7 +7,7 @@ import {
   splitNulNameStatus,
   splitNulPaths,
 } from '../../../shared/git-path-list.ts'
-import { forkPoint, forkPointOrThrow, isAncestor } from '../lineage/lineage-git.ts'
+import { forkPoint, forkPointOrThrow, isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import type { ReviewSettings } from '../project/project-injection.ts'
 import {
   type ApplicableReview,
@@ -36,11 +36,7 @@ const POST_FIX_RELENS_TIER: ReviewTier['tier'] = 3
 const lineageRunner = reviewLineageRunner(git)
 
 function ancestorOrThrow(repo: string, ancestor: string, descendant: string): boolean {
-  const answer = isAncestor(repo, ancestor, descendant, lineageRunner)
-  if (answer.kind === 'cannot-tell') {
-    throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
-  }
-  return answer.kind === 'yes'
+  return isAncestorOrThrow(repo, ancestor, descendant, lineageRunner)
 }
 
 export type CompletedReview = {
@@ -248,6 +244,14 @@ function recordedReviewedTip(repo: string, to: string, review: CompletedReview):
     if (ancestorOrThrow(repo, commit.out, to)) return commit.out
   }
   return recorded
+}
+
+function firstRecordedReviewedTip(repo: string, review: CompletedReview): string | null {
+  for (const runId of review.runIds) {
+    const commit = git(repo, ['rev-parse', '--verify', `${pinRef(runId)}^{commit}`])
+    if (commit.ok) return commit.out
+  }
+  return null
 }
 
 type ReviewedTipMatch = {
@@ -513,7 +517,7 @@ export function gatherPostFixReviewFacts(input: {
     }
   } catch (cause) {
     const comparisonError = String((cause as Error)?.message ?? cause)
-    const reviewedTip = match?.reviewedTip ?? recordedReviewedTip(input.repo, input.to, completed)
+    const reviewedTip = match?.reviewedTip ?? firstRecordedReviewedTip(input.repo, completed)
     let fixFiles: ReviewTierFile[] = []
     try {
       fixFiles = currentChangeFiles(input.repo, input.to, input.trunkRef)

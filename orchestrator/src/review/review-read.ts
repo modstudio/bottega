@@ -10,6 +10,7 @@ import { callerIdentity, nowIso, sessionId, writableDb, writeTransaction } from 
 import { resolveCommitArgument } from '../git/commit-resolution.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { isAncestor } from '../lineage/lineage-git.ts'
+import type { LineageGitRunner } from '../lineage/lineage-git.ts'
 import { projectAt } from '../project/projects.ts'
 import { assertEvidenceCheckoutIdentity } from '../worktree/evidence-checkout.ts'
 import { resolveReviewCommandCwd } from './review-command-cwd.ts'
@@ -26,6 +27,7 @@ type Git = (cwd: string, args: string[]) => string
 type ResolveCommit = (checkout: string, argument: string) => string
 type ReviewReadDeps = {
   runGit: Git
+  runLineageGit: LineageGitRunner
   resolveCommit: ResolveCommit
   assertCheckout: typeof assertEvidenceCheckoutIdentity
 }
@@ -42,8 +44,23 @@ const git: Git = (cwd, args) => {
   return result.stdout.toString().trim()
 }
 
+const lineageGit: LineageGitRunner = (cwd, args) => {
+  const result = startBoundedSync(['git', ...args], {
+    budget: 'git-plumbing',
+    cwd,
+    env: targetGitEnvironment(cwd),
+  })
+  const stdout = result.stdout.toString().trim()
+  const stderr = result.stderr.toString().trim()
+  return {
+    exitCode: result.exitCode ?? -1,
+    output: result.exitCode === 0 ? stdout : [stdout, stderr].filter(Boolean).join('\n'),
+  }
+}
+
 const defaultDeps: ReviewReadDeps = {
   runGit: git,
+  runLineageGit: lineageGit,
   resolveCommit: resolveCommitArgument,
   assertCheckout: assertEvidenceCheckoutIdentity,
 }
@@ -140,13 +157,7 @@ export function recordArchitectRead(
     throw new Error(`${PLATFORM_SLUG} review read requires a checked-out branch, not detached HEAD`)
   const caller = requireBranchRunOwner(database, project.name, branch, sessionId())
   const tip = deps.resolveCommit(input.cwd, input.sha ?? 'HEAD')
-  const ancestry = isAncestor(input.cwd, tip, 'HEAD', (cwd, args) => {
-    try {
-      return { exitCode: 0, output: deps.runGit(cwd, [...args]) }
-    } catch (cause) {
-      return { exitCode: -1, output: String(cause) }
-    }
-  })
+  const ancestry = isAncestor(input.cwd, tip, 'HEAD', deps.runLineageGit)
   if (ancestry.kind !== 'yes') {
     const remedy =
       ancestry.kind === 'cannot-tell' ? `; establish it with ${ancestry.establishingCommand}` : ''

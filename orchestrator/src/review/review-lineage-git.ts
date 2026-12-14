@@ -3,16 +3,24 @@
 
 import type { LineageGitRunner } from '../lineage/lineage-git.ts'
 
+export type ReviewGitResult = {
+  ok: boolean
+  out: string
+  err: string
+  stdout: Uint8Array
+  exitCode: number
+}
+
 type ReviewGitRunner = (
   repo: string,
   args: string[],
-) => { ok: boolean; out: string; err: string; exitCode?: number }
+) => ReviewGitResult
 
 export function reviewLineageRunner(runner: ReviewGitRunner): LineageGitRunner {
   return (repo, args) => {
     const result = runner(repo, [...args])
     return {
-      exitCode: result.exitCode ?? (result.ok ? 0 : -1),
+      exitCode: result.exitCode,
       output: result.ok ? result.out : result.err,
     }
   }

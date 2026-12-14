@@ -46,24 +46,6 @@ function commitsFrom(runner: CoverageGitRunner, args: string[]): string[] {
   return result.ok && result.out ? result.out.split('\n') : []
 }
 
-function coverageForkPoint(runner: CoverageGitRunner, left: string, right: string) {
-  let result: CoverageGitResult | undefined
-  const answer = forkPoint(
-    '',
-    left,
-    right,
-    reviewLineageRunner((_repo, args) => {
-      result = runner(args)
-      return result
-    }),
-  )
-  if (!result) throw new Error('lineage runner did not execute git')
-  return {
-    answer,
-    result,
-  }
-}
-
 function coverageBase(input: {
   runner: CoverageGitRunner
   left: string
@@ -71,12 +53,17 @@ function coverageBase(input: {
   displayRight: string
   resolution: 'pin' | 'walk'
 }): string | CoverageVerdict {
-  const measured = coverageForkPoint(input.runner, input.left, input.right)
-  if (measured.answer.kind === 'found') return measured.answer.commit
+  const answer = forkPoint(
+    '',
+    input.left,
+    input.right,
+    reviewLineageRunner((_repo, args) => input.runner(args)),
+  )
+  if (answer.kind === 'found') return answer.commit
   const reason =
-    measured.answer.kind === 'unrelated'
+    answer.kind === 'unrelated'
       ? 'no common ancestor'
-      : `${measured.result.err}; establish it with ${measured.answer.establishingCommand}`
+      : `${answer.reason}; establish it with ${answer.establishingCommand}`
   return invalidCoverage(
     `git merge-base ${input.left} ${input.displayRight} failed: ${reason}`,
     input.resolution,

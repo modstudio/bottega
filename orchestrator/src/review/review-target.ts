@@ -12,7 +12,7 @@ import {
   reviewChangedPaths,
   targetGitEnvironment,
 } from '../git/git-environment.ts'
-import { forkPoint, isAncestor } from '../lineage/lineage-git.ts'
+import { forkPoint, isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projectAt, recordedReviewBranch, resolveBranchRef } from '../project/projects.ts'
 import { resolveBase } from '../worktree/worktree-caller.ts'
 
@@ -295,14 +295,9 @@ export function resolveReviewTarget(
             ? recordedReviewBranch(project.recordId, commit, launchKey)
             : null,
           callerBranch,
-          callerBranchContainsCommit: (() => {
-            if (!callerBranch) return false
-            const answer = isAncestor(cwd, commit, callerBranch)
-            if (answer.kind === 'cannot-tell') {
-              throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
-            }
-            return answer.kind === 'yes'
-          })(),
+          callerBranchContainsCommit: callerBranch
+            ? isAncestorOrThrow(cwd, commit, callerBranch)
+            : false,
         })
       : resolved.branch
   if (carry && callerBranch !== branch) {

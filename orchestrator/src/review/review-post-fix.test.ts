@@ -490,6 +490,59 @@ function recordCompletedReview(input: {
   return runId
 }
 
+test('a missing comparison commit is reported through post-fix comparisonError', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'orch-review-post-fix-missing-'))
+  const database = migratedTestDatabase()
+  try {
+    git(repo, 'init', '-b', 'main')
+    git(repo, 'config', 'user.email', 'fixture@example.com')
+    git(repo, 'config', 'user.name', 'Fixture')
+    writeFileSync(join(repo, 'base.txt'), 'base\n')
+    git(repo, 'add', 'base.txt')
+    git(repo, 'commit', '-m', 'base')
+    const branch = `orch/${crypto.randomUUID()}`
+    git(repo, 'checkout', '-b', branch)
+    writeFileSync(join(repo, 'reviewed.txt'), 'reviewed\n')
+    git(repo, 'add', 'reviewed.txt')
+    git(repo, 'commit', '-m', 'reviewed change')
+    const reviewed = git(repo, 'rev-parse', 'HEAD')
+    const projectRecordId = newRecordId()
+    database
+      .query("INSERT INTO project (record_id,name,path,settings) VALUES (?,'fixture',?,'{}')")
+      .run(projectRecordId, repo)
+    recordCompletedReview({
+      database,
+      projectRecordId,
+      repo,
+      branch,
+      reviewed,
+      paths: ['reviewed.txt'],
+    })
+    writeFileSync(join(repo, 'later.txt'), 'later\n')
+    git(repo, 'add', 'later.txt')
+    git(repo, 'commit', '-m', 'later change')
+    const missing = git(repo, 'rev-parse', 'HEAD')
+    git(repo, 'checkout', '--detach', reviewed)
+    git(repo, 'branch', '-D', branch)
+    rmSync(join(repo, '.git', 'objects', missing.slice(0, 2), missing.slice(2)))
+
+    const facts = gatherPostFixReviewFacts({
+      database,
+      repo,
+      to: missing,
+      trunkRef: 'main',
+      project: 'fixture',
+      branch,
+    })
+
+    expect(facts).toMatchObject({ reviewedTip: reviewed })
+    expect(facts.comparisonError).toContain('establish it with git fetch --all --prune')
+  } finally {
+    database.close()
+    rmSync(repo, { recursive: true, force: true })
+  }
+})
+
 test('carries an unchanged branch patch that overlaps cleanly rebased trunk work', () => {
   const repo = mkdtempSync(join(tmpdir(), 'orch-review-post-fix-overlap-'))
   const database = migratedTestDatabase()

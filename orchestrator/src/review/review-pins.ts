@@ -4,9 +4,10 @@ import { closeSync, openSync, readSync } from 'node:fs'
 import { startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { db, writableDb } from '../database/db.ts'
-import { isAncestor } from '../lineage/lineage-git.ts'
+import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { changeIdentity, withGitDiffFile, zeroContextChangeIdentity } from './change-identity.ts'
 import { reviewLineageRunner } from './review-lineage-git.ts'
+import type { ReviewGitResult } from './review-lineage-git.ts'
 import type { CoverageGitRunner, ReviewChangeRange, RunRow } from './review-types.ts'
 
 export const targetGitEnvironment = (repo: string) =>
@@ -97,7 +98,7 @@ export function git(
   _hermetic = false,
   stdin?: Uint8Array,
   stdinFile?: string,
-): { ok: boolean; out: string; err: string; stdout: Uint8Array; exitCode: number } {
+): ReviewGitResult {
   const p = startBoundedSyncBytes(['git', ...args], {
     budget: 'git-plumbing',
     cwd: repo,
@@ -222,16 +223,12 @@ function reviewBranchLanded(
   ) {
     return false
   }
-  const answer = isAncestor(
+  return isAncestorOrThrow(
     project.path,
     `refs/heads/${branch}`,
     `refs/heads/${trunk}`,
     reviewLineageRunner(git),
   )
-  if (answer.kind === 'cannot-tell') {
-    throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
-  }
-  return answer.kind === 'yes'
 }
 
 /** Inspect keepalive refs; pruning is an explicit act and never part of cleanup. */

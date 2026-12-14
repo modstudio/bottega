@@ -1,6 +1,7 @@
 // concern: review-types
 
-import type { ChangeIdentityGitResult, ChangeIdentityGitRunner } from './change-identity.ts'
+import type { ChangeIdentityGitRunner } from './change-identity.ts'
+import type { ReviewGitResult } from './review-lineage-git.ts'
 import type { ReviewRole } from './review-role.ts'
 import type {
   ReviewCoverage,
@@ -51,7 +52,7 @@ export type CoverageVerdict =
     } & Omit<ReviewCarry, 'project' | 'branch'>)
   | { kind: 'invalid'; reason: string; resolution?: 'pin' | 'walk' }
 
-export type CoverageGitResult = ChangeIdentityGitResult
+export type CoverageGitResult = ReviewGitResult
 export type CoverageGitRunner = ChangeIdentityGitRunner
 
 export type ReviewListFilter = {
