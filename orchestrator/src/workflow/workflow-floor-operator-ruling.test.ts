@@ -33,6 +33,21 @@ test('next floor names the full stranded-question recovery', () => {
   })
 })
 
+test('a stranded question and a newer user answer on another step are both named', () => {
+  const remedy = 'stranded question recovery'
+  const decision = decide({
+    evidence: {
+      strandedQuestionRemedy: remedy,
+      newerUserAnswer: { id: 7578, stepSlug: 'design' },
+    },
+  })
+  const message = decision.action === 'refuse' ? decision.message : ''
+  expect(message.startsWith(`floor ruling is unmet: ${remedy}; `)).toBe(true)
+  expect(message).toContain('question 7578, recorded at step design')
+  expect(message).toContain(`${PLATFORM_SLUG} workflow rule --from-operator`)
+  expect(message.match(/floor ruling is unmet/g)).toHaveLength(1)
+})
+
 test('a supplied ruling keeps its refusal before the stranded-question recovery', () => {
   const remedy = 'stranded question recovery'
   const decision = decide({

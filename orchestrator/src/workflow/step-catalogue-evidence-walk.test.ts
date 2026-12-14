@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ValidatedArtifactEvidence } from './workflow-artifact-evidence.ts'
 import { decideStepOutcome } from './workflow-cursor-transition.ts'
 import { selectEpicStartFloors } from './workflow-epic-floor.ts'
@@ -13,6 +14,10 @@ import {
   type ValidatedEvidence,
 } from './workflow-floor.ts'
 import type { StepRunObligation, WorkflowRunChainEvidence } from './workflow-run-obligation.ts'
+import {
+  gatherStepQuestionEvidenceFromRows,
+  newerUserAnswerOnOtherStep,
+} from './workflow-step-question-evidence.ts'
 import { expandWorkflowModeSteps } from './workflow-step-sequences.ts'
 import { resolveWorkflowStepTemplates } from './workflow-template.ts'
 import { parseWorkflowTree } from './workflow-tree.ts'
@@ -348,5 +353,48 @@ describe('the repairs each refuse the evidence they do not accept', () => {
   test('a bare close of apply-findings with neither a run nor a read is refused', () => {
     const sample = samples['apply-findings:applied']!
     expect(decideClose({ ...sample, evidence: { artifacts: [exec()] } }).action).toBe('refuse')
+  })
+})
+
+describe('the DEV-2866 repairs', () => {
+  test('design-signoff names the newer user answer recorded at another step and never offers the stale revise answer', () => {
+    const questions = [
+      {
+        number: 7575,
+        workflow_step_ordinal: 5,
+        workflow_step_slug: 'design-signoff',
+        answerer_kind: 'operator',
+        answered_at: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        number: 7578,
+        workflow_step_ordinal: 4,
+        workflow_step_slug: 'design',
+        answerer_kind: 'operator',
+        answered_at: '2026-01-02T00:00:00.000Z',
+      },
+    ]
+    const stepQuestion = gatherStepQuestionEvidenceFromRows(
+      questions,
+      { stepOrdinal: 5, stepSlug: 'design-signoff' },
+      (row) => ({ state: 'answered-by-operator', answeredAt: row.answered_at, replacement: null }),
+    ).stepQuestion
+    const sample = samples['design-signoff:approved']!
+    const decision = decideClose({
+      ...sample,
+      evidence: {
+        stepQuestion,
+        newerUserAnswer: newerUserAnswerOnOtherStep(questions, {
+          ordinal: 5,
+          slug: 'design-signoff',
+        })!,
+        ruling: { ...ruling(), id: 7578, boundToStep: false },
+      },
+    })
+    const message = decision.action === 'refuse' ? decision.message : ''
+    expect(message).toContain('question 7578, recorded at step design')
+    expect(message).toContain(`${PLATFORM_SLUG} workflow await`)
+    expect(message).toContain(`${PLATFORM_SLUG} workflow rule --from-operator`)
+    expect(message).not.toContain('close with `--ruling 7575`')
   })
 })

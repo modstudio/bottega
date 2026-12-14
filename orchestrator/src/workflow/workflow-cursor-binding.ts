@@ -144,7 +144,10 @@ function discoveredBranchBinding(
   return decision.action === 'no-op' ? {} : { branch: runBranch }
 }
 
-function latestCursorImplementBranch(database: Database, cursorRecordId: string): string | null {
+export function latestCursorImplementBranch(
+  database: Database,
+  cursorRecordId: string,
+): string | null {
   return (
     database
       .query<{ branch: string }, [string]>(

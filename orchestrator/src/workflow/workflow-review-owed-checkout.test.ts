@@ -17,6 +17,23 @@ const facts = (overrides: Partial<ReviewOwedCheckoutFacts> = {}): ReviewOwedChec
 })
 
 describe('review-owed checkout selection', () => {
+  test('the dispatched run branch serves when neither argument names one, and an argument wins', () => {
+    expect(decideReviewOwedCheckout(facts({ runBranch: 'DEV-2-run' }))).toEqual({
+      cwd: projectPath,
+      branch: 'DEV-2-run',
+    })
+    expect(decideReviewOwedCheckout(facts({ runBranch: null }))).toHaveProperty('refusal')
+    expect(decideReviewOwedCheckout(facts({ runBranch: 'DEV-2-run', branchArg: 'named' }))).toEqual(
+      {
+        cwd: projectPath,
+        branch: 'named',
+      },
+    )
+    expect(
+      decideReviewOwedCheckout(facts({ runBranch: 'DEV-2-run', worktreeArg: '/absent' })),
+    ).toHaveProperty('refusal')
+  })
+
   test('falls back from an absent stored worktree to the branch in the project checkout', () => {
     expect(
       decideReviewOwedCheckout(

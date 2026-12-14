@@ -94,6 +94,7 @@ test('no-accepted-findings evidence is recorded and replayed once', async () => 
         'fixture',
         { branch: 'DEV-1' },
         database,
+        null,
       ),
   )
   expect(result).toEqual({ action: 'allow', facts: ['no-accepted-findings'] })

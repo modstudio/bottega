@@ -19,8 +19,9 @@ async function gatherReviewOwedFloor(
   projectName: string,
   args: Record<string, string>,
   database: Database,
+  cursorRunBranch: string | null,
 ): Promise<ReviewOwedFloorDecision> {
-  const resolved = resolveBranchUnderReview(projectName, args, database)
+  const resolved = resolveBranchUnderReview(projectName, args, database, cursorRunBranch)
   if (resolved.action === 'refuse') {
     if (resolved.kind !== 'tip') return { action: 'refuse', message: resolved.condition }
     return {
@@ -75,4 +76,5 @@ async function gatherReviewOwedFloor(
 export const productionReviewOwedFloor = (
   project: string,
   args: Record<string, string>,
-): Promise<ReviewOwedFloorDecision> => gatherReviewOwedFloor(project, args, db())
+  cursorRunBranch: string | null = null,
+): Promise<ReviewOwedFloorDecision> => gatherReviewOwedFloor(project, args, db(), cursorRunBranch)

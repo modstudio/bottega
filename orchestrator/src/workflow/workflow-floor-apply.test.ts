@@ -514,6 +514,18 @@ function recordAcceptedFindingsRound(
   return reviewRecordId
 }
 
+test('no accepted findings resolves the branch from the dispatched run branch when the arguments name none', () => {
+  const fixture = noAcceptedFindingsFixture()
+  try {
+    expect(gatherNoAcceptedFindingsFact('waiver-fixture', {}, fixture.d, 'DEV-1-change')).toEqual({
+      action: 'allow',
+      facts: ['no-accepted-findings'],
+    })
+  } finally {
+    fixture.dispose()
+  }
+})
+
 test('no measured review round establishes no accepted findings', () => {
   const fixture = noAcceptedFindingsFixture()
   try {
@@ -522,6 +534,7 @@ test('no measured review round establishes no accepted findings', () => {
         'waiver-fixture',
         { worktree: fixture.repository, branch: 'DEV-1-change' },
         fixture.d,
+        null,
       ),
     ).toEqual({ action: 'allow', facts: ['no-accepted-findings'] })
   } finally {
@@ -539,6 +552,7 @@ test('a measured review round with an accepted finding withholds no accepted fin
         'waiver-fixture',
         { worktree: fixture.repository, branch: 'DEV-1-change' },
         fixture.d,
+        null,
       ),
     ).toEqual({ action: 'allow', facts: [] })
   } finally {
@@ -557,6 +571,7 @@ test('a same-cursor findings continuation applies the measured review round', ()
         'waiver-fixture',
         { worktree: fixture.repository, branch: 'DEV-1-change' },
         fixture.d,
+        null,
       ),
     ).toEqual({ action: 'allow', facts: ['no-accepted-findings'] })
   } finally {
@@ -590,6 +605,7 @@ test('a findings continuation on the predecessor cursor applies a measured hando
         'waiver-fixture',
         { worktree: fixture.repository, branch: 'DEV-1-handoff' },
         fixture.d,
+        null,
       ),
     ).toEqual({ action: 'allow', facts: ['no-accepted-findings'] })
   } finally {
@@ -610,6 +626,7 @@ test('an unmeasured review with an accepted finding withholds no accepted findin
         'waiver-fixture',
         { worktree: fixture.repository, branch: 'DEV-1-change' },
         fixture.d,
+        null,
       ),
     ).toEqual({ action: 'allow', facts: [] })
   } finally {
@@ -631,6 +648,7 @@ test('a findings continuation applies accepted findings in an unmeasured lineage
         'waiver-fixture',
         { worktree: fixture.repository, branch: 'DEV-1-change' },
         fixture.d,
+        null,
       ),
     ).toEqual({ action: 'allow', facts: ['no-accepted-findings'] })
   } finally {
@@ -653,6 +671,7 @@ test.each([
         'waiver-fixture',
         { worktree: fixture.repository, branch: 'DEV-1-change' },
         fixture.d,
+        null,
       ),
     ).toEqual({ action: 'allow', facts: [] })
   } finally {

@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import { nowIso } from '../database/db.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
+import { latestCursorImplementBranch } from './workflow-cursor-binding.ts'
 import { cursorName, workflowCursorTakeoverRemedy } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { currentStepActivatedAt, reentryBoundFloorInput } from './workflow-cursor-trail.ts'
@@ -69,6 +70,13 @@ async function gatherDispatchWaiverFacts(
   const facts: DispatchWaiverFact[] = []
   const checksReviewOwed = floors.some(({ kind }) => kind === 'review-owed')
   const gathersNoLensOwed = step.dispatchWaivedBy?.includes('no-lens-owed') ?? false
+  const checksNoAcceptedFindings =
+    isApplyFindingsStep(step) && step.closeOutcome !== 'architect-fix'
+  const runBranch =
+    (checksReviewOwed || gathersNoLensOwed || checksNoAcceptedFindings) &&
+    !(args.branch?.trim() || args.worktree?.trim())
+      ? latestCursorImplementBranch(database, row.record_id)
+      : null
   if (checksReviewOwed || gathersNoLensOwed) {
     const reviewOwed = await invokeFloorEvidencePort(
       ports,
@@ -78,11 +86,12 @@ async function gatherDispatchWaiverFacts(
       },
       row.project,
       args,
+      runBranch,
     )
     if (checksReviewOwed && reviewOwed.action === 'refuse') return { facts, refusal: reviewOwed }
     if (reviewOwed.noLensOwed) facts.push('no-lens-owed')
   }
-  if (isApplyFindingsStep(step) && step.closeOutcome !== 'architect-fix') {
+  if (checksNoAcceptedFindings) {
     const gathered = invokeFloorEvidencePort(
       ports,
       'noAcceptedFindings',
@@ -90,6 +99,7 @@ async function gatherDispatchWaiverFacts(
       row.project,
       args,
       database,
+      runBranch,
     )
     if (gathered.action === 'refuse') return { facts, refusal: gathered }
     facts.push(...gathered.facts)

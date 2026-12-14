@@ -219,10 +219,14 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-class-measured-floor.ts',
     './workflow-floor-evidence-refs.ts',
     './workflow-floor-kinds.ts',
+    './workflow-floor-operator-remedy.ts',
     './workflow-floor-refusal.ts',
     './workflow-required-sections-floor.ts',
     './workflow-run-obligation.ts',
     './workflow-task-open-with-notes-floor.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-floor-operator-remedy.ts', [
+    '../../../shared/brand.ts',
   ]),
   module('orchestrator/src/workflow/workflow-required-sections-floor.ts', [
     '../../../shared/brand.ts',
@@ -324,6 +328,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../database/db.ts',
     '../refusal-override/refusal-override-pass.ts',
     '../refusal-override/refusal-override-policy.ts',
+    './workflow-cursor-binding.ts',
     './workflow-cursor-format.ts',
     './workflow-cursor-selection.ts',
     './workflow-cursor-trail.ts',
