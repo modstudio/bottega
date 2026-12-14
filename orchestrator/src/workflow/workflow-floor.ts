@@ -631,7 +631,7 @@ function floorIsMet(
     return taskOpenWithNotesMet(evidence, workflowKey, floor.requirePullRequest, PLATFORM_SLUG)
   if (floor.kind === 'descendants-closed')
     return (
-      taskMet(floor, evidence) &&
+      (taskMet(floor, evidence) || evidence.task?.statusCategory === 'done') &&
       (evidence.descendants ?? []).every(
         (task) => task.statusCategory === 'done' || task.statusCategory === 'dropped',
       )
