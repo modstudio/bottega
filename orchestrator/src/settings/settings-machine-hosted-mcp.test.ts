@@ -1,0 +1,94 @@
+import { expect, test } from 'bun:test'
+import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
+import type { RecordProject } from '../../../shared/record-project-contract.ts'
+import type { RecordApiClient } from '../record/record-api-client.ts'
+import {
+  readHostedDeclaredMcpOwners,
+  readMachineDeclaredMcpSelection,
+} from './settings-machine-hosted-mcp.ts'
+
+function hostedProject(name: string, spaceId: string): RecordProject {
+  return {
+    id: crypto.randomUUID(),
+    spaceId,
+    spaceName: spaceId,
+    name,
+    keyPrefixes: [],
+    stack: null,
+    managedContext: false,
+    landingBranch: null,
+    color: null,
+    colorDark: null,
+    retiredAt: null,
+    settings: {
+      mcp: {
+        servers: [
+          {
+            name,
+            kind: 'stdio',
+            command: `${name}-mcp`,
+            args: [],
+            env: {},
+            headers: {},
+            sessions: 'project',
+          },
+        ],
+      },
+    },
+  }
+}
+
+function declaration(name: string): McpServerDeclaration {
+  return {
+    name,
+    kind: 'stdio',
+    command: `${name}-mcp`,
+    args: [],
+    env: {},
+    headers: {},
+    sessions: 'project',
+  }
+}
+
+test('reads declarations from every readable space through the project client', async () => {
+  const calls: string[] = []
+  const rows = {
+    'space-a': [hostedProject('starship', 'space-a')],
+    'space-b': [hostedProject('alephbeis', 'space-b')],
+  }
+  const client = {
+    whoami: async () => ({
+      memberships: [
+        { space_id: 'space-a', slug: 'a', permission: 'read' },
+        { space_id: 'space-b', slug: 'b', permission: 'write' },
+      ],
+    }),
+    listProjects: async ({ destinationSpaceId }: { destinationSpaceId: string }) => {
+      calls.push(destinationSpaceId)
+      return rows[destinationSpaceId as keyof typeof rows]
+    },
+  } as Pick<RecordApiClient, 'whoami' | 'listProjects'>
+
+  expect((await readHostedDeclaredMcpOwners(client)).map(({ name }) => name)).toEqual([
+    'starship',
+    'alephbeis',
+  ])
+  expect(calls).toEqual(['space-a', 'space-b'])
+})
+
+test('a failed hosted read keeps the local declaration selection and names the remedy', async () => {
+  const local = [
+    {
+      name: 'stopal',
+      declarations: [declaration('stopal')],
+    },
+  ]
+  const result = await readMachineDeclaredMcpSelection(local, async () => {
+    throw new Error('hosted project read unavailable')
+  })
+
+  expect(result.selection.renderable.map(({ server }) => server.name)).toEqual(['stopal'])
+  expect(result.hostedReadFailure).toContain('hosted project read unavailable')
+  expect(result.hostedReadFailure).toContain('record sign-in --email <email>')
+  expect(result.hostedReadFailure).toContain('machine settings apply')
+})

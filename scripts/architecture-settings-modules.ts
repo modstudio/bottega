@@ -389,6 +389,7 @@ export const settingsModules: SettingsModule[] = [
     './settings-machine-hooks.ts',
     './settings-machine-declared-mcp.ts',
     './settings-machine-declared-mcp-render.ts',
+    './settings-machine-hosted-mcp.ts',
     './settings-machine-mcp-guard.ts',
     './settings-machine-runtime.ts',
     './settings-machine-mcp-placement.ts',
@@ -416,6 +417,19 @@ export const settingsModules: SettingsModule[] = [
     '../project/projects.ts',
     '../git/git-info-exclude.ts',
     '../setup/setup-mcp.ts',
+    './settings-machine-mcp-retirement.ts',
+  ]),
+  module('orchestrator/src/settings/settings-machine-hosted-mcp.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/mcp-server-resolver.ts',
+    '../../../shared/record-project-contract.ts',
+    '../../../shared/record-space-membership.ts',
+    '../record/record-api-client.ts',
+    '../record/record-cache-projects.ts',
+    './settings-machine-declared-mcp.ts',
+  ]),
+  module('orchestrator/src/settings/settings-machine-mcp-retirement.ts', [
+    '../mcp/mcp-credential-literal.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-declared-mcp-render.ts', [
     '../../../shared/brand.ts',

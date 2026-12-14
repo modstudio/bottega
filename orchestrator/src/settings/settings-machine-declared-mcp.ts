@@ -13,15 +13,11 @@ import {
 import { dirname, join } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/toml-patch'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  type McpServerDeclaration,
-  parseMcpServerDeclarations,
-} from '../../../shared/mcp-server-resolver.ts'
-import type { RecordProject } from '../../../shared/record-project-contract.ts'
+import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
 import { MCP_CHECKOUT_CONFIG_PATHS } from '../git/git-info-exclude.ts'
-import { hasEnvironmentLaunchReference } from '../mcp/mcp-credential-literal.ts'
 import type { Project } from '../project/projects.ts'
 import { stableMcpServers } from '../setup/setup-mcp.ts'
+import { retiredEnvironmentLaunchEntries } from './settings-machine-mcp-retirement.ts'
 
 const MCP_HEADERS_HELPER = `${PLATFORM_SLUG} mcp headers`
 
@@ -57,22 +53,6 @@ export function declaredMcpProjectsOf(projects: readonly Project[]): DeclaredMcp
     path: project.path,
     declarations: project.settings.mcp?.servers ?? [],
   }))
-}
-
-/** Validate hosted project declarations at the record-client edge. */
-export function declaredMcpOwnersOfHosted(projects: readonly RecordProject[]): DeclaredMcpOwner[] {
-  return projects.flatMap((project) => {
-    if (project.retiredAt !== null) return []
-    const settings = object(project.settings)
-    const mcp = object(settings.mcp)
-    return [
-      {
-        name: project.name,
-        declarations:
-          mcp.servers === undefined ? [] : parseMcpServerDeclarations(mcp.servers),
-      },
-    ]
-  })
 }
 
 export type DeclaredMcpPlacement = {
@@ -202,24 +182,6 @@ function mergeManagedServerMap(
     Object.entries(object(current)).filter(([name]) => !managedNames.has(name)),
   )
   return { ...retained, ...desired }
-}
-
-/** Names entries launched through the retired mcp-run shim. */
-export function retiredEnvironmentLaunchEntries(servers: unknown): string[] {
-  return Object.entries(object(servers)).flatMap(([name, raw]) => {
-    const server = object(raw)
-    const command =
-      typeof server.command === 'string'
-        ? [server.command]
-        : Array.isArray(server.command)
-          ? server.command.filter((value): value is string => typeof value === 'string')
-          : []
-    const args = Array.isArray(server.args)
-      ? server.args.filter((value): value is string => typeof value === 'string')
-      : command.slice(1)
-    const launch = command.length > 0 ? [command[0]!, ...args] : args
-    return launch.some(hasEnvironmentLaunchReference) ? [name] : []
-  })
 }
 
 function writeIfChanged(path: string, rendered: string, check: boolean): boolean {

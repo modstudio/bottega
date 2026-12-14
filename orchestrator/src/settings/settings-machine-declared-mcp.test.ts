@@ -16,7 +16,6 @@ import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.t
 import {
   declaredMcpHarnessStorePlan,
   declaredMcpPlacement,
-  retiredEnvironmentLaunchEntries,
   selectMachineDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
 import { renderDeclaredMcpServers } from './settings-machine-declared-mcp-render.ts'
@@ -61,23 +60,14 @@ test(`adds hosted declarations only to the managed set and ${PLATFORM_NAME} chec
   expect(new Set(placement.managedNames)).toEqual(
     new Set([PLATFORM_SLUG, 'stopal', 'starship', 'alephbeis']),
   )
-  expect(placement.local.find(({ path }) => path === platformPath)?.servers.map(({ name }) => name))
-    .toEqual(['starship', 'alephbeis', PLATFORM_SLUG, 'stopal'])
+  expect(
+    placement.local.find(({ path }) => path === platformPath)?.servers.map(({ name }) => name),
+  ).toEqual(['starship', 'alephbeis', PLATFORM_SLUG, 'stopal'])
   expect(
     placement.local
       .filter(({ path }) => path !== platformPath)
       .flatMap(({ servers }) => servers.map(({ name }) => name)),
   ).not.toContain('starship')
-})
-
-test('retires only entries launched through mcp-run', () => {
-  expect(
-    retiredEnvironmentLaunchEntries({
-      retired: { command: '/home/test/.claude/mcp/mcp-run', args: ['starship'] },
-      path: { command: '/opt/mcp/run', args: [] },
-      url: { url: 'https://mcp-run.example.test/mcp' },
-    }),
-  ).toEqual(['retired'])
 })
 
 test('places all-session servers at user scope and owns every managed shadow name', () => {

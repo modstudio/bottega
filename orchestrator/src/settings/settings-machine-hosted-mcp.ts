@@ -21,15 +21,14 @@ function object(value: unknown): JsonObject {
 }
 
 /** Validate hosted project declarations at the record-client edge. */
-export function declaredMcpOwnersOfHosted(projects: readonly RecordProject[]): DeclaredMcpOwner[] {
+function declaredMcpOwnersOfHosted(projects: readonly RecordProject[]): DeclaredMcpOwner[] {
   return projects.flatMap((project) => {
     if (project.retiredAt !== null) return []
     const mcp = object(object(project.settings).mcp)
     return [
       {
         name: project.name,
-        declarations:
-          mcp.servers === undefined ? [] : parseMcpServerDeclarations(mcp.servers),
+        declarations: mcp.servers === undefined ? [] : parseMcpServerDeclarations(mcp.servers),
       },
     ]
   })

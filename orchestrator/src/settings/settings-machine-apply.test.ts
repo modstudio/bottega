@@ -97,7 +97,6 @@ function deps() {
     inUseHarnesses: () => ['codex'],
     installedMcpHarnesses: () => new Set(['claude', 'codex']),
     projectPaths: () => [],
-    hostedDeclaredMcpProjects: async () => [],
     claudeMcpPort: () => ({
       bin: 'claude',
       runner: () => ({
@@ -195,53 +194,8 @@ describe('settings apply', () => {
 
     await applyMachineSettings({ check: true }, deps())
 
-    expect(routes.sort()).toEqual(['record-docs', 'record-docs', 'record-whoami'])
+    expect(routes.sort()).toEqual(['record-docs', 'record-docs', 'record-whoami', 'record-whoami'])
     expect(routes.every((route) => route === 'record-whoami' || route === 'record-docs')).toBe(true)
-  })
-
-  test('a failed hosted declaration read keeps local placement and prints one remedy line', async () => {
-    const platform = join(root, PLATFORM_SLUG)
-    const stopal = join(root, 'stopal')
-    mkdirSync(platform)
-    mkdirSync(stopal)
-    const results = await applyMachineSettings(
-      { check: false },
-      {
-        ...deps(),
-        installedMcpHarnesses: () => new Set(['claude']),
-        declaredMcpProjects: () => [
-          { name: PLATFORM_SLUG, path: platform, declarations: [] },
-          {
-            name: 'stopal',
-            path: stopal,
-            declarations: [
-              {
-                name: 'stopal',
-                kind: 'stdio',
-                command: 'stopal-mcp',
-                args: [],
-                env: {},
-                sessions: 'project',
-              },
-            ],
-          },
-        ],
-        hostedDeclaredMcpProjects: async () => {
-          throw new Error('hosted project read unavailable')
-        },
-      },
-    )
-
-    const claude = JSON.parse(readFileSync(join(root, '.claude.json'), 'utf8'))
-    expect(claude.projects[platform].mcpServers.stopal).toBeDefined()
-    expect(claude.projects[stopal].mcpServers.stopal).toBeDefined()
-    const lines: string[] = []
-    printMachineSettingsApplyResults(results, (line) => lines.push(String(line)))
-    expect(lines.filter((line) => line.includes('MCP hosted declarations'))).toEqual([
-      expect.stringContaining(
-        `hosted project read unavailable); kept local register placement; run \`${PLATFORM_SLUG} record sign-in --email <email>\``,
-      ),
-    ])
   })
 
   test('a hosted install reads personal settings and canon without pulling the record cache', async () => {

@@ -5,7 +5,6 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachinePermissions, readMachineValue } from '../../../shared/machine-config.ts'
-import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { refusal as codedRefusal } from '../../../shared/refusal.ts'
 import {
   resolveOrchestratorDatabase,
@@ -30,8 +29,6 @@ import { readHostedUserSettingsDocuments, signedInDocOwner } from '../doc/docs.t
 import { runtimeMcpConfigValue } from '../mcp/mcp-server-runtime.ts'
 import { tryKernelLease } from '../project/project-lock.ts'
 import { projects } from '../project/projects.ts'
-import { recordApiClient } from '../record/record-api-client.ts'
-import { readHostedProjects } from '../record/record-cache-projects.ts'
 import { applyRecordWriteAuthority } from '../record/record-write-authority.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
@@ -69,14 +66,16 @@ import {
   userSettingsPath,
 } from './settings-files.ts'
 import {
-  type DeclaredMcpProject,
   type DeclaredMcpOwner,
-  declaredMcpOwnersOfHosted,
+  type DeclaredMcpProject,
   declaredMcpProjectsOf,
-  selectMachineDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
 import { renderDeclaredMcpServers } from './settings-machine-declared-mcp-render.ts'
 import { type SupersededProfileHook, withMachineProductHooks } from './settings-machine-hooks.ts'
+import {
+  readHostedDeclaredMcpOwners,
+  readMachineDeclaredMcpSelection,
+} from './settings-machine-hosted-mcp.ts'
 import { declaredMcpGuardFindings, harnessMcpFindingDetail } from './settings-machine-mcp-guard.ts'
 import {
   readClaudeMcpPlacement,
@@ -189,15 +188,7 @@ function dependencies(
         .all()
         .map((row) => row.path),
     declaredMcpProjects: () => declaredMcpProjectsOf(projects(undefined, local)),
-    hostedDeclaredMcpProjects: async () => {
-      const client = recordApiClient()
-      const memberships = parseRecordSpaceMemberships((await client.whoami()).memberships)
-      const hosted = await readHostedProjects(
-        memberships.map(({ spaceId }) => spaceId),
-        client,
-      )
-      return declaredMcpOwnersOfHosted(hosted)
-    },
+    hostedDeclaredMcpProjects: readHostedDeclaredMcpOwners,
     resolveDeclaredMcpUrl: runtimeMcpConfigValue,
     projectFact: registeredProjectScopeFact,
     claudeMcpPort: () => {
@@ -431,19 +422,10 @@ async function applyDeclaredMcpServers(
   deps: Dependencies,
 ): Promise<MachineSettingsApplyResult[]> {
   const declaredProjects = deps.declaredMcpProjects()
-  let hostedProjects: DeclaredMcpOwner[] = []
-  let hostedReadFailure: MachineSettingsApplyResult | null = null
-  try {
-    hostedProjects = await deps.hostedDeclaredMcpProjects()
-  } catch (error) {
-    hostedReadFailure = {
-      target: 'MCP hosted declarations',
-      outcome: 'current',
-      detail: `hosted read failed (${error instanceof Error ? error.message : String(error)}); kept local register placement; run \`${PLATFORM_SLUG} record sign-in --email <email>\`, then \`${PLATFORM_SLUG} machine settings apply\``,
-      changed: false,
-    }
-  }
-  const selection = selectMachineDeclaredMcpServers(declaredProjects, hostedProjects)
+  const { selection, hostedReadFailure } = await readMachineDeclaredMcpSelection(
+    declaredProjects,
+    deps.hostedDeclaredMcpProjects,
+  )
   const httpDeclarations = selection.renderable.flatMap(({ server, owner }) =>
     server.kind === 'http' ? [{ server, owner }] : [],
   )
@@ -460,7 +442,16 @@ async function applyDeclaredMcpServers(
     ),
   )
   const results: MachineSettingsApplyResult[] = [
-    ...(hostedReadFailure ? [hostedReadFailure] : []),
+    ...(hostedReadFailure
+      ? [
+          {
+            target: 'MCP hosted declarations',
+            outcome: 'current' as const,
+            detail: hostedReadFailure,
+            changed: false,
+          },
+        ]
+      : []),
     ...refused.map(({ declaration }) =>
       refusal(
         `MCP declared ${declaration.name}`,
