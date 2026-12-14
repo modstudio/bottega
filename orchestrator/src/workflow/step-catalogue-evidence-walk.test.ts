@@ -64,7 +64,7 @@ const exec = (output = ''): ValidatedArtifactEvidence => ({
   exec: {
     id: 7,
     recordId: 'exec-record',
-    command: 'bottega tree refresh .',
+    command: 'git status',
     argv: ['sh', '-c', 'true'],
     exitCode: 0,
     sessionMatches: true,
