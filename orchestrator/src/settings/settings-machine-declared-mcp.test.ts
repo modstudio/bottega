@@ -70,6 +70,35 @@ test(`adds hosted declarations only to the managed set and ${PLATFORM_NAME} chec
   ).not.toContain('starship')
 })
 
+test('refuses a duplicate server name across spaces and renders that name nowhere', () => {
+  const local = [
+    {
+      recordId: 'project-a',
+      spaceId: 'space-a',
+      name: 'alpha',
+      path: '/projects/alpha',
+      declarations: [server('shared', 'project'), server('alpha', 'project')],
+    },
+  ]
+  const selection = selectMachineDeclaredMcpServers(local, [
+    {
+      recordId: 'project-b',
+      spaceId: 'space-b',
+      name: 'beta',
+      declarations: [server('shared', 'project'), server('beta', 'project')],
+    },
+  ])
+  const placement = declaredMcpPlacement(local, PLATFORM_SLUG, selection)
+
+  expect(selection.refused).toHaveLength(1)
+  expect(selection.refused[0]?.detail).toContain('alpha (space space-a)')
+  expect(selection.refused[0]?.detail).toContain('beta (space space-b)')
+  expect(placement.managedNames).toEqual(['beta', 'alpha'])
+  expect(placement.local.flatMap(({ servers }) => servers.map(({ name }) => name))).not.toContain(
+    'shared',
+  )
+})
+
 test('places all-session servers at user scope and owns every managed shadow name', () => {
   const placement = declaredMcpPlacement([
     {
@@ -156,7 +185,7 @@ test('renders helpers and removes managed shadows from user, local, and project 
       readFileSync(join(one, '.mcp.json'), 'utf8'),
       readFileSync(join(codex, 'config.toml'), 'utf8'),
     ]).toEqual(before)
-    expect(existsSync(join(one, '.mcp.json.bak-mcp-run'))).toBe(false)
+    expect(existsSync(join(root, 'state', 'orchestrator', 'settings-backups'))).toBe(false)
 
     const results = renderDeclaredMcpServers({
       environment: { HOME: root, CODEX_HOME: codex },
@@ -179,15 +208,38 @@ test('renders helpers and removes managed shadows from user, local, and project 
     expect(JSON.parse(readFileSync(join(one, '.mcp.json'), 'utf8')).mcpServers).toEqual({
       keep: { command: 'keep' },
     })
-    const backup = readFileSync(join(one, '.mcp.json.bak-mcp-run'), 'utf8')
+    const retirement = results.find(
+      ({ target }) => target === `MCP retired launches ${join(one, '.mcp.json')}`,
+    )
+    const backupPath = retirement?.detail?.match(/; backup (.+)$/)?.[1]
+    expect(backupPath).toBeTruthy()
+    const backup = readFileSync(backupPath!, 'utf8')
     expect(JSON.parse(backup).mcpServers.retired.command).toContain('mcp-run')
-    renderDeclaredMcpServers({
+    writeFileSync(
+      join(one, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          keep: { command: 'keep' },
+          retiredAgain: { cmd: '/home/test/.claude/mcp/mcp-run', args: ['again'] },
+        },
+      }),
+    )
+    const rerendered = renderDeclaredMcpServers({
       environment: { HOME: root, CODEX_HOME: codex },
       projects,
       resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
       check: false,
     })
-    expect(readFileSync(join(one, '.mcp.json.bak-mcp-run'), 'utf8')).toBe(backup)
+    expect(JSON.parse(readFileSync(join(one, '.mcp.json'), 'utf8')).mcpServers).toEqual({
+      keep: { command: 'keep' },
+    })
+    const secondBackupPath = rerendered
+      .find(({ target }) => target === `MCP retired launches ${join(one, '.mcp.json')}`)
+      ?.detail?.match(/; backup (.+)$/)?.[1]
+    expect(secondBackupPath).toBeTruthy()
+    expect(
+      JSON.parse(readFileSync(secondBackupPath!, 'utf8')).mcpServers.retiredAgain.cmd,
+    ).toContain('mcp-run')
     const codexConfig = parseToml(readFileSync(join(codex, 'config.toml'), 'utf8')) as {
       mcp_servers: Record<string, Record<string, string>>
     }

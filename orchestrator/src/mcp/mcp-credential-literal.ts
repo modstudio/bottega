@@ -73,6 +73,27 @@ export function hasEnvironmentLaunchReference(value: string): boolean {
   return /(?:^|[\\/])mcp-run(?:$|\s)|(?:^|[^A-Za-z0-9_.-])\.env(?:$|[.\\/\s])/i.test(value)
 }
 
+/** Normalize the launch strings accepted by the interactive harness stores. */
+export function launchStringsOf(serverConfig: unknown): string[] {
+  const config =
+    serverConfig && typeof serverConfig === 'object' && !Array.isArray(serverConfig)
+      ? (serverConfig as Record<string, unknown>)
+      : {}
+  const commandArray = Array.isArray(config.command)
+    ? config.command.filter((value): value is string => typeof value === 'string')
+    : []
+  const command =
+    typeof config.command === 'string'
+      ? config.command
+      : typeof config.cmd === 'string'
+        ? config.cmd
+        : commandArray[0]
+  const args = Array.isArray(config.args)
+    ? config.args.filter((value): value is string => typeof value === 'string')
+    : commandArray.slice(1)
+  return [...(command === undefined ? [] : [command]), ...args]
+}
+
 export function isLiteralBearer(value: string): boolean {
   return (
     new RegExp(`^\\s*${CREDENTIAL_SCHEME_PATTERN}\\s+\\S+`, 'i').test(value) &&

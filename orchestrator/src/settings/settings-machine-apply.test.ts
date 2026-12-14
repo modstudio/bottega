@@ -194,7 +194,7 @@ describe('settings apply', () => {
 
     await applyMachineSettings({ check: true }, deps())
 
-    expect(routes.sort()).toEqual(['record-docs', 'record-docs', 'record-whoami', 'record-whoami'])
+    expect(routes.sort()).toEqual(['record-docs', 'record-docs', 'record-whoami'])
     expect(routes.every((route) => route === 'record-whoami' || route === 'record-docs')).toBe(true)
   })
 

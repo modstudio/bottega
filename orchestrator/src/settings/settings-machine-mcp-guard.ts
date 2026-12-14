@@ -10,6 +10,7 @@ import {
   hasMcpReference,
   holdsLiteralCredential,
   isLiteralBearer,
+  launchStringsOf,
   MCP_CREDENTIAL_KEY_PATTERN,
 } from '../mcp/mcp-credential-literal.ts'
 import type { Project } from '../project/projects.ts'
@@ -117,13 +118,7 @@ function scanServer(
       })
     }
   }
-  const command =
-    typeof config.command === 'string'
-      ? config.command
-      : typeof config.cmd === 'string'
-        ? config.cmd
-        : (commandArray[0] ?? '')
-  const launch = [command, ...args]
+  const launch = launchStringsOf(config)
   launch.forEach((value, index) => {
     if (!hasEnvironmentLaunchReference(value)) return
     findings.push({

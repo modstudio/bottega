@@ -8,6 +8,7 @@ import { parseRecordSpaceMemberships } from '../../../shared/record-space-member
 import type { RecordApiClient } from '../record/record-api-client.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { readHostedProjects } from '../record/record-cache-projects.ts'
+import type { RecordWriteDecision } from '../record/record-write-decision.ts'
 import {
   type DeclaredMcpOwner,
   type SelectedDeclaredMcpServers,
@@ -27,6 +28,8 @@ function declaredMcpOwnersOfHosted(projects: readonly RecordProject[]): Declared
     const mcp = object(object(project.settings).mcp)
     return [
       {
+        recordId: project.id,
+        spaceId: project.spaceId,
         name: project.name,
         declarations: mcp.servers === undefined ? [] : parseMcpServerDeclarations(mcp.servers),
       },
@@ -48,8 +51,18 @@ export async function readHostedDeclaredMcpOwners(
 
 export async function readMachineDeclaredMcpSelection(
   local: readonly DeclaredMcpOwner[],
+  authority: RecordWriteDecision,
   readHosted: () => Promise<DeclaredMcpOwner[]> = readHostedDeclaredMcpOwners,
 ): Promise<{ selection: SelectedDeclaredMcpServers; hostedReadFailure: string | null }> {
+  if (authority.verdict === 'local-authoritative') {
+    return { selection: selectMachineDeclaredMcpServers(local, []), hostedReadFailure: null }
+  }
+  if (authority.verdict === 'refused') {
+    return {
+      selection: selectMachineDeclaredMcpServers(local, []),
+      hostedReadFailure: `hosted read refused (${authority.refusal}); kept local register placement`,
+    }
+  }
   try {
     return {
       selection: selectMachineDeclaredMcpServers(local, await readHosted()),

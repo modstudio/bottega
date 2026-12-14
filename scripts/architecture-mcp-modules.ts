@@ -22,7 +22,13 @@ export const mcpModules: McpModule[] = [
     '../../../shared/config-store-read.ts',
     '../../../shared/mcp-server-resolver.ts',
     '../config-store/runtime.ts',
+    '../database/db.ts',
+    '../project-space-cache.ts',
     '../project/projects.ts',
+    '../record/record-write-authority.ts',
+    '../record/record-write-decision.ts',
+    '../settings/settings-machine-declared-mcp.ts',
+    '../settings/settings-machine-hosted-mcp.ts',
     './mcp-worker-access.ts',
   ]),
   module('orchestrator/src/mcp/mcp-config-tools.ts', [

@@ -103,3 +103,44 @@ test('header resolution is refused outright inside a worker', async () => {
     'MCP headers are unavailable in a worker; a worker reaches project servers only through its launch entries',
   )
 })
+
+test('a hosted-only HTTP server resolves its URL and headers from the same owner', async () => {
+  const declaration: McpServerDeclaration = {
+    name: 'hosted',
+    kind: 'http',
+    url: 'hosted/mcp/url',
+    headers: { Authorization: { path: 'hosted/mcp/header' } },
+    sessions: 'project',
+  }
+  const owner = {
+    recordId: 'hosted-project-id',
+    spaceId: 'hosted-space-id',
+    name: 'hosted-project',
+    declarations: [declaration],
+  }
+  const reads: Array<{ path: string; recordId: string; spaceId: string | null }> = []
+
+  const resolution = await resolveRuntimeMcpServerTarget('hosted', {
+    owners: () => [],
+    authority: () => ({ verdict: 'hosted' }),
+    readHosted: async () => [owner],
+    readOwner: async (path, selected) => {
+      reads.push({ path, recordId: selected.recordId, spaceId: selected.spaceId })
+      return path.endsWith('/url') ? 'https://hosted.example.test/mcp' : 'resolved-header'
+    },
+  })
+
+  expect(resolution).toMatchObject({
+    kind: 'resolved',
+    project: 'hosted-project',
+    launch: {
+      kind: 'http',
+      url: 'https://hosted.example.test/mcp',
+      headers: { Authorization: 'resolved-header' },
+    },
+  })
+  expect(reads).toEqual([
+    { path: 'hosted/mcp/url', recordId: 'hosted-project-id', spaceId: 'hosted-space-id' },
+    { path: 'hosted/mcp/header', recordId: 'hosted-project-id', spaceId: 'hosted-space-id' },
+  ])
+})
