@@ -16,6 +16,7 @@ export type AskLoopbackConnection =
 export type AskLoopbackConnectionInput = {
   platform: NodeJS.Platform
   askUrl: string
+  endpointName?: 'BOTTEGA_ASK_URL' | 'BOTTEGA_MCP_RELAY_URL'
   HTTP_PROXY?: string
   http_proxy?: string
 }
@@ -24,9 +25,18 @@ export type AskLoopbackConnectionInput = {
 export function decideAskLoopbackConnection(
   input: AskLoopbackConnectionInput,
 ): AskLoopbackConnection {
-  const url = new URL(input.askUrl)
+  const refusal =
+    input.endpointName === 'BOTTEGA_MCP_RELAY_URL'
+      ? 'BOTTEGA_MCP_RELAY_URL must name a tcp://127.0.0.1:<port> endpoint; re-dispatch the run from current main'
+      : ASK_URL_REFUSAL
+  let url: URL
+  try {
+    url = new URL(input.askUrl)
+  } catch {
+    throw new Error(refusal)
+  }
   if (url.protocol !== 'tcp:' || url.hostname !== '127.0.0.1' || !url.port) {
-    throw new Error(ASK_URL_REFUSAL)
+    throw new Error(refusal)
   }
   const port = Number(url.port)
   const proxy = input.HTTP_PROXY || input.http_proxy

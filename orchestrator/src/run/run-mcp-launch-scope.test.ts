@@ -343,14 +343,25 @@ test(`an srt selection relays each ${PLATFORM_SLUG} connect entry and retains it
   })
 })
 
-test(`an srt selection refuses a server that bypasses ${PLATFORM_SLUG} connect`, () => {
-  expect(() =>
-    relayProjectMcpSelection({
-      kind: 'direct',
-      servers: { unsafe: { command: '/bin/unsafe', args: [], cwd: '/runs/tree' } },
-      withheld: [],
-    }),
-  ).toThrow(`declare it so it renders through ${PLATFORM_SLUG} mcp connect`)
+test(`an srt selection relays only ${PLATFORM_SLUG} connect entries in a mixed selection`, () => {
+  const plain = { command: '/bin/plain', args: ['serve'], cwd: '/runs/tree' }
+  const http = { url: 'https://example.test/mcp' }
+  const relayed = relayProjectMcpSelection({
+    kind: 'direct',
+    servers: {
+      connected: { command: `/bin/${PLATFORM_SLUG}`, args: ['mcp', 'connect', 'connected'] },
+      plain,
+      http,
+    },
+    withheld: [],
+  })
+
+  expect(relayed.hostServers).toEqual({
+    connected: { command: `/bin/${PLATFORM_SLUG}`, args: ['mcp', 'connect', 'connected'] },
+  })
+  expect(relayed.selection.servers.connected).toMatchObject({ args: ['mcp', 'relay', 'connected'] })
+  expect(relayed.selection.servers.plain).toEqual(plain)
+  expect(relayed.selection.servers.http).toEqual(http)
 })
 
 test('MCP off leaves every rendering empty', async () => {

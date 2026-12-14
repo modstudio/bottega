@@ -17,8 +17,8 @@ import {
   projects,
   workerGrantedDeclaredServers,
 } from '../project/projects.ts'
-import { codexProjectServersFromSelection } from '../sandbox/codex-mcp-scope.ts'
-import { projectProxyServers } from '../sandbox/mcp-reader-scope.ts'
+import { type CodexMcpScope, codexProjectServersFromSelection } from '../sandbox/codex-mcp-scope.ts'
+import { type ProjectMcpServerEntry, projectProxyServers } from '../sandbox/mcp-reader-scope.ts'
 import {
   type HeaderMismatchDiagnostic,
   headerMismatchFindings,
@@ -33,7 +33,11 @@ import {
   writerWithheld,
 } from '../sandbox/project-mcp-scope.ts'
 import { codexMcpMode } from './run-mcp-mode.ts'
-import { grokReaderServersForRun, projectMcpServerName } from './run-worker-home.ts'
+import {
+  grokReaderServersForRun,
+  projectMcpServerName,
+  type WorkerMcpLaunch,
+} from './run-worker-home.ts'
 
 const PROJECT_MCP_UNSUPPORTED_WRITER_ADVICE =
   'only codex and grok CLI writers, and ACP sessions, receive proxied project servers; use one of those launches or declare the server without inline credentials'
@@ -206,18 +210,15 @@ export function relayProjectMcpSelection(
   const servers: ProjectMcpSelection['servers'] = {}
   const hostServers: Record<string, { command: string; args: string[] }> = {}
   for (const [name, entry] of Object.entries(selection.servers)) {
-    if (!('command' in entry)) {
-      throw new Error(
-        `MCP relay refusal: server ${JSON.stringify(name)} is not rendered through ${PLATFORM_SLUG} mcp connect; declare it so it renders through ${PLATFORM_SLUG} mcp connect`,
-      )
-    }
-    const mcpIndex = entry.args.findIndex(
-      (value, index) => value === 'mcp' && entry.args[index + 1] === 'connect',
-    )
-    if (mcpIndex < 0 || entry.args[mcpIndex + 2] !== name) {
-      throw new Error(
-        `MCP relay refusal: server ${JSON.stringify(name)} is not rendered through ${PLATFORM_SLUG} mcp connect; declare it so it renders through ${PLATFORM_SLUG} mcp connect`,
-      )
+    const mcpIndex =
+      'command' in entry
+        ? entry.args.findIndex(
+            (value, index) => value === 'mcp' && entry.args[index + 1] === 'connect',
+          )
+        : -1
+    if (!('command' in entry) || mcpIndex < 0 || entry.args[mcpIndex + 2] !== name) {
+      servers[name] = entry
+      continue
     }
     hostServers[name] = { command: entry.command, args: [...entry.args] }
     servers[name] = {
@@ -227,6 +228,30 @@ export function relayProjectMcpSelection(
     }
   }
   return { selection: { ...selection, servers } as ProjectMcpSelection, hostServers }
+}
+
+export type WorkerMcpLaunchScope = WorkerMcpLaunch & {
+  config: Record<string, McpServerConfig>
+  codex: CodexMcpScope | null
+  grok: Record<string, ProjectMcpServerEntry> | null
+  serverName: string | null
+  allowlist: string[]
+  credentialLines: string[]
+}
+
+/** Apply one relay rewrite without splitting ownership of launch-scope fields. */
+export function withRelayedSelection(
+  scope: WorkerMcpLaunchScope,
+  selection: ProjectMcpSelection | null,
+  harnessAgent: string,
+  transport: string,
+): WorkerMcpLaunchScope {
+  return {
+    ...scope,
+    projectSelection: selection,
+    codex: codexProjectServersFromSelection(selection, harnessAgent, transport),
+    grok: scope.grok && selection ? selection.servers : null,
+  }
 }
 
 /**
@@ -275,7 +300,7 @@ export async function workerMcpLaunchScope(input: {
   callerCwd: string
   cwd: string
   connection: { server: string } | null
-}) {
+}): Promise<WorkerMcpLaunchScope> {
   const harness = input.agent.harness ?? input.agent.name
   const writerProxy = writerProxyRoute(harness, input.transport)
   const {

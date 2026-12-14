@@ -1,8 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import type { Socket } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 
 export const ASK_AUTH_PREAMBLE_MAX_BYTES = 4_096
 const ASK_AUTH_PREAMBLE_TIMEOUT_MS = 1_000
+
+export type AuthenticatedLoopback = {
+  url: string
+  close(): Promise<void>
+}
 
 export function askAuthPreamble(token: string): string {
   return `${JSON.stringify({ bottega_ask_auth: { run_token: token } })}\n`
@@ -32,17 +37,64 @@ function tokenFromPreamble(line: Buffer): string | null {
     : null
 }
 
-/** Authenticate the first line and restore any following MCP bytes to the socket. */
-export function authenticateAskLoopbackSocket(
-  socket: Socket,
-  expectedToken: string,
-  timeoutMs = ASK_AUTH_PREAMBLE_TIMEOUT_MS,
-): Promise<boolean> {
-  return authenticateLoopbackSocket(socket, expectedToken, tokenFromPreamble, timeoutMs)
+type ParsedLoopbackPreamble<T> = { runToken: string; context: T }
+
+/** Own one authenticated loopback listener and its socket lifecycle. */
+export async function startRunLoopbackServer<T>(input: {
+  expectedToken: string
+  label: string
+  parsePreamble(line: Buffer): ParsedLoopbackPreamble<T> | null
+  onAuthenticatedSocket(socket: Socket, context: T): void
+}): Promise<AuthenticatedLoopback> {
+  const sockets = new Set<Socket>()
+  const server = createServer((socket) => {
+    sockets.add(socket)
+    socket.once('close', () => sockets.delete(socket))
+    let context: T | undefined
+    void authenticateLoopbackSocket(socket, input.expectedToken, (line) => {
+      const parsed = input.parsePreamble(line)
+      context = parsed?.context
+      return parsed?.runToken ?? null
+    }).then((accepted) => {
+      if (!accepted || socket.destroyed || context === undefined) return
+      try {
+        input.onAuthenticatedSocket(socket, context)
+        socket.resume()
+      } catch {
+        socket.destroy()
+      }
+    })
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    server.close()
+    throw new Error(`${input.label} loopback did not receive a TCP port`)
+  }
+  return {
+    url: `tcp://127.0.0.1:${address.port}`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        for (const socket of sockets) socket.destroy()
+        server.close(() => resolve())
+      }),
+  }
+}
+
+/** Parse the ask preamble for the shared authenticated listener. */
+export function askLoopbackPreamble(line: Buffer): ParsedLoopbackPreamble<true> | null {
+  const runToken = tokenFromPreamble(line)
+  return runToken === null ? null : { runToken, context: true }
 }
 
 /** Authenticate one bounded JSON-line loopback preamble without exposing its token. */
-export function authenticateLoopbackSocket(
+function authenticateLoopbackSocket(
   socket: Socket,
   expectedToken: string,
   tokenFromLine: (line: Buffer) => string | null,

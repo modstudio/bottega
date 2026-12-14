@@ -56,6 +56,18 @@ test('the connection decision refuses a non-loopback or non-tcp ask URL', () => 
   ).toThrow('BOTTEGA_ASK_URL must name a tcp://127.0.0.1:<port> endpoint')
 })
 
+test('the connection decision names the relay endpoint and remedy', () => {
+  expect(() =>
+    decideAskLoopbackConnection({
+      platform: 'darwin',
+      askUrl: 'not-a-url',
+      endpointName: 'BOTTEGA_MCP_RELAY_URL',
+    }),
+  ).toThrow(
+    'BOTTEGA_MCP_RELAY_URL must name a tcp://127.0.0.1:<port> endpoint; re-dispatch the run from current main',
+  )
+})
+
 test('CONNECT options carry the target and optional proxy credentials', () => {
   expect(askProxyConnectOptions('http://localhost:8080', '127.0.0.1', 43127)).toEqual({
     host: 'localhost',

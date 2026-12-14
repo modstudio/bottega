@@ -3,9 +3,8 @@
  * Keeps project MCP processes and their credential-owning environment on the
  * host while forwarding only MCP bytes to one authenticated run loopback.
  */
-import { createServer, type Socket } from 'node:net'
 import { startParentBound } from '../../../shared/bounded-process.ts'
-import { authenticateLoopbackSocket } from '../ask/ask-loopback-auth.ts'
+import { startRunLoopbackServer } from '../ask/ask-loopback-auth.ts'
 import { decideAskLoopbackConnection, openAskLoopbackSocket } from '../ask/ask-loopback-client.ts'
 
 export type McpRelayLaunch = { command: string; args: string[] }
@@ -14,6 +13,8 @@ export type McpRelayLoopback = {
   url: string
   close(): Promise<void>
 }
+
+export const MCP_RELAY_MAX_LIVE_CHILDREN_PER_SERVER = 2
 
 type McpRelayPreamble = { runToken: string; server: string }
 
@@ -48,34 +49,46 @@ export async function startMcpRelayLoopback(
   servers: Readonly<Record<string, McpRelayLaunch>>,
   environment: NodeJS.ProcessEnv = process.env,
 ): Promise<McpRelayLoopback> {
-  const sockets = new Set<Socket>()
   const children = new Set<Bun.PipedSubprocess>()
-  const server = createServer((socket) => {
-    sockets.add(socket)
-    let child: Bun.PipedSubprocess | null = null
-    let requestedServer: string | null = null
-    socket.once('close', () => {
-      sockets.delete(socket)
-      child?.kill()
-    })
-    void authenticateLoopbackSocket(socket, token, (line) => {
-      const preamble = relayPreamble(line)
-      requestedServer = preamble?.server ?? null
-      return preamble?.runToken ?? null
-    }).then((accepted) => {
-      if (!accepted || socket.destroyed || !requestedServer) return
+  const liveChildrenByServer = new Map<string, number>()
+  const loopback = await startRunLoopbackServer({
+    expectedToken: token,
+    label: 'MCP relay',
+    parsePreamble: (line) => {
+      const parsed = relayPreamble(line)
+      return parsed ? { runToken: parsed.runToken, context: parsed.server } : null
+    },
+    onAuthenticatedSocket: (socket, requestedServer) => {
       const launch = servers[requestedServer]
       if (!launch) {
         socket.destroy()
         return
       }
-      child = startParentBound([launch.command, ...launch.args], {
-        name: `project MCP relay ${requestedServer}`,
-        env: { ...environment, BOTTEGA_RUN_ID: runId, BOTTEGA_RUN_TOKEN: token },
+      const liveChildren = liveChildrenByServer.get(requestedServer) ?? 0
+      if (liveChildren >= MCP_RELAY_MAX_LIVE_CHILDREN_PER_SERVER) {
+        socket.destroy()
+        return
+      }
+      liveChildrenByServer.set(requestedServer, liveChildren + 1)
+      let child: Bun.PipedSubprocess | null = null
+      socket.once('close', () => {
+        child?.kill()
       })
+      try {
+        child = startParentBound([launch.command, ...launch.args], {
+          name: `project MCP relay ${requestedServer}`,
+          env: { ...environment, BOTTEGA_RUN_ID: runId, BOTTEGA_RUN_TOKEN: token },
+        })
+      } catch (error) {
+        liveChildrenByServer.set(requestedServer, liveChildren)
+        throw error
+      }
       children.add(child)
       void child.exited.then(() => {
         children.delete(child!)
+        const remaining = (liveChildrenByServer.get(requestedServer) ?? 1) - 1
+        if (remaining > 0) liveChildrenByServer.set(requestedServer, remaining)
+        else liveChildrenByServer.delete(requestedServer)
         socket.destroy()
       })
       socket.on('data', (chunk) => child?.stdin.write(chunk))
@@ -98,30 +111,16 @@ export async function startMcpRelayLoopback(
           }),
         )
         .catch(() => {})
-      socket.resume()
-    })
+    },
   })
-
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      server.off('error', reject)
-      resolve()
-    })
-  })
-  const address = server.address()
-  if (!address || typeof address === 'string') {
-    server.close()
-    throw new Error('MCP relay loopback did not receive a TCP port')
-  }
   return {
-    url: `tcp://127.0.0.1:${address.port}`,
-    close: () =>
-      new Promise<void>((resolve) => {
-        for (const socket of sockets) socket.destroy()
-        for (const child of children) child.kill()
-        server.close(() => resolve())
-      }),
+    url: loopback.url,
+    close: async () => {
+      const closingChildren = [...children]
+      for (const child of closingChildren) child.kill()
+      await loopback.close()
+      await Promise.allSettled(closingChildren.map((child) => child.exited))
+    },
   }
 }
 
@@ -136,6 +135,7 @@ export async function connectMcpRelay(server: string): Promise<void> {
   const connection = decideAskLoopbackConnection({
     platform: process.platform,
     askUrl: url,
+    endpointName: 'BOTTEGA_MCP_RELAY_URL',
     HTTP_PROXY: process.env.HTTP_PROXY,
     http_proxy: process.env.http_proxy,
   })

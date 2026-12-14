@@ -1,35 +1,13 @@
 import { expect, test } from 'bun:test'
-import { createConnection, createServer, type Server, type Socket } from 'node:net'
+import { createConnection, type Socket } from 'node:net'
 import { addRun } from '../../test/fixtures/store.ts'
 import { startAskLoopback } from './ask.ts'
-import {
-  ASK_AUTH_PREAMBLE_MAX_BYTES,
-  askAuthPreamble,
-  authenticateAskLoopbackSocket,
-} from './ask-loopback-auth.ts'
+import { ASK_AUTH_PREAMBLE_MAX_BYTES, askAuthPreamble } from './ask-loopback-auth.ts'
 
 const TOKEN = 'run-token-for-test'
 
 function closed(socket: Socket): Promise<void> {
   return new Promise((resolve) => socket.once('close', () => resolve()))
-}
-
-async function authServer(timeoutMs = 100): Promise<{
-  server: Server
-  port: number
-  authenticated: () => number
-}> {
-  let count = 0
-  const server = createServer((socket) => {
-    void authenticateAskLoopbackSocket(socket, TOKEN, timeoutMs).then((accepted) => {
-      if (accepted) count += 1
-    })
-  })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const address = server.address()
-  if (!address || typeof address === 'string')
-    throw new Error('auth server did not bind a TCP port')
-  return { server, port: address.port, authenticated: () => count }
 }
 
 async function connect(port: number): Promise<Socket> {
@@ -80,28 +58,7 @@ async function expectLoopbackRefusal(port: number, preamble = ''): Promise<void>
   }
 }
 
-async function refusal(payload: string | null, timeoutMs?: number): Promise<number> {
-  const fixture = await authServer(timeoutMs)
-  const socket = await connect(fixture.port)
-  const didClose = closed(socket)
-  if (payload !== null) socket.write(payload)
-  await didClose
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await new Promise<void>((resolve) => fixture.server.close(() => resolve()))
-  return fixture.authenticated()
-}
-
-test('tokenless and wrong-token connections close before authentication', async () => {
-  expect(await refusal('{"jsonrpc":"2.0","method":"tools/list"}\n')).toBe(0)
-  expect(await refusal(askAuthPreamble('wrong-token'))).toBe(0)
-})
-
-test('oversized and timed-out preambles close before authentication', async () => {
-  expect(await refusal('x'.repeat(ASK_AUTH_PREAMBLE_MAX_BYTES + 1))).toBe(0)
-  expect(await refusal(null, 20)).toBe(0)
-})
-
-test('the real loopback refuses tokenless and wrong-token clients before tools/list', async () => {
+test('the real loopback refuses invalid authentication before tools/list', async () => {
   const run = addRun({ agent: 'codex', job: 'implement', status: 'running' })
   const loopback = await startAskLoopback(run, TOKEN)
   if (loopback.kind !== 'stdio-loopback') throw new Error('expected a stdio loopback')
@@ -109,6 +66,9 @@ test('the real loopback refuses tokenless and wrong-token clients before tools/l
   try {
     await expectLoopbackRefusal(port)
     await expectLoopbackRefusal(port, askAuthPreamble('wrong-token'))
+    await expectLoopbackRefusal(port, 'x'.repeat(ASK_AUTH_PREAMBLE_MAX_BYTES + 1))
+    const late = await connect(port)
+    await closed(late)
   } finally {
     await loopback.close()
   }

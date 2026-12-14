@@ -4,7 +4,11 @@ import { createConnection, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ASK_AUTH_PREAMBLE_MAX_BYTES } from '../ask/ask-loopback-auth.ts'
-import { mcpRelayPreamble, startMcpRelayLoopback } from './mcp-relay.ts'
+import {
+  MCP_RELAY_MAX_LIVE_CHILDREN_PER_SERVER,
+  mcpRelayPreamble,
+  startMcpRelayLoopback,
+} from './mcp-relay.ts'
 
 const RUN_TOKEN = 'fixture-run-token'
 
@@ -22,11 +26,36 @@ function closed(socket: Socket): Promise<void> {
   return new Promise((resolve) => socket.once('close', () => resolve()))
 }
 
+async function waitFor(predicate: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (predicate()) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error('timed out waiting for relay fixture')
+}
+
 test('the relay rejects bad tokens, unknown servers, and oversized or late preambles', async () => {
-  const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, {})
+  const root = mkdtempSync(join(tmpdir(), 'mcp-relay-auth-'))
+  const marker = join(root, 'started')
+  const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, {
+    fixture: {
+      command: process.execPath,
+      args: [
+        '-e',
+        `require('node:fs').writeFileSync(${JSON.stringify(marker)},'started');process.stdin.resume()`,
+      ],
+    },
+  })
   try {
+    for (const payload of [mcpRelayPreamble('wrong-token', 'fixture')]) {
+      const socket = await connect(relay.url)
+      const didClose = closed(socket)
+      socket.write(payload)
+      await didClose
+    }
+    expect(existsSync(marker)).toBeFalse()
+
     for (const payload of [
-      mcpRelayPreamble('wrong-token', 'missing'),
       mcpRelayPreamble(RUN_TOKEN, 'missing'),
       'x'.repeat(ASK_AUTH_PREAMBLE_MAX_BYTES + 1),
     ]) {
@@ -37,11 +66,56 @@ test('the relay rejects bad tokens, unknown servers, and oversized or late pream
     }
     const late = await connect(relay.url)
     await closed(late)
+    expect(existsSync(marker)).toBeFalse()
   } finally {
     await relay.close()
+    rmSync(root, { recursive: true, force: true })
   }
 })
+test('the relay caps live children per server and admits another after one exits', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'mcp-relay-cap-'))
+  const marker = join(root, 'starts')
+  const stopped = join(root, 'stopped')
+  const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, {
+    fixture: {
+      command: process.execPath,
+      args: [
+        '-e',
+        `const fs=require('node:fs');fs.appendFileSync(${JSON.stringify(marker)},'start\\n');process.on('SIGTERM',()=>{fs.writeFileSync(${JSON.stringify(stopped)},'stopped');process.exit(0)});process.stdin.resume()`,
+      ],
+    },
+  })
+  const admitted: Socket[] = []
+  try {
+    for (let index = 0; index < MCP_RELAY_MAX_LIVE_CHILDREN_PER_SERVER; index += 1) {
+      const socket = await connect(relay.url)
+      socket.write(mcpRelayPreamble(RUN_TOKEN, 'fixture'))
+      admitted.push(socket)
+    }
+    await waitFor(
+      () =>
+        existsSync(marker) && readFileSync(marker, 'utf8').split('\n').filter(Boolean).length === 2,
+    )
 
+    const refused = await connect(relay.url)
+    const refusedClose = closed(refused)
+    refused.write(mcpRelayPreamble(RUN_TOKEN, 'fixture'))
+    await refusedClose
+    expect(readFileSync(marker, 'utf8').split('\n').filter(Boolean)).toHaveLength(2)
+
+    admitted.shift()!.destroy()
+    await waitFor(() => existsSync(stopped))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const replacement = await connect(relay.url)
+    replacement.write(mcpRelayPreamble(RUN_TOKEN, 'fixture'))
+    admitted.push(replacement)
+    await waitFor(() => readFileSync(marker, 'utf8').split('\n').filter(Boolean).length === 3)
+  } finally {
+    for (const socket of admitted) socket.destroy()
+    await relay.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 test('an authenticated relay pipes MCP bytes to and from its host child', async () => {
   const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, {
     fixture: { command: '/bin/cat', args: [] },
@@ -84,11 +158,4 @@ test('closing the relay kills an authenticated server child', async () => {
     socket.destroy()
     rmSync(root, { recursive: true, force: true })
   }
-})
-
-test('the credential-free relay client module does not import stores or configuration', () => {
-  const source = readFileSync(join(import.meta.dir, 'mcp-relay.ts'), 'utf8')
-  expect(source).not.toContain('/database/')
-  expect(source).not.toContain('/config/')
-  expect(source).not.toContain('mcp-probe')
 })

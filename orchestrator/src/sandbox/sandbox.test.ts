@@ -872,7 +872,6 @@ describe('readonly-lens sandbox profile', () => {
       agent: 'grok',
       readsRepo: true,
       writesRepo: false,
-      mcp: true,
       worktree: '/runs/tree',
       runtimeDir: '/runs/evidence',
       project: fixtureProject(),

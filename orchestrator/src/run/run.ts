@@ -59,6 +59,7 @@ import {
   resetSandbox,
   sandboxReasonPrefix,
   selectReadonlySandbox,
+  selectReadonlySandboxKind,
   srtLauncher,
 } from '../sandbox/sandbox.ts'
 import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
@@ -98,6 +99,7 @@ import { enforceRunMcpGrammar } from './run-mcp-grammar.ts'
 import {
   mergeLaunchMcpScopeLines,
   projectSelectionForLaunch,
+  withRelayedSelection,
   workerMcpLaunchScope,
 } from './run-mcp-launch-scope.ts'
 import { prepareRunMcpPreflight, selectAgentAndPreflightMcp } from './run-mcp-main-stack.ts'
@@ -572,7 +574,7 @@ export async function run(
   assertConfiguredGitGuard(gitConfigEnvironment, writableRoots)
   let [startupComplete, askLoopback]: [boolean, AskLoopback | null] = [false, null]
   let mcpRelay: relay.PreparedMcpRelayLaunch['loopback'] = null
-  const mcpLaunch = await workerMcpLaunchScope({
+  let mcpLaunch = await workerMcpLaunchScope({
     agent: a,
     transport: transportName,
     usingMcp,
@@ -590,25 +592,24 @@ export async function run(
     try {
       const writingAcpAsk = acpWriter.prepareWritingAcpAsk(writingAcp, claim.id, runToken)
       askLoopback = writingAcpAsk.loopback
-      const preparedRelay = await relay.prepareMcpRelayLaunch({
+      const sandboxKind = selectReadonlySandboxKind({
         agent: name,
-        harnessAgent: a.name,
-        transport: transportName,
         readsRepo: repoJob,
         writesRepo: writesJob,
         worktreePresent: Boolean(worktree?.path ?? isolatedCwd),
         projectPresent: Boolean(runProject),
         override: process.env.BOTTEGA_SANDBOX,
-        mcp: Boolean(mcpMode),
         writingAcp,
+      })
+      const preparedRelay = await relay.prepareMcpRelayLaunch({
+        kind: sandboxKind,
         runId: claim.id,
         runToken,
-        launch: mcpLaunch,
+        projectSelection: mcpLaunch.projectSelection,
       })
       mcpRelay = preparedRelay.loopback
-      mcpLaunch.projectSelection = preparedRelay.selection
-      mcpLaunch.codex = preparedRelay.codex
-      mcpLaunch.grok = preparedRelay.grok
+      if (mcpRelay)
+        mcpLaunch = withRelayedSelection(mcpLaunch, preparedRelay.selection, a.name, transportName)
       sandboxSelection = selectReadonlySandbox({
         agent: name,
         readsRepo: repoJob,
@@ -621,11 +622,11 @@ export async function run(
         override: process.env.BOTTEGA_SANDBOX,
         path: process.env.PATH,
         baseUrl: a.baseUrl,
-        mcp: Boolean(mcpMode),
         mcpAllowlist: mcpMode ? mcpLaunch.allowlist : [],
         writingAcp,
         sharedReader: worktree?.sharedReader === true,
         relayAddress: preparedRelay.relayAddress,
+        kind: sandboxKind,
         ...writingAcpAsk.sandbox,
       })
       const home = await prepareRecordedWorkerHome(db(), {
