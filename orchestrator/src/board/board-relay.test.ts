@@ -7,6 +7,7 @@ import { BOARD_CACHE_OWNER_KEY } from './board-hosted-cache.ts'
 import { createBoardRelay } from './board-relay.ts'
 import { reapBoardRelayAttempts } from './board-relay-attempt-store.ts'
 import type { BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
+import { BOARD_CONTEXT_LINE } from './board-render.ts'
 
 const clock = Date.parse('2026-12-13T04:00:00.000Z')
 const userId = '01990000-0000-7000-8000-000000000001'
@@ -122,6 +123,26 @@ for (const status of [
     database.close()
   })
 }
+
+test('relay delivery carries the board context line exactly once', async () => {
+  const { database } = fixture()
+  let deliveredNotice = ''
+  const relay = createBoardRelay({
+    database,
+    clock: () => clock,
+    delivery: {
+      deliver: async ({ notice }) => {
+        deliveredNotice = notice
+        return 'held'
+      },
+    },
+  })
+
+  await relay.afterSuccessfulPull()
+
+  expect(deliveredNotice.split(BOARD_CONTEXT_LINE)).toHaveLength(2)
+  database.close()
+})
 
 test('a message already relayed for a reader is not sent again on the next pull', async () => {
   const { database } = fixture()

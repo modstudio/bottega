@@ -121,7 +121,6 @@ test('notice, question, and one-word reply render their exact compact shapes', (
   expect(reply).toBe(
     `BOARD REPLY 9 from architect fedcba98 (${PLATFORM_SLUG})\nThread: Root title (root-id)\n> ok`,
   )
-  expect(reply.split('\n')).toHaveLength(3)
 
   expect(
     renderBoardReplyDelivery({
