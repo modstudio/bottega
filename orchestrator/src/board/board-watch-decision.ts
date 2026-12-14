@@ -20,6 +20,28 @@ export type BoardWatchState = {
   pullFailedReason: string | null
 }
 
+export type BoardWatchRecord = {
+  pullAt: string
+  appliedAt: string | null
+  lagMs: number | null
+}
+
+export function nextBoardWatchRecord(
+  previous: BoardWatchRecord | null,
+  now: number,
+  applied: number,
+  lagMs: number | null,
+): BoardWatchRecord {
+  const pullAt = new Date(now).toISOString()
+  return applied > 0
+    ? { pullAt, appliedAt: pullAt, lagMs }
+    : {
+        pullAt,
+        appliedAt: previous?.appliedAt ?? null,
+        lagMs: previous?.lagMs ?? null,
+      }
+}
+
 export const initialBoardWatchState = (): BoardWatchState => ({
   attempt: 0,
   usedImmediateReconnect: false,

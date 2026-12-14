@@ -42,6 +42,7 @@ import { missingPrunableWorktrees } from '../worktree/worktree-porcelain.ts'
 import { observeCollectorLegFailures } from './collector-leg-conditions.ts'
 import { treeDatabaseConnectionConditions } from './database-connection-conditions.ts'
 import { hostPressureObservation, persistedHostPressureDetail } from './host-pressure-conditions.ts'
+import { observeBoardWatch } from './monitor-board-watch.ts'
 import { branchInventoryDecision, branchMonitorConditions } from './monitor-branches.ts'
 import { observeProjectCanonDrift } from './monitor-canon-drift.ts'
 import { monitorCanonSummary } from './monitor-canon-summary.ts'
@@ -702,6 +703,8 @@ export async function monitor(
   conditions.push(...completedRunConditions(database, clock))
   const recordTunnel = await observeRecordTunnel()
   appendObserved(conditions, errors, unobservedStandingKinds, recordTunnel)
+  const boardWatch = observeBoardWatch(database, clock)
+  appendObserved(conditions, errors, unobservedStandingKinds, boardWatch)
 
   const closeOuts = terminalCloseOutRuns(database)
   for (const run of closeOuts)

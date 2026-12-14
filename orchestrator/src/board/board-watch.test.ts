@@ -19,8 +19,10 @@ import {
   BOARD_WATCH_SLOW_INTERVAL_MS,
   type BoardWatchDecision,
   type BoardWatchEvent,
+  type BoardWatchRecord,
   type BoardWatchState,
   decideBoardWatch,
+  nextBoardWatchRecord,
 } from './board-watch-decision.ts'
 import { BOARD_WATCH_FRAME_BUFFER_MAX } from './board-watch-frames.ts'
 
@@ -160,6 +162,8 @@ async function startLoop(
   const logs: string[] = []
   const pulls: Array<() => void> = []
   const decisions: BoardWatchDecision[] = []
+  const recordedPulls: Array<{ pullAt: number; applied: number; lagMs: number | null }> = []
+  let lastPullRecord: BoardWatchRecord | null = null
   let cursor = '0'
   let build: string | null =
     overrides.startedBuild === undefined ? 'build-a' : overrides.startedBuild
@@ -208,6 +212,12 @@ async function startLoop(
           return overrides.pullResults.shift()!
         return overrides.pullResult ?? { kind: 'ok', applied: 1, newestCreatedAt: clock.now() }
       }),
+    recordPull:
+      overrides.recordPull ??
+      ((pullAt, applied, lagMs) => {
+        recordedPulls.push({ pullAt, applied, lagMs })
+        lastPullRecord = nextBoardWatchRecord(lastPullRecord, pullAt, applied, lagMs)
+      }),
     relay: overrides.relay,
     readCursor: () => cursor,
     readBuild: () => {
@@ -232,6 +242,8 @@ async function startLoop(
     pullCount: () => pullCount,
     buildReads: () => buildReads,
     decisions: () => decisions,
+    recordedPulls: () => recordedPulls,
+    lastPullRecord: () => lastPullRecord,
     releasePull: () => pulls.shift()?.(),
     setCursor: (value: string) => {
       cursor = value
@@ -280,6 +292,47 @@ test('a successful pull logs its outcome and invokes the relay; a failed pull do
   expect(relays).toBe(1)
   failed.ac.abort()
   await failed.done
+})
+
+test('completed pulls record zero and positive applications while a failed pull leaves the record unchanged', async () => {
+  const run = await startLoop({
+    pullResults: [
+      { kind: 'ok', applied: 0, newestCreatedAt: null },
+      { kind: 'ok', applied: 2, newestCreatedAt: Date.parse('2026-10-13T11:59:55.000Z') },
+      { kind: 'failed', reason: 'offline' },
+    ],
+  })
+  expect(run.recordedPulls()).toEqual([{ pullAt: run.clock.nowMs, applied: 0, lagMs: null }])
+  expect(run.lastPullRecord()).toEqual({
+    pullAt: '2026-10-13T12:00:00.000Z',
+    appliedAt: null,
+    lagMs: null,
+  })
+
+  run.source().push(eventFrame('2'))
+  await run.clock.flush()
+  await run.clock.flush()
+  expect(run.recordedPulls()).toEqual([
+    { pullAt: run.clock.nowMs, applied: 0, lagMs: null },
+    { pullAt: run.clock.nowMs, applied: 2, lagMs: 5_000 },
+  ])
+  expect(run.lastPullRecord()).toEqual({
+    pullAt: '2026-10-13T12:00:00.000Z',
+    appliedAt: '2026-10-13T12:00:00.000Z',
+    lagMs: 5_000,
+  })
+
+  run.source().push(eventFrame('3'))
+  await run.clock.flush()
+  await run.clock.flush()
+  expect(run.recordedPulls()).toHaveLength(2)
+  expect(run.lastPullRecord()).toEqual({
+    pullAt: '2026-10-13T12:00:00.000Z',
+    appliedAt: '2026-10-13T12:00:00.000Z',
+    lagMs: 5_000,
+  })
+  run.ac.abort()
+  await run.done
 })
 
 test('relay enablement takes effect between pulls without restarting the watcher', async () => {

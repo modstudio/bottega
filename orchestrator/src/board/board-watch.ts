@@ -18,6 +18,7 @@ import {
   type BoardWatchState,
   boardWatchAdoptBuild,
   boardWatchDueEvent,
+  boardWatchLagMs,
   boardWatchPullEvent,
   boardWatchPullOutcomeLine,
   boardWatchWaitMs,
@@ -26,6 +27,7 @@ import {
 } from './board-watch-decision.ts'
 import { type BoardStreamFrame, createBoardStreamParser } from './board-watch-frames.ts'
 import { type BoardWatchPullResult, pullHostedBoardForWatch } from './board-watch-pull.ts'
+import { recordBoardWatchPull } from './board-watch-record.ts'
 
 const BOARD_WATCH_REFRESH_BUDGET_MS = 30_000
 export const BOARD_WATCH_ERROR_DETAIL_MAX = 240
@@ -42,6 +44,7 @@ export type BoardWatchLoopInput = {
   wait: (ms: number, signal: AbortSignal) => Promise<'elapsed' | 'aborted'>
   openStream: (signal: AbortSignal) => Promise<BoardWatchOpen>
   pull: () => Promise<BoardWatchPullResult>
+  recordPull: (now: number, applied: number, lagMs: number | null) => void
   relay?: () => Promise<void>
   readCursor: () => string
   readBuild: () => string | null
@@ -264,6 +267,15 @@ async function runOnePull(
     const completedAt = input.now()
     if (result.applied > 0) input.log(`${iso(completedAt)} pulled ${result.applied}`)
     input.log(boardWatchPullOutcomeLine(completedAt, result, input.readCursor()))
+    try {
+      input.recordPull(
+        completedAt,
+        result.applied,
+        result.applied > 0 ? boardWatchLagMs(completedAt, result.newestCreatedAt) : null,
+      )
+    } catch (error) {
+      input.log(`${iso(input.now())} pull record failed ${errorDetail(error)}`)
+    }
   }
   await relayAfterPull(input, result)
   const event = boardWatchPullEvent(result, input.readCursor(), live.target)
@@ -494,6 +506,7 @@ export async function watchHostedBoard(): Promise<number> {
       wait: waitFor,
       openStream: (signal) => recordApiClient().openBoardStream(signal),
       pull: () => pullHostedBoardForWatch(BOARD_WATCH_REFRESH_BUDGET_MS),
+      recordPull: recordBoardWatchPull,
       relay: createBoardWatchRelay(),
       readCursor: () => hostedBoardCursor(),
       readBuild: () => installationBuildId(import.meta.dir, process.env),

@@ -15,9 +15,56 @@ import {
   boardWatchWaitMs,
   decideBoardWatch,
   initialBoardWatchState,
+  nextBoardWatchRecord,
 } from './board-watch-decision.ts'
 
 const fullJitter = 1
+
+test('first pull records its time without an applied message', () => {
+  expect(nextBoardWatchRecord(null, Date.parse('2026-12-14T21:00:00.000Z'), 0, null)).toEqual({
+    pullAt: '2026-12-14T21:00:00.000Z',
+    appliedAt: null,
+    lagMs: null,
+  })
+})
+
+test('zero applied keeps the prior applied time and lag', () => {
+  expect(
+    nextBoardWatchRecord(
+      {
+        pullAt: '2026-12-14T21:00:00.000Z',
+        appliedAt: '2026-12-14T20:59:00.000Z',
+        lagMs: 380_000,
+      },
+      Date.parse('2026-12-14T21:05:00.000Z'),
+      0,
+      null,
+    ),
+  ).toEqual({
+    pullAt: '2026-12-14T21:05:00.000Z',
+    appliedAt: '2026-12-14T20:59:00.000Z',
+    lagMs: 380_000,
+  })
+})
+
+test('positive applied replaces the applied time and lag', () => {
+  expect(
+    nextBoardWatchRecord(
+      {
+        pullAt: '2026-12-14T21:00:00.000Z',
+        appliedAt: '2026-12-14T20:59:00.000Z',
+        lagMs: 380_000,
+      },
+      Date.parse('2026-12-14T21:05:00.000Z'),
+      2,
+      5_000,
+    ),
+  ).toEqual({
+    pullAt: '2026-12-14T21:05:00.000Z',
+    appliedAt: '2026-12-14T21:05:00.000Z',
+    lagMs: 5_000,
+  })
+})
 
 test('watch lag is absent without a message and floors future timestamps at zero', () => {
   expect(boardWatchLagMs(10_000, null)).toBeNull()

@@ -3,6 +3,7 @@
 
 export const COLLECT_SCHEDULE_LABEL = 'com.user.hub-collect' as const
 export const RECORD_TUNNEL_SCHEDULE_LABEL = 'com.user.record-tunnel' as const
+export const BOARD_WATCH_SCHEDULE_LABEL = 'com.user.orch-board-watch' as const
 export const MACHINE_SLEEP_SCHEDULE_LABEL = 'com.user.machine-sleep' as const
 const DOCKER_PRUNE_SCHEDULE_LABEL = 'com.user.docker-prune' as const
 export const RETIRED_LAUNCHD_SCHEDULE_LABELS = ['com.user.local-model-tunnel'] as const
@@ -20,7 +21,7 @@ export const MAINTENANCE_SCHEDULE_LABELS = [
   'com.user.hub-note-maintenance',
   'com.user.orch-record-sync',
   RECORD_TUNNEL_SCHEDULE_LABEL,
-  'com.user.orch-board-watch',
+  BOARD_WATCH_SCHEDULE_LABEL,
   COLLECT_SCHEDULE_LABEL,
   MACHINE_SLEEP_SCHEDULE_LABEL,
 ] as const
@@ -43,7 +44,7 @@ export const LAUNCHD_TEMPLATE_PATHS: Record<MaintenanceScheduleLabel, string> = 
   'com.user.orch-canon-mirror': 'ops/launchd/com.user.orch-canon-mirror.plist.template',
   'com.user.hub-note-maintenance': 'ops/launchd/com.user.hub-note-maintenance.plist.template',
   'com.user.orch-record-sync': 'ops/launchd/com.user.orch-record-sync.plist.template',
-  'com.user.orch-board-watch': 'ops/launchd/com.user.orch-board-watch.plist.template',
+  [BOARD_WATCH_SCHEDULE_LABEL]: 'ops/launchd/com.user.orch-board-watch.plist.template',
   [RECORD_TUNNEL_SCHEDULE_LABEL]: 'ops/launchd/com.user.record-tunnel.plist.template',
   [COLLECT_SCHEDULE_LABEL]: 'hub/launchd/com.user.hub-collect.plist.template',
   [MACHINE_SLEEP_SCHEDULE_LABEL]: 'ops/launchd/com.user.machine-sleep.plist.template',
@@ -75,7 +76,7 @@ export const SYSTEMD_UNITS: Record<MaintenanceScheduleLabel, readonly string[]> 
     'orch-record-sync.timer',
     'orch-record-sync.path',
   ],
-  'com.user.orch-board-watch': ['orch-board-watch.service'],
+  [BOARD_WATCH_SCHEDULE_LABEL]: ['orch-board-watch.service'],
   [RECORD_TUNNEL_SCHEDULE_LABEL]: ['record-tunnel.service'],
   [COLLECT_SCHEDULE_LABEL]: ['hub-collect.service'],
   [MACHINE_SLEEP_SCHEDULE_LABEL]: ['machine-sleep.service', 'machine-sleep.timer'],
