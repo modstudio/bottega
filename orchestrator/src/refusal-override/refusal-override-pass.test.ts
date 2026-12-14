@@ -120,15 +120,6 @@ test('no request, or a request for another code, leaves the refusal standing', (
   expect(rows(database)).toEqual([])
 })
 
-test('an ask refusal refuses an agent bypass and records nothing', () => {
-  const database = store()
-  installResolvedOverrideRequest(request({ code: USER_ONLY }))
-  expect(() => passRefusal(USER_ONLY, subject, database)).toThrow(
-    /refusal: refusal-override\.agent-refused/,
-  )
-  expect(rows(database)).toEqual([])
-})
-
 test('allow lets an agent pass, ask refuses it and lets the user pass, deny refuses both', () => {
   const decide = (type: 'user' | 'bypass', actors: 'allow' | 'ask' | 'deny') =>
     decideRefusalPass({ code: UNDECLARED, type, actors })
@@ -165,6 +156,7 @@ test.each([
   'session.adopt-owner-unproven',
   'agent.capacity-loss',
   'database.runs-in-flight',
+  'release.migration-set-unreadable',
 ] as const)(
   '%s is ask by default: an agent override is refused and records nothing, a user override passes',
   (code) => {
