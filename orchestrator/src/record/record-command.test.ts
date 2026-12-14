@@ -13,12 +13,12 @@ import { closeDatabaseForFixture, DB_PATH, registerOpenHooks } from '../database
 import {
   recordAuditSecretsCommand,
   recordMigrateCommand,
-  recordMigrateService,
   recordOutboxShowCommand,
   recordSpaceMemberRemoveCommand,
   recordSpaceMoveProjectCommand,
   renderPublicDocDesignationList,
 } from './record-command.ts'
+import { recordMigrateService } from './record-migrate-service.ts'
 import { recordTunnelUnconfiguredRemedy } from './record-tunnel-error.ts'
 
 const project = {
@@ -210,11 +210,7 @@ test('record migrate service uses the candidate folder and backfills built-ins a
     },
   )
 
-  expect(events).toEqual([
-    `migrate:${candidateFolder}`,
-    `count:${candidateFolder}`,
-    'built-ins',
-  ])
+  expect(events).toEqual([`migrate:${candidateFolder}`, `count:${candidateFolder}`, 'built-ins'])
   expect(output).toEqual([
     'migration notice',
     'record migrations applied before 0; after 2; shipped 2',

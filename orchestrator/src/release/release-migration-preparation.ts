@@ -11,7 +11,7 @@ import { recordMigrationSetHashFrom } from '../../../shared/record-migration-set
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { resolveOperatorCredential } from '../config/operator-credential.ts'
 import { postgresMigrationsFolder } from '../postgres/postgres-migrate.ts'
-import { recordMigrateService } from '../record/record-command.ts'
+import { recordMigrateService } from '../record/record-migrate-service.ts'
 import { passRefusal } from '../refusal-override/refusal-override-pass.ts'
 import { overrideRemedy } from '../refusal-override/refusal-override-policy.ts'
 import { releaseMigrationSetDecision } from './release-migration-set-decision.ts'

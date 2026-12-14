@@ -112,6 +112,7 @@ export const releaseModules = [
       'shared/refusal.ts',
       'orchestrator/src/config/operator-credential.ts',
       'orchestrator/src/postgres/postgres-migrate.ts',
+      'orchestrator/src/record/record-migrate-service.ts',
       'orchestrator/src/refusal-override/refusal-override-pass.ts',
       'orchestrator/src/refusal-override/refusal-override-policy.ts',
       'orchestrator/src/release/release-migration-set-decision.ts',

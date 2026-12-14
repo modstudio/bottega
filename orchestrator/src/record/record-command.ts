@@ -2,14 +2,13 @@
 /** Presents record migration, space, invitation, and doctor operations. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
 import type { ModerationHideReason } from '../../../shared/moderation-hide-reason.ts'
 import { resolveRecordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
 import { renderRemovalReport as renderRecordRemovalReport } from '../../../shared/removal-report.ts'
 import { openReadOnlyDatabase } from '../database/db.ts'
 import {
   appliedRecordMigrationCount,
-  migratePostgresFolder,
+  migratePostgres,
   postgresMigrationsFolder,
   recordMigrationCount,
 } from '../postgres/postgres-migrate.ts'
@@ -26,7 +25,8 @@ import {
   syncedRedactionRules,
 } from './outbox-redaction.ts'
 import { auditOutboxSecrets, renderOutboxSecretAudit } from './outbox-secret-audit.ts'
-import { diagnoseRecord, recordDoctorExitCode, redactRecordPasswords } from './record-doctor.ts'
+import { diagnoseRecord, recordDoctorExitCode } from './record-doctor.ts'
+import { type RecordMigrateDependencies, recordMigrateService } from './record-migrate-service.ts'
 import { recordPool } from './record-pool.ts'
 import {
   clearPublicDocProject,
@@ -64,7 +64,6 @@ import {
 import { ensureAllSpaceBuiltIns } from './record-space-built-ins.ts'
 import { moveRecordProjectSpace } from './record-space-move.ts'
 import { outboxPayloadForRecordSync } from './record-sync.ts'
-import { recordTunnelFailure } from './record-tunnel-error.ts'
 
 type Presentation = { log(value: string): void; exitCode?(code: number): void }
 
@@ -104,55 +103,11 @@ function recordOwnerUrl(): string {
   return url
 }
 
-export async function recordMigrateService(
-  url: string,
-  presentation: Presentation,
-  migrationsFolder = postgresMigrationsFolder(),
-  dependencies = {
-    appliedMigrationCount: appliedRecordMigrationCount,
-    migrateFolder: migratePostgresFolder,
-    migrationCount: recordMigrationCount,
-    ensureBuiltIns: ensureAllSpaceBuiltIns,
-  },
-): Promise<void> {
-  let before: number
-  let after: number
-  try {
-    before = await dependencies.appliedMigrationCount(url)
-    await dependencies.migrateFolder(url, (line) => presentation.log(line), migrationsFolder)
-    after = await dependencies.appliedMigrationCount(url)
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    const redacted = redactRecordPasswords(message, [url])
-    throw new Error(
-      recordTunnelFailure(
-        redacted,
-        {
-          tunnelApp: readMachineValue('record.tunnel_app'),
-          requiresTunnel: true,
-        },
-        process.platform,
-      ),
-    )
-  }
-  const shipped = dependencies.migrationCount(migrationsFolder)
-  presentation.log(`record migrations applied before ${before}; after ${after}; shipped ${shipped}`)
-  if (after !== shipped) {
-    throw new Error(
-      `record migration confirmation failed: applied ${after}; shipped ${shipped}; resolve the schema mismatch before deploying`,
-    )
-  }
-  const builtIns = await dependencies.ensureBuiltIns(url)
-  presentation.log(
-    `space built-ins inserted ${builtIns.inserted}; already present ${builtIns.alreadyPresent}`,
-  )
-}
-
 export async function recordMigrateCommand(
   presentation: Presentation,
-  dependencies: Parameters<typeof recordMigrateService>[3] = {
+  dependencies: RecordMigrateDependencies = {
     appliedMigrationCount: appliedRecordMigrationCount,
-    migrateFolder: migratePostgresFolder,
+    migrateFolder: (url, notice) => migratePostgres(url, notice),
     migrationCount: recordMigrationCount,
     ensureBuiltIns: ensureAllSpaceBuiltIns,
   },
