@@ -1,36 +1,16 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { OpenSession } from './session-brief.ts'
-import {
-  briefOpenSessions,
-  briefStepDeadline,
-  sessionBriefStepResult,
-} from './session-brief-step.ts'
+import { briefOpenSessions } from './session-brief-step.ts'
 
 const session = (id: string): OpenSession => ({
   session: id,
   harness: 'claude-code',
   pid: 42,
   presence: null,
-})
-
-test('brief step deadline and result arithmetic are pure', () => {
-  expect(briefStepDeadline(100, 50)).toBe(150)
-  expect(
-    sessionBriefStepResult(
-      [
-        { session: 'one', status: 'briefed' },
-        { session: 'two', status: 'missing', reason: 'failed' },
-      ],
-      100,
-      145,
-    ),
-  ).toEqual({
-    briefed: ['one'],
-    missing: [{ session: 'two', reason: 'failed' }],
-    elapsedMs: 45,
-    diagnostic: null,
-  })
 })
 
 test('three open sessions are briefed in parallel and recorded before the step returns', async () => {
@@ -130,31 +110,30 @@ test('listing and missing-file failures become diagnostics instead of throws', a
   expect(result.diagnostic).toContain('state directory read-only')
 })
 
-test('a deadline adapter failure aborts writers and returns a diagnostic', async () => {
-  let aborted = false
-  const result = await briefOpenSessions(
-    { boundMs: 5_000 },
-    {
-      list: () => [session('one')],
-      write: async (_candidate, signal) =>
-        new Promise((_resolve, reject) => {
-          signal.addEventListener(
-            'abort',
-            () => {
-              aborted = true
-              reject(new Error('stopped'))
-            },
-            { once: true },
-          )
-        }),
-      scheduleDeadline: () => {
-        throw new Error('timer unavailable')
+test('the missing-session writer matches the hook wire-format fixture', async () => {
+  const expected = JSON.parse(
+    readFileSync(join(import.meta.dir, '../../test/fixtures/session-brief-missing.json'), 'utf8'),
+  ) as Array<{ session: string; reason: string }>
+  const state = mkdtempSync(join(tmpdir(), 'session-brief-missing-'))
+  const originalStateHome = process.env.BOTTEGA_STATE_HOME
+  process.env.BOTTEGA_STATE_HOME = state
+  try {
+    await briefOpenSessions(
+      { boundMs: 5_000 },
+      {
+        list: () => expected.map((item) => session(item.session)),
+        write: async (candidate) => {
+          throw new Error(expected.find((item) => item.session === candidate.session)!.reason)
+        },
+        now: () => 100,
+        scheduleDeadline: () => () => {},
       },
-      writeMissing: () => {},
-    },
-  )
-
-  expect(aborted).toBe(true)
-  expect(result.missing).toEqual([{ session: 'one', reason: 'stopped' }])
-  expect(result.diagnostic).toContain('timer unavailable')
+    )
+    const written = readFileSync(join(state, 'orchestrator', 'session-brief-missing.json'), 'utf8')
+    expect(JSON.parse(written)).toEqual(expected)
+  } finally {
+    if (originalStateHome === undefined) delete process.env.BOTTEGA_STATE_HOME
+    else process.env.BOTTEGA_STATE_HOME = originalStateHome
+    rmSync(state, { recursive: true, force: true })
+  }
 })

@@ -21,11 +21,11 @@ type SessionBriefOutcome =
   | { session: string; status: 'briefed' }
   | { session: string; status: 'missing'; reason: string }
 
-export function briefStepDeadline(startedAtMs: number, boundMs: number): number {
+function briefStepDeadline(startedAtMs: number, boundMs: number): number {
   return startedAtMs + Math.max(0, boundMs)
 }
 
-export function sessionBriefStepResult(
+function sessionBriefStepResult(
   outcomes: readonly SessionBriefOutcome[],
   startedAtMs: number,
   finishedAtMs: number,

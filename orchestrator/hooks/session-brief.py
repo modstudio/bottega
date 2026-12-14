@@ -55,10 +55,10 @@ MISSING_SESSION_BRIEFS_FILE = "session-brief-missing.json"
 
 
 def _missing_session_brief_notices(env=None):
-    path = os.path.join(
-        _state_root(env), "orchestrator", MISSING_SESSION_BRIEFS_FILE
-    )
     try:
+        path = os.path.join(
+            _state_root(env), "orchestrator", MISSING_SESSION_BRIEFS_FILE
+        )
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
         with os.fdopen(descriptor, "r", encoding="utf-8") as source:
             value = json.load(source)
@@ -71,7 +71,6 @@ def _missing_session_brief_notices(env=None):
             for item in value
         ):
             return []
-        os.unlink(path)
         return [
             f"Session {item['session']} left no resume brief before sleep: "
             f"{item['reason']}\nRemedy: bottega session brief {item['session']}."
@@ -79,6 +78,16 @@ def _missing_session_brief_notices(env=None):
         ]
     except Exception:
         return []
+
+
+def _acknowledge_missing_session_brief_notices(env=None):
+    try:
+        path = os.path.join(
+            _state_root(env), "orchestrator", MISSING_SESSION_BRIEFS_FILE
+        )
+        os.unlink(path)
+    except Exception:
+        pass
 
 
 def _start(bottega, *args, env=None, cwd=None):
@@ -940,7 +949,7 @@ def main() -> int:
             health_notices.append(board_count_notice)
         if brief_source:
             health_context = _context_brief_slice(brief, sid)
-            health_notices = []
+            health_notices = list(missing_session_brief_notices)
             board_mode = "count"
         else:
             health_context = _join_sections(_context_protocol(), health_context)
@@ -1082,6 +1091,11 @@ def main() -> int:
                 record_emission(payload, "systemMessage", message)
             sys.stdout.write(json.dumps(output) + "\n")
             sys.stdout.flush()
+            message = output.get("systemMessage")
+            if missing_session_brief_notices and isinstance(message, str) and all(
+                notice in message for notice in missing_session_brief_notices
+            ):
+                _acknowledge_missing_session_brief_notices()
         emitted_board_ids = (
             _emitted_board_ids(output, board_text, board_ids) if board_mode == "full" else []
         )
