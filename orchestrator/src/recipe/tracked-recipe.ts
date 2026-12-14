@@ -27,9 +27,9 @@ import type { Worktree } from '../worktree/worktree-types.ts'
 import { type ComposeSpawn, createCompose, downCompose } from './compose-provision.ts'
 import { composeProjectName } from './compose-provision-plan.ts'
 import { createProvisionedDatabases, dropProvisionedDatabases } from './database-provision.ts'
+import { recipeBrowserHost } from './recipe-browser-host.ts'
 import { assertRecipeExecutables } from './recipe-executable-preflight.ts'
 import {
-  recipeBrowserHost,
   compensationPlan,
   destroyPlan,
   lifecycleFailure,

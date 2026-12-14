@@ -25,7 +25,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { recipeBrowserHost } from './recipe-lifecycle.ts'
+import { recipeBrowserHost } from './recipe-browser-host.ts'
 
 /**
  * How a worktree gets a database of its own.

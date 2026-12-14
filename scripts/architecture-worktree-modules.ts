@@ -66,6 +66,7 @@ export const worktreeModules: WorktreeModule[] = [
     '../branch/create-time-settlement.ts',
     '../database/db.ts',
     '../project/projects.ts',
+    '../recipe/recipe-browser-host.ts',
     '../recipe/recipe.ts',
     '../recipe/tracked-recipe.ts',
     './worktree-template.ts',

@@ -17,7 +17,6 @@ import {
 import { pacAgentPresent, reconcileAutomaticProxy, reconcilePacAgent } from './ssh-tunnel-pac.ts'
 import {
   parseTunnels,
-  proxyPacPath,
   type ResolvedSshTunnel,
   renderTunnelLaunchdPlist,
   renderTunnelProxyPac,
@@ -25,6 +24,7 @@ import {
   SSH_TUNNEL_LAUNCHD_PREFIX,
   SSH_TUNNEL_SYSTEMD_PREFIX,
   type SshTunnel,
+  TUNNEL_PAC_NAME,
   TUNNEL_PAC_SYSTEMD_UNIT,
   TUNNEL_PAC_URL,
   tunnelAuthorizedKeysLine,
@@ -54,6 +54,10 @@ export type SshTunnelApplyDependencies = {
 
 function tunnelStateDirectory(stateRoot: string): string {
   return join(stateRoot, 'ssh-tunnels')
+}
+
+function proxyPacPath(stateRoot: string): string {
+  return join(stateRoot, TUNNEL_PAC_NAME)
 }
 
 function isManagedName(name: string, prefix: string, suffix: string): boolean {

@@ -11,10 +11,10 @@ import { LOCAL_LISTENER_IDLE_TIMEOUT_SECONDS } from '../local-listener.ts'
 import {
   type AutomaticProxyAction,
   automaticProxyActions,
-  proxyPacPath,
   renderTunnelPacLaunchdPlist,
   renderTunnelPacSystemdUnit,
   TUNNEL_PAC_LAUNCHD_LABEL,
+  TUNNEL_PAC_NAME,
   TUNNEL_PAC_PORT,
   TUNNEL_PAC_SYSTEMD_UNIT,
   TUNNEL_PAC_URL,
@@ -188,7 +188,7 @@ export async function reconcileAutomaticProxy(
     name,
     url: proxyUrl(runOrThrow(deps, [networksetup, '-getautoproxyurl', name]).stdout),
   }))
-  const oldUrl = `file://${proxyPacPath(deps.stateRoot)}`
+  const oldUrl = `file://${join(deps.stateRoot, TUNNEL_PAC_NAME)}`
   const actions = automaticProxyActions(services, desired, oldUrl)
   for (const action of actions) {
     if (action.kind === 'leave') continue
@@ -211,7 +211,7 @@ export async function reconcileAutomaticProxy(
 }
 
 export async function serveTunnelPac(stateRoot = resolveStateRoot(process.env)): Promise<never> {
-  const path = proxyPacPath(stateRoot)
+  const path = join(stateRoot, TUNNEL_PAC_NAME)
   try {
     Bun.serve({
       hostname: '127.0.0.1',
