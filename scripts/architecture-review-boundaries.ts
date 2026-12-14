@@ -33,6 +33,7 @@ export const reviewModuleSpecs = [
   {
     file: 'orchestrator/src/review/review-lineage-git.ts',
     allowed: ['../lineage/lineage-git.ts'],
+    typeOnlyAllowed: ['./change-identity.ts'],
   },
   {
     file: 'orchestrator/src/review-funnel/review-funnel-lens-status.ts',
