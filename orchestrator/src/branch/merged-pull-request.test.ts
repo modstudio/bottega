@@ -28,7 +28,7 @@ test('an unrelated pull-request head is an existing containment failure', () => 
         new Map([[pullRequest.number, null]]),
       ),
     ).toEqual({
-      error: `PR #42 head containment check failed: git merge-base ${branchTip} ${headRefOid} found no common ancestor`,
+      error: `PR #42 head containment check failed: Error: git merge-base ${branchTip} ${headRefOid} found no common ancestor`,
     })
   } finally {
     removeGitRepository(repository)
