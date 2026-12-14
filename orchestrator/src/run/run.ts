@@ -592,7 +592,7 @@ export async function run(
     try {
       const writingAcpAsk = acpWriter.prepareWritingAcpAsk(writingAcp, claim.id, runToken)
       askLoopback = writingAcpAsk.loopback
-      const sandboxKind = selectReadonlySandboxKind({
+      const kind = selectReadonlySandboxKind({
         agent: name,
         readsRepo: repoJob,
         writesRepo: writesJob,
@@ -601,15 +601,10 @@ export async function run(
         override: process.env.BOTTEGA_SANDBOX,
         writingAcp,
       })
-      const preparedRelay = await relay.prepareMcpRelayLaunch({
-        kind: sandboxKind,
-        runId: claim.id,
-        runToken,
-        projectSelection: mcpLaunch.projectSelection,
-      })
-      mcpRelay = preparedRelay.loopback
+      const prepared = await relay.prepare(kind, claim.id, runToken, mcpLaunch.projectSelection)
+      mcpRelay = prepared.loopback
       if (mcpRelay)
-        mcpLaunch = withRelayedSelection(mcpLaunch, preparedRelay.selection, a.name, transportName)
+        mcpLaunch = withRelayedSelection(mcpLaunch, prepared.selection, a.name, transportName)
       sandboxSelection = selectReadonlySandbox({
         agent: name,
         readsRepo: repoJob,
@@ -625,8 +620,8 @@ export async function run(
         mcpAllowlist: mcpMode ? mcpLaunch.allowlist : [],
         writingAcp,
         sharedReader: worktree?.sharedReader === true,
-        relayAddress: preparedRelay.relayAddress,
-        kind: sandboxKind,
+        relayAddress: prepared.relayAddress,
+        kind,
         ...writingAcpAsk.sandbox,
       })
       const home = await prepareRecordedWorkerHome(db(), {

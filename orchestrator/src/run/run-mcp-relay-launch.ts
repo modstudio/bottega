@@ -4,13 +4,6 @@ import type { ProjectMcpSelection } from '../sandbox/project-mcp-scope.ts'
 import type { ReadonlySandboxKind } from '../sandbox/sandbox.ts'
 import { relayProjectMcpSelection } from './run-mcp-launch-scope.ts'
 
-type RelayLaunchInput = {
-  kind: ReadonlySandboxKind
-  runId: string
-  runToken: string
-  projectSelection: ProjectMcpSelection | null
-}
-
 export type PreparedMcpRelayLaunch = {
   loopback: McpRelayLoopback | null
   relayAddress?: string
@@ -18,21 +11,24 @@ export type PreparedMcpRelayLaunch = {
 }
 
 /** Start and apply the relay only when this launch will actually use srt. */
-export async function prepareMcpRelayLaunch(
-  input: RelayLaunchInput,
+export async function prepare(
+  kind: ReadonlySandboxKind,
+  runId: string,
+  runToken: string,
+  projectSelection: ProjectMcpSelection | null,
 ): Promise<PreparedMcpRelayLaunch> {
   if (
-    input.kind.sandbox !== 'srt' ||
-    !input.projectSelection ||
-    Object.keys(input.projectSelection.servers).length === 0
+    kind.sandbox !== 'srt' ||
+    !projectSelection ||
+    Object.keys(projectSelection.servers).length === 0
   ) {
     return {
       loopback: null,
-      selection: input.projectSelection,
+      selection: projectSelection,
     }
   }
-  const relayed = relayProjectMcpSelection(input.projectSelection)
-  const loopback = await startMcpRelayLoopback(input.runId, input.runToken, relayed.hostServers)
+  const relayed = relayProjectMcpSelection(projectSelection)
+  const loopback = await startMcpRelayLoopback(runId, runToken, relayed.hostServers)
   return {
     loopback,
     relayAddress: new URL(loopback.url).host,
