@@ -615,6 +615,63 @@ test('hosted candidate that predates the prepared marker launches once without m
   )
 })
 
+test('existing hosted script that predates the prepared marker launches once without migration', async () => {
+  const root = scratch()
+  const hostedFolder = join(root, 'scripts', 'deploy')
+  mkdirSync(hostedFolder, { recursive: true })
+  writeFileSync(
+    join(hostedFolder, 'hosted'),
+    '#!/usr/bin/env bash\nset -euo pipefail\nfly deploy --config fly.api.toml\n',
+  )
+  const markers: Array<string | undefined> = []
+  let migrations = 0
+  const log = join(root, 'rung.log')
+  const exitCode = await runReleaseRung(
+    [
+      '--command',
+      'scripts/deploy/hosted api',
+      '--cwd',
+      root,
+      '--log',
+      log,
+      '--idle-ms',
+      '1000',
+      '--total-ms',
+      '2000',
+    ],
+    {
+      environment: {
+        BOTTEGA_RELEASE_PROJECT: PLATFORM_SLUG,
+        BOTTEGA_RELEASE_RUNG: 'hosted-api',
+        BOTTEGA_RELEASE_COMMIT: 'candidate-sha',
+        BOTTEGA_DEPLOY_PREPARED: 'stale-caller-value',
+      },
+      migration: {
+        resolveCredential: async () => 'fixture-value',
+        migrateFolder: async () => {
+          migrations += 1
+        },
+      },
+      spawn: ((_argv: string[], options: { env?: Record<string, string> }) => {
+        markers.push(options.env?.BOTTEGA_DEPLOY_PREPARED)
+        return {
+          pid: 987_654_321,
+          stdout: new Response('').body,
+          stderr: new Response('').body,
+          exited: Promise.resolve(0),
+        } as ReturnType<typeof Bun.spawn>
+      }) as typeof Bun.spawn,
+    },
+  )
+
+  expect(exitCode).toBe(0)
+  expect(markers).toEqual([undefined])
+  expect(migrations).toBe(0)
+  expect(readFileSync(log, 'utf8')).toContain(
+    'candidate predates BOTTEGA_DEPLOY_PREPARED; launching once',
+  )
+})
+
 test('record migration mismatch stops before prepared deploy launch', async () => {
   const root = scratch()
   writeMarkerAwareHostedScript(root)
