@@ -127,7 +127,7 @@ test('a writer that ignores abort is missing after the settlement grace', async 
   expect(result.missing[0]!.reason).toContain(`retry ${PLATFORM_SLUG} session brief unsettled`)
 })
 
-test('an unsettled writer uses the all-sessions caller retry command', async () => {
+test('an unsettled writer uses the per-session retry command for a non-sleep caller', async () => {
   const scheduled: Array<() => void> = []
   const resultPromise = briefOpenSessions(
     { boundMs: 5_000, retryCommand: `${PLATFORM_SLUG} session brief --all` },
@@ -147,7 +147,9 @@ test('an unsettled writer uses the all-sessions caller retry command', async () 
   scheduled[1]!()
 
   const result = await resultPromise
-  expect(result.missing[0]!.reason).toContain(`then retry ${PLATFORM_SLUG} session brief --all`)
+  expect(result.missing[0]!.reason).toContain(
+    `then retry ${PLATFORM_SLUG} session brief unsettled`,
+  )
 })
 
 test('listing and missing-file failures become diagnostics instead of throws', async () => {
@@ -170,15 +172,22 @@ test('listing and missing-file failures become diagnostics instead of throws', a
   expect(result.diagnostic).toContain('state directory read-only')
 })
 
-test('the sleep caller diagnostics retain their retry command', async () => {
-  const retry = `then retry ${PLATFORM_SLUG} machine sleep --if-idle`
+test('diagnostics retain each caller retry command', async () => {
+  const retryCommands = [
+    `${PLATFORM_SLUG} machine sleep --if-idle`,
+    `${PLATFORM_SLUG} session brief registry-retry`,
+    `${PLATFORM_SLUG} session brief deadline-retry`,
+    `${PLATFORM_SLUG} session brief cleanup-retry`,
+    `${PLATFORM_SLUG} session brief settlement-retry`,
+  ] as const
+  const retry = (index: number) => `then retry ${retryCommands[index]}`
   const diagnostics: Array<string | null> = []
 
   let clockReads = 0
   diagnostics.push(
     (
       await briefOpenSessions(
-        { boundMs: 5_000, retryCommand: `${PLATFORM_SLUG} machine sleep --if-idle` },
+        { boundMs: 5_000, retryCommand: retryCommands[0] },
         {
           list: () => [],
           now: () => {
@@ -196,7 +205,7 @@ test('the sleep caller diagnostics retain their retry command', async () => {
   diagnostics.push(
     (
       await briefOpenSessions(
-        { boundMs: 5_000, retryCommand: `${PLATFORM_SLUG} machine sleep --if-idle` },
+        { boundMs: 5_000, retryCommand: retryCommands[1] },
         {
           list: () => {
             throw new Error('registry unreadable')
@@ -212,7 +221,7 @@ test('the sleep caller diagnostics retain their retry command', async () => {
   diagnostics.push(
     (
       await briefOpenSessions(
-        { boundMs: 5_000, retryCommand: `${PLATFORM_SLUG} machine sleep --if-idle` },
+        { boundMs: 5_000, retryCommand: retryCommands[2] },
         {
           list: () => [],
           now: () => 100,
@@ -227,7 +236,7 @@ test('the sleep caller diagnostics retain their retry command', async () => {
   diagnostics.push(
     (
       await briefOpenSessions(
-        { boundMs: 5_000, retryCommand: `${PLATFORM_SLUG} machine sleep --if-idle` },
+        { boundMs: 5_000, retryCommand: retryCommands[3] },
         {
           list: () => [],
           now: () => 100,
@@ -245,7 +254,7 @@ test('the sleep caller diagnostics retain their retry command', async () => {
   diagnostics.push(
     (
       await briefOpenSessions(
-        { boundMs: 5_000, retryCommand: `${PLATFORM_SLUG} machine sleep --if-idle` },
+        { boundMs: 5_000, retryCommand: retryCommands[4] },
         {
           list: () => [session('unsettled')],
           write: async () => new Promise(() => {}),
@@ -265,12 +274,15 @@ test('the sleep caller diagnostics retain their retry command', async () => {
   )
 
   expect(diagnostics).toEqual([
-    `session brief clock could not be read: clock unavailable\nremedy: correct the machine clock failure, ${retry}`,
-    `open sessions could not be listed: registry unreadable\nremedy: correct the reported session registry error, ${retry}; the stale missing-session list could not be cleared: state directory read-only\nremedy: correct the orchestrator state directory, ${retry}`,
-    `session brief deadline could not be scheduled: timer unavailable\nremedy: correct the machine timer failure, ${retry}; session brief writer settlement grace could not be scheduled: timer unavailable\nremedy: correct the machine timer failure, ${retry}`,
-    `session brief deadline could not be cleared: timer could not be cleared\nremedy: correct the machine timer failure, ${retry}; missing session briefs could not be recorded: state directory read-only\nremedy: correct the orchestrator state directory, ${retry}`,
-    `session brief writer settlement grace could not be scheduled: settlement timer unavailable\nremedy: correct the machine timer failure, ${retry}`,
+    `session brief clock could not be read: clock unavailable\nremedy: correct the machine clock failure, ${retry(0)}`,
+    `open sessions could not be listed: registry unreadable\nremedy: correct the reported session registry error, ${retry(1)}; the stale missing-session list could not be cleared: state directory read-only\nremedy: correct the orchestrator state directory, ${retry(1)}`,
+    `session brief deadline could not be scheduled: timer unavailable\nremedy: correct the machine timer failure, ${retry(2)}; session brief writer settlement grace could not be scheduled: timer unavailable\nremedy: correct the machine timer failure, ${retry(2)}`,
+    `session brief deadline could not be cleared: timer could not be cleared\nremedy: correct the machine timer failure, ${retry(3)}; missing session briefs could not be recorded: state directory read-only\nremedy: correct the orchestrator state directory, ${retry(3)}`,
+    `session brief writer settlement grace could not be scheduled: settlement timer unavailable\nremedy: correct the machine timer failure, ${retry(4)}`,
   ])
+  diagnostics.forEach((diagnostic, index) => {
+    expect(diagnostic?.endsWith(retry(index))).toBe(true)
+  })
 })
 
 test('the missing-session writer matches the hook wire-format fixture', async () => {

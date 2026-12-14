@@ -56,25 +56,16 @@ function startSessionBriefWriters(
   })
 }
 
-function settledWriterOutcomes(
-  writers: readonly SessionBriefWriter[],
-  retryCommand: string,
-): SessionBriefOutcome[] {
+function settledWriterOutcomes(writers: readonly SessionBriefWriter[]): SessionBriefOutcome[] {
   return writers.map((writer) => {
     const outcome = writer.outcome()
     if (outcome) return outcome
     return {
       session: writer.session,
       status: 'missing',
-      reason: `session brief writer for session ${writer.session} did not settle within ${WRITER_SETTLEMENT_GRACE_MS}ms after it was aborted\nremedy: inspect and stop its summarize run with ${PLATFORM_SLUG} run list and ${PLATFORM_SLUG} run stop <run>, then retry ${unsettledWriterRetryCommand(retryCommand, writer.session)}`,
+      reason: `session brief writer for session ${writer.session} did not settle within ${WRITER_SETTLEMENT_GRACE_MS}ms after it was aborted\nremedy: inspect and stop its summarize run with ${PLATFORM_SLUG} run list and ${PLATFORM_SLUG} run stop <run>, then retry ${PLATFORM_SLUG} session brief ${writer.session}`,
     }
   })
-}
-
-function unsettledWriterRetryCommand(retryCommand: string, session: string): string {
-  return retryCommand === `${PLATFORM_SLUG} machine sleep --if-idle`
-    ? `${PLATFORM_SLUG} session brief ${session}`
-    : retryCommand
 }
 
 function briefStepDeadline(startedAtMs: number, boundMs: number): number {
@@ -232,7 +223,7 @@ export async function briefOpenSessions(
     )
   }
 
-  const settled = settledWriterOutcomes(writers, input.retryCommand)
+  const settled = settledWriterOutcomes(writers)
   let result = sessionBriefStepResult(settled, startedAtMs, readNow(), diagnostic)
   try {
     writeMissing(result.missing)

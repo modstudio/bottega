@@ -23,15 +23,13 @@ type DocCommandInput = CustomerGuideCommandInput & { scope: string }
 const loadGeneratedCommands = (): readonly string[] =>
   PLATFORM_COMMAND_WORDS.map((words) => `${PLATFORM_SLUG} ${words}`)
 
-export function checkCustomerGuideCommands(
-  input: CustomerGuideCommandInput,
-): CustomerGuideCommandCheck {
-  return checkDocCommands({ ...input, scope: 'global' })
+function isMachineDocument(scope: string): boolean {
+  return scope === 'machine'
 }
 
 export function checkDocCommands(input: DocCommandInput): CustomerGuideCommandCheck {
   if (
-    input.scope !== 'machine' &&
+    !isMachineDocument(input.scope) &&
     (input.kind !== 'article' ||
       input.form === 'reference' ||
       !input.audiences.includes('customer'))
@@ -45,18 +43,19 @@ export function docCommandRefusal(
   scope: string,
   findings: readonly UnknownCommandMention[],
 ): string | null {
-  if (scope !== 'machine') return customerGuideCommandRefusal(findings)
-  return (
-    customerGuideCommandRefusal(findings)?.replace('customer guide', 'machine document') ?? null
+  return customerGuideCommandRefusal(
+    findings,
+    isMachineDocument(scope) ? 'machine document' : 'customer guide',
   )
 }
 
 export function customerGuideCommandRefusal(
   findings: readonly UnknownCommandMention[],
+  label = 'customer guide',
 ): string | null {
   if (!findings.length) return null
   return (
-    `refusing customer guide write; unknown command mention${findings.length === 1 ? '' : 's'}:\n` +
+    `refusing ${label} write; unknown command mention${findings.length === 1 ? '' : 's'}:\n` +
     findings.map(({ mention }) => `- ${mention}`).join('\n') +
     `\ncleared by: correct the named mentions; ${PLATFORM_SLUG} --help lists the commands`
   )
