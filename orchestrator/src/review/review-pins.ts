@@ -4,7 +4,9 @@ import { closeSync, openSync, readSync } from 'node:fs'
 import { startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { db, writableDb } from '../database/db.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import { changeIdentity, withGitDiffFile, zeroContextChangeIdentity } from './change-identity.ts'
+import { reviewLineageRunner } from './review-lineage-git.ts'
 import type { CoverageGitRunner, ReviewChangeRange, RunRow } from './review-types.ts'
 
 export const targetGitEnvironment = (repo: string) =>
@@ -95,7 +97,7 @@ export function git(
   _hermetic = false,
   stdin?: Uint8Array,
   stdinFile?: string,
-): { ok: boolean; out: string; err: string; stdout: Uint8Array } {
+): { ok: boolean; out: string; err: string; stdout: Uint8Array; exitCode: number } {
   const p = startBoundedSyncBytes(['git', ...args], {
     budget: 'git-plumbing',
     cwd: repo,
@@ -108,6 +110,7 @@ export function git(
     out: new TextDecoder().decode(p.stdout).trim(),
     err: p.stderr.trim() || `exit ${p.exitCode}`,
     stdout: p.stdout,
+    exitCode: p.exitCode ?? -1,
   }
 }
 
@@ -267,17 +270,23 @@ export function reviewPins(prune = false, database: Database = db()): ReviewPin[
         .get(row.review_number, row.project_record_id, row.branch),
     )
     const trunk = typeof project.settings.trunk === 'string' ? project.settings.trunk.trim() : ''
-    const landed = Boolean(
+    let landed = false
+    if (
       row.branch &&
-        trunk &&
-        git(project.path, ['show-ref', '--verify', '--quiet', `refs/heads/${row.branch}`]).ok &&
-        git(project.path, [
-          'merge-base',
-          '--is-ancestor',
-          `refs/heads/${row.branch}`,
-          `refs/heads/${trunk}`,
-        ]).ok,
-    )
+      trunk &&
+      git(project.path, ['show-ref', '--verify', '--quiet', `refs/heads/${row.branch}`]).ok
+    ) {
+      const answer = isAncestor(
+        project.path,
+        `refs/heads/${row.branch}`,
+        `refs/heads/${trunk}`,
+        reviewLineageRunner(git),
+      )
+      if (answer.kind === 'cannot-tell') {
+        throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
+      }
+      landed = answer.kind === 'yes'
+    }
     let deleted = false
     if (prune && row.completed_at !== null && landed) {
       // branch-ref-guard: non-local refs/orch/

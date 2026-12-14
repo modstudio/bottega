@@ -35,6 +35,7 @@ export const cleanupBoundarySpecs = [
       '../branch/branch-landing-records.ts',
       '../git/git-environment.ts',
       '../jobs/jobs.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       '../review/review-target.ts',
       '../review-funnel/review-funnel-verdict-service.ts',

@@ -15,6 +15,7 @@ import {
   implicitReviewBranchFrom,
   implicitReviewRefusal,
   reviewArtifactBlock,
+  resolveReviewBase,
   reviewTargetRef,
   reviewTrunkRef,
 } from './review-target.ts'
@@ -177,6 +178,34 @@ describe('review target', () => {
 
   test('allows a commit after its trunk merge base', () => {
     expect(emptyReviewRefusal('branch-tip', 'fork-point', 'feature', 'main')).toBeNull()
+  })
+
+  test('review base distinguishes unrelated history from a missing object', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'review-base-lineage-'))
+    const git = (...args: string[]) => {
+      const result = spawnFixtureGitSync(args, { cwd: repo })
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+      return result.stdout.toString().trim()
+    }
+    try {
+      git('init', '-b', 'main')
+      git('config', 'user.name', 'Fixture')
+      git('config', 'user.email', 'fixture@example.com')
+      writeFileSync(join(repo, 'main.txt'), 'main\n')
+      git('add', 'main.txt')
+      git('commit', '-m', 'main')
+      git('switch', '--orphan', 'unrelated')
+      writeFileSync(join(repo, 'other.txt'), 'other\n')
+      git('add', 'other.txt')
+      git('commit', '-m', 'unrelated')
+      const unrelated = git('rev-parse', 'HEAD')
+
+      expect(resolveReviewBase(repo, unrelated, 'main')).toBeNull()
+      expect(() => resolveReviewBase(repo, '1111111111111111111111111111111111111111', 'main'))
+        .toThrow('establish it with git fetch --all --prune')
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
   })
 
   test('refuses an empty implicit target with artifact-selection remedies', () => {

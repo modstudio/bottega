@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { readMergedBranchLandingTip } from '../branch/branch-landing-records.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import { job } from '../jobs/jobs.ts'
 import { projectByName } from '../project/projects.ts'
 import { resolveReviewBase } from '../review/review-target.ts'
@@ -151,16 +152,10 @@ function branchLandingIdentity(
   }
   const head = headResult.stdout.toString().trim()
   if (head === tip) return { head, headIsAncestorOfTip: false }
-  const ancestorResult = startBoundedSync(['git', 'merge-base', '--is-ancestor', head, tip], {
-    budget: 'git-plumbing',
-    cwd,
-    env: targetGitEnvironment(cwd),
-  })
-  if (ancestorResult.exitCode === 0) return { head, headIsAncestorOfTip: true }
-  if (ancestorResult.exitCode === 1) return { head, headIsAncestorOfTip: false }
-  throw new Error(
-    ancestorResult.stderr.trim() || `git could not compare branch ${branch.branch} with ${tip}`,
-  )
+  const ancestor = isAncestor(cwd, head, tip)
+  if (ancestor.kind === 'yes') return { head, headIsAncestorOfTip: true }
+  if (ancestor.kind === 'no') return { head, headIsAncestorOfTip: false }
+  throw new Error(`${ancestor.reason}; establish it with ${ancestor.establishingCommand}`)
 }
 
 async function gatherBranchReviewVerdict(

@@ -3,6 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { db } from '../database/db.ts'
+import { forkPoint } from '../lineage/lineage-git.ts'
 import { changeIdentity } from './change-identity.ts'
 import { git, reviewGit, targetGitEnvironment } from './review-pins.ts'
 import { reviewRemoteTrunkRefExists, reviewTrunkRef } from './review-target.ts'
@@ -29,6 +30,7 @@ function coverageGit(repoRoot: string): CoverageGitRunner {
       out: new TextDecoder().decode(p.stdout).trim(),
       stdout: p.stdout,
       err: p.stderr.trim() || `exit ${p.exitCode}`,
+      exitCode: p.exitCode ?? -1,
     }
   }
 }
@@ -41,6 +43,17 @@ function coverageOutput(result: CoverageGitResult, args: string[]): string {
 function commitsFrom(runner: CoverageGitRunner, args: string[]): string[] {
   const result = runner(args)
   return result.ok && result.out ? result.out.split('\n') : []
+}
+
+function coverageForkPoint(runner: CoverageGitRunner, left: string, right: string) {
+  const result = runner(['merge-base', left, right])
+  return {
+    answer: forkPoint('', left, right, () => ({
+      exitCode: result.exitCode ?? (result.ok ? 0 : -1),
+      output: result.ok ? result.out : result.err,
+    })),
+    result,
+  }
 }
 
 function commitForTree(
@@ -178,34 +191,46 @@ export function reviewCoverageVerdict(
   if (!runner(['cat-file', '-e', `${baseCommit}^{commit}`]).ok) {
     return invalidCoverage('reviewed commit not found', resolved.resolution)
   }
-  const oldBaseArgs = ['merge-base', reviewedCommit, baseCommit]
-  const oldBaseResult = runner(oldBaseArgs)
-  if (!oldBaseResult.ok) {
+  const oldBase = coverageForkPoint(runner, reviewedCommit, baseCommit)
+  const oldBaseResult = oldBase.answer
+  if (oldBaseResult.kind === 'unrelated') {
     return invalidCoverage(
-      `git ${oldBaseArgs.join(' ')} failed: ${oldBaseResult.err}`,
+      `git merge-base ${reviewedCommit} ${baseCommit} failed: no common ancestor`,
       resolved.resolution,
     )
   }
-  const oldBase = oldBaseResult.out
+  if (oldBaseResult.kind === 'cannot-tell') {
+    return invalidCoverage(
+      `git merge-base ${reviewedCommit} ${baseCommit} failed: ${oldBase.result.err}; establish it with ${oldBaseResult.establishingCommand}`,
+      resolved.resolution,
+    )
+  }
+  const oldBaseCommit = oldBaseResult.commit
   const remoteTrackingRefExists = reviewRemoteTrunkRefExists(trunk, (args) => runner(args).ok)
-  const newBaseArgs = ['merge-base', tip, reviewTrunkRef(remoteTrackingRefExists, trunk)]
-  const newBaseDisplayArgs = ['merge-base', tip, trunk]
-  const newBaseResult = runner(newBaseArgs)
-  if (!newBaseResult.ok) {
+  const newTrunk = reviewTrunkRef(remoteTrackingRefExists, trunk)
+  const newBase = coverageForkPoint(runner, tip, newTrunk)
+  const newBaseResult = newBase.answer
+  if (newBaseResult.kind === 'unrelated') {
     return invalidCoverage(
-      `git ${newBaseDisplayArgs.join(' ')} failed: ${newBaseResult.err}`,
+      `git merge-base ${tip} ${trunk} failed: no common ancestor`,
       resolved.resolution,
     )
   }
-  const newBase = newBaseResult.out
+  if (newBaseResult.kind === 'cannot-tell') {
+    return invalidCoverage(
+      `git merge-base ${tip} ${trunk} failed: ${newBase.result.err}; establish it with ${newBaseResult.establishingCommand}`,
+      resolved.resolution,
+    )
+  }
+  const newBaseCommit = newBaseResult.commit
   const comparison = compareCoverageChange({
     runner,
     review,
     reviewedCommit,
-    oldBase,
+    oldBase: oldBaseCommit,
     tip,
     tipTree: tree,
-    newBase,
+    newBase: newBaseCommit,
   })
   if (!comparison.decision.same) {
     return invalidCoverage(comparison.decision.reason ?? 'change differs', resolved.resolution)

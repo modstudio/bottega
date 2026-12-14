@@ -7,6 +7,7 @@ export type ChangeIdentityGitResult = {
   out: string
   err: string
   stdout: Uint8Array
+  exitCode?: number
 }
 
 export type ChangeIdentityGitRunner = (

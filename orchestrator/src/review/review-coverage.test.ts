@@ -50,14 +50,16 @@ describe('review coverage', () => {
     const withRemote = verdictFor(true)
     expect(withRemote.verdict).toEqual({
       kind: 'invalid',
-      reason: 'git merge-base tip main failed: no merge base',
+      reason:
+        'git merge-base tip main failed: no merge base; establish it with git fetch --all --prune',
       resolution: 'pin',
     })
 
     const withoutRemote = verdictFor(false)
     expect(withoutRemote.verdict).toEqual({
       kind: 'invalid',
-      reason: 'git merge-base tip main failed: no merge base',
+      reason:
+        'git merge-base tip main failed: no merge base; establish it with git fetch --all --prune',
       resolution: 'pin',
     })
   })

@@ -2,7 +2,9 @@
 /** Gathers Git facts for the pure same-change decision. */
 
 import { changeIdentity, zeroContextChangeIdentity } from './change-identity.ts'
+import { forkPoint } from '../lineage/lineage-git.ts'
 import { git } from './review-pins.ts'
+import { reviewLineageRunner } from './review-lineage-git.ts'
 import { reviewRemoteTrunkRefExists, reviewTrunkRef, spawnGitProbe } from './review-target.ts'
 import type { CoverageGitRunner } from './review-types.ts'
 import {
@@ -113,9 +115,17 @@ const parsedPaths = (pathSet: string): string[] => {
  * identity cannot replay to the current change; every moved-base case uses sameChange.
  */
 function replayWitnessForCurrent(input: ReplayWitnessInput, row: ReplayWitnessRow): boolean {
-  const oldBase = input.runner(['merge-base', row.tip, input.trunk])
-  if (!oldBase.ok) return false
-  if (oldBase.out === input.current.base) return false
+  const oldBase = forkPoint(
+    '',
+    row.tip,
+    input.trunk,
+    reviewLineageRunner((_repo, args) => input.runner(args)),
+  )
+  if (oldBase.kind === 'unrelated') return false
+  if (oldBase.kind === 'cannot-tell') {
+    throw new Error(`${oldBase.reason}; establish it with ${oldBase.establishingCommand}`)
+  }
+  if (oldBase.commit === input.current.base) return false
   try {
     return gatherSameChange({
       runner: input.runner,
@@ -126,7 +136,7 @@ function replayWitnessForCurrent(input: ReplayWitnessInput, row: ReplayWitnessRo
         message: null,
       },
       reviewedCommit: row.tip,
-      oldBase: oldBase.out,
+      oldBase: oldBase.commit,
       current: { paths: parsedPaths(input.current.pathSet), message: null },
       tip: input.current.tip,
       tipTree: input.current.tree,

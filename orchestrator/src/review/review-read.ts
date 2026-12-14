@@ -9,6 +9,7 @@ import { callerIdentityRefusal } from '../caller-classification.ts'
 import { callerIdentity, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { resolveCommitArgument } from '../git/commit-resolution.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import { projectAt } from '../project/projects.ts'
 import { assertEvidenceCheckoutIdentity } from '../worktree/evidence-checkout.ts'
 import { resolveReviewCommandCwd } from './review-command-cwd.ts'
@@ -139,11 +140,18 @@ export function recordArchitectRead(
     throw new Error(`${PLATFORM_SLUG} review read requires a checked-out branch, not detached HEAD`)
   const caller = requireBranchRunOwner(database, project.name, branch, sessionId())
   const tip = deps.resolveCommit(input.cwd, input.sha ?? 'HEAD')
-  try {
-    deps.runGit(input.cwd, ['merge-base', '--is-ancestor', tip, 'HEAD'])
-  } catch {
+  const ancestry = isAncestor(input.cwd, tip, 'HEAD', (cwd, args) => {
+    try {
+      return { exitCode: 0, output: deps.runGit(cwd, [...args]) }
+    } catch (cause) {
+      return { exitCode: -1, output: String(cause) }
+    }
+  })
+  if (ancestry.kind !== 'yes') {
+    const remedy =
+      ancestry.kind === 'cannot-tell' ? `; establish it with ${ancestry.establishingCommand}` : ''
     throw new Error(
-      `${PLATFORM_SLUG} review read could not reconcile branch ${branch} with tip ${tip}; run ${PLATFORM_SLUG} review read from the worktree that has the branch containing that commit checked out (${PLATFORM_SLUG} tree open <run> opens one)`,
+      `${PLATFORM_SLUG} review read could not reconcile branch ${branch} with tip ${tip}; run ${PLATFORM_SLUG} review read from the worktree that has the branch containing that commit checked out (${PLATFORM_SLUG} tree open <run> opens one)${remedy}`,
     )
   }
   const measured = measureChangeGroup(input.cwd, project, branch, tip)

@@ -9,7 +9,7 @@ export type LineageCoverageRule = {
 /** Frozen call-site manifest: additions must enter through orchestrator/src/lineage. */
 export const lineageCoverageArchitectureRule = {
   moduleRoot: 'orchestrator/src/lineage/',
-  baselineSites: 50,
+  baselineSites: 33,
   mergeBaseSites: {
     'orchestrator/src/landing-tree/release-observation.ts': 1,
     'orchestrator/src/pull-request/pr-merge.ts': 1,
@@ -20,17 +20,9 @@ export const lineageCoverageArchitectureRule = {
     'orchestrator/src/release/release-checkout.ts': 1,
     'orchestrator/src/release/release-required.ts': 1,
     'orchestrator/src/release/release-service.ts': 3,
-    'orchestrator/src/review/review-commands.ts': 1,
-    'orchestrator/src/review/review-coverage.ts': 3,
-    'orchestrator/src/review/review-pins.ts': 1,
-    'orchestrator/src/review/review-post-fix.ts': 8,
-    'orchestrator/src/review/review-read.ts': 1,
-    'orchestrator/src/review/review-target.ts': 2,
-    'orchestrator/src/review/same-change-git.ts': 1,
     'orchestrator/src/run/chain-tree-service.ts': 2,
     'orchestrator/src/run/run-diff.ts': 2,
     'orchestrator/src/run/run-retry-workspace.ts': 1,
-    'orchestrator/src/session/session-review-verdicts.ts': 1,
     'orchestrator/src/workflow/workflow-floor-evidence-checkout.ts': 3,
     'orchestrator/src/workflow/workflow-promotion-command.ts': 1,
     'orchestrator/src/worktree/trunk-base-choice.ts': 1,
