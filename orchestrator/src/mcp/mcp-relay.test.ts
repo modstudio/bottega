@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { relayProjectMcpSelection } from '../run/run-mcp-launch-scope.ts'
 import {
-  MCP_RELAY_MAX_LIVE_CHILDREN_PER_SERVER,
   connectMcpRelay,
+  MCP_RELAY_MAX_LIVE_CHILDREN_PER_SERVER,
   mcpRelayPreamble,
   startMcpRelayLoopback,
 } from './mcp-relay.ts'
@@ -177,6 +177,31 @@ test('an authenticated relay pipes MCP bytes to and from its host child', async 
   }
 })
 
+test('the relay redacts a host child credential before forwarding stderr', async () => {
+  const written: string[] = []
+  const originalWrite = process.stderr.write
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    written.push(Buffer.from(chunk).toString('utf8'))
+    return true
+  }) as typeof process.stderr.write
+  const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, {
+    fixture: {
+      command: process.execPath,
+      args: ['-e', 'process.stderr.write(process.env.BOTTEGA_RUN_TOKEN);process.stdin.resume()'],
+    },
+  })
+  const socket = await connect(relay.url)
+  try {
+    socket.write(mcpRelayPreamble(RUN_TOKEN, 'fixture'))
+    await waitFor(() => written.join('').includes('[redacted]'))
+    expect(written.join('')).not.toContain(RUN_TOKEN)
+  } finally {
+    process.stderr.write = originalWrite
+    socket.destroy()
+    await relay.close()
+  }
+})
+
 test('closing the relay kills an authenticated server child', async () => {
   const root = mkdtempSync(join(tmpdir(), 'mcp-relay-close-'))
   const marker = join(root, 'stopped')
@@ -193,6 +218,7 @@ test('closing the relay kills an authenticated server child', async () => {
   try {
     socket.write(mcpRelayPreamble(RUN_TOKEN, 'fixture'))
     await new Promise((resolve) => setTimeout(resolve, 50))
+    await relay.close()
     await relay.close()
     for (let attempt = 0; attempt < 20 && !existsSync(marker); attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10))

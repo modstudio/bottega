@@ -7,3 +7,15 @@ export async function disposeStartupLoopback(
 ): Promise<void> {
   if (!startupComplete) await loopback?.close()
 }
+
+/** Always release the close-out lease after the live loopback is closed. */
+export async function closeLoopbackBeforeRelease(
+  loopback: StartupOwnedLoopback | null,
+  release: () => void,
+): Promise<void> {
+  try {
+    await loopback?.close()
+  } finally {
+    release()
+  }
+}

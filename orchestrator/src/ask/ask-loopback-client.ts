@@ -3,15 +3,12 @@ import {
   decideRunLoopbackConnection,
   forwardStdioToLoopback,
   openRunLoopbackSocket,
-  runLoopbackProxyConnectOptions,
   type RunLoopbackConnection,
 } from '../loopback/run-loopback.ts'
 import { askAuthPreamble } from './ask-loopback-auth.ts'
 
 const ASK_URL_REFUSAL = 'BOTTEGA_ASK_URL must name a tcp://127.0.0.1:<port> endpoint'
 const HANDSHAKE_REMEDY = 'Re-dispatch the run from current main.'
-
-export const askProxyConnectOptions = runLoopbackProxyConnectOptions
 
 export type AskLoopbackConnection =
   | Extract<RunLoopbackConnection, { kind: 'direct' }>

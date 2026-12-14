@@ -147,7 +147,7 @@ import {
   recordSharedGitConfigSnapshotFailure,
   snapshotWritingRunSharedGitConfig,
 } from './shared-git-config.ts'
-import { disposeStartupLoopback } from './startup-loopback.ts'
+import { closeLoopbackBeforeRelease, disposeStartupLoopback } from './startup-loopback.ts'
 
 type RunDependencies = { renewTaskClaim?: RenewTaskClaim }
 
@@ -1081,10 +1081,6 @@ export async function run(
       })
     })()
   } finally {
-    try {
-      await mcpRelay?.close()
-    } finally {
-      releaseCloseOutLease()
-    }
+    await closeLoopbackBeforeRelease(mcpRelay, releaseCloseOutLease)
   }
 }

@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { createConnection, type Socket } from 'node:net'
 import { addRun } from '../../test/fixtures/store.ts'
-import { startAskLoopback } from './ask.ts'
 import { RUN_LOOPBACK_PREAMBLE_MAX_BYTES } from '../loopback/run-loopback.ts'
+import { startAskLoopback } from './ask.ts'
 import { askAuthPreamble } from './ask-loopback-auth.ts'
 
 const TOKEN = 'run-token-for-test'

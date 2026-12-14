@@ -144,10 +144,12 @@ export async function connectMcpRelay(server: string): Promise<void> {
     HTTP_PROXY: process.env.HTTP_PROXY,
     http_proxy: process.env.http_proxy,
   })
-  const socket = await openRunLoopbackSocket(connection, (host, port, status) =>
-    new Error(
-      `MCP relay proxy CONNECT through ${host}:${port} failed with status ${String(status ?? 'unknown')}; re-dispatch the run`,
-    ),
+  const socket = await openRunLoopbackSocket(
+    connection,
+    (host, port, status) =>
+      new Error(
+        `MCP relay proxy CONNECT through ${host}:${port} failed with status ${String(status ?? 'unknown')}; re-dispatch the run`,
+      ),
   )
   socket.write(mcpRelayPreamble(token, server))
   await forwardStdioToLoopback(

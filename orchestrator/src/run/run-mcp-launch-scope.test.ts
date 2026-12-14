@@ -7,7 +7,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import type { Agent } from '../agent/agents.ts'
 import { type Project, upsertProject } from '../project/projects.ts'
-import { PROJECT_RELATIVE_NO_TREE_REASON, projectProxyServers } from '../sandbox/mcp-reader-scope.ts'
+import {
+  PROJECT_RELATIVE_NO_TREE_REASON,
+  projectProxyServers,
+} from '../sandbox/mcp-reader-scope.ts'
 import {
   PROJECT_MCP_WRITER_TOOLS_ADVICE,
   PROJECT_MCP_WRITER_WITHHELD_ADVICE,

@@ -38,7 +38,8 @@ export function parseRunLoopbackPreamble<const Fields extends readonly string[]>
   if (
     Object.keys(inner).length !== requiredFields.length ||
     requiredFields.some((field) => !Object.hasOwn(inner, field) || typeof inner[field] !== 'string')
-  ) return null
+  )
+    return null
   return inner as StringFields<Fields>
 }
 
@@ -91,7 +92,10 @@ function authenticateLoopbackSocket(
         return
       }
       const candidate = tokenFromLine(buffered.subarray(0, newline))
-      finish(candidate !== null && matchingToken(candidate, expectedToken), buffered.subarray(newline + 1))
+      finish(
+        candidate !== null && matchingToken(candidate, expectedToken),
+        buffered.subarray(newline + 1),
+      )
     }
     socket.on('data', onData)
     socket.once('end', onClosed)
@@ -188,7 +192,8 @@ export function runLoopbackProxyConnectOptions(
   } catch {
     throw new Error('HTTP proxy must be a valid http:// URL')
   }
-  if (proxy.protocol !== 'http:' || !proxy.hostname) throw new Error('HTTP proxy must be a valid http:// URL')
+  if (proxy.protocol !== 'http:' || !proxy.hostname)
+    throw new Error('HTTP proxy must be a valid http:// URL')
   const hostname = proxy.hostname.toLowerCase()
   if (!['127.0.0.1', '::1', '[::1]', 'localhost'].includes(hostname)) {
     throw new Error(NON_LOOPBACK_PROXY_REMEDY)
@@ -199,14 +204,26 @@ export function runLoopbackProxyConnectOptions(
     const credentials = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`
     headers['Proxy-Authorization'] = `Basic ${Buffer.from(credentials).toString('base64')}`
   }
-  return { host: proxy.hostname, port: proxy.port ? Number(proxy.port) : 80, method: 'CONNECT', path: target, headers }
+  return {
+    host: proxy.hostname,
+    port: proxy.port ? Number(proxy.port) : 80,
+    method: 'CONNECT',
+    path: target,
+    headers,
+  }
 }
 
-function directSocket(connection: Extract<RunLoopbackConnection, { kind: 'direct' }>): Promise<Socket> {
+function directSocket(
+  connection: Extract<RunLoopbackConnection, { kind: 'direct' }>,
+): Promise<Socket> {
   const socket = createConnection({ host: connection.host, port: connection.port })
   return new Promise((resolve, reject) => {
     socket.once('connect', () => resolve(socket))
-    socket.once('error', (error) => reject(connection.linuxWithoutProxy ? new Error(`${error.message} ${LINUX_DIRECT_REMEDY}`) : error))
+    socket.once('error', (error) =>
+      reject(
+        connection.linuxWithoutProxy ? new Error(`${error.message} ${LINUX_DIRECT_REMEDY}`) : error,
+      ),
+    )
   })
 }
 
@@ -214,11 +231,19 @@ function tunnelSocket(
   connection: Extract<RunLoopbackConnection, { kind: 'tunnel' }>,
   connectError: (host: string, port: string, status: number | undefined) => Error,
 ): Promise<Socket> {
-  const options = runLoopbackProxyConnectOptions(connection.proxy, connection.loopbackHost, connection.loopbackPort)
+  const options = runLoopbackProxyConnectOptions(
+    connection.proxy,
+    connection.loopbackHost,
+    connection.loopbackPort,
+  )
   return new Promise((resolve, reject) => {
     const proxyRequest = request(options)
     proxyRequest.once('connect', (response, socket, head) => {
-      if (response.statusCode === undefined || response.statusCode < 200 || response.statusCode >= 300) {
+      if (
+        response.statusCode === undefined ||
+        response.statusCode < 200 ||
+        response.statusCode >= 300
+      ) {
         socket.destroy()
         reject(connectError(String(options.host), String(options.port), response.statusCode))
         return
@@ -235,16 +260,26 @@ export function openRunLoopbackSocket(
   connection: RunLoopbackConnection,
   connectError: (host: string, port: string, status: number | undefined) => Error,
 ): Promise<Socket> {
-  return connection.kind === 'direct' ? directSocket(connection) : tunnelSocket(connection, connectError)
+  return connection.kind === 'direct'
+    ? directSocket(connection)
+    : tunnelSocket(connection, connectError)
 }
 
-export async function forwardStdioToLoopback(socket: Socket, closedError: () => Error): Promise<void> {
+export async function forwardStdioToLoopback(
+  socket: Socket,
+  closedError: () => Error,
+): Promise<void> {
   let receivedBytes = false
-  socket.on('data', () => { receivedBytes = true })
+  socket.on('data', () => {
+    receivedBytes = true
+  })
   process.stdin.pipe(socket)
   socket.pipe(process.stdout)
   await new Promise<void>((resolve, reject) => {
-    socket.once('close', () => { if (receivedBytes) resolve(); else reject(closedError()) })
+    socket.once('close', () => {
+      if (receivedBytes) resolve()
+      else reject(closedError())
+    })
     socket.once('error', reject)
   })
 }

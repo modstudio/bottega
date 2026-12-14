@@ -1,4 +1,4 @@
-import { parseRunLoopbackPreamble, type ParsedLoopbackPreamble } from '../loopback/run-loopback.ts'
+import { type ParsedLoopbackPreamble, parseRunLoopbackPreamble } from '../loopback/run-loopback.ts'
 
 const ASK_PREAMBLE_KEY = 'bottega_ask_auth'
 
