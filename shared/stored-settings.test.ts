@@ -4,6 +4,7 @@ import {
   parseStoredSettingsRow,
   STORED_SETTINGS_OPTIONS_REMEDY,
   STORED_SETTINGS_REMEDY,
+  STORED_SETTINGS_REMEDY_TEXT,
   StoredSettingsRowError,
 } from './stored-settings.ts'
 
@@ -50,7 +51,7 @@ test('stored settings rows default legacy fields and tolerate newer top-level ke
     throw new Error('expected the stored settings row to be refused')
   } catch (error) {
     expect(error).toBeInstanceOf(StoredSettingsRowError)
-    expect(error).toMatchObject({ reason: 'json' })
+    expect(error).toMatchObject({ reason: 'json', remedy: STORED_SETTINGS_REMEDY_TEXT })
     expect((error as Error).message).toBe(
       `stored settings row cannot parse JSON\n${STORED_SETTINGS_REMEDY}`,
     )

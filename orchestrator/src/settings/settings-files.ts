@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { refusal } from '../../../shared/refusal.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { type PermissionList, permissionLists, SETTINGS_PARSE_REFUSAL } from './settings.ts'
+import { pathNotRegularRefusal, pathSymlinkRefusal } from './settings-file-refusals.ts'
 import { parseSettingsFile } from './settings-render.ts'
 
 export function claudeHomeFromEnvironment(env: NodeJS.ProcessEnv): string {
@@ -93,22 +94,10 @@ function readRegularFile(path: string): string {
   }
   const stat = lstatSync(path)
   if (stat.isSymbolicLink()) {
-    throw new RefusalError(
-      refusal(
-        'settings.file-symlink',
-        `refusing settings path ${path}: symbolic link targets ${readlinkSync(path)}`,
-        { kind: 'edit', text: `replace the link at ${path} with a regular file` },
-      ),
-    )
+    throw pathSymlinkRefusal(path, readlinkSync(path))
   }
   if (!stat.isFile()) {
-    throw new RefusalError(
-      refusal(
-        'settings.file-not-regular',
-        `refusing settings path ${path}: expected a regular file`,
-        { kind: 'edit', text: `replace ${path} with a regular file` },
-      ),
-    )
+    throw pathNotRegularRefusal(path)
   }
   const text = readFileSync(path, 'utf8')
   if (text.trim() === '') throw new Error(SETTINGS_PARSE_REFUSAL)

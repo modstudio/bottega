@@ -1,7 +1,7 @@
 // concern: settings
 /** Owned Claude settings policy over the shared stored shape. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
 import {
   SETTINGS_PERMISSION_LISTS,
@@ -17,9 +17,11 @@ import {
   type OwnedAutoMode,
   type OwnedSettings,
   parseStoredSettingsRow,
-  STORED_SETTINGS_REMEDY,
+  STORED_SETTINGS_REMEDY_TEXT,
   StoredSettingsRowError,
 } from '../../../shared/stored-settings.ts'
+import { RefusalError } from '../refusal-error.ts'
+import { envNameInvalidRefusal } from './settings-file-refusals.ts'
 
 export { containsSecretShaped } from '../../../shared/secret-shaped.ts'
 
@@ -97,15 +99,29 @@ export function validateOwnedSettingsBody(body: string): OwnedSettings {
   try {
     parsed = JSON.parse(body) as unknown
   } catch {
-    throw new Error(`refusing settings body: cannot parse JSON\n${STORED_SETTINGS_REMEDY}`)
+    throw new RefusalError(
+      refusal('settings.body-json-invalid', 'refusing settings body: cannot parse JSON', {
+        kind: 'edit',
+        text: STORED_SETTINGS_REMEDY_TEXT,
+      }),
+    )
   }
   const result = OWNED_SETTINGS_SCHEMA.safeParse(parsed)
   if (!result.success) {
     if (result.error.issues.some((issue) => issue.path[0] === 'options')) {
-      throw new Error(`refusing settings body: invalid options; ${OWNED_SETTINGS_OPTIONS_ACCEPTED}`)
+      throw new RefusalError(
+        refusal('settings.body-options-invalid', 'refusing settings body: invalid options', {
+          kind: 'edit',
+          text: OWNED_SETTINGS_OPTIONS_ACCEPTED,
+        }),
+      )
     }
-    throw new Error(
-      `refusing settings body: unknown or missing top-level keys\n${STORED_SETTINGS_REMEDY}`,
+    throw new RefusalError(
+      refusal(
+        'settings.body-keys-invalid',
+        'refusing settings body: unknown or missing top-level keys',
+        { kind: 'edit', text: STORED_SETTINGS_REMEDY_TEXT },
+      ),
     )
   }
   assertValidEnvironment(result.data, 'settings body')
@@ -119,11 +135,23 @@ export function parseStoredOwnedSettings(body: string): OwnedSettings {
     return parsed
   } catch (error) {
     if (error instanceof StoredSettingsRowError && error.reason === 'json') {
-      throw new Error('refusing stored settings row: cannot parse JSON')
+      throw new RefusalError(
+        refusal('settings.row-json-invalid', 'refusing stored settings row: cannot parse JSON', {
+          kind: 'edit',
+          text: STORED_SETTINGS_REMEDY_TEXT,
+        }),
+      )
     }
     if (error instanceof StoredSettingsRowError && error.reason === 'shape') {
-      throw new Error(
-        `refusing stored settings row: invalid owned settings shape\n${error.message}`,
+      throw new RefusalError(
+        refusal(
+          'settings.row-shape-invalid',
+          `refusing stored settings row: invalid owned settings shape at ${error.path ?? '(root)'}`,
+          {
+            kind: 'edit',
+            text: error.remedy,
+          },
+        ),
       )
     }
     throw error
@@ -200,18 +228,23 @@ function assertPlainSettingsEnvSet(input: {
   value?: string
 }): void {
   if (input.operation !== 'set') return
-  if (input.value === undefined) throw new Error('refusing settings env set: value is required')
+  if (input.value === undefined) {
+    throw new RefusalError(
+      refusal('settings.env-value-required', 'refusing settings env set: value is required', {
+        kind: 'edit',
+        text: 'pass the value to set',
+      }),
+    )
+  }
   if (!containsSecretShaped(input.value)) return
-  throw new Error(
-    renderRefusal(
-      refusal(
-        'settings.env-secret-shaped-value',
-        `refusing settings env set: ${input.name} has a secret-shaped value`,
-        {
-          kind: 'command',
-          argv: [PLATFORM_SLUG, 'config', 'set', '<path>'],
-        },
-      ),
+  throw new RefusalError(
+    refusal(
+      'settings.env-secret-shaped-value',
+      `refusing settings env set: ${input.name} has a secret-shaped value`,
+      {
+        kind: 'command',
+        argv: [PLATFORM_SLUG, 'config', 'set', '<path>'],
+      },
     ),
   )
 }
@@ -221,7 +254,10 @@ export function editSettingsEnv(
   input: { operation: SettingsEnvOperation; name: string; value?: string },
 ): SettingsEnvEdit {
   if (!ENV_NAME.test(input.name)) {
-    throw new Error(`refusing settings env ${input.operation}: invalid name ${input.name}`)
+    throw envNameInvalidRefusal(
+      input.name,
+      `refusing settings env ${input.operation}: invalid name ${input.name}`,
+    )
   }
   assertPlainSettingsEnvSet(input)
   const current = owned.env ?? {}
@@ -259,16 +295,25 @@ function assertValidEnvironment(owned: OwnedSettings, subject: string): void {
   const plainNames = Object.keys(owned.env ?? {})
   const duplicate = plainNames.find((name) => (owned.envKeys ?? []).includes(name))
   if (duplicate) {
-    throw new Error(
-      `refusing ${subject}: ${duplicate} appears in both env and envKeys\n` +
-        `cleared by: run \`${PLATFORM_SLUG} machine settings env unset ${duplicate}\` to keep the secrets-file name, or remove ${duplicate} from envKeys`,
+    throw new RefusalError(
+      refusal(
+        'settings.env-key-duplicate',
+        `refusing ${subject}: ${duplicate} appears in both env and envKeys`,
+        {
+          kind: 'edit',
+          text: `run \`${PLATFORM_SLUG} machine settings env unset ${duplicate}\` to keep the secrets-file name, or remove ${duplicate} from envKeys`,
+        },
+      ),
     )
   }
   const secret = plainNames.find((name) => containsSecretShaped(owned.env![name]!))
   if (secret) {
-    throw new Error(
-      `refusing ${subject}: ${secret} has a secret-shaped value\n` +
-        'cleared by: put secrets in envKeys and the secrets file',
+    throw new RefusalError(
+      refusal(
+        'settings.env-secret-shaped',
+        `refusing ${subject}: ${secret} has a secret-shaped value`,
+        { kind: 'edit', text: 'put secrets in envKeys and the secrets file' },
+      ),
     )
   }
 }
@@ -294,8 +339,11 @@ export function secretShapedPaths(owned: OwnedSettings): string[] {
 function parseAutoMode(value: unknown): OwnedAutoMode {
   const result = OWNED_AUTO_MODE_SCHEMA.safeParse(value)
   if (!result.success) {
-    throw new Error(
-      'refusing settings file: invalid autoMode\ncleared by: use only allow, soft_deny, hard_deny, and environment arrays of strings',
+    throw new RefusalError(
+      refusal('settings.auto-mode-invalid', 'refusing settings file: invalid autoMode', {
+        kind: 'edit',
+        text: 'use only allow, soft_deny, hard_deny, and environment arrays of strings',
+      }),
     )
   }
   return result.data
