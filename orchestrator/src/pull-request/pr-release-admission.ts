@@ -108,7 +108,7 @@ export function pullRequestReleaseDecisionAtHead(
     (entries) => entryClosureAtCommit(projectAtHead, pullRequest.headCommit, entries),
     depth,
   )
-  return { ...decision, changedPaths: decision.decided ? changedPaths : null }
+  return { ...decision, changedPaths }
 }
 
 function assertPullRequestReleaseAdmission(input: {

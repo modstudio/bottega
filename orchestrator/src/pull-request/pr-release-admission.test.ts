@@ -344,6 +344,52 @@ test('a migration-carrying commit preserves one path read for release and local 
     `this change changes 1 local store migration file in orchestrator/migrations/ (first: orchestrator/migrations/0251_orchestrator.sql); after it merges, run ${PLATFORM_SLUG} machine update on each machine to apply them`,
   )
 
+  const closureFailureDecision = pullRequestReleaseDecisionAtHead(
+    {
+      ...project,
+      settings: {
+        ...project.settings,
+        release: {
+          ...project.settings.release!,
+          rungs: [
+            {
+              name: 'hosted-api',
+              branch: 'main',
+              requiredWhenChanged: ['shared/record/migrations/**'],
+              entryPoints: ['missing-release-entry.ts'],
+            },
+          ],
+        },
+      },
+    },
+    repository,
+    { headCommit: head, baseBranch: 'main' },
+  )
+  expect(closureFailureDecision.decided).toBe(false)
+  const closureFailureOutput = pullRequestCreationOutput({
+    output: 'created pull request',
+    releaseDecision: closureFailureDecision,
+    target: '42',
+  })
+  expect(closureFailureOutput).toContain('release rung requirement could not be decided:')
+  expect(closureFailureOutput).toContain(
+    `this change changes 1 local store migration file in orchestrator/migrations/ (first: orchestrator/migrations/0251_orchestrator.sql); after it merges, run ${PLATFORM_SLUG} machine update on each machine to apply them`,
+  )
+
+  const pathFailureOutput = pullRequestCreationOutput({
+    output: 'created pull request',
+    releaseDecision: {
+      decided: false,
+      required: [],
+      rungs: [],
+      error: 'changed-path lookup failed',
+      changedPaths: null,
+    },
+    target: '42',
+  })
+  expect(pathFailureOutput).toContain('release rung requirement could not be decided:')
+  expect(pathFailureOutput).not.toContain('local store migration')
+
   fixtureGit(repository, 'switch', '-c', 'ordinary-change', base)
   writeFixture(repository, 'ordinary.txt')
   fixtureGit(repository, 'add', 'ordinary.txt')

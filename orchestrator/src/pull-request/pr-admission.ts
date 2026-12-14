@@ -652,9 +652,9 @@ export function pullRequestCreationOutput(input: {
     decision: input.releaseDecision,
     target: input.target,
   })
-  const storeMigrationNotice = input.releaseDecision.decided
-    ? pullRequestStoreMigrationNotice(input.releaseDecision.changedPaths ?? [])
-    : null
+  const storeMigrationNotice = pullRequestStoreMigrationNotice(
+    input.releaseDecision.changedPaths ?? [],
+  )
   return [input.output, releaseNotice, storeMigrationNotice].filter(Boolean).join('\n')
 }
 
