@@ -129,7 +129,7 @@ test('without an explicit setting the worker reads machine.claude_token and reso
     expect(
       await claudeOAuthTokenEnvironment(
         { name: 'claude', harness: 'claude-code' },
-        { name: 'bottega' } as never,
+        { name: 'demo' } as never,
         async (path, project) => {
           reads.push([path, project])
           return { state: 'resolved', value: 'fake_named_token' }
