@@ -31,16 +31,18 @@ type SessionStartDependencies = {
   observeProcessTable?: typeof processTableSnapshot
 }
 
+type HarnessPublicationFailure = { condition: string; remedy: string }
+
 const cursorLine = (cursor: number, workflow = 'explore') => `cursor ${cursor} ${workflow}`
 const remediedLine = (coded: Refusal) => renderRefusal(coded).replace(/\s+/g, ' ')
 const editRemedy = (text: string) => ({ kind: 'edit' as const, text })
 
-const publicationFailureLine = (failure: string) =>
+const publicationFailureLine = (failure: HarnessPublicationFailure) =>
   remediedLine(
     refusal(
       'session.harness-publication-failed',
-      `harness session publication failed: ${failure}`,
-      editRemedy('start a new Claude session or run /clear'),
+      `harness session publication failed: ${failure.condition}`,
+      editRemedy(failure.remedy),
     ),
   )
 
@@ -69,7 +71,7 @@ const exploreModeMissingLine = (project: string) =>
 function publishHarnessSessionFailure(
   dependencies: SessionStartDependencies,
   session: string | null,
-): string | null {
+): HarnessPublicationFailure | null {
   if (!session || dependencies.harnessPid === undefined) return null
   try {
     const observed = (dependencies.observeProcessTable ?? processTableSnapshot)()
@@ -78,7 +80,10 @@ function publishHarnessSessionFailure(
       observed.error ? null : observed.facts,
     )
     if (decision.kind === 'refuse')
-      return observed.error ? `${decision.reason}: ${observed.error}` : decision.reason
+      return {
+        condition: observed.error ? `${decision.reason}: ${observed.error}` : decision.reason,
+        remedy: `${PLATFORM_SLUG} session start --harness-pid ${dependencies.harnessPid}`,
+      }
     publishHarnessSession({
       pid: decision.pid,
       session,
@@ -87,7 +92,10 @@ function publishHarnessSessionFailure(
     })
     return null
   } catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return {
+      condition: error instanceof Error ? error.message : String(error),
+      remedy: 'start a new Claude session or run /clear',
+    }
   }
 }
 

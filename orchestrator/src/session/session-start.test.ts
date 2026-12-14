@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db } from '../database/db.ts'
 import { readHarnessSession } from '../harness-session/harness-session.ts'
@@ -134,6 +135,66 @@ test('a failed harness publication preserves the cursor and names the remedy', a
   expect(result.line).toContain(`cursor ${result.cursor} explore`)
   expect(result.line).toContain('could not establish harness pid 42 process start time')
   expect(result.line).toContain('start a new Claude session or run /clear')
+})
+
+test('a process-table refusal names its reason and publishes nothing', async () => {
+  const session = newRecordId()
+  seedCurrentWorkflowTreeFixture(db(), ['explore'], 'refused publication fixture', repositoryRoot)
+  const harnessPid = 424_250
+  const processStartTime = 'would-be-publication-start'
+
+  const allShells = await startSession({
+    database: db(),
+    cwd: repositoryRoot,
+    session,
+    harnessPid,
+    observeProcessTable: () => ({
+      facts: [
+        {
+          pid: harnessPid,
+          ppid: 1,
+          pgid: harnessPid,
+          cpu: 0,
+          command: '/bin/dash -c hook',
+          ageSeconds: 1,
+          startTime: 'shell-start',
+          cwd: null,
+          cwdVerified: false,
+        },
+        {
+          pid: 1,
+          ppid: 0,
+          pgid: 1,
+          cpu: 0,
+          command: '/sbin/init',
+          ageSeconds: 1,
+          startTime: 'init-start',
+          cwd: null,
+          cwdVerified: false,
+        },
+      ],
+      error: null,
+    }),
+    observeHarnessStartTime: () => processStartTime,
+  })
+  const unreadable = await startSession({
+    database: db(),
+    cwd: repositoryRoot,
+    session: newRecordId(),
+    harnessPid,
+    observeProcessTable: () => ({ facts: [], error: 'ps exited 1' }),
+    observeHarnessStartTime: () => processStartTime,
+  })
+
+  expect(allShells.line).toContain('process ancestry reaches root at pid 1')
+  expect(allShells.line).toContain(`${PLATFORM_SLUG} session start --harness-pid ${harnessPid}`)
+  expect(unreadable.line).toContain('process table unavailable')
+  expect(unreadable.line).toContain('ps exited 1')
+  expect(unreadable.line).toContain(`${PLATFORM_SLUG} session start --harness-pid ${harnessPid}`)
+  expect(readHarnessSession({ pid: harnessPid, startTime: processStartTime })).toEqual({
+    kind: 'absent',
+  })
+  expect(readHarnessSession({ pid: 1, startTime: processStartTime })).toEqual({ kind: 'absent' })
 })
 
 test('names the open task-bound cursor when composing no explore cursor', async () => {

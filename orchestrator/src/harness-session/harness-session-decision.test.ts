@@ -76,13 +76,17 @@ test('recognizes a busybox sh applet as a shell wrapper', () => {
 })
 
 test('refuses when process ancestry cannot establish a non-shell process', () => {
-  const onlyShells = [processFact(10, 20, 'bash'), processFact(20, 0, 'dash')]
+  const onlyShells = [
+    processFact(10, 20, 'bash'),
+    processFact(20, 1, 'dash'),
+    processFact(1, 0, '/sbin/init'),
+  ]
   const leavesTable = [processFact(30, 31, 'sh')]
   const loop = [processFact(40, 41, 'zsh'), processFact(41, 40, 'ksh')]
 
   expect(harnessPidPastShells(10, onlyShells)).toEqual({
     kind: 'refuse',
-    reason: expect.stringContaining('only POSIX shells'),
+    reason: expect.stringContaining('reaches root at pid 1'),
   })
   expect(harnessPidPastShells(30, leavesTable)).toEqual({
     kind: 'refuse',

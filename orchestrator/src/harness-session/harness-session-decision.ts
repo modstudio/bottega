@@ -34,7 +34,7 @@ function executableBasename(command: string): string {
 
 function isPosixShell(command: string): boolean {
   const tokens = command.trim().split(/\s+/)
-  const executable = (tokens[0] ?? '').split('/').at(-1) ?? ''
+  const executable = executableBasename(command)
   if (POSIX_SHELLS.has(executable)) return true
   return executable === 'busybox' && executableBasename(tokens[1] ?? '') === 'sh'
 }
@@ -65,13 +65,12 @@ export function harnessPidPastShells(
         kind: 'refuse',
         reason: `could not establish a non-shell harness process: process ancestry leaves the table at pid ${current}`,
       }
-    if (!isPosixShell(process.command)) return { kind: 'publish', pid: current }
-    if (process.ppid <= 0)
+    if (process.pid === 1 || process.ppid <= 0)
       return {
         kind: 'refuse',
-        reason:
-          'could not establish a non-shell harness process: ancestry contains only POSIX shells',
+        reason: `could not establish a non-shell harness process: process ancestry reaches root at pid ${process.pid}`,
       }
+    if (!isPosixShell(process.command)) return { kind: 'publish', pid: current }
     current = process.ppid
   }
 }
@@ -95,8 +94,7 @@ export function temporaryPublicationDisposition(
 
 /** Whether the first command token names the Claude harness executable. */
 export function isClaudeHarness(process: Pick<HarnessProcessFact, 'command'>): boolean {
-  const executable = process.command.trim().split(/\s+/, 1)[0] ?? ''
-  return executable.split('/').at(-1) === 'claude'
+  return executableBasename(process.command) === 'claude'
 }
 
 /** Find live Claude harness processes whose pid has no publication proven live by the reaper. */
