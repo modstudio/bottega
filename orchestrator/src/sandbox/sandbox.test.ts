@@ -820,6 +820,7 @@ describe('readonly-lens sandbox profile', () => {
       runtimeDir: '/state/runs/sandbox-root',
       scratchDir: '/state/runs/run-42/scratch',
       askAddress: '127.0.0.1:43127',
+      relayAddress: '127.0.0.1:43128',
       project: fixtureProject(),
       agent: 'goose-openrouter',
       path: '/usr/bin',
@@ -844,6 +845,7 @@ describe('readonly-lens sandbox profile', () => {
       expect(profile.filesystem.denyWrite).not.toContain(path)
     }
     expect(profile.network.allowedDomains).toContain('127.0.0.1:43127')
+    expect(profile.network.allowedDomains).toContain('127.0.0.1:43128')
     expect(profile.network.allowedDomains).not.toContain('127.0.0.1')
     expect(profile.network.allowLocalBinding).toBe(false)
   })
@@ -865,24 +867,6 @@ describe('readonly-lens sandbox profile', () => {
     ).toThrow('cannot bypass srt')
   })
 
-  test('an MCP Grok repository run is unconfined because srt blocks its transports', () => {
-    expect(
-      selectReadonlySandbox({
-        agent: 'grok',
-        readsRepo: true,
-        writesRepo: false,
-        mcp: true,
-        worktree: '/runs/tree',
-        runtimeDir: '/runs/evidence',
-        project: fixtureProject(),
-      }),
-    ).toEqual({
-      sandbox: 'host',
-      profile: null,
-      reason: 'MCP was requested; srt blocks MCP transports; run is unconfined',
-    })
-  })
-
   test('Grok repository runs without MCP remain confined', () => {
     const selections = [{}, { mcp: false }].map((mcp) =>
       selectReadonlySandbox({
@@ -898,6 +882,7 @@ describe('readonly-lens sandbox profile', () => {
     )
     for (const selected of selections) {
       expect(selected.sandbox).toBe('srt')
+      expect(selected.reason).toBeNull()
       expect(selected.profile).not.toBeNull()
     }
     expect(selections[0]).toEqual(selections[1])

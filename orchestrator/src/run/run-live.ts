@@ -32,6 +32,7 @@ import { type Job, jobIdleKillMs } from '../jobs/jobs.ts'
 import { deriveLiveOutcome } from '../live-outcome.ts'
 import { receiptWorkerMessages, unreadWorkerMessages } from '../mailbox/mailbox.ts'
 import { deferredWorkerMessageNotice } from '../mailbox/mailbox-notice.ts'
+import type { McpRelayLoopback } from '../mcp/mcp-relay.ts'
 import { decideOutcome, type OutcomeStatus, schemaEnvelopeContractError } from '../outcome.ts'
 import {
   observeRunProcessTree,
@@ -203,9 +204,11 @@ function endpointAsk(loopback: AskLoopback | null) {
 async function closeLiveBrokers(
   execution: WorkerExecutionBrokers | null,
   note: WorkerNoteBroker | null,
+  relay: McpRelayLoopback | null,
 ): Promise<void> {
   await closeWorkerExecutionBrokers(execution)
   await closeWorkerNoteBroker(note)
+  await relay?.close()
 }
 
 export const FINAL_MESSAGE_FALLBACK_MARKER = 'used final-message fallback'
@@ -407,6 +410,7 @@ export type LiveInput = {
   initialBoardNoticeIds: Array<number | string>
   throttleConcurrency: () => number
   askLoopback: AskLoopback | null
+  mcpRelay: McpRelayLoopback | null
   writingAcp: boolean
   checkpointContainment: CheckpointContainment
 }
@@ -1039,7 +1043,7 @@ export async function runLive(input: LiveInput): Promise<LiveResult> {
   }
   rearmWallDeadline = () => {}
   clearTimeout(timer ?? undefined)
-  await closeLiveBrokers(executionBrokers, noteBroker)
+  await closeLiveBrokers(executionBrokers, noteBroker, input.mcpRelay)
   return {
     proc,
     timer: null,

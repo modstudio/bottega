@@ -619,7 +619,7 @@ function acpUsage(response: { _meta?: unknown; usage?: unknown }): AcpTurnInput[
 /** The worker channel first, followed by the run's selected project servers. */
 export function acpMcpServers(opts: TransportStartOpts): acp.McpServer[] {
   if (!acpHarnessAttachesProjectServers(opts.agent.harness ?? opts.agent.name)) return []
-  return [...acpWorkerChannel(opts), ...acpProjectMcpServers(opts.projectMcpSelection)]
+  return [...acpWorkerChannel(opts), ...acpProjectMcpServers(opts.projectMcpSelection, opts.env)]
 }
 
 function acpWorkerChannel(opts: TransportStartOpts): acp.McpServer[] {

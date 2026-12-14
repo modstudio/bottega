@@ -1,0 +1,48 @@
+// concern: confined MCP relay launch decision and host adapter
+import { type McpRelayLoopback, startMcpRelayLoopback } from '../mcp/mcp-relay.ts'
+import type { ProjectMcpSelection } from '../sandbox/project-mcp-scope.ts'
+import type { ReadonlySandboxKind } from '../sandbox/sandbox.ts'
+import { relayProjectMcpSelection } from './run-mcp-launch-scope.ts'
+
+export type PreparedMcpRelayLaunch = {
+  loopback: McpRelayLoopback | null
+  relayAddress?: string
+  selection: ProjectMcpSelection | null
+}
+
+/** Start and apply the relay only when this launch will actually use srt. */
+export async function prepare(
+  kind: ReadonlySandboxKind,
+  runId: string,
+  runToken: string,
+  projectSelection: ProjectMcpSelection | null,
+): Promise<PreparedMcpRelayLaunch> {
+  if (
+    kind.sandbox !== 'srt' ||
+    !projectSelection ||
+    Object.keys(projectSelection.servers).length === 0
+  ) {
+    return {
+      loopback: null,
+      selection: projectSelection,
+    }
+  }
+  const relayed = relayProjectMcpSelection(projectSelection)
+  const loopback = await startMcpRelayLoopback(runId, runToken, relayed.hostServers)
+  return {
+    loopback,
+    relayAddress: new URL(loopback.url).host,
+    selection: relayed.selection,
+  }
+}
+
+/** Add only the relay address to the already-resolved worker environment. */
+export function env(
+  environment: Record<string, string>,
+  loopback: McpRelayLoopback | null,
+): Record<string, string> {
+  return {
+    ...environment,
+    ...(loopback ? { BOTTEGA_MCP_RELAY_URL: loopback.url } : {}),
+  }
+}

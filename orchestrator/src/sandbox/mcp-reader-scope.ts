@@ -17,12 +17,13 @@ import {
 export type ReaderProxyServer = {
   command: string
   args: string[]
+  env_vars?: readonly string[]
 }
 
 /** One project server shape a harness renderer accepts. */
 export type ProjectMcpServerEntry =
   | ReaderProxyServer
-  | { command: string; args: string[]; cwd: string }
+  | { command: string; args: string[]; cwd: string; env_vars?: readonly string[] }
   | { url: string }
 
 /** Build credential-free proxy launches for already-selected server names. */
@@ -55,6 +56,19 @@ export function projectProxyServers(
       },
     ]),
   )
+}
+
+/** Rewrite one proxy argv for the host relay, or reject an entry this producer did not build. */
+export function relayedProjectProxyArgs(
+  entry: ProjectMcpServerEntry,
+  server: string,
+): string[] | null {
+  if (!('command' in entry)) return null
+  const mcpIndex = entry.args.findIndex(
+    (value, index) => value === 'mcp' && entry.args[index + 1] === 'connect',
+  )
+  if (mcpIndex < 0 || entry.args[mcpIndex + 2] !== server) return null
+  return [...entry.args.slice(0, mcpIndex), 'mcp', 'relay', server]
 }
 
 export type ProjectMcpWithheld = {

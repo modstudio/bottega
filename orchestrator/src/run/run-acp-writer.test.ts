@@ -10,10 +10,10 @@ import {
   bindContract,
   checkpointContainment,
   confinementRoots,
-  disposeAskAfterStartup,
   prepareCheckpoint,
   runRoots,
 } from './run-acp-writer.ts'
+import { disposeStartupLoopback } from './startup-loopback.ts'
 
 // Codex's own sandbox denies loopback binding, so a review lens running this file there
 // skips the real-listener test; CI and the local gate can bind and always run it.
@@ -116,7 +116,7 @@ test.skipIf(sandboxDeniesLoopbackBinding)(
     const endpoint = startAskHttpEndpoint('missing-run', 'token')
     expect((await fetch(endpoint.url)).status).toBe(401)
 
-    await disposeAskAfterStartup(endpoint, false)
+    await disposeStartupLoopback(endpoint, false)
 
     await expect(fetch(endpoint.url)).rejects.toThrow()
   },

@@ -259,7 +259,6 @@ function reportRow(
     worktreePresent: true,
     projectPresent: true,
     override: input.sandboxOverride,
-    mcp,
     writingAcp,
   })
   const outer = kind.sandbox

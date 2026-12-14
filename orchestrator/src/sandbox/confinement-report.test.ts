@@ -79,18 +79,15 @@ test('a Grok reading job without MCP is reported as srt with env file and keycha
   expect(reported.loopback.reason).toContain('orchestrator has no denial')
 })
 
-test('a Grok reading job with MCP is reported as host with env file, keychain, and loopback open', () => {
+test('a Grok reading job with MCP is reported as srt with secrets denied and loopback open', () => {
   const reported = row(grok, 'reading', true)
   expect(reported.status).toBe('ok')
   if (reported.status !== 'ok') return
-  expect(reported.confinement).toEqual({
-    sandbox: 'host',
-    reason: 'MCP was requested; srt blocks MCP transports; run is unconfined',
-  })
-  expect(reported.envFile.access).toBe('open')
-  expect(reported.keychain.access).toBe('open')
+  expect(reported.confinement).toEqual({ sandbox: 'srt', reason: 'readonly sandbox candidate' })
+  expect(reported.envFile.access).toBe('denied')
+  expect(reported.keychain.access).toBe('denied')
   expect(reported.loopback.access).toBe('open')
-  expect(reported.keychain.reason).toBe('orchestrator has no denial')
+  expect(reported.keychain.reason).toBe('srt denyRead includes the login keychain')
 })
 
 test('a Grok writing job agrees with launch and is reported as srt', () => {
@@ -236,7 +233,7 @@ test('--json prints the row data and the text form names srt and a denied env fi
   expect(text.some((line) => line.includes('env-file') && line.includes('denied'))).toBe(true)
 })
 
-test('srt denies the env file even when the worker home links it; host reports the link as the reason it is open', () => {
+test('srt denies the env file even when the worker home links it, with or without MCP', () => {
   const srt = row(grok, 'reading', false)
   expect(srt.status).toBe('ok')
   if (srt.status !== 'ok') return
@@ -244,12 +241,12 @@ test('srt denies the env file even when the worker home links it; host reports t
     access: 'denied',
     reason: 'srt denyRead includes the operator env file; the worker-home link resolves to it',
   })
-  const host = row(grok, 'reading', true)
-  expect(host.status).toBe('ok')
-  if (host.status !== 'ok') return
-  expect(host.envFile).toEqual({
-    access: 'open',
-    reason: 'orchestrator has no denial; worker HOME links the operator env file',
+  const withMcp = row(grok, 'reading', true)
+  expect(withMcp.status).toBe('ok')
+  if (withMcp.status !== 'ok') return
+  expect(withMcp.envFile).toEqual({
+    access: 'denied',
+    reason: 'srt denyRead includes the operator env file; the worker-home link resolves to it',
   })
 })
 

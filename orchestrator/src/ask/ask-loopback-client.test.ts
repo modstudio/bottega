@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 import { createServer } from 'node:http'
 import type { Socket } from 'node:net'
+import { runLoopbackProxyConnectOptions } from '../loopback/run-loopback.ts'
 import {
   askHandshakeClosedError,
-  askProxyConnectOptions,
   decideAskLoopbackConnection,
   openAskLoopbackSocket,
   requireAskRunToken,
@@ -57,30 +57,30 @@ test('the connection decision refuses a non-loopback or non-tcp ask URL', () => 
 })
 
 test('CONNECT options carry the target and optional proxy credentials', () => {
-  expect(askProxyConnectOptions('http://localhost:8080', '127.0.0.1', 43127)).toEqual({
+  expect(runLoopbackProxyConnectOptions('http://localhost:8080', '127.0.0.1', 43127)).toEqual({
     host: 'localhost',
     port: 8080,
     method: 'CONNECT',
     path: '127.0.0.1:43127',
     headers: { Host: '127.0.0.1:43127' },
   })
-  expect(askProxyConnectOptions('http://worker:secret@127.0.0.1:8080', '127.0.0.1', 43127)).toEqual(
-    {
-      host: '127.0.0.1',
-      port: 8080,
-      method: 'CONNECT',
-      path: '127.0.0.1:43127',
-      headers: {
-        Host: '127.0.0.1:43127',
-        'Proxy-Authorization': `Basic ${Buffer.from('worker:secret').toString('base64')}`,
-      },
+  expect(
+    runLoopbackProxyConnectOptions('http://worker:secret@127.0.0.1:8080', '127.0.0.1', 43127),
+  ).toEqual({
+    host: '127.0.0.1',
+    port: 8080,
+    method: 'CONNECT',
+    path: '127.0.0.1:43127',
+    headers: {
+      Host: '127.0.0.1:43127',
+      'Proxy-Authorization': `Basic ${Buffer.from('worker:secret').toString('base64')}`,
     },
-  )
+  })
   expect(() =>
-    askProxyConnectOptions('http://alice:hunter2@proxy.test:8080', '127.0.0.1', 43127),
+    runLoopbackProxyConnectOptions('http://alice:hunter2@proxy.test:8080', '127.0.0.1', 43127),
   ).toThrow("Run the worker under SRT's network bridge")
   try {
-    askProxyConnectOptions('http://alice:hunter2@proxy.test:8080', '127.0.0.1', 43127)
+    runLoopbackProxyConnectOptions('http://alice:hunter2@proxy.test:8080', '127.0.0.1', 43127)
   } catch (error) {
     expect(String(error)).not.toMatch(/alice|hunter2/)
   }

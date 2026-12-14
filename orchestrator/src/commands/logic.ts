@@ -31,6 +31,7 @@ import { registerLaunchAgentRefreshCommand } from './launch-agent-refresh.ts'
 import { registerLensCommands } from './lens.ts'
 import { registerMachineJournalCommand } from './machine-journal.ts'
 import { registerMachineStorePathCommand } from './machine-store-path.ts'
+import { registerMcpRelayCommand } from './mcp-relay-command.ts'
 import { addRemovedAgentFlags, refuseRemovedAgentFlags } from './removed-agent-flags.ts'
 import { addRemovedRunFlags, refuseRemovedRunFlags } from './removed-run-flags.ts'
 import {
@@ -341,6 +342,7 @@ function registerMcpServers(program: Command): void {
     .action(async (server: string, options: { policy?: string; project?: string; tree?: string }) =>
       (await import('../mcp/mcp-connect.ts')).mcpConnectCommand(server, options),
     )
+  registerMcpRelayCommand(program)
   program
     .command('ask-server')
     .description('serve the worker question channel')

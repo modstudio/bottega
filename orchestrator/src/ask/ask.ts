@@ -30,7 +30,6 @@
  */
 
 import type { Database } from 'bun:sqlite'
-import { createServer, type Socket } from 'node:net'
 import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server'
 import { StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/stdio'
 import { z } from 'zod'
@@ -66,6 +65,7 @@ import { requestGateExecution } from '../gate/gate-run.ts'
 import { uncheckedChecksForGateExecution } from '../gate/worker-check-omissions.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import { LOCAL_LISTENER_IDLE_TIMEOUT_SECONDS } from '../local-listener.ts'
+import { startRunLoopbackServer } from '../loopback/run-loopback.ts'
 import { checkMessages, messageArchitect } from '../mailbox/mailbox.ts'
 import { scopeMcpToolCallers } from '../mcp/mcp-caller.ts'
 import { initialQuestionWaitingAt } from '../operator/operator-waiting.ts'
@@ -91,7 +91,7 @@ import { enableRunSchemaReload } from '../run/run-schema-reload-cause.ts'
 import { registerAskBoardTools } from './ask-board-tools.ts'
 import { writeAskServerFailure } from './ask-failure.ts'
 import { type AskLifecycle, askLifecycle, observeAskTransport } from './ask-lifecycle.ts'
-import { authenticateAskLoopbackSocket } from './ask-loopback-auth.ts'
+import { askLoopbackPreamble } from './ask-loopback-auth.ts'
 import { connectAskLoopback } from './ask-loopback-client.ts'
 import { preAnswerWorkerQuestion, preAnswerWorkerQuestions } from './jev-worker-question.ts'
 import { authenticatedWorkerRun } from './worker-auth.ts'
@@ -1036,43 +1036,24 @@ export function startAskHttpEndpoint(runId: string, token: string): AskLoopback 
  * The OS chooses the port, and the listener is bound only to loopback.
  */
 export async function startAskLoopback(runId: string, token: string): Promise<AskLoopback> {
-  const sockets = new Set<Socket>()
-  const server = createServer((socket) => {
-    sockets.add(socket)
-    let mcp: ReturnType<typeof serveStdio> | undefined
-    socket.once('close', () => {
-      sockets.delete(socket)
-      void mcp?.close()
-    })
-    void authenticateAskLoopbackSocket(socket, token).then((accepted) => {
-      if (!accepted || socket.destroyed) return
+  const loopback = await startRunLoopbackServer({
+    expectedToken: token,
+    label: WORKER_MCP_SERVER_NAME,
+    parsePreamble: askLoopbackPreamble,
+    onAuthenticatedSocket: (socket) => {
+      let mcp: ReturnType<typeof serveStdio> | undefined
+      socket.once('close', () => {
+        void mcp?.close()
+      })
       const askServer = createAskMcpServer(runId, token)
       mcp = serveStdio(() => askServer, {
         transport: observeAskTransport(new StdioServerTransport(socket, socket), runId),
       })
-      socket.resume()
-    })
+    },
   })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      server.off('error', reject)
-      resolve()
-    })
-  })
-  const address = server.address()
-  if (!address || typeof address === 'string') {
-    server.close()
-    throw new Error(`${WORKER_MCP_SERVER_NAME} loopback did not receive a TCP port`)
-  }
   return {
     kind: 'stdio-loopback',
-    url: `tcp://127.0.0.1:${address.port}`,
-    close: () =>
-      new Promise<void>((resolve) => {
-        for (const socket of sockets) socket.destroy()
-        server.close(() => resolve())
-      }),
+    ...loopback,
   }
 }
 

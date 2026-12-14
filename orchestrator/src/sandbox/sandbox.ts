@@ -415,6 +415,7 @@ export function writerProfile(input: {
   runtimeDir: string
   scratchDir: string
   askAddress: string
+  relayAddress?: string
   project: Project
   registeredProjects: readonly Project[]
   agent: string
@@ -444,6 +445,7 @@ export function writerProfile(input: {
       allowedDomains: [
         ...profile.network.allowedDomains.filter((entry) => !broadLoopback.has(entry)),
         input.askAddress,
+        ...(input.relayAddress ? [input.relayAddress] : []),
         ...gateAddresses,
       ],
       allowLocalBinding: false,
@@ -580,7 +582,6 @@ export function selectReadonlySandboxKind(input: {
   worktreePresent: boolean
   projectPresent: boolean
   override?: string
-  mcp?: boolean
   writingAcp?: boolean
 }): ReadonlySandboxKind {
   if (!isSandboxCandidate(input)) {
@@ -610,13 +611,6 @@ export function selectReadonlySandboxKind(input: {
       missingRoot: false,
     }
   }
-  if (input.mcp) {
-    return {
-      sandbox: 'host',
-      reason: 'MCP was requested; srt blocks MCP transports; run is unconfined',
-      missingRoot: false,
-    }
-  }
   if (!input.worktreePresent) {
     return { sandbox: 'srt', reason: null, missingRoot: true }
   }
@@ -635,24 +629,26 @@ export function selectReadonlySandbox(input: {
   override?: string
   path?: string
   baseUrl?: string | null
-  mcp?: boolean
   mcpAllowlist?: string[]
   environment?: ConfigEnvironment
   writingAcp?: boolean
   askAddress?: string
+  relayAddress?: string
   sharedReader?: boolean
   socketDenyPaths?: readonly string[]
+  kind?: ReadonlySandboxKind
 }): SandboxSelection {
-  const kind = selectReadonlySandboxKind({
-    agent: input.agent,
-    readsRepo: input.readsRepo,
-    writesRepo: input.writesRepo,
-    worktreePresent: Boolean(input.worktree),
-    projectPresent: Boolean(input.project),
-    override: input.override,
-    mcp: input.mcp,
-    writingAcp: input.writingAcp,
-  })
+  const kind =
+    input.kind ??
+    selectReadonlySandboxKind({
+      agent: input.agent,
+      readsRepo: input.readsRepo,
+      writesRepo: input.writesRepo,
+      worktreePresent: Boolean(input.worktree),
+      projectPresent: Boolean(input.project),
+      override: input.override,
+      writingAcp: input.writingAcp,
+    })
   if (kind.missingRoot) {
     throw new Error(
       `${input.writesRepo ? 'writing ACP' : input.readsRepo ? 'readonly repository' : 'no-repo'} sandbox refusal: ` +
@@ -677,6 +673,7 @@ export function selectReadonlySandbox(input: {
         runtimeDir: input.runtimeDir,
         scratchDir: input.scratchDir,
         askAddress: input.askAddress,
+        relayAddress: input.relayAddress,
         project: input.project,
         registeredProjects: input.registeredProjects,
         agent: input.agent,

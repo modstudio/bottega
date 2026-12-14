@@ -4,6 +4,51 @@
 import type { Database } from 'bun:sqlite'
 import { db } from '../database/db.ts'
 import { resolveBase } from '../git/git-environment.ts'
+import { resolveNewTreeBase } from '../worktree/trunk-base-choice.ts'
+import { readOnlyBaseProjectPath } from './run-project-context.ts'
+
+/** Validate and resolve the launch base shared by reader and writer dispatch. */
+export function prepareRunBase(input: {
+  job: string
+  base?: string
+  automaticFailover?: boolean
+  readsRepo: boolean
+  writesRepo: boolean
+  resumeWorktreePresent: boolean
+  resumeReadOnlyBase?: string
+  reviewCommit?: string
+  carry?: boolean
+  cwd: string
+  projectName?: string
+  resumeParent?: string
+  launchBase?: string
+}): string | null {
+  if (input.base) {
+    const internalRepositoryFailover = input.automaticFailover && input.readsRepo
+    if (input.job !== 'implement' && input.job !== 'fix' && !internalRepositoryFailover) {
+      throw new Error('--base is only valid for the implement and fix jobs')
+    }
+  }
+  const readOnlyBase =
+    input.readsRepo && !input.writesRepo && !input.resumeWorktreePresent
+      ? resolveNewTreeBase({
+          cwd: input.cwd,
+          ref: input.resumeReadOnlyBase ?? input.reviewCommit ?? input.base ?? null,
+          carry: Boolean(input.carry),
+          automaticFailover: input.automaticFailover,
+          registeredProjectPath: readOnlyBaseProjectPath(input.projectName, input.cwd),
+        })
+      : null
+  if (shouldResolveRunBase(input.base, readOnlyBase)) {
+    resolveRunBase({
+      cwd: input.cwd,
+      base: input.base,
+      resumeParent: input.resumeParent,
+      launchBase: input.launchBase,
+    })
+  }
+  return readOnlyBase
+}
 
 export function shouldResolveRunBase(
   base: string | undefined,

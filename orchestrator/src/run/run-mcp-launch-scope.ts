@@ -17,8 +17,12 @@ import {
   projects,
   workerGrantedDeclaredServers,
 } from '../project/projects.ts'
-import { codexProjectServersFromSelection } from '../sandbox/codex-mcp-scope.ts'
-import { projectProxyServers } from '../sandbox/mcp-reader-scope.ts'
+import { type CodexMcpScope, codexProjectServersFromSelection } from '../sandbox/codex-mcp-scope.ts'
+import {
+  type ProjectMcpServerEntry,
+  projectProxyServers,
+  relayedProjectProxyArgs,
+} from '../sandbox/mcp-reader-scope.ts'
 import {
   type HeaderMismatchDiagnostic,
   headerMismatchFindings,
@@ -33,7 +37,11 @@ import {
   writerWithheld,
 } from '../sandbox/project-mcp-scope.ts'
 import { codexMcpMode } from './run-mcp-mode.ts'
-import { grokReaderServersForRun, projectMcpServerName } from './run-worker-home.ts'
+import {
+  grokReaderServersForRun,
+  projectMcpServerName,
+  type WorkerMcpLaunch,
+} from './run-worker-home.ts'
 
 const PROJECT_MCP_UNSUPPORTED_WRITER_ADVICE =
   'only codex and grok CLI writers, and ACP sessions, receive proxied project servers; use one of those launches or declare the server without inline credentials'
@@ -185,6 +193,66 @@ export function projectSelectionForLaunch(
   return usingMcp ? selection : null
 }
 
+const MCP_RELAY_ENV_VARS = [
+  'BOTTEGA_MCP_RELAY_URL',
+  'BOTTEGA_RUN_TOKEN',
+  'HTTP_PROXY',
+  'http_proxy',
+  'NO_PROXY',
+  'no_proxy',
+] as const
+
+export type RelayedProjectMcpSelection = {
+  selection: ProjectMcpSelection
+  hostServers: Record<string, { command: string; args: string[] }>
+}
+
+/** Replace selected host MCP commands with the credential-free in-sandbox relay client. */
+export function relayProjectMcpSelection(
+  selection: ProjectMcpSelection,
+): RelayedProjectMcpSelection {
+  const servers: ProjectMcpSelection['servers'] = Object.create(null)
+  const hostServers: Record<string, { command: string; args: string[] }> = Object.create(null)
+  for (const [name, entry] of Object.entries(selection.servers)) {
+    const relayArgs = relayedProjectProxyArgs(entry, name)
+    if (!('command' in entry) || !relayArgs) {
+      servers[name] = entry
+      continue
+    }
+    hostServers[name] = { command: entry.command, args: [...entry.args] }
+    servers[name] = {
+      command: entry.command,
+      args: relayArgs,
+      env_vars: MCP_RELAY_ENV_VARS,
+    }
+  }
+  return { selection: { ...selection, servers } as ProjectMcpSelection, hostServers }
+}
+
+export type WorkerMcpLaunchScope = WorkerMcpLaunch & {
+  config: Record<string, McpServerConfig>
+  codex: CodexMcpScope | null
+  grok: Record<string, ProjectMcpServerEntry> | null
+  serverName: string | null
+  allowlist: string[]
+  credentialLines: string[]
+}
+
+/** Apply one relay rewrite without splitting ownership of launch-scope fields. */
+export function withRelayedSelection(
+  scope: WorkerMcpLaunchScope,
+  selection: ProjectMcpSelection | null,
+  harnessAgent: string,
+  transport: string,
+): WorkerMcpLaunchScope {
+  return {
+    ...scope,
+    projectSelection: selection,
+    codex: codexProjectServersFromSelection(selection, harnessAgent, transport),
+    grok: scope.grok && selection ? selection.servers : null,
+  }
+}
+
 /**
  * The withheld scope line a launch needs, or null. Only a transport or harness
  * that renders the selection itself can leave a worker without the servers it
@@ -231,7 +299,7 @@ export async function workerMcpLaunchScope(input: {
   callerCwd: string
   cwd: string
   connection: { server: string } | null
-}) {
+}): Promise<WorkerMcpLaunchScope> {
   const harness = input.agent.harness ?? input.agent.name
   const writerProxy = writerProxyRoute(harness, input.transport)
   const {

@@ -12,6 +12,11 @@ const module = (file: string, allowed: string[]): McpModule => ({
 })
 
 export const mcpModules: McpModule[] = [
+  module('orchestrator/src/commands/mcp-relay-command.ts', [
+    'commander',
+    '../../../shared/brand.ts',
+    '../mcp/mcp-relay.ts',
+  ]),
   module('orchestrator/src/mcp/mcp-server-runtime.ts', [
     '../../../shared/brand.ts',
     '../../../shared/config-store-read.ts',
@@ -199,6 +204,11 @@ export const mcpModules: McpModule[] = [
     './mcp-tool-list.ts',
     './mcp-upstream-runtime.ts',
     './mcp-worker-access.ts',
+  ]),
+  module('orchestrator/src/mcp/mcp-relay.ts', [
+    '../../../shared/bounded-process.ts',
+    '../loopback/run-loopback.ts',
+    './mcp-probe.ts',
   ]),
   module('orchestrator/src/mcp/mcp-reader-policy.ts', []),
   module('orchestrator/src/mcp/mcp-worker-access.ts', [

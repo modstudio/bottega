@@ -23,6 +23,8 @@ recognised = "recognised"
 unrecognised = "unrecognised"
 # Relace is an OpenRouter provider named in agent request settings.
 relace = "relace"
+# `thr` is a board notice's truncated session label, as in `hook-thr`.
+thr = "thr"
 
 [default.extend-identifiers]
 # Generated SQL statement hashes are exact exemption keys.

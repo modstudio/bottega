@@ -1,5 +1,13 @@
 export const runModuleSpecs = [
   {
+    file: 'orchestrator/src/run/run-preflight.ts',
+    allowed: [
+      '../dispatch/dispatch-preflight.ts',
+      '../review/review-target.ts',
+      './run-options.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/sandbox/checkout-cli-freshness.ts',
     allowed: [
       'node:fs',
@@ -94,6 +102,21 @@ export const runModuleSpecs = [
       './run-mcp-mode.ts',
       './run-worker-home.ts',
     ],
+  },
+  {
+    file: 'orchestrator/src/run/run-mcp-relay-launch.ts',
+    allowed: [
+      '../mcp/mcp-relay.ts',
+      '../sandbox/codex-mcp-scope.ts',
+      '../sandbox/mcp-reader-scope.ts',
+      '../sandbox/project-mcp-scope.ts',
+      '../sandbox/sandbox.ts',
+      './run-mcp-launch-scope.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/run/startup-loopback.ts',
+    allowed: [],
   },
   {
     file: 'orchestrator/src/run/stopped-worktree-decision.ts',
