@@ -54,6 +54,7 @@ import {
   type EarlierStepRunEvidence,
   judgingObligationRefusal,
   type LandedEarlierStepRunEvidence,
+  outcomeWaiverFacts,
   type StepRunObligation,
   type WorkflowRunChainEvidence,
 } from './workflow-run-obligation.ts'
@@ -631,7 +632,7 @@ function floorIsMet(
     return taskOpenWithNotesMet(evidence, workflowKey, floor.requirePullRequest, PLATFORM_SLUG)
   if (floor.kind === 'descendants-closed')
     return (
-      taskMet(floor, evidence) &&
+      (taskMet(floor, evidence) || evidence.task?.statusCategory === 'done') &&
       (evidence.descendants ?? []).every(
         (task) => task.statusCategory === 'done' || task.statusCategory === 'dropped',
       )
@@ -1009,7 +1010,10 @@ export function decideFloorSatisfaction(input: FloorSatisfactionInput): FloorDec
     workflowKey: input.workflowKey,
     cursorNumber: input.cursorNumber,
     selectedFloors: input.floors.map((floor) => floor.kind),
-    metWaiverFacts: input.evidence.metDispatchWaiverFacts ?? [],
+    metWaiverFacts: [
+      ...(input.evidence.metDispatchWaiverFacts ?? []),
+      ...outcomeWaiverFacts(input.step, input.evidence),
+    ],
     step: input.step,
     dispatchRuns: input.evidence.dispatchRuns,
     earlierStepRuns: input.evidence.earlierStepRuns,

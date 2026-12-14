@@ -14,7 +14,12 @@ export type WorkflowRunChainEvidence = {
 export type EarlierStepRunEvidence = { number: number; stepSlug: string }
 export type LandedEarlierStepRunEvidence = EarlierStepRunEvidence & { prNumber: number }
 
-export const dispatchWaiverFacts = ['no-lens-owed', 'no-accepted-findings'] as const
+export const dispatchWaiverFacts = [
+  'no-lens-owed',
+  'no-accepted-findings',
+  'architect-fix',
+  'no-ship',
+] as const
 export type DispatchWaiverFact = (typeof dispatchWaiverFacts)[number]
 
 export type StepRunObligation = {
@@ -23,10 +28,36 @@ export type StepRunObligation = {
   dispatch?: 'required'
   dispatchWaivedBy?: DispatchWaiverFact[]
   judges?: string[]
+  /** The outcome this close names, when it names one; outcome-bound waivers read it. */
+  closeOutcome?: string
 }
 
 export function isApplyFindingsStep(step: StepRunObligation): boolean {
   return step.dispatchWaivedBy?.includes('no-accepted-findings') ?? false
+}
+
+type OutcomeWaiverEvidence = {
+  task?: { statusCategory: string | null }
+  artifacts?: readonly { artifact: { ref: string; exists: boolean } }[]
+}
+
+/**
+ * Waiver facts that the closing outcome and its evidence establish. architect-fix needs a recorded
+ * review read (already validated at the branch tip when it was resolved); no-ship needs the task
+ * read back as done.
+ */
+export function outcomeWaiverFacts(
+  step: StepRunObligation | undefined,
+  evidence: OutcomeWaiverEvidence,
+): DispatchWaiverFact[] {
+  const outcome = step?.closeOutcome
+  if (outcome !== 'architect-fix' && outcome !== 'no-ship') return []
+  if (!step?.dispatchWaivedBy?.includes(outcome)) return []
+  if (outcome === 'no-ship') return evidence.task?.statusCategory === 'done' ? [outcome] : []
+  const read = (evidence.artifacts ?? []).some(
+    ({ artifact }) => artifact.exists && artifact.ref.startsWith('review-read:'),
+  )
+  return read ? [outcome] : []
 }
 
 export type WorkflowRunObligationInput = {

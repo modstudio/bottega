@@ -415,7 +415,7 @@ async function closeFloorsForStep(
     await applyFloorDecision(
       row,
       floors,
-      currentStep,
+      outcome === undefined ? currentStep : { ...currentStep, closeOutcome: outcome },
       evidence,
       ports,
       advance.ordinal === null,
