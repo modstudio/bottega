@@ -18,9 +18,10 @@ import {
 } from './mcp-probe.ts'
 
 test('MCP observation ignores reply words and completed non-minted tools', () => {
+  const replyText = { kind: 'text', text: 'I called ping and received pong' }
   expect(
     mcpToolCallsObservable([
-      { kind: 'text', text: 'I called ping and received pong' },
+      replyText,
       { kind: 'tool', title: 'shell', toolKind: 'execute', status: 'completed' },
       {
         kind: 'tool',
@@ -35,6 +36,13 @@ test('MCP observation ignores reply words and completed non-minted tools', () =>
 
 test('MCP observation accepts each native minted ping event shape only after completion', () => {
   const completed = { status: 'completed' as const }
+  const grokCompletion = {
+    kind: 'tool',
+    phase: 'update' as const,
+    title: 'grok-1',
+    toolCallId: 'grok-1',
+    ...completed,
+  }
   expect(
     mcpToolCallsObservable([
       { kind: 'tool', title: 'ping', toolKind: 'mcp', server: 'minted', ...completed },
@@ -43,7 +51,7 @@ test('MCP observation accepts each native minted ping event shape only after com
   expect(
     mcpToolCallsObservable([
       { kind: 'tool', title: 'ping', toolKind: 'ping', toolCallId: 'grok-1' },
-      { kind: 'tool', phase: 'update', title: 'grok-1', toolCallId: 'grok-1', ...completed },
+      grokCompletion,
     ]),
   ).toBe(true)
   expect(
