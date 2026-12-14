@@ -79,6 +79,14 @@ export async function runtimeConfigValueText(
   return (await runtimeConfigValue(path, input, selectors)).value
 }
 
+/** Read a config value for an already resolved stable project identity. */
+export async function runtimeConfigValueTextForProject(
+  path: string,
+  project: ConfigProject,
+): Promise<string> {
+  return (await configStoreFor(configClient()).getConfig(path, project)).value
+}
+
 export type OptionalConfigResolution = { state: 'absent' } | { state: 'resolved'; value: string }
 
 export async function runtimeOptionalConfigValue(

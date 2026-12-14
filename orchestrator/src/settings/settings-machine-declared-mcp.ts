@@ -12,9 +12,19 @@ import { stableMcpServers } from '../setup/setup-mcp.ts'
 
 const MCP_HEADERS_HELPER = `${PLATFORM_SLUG} mcp headers`
 
-export type DeclaredMcpProject = Pick<Project, 'name' | 'path'> & {
+export type DeclaredMcpOwner = {
+  recordId: string
+  spaceId: string | null
+  name: string
   declarations: McpServerDeclaration[]
 }
+
+export type DeclaredMcpOwnerInput = Omit<DeclaredMcpOwner, 'recordId' | 'spaceId'> & {
+  recordId?: string
+  spaceId?: string | null
+}
+
+export type DeclaredMcpProject = DeclaredMcpOwnerInput & Pick<Project, 'path'>
 
 export type HarnessMcpStorePlan = {
   managedNames: string[]
@@ -36,8 +46,13 @@ export type HarnessMcpStorePlan = {
 }
 
 /** Read register projects into the renderer's declaration shape in one place. */
-export function declaredMcpProjectsOf(projects: readonly Project[]): DeclaredMcpProject[] {
+export function declaredMcpProjectsOf(
+  projects: readonly Project[],
+  projectSpaces: Readonly<Record<string, string | null>> = {},
+): DeclaredMcpProject[] {
   return projects.map((project) => ({
+    recordId: project.recordId,
+    spaceId: projectSpaces[project.name] ?? null,
     name: project.name,
     path: project.path,
     declarations: project.settings.mcp?.servers ?? [],
@@ -51,21 +66,99 @@ export type DeclaredMcpPlacement = {
   codex: McpServerDeclaration[]
 }
 
-export type OwnedDeclaredMcpServer = { owner: string; server: McpServerDeclaration }
+export type OwnedDeclaredMcpServer = { owner: DeclaredMcpOwner; server: McpServerDeclaration }
 
-export type SelectedDeclaredMcpServers = { renderable: OwnedDeclaredMcpServer[] }
+type DeclaredMcpSelectionRefusal = {
+  name: string
+  detail: string
+  blockedServerNames: string[]
+}
+
+export type SelectedDeclaredMcpServers = {
+  owners: DeclaredMcpOwner[]
+  renderable: OwnedDeclaredMcpServer[]
+  refused: DeclaredMcpSelectionRefusal[]
+}
+
+function ownerLabel(owner: DeclaredMcpOwner): string {
+  return `${owner.name} (space ${owner.spaceId ?? 'local'})`
+}
+
+function ownerOf(input: DeclaredMcpOwnerInput): DeclaredMcpOwner {
+  return {
+    ...input,
+    recordId: input.recordId ?? `local:${input.name}`,
+    spaceId: input.spaceId ?? null,
+  }
+}
 
 /** Select every declaration once for shared placement across harnesses. */
 export function selectDeclaredMcpServers(
-  projects: readonly DeclaredMcpProject[],
+  inputs: readonly DeclaredMcpOwnerInput[],
 ): SelectedDeclaredMcpServers {
-  const selected: SelectedDeclaredMcpServers = { renderable: [] }
-  for (const { name: owner, declarations } of projects) {
+  const projects = inputs.map(ownerOf)
+  const refused: DeclaredMcpSelectionRefusal[] = []
+  const duplicateProjectNames = new Set(
+    projects
+      .filter(
+        (owner, index) =>
+          projects.findIndex((candidate) => candidate.name === owner.name) !== index,
+      )
+      .map(({ name }) => name),
+  )
+  for (const name of duplicateProjectNames) {
+    const owners = projects.filter((owner) => owner.name === name)
+    refused.push({
+      name,
+      detail: `project name ${JSON.stringify(name)} is shared by ${owners.map(ownerLabel).join(', ')}; that project's declarations were not rendered`,
+      blockedServerNames: [
+        ...new Set(owners.flatMap(({ declarations }) => declarations.map(({ name }) => name))),
+      ],
+    })
+  }
+  const candidates: OwnedDeclaredMcpServer[] = []
+  for (const owner of projects) {
+    if (duplicateProjectNames.has(owner.name)) continue
+    const { declarations } = owner
     for (const server of declarations) {
-      selected.renderable.push({ owner, server })
+      candidates.push({ owner, server })
     }
   }
-  return selected
+  const duplicateServerNames = new Set(
+    candidates
+      .filter(
+        ({ server }, index) =>
+          candidates.findIndex((candidate) => candidate.server.name === server.name) !== index,
+      )
+      .map(({ server }) => server.name),
+  )
+  for (const name of duplicateServerNames) {
+    const owners = candidates.filter(({ server }) => server.name === name).map(({ owner }) => owner)
+    refused.push({
+      name,
+      detail: `MCP server ${JSON.stringify(name)} is declared by ${owners.map(ownerLabel).join(', ')}; that server was not rendered`,
+      blockedServerNames: [name],
+    })
+  }
+  return {
+    owners: [...projects],
+    renderable: candidates.filter(({ server }) => !duplicateServerNames.has(server.name)),
+    refused,
+  }
+}
+
+/** Hosted declarations extend the machine register while replacing the same hosted project. */
+export function selectMachineDeclaredMcpServers(
+  local: readonly DeclaredMcpOwnerInput[],
+  hosted: readonly DeclaredMcpOwnerInput[],
+): SelectedDeclaredMcpServers {
+  const normalizedHosted = hosted.map(ownerOf)
+  const normalizedLocal = local.map(ownerOf)
+  const hostedIds = new Set(normalizedHosted.map(({ recordId }) => recordId))
+  return selectDeclaredMcpServers([
+    ...normalizedHosted,
+    ...normalizedLocal.filter(({ recordId }) => !hostedIds.has(recordId)),
+  ])
 }
 
 function isPlatformCheckout(project: DeclaredMcpProject, platformProject: string): boolean {
@@ -89,7 +182,8 @@ export function declaredMcpPlacement(
         .filter(
           ({ owner, server }) =>
             server.sessions === 'project' &&
-            (owner === project.name || isPlatformCheckout(project, platformProject)),
+            (owner.recordId === (project.recordId ?? `local:${project.name}`) ||
+              isPlatformCheckout(project, platformProject)),
         )
         .map(({ server }) => server),
     })),
@@ -225,8 +319,14 @@ function removeClaudeProjectShadows(
     }
     const config = readJson(path)
     config.mcpServers = mergeManagedServerMap(config.mcpServers, managed, {})
-    const changed = writeIfChanged(path, stableJson(config), check)
-    return [{ target: `MCP claude project ${path}`, changed }]
+    const rendered = stableJson(config)
+    const changed = writeIfChanged(path, rendered, check)
+    return [
+      {
+        target: `MCP claude project ${path}`,
+        changed,
+      },
+    ]
   })
 }
 

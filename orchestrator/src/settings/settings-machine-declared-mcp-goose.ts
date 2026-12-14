@@ -23,7 +23,7 @@ function gooseDeclaredMcpEntry({ owner, server }: OwnedDeclaredMcpServer): JsonO
     type: 'stdio',
     name: server.name,
     cmd: PLATFORM_SLUG,
-    args: ['mcp', 'connect', server.name, '--policy', 'reader', '--project', owner],
+    args: ['mcp', 'connect', server.name, '--policy', 'reader', '--project', owner.name],
     enabled: true,
     timeout: 300,
     description: `Managed by ${PLATFORM_NAME}`,
