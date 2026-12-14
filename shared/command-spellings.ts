@@ -444,6 +444,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'score recalibrate',
   'session',
   'session adopt',
+  'session brief',
   'session close-out',
   'session heartbeat-start',
   'session help',

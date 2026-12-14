@@ -6,6 +6,7 @@ architect session lifecycle
 
 - [bottega session](#bottega-session)
 - [bottega session adopt](#bottega-session-adopt)
+- [bottega session brief](#bottega-session-brief)
 - [bottega session close-out](#bottega-session-close-out)
 - [bottega session heartbeat-start](#bottega-session-heartbeat-start)
 - [bottega session help](#bottega-session-help)
@@ -24,6 +25,7 @@ architect session lifecycle
 ### Related
 
 - [bottega session adopt](./session.md#bottega-session-adopt)
+- [bottega session brief](./session.md#bottega-session-brief)
 - [bottega session close-out](./session.md#bottega-session-close-out)
 - [bottega session heartbeat-start](./session.md#bottega-session-heartbeat-start)
 - [bottega session help](./session.md#bottega-session-help)
@@ -44,6 +46,20 @@ take over another session's run chains; an owner whose process cannot be establi
 - `--reason <text>`: record why this session is taking ownership
 - `--cut-off`: adopt when every owner process is gone but last_seen is recent
 - `--json`: write the adoption report as JSON
+
+### Related
+
+- [bottega session](./session.md#bottega-session)
+
+## bottega session brief
+
+**Synopsis:** `bottega session brief <session>`
+
+write one live session's resume brief without resuming that session
+
+Use before this machine sleeps or restarts. The live harness publication is the open-session authority; today that registry publishes Claude Code sessions only. Refuses an unknown session, missing presence project/current task, empty inputs, agent failure, or document-write failure; each refusal names the command or state change that clears it.
+
+Example: bottega session brief 01234567-89ab-cdef-0123-456789abcdef
 
 ### Related
 

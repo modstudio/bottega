@@ -35,7 +35,7 @@ A long architect session loses its thread at a `/clear` or a compaction, so "whe
 
 A resume brief is a doc at `scope = resume`, `subject = <project>`, `slug = <epic>`. Status lives in the body's frontmatter, not in the address — a consumed brief keeps the same name so it stays readable. Frontmatter keys: `status` (`open` | `consumed`); `epic` or `task`, holding a tracker key (the epic's key, or the task's key when the work has no epic); `project`; `written` (ISO `8601`); `consumed` (ISO `8601`, absent while open). Writing an open brief refuses one without these keys or a `NEXT ACTION` line, or one that names a scratch location (`orchestrator/src/doc/doc-resume-write.ts`).
 
-**Writing.** At a task or epic boundary, draft the brief **in the conversation as markdown**, and write it only after the user approves. Never draft-then-store-then-show; the approval must precede the write. Writes go through `set_doc`.
+**Writing.** At a task or epic boundary, draft the brief **in the conversation as markdown**, and write it only after the user approves. Never draft-then-store-then-show; the approval must precede the write. Writes go through `set_doc`. The one exception is a brief that `bottega session brief` writes for a session that cannot be asked, before a machine sleeps or restarts: it carries `written_without_session: true`, may be stored without approval, and the user agrees before its body is read at the next start.
 
 **Brief contents.** A brief carries only what the next session needs to take over the work. Keep a line only if the next session would act differently without it:
 - the epic and where it stands now;

@@ -592,7 +592,7 @@ function listResultArtifacts(
   else for (const file of files.sort()) presentation.log(file)
 }
 
-function utf8Tail(text: string, bytes: number): string {
+export function utf8Tail(text: string, bytes: number): string {
   const encoded = Buffer.from(text)
   if (encoded.byteLength <= bytes) return text
   let start = encoded.byteLength - bytes

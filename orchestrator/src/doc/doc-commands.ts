@@ -39,6 +39,7 @@ import { type ConsumeDocHandoff, handleDocConsumeCommand } from './doc-consume-c
 import type { DocHistoryPresentation } from './doc-history-source.ts'
 import { reorderDocs } from './doc-order-service.ts'
 import { removeReadDoc } from './doc-removal-service.ts'
+import { readOpenResumes } from './doc-resume-list.ts'
 import { searchDocs } from './doc-search-service.ts'
 import { setDocFromCommand } from './doc-set-source-files.ts'
 import { docWriteMissRefusal } from './doc-write-miss.ts'
@@ -49,7 +50,6 @@ import {
   exportDocs,
   importDocs,
   lintStoredDoc,
-  readOpenResumes,
   restoreDoc,
   setDocStatus,
   signedInDocOwner,
@@ -974,7 +974,9 @@ async function handleResumesDocCommand(
   if (flags.has('json')) presentation.log(JSON.stringify(result))
   else {
     for (const row of result.open)
-      presentation.log(`${row.slug.padEnd(24)} ${row.title.padEnd(24)} ${row.age}`)
+      presentation.log(
+        `${row.slug.padEnd(24)} ${row.title.padEnd(24)} ${row.age}${row.writtenWithoutSession ? ' without-session' : ''}`,
+      )
     for (const row of result.unreadable)
       presentation.error(`unreadable resume brief ${row.slug}: ${row.reason}`)
   }

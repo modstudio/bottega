@@ -7,6 +7,7 @@ const RESUME_FRONTMATTER_KEYS = [
   'task',
   'project',
   'written',
+  'written_without_session',
   'consumed',
   'consumed_by',
 ] as const

@@ -3,7 +3,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { readMachineValue } from '../../../shared/machine-config.ts'
 import { resolveStatePaths } from '../../../shared/state-directory.ts'
@@ -15,8 +15,8 @@ import { listContextItems } from '../doc/context-item-store.ts'
 import { readDoc } from '../doc/doc-authoritative-read.ts'
 import {
   readTranscriptRows,
-  readTranscriptSessionId,
-  transcriptSources,
+  type TranscriptSource,
+  transcriptSourcesBySession,
 } from '../metric/transcript-reader.ts'
 import { isClosedStageState } from '../record/record-task-flow-contract.ts'
 import { runArtifactsDir, runScratchDir } from '../run/run-artifacts.ts'
@@ -351,7 +351,7 @@ function validatedSince(input: LossInput): number | null {
   return since
 }
 
-type Source = ReturnType<typeof transcriptSources>[number]
+type Source = TranscriptSource
 
 async function transcriptRowsForSession(
   sessionId: string,
@@ -368,20 +368,6 @@ async function transcriptRowsForSession(
     allRows.push(...rows)
   }
   return allRows
-}
-
-async function sourcesBySession(root: string, selectedIds: string[] | null) {
-  const sources = transcriptSources(root, 'throw')
-  const selected = selectedIds ? new Set(selectedIds) : null
-  const bySession = new Map<string, Source[]>()
-  for (const source of sources) {
-    const sessionId = basename(source.file, '.jsonl')
-    if (selected && !selected.has(sessionId)) continue
-    const recorded = await readTranscriptSessionId(source)
-    if (recorded !== sessionId) continue
-    bySession.set(sessionId, [...(bySession.get(sessionId) ?? []), source])
-  }
-  return bySession
 }
 
 async function outputBoundary(
@@ -507,7 +493,7 @@ export async function sessionLosses(input: LossInput): Promise<SessionLossResult
   const since = validatedSince(input)
   const root = readMachineValue('hub.transcript_root')
   if (!root) throw new Error('cannot read transcript directory hub.transcript_root: path is empty')
-  const bySession = await sourcesBySession(root, input.all ? null : input.sessions)
+  const bySession = await transcriptSourcesBySession(root, input.all ? null : input.sessions)
   for (const sessionId of input.sessions) {
     if (!bySession.has(sessionId))
       throw new Error(`named session ${sessionId} has no transcript under ${root}`)

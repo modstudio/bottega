@@ -7,7 +7,8 @@ import { consumeDoc, removeDoc, setDoc } from '../../test/fixtures/docs.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { parseResumeFrontmatter, resumeAge } from './doc-resume-frontmatter.ts'
-import { readOpenResumes, restoreDoc } from './docs.ts'
+import { readOpenResumeAtAddress, readOpenResumes } from './doc-resume-list.ts'
+import { restoreDoc } from './docs.ts'
 
 const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '')
 const knownRepository = repositoryRoot
@@ -108,6 +109,61 @@ describe('scoped operator docs', () => {
     expect(resumeAge(now - 60_000, now)).toBe('1m')
     expect(resumeAge(now - 3600_000, now)).toBe('1h')
     expect(resumeAge(now - 86_400_000, now)).toBe('1d')
+  })
+
+  test('readOpenResumes carries the written-without-session mark', async () => {
+    upsertProject({
+      recordId: newRecordId(),
+      name: 'known',
+      path: knownRepository,
+      stack: null,
+      canon: true,
+      settings: {},
+    })
+    await setDoc({
+      scope: 'resume',
+      subject: 'known',
+      slug: 'external-brief',
+      title: 'External brief',
+      body: `${resumeBody('open').replace('written:', 'written_without_session: true\nwritten:')}`,
+    })
+
+    expect((await readOpenResumes(knownRepository)).open).toContainEqual(
+      expect.objectContaining({ slug: 'external-brief', writtenWithoutSession: true }),
+    )
+  })
+
+  test('open resume address lookup distinguishes absent, unmarked, and externally marked briefs', async () => {
+    upsertProject({
+      recordId: newRecordId(),
+      name: 'known',
+      path: knownRepository,
+      stack: null,
+      canon: true,
+      settings: {},
+    })
+    expect(await readOpenResumeAtAddress('known', 'lookup-absent')).toBeNull()
+    await setDoc({
+      scope: 'resume',
+      subject: 'known',
+      slug: 'lookup-unmarked',
+      title: 'Unmarked brief',
+      body: resumeBody('open'),
+    })
+    await setDoc({
+      scope: 'resume',
+      subject: 'known',
+      slug: 'lookup-marked',
+      title: 'Marked brief',
+      body: resumeBody('open').replace('written:', 'written_without_session: true\nwritten:'),
+    })
+
+    expect(await readOpenResumeAtAddress('known', 'lookup-unmarked')).toEqual({
+      writtenWithoutSession: false,
+    })
+    expect(await readOpenResumeAtAddress('known', 'lookup-marked')).toEqual({
+      writtenWithoutSession: true,
+    })
   })
 
   test('parseResumeFrontmatter returns null only without a block and skips unreadable lines', () => {

@@ -154,12 +154,29 @@ function registerHeartbeatStart(session: Command): void {
     })
 }
 
+function registerBrief(session: Command): void {
+  session
+    .command('brief <session>')
+    .description(
+      `write one live session's resume brief without resuming that session\n\nUse before this machine sleeps or restarts. The live harness publication is the open-session authority; today that registry publishes Claude Code sessions only. Refuses an unknown session, missing presence project/current task, empty inputs, agent failure, or document-write failure; each refusal names the command or state change that clears it.\n\nExample: ${PLATFORM_SLUG} session brief 01234567-89ab-cdef-0123-456789abcdef`,
+    )
+    .allowExcessArguments(false)
+    .action(async (sessionId) => {
+      const { writeSessionBrief } = await import('../session/session-brief.ts')
+      const result = await writeSessionBrief(sessionId)
+      log(
+        `wrote resume brief ${result.brief.subject}/${result.brief.slug} without session ${sessionId}`,
+      )
+    })
+}
+
 export function register(program: Command): void {
   const session = program.command('session').description('manage the calling architect session')
   registerStatus(session)
   registerReport(session)
   registerStart(session)
   registerHeartbeatStart(session)
+  registerBrief(session)
   session
     .command('losses')
     .description('measure losses around Claude transcript compaction boundaries')

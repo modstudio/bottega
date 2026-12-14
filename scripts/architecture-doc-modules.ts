@@ -20,6 +20,12 @@ export const privateDocImports = [
 ] as const
 
 export const docModules: DocModule[] = [
+  module('orchestrator/src/doc/doc-resume-list.ts', [
+    '../project/projects.ts',
+    './doc-authoritative-read.ts',
+    './doc-resume-frontmatter.ts',
+    './doc-resume-write.ts',
+  ]),
   module('orchestrator/src/doc/doc-space-selection.ts', []),
   module('orchestrator/src/doc/doc-write-space.ts', [
     '../../../shared/record-space-membership.ts',
@@ -204,8 +210,8 @@ export const docModules: DocModule[] = [
     './context-write-adapter.ts',
     './context-brief-format.ts',
     './doc-context-write.ts',
+    './doc-resume-list.ts',
     './doc-subjects.ts',
-    './docs.ts',
     './doc-read-store.ts',
   ]),
   module('orchestrator/src/doc/context-brief-format.ts', ['node:path']),
