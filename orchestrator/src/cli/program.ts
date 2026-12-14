@@ -59,6 +59,7 @@ import { register as registerSubjects } from '../commands/subjects.ts'
 import { drainStdout, setRawArgv, write } from '../commands/support.ts'
 import { register as registerSync } from '../commands/sync.ts'
 import { register as registerTestSubstance } from '../commands/test-substance.ts'
+import { register as registerTunnels } from '../commands/tunnels.ts'
 import { DB_PATH, dbSourcePath, withReadOnlyDatabaseAccess } from '../database/db.ts'
 import { recordSessionHostPressure } from '../host-pressure/host-pressure-service.ts'
 import { classifyRunIdentifier } from '../run/run-identifier.ts'
@@ -135,6 +136,7 @@ registerSetup(program)
 registerSpare(program)
 registerSync(program)
 registerTestSubstance(program)
+registerTunnels(program)
 
 const callerDispatch = installCliCallerDispatch(program)
 

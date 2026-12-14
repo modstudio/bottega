@@ -3,6 +3,7 @@
 
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import { gitToplevel, inspectCheckout, resolvedPathsEqual } from '../../../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import {
@@ -202,6 +203,7 @@ export function refreshStepContext(input: {
   branch: string
   head: string
   owner: RefreshOwner | null
+  browserHost?: string
 }): StepContext {
   const { owner } = input
   if (!owner?.snapshot) {
@@ -216,6 +218,7 @@ export function refreshStepContext(input: {
         main: input.main,
         label: '',
         treeExists: true,
+        browserHost: input.browserHost,
       }),
     }
   }
@@ -230,6 +233,7 @@ export function refreshStepContext(input: {
       main: input.main,
       label: orchRunLabelForRun(owner.rootRunId),
       treeExists: true,
+      browserHost: input.browserHost,
       allocations: owner.snapshot.allocations,
       compose: input.recipe.compose
         ? { projectName: input.projectName, rootRunId: owner.rootRunId }
@@ -362,6 +366,7 @@ function refreshWorktree(target: ReturnType<typeof registeredRefreshTarget>): st
       branch,
       head: git(['rev-parse', 'HEAD'], treeRoot),
       owner,
+      browserHost: readMachineValue('machine.browser_host'),
     }),
     runStep,
   )

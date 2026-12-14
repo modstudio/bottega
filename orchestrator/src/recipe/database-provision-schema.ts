@@ -66,7 +66,7 @@ export const databaseAllocationSchema = strictObject({
     .string()
     .min(1)
     .describe(
-      'Claimed database name. Templates may use only {branch} {name} {base} {key} {seed} {path} {main} {index}; include {index} when simultaneous worktrees could otherwise collide.',
+      'Claimed database name. Templates may use only {branch} {name} {base} {key} {seed} {path} {main} {index} {browser_host}; include {index} when simultaneous worktrees could otherwise collide.',
     ),
   provision: provisionSchema.optional(),
 }).superRefine((allocation, context) => {

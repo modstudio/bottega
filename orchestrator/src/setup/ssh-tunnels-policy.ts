@@ -2,6 +2,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 
 export const SSH_TUNNEL_SYSTEMD_PREFIX = `${PLATFORM_SLUG}-tunnel-`
 export const SSH_TUNNEL_LAUNCHD_PREFIX = 'com.user.tunnel.'
+export const TUNNEL_PAC_PORT = 1090
+export const TUNNEL_PAC_LAUNCHD_LABEL = 'com.user.tunnel-pac'
+export const TUNNEL_PAC_SYSTEMD_UNIT = `${PLATFORM_SLUG}-tunnel-pac.service`
+export const TUNNEL_PAC_URL = `http://127.0.0.1:${TUNNEL_PAC_PORT}/proxy.pac`
 
 export type SshTunnel = { alias: string; name: string; socksPort: number }
 
@@ -85,6 +89,10 @@ function systemdQuote(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 }
 
+export function renderTunnelPacSystemdUnit(argv: readonly string[]): string {
+  return `[Unit]\nDescription=${PLATFORM_SLUG} tunnel proxy auto-configuration server\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart=${argv.map(systemdQuote).join(' ')}\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`
+}
+
 export function renderTunnelSystemdUnit(tunnel: ResolvedSshTunnel): string {
   return `[Unit]\nDescription=${PLATFORM_SLUG} SOCKS tunnel to ${tunnel.name}\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart=${tunnelSshArgv(tunnel).map(systemdQuote).join(' ')}\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`
 }
@@ -95,6 +103,31 @@ function xml(value: string): string {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
+}
+
+export function renderTunnelPacLaunchdPlist(argv: readonly string[]): string {
+  const args = argv.map((arg) => `    <string>${xml(arg)}</string>`).join('\n')
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${TUNNEL_PAC_LAUNCHD_LABEL}</string>\n  <key>ProgramArguments</key>\n  <array>\n${args}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>30</integer>\n</dict>\n</plist>\n`
+}
+
+export type AutomaticProxyService = { name: string; url: string }
+export type AutomaticProxyAction =
+  | { kind: 'set'; name: string }
+  | { kind: 'leave'; name: string; url: string }
+  | { kind: 'clear'; name: string }
+
+/** Decide ownership changes without consulting networksetup or machine state. */
+export function automaticProxyActions(
+  services: readonly AutomaticProxyService[],
+  desired: boolean,
+  previousUrl: string,
+): AutomaticProxyAction[] {
+  return services.flatMap((service): AutomaticProxyAction[] => {
+    if (!desired) return service.url === TUNNEL_PAC_URL ? [{ kind: 'clear', name: service.name }] : []
+    if (!service.url || service.url === TUNNEL_PAC_URL || service.url === previousUrl)
+      return [{ kind: 'set', name: service.name }]
+    return [{ kind: 'leave', name: service.name, url: service.url }]
+  })
 }
 
 export function renderTunnelLaunchdPlist(tunnel: ResolvedSshTunnel): string {

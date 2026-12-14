@@ -425,6 +425,12 @@ export const ROUTES = (
     { command: ['machine', 'post-update'], owner: 'orch', argv: ['post-update'], hidden: true },
     { command: ['machine', 'store-path'], owner: 'orch', argv: ['store-path'], hidden: true },
     {
+      command: ['machine', 'tunnels', 'serve-pac'],
+      owner: 'orch',
+      argv: ['tunnels', 'serve-pac'],
+      hidden: true,
+    },
+    {
       command: ['machine', 'launch-agents', 'refresh'],
       owner: 'orch',
       argv: ['launch-agents', 'refresh'],

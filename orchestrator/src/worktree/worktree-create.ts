@@ -1,6 +1,7 @@
 // concern: worktree-create
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { readMachineValue } from '../../../shared/machine-config.ts'
 import { assertBranchRefMayBeCreated } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db } from '../database/db.ts'
@@ -34,6 +35,7 @@ export function worktreeCreateVariables(
   key: string | undefined,
   seed: string | undefined,
   base: string,
+  browserHost = 'localhost',
 ) {
   const branch =
     existingBranch ??
@@ -45,6 +47,7 @@ export function worktreeCreateVariables(
     seed: seed ?? '',
     key: key ?? '',
     path: '',
+    browser_host: browserHost,
   }
 }
 
@@ -336,6 +339,7 @@ function createWithToolUnlocked(
   requestedBranch?: string,
   templateBaseRef?: string,
 ): Worktree {
+  const browserHost = readMachineValue('machine.browser_host')
   // The project's own naming rule wins where it has one. `orch/<id>` is fine
   // where nothing enforces a convention and is refused outright where something
   // does — imposing our name on a repository whose tooling reads branch names
@@ -364,6 +368,7 @@ function createWithToolUnlocked(
       claimRecipePort,
       requestedBranch,
       projectName,
+      browserHost,
     )
   }
   // A base is a commit; the branch is cut there even without a {base} template slot.
@@ -375,6 +380,7 @@ function createWithToolUnlocked(
     key,
     seed,
     templateBaseRef ?? base,
+    browserHost,
   )
   const { branch, name } = vars
   const r = runGuardedCreateTool(tool, vars, repoRoot, detached, existingBranch)
@@ -540,6 +546,7 @@ function createWithoutCommand(
   claimRecipePort?: ClaimRecipePort,
   requestedBranch?: string,
   projectName = '(unregistered)',
+  browserHost = 'localhost',
 ): Worktree {
   if (tool.recipePath) {
     return createTrackedRecipe({
@@ -552,6 +559,7 @@ function createWithoutCommand(
       detached,
       existingBranch,
       projectName,
+      browserHost,
       ...recipeWorktreeIdentity(tool, repoRoot, runId, key, existingBranch, requestedBranch),
       attribute: (worktree) => attributeWorktree(worktree, runId, record),
       verify: verifyFreshWorktree,
