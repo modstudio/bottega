@@ -34,9 +34,12 @@ function renderNamedClaudeTokenDoctor(
   fact: ClaudeSigninDoctorFact & { token: string },
 ): ClaudeSigninDoctorReport {
   const resolved = fact.tokenResolved === true
-  const lines = [`claude token ${fact.token} · ${resolved ? 'resolved' : 'missing'}`]
+  const state = resolved ? 'resolved' : fact.probeError ? 'unchecked' : 'missing'
+  const lines = [`claude token ${fact.token} · ${state}`]
   if (fact.installation !== 'installed') lines.push(`  ${PLATFORM_SLUG} machine setup apply`)
-  if (!resolved) lines.push(`  ${namedClaudeTokenSetCommand(fact.token)}`)
+  if (state === 'unchecked')
+    lines.push(`  could not check: ${fact.probeError}; retry ${PLATFORM_SLUG} machine doctor`)
+  if (state === 'missing') lines.push(`  ${namedClaudeTokenSetCommand(fact.token)}`)
   return { lines, failed: fact.installation !== 'installed' || !resolved }
 }
 

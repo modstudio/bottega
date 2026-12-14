@@ -348,7 +348,23 @@ test('apply refuses a failed token probe with the retry remedy', async () => {
 test('apply refuses a missing named token with its exact account-scope remedy', async () => {
   await expect(
     applyClaudeSignin(null, { HOME: temporaryRoot() }, null, 'personal', false),
-  ).rejects.toThrow(`${PLATFORM_SLUG} config set claude-code/personal/token --account --type token`)
+  ).rejects.toThrow(
+    `claude-code/personal/token is not stored; machine.claude_token names personal; store it with ${PLATFORM_SLUG} config set claude-code/personal/token --account --type token`,
+  )
+})
+
+test('apply reports a failed named-token probe as retryable, not as a missing token', async () => {
+  await expect(
+    applyClaudeSignin(
+      null,
+      { HOME: temporaryRoot() },
+      'record service unavailable',
+      'personal',
+      false,
+    ),
+  ).rejects.toThrow(
+    `could not check claude-code/personal/token: record service unavailable; retry ${PLATFORM_SLUG} machine setup apply`,
+  )
 })
 
 test('plan fact is off by default and selects the platform before another project', async () => {

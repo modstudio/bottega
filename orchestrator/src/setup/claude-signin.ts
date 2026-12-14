@@ -22,7 +22,7 @@ import {
   CLAUDE_OAUTH_ENV_NAME,
   claudeOAuthCredentialSetCommand,
   claudeTokenChoice,
-  namedClaudeTokenSetCommand,
+  namedClaudeTokenMissing,
 } from '../agent/claude-oauth-token.ts'
 import {
   type OptionalConfigResolution,
@@ -356,13 +356,13 @@ export async function applyClaudeSignin(
   tokenResolved: boolean | null = null,
 ): Promise<{ status: 'applied' | 'unchanged'; message: string | null }> {
   const choice = claudeTokenChoice(token ?? '')
-  if (choice.kind === 'named' && tokenResolved !== true)
-    throw new Error(namedClaudeTokenSetCommand(choice.name))
   if (probeError) {
     throw new Error(
       `could not check ${choice.path}: ${probeError}; retry ${PLATFORM_SLUG} machine setup apply`,
     )
   }
+  if (choice.kind === 'named' && tokenResolved !== true)
+    throw new Error(namedClaudeTokenMissing(choice.name))
   if (choice.kind === 'project' && !project) throw new Error(claudeOAuthCredentialSetCommand())
   const home = environment.HOME
   if (!home)

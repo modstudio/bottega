@@ -125,4 +125,22 @@ test('doctor reports a named token without deferring to login mode', () => {
     ],
     failed: true,
   })
+
+  expect(
+    renderClaudeSigninDoctor({
+      enabled: true,
+      installation: 'installed',
+      token: 'personal',
+      tokenResolved: false,
+      signIn: 'none',
+      loginEnds: null,
+      probeError: 'record service unavailable',
+    }),
+  ).toEqual({
+    lines: [
+      'claude token personal · unchecked',
+      `  could not check: record service unavailable; retry ${PLATFORM_SLUG} machine doctor`,
+    ],
+    failed: true,
+  })
 })

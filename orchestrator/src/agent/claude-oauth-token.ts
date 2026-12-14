@@ -46,6 +46,10 @@ export function claudeTokenChoice(settingValue: string): ClaudeTokenChoice {
   }
 }
 
+export function namedClaudeTokenMissing(name: string): string {
+  return `${claudeTokenChoice(name).path} is not stored; machine.claude_token names ${name}; store it with ${namedClaudeTokenSetCommand(name)}`
+}
+
 export function namedClaudeTokenSetCommand(name: string): string {
   return `${PLATFORM_SLUG} config set ${claudeTokenChoice(name).path} --account --type token`
 }
@@ -75,7 +79,7 @@ function resolvedClaudeToken(
   choice: ClaudeTokenChoice,
 ): string | undefined {
   if (result.state === 'resolved') return result.value
-  if (choice.kind === 'named') throw new Error(namedClaudeTokenSetCommand(choice.name))
+  if (choice.kind === 'named') throw new Error(namedClaudeTokenMissing(choice.name))
   return undefined
 }
 
