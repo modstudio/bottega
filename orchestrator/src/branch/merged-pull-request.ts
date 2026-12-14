@@ -9,6 +9,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.ts'
 import type { GitHubTokenEnvironment } from '../config/github-token.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { forkPoint } from '../lineage/lineage-git.ts'
 import type { Project } from '../project/projects.ts'
 
 export const GH_MERGED_PR_LIMIT = 1000
@@ -342,8 +343,12 @@ export function pullRequestNameCheck<T extends PullRequestHead>(
       continue
     }
     try {
-      const mergeBase = git(project.path, 'merge-base', branchTip, pullRequest.headRefOid)
-      if (mergeBase === branchTip) return { pullRequest, containsTip: true }
+      const mergeBase = forkPoint(project.path, branchTip, pullRequest.headRefOid)
+      if (mergeBase.kind === 'cannot-tell') {
+        failure ??= `PR #${pullRequest.number} head containment check failed: ${mergeBase.reason}; establish it with ${mergeBase.establishingCommand}`
+        continue
+      }
+      if (mergeBase.commit === branchTip) return { pullRequest, containsTip: true }
       mismatch = pullRequest
     } catch (error) {
       if (error instanceof BoundExceededError) throw error

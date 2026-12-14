@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError, budgetForArgv } from '../../../shared/call-budgets.ts'
 import { db, writableDb } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { forkPoint, isAncestor } from '../lineage/lineage-git.ts'
 
 export { type GitRefObservation, observeGitRef } from '../git/git-environment.ts'
 
@@ -307,7 +308,11 @@ function branchReportFor(
   let newlyRecordedLandings: RecordedLandingReport[] = []
   let wouldRecordLandings: AutomaticLandingPreview[] = []
   let observations: string[] = []
-  const trunkTip = resolveLandingTrunkTip(trunk, (args) => git(project.path, ...args))
+  const trunkTip = resolveLandingTrunkTip(
+    trunk,
+    (args) => git(project.path, ...args),
+    (ancestor, descendant) => isAncestor(project.path, ancestor, descendant),
+  )
   const minted = new Map<string, Map<string, RunRow[]>>()
   const protectedRuns = new Map<string, RunRow[]>()
   for (const run of runs) {
@@ -449,14 +454,15 @@ function observeOtherBranchProof(input: OtherBranchReportInput): OtherBranchProo
     const landedByName = nameCheck && 'pullRequest' in nameCheck && nameCheck.containsTip
     const nameCheckFailed = nameCheck && 'error' in nameCheck
     if (!landedByName && !nameCheckFailed && commitsNotOnTrunk > 0) {
-      const mergeBase = git(project.path, 'merge-base', input.trunkTip, detail.tip)
-      patchEquivalent = taskBranchPatchEquivalent({
-        cwd: project.path,
-        trunkTip: input.trunkTip,
-        branchTip: detail.tip,
-        mergeBase,
-        commitMessage: `orchestrator branch report ${branch}`,
-      })
+      const mergeBase = forkPoint(project.path, input.trunkTip, detail.tip)
+      if (mergeBase.kind === 'found')
+        patchEquivalent = taskBranchPatchEquivalent({
+          cwd: project.path,
+          trunkTip: input.trunkTip,
+          branchTip: detail.tip,
+          mergeBase: mergeBase.commit,
+          commitMessage: `orchestrator branch report ${branch}`,
+        })
       const key = taskKeyToken(branch, project.settings.keyPrefixes ?? [])
       if (!patchEquivalent && key) {
         commitCheck = pullRequestCommitCheck(

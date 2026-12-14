@@ -6,6 +6,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { BoundExceededError } from '../../../shared/call-budgets.ts'
 import { db } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import type { Project } from '../project/projects.ts'
 import { projects } from '../project/projects.ts'
 import { readBranchLandingRecords } from './branch-landing-records.ts'
@@ -112,7 +113,11 @@ function observeProject(
   const trunk = project.settings.trunk?.trim()
   if (!trunk) return []
   const branches = localBranches(project)
-  const trunkTip = resolveLandingTrunkTip(trunk, (args) => git(project.path, ...args))
+  const trunkTip = resolveLandingTrunkTip(
+    trunk,
+    (args) => git(project.path, ...args),
+    (ancestor, descendant) => isAncestor(project.path, ancestor, descendant),
+  )
   return candidates.flatMap((candidate) => {
     const tip = branches.get(candidate.branch)
     if (!tip) return [{ ...candidate, branchExists: false, landed: false }]

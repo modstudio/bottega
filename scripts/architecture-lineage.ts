@@ -9,13 +9,8 @@ export type LineageCoverageRule = {
 /** Frozen call-site manifest: additions must enter through orchestrator/src/lineage. */
 export const lineageCoverageArchitectureRule = {
   moduleRoot: 'orchestrator/src/lineage/',
-  baselineSites: 56,
+  baselineSites: 50,
   mergeBaseSites: {
-    'orchestrator/src/branch/branch-proof-observer.ts': 1,
-    'orchestrator/src/branch/branch-trunk-tip.ts': 1,
-    'orchestrator/src/branch/branches.ts': 1,
-    'orchestrator/src/branch/merged-pull-request.ts': 1,
-    'orchestrator/src/branch/task-branch.ts': 2,
     'orchestrator/src/landing-tree/release-observation.ts': 1,
     'orchestrator/src/pull-request/pr-merge.ts': 1,
     'orchestrator/src/pull-request/pr-release-admission.ts': 1,
@@ -115,9 +110,9 @@ export function lineageCoverageViolations(
         `${file}: lineage coverage decisions may not add local release-ledger reads outside ${rule.moduleRoot}`,
       )
   }
-  if (sites > rule.baselineSites)
+  if (sites !== rule.baselineSites)
     violations.push(
-      `lineage coverage ancestry sites grew from baseline ${rule.baselineSites} to ${sites}`,
+      `lineage coverage ancestry sites differ from baseline ${rule.baselineSites}: found ${sites}`,
     )
   return { violations, sites, files }
 }
