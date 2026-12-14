@@ -3,11 +3,9 @@
 
 import { startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readMachineValue } from '../../../shared/machine-config.ts'
 import {
   CLAUDE_OAUTH_ENV_NAME,
   claudeOAuthCredentialSetCommand,
-  claudeTokenChoice,
   namedClaudeTokenSetCommand,
 } from '../agent/claude-oauth-token.ts'
 import { type Project, projects as registeredProjects } from '../project/projects.ts'
@@ -91,12 +89,10 @@ async function claudeSigninDoctorReport(
   environment: Record<string, string | undefined> = process.env,
   probeLogin: LoginProbe = storedLoginProbe,
 ): Promise<ClaudeSigninDoctorReport> {
-  const choice = claudeTokenChoice(readMachineValue('machine.claude_token', environment))
-  const enabled =
-    choice.kind === 'named' || readMachineValue('machine.claude_token_signin', environment) === 'on'
-  if (!enabled)
+  const plan = await gatherClaudeSigninPlanFact(projects, environment)
+  if (!plan.enabled)
     return renderClaudeSigninDoctor({
-      enabled,
+      enabled: false,
       installation: null,
       token: null,
       tokenResolved: null,
@@ -104,10 +100,9 @@ async function claudeSigninDoctorReport(
       loginEnds: null,
       probeError: null,
     })
-  const plan = await gatherClaudeSigninPlanFact(projects, environment)
-  const login = choice.kind === 'project' ? probeLogin() : { signedIn: false, ends: null }
+  const login = plan.token ? { signedIn: false, ends: null } : probeLogin()
   return renderClaudeSigninDoctor({
-    enabled,
+    enabled: true,
     installation: await inspectClaudeSigninInstallation(plan.project, environment, plan.token),
     token: plan.token,
     tokenResolved: plan.tokenResolved,

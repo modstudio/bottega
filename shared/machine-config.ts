@@ -14,6 +14,7 @@ import { patch as patchToml } from '@decimalturn/toml-patch'
 import { AUTONOMY_PRESETS, AUTONOMY_STAGES, AUTONOMY_VALUES } from './autonomy.ts'
 import { PLATFORM_SLUG } from './brand.ts'
 import { type ConfigEnvironment, resolveConfigRoot } from './config-directory.ts'
+import { CREDENTIAL_SLUG_PATTERN } from './credential.ts'
 import {
   DELEGATION_MODES,
   DELEGATION_SETTING_KEYS,
@@ -51,10 +52,17 @@ function machineIdValidation(value: string | number): string | null {
   return typeof value === 'string' && MACHINE_ID.test(value) ? null : 'value must be a UUID'
 }
 
+/** The name whose path is the project-mode token path claude-code/oauth/token. */
+const CLAUDE_PROJECT_TOKEN_NAME = 'oauth'
+
 function claudeTokenValidation(value: string | number): string | null {
-  return typeof value === 'string' && (value === '' || /^[a-z0-9][a-z0-9-]{0,31}$/.test(value))
+  if (typeof value !== 'string') return 'value must be a token name'
+  if (value === '') return null
+  if (value === CLAUDE_PROJECT_TOKEN_NAME)
+    return `${CLAUDE_PROJECT_TOKEN_NAME} names the project token path; choose another name`
+  return value.length <= 32 && CREDENTIAL_SLUG_PATTERN.test(value)
     ? null
-    : 'value must be empty or a lowercase token name of at most 32 letters, numbers, and hyphens'
+    : 'value must be empty or a token name of at most 32 lowercase letters and numbers, joined by single hyphens'
 }
 
 /**

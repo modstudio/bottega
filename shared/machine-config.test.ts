@@ -133,11 +133,12 @@ describe('machine config resolution', () => {
       expect(readMachineValue('machine.claude_token', env)).toBe('')
       setMachineValue('machine.claude_token', 'personal-2', env)
       expect(readMachineValue('machine.claude_token', env)).toBe('personal-2')
-      expect(() => setMachineValue('machine.claude_token', 'Personal/token', env)).toThrow(
-        'value must be empty or a lowercase token name',
-      )
-      expect(() => setMachineValue('machine.claude_token', 'a'.repeat(33), env)).toThrow(
-        'value must be empty or a lowercase token name',
+      for (const name of ['Personal/token', 'a'.repeat(33), 'personal-', 'a--b'])
+        expect(() => setMachineValue('machine.claude_token', name, env)).toThrow(
+          'value must be empty or a token name',
+        )
+      expect(() => setMachineValue('machine.claude_token', 'oauth', env)).toThrow(
+        'oauth names the project token path',
       )
     } finally {
       rmSync(root, { recursive: true, force: true })
