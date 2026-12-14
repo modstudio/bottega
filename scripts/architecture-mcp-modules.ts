@@ -219,6 +219,7 @@ export const mcpModules: McpModule[] = [
     '../jobs/jobs.ts',
     '../project/projects.ts',
     '../run/run-identifier.ts',
+    '../run/run-tree.ts',
   ]),
   module('orchestrator/src/mcp/mcp-upstream-runtime.ts', [
     'node:fs',

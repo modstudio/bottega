@@ -3,6 +3,7 @@
 import { isDatabaseLocked } from '../../../shared/database-lock-refusal.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
 import { appendRunEvent } from '../events.ts'
+import { runTreeSql } from '../run/run-tree.ts'
 import { fileWorkerNote, type WorkerNoteRun } from './worker-note.ts'
 import {
   type WorkerNoteOutcome,
@@ -41,7 +42,7 @@ function claim(runId: string): PendingNote | null {
 function runFacts(runId: string): WorkerNoteRun {
   const row = db()
     .query(
-      `SELECT r.number AS id,r.record_id,p.name AS project,p.path AS project_path,COALESCE(r.worktree,r.cwd) AS tree,
+      `SELECT r.number AS id,r.record_id,p.name AS project,p.path AS project_path,${runTreeSql('r')} AS tree,
               r.branch,r.session_id,r.head_commit
        FROM run r JOIN project p ON p.record_id=r.project_record_id WHERE r.record_id=?`,
     )

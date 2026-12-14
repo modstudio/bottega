@@ -326,6 +326,7 @@ export const ROOT_TEST_FILES = [
   'scripts/check-record-sql-pool.test.ts',
   'scripts/check-outbox-serialization.test.ts',
   'scripts/check-outbox-insert-site.test.ts',
+  'scripts/check-run-tree-choice.test.ts',
   'scripts/check-record-request-headers.test.ts',
   'scripts/check-task-single-read.test.ts',
   'scripts/check-register-task-reads.test.ts',

@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import type { ReviewLensInputStatus } from '../database/review-lens-input-artifact.ts'
 import type { Project } from '../project/projects.ts'
 import { applicableReviewForChange, type ReviewPlan } from '../review-funnel/review-funnel-tier.ts'
+import { runTree } from '../run/run-tree.ts'
 import type { ApplicableReview } from './review-applicability.ts'
 import type { LensProvenanceSubjectFacts } from './review-lens-provenance.ts'
 import { reviewLineage } from './review-lineage-store.ts'
@@ -106,9 +107,11 @@ export function provenanceSubjectFacts(row: {
     // A malformed recorded provenance cannot establish either subject claim.
   }
   const treeInspected = treeInspectedPath(provenanceString(provenance.tree_inspected))
-  const runTree = row.worktree ?? row.cwd
+  const selectedRunTree = runTree(row)
   const [canonicalInspected, canonicalRun] =
-    treeInspected && runTree ? canonicalTreePair(treeInspected, runTree) : [treeInspected, runTree]
+    treeInspected && selectedRunTree
+      ? canonicalTreePair(treeInspected, selectedRunTree)
+      : [treeInspected, selectedRunTree]
   return {
     recorded: true,
     treeInspected: canonicalInspected,

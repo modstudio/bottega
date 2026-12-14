@@ -88,6 +88,7 @@ import {
   restoreRunAfterQuestionRefusal,
 } from '../run/run-question-readiness.ts'
 import { enableRunSchemaReload } from '../run/run-schema-reload-cause.ts'
+import { runTreeSql } from '../run/run-tree.ts'
 import { registerAskBoardTools } from './ask-board-tools.ts'
 import { writeAskServerFailure } from './ask-failure.ts'
 import { type AskLifecycle, askLifecycle, observeAskTransport } from './ask-lifecycle.ts'
@@ -586,7 +587,7 @@ function workerNoteRun(runId: string): WorkerNoteRun {
   const row = db()
     .query(
       `SELECT r.number AS id,r.record_id,p.name AS project,p.path AS project_path,
-              COALESCE(r.worktree,r.cwd) AS tree,r.branch,
+              ${runTreeSql('r')} AS tree,r.branch,
               r.session_id,r.head_commit
          FROM run r JOIN project p ON p.record_id=r.project_record_id WHERE r.record_id=?`,
     )

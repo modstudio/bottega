@@ -87,6 +87,10 @@ export const runModuleSpecs = [
     allowed: [],
   },
   {
+    file: 'orchestrator/src/run/run-tree.ts',
+    allowed: [],
+  },
+  {
     file: 'orchestrator/src/run/run-mcp-launch-scope.ts',
     allowed: [
       '../../../shared/brand.ts',

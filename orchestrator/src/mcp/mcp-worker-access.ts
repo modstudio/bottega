@@ -13,6 +13,7 @@ import {
   workerGrantedDeclaredServers,
 } from '../project/projects.ts'
 import { resolveRunIdentifierOrNull } from '../run/run-identifier.ts'
+import { runTreeSql } from '../run/run-tree.ts'
 
 export type WorkerMcpRun = {
   id: string
@@ -39,7 +40,7 @@ function recordedRun(identifier: string): WorkerMcpRun | null {
   if (!id) return null
   const row = database
     .query(
-      `SELECT r.record_id AS id,r.number,p.name AS project,COALESCE(r.worktree,r.cwd) AS tree,
+      `SELECT r.record_id AS id,r.number,p.name AS project,${runTreeSql('r')} AS tree,
               r.job,r.branch,r.minted_branch
        FROM run r JOIN project p ON p.record_id=r.project_record_id WHERE r.record_id=?`,
     )
@@ -98,9 +99,9 @@ function recordedProjectTrees(name: string): string[] {
   return (
     db()
       .query(
-        `SELECT COALESCE(r.worktree,r.cwd) AS tree FROM run r
+        `SELECT ${runTreeSql('r')} AS tree FROM run r
          JOIN project p ON p.record_id=r.project_record_id
-         WHERE p.name=? AND COALESCE(r.worktree,r.cwd) IS NOT NULL`,
+         WHERE p.name=? AND ${runTreeSql('r')} IS NOT NULL`,
       )
       .all(name) as Array<{ tree: string }>
   ).map(({ tree }) => tree)

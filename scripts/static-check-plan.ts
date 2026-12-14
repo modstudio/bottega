@@ -186,6 +186,7 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
   script('scripts/check-record-sql-pool.ts', run),
   script('scripts/check-outbox-serialization.ts', run),
   script('scripts/check-outbox-insert-site.ts', run),
+  script('scripts/check-run-tree-choice.ts', run),
   script('scripts/check-record-request-headers.ts', run),
   script('scripts/check-task-single-read.ts', run),
   script('scripts/check-register-task-reads.ts', run),

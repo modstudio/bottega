@@ -390,6 +390,7 @@ export const pullRequestModuleSpecs = [
       '../database/review-lens-input-artifact.ts',
       '../project/projects.ts',
       '../review-funnel/review-funnel-tier.ts',
+      '../run/run-tree.ts',
       './review-applicability.ts',
       './review-lens-provenance.ts',
       './review-lineage-store.ts',
