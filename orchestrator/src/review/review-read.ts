@@ -103,7 +103,7 @@ export function requireBranchRunOwner(
 ): string {
   if (!caller)
     throw new Error(
-      `${PLATFORM_SLUG} review read is reserved for the branch run owner; ${callerIdentityRefusal(callerIdentity(), 'record an architect read')}; ${reviewReadRemedy({})}`,
+      `${PLATFORM_SLUG} review read is reserved for the branch run owner; ${callerIdentityRefusal(callerIdentity(), 'record an architect read')}`,
     )
   const owner = branchRunOwnerSession(database, project, branch)
   if (!owner) return caller
@@ -123,7 +123,7 @@ export function recordArchitectRead(
   const deps = { ...defaultDeps, ...suppliedDeps }
   if (process.env.BOTTEGA_DEPTH !== undefined) {
     throw new Error(
-      `${PLATFORM_SLUG} review read is reserved for architect sessions; BOTTEGA_DEPTH is set; ${reviewReadRemedy({})}`,
+      `${PLATFORM_SLUG} review read is reserved for architect sessions; BOTTEGA_DEPTH is set`,
     )
   }
   const note = input.note.trim()
