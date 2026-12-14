@@ -147,9 +147,7 @@ test('an unsettled writer uses the all-sessions caller retry command', async () 
   scheduled[1]!()
 
   const result = await resultPromise
-  expect(result.missing[0]!.reason).toContain(
-    `then retry ${PLATFORM_SLUG} session brief --all`,
-  )
+  expect(result.missing[0]!.reason).toContain(`then retry ${PLATFORM_SLUG} session brief --all`)
 })
 
 test('listing and missing-file failures become diagnostics instead of throws', async () => {

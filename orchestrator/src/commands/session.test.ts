@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Command, CommanderError } from 'commander'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
@@ -94,13 +95,13 @@ test('session brief requires exactly one of a session or --all', async () => {
   const neither = await runRegisteredCommand(['session', 'brief'])
   expect(neither).toMatchObject({ code: 1 })
   expect(neither.output).toContain(
-    'choose exactly one form: bottega session brief <session> or bottega session brief --all',
+    `choose exactly one form: ${PLATFORM_SLUG} session brief <session> or ${PLATFORM_SLUG} session brief --all`,
   )
 
   const both = await runRegisteredCommand(['session', 'brief', 'session-a', '--all'])
   expect(both).toMatchObject({ code: 1 })
   expect(both.output).toContain(
-    'choose exactly one form: bottega session brief <session> or bottega session brief --all',
+    `choose exactly one form: ${PLATFORM_SLUG} session brief <session> or ${PLATFORM_SLUG} session brief --all`,
   )
 })
 

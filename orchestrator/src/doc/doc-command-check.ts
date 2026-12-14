@@ -46,11 +46,8 @@ export function docCommandRefusal(
   findings: readonly UnknownCommandMention[],
 ): string | null {
   if (scope !== 'machine') return customerGuideCommandRefusal(findings)
-  if (!findings.length) return null
   return (
-    `refusing machine document write; unknown command mention${findings.length === 1 ? '' : 's'}:\n` +
-    findings.map(({ mention }) => `- ${mention}`).join('\n') +
-    `\ncleared by: correct the named mentions; ${PLATFORM_SLUG} --help lists the commands`
+    customerGuideCommandRefusal(findings)?.replace('customer guide', 'machine document') ?? null
   )
 }
 
