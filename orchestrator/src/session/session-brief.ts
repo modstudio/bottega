@@ -17,6 +17,9 @@ import { reapHarnessSessions } from '../harness-session/harness-session.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import { transcriptSourcesBySession } from '../metric/transcript-reader.ts'
 import { detach } from '../run/run-dispatch.ts'
+import { confirmRunProcessTermination, planRecordedRunTermination } from '../run/run-process.ts'
+import { stopRun } from '../run/run-stop.ts'
+import { terminalSharedGitConfigForRecordedRun } from '../run/shared-git-config-run.ts'
 import { contextReviewSnapshot } from '../session/context-review.ts'
 import { decideContextReview } from '../session/context-review-decision.ts'
 
@@ -57,7 +60,7 @@ export function openSessionsFromFacts(
   return [...sessions.values()].sort((left, right) => left.session.localeCompare(right.session))
 }
 
-function listOpenSessions(database: Database = db()): OpenSession[] {
+export function listOpenSessions(database: Database = db()): OpenSession[] {
   const presences = database
     .query<SessionBriefPresence, [string]>(
       `SELECT session_id AS session,project,cwd,current_task_key AS currentTask
@@ -65,6 +68,71 @@ function listOpenSessions(database: Database = db()): OpenSession[] {
     )
     .all(hostname())
   return openSessionsFromFacts(reapHarnessSessions().publications, presences)
+}
+
+async function stopSessionBriefRun(runId: string): Promise<void> {
+  await stopRun(
+    runId,
+    {
+      force: false,
+      auditReason: 'session brief deadline elapsed',
+      presentation: {
+        log: () => {},
+        error: () => {},
+        setExitCode: () => {},
+        keptBranchLine: () => '',
+      },
+    },
+    {
+      lifecycleCheckpoint: () => {},
+      planRunProcessTermination: planRecordedRunTermination,
+      terminateRunProcesses: confirmRunProcessTermination,
+      checkSharedGitConfig: terminalSharedGitConfigForRecordedRun,
+    },
+  )
+}
+
+function abortedSessionBriefError(sessionId: string, runId?: string): Error {
+  const run = runId ? ` agent run ${runId}` : ''
+  return new Error(
+    `resume brief${run} for session ${sessionId} was stopped before completion\nremedy: retry ${PLATFORM_SLUG} session brief ${sessionId} when the machine is staying awake`,
+  )
+}
+
+async function collectSessionBriefRun(input: {
+  database: Database
+  runId: string
+  sessionId: string
+  signal?: AbortSignal
+  collect: typeof collectWaitForRuns
+  stop: (runId: string) => Promise<void>
+}) {
+  if (!input.signal) return input.collect(input.database, [input.runId])
+  if (input.signal.aborted) {
+    await input.stop(input.runId)
+    throw abortedSessionBriefError(input.sessionId, input.runId)
+  }
+  let abort: (() => void) | undefined
+  const stopped = new Promise<never>((_resolve, reject) => {
+    abort = () => {
+      void input.stop(input.runId).then(
+        () => reject(abortedSessionBriefError(input.sessionId, input.runId)),
+        (error) =>
+          reject(
+            new Error(
+              `resume brief agent run ${input.runId} for session ${input.sessionId} could not be stopped: ${error instanceof Error ? error.message : String(error)}\nremedy: inspect it with ${PLATFORM_SLUG} run result ${input.runId}, stop it with ${PLATFORM_SLUG} run stop ${input.runId}, then retry ${PLATFORM_SLUG} session brief ${input.sessionId}`,
+              { cause: error },
+            ),
+          ),
+      )
+    }
+    input.signal!.addEventListener('abort', abort, { once: true })
+  })
+  try {
+    return await Promise.race([input.collect(input.database, [input.runId]), stopped])
+  } finally {
+    if (abort) input.signal.removeEventListener('abort', abort)
+  }
 }
 
 export type SessionBriefInputs = {
@@ -243,8 +311,11 @@ export async function writeSessionBrief(
     read?: typeof readOpenResumeAtAddress
     write?: typeof setDoc
     now?: () => string
+    signal?: AbortSignal
+    stop?: (runId: string) => Promise<void>
   } = {},
 ) {
+  if (dependencies.signal?.aborted) throw abortedSessionBriefError(sessionId)
   const database = dependencies.database ?? db()
   const session = (dependencies.open ?? listOpenSessions)(database).find(
     (candidate) => candidate.session === sessionId,
@@ -273,7 +344,14 @@ export async function writeSessionBrief(
     cwd: session.presence.cwd,
     label: `resume brief for session ${sessionId}`,
   })
-  const collected = await (dependencies.collect ?? collectWaitForRuns)(database, [runId])
+  const collected = await collectSessionBriefRun({
+    database,
+    runId,
+    sessionId,
+    signal: dependencies.signal,
+    collect: dependencies.collect ?? collectWaitForRuns,
+    stop: dependencies.stop ?? stopSessionBriefRun,
+  })
   if (collected.kind === 'timed-out')
     throw new Error(
       `resume brief agent run ${runId} did not finish\nremedy: inspect it with ${PLATFORM_SLUG} run result ${runId}, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,

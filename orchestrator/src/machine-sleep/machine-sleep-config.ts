@@ -9,3 +9,10 @@ export function requireValidSnapshotRetention(keep: number): void {
     `machine.sleep.keep_snapshots must be an integer at least 1; set it with \`${PLATFORM_SLUG} machine config set --machine machine.sleep.keep_snapshots 2\``,
   )
 }
+
+export function requireValidBriefMinutes(minutes: number): void {
+  if (Number.isInteger(minutes) && minutes >= 1) return
+  throw new Error(
+    `machine.sleep.brief_minutes must be an integer at least 1; set it with \`${PLATFORM_SLUG} machine config set --machine machine.sleep.brief_minutes 5\``,
+  )
+}

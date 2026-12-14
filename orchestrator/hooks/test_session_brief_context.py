@@ -998,6 +998,42 @@ class SettingsApplyNotice(unittest.TestCase):
             with self.subTest(environment=environment):
                 self.assertEqual(session_brief._state_root(environment), expected)
 
+    def test_missing_session_briefs_are_named_once_and_the_file_is_cleared(self):
+        with tempfile.TemporaryDirectory() as state:
+            directory = Path(state, "orchestrator")
+            directory.mkdir()
+            missing = directory / "session-brief-missing.json"
+            missing.write_text(
+                json.dumps(
+                    [
+                        {"session": "session-one", "reason": "agent timed out"},
+                        {"session": "session-two", "reason": "brief write failed"},
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            with mock.patch.object(session_brief, "_state_root", return_value=state):
+                notices = session_brief._missing_session_brief_notices()
+                repeated = session_brief._missing_session_brief_notices()
+
+        self.assertEqual(len(notices), 2)
+        self.assertIn("session-one", notices[0])
+        self.assertIn("agent timed out", notices[0])
+        self.assertIn("bottega session brief session-one", notices[0])
+        self.assertIn("session-two", notices[1])
+        self.assertEqual(repeated, [])
+        self.assertFalse(missing.exists())
+
+    def test_missing_session_brief_file_failure_never_blocks_start(self):
+        with tempfile.TemporaryDirectory() as state:
+            directory = Path(state, "orchestrator")
+            directory.mkdir()
+            Path(directory, "session-brief-missing.json").write_text(
+                "not json", encoding="utf-8"
+            )
+            with mock.patch.object(session_brief, "_state_root", return_value=state):
+                self.assertEqual(session_brief._missing_session_brief_notices(), [])
+
     def test_relative_state_override_is_refused_instead_of_falling_back(self):
         environment = {
             "BOTTEGA_STATE_HOME": "relative/state",

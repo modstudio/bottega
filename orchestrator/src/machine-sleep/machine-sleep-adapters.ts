@@ -31,7 +31,11 @@ async function observedFact(
 }
 
 function hasLiveRun(database: Database, nowMs: number): string[] {
-  return [...liveRunIds(database, nowMs)]
+  const live = liveRunIds(database, nowMs)
+  return database
+    .query<{ record_id: string }, []>("SELECT record_id FROM run WHERE status='running'")
+    .all()
+    .flatMap((run) => (live.has(run.record_id) ? [run.record_id] : []))
 }
 
 function hasCapacityWait(database: Database): string[] {
@@ -60,7 +64,7 @@ export async function gatherMachineSleepFacts(
 ): Promise<MachineSleepFact[]> {
   database ??= db()
   return Promise.all([
-    observedFact('live runs', () => hasLiveRun(database, nowMs), 'a run is running or asking'),
+    observedFact('live runs', () => hasLiveRun(database, nowMs), 'a run is running'),
     observedFact(
       'capacity waits',
       () => hasCapacityWait(database),

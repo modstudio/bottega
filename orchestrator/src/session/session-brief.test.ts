@@ -472,3 +472,46 @@ test('an existing user-approved open brief is not replaced', async () => {
   expect(dispatchCalls).toBe(0)
   expect(writeCalls).toBe(0)
 })
+
+test('aborting a session brief stops its summarize run and reports a retry remedy', async () => {
+  const controller = new AbortController()
+  const open: OpenSession = {
+    session: 'session-one',
+    harness: 'claude-code',
+    pid: 42,
+    presence: {
+      session: 'session-one',
+      project: 'fixture',
+      cwd: '/fixture',
+      currentTask: 'DEV-2851',
+    },
+  }
+  const stopped: string[] = []
+  const result = writeSessionBrief('session-one', {
+    database: db(),
+    open: () => [open],
+    gather: async () => ({
+      session: open,
+      cursors: [],
+      context: [],
+      cleared: [],
+      transcriptPath: '/durable/transcript.jsonl',
+      transcriptExcerpt: 'latest work',
+    }),
+    read: async () => null,
+    dispatch: async () => {
+      controller.abort()
+      return 'run-one'
+    },
+    collect: async () => new Promise(() => {}),
+    stop: async (runId) => {
+      stopped.push(runId)
+    },
+    signal: controller.signal,
+  })
+
+  await expect(result).rejects.toThrow(
+    `retry ${PLATFORM_SLUG} session brief session-one when the machine is staying awake`,
+  )
+  expect(stopped).toEqual(['run-one'])
+})
