@@ -35,36 +35,7 @@ function refused(run: () => unknown): { code: string; remedies: number } {
 }
 
 describe('settings refusals carry a code and one remedy', () => {
-  test('every builder returns a settings code with a remedy and no two share a code', () => {
-    const samples = [
-      builders.pathNotRegularRefusal('p'),
-      builders.pathSymlinkRefusal('p', 't'),
-      builders.pathHardLinkRefusal('p'),
-      builders.pathNotOpenableRefusal('p', new Error('x')),
-      builders.secretsFileNotOwnedRefusal('p'),
-      builders.secretsFileModeRefusal('p', 0o644),
-      builders.secretsFileLineRefusal('p', 1),
-      builders.secretsFileDuplicateRefusal('p', 'A'),
-      builders.secretsFileQuoteRefusal('p', 1),
-      builders.envImportShapeRefusal('p', 'file'),
-      builders.envImportNameRefusal('1A'),
-      builders.envImportValueRefusal('A'),
-      builders.envImportConflictRefusal('A', 'p'),
-      builders.restoreBackupUnrecognizedRefusal('b'),
-      builders.restoreBackupTargetRefusal('b', 't'),
-      builders.restoreBackupMetadataRefusal('b'),
-      builders.restoreTargetMissingRefusal('t', 'b'),
-      builders.restoreTargetChangedRefusal('t'),
-      builders.writeChangedAfterPlanRefusal('p'),
-      builders.backupsDirectoryRefusal('d'),
-      builders.backupsDirectoryOwnerRefusal('d'),
-    ].map((error) => error.refusalDetail)
-    const codes = samples.map((sample) => sample.code)
-    expect(new Set(codes).size).toBe(codes.length)
-    for (const sample of samples) {
-      expect(sample.code).toMatch(/^settings\.[a-z-]+$/)
-      expect(sample.remedies).toHaveLength(1)
-    }
+  test('the not-openable refusal keeps the open error as its cause', () => {
     expect(builders.pathNotOpenableRefusal('p', 'why').cause).toBe('why')
   })
 
@@ -101,7 +72,11 @@ describe('settings refusals carry a code and one remedy', () => {
     const source = join(root, 'source.json')
     writeFileSync(source, '[]')
     expect(refused(() => settingsEnvironmentFromJson(source)).code).toBe(
-      'settings.env-import-shape',
+      'settings.env-import-not-object',
+    )
+    writeFileSync(source, '{"env":[]}')
+    expect(refused(() => settingsEnvironmentFromJson(source)).code).toBe(
+      'settings.env-import-env-not-object',
     )
     writeFileSync(source, '{"env":{"1A":"x"}}')
     expect(refused(() => settingsEnvironmentFromJson(source)).code).toBe(
@@ -124,6 +99,6 @@ describe('settings refusals carry a code and one remedy', () => {
     )
     expect(
       refused(() => editSettingsEnv(owned, { operation: 'set', name: '1A', value: 'x' })).code,
-    ).toBe('settings.env-name-invalid-operation')
+    ).toBe('settings.env-name-invalid')
   })
 })

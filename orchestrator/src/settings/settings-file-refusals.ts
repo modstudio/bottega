@@ -115,14 +115,12 @@ export function secretsFileQuoteRefusal(path: string, line: number): RefusalErro
   )
 }
 
-/** The refusal for an env import source that is not an object, or whose env is not; `part` names which. */
-export function envImportShapeRefusal(path: string, part: 'file' | 'env'): RefusalError {
+/** The refusal for an env import source whose top-level JSON is not an object. */
+export function envImportNotObjectRefusal(path: string): RefusalError {
   return new RefusalError(
     refusal(
-      'settings.env-import-shape',
-      part === 'file'
-        ? `refusing settings env import: expected an object in ${path}`
-        : `refusing settings env import: env must be an object in ${path}`,
+      'settings.env-import-not-object',
+      `refusing settings env import: expected an object in ${path}`,
       {
         kind: 'edit',
         text: `write ${path} as a JSON object whose env key is an object of string values`,
@@ -131,13 +129,33 @@ export function envImportShapeRefusal(path: string, part: 'file' | 'env'): Refus
   )
 }
 
-/** The refusal for an env import source naming a variable that is not a valid name. */
-export function envImportNameRefusal(name: string): RefusalError {
+/** The refusal for an env import source whose env key is not an object. */
+export function envImportEnvNotObjectRefusal(path: string): RefusalError {
   return new RefusalError(
-    refusal('settings.env-name-invalid', `refusing settings env import: invalid env name ${name}`, {
-      kind: 'edit',
-      text: `rename ${name} to start with a letter or underscore and use only letters, digits and underscores`,
-    }),
+    refusal(
+      'settings.env-import-env-not-object',
+      `refusing settings env import: env must be an object in ${path}`,
+      {
+        kind: 'edit',
+        text: `write ${path} as a JSON object whose env key is an object of string values`,
+      },
+    ),
+  )
+}
+
+/** The refusal for an env variable name that is not valid; `surface` names the operation that met it, such as "env import". */
+export function envNameInvalidRefusal(name: string, surface: string): RefusalError {
+  return new RefusalError(
+    refusal(
+      'settings.env-name-invalid',
+      surface === 'env import'
+        ? `refusing settings ${surface}: invalid env name ${name}`
+        : `refusing settings ${surface}: invalid name ${name}`,
+      {
+        kind: 'edit',
+        text: `rename ${name} to start with a letter or underscore and use only letters, digits and underscores`,
+      },
+    ),
   )
 }
 

@@ -19,9 +19,10 @@ import { basename, dirname, join } from 'node:path'
 import { ENV_NAME, SETTINGS_PARSE_REFUSAL } from './settings.ts'
 import {
   envImportConflictRefusal,
-  envImportNameRefusal,
-  envImportShapeRefusal,
+  envImportEnvNotObjectRefusal,
+  envImportNotObjectRefusal,
   envImportValueRefusal,
+  envNameInvalidRefusal,
   pathHardLinkRefusal,
   pathNotRegularRefusal,
   secretsFileDuplicateRefusal,
@@ -45,15 +46,15 @@ export function settingsEnvironmentFromJson(path: string): Record<string, string
     if (error instanceof SyntaxError) throw new Error(SETTINGS_PARSE_REFUSAL)
     throw error
   }
-  if (!plainObject(parsed)) throw envImportShapeRefusal(path, 'file')
+  if (!plainObject(parsed)) throw envImportNotObjectRefusal(path)
   const environment = parsed.env
   if (environment === undefined) return {}
   if (!plainObject(environment)) {
-    throw envImportShapeRefusal(path, 'env')
+    throw envImportEnvNotObjectRefusal(path)
   }
   const result: Record<string, string> = {}
   for (const [name, value] of Object.entries(environment)) {
-    if (!ENV_NAME.test(name)) throw envImportNameRefusal(name)
+    if (!ENV_NAME.test(name)) throw envNameInvalidRefusal(name, 'env import')
     if (typeof value !== 'string') throw envImportValueRefusal(name)
     result[name] = value
   }

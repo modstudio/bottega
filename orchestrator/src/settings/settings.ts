@@ -17,14 +17,13 @@ import {
   type OwnedAutoMode,
   type OwnedSettings,
   parseStoredSettingsRow,
-  STORED_SETTINGS_REMEDY,
+  STORED_SETTINGS_REMEDY_TEXT,
   StoredSettingsRowError,
 } from '../../../shared/stored-settings.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { envNameInvalidRefusal } from './settings-file-refusals.ts'
 
 export { containsSecretShaped } from '../../../shared/secret-shaped.ts'
-
-const STORED_SETTINGS_REMEDY_TEXT = STORED_SETTINGS_REMEDY.replace(/^cleared by: /, '')
 
 export const SETTINGS_SLUG = 'settings'
 export const SETTINGS_SCOPE = 'settings'
@@ -150,7 +149,7 @@ export function parseStoredOwnedSettings(body: string): OwnedSettings {
           `refusing stored settings row: invalid owned settings shape at ${error.path ?? '(root)'}`,
           {
             kind: 'edit',
-            text: /cleared by: ([^\n]*)$/.exec(error.message)?.[1] ?? STORED_SETTINGS_REMEDY_TEXT,
+            text: error.remedy,
           },
         ),
       )
@@ -255,16 +254,7 @@ export function editSettingsEnv(
   input: { operation: SettingsEnvOperation; name: string; value?: string },
 ): SettingsEnvEdit {
   if (!ENV_NAME.test(input.name)) {
-    throw new RefusalError(
-      refusal(
-        'settings.env-name-invalid-operation',
-        `refusing settings env ${input.operation}: invalid name ${input.name}`,
-        {
-          kind: 'edit',
-          text: 'use a name that starts with a letter or underscore and has only letters, digits and underscores',
-        },
-      ),
-    )
+    throw envNameInvalidRefusal(input.name, `env ${input.operation}`)
   }
   assertPlainSettingsEnvSet(input)
   const current = owned.env ?? {}

@@ -14,6 +14,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       'shared/settings-permission-lists.ts',
       'shared/stored-settings.ts',
       'orchestrator/src/refusal-error.ts',
+      `${source}settings-file-refusals.ts`,
     ],
     typeOnlyAllowed: [],
     reason: 'Keep owned settings schema and extraction pure.',

@@ -77,7 +77,8 @@ const STORED_SETTINGS_ROW_SCHEMA = storedObjectSchema(OWNED_SETTINGS_SCHEMA).ext
 
 const OWNED_SETTINGS_KEYS_TEXT = Object.keys(OWNED_SETTINGS_SCHEMA.shape).join(', ')
 
-export const STORED_SETTINGS_REMEDY = `cleared by: write a JSON object with only these keys: ${OWNED_SETTINGS_KEYS_TEXT}`
+export const STORED_SETTINGS_REMEDY_TEXT = `write a JSON object with only these keys: ${OWNED_SETTINGS_KEYS_TEXT}`
+export const STORED_SETTINGS_REMEDY = `cleared by: ${STORED_SETTINGS_REMEDY_TEXT}`
 export function storedSettingsUpgradeRemedy(verb: 'reading' | 'editing'): string {
   return `upgrade ${PLATFORM_NAME} before ${verb} this settings row`
 }
@@ -89,22 +90,29 @@ function firstIssuePath(issue: z.core.$ZodIssue): string {
   return path.join('.') || '(root)'
 }
 
+function storedSettingsShapeRemedy(path: string, issue: z.core.$ZodIssue): string {
+  return path.startsWith('options.') && issue.code === 'invalid_value'
+    ? STORED_SETTINGS_OPTIONS_REMEDY
+    : STORED_SETTINGS_REMEDY_TEXT
+}
+
 function storedSettingsShapeMessage(path: string, issue: z.core.$ZodIssue): string {
   const condition = `stored settings row has an invalid shape at ${JSON.stringify(path)}`
-  const remedy =
-    path.startsWith('options.') && issue.code === 'invalid_value'
-      ? STORED_SETTINGS_OPTIONS_REMEDY
-      : null
-  return remedy === null
+  return storedSettingsShapeRemedy(path, issue) === STORED_SETTINGS_REMEDY_TEXT
     ? `${condition}\n${STORED_SETTINGS_REMEDY}`
     : renderRefusal(
-        refusal('store.settings-row-invalid-shape', condition, { kind: 'edit', text: remedy }),
+        refusal('store.settings-row-invalid-shape', condition, {
+          kind: 'edit',
+          text: storedSettingsShapeRemedy(path, issue),
+        }),
       )
 }
 
 export class StoredSettingsRowError extends Error {
   readonly reason: 'json' | 'shape'
   readonly path?: string
+  /** The bare remedy text, without the "cleared by: " prefix the message renders. */
+  readonly remedy: string
 
   constructor(reason: 'json')
   constructor(reason: 'shape', path: string, issue: z.core.$ZodIssue)
@@ -116,6 +124,8 @@ export class StoredSettingsRowError extends Error {
     )
     this.name = 'StoredSettingsRowError'
     this.reason = reason
+    this.remedy =
+      reason === 'json' ? STORED_SETTINGS_REMEDY_TEXT : storedSettingsShapeRemedy(path!, issue!)
     if (reason === 'shape') this.path = path
   }
 }
