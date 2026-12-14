@@ -23,7 +23,7 @@ import { recordWriteSpace } from '../../../shared/record-write-space.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { personalConfigWriteDestination } from '../config/personal-config-write-destination.ts'
 import type { Project } from '../project/projects.ts'
-import { projectByName } from '../project/projects.ts'
+import { projectByName, projects } from '../project/projects.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { createLegacyConfigReader } from './legacy-reader.ts'
 import { createConfigMigrationService } from './migrate-service.ts'
@@ -104,6 +104,33 @@ export function runtimeConfigMigration() {
     store: configStoreFor(hosted),
     legacy: createLegacyConfigReader(hosted),
   })
+}
+
+export async function runtimeAllConfigCheck() {
+  const hosted = configClient()
+  const identity = await hosted.whoami()
+  const memberships = parseRecordSpaceMemberships(identity.memberships)
+  const scopes = [
+    {
+      project: null,
+      load: () => activeConfigProject(hosted),
+    },
+    ...projects().map((project) => ({
+      project: project.name,
+      load: async () => {
+        const binding = await projectCredentialBinding(project, hosted)
+        return {
+          id: binding.projectId,
+          spaceId: binding.destinationSpaceId,
+          destinationSpaceId: binding.destinationSpaceId,
+        }
+      },
+    })),
+  ]
+  return configStoreFor(hosted).checkAllConfig(
+    scopes,
+    memberships.map(({ spaceId, slug }) => ({ id: spaceId, slug })),
+  )
 }
 
 export async function runtimeConfigProject(input: {

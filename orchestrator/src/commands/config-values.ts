@@ -2,6 +2,7 @@
 /** Owns only the public config grammar and presentation. */
 
 import { type Command, Option } from 'commander'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import {
   assertConfigTypeFitsPath,
@@ -14,6 +15,7 @@ import { runWithEnvironment } from '../config/secret-run.ts'
 import type { ConfigMigrationMapping } from '../config-store/migrate-decision.ts'
 import { presentConfigValue } from '../config-store/presentation.ts'
 import {
+  runtimeAllConfigCheck,
   runtimeConfigMigration,
   runtimeConfigProject,
   runtimeConfigStore,
@@ -58,6 +60,7 @@ function typeFrom(value: string): ConfigType {
 
 type ConfigCommandPorts = {
   store: typeof runtimeConfigStore
+  checkAll: typeof runtimeAllConfigCheck
   migration: typeof runtimeConfigMigration
   project: typeof runtimeConfigProject
   reach: typeof runtimeReachSpaceIds
@@ -73,6 +76,7 @@ type ConfigCommandPorts = {
 
 const defaultPorts: ConfigCommandPorts = {
   store: runtimeConfigStore,
+  checkAll: runtimeAllConfigCheck,
   migration: runtimeConfigMigration,
   project: runtimeConfigProject,
   reach: runtimeReachSpaceIds,
@@ -199,12 +203,50 @@ function registerRunConfigCommand(config: Command, ports: ConfigCommandPorts): v
 function registerCheckConfigCommand(config: Command, ports: ConfigCommandPorts): void {
   config
     .command('check')
+    .option('--all', 'check every reachable row across registered projects, modes, and environments')
     .option('--project <name>', 'check values for a registered project')
     .option('--mode <mode>', CREDENTIAL_MODES.join(' or '), 'default')
     .option('--env <environment>', 'local', 'local')
-    .description('check declared provider credentials')
+    .description('check declared provider credentials; use --all before credential cleanup')
+    .addHelpText(
+      'after',
+      `
+When --all is used, omit --project, --mode, and --env; remove those selectors or omit --all.
+Example: ${PLATFORM_SLUG} config check --all
+`,
+    )
     .action(
-      async (options: { project?: string; mode: 'live' | 'test' | 'default'; env: 'local' }) => {
+      async (
+        options: {
+          all?: boolean
+          project?: string
+          mode: 'live' | 'test' | 'default'
+          env: 'local'
+        },
+        command: Command,
+      ) => {
+        if (options.all) {
+          const modeSet = command.getOptionValueSource('mode') === 'cli'
+          const envSet = command.getOptionValueSource('env') === 'cli'
+          if (options.project || modeSet || envSet)
+            throw new Error(
+              '--all cannot be combined with --project, --mode, or --env; remove those selectors to check all rows, or omit --all to check one selection',
+            )
+          const report = await ports.checkAll()
+          for (const unreachable of report.unreachable)
+            ports.present(JSON.stringify(unreachable))
+          for (const result of report.rows) ports.present(JSON.stringify(result))
+          const summary = report.rows.reduce(
+            (counts, result) => {
+              counts[result.status] += 1
+              return counts
+            },
+            { ok: 0, refused: 0, unchecked: 0 },
+          )
+          ports.present(JSON.stringify({ status: 'summary', ...summary }))
+          if (summary.refused || report.unreachable.length) ports.refuse()
+          return
+        }
         for (const result of await ports.store().checkConfig(await ports.project(options), {
           mode: options.mode,
           environment: options.env,

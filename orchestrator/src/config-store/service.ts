@@ -43,6 +43,11 @@ import {
   RECORD_CONNECTION_WORKER_REFUSAL,
 } from '../sandbox/record-connection-env.ts'
 import {
+  type AllConfigCheckScope,
+  type AllConfigCheckSpace,
+  checkAllConfigRows,
+} from './all-provider-check.ts'
+import {
   type ConfigCheckTransport,
   declaredConfigCheck,
   runDeclaredConfigCheck,
@@ -478,6 +483,24 @@ async function checkConfigValues(
   )
 }
 
+async function checkAllConfigValues(
+  deps: ConfigStoreDeps,
+  scopes: readonly AllConfigCheckScope[],
+  spaces: readonly AllConfigCheckSpace[],
+  transport: ConfigCheckTransport,
+) {
+  const identity = await deps.identity()
+  return checkAllConfigRows({
+    scopes,
+    spaces,
+    personalSpaceId: identity.personalSpaceId,
+    list: (project) => listConfigValues(deps, project),
+    load: (row) => loadConfigValue(deps, row),
+    open: deps.crypto.open,
+    transport,
+  })
+}
+
 export function createConfigStore(deps: ConfigStoreDeps) {
   return {
     getConfig: (path: string, project: ConfigProject, selectors: ConfigReadSelectors = {}) =>
@@ -508,5 +531,10 @@ export function createConfigStore(deps: ConfigStoreDeps) {
       selectors: ConfigReadSelectors = {},
       transport: ConfigCheckTransport = fetch,
     ) => checkConfigValues(deps, project, selectors, transport),
+    checkAllConfig: (
+      scopes: readonly AllConfigCheckScope[],
+      spaces: readonly AllConfigCheckSpace[],
+      transport: ConfigCheckTransport = fetch,
+    ) => checkAllConfigValues(deps, scopes, spaces, transport),
   }
 }

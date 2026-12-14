@@ -29,6 +29,7 @@ function fixture() {
   const runSelections: unknown[] = []
   const runProjects: unknown[] = []
   const projectInputs: unknown[] = []
+  let allChecks = 0
   let refused = false
   const store = {
     setConfig: async (input: unknown) => {
@@ -56,6 +57,24 @@ function fixture() {
   }
   const ports = {
     store: () => store,
+    checkAll: async () => {
+      allChecks += 1
+      return {
+        rows: [
+          {
+            id: 'checked-row',
+            path: 'github/token',
+            space: 'fixture',
+            project: 'fixture',
+            scope: 'user' as const,
+            mode: 'default',
+            environment: 'local',
+            status: 'ok' as const,
+          },
+        ],
+        unreachable: [],
+      }
+    },
     migration: () => ({
       migrate: async () => ({
         items: [
@@ -114,6 +133,7 @@ function fixture() {
     runSelections,
     runProjects,
     projectInputs,
+    allChecks: () => allChecks,
     refused: () => refused,
   }
 }
@@ -185,6 +205,73 @@ test('config run combines project context with exact path selection', async () =
   expect(state.runSelections).toEqual([['fixture/url']])
   expect(state.runProjects).toEqual([project])
   expect(state.projectInputs).toEqual([{ project: 'fixture' }])
+})
+
+test('config check --all presents every result and a summary without resolving one project', async () => {
+  const state = fixture()
+  await invoke(['config', 'check', '--all'], state)
+  expect(state.allChecks()).toBe(1)
+  expect(state.projectInputs).toEqual([])
+  expect(state.output.map((line) => JSON.parse(line))).toEqual([
+    {
+      id: 'checked-row',
+      path: 'github/token',
+      space: 'fixture',
+      project: 'fixture',
+      scope: 'user',
+      mode: 'default',
+      environment: 'local',
+      status: 'ok',
+    },
+    { status: 'summary', ok: 1, refused: 0, unchecked: 0 },
+  ])
+  expect(state.refused()).toBeFalse()
+})
+
+test('config check --all exits nonzero for refused rows and unreachable scopes', async () => {
+  const state = fixture()
+  state.ports.checkAll = (async () => ({
+    rows: [
+      {
+        id: 'refused-row',
+        path: 'runpod/api-key',
+        space: 'fixture',
+        project: 'starship',
+        scope: 'user',
+        mode: 'default',
+        environment: 'local',
+        status: 'refused',
+        reason: 'HTTP 401',
+        deleteCommand: 'bottega config delete runpod/api-key --project starship',
+      },
+    ],
+    unreachable: [
+      {
+        status: 'not-reachable',
+        project: 'blocked',
+        reason: 'record scope is unavailable',
+      },
+    ],
+  })) as never
+  await invoke(['config', 'check', '--all'], state)
+  expect(state.refused()).toBeTrue()
+  expect(state.output.map((line) => JSON.parse(line)).at(-1)).toEqual({
+    status: 'summary',
+    ok: 0,
+    refused: 1,
+    unchecked: 0,
+  })
+})
+
+test('config check --all refuses every single-selection flag with a remedy', async () => {
+  for (const selector of [
+    ['--project', 'fixture'],
+    ['--mode', 'default'],
+    ['--env', 'local'],
+  ])
+    await expect(invoke(['config', 'check', '--all', ...selector], fixture())).rejects.toThrow(
+      'remove those selectors to check all rows, or omit --all to check one selection',
+    )
 })
 
 test('an empty config listing names what was searched', async () => {
