@@ -29,10 +29,10 @@ import { type classify, hasVendorTerminationMarker } from '../failure/failure.ts
 import { contentTree, gitContext, reviewChangedPaths } from '../git/git-environment.ts'
 import { idlePollMs, terminateProcessGroup } from '../idle-kill.ts'
 import { type Job, jobIdleKillMs } from '../jobs/jobs.ts'
-import type { McpRelayLoopback } from '../mcp/mcp-relay.ts'
 import { deriveLiveOutcome } from '../live-outcome.ts'
 import { receiptWorkerMessages, unreadWorkerMessages } from '../mailbox/mailbox.ts'
 import { deferredWorkerMessageNotice } from '../mailbox/mailbox-notice.ts'
+import type { McpRelayLoopback } from '../mcp/mcp-relay.ts'
 import { decideOutcome, type OutcomeStatus, schemaEnvelopeContractError } from '../outcome.ts'
 import {
   observeRunProcessTree,
@@ -204,9 +204,11 @@ function endpointAsk(loopback: AskLoopback | null) {
 async function closeLiveBrokers(
   execution: WorkerExecutionBrokers | null,
   note: WorkerNoteBroker | null,
+  relay: McpRelayLoopback | null,
 ): Promise<void> {
   await closeWorkerExecutionBrokers(execution)
   await closeWorkerNoteBroker(note)
+  await relay?.close()
 }
 
 export const FINAL_MESSAGE_FALLBACK_MARKER = 'used final-message fallback'
@@ -1041,8 +1043,7 @@ export async function runLive(input: LiveInput): Promise<LiveResult> {
   }
   rearmWallDeadline = () => {}
   clearTimeout(timer ?? undefined)
-  await closeLiveBrokers(executionBrokers, noteBroker)
-  await input.mcpRelay?.close()
+  await closeLiveBrokers(executionBrokers, noteBroker, input.mcpRelay)
   return {
     proc,
     timer: null,

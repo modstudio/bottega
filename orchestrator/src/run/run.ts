@@ -37,7 +37,7 @@ import {
   storedMcpRequest,
 } from '../mcp/mcp-preflight.ts'
 import { namesSeenAt, probeMcpServer, storedMcpProbe } from '../mcp/mcp-probe.ts'
-import { type McpRelayLoopback, startMcpRelayLoopback } from '../mcp/mcp-relay.ts'
+import type { McpRelayLoopback } from '../mcp/mcp-relay.ts'
 import type { OutcomeStatus } from '../outcome.ts'
 import type { RunResourceObserver } from '../process-resource-sampler.ts'
 import { projectAt, projectByName, projectsIncludingRetired, stackAt } from '../project/projects.ts'
@@ -53,11 +53,7 @@ import * as rt from '../review/review-target.ts'
 import { pick } from '../route/route.ts'
 import { runningRunCountForHarness } from '../route/running-runs.ts'
 import { runTemporaryDirectory as tempDir } from '../run-owned-paths.ts'
-import {
-  type CodexMcpCatalogue,
-  codexMcpSetupHeader,
-  codexProjectServersFromSelection,
-} from '../sandbox/codex-mcp-scope.ts'
+import { type CodexMcpCatalogue, codexMcpSetupHeader } from '../sandbox/codex-mcp-scope.ts'
 import { decideCodexSandbox } from '../sandbox/codex-sandbox.ts'
 import {
   isWritingAcpRun,
@@ -65,7 +61,6 @@ import {
   resetSandbox,
   sandboxReasonPrefix,
   selectReadonlySandbox,
-  selectReadonlySandboxKind,
   srtLauncher,
 } from '../sandbox/sandbox.ts'
 import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
@@ -106,10 +101,10 @@ import { enforceRunMcpGrammar } from './run-mcp-grammar.ts'
 import {
   mergeLaunchMcpScopeLines,
   projectSelectionForLaunch,
-  relayProjectMcpSelection,
   workerMcpLaunchScope,
 } from './run-mcp-launch-scope.ts'
 import { prepareRunMcpPreflight, selectAgentAndPreflightMcp } from './run-mcp-main-stack.ts'
+import { prepareMcpRelayLaunch } from './run-mcp-relay-launch.ts'
 import type { RunOptions } from './run-options.ts'
 import {
   bindReviewInstructions,
@@ -622,8 +617,10 @@ export async function run(
     try {
       const writingAcpAsk = acpWriter.prepareWritingAcpAsk(writingAcp, claim.id, runToken)
       askLoopback = writingAcpAsk.loopback
-      const sandboxKind = selectReadonlySandboxKind({
+      const preparedRelay = await prepareMcpRelayLaunch({
         agent: name,
+        harnessAgent: a.name,
+        transport: transportName,
         readsRepo: repoJob,
         writesRepo: writesJob,
         worktreePresent: Boolean(worktree?.path ?? isolatedCwd),
@@ -631,23 +628,17 @@ export async function run(
         override: process.env.BOTTEGA_SANDBOX,
         mcp: Boolean(mcpMode),
         writingAcp,
+        runId: claim.id,
+        runToken,
+        selection: mcpLaunch.projectSelection,
+        codex: mcpLaunch.codex,
+        grok: mcpLaunch.grok,
       })
-      if (
-        sandboxKind.sandbox === 'srt' &&
-        mcpLaunch.projectSelection &&
-        Object.keys(mcpLaunch.projectSelection.servers).length > 0
-      ) {
-        const relayed = relayProjectMcpSelection(mcpLaunch.projectSelection)
-        mcpRelay = await startMcpRelayLoopback(claim.id, runToken, relayed.hostServers)
-        relayEnvironment = { BOTTEGA_MCP_RELAY_URL: mcpRelay.url }
-        mcpLaunch.projectSelection = relayed.selection
-        mcpLaunch.codex = codexProjectServersFromSelection(
-          relayed.selection,
-          a.name,
-          transportName,
-        )
-        if (mcpLaunch.grok) mcpLaunch.grok = relayed.selection.servers
-      }
+      mcpRelay = preparedRelay.loopback
+      relayEnvironment = preparedRelay.environment
+      mcpLaunch.projectSelection = preparedRelay.selection
+      mcpLaunch.codex = preparedRelay.codex
+      mcpLaunch.grok = preparedRelay.grok
       sandboxSelection = selectReadonlySandbox({
         agent: name,
         readsRepo: repoJob,
@@ -664,7 +655,7 @@ export async function run(
         mcpAllowlist: mcpMode ? mcpLaunch.allowlist : [],
         writingAcp,
         sharedReader: worktree?.sharedReader === true,
-        relayAddress: mcpRelay ? new URL(mcpRelay.url).host : undefined,
+        relayAddress: preparedRelay.relayAddress,
         ...writingAcpAsk.sandbox,
       })
       const home = await prepareRecordedWorkerHome(db(), {

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import type { Agent } from '../agent/agents.ts'
 import { type Project, upsertProject } from '../project/projects.ts'
@@ -312,12 +313,12 @@ test('a run downgraded off MCP after the selection was decided attaches nothing 
   expect(acpProjectMcpServers(downgraded)).toEqual([])
 })
 
-test('an srt selection relays each bottega connect entry and retains its host launch', () => {
+test(`an srt selection relays each ${PLATFORM_SLUG} connect entry and retains its host launch`, () => {
   const selection: ProjectMcpSelection = {
     kind: 'reader',
     servers: {
       stopal: {
-        command: '/bin/bottega',
+        command: `/bin/${PLATFORM_SLUG}`,
         args: [
           'mcp',
           'connect',
@@ -336,20 +337,20 @@ test('an srt selection relays each bottega connect entry and retains its host la
   const relayed = relayProjectMcpSelection(selection)
   expect(relayed.hostServers.stopal).toEqual(selection.servers.stopal)
   expect(relayed.selection.servers.stopal).toMatchObject({
-    command: '/bin/bottega',
+    command: `/bin/${PLATFORM_SLUG}`,
     args: ['mcp', 'relay', 'stopal'],
     env_vars: expect.arrayContaining(['BOTTEGA_MCP_RELAY_URL', 'BOTTEGA_RUN_TOKEN']),
   })
 })
 
-test('an srt selection refuses a server that bypasses bottega connect', () => {
+test(`an srt selection refuses a server that bypasses ${PLATFORM_SLUG} connect`, () => {
   expect(() =>
     relayProjectMcpSelection({
       kind: 'direct',
       servers: { unsafe: { command: '/bin/unsafe', args: [], cwd: '/runs/tree' } },
       withheld: [],
     }),
-  ).toThrow('declare it so it renders through bottega mcp connect')
+  ).toThrow(`declare it so it renders through ${PLATFORM_SLUG} mcp connect`)
 })
 
 test('MCP off leaves every rendering empty', async () => {

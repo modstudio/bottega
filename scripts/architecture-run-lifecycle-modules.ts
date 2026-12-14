@@ -633,6 +633,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
       './run-context-profile.ts',
       '../sandbox/codex-mcp-scope.ts',
       '../sandbox/project-mcp-scope.ts',
+      '../mcp/mcp-relay.ts',
       '../confinement/confinement.ts',
       '../contract/contract.ts',
       '../contract/contract-reply.ts',

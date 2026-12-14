@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createConnection, type Socket } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ASK_AUTH_PREAMBLE_MAX_BYTES } from '../ask/ask-loopback-auth.ts'
 import { mcpRelayPreamble, startMcpRelayLoopback } from './mcp-relay.ts'
@@ -55,6 +56,33 @@ test('an authenticated relay pipes MCP bytes to and from its host child', async 
   } finally {
     socket.destroy()
     await relay.close()
+  }
+})
+
+test('closing the relay kills an authenticated server child', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'mcp-relay-close-'))
+  const marker = join(root, 'stopped')
+  const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, {
+    fixture: {
+      command: process.execPath,
+      args: [
+        '-e',
+        `process.on('SIGTERM',()=>{require('node:fs').writeFileSync(${JSON.stringify(marker)},'stopped');process.exit(0)});process.stdin.resume()`,
+      ],
+    },
+  })
+  const socket = await connect(relay.url)
+  try {
+    socket.write(mcpRelayPreamble(RUN_TOKEN, 'fixture'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await relay.close()
+    for (let attempt = 0; attempt < 20 && !existsSync(marker); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    expect(existsSync(marker)).toBeTrue()
+  } finally {
+    socket.destroy()
+    rmSync(root, { recursive: true, force: true })
   }
 })
 

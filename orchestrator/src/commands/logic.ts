@@ -31,6 +31,7 @@ import { registerLaunchAgentRefreshCommand } from './launch-agent-refresh.ts'
 import { registerLensCommands } from './lens.ts'
 import { registerMachineJournalCommand } from './machine-journal.ts'
 import { registerMachineStorePathCommand } from './machine-store-path.ts'
+import { registerMcpRelayCommand } from './mcp-relay-command.ts'
 import { addRemovedAgentFlags, refuseRemovedAgentFlags } from './removed-agent-flags.ts'
 import { addRemovedRunFlags, refuseRemovedRunFlags } from './removed-run-flags.ts'
 import {
@@ -341,17 +342,7 @@ function registerMcpServers(program: Command): void {
     .action(async (server: string, options: { policy?: string; project?: string; tree?: string }) =>
       (await import('../mcp/mcp-connect.ts')).mcpConnectCommand(server, options),
     )
-  program
-    .command('mcp-relay <server>', { hidden: true })
-    .description('connect a confined worker to its host project MCP server')
-    .allowExcessArguments(false)
-    .addHelpText(
-      'after',
-      `\nBOTTEGA_MCP_RELAY_URL and BOTTEGA_RUN_TOKEN are required; re-dispatch the run from current main if either is absent or the authenticated relay closes. Example: ${PLATFORM_SLUG} mcp relay stopal`,
-    )
-    .action(async (server: string) =>
-      (await import('../mcp/mcp-relay.ts')).connectMcpRelay(server),
-    )
+  registerMcpRelayCommand(program)
   program
     .command('ask-server')
     .description('serve the worker question channel')

@@ -3,13 +3,10 @@
  * Keeps project MCP processes and their credential-owning environment on the
  * host while forwarding only MCP bytes to one authenticated run loopback.
  */
-import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Socket } from 'node:net'
+import { startParentBound } from '../../../shared/bounded-process.ts'
 import { authenticateLoopbackSocket } from '../ask/ask-loopback-auth.ts'
-import {
-  decideAskLoopbackConnection,
-  openAskLoopbackSocket,
-} from '../ask/ask-loopback-client.ts'
+import { decideAskLoopbackConnection, openAskLoopbackSocket } from '../ask/ask-loopback-client.ts'
 
 export type McpRelayLaunch = { command: string; args: string[] }
 
@@ -52,10 +49,10 @@ export async function startMcpRelayLoopback(
   environment: NodeJS.ProcessEnv = process.env,
 ): Promise<McpRelayLoopback> {
   const sockets = new Set<Socket>()
-  const children = new Set<ChildProcess>()
+  const children = new Set<Bun.PipedSubprocess>()
   const server = createServer((socket) => {
     sockets.add(socket)
-    let child: ChildProcess | null = null
+    let child: Bun.PipedSubprocess | null = null
     let requestedServer: string | null = null
     socket.once('close', () => {
       sockets.delete(socket)
@@ -72,18 +69,31 @@ export async function startMcpRelayLoopback(
         socket.destroy()
         return
       }
-      child = spawn(launch.command, launch.args, {
+      child = startParentBound([launch.command, ...launch.args], {
+        name: `project MCP relay ${requestedServer}`,
         env: { ...environment, BOTTEGA_RUN_ID: runId, BOTTEGA_RUN_TOKEN: token },
-        stdio: ['pipe', 'pipe', 'inherit'],
       })
       children.add(child)
-      child.once('close', () => {
+      void child.exited.then(() => {
         children.delete(child!)
         socket.destroy()
       })
-      child.once('error', () => socket.destroy())
-      socket.pipe(child.stdin!)
-      child.stdout!.pipe(socket)
+      socket.on('data', (chunk) => child?.stdin.write(chunk))
+      socket.once('end', () => child?.stdin.end())
+      void child.stdout.pipeTo(
+        new WritableStream({
+          write: (chunk) => {
+            socket.write(chunk)
+          },
+        }),
+      )
+      void child.stderr.pipeTo(
+        new WritableStream({
+          write: (chunk) => {
+            process.stderr.write(chunk)
+          },
+        }),
+      )
       socket.resume()
     })
   })
@@ -114,9 +124,11 @@ export async function startMcpRelayLoopback(
 /** Forward this credential-free process's stdio to its host MCP server. */
 export async function connectMcpRelay(server: string): Promise<void> {
   const url = process.env.BOTTEGA_MCP_RELAY_URL
-  if (!url) throw new Error('BOTTEGA_MCP_RELAY_URL is required; re-dispatch the run from current main')
+  if (!url)
+    throw new Error('BOTTEGA_MCP_RELAY_URL is required; re-dispatch the run from current main')
   const token = process.env.BOTTEGA_RUN_TOKEN
-  if (!token) throw new Error('BOTTEGA_RUN_TOKEN is required; re-dispatch the run from current main')
+  if (!token)
+    throw new Error('BOTTEGA_RUN_TOKEN is required; re-dispatch the run from current main')
   const connection = decideAskLoopbackConnection({
     platform: process.platform,
     askUrl: url,
