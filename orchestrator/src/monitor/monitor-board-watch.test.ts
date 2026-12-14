@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  BOARD_WATCH_LAST_PULL_KEY,
-  recordBoardWatchPull,
-} from '../board/board-watch-record.ts'
+import { BOARD_WATCH_LAST_PULL_KEY, recordBoardWatchPull } from '../board/board-watch-record.ts'
 import { writableDb } from '../database/db.ts'
 import {
   BOARD_WATCH_LAG_WINDOW_MS,
