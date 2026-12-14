@@ -1,6 +1,7 @@
 // concern: config-store-migrate-service
 /** Executes the two-phase legacy config_secret to config_value move. */
 
+import { configValueAddress, sameConfigValueAddress } from './config-value-address.ts'
 import type { LegacyConfigReader, UnreachableLegacySpace } from './legacy-reader.ts'
 import {
   type ConfigMigrationMapping,
@@ -9,7 +10,6 @@ import {
   legacyConfigSelectors,
   type MigrationTarget,
 } from './migrate-decision.ts'
-import { configValueAddress, sameConfigValueAddress } from './config-value-address.ts'
 import type { createConfigStore } from './service.ts'
 
 type ConfigStore = ReturnType<typeof createConfigStore>

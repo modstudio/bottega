@@ -12,7 +12,6 @@ import {
 } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
 import { runWithEnvironment } from '../config/secret-run.ts'
-import type { AllConfigCheckRow } from '../config-store/all-provider-check.ts'
 import type { ConfigMigrationMapping } from '../config-store/migrate-decision.ts'
 import { presentConfigValue } from '../config-store/presentation.ts'
 import {
@@ -42,9 +41,11 @@ function validateBinding(options: BindingOptions): void {
   if (options.reach !== undefined && !options.account) throw new Error('--reach requires --account')
 }
 
+type AllConfigCheckCommandRow = Awaited<ReturnType<typeof runtimeAllConfigCheck>>['rows'][number]
+
 export function configDeleteCommand(
   row: Pick<
-    AllConfigCheckRow,
+    AllConfigCheckCommandRow,
     'path' | 'project' | 'space' | 'scope' | 'mode' | 'ownerPersonalSpace'
   >,
 ): string {
@@ -57,7 +58,7 @@ export function configDeleteCommand(
   return argv.join(' ')
 }
 
-function presentAllConfigCheckRow(row: AllConfigCheckRow) {
+function presentAllConfigCheckRow(row: AllConfigCheckCommandRow) {
   const { ownerPersonalSpace: _, ...presented } = row
   return row.status === 'refused'
     ? { ...presented, deleteCommand: configDeleteCommand(row) }

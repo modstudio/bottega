@@ -6,13 +6,13 @@ import { ConfigValueMissingError } from '../../../shared/config-store-read.ts'
 import * as recordSessionModule from '../../../shared/record-session.ts'
 import * as projectModule from '../project/projects.ts'
 import type { AllConfigCheckScope, AllConfigCheckSpace } from './all-provider-check.ts'
-import * as serviceModule from './service.ts'
 import {
   projectRecordIdentityRefusal,
   runtimeAllConfigCheck,
   runtimeConfigValueText,
   runtimeOptionalConfigValue,
 } from './runtime.ts'
+import * as serviceModule from './service.ts'
 
 test('all-config runtime builds one no-project scope and one named scope per project', async () => {
   const memberships = [

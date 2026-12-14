@@ -425,8 +425,7 @@ async function checkOneConfigValue(
     const sibling = (await configCandidates(deps, declaration.siblingPath, project)).find((row) =>
       sameConfigValueAddress(row, { ...selected, path: declaration.siblingPath }),
     )
-    if (!sibling)
-      return unchecked(path, missingConfigCheckSiblingReason(declaration.siblingPath))
+    if (!sibling) return unchecked(path, missingConfigCheckSiblingReason(declaration.siblingPath))
     try {
       siblingUrl = await openSelectedConfigValue(
         await loadConfigValue(deps, sibling),

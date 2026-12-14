@@ -194,4 +194,3 @@ test('caps provider requests at eight', async () => {
   })
   expect(maximum).toBe(8)
 })
-

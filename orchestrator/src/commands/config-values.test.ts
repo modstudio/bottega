@@ -290,9 +290,7 @@ test('personal-space shared delete command uses the accepted space binding', asy
     ownerPersonalSpace: true,
   })
   expect(command).toBe(`${PLATFORM_SLUG} config delete github/token --space personal --shared`)
-  await expect(
-    invoke(command.split(' ').slice(1), fixture()),
-  ).resolves.toBeUndefined()
+  await expect(invoke(command.split(' ').slice(1), fixture())).resolves.toBeUndefined()
 })
 
 test('config check --all refuses every single-selection flag with a remedy', async () => {

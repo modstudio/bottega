@@ -28,7 +28,7 @@ export type AllConfigCheckScope = {
 
 export type AllConfigCheckSpace = { id: string; slug: string }
 
-export type AllConfigCheckRow = ConfigCheckResult & {
+type AllConfigCheckRow = ConfigCheckResult & {
   id: string
   space: string
   project: string | null
