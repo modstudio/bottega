@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createConnection, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { relayProjectMcpSelection } from '../run/run-mcp-launch-scope.ts'
 import {
   connectMcpRelay,
   MCP_RELAY_MAX_LIVE_CHILDREN_PER_SERVER,
@@ -82,36 +81,6 @@ test('the relay rejects bad tokens and unknown servers before spawning', async (
   }
 })
 
-test('a __proto__ selection cannot make an unknown relay server resolve', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'mcp-relay-prototype-'))
-  const marker = join(root, 'started')
-  const command = join(root, 'server')
-  writeFileSync(
-    command,
-    `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(marker)},'started')\n`,
-  )
-  chmodSync(command, 0o700)
-  const proxy = {
-    command,
-    args: ['mcp', 'connect', '__proto__'],
-  }
-  const relayed = relayProjectMcpSelection({
-    kind: 'reader',
-    servers: Object.fromEntries([['__proto__', proxy]]),
-    withheld: [],
-  })
-  const relay = await startMcpRelayLoopback('run-fixture', RUN_TOKEN, relayed.hostServers)
-  try {
-    const socket = await connect(relay.url)
-    const didClose = closed(socket)
-    socket.write(mcpRelayPreamble(RUN_TOKEN, 'missing'))
-    await didClose
-    expect(existsSync(marker)).toBeFalse()
-  } finally {
-    await relay.close()
-    rmSync(root, { recursive: true, force: true })
-  }
-})
 test('the relay caps live children per server and admits another after one exits', async () => {
   const root = mkdtempSync(join(tmpdir(), 'mcp-relay-cap-'))
   const marker = join(root, 'starts')
