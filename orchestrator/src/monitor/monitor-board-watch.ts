@@ -10,9 +10,9 @@ import { db } from '../database/db.ts'
 import { machineNames } from '../record/machine-identity.ts'
 import type { MonitorCondition } from './monitor-types.ts'
 
-export const BOARD_WATCH_LAG_TARGET_MS = 120_000
+const BOARD_WATCH_LAG_TARGET_MS = 120_000
 export const BOARD_WATCH_LAG_WINDOW_MS = 30 * 60_000
-export const BOARD_WATCH_SILENT_MS = 15 * 60_000
+const BOARD_WATCH_SILENT_MS = 15 * 60_000
 export const BOARD_WATCH_STALE_KEY_MS = 7 * 24 * 60 * 60_000
 
 export type BoardWatchFacts = {

@@ -267,15 +267,7 @@ async function runOnePull(
     const completedAt = input.now()
     if (result.applied > 0) input.log(`${iso(completedAt)} pulled ${result.applied}`)
     input.log(boardWatchPullOutcomeLine(completedAt, result, input.readCursor()))
-    try {
-      input.recordPull(
-        completedAt,
-        result.applied,
-        result.applied > 0 ? boardWatchLagMs(completedAt, result.newestCreatedAt) : null,
-      )
-    } catch (error) {
-      input.log(`${iso(input.now())} pull record failed ${errorDetail(error)}`)
-    }
+    recordCompletedPull(input, completedAt, result)
   }
   await relayAfterPull(input, result)
   const event = boardWatchPullEvent(result, input.readCursor(), live.target)
@@ -293,6 +285,19 @@ async function runOnePull(
   if (decision.delayMs > 0 && (await input.wait(decision.delayMs, input.signal)) === 'aborted')
     return
   gate.queued = true
+}
+
+function recordCompletedPull(
+  input: BoardWatchLoopInput,
+  completedAt: number,
+  result: Exclude<BoardWatchPullResult, { kind: 'failed' }>,
+): void {
+  try {
+    const lagMs = result.applied > 0 ? boardWatchLagMs(completedAt, result.newestCreatedAt) : null
+    input.recordPull(completedAt, result.applied, lagMs)
+  } catch (error) {
+    input.log(`${iso(input.now())} pull record failed ${errorDetail(error)}`)
+  }
 }
 
 async function relayAfterPull(

@@ -646,6 +646,17 @@ function appendObserved(
   for (const kind of observation.unobservedKinds) unobserved.add(kind)
 }
 
+async function appendServiceObservations(
+  conditions: MonitorCondition[],
+  errors: string[],
+  unobserved: Set<StandingConditionUnobservedKind>,
+  database: Database,
+  clock: number,
+): Promise<void> {
+  appendObserved(conditions, errors, unobserved, await observeRecordTunnel())
+  appendObserved(conditions, errors, unobserved, observeBoardWatch(database, clock))
+}
+
 export async function monitor(
   trigger: 'invoked' | 'backstop' = 'invoked',
   clock = Date.now(),
@@ -701,10 +712,7 @@ export async function monitor(
   conditions.push(...idleRunConditions(clock))
   conditions.push(...stalledRunConditions(clock))
   conditions.push(...completedRunConditions(database, clock))
-  const recordTunnel = await observeRecordTunnel()
-  appendObserved(conditions, errors, unobservedStandingKinds, recordTunnel)
-  const boardWatch = observeBoardWatch(database, clock)
-  appendObserved(conditions, errors, unobservedStandingKinds, boardWatch)
+  await appendServiceObservations(conditions, errors, unobservedStandingKinds, database, clock)
 
   const closeOuts = terminalCloseOutRuns(database)
   for (const run of closeOuts)
