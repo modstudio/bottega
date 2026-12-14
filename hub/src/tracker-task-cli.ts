@@ -147,11 +147,7 @@ export async function createTrackerOwnedTask(
   if (taskCreationDestination(project) !== 'tracker') return null
 
   const task = trackerTaskInput(project, input)
-  const candidates = duplicateCandidates(
-    await listTasks({ project: input.project }),
-    input.title,
-    input.parent?.toUpperCase(),
-  )
+  const candidates = duplicateCandidates(await listTasks({ project: input.project }), input.title)
   options.afterDuplicateSearch?.()
   refuseUnpassedDuplicates(candidates, input.title)
 

@@ -2,6 +2,7 @@
 /** Counts recorded overrides by refusal code, actor and disposition. Must not write. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { WRONG_REFUSAL_OVERRIDE_DISPOSITIONS } from './refusal-override-vocabulary.ts'
 
 type RefusalOverrideCount = {
   code: string
@@ -47,7 +48,7 @@ export function refusalOverrideReport(
   const counts = database
     .query<RefusalOverrideCount, [string, string]>(
       // The stored type 'user' is a pass the user proved by a ruling; every other type is an agent's.
-      `SELECT code,CASE type WHEN 'user' THEN 'user' ELSE 'agent' END AS actor,disposition,COUNT(*) AS count FROM refusal_override WHERE at>=? AND at<=?${options.wrongOnly ? " AND disposition IN ('false-positive','disproportionate')" : ''}
+      `SELECT code,CASE type WHEN 'user' THEN 'user' ELSE 'agent' END AS actor,disposition,COUNT(*) AS count FROM refusal_override WHERE at>=? AND at<=?${options.wrongOnly ? ` AND disposition IN (${WRONG_REFUSAL_OVERRIDE_DISPOSITIONS.map((disposition) => `'${disposition}'`).join(',')})` : ''}
        GROUP BY code,actor,disposition ORDER BY count DESC,code,actor,disposition`,
     )
     .all(window?.since ?? '', window?.until ?? '\uffff')
