@@ -207,7 +207,13 @@ test('an orchestrator worker run cannot write autonomy while an operator process
     `refusing user-only machine config write from an orchestrator worker run\nrefusal: config.worker-run-user-only\ncleared by: ask the user to run ${PLATFORM_SLUG} machine config set autonomy.ship-to production`,
   )
   expect(() =>
-    assertConfigSettingWriteAllowed('autonomy.release', 'promote', {}, operatorPid, operatorInventory),
+    assertConfigSettingWriteAllowed(
+      'autonomy.release',
+      'promote',
+      {},
+      operatorPid,
+      operatorInventory,
+    ),
   ).not.toThrow()
 })
 
@@ -225,9 +231,9 @@ test('a descendant of an orchestrator run executor cannot write autonomy after u
       },
     ],
   }
-  expect(() => assertConfigSettingWriteAllowed('autonomy.release', 'promote', {}, 300, inventory)).toThrow(
-    'refusing user-only machine config write from an orchestrator worker run',
-  )
+  expect(() =>
+    assertConfigSettingWriteAllowed('autonomy.release', 'promote', {}, 300, inventory),
+  ).toThrow('refusing user-only machine config write from an orchestrator worker run')
   expect(() =>
     assertConfigSettingWriteAllowed('autonomy.release', 'promote', {}, 400, inventory),
   ).not.toThrow()
@@ -248,7 +254,13 @@ test('an orchestrator worker run cannot change machine delegation', () => {
 
 test('an explicit invalid ship-to write is refused with the shared allowed list', () => {
   expect(() =>
-    assertConfigSettingWriteAllowed('autonomy.release', 'automatic', {}, operatorPid, operatorInventory),
+    assertConfigSettingWriteAllowed(
+      'autonomy.release',
+      'automatic',
+      {},
+      operatorPid,
+      operatorInventory,
+    ),
   ).toThrow('expected one of branch, trunk, production')
 })
 

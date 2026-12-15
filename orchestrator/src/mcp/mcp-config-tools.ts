@@ -50,12 +50,12 @@ function registerListConfigTool(server: McpServer, ports: ConfigToolPorts): void
     },
     async ({ project, path, machine, space }) => {
       if (machine && space) throw new Error('machine and space are mutually exclusive')
-      const route = path ? routeConfigName(path, { machine, space: space !== undefined }) : undefined
+      const route = path
+        ? routeConfigName(path, { machine, space: space !== undefined })
+        : undefined
       if (route?.kind === 'setting') {
         const client = route.home === 'machine' ? undefined : ports.client()
-        const destination = space
-          ? await resolveConfigSpaceDestination(space, ports.project)
-          : {}
+        const destination = space ? await resolveConfigSpaceDestination(space, ports.project) : {}
         return output({
           items: [
             await ports.getSetting(
@@ -77,15 +77,15 @@ function registerListConfigTool(server: McpServer, ports: ConfigToolPorts): void
           notice: `hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`,
         })
       const client = ports.client()
-      const destination = space
-        ? await resolveConfigSpaceDestination(space, ports.project)
-        : {}
+      const destination = space ? await resolveConfigSpaceDestination(space, ports.project) : {}
       const [entries, rows] = await Promise.all([
         ports.listSettings(client, destination),
-        ports.store().listConfig(
-          await ports.project({ project, space }),
-          route?.kind === 'value' ? route.path : undefined,
-        ),
+        ports
+          .store()
+          .listConfig(
+            await ports.project({ project, space }),
+            route?.kind === 'value' ? route.path : undefined,
+          ),
       ])
       return output({ items: [...settings, ...entries, ...rows.map(presentConfigValue)] })
     },
@@ -110,9 +110,7 @@ function registerGetConfigTool(server: McpServer, ports: ConfigToolPorts): void 
       const route = routeConfigName(path, { machine, space: space !== undefined })
       if (route.kind === 'setting') {
         const client = route.home === 'machine' ? undefined : ports.client()
-        const destination = space
-          ? await resolveConfigSpaceDestination(space, ports.project)
-          : {}
+        const destination = space ? await resolveConfigSpaceDestination(space, ports.project) : {}
         return output(
           await ports.getSetting(
             route.key,

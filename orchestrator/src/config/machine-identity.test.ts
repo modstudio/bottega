@@ -230,19 +230,10 @@ test('named-space config set refuses success when its written row cannot be read
   const remedy = `${PLATFORM_SLUG} machine config set autonomy.preset autonomous --space other`
 
   await expect(
-    setConfigEntry(
-      'autonomy.preset',
-      'autonomous',
-      'space',
-      undefined,
-      client,
-      {},
-      () => client,
-      {
-        destination: { destinationSpaceId: 'space-other' },
-        spaceSlug: 'other',
-      },
-    ),
+    setConfigEntry('autonomy.preset', 'autonomous', 'space', undefined, client, {}, () => client, {
+      destination: { destinationSpaceId: 'space-other' },
+      spaceSlug: 'other',
+    }),
   ).rejects.toThrow(`verify record access, then retry \`${remedy}\``)
 })
 

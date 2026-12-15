@@ -485,11 +485,10 @@ export async function deleteSelectedConfig(
   options: { expect?: string; machine?: boolean; space?: string },
   client?: ConfigClient,
 ): Promise<void> {
-  const [{ deleteConfigEntry }, { hostedConfigClient }] =
-    await Promise.all([
-      import('../config/machine-settings.ts'),
-      import('../config/hosted-config-call-outcome.ts'),
-    ])
+  const [{ deleteConfigEntry }, { hostedConfigClient }] = await Promise.all([
+    import('../config/machine-settings.ts'),
+    import('../config/hosted-config-call-outcome.ts'),
+  ])
   const space = configSpaceSelection(
     'delete',
     options.space,

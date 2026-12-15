@@ -137,16 +137,8 @@ export async function setConfigEntry(
   }
   configEntryPolicy.validateHostedValue(key, value)
   const hostedClient = client ?? clientFactory()
-  const destination =
-    options.destination ?? (await personalConfigWriteDestination(hostedClient))
-  const row = await setEntry(
-    key,
-    value,
-    home,
-    expectedRowVersion,
-    hostedClient,
-    destination,
-  )
+  const destination = options.destination ?? (await personalConfigWriteDestination(hostedClient))
+  const row = await setEntry(key, value, home, expectedRowVersion, hostedClient, destination)
   if (home === 'space')
     await verifyConfigWrite(
       hostedClient,
