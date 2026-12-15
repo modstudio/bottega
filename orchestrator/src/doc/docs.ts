@@ -8,7 +8,6 @@ import { assertDocSections } from '../../../shared/doc-sections.ts'
 import {
   DOC_SCOPE_ALLOWS_OWNER,
   DOC_SCOPE_SUBJECT_KIND,
-  type DocKind,
   type DocScope,
   type DocStatus,
 } from '../../../shared/docs.ts'
@@ -849,7 +848,7 @@ function restoredRevisionWriteFields(revision: DocRevision) {
   }
 }
 
-function restoredDocWritePrelude(
+function restorePrelude(
   scope: string,
   subject: string | null,
   owner: string | null,
@@ -909,16 +908,7 @@ export async function restoreDoc(
   }
   const target = await readDocForWrite(scope, subject, slug, owner)
   const current = target.doc
-  const delivery = restoredDocWritePrelude(
-    scope,
-    subject,
-    owner,
-    slug,
-    revision,
-    context,
-    target,
-    current,
-  )
+  const delivery = restorePrelude(scope, subject, owner, slug, revision, context, target, current)
   const canonWarnings = await assertRestoredDocWriteAllowed({
     scope,
     subject,
