@@ -200,3 +200,41 @@ export function canonMirrorLandingMovedRefusal(): RefusalError {
     ),
   )
 }
+
+/** The refusal for a stored user canon row whose slug maps to no Claude home path. */
+export function canonUserSlugNoHomeMappingRefusal(slug: string): RefusalError {
+  return new RefusalError(
+    refusal(
+      'canon.user-slug-no-home-mapping',
+      `refusing user canon slug with no Claude home mapping: ${slug}`,
+      {
+        kind: 'edit',
+        text: `rename or remove the user canon row ${slug} so its slug maps to a Claude home path`,
+      },
+    ),
+  )
+}
+
+/** The refusal for two canon rows that render to the same path. */
+export function canonPathCollisionRefusal(first: string, second: string): RefusalError {
+  return new RefusalError(
+    refusal(
+      'canon.path-collision',
+      `refusing canon path collision: ${first} and ${second} render to the same path`,
+      {
+        kind: 'edit',
+        text: `rename or remove ${first} or ${second} so the two render to different paths`,
+      },
+    ),
+  )
+}
+
+/** The refusal for a stored canon row whose slug is not a canon path. */
+export function canonNonCanonSlugRefusal(slug: string): RefusalError {
+  return new RefusalError(
+    refusal('canon.non-canon-slug', `refusing non-canon slug ${JSON.stringify(slug)}`, {
+      kind: 'edit',
+      text: `rename or remove the stored row ${JSON.stringify(slug)} so its slug is a canon path`,
+    }),
+  )
+}

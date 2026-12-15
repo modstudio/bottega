@@ -3,6 +3,11 @@
 import { posix } from 'node:path'
 import { type CanonFile, classifyCanonFile } from './canon-lint.ts'
 import {
+  canonNonCanonSlugRefusal,
+  canonPathCollisionRefusal,
+  canonUserSlugNoHomeMappingRefusal,
+} from './canon-refusals.ts'
+import {
   CODEX_PROJECT_DOC_PATH,
   codexProjectDocBudgetRefusal,
   composeCodexProjectDoc,
@@ -62,8 +67,7 @@ export function composeCanonRows<
   const renderKey = (row: AddressedCanonRow) => {
     if (!row.owner) return `repo:${row.slug}`
     const homePath = mapUserCanonPath({ kind: 'canon', path: row.slug })
-    if (!homePath)
-      throw new Error(`refusing user canon slug with no Claude home mapping: ${row.slug}`)
+    if (!homePath) throw canonUserSlugNoHomeMappingRefusal(row.slug)
     return `home:${homePath}`
   }
   const seen = new Map<string, AddressedCanonRow>()
@@ -72,9 +76,7 @@ export function composeCanonRows<
       const key = renderKey(row)
       const prior = seen.get(key)
       if (prior) {
-        throw new Error(
-          `refusing canon path collision: ${address(prior)} and ${address(row)} render to the same path`,
-        )
+        throw canonPathCollisionRefusal(address(prior), address(row))
       }
       seen.set(key, row)
     }
@@ -111,7 +113,7 @@ export function isGeneratedCanonOutputPath(path: string): boolean {
 export function planHydration(input: { rows: CanonRow[]; tree: CanonFile[] }): HydrationPlan {
   for (const row of input.rows) {
     if (!classifyCanonFile({ path: row.slug, text: row.body })) {
-      throw new Error(`refusing non-canon slug ${JSON.stringify(row.slug)}`)
+      throw canonNonCanonSlugRefusal(row.slug)
     }
   }
   const codexProjectDoc = composeCodexProjectDoc(input.rows)

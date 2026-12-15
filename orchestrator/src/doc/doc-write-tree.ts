@@ -4,6 +4,11 @@ import { existsSync, realpathSync } from 'node:fs'
 import { gitToplevel, mainCheckoutOf } from '../../../shared/git.ts'
 import { type Project, projectByName, projects } from '../project/projects.ts'
 import { type CanonWriteTree, docWriteProjectName } from './doc-write-allowed.ts'
+import {
+  docWriteCwdNoProjectRefusal,
+  docWriteCwdNotWorktreeRefusal,
+  docWriteCwdOtherProjectRefusal,
+} from './doc-write-refusals.ts'
 
 export type SelectedDocWriteTree = CanonWriteTree & { project: Project }
 
@@ -73,7 +78,7 @@ export function selectDocWriteTree(input: {
 }): SelectedDocWriteTree | undefined {
   const projectName = docWriteProjectName(input.scope, input.subject)
   if (!projectName) {
-    if (input.cwd) throw new Error('refusing --cwd: this document has no project')
+    if (input.cwd) throw docWriteCwdNoProjectRefusal()
     return undefined
   }
   const subjectProject = projectByName(projectName)
@@ -101,10 +106,7 @@ export function selectDocWriteTree(input: {
       }),
     }
   }
-  if (!existsSync(input.cwd))
-    throw new Error(
-      `refusing --cwd ${input.cwd}: it is not a worktree of project ${subjectProject.name}`,
-    )
+  if (!existsSync(input.cwd)) throw docWriteCwdNotWorktreeRefusal(input.cwd, subjectProject.name)
 
   const requestedIdentity = repositoryIdentity(input.cwd)
   const subjectIdentity = registeredRepositoryIdentity(subjectProject.path)
@@ -119,12 +121,8 @@ export function selectDocWriteTree(input: {
         registeredRepositoryIdentity(project.path) === requestedIdentity,
     )
     if (other) {
-      throw new Error(
-        `refusing --cwd for project ${other.name}: document project is ${subjectProject.name}`,
-      )
+      throw docWriteCwdOtherProjectRefusal(other.name, subjectProject.name)
     }
   }
-  throw new Error(
-    `refusing --cwd ${input.cwd}: it is not a worktree of project ${subjectProject.name}`,
-  )
+  throw docWriteCwdNotWorktreeRefusal(input.cwd, subjectProject.name)
 }
