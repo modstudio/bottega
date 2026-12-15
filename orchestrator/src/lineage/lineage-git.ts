@@ -56,6 +56,14 @@ function cannotTell(
   }
 }
 
+function cannotResolve(ref: string, args: readonly string[], result: LineageGitResult): CannotTell {
+  return {
+    kind: 'cannot-tell',
+    reason: `git ${args.join(' ')} could not resolve ${ref}: ${result.output || `exit ${result.exitCode}`}`,
+    establishingCommand: 'git fetch --all --prune',
+  }
+}
+
 /** Ask one ancestry question. Exit one is a known "no"; every other failure is unknown. */
 export function isAncestor(
   cwd: string,
@@ -126,15 +134,12 @@ export function trunkForkPoint(
   const resolved = runner(cwd, resolveArgs)
   const trunkAnswer: TrunkResolution =
     resolved.exitCode === 0
-      ? { kind: 'resolved' }
+      ? { kind: 'resolved', forkPoint: forkPoint(cwd, tip, trunk, runner) }
       : resolved.exitCode === 1
         ? { kind: 'absent' }
-        : cannotTell(trunk, trunk, resolveArgs, resolved)
-  const forkPointAnswer =
-    trunkAnswer.kind === 'resolved' ? forkPoint(cwd, tip, trunk, runner) : null
+        : cannotResolve(trunk, resolveArgs, resolved)
   const decision = decideTrunkForkPoint({
     trunk: trunkAnswer,
-    forkPoint: forkPointAnswer,
     trunkConfigured,
     trunkName: trunk,
     recordedBase,

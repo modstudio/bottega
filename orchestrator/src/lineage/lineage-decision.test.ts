@@ -61,24 +61,29 @@ describe('trunk fork-point policy', () => {
       'resolved fork point',
       {
         ...base,
-        trunk: { kind: 'resolved' as const },
-        forkPoint: { kind: 'found' as const, commit: 'fork' },
+        trunk: {
+          kind: 'resolved' as const,
+          forkPoint: { kind: 'found' as const, commit: 'fork' },
+        },
       },
       { kind: 'selected', value: { commit: 'fork', usedRecordedFallback: false } },
     ],
     [
       'absent unconfigured trunk',
-      { ...base, trunk: { kind: 'absent' as const }, forkPoint: null },
+      { ...base, trunk: { kind: 'absent' as const } },
       { kind: 'selected', value: { commit: 'recorded-base', usedRecordedFallback: true } },
     ],
     [
       'unrelated unconfigured trunk',
-      { ...base, trunk: { kind: 'resolved' as const }, forkPoint: { kind: 'unrelated' as const } },
+      {
+        ...base,
+        trunk: { kind: 'resolved' as const, forkPoint: { kind: 'unrelated' as const } },
+      },
       { kind: 'selected', value: { commit: 'recorded-base', usedRecordedFallback: true } },
     ],
     [
       'absent configured trunk',
-      { ...base, trunkConfigured: true, trunk: { kind: 'absent' as const }, forkPoint: null },
+      { ...base, trunkConfigured: true, trunk: { kind: 'absent' as const } },
       { kind: 'refusal', message: 'cannot find merge-base between the run tip and trunk main' },
     ],
     [
@@ -86,14 +91,13 @@ describe('trunk fork-point policy', () => {
       {
         ...base,
         trunkConfigured: true,
-        trunk: { kind: 'resolved' as const },
-        forkPoint: { kind: 'unrelated' as const },
+        trunk: { kind: 'resolved' as const, forkPoint: { kind: 'unrelated' as const } },
       },
       { kind: 'refusal', message: 'cannot find merge-base between the run tip and trunk main' },
     ],
     [
       'unknowable trunk',
-      { ...base, trunk: cannotTell, forkPoint: null },
+      { ...base, trunk: cannotTell },
       {
         kind: 'refusal',
         message: 'git command failed; establish it with git fetch --all --prune',
@@ -101,7 +105,7 @@ describe('trunk fork-point policy', () => {
     ],
     [
       'unknowable fork point',
-      { ...base, trunk: { kind: 'resolved' as const }, forkPoint: cannotTell },
+      { ...base, trunk: { kind: 'resolved' as const, forkPoint: cannotTell } },
       {
         kind: 'refusal',
         message: 'git command failed; establish it with git fetch --all --prune',

@@ -17,7 +17,10 @@ export type CannotTell = Extract<LineageRelation, { kind: 'cannot-tell' }>
 export type AncestryAnswer = { kind: 'yes' } | { kind: 'no' } | CannotTell
 export type ForkPointAnswer = { kind: 'found'; commit: string } | { kind: 'unrelated' } | CannotTell
 
-export type TrunkResolution = { kind: 'resolved' } | { kind: 'absent' } | CannotTell
+export type TrunkResolution =
+  | { kind: 'resolved'; forkPoint: ForkPointAnswer }
+  | { kind: 'absent' }
+  | CannotTell
 export type TrunkForkPoint = { commit: string; usedRecordedFallback: boolean }
 export type TrunkForkPointDecision =
   | { kind: 'selected'; value: TrunkForkPoint }
@@ -25,7 +28,6 @@ export type TrunkForkPointDecision =
 
 export type TrunkForkPointFacts = {
   trunk: TrunkResolution
-  forkPoint: ForkPointAnswer | null
   trunkConfigured: boolean
   trunkName: string
   recordedBase: string
@@ -82,12 +84,11 @@ function cannotTellRefusal(answer: CannotTell): TrunkForkPointDecision {
 /** Decide the diff floor after Git has gathered trunk and fork-point facts. */
 export function decideTrunkForkPoint(input: TrunkForkPointFacts): TrunkForkPointDecision {
   if (input.trunk.kind === 'cannot-tell') return cannotTellRefusal(input.trunk)
-  if (input.trunk.kind === 'resolved' && input.forkPoint?.kind === 'cannot-tell')
-    return cannotTellRefusal(input.forkPoint)
-  if (input.trunk.kind === 'resolved' && input.forkPoint?.kind === 'found') {
-    return {
-      kind: 'selected',
-      value: { commit: input.forkPoint.commit, usedRecordedFallback: false },
+  if (input.trunk.kind === 'resolved') {
+    const { forkPoint } = input.trunk
+    if (forkPoint.kind === 'cannot-tell') return cannotTellRefusal(forkPoint)
+    if (forkPoint.kind === 'found') {
+      return { kind: 'selected', value: { commit: forkPoint.commit, usedRecordedFallback: false } }
     }
   }
   if (input.trunkConfigured) {

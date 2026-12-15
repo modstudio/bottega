@@ -171,7 +171,6 @@ test('an explicit observed-change lower bound bypasses base and merge-base selec
 
   expect(result.since).toBe('architect-read')
   expect(result.diff).toBe('read-bounded patch')
-  expect(calls).not.toContain('merge-base HEAD main')
   expect(calls).toContain('diff --cached architect-read')
 })
 

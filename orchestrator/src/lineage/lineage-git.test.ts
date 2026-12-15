@@ -122,7 +122,7 @@ test('a trunk probe execution failure cannot become an unconfigured fallback', (
   })
 
   expect(() => trunkForkPoint('/repo', 'tip', 'main', 'recorded-base', false, runner)).toThrow(
-    /git rev-parse --verify --quiet main\^\{commit\}[\s\S]*git fetch --all --prune/,
+    /git rev-parse --verify --quiet main\^\{commit\} could not resolve main: fatal: unable to access object database; establish it with git fetch --all --prune/,
   )
 })
 
