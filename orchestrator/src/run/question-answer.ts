@@ -33,6 +33,7 @@ export async function applyQuestionAnswer(input: {
   answeredByName: string | null
   answeredByKind: 'architect' | 'jev'
   answererKind: 'agent' | 'operator' | 'eval' | null
+  answerOverrideCode?: string | null
   channel: AnswerChannel
   deliveryPendingAt: string | null
   delivery?: {
@@ -69,6 +70,7 @@ export async function applyQuestionAnswer(input: {
       answeredBy: input.answeredBy,
       answeredByName: input.answeredByName,
       answererKind: input.answererKind,
+      answerOverrideCode: input.answerOverrideCode ?? null,
       answerChannel: input.channel,
       awaitingOperatorAt: null,
     },
@@ -103,7 +105,8 @@ export async function applyArchitectQuestionAnswers(input: {
   refusal: (questionId: string) => string
 }): Promise<void> {
   for (const [index, answer] of input.answers.entries()) {
-    const [answeredBy, answeredByName, answererKind] = input.attributions[index]!
+    const [answeredBy, answeredByName, answererKind, answerOverrideCode] =
+      input.attributions[index]!
     const delivery: Parameters<typeof applyQuestionAnswer>[0]['delivery'] =
       input.skipResume || input.ownersLive
         ? {
@@ -127,6 +130,7 @@ export async function applyArchitectQuestionAnswers(input: {
       answeredByName,
       answeredByKind: 'architect',
       answererKind,
+      answerOverrideCode,
       channel: input.channel,
       deliveryPendingAt: input.ownersLive ? null : input.answeredAt,
       ...(delivery ? { delivery } : {}),

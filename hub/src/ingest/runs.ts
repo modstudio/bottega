@@ -34,8 +34,8 @@ function questionReplacer(conn: Database) {
   const upsertQuestion = conn.query(
     `INSERT INTO question
       (record_id, space_id, number, run_record_id, root_run_record_id, task_key, task_record_id, session_id, asked_at, answered_at,
-       asked_via, answerer_kind, answer_channel, overturned_at, closed_at, close_reason)
-   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       asked_via, answerer_kind, answer_channel, answer_override_code, overturned_at, closed_at, close_reason)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
    ON CONFLICT(record_id) DO UPDATE SET
      space_id       = COALESCE(excluded.space_id, question.space_id),
      number         = excluded.number,
@@ -49,6 +49,7 @@ function questionReplacer(conn: Database) {
      asked_via      = excluded.asked_via,
      answerer_kind  = excluded.answerer_kind,
      answer_channel = excluded.answer_channel,
+     answer_override_code = excluded.answer_override_code,
      overturned_at  = excluded.overturned_at,
      closed_at      = excluded.closed_at,
      close_reason   = excluded.close_reason`,
@@ -79,6 +80,7 @@ function questionReplacer(conn: Database) {
         question.asked_via,
         question.answerer_kind,
         question.answer_channel,
+        question.answer_override_code,
         question.overturned_at,
         question.closed_at,
         question.close_reason,
@@ -102,9 +104,9 @@ function upsertWorkflowQuestions(conn: Database, questions: readonly RulingListR
   const upsert = conn.query(
     `INSERT INTO question
       (record_id,space_id,number,run_record_id,root_run_record_id,workflow_cursor_id,workflow_key,workflow_task_record_id,project,project_record_id,task_key,task_record_id,
-       session_id,asked_at,answered_at,asked_via,answerer_kind,answer_channel,
+       session_id,asked_at,answered_at,asked_via,answerer_kind,answer_channel,answer_override_code,
        overturned_at,closed_at,close_reason)
-     VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(record_id) DO UPDATE SET
        space_id=COALESCE(excluded.space_id,question.space_id),
        number=excluded.number,
@@ -121,6 +123,7 @@ function upsertWorkflowQuestions(conn: Database, questions: readonly RulingListR
        asked_via=excluded.asked_via,
        answerer_kind=excluded.answerer_kind,
        answer_channel=excluded.answer_channel,
+       answer_override_code=excluded.answer_override_code,
        overturned_at=excluded.overturned_at,
        closed_at=excluded.closed_at,
        close_reason=excluded.close_reason`,
@@ -145,6 +148,7 @@ function upsertWorkflowQuestions(conn: Database, questions: readonly RulingListR
       question.asked_via,
       question.answerer_kind,
       question.answer_channel,
+      question.answer_override_code,
       question.overturned_at,
       question.closed_at,
       question.close_reason,

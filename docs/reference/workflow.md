@@ -693,7 +693,7 @@ retire a workflow version
 
 ## bottega workflow rule
 
-**Synopsis:** `bottega workflow rule [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--ruling <value>] [--from-operator] [--arg <value>] [--json]`
+**Synopsis:** `bottega workflow rule [workflow] [--cursor <value>] [--mode <value>] [--project <value>] [--ruling <value>] [--from-operator] [--for-override <code>] [--arg <value>] [--json]`
 
 apply a ruling to a waiting workflow cursor
 
@@ -704,6 +704,7 @@ apply a ruling to a waiting workflow cursor
 - `--project <value>`: select this registered project
 - `--ruling <value>`: supply the ruling text
 - `--from-operator`: mark the ruling as supplied by the operator
+- `--for-override <code>`: bind the user ruling to the override code it was given for
 - `--arg <value>`: supply a workflow argument as name=value
 - `--json`: print JSON output
 

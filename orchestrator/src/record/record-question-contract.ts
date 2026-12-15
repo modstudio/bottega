@@ -93,6 +93,7 @@ const questionSnapshotSchema = z.object({
   answeredByKind: nullableText,
   answererKind: nullableText,
   answerChannel: nullableText,
+  answerOverrideCode: nullableText.optional(),
   jevPick: nullableText,
   jevConfidence: z.number().nullable(),
   jevProbabilities: questionJsonFieldSchemas.jevProbabilities,

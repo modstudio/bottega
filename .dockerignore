@@ -47,4 +47,8 @@
 !hub/web/src/
 **/*.test.ts
 **/*.test.tsx
+# Migration snapshots are drizzle-kit's input for generating the next migration.
+# The server applies only each migration.sql, and the snapshots are most of the
+# build context.
+shared/record/migrations/**/snapshot.json
 **/node_modules

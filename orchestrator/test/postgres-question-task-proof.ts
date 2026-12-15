@@ -88,6 +88,7 @@ export function registerQuestionTaskRecordSyncProof(
       answeredByKind: null,
       answererKind: null,
       answerChannel: null,
+      answerOverrideCode: null,
       jevPick: null,
       jevConfidence: null,
       jevProbabilities: null,

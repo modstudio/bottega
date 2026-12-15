@@ -185,6 +185,7 @@ export type AnswerRunInput = {
       }[]
   allowPartialRecordOnly?: boolean
   fromOperator: boolean
+  forOverride?: string | null
   channel: AnswerChannel
   recordOnly: boolean
   json: boolean
@@ -942,12 +943,7 @@ export async function answerRun(
     rootRepo: row.repo,
   })
   const now = new Date(Date.now()).toISOString()
-  const attributions = answerAttributions(
-    authorityDecision.kind,
-    input.channel,
-    answers,
-    callerSession,
-  )
+  const attributions = answerAttributions(authorityDecision.kind, input, answers, callerSession)
   writeTransaction(() => {
     if (authorityDecision.kind === 'allow-as-owner') {
       answerAuthority = reauthorizeRunMutation(answerAuthority, 'answer')

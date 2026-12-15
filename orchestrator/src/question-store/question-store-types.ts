@@ -41,6 +41,7 @@ type QuestionRulingRow = {
   asked_via: string | null
   answerer_kind: string | null
   answer_channel: string | null
+  answer_override_code?: string | null
   closed_at: string | null
   close_reason: string | null
   overturned_at: string | null

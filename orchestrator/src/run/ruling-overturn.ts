@@ -11,7 +11,7 @@ import { questionById } from '../question-store/question-store-read.ts'
 import type { TaskFlowOverturnRulingRow as OverturnRow } from '../workflow/task-flow-store.ts'
 import { authorizeWorkflowQuestionMutation } from './question-mutation.ts'
 import { rulingActor } from './question-vocabulary.ts'
-import { resolvedRulingPersonName } from './ruling-attribution.ts'
+import { requireSelfDeclaredAllowed, resolvedRulingPersonName } from './ruling-attribution.ts'
 import { overturnRulingDecision } from './ruling-overturn-authority.ts'
 import { adoptRunMutation, auditRunMutation, runMutationActor } from './run-authority.ts'
 import { joinMutationReason } from './run-mutation-owner.ts'
@@ -41,6 +41,7 @@ export async function overturnRuling(input: {
   replacement: string | null
   fromOperator: boolean
 }) {
+  requireSelfDeclaredAllowed(input.fromOperator)
   writableDb()
   const row = (await questionById(db(), input.questionId)) as OverturnRow | null
   if (!row)

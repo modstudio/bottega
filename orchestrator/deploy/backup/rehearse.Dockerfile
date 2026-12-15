@@ -31,6 +31,7 @@ COPY shared/install-root.ts shared/install-root.ts
 COPY orchestrator/src/postgres/postgres-migrate.ts orchestrator/src/postgres/postgres-migrate.ts
 COPY orchestrator/src/postgres/migration-failure.ts orchestrator/src/postgres/migration-failure.ts
 COPY orchestrator/src/postgres/migration-notices.ts orchestrator/src/postgres/migration-notices.ts
+COPY shared/record-migration-set.ts shared/record-migration-set.ts
 COPY scripts/record-migration-set.ts scripts/record-migration-set.ts
 COPY orchestrator/deploy/backup/rehearse.sh /usr/local/bin/rehearse.sh
 

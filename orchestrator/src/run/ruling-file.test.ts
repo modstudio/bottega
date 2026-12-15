@@ -480,4 +480,10 @@ describe('file ruling', () => {
     expect(stored?.body).toContain('Which shape should DEV-963 take?')
     expect(stored?.body).toContain('Keep the existing 2 variants.')
   })
+  test('a delegated child cannot file a ruling as the user by declaring the ui channel', async () => {
+    process.env.BOTTEGA_DEPTH = '1'
+    await expect(
+      file({ questionId: 'q-unused', as: 'doc', fromOperator: true, channel: 'ui' }),
+    ).rejects.toThrow('question.self-declared-from-child')
+  })
 })

@@ -149,7 +149,9 @@ test('workflow cursor project-number migration preserves identities and renumber
       const expected =
         table === 'task_flow'
           ? before.map((row) => ({ ...row, parent_flow_record_id: null }))
-          : before
+          : table === 'question'
+            ? before.map((row) => ({ ...row, answer_override_code: null }))
+            : before
       expect(database.query(`SELECT * FROM ${table}`).all()).toEqual(expected)
     }
     expect(database.query('PRAGMA foreign_key_check').all()).toEqual([])

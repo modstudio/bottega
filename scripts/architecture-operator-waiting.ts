@@ -51,6 +51,8 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     './keyed-run-cursor-admission.ts',
   ]),
   module('orchestrator/src/run/run-message-commands.ts', [
+    // Parses and validates --for-override at the answer edge.
+    '../refusal-override/override-binding.ts',
     '../../../shared/brand.ts',
     '../../../shared/orch-contract.ts',
     '../agent/agent-registry.ts',
@@ -97,6 +99,8 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     '../workflow/task-flow-store.ts',
     './question-open.ts',
     './question-vocabulary.ts',
+    // Refuses the self-declared flag from a delegated child before a workflow answer is stored.
+    './ruling-attribution.ts',
     './run-authority.ts',
     './run-mutation-owner.ts',
     './session-liveness-adapter.ts',
@@ -120,8 +124,13 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
   module('orchestrator/src/run/ruling-attribution.ts', [
     'bun:sqlite',
     'node:os',
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    // The adapter classifies the caller and refuses the self-declared flag from a delegated child.
+    '../caller-classification.ts',
     '../database/db.ts',
     '../record/record-session.ts',
+    '../refusal-error.ts',
     './question-vocabulary.ts',
   ]),
   module('orchestrator/src/run/ruling-overturn.ts', [
@@ -147,6 +156,8 @@ export const operatorWaitingModules: OperatorWaitingModule[] = [
     './question-mutation.ts',
     './question-open.ts',
     './question-ruling-remedy.ts',
+    // Refuses the self-declared flag from a delegated child before a filing.
+    './ruling-attribution.ts',
     './ruling-file-authority.ts',
     './ruling-file-text.ts',
     './run-ui-operator-refusal.ts',

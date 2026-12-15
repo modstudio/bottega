@@ -239,14 +239,16 @@ export class SqliteQuestionStore implements QuestionStore {
            replacement,filed_as,filed_ref,filed_at,closed_at,close_reason,revision,filed_record_id,filed_label,
            answer_basis,answered_by_name,overturned_by_name,kind,typed_options,criteria,levels,answer_value,
            answered_by_kind,jev_pick,jev_confidence,jev_probabilities,jev_model,jev_input_tokens,jev_error,
-           jev_agreed,jev_question_version,jev_fits,jev_order_flipped,workflow_step_ordinal,workflow_step_slug)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+           jev_agreed,jev_question_version,jev_fits,jev_order_flipped,workflow_step_ordinal,workflow_step_slug,
+           answer_override_code)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(record_id) DO UPDATE SET
            workflow_key=excluded.workflow_key,workflow_task_record_id=excluded.workflow_task_record_id,
            question=excluded.question,options=excluded.options,recommendation=excluded.recommendation,why=excluded.why,
            answer=excluded.answer,answered_at=excluded.answered_at,answered_by=excluded.answered_by,
            awaiting_operator_at=excluded.awaiting_operator_at,relayed_by=excluded.relayed_by,
            answerer_kind=excluded.answerer_kind,answer_channel=excluded.answer_channel,
+           answer_override_code=excluded.answer_override_code,
            overturned_at=excluded.overturned_at,overturned_by=excluded.overturned_by,
            overturn_reason=excluded.overturn_reason,replacement=excluded.replacement,filed_as=excluded.filed_as,
            filed_ref=excluded.filed_ref,filed_at=excluded.filed_at,closed_at=excluded.closed_at,
@@ -316,6 +318,7 @@ export class SqliteQuestionStore implements QuestionStore {
         q.jevOrderFlipped,
         workflowStep === null ? null : workflowStep.ordinal + 1,
         workflowStep?.step_slug ?? null,
+        q.answerOverrideCode ?? null,
       )
     const applied = write.changes === 1
     if (applied) recordAppliedMutation(this.database, input)

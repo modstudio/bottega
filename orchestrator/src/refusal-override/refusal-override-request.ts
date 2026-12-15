@@ -12,6 +12,7 @@ import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts
 import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
 import { questionById } from '../question-store/question-store-read.ts'
 import { parseQuestionIdentifier, resolveQuestionIdentifier } from '../run/question-identifier.ts'
+import { rulingBindingRefusal } from './override-binding.ts'
 import {
   isPassableRefusalCode,
   type PassableRefusalCode,
@@ -96,7 +97,11 @@ const unprovenRuling = (ruling: string, why: string): Error =>
   )
 
 /** Resolves a question number or record id through the identity owner to the one question that proves a user override. */
-async function resolveUserRuling(database: Database, ruling: string): Promise<string> {
+async function resolveUserRuling(
+  database: Database,
+  ruling: string,
+  code: string,
+): Promise<string> {
   let recordId: string
   try {
     parseQuestionIdentifier(ruling)
@@ -110,6 +115,12 @@ async function resolveUserRuling(database: Database, ruling: string): Promise<st
   if (row.overturned_at != null) throw unprovenRuling(ruling, 'the ruling was overturned')
   if (row.answerer_kind !== ANSWERER_KIND_OPERATOR)
     throw unprovenRuling(ruling, 'the user did not answer it')
+  const bound = rulingBindingRefusal(
+    ruling,
+    typeof row.answer_override_code === 'string' ? row.answer_override_code : null,
+    code,
+  )
+  if (bound) throw new Error(renderRefusal(bound))
   return recordId
 }
 
@@ -122,7 +133,9 @@ export async function buildOverrideRequest(
   if (refused) throw new Error(renderRefusal(refused))
   if (flags.override === undefined) return null
   const rulingId =
-    flags.ruling === undefined ? null : await resolveUserRuling(database, flags.ruling)
+    flags.ruling === undefined
+      ? null
+      : await resolveUserRuling(database, flags.ruling, flags.override)
   const type = rulingId === null ? 'bypass' : 'user'
   return {
     code: flags.override as PassableRefusalCode,

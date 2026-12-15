@@ -28,6 +28,10 @@ import { newestTurnOutputPath } from '../evidence/evidence-query.ts'
 import { jobTakesFidelity } from '../jobs/job-fidelity.ts'
 import { JOBS } from '../jobs/jobs.ts'
 import {
+  parseForOverrideArgs,
+  requireUserForBinding,
+} from '../refusal-override/override-binding.ts'
+import {
   REVIEW_COVERAGE,
   REVIEW_LIMITS,
   REVIEW_OVERLAP,
@@ -118,6 +122,32 @@ const questionIdentifiers = (argv: string[]): string[] =>
     return identifier === null ? [] : [identifier]
   })
 
+/** `--for-override` binds a ruling the user gave, so some ruling must carry the user's attribution. */
+function requireOperatorForBinding(
+  code: string | null,
+  fromOperator: boolean,
+  rulings: AnswerRunInput['rulings'],
+): void {
+  const attributed =
+    fromOperator || (Array.isArray(rulings) && rulings.some((ruling) => ruling.fromOperator))
+  requireUserForBinding(code, attributed)
+}
+
+/** Each `--from-operator-q<id>` must accompany the `--q<id>` ruling it attributes. */
+function requireAttachedOperatorFlags(
+  operatorQuestionIds: { identifier: string; questionId: string }[],
+  rulings: AnswerRunInput['rulings'],
+): void {
+  const ruled = new Set(Array.isArray(rulings) ? rulings.map((ruling) => ruling.questionId) : [])
+  const unattached = operatorQuestionIds.filter(({ questionId }) => !ruled.has(questionId))
+  if (unattached.length) {
+    throw new Error(
+      `${unattached.map(({ identifier }) => questionOperatorFlag(identifier)).join(', ')} must accompany the matching --q<id> ruling\n` +
+        `nothing was stored\nworking forms:\n${ANSWER_WORKING_FORMS}`,
+    )
+  }
+}
+
 export async function answerInputFromArgv(
   argv: string[],
   recordOnly: boolean,
@@ -128,8 +158,9 @@ export async function answerInputFromArgv(
 ): Promise<AnswerRunInput> {
   const valueArgs = answerValueArgs(argv, questionIdentifiers(argv))
   const channelArgs = parseAnswerChannelArgs(valueArgs.argv)
-  const parsed = parseAnswerTextSources(channelArgs.argv, refusedOptions)
-  const fromOperator = channelArgs.argv.includes('--from-operator')
+  const bound = parseForOverrideArgs(channelArgs.argv)
+  const parsed = parseAnswerTextSources(bound.argv, refusedOptions)
+  const fromOperator = bound.argv.includes('--from-operator')
   const operatorQuestionIds = await Promise.all(
     (parsed.fromOperatorIds ?? []).map(async (identifier) => ({
       identifier,
@@ -192,22 +223,13 @@ export async function answerInputFromArgv(
   } else {
     rulings = cliRuling(parsed.positionals.join(' ') || valueArgs.raw || '')
   }
-  const ruledQuestionIds = new Set(
-    Array.isArray(rulings) ? rulings.map((ruling) => ruling.questionId) : [],
-  )
-  const unattached = operatorQuestionIds.filter(
-    ({ questionId }) => !ruledQuestionIds.has(questionId),
-  )
-  if (unattached.length) {
-    throw new Error(
-      `${unattached.map(({ identifier }) => questionOperatorFlag(identifier)).join(', ')} must accompany the matching --q<id> ruling\n` +
-        `nothing was stored\nworking forms:\n${ANSWER_WORKING_FORMS}`,
-    )
-  }
+  requireOperatorForBinding(bound.code, fromOperator, rulings)
+  requireAttachedOperatorFlags(operatorQuestionIds, rulings)
   return {
     rulings,
     allowPartialRecordOnly,
     fromOperator: Array.isArray(rulings) ? false : fromOperator,
+    forOverride: bound.code,
     channel: channelArgs.channel,
     recordOnly,
     json,
@@ -317,6 +339,7 @@ export async function answerClosedWorkflowQuestionCommand(
     cursorId: target.cursorRecordId,
     ruling: input.rulings,
     fromOperator: input.fromOperator,
+    forOverride: input.forOverride,
     channel: input.channel,
   })
   if (json)

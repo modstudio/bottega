@@ -61,6 +61,7 @@ export const question = pgTable.withRLS(
     answeredByName: text('answered_by_name'),
     answererKind: text('answerer_kind'),
     answerChannel: text('answer_channel'),
+    answerOverrideCode: text('answer_override_code'),
     jevPick: text('jev_pick'),
     jevConfidence: doublePrecision('jev_confidence'),
     jevProbabilities: jsonb('jev_probabilities'),

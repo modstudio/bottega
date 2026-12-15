@@ -30,6 +30,11 @@ export function rulingAttributionDecision(
   return commandFromOperator || questionFromOperator ? { kind: 'operator' } : { kind: 'agent' }
 }
 
+/** Whether the self-declared operator flag is allowed for a caller kind: a delegated child never is. */
+export function selfDeclaredFlagAllowed(callerKind: string): boolean {
+  return callerKind !== 'worker'
+}
+
 export function rulingStatus(
   overturnedAt: unknown,
   answeredAt: unknown,

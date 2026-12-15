@@ -4,6 +4,10 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { answerRecordShape, assertRecordShape } from '../../../shared/record-shape.ts'
 import type { ContextMomentPorts } from '../doc/context-moment-adapter.ts'
+import {
+  forOverrideCodeSchema,
+  requireUserForBinding,
+} from '../refusal-override/override-binding.ts'
 import { workflowQuestionContextMoment } from '../workflow/workflow-context-moment.ts'
 import { awaitWorkflowRuling } from '../workflow/workflow-cursor.ts'
 import { ruleWorkflow } from '../workflow/workflow-cursor-ruling.ts'
@@ -70,11 +74,13 @@ function registerRuleWorkflowTool(server: McpServer, ports: McpWorkflowContextPo
         args: z.record(z.string(), z.string()).optional(),
         ruling: z.string().trim().min(1),
         from_operator: z.boolean().optional(),
+        for_override: forOverrideCodeSchema.optional(),
         cursor: z.number().int().positive().optional(),
       }),
     },
-    async ({ slug, project, mode, args, ruling, from_operator, cursor }) => {
+    async ({ slug, project, mode, args, ruling, from_operator, for_override, cursor }) => {
       const operatorRuled = Boolean(from_operator)
+      requireUserForBinding(for_override, operatorRuled)
       const shapedRuling = assertRecordShape(answerRecordShape(operatorRuled), ruling)
       const { context, effectiveMode } = await resolveMcpLinkedWorkflowCursor(
         slug,
@@ -97,6 +103,7 @@ function registerRuleWorkflowTool(server: McpServer, ports: McpWorkflowContextPo
         context,
         undefined,
         cursor,
+        for_override ?? null,
       )
       return resultWithContextReports(
         result,

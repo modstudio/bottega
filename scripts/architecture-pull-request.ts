@@ -43,6 +43,14 @@ export const pullRequestModuleSpecs = [
     allowed: ['../../../shared/refusal.ts'],
   },
   {
+    file: 'orchestrator/src/refusal-override/override-binding.ts',
+    allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/refusal.ts',
+      './refusal-override-policy.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/refusal-override/refusal-override-request.ts',
     allowed: [
       'bun:sqlite',
@@ -53,6 +61,7 @@ export const pullRequestModuleSpecs = [
       '../../../shared/secret-shaped.ts',
       '../question-store/question-store-read.ts',
       '../run/question-identifier.ts',
+      './override-binding.ts',
       './refusal-override-policy.ts',
       './refusal-override-vocabulary.ts',
     ],

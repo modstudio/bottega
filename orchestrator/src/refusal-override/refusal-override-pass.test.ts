@@ -58,14 +58,19 @@ function store(): Database {
 /** Seeds one run question in the test store and returns its record id. */
 function seedQuestion(
   number: number,
-  over: { answerer?: string | null; answer?: string | null; overturned?: boolean } = {},
+  over: {
+    answerer?: string | null
+    answer?: string | null
+    overturned?: boolean
+    boundTo?: string
+  } = {},
 ): string {
   const recordId = newRecordId()
   const answered = over.answer !== null
   db()
     .query(
-      `INSERT INTO question (record_id,number,run_record_id,asked_at,question,answered_at,answer,answerer_kind,overturned_at)
-       VALUES (?,?,?,'2026-09-01','Q?',?,?,?,?)`,
+      `INSERT INTO question (record_id,number,run_record_id,asked_at,question,answered_at,answer,answerer_kind,overturned_at,answer_override_code)
+       VALUES (?,?,?,'2026-09-01','Q?',?,?,?,?,?)`,
     )
     .run(
       recordId,
@@ -75,6 +80,7 @@ function seedQuestion(
       answered ? 'yes' : null,
       over.answerer === undefined ? 'operator' : over.answerer,
       over.overturned ? '2026-09-02' : null,
+      over.boundTo ?? null,
     )
   return recordId
 }
@@ -429,6 +435,25 @@ const askFor = async (ruling: string) =>
 test('a ruling proves a user override only when the user answered it', async () => {
   const id = seedQuestion(81001)
   expect(await askFor(id)).toMatchObject({ type: 'user', rulingId: id })
+})
+
+test('a ruling bound to one override code passes that code and fails another', async () => {
+  const id = seedQuestion(81010, { boundTo: USER_ONLY })
+  expect(await askFor(id)).toMatchObject({ type: 'user', rulingId: id })
+  await expect(
+    buildOverrideRequest(db(), { override: BYPASSABLE, reason: 'user confirmed', ruling: id }),
+  ).rejects.toThrow(/refusal-override\.ruling-bound-elsewhere/)
+})
+
+test('an unbound ruling passes any code, as before', async () => {
+  const id = seedQuestion(81011)
+  expect(
+    await buildOverrideRequest(db(), {
+      override: BYPASSABLE,
+      reason: 'user confirmed',
+      ruling: id,
+    }),
+  ).toMatchObject({ type: 'user', rulingId: id })
 })
 
 test('a ruling that names no question is refused', async () => {

@@ -23,6 +23,7 @@ import { questionById } from '../question-store/question-store-read.ts'
 import type { TaskFlowRulingFileRow as QuestionRow } from '../workflow/task-flow-store.ts'
 import { authorizeWorkflowQuestionMutation } from './question-mutation.ts'
 import { questionRulingRemedy } from './question-ruling-remedy.ts'
+import { requireSelfDeclaredAllowed } from './ruling-attribution.ts'
 import {
   effectiveRuling,
   type FiledRulingKind,
@@ -311,6 +312,7 @@ async function recordFiling(
 }
 
 export async function fileRuling(input: FileRulingInput, stores: RulingFileStores) {
+  requireSelfDeclaredAllowed(input.fromOperator)
   writableDb()
   const row = await loadQuestion(input.questionId)
   const requested = requestedKind(input.as)
