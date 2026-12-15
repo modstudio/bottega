@@ -9,7 +9,6 @@ import {
   docScopeHasProjectSubject,
 } from '../../../shared/docs.ts'
 import { isOversizedInject, MAX_INJECT_DOC_BYTES } from '../../../shared/inject-doc-size.ts'
-import { renderOverrideEntry } from '../../../shared/override-vocabulary.ts'
 import { type Refusal, refusal, renderRemedyLine } from '../../../shared/refusal.ts'
 import { userCanonSlugTier, userCanonTierAlwaysOn } from '../../../shared/user-canon-home.ts'
 import { composeCanonRows } from '../canon/canon-hydrate.ts'
@@ -39,7 +38,7 @@ import {
 
 export { refuseSettingsBody }
 
-export const MISSING_HOSTED_REVISION_REMEDY = `cleared by: no command repairs a single missing revision row; file it with '${PLATFORM_SLUG} note new --project ${PLATFORM_SLUG}' naming the document address, then pass the write with '${renderOverrideEntry({ bin: PLATFORM_SLUG, code: 'doc.missing-hosted-revision', followedBy: 'before the command' })}'`
+export const MISSING_HOSTED_REVISION_REMEDY = `cleared by: no command repairs a single missing revision row; file it with '${PLATFORM_SLUG} note new --project ${PLATFORM_SLUG}' naming the document address, then ${overrideRemedy('doc.missing-hosted-revision').text}`
 
 export function isReferenceGeneratorWrite(input: {
   storedForm?: string | null
