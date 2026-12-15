@@ -485,7 +485,7 @@ function atomicPatch(
 }
 
 /** Delete a dotted key and prune empty parent tables. */
-export function removeNestedKey(root: Record<string, unknown>, key: string): boolean {
+function removeNestedKey(root: Record<string, unknown>, key: string): boolean {
   const parts = key.split('.')
   const tables: Record<string, unknown>[] = [root]
   let table = root

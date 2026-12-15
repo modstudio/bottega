@@ -47,9 +47,7 @@ test('decides a conflict without returning its value', () => {
     [{ line: 4, name: 'BOTTEGA_HOSTED_URL', value: 'https://other.example.test' }],
     [mapped('https://hub.example.test')],
   )
-  expect(decision.conflicts).toEqual([
-    { line: 4, variable: 'BOTTEGA_HOSTED_URL', key: 'hub.url' },
-  ])
+  expect(decision.conflicts).toEqual([{ line: 4, variable: 'BOTTEGA_HOSTED_URL', key: 'hub.url' }])
   expect(JSON.stringify(decision.conflicts)).not.toContain('other.example.test')
 })
 
