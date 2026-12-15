@@ -284,7 +284,7 @@ export const mcpModules: McpModule[] = [
     '@modelcontextprotocol/server',
     'zod',
     '../doc/doc-consume-command.ts',
-    '../doc/doc-authoritative-read.ts',
+    '../doc/doc-consume-target.ts',
     '../doc/doc-write-space.ts',
     '../doc/docs.ts',
     '../session/resume-brief-handoff.ts',

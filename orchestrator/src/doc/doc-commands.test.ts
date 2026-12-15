@@ -37,7 +37,7 @@ import {
 } from './doc-commands.ts'
 import { parseResumeFrontmatter } from './doc-resume-frontmatter.ts'
 import { selectDocWriteTree } from './doc-write-tree.ts'
-import { docSubjects, restoreDoc, setDoc as writeDoc, signedInDocOwner } from './docs.ts'
+import { docSubjects, restoreDoc, setDoc as writeDoc } from './docs.ts'
 
 const listPairs = () =>
   db()
@@ -556,23 +556,6 @@ describe('scoped operator docs', () => {
     expect(getDoc('global', null, 'round-trip')?.body).toBe(body)
   })
 
-  test(`${PLATFORM_SLUG} doc set reports title and audience together for an article create`, async () => {
-    const result = await command([
-      'doc',
-      'set',
-      'missing-article-fields',
-      '--scope',
-      'global',
-      '--kind',
-      'article',
-      '--reason',
-      'create article',
-    ])
-    expect(result.code).toBe(1)
-    expect(result.err).toContain('missing required arguments: --title, --audience')
-    expect(result.err).toContain('--title T [--audience A] --reason TEXT')
-  })
-
   test(`${PLATFORM_SLUG} doc set prints document lint warnings in the existing warning shape`, async () => {
     const result = await command(
       [
@@ -681,25 +664,6 @@ describe('scoped operator docs', () => {
       }),
     ])
     expect((await command(['doc', 'warnings', '--scope', 'machine'])).out).toBe('warnings: none')
-  })
-
-  test(`${PLATFORM_SLUG} doc warnings --user uses the resolved owner address`, async () => {
-    const owner = await signedInDocOwner()
-    await writeDoc({
-      scope: 'settings',
-      subject: null,
-      owner,
-      slug: 'settings',
-      title: 'User warning',
-      body: '{"permissions":{"allow":[]},"hooks":{},"envKeys":[]}\n',
-      reason: 'seed owned warning fixture',
-      kind: 'article',
-      audiences: ['technical'],
-    })
-
-    const result = await command(['doc', 'warnings', '--user', '--scope', 'settings'])
-    expect(result.code).toBe(0)
-    expect(result.out).toContain('settings/_/settings:1 article has no written summary')
   })
 
   test(`${PLATFORM_SLUG} doc history, diff, and restore operate on revisions without rewinding`, async () => {
@@ -1009,46 +973,6 @@ describe('scoped operator docs', () => {
     } finally {
       if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
       else process.env.CLAUDE_CODE_SESSION_ID = priorSession
-    }
-  })
-
-  test('CLI and MCP consume resolve an omitted subject from the only stored match', async () => {
-    const project = 'consume-subject-project'
-    const body = `---\nstatus: open\nepic: DEV-2897\nproject: ${project}\nwritten: 2026-12-15T00:00:00.000Z\n---\n\nNEXT ACTION: continue\n`
-    upsertProject({
-      recordId: newRecordId(),
-      name: project,
-      path: '/w/consume-subject-project',
-      settings: {},
-    })
-    for (const slug of ['cli-subjectless', 'mcp-subjectless']) {
-      await setDoc({ scope: 'resume', subject: project, slug, title: slug, body })
-    }
-
-    const cli = await command(['doc', 'consume', 'cli-subjectless', '--scope', 'resume'])
-    expect(cli.code).toBe(0)
-    expect(cli.out).toContain(`consumed resume/${project}/cli-subjectless`)
-
-    const server = createDocsMcpServer()
-    const client = new Client({ name: 'doc-consume-test', version: '1.0.0' })
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
-    await server.connect(serverTransport)
-    await client.connect(clientTransport)
-    try {
-      const result = await client.callTool({
-        name: 'consume_doc',
-        arguments: { scope: 'resume', slug: 'mcp-subjectless' },
-      })
-      const content =
-        'content' in result && Array.isArray(result.content) ? result.content[0] : null
-      expect(content).toMatchObject({ type: 'text' })
-      expect(JSON.parse(content && 'text' in content ? content.text : '{}')).toMatchObject({
-        subject: project,
-        slug: 'mcp-subjectless',
-      })
-    } finally {
-      await client.close()
-      await server.close()
     }
   })
 

@@ -50,12 +50,12 @@ import {
 import {
   type DocWriteSpace,
   type DocWriteTarget,
-  readDoc,
   readDocForWrite,
   readDocRevision,
   readDocs,
 } from './doc-authoritative-read.ts'
 import { assertDocBodyCommands, assertStoredDocBodyCommands } from './doc-command-check.ts'
+import { resolveConsumeDocTarget } from './doc-consume-target.ts'
 import { exportDocFiles, importDocFiles } from './doc-files.ts'
 import { contextTaskOwner, hostedDocClient } from './doc-hosted-client.ts'
 import { hostedUnmirroredDoc } from './doc-hosted-unmirrored.ts'
@@ -784,38 +784,6 @@ export async function consumeDoc(
       })
     },
   })
-}
-
-export async function resolveConsumeDocTarget(
-  scope: string,
-  requestedSubject: string | null | undefined,
-  slug: string,
-  selectedSpace?: DocWriteSpace,
-): Promise<DocWriteTarget> {
-  let subject = requestedSubject
-  if (subject === undefined) {
-    let resolved: Doc | null
-    try {
-      resolved = await readDoc(scope, undefined, slug, null, {
-        refuseSpaceDuplicates: true,
-        selectedSpace,
-      })
-    } catch (error) {
-      if (error instanceof Error && error.message.endsWith('; pass subject')) {
-        throw new Error(
-          error.message.replace('; pass subject', '; pass --subject <one of the named values>'),
-        )
-      }
-      throw error
-    }
-    if (!resolved) {
-      throw new Error(
-        `cannot resolve ${scope}/_/${slug}; pass --subject <value> shown by '${PLATFORM_SLUG} doc list --scope ${scope}'`,
-      )
-    }
-    subject = resolved.subject
-  }
-  return readDocForWrite(scope, subject, slug, null, selectedSpace)
 }
 
 export type InjectedDoc = Doc & { revision_id: string }

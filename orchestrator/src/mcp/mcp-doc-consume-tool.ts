@@ -4,8 +4,9 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import type { ConsumeDocHandoff } from '../doc/doc-consume-command.ts'
+import { resolveConsumeDocTarget } from '../doc/doc-consume-target.ts'
 import { resolveDocWriteSpace } from '../doc/doc-write-space.ts'
-import { consumeDoc, resolveConsumeDocTarget } from '../doc/docs.ts'
+import { consumeDoc } from '../doc/docs.ts'
 import { resumeBriefHandoff } from '../session/resume-brief-handoff.ts'
 import { decideMcpDocWrite } from './mcp-doc-write.ts'
 
