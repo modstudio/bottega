@@ -343,6 +343,23 @@ type SetConfigOptions = BindingOptions & {
   machine?: boolean
   type?: string
   fromEnv?: string
+  expect?: string
+  json?: boolean
+}
+
+function expectedRowVersion(value: string | undefined): number | null | undefined {
+  if (value === undefined) return undefined
+  if (value === 'null') return null
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed < 1)
+    throw new Error('expected row version must be a positive integer or null')
+  return parsed
+}
+
+function refuseValuePathCompatibilityOptions(options: { expect?: string; json?: boolean }): void {
+  if (options.json) throw new Error('value paths have no JSON form; omit --json')
+  if (options.expect !== undefined)
+    throw new Error('value paths have no row-version form; omit --expect')
 }
 
 async function setSettingName(
@@ -362,7 +379,7 @@ async function setSettingName(
     route.key,
     value,
     route.home,
-    undefined,
+    expectedRowVersion(options.expect),
     client,
     ports.environment,
     () => client ?? ports.configClient(),
@@ -377,6 +394,7 @@ async function setValuePath(
   options: SetConfigOptions,
   ports: ConfigCommandPorts,
 ): Promise<void> {
+  refuseValuePathCompatibilityOptions(options)
   if (value !== undefined)
     throw new Error('a positional value is accepted only for setting keys; value paths use stdin')
   if (!options.type) throw new Error('a value path requires --type')
@@ -407,6 +425,8 @@ function registerSetConfigCommand(config: Command, ports: ConfigCommandPorts): v
     .option('--machine', 'write a setting in machine configuration')
     .option('--type <type>', CONFIG_TYPES.join(', '))
     .option('--from-env <variable>', 'read the value from this environment variable')
+    .option('--expect <rowVersion>', 'row version required before writing a hosted setting')
+    .option('--json', 'write the resulting setting row as JSON')
     .action(async (name: string, value: string | undefined, options: SetConfigOptions) => {
       validateBinding(options)
       const route = routeConfigName(name, {
@@ -426,6 +446,7 @@ function registerGetConfigCommand(config: Command, ports: ConfigCommandPorts): v
     .option('--machine', 'read a setting from machine configuration')
     .option('--mode <mode>', CREDENTIAL_MODES.join(' or '), 'default')
     .option('--env <environment>', 'local', 'local')
+    .option('--json', 'write the setting row as JSON')
     .description('get a setting, value, or secret hint')
     .action(
       async (
@@ -436,6 +457,7 @@ function registerGetConfigCommand(config: Command, ports: ConfigCommandPorts): v
           machine?: boolean
           mode: 'live' | 'test' | 'default'
           env: 'local'
+          json?: boolean
         },
       ) => {
         const route = routeConfigName(name, {
@@ -462,6 +484,7 @@ function registerGetConfigCommand(config: Command, ports: ConfigCommandPorts): v
           )
           return
         }
+        refuseValuePathCompatibilityOptions(options)
         ports.present(
           JSON.stringify(
             presentConfigValue(
@@ -483,6 +506,38 @@ function registerGetConfigCommand(config: Command, ports: ConfigCommandPorts): v
     )
 }
 
+type ListConfigOptions = {
+  project?: string
+  path?: string
+  space?: true | string
+  machine?: boolean
+  json?: boolean
+}
+
+async function presentJsonSettingList(
+  options: ListConfigOptions,
+  ports: ConfigCommandPorts,
+): Promise<boolean> {
+  if (!options.json) return false
+  if (options.machine) {
+    ports.present(JSON.stringify(ports.listMachineSettings()))
+    return true
+  }
+  const client = ports.configClient()
+  const destination =
+    typeof options.space === 'string'
+      ? await resolveConfigSpaceDestination(options.space, ports.project)
+      : {}
+  ports.present(JSON.stringify(await ports.listSettings(client, destination)))
+  return true
+}
+
+function validateListConfigOptions(options: ListConfigOptions): void {
+  if (options.machine && options.space !== undefined)
+    throw new Error('--machine and --space are mutually exclusive')
+  if (options.path) refuseValuePathCompatibilityOptions(options)
+}
+
 function registerListConfigCommand(config: Command, ports: ConfigCommandPorts): void {
   config
     .command('list')
@@ -490,70 +545,77 @@ function registerListConfigCommand(config: Command, ports: ConfigCommandPorts): 
     .option('--path <prefix>', 'limit paths by prefix')
     .option('--space [slug]', 'list settings from the active or named space')
     .option('--machine', 'list machine settings only')
+    .option('--json', 'write the setting rows as a JSON array')
     .description('list reachable settings and values across all scopes')
-    .action(
-      async (options: {
-        project?: string
-        path?: string
-        space?: true | string
-        machine?: boolean
-      }) => {
-        if (options.machine && options.space !== undefined)
-          throw new Error('--machine and --space are mutually exclusive')
+    .action(async (options: ListConfigOptions) => {
+      validateListConfigOptions(options)
+      if (!options.json)
         for (const row of ports.listMachineSettings()) ports.present(JSON.stringify(row))
-        if (options.machine) return
-        if (!ports.hasRecordSession()) {
-          ports.present(`hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`)
-          return
-        }
-        const client = ports.configClient()
-        const destination =
-          typeof options.space === 'string'
-            ? await resolveConfigSpaceDestination(options.space, ports.project)
-            : {}
-        for (const row of await ports.listSettings(client, destination))
-          ports.present(JSON.stringify(row))
-        const project = await ports.project({
-          project: options.project,
-          space: typeof options.space === 'string' ? options.space : undefined,
-        })
-        const rows = await ports.store().listConfig(project, options.path)
-        if (!rows.length) {
-          ports.present(
-            `no config values found; searched project ${options.project ?? '(none)'}, space ${project.spaceId}, personal and shared scopes${options.path ? `, path prefix ${options.path}` : ''}`,
-          )
-          return
-        }
-        for (const row of rows) ports.present(JSON.stringify(presentConfigValue(row)))
-      },
-    )
+      if (options.machine) {
+        await presentJsonSettingList(options, ports)
+        return
+      }
+      if (!ports.hasRecordSession()) {
+        ports.present(`hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`)
+        return
+      }
+      if (await presentJsonSettingList(options, ports)) return
+      const client = ports.configClient()
+      const destination =
+        typeof options.space === 'string'
+          ? await resolveConfigSpaceDestination(options.space, ports.project)
+          : {}
+      for (const row of await ports.listSettings(client, destination))
+        ports.present(JSON.stringify(row))
+      const project = await ports.project({
+        project: options.project,
+        space: typeof options.space === 'string' ? options.space : undefined,
+      })
+      const rows = await ports.store().listConfig(project, options.path)
+      if (!rows.length) {
+        ports.present(
+          `no config values found; searched project ${options.project ?? '(none)'}, space ${project.spaceId}, personal and shared scopes${options.path ? `, path prefix ${options.path}` : ''}`,
+        )
+        return
+      }
+      for (const row of rows) ports.present(JSON.stringify(presentConfigValue(row)))
+    })
 }
 
 function registerDeleteConfigCommand(config: Command, ports: ConfigCommandPorts): void {
   bindingOptions(config.command('delete <name>'))
     .option('--machine', 'delete a setting from machine configuration')
+    .option('--expect <rowVersion>', 'row version required before deleting a hosted setting')
     .description('delete one setting or typed value')
-    .action(async (name: string, options: BindingOptions & { machine?: boolean }) => {
-      const route = routeConfigName(name, {
-        machine: options.machine,
-        space: options.space !== undefined,
-      })
-      if (route.kind === 'value') return deleteConfigValue(route.path, options, ports)
-      const client = route.home === 'machine' ? undefined : ports.configClient()
-      const destination =
-        route.home === 'space' && options.space
-          ? await resolveConfigSpaceDestination(options.space, ports.project)
-          : undefined
-      await ports.deleteSetting(
-        route.key,
-        route.home,
-        undefined,
-        client,
-        ports.environment,
-        () => client ?? ports.configClient(),
-        destination,
-      )
-    })
+    .action(
+      async (name: string, options: BindingOptions & { machine?: boolean; expect?: string }) => {
+        const route = routeConfigName(name, {
+          machine: options.machine,
+          space: options.space !== undefined,
+        })
+        if (route.kind === 'value') {
+          refuseValuePathCompatibilityOptions(options)
+          return deleteConfigValue(route.path, options, ports)
+        }
+        const expected = expectedRowVersion(options.expect)
+        if (expected === null)
+          throw new Error('delete expected row version must be a positive integer')
+        const client = route.home === 'machine' ? undefined : ports.configClient()
+        const destination =
+          route.home === 'space' && options.space
+            ? await resolveConfigSpaceDestination(options.space, ports.project)
+            : undefined
+        await ports.deleteSetting(
+          route.key,
+          route.home,
+          expected,
+          client,
+          ports.environment,
+          () => client ?? ports.configClient(),
+          destination,
+        )
+      },
+    )
 }
 
 export function registerConfigValueCommands(

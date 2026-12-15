@@ -13,7 +13,7 @@ test('a harness class refuses external dispatch with its setting and exact switc
   expect(renderRefusal(harnessDelegationRefusal({ needs: { writesRepo: true } }, settings)!)).toBe(
     `this machine runs implement work through the harness's own sub-agent (delegation.implement=harness)\n` +
       `refusal: jobs.harness-delegation-required\n` +
-      `cleared by: ${PLATFORM_SLUG} machine config set --machine delegation.implement external`,
+      `cleared by: ${PLATFORM_SLUG} config set --machine delegation.implement external`,
   )
   expect(harnessDelegationRefusal({ needs: { readsRepo: true } }, settings)).toBeNull()
 })
@@ -35,7 +35,7 @@ test('an empty external lane names agent setup and the shared harness remedy', (
       excluded: [],
       undeclaredAgents: [],
     }),
-  ).toContain(`${PLATFORM_SLUG} machine config set --machine delegation.review harness`)
+  ).toContain(`${PLATFORM_SLUG} config set --machine delegation.review harness`)
 })
 
 test('a read-only undeclared job names declaration and read-only harness remedies', () => {

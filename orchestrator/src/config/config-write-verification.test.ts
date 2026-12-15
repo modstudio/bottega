@@ -25,7 +25,7 @@ test('named-space config write verification refuses a missing read-back with its
       throw new ConfigClientError('response', '/v1/config/entries/autonomy.preset', 404)
     },
   } as unknown as ConfigClient
-  const remedy = `${PLATFORM_SLUG} machine config set autonomy.preset autonomous --space other`
+  const remedy = `${PLATFORM_SLUG} config set autonomy.preset autonomous --space other`
 
   await expect(
     verifyConfigWrite(client, expected, { destinationSpaceId: 'space-other' }, remedy),

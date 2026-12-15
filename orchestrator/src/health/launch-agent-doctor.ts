@@ -274,7 +274,7 @@ export function launchAgentComparisonAvailability(input: {
       input.template.includes('__SPARE_START_MINUTE__')
     ) {
       details.push(`spare.start_time is not HH:MM (got '${input.spareStartTime}')`)
-      command = `${PLATFORM_SLUG} machine config set spare.start_time HH:MM`
+      command = `${PLATFORM_SLUG} config set spare.start_time HH:MM`
     }
   }
   return details.length > 0

@@ -163,7 +163,7 @@ test('reads advised questions from the store and filters days by asked_at', asyn
 
 test('refuses an invalid configured threshold with the remedy', async () => {
   await expect(jevWorkerQuestionReport({}, db(), () => 'invalid')).rejects.toThrow(
-    `invalid jev.confidence_threshold "invalid"; run ${PLATFORM_SLUG} machine config set jev.confidence_threshold <0-1>`,
+    `invalid jev.confidence_threshold "invalid"; run ${PLATFORM_SLUG} config set jev.confidence_threshold <0-1>`,
   )
 })
 

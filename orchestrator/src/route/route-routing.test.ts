@@ -659,7 +659,7 @@ test('a no-agent refusal lists every exclusion in routing order with its remedy'
     expect(message).toContain(`run ${PLATFORM_SLUG} agent probe codex`)
     expect(message).toContain('disabled for routing refusal test')
     expect(message).toContain(
-      `remedy: register and probe an agent with ${PLATFORM_SLUG} agent add and ${PLATFORM_SLUG} agent probe; or switch repository-writing jobs to the harness with ${PLATFORM_SLUG} machine config set --machine delegation.implement harness`,
+      `remedy: register and probe an agent with ${PLATFORM_SLUG} agent add and ${PLATFORM_SLUG} agent probe; or switch repository-writing jobs to the harness with ${PLATFORM_SLUG} config set --machine delegation.implement harness`,
     )
   } finally {
     const restore = db().query(

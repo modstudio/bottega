@@ -6,8 +6,4 @@ export const RETIRED_COMMAND_WORDS = [
   'credential reach',
   'credential resolve',
   'credential set',
-  'machine config secret delete',
-  'machine config secret list',
-  'machine config secret run',
-  'machine config secret set',
 ] as const

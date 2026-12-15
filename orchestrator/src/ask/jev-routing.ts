@@ -48,7 +48,7 @@ function isJevConfidenceThreshold(value: number): boolean {
 }
 
 function invalidJevThresholdRemedy(key: string, raw: string | number): string {
-  return `invalid ${key} ${JSON.stringify(raw)}; run ${PLATFORM_SLUG} machine config set ${key} <0-1>`
+  return `invalid ${key} ${JSON.stringify(raw)}; run ${PLATFORM_SLUG} config set ${key} <0-1>`
 }
 
 export function jevThresholds(

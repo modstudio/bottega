@@ -41,6 +41,20 @@ import { personalConfigWriteDestination } from './personal-config-write-destinat
 
 const HOSTED_CONFIG_ENVIRONMENT = 'default'
 
+function configExpectHostedOnlyRefusal(key: string, operation: 'set' | 'delete'): RefusalError {
+  const remedy =
+    operation === 'set'
+      ? `drop --expect and write its machine home with \`${configEntryPolicy.setRemedy(key, 'machine')}\``
+      : `drop --expect and delete its machine home with \`${PLATFORM_SLUG} config delete ${key} --machine\``
+  return new RefusalError(
+    refusal(
+      'settings.config-expect-hosted-only',
+      `refusing config key ${key}: --expect applies only to hosted values`,
+      { kind: 'edit', text: remedy },
+    ),
+  )
+}
+
 function setMachineEntry(key: string, value: string, env: ConfigEnvironment = process.env) {
   if (isMachineConfigKey(key)) {
     const stored = setMachineValue(key, value, env)
@@ -63,7 +77,7 @@ export function deleteMachineEntry(key: string, env: ConfigEnvironment = process
         `refusing machine config key ${key}: accepted families are machine catalogue keys and autonomy.*`,
         {
           kind: 'edit',
-          text: `use a machine catalogue key or an autonomy.* key; inspect machine keys with \`${PLATFORM_SLUG} machine config list --machine\``,
+          text: `use a machine catalogue key or an autonomy.* key; inspect machine keys with \`${PLATFORM_SLUG} config list --machine\``,
         },
       ),
     )
@@ -122,17 +136,7 @@ export async function setConfigEntry(
   assertConfigSettingWriteAllowed(key, value, env)
   const home = configEntryPolicy.configHome(key, requested)
   if (home === 'machine') {
-    if (expectedRowVersion !== undefined)
-      throw new RefusalError(
-        refusal(
-          'settings.config-expect-hosted-only',
-          `refusing config key ${key}: --expect applies only to hosted values`,
-          {
-            kind: 'edit',
-            text: `drop --expect and write its machine home with \`${configEntryPolicy.setRemedy(key, home)}\``,
-          },
-        ),
-      )
+    if (expectedRowVersion !== undefined) throw configExpectHostedOnlyRefusal(key, 'set')
     return { home, row: setMachineEntry(key, value, env) }
   }
   configEntryPolicy.validateHostedValue(key, value)
@@ -278,8 +282,7 @@ export async function deleteConfigEntry(
   assertConfigSettingWriteAllowed(key, undefined, env)
   const home = configEntryPolicy.configHome(key, requested)
   if (home === 'machine') {
-    if (expectedRowVersion !== undefined)
-      throw new Error('--expect applies only to hosted setting values')
+    if (expectedRowVersion !== undefined) throw configExpectHostedOnlyRefusal(key, 'delete')
     deleteMachineEntry(key, env)
     return { home }
   }

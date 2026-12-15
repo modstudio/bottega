@@ -42,7 +42,7 @@ export function setRemedy(
 ): string {
   const flag =
     home === 'machine' ? ' --machine' : home === 'space' ? ` --space ${spaceSlug ?? '<slug>'}` : ''
-  return `${PLATFORM_SLUG} machine config set ${key} ${value}${flag}`
+  return `${PLATFORM_SLUG} config set ${key} ${value}${flag}`
 }
 
 function getRemedy(key: string): string {
@@ -56,7 +56,7 @@ function getRemedy(key: string): string {
       ? ` [${flags.join('|')}]`
       : ''
     : ` ${flags.join('|')}`
-  return `${PLATFORM_SLUG} machine config get ${key}${selector}`
+  return `${PLATFORM_SLUG} config get ${key}${selector}`
 }
 
 export function configHome(

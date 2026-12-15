@@ -43,7 +43,7 @@ export async function machineSleepEvaluation(
   const provider = dependencies.readFileValue('machine.sleep.provider')
   if (typeof provider !== 'string' || provider.trim() === '') {
     throw new Error(
-      `refusing machine sleep: machine.sleep.provider is not set; set it with \`${PLATFORM_SLUG} machine config set --machine machine.sleep.provider hetzner\``,
+      `refusing machine sleep: machine.sleep.provider is not set; set it with \`${PLATFORM_SLUG} config set --machine machine.sleep.provider hetzner\``,
     )
   }
   requireValidSnapshotRetention(Number(dependencies.readValue('machine.sleep.keep_snapshots')))

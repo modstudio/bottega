@@ -9,10 +9,7 @@ set up and maintain this machine
 - [bottega machine approve](#bottega-machine-approve)
 - [bottega machine blockers](#bottega-machine-blockers)
 - [bottega machine config](#bottega-machine-config)
-- [bottega machine config delete](#bottega-machine-config-delete)
-- [bottega machine config get](#bottega-machine-config-get)
 - [bottega machine config help](#bottega-machine-config-help)
-- [bottega machine config list](#bottega-machine-config-list)
 - [bottega machine config machine](#bottega-machine-config-machine)
 - [bottega machine config machine anchor](#bottega-machine-config-machine-anchor)
 - [bottega machine config machine approve](#bottega-machine-config-machine-approve)
@@ -25,13 +22,6 @@ set up and maintain this machine
 - [bottega machine config machine revoke](#bottega-machine-config-machine-revoke)
 - [bottega machine config machine show](#bottega-machine-config-machine-show)
 - [bottega machine config machine trust](#bottega-machine-config-machine-trust)
-- [bottega machine config secret](#bottega-machine-config-secret)
-- [bottega machine config secret delete](#bottega-machine-config-secret-delete)
-- [bottega machine config secret help](#bottega-machine-config-secret-help)
-- [bottega machine config secret list](#bottega-machine-config-secret-list)
-- [bottega machine config secret run](#bottega-machine-config-secret-run)
-- [bottega machine config secret set](#bottega-machine-config-secret-set)
-- [bottega machine config set](#bottega-machine-config-set)
 - [bottega machine doctor](#bottega-machine-doctor)
 - [bottega machine efficiency](#bottega-machine-efficiency)
 - [bottega machine gate-facts](#bottega-machine-gate-facts)
@@ -175,72 +165,19 @@ rank reported environment blockers by recurrence
 
 **Synopsis:** `bottega machine config`
 
-manage scoped configuration values
+manage machine identity; configuration values are managed by bottega config
 
 ### Related
 
 - [bottega machine](./machine.md#bottega-machine)
-- [bottega machine config delete](./machine.md#bottega-machine-config-delete)
-- [bottega machine config get](./machine.md#bottega-machine-config-get)
 - [bottega machine config help](./machine.md#bottega-machine-config-help)
-- [bottega machine config list](./machine.md#bottega-machine-config-list)
 - [bottega machine config machine](./machine.md#bottega-machine-config-machine)
-- [bottega machine config secret](./machine.md#bottega-machine-config-secret)
-- [bottega machine config set](./machine.md#bottega-machine-config-set)
-
-## bottega machine config delete
-
-**Synopsis:** `bottega machine config delete <key> [--space <slug>] [--machine] [--expect <rowVersion>]`
-
-delete one configuration value
-
-### Options
-
-- `--space <slug>`: delete the value from this record space
-- `--machine`: delete the value from machine configuration
-- `--expect <rowVersion>`: row version required before deleting
-
-### Related
-
-- [bottega machine config](./machine.md#bottega-machine-config)
-
-## bottega machine config get
-
-**Synopsis:** `bottega machine config get [key] [--space [slug]] [--machine] [--json]`
-
-show one configuration value
-
-### Options
-
-- `--space [slug]`: read the value from the active or named space scope
-- `--machine`: read the value from machine.toml only
-- `--json`: write the configuration row as JSON
-
-### Related
-
-- [bottega machine config](./machine.md#bottega-machine-config)
 
 ## bottega machine config help
 
 **Synopsis:** `bottega machine config help [command]`
 
 display help for command
-
-### Related
-
-- [bottega machine config](./machine.md#bottega-machine-config)
-
-## bottega machine config list
-
-**Synopsis:** `bottega machine config list [--space [slug]] [--machine] [--json]`
-
-list configuration values
-
-### Options
-
-- `--space [slug]`: list values from the active or named space
-- `--machine`: list machine configuration values
-- `--json`: write the configuration rows as JSON
 
 ### Related
 
@@ -414,96 +351,6 @@ trust a machine public key for sealed configuration
 ### Related
 
 - [bottega machine config machine](./machine.md#bottega-machine-config-machine)
-
-## bottega machine config secret
-
-**Synopsis:** `bottega machine config secret`
-
-manage sealed configuration values
-
-### Related
-
-- [bottega machine config](./machine.md#bottega-machine-config)
-- [bottega machine config secret delete](./machine.md#bottega-machine-config-secret-delete)
-- [bottega machine config secret help](./machine.md#bottega-machine-config-secret-help)
-- [bottega machine config secret list](./machine.md#bottega-machine-config-secret-list)
-- [bottega machine config secret run](./machine.md#bottega-machine-config-secret-run)
-- [bottega machine config secret set](./machine.md#bottega-machine-config-secret-set)
-
-## bottega machine config secret delete
-
-**Synopsis:** `bottega machine config secret delete [key] [--space <slug>]`
-
-retired; use bottega config delete <path>
-
-### Options
-
-- `--space <slug>`: delete the value from this record space
-
-### Related
-
-- [bottega machine config secret](./machine.md#bottega-machine-config-secret)
-
-## bottega machine config secret help
-
-**Synopsis:** `bottega machine config secret help [command]`
-
-display help for command
-
-### Related
-
-- [bottega machine config secret](./machine.md#bottega-machine-config-secret)
-
-## bottega machine config secret list
-
-**Synopsis:** `bottega machine config secret list`
-
-retired; use bottega config list
-
-### Related
-
-- [bottega machine config secret](./machine.md#bottega-machine-config-secret)
-
-## bottega machine config secret run
-
-**Synopsis:** `bottega machine config secret run`
-
-retired; use bottega config run --path <path> -- <command>
-
-### Related
-
-- [bottega machine config secret](./machine.md#bottega-machine-config-secret)
-
-## bottega machine config secret set
-
-**Synopsis:** `bottega machine config secret set [key] [--space <slug>]`
-
-retired; use bottega config set <path>
-
-### Options
-
-- `--space <slug>`: write the value in this record space
-
-### Related
-
-- [bottega machine config secret](./machine.md#bottega-machine-config-secret)
-
-## bottega machine config set
-
-**Synopsis:** `bottega machine config set <key> <value> [--space <slug>] [--machine] [--expect <rowVersion>] [--json]`
-
-set one configuration value; subscription.<harness>.monthly_usd is a user-scope monthly price in USD
-
-### Options
-
-- `--space <slug>`: write the value in this record space
-- `--machine`: write the value in machine configuration
-- `--expect <rowVersion>`: row version required before writing
-- `--json`: write the resulting configuration row as JSON
-
-### Related
-
-- [bottega machine config](./machine.md#bottega-machine-config)
 
 ## bottega machine doctor
 

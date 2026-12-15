@@ -62,7 +62,7 @@ test('dry run reports invalid snapshot retention before gathering facts', async 
         },
       }),
     ),
-  ).rejects.toThrow(`${PLATFORM_SLUG} machine config set --machine machine.sleep.keep_snapshots 2`)
+  ).rejects.toThrow(`${PLATFORM_SLUG} config set --machine machine.sleep.keep_snapshots 2`)
   expect(gathered).toBe(false)
 })
 

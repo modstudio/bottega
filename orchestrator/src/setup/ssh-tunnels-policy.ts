@@ -14,7 +14,7 @@ export type SshTunnel = { alias: string; name: string; socksPort: number }
 
 function tunnelRefusal(entry: string, detail: string): Error {
   return new Error(
-    `machine.tunnels entry ${JSON.stringify(entry)} ${detail}; set the key with \`${PLATFORM_SLUG} machine config set machine.tunnels <ssh-alias>=<name>:<socks-port>\``,
+    `machine.tunnels entry ${JSON.stringify(entry)} ${detail}; set the key with \`${PLATFORM_SLUG} config set machine.tunnels <ssh-alias>=<name>:<socks-port>\``,
   )
 }
 

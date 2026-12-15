@@ -255,7 +255,7 @@ export type MachinePermissionOverlay = {
 function assertAllowedMachineValue(key: string, entry: MachineConfigEntry, value: unknown): void {
   if (!entry.values || typeof value !== 'string' || entry.values.includes(value)) return
   throw new Error(
-    `key ${key} must be one of ${entry.values.join(', ')}; cleared by: ${PLATFORM_SLUG} machine config set --machine ${key} ${entry.default}`,
+    `key ${key} must be one of ${entry.values.join(', ')}; cleared by: ${PLATFORM_SLUG} config set --machine ${key} ${entry.default}`,
   )
 }
 
@@ -346,7 +346,7 @@ export function resolveMachineValue<
           `refusing machine config ${path}: unknown key ${key}`,
           {
             kind: 'edit',
-            text: `read a key from the machine catalogue; ${PLATFORM_SLUG} machine config list --machine names them`,
+            text: `read a key from the machine catalogue; ${PLATFORM_SLUG} config list --machine names them`,
           },
         ),
       ),
@@ -369,7 +369,7 @@ export function resolveMachineValue<
           `refusing machine config ${path}: key ${key} must be ${expected}`,
           {
             kind: 'edit',
-            text: `edit ${path} so ${key} is ${expected}, or write it with ${PLATFORM_SLUG} machine config set --machine ${key} <value>`,
+            text: `edit ${path} so ${key} is ${expected}, or write it with ${PLATFORM_SLUG} config set --machine ${key} <value>`,
           },
         ),
       ),
@@ -798,7 +798,7 @@ export function readMachineFileValue(
           `refusing machine config ${path}: key ${key} must be ${expected}`,
           {
             kind: 'edit',
-            text: `edit ${path} so ${key} is ${expected}, or write it with ${PLATFORM_SLUG} machine config set --machine ${key} <value>`,
+            text: `edit ${path} so ${key} is ${expected}, or write it with ${PLATFORM_SLUG} config set --machine ${key} <value>`,
           },
         ),
       ),
@@ -980,7 +980,7 @@ export function machineId(
             `refusing legacy machine identity: expected a UUID`,
             {
               kind: 'edit',
-              text: `write a valid identity with \`${PLATFORM_SLUG} machine config set --machine machine.id <uuid>\``,
+              text: `write a valid identity with \`${PLATFORM_SLUG} config set --machine machine.id <uuid>\``,
             },
           ),
         ),

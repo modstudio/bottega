@@ -92,7 +92,7 @@ else
 fi
 export BOTTEGA_ORCHESTRATOR_DB="$DB_PATH"
 
-display_timezone=$("$BOTTEGA" machine config get display.timezone 2>/dev/null) || display_timezone=""
+display_timezone=$("$BOTTEGA" config get display.timezone 2>/dev/null) || display_timezone=""
 display_timezone=${display_timezone%%$'\n'*}
 unset TZ
 if [[ "$display_timezone" =~ ^[A-Za-z_+-]+(/[A-Za-z0-9_+-]+)*$ ]] &&

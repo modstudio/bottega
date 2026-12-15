@@ -25,7 +25,7 @@ export function recordTunnelUnconfiguredRemedy(platform: NodeJS.Platform): strin
   )
   if (!ownerInstallCommand) throw new Error('record tunnel remedy has no installer command')
   const installCommand = scheduleInstallerCommand(platform, ownerInstallCommand)
-  return `run ${PLATFORM_SLUG} machine config set --machine record.tunnel_app <fly-app>, then re-run ${installCommand} to install ${recordTunnelUnitName(platform)}`
+  return `run ${PLATFORM_SLUG} config set --machine record.tunnel_app <fly-app>, then re-run ${installCommand} to install ${recordTunnelUnitName(platform)}`
 }
 
 export type RecordTunnelConfigurationFacts = {

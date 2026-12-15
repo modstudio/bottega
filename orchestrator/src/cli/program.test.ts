@@ -58,10 +58,8 @@ test('the outer CLI classifies every informational invocation without consulting
   expect(isStoreFreeInvocation(['journal', '--json'])).toBeTrue()
   expect(isStoreFreeInvocation(['store-path'])).toBeTrue()
   expect(isStoreFreeInvocation(['load', 'sample'])).toBeTrue()
-  expect(
-    isStoreFreeInvocation(['machine', 'config', 'get', 'delegation.review', '--json']),
-  ).toBeTrue()
-  expect(isStoreFreeInvocation(['machine', 'config', 'list', '--machine', '--json'])).toBeTrue()
+  expect(isStoreFreeInvocation(['config', 'get', 'delegation.review', '--json'])).toBeTrue()
+  expect(isStoreFreeInvocation(['config', 'list', '--machine', '--json'])).toBeTrue()
   expect(
     isStoreFreeInvocation(['gate', 'check', '--enabled'], {
       BOTTEGA_GATE_FACTS: '/tmp/facts.json',

@@ -345,7 +345,7 @@ test('session ship-to aliases are refused instead of overriding an operator-owne
         database(JSON.stringify({ autonomy: { 'ship-to': 'branch' } })),
         missingConfig,
       ),
-    ).rejects.toThrow(`use ${PLATFORM_SLUG} machine config set autonomy.ship-to <value>`)
+    ).rejects.toThrow(`use ${PLATFORM_SLUG} config set autonomy.ship-to <value>`)
   }
 })
 

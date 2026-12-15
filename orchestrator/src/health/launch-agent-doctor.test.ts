@@ -417,7 +417,7 @@ describe('launch agent doctor decision', () => {
     ).toEqual({
       kind: 'unavailable',
       detail: "spare.start_time is not HH:MM (got '5pm')",
-      command: `${PLATFORM_SLUG} machine config set spare.start_time HH:MM`,
+      command: `${PLATFORM_SLUG} config set spare.start_time HH:MM`,
     })
     expect(
       launchAgentComparisonAvailability({
@@ -444,7 +444,7 @@ describe('launch agent doctor decision', () => {
           comparison: {
             kind: 'unavailable',
             detail: "spare.start_time is not HH:MM (got '5pm')",
-            command: `${PLATFORM_SLUG} machine config set spare.start_time HH:MM`,
+            command: `${PLATFORM_SLUG} config set spare.start_time HH:MM`,
           },
         },
       },
@@ -454,7 +454,7 @@ describe('launch agent doctor decision', () => {
       {
         label: 'com.user.spare',
         detail: "spare.start_time is not HH:MM (got '5pm')",
-        command: `${PLATFORM_SLUG} machine config set spare.start_time HH:MM`,
+        command: `${PLATFORM_SLUG} config set spare.start_time HH:MM`,
       },
     ])
   })

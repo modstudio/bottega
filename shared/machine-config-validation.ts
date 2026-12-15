@@ -300,7 +300,7 @@ export function machineValueInvalidMessage(key: string, validation: string): str
   return renderRefusal(
     refusal('machine-config.value-invalid', `refusing machine config key ${key}: ${validation}`, {
       kind: 'edit',
-      text: `write a valid value with ${PLATFORM_SLUG} machine config set --machine ${key} ${key === 'machine.id' ? '<uuid>' : '<value>'}`,
+      text: `write a valid value with ${PLATFORM_SLUG} config set --machine ${key} ${key === 'machine.id' ? '<uuid>' : '<value>'}`,
     }),
   )
 }
@@ -313,7 +313,7 @@ export function machineIdNotUuidMessage(): string {
       'refusing machine config: machine.id must be a UUID',
       {
         kind: 'edit',
-        text: `write a valid value with ${PLATFORM_SLUG} machine config set --machine machine.id <uuid>`,
+        text: `write a valid value with ${PLATFORM_SLUG} config set --machine machine.id <uuid>`,
       },
     ),
   )

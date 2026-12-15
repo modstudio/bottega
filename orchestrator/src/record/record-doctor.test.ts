@@ -352,7 +352,7 @@ describe('record doctor decisions', () => {
     expect(checks[0]).toEqual({
       name: 'hosted API address configured',
       status: 'fail',
-      detail: `run \`${PLATFORM_SLUG} machine config set record.api_url <address>\``,
+      detail: `run \`${PLATFORM_SLUG} config set record.api_url <address>\``,
       section: 'customer',
     })
   })
@@ -524,7 +524,7 @@ describe('record doctor decisions', () => {
 describe('hosted hub destination-less write facts', () => {
   test('reports an unset hosted URL with a remedy', async () => {
     expect(await hostedHubDestinationlessWriteFacts({ token: 'token' })).toEqual({
-      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} machine config set hub.url <address>\``,
+      hubNoDestinationWritesFailure: `machine config hub.url is not set; run \`${PLATFORM_SLUG} config set hub.url <address>\``,
     })
   })
 

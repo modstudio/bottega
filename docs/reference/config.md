@@ -50,7 +50,7 @@ check declared provider credentials; use --all before credential cleanup
 
 ## bottega config delete
 
-**Synopsis:** `bottega config delete <name> [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine]`
+**Synopsis:** `bottega config delete <name> [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine] [--expect <rowVersion>]`
 
 delete one setting or typed value
 
@@ -64,6 +64,7 @@ delete one setting or typed value
 - `--env <environment>`: local (default: local)
 - `--reach <spaces>`: all or comma-separated space slugs
 - `--machine`: delete a setting from machine configuration
+- `--expect <rowVersion>`: row version required before deleting a hosted setting
 
 ### Related
 
@@ -71,7 +72,7 @@ delete one setting or typed value
 
 ## bottega config get
 
-**Synopsis:** `bottega config get <name> [--project <name>] [--space [slug]] [--machine] [--mode <mode>] [--env <environment>]`
+**Synopsis:** `bottega config get <name> [--project <name>] [--space [slug]] [--machine] [--mode <mode>] [--env <environment>] [--json]`
 
 get a setting, value, or secret hint
 
@@ -82,6 +83,7 @@ get a setting, value, or secret hint
 - `--machine`: read a setting from machine configuration
 - `--mode <mode>`: live or test or default (default: default)
 - `--env <environment>`: local (default: local)
+- `--json`: write the setting row as JSON
 
 ### Related
 
@@ -99,7 +101,7 @@ display help for command
 
 ## bottega config list
 
-**Synopsis:** `bottega config list [--project <name>] [--path <prefix>] [--space [slug]] [--machine]`
+**Synopsis:** `bottega config list [--project <name>] [--path <prefix>] [--space [slug]] [--machine] [--json]`
 
 list reachable settings and values across all scopes
 
@@ -109,6 +111,7 @@ list reachable settings and values across all scopes
 - `--path <prefix>`: limit paths by prefix
 - `--space [slug]`: list settings from the active or named space
 - `--machine`: list machine settings only
+- `--json`: write the setting rows as a JSON array
 
 ### Related
 
@@ -145,7 +148,7 @@ Options are documented by `--help`.
 
 ## bottega config set
 
-**Synopsis:** `bottega config set <name> [value] [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine] [--type <type>] [--from-env <variable>]`
+**Synopsis:** `bottega config set <name> [value] [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine] [--type <type>] [--from-env <variable>] [--expect <rowVersion>] [--json]`
 
 set a setting from its positional value, or a typed value from stdin
 
@@ -161,6 +164,8 @@ set a setting from its positional value, or a typed value from stdin
 - `--machine`: write a setting in machine configuration
 - `--type <type>`: api-key, access-key, client-secret, private-key, webhook-secret, token, password, connection-url, encryption-key, url, username, email, text, integer, boolean
 - `--from-env <variable>`: read the value from this environment variable
+- `--expect <rowVersion>`: row version required before writing a hosted setting
+- `--json`: write the resulting setting row as JSON
 
 ### Related
 

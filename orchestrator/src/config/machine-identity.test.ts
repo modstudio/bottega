@@ -59,16 +59,16 @@ test('the declared home chooses machine and hosted keys and refuses an unsupport
   expect(configHome('display.timezone')).toBe('user')
   expect(() => configHome('display.timezone', 'machine')).toThrow('its home is hosted user scope')
   expect(() => configHome('subscription.codex.monthly_usd', 'space')).toThrow(
-    `refusing config key subscription.codex.monthly_usd in hosted space scope: its home is hosted user scope\nrefusal: config.key-wrong-home\ncleared by: write it with \`${PLATFORM_SLUG} machine config set subscription.codex.monthly_usd <value>\``,
+    `refusing config key subscription.codex.monthly_usd in hosted space scope: its home is hosted user scope\nrefusal: config.key-wrong-home\ncleared by: write it with \`${PLATFORM_SLUG} config set subscription.codex.monthly_usd <value>\``,
   )
   expect(() => configHome('subscription.codex.monthly_usd', 'machine', 'get')).toThrow(
-    `${PLATFORM_SLUG} machine config get subscription.codex.monthly_usd`,
+    `${PLATFORM_SLUG} config get subscription.codex.monthly_usd`,
   )
   expect(() => configHome('routing.cost_policy', 'space', 'get')).toThrow(
-    `${PLATFORM_SLUG} machine config get routing.cost_policy --machine`,
+    `${PLATFORM_SLUG} config get routing.cost_policy --machine`,
   )
   expect(() => configHome('unknown.key')).toThrow(
-    `accepted registered setting key families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd; configuration value paths have two or three lower-case slug segments separated by /\nrefusal: config.key-family-unknown\ncleared by: use a key from an accepted family; ${PLATFORM_SLUG} machine config list --machine names the machine keys`,
+    `accepted registered setting key families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd; configuration value paths have two or three lower-case slug segments separated by /\nrefusal: config.key-family-unknown\ncleared by: use a key from an accepted family; ${PLATFORM_SLUG} config list --machine names the machine keys`,
   )
 })
 
@@ -77,7 +77,7 @@ test('machine delete refuses an unknown key with every accepted family and the l
     'accepted families are machine catalogue keys and autonomy.*',
   )
   expect(() => deleteMachineEntry('unknown.key')).toThrow(
-    `inspect machine keys with \`${PLATFORM_SLUG} machine config list --machine\``,
+    `inspect machine keys with \`${PLATFORM_SLUG} config list --machine\``,
   )
 })
 
@@ -227,7 +227,7 @@ test('named-space config set refuses success when its written row cannot be read
       throw new ConfigClientError('response', '/v1/config/entries/autonomy.preset', 404)
     },
   } as unknown as ConfigClient
-  const remedy = `${PLATFORM_SLUG} machine config set autonomy.preset autonomous --space other`
+  const remedy = `${PLATFORM_SLUG} config set autonomy.preset autonomous --space other`
 
   await expect(
     setConfigEntry('autonomy.preset', 'autonomous', 'space', undefined, client, {}, () => client, {
@@ -260,7 +260,7 @@ test('display timezone validates before writing and a successful set refreshes t
   await expect(
     setConfigEntry('display.timezone', 'Mars/Olympus', undefined, null, client, env),
   ).rejects.toThrow(
-    `refusing display.timezone Mars/Olympus: not an IANA time zone\nrefusal: config.timezone-invalid\ncleared by: pass an IANA time zone, e.g. ${PLATFORM_SLUG} machine config set display.timezone America/New_York`,
+    `refusing display.timezone Mars/Olympus: not an IANA time zone\nrefusal: config.timezone-invalid\ncleared by: pass an IANA time zone, e.g. ${PLATFORM_SLUG} config set display.timezone America/New_York`,
   )
   expect(calls).toEqual([])
 

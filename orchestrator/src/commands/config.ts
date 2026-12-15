@@ -2,248 +2,12 @@
 /** Owns only the `bottega machine config` grammar and presentation. */
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { ConfigClient, ConfigDestination } from '../../../shared/config-client.ts'
+import type { ConfigClient } from '../../../shared/config-client.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
-import { KEYSTORE_ENV } from '../../../shared/key-store-constants.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { resolveRecordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
-import {
-  isShipToConfigKey,
-  SHIP_TO_CONFIG_KEY,
-  storedShipToLevel,
-} from '../../../shared/ship-to.ts'
-import {
-  machineAndSpaceExclusiveRefusal,
-  machineDeleteWithSpaceOrExpectRefusal,
-  spaceSlugRequiredRefusal,
-} from '../config/config-refusals.ts'
-import type { getConfigEntry, setConfigEntry } from '../config/machine-settings.ts'
-import { subscriptionMonthlyUsdKey } from '../run/run-subscription-cost.ts'
 import { registerMachineJoinCommands } from './machine-join-commands.ts'
 import { log } from './support.ts'
-
-const SUBSCRIPTION_PRICE_HELP = `\nSubscription monthly prices are user-scope keys named subscription.<harness>.monthly_usd, for example ${subscriptionMonthlyUsdKey('codex')} and ${subscriptionMonthlyUsdKey('grok')}.\nExamples:\n  ${PLATFORM_SLUG} machine config set ${subscriptionMonthlyUsdKey('codex')} <usd>\n  ${PLATFORM_SLUG} machine config set ${subscriptionMonthlyUsdKey('grok')} <usd>\n`
-const KEYSTORE_HELP = `\nmachine.keystore selects keychain or file storage for the record session and the machine key. ${KEYSTORE_ENV} overrides it, and ${PLATFORM_SLUG} machine setup chooses file on Linux when no usable keychain is found.\n`
-const CLAUDE_TOKEN_HELP = `\nmachine.claude_token chooses the named account-scope Claude Code token for this machine.\nExample:\n  ${PLATFORM_SLUG} machine config set machine.claude_token personal --machine\n`
-
-function registerConfigSet(config: Command): void {
-  config
-    .command('set <key> <value>')
-    .description(
-      'set one configuration value; subscription.<harness>.monthly_usd is a user-scope monthly price in USD',
-    )
-    .addHelpText('after', `${SUBSCRIPTION_PRICE_HELP}${KEYSTORE_HELP}${CLAUDE_TOKEN_HELP}`)
-    .option('--space <slug>', 'write the value in this record space')
-    .option('--machine', 'write the value in machine configuration')
-    .option('--expect <rowVersion>', 'row version required before writing')
-    .option('--json', 'write the resulting configuration row as JSON')
-    .action(async (key, value, options) => {
-      const [{ configHome, setRemedy }, { setConfigEntry }, { hostedConfigClient }] =
-        await Promise.all([
-          import('../config/config-entry-policy.ts'),
-          import('../config/machine-settings.ts'),
-          import('../config/hosted-config-call-outcome.ts'),
-        ])
-      const write = shipToWrite(key, value)
-      const space = configSpaceSelection('set', options.space, false, () =>
-        setRemedy(write.key, 'space', '<slug>', write.value),
-      )
-      if (options.machine && space !== undefined) {
-        throw machineAndSpaceExclusiveRefusal('set')
-      }
-      const requestedHome = options.machine
-        ? 'machine'
-        : typeof space === 'string'
-          ? 'space'
-          : undefined
-      const home = configHome(write.key, requestedHome)
-      const client = home === 'machine' ? undefined : hostedConfigClient()
-      const target = client
-        ? await configWriteTarget(
-            'machine config set',
-            typeof space === 'string' ? space : undefined,
-            client,
-          )
-        : undefined
-      const written = await setConfigEntry(
-        write.key,
-        write.value,
-        requestedHome,
-        expectedRowVersion(options.expect),
-        client,
-        process.env,
-        () => client ?? hostedConfigClient(),
-        {
-          destination: target?.destination,
-          spaceSlug: target?.scope === 'space' ? target.spaceSlug : undefined,
-        },
-      )
-      logConfigSetResult(written, Boolean(options.json))
-    })
-}
-
-function logConfigSetResult(
-  written: Awaited<ReturnType<typeof setConfigEntry>>,
-  json: boolean,
-): void {
-  if (json) {
-    log(configSetPresentation(written))
-    return
-  }
-  log(
-    `wrote ${written.row.key} to ${written.home === 'machine' ? 'machine' : `hosted ${written.home} scope`}`,
-  )
-  if (
-    written.home === 'machine' &&
-    (written.row.key.startsWith('autonomy.') || written.row.key === 'machine.global_use')
-  )
-    log(
-      `machine settings take effect at the next session start (or after \`${PLATFORM_SLUG} machine settings apply\`)`,
-    )
-}
-
-function registerConfigGet(config: Command): void {
-  config
-    .command('get [key]')
-    .description('show one configuration value')
-    .option('--space [slug]', 'read the value from the active or named space scope')
-    .option('--machine', 'read the value from machine.toml only')
-    .option('--json', 'write the configuration row as JSON')
-    .action(async (parsedKey, options) => {
-      const [{ configHome }, { getConfigEntry }, { hostedConfigClient }] = await Promise.all([
-        import('../config/config-entry-policy.ts'),
-        import('../config/machine-settings.ts'),
-        import('../config/hosted-config-call-outcome.ts'),
-      ])
-      const { key, space } = configGetRequest(parsedKey, options.space)
-      if (options.machine && space !== undefined) throw machineAndSpaceExclusiveRefusal('get')
-      const requested = options.machine ? 'machine' : space !== undefined ? 'space' : undefined
-      const client =
-        configHome(key, requested, 'get') === 'machine' ? undefined : hostedConfigClient()
-      const destination = client
-        ? await configReadDestination('machine config get', space, client)
-        : undefined
-      const result = await getConfigEntry(
-        key,
-        requested,
-        client,
-        process.env,
-        () => client ?? hostedConfigClient(),
-        destination,
-      )
-      for (const line of configReadPresentation(result, Boolean(options.json))) log(line)
-    })
-}
-
-export function configGetRequest(
-  parsedKey: string | undefined,
-  parsedSpace: true | string | undefined,
-): { key: string; space: true | string | undefined } {
-  let key = parsedKey
-  let space = parsedSpace
-  if (key === undefined && typeof space === 'string' && space.length > 0) {
-    key = space
-    space = true
-  }
-  space = configSpaceSelection(
-    'get',
-    space,
-    true,
-    () => `${PLATFORM_SLUG} machine config get ${key ?? '<key>'} --space <slug>`,
-  )
-  if (key === undefined) throw new Error("missing required argument 'key'")
-  return { key, space }
-}
-
-export async function configWriteTarget(
-  verb: string,
-  requested: string | undefined,
-  client: ConfigClient,
-): Promise<
-  | {
-      scope: 'space'
-      destination: { destinationSpaceId: string }
-      spaceSlug: string
-    }
-  | {
-      scope: 'user'
-      destination: { destinationSpaceId: string }
-    }
-> {
-  if (requested) {
-    const destination = await selectedMachineSpace(verb, requested, client)
-    return {
-      scope: 'space',
-      destination: { destinationSpaceId: destination.spaceId },
-      spaceSlug: destination.slug,
-    }
-  }
-  return {
-    scope: 'user',
-    destination: await (
-      await import('../config/personal-config-write-destination.ts')
-    ).personalConfigWriteDestination(client),
-  }
-}
-
-export async function configReadDestination(
-  verb: string,
-  requested: true | string | undefined,
-  client: ConfigClient,
-): Promise<ConfigDestination> {
-  if (typeof requested !== 'string') return {}
-  const destination = await selectedMachineSpace(verb, requested, client)
-  return { destinationSpaceId: destination.spaceId }
-}
-
-export function configSpaceSelection(
-  verb: 'delete' | 'get' | 'list' | 'set',
-  requested: true | string | undefined,
-  allowActive: boolean,
-  remedy: () => string,
-): true | string | undefined {
-  if (requested === '' || (requested === true && !allowActive))
-    throw spaceSlugRequiredRefusal(verb, remedy())
-  return requested
-}
-
-function expectedRowVersion(value: string | undefined): number | null | undefined {
-  if (value === undefined) return undefined
-  if (value === 'null') return null
-  const parsed = Number(value)
-  if (!Number.isInteger(parsed) || parsed < 1) {
-    throw new Error('expected row version must be a positive integer or null')
-  }
-  return parsed
-}
-
-function shipToWrite(key: string, value: string): { key: string; value: string } {
-  if (!isShipToConfigKey(key)) return { key, value }
-  return { key: SHIP_TO_CONFIG_KEY, value: storedShipToLevel(value) ?? value }
-}
-
-export const configSetPresentation = (result: Awaited<ReturnType<typeof setConfigEntry>>): string =>
-  JSON.stringify(result.row)
-
-export const configReadPresentation = (
-  result: Awaited<ReturnType<typeof getConfigEntry>>,
-  json: boolean,
-) =>
-  json
-    ? [JSON.stringify(result)]
-    : [
-        result.value,
-        `source: ${result.source}`,
-        ...(result.outrankingMachineValue === undefined
-          ? []
-          : [
-              `machine.toml value outranks it at the local user scope: ${result.outrankingMachineValue}`,
-            ]),
-      ]
-export const configListPresentation = (
-  rows: { scope: string; key: string; value: string }[],
-  json: boolean,
-) => (json ? [JSON.stringify(rows)] : rows.map((row) => `${row.scope}\t${row.key}\t${row.value}`))
 
 function registerMachineCommands(config: Command): void {
   const machine = config.command('machine').description('manage machine encryption identity')
@@ -405,119 +169,49 @@ async function selectedMachineSpace(
   return destination
 }
 
-function registerConfigList(config: Command): void {
+export function register(program: Command, commandName = 'config'): void {
+  const config = program
+    .command(commandName)
+    .description(
+      `manage machine identity; configuration values are managed by ${PLATFORM_SLUG} config`,
+    )
+  registerMachineCommands(config)
   config
-    .command('list')
-    .description('list configuration values')
+    .command('get [key]', { hidden: true })
+    .description(`retired; use ${PLATFORM_SLUG} config get <key>`)
+    .option('--space [slug]', 'read the value from the active or named space scope')
+    .option('--machine', 'read the value from machine.toml only')
+    .option('--json', 'write the configuration row as JSON')
+    .action(() => retiredConfigValue('get', `${PLATFORM_SLUG} config get <key>`))
+  config
+    .command('set [key] [value]', { hidden: true })
+    .description(`retired; use ${PLATFORM_SLUG} config set <key> <value>`)
+    .option('--space <slug>', 'write the value in this record space')
+    .option('--machine', 'write the value in machine configuration')
+    .option('--expect <rowVersion>', 'row version required before writing')
+    .option('--json', 'write the resulting configuration row as JSON')
+    .action(() => retiredConfigValue('set', `${PLATFORM_SLUG} config set <key> <value>`))
+  config
+    .command('list', { hidden: true })
+    .description(`retired; use ${PLATFORM_SLUG} config list`)
     .option('--space [slug]', 'list values from the active or named space')
     .option('--machine', 'list machine configuration values')
     .option('--json', 'write the configuration rows as JSON')
-    .action(async (options) => {
-      const [{ listMachineEntries }, { hostedConfigClient }, { listEntries }] = await Promise.all([
-        import('../../../shared/machine-config.ts'),
-        import('../config/hosted-config-call-outcome.ts'),
-        import('../config/machine-settings.ts'),
-      ])
-      const space = configSpaceSelection(
+    .action((options) =>
+      retiredConfigValue(
         'list',
-        options.space,
-        true,
-        () => `${PLATFORM_SLUG} machine config list --space <slug>`,
-      )
-      if (options.machine && space !== undefined) throw machineAndSpaceExclusiveRefusal('list')
-      const client = options.machine ? undefined : hostedConfigClient()
-      const destination = client
-        ? await configReadDestination('machine config list', space, client)
-        : undefined
-      const rows = options.machine ? listMachineEntries() : await listEntries(client, destination)
-      for (const line of configListPresentation(rows, Boolean(options.json))) log(line)
-    })
-}
-
-export function register(program: Command, commandName = 'config'): void {
-  const config = program.command(commandName).description('manage scoped configuration values')
-  registerMachineCommands(config)
-  registerConfigGet(config)
-  registerConfigSet(config)
-  registerConfigList(config)
+        `${PLATFORM_SLUG} config list${options.machine ? ' --machine' : ''}`,
+      ),
+    )
   config
-    .command('delete <key>')
-    .description('delete one configuration value')
+    .command('delete [key]', { hidden: true })
+    .description(`retired; use ${PLATFORM_SLUG} config delete <key>`)
     .option('--space <slug>', 'delete the value from this record space')
     .option('--machine', 'delete the value from machine configuration')
     .option('--expect <rowVersion>', 'row version required before deleting')
-    .action((key, options) => deleteSelectedConfig(key, options))
-
-  const secret = config.command('secret').description('manage sealed configuration values')
-  secret
-    .command('set [key]')
-    .description(`retired; use ${PLATFORM_SLUG} config set <path>`)
-    .option('--space <slug>', 'write the value in this record space')
-    .action(() => retiredConfigSecret('set', `${PLATFORM_SLUG} config set <path>`))
-  secret
-    .command('list')
-    .description(`retired; use ${PLATFORM_SLUG} config list`)
-    .action(() => retiredConfigSecret('list', `${PLATFORM_SLUG} config list`))
-  secret
-    .command('delete [key]')
-    .description(`retired; use ${PLATFORM_SLUG} config delete <path>`)
-    .option('--space <slug>', 'delete the value from this record space')
-    .action(() => retiredConfigSecret('delete', `${PLATFORM_SLUG} config delete <path>`))
-  secret
-    .command('run')
-    .description(`retired; use ${PLATFORM_SLUG} config run --path <path> -- <command>`)
-    // The child's own -h and --help belong to the child.
-    .helpOption(false)
-    .allowUnknownOption()
-    .allowExcessArguments()
-    .passThroughOptions()
-    .action(() =>
-      retiredConfigSecret('run', `${PLATFORM_SLUG} config run --path <path> -- <command>`),
-    )
+    .action(() => retiredConfigValue('delete', `${PLATFORM_SLUG} config delete <key>`))
 }
 
-function retiredConfigSecret(verb: string, remedy: string): never {
-  throw new Error(`${PLATFORM_SLUG} machine config secret ${verb} is retired; use ${remedy}`)
-}
-
-export async function deleteSelectedConfig(
-  key: string,
-  options: { expect?: string; machine?: boolean; space?: string },
-  client?: ConfigClient,
-): Promise<void> {
-  const [{ deleteConfigEntry }, { hostedConfigClient }] = await Promise.all([
-    import('../config/machine-settings.ts'),
-    import('../config/hosted-config-call-outcome.ts'),
-  ])
-  const space = configSpaceSelection(
-    'delete',
-    options.space,
-    false,
-    () => `${PLATFORM_SLUG} machine config delete ${key} --space <slug>`,
-  )
-  if (options.machine) {
-    if (space !== undefined || options.expect) throw machineDeleteWithSpaceOrExpectRefusal()
-    await deleteConfigEntry(key, 'machine')
-    log(
-      `machine settings take effect at the next session start (or after \`${PLATFORM_SLUG} machine settings apply\`)`,
-    )
-    return
-  }
-  const expected = expectedRowVersion(options.expect)
-  if (expected === null) throw new Error('delete expected row version must be a positive integer')
-  const hostedClient = client ?? hostedConfigClient()
-  const target = await configWriteTarget(
-    'machine config delete',
-    typeof space === 'string' ? space : undefined,
-    hostedClient,
-  )
-  await deleteConfigEntry(
-    key,
-    target.scope,
-    expected ?? undefined,
-    hostedClient,
-    process.env,
-    () => hostedClient,
-    target.destination,
-  )
+function retiredConfigValue(verb: string, remedy: string): never {
+  throw new Error(`${PLATFORM_SLUG} machine config ${verb} is retired; use ${remedy}`)
 }

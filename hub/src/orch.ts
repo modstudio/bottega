@@ -750,7 +750,6 @@ export const configArgv = (
   value?: string,
   expectedRowVersion?: number | null,
 ) => [
-  'machine',
   'config',
   op,
   ...(key ? [key] : []),
@@ -759,7 +758,6 @@ export const configArgv = (
   '--json',
 ]
 export const configDeleteArgv = (key: string, expectedRowVersion?: number) => [
-  'machine',
   'config',
   'delete',
   key,
@@ -770,7 +768,6 @@ export const machineConfigArgv = (
   key?: string,
   value?: string,
 ) => [
-  'machine',
   'config',
   operation,
   ...(key ? [key] : []),

@@ -44,13 +44,13 @@ export function harnessDelegationRefusal(
     `this machine runs ${jobClass} work through the harness's own sub-agent (${setting}=harness)`,
     {
       kind: 'command',
-      argv: [PLATFORM_SLUG, 'machine', 'config', 'set', '--machine', setting, 'external'],
+      argv: [PLATFORM_SLUG, 'config', 'set', '--machine', setting, 'external'],
     },
   )
 }
 
 function delegationRemedy(jobClass: DelegationClass, mode: DelegationMode): string {
-  return `${PLATFORM_SLUG} machine config set --machine ${DELEGATION_SETTING_KEYS[jobClass]} ${mode}`
+  return `${PLATFORM_SLUG} config set --machine ${DELEGATION_SETTING_KEYS[jobClass]} ${mode}`
 }
 
 export function noEligibleAgentRefusal(options: {
