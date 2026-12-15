@@ -474,13 +474,16 @@ export function forwardReleaseDecision(facts: {
   candidate: string
   live: string | null
   liveIsAncestor: boolean | null
+  ancestryFailure?: string
   rollbackReason?: string
 }): ForwardDecision {
   if (facts.live === null) return { ok: true, rollback: false, reason: null, baseline: true }
   if (facts.liveIsAncestor === null) {
     return {
       ok: false,
-      message: `cannot determine whether live commit ${facts.live} is an ancestor of ${facts.candidate}; fetch ${facts.live} into the registered checkout, then retry`,
+      message: facts.ancestryFailure
+        ? `cannot determine whether live commit ${facts.live} is an ancestor of ${facts.candidate}: ${facts.ancestryFailure}`
+        : `cannot determine whether live commit ${facts.live} is an ancestor of ${facts.candidate}; fetch ${facts.live} into the registered checkout, then retry`,
     }
   }
   if (facts.liveIsAncestor === true)

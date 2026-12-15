@@ -4,8 +4,9 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
-import { git, gitResult, targetGitEnvironment } from '../git/git-environment.ts'
+import { git, targetGitEnvironment } from '../git/git-environment.ts'
 import { type LineageRelation, releaseRungCoversTarget } from '../lineage/lineage-decision.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import { checkLineage, type LineageCheck } from '../lineage/lineage-service.ts'
 import { selectReleaseEvidence } from '../lineage/release-lineage-evidence.ts'
 import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
@@ -652,16 +653,13 @@ export function verifyMainCheckout(project: Project, mergeCommit?: string): void
   )
   if (dirty) throw new Error('registered main checkout is dirty; clean it')
   if (mergeCommit) {
-    const ancestry = gitResult(['merge-base', '--is-ancestor', mergeCommit, 'HEAD'], project.path, {
-      env: targetGitEnvironment(project.path),
-    })
-    if (!ancestry.ok) {
-      if (ancestry.stderr === 'exit 1')
-        throw new Error(`registered main checkout does not contain landing commit ${mergeCommit}`)
+    const ancestry = isAncestor(project.path, mergeCommit, 'HEAD')
+    if (ancestry.kind === 'no')
+      throw new Error(`registered main checkout does not contain landing commit ${mergeCommit}`)
+    if (ancestry.kind === 'cannot-tell')
       throw new Error(
-        `registered main checkout landing-commit check could not run for ${mergeCommit}: ${ancestry.stderr}`,
+        `registered main checkout landing-commit check could not run for ${mergeCommit}: ${ancestry.reason}; establish it with ${ancestry.establishingCommand}`,
       )
-    }
   }
 }
 

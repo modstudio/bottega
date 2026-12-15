@@ -3,6 +3,7 @@
 
 import { gitAt } from '../../../shared/git.ts'
 import { gitBlobPrefix, targetGitEnvironment } from '../git/git-environment.ts'
+import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { releaseCapturedText, releaseProcessEnvironment } from './release-decision.ts'
 
 export const RELEASE_LIVE_READING_TIMEOUT_MS = 15_000
@@ -141,11 +142,10 @@ export type VersionCommitReader = {
   isAncestor: (cwd: string, commit: string, branchRef: string) => boolean
 }
 
-const versionCommitReader: VersionCommitReader = {
+export const versionCommitReader: VersionCommitReader = {
   log: gitAt,
   blob: gitBlobPrefix,
-  isAncestor: (cwd, commit, branchRef) =>
-    gitAt(cwd, ['merge-base', '--is-ancestor', commit, branchRef]).code === 0,
+  isAncestor: isAncestorOrThrow,
 }
 
 export function mappedVersionCommit(

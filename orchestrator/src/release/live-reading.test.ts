@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { gitAt } from '../../../shared/git.ts'
+import {
+  git,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
 import {
   jsonStringAtPath,
   type LiveReadingCapture,
@@ -10,10 +17,41 @@ import {
   readLiveVersion,
   unmappedVersionFailure,
   type VersionCommitReader,
+  versionCommitReader,
   versionIntroducedAtCommit,
 } from './live-reading.ts'
 
 const fullCommit = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01'
+
+test('version mapping never reads a missing-object failure as outside the branch', () => {
+  const repository = gitRepository('live-reading-lineage')
+  const settings = { file: 'package.json', key: 'version' }
+  const missing = '0000000000000000000000000000000000000000'
+  const reader: VersionCommitReader = {
+    log: () => ({ code: 0, stdout: `${missing}\n` }),
+    blob: (_cwd, commit) =>
+      commit.endsWith('^')
+        ? JSON.stringify({ version: '0.47.0' })
+        : JSON.stringify({ version: '0.48.0' }),
+    isAncestor: versionCommitReader.isAncestor,
+  }
+  try {
+    expect(() => mappedVersionCommit(repository, 'main', settings, '0.48.0', reader)).toThrow(
+      /git fetch --all --prune/,
+    )
+    const main = git(repository, 'rev-parse', 'HEAD')
+    git(repository, 'switch', '--orphan', 'other')
+    writeFileSync(join(repository, 'package.json'), JSON.stringify({ version: '0.48.0' }))
+    git(repository, 'add', 'package.json')
+    git(repository, 'commit', '-m', 'unrelated version')
+    const other = git(repository, 'rev-parse', 'HEAD')
+    git(repository, 'branch', 'origin/main', main)
+    const unrelatedReader = { ...reader, log: () => ({ code: 0, stdout: `${other}\n` }) }
+    expect(mappedVersionCommit(repository, 'main', settings, '0.48.0', unrelatedReader)).toBeNull()
+  } finally {
+    removeGitRepository(repository)
+  }
+})
 
 function read(capture: LiveReadingCapture) {
   return readLiveCommit('read-live', '/project', (command, cwd, timeoutMs) => {
