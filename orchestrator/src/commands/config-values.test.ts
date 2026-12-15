@@ -464,7 +464,8 @@ test('machine setting delete refuses --expect with the hosted-only code and reme
   try {
     const state = fixture()
     state.ports.environment = { [CONFIG_HOME_ENV]: root }
-    state.ports.deleteSetting = deleteConfigEntry
+    state.ports.deleteSetting = async (...args: unknown[]) =>
+      deleteConfigEntry(...(args as Parameters<typeof deleteConfigEntry>))
     await expect(
       invoke(['config', 'delete', 'machine.browser_host', '--machine', '--expect', '1'], state),
     ).rejects.toThrow(
