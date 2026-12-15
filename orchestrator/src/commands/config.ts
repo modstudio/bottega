@@ -193,7 +193,12 @@ export function register(program: Command, commandName = 'config'): void {
     .option('--space [slug]', 'list values from the active or named space')
     .option('--machine', 'list machine configuration values')
     .option('--json', 'write the configuration rows as JSON')
-    .action(() => retiredConfigValue('list', `${PLATFORM_SLUG} config list`))
+    .action((options) =>
+      retiredConfigValue(
+        'list',
+        `${PLATFORM_SLUG} config list${options.machine ? ' --machine' : ''}`,
+      ),
+    )
   config
     .command('delete [key]', { hidden: true })
     .description(`retired; use ${PLATFORM_SLUG} config delete <key>`)

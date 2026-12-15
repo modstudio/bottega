@@ -28,7 +28,7 @@ test.each([
   {
     verb: 'list',
     argv: ['list', '--machine'],
-    remedy: `${PLATFORM_SLUG} config list`,
+    remedy: `${PLATFORM_SLUG} config list --machine`,
   },
   {
     verb: 'delete',
@@ -43,6 +43,12 @@ test.each([
 
 test('machine config secret subgroup is absent', async () => {
   await expect(runRetiredConfig(['secret'])).rejects.toThrow("unknown command 'secret'")
+})
+
+test('machine config list without --machine names the unscoped replacement', async () => {
+  await expect(runRetiredConfig(['list'])).rejects.toThrow(
+    `${PLATFORM_SLUG} machine config list is retired; use ${PLATFORM_SLUG} config list`,
+  )
 })
 
 test('machine credentials shows credential times and preserves the JSON array', async () => {

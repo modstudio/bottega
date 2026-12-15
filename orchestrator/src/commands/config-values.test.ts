@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
+import {
+  type ConfigClient,
+  ConfigClientError,
+  type ConfigEntry,
+} from '../../../shared/config-client.ts'
+import { ConfigEntrySchema, MachineConfigFileEntrySchema } from '../../../shared/config-contract.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import type { ConfigHome, MachineConfigFileEntry } from '../../../shared/machine-config.ts'
 import {
@@ -163,10 +168,15 @@ function fixture() {
       }
     },
     listMachineSettings: (): MachineConfigFileEntry[] => [],
-    listSettings: async () => [],
-    setSetting: async (key: string, value: string, requested: ConfigHome | undefined) => {
+    listSettings: async (): Promise<ConfigEntry[]> => [],
+    setSetting: async (
+      key: string,
+      value: string,
+      requested: ConfigHome | undefined,
+      expected: number | null | undefined,
+    ) => {
       const home = requested ?? 'machine'
-      settingInputs.push(['set', key, value, requested])
+      settingInputs.push(['set', key, value, requested, expected])
       if (home === 'machine') return { home, row: { key, value, scope: home } }
       return {
         home,
@@ -281,7 +291,13 @@ test('setting names select space scope while path-only flags remain protected', 
   const state = fixture()
   await invoke(['config', 'set', 'autonomy.preset', 'autonomous', '--space', 'fixture'], state)
   await invoke(['config', 'delete', 'autonomy.preset', '--space', 'fixture'], state)
-  expect(state.settingInputs[0]).toEqual(['set', 'autonomy.preset', 'autonomous', 'space'])
+  expect(state.settingInputs[0]).toEqual([
+    'set',
+    'autonomy.preset',
+    'autonomous',
+    'space',
+    undefined,
+  ])
   expect(state.settingInputs[1]).toEqual(['delete', 'autonomy.preset', 'space', undefined])
   await expect(
     invoke(['config', 'set', 'fixture/url', 'unsafe', '--type', 'url'], fixture()),
@@ -358,6 +374,78 @@ test('config list without a record session shows machine values and the sign-in 
     JSON.stringify({ key: 'machine.browser_host', value: 'fixture-host', scope: 'machine' }),
     `hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`,
   ])
+})
+
+test('hub setting argv shapes produce their existing JSON contracts', async () => {
+  const hostedRow = {
+    key: 'autonomy.stage.review',
+    value: 'auto',
+    scope: 'user' as const,
+    environment: 'default',
+    rowVersion: 5,
+    updatedAt: new Date(0).toISOString(),
+  }
+  const hosted = fixture()
+  hosted.ports.setSetting = async (
+    key: string,
+    value: string,
+    requested: ConfigHome | undefined,
+    expected: number | null | undefined,
+  ) => {
+    hosted.settingInputs.push(['set', key, value, requested, expected])
+    return { home: 'user' as const, row: hostedRow }
+  }
+  hosted.ports.listSettings = async () => [hostedRow]
+
+  await invoke(
+    ['config', 'set', 'autonomy.stage.review', 'auto', '--expect', '4', '--json'],
+    hosted,
+  )
+  expect(ConfigEntrySchema.parse(JSON.parse(hosted.output.pop()!))).toEqual(hostedRow)
+  expect(hosted.settingInputs.pop()).toEqual(['set', 'autonomy.stage.review', 'auto', 'user', 4])
+
+  await invoke(['config', 'list', '--json'], hosted)
+  expect(ConfigEntrySchema.array().parse(JSON.parse(hosted.output.pop()!))).toEqual([hostedRow])
+
+  await invoke(['config', 'delete', 'autonomy.stage.review', '--expect', '3'], hosted)
+  expect(hosted.settingInputs.pop()).toEqual(['delete', 'autonomy.stage.review', 'user', 3])
+
+  const machine = fixture()
+  const machineRow = {
+    key: 'autonomy.stage.review',
+    value: 'auto',
+    scope: 'machine' as const,
+  }
+  machine.ports.listMachineSettings = () => [machineRow]
+
+  await invoke(['config', 'list', '--machine', '--json'], machine)
+  expect(MachineConfigFileEntrySchema.array().parse(JSON.parse(machine.output.pop()!))).toEqual([
+    machineRow,
+  ])
+
+  await invoke(['config', 'set', 'autonomy.stage.review', 'auto', '--machine', '--json'], machine)
+  expect(MachineConfigFileEntrySchema.parse(JSON.parse(machine.output.pop()!))).toEqual(machineRow)
+
+  await invoke(['config', 'delete', 'autonomy.ship-to', '--machine'], machine)
+  expect(machine.settingInputs.pop()).toEqual(['delete', 'autonomy.ship-to', 'machine', undefined])
+})
+
+test('value paths refuse setting JSON and row-version flags', async () => {
+  await expect(invoke(['config', 'get', 'fixture/url', '--json'], fixture())).rejects.toThrow(
+    'value paths have no JSON form',
+  )
+  await expect(
+    invoke(['config', 'set', 'fixture/url', '--type', 'url', '--json'], fixture()),
+  ).rejects.toThrow('value paths have no JSON form')
+  await expect(
+    invoke(['config', 'set', 'fixture/url', '--type', 'url', '--expect', '1'], fixture()),
+  ).rejects.toThrow('value paths have no row-version form')
+  await expect(
+    invoke(['config', 'list', '--path', 'fixture', '--json'], fixture()),
+  ).rejects.toThrow('value paths have no JSON form')
+  await expect(
+    invoke(['config', 'delete', 'fixture/url', '--expect', '1'], fixture()),
+  ).rejects.toThrow('value paths have no row-version form')
 })
 
 test('config run combines project context with exact path selection', async () => {
