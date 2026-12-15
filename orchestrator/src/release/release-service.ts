@@ -9,6 +9,7 @@ import { db, sessionId, writableDb } from '../database/db.ts'
 import { boundedGateOutputTail, GATE_OUTPUT_TAIL_BYTES } from '../gate/gate-decision.ts'
 import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { forkPointOrThrow, isAncestor } from '../lineage/lineage-git.ts'
 import { checkLineage, releaseRequiredPathChanged } from '../lineage/lineage-service.ts'
 import { projectLockState, withReleaseLock } from '../project/project-lock.ts'
 import { projectByName } from '../project/projects.ts'
@@ -30,7 +31,6 @@ import {
   ciDeployWaitDecision,
   ciDeployWaitOutcome,
   forwardReleaseDecision,
-  releaseAncestryFromExitCode,
   releaseCapturedText,
   releaseCommandEnvironment,
   releaseLockDecision,
@@ -109,15 +109,57 @@ function git(args: string[], cwd: string): string {
   return result.output.trim()
 }
 
-function releaseAncestry(live: string | null, candidate: string, cwd: string): boolean | null {
-  if (live === null) return null
+export type ReleaseAncestry = { value: boolean | null; failure?: string }
+
+export function releaseAncestry(
+  live: string | null,
+  candidate: string,
+  cwd: string,
+): ReleaseAncestry {
+  if (live === null) return { value: null }
   try {
-    return releaseAncestryFromExitCode(
-      run(['git', 'merge-base', '--is-ancestor', live, candidate], cwd).exitCode,
-    )
-  } catch {
-    return null
+    const answer = isAncestor(cwd, live, candidate)
+    if (answer.kind === 'yes') return { value: true }
+    if (answer.kind === 'no') return { value: false }
+    return {
+      value: null,
+      failure: `${answer.reason}; establish it with ${answer.establishingCommand}`,
+    }
+  } catch (cause) {
+    return {
+      value: null,
+      failure: `git merge-base --is-ancestor ${live} ${candidate} could not run: ${cause instanceof Error ? cause.message : String(cause)}; establish it with git fetch --all --prune`,
+    }
   }
+}
+
+function forwardReleaseDecisionForObservation(facts: {
+  candidate: string
+  live: string | null
+  ancestry: ReleaseAncestry
+  rollbackReason?: string
+}) {
+  if (facts.live === null)
+    return forwardReleaseDecision({
+      candidate: facts.candidate,
+      live: null,
+      liveIsAncestor: null,
+      rollbackReason: facts.rollbackReason,
+    })
+  if (facts.ancestry.value === null)
+    return forwardReleaseDecision({
+      candidate: facts.candidate,
+      live: facts.live,
+      liveIsAncestor: null,
+      ancestryFailure: facts.ancestry.failure!,
+      rollbackReason: facts.rollbackReason,
+    })
+  return forwardReleaseDecision({
+    candidate: facts.candidate,
+    live: facts.live,
+    liveIsAncestor: facts.ancestry.value,
+    rollbackReason: facts.rollbackReason,
+  })
 }
 
 function capturedOutputTail(output: string, knownCommits: readonly string[]): string {
@@ -266,7 +308,7 @@ function releaseTrunkPositionFacts(
 ) {
   const trunkTip = git(['rev-parse', `origin/${trunk}`], path)
   const candidateTrunkBase =
-    rungBranch === trunk ? null : git(['merge-base', candidate, `origin/${trunk}`], path)
+    rungBranch === trunk ? null : releaseForkPoint(path, candidate, `origin/${trunk}`)
   const commitsBehindTrunk = candidateTrunkBase
     ? Number(git(['rev-list', '--count', `${candidateTrunkBase}..origin/${trunk}`], path))
     : 0
@@ -284,7 +326,7 @@ function releaseTrunkFacts(
   const previousTrunkBase =
     rungBranch === position.trunk || previousRelease === null
       ? null
-      : git(['merge-base', previousRelease, `origin/${position.trunk}`], path)
+      : releaseForkPoint(path, previousRelease, `origin/${position.trunk}`)
   const decision = trunkFreshnessDecision({
     trunk: position.trunk,
     rungBranch,
@@ -300,6 +342,15 @@ function releaseTrunkFacts(
     trunkTip: position.trunkTip,
     commitsBehindTrunk: position.commitsBehindTrunk,
     behindTrunkReason: decision.overrideReason,
+  }
+}
+
+export function releaseForkPoint(path: string, left: string, right: string): string {
+  try {
+    return forkPointOrThrow(path, left, right)
+  } catch (cause) {
+    const condition = cause instanceof Error ? cause.message : String(cause)
+    throw new Error(`${condition}; fix the checkout or remote, then retry`)
   }
 }
 
@@ -770,10 +821,11 @@ function releaseCommandTargetAtRung(
     behindTrunkReason,
     rollbackReason !== undefined,
   )
-  const forward = forwardReleaseDecision({
+  const ancestry = releaseAncestry(live.commit, checkout.head, checkoutPath)
+  const forward = forwardReleaseDecisionForObservation({
     candidate: checkout.head,
     live: live.commit,
-    liveIsAncestor: releaseAncestry(live.commit, checkout.head, checkoutPath),
+    ancestry,
     rollbackReason,
   })
   if (!forward.ok) {

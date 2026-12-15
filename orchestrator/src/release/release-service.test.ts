@@ -1,4 +1,11 @@
 import { expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  git,
+  gitRepository,
+  removeGitRepository,
+} from '../../test/fixtures/offline-branch-landing.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
 import type { Project } from '../project/projects.ts'
 import { verifiedReleaseCheckoutRestore } from './release-checkout.ts'
@@ -8,10 +15,57 @@ import {
   newestSuccessfulProvenReleaseCommit,
   newestSuccessfulReleasedCommit,
   recordAlreadyLiveProof,
+  releaseAncestry,
+  releaseForkPoint,
   releaseProject,
 } from './release-service.ts'
 
 const PROJECT_RECORD_ID = '01990000-0000-7000-8000-000000002151'
+
+test('release ancestry keeps missing objects unknown and unrelated histories as no', () => {
+  const repository = gitRepository('release-service-ancestry')
+  try {
+    const main = git(repository, 'rev-parse', 'HEAD')
+    const missing = '0000000000000000000000000000000000000000'
+    expect(releaseAncestry(missing, main, repository)).toMatchObject({
+      value: null,
+      failure: expect.stringContaining('git fetch --all --prune'),
+    })
+    git(repository, 'switch', '--orphan', 'unrelated')
+    writeFileSync(join(repository, 'unrelated.txt'), 'unrelated\n')
+    git(repository, 'add', 'unrelated.txt')
+    git(repository, 'commit', '-m', 'unrelated')
+    expect(releaseAncestry(main, git(repository, 'rev-parse', 'HEAD'), repository)).toEqual({
+      value: false,
+    })
+  } finally {
+    removeGitRepository(repository)
+  }
+})
+
+test('both release fork-point reads refuse missing objects and unrelated histories', () => {
+  const repository = gitRepository('release-service-fork-points')
+  try {
+    const main = git(repository, 'rev-parse', 'HEAD')
+    const missing = '0000000000000000000000000000000000000000'
+    expect(() => releaseForkPoint(repository, missing, main)).toThrow(
+      /git fetch --all --prune[\s\S]*fix the checkout or remote, then retry/,
+    )
+    git(repository, 'switch', '--orphan', 'unrelated')
+    writeFileSync(join(repository, 'unrelated.txt'), 'unrelated\n')
+    git(repository, 'add', 'unrelated.txt')
+    git(repository, 'commit', '-m', 'unrelated')
+    const other = git(repository, 'rev-parse', 'HEAD')
+    expect(() => releaseForkPoint(repository, main, other)).toThrow(
+      /found no common ancestor[\s\S]*fix the checkout or remote, then retry/,
+    )
+    expect(() => releaseForkPoint(repository, other, main)).toThrow(
+      /found no common ancestor[\s\S]*fix the checkout or remote, then retry/,
+    )
+  } finally {
+    removeGitRepository(repository)
+  }
+})
 
 test.each(['alephbeis', 'starship'])(
   '%s production release waits for CI and returns its live proof',

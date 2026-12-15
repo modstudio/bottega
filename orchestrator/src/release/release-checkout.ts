@@ -4,6 +4,7 @@
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { runWithGitFetchRetry } from '../git/fetch-retry.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import {
   returnMainCheckoutToTrunkCommand,
   verifyMainCheckoutInvariant,
@@ -97,13 +98,10 @@ export function verifiedReleaseCheckoutRestore(
   }
 }
 
-function fastForwardReleaseBranch(path: string, branch: string): void {
+export function fastForwardReleaseBranch(path: string, branch: string): void {
   const head = git(['rev-parse', 'HEAD'], path)
   const remoteHead = git(['rev-parse', `origin/${branch}`], path)
-  if (
-    head !== remoteHead &&
-    runGit(['merge-base', '--is-ancestor', head, `origin/${branch}`], path).exitCode === 0
-  )
+  if (head !== remoteHead && isAncestorOrThrow(path, head, `origin/${branch}`))
     git(['merge', '--ff-only', `origin/${branch}`], path)
 }
 

@@ -7,7 +7,6 @@ import {
   ciDeployWaitOutcome,
   forwardReleaseDecision,
   RELEASE_CHECKOUT_DIRTY_REFUSAL,
-  releaseAncestryFromExitCode,
   releaseCapturedText,
   releaseCheckoutOutcomeDecision,
   releaseCheckoutTransitionDecision,
@@ -315,12 +314,6 @@ test('release variables reach only the deploy environment', () => {
   })
 })
 
-test('maps git ancestry exit codes to three-valued release ancestry', () => {
-  expect(releaseAncestryFromExitCode(0)).toBe(true)
-  expect(releaseAncestryFromExitCode(1)).toBe(false)
-  expect(releaseAncestryFromExitCode(128)).toBeNull()
-})
-
 const level = {
   returnToTrunkCommand: 'git -C /projects/example switch main',
   branch: 'main',
@@ -493,13 +486,18 @@ describe('forward-only release', () => {
       reason: null,
       baseline: true,
     }))
-  test('refuses unknown ancestry without a rollback reason', () =>
+  test('refuses unknown ancestry with its establishing command and both commits', () =>
     expect(
-      forwardReleaseDecision({ candidate: 'new', live: 'unknown', liveIsAncestor: null }),
+      forwardReleaseDecision({
+        candidate: 'new',
+        live: 'unknown',
+        liveIsAncestor: null,
+        ancestryFailure: 'missing object; establish it with git fetch --all --prune',
+      }),
     ).toEqual({
       ok: false,
       message:
-        'cannot determine whether live commit unknown is an ancestor of new; fetch unknown into the registered checkout, then retry',
+        'cannot determine whether live commit unknown is an ancestor of new: missing object; establish it with git fetch --all --prune',
     }))
   test('refuses unknown ancestry with a rollback reason', () =>
     expect(
@@ -507,12 +505,13 @@ describe('forward-only release', () => {
         candidate: 'new',
         live: 'unknown',
         liveIsAncestor: null,
+        ancestryFailure: 'missing object; establish it with git fetch --all --prune',
         rollbackReason: 'incident',
       }),
     ).toEqual({
       ok: false,
       message:
-        'cannot determine whether live commit unknown is an ancestor of new; fetch unknown into the registered checkout, then retry',
+        'cannot determine whether live commit unknown is an ancestor of new: missing object; establish it with git fetch --all --prune',
     }))
 })
 
