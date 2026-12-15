@@ -34,6 +34,7 @@ export const keyStoreModules: KeyStoreModule[] = [
     './key-store-constants.ts',
     './key-store.ts',
     './machine-key-id.ts',
+    './refusal.ts',
     './secret-envelope.ts',
     './keychain.ts',
   ]),
@@ -46,6 +47,7 @@ export const keyStoreModules: KeyStoreModule[] = [
     './file-backed-secret-paths.ts',
     './keychain.ts',
     './machine-key-store.ts',
+    './refusal.ts',
   ]),
   module('shared/record-session.ts', [
     'node:crypto',

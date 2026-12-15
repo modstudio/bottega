@@ -1,7 +1,7 @@
 import { createPrivateKey, createPublicKey } from 'node:crypto'
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLATFORM_NAME } from './brand.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from './brand.ts'
 import {
   type ConfigEnvironment,
   machineKeyFilePath,
@@ -20,14 +20,31 @@ import {
   writeKeychainItem,
 } from './keychain.ts'
 import { machineKeyId } from './machine-key-id.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 import type { MachineKeyPair } from './secret-envelope.ts'
 
 const SERVICE = `${PLATFORM_NAME}-machine-key`
 const ACCOUNT = 'machine'
 const PKCS8_PREFIX = Buffer.from('302e020100300506032b656e04220420', 'hex')
 
+const MACHINE_KEY_RESTORE_REMEDY = `restore the machine key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${PLATFORM_SLUG} machine recover --space <slug>\``
+
+const privateKeyMalformed = () =>
+  new Error(
+    renderRefusal(
+      refusal(
+        'machine-key.private-key-malformed',
+        'refusing machine key: private key is malformed',
+        {
+          kind: 'edit',
+          text: MACHINE_KEY_RESTORE_REMEDY,
+        },
+      ),
+    ),
+  )
+
 function publicFromPrivate(privateKey: Uint8Array): Uint8Array {
-  if (privateKey.length !== 32) throw new Error('refusing machine key: private key is malformed')
+  if (privateKey.length !== 32) throw privateKeyMalformed()
   try {
     const key = createPrivateKey({
       key: Buffer.concat([PKCS8_PREFIX, privateKey]),
@@ -37,14 +54,22 @@ function publicFromPrivate(privateKey: Uint8Array): Uint8Array {
     const der = createPublicKey(key).export({ format: 'der', type: 'spki' })
     return new Uint8Array(der.subarray(der.length - 32))
   } catch {
-    throw new Error('refusing machine key: private key is malformed')
+    throw privateKeyMalformed()
   }
 }
 
 function decode(value: string): Uint8Array {
   const bytes = new Uint8Array(Buffer.from(value.trim(), 'base64url'))
   if (Buffer.from(bytes).toString('base64url') !== value.trim() || bytes.length !== 32) {
-    throw new Error('refusing machine key: stored value is malformed')
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'machine-key.stored-value-malformed',
+          'refusing machine key: stored value is malformed',
+          { kind: 'edit', text: MACHINE_KEY_RESTORE_REMEDY },
+        ),
+      ),
+    )
   }
   return bytes
 }

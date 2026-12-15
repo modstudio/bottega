@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { PLATFORM_NAME } from './brand.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from './brand.ts'
 import {
   type ConfigEnvironment,
   machineSigningKeyFilePath,
@@ -17,6 +17,7 @@ import {
   writeKeychainItem,
 } from './keychain.ts'
 import { decideMachineKeyStore } from './machine-key-store.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 
 const SERVICE = `${PLATFORM_NAME}-machine-key`
 const ACCOUNT = 'signing'
@@ -34,7 +35,18 @@ export function generateMachineSigningKeyPair(): MachineSigningKeyPair {
 function decode(value: string): Uint8Array {
   const bytes = new Uint8Array(Buffer.from(value.trim(), 'base64url'))
   if (Buffer.from(bytes).toString('base64url') !== value.trim() || bytes.length !== 32) {
-    throw new Error('refusing machine signing key: stored value is malformed')
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'machine-signing-key.stored-value-malformed',
+          'refusing machine signing key: stored value is malformed',
+          {
+            kind: 'edit',
+            text: `restore the machine signing key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${PLATFORM_SLUG} machine recover --space <slug>\``,
+          },
+        ),
+      ),
+    )
   }
   return bytes
 }
