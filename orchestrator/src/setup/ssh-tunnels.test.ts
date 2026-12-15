@@ -26,6 +26,7 @@ async function fixture(platform: 'linux' | 'darwin') {
   const loaded = new Set<string>()
   const deps: SshTunnelApplyDependencies = {
     platform,
+    home: join(root, 'home'),
     stateRoot,
     systemdDirectory,
     launchdDirectory,

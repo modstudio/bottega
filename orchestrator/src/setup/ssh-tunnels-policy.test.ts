@@ -5,6 +5,8 @@ import {
   parseTunnels,
   type ResolvedSshTunnel,
   renderTunnelLaunchdPlist,
+  renderTunnelPacLaunchdPlist,
+  renderTunnelPacSystemdUnit,
   renderTunnelProxyPac,
   renderTunnelSystemdUnit,
   TUNNEL_PAC_LAUNCHD_LABEL,
@@ -59,6 +61,21 @@ test('derives unit identities and renders both supervisor definitions', () => {
   expect(plist).toContain('<string>com.user.tunnel.gx10</string>')
   expect(plist).toContain('<string>127.0.0.1:1081</string>')
   expect(plist).toContain('<integer>30</integer>')
+})
+
+test('PAC supervisor definitions include the user-local executable path', () => {
+  const home = '/Users/operator & co'
+  const argv = [`/checkout/bin/${PLATFORM_SLUG}`, 'machine', 'tunnels', 'serve-pac']
+
+  const systemd = renderTunnelPacSystemdUnit(argv, home)
+  expect(systemd).toContain(
+    'Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:/Users/operator & co/.local/bin"',
+  )
+
+  const launchd = renderTunnelPacLaunchdPlist(argv, home)
+  expect(launchd).toContain(
+    '<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/Users/operator &amp; co/.local/bin</string>',
+  )
 })
 
 test('PAC identity is excluded from bounded tunnel ownership and proxy changes preserve other URLs', () => {

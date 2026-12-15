@@ -41,6 +41,7 @@ type CommandResult = { exitCode: number; stdout: string; stderr: string }
 
 export type SshTunnelApplyDependencies = {
   platform: NodeJS.Platform
+  home: string
   stateRoot: string
   systemdDirectory: string
   launchdDirectory: string
@@ -85,11 +86,13 @@ function isTunnelSystemdUnit(name: string): boolean {
 }
 
 function supervisorDirectories(environment: Record<string, string | undefined>): {
+  home: string
   systemdDirectory: string
   launchdDirectory: string
 } {
   const home = environment.HOME ?? homedir()
   return {
+    home,
     systemdDirectory: join(environment.XDG_CONFIG_HOME ?? join(home, '.config'), 'systemd', 'user'),
     launchdDirectory: join(home, 'Library', 'LaunchAgents'),
   }
@@ -120,10 +123,11 @@ export function gatherSshTunnelPlanFact(
 
 function defaultDependencies(): SshTunnelApplyDependencies {
   const stateRoot = resolveStateRoot(process.env)
-  const { systemdDirectory, launchdDirectory } = supervisorDirectories(process.env)
+  const { home, systemdDirectory, launchdDirectory } = supervisorDirectories(process.env)
   const run = (argv: string[]): CommandResult => startBoundedSync(argv, { budget: 'process-table' })
   return {
     platform: process.platform,
+    home,
     stateRoot,
     systemdDirectory,
     launchdDirectory,
