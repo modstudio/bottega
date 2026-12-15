@@ -22,6 +22,7 @@ export const docBoundarySpecs = [
       './doc-write-miss.ts',
       '../identity/doc-revision-identity.ts',
       './doc-set-source-files.ts',
+      './doc-set-command.ts',
       './local-doc-order.ts',
       './docs.ts',
       './doc-write-space.ts',

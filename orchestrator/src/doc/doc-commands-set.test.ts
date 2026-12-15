@@ -9,7 +9,7 @@ test('doc set refusals name every unmet argument and the full command', () => {
     [{ slug: 'existing', scope: 'project', creating: false }, ['--reason']],
   ] as const
   for (const [input, missing] of cases) {
-    expect(missingDocSetArguments(input)).toEqual(missing)
+    expect(missingDocSetArguments(input)).toEqual([...missing])
     for (const argument of missing) expect(DOC_SET_COMMAND).toContain(argument)
   }
 })

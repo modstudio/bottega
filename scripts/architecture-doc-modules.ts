@@ -20,6 +20,7 @@ export const privateDocImports = [
 ] as const
 
 export const docModules: DocModule[] = [
+  module('orchestrator/src/doc/doc-set-command.ts', ['../../../shared/brand.ts']),
   module('orchestrator/src/doc/doc-resume-list.ts', [
     '../project/projects.ts',
     './doc-authoritative-read.ts',
