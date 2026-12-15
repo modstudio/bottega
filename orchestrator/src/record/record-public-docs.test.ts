@@ -36,7 +36,7 @@ describe('record public docs', () => {
         },
       ])
     }) as unknown as SQL
-    tx.unsafe = (() => Promise.resolve([])) as SQL['unsafe']
+    tx.unsafe = (() => Promise.resolve([])) as unknown as SQL['unsafe']
     const pool = { begin: (read: (transaction: SQL) => Promise<unknown>) => read(tx) } as SQL
     const restorePool = installRecordPool(url, pool)
 
