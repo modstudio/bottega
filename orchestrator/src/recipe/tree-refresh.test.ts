@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { missingCommitFixture } from '../../test/fixtures/missing-commit.ts'
+import { missingCommitFixture, unrelatedCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
@@ -21,6 +21,17 @@ test('refresh refuses when a missing object makes the fork point unknowable', ()
   try {
     expect(() => refreshCommitCounts(fixture.repo, fixture.other)).toThrow(
       /git merge-base HEAD[\s\S]*git fetch --all --prune/,
+    )
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('refresh keeps unrelated histories distinct from a git failure', () => {
+  const fixture = unrelatedCommitFixture('tree-refresh-unrelated-')
+  try {
+    expect(() => refreshCommitCounts(fixture.repo, fixture.other)).toThrow(
+      'found no common ancestor',
     )
   } finally {
     fixture.cleanup()

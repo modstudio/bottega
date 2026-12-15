@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
-import { missingCommitFixture } from '../../test/fixtures/missing-commit.ts'
+import { missingCommitFixture, unrelatedCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { git } from '../git/git-environment.ts'
 import { upsertProject } from '../project/projects.ts'
@@ -52,6 +52,32 @@ test('observed changes do not fall back when a resolvable trunk has an unknowabl
         run,
       ),
     ).toThrow(/git merge-base HEAD main[\s\S]*git fetch --all --prune/)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('an unregistered repository with unrelated main history keeps its recorded-base fallback', () => {
+  const fixture = unrelatedCommitFixture('worktree-remove-unrelated-')
+  const run = (args: string[]): string => git(args, fixture.repo)
+  try {
+    run(['checkout', '--detach', fixture.head])
+    run(['update-ref', 'refs/heads/main', fixture.other])
+    const result = changesInIndex(
+      { path: fixture.repo, branch: 'work', base: fixture.head, repoRoot: fixture.repo },
+      false,
+      undefined,
+      run,
+      (args) => {
+        try {
+          return run(args)
+        } catch {
+          return null
+        }
+      },
+      run,
+    )
+    expect(result.since).toBe(fixture.head)
   } finally {
     fixture.cleanup()
   }

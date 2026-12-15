@@ -42,3 +42,31 @@ export function missingCommitFixture(prefix: string): {
     cleanup: () => rmSync(repo, { recursive: true, force: true }),
   }
 }
+
+export function unrelatedCommitFixture(prefix: string): {
+  repo: string
+  head: string
+  other: string
+  cleanup(): void
+} {
+  const repo = mkdtempSync(join(tmpdir(), prefix))
+  const git = (...args: string[]): string => {
+    const result = spawnFixtureGitSync(args, { cwd: repo })
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+    return result.stdout.toString().trim()
+  }
+  git('init', '--quiet', '-b', 'main')
+  git('config', 'user.name', 'Fixture')
+  git('config', 'user.email', 'fixture@example.invalid')
+  writeFileSync(join(repo, 'head.txt'), 'head\n')
+  git('add', 'head.txt')
+  git('commit', '--quiet', '-m', 'head')
+  const head = git('rev-parse', 'HEAD')
+  git('switch', '--quiet', '--orphan', 'other')
+  writeFileSync(join(repo, 'other.txt'), 'other\n')
+  git('add', 'other.txt')
+  git('commit', '--quiet', '-m', 'other')
+  const other = git('rev-parse', 'HEAD')
+  git('switch', '--quiet', 'main')
+  return { repo, head, other, cleanup: () => rmSync(repo, { recursive: true, force: true }) }
+}
