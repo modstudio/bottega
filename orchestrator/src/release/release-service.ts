@@ -133,6 +133,35 @@ export function releaseAncestry(
   }
 }
 
+function forwardReleaseDecisionForObservation(facts: {
+  candidate: string
+  live: string | null
+  ancestry: ReleaseAncestry
+  rollbackReason?: string
+}) {
+  if (facts.live === null)
+    return forwardReleaseDecision({
+      candidate: facts.candidate,
+      live: null,
+      liveIsAncestor: null,
+      rollbackReason: facts.rollbackReason,
+    })
+  if (facts.ancestry.value === null)
+    return forwardReleaseDecision({
+      candidate: facts.candidate,
+      live: facts.live,
+      liveIsAncestor: null,
+      ancestryFailure: facts.ancestry.failure!,
+      rollbackReason: facts.rollbackReason,
+    })
+  return forwardReleaseDecision({
+    candidate: facts.candidate,
+    live: facts.live,
+    liveIsAncestor: facts.ancestry.value,
+    rollbackReason: facts.rollbackReason,
+  })
+}
+
 function capturedOutputTail(output: string, knownCommits: readonly string[]): string {
   return boundedGateOutputTail(releaseCapturedText(output, knownCommits), GATE_OUTPUT_TAIL_BYTES)
 }
@@ -793,28 +822,12 @@ function releaseCommandTargetAtRung(
     rollbackReason !== undefined,
   )
   const ancestry = releaseAncestry(live.commit, checkout.head, checkoutPath)
-  const forward =
-    live.commit === null
-      ? forwardReleaseDecision({
-          candidate: checkout.head,
-          live: null,
-          liveIsAncestor: null,
-          rollbackReason,
-        })
-      : ancestry.value === null
-        ? forwardReleaseDecision({
-            candidate: checkout.head,
-            live: live.commit,
-            liveIsAncestor: null,
-            ancestryFailure: ancestry.failure!,
-            rollbackReason,
-          })
-        : forwardReleaseDecision({
-            candidate: checkout.head,
-            live: live.commit,
-            liveIsAncestor: ancestry.value,
-            rollbackReason,
-          })
+  const forward = forwardReleaseDecisionForObservation({
+    candidate: checkout.head,
+    live: live.commit,
+    ancestry,
+    rollbackReason,
+  })
   if (!forward.ok) {
     if ('refusal' in forward) throw new RefusalError(forward.refusal)
     throw new Error(forward.message)
