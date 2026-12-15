@@ -399,10 +399,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
     ['orch-sweep.timer', ['OnStartupSec=120', 'OnUnitActiveSec=7200']],
     [
       'orch-monitor.service',
-      [
-        `ExecStart="${values.bottegaBin}" machine monitor --backstop`,
-        ...servicePolicy,
-      ],
+      [`ExecStart="${values.bottegaBin}" machine monitor --backstop`, ...servicePolicy],
     ],
     [
       'orch-monitor.timer',
@@ -422,10 +419,7 @@ test('systemd schedule units render every placeholder and preserve intervals and
     ],
     [
       'orch-fix-defect.service',
-      [
-        `ExecStart="${values.bottegaBin}" workflow fix-defect`,
-        ...servicePolicy,
-      ],
+      [`ExecStart="${values.bottegaBin}" workflow fix-defect`, ...servicePolicy],
     ],
     [
       'orch-fix-defect.timer',

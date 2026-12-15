@@ -13,9 +13,9 @@ import { ConfigEntrySchema, MachineConfigFileEntrySchema } from '../../../shared
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import {
   type ConfigHome,
-  type MachineConfigFileEntry,
   listMachineEntries,
   listResolvedMachineEntries,
+  type MachineConfigFileEntry,
   type ResolvedMachineConfigEntry,
   readMachineFileValue,
   setMachineValue,
