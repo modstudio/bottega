@@ -212,10 +212,7 @@ describe('release live version decisions', () => {
         commit: introduction,
       })
 
-      writeFileSync(
-        join(rootRepository, 'package.json'),
-        '{ "package": { "version": "1.0.0" } }\n',
-      )
+      writeFileSync(join(rootRepository, 'package.json'), '{ "package": { "version": "1.0.0" } }\n')
       git(rootRepository, 'add', 'package.json')
       git(rootRepository, 'commit', '--amend', '--no-edit')
       const root = git(rootRepository, 'rev-parse', 'HEAD')
