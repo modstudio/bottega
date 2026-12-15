@@ -217,7 +217,7 @@ test('restore applies forced delivery before checking an oversized stored inject
     title: 'Reference update',
     body: '---\ndescription: Reference\n---\n\n# Reference\n\nCurrent body.\n',
     reason: 'update restore fixture',
-    expectedRevision: created.revision,
+    expectedRevision: created.revision ?? undefined,
   })
   const revisionId = listDocRevisions('canon', null, slug, owner).at(-1)!.record_id
   const oversized =
@@ -236,7 +236,7 @@ test('restore applies forced delivery before checking an oversized stored inject
       revisionId,
       {
         reason: 'restore oversized historical reference',
-        expectedRevision: current.revision,
+        expectedRevision: current.revision ?? undefined,
         suppliedRead: { revision },
       },
       owner,
