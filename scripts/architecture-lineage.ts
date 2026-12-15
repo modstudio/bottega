@@ -17,6 +17,15 @@ export const lineageCoverageArchitectureRule = {
   },
 } as const
 
+export const lineageCoverageSourceRoots = [
+  'orchestrator/src',
+  'hub/src',
+  'retrieval/src',
+  'cli',
+  'scripts',
+  'shared',
+] as const
+
 export const lineageModules = [
   { file: 'shared/lineage-answer.ts', allowed: [] },
   { file: 'shared/lineage-git.ts', allowed: ['shared/lineage-answer.ts'] },
@@ -77,7 +86,7 @@ export function lineageCoverageViolations(
     const mergeBase = literalCount(source, /['"]merge-base['"]/g)
     const localLedger = literalCount(source, /\bnewestSuccessfulProvenReleaseCommit\b/g)
     sites += mergeBase + localLedger
-    if (file.startsWith(rule.moduleRoot)) continue
+    if (file === rule.moduleRoot) continue
     if (mergeBase > 0) {
       files += 1
     }

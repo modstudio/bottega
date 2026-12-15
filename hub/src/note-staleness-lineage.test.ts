@@ -107,11 +107,11 @@ describe('note staleness lineage', () => {
         hosted,
       })
       expect(result.reasons.find((row) => row.recordId === id)?.reason).toMatch(
-        /branch topic landing is unknown:[\s\S]*git merge-base --is-ancestor topic main failed[\s\S]*establish it with git fetch --all --prune/,
+        /branch landing is unknown for topic:[\s\S]*git merge-base --is-ancestor topic main failed[\s\S]*establish it with git fetch --all --prune/,
       )
       expect(await getNote(id, { baseUrl: '' })).toMatchObject({
         stale_at: null,
-        stale_reason: expect.stringContaining('branch topic landing is unknown'),
+        stale_reason: expect.stringContaining('branch landing is unknown for topic'),
       })
     })
   })
@@ -152,7 +152,7 @@ describe('note staleness lineage', () => {
       hosted,
     })
     expect(result.reasons.find((row) => row.recordId === id)?.reason).toBe(
-      'branch topic landing is unknown: git merge-base failed for a missing object; establish it with git fetch --all --prune',
+      'branch landing is unknown for topic: git merge-base failed for a missing object; establish it with git fetch --all --prune',
     )
   })
 })

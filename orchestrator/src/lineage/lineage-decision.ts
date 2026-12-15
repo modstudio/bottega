@@ -13,7 +13,7 @@ export type LineageRelation =
   | { kind: 'same-change' }
   | { kind: 'same-tree' }
   | { kind: 'diverged' }
-  | { kind: 'cannot-tell'; reason: string; establishingCommand: string }
+  | CannotTell
 
 export type TrunkResolution =
   | { kind: 'resolved'; forkPoint: ForkPointAnswer }
@@ -34,12 +34,10 @@ export type TrunkForkPointFacts = {
 export type LineageAnswer =
   | { answer: 'covered'; relation: LineageRelation['kind']; reason: string }
   | { answer: 'not-covered'; relation: LineageRelation['kind']; reason: string }
-  | {
+  | (CannotTell & {
       answer: 'cannot-tell'
       relation: 'cannot-tell'
-      reason: string
-      establishingCommand: string
-    }
+    })
 
 export type LineagePolicyFacts = {
   kind: LineageKind

@@ -36,6 +36,8 @@ export type NoteStalenessOutcome =
   | { action: 'mark'; reason: string; triaged: boolean }
   | { action: 'restore'; reason: string | null; triaged: boolean }
 
+const UNKNOWN_LANDING_REASON_PREFIX = 'branch landing is unknown for '
+
 function anchorVanishedReason(anchor: StalenessAnchorObservation): string | null {
   if (!anchor.projectFound) return null
   for (const file of anchor.files) {
@@ -59,7 +61,7 @@ function vanishedReason(facts: NoteStalenessFacts): string | null {
 function uncertaintyReason(facts: NoteStalenessFacts): string | null {
   for (const anchor of facts.note.anchors) {
     if (anchor.branch?.landed === null && anchor.branch.landingFailure) {
-      return `branch ${anchor.branch.name} landing is unknown: ${anchor.branch.landingFailure}`
+      return `${UNKNOWN_LANDING_REASON_PREFIX}${anchor.branch.name}: ${anchor.branch.landingFailure}`
     }
   }
   return null
@@ -96,6 +98,8 @@ export function evaluateNoteStaleness(facts: NoteStalenessFacts): NoteStalenessO
       return { action: 'unchanged', reason: uncertainty, triaged }
     return { action: 'annotate', reason: uncertainty, triaged }
   }
+  if (facts.note.staleReason?.startsWith(UNKNOWN_LANDING_REASON_PREFIX))
+    return { action: 'restore', reason: null, triaged }
   if (!triaged && facts.note.staleReason) return { action: 'restore', reason: null, triaged }
   return { action: 'unchanged', reason: facts.note.staleReason, triaged }
 }

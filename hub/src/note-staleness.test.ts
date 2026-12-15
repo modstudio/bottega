@@ -82,9 +82,52 @@ describe('note staleness', () => {
     expect(result).toEqual({
       action: 'annotate',
       reason:
-        'branch topic landing is unknown: git merge-base failed: missing object; establish it with git fetch --all --prune',
+        'branch landing is unknown for topic: git merge-base failed: missing object; establish it with git fetch --all --prune',
       triaged: false,
     })
+  })
+
+  test('clears a resolved landing uncertainty for acknowledged and promoted notes', () => {
+    const unknownBranch = {
+      name: 'topic',
+      trunk: 'main',
+      exists: true,
+      landed: null,
+      landingFailure:
+        'git merge-base failed: missing object; establish it with git fetch --all --prune',
+    } as const
+    const knownBranch = { ...unknownBranch, landed: false, landingFailure: null }
+    const triageCases = [
+      { promotedTask: null, acknowledgementSessions: ['reviewer'] },
+      { promotedTask: 'DEV-3000', acknowledgementSessions: [] },
+    ]
+
+    for (const triage of triageCases) {
+      const unknown = evaluateNoteStaleness(
+        facts({
+          note: {
+            anchors: [anchor({ branch: unknownBranch })],
+            promotedTask: triage.promotedTask,
+            staleAt: null,
+            staleReason: null,
+          },
+          acknowledgementSessions: triage.acknowledgementSessions,
+        }),
+      )
+      expect(unknown.action).toBe('annotate')
+      const known = evaluateNoteStaleness(
+        facts({
+          note: {
+            anchors: [anchor({ branch: knownBranch })],
+            promotedTask: triage.promotedTask,
+            staleAt: null,
+            staleReason: unknown.reason,
+          },
+          acknowledgementSessions: triage.acknowledgementSessions,
+        }),
+      )
+      expect(known).toEqual({ action: 'restore', reason: null, triaged: true })
+    }
   })
 
   test('uses observed shifted file text and existence-only empty text', () => {
