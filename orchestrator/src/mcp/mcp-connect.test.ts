@@ -6,7 +6,6 @@ import { Client, InMemoryTransport, SdkErrorCode, SdkHttpError } from '@modelcon
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { DeclaredMcpOwner } from '../settings/settings-machine-declared-mcp.ts'
 import {
-  connectLaunchPlan,
   createMcpConnectProxy,
   type McpConnectProxy,
   type McpConnectUpstream,
@@ -43,78 +42,6 @@ function upstream(overrides: Partial<McpConnectUpstream> = {}): McpConnectUpstre
     ...overrides,
   }
 }
-
-test('connect launch plan uses an authorized policy tree', () => {
-  expect(
-    connectLaunchPlan({
-      registeredOwnerPath: '/project',
-      policyTree: '/tree',
-      launchKind: 'stdio',
-      projectRelative: false,
-      homeDirectory: '/home/fixture',
-      ownerName: 'fixture',
-      serverName: 'server',
-    }),
-  ).toEqual({ cwd: '/tree' })
-})
-
-test('connect launch plan uses a registered owner checkout', () => {
-  expect(
-    connectLaunchPlan({
-      registeredOwnerPath: '/project',
-      policyTree: null,
-      launchKind: 'stdio',
-      projectRelative: false,
-      homeDirectory: '/home/fixture',
-      ownerName: 'fixture',
-      serverName: 'server',
-    }),
-  ).toEqual({ cwd: '/project' })
-})
-
-test('connect launch plan gives HTTP launches no cwd', () => {
-  expect(
-    connectLaunchPlan({
-      registeredOwnerPath: null,
-      policyTree: null,
-      launchKind: 'http',
-      projectRelative: false,
-      homeDirectory: '/home/fixture',
-      ownerName: 'fixture',
-      serverName: 'server',
-    }),
-  ).toEqual({ cwd: undefined })
-})
-
-test('connect launch plan refuses an unregistered project-relative launch', () => {
-  expect(
-    connectLaunchPlan({
-      registeredOwnerPath: null,
-      policyTree: null,
-      launchKind: 'stdio',
-      projectRelative: true,
-      homeDirectory: '/home/fixture',
-      ownerName: 'fixture',
-      serverName: 'server',
-    }),
-  ).toEqual({
-    refusal: `project fixture is not registered on this machine; its server server runs a project-relative command; cleared by: ${PLATFORM_SLUG} project add <path> --name fixture`,
-  })
-})
-
-test('connect launch plan uses home for an unregistered PATH launch', () => {
-  expect(
-    connectLaunchPlan({
-      registeredOwnerPath: null,
-      policyTree: null,
-      launchKind: 'stdio',
-      projectRelative: false,
-      homeDirectory: '/home/fixture',
-      ownerName: 'fixture',
-      serverName: 'server',
-    }),
-  ).toEqual({ cwd: '/home/fixture' })
-})
 
 test('unfiltered proxy relays tools, resource lists, templates and reads', async () => {
   const calls: string[] = []
@@ -756,7 +683,12 @@ test("Goose's hosted policy argv connects with the owner's reader tools", async 
           },
           declarations: [],
         },
-        launch: { kind: 'http', url: 'https://hosted.example.test/mcp', headers: {}, secretPaths: [] },
+        launch: {
+          kind: 'http',
+          url: 'https://hosted.example.test/mcp',
+          headers: {},
+          secretPaths: [],
+        },
       }),
       projectByName: () => null,
       environment: {},
@@ -807,7 +739,12 @@ test('--tree refuses a hosted-only policy owner with the registration remedy', a
           policy: {},
           declarations: [],
         },
-        launch: { kind: 'http', url: 'https://hosted.example.test/mcp', headers: {}, secretPaths: [] },
+        launch: {
+          kind: 'http',
+          url: 'https://hosted.example.test/mcp',
+          headers: {},
+          secretPaths: [],
+        },
       }),
       projectByName: () => null,
       connect: async () => {

@@ -19,7 +19,6 @@ import { missingMcpConfigMessage } from '../../../shared/mcp-server-resolver.ts'
 import { renderRemedyLine } from '../../../shared/refusal.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
-import type { DeclaredMcpOwner } from '../settings/settings-machine-declared-mcp.ts'
 import { isProjectRelativeStdioServer } from './mcp-command.ts'
 import { sanitizeProbeError } from './mcp-probe.ts'
 import {
@@ -28,6 +27,7 @@ import {
   writerMayCallTool,
 } from './mcp-reader-policy.ts'
 import {
+  type DeclaredMcpOwner,
   type RuntimeMcpServerResolution,
   resolveRuntimeMcpServerTarget,
   runtimeMcpConfigValue,
@@ -422,9 +422,7 @@ function commandPolicy(options: McpConnectOptions): ProjectToolPolicy | null {
   return options.policy
 }
 
-export type ConnectLaunchPlan =
-  | { cwd: string | undefined }
-  | { refusal: string }
+export type ConnectLaunchPlan = { cwd: string | undefined } | { refusal: string }
 
 /** Decide the launch directory after register and policy lookups have gathered their facts. */
 export function connectLaunchPlan(input: {
@@ -454,6 +452,34 @@ function matchingRegisteredOwner(
   return !target.owner || candidate.recordId === target.owner.recordId ? candidate : null
 }
 
+type ConnectPolicySelection = {
+  project: McpConnectProject | null
+  hostedOwner: DeclaredMcpOwner | null
+}
+
+function connectPolicySelection(
+  target: ResolvedRuntimeMcpServer,
+  projectName: string | undefined,
+  candidate: McpConnectProject | null,
+): ConnectPolicySelection {
+  if (!projectName || projectName !== target.owner?.name)
+    return { project: candidate, hostedOwner: null }
+  const project = matchingRegisteredOwner(target, candidate)
+  return { project, hostedOwner: project ? null : target.owner }
+}
+
+function connectPolicyFacts(
+  policy: ProjectToolPolicy | null,
+  serverName: string,
+  selection: ConnectPolicySelection,
+): ProjectToolPolicyFacts | null {
+  if (!policy) return null
+  if (selection.project) return projectToolPolicyFacts(selection.project, serverName, policy)
+  if (selection.hostedOwner)
+    return declaredOwnerToolPolicyFacts(selection.hostedOwner, serverName, policy)
+  return null
+}
+
 function connectProjects(
   serverName: string,
   target: ResolvedRuntimeMcpServer,
@@ -463,40 +489,28 @@ function connectProjects(
 ): { filtered: ProjectToolPolicyFacts | null; cwd: string | undefined } {
   const owner = matchingRegisteredOwner(target, dependencies.projectByName(target.project))
   const policyCandidate = options.project ? dependencies.projectByName(options.project) : null
-  const policyProject =
-    options.project === target.owner?.name
-      ? matchingRegisteredOwner(target, policyCandidate)
-      : policyCandidate
-  const hostedPolicyOwner =
-    options.project && !policyProject && options.project === target.owner?.name ? target.owner : null
-  if (options.project && !policyProject && !hostedPolicyOwner)
+  const policySelection = connectPolicySelection(target, options.project, policyCandidate)
+  if (options.project && !policySelection.project && !policySelection.hostedOwner)
     throw new Error(`project ${JSON.stringify(options.project)} is not registered`)
-  if (options.tree && hostedPolicyOwner)
+  if (options.tree && policySelection.hostedOwner)
     throw new Error(
-      `--tree requires project ${hostedPolicyOwner.name} to be registered on this machine; ${renderRemedyLine({ kind: 'command', argv: [PLATFORM_SLUG, 'project', 'add', '<path>', '--name', hostedPolicyOwner.name] })}`,
+      `--tree requires project ${policySelection.hostedOwner.name} to be registered on this machine; ${renderRemedyLine({ kind: 'command', argv: [PLATFORM_SLUG, 'project', 'add', '<path>', '--name', policySelection.hostedOwner.name] })}`,
     )
   const policyTree =
-    policyProject && options.tree
-      ? dependencies.authorizeTree(options.tree, policyProject.name)
+    policySelection.project && options.tree
+      ? dependencies.authorizeTree(options.tree, policySelection.project.name)
       : null
   const plan = connectLaunchPlan({
     registeredOwnerPath: owner?.path ?? null,
     policyTree,
     launchKind: target.launch.kind,
-    projectRelative:
-      target.launch.kind === 'stdio' && isProjectRelativeStdioServer(target.launch),
+    projectRelative: target.launch.kind === 'stdio' && isProjectRelativeStdioServer(target.launch),
     homeDirectory: dependencies.homeDirectory(),
     ownerName: target.project,
     serverName,
   })
   if ('refusal' in plan) throw new Error(plan.refusal)
-  const filtered =
-    policy && policyProject
-      ? projectToolPolicyFacts(policyProject, serverName, policy)
-      : policy && hostedPolicyOwner
-        ? declaredOwnerToolPolicyFacts(hostedPolicyOwner, serverName, policy)
-        : null
-  return { filtered, cwd: plan.cwd }
+  return { filtered: connectPolicyFacts(policy, serverName, policySelection), cwd: plan.cwd }
 }
 
 async function serveMcpConnect(

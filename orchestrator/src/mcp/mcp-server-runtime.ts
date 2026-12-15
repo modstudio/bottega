@@ -23,6 +23,9 @@ import {
   declaredMcpProjectsOf,
   selectMachineDeclaredMcpServers,
 } from '../settings/settings-machine-declared-mcp.ts'
+
+export type { DeclaredMcpOwner } from '../settings/settings-machine-declared-mcp.ts'
+
 import { readHostedDeclaredMcpOwners } from '../settings/settings-machine-hosted-mcp.ts'
 import {
   assertWorkerMcpHeadersAccess,

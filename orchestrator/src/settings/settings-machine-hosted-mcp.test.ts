@@ -72,10 +72,7 @@ test('reads declarations from every readable space through the project client', 
   }
 
   const owners = await readHostedDeclaredMcpOwners(client)
-  expect(owners.map(({ name }) => name)).toEqual([
-    'starship',
-    'alephbeis',
-  ])
+  expect(owners.map(({ name }) => name)).toEqual(['starship', 'alephbeis'])
   expect(owners[0]?.policy).toEqual({
     mcpServer: 'starship-primary',
     readerTools: { starship: ['starship-read'] },

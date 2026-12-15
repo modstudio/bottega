@@ -58,7 +58,11 @@ function policyToolMap(value: unknown, path: string): Record<string, string[]> |
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new TypeError(`${path} must be a map from server names to tool-name lists`)
   const entries = Object.entries(value)
-  if (entries.some(([, tools]) => !Array.isArray(tools) || tools.some((tool) => typeof tool !== 'string')))
+  if (
+    entries.some(
+      ([, tools]) => !Array.isArray(tools) || tools.some((tool) => typeof tool !== 'string'),
+    )
+  )
     throw new TypeError(`${path} must be a map from server names to tool-name lists`)
   return Object.fromEntries(entries) as Record<string, string[]>
 }
@@ -70,7 +74,10 @@ export function declaredMcpOwnerPolicy(settings: unknown): DeclaredMcpOwnerPolic
   if (mcpServer !== undefined && (typeof mcpServer !== 'string' || !mcpServer.trim()))
     throw new TypeError('mcpServer must be a non-empty string')
   const mcpValue = (root as { mcp?: unknown }).mcp
-  if (mcpValue !== undefined && (!mcpValue || typeof mcpValue !== 'object' || Array.isArray(mcpValue)))
+  if (
+    mcpValue !== undefined &&
+    (!mcpValue || typeof mcpValue !== 'object' || Array.isArray(mcpValue))
+  )
     throw new TypeError('mcp must be an object')
   const mcp = (mcpValue ?? {}) as Record<string, unknown>
   return {

@@ -12,8 +12,8 @@ import type { RecordWriteDecision } from '../record/record-write-decision.ts'
 import {
   type DeclaredMcpOwner,
   type DeclaredMcpOwnerInput,
-  type SelectedDeclaredMcpServers,
   declaredMcpOwnerPolicy,
+  type SelectedDeclaredMcpServers,
   selectMachineDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
 

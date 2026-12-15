@@ -23,6 +23,7 @@ test('merges managed Goose extensions, preserves user entries, and is idempotent
             recordId: 'fixture-id',
             spaceId: 'fixture-space',
             name: 'fixture',
+            policy: {},
             declarations: [],
           },
           server: {
@@ -89,6 +90,7 @@ test('compares parsed managed entries while preserving Goose YAML formatting', (
           recordId: 'fixture-id',
           spaceId: 'fixture-space',
           name: 'fixture',
+          policy: {},
           declarations: [],
         },
         server: {
