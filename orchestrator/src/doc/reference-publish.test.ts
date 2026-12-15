@@ -57,7 +57,7 @@ test('reference publish compares and revises hosted pages when the local mirror 
       updatedAt: '2026-11-22T00:00:00.000Z',
       ...overrides,
     })
-    const rows = [
+    let rows = [
       row({
         id: indexId,
         slug: 'cli',
@@ -88,11 +88,19 @@ test('reference publish compares and revises hosted pages when the local mirror 
         items: rows.filter((item) => !query.slug || item.slug === query.slug),
         nextCursor: null,
       }),
+      getDoc: async (id) => rows.find((item) => item.id === id)!,
       upsertDoc: async (input) => {
         requests.push(input)
+        const existing = rows.find((item) => item.slug === input.slug)
+        if (existing) {
+          existing.body = input.body
+          existing.title = input.title
+          existing.parentId = input.parentRecordId ?? null
+          existing.latestRevisionId = newRecordId()
+        }
         return {
           id: taskId,
-          revisionId: newRecordId(),
+          revisionId: String(existing?.latestRevisionId ?? newRecordId()),
           form: input.form,
           articleSubject: null,
           relatedSubjects: [],
@@ -100,6 +108,10 @@ test('reference publish compares and revises hosted pages when the local mirror 
           checkedAgainstCommit: input.checkedAgainstCommit,
           summary: input.summary,
         }
+      },
+      deleteDoc: async (id) => {
+        rows = rows.filter((row) => row.id !== id)
+        return { id, revisionId: newRecordId() }
       },
     })
 
@@ -110,6 +122,16 @@ test('reference publish compares and revises hosted pages when the local mirror 
     expect(requests).toContainEqual(
       expect.objectContaining({ slug: 'cli-task', expectedRevision: taskRevision }),
     )
+    expect(await publishReferenceDocs(root, [indexFile, taskFile])).toEqual([
+      { slug: 'cli', disposition: 'unchanged' },
+      { slug: 'cli-task', disposition: 'unchanged' },
+    ])
+    writeFileSync(join(root, indexFile), '# Command reference\n\nIndex.\n')
+    expect(await publishReferenceDocs(root, [indexFile])).toContainEqual({
+      slug: 'cli-task',
+      disposition: 'removed',
+    })
+    expect(rows.map((row) => row.slug)).toEqual(['cli'])
   } finally {
     if (priorUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
     else process.env.BOTTEGA_RECORD_API_URL = priorUrl

@@ -157,7 +157,7 @@ function resolvedFilters(filters: DocListFilters): DocListFilters {
   }
 }
 
-function docFromHosted(row: HostedRow): Doc {
+function docFromHosted(row: HostedRow, parentSlug: string | null): Doc {
   const body = String(row.body ?? '')
   return {
     record_id: String(row.id),
@@ -184,11 +184,39 @@ function docFromHosted(row: HostedRow): Doc {
     summary: row.summary == null ? null : String(row.summary),
     replacement_slug: row.replacementSlug == null ? null : String(row.replacementSlug),
     parent_record_id: row.parentId == null ? null : String(row.parentId),
-    parent_slug: null,
+    parent_slug: parentSlug,
     position: Number(row.position ?? 0),
     created_at: String(row.createdAt),
     updated_at: String(row.updatedAt),
     revision: row.latestRevisionId == null ? null : String(row.latestRevisionId),
+  }
+}
+
+function hostedParentSlug(row: HostedRow, rowsById: Map<string, HostedRow>): string | null {
+  if (row.parentId == null) return null
+  const parent = rowsById.get(String(row.parentId))
+  return parent ? String(parent.slug) : null
+}
+
+async function readHostedParent(
+  row: HostedRow,
+  fallback: Awaited<ReturnType<typeof hostedDocClient>>,
+  filters: DocListFilters,
+  database?: Database,
+): Promise<HostedRow | null> {
+  if (row.parentId == null) return null
+  const space = hostedRowSpace(row)
+  const client = space
+    ? await hostedDocClient(filters.scope ?? 'global', filters.subject ?? null, {
+        database,
+        destinationSpaceId: space.id,
+      })
+    : fallback
+  try {
+    return await client.getDoc(String(row.parentId))
+  } catch (cause) {
+    if (isMissingHostedDoc(cause)) return null
+    throw cause
   }
 }
 
@@ -218,7 +246,20 @@ async function hostedDocRows(
   })
   if (page.unreadable.length)
     throw new Error(page.unreadable.map(({ id, reason }) => `${id}: ${reason}`).join('; '))
-  const pairs = page.items.map((row) => ({ doc: docFromHosted(row), row }))
+  const rowsById = new Map(page.items.map((row) => [String(row.id), row]))
+  const missingParentRows = new Map(
+    page.items
+      .filter((row) => row.parentId != null && !rowsById.has(String(row.parentId)))
+      .map((row) => [String(row.parentId), row]),
+  )
+  const missingParents = await Promise.all(
+    [...missingParentRows.values()].map((row) => readHostedParent(row, client, filters, database)),
+  )
+  for (const parent of missingParents) if (parent) rowsById.set(String(parent.id), parent)
+  const pairs = page.items.map((row) => ({
+    doc: docFromHosted(row, hostedParentSlug(row, rowsById)),
+    row,
+  }))
   const rowsByDoc = new Map(pairs.map((pair) => [pair.doc, pair.row]))
   return filterAndOrderDocs(
     pairs.map(({ doc }) => doc),
@@ -304,7 +345,12 @@ async function hostedSingleDoc(
   })
   if (page.unreadable?.length)
     throw new Error(page.unreadable.map(({ id, reason }) => `${id}: ${reason}`).join('; '))
-  const docs = page.items.map(docFromHosted)
+  const docs = await Promise.all(
+    page.items.map(async (row) => {
+      const parent = await readHostedParent(row, client, filters)
+      return docFromHosted(row, parent == null ? null : String(parent.slug))
+    }),
+  )
   const mismatched = docs.find(
     (doc) =>
       doc.slug !== filters.slug ||
