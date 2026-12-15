@@ -10,7 +10,6 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { startBoundedSync, startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError } from '../../../shared/call-budgets.ts'
 import {
   mainCheckoutOf,
@@ -25,7 +24,7 @@ import { refusal } from '../../../shared/refusal.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { runWithGitFetchRetry } from './fetch-retry.ts'
 
-const LINKED_WORKTREE_REMEDY = `work from a linked worktree made by ${PLATFORM_SLUG} tree create`
+const LINKED_WORKTREE_REMEDY = 'work from a linked git worktree of this repository'
 
 /**
  * A MISSING WORKING DIRECTORY IS NOT A MISSING GIT.

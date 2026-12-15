@@ -213,6 +213,8 @@ export type ClaimInput = {
 
 import type { ClaimResult } from './run-claim-types.ts'
 
+const REPEAT_DISPATCH_REMEDY = 'repeat the dispatch to resolve the task branch again'
+
 export type { ClaimResult } from './run-claim-types.ts'
 
 function sandboxRootForRun(runId: string): { record_id: string } {
@@ -903,7 +905,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
                       `refusing to attach run ${claim.id}: retained worktree ${inheritedWorktree.path} no longer exists`,
                       {
                         kind: 'edit',
-                        text: 'repeat the dispatch to resolve the task branch again',
+                        text: REPEAT_DISPATCH_REMEDY,
                       },
                     ),
                   )
@@ -922,7 +924,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
                       `refusing to attach run ${claim.id}: ${inheritedWorktree.path} moved from ${inheritedWorktree.branch} at ${resolvedTaskBranch?.tip}; task branch resolution and attachment must describe the same tree`,
                       {
                         kind: 'edit',
-                        text: 'repeat the dispatch to resolve the task branch again',
+                        text: REPEAT_DISPATCH_REMEDY,
                       },
                     ),
                   )

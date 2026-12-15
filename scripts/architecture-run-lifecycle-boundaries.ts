@@ -29,7 +29,6 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
       'node:os',
       'node:path',
       '../../../shared/bounded-process.ts',
-      '../../../shared/brand.ts',
       '../../../shared/call-budgets.ts',
       '../../../shared/git.ts',
       '../../../shared/git-path-list.ts',
