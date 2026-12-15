@@ -119,6 +119,8 @@ export const worktreeModules: WorktreeModule[] = [
   module('orchestrator/src/worktree/worktree-provision.ts', [
     'node:fs',
     'node:path',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
     './clone-directory.ts',
     './provision-group-validation.ts',
   ]),

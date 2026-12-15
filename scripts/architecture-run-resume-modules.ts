@@ -51,7 +51,12 @@ export const runResumeModuleSpecs = [
   },
   {
     file: 'orchestrator/src/run/continuation-message.ts',
-    allowed: ['node:crypto'],
+    allowed: [
+      'node:crypto',
+      '../../../shared/brand.ts',
+      '../../../shared/refusal.ts',
+      '../refusal-error.ts',
+    ],
   },
   {
     file: 'orchestrator/src/run/checkpoint-resume-context.ts',

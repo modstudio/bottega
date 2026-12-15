@@ -92,6 +92,7 @@ import {
   validDocSubjects,
 } from './doc-subjects.ts'
 import { docTreeWriteFields } from './doc-tree-write.ts'
+import { docWithoutRevisionRefusal } from './doc-without-revision-refusal.ts'
 import { assertWorkerDocStoreWriteAllowed } from './doc-write-guard.ts'
 import { docWriteMissRefusal } from './doc-write-miss.ts'
 import { hostedDocWriteDestination } from './doc-write-space.ts'
@@ -795,9 +796,7 @@ export async function docsForRun(input: {
   return docs.map((doc) => {
     const revisionId = doc.revision
     if (!revisionId) {
-      throw new Error(
-        `doc ${doc.scope}/${doc.subject ?? '_'}/${doc.slug} has no revision; refusing run`,
-      )
+      throw docWithoutRevisionRefusal(doc, 'run')
     }
     return { ...doc, revision_id: revisionId }
   })

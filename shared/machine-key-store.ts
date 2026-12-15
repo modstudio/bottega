@@ -44,6 +44,31 @@ const privateKeyMalformed = () =>
     ),
   )
 
+const machineKeyExists = () =>
+  new Error(
+    renderRefusal(
+      refusal(
+        'machine-key.already-exists',
+        'machine key already exists; refusing to overwrite it',
+        {
+          kind: 'edit',
+          text: `keep the existing machine key; replacing it makes a new machine identity, which only the user decides and enrolls with \`${machineRecoverCommand('<slug>')}\``,
+        },
+      ),
+    ),
+  )
+
+const machineKeyNotInitialized = () =>
+  new Error(
+    renderRefusal(
+      refusal(
+        'machine-key.not-initialized',
+        'machine key is not initialized; refusing to replace it',
+        { kind: 'edit', text: MACHINE_KEY_RESTORE_REMEDY },
+      ),
+    ),
+  )
+
 function publicFromPrivate(privateKey: Uint8Array): Uint8Array {
   if (privateKey.length !== 32) throw privateKeyMalformed()
   try {
@@ -112,8 +137,7 @@ export function writeMachineKey(
   env: ConfigEnvironment = process.env,
   runner?: SecurityRunner,
 ): void {
-  if (readMachineKey(env, runner))
-    throw new Error('machine key already exists; refusing to overwrite it')
+  if (readMachineKey(env, runner)) throw machineKeyExists()
   const encoded = Buffer.from(pair.privateKey).toString('base64url')
   if (useFile(env)) {
     const root = resolveConfigRoot(env)
@@ -138,7 +162,7 @@ export function replaceRevokedMachineKey(
   runner?: SecurityRunner,
 ): void {
   const existing = readMachineKey(env, runner)
-  if (!existing) throw new Error('machine key is not initialized; refusing to replace it')
+  if (!existing) throw machineKeyNotInitialized()
   const encoded = Buffer.from(existing.privateKey).toString('base64url')
   if (useFile(env)) {
     const path = machineKeyFilePath(env)

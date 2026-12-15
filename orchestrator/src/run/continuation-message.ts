@@ -2,6 +2,9 @@
 /** Binds the operator's continuation text to the exact prompt handed to a coordinator. */
 
 import { createHash } from 'node:crypto'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 
 export type ContinuationMessageBinding = {
   sha256: string
@@ -31,14 +34,36 @@ function continuationPromptCarriesMessage(
   return createHash('sha256').update(messageBytes).digest('hex') === binding.sha256
 }
 
+const continuationPromptMissingMessage = () =>
+  new RefusalError(
+    refusal(
+      'continuation-message.prompt-missing-message',
+      'continuation prompt does not contain the recorded continuation message verbatim; refusing before launch',
+      {
+        kind: 'edit',
+        text: `continue the run again with \`${PLATFORM_SLUG} run continue <id> --file <message file>\` so the prompt carries the message verbatim`,
+      },
+    ),
+  )
+
+const continuationBindingMismatch = () =>
+  new RefusalError(
+    refusal(
+      'continuation-message.binding-mismatch',
+      'continuation message binding does not match the hash persisted on the turn; refusing before launch',
+      {
+        kind: 'edit',
+        text: `continue the run again with \`${PLATFORM_SLUG} run continue <id> --file <message file>\` so a new turn records the message it sends`,
+      },
+    ),
+  )
+
 function assertContinuationPromptCarriesMessage(
   prompt: string,
   binding: ContinuationMessageBinding | undefined,
 ): void {
   if (!binding || continuationPromptCarriesMessage(prompt, binding)) return
-  throw new Error(
-    'continuation prompt does not contain the recorded continuation message verbatim; refusing before launch',
-  )
+  throw continuationPromptMissingMessage()
 }
 
 export function assertContinuationPromptCarriesPersistedMessage(
@@ -48,9 +73,7 @@ export function assertContinuationPromptCarriesPersistedMessage(
 ): void {
   if (persistedSha256 === null && binding === undefined) return
   if (persistedSha256 !== binding?.sha256) {
-    throw new Error(
-      'continuation message binding does not match the hash persisted on the turn; refusing before launch',
-    )
+    throw continuationBindingMismatch()
   }
   assertContinuationPromptCarriesMessage(prompt, binding)
 }

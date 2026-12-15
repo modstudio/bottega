@@ -10,6 +10,8 @@ import {
   symlinkSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { cloneDirectory } from './clone-directory.ts'
 import { validateProvisionGroups } from './provision-group-validation.ts'
 
@@ -198,21 +200,41 @@ function lockfileContent(root: string, lockfile: string): string | null {
   return existsSync(path) ? readFileSync(path, 'utf8') : null
 }
 
+const installTargetIsSymlink = (path: string) =>
+  new RefusalError(
+    refusal(
+      'worktree-provision.install-target-symlink',
+      `install-mode provision "${path}" target is a symlink; refusing to run an install that could write through it`,
+      {
+        kind: 'edit',
+        text: `replace the symlink at ${path} in the checked-in tree with a real directory, or remove that install-mode provision from the recipe`,
+      },
+    ),
+  )
+
+const installTargetEscapesTree = (path: string) =>
+  new RefusalError(
+    refusal(
+      'worktree-provision.install-target-outside-tree',
+      `install-mode provision "${path}" target resolves outside the tree; refusing to run an install that could write there`,
+      {
+        kind: 'edit',
+        text: `make ${path} resolve inside the worktree, or remove that install-mode provision from the recipe`,
+      },
+    ),
+  )
+
 /** Refuse a checked-in target that could let the subsequent installer leave this tree. */
 export function assertInstallTargetSafe(tree: string, provision: ProvisionEntry): void {
   const target = join(tree, provision.path)
   if (!targetExists(target)) return
   if (lstatSync(target).isSymbolicLink()) {
-    throw new Error(
-      `install-mode provision "${provision.path}" target is a symlink; refusing to run an install that could write through it`,
-    )
+    throw installTargetIsSymlink(provision.path)
   }
   const root = realpathSync(tree)
   const resolved = realpathSync(target)
   if (resolved !== root && !resolved.startsWith(root + sep)) {
-    throw new Error(
-      `install-mode provision "${provision.path}" target resolves outside the tree; refusing to run an install that could write there`,
-    )
+    throw installTargetEscapesTree(provision.path)
   }
 }
 

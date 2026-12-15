@@ -3,16 +3,23 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { resolvedPathsEqual } from '../../../shared/git.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { db, sessionId } from '../database/db.ts'
 import { recordedChainRootsForWorktree } from '../dispatch/dispatch-preflight.ts'
 import { git } from '../git/git-environment.ts'
 import { withWorktreeLease } from '../project/project-lock.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { recipeBrowserHost } from './recipe-browser-host.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
 import { runStep } from './recipe-step.ts'
 import { readSnapshot } from './tracked-recipe.ts'
-import { refreshStepContext, refreshTarget, registeredRefreshTarget } from './tree-refresh.ts'
+import {
+  refreshStepContext,
+  refreshTarget,
+  registeredRefreshTarget,
+  worktreeRecordedByManyRoots,
+} from './tree-refresh.ts'
 export function reseedStep(recipe: TrackedRecipe, recipePath: string) {
   const step = recipe.seeds?.reseed
   if (step) return step
@@ -55,6 +62,18 @@ function owningChainParticipants(rootRunId: string): ReseedChainParticipant[] {
     .all(rootRunId, rootRunId) as ReseedChainParticipant[]
 }
 
+const worktreeWithoutRecordedOwner = (treeRoot: string) =>
+  new RefusalError(
+    refusal(
+      'tree-reseed.no-recorded-owner',
+      `worktree ${treeRoot} has no recorded owner; refusing to reseed`,
+      {
+        kind: 'edit',
+        text: `reseed a worktree cut by ${PLATFORM_SLUG} tree create, which records its owner`,
+      },
+    ),
+  )
+
 function reseedTree(path: string, requestedSeed: string | undefined): string[] {
   const registered = registeredRefreshTarget(path)
   if (resolvedPathsEqual(registered.treeRoot, registered.main)) {
@@ -62,13 +81,8 @@ function reseedTree(path: string, requestedSeed: string | undefined): string[] {
   }
   const { project, treeRoot, recipePath } = refreshTarget(registered)
   const roots = recordedChainRootsForWorktree(treeRoot)
-  if (roots.length !== 1) {
-    throw new Error(
-      roots.length === 0
-        ? `worktree ${treeRoot} has no recorded owner; refusing to reseed`
-        : `worktree ${treeRoot} is recorded by multiple root runs: ${roots.join(', ')}; refusing to reseed`,
-    )
-  }
+  if (roots.length === 0) throw worktreeWithoutRecordedOwner(treeRoot)
+  if (roots.length > 1) throw worktreeRecordedByManyRoots(treeRoot, roots, 'reseed')
   const owner = readSnapshot(roots[0]!)
   const livenessRefusal = reseedLivenessRefusal(owningChainParticipants(roots[0]!))
   if (livenessRefusal) throw new Error(livenessRefusal)

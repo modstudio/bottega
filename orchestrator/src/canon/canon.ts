@@ -15,6 +15,7 @@ import { isCliCommand } from '../cli/args.ts'
 import { db, nowIso, storeWritesRefused, writeTransaction } from '../database/db.ts'
 import type { Doc } from '../doc/doc-authoritative-read.ts'
 import { readDoc, readDocs } from '../doc/doc-authoritative-read.ts'
+import { docWithoutRevisionRefusal } from '../doc/doc-without-revision-refusal.ts'
 import { docsForRun } from '../doc/docs.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { DEFAULT_PACK_BYTES, job as getJob, JOBS } from '../jobs/jobs.ts'
@@ -369,10 +370,7 @@ async function buildPack(job: string, cwd: string, budgetBytes: number): Promise
   ])
   const withRevisions = selected.map((doc: Doc & { revision_id?: string }) => {
     const revisionId = doc.revision_id ?? doc.revision
-    if (revisionId == null)
-      throw new Error(
-        `doc ${doc.scope}/${doc.subject ?? '_'}/${doc.slug} has no revision; refusing canon`,
-      )
+    if (revisionId == null) throw docWithoutRevisionRefusal(doc, 'canon')
     return { doc, revisionId }
   })
   return assemblePack({

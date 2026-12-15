@@ -8,6 +8,7 @@ import { DOC_SCOPES, type DocScope } from '../../../shared/docs.ts'
 import { db } from '../database/db.ts'
 import { readDocs } from '../doc/doc-authoritative-read.ts'
 import { isDocInjectedForRun } from '../doc/doc-injection.ts'
+import { docWithoutRevisionRefusal } from '../doc/doc-without-revision-refusal.ts'
 import { type Project, projectAmong, projects } from '../project/projects.ts'
 import { assertGateFactsFormat, GATE_FACTS_FORMAT_VERSION } from './gate-facts-contract.ts'
 
@@ -47,9 +48,7 @@ async function collectGateFacts(database: Database = db()): Promise<GateFacts> {
     )
     .map((doc) => {
       if (!doc.revision) {
-        throw new Error(
-          `doc ${doc.scope}/${doc.subject ?? '_'}/${doc.slug} has no revision; refusing gate facts`,
-        )
+        throw docWithoutRevisionRefusal(doc, 'gate facts')
       }
       return {
         recordId: doc.record_id,
