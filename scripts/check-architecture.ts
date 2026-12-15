@@ -31,10 +31,7 @@ import {
   identityReferenceGuardViolations,
   identityReferenceViolationCount,
 } from './architecture-identity-reference.ts'
-import {
-  lineageCoverageSourceRoots,
-  lineageCoverageViolations,
-} from './architecture-lineage.ts'
+import { lineageCoverageSourceRoots, lineageCoverageViolations } from './architecture-lineage.ts'
 import { architectureRatchetFailureLines } from './architecture-ratchet-output.ts'
 import { reviewFunnelPrivateDecisionImports } from './architecture-review-boundaries.ts'
 import {

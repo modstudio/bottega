@@ -52,13 +52,10 @@ test('the production lineage guard covers every concern with TypeScript source',
 
 test('a filename sharing the primitive prefix is not exempt', () => {
   const file = 'shared/lineage-git.ts-extra.ts'
-  const result = lineageCoverageViolations(
-    new Map([[file, `git(['merge-base', a, b])`]]),
-    {
-      ...lineageCoverageArchitectureRule,
-      baselineSites: 1,
-    },
-  )
+  const result = lineageCoverageViolations(new Map([[file, `git(['merge-base', a, b])`]]), {
+    ...lineageCoverageArchitectureRule,
+    baselineSites: 1,
+  })
   expect(result.violations).toEqual([
     `${file}: lineage coverage decisions may not add git merge-base outside shared/lineage-git.ts`,
   ])

@@ -44,7 +44,11 @@ export function gitTreesDiffer(
   return undefined
 }
 
-function cannotResolve(ref: string, args: readonly string[], result: ReturnType<LineageGitRunner>): CannotTell {
+function cannotResolve(
+  ref: string,
+  args: readonly string[],
+  result: ReturnType<LineageGitRunner>,
+): CannotTell {
   return {
     kind: 'cannot-tell',
     reason: `git ${args.join(' ')} could not resolve ${ref}: ${result.output || `exit ${result.exitCode}`}`,

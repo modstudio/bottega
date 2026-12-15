@@ -75,6 +75,13 @@ function noteIsTriaged(facts: NoteStalenessFacts): boolean {
   return facts.acknowledgementSessions.some((session) => !reporters.has(session))
 }
 
+function settledOutcome(facts: NoteStalenessFacts, triaged: boolean): NoteStalenessOutcome {
+  if (facts.note.staleReason?.startsWith(UNKNOWN_LANDING_REASON_PREFIX))
+    return { action: 'restore', reason: null, triaged }
+  if (!triaged && facts.note.staleReason) return { action: 'restore', reason: null, triaged }
+  return { action: 'unchanged', reason: facts.note.staleReason, triaged }
+}
+
 export function evaluateNoteStaleness(facts: NoteStalenessFacts): NoteStalenessOutcome {
   const vanished = vanishedReason(facts)
   const uncertainty = vanished ? null : uncertaintyReason(facts)
@@ -98,8 +105,5 @@ export function evaluateNoteStaleness(facts: NoteStalenessFacts): NoteStalenessO
       return { action: 'unchanged', reason: uncertainty, triaged }
     return { action: 'annotate', reason: uncertainty, triaged }
   }
-  if (facts.note.staleReason?.startsWith(UNKNOWN_LANDING_REASON_PREFIX))
-    return { action: 'restore', reason: null, triaged }
-  if (!triaged && facts.note.staleReason) return { action: 'restore', reason: null, triaged }
-  return { action: 'unchanged', reason: facts.note.staleReason, triaged }
+  return settledOutcome(facts, triaged)
 }
