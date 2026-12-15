@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { db } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
+import { isAncestorOrThrow, trunkForkPoint } from '../lineage/lineage-git.ts'
 import { projectByName } from '../project/projects.ts'
 import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
@@ -101,13 +102,7 @@ export function commitAt(cwd: string, ref: string): string {
 }
 
 export function isAncestor(cwd: string, ancestor: string, descendant: string): boolean {
-  return (
-    startBoundedSync(['git', 'merge-base', '--is-ancestor', ancestor, descendant], {
-      budget: 'git-plumbing',
-      cwd,
-      env: targetGitEnvironment(cwd),
-    }).exitCode === 0
-  )
+  return isAncestorOrThrow(cwd, ancestor, descendant)
 }
 
 export function commitsBetween(cwd: string, since: string, tip: string): string {
@@ -131,18 +126,14 @@ function evidenceLowerBound(input: {
 }): { since: string; usedRecordedFallback: boolean } {
   if (input.read) return { since: input.read.tip, usedRecordedFallback: false }
   if (input.sinceBase) return { since: input.baseCommit, usedRecordedFallback: true }
-  const mergeBase = startBoundedSync(['git', 'merge-base', input.evidenceBranch, input.trunk], {
-    budget: 'git-plumbing',
-    cwd: input.repoRoot,
-    env: targetGitEnvironment(input.repoRoot),
-  })
-  if (mergeBase.exitCode === 0) {
-    return { since: mergeBase.stdout.trim(), usedRecordedFallback: false }
-  }
-  if (input.configuredTrunk) {
-    throw new Error(`cannot find merge-base between the run tip and trunk ${input.trunk}`)
-  }
-  return { since: input.baseCommit, usedRecordedFallback: true }
+  const lowerBound = trunkForkPoint(
+    input.repoRoot,
+    input.evidenceBranch,
+    input.trunk,
+    input.baseCommit,
+    Boolean(input.configuredTrunk),
+  )
+  return { since: lowerBound.commit, usedRecordedFallback: lowerBound.usedRecordedFallback }
 }
 
 export function readRunDiffSource<T extends SynchronousResult>(input: {

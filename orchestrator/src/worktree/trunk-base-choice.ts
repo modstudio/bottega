@@ -24,6 +24,7 @@ import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { gitOk, gitToplevel } from '../git/git-environment.ts'
 import { projectAt, type WorktreeTool } from '../project/projects.ts'
 import { declaredRecipeBaseRef } from '../recipe/recipe-loader.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import { landingUpstreamRef, resolveReadOnlyBase } from './worktree-caller.ts'
 
 /** Abbreviated commit length in the line naming the chosen base. */
@@ -46,6 +47,8 @@ type TrunkBaseReason =
   | 'at-upstream'
   /** The caller's trunk is not an ancestor of the upstream tip. */
   | 'not-fast-forward'
+  /** Git could not establish the ancestry relation, so HEAD is left alone. */
+  | 'ancestry-cannot-tell'
   /** The caller's trunk is a fast-forward behind, so the upstream tip is the base. */
   | 'upstream'
 
@@ -67,7 +70,9 @@ export type TrunkBaseFacts = {
   /** That ref's tip commit; null when it does not resolve in the caller's repository. */
   upstreamTip: string | null
   /** The caller's trunk is a strict ancestor of the upstream tip. */
-  behindByFastForward: boolean
+  behindByFastForward: boolean | null
+  /** Why ancestry could not be established, only when behindByFastForward is null. */
+  ancestryDetail?: string
   /** How many commits the caller's trunk is behind the upstream tip. */
   commitsBehind: number
 }
@@ -80,13 +85,15 @@ export type TrunkBaseChoice = {
   upstreamRef: string | null
   /** How far the caller's trunk was behind it, when the upstream was chosen. */
   behind: number
+  detail?: string
 }
 
-const untouched = (reason: TrunkBaseReason): TrunkBaseChoice => ({
+const untouched = (reason: TrunkBaseReason, detail?: string): TrunkBaseChoice => ({
   base: null,
   reason,
   upstreamRef: null,
   behind: 0,
+  ...(detail ? { detail } : {}),
 })
 
 /**
@@ -106,6 +113,8 @@ export function chooseTrunkBase(facts: TrunkBaseFacts): TrunkBaseChoice {
     return untouched('not-on-landing-branch')
   if (facts.upstreamRef === null || facts.upstreamTip === null) return untouched('no-upstream')
   if (facts.callerHead === facts.upstreamTip) return untouched('at-upstream')
+  if (facts.behindByFastForward === null)
+    return untouched('ancestry-cannot-tell', facts.ancestryDetail)
   if (!facts.behindByFastForward) return untouched('not-fast-forward')
   return {
     base: facts.upstreamTip,
@@ -134,11 +143,16 @@ function trunkBaseFacts(input: DispatchBaseInput): TrunkBaseFacts {
   const upstreamTip = upstreamRef
     ? gitOk(['rev-parse', '--verify', '--end-of-options', `${upstreamRef}^{commit}`], input.cwd)
     : null
+  const ancestry =
+    callerHead !== null && upstreamTip !== null && callerHead !== upstreamTip
+      ? isAncestor(input.cwd, callerHead, upstreamTip)
+      : null
   const behindByFastForward =
-    callerHead !== null &&
-    upstreamTip !== null &&
-    callerHead !== upstreamTip &&
-    gitOk(['merge-base', '--is-ancestor', callerHead, upstreamTip], input.cwd) !== null
+    ancestry === null ? false : ancestry.kind === 'cannot-tell' ? null : ancestry.kind === 'yes'
+  const ancestryDetail =
+    ancestry?.kind === 'cannot-tell'
+      ? `${ancestry.reason}; establish it with ${ancestry.establishingCommand}`
+      : undefined
   return {
     explicitBase: input.ref !== null,
     carry: input.carry === true,
@@ -149,9 +163,11 @@ function trunkBaseFacts(input: DispatchBaseInput): TrunkBaseFacts {
     upstreamRef,
     upstreamTip,
     behindByFastForward,
-    commitsBehind: behindByFastForward
-      ? Number(gitOk(['rev-list', '--count', `${callerHead}..${upstreamTip}`], input.cwd) ?? 0)
-      : 0,
+    ancestryDetail,
+    commitsBehind:
+      behindByFastForward === true
+        ? Number(gitOk(['rev-list', '--count', `${callerHead}..${upstreamTip}`], input.cwd) ?? 0)
+        : 0,
   }
 }
 
@@ -181,13 +197,15 @@ export type DispatchBaseInput = {
  */
 export function resolveNewTreeBase(input: DispatchBaseInput): string {
   const choice = chooseTrunkBase(trunkBaseFacts(input))
-  if (choice.base === null)
+  if (choice.base === null) {
+    if (choice.detail) console.error(choice.detail)
     return resolveReadOnlyBase(
       input.cwd,
       input.ref ?? 'HEAD',
       input.automaticFailover,
       input.registeredProjectPath,
     )
+  }
   console.error(
     `base: ${choice.base.slice(0, SHORT_COMMIT)} (${choice.upstreamRef}), ` +
       `caller trunk is ${choice.behind} behind`,

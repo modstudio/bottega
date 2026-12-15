@@ -117,11 +117,16 @@ test('observed changes without an explicit bound still use the trunk merge-base'
       calls.push(args.join(' '))
       return args[0] === 'diff' ? 'whole patch' : ''
     },
+    () => {
+      calls.push('lineage trunk fork point')
+      return { commit: 'trunk-merge-base', usedRecordedFallback: false }
+    },
+    () => true,
   )
 
   expect(result.since).toBe('trunk-merge-base')
   expect(result.diff).toBe('whole patch')
-  expect(calls).toContain('merge-base HEAD main')
+  expect(calls).toContain('lineage trunk fork point')
   expect(calls).toContain('diff --cached trunk-merge-base')
 })
 
@@ -160,12 +165,17 @@ test('a branch cut ahead of the local trunk never diffs below its recorded base'
       calls.push(args.join(' '))
       return args[0] === 'diff' ? 'run patch' : ''
     },
+    () => ({ commit: 'caller-trunk-tip', usedRecordedFallback: false }),
+    (ancestor, descendant) => {
+      calls.push(`lineage is-ancestor ${ancestor} ${descendant}`)
+      return false
+    },
   )
 
   expect(result.since).toBe('run-base')
   expect(result.files).toEqual(['work.txt'])
   expect(result.insertions).toBe(1)
-  expect(calls).toContain('merge-base --is-ancestor run-base caller-trunk-tip')
+  expect(calls).toContain('lineage is-ancestor run-base caller-trunk-tip')
   expect(calls).toContain('diff --cached run-base')
 })
 

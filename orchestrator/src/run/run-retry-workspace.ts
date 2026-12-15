@@ -5,8 +5,9 @@ import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { pidAlive } from '../../../shared/process-identity.ts'
 import { db } from '../database/db.ts'
-import { gitContext, gitOk } from '../git/git-environment.ts'
+import { gitContext } from '../git/git-environment.ts'
 import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
@@ -131,16 +132,17 @@ export function resolveRetryTree(input: {
   }
 }
 
-function branchTipRelation(
+export function branchTipRelation(
   projectPath: string,
   recordedTip: string,
   liveTip: string | null,
 ): RetryBranchTipRelation {
   if (!liveTip) return 'missing'
   if (liveTip === recordedTip) return 'recorded'
-  return gitOk(['merge-base', '--is-ancestor', recordedTip, liveTip], projectPath) !== null
-    ? 'descendant'
-    : 'diverged'
+  const answer = isAncestor(projectPath, recordedTip, liveTip)
+  if (answer.kind === 'cannot-tell')
+    throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
+  return answer.kind === 'yes' ? 'descendant' : 'diverged'
 }
 
 type RetryWorkspaceRow = {

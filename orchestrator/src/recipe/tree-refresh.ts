@@ -14,6 +14,7 @@ import {
 import { recordedChainRootsForWorktree } from '../dispatch/dispatch-preflight.ts'
 import { git, gitOk, repoRootOf } from '../git/git-environment.ts'
 import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
+import { forkPointOrThrow } from '../lineage/lineage-git.ts'
 import { projectAt, resolvedWorktreeTool } from '../project/projects.ts'
 import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
@@ -142,7 +143,7 @@ function fastForwardTree(
 ): string {
   const remote = `origin/${trunk}`
   const remoteCommit = fetchRefreshRemote(treeRoot, trunk)
-  const mergeBase = git(['merge-base', 'HEAD', remoteCommit], treeRoot)
+  const mergeBase = forkPointOrThrow(treeRoot, 'HEAD', remoteCommit)
   const ownCommits = countCommits(`${mergeBase}..HEAD`, treeRoot)
   const behindCommits = countCommits(`${mergeBase}..${remoteCommit}`, treeRoot)
   const decision = decideTreeRefresh({ clean: true, ownCommits, behindCommits })

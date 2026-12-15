@@ -110,6 +110,35 @@ export function forkPointOrThrow(
   throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
 }
 
+export type TrunkForkPoint =
+  | { commit: string; usedRecordedFallback: false }
+  | { commit: string; usedRecordedFallback: true }
+
+/** Resolve the shared run/worktree diff floor while preserving unregistered scratch repositories. */
+export function trunkForkPoint(
+  cwd: string,
+  tip: string,
+  trunk: string,
+  recordedBase: string,
+  trunkConfigured: boolean,
+  runner: LineageGitRunner = runGit,
+): TrunkForkPoint {
+  const resolved = runner(cwd, ['rev-parse', '--verify', `${trunk}^{commit}`])
+  if (resolved.exitCode !== 0) {
+    if (trunkConfigured)
+      throw new Error(`cannot find merge-base between the run tip and trunk ${trunk}`)
+    return { commit: recordedBase, usedRecordedFallback: true }
+  }
+  const answer = forkPoint(cwd, tip, trunk, runner)
+  if (answer.kind === 'found') return { commit: answer.commit, usedRecordedFallback: false }
+  if (answer.kind === 'unrelated') {
+    if (trunkConfigured)
+      throw new Error(`cannot find merge-base between the run tip and trunk ${trunk}`)
+    return { commit: recordedBase, usedRecordedFallback: true }
+  }
+  throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
+}
+
 /** Read the repository relation. Exit 1 means "not ancestor"; every other failure is unknown. */
 export function inspectGitLineage(
   cwd: string,

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { git, gitBytes, gitInput, gitOk } from '../git/git-environment.ts'
 import { projectAt } from '../project/projects.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import type { Worktree } from './worktree-types.ts'
 
 export { isWorktreeRelativeRef, resolveBase } from '../git/git-environment.ts'
@@ -49,17 +50,23 @@ export function shouldAssertCallerAncestry(carry: boolean, resume: boolean): boo
  */
 export function assertCallerAncestry(cwd: string, worktree: Worktree): void {
   const callerHead = git(['rev-parse', 'HEAD'], cwd)
-  if (gitOk(['merge-base', '--is-ancestor', worktree.base, callerHead], cwd) === null) {
+  const answer = isAncestor(cwd, worktree.base, callerHead)
+  const remedy =
+    `invariant: A resume is always possible on a stale checkout.\n` +
+    `cleared by: update the caller checkout to descend from ${worktree.base}, or re-dispatch without --carry`
+  if (answer.kind === 'cannot-tell') {
+    throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}\n${remedy}`)
+  }
+  if (answer.kind === 'no') {
     throw new Error(
       `caller HEAD ${callerHead} is behind or diverged from the tree's base ${worktree.base}; ` +
         `update the caller checkout so its HEAD descends from the tree's base, then retry\n` +
-        `invariant: A resume is always possible on a stale checkout.\n` +
-        `cleared by: update the caller checkout to descend from ${worktree.base}, or re-dispatch without --carry`,
+        remedy,
     )
   }
 }
 
-export type CallerDrift = { callerHead: string; base: string; baseRef: string }
+export type CallerDrift = { callerHead: string; base: string; baseRef: string; cannotTell?: string }
 
 /**
  * The landing branch's upstream ref, as it stands locally and never fetched.
@@ -103,8 +110,16 @@ export function callerDrift(cwd: string, baseRef?: string): CallerDrift | null {
   const base = gitOk(['rev-parse', '--verify', ref], project.path)
   const callerHead = gitOk(['rev-parse', 'HEAD'], cwd)
   if (!base || !callerHead) return null
-  if (gitOk(['merge-base', '--is-ancestor', base, callerHead], cwd) !== null) return null
-  return { callerHead, base, baseRef: ref }
+  const answer = isAncestor(cwd, base, callerHead)
+  if (answer.kind === 'yes') return null
+  return {
+    callerHead,
+    base,
+    baseRef: ref,
+    ...(answer.kind === 'cannot-tell'
+      ? { cannotTell: `${answer.reason}; establish it with ${answer.establishingCommand}` }
+      : {}),
+  }
 }
 
 /** Non-ignored uncommitted paths, including untracked files. False if git cannot answer. */

@@ -7,6 +7,7 @@ import { db, sessionId } from '../database/db.ts'
 import { realpathOrSpelled, withoutTrailingSeparators } from '../git/checkout-identity.ts'
 import { branchOf, git, gitContext, gitOk, worktreeListPorcelain } from '../git/git-environment.ts'
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import { type Project, resolvedWorktreeTool } from '../project/projects.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { dirtyChainTreePath, refuseMissingChainTreeDatabase } from './chain-database-guard.ts'
@@ -153,10 +154,16 @@ function commitList(cwd: string, range: string): string[] {
   return output ? output.split('\n') : []
 }
 
-function relationToTip(cwd: string, head: string, tip: string | null): ChainTreeRelation {
+export function relationToTip(cwd: string, head: string, tip: string | null): ChainTreeRelation {
   if (!tip || head === tip) return 'equal'
-  if (gitOk(['merge-base', '--is-ancestor', tip, head], cwd) !== null) return 'head-ahead'
-  if (gitOk(['merge-base', '--is-ancestor', head, tip], cwd) !== null) return 'tip-ahead'
+  const tipToHead = isAncestor(cwd, tip, head)
+  if (tipToHead.kind === 'cannot-tell')
+    throw new Error(`${tipToHead.reason}; establish it with ${tipToHead.establishingCommand}`)
+  if (tipToHead.kind === 'yes') return 'head-ahead'
+  const headToTip = isAncestor(cwd, head, tip)
+  if (headToTip.kind === 'cannot-tell')
+    throw new Error(`${headToTip.reason}; establish it with ${headToTip.establishingCommand}`)
+  if (headToTip.kind === 'yes') return 'tip-ahead'
   return 'diverged'
 }
 

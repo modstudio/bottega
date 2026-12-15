@@ -345,6 +345,10 @@ function warnCallerDrift(
 ): void {
   const drift = callerDrift(cwd, baseRef)
   if (!drift) return
+  if (drift.cannotTell) {
+    error(`warning: caller drift is unverified: ${drift.cannotTell}`)
+    return
+  }
   const key = createHash('sha256')
     .update(
       JSON.stringify([
