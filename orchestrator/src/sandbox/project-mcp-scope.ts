@@ -89,6 +89,26 @@ export type ProjectMcpProject = {
   }
 }
 
+/** Whether the register permits a writing worker to call one declared project server. */
+export function projectDeclaresMcpWriterTools(project: ProjectMcpProject, server: string): boolean {
+  return Boolean(project.settings.mcp?.writer_tools?.[server]?.length)
+}
+
+/** Refuse a required declared server that the register does not expose to writers. */
+export function requiredDeclaredProjectMcpWriterIneligibility(
+  server: string,
+  mode: 'require' | 'prefer',
+  writesRepository: boolean,
+  project: ProjectMcpProject,
+): string | null {
+  if (mode !== 'require' || !writesRepository || projectDeclaresMcpWriterTools(project, server))
+    return null
+  return requiredProjectMcpWriterIneligibilityMessage(
+    server,
+    writerWithheld(server, project, PROJECT_MCP_WRITER_TOOLS_ADVICE.replace('<server>', server)),
+  )
+}
+
 /** Whether a writer must withhold one project server instead of attaching it directly. */
 function projectMcpWriterWithholds(config: McpServerConfig): boolean {
   return Boolean(
@@ -148,6 +168,17 @@ export function writerWithheld(
     advice,
     remedy: projectMcpWriterRemedy(project),
   }
+}
+
+/** Render the strict-routing refusal for one withheld project MCP server. */
+function requiredProjectMcpWriterIneligibilityMessage(
+  server: string,
+  withheld: ProjectMcpWithheld,
+): string {
+  return (
+    `required project MCP server '${server}' is withheld from writing workers ` +
+    `(${withheld.reason}); ${withheld.advice}; cleared by: ${withheld.remedy}`
+  )
 }
 
 type CredentialedWriterRoute =
@@ -233,11 +264,7 @@ export function requiredProjectMcpWriterIneligibility(
     cwd: project?.path ?? '.',
   })
   if (outcome.kind === 'proxy') return null
-  const { withheld } = outcome
-  return (
-    `required project MCP server '${server}' is withheld from writing workers ` +
-    `(${withheld.reason}); ${withheld.advice}; cleared by: ${withheld.remedy}`
-  )
+  return requiredProjectMcpWriterIneligibilityMessage(server, outcome.withheld)
 }
 
 function selectDirectProjectMcpServers(

@@ -13,12 +13,10 @@ import { db } from '../database/db.ts'
 import { noEligibleAgentRefusal } from '../jobs/delegation.ts'
 import { JOBS, job, jobContextBudget, OUTPUT_RESERVE } from '../jobs/jobs.ts'
 import { decideMcpGrammarRuling, type RequiredMcpServer } from '../mcp/mcp-compatibility.ts'
-import { latestMcpListing } from '../mcp/mcp-compatibility-record.ts'
 import {
   type McpTransportPinFacts,
   requiredMcpIneligibility,
 } from '../mcp/mcp-native-attachment.ts'
-import { type McpServerConfig, readMcpConfig } from '../mcp/mcp-probe.ts'
 import { currentProjectRepository, type Project, projectByName } from '../project/projects.ts'
 import { writerProxyRoute } from '../run/run-mcp-launch-scope.ts'
 import type { SubscriptionCostContext } from '../run/run-subscription-cost.ts'
@@ -64,6 +62,7 @@ import {
 } from './route-cost-policy-adapter.ts'
 import { agentMeteredRouteEligibility } from './route-metered-policy-adapter.ts'
 import { missingRequiredCapability } from './route-policy.ts'
+import { routingMcpFacts } from './route-required-mcp-facts.ts'
 import { type AcpRuntimeGapPort, applyRuntimeEligibility } from './route-runtime-eligibility.ts'
 import {
   type CurrentPolicySelection,
@@ -75,7 +74,10 @@ import { aggregateEvidence, routingEvidenceWindow, runUsageMedians } from './rou
 
 export type { Candidate } from './route-candidate.ts'
 
-import { requiredProjectMcpWriterIneligibility } from '../sandbox/project-mcp-scope.ts'
+import {
+  requiredDeclaredProjectMcpWriterIneligibility,
+  requiredProjectMcpWriterIneligibility,
+} from '../sandbox/project-mcp-scope.ts'
 import {
   type CoolingFailure,
   coolingPhrase,
@@ -212,28 +214,6 @@ export type RoutedSelection = {
   promptBytes: number
 }
 
-function routingPassFacts(
-  requiredMcp: RequiredMcpServer | undefined,
-  projectName: string | null | undefined,
-): {
-  mcpListing: ReturnType<typeof latestMcpListing>
-  routeProject: Project | null
-  requiredMcpConfig: McpServerConfig | undefined
-  requiredMcpProject: Project | null
-} {
-  const requiredMcpProject = requiredMcp ? projectByName(requiredMcp.project) : null
-  return {
-    mcpListing: requiredMcp ? latestMcpListing(requiredMcp.projectId, requiredMcp.server) : null,
-    routeProject: projectName ? projectByName(projectName) : null,
-    // A new run's tree does not exist during routing, so read the registered checkout;
-    // launch preflight backstops any tree whose MCP config later differs.
-    requiredMcpConfig: requiredMcpProject
-      ? readMcpConfig(requiredMcpProject.path)[requiredMcp!.server]
-      : undefined,
-    requiredMcpProject,
-  }
-}
-
 function currentEvidenceAgents(modelOverride: string | undefined) {
   return Object.fromEntries(
     Object.values(AGENTS).map((agent) => [
@@ -267,10 +247,8 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
   const j = job(jobName)
   const displayTimezone = readCachedDisplayTimezone(process.env)
   const readCurrentRepository = memoizedRepositoryReader(repositoryReader)
-  const { mcpListing, routeProject, requiredMcpConfig, requiredMcpProject } = routingPassFacts(
-    requiredMcp,
-    projectName,
-  )
+  const { mcpListing, routeProject, requiredMcpConfig, requiredMcpDeclared, requiredMcpProject } =
+    routingMcpFacts(requiredMcp, projectName)
   const rows = candidateEvidenceSummaries(jobName, promptBytes, stack, lens)
   const hist = new Map(rows.map((r) => [r.agent, r]))
   const evidenceRows = boundedRoutingEvidenceRows({
@@ -321,18 +299,25 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
       mcpListing?.listedTools,
       pinnedTransport,
       transportPinSource,
-      requiredMcp
-        ? requiredProjectMcpWriterIneligibility(
-            requiredMcp.server,
-            requiredMcp.mode,
-            Boolean(j.needs.writesRepo),
-            requiredMcpConfig,
-            requiredMcpProject,
-            writerProxyRoute(
-              agent.harness ?? agent.name,
-              pinnedTransport ?? agent.defaultTransport ?? 'cli',
-            ),
-          )
+      requiredMcp && requiredMcpProject
+        ? requiredMcpDeclared
+          ? requiredDeclaredProjectMcpWriterIneligibility(
+              requiredMcp.server,
+              requiredMcp.mode,
+              Boolean(j.needs.writesRepo),
+              requiredMcpProject,
+            )
+          : requiredProjectMcpWriterIneligibility(
+              requiredMcp.server,
+              requiredMcp.mode,
+              Boolean(j.needs.writesRepo),
+              requiredMcpConfig,
+              requiredMcpProject,
+              writerProxyRoute(
+                agent.harness ?? agent.name,
+                pinnedTransport ?? agent.defaultTransport ?? 'cli',
+              ),
+            )
         : null,
     )
   const policyEligibility = (agent: Agent) =>
