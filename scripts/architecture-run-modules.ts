@@ -217,6 +217,15 @@ export const runModuleSpecs = [
     allowed: [],
   },
   {
+    file: 'orchestrator/src/route/route-required-mcp-facts.ts',
+    allowed: [
+      '../mcp/mcp-compatibility.ts',
+      '../mcp/mcp-compatibility-record.ts',
+      '../mcp/mcp-probe.ts',
+      '../project/projects.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/route/route-selection.ts',
     allowed: ['../score/score.ts', './route-cost-policy.ts', './route-policy.ts'],
   },

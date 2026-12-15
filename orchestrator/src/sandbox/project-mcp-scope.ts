@@ -103,14 +103,13 @@ export function requiredDeclaredProjectMcpWriterIneligibility(
 ): string | null {
   if (mode !== 'require' || !writesRepository || projectDeclaresMcpWriterTools(project, server))
     return null
-  const withheld = writerWithheld(
+  return requiredProjectMcpWriterIneligibility(
     server,
+    mode,
+    writesRepository,
+    { name: server },
     project,
-    PROJECT_MCP_WRITER_TOOLS_ADVICE.replace('<server>', server),
-  )
-  return (
-    `required project MCP server '${server}' is withheld from writing workers ` +
-    `(${withheld.reason}); ${withheld.advice}; cleared by: ${withheld.remedy}`
+    { kind: 'proxy' },
   )
 }
 

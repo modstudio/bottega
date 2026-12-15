@@ -13,19 +13,11 @@ import { db } from '../database/db.ts'
 import { noEligibleAgentRefusal } from '../jobs/delegation.ts'
 import { JOBS, job, jobContextBudget, OUTPUT_RESERVE } from '../jobs/jobs.ts'
 import { decideMcpGrammarRuling, type RequiredMcpServer } from '../mcp/mcp-compatibility.ts'
-import { latestMcpListing } from '../mcp/mcp-compatibility-record.ts'
 import {
   type McpTransportPinFacts,
   requiredMcpIneligibility,
 } from '../mcp/mcp-native-attachment.ts'
-import { type McpServerConfig, readMcpConfig } from '../mcp/mcp-probe.ts'
-import {
-  currentProjectRepository,
-  type Project,
-  projectByName,
-  projects,
-  workerGrantedDeclaredServers,
-} from '../project/projects.ts'
+import { currentProjectRepository, type Project, projectByName } from '../project/projects.ts'
 import { writerProxyRoute } from '../run/run-mcp-launch-scope.ts'
 import type { SubscriptionCostContext } from '../run/run-subscription-cost.ts'
 import { calibrationFor } from '../runtime/calibration-port.ts'
@@ -70,6 +62,7 @@ import {
 } from './route-cost-policy-adapter.ts'
 import { agentMeteredRouteEligibility } from './route-metered-policy-adapter.ts'
 import { missingRequiredCapability } from './route-policy.ts'
+import { routingMcpFacts } from './route-required-mcp-facts.ts'
 import { type AcpRuntimeGapPort, applyRuntimeEligibility } from './route-runtime-eligibility.ts'
 import {
   type CurrentPolicySelection,
@@ -221,38 +214,6 @@ export type RoutedSelection = {
   promptBytes: number
 }
 
-function routingPassFacts(
-  requiredMcp: RequiredMcpServer | undefined,
-  projectName: string | null | undefined,
-): {
-  mcpListing: ReturnType<typeof latestMcpListing>
-  routeProject: Project | null
-  requiredMcpConfig: McpServerConfig | undefined
-  requiredMcpDeclared: boolean
-  requiredMcpProject: Project | null
-} {
-  const requiredMcpProject = requiredMcp ? projectByName(requiredMcp.project) : null
-  const requiredMcpDeclared = Boolean(
-    requiredMcpProject &&
-      requiredMcp &&
-      workerGrantedDeclaredServers(requiredMcpProject, projects()).some(
-        ({ declaration }) => declaration.name === requiredMcp.server,
-      ),
-  )
-  return {
-    mcpListing: requiredMcp ? latestMcpListing(requiredMcp.projectId, requiredMcp.server) : null,
-    routeProject: projectName ? projectByName(projectName) : null,
-    // A new run's tree does not exist during routing, so read the registered checkout;
-    // launch preflight backstops any tree whose MCP config later differs.
-    requiredMcpConfig:
-      requiredMcpProject && !requiredMcpDeclared
-        ? readMcpConfig(requiredMcpProject.path)[requiredMcp!.server]
-        : undefined,
-    requiredMcpDeclared,
-    requiredMcpProject,
-  }
-}
-
 function currentEvidenceAgents(modelOverride: string | undefined) {
   return Object.fromEntries(
     Object.values(AGENTS).map((agent) => [
@@ -287,7 +248,7 @@ function candidatePass(jobName: string, promptBytes = 0, options: CandidateOptio
   const displayTimezone = readCachedDisplayTimezone(process.env)
   const readCurrentRepository = memoizedRepositoryReader(repositoryReader)
   const { mcpListing, routeProject, requiredMcpConfig, requiredMcpDeclared, requiredMcpProject } =
-    routingPassFacts(requiredMcp, projectName)
+    routingMcpFacts(requiredMcp, projectName)
   const rows = candidateEvidenceSummaries(jobName, promptBytes, stack, lens)
   const hist = new Map(rows.map((r) => [r.agent, r]))
   const evidenceRows = boundedRoutingEvidenceRows({

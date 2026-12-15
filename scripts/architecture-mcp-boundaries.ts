@@ -28,6 +28,7 @@ export const mcpBoundarySpecs: ImportBoundary[] = [
       '../../../shared/task-missing.ts',
       '../../../shared/trackers.ts',
       '../mcp/mcp-command.ts',
+      '../mcp/mcp-declared-config.ts',
       '../mcp/mcp-headers-helper.ts',
       '../mcp/mcp-probe.ts',
       '../mcp/mcp-tool-list.ts',
