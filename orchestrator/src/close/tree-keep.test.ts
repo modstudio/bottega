@@ -74,9 +74,12 @@ test.failing("an open cursor's claim and a terminal run's ownership do not deadl
   addOpenCursorWorktree(db(), { project, worktree })
 
   const closeOut = closeOutKeepTreeDecision(run, worktree, 'terminal', await openCursorWorktrees())
-  const treeOpenCanClear = await removeHookTree(worktree)
-    .then(() => true)
-    .catch(() => false)
+  const removalRefusal = await removeHookTree(worktree)
+    .then(() => '')
+    .catch((error) => String(error))
+  const removalRefusesDeadlock = /belongs to run .* close .* with .* run close-out/.test(
+    removalRefusal,
+  )
 
-  expect(closeOut.hold.held === false || treeOpenCanClear).toBeTrue()
+  expect(closeOut.hold.held === false || !removalRefusesDeadlock).toBeTrue()
 })

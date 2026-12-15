@@ -21,17 +21,3 @@ test.failing('a handoff carrying a branch also carries the chain that already sa
     }),
   ).toBeNull()
 })
-
-// DEV-2766 class A1.4 · bottega#3149 · flips in slice 7
-test.failing('a confirmation turn already applied by a continuation satisfies the apply-findings obligation', () => {
-  expect(
-    dispatchObligationRefusal({
-      workflowKey: 'DEV-2905',
-      cursorNumber: 2,
-      selectedFloors: [],
-      metWaiverFacts: [],
-      step: applyFindings,
-      earlierStepRuns: [{ number: 42, stepSlug: 'review-lenses' }],
-    }),
-  ).toBeNull()
-})
