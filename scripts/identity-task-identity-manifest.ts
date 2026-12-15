@@ -35,3 +35,5 @@ export const HOSTED_TASK_IDENTITY_INTEGER_COLUMNS = [
   'workflow_obligation.step_ordinal',
   'workflow_step_text.step_ordinal',
 ] as const
+
+export const HOSTED_TASK_EXTERNAL_IDENTIFIERS = ['lifecycle_change.task_key'] as const

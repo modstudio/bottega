@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
 import type { LifecycleChangeRecord } from './record-lifecycle.ts'
 
@@ -103,7 +104,7 @@ test('lifecycle writes expose every route and stale fencing returns the show rem
     })
     expect(response.status).toBe(409)
     expect((await response.json()) as object).toMatchObject({
-      remedy: 'bottega change show DEV-2906',
+      remedy: `${PLATFORM_SLUG} change show DEV-2906`,
     })
   }
   expect(contractRoutes).toHaveLength(8)

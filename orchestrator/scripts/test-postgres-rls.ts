@@ -654,7 +654,7 @@ try {
     process.exitCode = rls
   } else if (!falsifyMode) {
     const lifecycle = await run(
-      ['bun', 'test', '--timeout', '30000', 'src/postgres/postgres-lifecycle.test.ts'],
+      ['bun', 'test', '--timeout', '30000', 'src/record/record-lifecycle-postgres.test.ts'],
       {
         BOTTEGA_TEST_POSTGRES_CONTAINER: container,
         BOTTEGA_TEST_LIFECYCLE_URL: actorUrl,

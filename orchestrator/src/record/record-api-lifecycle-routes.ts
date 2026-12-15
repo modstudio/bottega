@@ -3,6 +3,7 @@
 
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
@@ -16,6 +17,7 @@ import type {
   LifecycleChangeRecord,
   LifecycleTenant,
 } from './record-lifecycle.ts'
+import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
 type Tenant = Omit<LifecycleTenant, 'spaceIds'> & { spaceIds: string[] }
@@ -69,7 +71,7 @@ const page = (cap: number) =>
 const lease = z.object({
   session: z.string().min(1),
   machine: z.string().min(1),
-  ttlSeconds: z.number().int().min(1).max(900),
+  ttlSeconds: z.number().int().min(1).max(LIFECYCLE_LEASE_MAX_SECONDS),
 })
 const attempt = z.object({
   session: z.string().min(1),
@@ -91,29 +93,16 @@ const conflict = (context: Context<Environment>, change: LifecycleChangeRecord |
   context.json(
     {
       error: 'lifecycle write lost its lease or requested a disallowed transition',
-      remedy: `bottega change show ${change?.taskKey ?? '<task-key>'}`,
+      remedy: `${PLATFORM_SLUG} change show ${change?.taskKey ?? '<task-key>'}`,
     },
     409,
   )
 
-export function registerRecordLifecycleRoutes(
+function registerLifecycleReadRoutes(
   app: Hono<Environment>,
   deps: RecordLifecycleRouteDeps,
   helpers: Helpers,
 ): void {
-  app.post('/v1/lifecycle/changes', async (context) => {
-    const tenant = helpers.scope(context)
-    if (!tenant) return helpers.noSpace(context)
-    const body = z
-      .object({ projectId: id, taskKey: z.string().min(1), mode: z.string().min(1) })
-      .safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid lifecycle change body' }, 422)
-    try {
-      return context.json(await deps.openLifecycleChange({ ...tenant, ...body.data }), 201)
-    } catch (error) {
-      return helpers.writeError(context, error)
-    }
-  })
   app.get('/v1/lifecycle/changes', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
@@ -167,6 +156,13 @@ export function registerRecordLifecycleRoutes(
       ),
     )
   })
+}
+
+function registerLifecycleMutationRoutes(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+): void {
   app.post('/v1/lifecycle/changes/:id/lease', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
@@ -232,4 +228,26 @@ export function registerRecordLifecycleRoutes(
       return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
     return context.json(result)
   })
+}
+
+export function registerRecordLifecycleRoutes(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+): void {
+  app.post('/v1/lifecycle/changes', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const body = z
+      .object({ projectId: id, taskKey: z.string().min(1), mode: z.string().min(1) })
+      .safeParse(await context.req.json().catch(() => null))
+    if (!body.success) return context.json({ error: 'invalid lifecycle change body' }, 422)
+    try {
+      return context.json(await deps.openLifecycleChange({ ...tenant, ...body.data }), 201)
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
+  })
+  registerLifecycleReadRoutes(app, deps, helpers)
+  registerLifecycleMutationRoutes(app, deps, helpers)
 }

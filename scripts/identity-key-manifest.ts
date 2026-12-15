@@ -514,9 +514,7 @@ const DISPLAY_LABELS: readonly DisplayLabel[] = [
 ]
 
 const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
-  ...manifest('hosted', 'task-tracker key carried because no task row is required', [
-    'lifecycle_change.task_key',
-  ]),
+  ...manifest('hosted', 'task-tracker key', taskIdentity.HOSTED_TASK_EXTERNAL_IDENTIFIERS),
   ...manifest('hosted', 'Better Auth API-key plugin configuration name', ['apikey.config_id']),
   ...manifest('hosted', 'identifier issued by the subsystem selected by holder_kind', [
     'context_item.holder_id',

@@ -8,7 +8,7 @@ import {
 } from '../../../shared/lifecycle-stages.ts'
 import type { LifecycleAttemptRecord, LifecycleChangeRecord } from '../record/record-lifecycle.ts'
 
-export type LifecycleRuling = {
+type LifecycleRuling = {
   stage: LifecycleStage
   attempt: number
   choice: 'retry' | 'compensate' | 'resume'
@@ -44,6 +44,39 @@ function compensationStages(latest: ReadonlyMap<LifecycleStage, LifecycleAttempt
   ).reverse()
 }
 
+function unfinishedStageAction(input: {
+  change: LifecycleChangeRecord
+  attempt: LifecycleAttemptRecord
+  facts: LifecycleFacts
+  latest: ReadonlyMap<LifecycleStage, LifecycleAttemptRecord>
+}): LifecycleAction | null {
+  const { change, attempt, facts, latest } = input
+  const stage = attempt.stage
+  if (attempt.status === 'done' || attempt.status === 'skipped') return null
+  if (attempt.status === 'pending') return { action: 'start', stage }
+  if (attempt.status === 'running') {
+    if (!change.leaseUntil || Date.parse(change.leaseUntil) < Date.parse(facts.now))
+      return { action: 'retry', stage }
+    return { action: 'wait', name: `lease:${stage}` }
+  }
+  if (attempt.status === 'waiting') {
+    if (attempt.waitName && facts.answeredWaits.includes(attempt.waitName))
+      return { action: 'resume', stage }
+    return { action: 'wait', name: attempt.waitName ?? stage }
+  }
+  if (attempt.status === 'compensated') return { action: 'finish' }
+  const beforeLand = LIFECYCLE_STAGE_CLASS[stage] === 'compensable'
+  const options = beforeLand ? (['retry', 'compensate'] as const) : (['resume'] as const)
+  const ruling = facts.rulings.find(
+    (candidate) => candidate.stage === stage && candidate.attempt === attempt.attempt,
+  )
+  if (!ruling || !options.includes(ruling.choice as never))
+    return { action: 'ruling', stage, options: [...options] }
+  if (ruling.choice === 'retry') return { action: 'retry', stage }
+  if (ruling.choice === 'resume') return { action: 'resume', stage }
+  return { action: 'compensate', stages: compensationStages(latest) }
+}
+
 export function nextLifecycleAction(
   change: LifecycleChangeRecord,
   attempts: readonly LifecycleAttemptRecord[],
@@ -54,31 +87,8 @@ export function nextLifecycleAction(
     if (facts.skipped.includes(stage)) continue
     const attempt = latest.get(stage)
     if (!attempt) return { action: 'start', stage }
-    if (attempt.status === 'done' || attempt.status === 'skipped') continue
-    if (attempt.status === 'pending') return { action: 'start', stage }
-    if (attempt.status === 'running') {
-      if (!change.leaseUntil || Date.parse(change.leaseUntil) < Date.parse(facts.now))
-        return { action: 'retry', stage }
-      return { action: 'wait', name: `lease:${stage}` }
-    }
-    if (attempt.status === 'waiting') {
-      if (attempt.waitName && facts.answeredWaits.includes(attempt.waitName))
-        return { action: 'resume', stage }
-      return { action: 'wait', name: attempt.waitName ?? stage }
-    }
-    if (attempt.status === 'failed') {
-      const beforeLand = LIFECYCLE_STAGE_CLASS[stage] === 'compensable'
-      const options = beforeLand ? (['retry', 'compensate'] as const) : (['resume'] as const)
-      const ruling = facts.rulings.find(
-        (candidate) => candidate.stage === stage && candidate.attempt === attempt.attempt,
-      )
-      if (!ruling || !options.includes(ruling.choice as never))
-        return { action: 'ruling', stage, options: [...options] }
-      if (ruling.choice === 'retry') return { action: 'retry', stage }
-      if (ruling.choice === 'resume') return { action: 'resume', stage }
-      return { action: 'compensate', stages: compensationStages(latest) }
-    }
-    if (attempt.status === 'compensated') return { action: 'finish' }
+    const action = unfinishedStageAction({ change, attempt, facts, latest })
+    if (action) return action
   }
   return { action: 'finish' }
 }

@@ -9,6 +9,7 @@ import { recordCacheModules } from './architecture-record-cache-modules.ts'
 import { recordChangeModules } from './architecture-record-change-modules.ts'
 import { recordConfigModules } from './architecture-record-config-modules.ts'
 import { recordInvariantModules } from './architecture-record-invariant-modules.ts'
+import { recordLifecycleModules } from './architecture-record-lifecycle-modules.ts'
 import { recordMachineModules } from './architecture-record-machine-modules.ts'
 import { recordMigrationModules } from './architecture-record-migration-modules.ts'
 import { recordQuestionModules } from './architecture-record-question-modules.ts'
@@ -37,6 +38,7 @@ export const recordModules = [
   ...recordChangeModules,
   ...recordConfigModules,
   ...recordInvariantModules,
+  ...recordLifecycleModules,
   ...recordMigrationModules,
   ...recordTokenModules,
   ...recordQuestionModules,
@@ -49,15 +51,6 @@ export const recordModules = [
   module('orchestrator/src/record/record-pool.ts', [
     'bun',
     '../../../shared/record/service-connection.ts',
-  ]),
-  module('orchestrator/src/record/record-lifecycle.ts', [
-    'bun',
-    '../../../shared/lifecycle-stages.ts',
-    '../../../shared/record/jsonb-sql.ts',
-    '../../../shared/record/schema.ts',
-    '../../../shared/record/tenant.ts',
-    '../../../shared/record-timestamp.ts',
-    './record-pool.ts',
   ]),
   module('orchestrator/src/record/record-retention.ts', [
     'bun',

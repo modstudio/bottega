@@ -27,8 +27,8 @@ export const LIFECYCLE_STAGE_STATUSES = [
 
 export type LifecycleStageStatus = (typeof LIFECYCLE_STAGE_STATUSES)[number]
 
-export const LIFECYCLE_STAGE_CLASSES = ['compensable', 'pivot', 'forward'] as const
-export type LifecycleStageClass = (typeof LIFECYCLE_STAGE_CLASSES)[number]
+const LIFECYCLE_STAGE_CLASSES = ['compensable', 'pivot', 'forward'] as const
+type LifecycleStageClass = (typeof LIFECYCLE_STAGE_CLASSES)[number]
 
 export const LIFECYCLE_STAGE_CLASS: Readonly<Record<LifecycleStage, LifecycleStageClass>> = {
   open: 'compensable',
