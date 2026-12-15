@@ -116,6 +116,7 @@ test('a hosted-only HTTP server resolves its URL and headers from the same owner
     recordId: 'hosted-project-id',
     spaceId: 'hosted-space-id',
     name: 'hosted-project',
+    policy: {},
     declarations: [declaration],
   }
   const reads: Array<{ path: string; recordId: string; spaceId: string | null }> = []

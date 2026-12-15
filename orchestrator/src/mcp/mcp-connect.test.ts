@@ -6,6 +6,7 @@ import { Client, InMemoryTransport, SdkErrorCode, SdkHttpError } from '@modelcon
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { DeclaredMcpOwner } from '../settings/settings-machine-declared-mcp.ts'
 import {
+  connectLaunchPlan,
   createMcpConnectProxy,
   type McpConnectProxy,
   type McpConnectUpstream,
@@ -42,6 +43,78 @@ function upstream(overrides: Partial<McpConnectUpstream> = {}): McpConnectUpstre
     ...overrides,
   }
 }
+
+test('connect launch plan uses an authorized policy tree', () => {
+  expect(
+    connectLaunchPlan({
+      registeredOwnerPath: '/project',
+      policyTree: '/tree',
+      launchKind: 'stdio',
+      projectRelative: false,
+      homeDirectory: '/home/fixture',
+      ownerName: 'fixture',
+      serverName: 'server',
+    }),
+  ).toEqual({ cwd: '/tree' })
+})
+
+test('connect launch plan uses a registered owner checkout', () => {
+  expect(
+    connectLaunchPlan({
+      registeredOwnerPath: '/project',
+      policyTree: null,
+      launchKind: 'stdio',
+      projectRelative: false,
+      homeDirectory: '/home/fixture',
+      ownerName: 'fixture',
+      serverName: 'server',
+    }),
+  ).toEqual({ cwd: '/project' })
+})
+
+test('connect launch plan gives HTTP launches no cwd', () => {
+  expect(
+    connectLaunchPlan({
+      registeredOwnerPath: null,
+      policyTree: null,
+      launchKind: 'http',
+      projectRelative: false,
+      homeDirectory: '/home/fixture',
+      ownerName: 'fixture',
+      serverName: 'server',
+    }),
+  ).toEqual({ cwd: undefined })
+})
+
+test('connect launch plan refuses an unregistered project-relative launch', () => {
+  expect(
+    connectLaunchPlan({
+      registeredOwnerPath: null,
+      policyTree: null,
+      launchKind: 'stdio',
+      projectRelative: true,
+      homeDirectory: '/home/fixture',
+      ownerName: 'fixture',
+      serverName: 'server',
+    }),
+  ).toEqual({
+    refusal: `project fixture is not registered on this machine; its server server runs a project-relative command; cleared by: ${PLATFORM_SLUG} project add <path> --name fixture`,
+  })
+})
+
+test('connect launch plan uses home for an unregistered PATH launch', () => {
+  expect(
+    connectLaunchPlan({
+      registeredOwnerPath: null,
+      policyTree: null,
+      launchKind: 'stdio',
+      projectRelative: false,
+      homeDirectory: '/home/fixture',
+      ownerName: 'fixture',
+      serverName: 'server',
+    }),
+  ).toEqual({ cwd: '/home/fixture' })
+})
 
 test('unfiltered proxy relays tools, resource lists, templates and reads', async () => {
   const calls: string[] = []
@@ -249,6 +322,7 @@ test('hosted-only HTTP connect rereads its bearer through the resolved owner ide
     recordId: 'hosted-project-id',
     spaceId: 'hosted-space-id',
     name: 'hosted-project',
+    policy: {},
     declarations: [],
   }
   const reads: Array<{ path: string; owner: string | DeclaredMcpOwner }> = []
@@ -556,21 +630,29 @@ test('hosted-only project-relative stdio connect names the registration remedy',
   ])
 })
 
-test('registered stdio owner keeps its checkout as cwd', async () => {
+test('a same-name local project with a different record id is not used as cwd', async () => {
   let cwd: string | undefined
   const errors: string[] = []
   await mcpConnectCommand(
-    'registered',
+    'hosted',
     {},
     {
       resolveTarget: async () => ({
         kind: 'resolved',
-        project: 'registered-project',
-        launch: { kind: 'stdio', command: 'registered-mcp', args: [], env: {} },
+        project: 'shared-name',
+        owner: {
+          recordId: 'hosted-project-id',
+          spaceId: 'hosted-space-id',
+          name: 'shared-name',
+          policy: {},
+          declarations: [],
+        },
+        launch: { kind: 'stdio', command: 'hosted-mcp', args: [], env: {} },
       }),
       projectByName: () => ({
-        name: 'registered-project',
-        path: '/projects/registered',
+        recordId: 'different-local-project-id',
+        name: 'shared-name',
+        path: '/projects/different-local-project',
         settings: {},
       }),
       homeDirectory: () => '/home/fixture',
@@ -582,8 +664,9 @@ test('registered stdio owner keeps its checkout as cwd', async () => {
       setExitCode: () => {},
     },
   )
-  expect(cwd).toBe('/projects/registered')
-  expect(errors).toEqual(['MCP connect for registered could not start: fixture connection stopped'])
+  expect(cwd).toBe('/home/fixture')
+  expect(cwd).not.toBe('/projects/different-local-project')
+  expect(errors).toEqual(['MCP connect for hosted could not start: fixture connection stopped'])
 })
 
 test('policy commands launch in the run tree and select the matching register grants', async () => {
@@ -650,6 +733,94 @@ test('policy commands launch in the run tree and select the matching register gr
     await client.close()
     await served!.close()
   }
+})
+
+test("Goose's hosted policy argv connects with the owner's reader tools", async () => {
+  let served: McpConnectProxy | undefined
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'hosted-server',
+    { policy: 'reader', project: 'hosted-project' },
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'hosted-project',
+        owner: {
+          recordId: 'hosted-project-id',
+          spaceId: 'hosted-space-id',
+          name: 'hosted-project',
+          policy: {
+            mcpServer: 'hosted-primary',
+            readerTools: { 'hosted-server': ['hosted-read'] },
+            writerTools: { 'hosted-server': ['hosted-write'] },
+          },
+          declarations: [],
+        },
+        launch: { kind: 'http', url: 'https://hosted.example.test/mcp', headers: {}, secretPaths: [] },
+      }),
+      projectByName: () => null,
+      environment: {},
+      connect: async () => ({
+        client: {
+          getServerCapabilities: () => ({ tools: {} }),
+          listTools: async () => ({
+            tools: [
+              { name: 'hosted-read', inputSchema: { type: 'object' } },
+              { name: 'hosted-write', inputSchema: { type: 'object' } },
+            ],
+          }),
+        } as never,
+        close: async () => {},
+      }),
+      serve: (proxy) => {
+        served = proxy
+        return { close: async () => {} }
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+
+  expect(errors).toEqual([])
+  const client = new Client({ name: 'hosted-policy-test', version: '1' })
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  await served!.server.connect(serverTransport)
+  await client.connect(clientTransport)
+  expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(['hosted-read'])
+  await client.close()
+  await served!.close()
+})
+
+test('--tree refuses a hosted-only policy owner with the registration remedy', async () => {
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'hosted-server',
+    { policy: 'reader', project: 'hosted-project', tree: '/tree' },
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'hosted-project',
+        owner: {
+          recordId: 'hosted-project-id',
+          spaceId: 'hosted-space-id',
+          name: 'hosted-project',
+          policy: {},
+          declarations: [],
+        },
+        launch: { kind: 'http', url: 'https://hosted.example.test/mcp', headers: {}, secretPaths: [] },
+      }),
+      projectByName: () => null,
+      connect: async () => {
+        throw new Error('connect must not run')
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+
+  expect(errors).toEqual([
+    `MCP connect for hosted-server could not start: --tree requires project hosted-project to be registered on this machine; cleared by: ${PLATFORM_SLUG} project add <path> --name hosted-project`,
+  ])
 })
 
 test('policy refuses a project-relative declared command before any resolved env reaches connect', async () => {

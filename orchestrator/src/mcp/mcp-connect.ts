@@ -19,6 +19,7 @@ import { missingMcpConfigMessage } from '../../../shared/mcp-server-resolver.ts'
 import { renderRemedyLine } from '../../../shared/refusal.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
+import type { DeclaredMcpOwner } from '../settings/settings-machine-declared-mcp.ts'
 import { isProjectRelativeStdioServer } from './mcp-command.ts'
 import { sanitizeProbeError } from './mcp-probe.ts'
 import {
@@ -43,7 +44,6 @@ const MCP_CONNECT_LIST_TIMEOUT_MS = 8_000
 const MCP_CONNECT_CALL_TIMEOUT_MS = 2 * 60_000
 
 type ResolvedRuntimeMcpServer = Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>
-type RuntimeMcpServerOwner = NonNullable<ResolvedRuntimeMcpServer['owner']>
 
 export type ProjectToolPolicyFacts = {
   policy: ProjectToolPolicy
@@ -68,6 +68,22 @@ export function projectToolPolicyFacts(
       registeredTools:
         project.settings.mcp?.[policy === 'reader' ? 'reader_tools' : 'writer_tools']?.[server] ??
         [],
+    },
+  }
+}
+
+function declaredOwnerToolPolicyFacts(
+  owner: DeclaredMcpOwner,
+  server: string,
+  policy: ProjectToolPolicy,
+): ProjectToolPolicyFacts {
+  return {
+    policy,
+    facts: {
+      server,
+      projectServer: owner.policy.mcpServer ?? owner.name,
+      registeredTools:
+        owner.policy[policy === 'reader' ? 'readerTools' : 'writerTools']?.[server] ?? [],
     },
   }
 }
@@ -294,8 +310,8 @@ function rejectedAuthorizationError(error: unknown, paths: readonly string[]): E
 
 function authProvider(
   path: string,
-  owner: string | RuntimeMcpServerOwner,
-  read: (path: string, owner: string | RuntimeMcpServerOwner) => Promise<string | undefined>,
+  owner: string | DeclaredMcpOwner,
+  read: (path: string, owner: string | DeclaredMcpOwner) => Promise<string | undefined>,
   secrets: string[],
 ): AuthProvider {
   const token = async () => {
@@ -315,7 +331,7 @@ function authProvider(
 function launchForTarget(
   target: ResolvedRuntimeMcpServer,
   cwd: string | undefined,
-  read: (path: string, owner: string | RuntimeMcpServerOwner) => Promise<string | undefined>,
+  read: (path: string, owner: string | DeclaredMcpOwner) => Promise<string | undefined>,
   secrets: string[],
 ): { launch: McpToolListLaunch; authPath: string | null; secretPaths: string[] } {
   if (target.launch.kind === 'stdio') {
@@ -347,13 +363,15 @@ function launchForTarget(
   }
 }
 
-type McpConnectProject = Pick<Project, 'name' | 'path' | 'settings'>
+type McpConnectProject = Pick<Project, 'name' | 'path' | 'settings'> & {
+  recordId?: Project['recordId']
+}
 
 type McpConnectServeHandle = { close(): Promise<void> }
 
 type McpConnectDependencies = {
   resolveTarget(server: string): Promise<RuntimeMcpServerResolution>
-  readConfig(path: string, owner: string | RuntimeMcpServerOwner): Promise<string | undefined>
+  readConfig(path: string, owner: string | DeclaredMcpOwner): Promise<string | undefined>
   projectByName(name: string): McpConnectProject | null
   connect(
     launch: McpToolListLaunch,
@@ -404,29 +422,81 @@ function commandPolicy(options: McpConnectOptions): ProjectToolPolicy | null {
   return options.policy
 }
 
+export type ConnectLaunchPlan =
+  | { cwd: string | undefined }
+  | { refusal: string }
+
+/** Decide the launch directory after register and policy lookups have gathered their facts. */
+export function connectLaunchPlan(input: {
+  registeredOwnerPath: string | null
+  policyTree: string | null
+  launchKind: 'http' | 'stdio'
+  projectRelative: boolean
+  homeDirectory: string
+  ownerName: string
+  serverName: string
+}): ConnectLaunchPlan {
+  if (input.policyTree) return { cwd: input.policyTree }
+  if (input.registeredOwnerPath) return { cwd: input.registeredOwnerPath }
+  if (input.launchKind === 'http') return { cwd: undefined }
+  if (input.projectRelative)
+    return {
+      refusal: `project ${input.ownerName} is not registered on this machine; its server ${input.serverName} runs a project-relative command; ${renderRemedyLine({ kind: 'command', argv: [PLATFORM_SLUG, 'project', 'add', '<path>', '--name', input.ownerName] })}`,
+    }
+  return { cwd: input.homeDirectory }
+}
+
+function matchingRegisteredOwner(
+  target: ResolvedRuntimeMcpServer,
+  candidate: McpConnectProject | null,
+): McpConnectProject | null {
+  if (!candidate) return null
+  return !target.owner || candidate.recordId === target.owner.recordId ? candidate : null
+}
+
 function connectProjects(
   serverName: string,
   target: ResolvedRuntimeMcpServer,
+  policy: ProjectToolPolicy | null,
   options: McpConnectOptions,
   dependencies: McpConnectDependencies,
-): { policyProject: McpConnectProject | null; cwd: string | undefined } {
-  const owner = dependencies.projectByName(target.project)
-  const policyProject = options.project ? dependencies.projectByName(options.project) : null
-  if (options.project && !policyProject)
+): { filtered: ProjectToolPolicyFacts | null; cwd: string | undefined } {
+  const owner = matchingRegisteredOwner(target, dependencies.projectByName(target.project))
+  const policyCandidate = options.project ? dependencies.projectByName(options.project) : null
+  const policyProject =
+    options.project === target.owner?.name
+      ? matchingRegisteredOwner(target, policyCandidate)
+      : policyCandidate
+  const hostedPolicyOwner =
+    options.project && !policyProject && options.project === target.owner?.name ? target.owner : null
+  if (options.project && !policyProject && !hostedPolicyOwner)
     throw new Error(`project ${JSON.stringify(options.project)} is not registered`)
+  if (options.tree && hostedPolicyOwner)
+    throw new Error(
+      `--tree requires project ${hostedPolicyOwner.name} to be registered on this machine; ${renderRemedyLine({ kind: 'command', argv: [PLATFORM_SLUG, 'project', 'add', '<path>', '--name', hostedPolicyOwner.name] })}`,
+    )
   const policyTree =
     policyProject && options.tree
       ? dependencies.authorizeTree(options.tree, policyProject.name)
-      : undefined
-  if (policyTree) return { policyProject, cwd: policyTree }
-  if (owner) return { policyProject, cwd: owner.path }
-  if (target.launch.kind === 'http') return { policyProject, cwd: undefined }
-  if (isProjectRelativeStdioServer(target.launch))
-    throw new Error(
-      `project ${target.project} is not registered on this machine; its server ${serverName} runs a project-relative command; ${renderRemedyLine({ kind: 'command', argv: [PLATFORM_SLUG, 'project', 'add', '<path>', '--name', target.project] })}`,
-    )
-  const cwd = dependencies.homeDirectory()
-  return { policyProject, cwd }
+      : null
+  const plan = connectLaunchPlan({
+    registeredOwnerPath: owner?.path ?? null,
+    policyTree,
+    launchKind: target.launch.kind,
+    projectRelative:
+      target.launch.kind === 'stdio' && isProjectRelativeStdioServer(target.launch),
+    homeDirectory: dependencies.homeDirectory(),
+    ownerName: target.project,
+    serverName,
+  })
+  if ('refusal' in plan) throw new Error(plan.refusal)
+  const filtered =
+    policy && policyProject
+      ? projectToolPolicyFacts(policyProject, serverName, policy)
+      : policy && hostedPolicyOwner
+        ? declaredOwnerToolPolicyFacts(hostedPolicyOwner, serverName, policy)
+        : null
+  return { filtered, cwd: plan.cwd }
 }
 
 async function serveMcpConnect(
@@ -438,7 +508,7 @@ async function serveMcpConnect(
   dependencies.authorizePolicy(policy, dependencies.environment, options.tree)
   const target = await dependencies.resolveTarget(serverName)
   if (target.kind === 'refused') throw new Error(target.message)
-  const { policyProject, cwd } = connectProjects(serverName, target, options, dependencies)
+  const { filtered, cwd } = connectProjects(serverName, target, policy, options, dependencies)
   const secrets = credentialSecrets(target.launch)
   if (policy && target.launch.kind === 'stdio' && isProjectRelativeStdioServer(target.launch))
     throw new Error(
@@ -467,8 +537,6 @@ async function serveMcpConnect(
     dependencies.warn(
       `MCP server ${JSON.stringify(serverName)} advertises capabilities mcp connect does not relay: ${upstream.capabilities.unsupported.join(', ')}`,
     )
-  const filtered =
-    policy && policyProject ? projectToolPolicyFacts(policyProject, serverName, policy) : null
   let proxy: McpConnectProxy
   try {
     proxy = await createMcpConnectProxy(upstream, filtered, secrets)
