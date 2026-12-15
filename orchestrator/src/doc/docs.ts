@@ -92,6 +92,7 @@ import {
   validDocSubjects,
 } from './doc-subjects.ts'
 import { docTreeWriteFields } from './doc-tree-write.ts'
+import { docWithoutRevisionRefusal } from './doc-without-revision-refusal.ts'
 import { assertWorkerDocStoreWriteAllowed } from './doc-write-guard.ts'
 import { docWriteMissRefusal } from './doc-write-miss.ts'
 import { hostedDocWriteDestination } from './doc-write-space.ts'
@@ -423,8 +424,6 @@ export {
   lintStoredDoc,
   storedDocWarnings,
 } from './doc-lint-adapter.ts'
-
-import { docWithoutRevisionRefusal } from './doc-without-revision-refusal.ts'
 
 function assertDocLint(input: DocWriteInput, prior: Doc | null): void {
   assertLocalReferenceWrite(prior, input)
