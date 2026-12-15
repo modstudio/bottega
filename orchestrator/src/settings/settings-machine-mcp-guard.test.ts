@@ -189,7 +189,10 @@ test("does not flag another project's project-session server", () => {
   const project = join(root, 'project')
   const projectPath = join(project, '.mcp.json')
   mkdirSync(project)
-  writeFileSync(projectPath, JSON.stringify({ mcpServers: { otherProject: { command: 'legacy' } } }))
+  writeFileSync(
+    projectPath,
+    JSON.stringify({ mcpServers: { otherProject: { command: 'legacy' } } }),
+  )
   try {
     expect(
       harnessMcpFindings({

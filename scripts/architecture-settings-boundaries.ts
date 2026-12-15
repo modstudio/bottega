@@ -310,6 +310,7 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       'shared/brand.ts',
       'shared/mcp-server-resolver.ts',
       'orchestrator/src/git/git-info-exclude.ts',
+      'orchestrator/src/mcp/mcp-probe.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/setup/setup-mcp.ts',
     ],
