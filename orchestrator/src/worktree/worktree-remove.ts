@@ -158,11 +158,11 @@ export function changesInIndex(
   run(['add', '-A'])
   const configuredTrunk = projectAt(w.repoRoot)?.settings.trunk?.trim()
   const trunk = configuredTrunk || 'main'
-  const selected =
-    lowerBound !== undefined || sinceBase
-      ? { commit: lowerBound ?? w.base, usedRecordedFallback: false }
-      : readTrunkForkPoint('HEAD', trunk, w.base, Boolean(configuredTrunk))
-  const mergeBase = selected.commit
+  const explicitBound = lowerBound !== undefined || sinceBase
+  const selected = explicitBound
+    ? undefined
+    : readTrunkForkPoint('HEAD', trunk, w.base, Boolean(configuredTrunk))
+  const mergeBase = selected?.commit ?? lowerBound ?? w.base
   // Never compare below the run's recorded base. A tree cut from the landing
   // branch's upstream while the local trunk branch still points at the caller's
   // HEAD has a merge-base with trunk strictly below the base it was cut from,
@@ -173,7 +173,7 @@ export function changesInIndex(
   const mergeBaseBelowBase =
     lowerBound === undefined &&
     !sinceBase &&
-    !selected.usedRecordedFallback &&
+    !selected?.usedRecordedFallback &&
     w.base !== '' &&
     !readIsAncestor(w.base, mergeBase)
   // Unregistered scratch repositories predate the register and do not all call

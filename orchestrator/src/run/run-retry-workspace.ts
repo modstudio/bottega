@@ -6,7 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { pidAlive } from '../../../shared/process-identity.ts'
 import { db } from '../database/db.ts'
 import { gitContext } from '../git/git-environment.ts'
-import { isAncestor } from '../lineage/lineage-git.ts'
+import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
@@ -139,10 +139,7 @@ export function branchTipRelation(
 ): RetryBranchTipRelation {
   if (!liveTip) return 'missing'
   if (liveTip === recordedTip) return 'recorded'
-  const answer = isAncestor(projectPath, recordedTip, liveTip)
-  if (answer.kind === 'cannot-tell')
-    throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
-  return answer.kind === 'yes' ? 'descendant' : 'diverged'
+  return isAncestorOrThrow(projectPath, recordedTip, liveTip) ? 'descendant' : 'diverged'
 }
 
 type RetryWorkspaceRow = {

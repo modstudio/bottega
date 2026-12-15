@@ -5,7 +5,6 @@ export const runResumeModuleSpecs = [
       'bun:sqlite',
       '../database/db.ts',
       '../git/git-environment.ts',
-      '../lineage/lineage-git.ts',
       '../worktree/trunk-base-choice.ts',
       './run-project-context.ts',
     ],

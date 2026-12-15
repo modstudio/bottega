@@ -1,13 +1,14 @@
 import { expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { missingCommitFixture, unrelatedCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import {
   git,
   gitRepository,
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
 import type { LineageGitRunner } from './lineage-git.ts'
-import { forkPoint, forkPointOrThrow, isAncestor } from './lineage-git.ts'
+import { forkPoint, forkPointOrThrow, isAncestor, trunkForkPoint } from './lineage-git.ts'
 import { checkLineage, releaseRequiredPathChanged } from './lineage-service.ts'
 
 const fixtureRunner: LineageGitRunner = (cwd, args) => {
@@ -83,6 +84,45 @@ test('single-call lineage primitives preserve yes, no, and failed git as distinc
     forkPointOrThrow('/repo', 'left', 'right', runner(128, 'fatal: bad object missing')),
   ).toThrow(
     'git merge-base left right failed for evidence left and target right: fatal: bad object missing; establish it with git fetch --all --prune',
+  )
+})
+
+test('trunk fork point distinguishes resolved, absent, unrelated, and unknowable repositories', () => {
+  const unrelated = unrelatedCommitFixture('lineage-trunk-unrelated-')
+  const missing = missingCommitFixture('lineage-trunk-missing-')
+  try {
+    expect(
+      trunkForkPoint(unrelated.repo, unrelated.head, 'main', 'recorded', false, fixtureRunner),
+    ).toEqual({ commit: unrelated.head, usedRecordedFallback: false })
+    expect(
+      trunkForkPoint(unrelated.repo, unrelated.head, 'absent', 'recorded', false, fixtureRunner),
+    ).toEqual({ commit: 'recorded', usedRecordedFallback: true })
+    expect(() =>
+      trunkForkPoint(unrelated.repo, unrelated.head, 'absent', 'recorded', true, fixtureRunner),
+    ).toThrow('cannot find merge-base between the run tip and trunk absent')
+    expect(
+      trunkForkPoint(unrelated.repo, unrelated.other, 'main', 'recorded', false, fixtureRunner),
+    ).toEqual({ commit: 'recorded', usedRecordedFallback: true })
+    expect(() =>
+      trunkForkPoint(unrelated.repo, unrelated.other, 'main', 'recorded', true, fixtureRunner),
+    ).toThrow('cannot find merge-base between the run tip and trunk main')
+    expect(() =>
+      trunkForkPoint(missing.repo, missing.other, 'main', 'recorded', false, fixtureRunner),
+    ).toThrow(/git merge-base [^ ]+ main[\s\S]*git fetch --all --prune/)
+  } finally {
+    unrelated.cleanup()
+    missing.cleanup()
+  }
+})
+
+test('a trunk probe execution failure cannot become an unconfigured fallback', () => {
+  const runner: LineageGitRunner = (_cwd, args) => ({
+    exitCode: 128,
+    output: args[0] === 'rev-parse' ? 'fatal: unable to access object database' : '',
+  })
+
+  expect(() => trunkForkPoint('/repo', 'tip', 'main', 'recorded-base', false, runner)).toThrow(
+    /git rev-parse --verify --quiet main\^\{commit\}[\s\S]*git fetch --all --prune/,
   )
 })
 

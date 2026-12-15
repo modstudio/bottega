@@ -8,7 +8,10 @@ import type {
   CannotTell,
   ForkPointAnswer,
   LineageRelation,
+  TrunkForkPoint,
+  TrunkResolution,
 } from './lineage-decision.ts'
+import { decideTrunkForkPoint } from './lineage-decision.ts'
 
 type LineageGitResult = { exitCode: number; output: string }
 export type LineageGitRunner = (cwd: string, args: readonly string[]) => LineageGitResult
@@ -110,10 +113,6 @@ export function forkPointOrThrow(
   throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
 }
 
-export type TrunkForkPoint =
-  | { commit: string; usedRecordedFallback: false }
-  | { commit: string; usedRecordedFallback: true }
-
 /** Resolve the shared run/worktree diff floor while preserving unregistered scratch repositories. */
 export function trunkForkPoint(
   cwd: string,
@@ -123,20 +122,25 @@ export function trunkForkPoint(
   trunkConfigured: boolean,
   runner: LineageGitRunner = runGit,
 ): TrunkForkPoint {
-  const resolved = runner(cwd, ['rev-parse', '--verify', `${trunk}^{commit}`])
-  if (resolved.exitCode !== 0) {
-    if (trunkConfigured)
-      throw new Error(`cannot find merge-base between the run tip and trunk ${trunk}`)
-    return { commit: recordedBase, usedRecordedFallback: true }
-  }
-  const answer = forkPoint(cwd, tip, trunk, runner)
-  if (answer.kind === 'found') return { commit: answer.commit, usedRecordedFallback: false }
-  if (answer.kind === 'unrelated') {
-    if (trunkConfigured)
-      throw new Error(`cannot find merge-base between the run tip and trunk ${trunk}`)
-    return { commit: recordedBase, usedRecordedFallback: true }
-  }
-  throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
+  const resolveArgs = ['rev-parse', '--verify', '--quiet', `${trunk}^{commit}`]
+  const resolved = runner(cwd, resolveArgs)
+  const trunkAnswer: TrunkResolution =
+    resolved.exitCode === 0
+      ? { kind: 'resolved' }
+      : resolved.exitCode === 1
+        ? { kind: 'absent' }
+        : cannotTell(trunk, trunk, resolveArgs, resolved)
+  const forkPointAnswer =
+    trunkAnswer.kind === 'resolved' ? forkPoint(cwd, tip, trunk, runner) : null
+  const decision = decideTrunkForkPoint({
+    trunk: trunkAnswer,
+    forkPoint: forkPointAnswer,
+    trunkConfigured,
+    trunkName: trunk,
+    recordedBase,
+  })
+  if (decision.kind === 'refusal') throw new Error(decision.message)
+  return decision.value
 }
 
 /** Read the repository relation. Exit 1 means "not ancestor"; every other failure is unknown. */
