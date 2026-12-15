@@ -1,5 +1,5 @@
 // concern: record-use
-/** Owns hosted-record discovery and the local binding file. Must not know CLI grammar or authentication. */
+/** Discovers hosted-record addresses and writes record.api_url and hub.url into machine configuration through shared/machine-config.ts. Must not know CLI grammar or authentication. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { readMachineValueWithSource, setMachineValue } from '../../../shared/machine-config.ts'

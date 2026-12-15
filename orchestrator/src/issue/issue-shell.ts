@@ -181,7 +181,6 @@ export function filedIssueCommandPlan(input: {
   sandboxHome: string
   path: string
   lang: string
-  operatorEnvPaths: readonly string[]
   secretPaths: readonly string[]
   workerEnvironment?: Readonly<Record<string, string>>
   environment?: ConfigEnvironment
@@ -192,7 +191,6 @@ export function filedIssueCommandPlan(input: {
   const denied = [
     ...(input.socketDenyPaths ?? readonlyLensSocketDenyPaths()),
     ...input.secretPaths,
-    ...input.operatorEnvPaths,
   ].map((path) => resolve(path))
   return {
     argv: ['sh', '-lc', input.command],

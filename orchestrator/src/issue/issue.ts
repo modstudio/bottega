@@ -375,7 +375,6 @@ async function shell(
     sandboxHome: input.sandboxHome,
     path: process.env.PATH ?? '/usr/bin:/bin',
     lang: process.env.LANG ?? 'C.UTF-8',
-    operatorEnvPaths: [],
     secretPaths: resolveSecretPaths(input.project),
     workerEnvironment: input.workerEnvironment,
   })

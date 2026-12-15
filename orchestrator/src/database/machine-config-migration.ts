@@ -23,6 +23,15 @@ import {
 
 type Presentation = { log(message: string): void }
 
+function removeRetiredKeysAndReport(
+  presentation: Presentation,
+  environment: ConfigEnvironment,
+): void {
+  for (const key of removeRetiredMachineConfigKeys(environment)) {
+    presentation.log(`removed retired machine config key ${key}`)
+  }
+}
+
 const registryEnvironmentKeys = new Map<string, MachineConfigKey>()
 for (const [key, entry] of Object.entries(MACHINE_CONFIG)) {
   if ('environment' in entry && entry.environment) {
@@ -73,9 +82,7 @@ export function migrateRetiredMachineConfiguration(
 ): void {
   const path = join(resolveConfigRoot(environment), `${PLATFORM_SLUG}.env`)
   if (!existsSync(path)) {
-    for (const key of removeRetiredMachineConfigKeys(environment)) {
-      presentation.log(`removed retired machine config key ${key}`)
-    }
+    removeRetiredKeysAndReport(presentation, environment)
     return
   }
   const text = readFileSync(path, 'utf8')
@@ -105,9 +112,7 @@ export function migrateRetiredMachineConfiguration(
     )
   }
 
-  for (const key of removeRetiredMachineConfigKeys(environment)) {
-    presentation.log(`removed retired machine config key ${key}`)
-  }
+  removeRetiredKeysAndReport(presentation, environment)
   for (const move of decision.moves) {
     setMachineValue(move.key, move.value, environment)
     presentation.log(`moved ${move.variable} to machine config key ${move.key}`)

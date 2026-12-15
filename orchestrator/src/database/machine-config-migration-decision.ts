@@ -31,6 +31,10 @@ export function decideMachineConfigMigration(
 ): MachineConfigMigrationDecision {
   const mappedByVariable = new Map(mappedValues.map((item) => [item.variable, item]))
   const decision: MachineConfigMigrationDecision = { moves: [], drops: [], conflicts: [] }
+  const mappedLinesByKey = new Map<
+    MachineConfigKey,
+    { line: number; name: string; value: string; mapped: MigrationMappedValue }[]
+  >()
 
   for (const line of lines) {
     if ('unparseable' in line) {
@@ -42,16 +46,33 @@ export function decideMachineConfigMigration(
       decision.drops.push({ kind: 'unmapped', line: line.line, name: line.name })
       continue
     }
-    if (mapped.stored === undefined) {
-      decision.moves.push({ key: mapped.key, value: line.value, variable: line.name })
+    const grouped = mappedLinesByKey.get(mapped.key) ?? []
+    grouped.push({ ...line, mapped })
+    mappedLinesByKey.set(mapped.key, grouped)
+  }
+
+  for (const [key, grouped] of mappedLinesByKey) {
+    if (new Set(grouped.map((line) => line.value)).size > 1) {
+      decision.conflicts.push(
+        ...grouped.map((line) => ({ line: line.line, variable: line.name, key })),
+      )
       continue
     }
-    const value = mapped.type === 'integer' ? Number(line.value) : line.value
-    if (mapped.stored === value) {
-      decision.drops.push({ kind: 'matching', line: line.line, name: line.name })
+    const first = grouped[0]!
+    if (first.mapped.stored === undefined) {
+      decision.moves.push({ key, value: first.value, variable: first.name })
       continue
     }
-    decision.conflicts.push({ line: line.line, variable: line.name, key: mapped.key })
+    const value = first.mapped.type === 'integer' ? Number(first.value) : first.value
+    if (first.mapped.stored === value) {
+      decision.drops.push(
+        ...grouped.map((line) => ({ kind: 'matching' as const, line: line.line, name: line.name })),
+      )
+      continue
+    }
+    decision.conflicts.push(
+      ...grouped.map((line) => ({ line: line.line, variable: line.name, key })),
+    )
   }
 
   return decision

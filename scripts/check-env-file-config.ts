@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
+import { isProductionSourceFile } from './architecture-undeclared-modules.ts'
 import { sourceFiles } from './source-analysis.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
@@ -14,16 +15,6 @@ const MIGRATION = 'orchestrator/src/database/machine-config-migration.ts'
 // A project register connection names project-owned data inside that project, not Bottega config.
 const PROJECT_CONNECTION_ADAPTER = 'orchestrator/src/recipe/database-connection.ts'
 const FILE_READERS = new Set(['readFile', 'readFileSync', 'Bun.file'])
-
-function productionTypeScript(path: string): boolean {
-  return (
-    (path.endsWith('.ts') || path.endsWith('.tsx')) &&
-    !path.endsWith('.test.ts') &&
-    !path.endsWith('.test.tsx') &&
-    !path.endsWith('.fixture.ts') &&
-    !/(^|\/)test(\/|$)/.test(path)
-  )
-}
 
 function containsEnvFileLiteral(node: ts.Node): boolean {
   let found = false
@@ -90,7 +81,7 @@ export function envFileConfigViolations(
 }
 
 if (import.meta.main) {
-  const files = sourceFiles(ROOT, SOURCE_ROOTS, productionTypeScript).map((path) => ({
+  const files = sourceFiles(ROOT, SOURCE_ROOTS, isProductionSourceFile).map((path) => ({
     path,
     source: readFileSync(resolve(ROOT, path), 'utf8'),
   }))

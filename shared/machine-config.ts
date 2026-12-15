@@ -516,6 +516,12 @@ function removeRetiredKeys(root: Record<string, unknown>): string[] {
 export function removeRetiredMachineConfigKeys(
   env: ConfigEnvironment = process.env,
 ): readonly string[] {
+  const path = machineConfigPath(env)
+  const text = readMachineText(path)
+  const parsed = text ? (Bun.TOML.parse(text) as Record<string, unknown>) : {}
+  validateFile(MACHINE_CONFIG, parsed, path)
+  const removed = removeRetiredKeys(parsed)
+  if (!removed.length) return []
   return atomicPatch(() => {}, env)
 }
 

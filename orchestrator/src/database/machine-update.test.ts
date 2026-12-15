@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -12,7 +13,9 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import { DIST_MANIFEST, INSTALL_HOME_ENV, installRoot } from '../../../shared/install-root.ts'
+import { readMachineFileValue } from '../../../shared/machine-config.ts'
 import { HUB_DATABASE_ENV } from '../../../shared/state-directory.ts'
 import { withMachineUpdateLock } from '../../../shared/update-lock.ts'
 import { useFixtureInstallationRoot } from '../../test/fixtures/installation-root.ts'
@@ -141,6 +144,32 @@ function successfulMachineUpdateDeps(migrate: () => void = () => {}) {
     ...NO_POST_UPDATE,
   }
 }
+
+test('machine update migrates the retired env file and machine key', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'machine-update-retired-config.'))
+  const config = join(root, 'config')
+  const envFile = join(config, `${PLATFORM_SLUG}.env`)
+  const machineFile = join(config, 'machine.toml')
+  const previousConfigHome = process.env[CONFIG_HOME_ENV]
+  try {
+    mkdirSync(config)
+    writeFileSync(envFile, 'BOTTEGA_RECORD_API_URL=https://record.example.test\n')
+    writeFileSync(machineFile, '[refusal]\nbypass-default = true\n')
+    process.env[CONFIG_HOME_ENV] = config
+
+    await machineUpdateCommand({ log: () => {} }, successfulMachineUpdateDeps())
+
+    expect(existsSync(envFile)).toBeFalse()
+    expect(readMachineFileValue('record.api_url', { [CONFIG_HOME_ENV]: config })).toBe(
+      'https://record.example.test',
+    )
+    expect(readFileSync(machineFile, 'utf8')).not.toContain('bypass-default')
+  } finally {
+    if (previousConfigHome === undefined) delete process.env[CONFIG_HOME_ENV]
+    else process.env[CONFIG_HOME_ENV] = previousConfigHome
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 test("machine update clears a dead holder's marker before deciding", async () => {
   setMigrationDrain(db(), '0155_rebuild', 'draining', {
