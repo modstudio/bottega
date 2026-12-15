@@ -23,6 +23,7 @@ import {
 type CommandResult = { exitCode: number; stdout: string; stderr: string }
 export type PacDependencies = {
   platform: NodeJS.Platform
+  home: string
   stateRoot: string
   systemdDirectory: string
   launchdDirectory: string
@@ -99,12 +100,11 @@ async function reconcileSystemd(desired: boolean, deps: PacDependencies): Promis
   }
   refuseOccupiedPort(deps, 'systemd', TUNNEL_PAC_SYSTEMD_UNIT)
   await mkdir(deps.systemdDirectory, { recursive: true })
-  const rendered = renderTunnelPacSystemdUnit([
-    ...deps.platformArgv,
-    'machine',
-    'tunnels',
-    'serve-pac',
-  ])
+  const rendered = renderTunnelPacSystemdUnit(
+    [...deps.platformArgv, 'machine', 'tunnels', 'serve-pac'],
+    deps.home,
+    deps.stateRoot,
+  )
   const current = await readIfPresent(target)
   const loaded = deps.loaded('systemd', TUNNEL_PAC_SYSTEMD_UNIT)
   if (current === rendered && loaded) return false
@@ -135,12 +135,11 @@ async function reconcileLaunchd(desired: boolean, deps: PacDependencies): Promis
   }
   refuseOccupiedPort(deps, 'launchd', TUNNEL_PAC_LAUNCHD_LABEL)
   await mkdir(deps.launchdDirectory, { recursive: true })
-  const rendered = renderTunnelPacLaunchdPlist([
-    ...deps.platformArgv,
-    'machine',
-    'tunnels',
-    'serve-pac',
-  ])
+  const rendered = renderTunnelPacLaunchdPlist(
+    [...deps.platformArgv, 'machine', 'tunnels', 'serve-pac'],
+    deps.home,
+    deps.stateRoot,
+  )
   const current = await readIfPresent(target)
   if (current === rendered && loaded) return false
   if (deps.platform !== 'darwin') throw new Error('launchd PAC reconciliation requires macOS')

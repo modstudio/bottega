@@ -1,4 +1,6 @@
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { launchdServicePath, systemdServicePath } from '../../../shared/service-path.ts'
+import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 
 export const SSH_TUNNEL_SYSTEMD_PREFIX = `${PLATFORM_SLUG}-tunnel-`
 export const SSH_TUNNEL_LAUNCHD_PREFIX = 'com.user.tunnel.'
@@ -90,8 +92,12 @@ function systemdQuote(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 }
 
-export function renderTunnelPacSystemdUnit(argv: readonly string[]): string {
-  return `[Unit]\nDescription=${PLATFORM_SLUG} tunnel proxy auto-configuration server\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart=${argv.map(systemdQuote).join(' ')}\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`
+export function renderTunnelPacSystemdUnit(
+  argv: readonly string[],
+  home: string,
+  stateRoot: string,
+): string {
+  return `[Unit]\nDescription=${PLATFORM_SLUG} tunnel proxy auto-configuration server\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nExecStart=${argv.map(systemdQuote).join(' ')}\nEnvironment=${systemdQuote(`PATH=${systemdServicePath(home)}`)}\nEnvironment=${systemdQuote(`${STATE_HOME_ENV}=${stateRoot}`)}\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`
 }
 
 export function renderTunnelSystemdUnit(tunnel: ResolvedSshTunnel): string {
@@ -106,9 +112,13 @@ function xml(value: string): string {
     .replaceAll('"', '&quot;')
 }
 
-export function renderTunnelPacLaunchdPlist(argv: readonly string[]): string {
+export function renderTunnelPacLaunchdPlist(
+  argv: readonly string[],
+  home: string,
+  stateRoot: string,
+): string {
   const args = argv.map((arg) => `    <string>${xml(arg)}</string>`).join('\n')
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${TUNNEL_PAC_LAUNCHD_LABEL}</string>\n  <key>ProgramArguments</key>\n  <array>\n${args}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>30</integer>\n</dict>\n</plist>\n`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${TUNNEL_PAC_LAUNCHD_LABEL}</string>\n  <key>ProgramArguments</key>\n  <array>\n${args}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>30</integer>\n  <key>EnvironmentVariables</key>\n  <dict>\n    <key>PATH</key>\n    <string>${xml(launchdServicePath(home))}</string>\n    <key>${STATE_HOME_ENV}</key>\n    <string>${xml(stateRoot)}</string>\n  </dict>\n</dict>\n</plist>\n`
 }
 
 export type AutomaticProxyService = { name: string; url: string }

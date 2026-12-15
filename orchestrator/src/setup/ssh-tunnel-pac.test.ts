@@ -35,6 +35,7 @@ test('PAC responder serves only proxy.pac and reads its current contents', async
 test('PAC agent installation refuses an occupied port and names its holder', async () => {
   const deps: PacDependencies = {
     platform: 'linux',
+    home: '/home/operator',
     stateRoot: '/state',
     systemdDirectory: '/systemd',
     launchdDirectory: '/launchd',
@@ -59,6 +60,7 @@ test('macOS proxy reconciliation sets owned services, skips disabled services, a
   const commands: string[][] = []
   const deps: PacDependencies = {
     platform: 'darwin',
+    home: '/Users/operator',
     stateRoot: '/state',
     systemdDirectory: '/systemd',
     launchdDirectory: '/launchd',
@@ -123,6 +125,7 @@ test('macOS proxy removal disables an owned service before clearing its URL', as
   const commands: string[][] = []
   const deps: PacDependencies = {
     platform: 'darwin',
+    home: '/Users/operator',
     stateRoot: '/state',
     systemdDirectory: '/systemd',
     launchdDirectory: '/launchd',

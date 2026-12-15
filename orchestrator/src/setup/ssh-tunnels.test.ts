@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
+import { systemdServicePath } from '../../../shared/service-path.ts'
 import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import {
   applySshTunnels,
@@ -26,6 +27,7 @@ async function fixture(platform: 'linux' | 'darwin') {
   const loaded = new Set<string>()
   const deps: SshTunnelApplyDependencies = {
     platform,
+    home: join(root, 'home'),
     stateRoot,
     systemdDirectory,
     launchdDirectory,
@@ -74,6 +76,9 @@ test('systemd install is idempotent, keeps the key, and reports remote setup tex
     expect(
       readFileSync(join(f.systemdDirectory, `${PLATFORM_SLUG}-tunnel-gx10.service`), 'utf8'),
     ).toContain('RestartSec=30')
+    const pacUnit = readFileSync(join(f.systemdDirectory, TUNNEL_PAC_SYSTEMD_UNIT), 'utf8')
+    expect(pacUnit).toContain(`Environment="PATH=${systemdServicePath(f.deps.home)}"`)
+    expect(pacUnit).toContain(`Environment="${STATE_HOME_ENV}=${f.stateRoot}"`)
     expect(readFileSync(join(f.stateRoot, 'proxy.pac'), 'utf8')).toContain('SOCKS5 127.0.0.1:1081')
     writeFileSync(key, 'preserve-me')
     f.commands.length = 0
