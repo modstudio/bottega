@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test'
-import { CONFIG_HOME_ENV, PLATFORM_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import { createMemoryRecordApiClient } from '../../test/fixtures/record-api.ts'
 import { db } from '../database/db.ts'
 import { BOARD_HOSTED_ADOPTED_KEY } from './board-mode.ts'
@@ -21,7 +21,6 @@ const env = {
 }
 const noRecordEnv = {
   [CONFIG_HOME_ENV]: '/definitely-missing-config',
-  [PLATFORM_ENV_FILE_ENV]: '',
 }
 
 beforeEach(() => {

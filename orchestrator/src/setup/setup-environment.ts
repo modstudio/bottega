@@ -5,7 +5,6 @@ import { mkdir, open, readFile, realpath, rename, rm, stat, writeFile } from 'no
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { ConfigClientError } from '../../../shared/config-client.ts'
-import { resolveEnvFilePaths } from '../../../shared/config-directory.ts'
 export type SecretEnvironmentMigration = {
   oldName: string
   newName: string
@@ -250,11 +249,9 @@ async function staleInstalledPlists(
 type EnvironmentSource = { path: string; text: string; mode: number }
 
 async function operatorEnvironmentPaths(home: string): Promise<string[]> {
-  const configured = resolveEnvFilePaths({ ...process.env, HOME: home })
   const candidates = [
     ...ENVIRONMENT_FILES.map((relative) => join(home, relative)),
     join(home, '.claude', 'settings.env'),
-    ...configured,
   ]
   const paths: string[] = []
   const seen = new Set<string>()

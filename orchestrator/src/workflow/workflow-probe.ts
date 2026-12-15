@@ -28,10 +28,7 @@ import {
 } from '../sandbox/checkout-cli-freshness.ts'
 import { probeSandboxProfileForCwd, resetSandbox, sandboxLaunchArgv } from '../sandbox/sandbox.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
-import {
-  workerSandboxEnvironment,
-  workerStateEnvironment,
-} from '../sandbox/worker-sandbox-environment.ts'
+import { workerStateEnvironment } from '../sandbox/worker-sandbox-environment.ts'
 import { assertEvidenceCheckoutIdentity } from '../worktree/evidence-checkout.ts'
 import { handOffWorkflowEvidence } from './workflow-evidence-handoff.ts'
 import type { WorkflowEvidencePayload } from './workflow-evidence-payload.ts'
@@ -107,7 +104,6 @@ export function probeEnv(
     HOME: process.env.HOME ?? homedir(),
     LANG: process.env.LANG ?? 'C.UTF-8',
     TMPDIR: scratch,
-    ...workerSandboxEnvironment(),
     ...workerStateEnvironment(process.env),
   }
   Object.assign(environment, checkoutCliBinaryEnvironment(process.env, cliFreshnessDecision))

@@ -15,7 +15,7 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { MCP_SERVER_NAME, PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
-import { CONFIG_HOME_ENV, PLATFORM_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import { fileBackedSecretPaths } from '../../../shared/file-backed-secret-paths.ts'
 import { sourceBunExecutable } from '../../../shared/self-spawn.ts'
 import {
@@ -486,7 +486,6 @@ describe('readonly-lens sandbox profile', () => {
       HOME: '/Users/operator',
       [STATE_HOME_ENV]: state,
       [CONFIG_HOME_ENV]: '/Users/operator/.config/platform',
-      [PLATFORM_ENV_FILE_ENV]: '',
     }
     const project = fixtureProject({
       secretPaths: ['/shared/absolute.secret', '~/.tokens/private', 'config/operator.secret'],
@@ -667,7 +666,6 @@ describe('readonly-lens sandbox profile', () => {
     const environment = {
       HOME: homedir(),
       [STATE_HOME_ENV]: temporaryState(),
-      [PLATFORM_ENV_FILE_ENV]: '',
     }
     const directory = hubLoginTokenDirectory(environment)
     expect(existsSync(directory)).toBe(false)
@@ -796,7 +794,6 @@ describe('readonly-lens sandbox profile', () => {
         HOME: homedir(),
         [STATE_HOME_ENV]: temporaryState(),
         [CONFIG_HOME_ENV]: '/Users/operator/.config/platform',
-        [PLATFORM_ENV_FILE_ENV]: '',
         DOCKER_HOST: 'unix:///custom/docker.sock',
       },
       socketDenyPaths: TEST_SOCKET_DENY_PATHS,

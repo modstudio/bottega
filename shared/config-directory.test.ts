@@ -2,12 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from './brand.ts'
-import {
-  CONFIG_HOME_ENV,
-  PLATFORM_ENV_FILE_ENV,
-  resolveConfigRoot,
-  resolveEnvFilePaths,
-} from './config-directory.ts'
+import { CONFIG_HOME_ENV, resolveConfigRoot } from './config-directory.ts'
 
 describe('config root resolution', () => {
   test('platform override wins over XDG and HOME', () => {
@@ -36,21 +31,6 @@ describe('config root resolution', () => {
     expect(() => resolveConfigRoot({ [CONFIG_HOME_ENV]: 'relative/config' })).toThrow(
       `${CONFIG_HOME_ENV} must be an absolute config root; set it to an absolute path`,
     )
-  })
-
-  test('the platform env-file source can be disabled explicitly', () => {
-    expect(
-      resolveEnvFilePaths({
-        HOME: '/home/person',
-        [PLATFORM_ENV_FILE_ENV]: '',
-      }),
-    ).toEqual([])
-  })
-
-  test('the platform env file is the only file source', () => {
-    expect(resolveEnvFilePaths({ HOME: '/home/person' })).toEqual([
-      join('/home/person', '.config', PLATFORM_SLUG, `${PLATFORM_SLUG}.env`),
-    ])
   })
 })
 

@@ -45,7 +45,6 @@ export const confinementModules: ConfinementModule[] = [
     './sandbox-runtime.ts',
   ]),
   module('orchestrator/src/sandbox/worker-sandbox-environment.ts', [
-    '../../../shared/config-directory.ts',
     '../../../shared/state-directory.ts',
   ]),
   module('orchestrator/src/sandbox/sandbox-toolchain-path.ts', [

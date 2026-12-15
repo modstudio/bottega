@@ -27,6 +27,7 @@ import {
   type MachineConfigEntry,
   machineIdNotUuidMessage,
   machineValueInvalidMessage,
+  RETIRED_MACHINE_CONFIG_KEYS,
   validateFile,
   valueSchema,
   warnedMachineConfigMessages,
@@ -452,11 +453,12 @@ export type MachinePermissionOperation = 'add' | 'remove' | 'drop' | 'undrop'
 function atomicPatch(
   mutate: (root: Record<string, unknown>) => void,
   env: ConfigEnvironment,
-): void {
+): string[] {
   const path = machineConfigPath(env)
   const text = readMachineText(path)
   const parsed = text ? (Bun.TOML.parse(text) as Record<string, unknown>) : {}
   validateFile(MACHINE_CONFIG, parsed, path)
+  const retired = removeRetiredKeys(parsed)
   mutate(parsed)
   validateFile(MACHINE_CONFIG, parsed, path)
   const rendered = patchToml(text, parsed)
@@ -479,6 +481,48 @@ function atomicPatch(
     } catch {}
     throw error
   }
+  return retired
+}
+
+/** Delete a dotted key and prune empty parent tables. */
+function removeNestedKey(root: Record<string, unknown>, key: string): boolean {
+  const parts = key.split('.')
+  const tables: Record<string, unknown>[] = [root]
+  let table = root
+  for (const part of parts.slice(0, -1)) {
+    const child = table[part]
+    if (typeof child !== 'object' || child === null || Array.isArray(child)) return false
+    table = child as Record<string, unknown>
+    tables.push(table)
+  }
+  if (!Object.hasOwn(table, parts.at(-1)!)) return false
+  delete table[parts.at(-1)!]
+  for (let index = tables.length - 1; index > 0; index--) {
+    if (Object.keys(tables[index]!).length) break
+    delete tables[index - 1]![parts[index - 1]!]
+  }
+  return true
+}
+
+function removeRetiredKeys(root: Record<string, unknown>): string[] {
+  const removed: string[] = []
+  for (const key of RETIRED_MACHINE_CONFIG_KEYS) {
+    if (removeNestedKey(root, key)) removed.push(key)
+  }
+  return removed
+}
+
+/** Remove keys whose machine configuration meaning has been retired. */
+export function removeRetiredMachineConfigKeys(
+  env: ConfigEnvironment = process.env,
+): readonly string[] {
+  const path = machineConfigPath(env)
+  const text = readMachineText(path)
+  const parsed = text ? (Bun.TOML.parse(text) as Record<string, unknown>) : {}
+  validateFile(MACHINE_CONFIG, parsed, path)
+  const removed = removeRetiredKeys(parsed)
+  if (!removed.length) return []
+  return atomicPatch(() => {}, env)
 }
 
 export function editMachinePermission(
@@ -804,20 +848,7 @@ export function deleteMachineValue(
   env: ConfigEnvironment = process.env,
 ): void {
   atomicPatch((root) => {
-    const parts = key.split('.')
-    const tables = [root]
-    let table = root
-    for (const part of parts.slice(0, -1)) {
-      const child = table[part]
-      if (typeof child !== 'object' || child === null || Array.isArray(child)) return
-      table = child as Record<string, unknown>
-      tables.push(table)
-    }
-    delete table[parts.at(-1)!]
-    for (let index = tables.length - 1; index > 0; index--) {
-      if (Object.keys(tables[index]!).length) break
-      delete tables[index - 1]![parts[index - 1]!]
-    }
+    removeNestedKey(root, key)
   }, env)
 }
 

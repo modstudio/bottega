@@ -64,7 +64,6 @@
     "scripts/release-support.ts": 1,
     "scripts/smoke-binary.ts": 1,
     "scripts/test-focused.ts": 1,
-    "shared/env-source.ts": 1,
     "shared/operator-notification.ts": 1,
     "shared/process-identity.ts": 1
   }

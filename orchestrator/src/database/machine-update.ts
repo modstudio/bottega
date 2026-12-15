@@ -31,6 +31,7 @@ import {
   migrationAuthorityRefusal,
   withSynchronousDatabaseForMigrationStep,
 } from './db.ts'
+import { migrateRetiredMachineConfiguration } from './machine-config-migration.ts'
 import {
   clearMachineUpdateIntent,
   localStoreJournalPositions,
@@ -593,6 +594,7 @@ export async function machineUpdateCommandUnderLock(
   }
   const authorityRefusal = (deps.authorityRefusal ?? migrationAuthorityRefusal)()
   if (authorityRefusal) throw new Error(authorityRefusal)
+  migrateRetiredMachineConfiguration(presentation)
   const identity = deps.identity ?? runningInstallationIdentity(import.meta.dir, process.env)
   recoverAbandonedMachineUpdate(
     presentation,

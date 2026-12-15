@@ -28,7 +28,6 @@ describe('filed issue command confinement', () => {
         sandboxHome: '/tmp/issue-home',
         path: '/usr/bin:/bin',
         lang: 'en_US.UTF-8',
-        operatorEnvPaths: ['/Users/operator/.claude/.env', '/Users/operator/config/platform.env'],
         secretPaths: ['/project/.env', '/keys/token'],
         workerEnvironment: { BOTTEGA_RUN_ID: '41' },
         environment,
@@ -45,8 +44,6 @@ describe('filed issue command confinement', () => {
         ...socketDenyPaths,
         '/project/.env',
         '/keys/token',
-        '/Users/operator/.claude/.env',
-        '/Users/operator/config/platform.env',
       ])
       expect(plan.env).toEqual({
         BOTTEGA_RUN_ID: '41',
