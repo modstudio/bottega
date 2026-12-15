@@ -168,6 +168,19 @@ function warnMainCheckoutUntracked(path: string, warning: string): void {
   console.error(warning)
 }
 
+function delegationDepthRefusal(delegationDepth: number): RefusalError {
+  return new RefusalError(
+    refusalValue(
+      'dispatch.delegation-depth-limit',
+      `refusing to delegate at depth ${delegationDepth}: this process is itself a delegated agent`,
+      {
+        kind: 'edit',
+        text: 'answer the question with the tools you have, or hand it back to the caller',
+      },
+    ),
+  )
+}
+
 /**
  * Everything knowable BEFORE a row exists, checked where no row exists yet.
  *
@@ -196,16 +209,7 @@ export function preflight(
   callerChoseCwd = false,
 ): string | undefined {
   if (depth() >= MAX_DEPTH) {
-    throw new RefusalError(
-      refusalValue(
-        'dispatch.delegation-depth-limit',
-        `refusing to delegate at depth ${depth()}: this process is itself a delegated agent`,
-        {
-          kind: 'edit',
-          text: 'answer the question with the tools you have, or hand it back to the caller',
-        },
-      ),
-    )
+    throw delegationDepthRefusal(depth())
   }
   const named = repo?.trim() ? projectByName(repo) : projectAt(cwd)
   if (named) assertSourceMainCheckoutClean(cwd, named, reusesWorktree)
