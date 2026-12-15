@@ -153,8 +153,8 @@ Hub reads orchestrator data through the `bottega run list` CLI interface and nev
 Opening `hub.db` never changes its schema. `bottega machine migrate` is the only schema writer and
 applies the ordered, checksummed journal in `hub/migrations`. Ordinary opens refuse stores
 whose journal is behind or ahead, and write transactions refuse a schema version different
-from the one the process opened. `SCHEMA_INVARIANT`, `CONNECTION_SCHEMA_INVARIANT`, and
-`JOURNAL_WHEN_ORDER` name the enforced rules.
+from the one the process opened. `SCHEMA_INVARIANT`, `CONNECTION_SCHEMA_INVARIANT`, and the
+`migration.journal-when-order` refusal name the enforced rules.
 
 A migration backfill changes no row once applied: each SET column is guarded with
 `IS NULL`, or the statement waits on a setting marker, because a rerun rewrite holds the
