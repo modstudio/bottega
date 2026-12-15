@@ -17,7 +17,7 @@ function valuesInConstraint(name: string): string[] {
 
 test('generated lifecycle CHECK lists equal the shared constants', () => {
   expect(valuesInConstraint('lifecycle_stage_attempt_stage_check')).toEqual([...LIFECYCLE_STAGES])
-  expect(valuesInConstraint('lifecycle_stage_attempt_status_check')).toEqual(
-    [...LIFECYCLE_STAGE_STATUSES],
-  )
+  expect(valuesInConstraint('lifecycle_stage_attempt_status_check')).toEqual([
+    ...LIFECYCLE_STAGE_STATUSES,
+  ])
 })

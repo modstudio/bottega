@@ -33,4 +33,8 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-api-client-paths.ts',
     ],
   },
+  {
+    file: 'orchestrator/src/record/record-api-lifecycle.fixture.ts',
+    allowed: ['orchestrator/src/record/record-api-client.ts'],
+  },
 ]
