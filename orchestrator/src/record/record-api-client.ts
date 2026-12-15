@@ -30,6 +30,7 @@ import {
   recordContextItemClient,
 } from './record-api-client-context-items.ts'
 import { type RecordCountsClient, recordCountsClient } from './record-api-client-counts.ts'
+import { recordDocReadClient } from './record-api-client-doc-read.ts'
 import {
   recordApiUnreachable as classifyRecordApiUnreachable,
   recordApiError,
@@ -43,7 +44,6 @@ import { type RecordMachineClient, recordMachineClient } from './record-api-clie
 import { recordModerationClient } from './record-api-client-moderation.ts'
 import { recordOutsideClient } from './record-api-client-outside.ts'
 import {
-  docSearchParams,
   type ProjectIdentityClient,
   projectIdentityClient,
   type RecordApiAuthentication,
@@ -51,7 +51,6 @@ import {
   type RecordBoardWatchMethod,
   type RecordClientRequest,
   type RecordDocOrderInput,
-  type RecordDocReadMethod,
   type RecordDocWriteMethod,
   type RecordIdentityAndSpaceMethod,
   type RecordProjectSubjectMethod,
@@ -737,18 +736,6 @@ function acceptedInvitationResponse(
   return { invitation: { organizationId: invitation.organizationId } }
 }
 
-async function listDocRevisionsRequest(
-  id: string,
-  destination?: RecordRequestDestination,
-  request: RecordClientRequest = recordApiRequest,
-): Promise<Record<string, unknown>[]> {
-  const body = await request<{ items?: Record<string, unknown>[] }>(
-    `/v1/docs/${recordPathSegment(id)}/revisions`,
-    destination,
-  )
-  return Array.isArray(body) ? body : (body.items ?? [])
-}
-
 export function authenticatedRecordApiClient(
   authentication: RecordApiAuthentication,
   transport?: typeof fetch,
@@ -839,35 +826,6 @@ const recordPublicDocClient = (
     publicRequest(`/public/v1/docs/${recordPathSegment(id)}`, transport, origin),
   searchPublicDocs: (query) =>
     publicRequest(`/public/v1/docs/search?${new URLSearchParams({ q: query })}`, transport, origin),
-})
-
-const recordDocReadClient = (
-  request = recordApiRequest,
-): Pick<RecordApiClient, RecordDocReadMethod> => ({
-  searchDocs: (query) => request(`/v1/docs/search?${docSearchParams(query)}`),
-  listDocs: (query, destination) => {
-    const search = new URLSearchParams()
-    if (query.scope) search.set('scope', query.scope)
-    if (query.subject !== undefined) search.set('subject', query.subject ?? '')
-    if (query.slug !== undefined) search.set('slug', query.slug)
-    if (query.owner !== undefined) search.set('owner', query.owner ?? '')
-    if (query.audience) search.set('audience', query.audience)
-    if (query.status) search.set('status', query.status)
-    if (query.delivery) search.set('delivery', query.delivery)
-    if (query.kind) search.set('kind', query.kind)
-    if (query.updatedSince) search.set('updatedSince', query.updatedSince)
-    if (query.limit) search.set('limit', String(query.limit))
-    if (query.cursor) search.set('cursor', query.cursor)
-    if (query.includeDeleted) search.set('includeDeleted', 'true')
-    if (query.acrossReadableSpaces) search.set('acrossReadableSpaces', 'true')
-    for (const prefix of query.frontmatterOnly ?? []) search.append('frontmatterOnly', prefix)
-    const suffix = search.toString()
-    return request(`/v1/docs${suffix ? `?${suffix}` : ''}`, destination)
-  },
-  getDoc: (id, destination) => request(`/v1/docs/${recordPathSegment(id)}`, destination),
-  getDocRevision: (id, destination) =>
-    request(`/v1/doc-revisions/${recordPathSegment(id)}`, destination),
-  listRevisions: (id, destination) => listDocRevisionsRequest(id, destination, request),
 })
 
 const recordDocWriteClient = (

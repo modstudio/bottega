@@ -4,9 +4,9 @@
 import {
   type BoardClaimListOptions,
   boardClaimListPath,
-  recordPathSegment,
   type RecordClientRequest,
   type RecordWriteDestination,
+  recordPathSegment,
 } from './record-api-client-paths.ts'
 import type { HostedBoardClaim, HostedBoardTakeClaimInput } from './record-board-contract.ts'
 
