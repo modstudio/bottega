@@ -67,7 +67,7 @@
     "orchestrator/src/sandbox/project-mcp-scope.ts": 1,
     "orchestrator/src/settings/settings-commands.ts": 2,
     "orchestrator/src/settings/settings.ts": 2,
-    "orchestrator/src/ship-cleanup/ship-cleanup.ts": 4,
+    "orchestrator/src/ship-cleanup/ship-cleanup.ts": 2,
     "orchestrator/src/subject/subjects.ts": 5,
     "orchestrator/src/workflow/workflow-catalogue-commands.ts": 1,
     "orchestrator/src/workflow/workflow-evidence-recording.ts": 1,

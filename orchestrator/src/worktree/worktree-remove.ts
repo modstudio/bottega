@@ -39,6 +39,7 @@ import { recipePortClaimForRun, settleDatabaseClaim } from '../resources/resourc
 import { removalWorkingDirectoryRefusal } from './removal-working-directory.ts'
 import { snapshotlessTrackedRecipeRefusal } from './snapshotless-tracked-recipe.ts'
 import { extractWorktree, ORCH_RUN_MARKER } from './worktree-attribution.ts'
+import { branchMovedSinceClassifiedRefusal } from './worktree-remove-refusals.ts'
 import { runShellTool } from './worktree-tool.ts'
 import type { Worktree } from './worktree-types.ts'
 
@@ -369,9 +370,7 @@ function toolBranchDeletionRefusal(
       assertBranchRefDecisionMayBeDeleted(observation.decision, worktree.branch)
     }
     if (observation.exactTip !== classifiedTip) {
-      throw new Error(
-        `refusing to delete branch ${worktree.branch}: branch moved since it was classified (${classifiedTip ?? 'absent'} to ${observation.exactTip ?? 'absent'})`,
-      )
+      throw branchMovedSinceClassifiedRefusal(worktree.branch, classifiedTip, observation.exactTip)
     }
     return null
   } catch (error) {
@@ -794,9 +793,7 @@ export function removeBranch(
       ),
     )
   if (tip !== classifiedTip) {
-    throw new Error(
-      `refusing to delete branch ${branch}: branch moved since it was classified (${classifiedTip} to ${tip})`,
-    )
+    throw branchMovedSinceClassifiedRefusal(branch, classifiedTip, tip)
   }
   const checkedOutAt = checkedOutBranchPath(
     git(['worktree', 'list', '--porcelain'], repoRoot),

@@ -2,6 +2,8 @@
 /** Knows workflow-tree filesystem collection and application. Must not know stores, commands, projects, runs, or transports. */
 import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   matchWorkflowTreePath,
   WORKFLOW_TREE_FOLDERS,
@@ -27,7 +29,12 @@ function assertRealDirectory(path: string): void {
   const stat = lstatIfPresent(path)
   if (!stat) return
   if (stat.isSymbolicLink() || !stat.isDirectory()) {
-    throw new Error(`refusing ${path}: not a real directory`)
+    throw new RefusalError(
+      refusal('workflow.tree-path-not-directory', `refusing ${path}: not a real directory`, {
+        kind: 'edit',
+        text: `remove ${path} or replace it with a real directory, then retry`,
+      }),
+    )
   }
 }
 
@@ -42,10 +49,21 @@ function collectEntry(root: string, directory: string, name: string): WorkflowTr
   const path = resolve(root, relative)
   const stat = lstatSync(path)
   if (stat.isSymbolicLink() || !stat.isFile()) {
-    throw new Error(`refusing ${path}: not a regular file`)
+    throw new RefusalError(
+      refusal('workflow.tree-entry-not-file', `refusing ${path}: not a regular file`, {
+        kind: 'edit',
+        text: `remove ${path} or replace it with a regular file, then retry`,
+      }),
+    )
   }
   if (!matchWorkflowTreePath(relative)) {
-    throw new Error(`refusing ${path}: not a workflow tree file`)
+    throw new RefusalError(
+      refusal(
+        'workflow.tree-entry-not-workflow-file',
+        `refusing ${path}: not a workflow tree file`,
+        { kind: 'edit', text: `move ${path} out of the workflow tree folders, then retry` },
+      ),
+    )
   }
   return { path: relative, body: readFileSync(path, 'utf8') }
 }
@@ -66,7 +84,13 @@ function assertPlanTargets(root: string, plan: WorkflowTreePlan): void {
   for (const path of [...plan.deletes, ...plan.writes.map((file) => file.path)]) {
     const target = resolve(root, path)
     const stat = lstatIfPresent(target)
-    if (stat?.isSymbolicLink()) throw new Error(`refusing ${target}: existing path is a symlink`)
+    if (stat?.isSymbolicLink())
+      throw new RefusalError(
+        refusal('workflow.tree-target-symlink', `refusing ${target}: existing path is a symlink`, {
+          kind: 'edit',
+          text: `remove the symlink at ${target}, then retry`,
+        }),
+      )
   }
 }
 

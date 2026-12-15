@@ -808,7 +808,7 @@ test('shared hosted promotion keeps and reports a space-specific pin', async () 
 test('shared hosted promotion refuses before writing when a target cannot be read', async () => {
   const fixture = installSharedPromotionFixture({ unreadable: true })
   await expect(promoteWorkflow(fixture.slug, 2, 'release')).rejects.toThrow(
-    `could not read authoritative workflow state for space ${FOLLOWER_SPACE}: hosted read failed; refresh and retry`,
+    `could not read authoritative workflow state for space ${FOLLOWER_SPACE}: hosted read failed\nrefusal: workflow.promotion-state-unreadable\ncleared by: refresh the workflow state and retry the promotion`,
   )
   expect(fixture.calls).toEqual([])
 })

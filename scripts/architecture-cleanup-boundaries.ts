@@ -520,6 +520,8 @@ export const cleanupBoundarySpecs = [
       'node:fs',
       'node:path',
       '../../../shared/brand.ts',
+      '../../../shared/refusal.ts',
+      '../refusal-error.ts',
       '../branch/branch-disposal-decision.ts',
       '../branch/branch-landing-records.ts',
       '../branch/branch-prune-remedy.ts',

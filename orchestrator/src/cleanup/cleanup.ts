@@ -2,12 +2,14 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { restoreBranch } from '../branch/branch-ref-guard.ts'
 import { db, sessionId, writeTransaction } from '../database/db.ts'
 import { chainScoreJoin, EVIDENCE_CLOSED_SQL } from '../evidence/evidence-query.ts'
 import { repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
 import { withCleanupLock as takeCleanupLock, withWorktreeLease } from '../project/project-lock.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { leakedResourceLines, resourcesForRuns } from '../resources/docker-resources.ts'
 import {
   claimedWorktreeRefusal,
@@ -463,15 +465,20 @@ function assertDiscardTreeOwnership(row: CleanupRow, repoRoot: string, force: bo
     recordedWorktreeSharerRunIds(db(), row.worktree),
   )
   if (ownership === 'attached') {
-    throw new Error(
-      `refusing to remove attached tree ${row.worktree}; ` +
-        `clear this conversation's pointer with ${PLATFORM_SLUG} run close-out ${row.record_id}`,
+    throw new RefusalError(
+      refusal('cleanup.attached-tree', `refusing to remove attached tree ${row.worktree}`, {
+        kind: 'edit',
+        text: `clear this conversation's pointer with ${PLATFORM_SLUG} run close-out ${row.record_id}`,
+      }),
     )
   }
   if (ownership === 'unknown') {
-    throw new Error(
-      `refusing to remove ${row.worktree}: ownership could not be established; ` +
-        'inspect its .orch-run marker or retry with --force',
+    throw new RefusalError(
+      refusal(
+        'cleanup.tree-ownership-unknown',
+        `refusing to remove ${row.worktree}: ownership could not be established`,
+        { kind: 'edit', text: 'inspect its .orch-run marker or retry with --force' },
+      ),
     )
   }
 }
@@ -891,9 +898,16 @@ export async function discardRun(id: string, options: CleanupOptions): Promise<v
       (turn) => turn.worktree && ['running', 'asking'].includes(turn.status),
     )
     if (live.length) {
-      throw new Error(
-        `refusing to discard chain ${authority.rootId}: live turns still own worktrees:\n` +
-          liveTurnsMessage(live),
+      throw new RefusalError(
+        refusal(
+          'cleanup.chain-live-turns',
+          `refusing to discard chain ${authority.rootId}: live turns still own worktrees:\n` +
+            liveTurnsMessage(live),
+          {
+            kind: 'edit',
+            text: 'wait for the live turns to finish or stop them, then discard the chain',
+          },
+        ),
       )
     }
     for (const worktree of worktrees) {

@@ -257,10 +257,12 @@ export const importBoundaries: ImportBoundary[] = [
     'orchestrator/src/cleanup/cleanup.ts',
     [
       '../../../shared/brand.ts',
+      '../../../shared/refusal.ts',
       'node:fs',
       'node:path',
       '../branch/branch-ref-guard.ts',
       '../database/db.ts',
+      '../refusal-error.ts',
       '../resources/docker-resources.ts',
       '../evidence/evidence-query.ts',
       '../git/git-environment.ts',

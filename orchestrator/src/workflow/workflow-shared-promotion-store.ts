@@ -1,6 +1,7 @@
 // concern: workflow-shared-promotion-store
 /** Reads hosted workflow state and applies single-space or shared promotions. */
 import type { Database } from 'bun:sqlite'
+import { refusal } from '../../../shared/refusal.ts'
 import { sessionId } from '../database/db.ts'
 import { storeHasAttachedToHostedRecord } from '../record/install-binding.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -13,6 +14,7 @@ import {
   RECORD_WORKFLOW_TABLES,
   type RecordWorkflowTable,
 } from '../record/record-workflow-contract.ts'
+import { RefusalError } from '../refusal-error.ts'
 import type { StepCatalogueDefinition } from './step-catalogue-definition.ts'
 import type { WorkflowDefinition } from './workflow-definition.ts'
 import {
@@ -97,8 +99,12 @@ async function promoteSharedWorkflowSpaces<Row extends WorkflowPromotionVersion>
     for (const version of source.filter((row) => !present.has(row.n))) {
       const written = await input.draftVersion(spaceId, version)
       if (written !== version.n)
-        throw new Error(
-          `refusing shared workflow promotion for "${input.slug}": space ${spaceId ?? 'local'} wrote version ${written} while copying version ${version.n}; refresh and retry`,
+        throw new RefusalError(
+          refusal(
+            'workflow.promotion-version-drift',
+            `refusing shared workflow promotion for "${input.slug}": space ${spaceId ?? 'local'} wrote version ${written} while copying version ${version.n}`,
+            { kind: 'edit', text: 'refresh the workflow state and retry the promotion' },
+          ),
         )
     }
     await input.promoteSpace(spaceId)
@@ -140,8 +146,12 @@ async function hostedSnapshot(spaceId: string, slug: string | null): Promise<Hos
   try {
     for (const table of RECORD_WORKFLOW_TABLES) rows.set(table, await hostedRows(spaceId, table))
   } catch (error) {
-    throw new Error(
-      `refusing shared workflow promotion: could not read authoritative workflow state for space ${spaceId}: ${error instanceof Error ? error.message : String(error)}; refresh and retry`,
+    throw new RefusalError(
+      refusal(
+        'workflow.promotion-state-unreadable',
+        `refusing shared workflow promotion: could not read authoritative workflow state for space ${spaceId}: ${error instanceof Error ? error.message : String(error)}`,
+        { kind: 'edit', text: 'refresh the workflow state and retry the promotion' },
+      ),
     )
   }
   const identity =

@@ -67,6 +67,8 @@ export const workflowTreeModules: WorkflowTreeModule[] = [
   module('orchestrator/src/workflow/workflow-tree-files.ts', [
     'node:fs',
     'node:path',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
     './workflow-tree.ts',
   ]),
   module('orchestrator/src/workflow/workflow-tree-hydration.ts', [
