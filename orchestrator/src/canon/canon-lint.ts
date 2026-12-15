@@ -452,7 +452,7 @@ function referenceCodeFindings(file: CanonFile, source: string): CanonFinding[] 
       /^(?:([A-Za-z_$][\w$]*)\(\)|[A-Za-z_$][\w$]*\.([A-Za-z_$][\w$]*)(?:\(\))?|([A-Z][A-Z0-9_]*_[A-Z0-9_]*))$/,
     )
     const identifier = match?.[1] ?? match?.[2] ?? match?.[3]
-    const dottedRoot = content.includes('.') ? content.split('.')[0] : null
+    const dottedRoot = content.includes('.') ? (content.split('.')[0] ?? null) : null
     if (
       !identifier ||
       (match?.[3] && content.length < 4) ||

@@ -584,6 +584,7 @@ async function handleSetDocCommand(
   if (missing.length) {
     throw new Error(`missing required arguments: ${missing.join(', ')}\nrun: ${DOC_SET_COMMAND}`)
   }
+  const resolvedReason = reason!
   const scope = address.scope!
   const subject = readDocSubject(flags, address)
   const selectedSpace = await resolveDocWriteSpace('doc set', flag('space'))
@@ -592,6 +593,7 @@ async function handleSetDocCommand(
   if (effectiveTitle === undefined) {
     throw new Error(`missing required arguments: --title\nrun: ${DOC_SET_COMMAND}`)
   }
+  const resolvedTitle = effectiveTitle
   const canonTree = commandDocWriteTree(
     scope,
     target.doc?.subject ?? subject ?? address.subject,
@@ -615,9 +617,9 @@ async function handleSetDocCommand(
         scope,
         subject,
         slug: slug!,
-        title: effectiveTitle,
+        title: resolvedTitle,
         body,
-        reason,
+        reason: resolvedReason,
         author: flag('author'),
         delivery,
         ...tree,

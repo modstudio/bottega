@@ -38,7 +38,7 @@ import {
 
 export { refuseSettingsBody }
 
-export const MISSING_HOSTED_REVISION_REMEDY = `cleared by: no command repairs a single missing revision row; file it with '${PLATFORM_SLUG} note new --project ${PLATFORM_SLUG}' naming the document address, then ${overrideRemedy('doc.missing-hosted-revision').text}`
+export const MISSING_HOSTED_REVISION_REMEDY = `cleared by: no command repairs a single missing revision row; file the defect with '${PLATFORM_SLUG} note new --project ${PLATFORM_SLUG}' naming the document address, then the hosted record's owner must restore it before the write can pass`
 
 export function isReferenceGeneratorWrite(input: {
   storedForm?: string | null
