@@ -41,7 +41,7 @@ import { reorderDocs } from './doc-order-service.ts'
 import { removeReadDoc } from './doc-removal-service.ts'
 import { readOpenResumes } from './doc-resume-list.ts'
 import { searchDocs } from './doc-search-service.ts'
-import { DOC_SET_COMMAND, effectiveDocSetTitle, missingDocSetArguments } from './doc-set-command.ts'
+import { docSetArgumentRefusal, effectiveDocSetTitle } from './doc-set-command.ts'
 import { setDocFromCommand } from './doc-set-source-files.ts'
 import { docWriteMissRefusal } from './doc-write-miss.ts'
 import { resolveDocWriteSpace } from './doc-write-space.ts'
@@ -148,15 +148,13 @@ async function listedLintedDocs(
   lint: (
     doc: Awaited<ReturnType<typeof authoritativeDocs>>[number],
   ) => ReturnType<typeof lintStoredDoc>,
-  address?: { scope: string | undefined; subject: string | null; owner: string | null },
+  address: { scope: string | undefined; subject: string | null; owner: string | null },
 ) {
-  const scope = address?.scope ?? flags.flag('scope')
-  const subject = address?.subject ?? flags.flag('subject') ?? null
   return (
     await authoritativeDocs({
-      scope,
-      ...(flags.has('subject') || flags.has('user') ? { subject } : {}),
-      ...(address ? { owner: address.owner } : {}),
+      scope: address.scope,
+      ...(flags.has('subject') || flags.has('user') ? { subject: address.subject } : {}),
+      owner: address.owner,
     })
   ).map((doc) => ({
     doc,
@@ -169,8 +167,9 @@ async function listedDocFindings(
   lint: (
     doc: Awaited<ReturnType<typeof authoritativeDocs>>[number],
   ) => ReturnType<typeof lintStoredDoc>,
+  address: { scope: string | undefined; subject: string | null; owner: string | null },
 ) {
-  return (await listedLintedDocs(flags, lint)).flatMap(projectListedDocFindings)
+  return (await listedLintedDocs(flags, lint, address)).flatMap(projectListedDocFindings)
 }
 
 function projectListedDocFindings({
@@ -189,10 +188,14 @@ function docWarningAddress(doc: { scope: string; subject: string | null; slug: s
   return `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
 }
 
-async function listDocWarnings(flags: DocFlags, presentation: DocPresentation): Promise<void> {
-  const scope = flags.flag('scope')
-  if (!scope) throw new Error(`${PLATFORM_SLUG} doc warnings --scope S [--subject X] [--json]`)
-  const warnings = (await listedDocFindings(flags, storedDocWarnings)).map(
+async function listDocWarnings(
+  flags: DocFlags,
+  presentation: DocPresentation,
+  address: { scope: string | undefined; subject: string | null; owner: string | null },
+): Promise<void> {
+  if (!address.scope)
+    throw new Error(`${PLATFORM_SLUG} doc warnings --scope S [--subject X] [--user] [--json]`)
+  const warnings = (await listedDocFindings(flags, storedDocWarnings, address)).map(
     ({ scope: warningScope, subject, slug, line, message, remedy }) => ({
       address: docWarningAddress({ scope: warningScope, subject, slug }),
       line,
@@ -323,7 +326,7 @@ async function handledEarlyDocCommand(
   address: { scope: string | undefined; subject: string | null; owner: string | null },
 ): Promise<boolean> {
   if (sub === 'lint') await lintDocs(flags, presentation, address)
-  else if (sub === 'warnings') await listDocWarnings(flags, presentation)
+  else if (sub === 'warnings') await listDocWarnings(flags, presentation, address)
   else if (sub === 'search') await semanticSearch(argv, flags, presentation)
   else return false
   return true
@@ -563,30 +566,26 @@ async function handleSetDocCommand(
   const slug = argv[2]
   const title = flag('title')
   const reason = flag('reason')
-  const addressMissing = missingDocSetArguments({
+  const argumentInput = {
     slug,
     scope: address.scope,
     title,
     reason,
-  }).filter((argument) => argument === 'slug' || argument === '--scope')
-  if (addressMissing.length) {
-    const missing = missingDocSetArguments({ slug, scope: address.scope, title, reason })
-    throw new Error(`missing required arguments: ${missing.join(', ')}\nrun: ${DOC_SET_COMMAND}`)
+    article: flag('kind') === 'article',
+    audience: flag('audience'),
   }
+  const addressRefusal = docSetArgumentRefusal(argumentInput, 'address')
+  if (addressRefusal) throw new Error(addressRefusal)
   const scope = address.scope!
   const subject = readDocSubject(flags, address)
   const selectedSpace = await resolveDocWriteSpace('doc set', flag('space'))
   const target = await readDocForWrite(scope, subject, slug!, address.owner, selectedSpace)
-  const missing = missingDocSetArguments({
-    slug,
+  const argumentRefusal = docSetArgumentRefusal({
+    ...argumentInput,
     scope,
-    title,
-    reason,
     creating: target.doc === null,
-  })
-  if (missing.length) {
-    throw new Error(`missing required arguments: ${missing.join(', ')}\nrun: ${DOC_SET_COMMAND}`)
-  }
+  }, 'write')
+  if (argumentRefusal) throw new Error(argumentRefusal)
   const resolvedReason = reason!
   const effectiveTitle = effectiveDocSetTitle(title, target.doc?.title)
   const resolvedTitle = effectiveTitle!

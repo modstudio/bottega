@@ -509,6 +509,16 @@ describe('canon current reference rules', () => {
 
   test('script references require a package script only in prose', () => {
     expect(
+      inputRules('bun run absent', 'canon/reference-script', {
+        packageScripts: ['check'],
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        rule: 'canon/reference-script',
+        message: 'package script absent is not defined',
+      }),
+    ])
+    expect(
       inputRules('run `bun run check`\n```sh\nnpm run check\n```', 'canon/reference-script', {
         packageScripts: ['check'],
       }),

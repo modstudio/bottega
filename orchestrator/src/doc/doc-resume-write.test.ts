@@ -192,6 +192,16 @@ describe('open resume write decision', () => {
     expect(violations(brief(['NEXT ACTION: continue', 'cat /tmp/out']))).toHaveLength(1)
   })
 
+  test('does not exempt scratch paths in prose that merely mentions a remote command', () => {
+    for (const line of [
+      'The fly project stores /tmp/out locally',
+      'Use /tmp/out after discussing ssh access',
+      'The ssh plan leaves /tmp/out on this machine',
+    ]) {
+      expect(violations(brief(['NEXT ACTION: continue', line]))).toHaveLength(1)
+    }
+  })
+
   test('returns all violations together', () => {
     const body = `---\nstatus: open\nepic:\nproject:\nwritten:\n---\n\n/tmp/a /private/tmp/b /var/folders/c notes/scratchpad/d /state/orchestrator/runs/e\n`
     expect(violations(body).map(({ offendingText }) => offendingText)).toEqual([

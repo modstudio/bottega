@@ -37,7 +37,7 @@ import {
 } from './doc-commands.ts'
 import { parseResumeFrontmatter } from './doc-resume-frontmatter.ts'
 import { selectDocWriteTree } from './doc-write-tree.ts'
-import { docSubjects, restoreDoc, setDoc as writeDoc } from './docs.ts'
+import { docSubjects, restoreDoc, setDoc as writeDoc, signedInDocOwner } from './docs.ts'
 
 const listPairs = () =>
   db()
@@ -664,6 +664,28 @@ describe('scoped operator docs', () => {
       }),
     ])
     expect((await command(['doc', 'warnings', '--scope', 'machine'])).out).toBe('warnings: none')
+  })
+
+  test(`${PLATFORM_SLUG} doc warnings --user uses the resolved owner address`, async () => {
+    const owner = await signedInDocOwner()
+    const stored = await writeDoc({
+      scope: 'canon',
+      subject: null,
+      owner,
+      slug: '.agents/rules/user-warning.md',
+      title: 'User warning',
+      body: '---\ndescription: User warning\n---\n\nCurrent rule.\n',
+      reason: 'seed owned warning fixture',
+      allowCanonBootstrap: true,
+      collectCanonLintInput,
+    })
+    db()
+      .query('UPDATE doc SET body=? WHERE record_id=?')
+      .run('This is no longer required.', stored.record_id)
+
+    const result = await command(['doc', 'warnings', '--user'])
+    expect(result.code).toBe(0)
+    expect(result.out).toContain('canon/_/.agents/rules/user-warning.md:1')
   })
 
   test(`${PLATFORM_SLUG} doc history, diff, and restore operate on revisions without rewinding`, async () => {

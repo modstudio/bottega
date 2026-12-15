@@ -23,7 +23,6 @@ import { db } from '../database/db.ts'
 import { projects, retireProject, upsertProject } from '../project/projects.ts'
 import { rememberHostedRecord } from '../record/install-binding-write.ts'
 import { docReferenceTargetProjects } from './doc-lint-adapter.ts'
-import { MISSING_HOSTED_REVISION_REMEDY } from './doc-write-allowed.ts'
 import {
   consumeDoc as consumeDocument,
   docsForRun,
@@ -323,7 +322,7 @@ describe('scoped operator docs', () => {
     ).rejects.toThrow(
       "this row's latest revision is missing, so its revision cannot be checked\n" +
         'refusal: doc.missing-hosted-revision\n' +
-        MISSING_HOSTED_REVISION_REMEDY,
+        `cleared by: no command repairs a single missing revision row; file the defect with '${PLATFORM_SLUG} note new --project ${PLATFORM_SLUG}' naming the document address, then the hosted record's owner must restore it before the write can pass`,
     )
   })
 

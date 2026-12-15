@@ -17,6 +17,10 @@ test('new documents default delivery to inject', () => {
   expect(storedDocDelivery(machine)).toBe('inject')
 })
 
+test('new articles default delivery to demand', () => {
+  expect(storedDocDelivery({ ...machine, kind: 'article' })).toBe('demand')
+})
+
 test('canon and settings delivery is derived instead of trusting the client', () => {
   expect(
     storedDocDelivery({

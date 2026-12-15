@@ -24,7 +24,7 @@ function removalRefusalForView(input: {
 }): string | null {
   const project = input.subject ? projectByName(input.subject) : null
   const root =
-    project && input.selectedTree?.project?.name === project.name
+    project && input.selectedTree?.project.name === project.name
       ? input.selectedTree.root
       : project?.path
   const tree = root ? input.collectCanonLintInput(root) : undefined

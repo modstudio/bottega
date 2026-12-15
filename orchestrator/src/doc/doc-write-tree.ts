@@ -41,7 +41,7 @@ export async function withDocWriteTreeRemedy<T>(
         error.message.startsWith('refusing doc '))
     ) {
       throw new Error(
-        `${error.message}; judged against ${tree.root}; pass ${cwdParameter} <checkout> to validate against another checkout${tree.project?.name ? ` of ${tree.project.name}` : ''}`,
+        `${error.message}; judged against ${tree.root}; pass ${cwdParameter} <checkout> to validate against another checkout${tree.project.name ? ` of ${tree.project.name}` : ''}`,
       )
     }
     throw error

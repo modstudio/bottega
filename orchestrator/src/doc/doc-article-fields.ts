@@ -16,6 +16,7 @@ import type { ContextTaskIdentity } from './doc-context-write.ts'
 import type { DocGenerator } from './doc-generator.ts'
 import type { Doc, DocRevision } from './doc-read-store.ts'
 import {
+  articleCreateRequirementsRefusal,
   articleFieldRefusal,
   type CanonWriteTree,
   refuseArticleDelivery,
@@ -132,11 +133,10 @@ export function resolveLocalDocArticleFields(
     checkedAgainstCommit,
   })
   if (refusal) throw new Error(refusal)
-  if (!prior && kind === 'article' && input.audiences === undefined) {
-    throw new Error(
-      `unmet article create requirements: --audience\nretry with: ${PLATFORM_SLUG} doc set ${input.slug} --scope ${input.scope}${input.subject === null ? '' : ` --subject ${input.subject}`} --kind article --delivery demand --audience <audience> --title <title> --reason <reason> (--file <file> | body on stdin)`,
-    )
-  }
+  const createRefusal = !prior
+    ? articleCreateRequirementsRefusal({ ...input, kind })
+    : null
+  if (createRefusal) throw new Error(createRefusal)
   return { form, articleSubject, relatedSubjects, sourceFiles, checkedAgainstCommit, summary }
 }
 

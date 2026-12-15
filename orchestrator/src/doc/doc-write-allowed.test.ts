@@ -394,6 +394,7 @@ describe('decideDocRevisionWrite', () => {
 
   test('revision refusals name the refused verb and every argument needed to retry', () => {
     const cases = [
+      ['create', 'set', ['revision-test', '--scope canon', '--expect revision-2']],
       ['set', 'set', ['revision-test', '--scope canon', '--expect revision-2']],
       ['consume', 'consume', ['revision-test', '--scope canon', '--expect revision-2']],
       ['delete', 'rm', ['revision-test', '--scope canon', '--expect revision-2']],
