@@ -58,7 +58,7 @@ export function spareStartRenderValues(
     return {
       spareStartHour: 0,
       spareStartMinute: 0,
-      spareSkipReason: `spare.start_time is not HH:MM — run ${PLATFORM_SLUG} machine config set spare.start_time HH:MM`,
+      spareSkipReason: `spare.start_time is not HH:MM — run ${PLATFORM_SLUG} config set spare.start_time HH:MM`,
     }
   }
 }

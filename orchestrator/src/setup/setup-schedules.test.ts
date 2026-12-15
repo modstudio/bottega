@@ -193,7 +193,7 @@ test('malformed spare start time skips only the spare schedule with the clearing
     values,
   )
   expect(plan.find(({ label }) => label === 'com.user.orch-spare')?.skipReason).toBe(
-    `spare.start_time is not HH:MM — run ${PLATFORM_SLUG} machine config set spare.start_time HH:MM`,
+    `spare.start_time is not HH:MM — run ${PLATFORM_SLUG} config set spare.start_time HH:MM`,
   )
   expect(plan.filter(({ skipReason }) => skipReason).map(({ label }) => label)).toEqual([
     'com.user.orch-spare',

@@ -44,7 +44,7 @@ test('a worker record client refuses an unset hub address with the machine confi
     process.env.BOTTEGA_CONFIG_HOME = root
     delete process.env.BOTTEGA_HOSTED_URL
     expect(() => createWorkerRecordClient({ recordApiBaseUrl: 'https://record-api.test' })).toThrow(
-      'machine config set hub.url <address>',
+      'config set hub.url <address>',
     )
   } finally {
     if (previousConfigHome === undefined) delete process.env.BOTTEGA_CONFIG_HOME

@@ -39,14 +39,14 @@ test('a tunnel deploy adds its unconfigured remedy when the app is empty', () =>
   expect(
     recordTunnelFailure('Failed to connect', { tunnelApp: '', requiresTunnel: true }, 'darwin'),
   ).toBe(
-    `Failed to connect\nrecord tunnel is unconfigured; run ${PLATFORM_SLUG} machine config set --machine record.tunnel_app <fly-app>, then re-run ops/install.sh to install com.user.record-tunnel`,
+    `Failed to connect\nrecord tunnel is unconfigured; run ${PLATFORM_SLUG} config set --machine record.tunnel_app <fly-app>, then re-run ops/install.sh to install com.user.record-tunnel`,
   )
 })
 
 test('a Linux tunnel deploy names the machine setup installer', () => {
   const remedy = recordTunnelUnconfiguredRemedy('linux')
   expect(remedy).toBe(
-    `run ${PLATFORM_SLUG} machine config set --machine record.tunnel_app <fly-app>, then re-run ${PLATFORM_SLUG} machine setup apply to install record-tunnel.service`,
+    `run ${PLATFORM_SLUG} config set --machine record.tunnel_app <fly-app>, then re-run ${PLATFORM_SLUG} machine setup apply to install record-tunnel.service`,
   )
 })
 

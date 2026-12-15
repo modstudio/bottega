@@ -299,7 +299,7 @@ test('invalid snapshot retention refuses before quiesce or provider calls', asyn
         wait: async () => {},
       },
     ),
-  ).rejects.toThrow(`${PLATFORM_SLUG} machine config set --machine machine.sleep.keep_snapshots 2`)
+  ).rejects.toThrow(`${PLATFORM_SLUG} config set --machine machine.sleep.keep_snapshots 2`)
   expect(quiesced).toBe(false)
   expect(calls).toEqual([])
 })

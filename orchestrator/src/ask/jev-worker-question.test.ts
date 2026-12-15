@@ -387,7 +387,7 @@ describe('Jev worker-question apply path', () => {
           jev_error: string
         }
       ).jev_error,
-    ).toContain(`${PLATFORM_SLUG} machine config set jev.confidence_threshold`)
+    ).toContain(`${PLATFORM_SLUG} config set jev.confidence_threshold`)
   })
 
   test('a rulings resolver failure is recorded and escalates', async () => {

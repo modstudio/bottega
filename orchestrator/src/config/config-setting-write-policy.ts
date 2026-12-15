@@ -23,7 +23,7 @@ export function assertConfigSettingWriteAllowed(
   if (operatorOnlyMachineKey(key) && isOrchWorkerProcess(env, pid, inventory)) {
     const machineFlag = isDelegationKey(normalized.key) ? '--machine ' : ''
     throw workerRunUserOnlyRefusal(
-      `${PLATFORM_SLUG} machine config ${normalized.value === undefined ? `delete ${machineFlag}${normalized.key}` : `set ${machineFlag}${normalized.key} ${normalized.value}`}`,
+      `${PLATFORM_SLUG} config ${normalized.value === undefined ? `delete ${machineFlag}${normalized.key}` : `set ${machineFlag}${normalized.key} ${normalized.value}`}`,
     )
   }
   if (value !== undefined && isShipToConfigKey(key) && storedShipToLevel(value) === undefined)

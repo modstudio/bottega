@@ -416,7 +416,7 @@ describe('orch MCP', () => {
         const result = await client.callTool(request)
         expect(result.isError).toBe(true)
         expect((result.content as { text: string }[])[0]!.text).toContain(
-          `use ${PLATFORM_SLUG} machine config set autonomy.ship-to <value>`,
+          `use ${PLATFORM_SLUG} config set autonomy.ship-to <value>`,
         )
       }
     } finally {

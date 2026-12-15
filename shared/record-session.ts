@@ -29,7 +29,7 @@ export type { AsyncSecurityRunner, SecurityRunner } from './keychain.ts'
 const SERVICE = `${PLATFORM_NAME}-record-session`
 const ACCOUNT = 'record'
 const PROBE_ACCOUNT = 'record-probe'
-const FILE_REMEDY = `run ${PLATFORM_SLUG} machine setup, or choose the file keystore directly with ${PLATFORM_SLUG} machine config set --machine machine.keystore file`
+const FILE_REMEDY = `run ${PLATFORM_SLUG} machine setup, or choose the file keystore directly with ${PLATFORM_SLUG} config set --machine machine.keystore file`
 let memoizedToken: string | null | undefined
 export const UNREADABLE_STAMP = Symbol('unreadable-record-session-stamp')
 export type RecordSessionStamp = string | null | typeof UNREADABLE_STAMP

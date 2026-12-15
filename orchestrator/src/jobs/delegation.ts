@@ -50,7 +50,7 @@ export function harnessDelegationRefusal(
 }
 
 function delegationRemedy(jobClass: DelegationClass, mode: DelegationMode): string {
-  return `${PLATFORM_SLUG} machine config set --machine ${DELEGATION_SETTING_KEYS[jobClass]} ${mode}`
+  return `${PLATFORM_SLUG} config set --machine ${DELEGATION_SETTING_KEYS[jobClass]} ${mode}`
 }
 
 export function noEligibleAgentRefusal(options: {

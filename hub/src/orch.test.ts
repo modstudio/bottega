@@ -125,7 +125,7 @@ test('machine bridge schemas parse the CLI output shapes', () => {
   })
 })
 
-test('the machine config list schema accepts autonomy and delegation rows together', () => {
+test('the config list schema accepts autonomy and delegation rows together', () => {
   const root = mkdtempSync(join(tmpdir(), `${PLATFORM_SLUG}-hub-machine-config-`))
   try {
     const env = { BOTTEGA_CONFIG_HOME: root }

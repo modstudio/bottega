@@ -377,7 +377,7 @@ describe('ship-to workflow composition', () => {
         unavailableReason: 'record service offline',
       },
     }
-    const expected = `hosted autonomy settings could not be read: record service offline; retry when the hosted record is reachable, or set the level for this machine with ${PLATFORM_SLUG} machine config set --machine autonomy.ship-to <level>`
+    const expected = `hosted autonomy settings could not be read: record service offline; retry when the hosted record is reachable, or set the level for this machine with ${PLATFORM_SLUG} config set --machine autonomy.ship-to <level>`
 
     expect(() =>
       composeWorkflow('ship-to-fixture', 'fixture', undefined, {}, d, {}, autonomy),

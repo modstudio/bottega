@@ -163,7 +163,7 @@ function shipToFact(
   }
   if (autonomy.shipTo.complete === false)
     throw new Error(
-      `hosted autonomy settings could not be read: ${autonomy.shipTo.unavailableReason}; retry when the hosted record is reachable, or set the level for this machine with ${PLATFORM_SLUG} machine config set --machine autonomy.ship-to <level>`,
+      `hosted autonomy settings could not be read: ${autonomy.shipTo.unavailableReason}; retry when the hosted record is reachable, or set the level for this machine with ${PLATFORM_SLUG} config set --machine autonomy.ship-to <level>`,
     )
   const rungs = project.settings.release?.rungs ?? []
   const depthFlag = validatedDepthFlag(rungs, args.depth, project.name)

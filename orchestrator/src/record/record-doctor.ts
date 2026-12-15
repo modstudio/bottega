@@ -104,7 +104,7 @@ export type RecordDoctorFacts = {
   recordCacheChecks?: readonly RecordDoctorCheck[]
 }
 
-const API_CONFIGURATION_REMEDY = `run \`${PLATFORM_SLUG} machine config set record.api_url <address>\``
+const API_CONFIGURATION_REMEDY = `run \`${PLATFORM_SLUG} config set record.api_url <address>\``
 export function recordDoctorExitCode(checks: readonly RecordDoctorCheck[]): 0 | 1 {
   return checks.some((check) => check.status === 'fail') ? 1 : 0
 }

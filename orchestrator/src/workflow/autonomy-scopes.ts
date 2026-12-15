@@ -150,7 +150,7 @@ function withHostedWarnings(
 function validateSessionAutonomy(session: AutonomySettings): void {
   if (session.shipTo === undefined) return
   throw new Error(
-    `ship to is operator-owned and cannot be set at session scope; use ${PLATFORM_SLUG} machine config set autonomy.ship-to <value>`,
+    `ship to is operator-owned and cannot be set at session scope; use ${PLATFORM_SLUG} config set autonomy.ship-to <value>`,
   )
 }
 

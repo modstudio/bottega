@@ -49,7 +49,7 @@ test('refuses malformed, duplicate and out-of-range declarations with the config
     'a=gx10:1080,b=hetzner:1080',
   ]) {
     expect(() => parseTunnels(value)).toThrow('machine.tunnels')
-    expect(() => parseTunnels(value)).toThrow(`${PLATFORM_SLUG} machine config set machine.tunnels`)
+    expect(() => parseTunnels(value)).toThrow(`${PLATFORM_SLUG} config set machine.tunnels`)
   }
 })
 

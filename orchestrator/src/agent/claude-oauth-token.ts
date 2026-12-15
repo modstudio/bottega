@@ -55,7 +55,7 @@ export function claudeTokenChoice(settingValue: string): ClaudeTokenChoice {
   const problem = claudeTokenNameProblem(settingValue, path)
   if (problem)
     throw new Error(
-      `machine.claude_token ${settingValue} cannot name a token: ${problem}; choose another with ${PLATFORM_SLUG} machine config set machine.claude_token <name> --machine`,
+      `machine.claude_token ${settingValue} cannot name a token: ${problem}; choose another with ${PLATFORM_SLUG} config set machine.claude_token <name> --machine`,
     )
   return { kind: 'named', name: settingValue, path }
 }

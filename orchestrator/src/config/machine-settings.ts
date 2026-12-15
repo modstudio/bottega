@@ -63,7 +63,7 @@ export function deleteMachineEntry(key: string, env: ConfigEnvironment = process
         `refusing machine config key ${key}: accepted families are machine catalogue keys and autonomy.*`,
         {
           kind: 'edit',
-          text: `use a machine catalogue key or an autonomy.* key; inspect machine keys with \`${PLATFORM_SLUG} machine config list --machine\``,
+          text: `use a machine catalogue key or an autonomy.* key; inspect machine keys with \`${PLATFORM_SLUG} config list --machine\``,
         },
       ),
     )

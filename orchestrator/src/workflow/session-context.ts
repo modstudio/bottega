@@ -23,7 +23,7 @@ import { resolveProjectAutonomy } from './autonomy-scopes.ts'
 import { readSessionContextCache } from './session-context-cache.ts'
 import { showResolvedStepCatalogue } from './step-catalogue.ts'
 
-const AUTONOMY_SETTER = `${PLATFORM_SLUG} machine config set`
+const AUTONOMY_SETTER = `${PLATFORM_SLUG} config set`
 
 export type ArchitectSessionContext =
   | { registered: false }

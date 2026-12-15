@@ -169,7 +169,7 @@ test('a registered project reports rulings and one value when a stage agrees', a
   expect(plan).toMatchObject({ agreed: true, value: 'review', scope: 'project' })
   const text = slice.text as string
   expect(text).toStartWith(
-    `Autonomy for session-context-agree, resolved now from ${PLATFORM_NAME}; change it with ${PLATFORM_SLUG} machine config set`,
+    `Autonomy for session-context-agree, resolved now from ${PLATFORM_NAME}; change it with ${PLATFORM_SLUG} config set`,
   )
   expect(text).toContain('rulings: user (project)')
   expect(text).toContain('plan: review (project)')

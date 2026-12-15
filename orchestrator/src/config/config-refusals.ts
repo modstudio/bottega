@@ -4,39 +4,6 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import { RefusalError } from '../refusal-error.ts'
 
-/** The refusal for `--machine` combined with `--space` on set, get or list. */
-export function machineAndSpaceExclusiveRefusal(verb: 'set' | 'get' | 'list'): RefusalError {
-  return new RefusalError(
-    refusal(
-      'config.machine-with-space',
-      `refusing machine config ${verb}: --machine cannot be combined with --space`,
-      { kind: 'edit', text: 'pass only one of --machine or --space' },
-    ),
-  )
-}
-
-/** The refusal for `--machine` combined with `--space` or `--expect` on delete. */
-export function machineDeleteWithSpaceOrExpectRefusal(): RefusalError {
-  return new RefusalError(
-    refusal(
-      'config.machine-delete-with-space-or-expect',
-      'refusing machine config delete: --machine cannot be combined with --space or --expect',
-      { kind: 'edit', text: 'drop --space and --expect when passing --machine' },
-    ),
-  )
-}
-
-/** The refusal for `--space` passed without a slug; `retryCommand` is the full command that names one. */
-export function spaceSlugRequiredRefusal(verb: string, retryCommand: string): RefusalError {
-  return new RefusalError(
-    refusal(
-      'config.space-slug-required',
-      `refusing machine config ${verb}: --space requires a slug`,
-      { kind: 'edit', text: `retry with a slug: ${retryCommand}` },
-    ),
-  )
-}
-
 /** The refusal for a user-only machine config write attempted from an orchestrator worker run; `command` is what the user runs. */
 export function workerRunUserOnlyRefusal(command: string): RefusalError {
   return new RefusalError(
@@ -56,7 +23,7 @@ export function configKeyFamilyRefusal(key: string): RefusalError {
       `refusing config key ${key}: accepted registered setting key families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd; configuration value paths have two or three lower-case slug segments separated by /`,
       {
         kind: 'edit',
-        text: `use a key from an accepted family; ${PLATFORM_SLUG} machine config list --machine names the machine keys`,
+        text: `use a key from an accepted family; ${PLATFORM_SLUG} config list --machine names the machine keys`,
       },
     ),
   )
@@ -83,7 +50,7 @@ export function displayTimezoneInvalidRefusal(key: string, value: string): Refus
   return new RefusalError(
     refusal('config.timezone-invalid', `refusing ${key} ${value}: not an IANA time zone`, {
       kind: 'edit',
-      text: `pass an IANA time zone, e.g. ${PLATFORM_SLUG} machine config set ${key} America/New_York`,
+      text: `pass an IANA time zone, e.g. ${PLATFORM_SLUG} config set ${key} America/New_York`,
     }),
   )
 }

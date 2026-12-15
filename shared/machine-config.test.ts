@@ -420,7 +420,7 @@ describe('machine config resolution', () => {
       const config = join(root, 'config')
       const env = { HOME: root, [CONFIG_HOME_ENV]: config }
       expect(() => setMachineValue('machine.id', 'work-laptop', env)).toThrow(
-        `refusing machine config key machine.id: value must be a UUID\nrefusal: machine-config.value-invalid\ncleared by: write a valid value with ${PLATFORM_SLUG} machine config set --machine machine.id <uuid>`,
+        `refusing machine config key machine.id: value must be a UUID\nrefusal: machine-config.value-invalid\ncleared by: write a valid value with ${PLATFORM_SLUG} config set --machine machine.id <uuid>`,
       )
       expect(() => readFileSync(join(config, 'machine.toml'), 'utf8')).toThrow()
     } finally {
@@ -436,7 +436,7 @@ describe('machine config resolution', () => {
       mkdirSync(config)
       writeFileSync(join(config, 'machine.toml'), '[delegation]\nreview = "sometimes"\n')
       expect(() => readDelegationSettings(env)).toThrow(
-        `key delegation.review must be one of external, harness; cleared by: ${PLATFORM_SLUG} machine config set --machine delegation.review external`,
+        `key delegation.review must be one of external, harness; cleared by: ${PLATFORM_SLUG} config set --machine delegation.review external`,
       )
       setMachineValue('delegation.review', 'harness', env)
       expect(readDelegationSettings(env)['delegation.review']).toBe('harness')
