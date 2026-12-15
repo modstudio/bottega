@@ -102,9 +102,7 @@ export function productionResolveCheckout(
     : undefined
   const recordedLandingTip = landing.recordedTip
   const headIsRecordedTipOrAncestor = Boolean(
-    headCommit &&
-      recordedLandingTip &&
-      commitIsAncestorOfAnyRef(headCommit, [recordedLandingTip]),
+    headCommit && recordedLandingTip && commitIsAncestorOfAnyRef(headCommit, [recordedLandingTip]),
   )
   const landingIsOnTrunk = Boolean(
     landingCommitAvailable && commitIsAncestorOfAnyRef(landingCommit, trunkRefs),

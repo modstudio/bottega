@@ -11,6 +11,17 @@ import { targetGitEnvironment } from '../git/git-environment.ts'
 export type PullRequestProcessResult = { exitCode: number; stdout: string; stderr: string }
 type CommandSpawn = typeof startBoundedSync
 
+export function pullRequestCommandFailure(label: string, detail: string): Error {
+  return new Error(
+    renderRefusal(
+      refusal('pull-request.command-failed', `${label} failed: ${detail}`, {
+        kind: 'edit',
+        text: 'restore GitHub and repository access, then rerun the command',
+      }),
+    ),
+  )
+}
+
 export function runPullRequestCommand(
   cwd: string,
   argv: string[],
@@ -44,18 +55,7 @@ export function successfulPullRequestCommand(
     }
   })
   if (result.exitCode !== 0)
-    throw new Error(
-      renderRefusal(
-        refusal(
-          'pull-request.command-failed',
-          `${label} failed: ${result.stderr || `exit ${result.exitCode}`}`,
-          {
-            kind: 'edit',
-            text: 'restore GitHub and repository access, then rerun the command',
-          },
-        ),
-      ),
-    )
+    throw pullRequestCommandFailure(label, result.stderr || `exit ${result.exitCode}`)
   return result.stdout
 }
 
