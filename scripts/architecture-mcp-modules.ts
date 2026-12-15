@@ -112,8 +112,8 @@ export const mcpModules: McpModule[] = [
     './mcp.ts',
   ]),
   module('orchestrator/src/mcp/mcp-workflow-context-tools.ts', [
-    // Validates the for_override code against the passable override codes.
-    '../refusal-override/refusal-override-policy.ts',
+    // The for_override value schema and the user-binding refusal, owned by the binding module.
+    '../refusal-override/override-binding.ts',
     '@modelcontextprotocol/server',
     'zod',
     '../../../shared/record-shape.ts',
@@ -170,8 +170,8 @@ export const mcpModules: McpModule[] = [
     '../../../shared/bounded-process.ts',
   ]),
   module('orchestrator/src/mcp/mcp-operator-tools.ts', [
-    // Validates the for_override code against the passable override codes.
-    '../refusal-override/refusal-override-policy.ts',
+    // The for_override value schema and the user-binding refusal, owned by the binding module.
+    '../refusal-override/override-binding.ts',
     '@modelcontextprotocol/sdk/server/mcp.js',
     'zod',
     '../../../shared/docs.ts',

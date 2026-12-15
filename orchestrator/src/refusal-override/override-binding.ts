@@ -5,7 +5,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type Refusal, refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { isPassableRefusalCode, type PassableRefusalCode } from './refusal-override-policy.ts'
 
-export const FOR_OVERRIDE_FLAG = '--for-override'
+const FOR_OVERRIDE_FLAG = '--for-override'
 
 /** The one shape of a `for_override` value on every surface: a refusal code an override can pass. */
 export const forOverrideCodeSchema = z
@@ -30,7 +30,7 @@ export function requireForOverrideCode(value: string): PassableRefusalCode {
 }
 
 /** A binding records which code a user ruling was given for, so it needs a ruling the user gave. */
-export function bindingNeedsUserRefusal(
+function bindingNeedsUserRefusal(
   code: string | null | undefined,
   userRuled: boolean,
 ): Refusal | null {
