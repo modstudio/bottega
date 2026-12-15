@@ -3,10 +3,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { missingCommitFixture, unrelatedCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import { db } from '../database/db.ts'
-import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { latestArchitectRead } from '../review/review-read.ts'
 import {
   chooseSinceReadBound,
+  isAncestorOrThrow,
   readRunDiffSource,
   runDiffCommand,
   unchangedSinceReadMessage,
