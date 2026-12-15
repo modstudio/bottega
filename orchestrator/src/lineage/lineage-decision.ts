@@ -34,7 +34,7 @@ export type TrunkForkPointFacts = {
 export type LineageAnswer =
   | { answer: 'covered'; relation: LineageRelation['kind']; reason: string }
   | { answer: 'not-covered'; relation: LineageRelation['kind']; reason: string }
-  | (CannotTell & {
+  | (Omit<CannotTell, 'kind'> & {
       answer: 'cannot-tell'
       relation: 'cannot-tell'
     })
