@@ -130,6 +130,26 @@ test('a hosted read returns the hosted row and never the local mirror', async ()
   ])
 })
 
+test('a hosted read resolves a parent slug from its record id', async () => {
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  const parentId = newRecordId()
+  const childId = newRecordId()
+  const client = createMemoryRecordApiClient()
+  installRecordApiClient({
+    ...client,
+    listDocs: async () => ({
+      items: [hostedRow({ id: childId, slug: 'child', parentId })],
+      nextCursor: null,
+    }),
+    getDoc: async (id) => hostedRow({ id, slug: 'parent' }),
+  })
+
+  await expect(readDoc('global', null, 'child')).resolves.toMatchObject({
+    parent_record_id: parentId,
+    parent_slug: 'parent',
+  })
+})
+
 test('a hosted single read refuses a row returned for a different slug', async () => {
   process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
   const client = createMemoryRecordApiClient()
@@ -397,6 +417,7 @@ test('hosted reorder validates against authoritative siblings when the local mir
       ],
       nextCursor: null,
     }),
+    getDoc: async (id) => hostedRow({ id, slug: 'parent' }),
     reorderDocs: async ({ orderedIds }) => {
       writes.push(orderedIds)
       return { orderedIds }
