@@ -42,6 +42,7 @@ import { missingPrunableWorktrees } from '../worktree/worktree-porcelain.ts'
 import { observeCollectorLegFailures } from './collector-leg-conditions.ts'
 import { treeDatabaseConnectionConditions } from './database-connection-conditions.ts'
 import { hostPressureObservation, persistedHostPressureDetail } from './host-pressure-conditions.ts'
+import { observeBoardWatch } from './monitor-board-watch.ts'
 import { branchInventoryDecision, branchMonitorConditions } from './monitor-branches.ts'
 import { observeProjectCanonDrift } from './monitor-canon-drift.ts'
 import { monitorCanonSummary } from './monitor-canon-summary.ts'
@@ -645,6 +646,17 @@ function appendObserved(
   for (const kind of observation.unobservedKinds) unobserved.add(kind)
 }
 
+async function appendServiceObservations(
+  conditions: MonitorCondition[],
+  errors: string[],
+  unobserved: Set<StandingConditionUnobservedKind>,
+  database: Database,
+  clock: number,
+): Promise<void> {
+  appendObserved(conditions, errors, unobserved, await observeRecordTunnel())
+  appendObserved(conditions, errors, unobserved, observeBoardWatch(database, clock))
+}
+
 export async function monitor(
   trigger: 'invoked' | 'backstop' = 'invoked',
   clock = Date.now(),
@@ -700,8 +712,7 @@ export async function monitor(
   conditions.push(...idleRunConditions(clock))
   conditions.push(...stalledRunConditions(clock))
   conditions.push(...completedRunConditions(database, clock))
-  const recordTunnel = await observeRecordTunnel()
-  appendObserved(conditions, errors, unobservedStandingKinds, recordTunnel)
+  await appendServiceObservations(conditions, errors, unobservedStandingKinds, database, clock)
 
   const closeOuts = terminalCloseOutRuns(database)
   for (const run of closeOuts)
