@@ -2,7 +2,7 @@
 /** Guards local branch mutations against case-confusable refs. */
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
-import { refusal } from '../../../shared/refusal.ts'
+import { refusal, renderRefusalLine } from '../../../shared/refusal.ts'
 import { db } from '../database/db.ts'
 import { git, targetGitEnvironment } from '../git/git-environment.ts'
 import { RefusalError } from '../refusal-error.ts'
@@ -166,6 +166,8 @@ export function restoreBranch(
       return { ok: false, error: `branch already exists at ${observation.exactTip}` }
     }
   } catch (error) {
+    if (error instanceof RefusalError)
+      return { ok: false, error: renderRefusalLine(error.refusalDetail) }
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
   const ref = `refs/heads/${branch}`

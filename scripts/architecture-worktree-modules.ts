@@ -21,7 +21,6 @@ export const worktreeModules: WorktreeModule[] = [
     '../git/git-environment.ts',
     '../run/run-status.ts',
     './ref-guard-refusals.ts',
-    './ref-guard-refusals.ts',
     './ref-guard-runtime.ts',
     './resource-claims.ts',
     './worker-hooks.ts',

@@ -5,6 +5,9 @@ import { RefusalError } from '../refusal-error.ts'
 
 const RETRY_AFTER_REMOVAL = 'then start the run again'
 
+const inspectAndRemove = (installed: string): string =>
+  `inspect ${installed}, remove it yourself once it holds nothing you need, ${RETRY_AFTER_REMOVAL}`
+
 /** The refusal for a ref guard hooks directory whose installed hook does not verify. */
 export function refGuardUnverifiedHooksRefusal(hookDir: string): RefusalError {
   return new RefusalError(
@@ -83,7 +86,7 @@ export function refGuardHookReplaceRefusal(installed: string, target: string): R
       `refusing to replace existing shared ref guard hook ${installed} (resolves to ${target})`,
       {
         kind: 'edit',
-        text: `inspect ${installed}, remove it yourself once it holds nothing you need, ${RETRY_AFTER_REMOVAL}`,
+        text: inspectAndRemove(installed),
       },
     ),
   )
@@ -97,7 +100,7 @@ export function refGuardHookUnrecognizedRefusal(installed: string): RefusalError
       `refusing to replace unrecognized shared ref guard hook ${installed}`,
       {
         kind: 'edit',
-        text: `inspect ${installed}, remove it yourself once it holds nothing you need, ${RETRY_AFTER_REMOVAL}`,
+        text: inspectAndRemove(installed),
       },
     ),
   )
