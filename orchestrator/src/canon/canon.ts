@@ -369,10 +369,7 @@ async function buildPack(job: string, cwd: string, budgetBytes: number): Promise
   ])
   const withRevisions = selected.map((doc: Doc & { revision_id?: string }) => {
     const revisionId = doc.revision_id ?? doc.revision
-    if (revisionId == null)
-      throw new Error(
-        `doc ${doc.scope}/${doc.subject ?? '_'}/${doc.slug} has no revision; refusing canon`,
-      )
+    if (revisionId == null) throw docWithoutRevision(doc)
     return { doc, revisionId }
   })
   return assemblePack({
@@ -573,6 +570,18 @@ function uncheckedRootMessage(doc: Pick<Doc, 'scope' | 'subject'>): string {
     ? `unchecked: project ${doc.subject} is not registered on this machine`
     : `unchecked: canon validation requires the ${PLATFORM_NAME} source checkout`
 }
+
+const docWithoutRevision = (doc: { scope: string; subject: string | null; slug: string }) =>
+  new RefusalError(
+    refusal(
+      'canon.doc-without-revision',
+      `doc ${doc.scope}/${doc.subject ?? '_'}/${doc.slug} has no revision; refusing canon`,
+      {
+        kind: 'edit',
+        text: `give the doc a revision by writing it again with \`${PLATFORM_SLUG} doc set --scope ${doc.scope}${doc.subject ? ` --subject ${doc.subject}` : ''} ${doc.slug} --file <body file>\``,
+      },
+    ),
+  )
 
 export async function findingsForPack(
   pack: Pack,

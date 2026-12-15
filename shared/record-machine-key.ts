@@ -50,7 +50,18 @@ export function writeRecordMachineKey(
       ),
     )
   if (readRecordMachineKey(environment, runner))
-    throw new Error('record machine key already exists; refusing to overwrite it')
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'record-machine-key.already-exists',
+          'record machine key already exists; refusing to overwrite it',
+          {
+            kind: 'edit',
+            text: 'keep the existing record machine key, or rotate it deliberately by calling replaceRecordMachineKey with the new key',
+          },
+        ),
+      ),
+    )
   if (!useFile(environment)) {
     writeKeychainItem(SERVICE, ACCOUNT, key, runner)
     return

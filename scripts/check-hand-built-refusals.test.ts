@@ -47,12 +47,26 @@ test('passes refusals built with refusal() and ordinary errors', () => {
       [
         "throw new Error(renderRefusal(refusal('area.condition', 'refusing x', { kind: 'edit', text: 'edit y' })))",
         "throw new Error('could not read the file')",
-        "throw new Error('the refusing party')",
         'throw new Error(message)',
       ].join('\n'),
     ),
   )
   expect(found).toEqual([])
+})
+
+test('counts "refusing" anywhere in the message by word, and not inside a longer word', () => {
+  const found = handBuiltRefusals(
+    file(
+      [
+        "throw new Error('doc has no revision; refusing canon')",
+        'throw new Error(`worktree ${root} is recorded twice; refusing to refresh`)',
+        "throw new Error('a ' + 'refusing' + ' b')",
+        "throw new Error('the unrefusing party')",
+        "throw new Error('refusings are fine')",
+      ].join('\n'),
+    ),
+  )
+  expect(found.map(({ line }) => line)).toEqual([2, 3, 4])
 })
 
 test('skips test and declaration files', () => {

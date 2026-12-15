@@ -3,15 +3,29 @@
 import type { Database } from 'bun:sqlite'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { FROZEN_ENV_NAMES } from '../../../shared/brand.ts'
+import { FROZEN_ENV_NAMES, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { DOC_SCOPES, type DocScope } from '../../../shared/docs.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { db } from '../database/db.ts'
 import { readDocs } from '../doc/doc-authoritative-read.ts'
 import { isDocInjectedForRun } from '../doc/doc-injection.ts'
 import { type Project, projectAmong, projects } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { assertGateFactsFormat, GATE_FACTS_FORMAT_VERSION } from './gate-facts-contract.ts'
 
 export const GATE_FACTS_ENV = FROZEN_ENV_NAMES.gateFacts
+
+const gateDocWithoutRevision = (doc: { scope: string; subject: string | null; slug: string }) =>
+  new RefusalError(
+    refusal(
+      'gate-facts.doc-without-revision',
+      `doc ${doc.scope}/${doc.subject ?? '_'}/${doc.slug} has no revision; refusing gate facts`,
+      {
+        kind: 'edit',
+        text: `give the doc a revision by writing it again with \`${PLATFORM_SLUG} doc set --scope ${doc.scope}${doc.subject ? ` --subject ${doc.subject}` : ''} ${doc.slug} --file <body file>\``,
+      },
+    ),
+  )
 
 type GateFactDoc = {
   recordId: string
@@ -47,9 +61,7 @@ async function collectGateFacts(database: Database = db()): Promise<GateFacts> {
     )
     .map((doc) => {
       if (!doc.revision) {
-        throw new Error(
-          `doc ${doc.scope}/${doc.subject ?? '_'}/${doc.slug} has no revision; refusing gate facts`,
-        )
+        throw gateDocWithoutRevision(doc)
       }
       return {
         recordId: doc.record_id,

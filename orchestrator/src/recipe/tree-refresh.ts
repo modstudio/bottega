@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel, inspectCheckout, resolvedPathsEqual } from '../../../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import {
   moveRegisteredMainCheckout,
   projectMovesInstallation,
@@ -16,6 +17,7 @@ import { git, gitOk, repoRootOf } from '../git/git-environment.ts'
 import { forkPointOrThrow } from '../lineage/lineage-git.ts'
 import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
 import { projectAt, resolvedWorktreeTool } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 import { recipeBrowserHost } from './recipe-browser-host.ts'
@@ -25,6 +27,18 @@ import { loadTrackedRecipe } from './recipe-loader.ts'
 import { phasedRecipeSteps, stepPlaceholders, type TrackedRecipe } from './recipe-schema.ts'
 import { hostExecutableOnPath, runStep, type StepContext } from './recipe-step.ts'
 import { executeTrackedRefreshSteps, type RecipeSnapshot, readSnapshot } from './tracked-recipe.ts'
+
+const worktreeRecordedByManyRoots = (treeRoot: string, roots: readonly string[]) =>
+  new RefusalError(
+    refusal(
+      'tree-refresh.recorded-by-many-roots',
+      `worktree ${treeRoot} is recorded by multiple root runs: ${roots.join(', ')}; refusing to refresh`,
+      {
+        kind: 'edit',
+        text: `release it with \`${PLATFORM_SLUG} tree remove ${treeRoot}\` and cut a fresh worktree with \`${PLATFORM_SLUG} tree create\``,
+      },
+    ),
+  )
 
 export type TreeRefreshDecision =
   | { action: 'fast-forward' }
@@ -337,9 +351,7 @@ function refreshWorktree(target: ReturnType<typeof registeredRefreshTarget>): st
   )
   const roots = recordedChainRootsForWorktree(treeRoot)
   if (roots.length > 1) {
-    throw new Error(
-      `worktree ${treeRoot} is recorded by multiple root runs: ${roots.join(', ')}; refusing to refresh`,
-    )
+    throw worktreeRecordedByManyRoots(treeRoot, roots)
   }
   const owner = roots[0] === undefined ? null : readSnapshot(roots[0])
   requireRefreshSnapshot(loaded.recipe, Boolean(owner?.snapshot), treeRoot)

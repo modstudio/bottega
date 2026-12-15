@@ -33,6 +33,34 @@ export function generateMachineSigningKeyPair(): MachineSigningKeyPair {
   return { privateKey, publicKey: ed25519.getPublicKey(privateKey) }
 }
 
+const machineSigningKeyExists = () =>
+  new Error(
+    renderRefusal(
+      refusal(
+        'machine-signing-key.already-exists',
+        'machine signing key already exists; refusing to overwrite it',
+        {
+          kind: 'edit',
+          text: `keep the existing machine signing key; replacing it makes a new machine identity, which only the user decides and enrolls with \`${machineRecoverCommand('<slug>')}\``,
+        },
+      ),
+    ),
+  )
+
+const machineSigningKeyNotInitialized = () =>
+  new Error(
+    renderRefusal(
+      refusal(
+        'machine-signing-key.not-initialized',
+        'machine signing key is not initialized; refusing to replace it',
+        {
+          kind: 'edit',
+          text: `restore the machine signing key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${machineRecoverCommand('<slug>')}\``,
+        },
+      ),
+    ),
+  )
+
 function decode(value: string): Uint8Array {
   const bytes = new Uint8Array(Buffer.from(value.trim(), 'base64url'))
   if (Buffer.from(bytes).toString('base64url') !== value.trim() || bytes.length !== 32) {
@@ -78,8 +106,7 @@ export function writeMachineSigningKey(
   env: ConfigEnvironment = process.env,
   runner?: SecurityRunner,
 ): void {
-  if (readMachineSigningKey(env, runner))
-    throw new Error('machine signing key already exists; refusing to overwrite it')
+  if (readMachineSigningKey(env, runner)) throw machineSigningKeyExists()
   const encoded = Buffer.from(pair.privateKey).toString('base64url')
   if (useFile(env)) {
     const root = resolveConfigRoot(env)
@@ -106,7 +133,7 @@ export function replaceRevokedMachineSigningKey(
   runner?: SecurityRunner,
 ): void {
   const existing = readMachineSigningKey(env, runner)
-  if (!existing) throw new Error('machine signing key is not initialized; refusing to replace it')
+  if (!existing) throw machineSigningKeyNotInitialized()
   const encoded = Buffer.from(existing.privateKey).toString('base64url')
   if (useFile(env)) {
     const path = machineSigningKeyFilePath(env)

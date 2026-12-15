@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // A refusal is built with `refusal(code, condition, remedy)`, which carries a code and a remedy the
 // other refusal checks can see. `new Error('refusing ...')` is the same refusal with neither, so no
-// check sees it. This counts every such site in production source and ratchets the count down to
+// check sees it. The message counts as a refusal when it says "refusing" as a word anywhere in its
+// literal and template text. This counts every such site in production source and ratchets the count down to
 // zero: a rise fails, and so does a fall nobody recorded in the baseline.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -11,19 +12,20 @@ import { lineOf, productionPath, refusalSourceFiles } from './check-refusal-reme
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const BASELINE_PATH = resolve(ROOT, 'scripts/quality/hand-built-refusals.json')
-const REFUSING = /^refusing/
+const REFUSING = /\brefusing\b/
 
 export type HandBuiltRefusalBaseline = { count: number }
 export type HandBuiltRefusal = { file: string; line: number }
 
-function leadingText(node: ts.Expression | undefined): string | null {
-  if (!node) return null
+function messageText(node: ts.Expression | undefined): string {
+  if (!node) return ''
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text
-  if (ts.isTemplateExpression(node)) return node.head.text
+  if (ts.isTemplateExpression(node))
+    return node.head.text + node.templateSpans.map((span) => span.literal.text).join(' ')
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)
-    return leadingText(node.left)
-  if (ts.isParenthesizedExpression(node)) return leadingText(node.expression)
-  return null
+    return `${messageText(node.left)} ${messageText(node.right)}`
+  if (ts.isParenthesizedExpression(node)) return messageText(node.expression)
+  return ''
 }
 
 export function handBuiltRefusals(files: Readonly<Record<string, string>>): HandBuiltRefusal[] {
@@ -36,7 +38,7 @@ export function handBuiltRefusals(files: Readonly<Record<string, string>>): Hand
         ts.isNewExpression(node) &&
         ts.isIdentifier(node.expression) &&
         node.expression.text === 'Error' &&
-        REFUSING.test(leadingText(node.arguments?.[0]) ?? '')
+        REFUSING.test(messageText(node.arguments?.[0]))
       ) {
         found.push({ file, line: lineOf(source, node) })
       }

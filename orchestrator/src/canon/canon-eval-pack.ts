@@ -1,3 +1,7 @@
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
+
 export const EMPTY_CANON_SHA = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
 export type CanonEvalProject = {
@@ -5,6 +9,18 @@ export type CanonEvalProject = {
   name: string
   path: string
 }
+
+const emptyCanonPack = (projectName: string) =>
+  new RefusalError(
+    refusal(
+      'canon-eval.empty-pack',
+      `canon eval project ${JSON.stringify(projectName)} has no canon; refusing empty pack`,
+      {
+        kind: 'edit',
+        text: `write the project canon with \`${PLATFORM_SLUG} doc set --scope canon --subject <project> <slug>\`, then run the eval again`,
+      },
+    ),
+  )
 
 export function resolveCanonEvalProject(input: {
   requestedProjectName?: string
@@ -31,9 +47,7 @@ export function decideCanonEvalPack(input: {
     )
   }
   if (input.pack.canonBytes === 0 || input.pack.sha256 === EMPTY_CANON_SHA) {
-    throw new Error(
-      `canon eval project ${JSON.stringify(input.project.name)} has no canon; refusing empty pack`,
-    )
+    throw emptyCanonPack(input.project.name)
   }
   return { canonSha: input.pack.sha256 }
 }
