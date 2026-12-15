@@ -13,7 +13,6 @@ import {
 import { STANDARD_OPEN_HOOKS } from '../runtime/store-hooks.ts'
 import { openKeylessCursorsForSession } from './workflow-cursor-list.ts'
 import { database } from './workflow-cursor-test.fixture.ts'
-import { decideReviewOwedCheckout } from './workflow-review-owed-checkout.ts'
 import {
   clearOpenCursorWorktreesAtPath,
   openCursorWorktrees,
@@ -22,6 +21,7 @@ import {
   workflowCursorClaimHandles,
   workflowCursorWorktreeByRecordId,
 } from './workflow-cursor-worktrees.ts'
+import { decideReviewOwedCheckout } from './workflow-review-owed-checkout.ts'
 
 let priorRunId: string | undefined
 let priorDepth: string | undefined
@@ -204,19 +204,16 @@ test('open keyless cursor reader excludes a done cursor and task-bound cursor', 
 })
 
 // DEV-2766 classes A1.2, C3 · bottega#2974 #3012 · flips in slices 4 and 7
-test.failing(
-  'clearing a cursor worktree claim does not silently re-point the gate floor at the main checkout',
-  () => {
-    const decision = decideReviewOwedCheckout({
-      worktreeArg: null,
-      worktreeExists: false,
-      worktreeHead: null,
-      branchArg: 'DEV-2905-work',
-      projectPath: '/projects/main',
-    })
+test.failing('clearing a cursor worktree claim does not silently re-point the gate floor at the main checkout', () => {
+  const decision = decideReviewOwedCheckout({
+    worktreeArg: null,
+    worktreeExists: false,
+    worktreeHead: null,
+    branchArg: 'DEV-2905-work',
+    projectPath: '/projects/main',
+  })
 
-    expect(decision).toEqual({
-      refusal: expect.stringContaining('cannot resolve the cursor branch'),
-    })
-  },
-)
+  expect(decision).toEqual({
+    refusal: expect.stringContaining('cannot resolve the cursor branch'),
+  })
+})

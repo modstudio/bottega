@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
-import { projectByName, upsertProject } from '../project/projects.ts'
+import { type Project, projectByName, upsertProject } from '../project/projects.ts'
 import { dockerHostEvidenceProbe } from '../resources/docker-host-evidence.ts'
 import type { CleanupPresentation } from './cleanup.ts'
 import {
@@ -86,32 +86,6 @@ test('Docker sweep fails and records a nonzero inventory exit', () => {
 
   expect(failed).toBeTrue()
   expect([...inventoryErrors]).toEqual(['docker ps -a inventory unavailable: daemon unavailable'])
-})
-
-// DEV-2766 class C7 · bottega#3675 · flips in slice 5
-test.failing('a branch with no recorded Compose resources skips the docker inventory', () => {
-  const name = `docker-free-${newRecordId()}`
-  upsertProject({
-    recordId: newRecordId(),
-    name,
-    path: join(dir, name),
-    settings: { worktree: {} },
-  })
-  const commands: string[] = []
-  spyOn(Bun, 'spawnSync').mockImplementation(((args: string[]) => {
-    commands.push(args.join(' '))
-    return result('')
-  }) as typeof Bun.spawnSync)
-
-  reclaimSweptDockerResources({
-    dryRun: true,
-    selectedProject: projectByName(name),
-    presentation: presentation([]),
-    inventoryErrors: new Set(),
-    leaked: new Map(),
-  })
-
-  expect(commands).toEqual([])
 })
 
 test('a project-scoped sweep previews reclamation only for that project', () => {
@@ -669,3 +643,32 @@ function result(stdout: string, exitCode = 0, stderr = ''): ReturnType<typeof Bu
     exitedDueToTimeout: false,
   } as ReturnType<typeof Bun.spawnSync>
 }
+
+// DEV-2766 class C7 · bottega#3675 · flips in slice 5
+test.failing('a branch with no recorded Compose resources skips the docker inventory', () => {
+  const name = `docker-free-${newRecordId()}`
+  const selectedProject = {
+    recordId: newRecordId(),
+    name,
+    path: join(dir, name),
+    stack: null,
+    canon: false,
+    retiredAt: null,
+    settings: { worktree: {} },
+  } satisfies Project
+  const commands: string[] = []
+  spyOn(Bun, 'spawnSync').mockImplementation(((args: string[]) => {
+    commands.push(args.join(' '))
+    return result('')
+  }) as typeof Bun.spawnSync)
+
+  reclaimSweptDockerResources({
+    dryRun: true,
+    selectedProject,
+    presentation: presentation([]),
+    inventoryErrors: new Set(),
+    leaked: new Map(),
+  })
+
+  expect(commands).toEqual([])
+})
