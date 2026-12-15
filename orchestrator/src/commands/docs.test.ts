@@ -21,7 +21,7 @@ test('an orchestrator worker cannot hydrate user canon but can check it', () => 
   }
 
   expect(() => assertUserCanonHydrateAllowed(flags(), {}, 300, inventory)).toThrow(
-    `refusing user canon hydrate from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} doc canon hydrate --user`,
+    `refusing doc canon hydrate --user from an orchestrator worker run\nrefusal: canon.user-hydrate-from-worker\ncleared by: ask the user to run ${PLATFORM_SLUG} doc canon hydrate --user`,
   )
   expect(() => assertUserCanonHydrateAllowed(flags('check'), {}, 300, inventory)).not.toThrow()
 })

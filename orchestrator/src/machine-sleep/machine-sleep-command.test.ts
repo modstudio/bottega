@@ -43,7 +43,9 @@ test('dry run refuses before gathering facts when the provider key is absent', a
         },
       }),
     ),
-  ).rejects.toThrow('machine.sleep.provider is not set')
+  ).rejects.toThrow(
+    `refusal: machine-sleep.provider-unset\ncleared by: ${PLATFORM_SLUG} config set --machine machine.sleep.provider hetzner`,
+  )
   expect(gathered).toBe(false)
 })
 

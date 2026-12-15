@@ -2,7 +2,9 @@
 /** Registers the release adapter. Must not own release policy or persistence. */
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { MERGED_WITH_UNRELEASED_RUNG_EXIT_CODE } from '../pull-request/pr-landed-exit-codes.ts'
+import { RefusalError } from '../refusal-error.ts'
 import type { ReleaseAtCommitReport } from '../release/release-at-commit.ts'
 import { releaseProofDecision } from '../release/release-decision.ts'
 import type { ReleaseResult } from '../release/release-service.ts'
@@ -173,7 +175,12 @@ export function register(program: Command): void {
     .allowExcessArguments(false)
     .action(async (options: { write?: boolean }) => {
       if (!options.write)
-        throw new Error(`refusing release rungs: pass --write to generate the file`)
+        throw new RefusalError(
+          refusal('release.rungs-write-required', 'refusing release rungs: no --write was passed', {
+            kind: 'edit',
+            text: `pass --write to generate the file: ${PLATFORM_SLUG} release rungs --write`,
+          }),
+        )
       log(
         `wrote ${(await import('../release/release-rungs.ts')).writeRegisteredReleaseRungs(process.cwd())}`,
       )

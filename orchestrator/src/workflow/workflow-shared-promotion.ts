@@ -1,5 +1,7 @@
 // concern: workflow-shared-promotion
 /** Decides which catalogue spaces follow a shared workflow promotion. */
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 export type WorkflowPromotionVersion = {
   spaceId: string | null
   n: number
@@ -67,11 +69,20 @@ export const sharedPromotionRefusal = (
   target: string,
   reason: string,
   cause?: unknown,
-): Error =>
-  new Error(
-    `refusing shared workflow promotion for "${slug}": ${target} cannot carry the workflow: ${reason}`,
-    { cause },
+): Error => {
+  const error = new RefusalError(
+    refusal(
+      'workflow.shared-promotion-target-blocked',
+      `refusing shared workflow promotion for "${slug}": ${target} cannot carry the workflow: ${reason}`,
+      {
+        kind: 'edit',
+        text: `clear the blocker the reason names in ${target}, then promote the workflow again`,
+      },
+    ),
   )
+  if (cause !== undefined) error.cause = cause
+  return error
+}
 
 const pinsSharedPromotion = (
   spaceId: string | null,

@@ -5,10 +5,12 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
  * Must not know run state, transports, routing, or database mutation.
  */
 
+import { refusal } from '../../../shared/refusal.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import type { CanonSource } from '../contract/contract.ts'
 import { job } from '../jobs/jobs.ts'
 import { projectAt, projectByName, validateStoredProjectSettings } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { childEnv } from '../run/run-process.ts'
 import type { RequiredMcpServer } from './mcp-compatibility.ts'
 import { isMcpMode, MCP_MODE_VALUES, type McpMode } from './mcp-mode.ts'
@@ -286,9 +288,15 @@ export function assertGrokTrustEligible(
     recorded.cwd === cwd &&
     isolatePath === cwd
   if (orchCut || orchIsolate) return
-  throw new Error(
-    `refusing Grok trust for ${cwd}: trust is granted only to trees orchestrator cut; ` +
-      'removed tree paths never recur',
+  throw new RefusalError(
+    refusal(
+      'mcp.grok-trust-uncut-tree',
+      `refusing Grok trust for ${cwd}: trust is granted only to trees orchestrator cut, and removed tree paths never recur`,
+      {
+        kind: 'edit',
+        text: 'run Grok from a worktree that orchestrator cut, not from this path',
+      },
+    ),
   )
 }
 

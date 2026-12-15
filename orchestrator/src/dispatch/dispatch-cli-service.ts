@@ -9,6 +9,7 @@ import {
   readDelegationSettings,
   readMachineValue,
 } from '../../../shared/machine-config.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { isTrackerProtocol, resolveTrackerAgentActions } from '../../../shared/tracker-actions.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import { type Agent, resumePromptByteLimit } from '../agent/agents.ts'
@@ -44,6 +45,7 @@ import {
   requiredMcpServer,
 } from '../mcp/mcp-preflight.ts'
 import { projectAt, projectByName, stackAt } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { reviewFindingMemoryRows } from '../review/rejected-finding-memory.ts'
 import { reviewLensSelectionReasonForDispatch } from '../review/review-lens-dispatch-reason.ts'
 import { reviewLineage } from '../review/review-lineage-store.ts'
@@ -446,8 +448,15 @@ export async function resolveTaskBranchForDispatch(
   const candidate = selectContinuedTaskBranch(candidates, key, branch)
   const compatible = compatibleTaskBranch(cwd, candidate)
   if (!compatible) {
-    throw new Error(
-      `refusing --continue ${branch}: its tip is already contained by the caller checkout`,
+    throw new RefusalError(
+      refusal(
+        'dispatch.continue-tip-contained',
+        `refusing --continue ${branch}: its tip is already contained by the caller checkout`,
+        {
+          kind: 'edit',
+          text: 'run without --continue to start a fresh branch, or continue a branch whose tip the caller checkout does not already contain',
+        },
+      ),
     )
   }
   refuseHeldTaskBranchBeforeDetach(compatible)

@@ -3,6 +3,7 @@
 import { type Command, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
+import { userCanonHydrateWorkerRunRefusal } from '../canon/canon-refusals.ts'
 import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
 import { addRemovedFlags, refuseRemovedFlags } from './removed-flags.ts'
 import { actionCommand, collect, log, optionFlags, values, write, writeStdout } from './support.ts'
@@ -117,10 +118,7 @@ export function assertUserCanonHydrateAllowed(
 ): void {
   if (!isOrchWorkerProcess(env, pid, inventory)) return
   if (flags.has('check') && !flags.has('adopt')) return
-  const command = `${PLATFORM_SLUG} doc canon hydrate --user${flags.has('adopt') ? ' --adopt' : ''}`
-  throw new Error(
-    `refusing user canon hydrate from an orchestrator worker run; an operator must run ${command}`,
-  )
+  throw userCanonHydrateWorkerRunRefusal(flags.has('adopt'))
 }
 
 async function runDoc(verb: string, args: string[], command: Command): Promise<void> {

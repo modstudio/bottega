@@ -4,6 +4,7 @@ import type { Database } from 'bun:sqlite'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { containsSecretShaped } from '../../../shared/secret-shaped.ts'
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { callerIdentity, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
@@ -12,6 +13,7 @@ import { targetGitEnvironment } from '../git/git-environment.ts'
 import type { LineageGitRunner } from '../lineage/lineage-git.ts'
 import { isAncestor } from '../lineage/lineage-git.ts'
 import { projectAt } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { assertEvidenceCheckoutIdentity } from '../worktree/evidence-checkout.ts'
 import { resolveReviewCommandCwd } from './review-command-cwd.ts'
 import { branchRunOwnerSession, measureChangeGroup, serializePathSet } from './review-group.ts'
@@ -147,7 +149,16 @@ export function recordArchitectRead(
   const note = input.note.trim()
   if (!note) throw new Error(`${PLATFORM_SLUG} review read requires a non-blank --note`)
   if (containsSecretShaped(note))
-    throw new Error('refusing review read because its note resembles a secret')
+    throw new RefusalError(
+      refusal(
+        'review.read-note-secret-shaped',
+        'refusing review read because its note resembles a secret',
+        {
+          kind: 'edit',
+          text: 'rewrite --note without the secret-shaped text, then run the review read again',
+        },
+      ),
+    )
   const database = suppliedDatabase ?? writableDb()
   const project = projectAt(input.cwd, database)
   if (!project) throw new Error(`cannot resolve a project for ${input.cwd}`)

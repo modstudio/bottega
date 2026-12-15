@@ -112,12 +112,15 @@ export function canonHydrateEmptyProjectStoreRefusal(): RefusalError {
 }
 
 /** The refusal for user canon hydration run from an orchestrator worker run; only the user runs it. */
-export function userCanonHydrateWorkerRunRefusal(): RefusalError {
+export function userCanonHydrateWorkerRunRefusal(adopt = false): RefusalError {
   return new RefusalError(
     refusal(
       'canon.user-hydrate-from-worker',
       'refusing doc canon hydrate --user from an orchestrator worker run',
-      { kind: 'edit', text: `ask the user to run ${PLATFORM_SLUG} doc canon hydrate --user` },
+      {
+        kind: 'edit',
+        text: `ask the user to run ${PLATFORM_SLUG} doc canon hydrate --user${adopt ? ' --adopt' : ''}`,
+      },
     ),
   )
 }

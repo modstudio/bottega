@@ -35,6 +35,8 @@ export const machineSleepModules: MachineSleepModule[] = [
   module('orchestrator/src/machine-sleep/machine-sleep-command.ts', [
     '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
     './machine-sleep-adapters.ts',
     './machine-sleep-config.ts',
     './machine-sleep-decision.ts',
