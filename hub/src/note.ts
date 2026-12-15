@@ -30,7 +30,7 @@ import {
   startNoteDuplicateCredentialResolution,
 } from './note-duplicate-question.ts'
 import { deriveNoteFileAnchors } from './note-file-anchors.ts'
-import { noteGit } from './note-git.ts'
+import { noteAncestry, noteGit } from './note-git.ts'
 import {
   noteRowFromHosted,
   sendHostedNoteAcknowledgement,
@@ -717,6 +717,7 @@ export type StaleResult = StalenessResult
 type StaleDeps = {
   runExists(ids: string[]): Promise<Set<string>>
   git(cwd: string, ...args: string[]): string | null
+  ancestry: typeof noteAncestry
   readFile(path: string): string | null
   now(): Date
   hosted: NoteClientOptions
@@ -741,6 +742,7 @@ function observeStalenessAnchor(
   registered: Array<{ name: string; path: string; trunk: string }>,
   existingRuns: Set<string>,
   runGit: StaleDeps['git'],
+  ancestry: StaleDeps['ancestry'],
   readFile: StaleDeps['readFile'],
 ): StalenessAnchorObservation {
   const projectName = anchor.project || noteProject
@@ -762,13 +764,16 @@ function observeStalenessAnchor(
   if (project && anchor.branch && anchor.branch !== project.trunk) {
     const exists =
       runGit(project.path, 'show-ref', '--verify', `refs/heads/${anchor.branch}`) !== null
+    const answer = exists ? ancestry(project.path, anchor.branch, project.trunk) : null
     branch = {
       name: anchor.branch,
       trunk: project.trunk,
       exists,
-      landed:
-        exists &&
-        runGit(project.path, 'merge-base', '--is-ancestor', anchor.branch, project.trunk) !== null,
+      landed: answer?.kind === 'cannot-tell' ? null : answer?.kind === 'yes',
+      landingFailure:
+        answer?.kind === 'cannot-tell'
+          ? `${answer.reason}; establish it with ${answer.establishingCommand}`
+          : null,
     }
   }
   return {
@@ -787,6 +792,7 @@ function observeStalenessAnchor(
 
 export async function staleNotes(deps: Partial<StaleDeps> = {}): Promise<StaleResult> {
   const runGit = deps.git ?? noteGit
+  const ancestry = deps.ancestry ?? noteAncestry
   const readFile = deps.readFile ?? stalenessFileReader
   const clock = deps.now?.() ?? new Date()
   const notes = await listNotes({}, deps.hosted)
@@ -813,7 +819,15 @@ export async function staleNotes(deps: Partial<StaleDeps> = {}): Promise<StaleRe
   }))
   const evaluations = notes.map((note) => {
     const anchors = note.anchors.map((anchor) =>
-      observeStalenessAnchor(anchor, note.project, registered, existingRuns, runGit, readFile),
+      observeStalenessAnchor(
+        anchor,
+        note.project,
+        registered,
+        existingRuns,
+        runGit,
+        ancestry,
+        readFile,
+      ),
     )
     const outcome = evaluateNoteStaleness({
       note: {

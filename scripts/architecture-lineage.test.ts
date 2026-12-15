@@ -6,7 +6,11 @@ import {
   gitRepository,
   removeGitRepository,
 } from '../orchestrator/test/fixtures/offline-branch-landing.ts'
-import { lineageCoverageViolations } from './architecture-lineage.ts'
+import {
+  lineageCoverageArchitectureRule,
+  lineageCoverageSourceRoots,
+  lineageCoverageViolations,
+} from './architecture-lineage.ts'
 import { releaseRungAncestor } from './check-release-rungs-live.ts'
 import { resolveLandingBase } from './landing-base.ts'
 
@@ -22,6 +26,38 @@ test('a new merge-base coverage call outside lineage fails the manifest rule', (
   )
   expect(result.violations).toEqual([
     'orchestrator/src/new-decider.ts: lineage coverage decisions may not add git merge-base outside orchestrator/src/lineage/',
+  ])
+})
+
+test('the production lineage guard covers every concern with TypeScript source', () => {
+  expect(lineageCoverageSourceRoots).toEqual([
+    'orchestrator/src',
+    'hub/src',
+    'retrieval/src',
+    'cli',
+    'scripts',
+    'shared',
+  ])
+  for (const root of lineageCoverageSourceRoots) {
+    const file = `${root}/new-decider.ts`
+    const result = lineageCoverageViolations(
+      new Map([[file, `git(['merge-base', a, b])`]]),
+      lineageCoverageArchitectureRule,
+    )
+    expect(result.violations).toContain(
+      `${file}: lineage coverage decisions may not add git merge-base outside shared/lineage-git.ts`,
+    )
+  }
+})
+
+test('a filename sharing the primitive prefix is not exempt', () => {
+  const file = 'shared/lineage-git.ts-extra.ts'
+  const result = lineageCoverageViolations(new Map([[file, `git(['merge-base', a, b])`]]), {
+    ...lineageCoverageArchitectureRule,
+    baselineSites: 1,
+  })
+  expect(result.violations).toEqual([
+    `${file}: lineage coverage decisions may not add git merge-base outside shared/lineage-git.ts`,
   ])
 })
 

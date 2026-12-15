@@ -6,9 +6,9 @@ export type LineageCoverageRule = {
   localLedgerSites: Readonly<Record<string, number>>
 }
 
-/** Frozen call-site manifest: additions must enter through orchestrator/src/lineage. */
+/** Frozen call-site manifest: additions must enter through the shared lineage primitive. */
 export const lineageCoverageArchitectureRule = {
-  moduleRoot: 'orchestrator/src/lineage/',
+  moduleRoot: 'shared/lineage-git.ts',
   baselineSites: 5,
   mergeBaseSites: {},
   localLedgerSites: {
@@ -17,12 +17,29 @@ export const lineageCoverageArchitectureRule = {
   },
 } as const
 
+export const lineageCoverageSourceRoots = [
+  'orchestrator/src',
+  'hub/src',
+  'retrieval/src',
+  'cli',
+  'scripts',
+  'shared',
+] as const
+
 export const lineageModules = [
-  { file: 'orchestrator/src/lineage/lineage-decision.ts', allowed: [] },
+  { file: 'shared/lineage-answer.ts', allowed: [] },
+  { file: 'shared/lineage-git.ts', allowed: ['shared/lineage-answer.ts'] },
+  {
+    file: 'hub/src/note-git.ts',
+    allowed: ['shared/git.ts', 'shared/lineage-answer.ts', 'shared/lineage-git.ts'],
+  },
+  { file: 'orchestrator/src/lineage/lineage-decision.ts', allowed: ['shared/lineage-answer.ts'] },
   {
     file: 'orchestrator/src/lineage/lineage-git.ts',
     allowed: [
       'shared/bounded-process.ts',
+      'shared/lineage-answer.ts',
+      'shared/lineage-git.ts',
       'orchestrator/src/git/git-environment.ts',
       'orchestrator/src/lineage/lineage-decision.ts',
     ],
@@ -69,7 +86,7 @@ export function lineageCoverageViolations(
     const mergeBase = literalCount(source, /['"]merge-base['"]/g)
     const localLedger = literalCount(source, /\bnewestSuccessfulProvenReleaseCommit\b/g)
     sites += mergeBase + localLedger
-    if (file.startsWith(rule.moduleRoot)) continue
+    if (file === rule.moduleRoot) continue
     if (mergeBase > 0) {
       files += 1
     }

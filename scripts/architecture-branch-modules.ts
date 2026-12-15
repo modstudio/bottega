@@ -126,7 +126,7 @@ export const branchModuleSpecs = [
   { file: 'orchestrator/src/branch/branch-state.ts', allowed: ['./merged-pull-request.ts'] },
   {
     file: 'orchestrator/src/branch/branch-trunk-tip.ts',
-    allowed: ['../lineage/lineage-decision.ts'],
+    allowed: ['../../../shared/lineage-answer.ts'],
   },
   {
     file: 'orchestrator/src/branch/offline-branch-landing.ts',

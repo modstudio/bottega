@@ -31,7 +31,7 @@ import {
   identityReferenceGuardViolations,
   identityReferenceViolationCount,
 } from './architecture-identity-reference.ts'
-import { lineageCoverageViolations } from './architecture-lineage.ts'
+import { lineageCoverageSourceRoots, lineageCoverageViolations } from './architecture-lineage.ts'
 import { architectureRatchetFailureLines } from './architecture-ratchet-output.ts'
 import { reviewFunnelPrivateDecisionImports } from './architecture-review-boundaries.ts'
 import {
@@ -210,9 +210,15 @@ for (const { file } of modules) {
 // frozen baseline holds the files that do not yet, and only shrinks.
 const sourceFiles = declaredSourceFiles()
 const lineageSources = new Map<string, string>()
-for (const root of ['orchestrator/src', 'scripts', 'shared']) {
-  for (const relative of new Glob('**/*.ts').scanSync({ cwd: join(ROOT, root) })) {
-    if (relative.endsWith('.test.ts') || relative.endsWith('.fixture.ts')) continue
+for (const root of lineageCoverageSourceRoots) {
+  for (const relative of new Glob('**/*.{ts,tsx}').scanSync({ cwd: join(ROOT, root) })) {
+    if (
+      relative.endsWith('.test.ts') ||
+      relative.endsWith('.test.tsx') ||
+      relative.endsWith('.fixture.ts') ||
+      relative.endsWith('.fixture.tsx')
+    )
+      continue
     const file = `${root}/${relative}`
     lineageSources.set(file, readFileSync(join(ROOT, file), 'utf8'))
   }

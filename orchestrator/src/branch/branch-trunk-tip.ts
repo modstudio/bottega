@@ -4,7 +4,7 @@
  * which environment it uses.
  */
 
-import type { AncestryAnswer } from '../lineage/lineage-decision.ts'
+import type { AncestryAnswer } from '../../../shared/lineage-answer.ts'
 
 export function landingTrunkRef(
   trunk: string,

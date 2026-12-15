@@ -2,19 +2,21 @@
 /** Public primitive entry for gathering commit relations without collapsing failed Git into "no". */
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import type { AncestryAnswer, CannotTell, ForkPointAnswer } from '../../../shared/lineage-answer.ts'
+import {
+  cannotTell,
+  type LineageGitRunner,
+  forkPoint as sharedForkPoint,
+  forkPointOrThrow as sharedForkPointOrThrow,
+  isAncestor as sharedIsAncestor,
+  isAncestorOrThrow as sharedIsAncestorOrThrow,
+} from '../../../shared/lineage-git.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
-import type {
-  AncestryAnswer,
-  CannotTell,
-  ForkPointAnswer,
-  LineageRelation,
-  TrunkForkPoint,
-  TrunkResolution,
-} from './lineage-decision.ts'
+import type { LineageRelation, TrunkForkPoint, TrunkResolution } from './lineage-decision.ts'
 import { decideTrunkForkPoint } from './lineage-decision.ts'
 
-type LineageGitResult = { exitCode: number; output: string }
-export type LineageGitRunner = (cwd: string, args: readonly string[]) => LineageGitResult
+export type { LineageGitRunner } from '../../../shared/lineage-git.ts'
+
 const runGit: LineageGitRunner = (cwd, args) => {
   const result = startBoundedSync(['git', ...args], {
     budget: 'git-plumbing',
@@ -42,21 +44,11 @@ export function gitTreesDiffer(
   return undefined
 }
 
-function cannotTell(
-  evidence: string,
-  target: string,
+function cannotResolve(
+  ref: string,
   args: readonly string[],
-  result: LineageGitResult,
+  result: ReturnType<LineageGitRunner>,
 ): CannotTell {
-  const command = `git ${args.join(' ')}`
-  return {
-    kind: 'cannot-tell',
-    reason: `${command} failed for evidence ${evidence} and target ${target}: ${result.output || `exit ${result.exitCode}`}`,
-    establishingCommand: 'git fetch --all --prune',
-  }
-}
-
-function cannotResolve(ref: string, args: readonly string[], result: LineageGitResult): CannotTell {
   return {
     kind: 'cannot-tell',
     reason: `git ${args.join(' ')} could not resolve ${ref}: ${result.output || `exit ${result.exitCode}`}`,
@@ -71,11 +63,7 @@ export function isAncestor(
   descendant: string,
   runner: LineageGitRunner = runGit,
 ): AncestryAnswer {
-  const args = ['merge-base', '--is-ancestor', ancestor, descendant]
-  const result = runner(cwd, args)
-  if (result.exitCode === 0) return { kind: 'yes' }
-  if (result.exitCode === 1) return { kind: 'no' }
-  return cannotTell(ancestor, descendant, args, result)
+  return sharedIsAncestor(cwd, ancestor, descendant, runner)
 }
 
 /** Ask one ancestry question while preserving direct Git's throwing failure contract. */
@@ -85,11 +73,7 @@ export function isAncestorOrThrow(
   descendant: string,
   runner: LineageGitRunner = runGit,
 ): boolean {
-  const answer = isAncestor(cwd, ancestor, descendant, runner)
-  if (answer.kind === 'cannot-tell') {
-    throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
-  }
-  return answer.kind === 'yes'
+  return sharedIsAncestorOrThrow(cwd, ancestor, descendant, runner)
 }
 
 /** Read one fork point without collapsing a missing object or failed command into an empty value. */
@@ -99,11 +83,7 @@ export function forkPoint(
   right: string,
   runner: LineageGitRunner = runGit,
 ): ForkPointAnswer {
-  const args = ['merge-base', left, right]
-  const result = runner(cwd, args)
-  if (result.exitCode === 0 && result.output) return { kind: 'found', commit: result.output }
-  if (result.exitCode === 1) return { kind: 'unrelated' }
-  return cannotTell(left, right, args, result)
+  return sharedForkPoint(cwd, left, right, runner)
 }
 
 /** Read one fork point with the throwing contract of a direct Git invocation. */
@@ -113,12 +93,7 @@ export function forkPointOrThrow(
   right: string,
   runner: LineageGitRunner = runGit,
 ): string {
-  const answer = forkPoint(cwd, left, right, runner)
-  if (answer.kind === 'found') return answer.commit
-  if (answer.kind === 'unrelated') {
-    throw new Error(`git merge-base ${left} ${right} found no common ancestor`)
-  }
-  throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
+  return sharedForkPointOrThrow(cwd, left, right, runner)
 }
 
 /** Resolve the shared run/worktree diff floor while preserving unregistered scratch repositories. */

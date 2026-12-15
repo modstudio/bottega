@@ -107,7 +107,6 @@ export const hubModuleSpecs = [
     file: 'hub/src/hosted-queue-decision.ts',
     allowed: ['../../shared/brand.ts', './hosted-write-mode.ts', './push-contract.ts'],
   },
-  { file: 'hub/src/note-git.ts', allowed: ['../../shared/git.ts'] },
   {
     file: 'hub/src/record-bigint.ts',
     allowed: ['drizzle-orm', 'drizzle-orm/pg-core', 'zod'],
