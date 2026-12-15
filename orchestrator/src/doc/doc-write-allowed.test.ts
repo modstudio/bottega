@@ -392,14 +392,18 @@ describe('decideDocRevisionWrite', () => {
     ).toEqual({ allow: true })
   })
 
-  test('revision refusals name the verb that was refused', () => {
+  test('revision refusals name the refused verb and every argument needed to retry', () => {
     const cases = [
-      ['set', 'set'],
-      ['consume', 'consume'],
-      ['delete', 'rm'],
-      ['restore', 'restore'],
+      ['set', 'set', ['revision-test', '--scope canon', '--expect revision-2']],
+      ['consume', 'consume', ['revision-test', '--scope canon', '--expect revision-2']],
+      ['delete', 'rm', ['revision-test', '--scope canon', '--expect revision-2']],
+      [
+        'restore',
+        'restore',
+        ['canon', '-', 'revision-test', '<revision>', '--reason <reason>', '--expect revision-2'],
+      ],
     ] as const
-    for (const [op, verb] of cases) {
+    for (const [op, verb, requiredArguments] of cases) {
       const decision = decideDocRevisionWrite({
         current: 'revision-2',
         isCreate: false,
@@ -408,10 +412,11 @@ describe('decideDocRevisionWrite', () => {
         ...address,
       })
       expect(decision.allow).toBe(false)
-      if (!decision.allow)
-        expect(renderRefusal(decision.refusal)).toContain(
-          `${PLATFORM_SLUG} doc ${verb} revision-test --scope canon --expect revision-2`,
-        )
+      if (!decision.allow) {
+        const rendered = renderRefusal(decision.refusal)
+        expect(rendered).toContain(`${PLATFORM_SLUG} doc ${verb}`)
+        for (const argument of requiredArguments) expect(rendered).toContain(argument)
+      }
     }
   })
 

@@ -370,7 +370,7 @@ function revisionRemedy(
   current: string,
   operation: 'create' | 'update',
 ): string {
-  if (input.scope === 'settings') {
+  if (input.scope === 'settings' && input.op !== 'delete' && input.op !== 'restore') {
     return `read the settings, then write them with ${PLATFORM_SLUG} machine settings import ${input.subject === null ? '--user' : `--project ${input.subject}`}`
   }
   const verb =
@@ -381,7 +381,10 @@ function revisionRemedy(
         : input.op === 'restore'
           ? 'restore'
           : 'set'
-  const command = `${PLATFORM_SLUG} doc ${verb} ${input.slug} --scope ${input.scope}${input.subject === null ? '' : ` --subject ${input.subject}`} --expect ${current}`
+  const command =
+    input.op === 'restore'
+      ? `${PLATFORM_SLUG} doc restore ${input.scope} ${input.subject ?? '-'} ${input.slug} <revision> --reason <reason> --expect ${current}`
+      : `${PLATFORM_SLUG} doc ${verb} ${input.slug} --scope ${input.scope}${input.subject === null ? '' : ` --subject ${input.subject}`} --expect ${current}`
   return operation === 'create'
     ? `read the doc, then write it with ${command}`
     : `re-read the doc, then re-apply the edit with ${command}`

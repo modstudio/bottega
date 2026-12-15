@@ -553,11 +553,14 @@ export const DOC_SET_COMMAND = `${PLATFORM_SLUG} doc set <slug> --scope S [--sub
 export function missingDocSetArguments(input: {
   slug?: string
   scope?: string
+  title?: string
   reason?: string
+  creating?: boolean
 }): string[] {
   return [
     !input.slug ? 'slug' : null,
     !input.scope ? '--scope' : null,
+    input.creating !== false && input.title === undefined ? '--title' : null,
     !input.reason?.trim() ? '--reason' : null,
   ].filter((value): value is string => value !== null)
 }
@@ -580,20 +583,33 @@ async function handleSetDocCommand(
   const slug = argv[2]
   const title = flag('title')
   const reason = flag('reason')
-  const missing = missingDocSetArguments({ slug, scope: address.scope, reason })
-  if (missing.length) {
+  const addressMissing = missingDocSetArguments({
+    slug,
+    scope: address.scope,
+    title,
+    reason,
+  }).filter((argument) => argument === 'slug' || argument === '--scope')
+  if (addressMissing.length) {
+    const missing = missingDocSetArguments({ slug, scope: address.scope, title, reason })
     throw new Error(`missing required arguments: ${missing.join(', ')}\nrun: ${DOC_SET_COMMAND}`)
   }
-  const resolvedReason = reason!
   const scope = address.scope!
   const subject = readDocSubject(flags, address)
   const selectedSpace = await resolveDocWriteSpace('doc set', flag('space'))
   const target = await readDocForWrite(scope, subject, slug!, address.owner, selectedSpace)
-  const effectiveTitle = effectiveDocSetTitle(title, target.doc?.title)
-  if (effectiveTitle === undefined) {
-    throw new Error(`missing required arguments: --title\nrun: ${DOC_SET_COMMAND}`)
+  const missing = missingDocSetArguments({
+    slug,
+    scope,
+    title,
+    reason,
+    creating: target.doc === null,
+  })
+  if (missing.length) {
+    throw new Error(`missing required arguments: ${missing.join(', ')}\nrun: ${DOC_SET_COMMAND}`)
   }
-  const resolvedTitle = effectiveTitle
+  const resolvedReason = reason!
+  const effectiveTitle = effectiveDocSetTitle(title, target.doc?.title)
+  const resolvedTitle = effectiveTitle!
   const canonTree = commandDocWriteTree(
     scope,
     target.doc?.subject ?? subject ?? address.subject,
