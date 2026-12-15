@@ -269,7 +269,7 @@ test('renders a user-server local override without changing the project MCP file
       `${PLATFORM_SLUG} mcp headers`,
     )
     expect(claude.projects['/projects/stale'].mcpServers).toEqual({})
-    expect(readFileSync(join(one, '.mcp.json'), 'utf8')).toBe(before[1])
+    expect(readFileSync(join(one, '.mcp.json'), 'utf8')).toBe(before[1]!)
     const codexConfig = parseToml(readFileSync(join(codex, 'config.toml'), 'utf8')) as {
       mcp_servers: Record<string, Record<string, string>>
     }
