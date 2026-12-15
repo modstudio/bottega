@@ -2,7 +2,15 @@
 /** Reads and parses the commit reported by a release rung's bounded live command. */
 
 import { gitAt } from '../../../shared/git.ts'
-import { gitBlobPrefix, targetGitEnvironment } from '../git/git-environment.ts'
+import type { CannotTell } from '../../../shared/lineage-answer.ts'
+import { cannotTell } from '../../../shared/lineage-git.ts'
+import {
+  type GitBlobPrefixAnswer,
+  type GitFirstParentAnswer,
+  gitFirstParent,
+  readGitBlobPrefix,
+  targetGitEnvironment,
+} from '../git/git-environment.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { releaseCapturedText, releaseProcessEnvironment } from './release-decision.ts'
 
@@ -14,11 +22,18 @@ export type LiveReadingCapture = {
   timedOut: boolean
 }
 
-export type LiveReadingFailure = {
-  ok: false
-  kind: 'timeout' | 'nonzero-exit' | 'invalid-output' | 'unmapped-version'
-  failure: string
-}
+export type LiveReadingFailure =
+  | {
+      ok: false
+      kind: 'timeout' | 'nonzero-exit' | 'invalid-output' | 'unmapped-version'
+      failure: string
+    }
+  | {
+      ok: false
+      kind: 'cannot-tell'
+      failure: string
+      establishingCommand: string
+    }
 
 export type LiveReading = { ok: true; commit: string } | LiveReadingFailure
 
@@ -87,24 +102,49 @@ export function jsonStringAtPath(source: string | null, key: string): string | n
   }
 }
 
+type VersionIntroduction = { kind: 'introduced' } | { kind: 'not-introduced' } | CannotTell
+
+export type VersionIntroductionHit = {
+  commit: string
+  introduced: VersionIntroduction
+  branchAncestor: boolean
+}
+
+export type MappedVersionCommit =
+  | { kind: 'mapped'; commit: string }
+  | { kind: 'unmapped' }
+  | CannotTell
+
+/** The version string a blob answer holds at a key; an absent file holds none. */
+function versionValueAt(answer: GitBlobPrefixAnswer, key: string): string | null {
+  return jsonStringAtPath(answer.kind === 'content' ? answer.content : null, key)
+}
+
 /** Confirm that one commit, rather than a removal hit, introduces a version value. */
 export function versionIntroducedAtCommit(facts: {
-  current: string | null
-  firstParent: string | null
+  current: GitBlobPrefixAnswer
+  firstParent: GitBlobPrefixAnswer
   key: string
   version: string
-}): boolean {
-  return (
-    jsonStringAtPath(facts.current, facts.key) === facts.version &&
-    jsonStringAtPath(facts.firstParent, facts.key) !== facts.version
-  )
+}): VersionIntroduction {
+  if (facts.current.kind === 'cannot-tell') return facts.current
+  if (facts.firstParent.kind === 'cannot-tell') return facts.firstParent
+  return versionValueAt(facts.current, facts.key) === facts.version &&
+    versionValueAt(facts.firstParent, facts.key) !== facts.version
+    ? { kind: 'introduced' }
+    : { kind: 'not-introduced' }
 }
 
 /** Choose the newest confirmed introduction that belongs to the searched branch. */
 export function newestVersionIntroduction(
-  hits: readonly { commit: string; introduced: boolean; branchAncestor: boolean }[],
-): string | null {
-  return hits.find(({ introduced, branchAncestor }) => introduced && branchAncestor)?.commit ?? null
+  hits: readonly VersionIntroductionHit[],
+): MappedVersionCommit {
+  for (const hit of hits) {
+    if (hit.introduced.kind === 'cannot-tell') return hit.introduced
+    if (hit.introduced.kind === 'introduced' && hit.branchAncestor)
+      return { kind: 'mapped', commit: hit.commit }
+  }
+  return { kind: 'unmapped' }
 }
 
 /** Version probes prove liveness by value equality, independently of commit ancestry. */
@@ -129,22 +169,22 @@ function readVersionAtCommit(
   cwd: string,
   commit: string,
   settings: Pick<LiveVersionSettings, 'file' | 'key'>,
-): string | null {
-  return jsonStringAtPath(
-    gitBlobPrefix(cwd, commit, settings.file, RELEASE_VERSION_FILE_BYTES),
-    settings.key,
-  )
+): string | null | CannotTell {
+  const answer = readGitBlobPrefix(cwd, commit, settings.file, RELEASE_VERSION_FILE_BYTES)
+  return answer.kind === 'cannot-tell' ? answer : versionValueAt(answer, settings.key)
 }
 
 export type VersionCommitReader = {
   log: (cwd: string, args: string[]) => { code: number; stdout: string }
-  blob: (cwd: string, commit: string, file: string, maxBytes: number) => string | null
+  blob: (cwd: string, commit: string, file: string, maxBytes: number) => GitBlobPrefixAnswer
+  firstParent: (cwd: string, commit: string) => GitFirstParentAnswer
   isAncestor: (cwd: string, commit: string, branchRef: string) => boolean
 }
 
 export const versionCommitReader: VersionCommitReader = {
   log: gitAt,
-  blob: gitBlobPrefix,
+  blob: readGitBlobPrefix,
+  firstParent: gitFirstParent,
   isAncestor: isAncestorOrThrow,
 }
 
@@ -154,7 +194,7 @@ export function mappedVersionCommit(
   settings: Pick<LiveVersionSettings, 'file' | 'key'>,
   version: string,
   reader: VersionCommitReader = versionCommitReader,
-): string | null {
+): MappedVersionCommit {
   const branchRef = `origin/${branch}`
   const leafKey = settings.key.split('.').at(-1)!
   const literal = `${JSON.stringify(leafKey)}: ${JSON.stringify(version)}`
@@ -166,20 +206,48 @@ export function mappedVersionCommit(
     '--',
     settings.file,
   ])
-  if (log.code !== 0) return null
+  if (log.code !== 0) {
+    return cannotTell(
+      branchRef,
+      settings.file,
+      ['log', '--format=%H', `-S${literal}`, branchRef, '--', settings.file],
+      { exitCode: log.code, output: log.stdout },
+    )
+  }
   const commits = log.stdout.split(/\r?\n/).filter(Boolean)
-  return newestVersionIntroduction(
-    commits.map((commit) => ({
+  const hits: VersionIntroductionHit[] = []
+  for (const commit of commits) {
+    const current = reader.blob(cwd, commit, settings.file, RELEASE_VERSION_FILE_BYTES)
+    const parent =
+      current.kind === 'cannot-tell' ? { kind: 'absent' as const } : reader.firstParent(cwd, commit)
+    const firstParent =
+      parent.kind === 'found'
+        ? reader.blob(cwd, parent.commit, settings.file, RELEASE_VERSION_FILE_BYTES)
+        : parent
+    const introduced = versionIntroducedAtCommit({
+      current,
+      firstParent,
+      key: settings.key,
+      version,
+    })
+    hits.push({
       commit,
-      introduced: versionIntroducedAtCommit({
-        current: reader.blob(cwd, commit, settings.file, RELEASE_VERSION_FILE_BYTES),
-        firstParent: reader.blob(cwd, `${commit}^`, settings.file, RELEASE_VERSION_FILE_BYTES),
-        key: settings.key,
-        version,
-      }),
-      branchAncestor: reader.isAncestor(cwd, commit, branchRef),
-    })),
-  )
+      introduced,
+      branchAncestor: introduced.kind === 'introduced' && reader.isAncestor(cwd, commit, branchRef),
+    })
+    const decision = newestVersionIntroduction(hits)
+    if (decision.kind !== 'unmapped') return decision
+  }
+  return { kind: 'unmapped' }
+}
+
+function cannotTellFailure(answer: CannotTell): LiveReadingFailure {
+  return {
+    ok: false,
+    kind: 'cannot-tell',
+    failure: answer.reason,
+    establishingCommand: answer.establishingCommand,
+  }
 }
 
 export const runLiveCommand: LiveReadingRunner = (command, cwd, timeoutMs) => {
@@ -226,6 +294,8 @@ export function readLiveVersion(
     }
   }
   const candidateVersion = readVersionAtCommit(cwd, candidate, settings)
+  if (candidateVersion !== null && typeof candidateVersion === 'object')
+    return cannotTellFailure(candidateVersion)
   if (candidateVersion === null) {
     return {
       ok: false,
@@ -243,10 +313,11 @@ export function readLiveVersion(
     }
   }
   const commit = mappedVersionCommit(cwd, branch, settings, version)
-  if (commit === null) return unmappedVersionFailure(version, settings.file, branch)
+  if (commit.kind === 'cannot-tell') return cannotTellFailure(commit)
+  if (commit.kind === 'unmapped') return unmappedVersionFailure(version, settings.file, branch)
   return {
     ok: true,
-    commit,
+    commit: commit.commit,
     version,
     candidateVersion,
     matchesCandidate: false,

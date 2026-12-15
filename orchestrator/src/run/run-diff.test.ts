@@ -6,7 +6,7 @@ import { db } from '../database/db.ts'
 import { latestArchitectRead } from '../review/review-read.ts'
 import {
   chooseSinceReadBound,
-  isAncestor,
+  isAncestorOrThrow,
   readRunDiffSource,
   runDiffCommand,
   unchangedSinceReadMessage,
@@ -16,7 +16,7 @@ import {
 test('a missing ancestry object is not a false run-diff verdict', () => {
   const fixture = missingCommitFixture('run-diff-lineage-')
   try {
-    expect(() => isAncestor(fixture.repo, fixture.missing, fixture.head)).toThrow(
+    expect(() => isAncestorOrThrow(fixture.repo, fixture.missing, fixture.head)).toThrow(
       /git merge-base --is-ancestor[\s\S]*git fetch --all --prune/,
     )
   } finally {
@@ -59,7 +59,7 @@ function evidencePresentation(repoRoot: string, branchTip: string, output: strin
     },
     latestArchitectRead: () => null,
     commitAt: () => branchTip,
-    isAncestor: () => false,
+    isAncestorOrThrow: () => false,
     commitsBetween: () => '',
     exists: () => false,
     withWorktreeLease: <T>(_root: string, _path: string, action: () => T): T => action(),
@@ -239,7 +239,7 @@ test('live since-read sends the recorded tip through the service to the observed
             },
       latestArchitectRead: (project, branch) => latestArchitectRead(database, project, branch),
       commitAt: () => 'later-tip',
-      isAncestor: (_cwd, ancestor, descendant) =>
+      isAncestorOrThrow: (_cwd, ancestor, descendant) =>
         ancestor === 'read-tip' && descendant === 'later-tip',
       commitsBetween: (_cwd, since, tip) =>
         since === 'read-tip' && tip === 'HEAD' ? 'later-tip fix after read\n' : '',

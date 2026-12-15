@@ -78,7 +78,7 @@ export function register(program: Command): void {
         latestArchitectRead: (project, branch) =>
           review.latestArchitectRead(database.db(), project, branch),
         commitAt: diff.commitAt,
-        isAncestor: diff.isAncestor,
+        isAncestorOrThrow: diff.isAncestorOrThrow,
         commitsBetween: diff.commitsBetween,
         exists: fs.existsSync,
         withWorktreeLease: (repoRoot, worktreePath, action) =>

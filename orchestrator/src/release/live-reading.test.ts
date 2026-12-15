@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gitAt } from '../../../shared/git.ts'
+import { missingCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import {
   git,
   gitRepository,
   removeGitRepository,
 } from '../../test/fixtures/offline-branch-landing.ts'
+import { gitFirstParent, readGitBlobPrefix } from '../git/git-environment.ts'
 import {
   jsonStringAtPath,
   type LiveReadingCapture,
@@ -22,6 +24,45 @@ import {
 } from './live-reading.ts'
 
 const fullCommit = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01'
+const content = (value: string) => ({ kind: 'content' as const, content: value })
+const absent = { kind: 'absent' as const }
+
+test('git blob and parent reads keep missing objects unknown', () => {
+  const fixture = missingCommitFixture('live-reading-objects-')
+  try {
+    expect(readGitBlobPrefix(fixture.repo, fixture.missing, 'package.json', 1024)).toMatchObject({
+      kind: 'cannot-tell',
+      reason: expect.stringContaining(`git ls-tree ${fixture.missing} -- package.json`),
+      establishingCommand: 'git fetch --all --prune',
+    })
+    expect(gitFirstParent(fixture.repo, fixture.missing)).toMatchObject({
+      kind: 'cannot-tell',
+      reason: expect.stringContaining(`git rev-parse ${fixture.missing}^@`),
+      establishingCommand: 'git fetch --all --prune',
+    })
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('a missing blob object under a readable tree stays unknown', () => {
+  const repository = gitRepository('live-reading-blob')
+  try {
+    writeFileSync(join(repository, 'package.json'), JSON.stringify({ version: '0.48.0' }))
+    git(repository, 'add', 'package.json')
+    git(repository, 'commit', '-m', 'version')
+    const commit = git(repository, 'rev-parse', 'HEAD')
+    const blob = git(repository, 'rev-parse', 'HEAD:package.json')
+    rmSync(join(repository, '.git', 'objects', blob.slice(0, 2), blob.slice(2)))
+    expect(readGitBlobPrefix(repository, commit, 'package.json', 1024)).toMatchObject({
+      kind: 'cannot-tell',
+      reason: expect.stringContaining(`git cat-file blob ${commit}:package.json`),
+      establishingCommand: 'git fetch --all --prune',
+    })
+  } finally {
+    removeGitRepository(repository)
+  }
+})
 
 test('version mapping never reads a missing-object failure as outside the branch', () => {
   const repository = gitRepository('live-reading-lineage')
@@ -30,9 +71,12 @@ test('version mapping never reads a missing-object failure as outside the branch
   const reader: VersionCommitReader = {
     log: () => ({ code: 0, stdout: `${missing}\n` }),
     blob: (_cwd, commit) =>
-      commit.endsWith('^')
-        ? JSON.stringify({ version: '0.47.0' })
-        : JSON.stringify({ version: '0.48.0' }),
+      content(
+        commit.endsWith('^')
+          ? JSON.stringify({ version: '0.47.0' })
+          : JSON.stringify({ version: '0.48.0' }),
+      ),
+    firstParent: (_cwd, commit) => ({ kind: 'found', commit: `${commit}^` }),
     isAncestor: versionCommitReader.isAncestor,
   }
   try {
@@ -47,7 +91,9 @@ test('version mapping never reads a missing-object failure as outside the branch
     const other = git(repository, 'rev-parse', 'HEAD')
     git(repository, 'branch', 'origin/main', main)
     const unrelatedReader = { ...reader, log: () => ({ code: 0, stdout: `${other}\n` }) }
-    expect(mappedVersionCommit(repository, 'main', settings, '0.48.0', unrelatedReader)).toBeNull()
+    expect(mappedVersionCommit(repository, 'main', settings, '0.48.0', unrelatedReader)).toEqual({
+      kind: 'unmapped',
+    })
   } finally {
     removeGitRepository(repository)
   }
@@ -120,11 +166,97 @@ describe('release live version decisions', () => {
     return {
       log: (_cwd: string, _args: string[]) => facts.log ?? { code: 0, stdout: '' },
       blob: (_cwd: string, commit: string, _file: string, _maxBytes: number) =>
-        facts.blobs?.[commit] ?? null,
+        facts.blobs?.[commit] ? content(facts.blobs[commit]) : absent,
+      firstParent: (_cwd: string, commit: string) => ({
+        kind: 'found',
+        commit: `${commit}^`,
+      }),
       isAncestor: (_cwd: string, commit: string, _branchRef: string) =>
         facts.ancestors?.includes(commit) ?? false,
     }
   }
+
+  test('keeps a failed real git log unknown', () => {
+    const fixture = missingCommitFixture('live-reading-log-')
+    try {
+      git(fixture.repo, 'update-ref', 'refs/remotes/origin/main', fixture.head)
+      expect(
+        mappedVersionCommit(
+          fixture.repo,
+          'main',
+          { file: 'package.json', key: 'version' },
+          '1.0.0',
+        ),
+      ).toMatchObject({
+        kind: 'cannot-tell',
+        reason: expect.stringContaining('git log --format=%H'),
+        establishingCommand: 'git fetch --all --prune',
+      })
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
+  test('keeps a failed first-parent blob read unknown', () => {
+    const repository = gitRepository('live-reading-parent-blob')
+    try {
+      const parent = git(repository, 'rev-parse', 'HEAD')
+      writeFileSync(join(repository, 'package.json'), '{ "package": { "version": "1.0.0" } }\n')
+      git(repository, 'add', 'package.json')
+      git(repository, 'commit', '-m', 'introduce version')
+      const commit = git(repository, 'rev-parse', 'HEAD')
+      rmSync(join(repository, '.git', 'objects', parent.slice(0, 2), parent.slice(2)))
+      const reader = { ...versionCommitReader, log: () => ({ code: 0, stdout: `${commit}\n` }) }
+      expect(mappedVersionCommit(repository, 'main', settings, '1.0.0', reader)).toMatchObject({
+        kind: 'cannot-tell',
+        reason: expect.stringContaining(`git ls-tree ${parent} -- package.json`),
+        establishingCommand: 'git fetch --all --prune',
+      })
+    } finally {
+      removeGitRepository(repository)
+    }
+  })
+
+  test('keeps an absent parent file and a root commit as facts', () => {
+    const repository = gitRepository('live-reading-facts')
+    const rootRepository = gitRepository('live-reading-root')
+    try {
+      writeFileSync(join(repository, 'package.json'), '{ "package": { "version": "1.0.0" } }\n')
+      git(repository, 'add', 'package.json')
+      git(repository, 'commit', '-m', 'introduce version')
+      const introduction = git(repository, 'rev-parse', 'HEAD')
+      git(repository, 'update-ref', 'refs/remotes/origin/main', introduction)
+      expect(mappedVersionCommit(repository, 'main', settings, '1.0.0')).toEqual({
+        kind: 'mapped',
+        commit: introduction,
+      })
+
+      writeFileSync(join(rootRepository, 'package.json'), '{ "package": { "version": "1.0.0" } }\n')
+      git(rootRepository, 'add', 'package.json')
+      git(rootRepository, 'commit', '--amend', '--no-edit')
+      const root = git(rootRepository, 'rev-parse', 'HEAD')
+      git(rootRepository, 'update-ref', 'refs/remotes/origin/main', root)
+      expect(mappedVersionCommit(rootRepository, 'main', settings, '1.0.0')).toEqual({
+        kind: 'mapped',
+        commit: root,
+      })
+    } finally {
+      removeGitRepository(repository)
+      removeGitRepository(rootRepository)
+    }
+  })
+
+  test('keeps a real empty log as unmapped', () => {
+    const repository = gitRepository('live-reading-no-hit')
+    try {
+      git(repository, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+      expect(mappedVersionCommit(repository, 'main', settings, '1.0.0')).toEqual({
+        kind: 'unmapped',
+      })
+    } finally {
+      removeGitRepository(repository)
+    }
+  })
 
   test('reads a string through a dot path', () => {
     expect(jsonStringAtPath(versionFile, 'package.release.version')).toBe('0.48.0')
@@ -134,34 +266,34 @@ describe('release live version decisions', () => {
   test('rejects a removal hit and confirms an introduction', () => {
     expect(
       versionIntroducedAtCommit({
-        current: JSON.stringify({ version: '0.49.0' }),
-        firstParent: JSON.stringify({ version: '0.48.0' }),
+        current: content(JSON.stringify({ version: '0.49.0' })),
+        firstParent: content(JSON.stringify({ version: '0.48.0' })),
         key: 'version',
         version: '0.48.0',
       }),
-    ).toBe(false)
+    ).toEqual({ kind: 'not-introduced' })
     expect(
       versionIntroducedAtCommit({
-        current: JSON.stringify({ version: '0.48.0' }),
-        firstParent: JSON.stringify({ version: '0.47.0' }),
+        current: content(JSON.stringify({ version: '0.48.0' })),
+        firstParent: content(JSON.stringify({ version: '0.47.0' })),
         key: 'version',
         version: '0.48.0',
       }),
-    ).toBe(true)
+    ).toEqual({ kind: 'introduced' })
   })
 
   test('chooses the newest confirmed introduction after a re-introduction', () => {
     expect(
       newestVersionIntroduction([
-        { commit: 'reintroduced', introduced: true, branchAncestor: true },
-        { commit: 'removal', introduced: false, branchAncestor: true },
-        { commit: 'original', introduced: true, branchAncestor: true },
+        { commit: 'reintroduced', introduced: { kind: 'introduced' }, branchAncestor: true },
+        { commit: 'removal', introduced: { kind: 'not-introduced' }, branchAncestor: true },
+        { commit: 'original', introduced: { kind: 'introduced' }, branchAncestor: true },
       ]),
-    ).toBe('reintroduced')
+    ).toEqual({ kind: 'mapped', commit: 'reintroduced' })
   })
 
   test('returns the unmapped-version outcome when no introduction matches', () => {
-    expect(newestVersionIntroduction([])).toBeNull()
+    expect(newestVersionIntroduction([])).toEqual({ kind: 'unmapped' })
     expect(unmappedVersionFailure('0.48.0', 'package.json', 'main')).toEqual({
       ok: false,
       kind: 'unmapped-version',
@@ -195,7 +327,10 @@ describe('release live version decisions', () => {
       return ['reintroduced', 'removal', 'original'].includes(commit)
     }
 
-    expect(mappedVersionCommit('/project', 'main', settings, '0.48.0', reader)).toBe('reintroduced')
+    expect(mappedVersionCommit('/project', 'main', settings, '0.48.0', reader)).toEqual({
+      kind: 'mapped',
+      commit: 'reintroduced',
+    })
     expect(logCalls).toEqual([
       {
         cwd: '/project',
@@ -218,7 +353,9 @@ describe('release live version decisions', () => {
       },
       ancestors: ['removal'],
     })
-    expect(mappedVersionCommit('/project', 'main', settings, '0.48.0', reader)).toBeNull()
+    expect(mappedVersionCommit('/project', 'main', settings, '0.48.0', reader)).toEqual({
+      kind: 'unmapped',
+    })
   })
 
   test('does not map a confirmed introduction outside the branch ancestry', () => {
@@ -229,12 +366,61 @@ describe('release live version decisions', () => {
         'other-branch^': JSON.stringify({ package: { version: '0.47.0' } }),
       },
     })
-    expect(mappedVersionCommit('/project', 'main', settings, '0.48.0', reader)).toBeNull()
+    expect(mappedVersionCommit('/project', 'main', settings, '0.48.0', reader)).toEqual({
+      kind: 'unmapped',
+    })
   })
 
-  test('does not map a version when the git log read fails', () => {
+  test('cannot tell when the git log read fails', () => {
     const reader = fakeVersionReader({ log: { code: 128, stdout: 'ignored' } })
-    expect(mappedVersionCommit('/project', 'main', settings, '0.48.0', reader)).toBeNull()
+    expect(mappedVersionCommit('/project', 'main', settings, '0.48.0', reader)).toMatchObject({
+      kind: 'cannot-tell',
+      reason: expect.stringContaining('git log --format=%H'),
+      establishingCommand: 'git fetch --all --prune',
+    })
+  })
+
+  test('cannot tell when the candidate version object is missing', () => {
+    const fixture = missingCommitFixture('live-reading-candidate-')
+    try {
+      expect(
+        readLiveVersion(
+          { command: 'read-live-version', file: 'package.json', key: 'version' },
+          fixture.repo,
+          fixture.missing,
+          'main',
+          () => ({ exitCode: 0, output: '1.0.0\n', timedOut: false }),
+        ),
+      ).toMatchObject({
+        ok: false,
+        kind: 'cannot-tell',
+        failure: expect.stringContaining(`git ls-tree ${fixture.missing} -- package.json`),
+        establishingCommand: 'git fetch --all --prune',
+      })
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
+  test('keeps an absent candidate version file as invalid output', () => {
+    const repository = gitRepository('live-reading-absent-candidate')
+    try {
+      expect(
+        readLiveVersion(
+          { command: 'read-live-version', file: 'package.json', key: 'version' },
+          repository,
+          git(repository, 'rev-parse', 'HEAD'),
+          'main',
+          () => ({ exitCode: 0, output: '1.0.0\n', timedOut: false }),
+        ),
+      ).toMatchObject({
+        ok: false,
+        kind: 'invalid-output',
+        failure: 'candidate version is missing or not a string at package.json:version',
+      })
+    } finally {
+      removeGitRepository(repository)
+    }
   })
 
   test('returns the candidate when its served version has no introducing commit', () => {

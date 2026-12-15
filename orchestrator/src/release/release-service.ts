@@ -212,11 +212,13 @@ function liveReadingRefusal(
     )
   }
   const remedy =
-    failure.kind === 'nonzero-exit'
-      ? 'fix the registered live command or deployed endpoint, then retry'
-      : probeField === 'liveVersion'
-        ? 'update release.rungs[].liveVersion or the version history, then retry'
-        : 'update release.rungs[].live to print only the deployed commit sha, then retry'
+    failure.kind === 'cannot-tell'
+      ? `establish it with ${failure.establishingCommand}, then retry`
+      : failure.kind === 'nonzero-exit'
+        ? 'fix the registered live command or deployed endpoint, then retry'
+        : probeField === 'liveVersion'
+          ? 'update release.rungs[].liveVersion or the version history, then retry'
+          : 'update release.rungs[].live to print only the deployed commit sha, then retry'
   return new Error(`${purpose} ${failure.failure.replace(/^live /, '')}; ${remedy}`)
 }
 
