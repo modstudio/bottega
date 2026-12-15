@@ -17,6 +17,12 @@ import {
   type PullRequestLandingEvidence,
   verifyBranchLanding,
 } from './branch-landing-record.ts'
+import {
+  branchLandingEvidenceRefusal,
+  branchLandingNoHeadRefusal,
+  branchLandingNoTipRefusal,
+  branchLandingTipSkippedRefusal,
+} from './branch-landing-refusals.ts'
 import { taskKeyToken } from './other-branch-state.ts'
 import { taskBranchContainedTips, taskBranchIsAncestor } from './task-branch.ts'
 
@@ -252,7 +258,7 @@ export function recordMergeBranchLandings(
   const taskKey = mergeTaskKey(input.project, input.taskBranch)
   const pullRequest = pullRequestLanding(input.project, input.number, githubEnvironment)
   const verification = verifyBranchLanding(taskKey, pullRequest)
-  if (!verification.accepted) throw new Error(`refusing to record landing: ${verification.reason}`)
+  if (!verification.accepted) throw branchLandingEvidenceRefusal(verification.reason)
   const recordedBranches = recordedTaskBranches(input.project, taskKey)
   const branchTips = localBranchTips(input.project.path)
   const tipIsStrictAncestorOfAdmittedHead = (tip: string) =>
@@ -313,16 +319,16 @@ function prepareAutomaticBranchLandingEvidence(
 ): PreparedAutomaticLanding {
   const { project, taskKey } = branchRunIdentity(branch)
   const verification = verifyBranchLanding(taskKey, pullRequest)
-  if (!verification.accepted) throw new Error(`refusing to record landing: ${verification.reason}`)
+  if (!verification.accepted) throw branchLandingEvidenceRefusal(verification.reason)
   if (pullRequest.headRefOid === null) {
-    throw new Error(`refusing to record landing: PR #${pullRequest.number} has no headRefOid`)
+    throw branchLandingNoHeadRefusal(pullRequest.number)
   }
   const decision = decideAutomaticBranchLandingTip(
     localBranchTip(project.path, branch),
     pullRequest.headRefOid,
   )
   if (decision.action === 'skip') {
-    throw new Error(`refusing to record landing: ${decision.reason}`)
+    throw branchLandingTipSkippedRefusal(decision.reason)
   }
   return {
     project,
@@ -344,15 +350,13 @@ function persistBranchLanding(
 ): RecordedLandingReport {
   writableDb()
   const verification = verifyBranchLanding(taskKey, pullRequest)
-  if (!verification.accepted) throw new Error(`refusing to record landing: ${verification.reason}`)
+  if (!verification.accepted) throw branchLandingEvidenceRefusal(verification.reason)
   const tipChoice = chooseBranchLandingTip(
     localBranchTip(project.path, branch),
     pullRequest.headRefOid,
   )
   if (!tipChoice.accepted) {
-    throw new Error(
-      `refusing to record landing: neither local branch ref ${branch} nor PR #${pullRequest.number} headRefOid is available; run git fetch origin pull/${pullRequest.number}/head:refs/heads/${branch} and retry`,
-    )
+    throw branchLandingNoTipRefusal(pullRequest.number, branch)
   }
   return persistVerifiedBranchLanding(
     branch,

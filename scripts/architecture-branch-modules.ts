@@ -47,9 +47,15 @@ export const branchModuleSpecs = [
     file: 'orchestrator/src/branch/branch-ref-guard.ts',
     allowed: [
       '../../../shared/bounded-process.ts',
+      '../../../shared/refusal.ts',
       '../database/db.ts',
       '../git/git-environment.ts',
+      '../refusal-error.ts',
     ],
+  },
+  {
+    file: 'orchestrator/src/branch/branch-landing-refusals.ts',
+    allowed: ['../../../shared/refusal.ts', '../refusal-error.ts'],
   },
   {
     file: 'orchestrator/src/branch/branch-proof-observer.ts',
@@ -108,6 +114,7 @@ export const branchModuleSpecs = [
       './branch-containment.ts',
       './branch-landing-match.ts',
       './branch-landing-record.ts',
+      './branch-landing-refusals.ts',
       './other-branch-state.ts',
       './task-branch.ts',
     ],

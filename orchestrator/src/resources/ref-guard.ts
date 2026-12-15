@@ -30,6 +30,15 @@ import type {
 import { commonGitDir, gitConfigOk, linkedWorktreePaths } from '../git/git-environment.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import { readWorktreeMarker, worktreeNameRunId } from '../worktree/worktree-attribution.ts'
+import {
+  refGuardHookDirSymlinkRefusal,
+  refGuardHookReplaceRefusal,
+  refGuardHookUnrecognizedRefusal,
+  refGuardOriginalHookIsGuardRefusal,
+  refGuardOriginalHookOwnPathRefusal,
+  refGuardOriginalHookUnresolvedRefusal,
+  refGuardUnverifiedHooksRefusal,
+} from './ref-guard-refusals.ts'
 import { resolveRefGuardHook } from './ref-guard-runtime.ts'
 import { settleClaims } from './resource-claims.ts'
 import { installWorkerHooks } from './worker-hooks.ts'
@@ -344,7 +353,7 @@ function verifiedSharedRefGuardEnvironment(
   const installed = join(hookDir, 'reference-transaction')
   const verified = installedRefGuard(installed, guard)
   if (!verified?.executable) {
-    throw new Error(`refusing to expose unverified shared ref guard hooks path: ${hookDir}`)
+    throw refGuardUnverifiedHooksRefusal(hookDir)
   }
   installWorkerHooks(hookDir)
   return sharedRefGuardEnvironment(paths, hookDir, allowedRef)
@@ -378,7 +387,7 @@ export function prepareSharedRefGuard(
   const paths = refGuardPaths(cwd, readonlyRepoRoot)
   const hookDir = sharedRefGuardPath(cwd, readonlyRepoRoot, runId)
   if (pathEntryExists(hookDir) && realpathSync(hookDir) !== resolve(hookDir)) {
-    throw new Error(`refusing shared ref guard hook directory symlink: ${hookDir}`)
+    throw refGuardHookDirSymlinkRefusal(hookDir)
   }
   const guardRoot = dirname(hookDir)
   mkdirSync(guardRoot, { recursive: true })
@@ -402,25 +411,16 @@ export function prepareSharedRefGuard(
     try {
       original = realpathSync(originalReferenceHook)
     } catch {
-      throw new Error(
-        `refusing shared ref guard wrapper: original hook cannot be resolved: ${originalReferenceHook}`,
-      )
+      throw refGuardOriginalHookUnresolvedRefusal(originalReferenceHook)
     }
     if (resolve(originalReferenceHook) === resolve(installed)) {
-      throw new Error(
-        `refusing shared ref guard wrapper: original hook resolves to its own path ${installed}`,
-      )
+      throw refGuardOriginalHookOwnPathRefusal(installed)
     }
     if (original === resolve(installed)) {
-      throw new Error(
-        `refusing shared ref guard wrapper: original hook resolves to its own path ${installed}`,
-      )
+      throw refGuardOriginalHookOwnPathRefusal(installed)
     }
     if (sameFileBytes(original, guard)) {
-      throw new Error(
-        `refusing shared ref guard wrapper: original hook ${originalReferenceHook} ` +
-          `resolves to tracked shared guard ${guard}`,
-      )
+      throw refGuardOriginalHookIsGuardRefusal(originalReferenceHook, guard)
     }
     wrapper = sharedRefGuardWrapper(hookDir, guard, original)
     if (installedGuard?.kind === 'wrapper' && installedGuard.original === original) {
@@ -437,9 +437,7 @@ export function prepareSharedRefGuard(
           target = '(dangling symlink)'
         }
       }
-      throw new Error(
-        `refusing to replace existing shared ref guard hook ${installed} (resolves to ${target})`,
-      )
+      throw refGuardHookReplaceRefusal(installed, target)
     }
   } else if (installedGuard !== null) {
     if (installedGuard.executable) {
@@ -447,7 +445,7 @@ export function prepareSharedRefGuard(
     }
     throw new Error(`shared ref guard is not executable: ${realpathSync(installed)}`)
   } else if (pathEntryExists(installed)) {
-    throw new Error(`refusing to replace unrecognized shared ref guard hook ${installed}`)
+    throw refGuardHookUnrecognizedRefusal(installed)
   }
 
   try {
