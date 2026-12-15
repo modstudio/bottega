@@ -3,9 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
 import { missingTaskLine, missingTaskMessage } from '../../../shared/task-missing.ts'
 import { resolveDeclaredMcpConfig } from '../mcp/mcp-declared-config.ts'
-import type { Project } from '../project/projects.ts'
+import { type Project, upsertProject } from '../project/projects.ts'
 import {
   classifyHubTaskLookup,
   lookupProjectTaskKey,
@@ -210,10 +211,11 @@ test("resolves another project's all-sessions tracker declaration without readin
   try {
     writeFileSync(join(root, '.mcp.json'), '{invalid json')
     const project = remoteProject(root)
+    project.name = 'shared-tracker-client-fixture'
     project.settings.mcpServer = 'shared-tracker'
     const owner = {
       ...remoteProject('/fixture-owner'),
-      name: 'fixture-owner',
+      name: 'shared-tracker-owner-fixture',
       settings: {
         mcp: {
           servers: [
@@ -228,25 +230,32 @@ test("resolves another project's all-sessions tracker declaration without readin
         },
       },
     } as Project
+    upsertProject({
+      recordId: newRecordId(),
+      name: project.name,
+      path: project.path,
+      settings: project.settings,
+    })
+    upsertProject({
+      recordId: newRecordId(),
+      name: owner.name,
+      path: owner.path,
+      settings: owner.settings,
+    })
     let calledUrl: string | undefined
 
     const result = await readTaskText(project, 'REMOTE-14', {
       resolveDeclaredConfig: (candidate, server) =>
-        resolveDeclaredMcpConfig(
-          candidate,
-          server,
-          async () => ({
-            kind: 'resolved',
-            project: owner.name,
-            launch: {
-              kind: 'http',
-              url: 'https://shared.invalid/mcp',
-              headers: {},
-              secretPaths: [],
-            },
-          }),
-          [project, owner],
-        ),
+        resolveDeclaredMcpConfig(candidate, server, async () => ({
+          kind: 'resolved',
+          project: owner.name,
+          launch: {
+            kind: 'http',
+            url: 'https://shared.invalid/mcp',
+            headers: {},
+            secretPaths: [],
+          },
+        })),
       callMcpTool: async (launch) => {
         calledUrl = launch.url
         return [{ id: 'external-id', key: 'REMOTE-14', title: 'Remote title', description: '' }]

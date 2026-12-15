@@ -15,9 +15,8 @@ export async function resolveDeclaredMcpConfig(
   project: Project,
   serverName: string,
   resolveTarget: typeof resolveRuntimeMcpServerTarget = resolveRuntimeMcpServerTarget,
-  register: readonly Project[] = projects(),
 ): Promise<DeclaredMcpConfigResolution> {
-  const declared = workerGrantedDeclaredServers(project, register).some(
+  const declared = workerGrantedDeclaredServers(project, projects()).some(
     ({ declaration }) => declaration.name === serverName,
   )
   if (!declared) return { kind: 'undeclared' }

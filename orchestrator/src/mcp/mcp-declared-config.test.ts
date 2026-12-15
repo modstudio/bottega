@@ -1,14 +1,25 @@
 import { expect, test } from 'bun:test'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
-import type { Project } from '../project/projects.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
+import { type Project, upsertProject } from '../project/projects.ts'
 import { resolveDeclaredMcpConfig } from './mcp-declared-config.ts'
 
-const projectWith = (declaration: McpServerDeclaration): Project =>
-  ({
-    name: 'fixture-project',
+const DECLARED_PROJECT = 'declared-config-fixture-project'
+
+const projectWith = (declaration: McpServerDeclaration, name = DECLARED_PROJECT): Project => {
+  const project = {
+    name,
     path: '/fixture-project',
     settings: { mcp: { servers: [declaration] } },
-  }) as Project
+  } as Project
+  upsertProject({
+    recordId: newRecordId(),
+    name: project.name,
+    path: project.path,
+    settings: project.settings,
+  })
+  return project
+}
 
 test('maps a resolved declared HTTP server to an already-resolved config', async () => {
   const project = projectWith({
@@ -18,21 +29,16 @@ test('maps a resolved declared HTTP server to an already-resolved config', async
     headers: { Authorization: { path: 'fixture/header', scheme: 'Bearer' } },
     sessions: 'project',
   })
-  const result = await resolveDeclaredMcpConfig(
-    project,
-    'fixture-server',
-    async () => ({
-      kind: 'resolved',
-      project: project.name,
-      launch: {
-        kind: 'http',
-        url: 'https://fixture.invalid/mcp',
-        headers: { Authorization: 'Bearer fixture-value' },
-        secretPaths: ['fixture/header'],
-      },
-    }),
-    [project],
-  )
+  const result = await resolveDeclaredMcpConfig(project, 'fixture-server', async () => ({
+    kind: 'resolved',
+    project: project.name,
+    launch: {
+      kind: 'http',
+      url: 'https://fixture.invalid/mcp',
+      headers: { Authorization: 'Bearer fixture-value' },
+      secretPaths: ['fixture/header'],
+    },
+  }))
 
   expect(result.kind).toBe('declared')
   expect(result.kind === 'declared' && result.config.url).toBe('https://fixture.invalid/mcp')
@@ -51,21 +57,16 @@ test('maps a resolved declared stdio server and its environment', async () => {
     headers: {},
     sessions: 'project',
   })
-  const result = await resolveDeclaredMcpConfig(
-    project,
-    'fixture-server',
-    async () => ({
-      kind: 'resolved',
-      project: project.name,
-      launch: {
-        kind: 'stdio',
-        command: 'fixture-command',
-        args: ['serve'],
-        env: { FIXTURE_KEY: 'fixture-value' },
-      },
-    }),
-    [project],
-  )
+  const result = await resolveDeclaredMcpConfig(project, 'fixture-server', async () => ({
+    kind: 'resolved',
+    project: project.name,
+    launch: {
+      kind: 'stdio',
+      command: 'fixture-command',
+      args: ['serve'],
+      env: { FIXTURE_KEY: 'fixture-value' },
+    },
+  }))
 
   expect(result.kind === 'declared' && result.config.command).toBe('fixture-command')
   expect(result.kind === 'declared' && result.config.env?.FIXTURE_KEY === 'fixture-value').toBe(
@@ -81,38 +82,31 @@ test('passes through a declared server resolution refusal', async () => {
     headers: {},
     sessions: 'project',
   })
-  const result = await resolveDeclaredMcpConfig(
-    project,
-    'fixture-server',
-    async () => ({
-      kind: 'refused',
-      message: 'config fixture/url is missing',
-      path: 'fixture/url',
-    }),
-    [project],
-  )
+  const result = await resolveDeclaredMcpConfig(project, 'fixture-server', async () => ({
+    kind: 'refused',
+    message: 'config fixture/url is missing',
+    path: 'fixture/url',
+  }))
 
   expect(result).toEqual({ kind: 'refused', message: 'config fixture/url is missing' })
 })
 
 test('does not call the resolver for an undeclared server', async () => {
   let calls = 0
-  const project = projectWith({
-    name: 'other-server',
-    kind: 'http',
-    url: 'fixture/url',
-    headers: {},
-    sessions: 'project',
-  })
-  const result = await resolveDeclaredMcpConfig(
-    project,
-    'fixture-server',
-    async () => {
-      calls += 1
-      return { kind: 'refused', message: 'must not resolve' }
+  const project = projectWith(
+    {
+      name: 'other-server',
+      kind: 'http',
+      url: 'fixture/url',
+      headers: {},
+      sessions: 'project',
     },
-    [project],
+    'undeclared-config-fixture-project',
   )
+  const result = await resolveDeclaredMcpConfig(project, 'fixture-server', async () => {
+    calls += 1
+    return { kind: 'refused', message: 'must not resolve' }
+  })
 
   expect(result).toEqual({ kind: 'undeclared' })
   expect(calls).toBe(0)
