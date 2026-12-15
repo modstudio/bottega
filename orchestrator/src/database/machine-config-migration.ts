@@ -20,7 +20,9 @@ type Presentation = { log(message: string): void }
 
 const registryEnvironmentKeys = new Map<string, MachineConfigKey>()
 for (const [key, entry] of Object.entries(MACHINE_CONFIG)) {
-  if (entry.environment) registryEnvironmentKeys.set(entry.environment, key as MachineConfigKey)
+  if ('environment' in entry && entry.environment) {
+    registryEnvironmentKeys.set(entry.environment, key as MachineConfigKey)
+  }
   if ('legacyEnvironment' in entry && entry.legacyEnvironment) {
     registryEnvironmentKeys.set(entry.legacyEnvironment, key as MachineConfigKey)
   }
@@ -30,7 +32,8 @@ function parsedAssignment(line: string): { name: string; value: string } | null 
   if (!line.trim() || line.trimStart().startsWith('#')) return null
   try {
     const entries = Object.entries(parseEnv(line))
-    return entries.length === 1 ? { name: entries[0]![0], value: entries[0]![1] } : null
+    const entry = entries.length === 1 ? entries[0] : undefined
+    return entry?.[1] === undefined ? null : { name: entry[0], value: entry[1] }
   } catch {
     return null
   }
