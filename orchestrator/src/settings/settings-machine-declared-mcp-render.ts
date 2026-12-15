@@ -13,7 +13,6 @@ import {
 } from './settings-machine-declared-mcp.ts'
 import { renderCheckoutDeclaredMcp } from './settings-machine-declared-mcp-checkouts.ts'
 import { renderGooseDeclaredMcp } from './settings-machine-declared-mcp-goose.ts'
-import { retireProjectMcpFile } from './settings-machine-mcp-retirement.ts'
 
 type ResolvedServer = { name: string; url: string }
 
@@ -39,14 +38,6 @@ export function renderDeclaredMcpServers(input: {
     }))
   return [
     ...skipped,
-    ...stores.projectFiles.flatMap((path) => {
-      const result = retireProjectMcpFile({
-        path,
-        environment: input.environment,
-        check: input.check,
-      })
-      return result ? [result] : []
-    }),
     ...renderClaudeCodexDeclaredMcp({
       placement,
       stores,

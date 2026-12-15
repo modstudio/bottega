@@ -298,6 +298,22 @@ function rejectedAuthorizationPaths(
   return [...new Set([...(authPath ? [authPath] : []), ...secretPaths])]
 }
 
+function refusedConnection(error: unknown): boolean {
+  const seen = new Set<unknown>()
+  let current = error
+  while (current && !seen.has(current)) {
+    seen.add(current)
+    if ((current as { code?: unknown }).code === 'ECONNREFUSED') return true
+    current = (current as { cause?: unknown }).cause
+  }
+  return false
+}
+
+function loopbackUrl(url: string): boolean {
+  const hostname = new URL(url).hostname
+  return hostname === 'localhost' || hostname === '127.0.0.1'
+}
+
 function rejectedAuthorizationError(error: unknown, paths: readonly string[]): Error | null {
   const rejectedPaths = rejectedAuthorizationPaths(error, null, paths)
   if (!rejectedPaths.length) return null
@@ -544,6 +560,8 @@ async function serveMcpConnect(
       ...secretPaths,
     ])
     if (rejection) throw rejection
+    if (target.launch.kind === 'http' && loopbackUrl(target.launch.url) && refusedConnection(error))
+      throw new Error(`${serverName} is not running at ${target.launch.url}`)
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))
   }
   const upstream = clientUpstream(connected)

@@ -5,7 +5,6 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -186,7 +185,7 @@ test('one coordinator reports every uninstalled harness', () => {
   )
 })
 
-test('renders helpers and removes managed shadows from user, local, and project scopes', () => {
+test('renders a user-server local override without changing the project MCP file', () => {
   const root = mkdtempSync(join(tmpdir(), 'declared-mcp-render-'))
   const platform = join(root, PLATFORM_SLUG)
   const one = join(root, 'one')
@@ -196,7 +195,11 @@ test('renders helpers and removes managed shadows from user, local, and project 
   mkdirSync(codex)
   const projects = [
     { name: PLATFORM_SLUG, path: platform, declarations: [] },
-    { name: 'one', path: one, declarations: [server('one', 'project')] },
+    {
+      name: 'one',
+      path: one,
+      declarations: [server('one', 'project'), server('shared', 'all')],
+    },
   ]
   writeFileSync(
     join(root, '.claude.json'),
@@ -214,7 +217,7 @@ test('renders helpers and removes managed shadows from user, local, and project 
     JSON.stringify({
       mcpServers: {
         one: { command: 'shadow-project' },
-        retired: { command: '/home/test/.claude/mcp/mcp-run', args: ['retired'] },
+        shared: { command: 'legacy-project-server' },
         keep: { command: 'keep' },
       },
     }),
@@ -232,7 +235,10 @@ test('renders helpers and removes managed shadows from user, local, and project 
     const checked = renderDeclaredMcpServers({
       environment: { HOME: root, CODEX_HOME: codex },
       projects,
-      resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
+      resolved: new Map([
+        ['one', { name: 'one', url: 'https://one.example.test/mcp' }],
+        ['shared', { name: 'shared', url: 'https://shared.example.test/mcp' }],
+      ]),
       check: true,
     })
     expect(checked.filter(({ skipped }) => !skipped).every(({ changed }) => changed)).toBe(true)
@@ -246,56 +252,31 @@ test('renders helpers and removes managed shadows from user, local, and project 
     const results = renderDeclaredMcpServers({
       environment: { HOME: root, CODEX_HOME: codex },
       projects,
-      resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
+      resolved: new Map([
+        ['one', { name: 'one', url: 'https://one.example.test/mcp' }],
+        ['shared', { name: 'shared', url: 'https://shared.example.test/mcp' }],
+      ]),
       check: false,
     })
     expect(results.filter(({ skipped }) => !skipped).every(({ changed }) => changed)).toBe(true)
     const claude = JSON.parse(readFileSync(join(root, '.claude.json'), 'utf8'))
-    expect(claude.mcpServers).toEqual({ keep: { command: 'keep' } })
+    expect(claude.mcpServers.shared).toEqual({
+      type: 'http',
+      url: 'https://shared.example.test/mcp',
+      headersHelper: `${PLATFORM_SLUG} mcp headers`,
+    })
+    expect(claude.mcpServers.keep).toEqual({ command: 'keep' })
     expect(claude.projects[one].mcpServers.one).toEqual({
       type: 'http',
       url: 'https://one.example.test/mcp',
       headersHelper: `${PLATFORM_SLUG} mcp headers`,
     })
+    expect(claude.projects[one].mcpServers.shared).toEqual(claude.mcpServers.shared)
     expect(claude.projects[platform].mcpServers.one.headersHelper).toBe(
       `${PLATFORM_SLUG} mcp headers`,
     )
     expect(claude.projects['/projects/stale'].mcpServers).toEqual({})
-    expect(JSON.parse(readFileSync(join(one, '.mcp.json'), 'utf8')).mcpServers).toEqual({
-      keep: { command: 'keep' },
-    })
-    const retirement = results.find(
-      ({ target }) => target === `MCP retired launches ${join(one, '.mcp.json')}`,
-    )
-    const backupPath = retirement?.detail?.match(/; backup (.+)$/)?.[1]
-    expect(backupPath).toBeTruthy()
-    const backup = readFileSync(backupPath!, 'utf8')
-    expect(JSON.parse(backup).mcpServers.retired.command).toContain('mcp-run')
-    writeFileSync(
-      join(one, '.mcp.json'),
-      JSON.stringify({
-        mcpServers: {
-          keep: { command: 'keep' },
-          retiredAgain: { cmd: '/home/test/.claude/mcp/mcp-run', args: ['again'] },
-        },
-      }),
-    )
-    const rerendered = renderDeclaredMcpServers({
-      environment: { HOME: root, CODEX_HOME: codex },
-      projects,
-      resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
-      check: false,
-    })
-    expect(JSON.parse(readFileSync(join(one, '.mcp.json'), 'utf8')).mcpServers).toEqual({
-      keep: { command: 'keep' },
-    })
-    const secondBackupPath = rerendered
-      .find(({ target }) => target === `MCP retired launches ${join(one, '.mcp.json')}`)
-      ?.detail?.match(/; backup (.+)$/)?.[1]
-    expect(secondBackupPath).toBeTruthy()
-    expect(
-      JSON.parse(readFileSync(secondBackupPath!, 'utf8')).mcpServers.retiredAgain.cmd,
-    ).toContain('mcp-run')
+    expect(readFileSync(join(one, '.mcp.json'), 'utf8')).toBe(before[1])
     const codexConfig = parseToml(readFileSync(join(codex, 'config.toml'), 'utf8')) as {
       mcp_servers: Record<string, Record<string, string>>
     }
@@ -312,33 +293,6 @@ test('renders helpers and removes managed shadows from user, local, and project 
         ),
       ),
     ).toEqual([])
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
-})
-
-test('refuses a symbolic-link project MCP file without changing its target', () => {
-  const root = mkdtempSync(join(tmpdir(), 'declared-mcp-symlink-'))
-  const project = join(root, 'one')
-  const target = join(root, 'outside.json')
-  mkdirSync(project)
-  writeFileSync(target, JSON.stringify({ mcpServers: { one: { command: 'outside' } } }))
-  symlinkSync(target, join(project, '.mcp.json'))
-  try {
-    const before = readFileSync(target, 'utf8')
-    const results = renderDeclaredMcpServers({
-      environment: { HOME: root, CODEX_HOME: join(root, '.codex') },
-      projects: [{ name: 'one', path: project, declarations: [server('one', 'project')] }],
-      resolved: new Map([['one', { name: 'one', url: 'https://one.example.test/mcp' }]]),
-      check: false,
-    })
-    expect(results).toContainEqual({
-      target: `MCP claude project ${join(project, '.mcp.json')}`,
-      changed: false,
-      refused: true,
-      detail: `refusing to rewrite symbolic link ${join(project, '.mcp.json')}`,
-    })
-    expect(readFileSync(target, 'utf8')).toBe(before)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

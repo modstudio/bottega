@@ -1,7 +1,7 @@
 // concern: settings-machine-declared-mcp
 /** Places declared MCP servers and coordinates the interactive harness stores. */
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/toml-patch'
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -293,6 +293,26 @@ function declarationEntries(
   )
 }
 
+function projectServerNames(path: string): Set<string> {
+  try {
+    const config = readJson(join(path, '.mcp.json'))
+    return new Set(Object.keys(object(config.mcpServers ?? config.servers)))
+  } catch {
+    return new Set()
+  }
+}
+
+function claudeLocalServers(
+  placement: DeclaredMcpPlacement,
+  local: DeclaredMcpPlacement['local'][number],
+): McpServerDeclaration[] {
+  const projectNames = projectServerNames(local.path)
+  return [
+    ...local.servers,
+    ...placement.user.filter(({ name }) => projectNames.has(name)),
+  ]
+}
+
 function mergeManagedServerMap(
   current: unknown,
   managedNames: ReadonlySet<string>,
@@ -339,44 +359,13 @@ function renderClaudeUserAndLocal(input: {
     project.mcpServers = mergeManagedServerMap(
       project.mcpServers,
       managed,
-      declarationEntries(local.servers, input.resolved),
+      declarationEntries(claudeLocalServers(input.placement, local), input.resolved),
     )
     projects[local.path] = project
   }
   root.projects = projects
   const changed = writeIfChanged(path, stableJson(root), input.check)
   return { target: `MCP claude ${path}`, changed }
-}
-
-function removeClaudeProjectShadows(
-  paths: readonly string[],
-  managedNames: readonly string[],
-  check: boolean,
-): DeclaredMcpRenderResult[] {
-  const managed = new Set(managedNames)
-  return paths.flatMap((path) => {
-    if (!existsSync(path)) return []
-    if (lstatSync(path).isSymbolicLink()) {
-      return [
-        {
-          target: `MCP claude project ${path}`,
-          changed: false,
-          refused: true,
-          detail: `refusing to rewrite symbolic link ${path}`,
-        },
-      ]
-    }
-    const config = readJson(path)
-    config.mcpServers = mergeManagedServerMap(config.mcpServers, managed, {})
-    const rendered = stableJson(config)
-    const changed = writeIfChanged(path, rendered, check)
-    return [
-      {
-        target: `MCP claude project ${path}`,
-        changed,
-      },
-    ]
-  })
 }
 
 function codexHome(environment: NodeJS.ProcessEnv): string {
@@ -408,7 +397,10 @@ export function declaredMcpHarnessStorePlan(
       path: join(home, '.claude.json'),
       topLevelNames: placement.user.map(({ name }) => name),
       projectNames: Object.fromEntries(
-        placement.local.map(({ path, servers }) => [path, servers.map(({ name }) => name)]),
+        placement.local.map((local) => [
+          local.path,
+          claudeLocalServers(placement, local).map(({ name }) => name),
+        ]),
       ),
     },
     projectFiles: placement.local.map(({ path }) => join(path, '.mcp.json')),
@@ -477,7 +469,6 @@ export function renderClaudeCodexDeclaredMcp(input: {
             resolved: input.resolved,
             check: input.check,
           }),
-          ...removeClaudeProjectShadows(stores.projectFiles, stores.managedNames, input.check),
         ]
       : []),
     ...(input.installedHarnesses.has('codex')

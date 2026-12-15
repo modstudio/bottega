@@ -161,6 +161,22 @@ function checkedUrl(declaration: ConfigCheckDeclaration, siblingUrl?: string): s
     : base.toString()
 }
 
+function refusedConnection(error: unknown): boolean {
+  const seen = new Set<unknown>()
+  let current = error
+  while (current && !seen.has(current)) {
+    seen.add(current)
+    if ((current as { code?: unknown }).code === 'ECONNREFUSED') return true
+    current = (current as { cause?: unknown }).cause
+  }
+  return false
+}
+
+function loopbackUrl(url: string): boolean {
+  const hostname = new URL(url).hostname
+  return hostname === 'localhost' || hostname === '127.0.0.1'
+}
+
 export async function runDeclaredConfigCheck(input: {
   path: string
   value: string
@@ -192,6 +208,8 @@ export async function runDeclaredConfigCheck(input: {
       return { path: input.path, status: 'refused', reason: `HTTP ${response.status}` }
     return { path: input.path, status: 'unchecked', reason: `HTTP ${response.status}` }
   } catch (error) {
+    if (loopbackUrl(url) && refusedConnection(error))
+      return { path: input.path, status: 'unchecked', reason: 'not running on this machine' }
     const name = error instanceof Error && error.name ? error.name : 'request error'
     return { path: input.path, status: 'unchecked', reason: `provider check failed: ${name}` }
   }
