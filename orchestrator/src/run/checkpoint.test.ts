@@ -129,7 +129,7 @@ test('checkpoint commits a fresh untracked file', () => {
   }
 })
 
-// DEV-2766 class C5 · bottega#3412 · flips in slice 4
+// Lifecycle class C5 · bottega#3412 · flips in slice 4
 test.failing('a checkpointer stops writing once its run is closed out', () => {
   const { database, repository, runId } = fixture('closed-run')
   try {

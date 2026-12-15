@@ -203,7 +203,7 @@ test('open keyless cursor reader excludes a done cursor and task-bound cursor', 
   ).toEqual([open])
 })
 
-// DEV-2766 classes A1.2, C3 · bottega#2974 #3012 · flips in slices 4 and 7
+// Lifecycle classes A1.2, C3 · bottega#2974 #3012 · flips in slices 4 and 7
 test.failing('clearing a cursor worktree claim does not silently re-point the gate floor at the main checkout', () => {
   const decision = decideReviewOwedCheckout({
     worktreeArg: null,

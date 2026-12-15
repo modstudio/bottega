@@ -177,7 +177,7 @@ test('cut-off adopts only when recent last_seen is the sole reason liveness is u
   })
 })
 
-// DEV-2766 class A · bottega#3499 · flips in slice 7
+// Lifecycle class A · bottega#3499 · flips in slice 7
 test.failing('a closed-out owner hands its live run to a successor despite a still-open harness pid', () => {
   const root = addRun({ agent: 'codex', job: 'implement', status: 'ok', session: 'closed-owner' })
   seen('closed-owner', '2026-10-24T01:30:00.000Z')
