@@ -205,6 +205,7 @@ export const pullRequestModuleSpecs = [
       '../../../shared/git-path-list.ts',
       '../../../shared/refusal.ts',
       '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       '../release/release-entry-closure.ts',
       '../release/release-required.ts',

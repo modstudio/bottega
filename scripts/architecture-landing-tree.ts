@@ -28,6 +28,7 @@ export const landingTreeModules = [
     allowed: [
       '../branch/task-branch.ts',
       '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       '../run/synthetic-lifecycle-job.ts',
       './landing-tree.ts',

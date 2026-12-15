@@ -15,6 +15,7 @@ import { type ChangeViewMode, openChangeView } from '../../../shared/change-view
 import { gitAt } from '../../../shared/git.ts'
 import { type Finding, findingLine, ratchetDecision } from '../../../shared/ratchet.ts'
 import { WORKER_GATE_BASE_ENV } from '../gate/gate-decision.ts'
+import { forkPointOrThrow } from '../lineage/lineage-git.ts'
 import { projectAt } from '../project/projects.ts'
 import { biomeFindings } from './biome-adapter.ts'
 import { type MeasurePattern, phpcsFindings, phpstanFindings } from './php-report-adapters.ts'
@@ -52,7 +53,7 @@ function checkoutRoot(cwd: string) {
   return git(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel'])
 }
 
-function comparisonBase(root: string, options: RatchetOptions): string {
+export function comparisonBase(root: string, options: RatchetOptions): string {
   const workerGateBase = process.env[WORKER_GATE_BASE_ENV]?.trim()
   if (workerGateBase) return workerGateBase
   if (options.staged) return 'HEAD'
@@ -62,7 +63,7 @@ function comparisonBase(root: string, options: RatchetOptions): string {
   if (!project || !landing) {
     throw new Error('could not resolve a registered project landing branch; pass --base <ref>')
   }
-  return git(root, ['merge-base', 'HEAD', `origin/${landing}`])
+  return forkPointOrThrow(root, 'HEAD', `origin/${landing}`)
 }
 
 function validatedSupport(root: string, paths: string[]) {

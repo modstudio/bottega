@@ -1,9 +1,8 @@
 // concern: workflow promotion admission adapter
 /** Observes checkout containment and applies the pure promotion admission decision. */
 
-import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { flagValue } from '../cli/args.ts'
-import { targetGitEnvironment } from '../git/git-environment.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import type { Project } from '../project/projects.ts'
 import { decideWorkflowPromotionAdmission } from './workflow-promotion-admission.ts'
 
@@ -26,14 +25,11 @@ export function admittedWorkflowPromotion(input: {
     const observed = input.containsHead
       ? input.containsHead(input.root, landingBranch)
       : (() => {
-          const result = startBoundedSync(
-            ['git', 'merge-base', '--is-ancestor', 'HEAD', landingBranch],
-            { budget: 'git-plumbing', cwd: input.root, env: targetGitEnvironment(input.root) },
-          )
+          const answer = isAncestor(input.root, 'HEAD', landingBranch)
           return {
-            contains: result.exitCode === 0,
-            ...(result.exitCode > 1
-              ? { failure: result.stderr.trim() || `git exited ${result.exitCode}` }
+            contains: answer.kind === 'yes',
+            ...(answer.kind === 'cannot-tell'
+              ? { failure: `${answer.reason}; establish it with ${answer.establishingCommand}` }
               : {}),
           }
         })()

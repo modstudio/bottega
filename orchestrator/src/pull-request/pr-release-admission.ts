@@ -4,6 +4,7 @@
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { git, targetGitEnvironment } from '../git/git-environment.ts'
+import { forkPoint } from '../lineage/lineage-git.ts'
 import type { Project } from '../project/projects.ts'
 import { entryClosureAtCommit } from '../release/release-entry-closure.ts'
 import {
@@ -85,12 +86,17 @@ export function pullRequestReleaseDecisionAtHead(
   const environment = targetGitEnvironment(cwd)
   git(['fetch', 'origin', pullRequest.baseBranch], cwd, environment, ' during release base fetch')
   const remoteBase = `refs/remotes/origin/${pullRequest.baseBranch}`
-  const mergeBase = git(
-    ['merge-base', pullRequest.headCommit, remoteBase],
-    cwd,
-    environment,
-    ' during release merge-base lookup',
-  )
+  const mergeBaseAnswer = forkPoint(cwd, pullRequest.headCommit, remoteBase)
+  if (mergeBaseAnswer.kind !== 'found') {
+    const detail =
+      mergeBaseAnswer.kind === 'unrelated'
+        ? 'found no common ancestor'
+        : `${mergeBaseAnswer.reason}; establish it with ${mergeBaseAnswer.establishingCommand}`
+    throw new Error(
+      `git merge-base ${pullRequest.headCommit} ${remoteBase} failed during release merge-base lookup: ${detail}`,
+    )
+  }
+  const mergeBase = mergeBaseAnswer.commit
   const projectAtHead = { ...project, path: cwd }
   let changedPaths: readonly string[] | null = null
   const decision = requiredRungDecision(

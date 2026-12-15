@@ -15,6 +15,7 @@ import {
 } from '../config/github-token.ts'
 import { enableSchemaReload, writableDb } from '../database/db.ts'
 import { passingGateForCommit } from '../gate/gate-passed.ts'
+import { forkPoint } from '../lineage/lineage-git.ts'
 import { currentProjectRepository, type Project, projectAt } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { runReleasePreflight } from '../release/release-preflight-adapter.ts'
@@ -272,18 +273,27 @@ const cliPullRequestMergeAdapter: CliPullRequestMergeAdapter = {
   landingState(cwd, headCommit, landingBranch) {
     successful(cwd, ['git', 'fetch', 'origin', landingBranch], 'remote landing-branch fetch')
     const remote = `refs/remotes/origin/${landingBranch}`
-    return {
-      remoteLandingTip: successful(
-        cwd,
-        ['git', 'rev-parse', '--verify', `${remote}^{commit}`],
-        'remote landing-branch lookup',
-      ),
-      mergeBase: successful(
-        cwd,
-        ['git', 'merge-base', headCommit, remote],
-        'landing merge-base lookup',
-      ),
+    const remoteLandingTip = successful(
+      cwd,
+      ['git', 'rev-parse', '--verify', `${remote}^{commit}`],
+      'remote landing-branch lookup',
+    )
+    const answer = forkPoint(cwd, headCommit, remote)
+    if (answer.kind !== 'found') {
+      const detail =
+        answer.kind === 'unrelated'
+          ? `git merge-base ${headCommit} ${remote} found no common ancestor`
+          : `${answer.reason}; establish it with ${answer.establishingCommand}`
+      throw new Error(
+        renderRefusal(
+          refusal('pull-request.command-failed', `landing merge-base lookup failed: ${detail}`, {
+            kind: 'edit',
+            text: 'restore GitHub and repository access, then rerun the command',
+          }),
+        ),
+      )
     }
+    return { remoteLandingTip, mergeBase: answer.commit }
   },
   hasCommit(cwd, headCommit) {
     return run(cwd, ['git', 'cat-file', '-e', `${headCommit}^{commit}`]).exitCode === 0

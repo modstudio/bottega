@@ -9,12 +9,8 @@ export type LineageCoverageRule = {
 /** Frozen call-site manifest: additions must enter through orchestrator/src/lineage. */
 export const lineageCoverageArchitectureRule = {
   moduleRoot: 'orchestrator/src/lineage/',
-  baselineSites: 32,
+  baselineSites: 22,
   mergeBaseSites: {
-    'orchestrator/src/landing-tree/release-observation.ts': 1,
-    'orchestrator/src/pull-request/pr-merge.ts': 1,
-    'orchestrator/src/pull-request/pr-release-admission.ts': 1,
-    'orchestrator/src/ratchet/ratchet-service.ts': 1,
     'orchestrator/src/recipe/tree-refresh.ts': 1,
     'orchestrator/src/release/live-reading.ts': 1,
     'orchestrator/src/release/release-checkout.ts': 1,
@@ -23,13 +19,9 @@ export const lineageCoverageArchitectureRule = {
     'orchestrator/src/run/chain-tree-service.ts': 2,
     'orchestrator/src/run/run-diff.ts': 2,
     'orchestrator/src/run/run-retry-workspace.ts': 1,
-    'orchestrator/src/workflow/workflow-floor-evidence-checkout.ts': 3,
-    'orchestrator/src/workflow/workflow-promotion-command.ts': 1,
     'orchestrator/src/worktree/trunk-base-choice.ts': 1,
     'orchestrator/src/worktree/worktree-caller.ts': 2,
     'orchestrator/src/worktree/worktree-remove.ts': 2,
-    'scripts/check-release-rungs-live.ts': 1,
-    'scripts/landing-base.ts': 1,
   },
   localLedgerSites: {
     'orchestrator/src/release/release-required.ts': 2,
