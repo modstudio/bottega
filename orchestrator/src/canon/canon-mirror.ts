@@ -51,7 +51,6 @@ import {
 } from '../worktree/worktree-attribution.ts'
 import { attributeWorktree } from '../worktree/worktree-create.ts'
 import { applyHydration } from './canon-apply.ts'
-import { EMPTY_PROJECT_CANON_STORE_REFUSAL } from './canon-empty-store-refusal.ts'
 import { collectCanonLintInput, collectCanonTreeAtRef } from './canon-files.ts'
 import { emptyStoreHydrationRefusal, hydrationDrift, planHydration } from './canon-hydrate.ts'
 import { introducedCanonFindings, lintCanon } from './canon-lint.ts'
@@ -73,6 +72,7 @@ import {
   revisionRows,
 } from './canon-mirror-revisions.ts'
 import {
+  canonHydrateEmptyProjectStoreRefusal,
   canonMirrorBranchUnownedRefusal,
   canonMirrorLandingMovedRefusal,
   canonMirrorPullRequestForeignRefusal,
@@ -553,7 +553,7 @@ function recordPushedTip(runId: string, commit: string): void {
 
 function refuseEmptyStoreHydration(projectRowCount: number, deleteCount: number): void {
   if (emptyStoreHydrationRefusal({ projectRowCount, deleteCount }))
-    throw new Error(EMPTY_PROJECT_CANON_STORE_REFUSAL)
+    throw canonHydrateEmptyProjectStoreRefusal()
 }
 
 type MirrorPublicationInput = {

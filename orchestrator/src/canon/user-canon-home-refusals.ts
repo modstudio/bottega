@@ -39,12 +39,12 @@ export function homePathParentMissingRefusal(
   )
 }
 
-/** The refusal for adopting a hard-linked home file. */
+/** The refusal for a hard-linked home file, whether adopted or checked. */
 export function homeFileHardLinkRefusal(harness: string, path: string): RefusalError {
   return new RefusalError(
     refusal(
-      'canon.user-home-adopt-hard-link',
-      `refusing to adopt ${harness} home file ${path}: hard links are not allowed`,
+      'canon.user-home-hard-link',
+      `refusing ${harness} home file ${path}: hard links are not allowed`,
       { kind: 'edit', text: 'replace it with a singly linked regular file' },
     ),
   )

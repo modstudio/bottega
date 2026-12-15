@@ -580,7 +580,7 @@ function assertRegularPath(
     refuseUnsafePath(target, path, `expected a regular ${expected}`)
   }
   if (expected === 'file' && stat.nlink !== 1) {
-    refuseUnsafePath(target, path, 'hard links are not allowed')
+    throw homeFileHardLinkRefusal(target.mapping.harness, path)
   }
 }
 
