@@ -164,6 +164,12 @@
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
+    "orchestrator/src/mcp/mcp-connect.ts#connectProjects": {
+      "test": "orchestrator/src/mcp/mcp-connect.test.ts: --tree refuses a hosted-only policy owner with the registration remedy"
+    },
+    "orchestrator/src/mcp/mcp-connect.ts#connectLaunchPlan": {
+      "test": "orchestrator/src/mcp/mcp-connect-launch-plan.test.ts: connect launch plan refuses an unregistered project-relative launch"
+    },
     "orchestrator/src/machine-sleep/hetzner-client.ts#createHetznerClient": {
       "test": "orchestrator/src/machine-sleep/hetzner-client.test.ts: setting the account token clears the missing-token refusal"
     },

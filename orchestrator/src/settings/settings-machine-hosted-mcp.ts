@@ -12,6 +12,7 @@ import type { RecordWriteDecision } from '../record/record-write-decision.ts'
 import {
   type DeclaredMcpOwner,
   type DeclaredMcpOwnerInput,
+  declaredMcpOwnerPolicy,
   type SelectedDeclaredMcpServers,
   selectMachineDeclaredMcpServers,
 } from './settings-machine-declared-mcp.ts'
@@ -32,6 +33,7 @@ function declaredMcpOwnersOfHosted(projects: readonly RecordProject[]): Declared
         recordId: project.id,
         spaceId: project.spaceId,
         name: project.name,
+        policy: declaredMcpOwnerPolicy(project.settings),
         declarations: mcp.servers === undefined ? [] : parseMcpServerDeclarations(mcp.servers),
       },
     ]

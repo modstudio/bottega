@@ -21,7 +21,10 @@ function hostedProject(name: string, spaceId: string): RecordProject {
     colorDark: null,
     retiredAt: null,
     settings: {
+      mcpServer: `${name}-primary`,
       mcp: {
+        reader_tools: { [name]: [`${name}-read`] },
+        writer_tools: { [name]: [`${name}-write`] },
         servers: [
           {
             name,
@@ -68,10 +71,13 @@ test('reads declarations from every readable space through the project client', 
     listProjects: async ({ destinationSpaceId }) => rows[destinationSpaceId as keyof typeof rows],
   }
 
-  expect((await readHostedDeclaredMcpOwners(client)).map(({ name }) => name)).toEqual([
-    'starship',
-    'alephbeis',
-  ])
+  const owners = await readHostedDeclaredMcpOwners(client)
+  expect(owners.map(({ name }) => name)).toEqual(['starship', 'alephbeis'])
+  expect(owners[0]?.policy).toEqual({
+    mcpServer: 'starship-primary',
+    readerTools: { starship: ['starship-read'] },
+    writerTools: { starship: ['starship-write'] },
+  })
 })
 
 test('a failed hosted read keeps the local declaration selection and names the remedy', async () => {

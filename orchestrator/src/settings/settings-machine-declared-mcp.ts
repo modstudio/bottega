@@ -16,12 +16,20 @@ export type DeclaredMcpOwner = {
   recordId: string
   spaceId: string | null
   name: string
+  policy: DeclaredMcpOwnerPolicy
   declarations: McpServerDeclaration[]
 }
 
-export type DeclaredMcpOwnerInput = Omit<DeclaredMcpOwner, 'recordId' | 'spaceId'> & {
+export type DeclaredMcpOwnerPolicy = {
+  mcpServer?: string
+  readerTools?: Record<string, string[]>
+  writerTools?: Record<string, string[]>
+}
+
+export type DeclaredMcpOwnerInput = Omit<DeclaredMcpOwner, 'recordId' | 'spaceId' | 'policy'> & {
   recordId?: string
   spaceId?: string | null
+  policy?: DeclaredMcpOwnerPolicy
 }
 
 export type DeclaredMcpProject = DeclaredMcpOwnerInput & Pick<Project, 'path'>
@@ -45,6 +53,44 @@ export type HarnessMcpStorePlan = {
   }>
 }
 
+function policyToolMap(value: unknown, path: string): Record<string, string[]> | undefined {
+  if (value === undefined) return undefined
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new TypeError(`${path} must be a map from server names to tool-name lists`)
+  const entries = Object.entries(value)
+  if (
+    entries.some(
+      ([, tools]) => !Array.isArray(tools) || tools.some((tool) => typeof tool !== 'string'),
+    )
+  )
+    throw new TypeError(`${path} must be a map from server names to tool-name lists`)
+  return Object.fromEntries(entries) as Record<string, string[]>
+}
+
+/** Validate the policy values carried with an MCP declaration owner. */
+export function declaredMcpOwnerPolicy(settings: unknown): DeclaredMcpOwnerPolicy {
+  const root = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {}
+  const mcpServer = (root as { mcpServer?: unknown }).mcpServer
+  if (mcpServer !== undefined && (typeof mcpServer !== 'string' || !mcpServer.trim()))
+    throw new TypeError('mcpServer must be a non-empty string')
+  const mcpValue = (root as { mcp?: unknown }).mcp
+  if (
+    mcpValue !== undefined &&
+    (!mcpValue || typeof mcpValue !== 'object' || Array.isArray(mcpValue))
+  )
+    throw new TypeError('mcp must be an object')
+  const mcp = (mcpValue ?? {}) as Record<string, unknown>
+  return {
+    ...(mcpServer === undefined ? {} : { mcpServer }),
+    ...(mcp.reader_tools === undefined
+      ? {}
+      : { readerTools: policyToolMap(mcp.reader_tools, 'mcp.reader_tools') }),
+    ...(mcp.writer_tools === undefined
+      ? {}
+      : { writerTools: policyToolMap(mcp.writer_tools, 'mcp.writer_tools') }),
+  }
+}
+
 /** Read register projects into the renderer's declaration shape in one place. */
 export function declaredMcpProjectsOf(
   projects: readonly Project[],
@@ -55,6 +101,7 @@ export function declaredMcpProjectsOf(
     spaceId: projectSpaces[project.name] ?? null,
     name: project.name,
     path: project.path,
+    policy: declaredMcpOwnerPolicy(project.settings),
     declarations: project.settings.mcp?.servers ?? [],
   }))
 }
@@ -89,6 +136,7 @@ function ownerOf(input: DeclaredMcpOwnerInput): DeclaredMcpOwner {
     ...input,
     recordId: input.recordId ?? `local:${input.name}`,
     spaceId: input.spaceId ?? null,
+    policy: input.policy ?? {},
   }
 }
 
