@@ -9,6 +9,7 @@ import { sourceFiles } from './source-analysis.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const SOURCE_ROOTS = ['orchestrator', 'hub', 'shared', 'cli'] as const
+// Reads the retired config-root env file solely to migrate and delete it.
 const MIGRATION = 'orchestrator/src/database/machine-config-migration.ts'
 // A project register connection names project-owned data inside that project, not Bottega config.
 const PROJECT_CONNECTION_ADAPTER = 'orchestrator/src/recipe/database-connection.ts'

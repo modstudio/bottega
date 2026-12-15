@@ -2,7 +2,7 @@
 /** Owns hosted-record discovery and the local binding file. Must not know CLI grammar or authentication. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
-import { setMachineValue } from '../../../shared/machine-config.ts'
+import { readMachineValueWithSource, setMachineValue } from '../../../shared/machine-config.ts'
 import {
   isHttpAddress,
   RECORD_CLIENT_ADDRESSES_PATH,
@@ -61,11 +61,12 @@ export async function useHostedRecord(
   presentation.log(`wrote record.api_url=${addresses.recordApiUrl} to machine.toml`)
   presentation.log(`wrote hub.url=${addresses.hubHostedUrl} to machine.toml`)
   for (const [key, value] of [
-    ['BOTTEGA_RECORD_API_URL', addresses.recordApiUrl],
-    ['BOTTEGA_HOSTED_URL', addresses.hubHostedUrl],
+    ['record.api_url', addresses.recordApiUrl],
+    ['hub.url', addresses.hubHostedUrl],
   ] as const) {
-    if (environment[key] !== undefined && environment[key] !== value) {
-      presentation.warn(`${key}=${environment[key]} from the environment wins for this shell`)
+    const resolved = readMachineValueWithSource(key, environment)
+    if (resolved.source.kind === 'environment' && resolved.value !== value) {
+      presentation.warn(`${resolved.source.name} from the environment wins for this shell`)
     }
   }
   presentation.log(`next: ${PLATFORM_SLUG} record sign-in --email <email>`)

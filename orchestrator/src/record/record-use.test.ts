@@ -36,7 +36,7 @@ test('discovers addresses, writes machine.toml, creates no env file, and warns a
     expect(existsSync(join(root, `${PLATFORM_SLUG}.env`))).toBeFalse()
     expect(output.at(-1)).toBe(`next: ${PLATFORM_SLUG} record sign-in --email <email>`)
     expect(warnings).toEqual([
-      'BOTTEGA_RECORD_API_URL=https://shell.example.test from the environment wins for this shell',
+      'BOTTEGA_RECORD_API_URL from the environment wins for this shell',
     ])
   } finally {
     rmSync(root, { recursive: true, force: true })

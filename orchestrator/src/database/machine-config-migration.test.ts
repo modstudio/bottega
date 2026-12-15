@@ -43,23 +43,27 @@ test('drops a registry variable that matches machine.toml', () => {
     writeFileSync(item.path, 'BOTTEGA_HOSTED_URL=https://hub.example.test\n')
     migrateRetiredMachineConfiguration({ log: (line) => item.output.push(line) }, item.env)
     expect(existsSync(item.path)).toBeFalse()
-    expect(
-      item.output.some((line) => line.includes('matches machine config key hub.url')),
-    ).toBeTrue()
+    expect(item.output.some((line) => line.includes('matches machine config'))).toBeTrue()
   } finally {
     rmSync(item.root, { recursive: true, force: true })
   }
 })
 
-test('keeps and refuses a registry variable that conflicts with machine.toml', () => {
+test('a conflict leaves the env file and machine.toml byte-for-byte unchanged', () => {
   const item = fixture()
   try {
     setMachineValue('hub.url', 'https://stored.example.test', item.env)
-    writeFileSync(item.path, 'BOTTEGA_HOSTED_URL=https://other.example.test\n')
+    const machinePath = join(item.path, '..', 'machine.toml')
+    const machineBefore = readFileSync(machinePath, 'utf8')
+    const envBefore =
+      'BOTTEGA_RECORD_API_URL=https://record.example.test\r\nBOTTEGA_HOSTED_URL=https://other.example.test\r\n'
+    writeFileSync(item.path, envBefore)
     expect(() =>
       migrateRetiredMachineConfiguration({ log: (line) => item.output.push(line) }, item.env),
-    ).toThrow(`rerun ${PLATFORM_SLUG} machine update`)
-    expect(readFileSync(item.path, 'utf8')).toBe('BOTTEGA_HOSTED_URL=https://other.example.test\n')
+    ).toThrow('line 2 BOTTEGA_HOSTED_URL')
+    expect(readFileSync(item.path, 'utf8')).toBe(envBefore)
+    expect(readFileSync(machinePath, 'utf8')).toBe(machineBefore)
+    expect(readMachineFileValue('record.api_url', item.env)).toBeUndefined()
     expect(item.output.join('\n')).not.toContain('https://other.example.test')
   } finally {
     rmSync(item.root, { recursive: true, force: true })

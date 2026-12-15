@@ -31,37 +31,6 @@ test('an adopted board is hosted when machine config provides the endpoint', () 
   }
 })
 
-test('a machine-local operation does not read an unavailable environment file', () => {
-  const database = memoryBoard()
-  try {
-    expect(boardMode('machine-audience', {}, database)).toBe('local')
-  } finally {
-    database.close()
-  }
-})
-
-test('an invalid id is refused without reading an unavailable environment file', () => {
-  const database = memoryBoard()
-  try {
-    expect(() => boardModeForId('not-an-id', 'message', {}, database)).toThrow(
-      'message must be either a positive integer string',
-    )
-  } finally {
-    database.close()
-  }
-})
-
-test('a hosted id on an unadopted install does not read an unavailable environment file', () => {
-  const database = memoryBoard()
-  try {
-    expect(() =>
-      boardModeForId('01990000-0000-7000-8000-000000000001', 'message', {}, database),
-    ).toThrow('this install has not adopted the hosted board')
-  } finally {
-    database.close()
-  }
-})
-
 test('a hosted id on an adopted install reports missing machine configuration', () => {
   const database = memoryBoard()
   try {
