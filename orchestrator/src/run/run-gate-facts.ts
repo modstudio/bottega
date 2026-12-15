@@ -1,5 +1,7 @@
 import { join } from 'node:path'
+import { refusal } from '../../../shared/refusal.ts'
 import { GATE_FACTS_ENV, writeGateFacts } from '../gate/gate-facts.ts'
+import { RefusalError } from '../refusal-error.ts'
 
 export async function installRunGateFacts(
   scratchDir: string,
@@ -10,8 +12,12 @@ export async function installRunGateFacts(
   try {
     await writeGateFacts(path)
   } catch (cause) {
-    throw new Error(
-      `refusing dispatch: authoritative gate facts could not be written: ${String((cause as Error).message ?? cause)}; remedy: verify record access and retry the run`,
+    throw new RefusalError(
+      refusal(
+        'run.gate-facts-unwritable',
+        `refusing dispatch: authoritative gate facts could not be written: ${String((cause as Error).message ?? cause)}`,
+        { kind: 'edit', text: 'verify record access and retry the run' },
+      ),
     )
   }
   launchEnvironment[GATE_FACTS_ENV] = path

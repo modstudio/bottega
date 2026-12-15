@@ -21,6 +21,27 @@ const boundary = (
 
 export const runLifecycleBoundarySpecs: ImportBoundary[] = [
   boundary(
+    'git-environment-boundary',
+    'orchestrator/src/git/git-environment.ts',
+    [
+      'node:crypto',
+      'node:fs',
+      'node:os',
+      'node:path',
+      '../../../shared/bounded-process.ts',
+      '../../../shared/brand.ts',
+      '../../../shared/call-budgets.ts',
+      '../../../shared/git.ts',
+      '../../../shared/git-path-list.ts',
+      '../../../shared/lineage-answer.ts',
+      '../../../shared/lineage-git.ts',
+      '../../../shared/refusal.ts',
+      '../refusal-error.ts',
+      './fetch-retry.ts',
+    ],
+    'Keep hermetic git observation independent of lifecycle and policy concerns.',
+  ),
+  boundary(
     'docker-inventory-command-boundary',
     'orchestrator/src/resources/docker-inventory-command.ts',
     ['../../../shared/bounded-process.ts', './docker-executable.ts'],
@@ -31,6 +52,7 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
     'orchestrator/src/run/run-answer.ts',
     [
       '../../../shared/brand.ts',
+      '../../../shared/refusal.ts',
       'node:fs',
       '../../../shared/orch-contract.ts',
       '../../../shared/process-identity.ts',
@@ -95,6 +117,8 @@ export const runLifecycleBoundarySpecs: ImportBoundary[] = [
       'node:crypto',
       'node:fs',
       'node:path',
+      '../../../shared/refusal.ts',
+      '../refusal-error.ts',
       '../filesystem-identity-plan.ts',
       '../artifact-paths.ts',
       '../database/database-location.ts',

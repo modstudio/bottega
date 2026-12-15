@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { startBoundedSync, startBoundedSyncBytes } from '../../../shared/bounded-process.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError } from '../../../shared/call-budgets.ts'
 import {
   mainCheckoutOf,
@@ -20,7 +21,11 @@ import {
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import type { CannotTell } from '../../../shared/lineage-answer.ts'
 import { cannotTell, type LineageGitRunner } from '../../../shared/lineage-git.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { runWithGitFetchRetry } from './fetch-retry.ts'
+
+const LINKED_WORKTREE_REMEDY = `work from a linked worktree made by ${PLATFORM_SLUG} tree create`
 
 /**
  * A MISSING WORKING DIRECTORY IS NOT A MISSING GIT.
@@ -58,8 +63,12 @@ function linkedWorktreePaths(cwd: string): {
   )
   const worktrees = realpathSync(join(commonDir, 'worktrees'))
   if (dirname(gitDir) !== worktrees) {
-    throw new Error(
-      `refusing writable git directory ${gitDir}: expected one worktree below ${worktrees}`,
+    throw new RefusalError(
+      refusal(
+        'git.writable-dir-not-one-worktree',
+        `refusing writable git directory ${gitDir}: expected one worktree below ${worktrees}`,
+        { kind: 'edit', text: LINKED_WORKTREE_REMEDY },
+      ),
     )
   }
   return { gitDir, commonDir }
@@ -406,7 +415,14 @@ export function borrowedCheckoutOf(cwd: string): string | null {
  */
 export function worktreeGitDir(cwd: string): string {
   const paths = linkedWorktreePaths(cwd)
-  if (!paths) throw new Error(`refusing writable git directory: ${cwd} is not a linked worktree`)
+  if (!paths)
+    throw new RefusalError(
+      refusal(
+        'git.writable-dir-not-linked-worktree',
+        `refusing writable git directory: ${cwd} is not a linked worktree`,
+        { kind: 'edit', text: LINKED_WORKTREE_REMEDY },
+      ),
+    )
   return paths.gitDir
 }
 

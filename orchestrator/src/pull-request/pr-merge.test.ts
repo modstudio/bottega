@@ -776,7 +776,7 @@ test('an admission error for a present head uses the general proof refusal', asy
     failure = cause instanceof Error ? cause.message : String(cause)
   }
   expect(failure).toContain(
-    `proof was not checked: review store unavailable; cleared by: restore forge and repository access, then ${PLATFORM_SLUG} pr merge 42`,
+    `proof was not checked: review store unavailable\nrefusal: pull-request.merge-proof-unchecked\ncleared by: restore forge and repository access, then ${PLATFORM_SLUG} pr merge 42`,
   )
   expect(failure).not.toContain('git fetch origin pull/42/head')
 })
@@ -981,7 +981,7 @@ test('a non-policy merge failure still restores forge access', async () => {
         }),
       ),
   ).toThrow(
-    `proof was not checked: pull-request merge failed: HTTP 401; cleared by: restore forge and repository access, then ${PLATFORM_SLUG} pr merge 42`,
+    `proof was not checked: pull-request merge failed: HTTP 401\nrefusal: pull-request.merge-proof-unchecked\ncleared by: restore forge and repository access, then ${PLATFORM_SLUG} pr merge 42`,
   )
 })
 

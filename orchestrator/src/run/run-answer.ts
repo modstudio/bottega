@@ -8,6 +8,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { AnswerWaitingResult } from '../../../shared/orch-contract.ts'
 import { pidAlive } from '../../../shared/process-identity.ts'
 import { answerRecordShape, assertRecordShape } from '../../../shared/record-shape.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import { callerIdentityRefusal } from '../caller-classification.ts'
 import { ANSWER_WORKING_FORMS } from '../cli/args.ts'
@@ -277,9 +278,12 @@ async function collectAnswers(input: {
     invalid.push(await namedQuestionRefusal(ruling.questionId, input.runId))
   }
   if (invalid.length)
-    throw new Error(
-      `refusing the whole ruling: ${invalid.join('; ')}\n` +
-        `nothing was stored\nworking forms:\n${ANSWER_WORKING_FORMS}`,
+    throw new RefusalError(
+      refusal(
+        'run.answer-ruling-invalid',
+        `refusing the whole ruling: ${invalid.join('; ')}; nothing was stored`,
+        { kind: 'edit', text: `rule again with a working form:\n${ANSWER_WORKING_FORMS}` },
+      ),
     )
   return input.open.flatMap((question) => {
     const ruling = rulings.find((item) => item.questionId === question.record_id)

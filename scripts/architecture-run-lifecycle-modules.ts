@@ -30,7 +30,12 @@ export const runLifecycleModules: ArchitectureModule[] = [
     ['bun', 'node:fs', 'node:os', 'node:path'],
     ['./docker-inventory-command.ts'],
   ),
-  module('orchestrator/src/run/run-gate-facts.ts', ['node:path', '../gate/gate-facts.ts']),
+  module('orchestrator/src/run/run-gate-facts.ts', [
+    'node:path',
+    '../../../shared/refusal.ts',
+    '../gate/gate-facts.ts',
+    '../refusal-error.ts',
+  ]),
   module('orchestrator/src/run/run-task-claim-renewal.ts', ['bun:sqlite']),
   module('orchestrator/src/run/run-inherited-dispatch.ts', [
     './run-artifacts.ts',
@@ -239,7 +244,10 @@ export const runLifecycleModules: ArchitectureModule[] = [
   ]),
   module('orchestrator/src/run/run-close-out-lease-handle.ts', ['./run-lease.ts']),
   module('orchestrator/src/run/run-retry-claim.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
     '../git/git-environment.ts',
+    '../refusal-error.ts',
     '../worktree/worktree.ts',
     '../worktree/worktree-types.ts',
     './branch-owner-guard.ts',
@@ -380,12 +388,16 @@ export const runLifecycleModules: ArchitectureModule[] = [
   module('orchestrator/src/run/run-listing-since.ts', ['../../../shared/refusal.ts']),
   module('orchestrator/src/run/branch-conversation-owner.ts', []),
   module('orchestrator/src/run/branch-owner-guard.ts', [
+    '../../../shared/refusal.ts',
     '../database/db.ts',
     '../jobs/jobs.ts',
+    '../refusal-error.ts',
     './branch-conversation-owner.ts',
   ]),
   module('orchestrator/src/run/run-claim.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
     '../agent/agents.ts',
     '../branch/create-time-settlement.ts',
     '../contract/codex-schema.ts',
@@ -491,8 +503,10 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './run-git-guard.ts',
   ]),
   module('orchestrator/src/run/run-claim-plan.ts', [
+    '../../../shared/refusal.ts',
     '../git/git-environment.ts',
     '../project/branch-name.ts',
+    '../refusal-error.ts',
     './resume-tree.ts',
     './synthetic-lifecycle-job.ts',
   ]),

@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import type { Agent } from '../agent/agents.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import type { TaskBranchCandidate } from '../branch/task-branch.ts'
@@ -32,6 +33,7 @@ import {
 } from '../mcp/mcp-preflight.ts'
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
 import { projectAt, stackAt } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   claimRecipePort,
   RECIPE_PORT_BAND,
@@ -895,9 +897,15 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
                   projectId: resolvedTaskBranch!.projectId,
                 })
                 if (!worktreeExists(inheritedWorktree.path)) {
-                  throw new Error(
-                    `refusing to attach run ${claim.id}: retained worktree ` +
-                      `${inheritedWorktree.path} no longer exists`,
+                  throw new RefusalError(
+                    refusal(
+                      'run.attach-worktree-missing',
+                      `refusing to attach run ${claim.id}: retained worktree ${inheritedWorktree.path} no longer exists`,
+                      {
+                        kind: 'edit',
+                        text: 'repeat the dispatch to resolve the task branch again',
+                      },
+                    ),
                   )
                 }
                 const branch = branchOf(inheritedWorktree.path)
@@ -908,11 +916,15 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
                   'HEAD^{commit}',
                 )
                 if (branch !== inheritedWorktree.branch || tip !== resolvedTaskBranch?.tip) {
-                  throw new Error(
-                    `refusing to attach run ${claim.id}: ${inheritedWorktree.path} moved from ` +
-                      `${inheritedWorktree.branch} at ${resolvedTaskBranch?.tip}\n` +
-                      `invariant: Task branch resolution and attachment describe the same tree.\n` +
-                      `cleared by: repeat the dispatch to resolve the task branch again`,
+                  throw new RefusalError(
+                    refusal(
+                      'run.attach-worktree-moved',
+                      `refusing to attach run ${claim.id}: ${inheritedWorktree.path} moved from ${inheritedWorktree.branch} at ${resolvedTaskBranch?.tip}; task branch resolution and attachment must describe the same tree`,
+                      {
+                        kind: 'edit',
+                        text: 'repeat the dispatch to resolve the task branch again',
+                      },
+                    ),
                   )
                 }
                 recordWorktree()
