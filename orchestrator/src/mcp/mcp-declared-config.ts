@@ -1,9 +1,9 @@
 // concern: mcp-declared-config
 /** Resolves one project's registered MCP declaration into a callable launch config. */
 
-import type { Project } from '../project/projects.ts'
+import { type Project, projects, workerGrantedDeclaredServers } from '../project/projects.ts'
 import type { McpServerConfig } from './mcp-probe.ts'
-import { registeredMcpServers, resolveRuntimeMcpServerTarget } from './mcp-server-runtime.ts'
+import { resolveRuntimeMcpServerTarget } from './mcp-server-runtime.ts'
 
 export type DeclaredMcpConfigResolution =
   | { kind: 'declared'; config: McpServerConfig }
@@ -15,8 +15,9 @@ export async function resolveDeclaredMcpConfig(
   project: Project,
   serverName: string,
   resolveTarget: typeof resolveRuntimeMcpServerTarget = resolveRuntimeMcpServerTarget,
+  register: readonly Project[] = projects(),
 ): Promise<DeclaredMcpConfigResolution> {
-  const declared = registeredMcpServers([project]).some(
+  const declared = workerGrantedDeclaredServers(project, register).some(
     ({ declaration }) => declaration.name === serverName,
   )
   if (!declared) return { kind: 'undeclared' }
@@ -27,7 +28,6 @@ export async function resolveDeclaredMcpConfig(
         kind: 'declared',
         config: {
           name: serverName,
-          type: 'http',
           url: resolution.launch.url,
           headers: resolution.launch.headers,
         },

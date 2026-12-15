@@ -103,13 +103,9 @@ export function requiredDeclaredProjectMcpWriterIneligibility(
 ): string | null {
   if (mode !== 'require' || !writesRepository || projectDeclaresMcpWriterTools(project, server))
     return null
-  return requiredProjectMcpWriterIneligibility(
+  return requiredProjectMcpWriterIneligibilityMessage(
     server,
-    mode,
-    writesRepository,
-    { name: server },
-    project,
-    { kind: 'proxy' },
+    writerWithheld(server, project, PROJECT_MCP_WRITER_TOOLS_ADVICE.replace('<server>', server)),
   )
 }
 
@@ -172,6 +168,17 @@ export function writerWithheld(
     advice,
     remedy: projectMcpWriterRemedy(project),
   }
+}
+
+/** Render the strict-routing refusal for one withheld project MCP server. */
+function requiredProjectMcpWriterIneligibilityMessage(
+  server: string,
+  withheld: ProjectMcpWithheld,
+): string {
+  return (
+    `required project MCP server '${server}' is withheld from writing workers ` +
+    `(${withheld.reason}); ${withheld.advice}; cleared by: ${withheld.remedy}`
+  )
 }
 
 type CredentialedWriterRoute =
@@ -257,11 +264,7 @@ export function requiredProjectMcpWriterIneligibility(
     cwd: project?.path ?? '.',
   })
   if (outcome.kind === 'proxy') return null
-  const { withheld } = outcome
-  return (
-    `required project MCP server '${server}' is withheld from writing workers ` +
-    `(${withheld.reason}); ${withheld.advice}; cleared by: ${withheld.remedy}`
-  )
+  return requiredProjectMcpWriterIneligibilityMessage(server, outcome.withheld)
 }
 
 function selectDirectProjectMcpServers(

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { missingTaskLine, missingTaskMessage } from '../../../shared/task-missing.ts'
+import { resolveDeclaredMcpConfig } from '../mcp/mcp-declared-config.ts'
 import type { Project } from '../project/projects.ts'
 import {
   classifyHubTaskLookup,
@@ -181,7 +182,6 @@ test('reads task text through a declared HTTP server with resolved headers', asy
       kind: 'declared',
       config: {
         name: 'remote-server',
-        type: 'http',
         url: 'https://fixture.invalid/mcp',
         headers: { 'X-Fixture': 'fixture-value' },
       },
@@ -203,6 +203,61 @@ test('reads task text through a declared HTTP server with resolved headers', asy
   expect(result.available).toBe(true)
   expect(calledUrl).toBe('https://fixture.invalid/mcp')
   expect(calledWithResolvedHeader).toBe(true)
+})
+
+test("resolves another project's all-sessions tracker declaration without reading .mcp.json", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orch-shared-tracker-'))
+  try {
+    writeFileSync(join(root, '.mcp.json'), '{invalid json')
+    const project = remoteProject(root)
+    project.settings.mcpServer = 'shared-tracker'
+    const owner = {
+      ...remoteProject('/fixture-owner'),
+      name: 'fixture-owner',
+      settings: {
+        mcp: {
+          servers: [
+            {
+              name: 'shared-tracker',
+              kind: 'http',
+              url: 'fixture/shared-url',
+              headers: {},
+              sessions: 'all',
+            },
+          ],
+        },
+      },
+    } as Project
+    let calledUrl: string | undefined
+
+    const result = await readTaskText(project, 'REMOTE-14', {
+      resolveDeclaredConfig: (candidate, server) =>
+        resolveDeclaredMcpConfig(
+          candidate,
+          server,
+          async () => ({
+            kind: 'resolved',
+            project: owner.name,
+            launch: {
+              kind: 'http',
+              url: 'https://shared.invalid/mcp',
+              headers: {},
+              secretPaths: [],
+            },
+          }),
+          [project, owner],
+        ),
+      callMcpTool: async (launch) => {
+        calledUrl = launch.url
+        return [{ id: 'external-id', key: 'REMOTE-14', title: 'Remote title', description: '' }]
+      },
+    })
+
+    expect(result.available).toBe(true)
+    expect(calledUrl).toBe('https://shared.invalid/mcp')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 test('looks up a task through a declared stdio server with resolved environment', async () => {
