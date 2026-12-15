@@ -1,14 +1,11 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { DOC_SET_COMMAND, effectiveDocSetTitle, missingDocSetArguments } from './doc-commands.ts'
+import { DOC_SET_COMMAND, effectiveDocSetTitle, missingDocSetArguments } from './doc-set-command.ts'
 
 test('doc set refusals name every unmet argument and the full command', () => {
   const cases = [
     [{}, ['slug', '--scope', '--title', '--reason']],
-    [
-      { slug: 'new', scope: 'project', creating: true },
-      ['--title', '--reason'],
-    ],
+    [{ slug: 'new', scope: 'project', creating: true }, ['--title', '--reason']],
     [{ slug: 'existing', scope: 'project', creating: false }, ['--reason']],
   ] as const
   for (const [input, missing] of cases) {

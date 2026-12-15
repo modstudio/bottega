@@ -41,6 +41,7 @@ import { reorderDocs } from './doc-order-service.ts'
 import { removeReadDoc } from './doc-removal-service.ts'
 import { readOpenResumes } from './doc-resume-list.ts'
 import { searchDocs } from './doc-search-service.ts'
+import { DOC_SET_COMMAND, effectiveDocSetTitle, missingDocSetArguments } from './doc-set-command.ts'
 import { setDocFromCommand } from './doc-set-source-files.ts'
 import { docWriteMissRefusal } from './doc-write-miss.ts'
 import { resolveDocWriteSpace } from './doc-write-space.ts'
@@ -546,27 +547,6 @@ function setTreeOptions(flags: DocFlags): {
     replacementSlug,
     ...articleTreeOptions(flags),
   }
-}
-
-export const DOC_SET_COMMAND = `${PLATFORM_SLUG} doc set <slug> --scope S [--subject X] [--cwd PATH] --title T --reason TEXT [--expect REVISION] (--file F | body on stdin)`
-
-export function missingDocSetArguments(input: {
-  slug?: string
-  scope?: string
-  title?: string
-  reason?: string
-  creating?: boolean
-}): string[] {
-  return [
-    !input.slug ? 'slug' : null,
-    !input.scope ? '--scope' : null,
-    input.creating !== false && input.title === undefined ? '--title' : null,
-    !input.reason?.trim() ? '--reason' : null,
-  ].filter((value): value is string => value !== null)
-}
-
-export function effectiveDocSetTitle(requested: string | undefined, stored: string | undefined) {
-  return requested ?? stored
 }
 
 async function handleSetDocCommand(
