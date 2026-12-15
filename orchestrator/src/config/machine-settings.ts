@@ -17,7 +17,9 @@ import {
   isDisplayTimezone,
   isMachineConfigKey,
   listMachineAutonomy,
+  machineEnvironmentSource,
   type MachineConfigKey,
+  type ResolvedMachineConfigEntry,
   resolvedMachineEntry,
   setMachineAutonomy,
   setMachineValue,
@@ -118,7 +120,7 @@ export type ConfigReadResult = {
   value: string
   home: import('../../../shared/machine-config.ts').ConfigHome
   source: string
-  shadowed?: { source: 'machine.toml'; value: string }
+  shadowed?: ResolvedMachineConfigEntry['shadowed']
   outrankingMachineValue?: string
   row?: Awaited<ReturnType<typeof getEntry>>
 }
@@ -137,7 +139,9 @@ export async function setConfigEntry(
   const home = configEntryPolicy.configHome(key, requested)
   if (home === 'machine') {
     if (expectedRowVersion !== undefined) throw configExpectHostedOnlyRefusal(key, 'set')
-    return { home, row: setMachineEntry(key, value, env) }
+    const row = setMachineEntry(key, value, env)
+    const shadowedBy = isMachineConfigKey(key) ? machineEnvironmentSource(key, env) : undefined
+    return { home, row, ...(shadowedBy ? { shadowedBy } : {}) }
   }
   configEntryPolicy.validateHostedValue(key, value)
   const hostedClient = client ?? clientFactory()

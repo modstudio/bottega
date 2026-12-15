@@ -11,12 +11,7 @@ import {
   parseConfigPath,
 } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
-import {
-  isMachineConfigKey,
-  listMachineEntries,
-  listResolvedMachineEntries,
-  readMachineValueWithSource,
-} from '../../../shared/machine-config.ts'
+import { listMachineEntries, listResolvedMachineEntries } from '../../../shared/machine-config.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
 import { resolveConfigSpaceDestination } from '../config/config-space-destination.ts'
@@ -392,14 +387,11 @@ async function setSettingName(
     () => client ?? ports.configClient(),
     { destination, spaceSlug: options.space },
   )
-  if (isMachineConfigKey(route.key)) {
-    const source = readMachineValueWithSource(route.key, ports.environment).source
-    if (source.kind === 'environment')
-      ports.warn(
-        `warning: ${source.name} overrides ${route.key} for this process; the stored value was written but is shadowed`,
-      )
-  }
   ports.present(JSON.stringify(written.row))
+  if (written.shadowedBy)
+    ports.warn(
+      `warning: ${written.shadowedBy} overrides ${route.key} for this process; the stored value was written but is shadowed`,
+    )
 }
 
 async function setValuePath(

@@ -280,6 +280,15 @@ export type MachineValueSource =
   | { kind: 'machine-file' }
   | { kind: 'default' }
 
+/** Name the environment source that is present without parsing its value. */
+export function machineEnvironmentSource(
+  key: MachineConfigKey,
+  env: ConfigEnvironment = process.env,
+): string | undefined {
+  const name = MACHINE_CONFIG[key].environment
+  return name && env[name] !== undefined ? name : undefined
+}
+
 function resolveMachineEnvironmentValue<Entry extends MachineConfigEntry>(
   entry: Entry,
   env: ConfigEnvironment,
@@ -290,8 +299,7 @@ function resolveMachineEnvironmentValue<Entry extends MachineConfigEntry>(
       source: Extract<MachineValueSource, { kind: 'environment' }>
     }
   | undefined {
-  const environmentSource =
-    entry.environment && env[entry.environment] !== undefined ? entry.environment : undefined
+  const environmentSource = machineEnvironmentSource(key as MachineConfigKey, env)
   if (!environmentSource) return undefined
   const result = valueSchema(entry, true).safeParse(env[environmentSource])
   if (!result.success) {

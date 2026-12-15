@@ -359,6 +359,32 @@ test('config set warns when the process environment shadows the machine write', 
   }
 })
 
+test('config set succeeds and warns when the shadowing environment value is malformed', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'config-values-set-malformed-shadow-'))
+  try {
+    const state = fixture()
+    const events: string[] = []
+    state.ports.environment = {
+      HOME: root,
+      [CONFIG_HOME_ENV]: join(root, 'config'),
+      BOTTEGA_HUB_PORT: 'not-an-integer',
+    }
+    state.ports.setSetting = setConfigEntry
+    state.ports.present = (value) => events.push(`present:${value}`)
+    state.ports.warn = (value) => events.push(`warn:${value}`)
+
+    await invoke(['config', 'set', 'hub.port', '9000', '--machine'], state)
+
+    expect(events).toEqual([
+      'present:{"key":"hub.port","value":"9000","scope":"machine"}',
+      'warn:warning: BOTTEGA_HUB_PORT overrides hub.port for this process; the stored value was written but is shadowed',
+    ])
+    expect(readMachineFileValue('hub.port', state.ports.environment)).toBe(9000)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('setting names select space scope while path-only flags remain protected', async () => {
   const state = fixture()
   await invoke(['config', 'set', 'autonomy.preset', 'autonomous', '--space', 'fixture'], state)
