@@ -14,7 +14,7 @@ import { subjectClient } from '../subject/subject-client.ts'
 import { VOID_EXCLUSION_REASON } from '../verdict/verdict-rules.ts'
 import type { RecordApiClient } from './record-api-client.ts'
 import { unusedContextItemClientMethods } from './record-api-context-items.fixture.ts'
-import { pullRecordCache, recordCacheSpaces } from './record-cache.ts'
+import { pullRecordCache } from './record-cache.ts'
 import { decodeRecordCursor, encodeRecordCursor, type RecordCursor } from './record-cursor.ts'
 import type { RecordDocRevision } from './record-doc-mapping.ts'
 
@@ -109,20 +109,6 @@ function clientWith(overrides: Partial<RecordApiClient> = {}): RecordApiClient {
 }
 
 describe('record cache pull', () => {
-  test('includes the personal space when it differs from the active space', () => {
-    const cache = recordCacheSpaces(
-      {
-        user: { id: 'user-a' },
-        activeSpaceId: 'space-active',
-        personalSpaceId: 'space-personal',
-        memberships: [],
-      },
-      db(),
-    )
-    expect(cache.spaces).toContain('space-active')
-    expect(cache.spaces).toContain('space-personal')
-  })
-
   test('unwraps a source-file string while applying a hosted document', async () => {
     const recordId = newRecordId()
     installRecordApiClient(

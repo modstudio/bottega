@@ -40,10 +40,9 @@ test('project addresses use their destination while other addresses use the acti
       scope: 'global',
       subject: null,
       activeSpaceId: 'space-active',
-      personalSpaceId: 'space-personal',
       projectSpaces,
     }),
-  ).toBe('space-personal')
+  ).toBe('space-active')
   expect(
     recordCacheAddressOwner({
       scope: 'canon',
@@ -54,18 +53,6 @@ test('project addresses use their destination while other addresses use the acti
   ).toBeNull()
 })
 
-test('project-less addresses fall back to the active space without a personal space', () => {
-  expect(
-    recordCacheAddressOwner({
-      scope: 'global',
-      subject: null,
-      activeSpaceId: 'space-active',
-      personalSpaceId: null,
-      projectSpaces,
-    }),
-  ).toBe('space-active')
-})
-
 test('a pulling space may apply only documents whose address it owns', () => {
   expect(
     recordCacheSpaceOwnsAddress({
@@ -73,7 +60,6 @@ test('a pulling space may apply only documents whose address it owns', () => {
       subject: 'alpha',
       pullingSpaceId: 'space-alpha',
       activeSpaceId: 'space-active',
-      personalSpaceId: 'space-personal',
       projectSpaces,
     }),
   ).toBe(true)
@@ -86,16 +72,6 @@ test('a pulling space may apply only documents whose address it owns', () => {
       projectSpaces,
     }),
   ).toBe(false)
-  expect(
-    recordCacheSpaceOwnsAddress({
-      scope: 'global',
-      subject: null,
-      pullingSpaceId: 'space-personal',
-      activeSpaceId: 'space-active',
-      personalSpaceId: 'space-personal',
-      projectSpaces,
-    }),
-  ).toBe(true)
   expect(
     recordCacheSpaceOwnsAddress({
       scope: 'project',

@@ -15,13 +15,12 @@ export function recordCacheAddressOwner(input: {
   scope: string
   subject: string | null
   activeSpaceId: string
-  personalSpaceId?: string | null
   projectSpaces: ReadonlyMap<string, string | null>
 }): string | null {
   const projectName = docWriteProjectName(input.scope, input.subject)
   return projectName
     ? recordCacheProjectOwner(projectName, input.activeSpaceId, input.projectSpaces)
-    : (input.personalSpaceId ?? input.activeSpaceId)
+    : input.activeSpaceId
 }
 
 export function recordCacheSpaceOwnsAddress(input: {
@@ -29,7 +28,6 @@ export function recordCacheSpaceOwnsAddress(input: {
   subject: string | null
   pullingSpaceId: string
   activeSpaceId: string
-  personalSpaceId?: string | null
   projectSpaces: ReadonlyMap<string, string | null>
 }): boolean {
   return recordCacheAddressOwner(input) === input.pullingSpaceId

@@ -11,7 +11,6 @@ import {
   canonRemovalRefusal,
   decideDocRevisionWrite,
   docWriteProjectName,
-  effectiveDocDelivery,
   forcedDocDelivery,
   globalCanonWriteTargets,
   injectPackBudgetRefusal,
@@ -43,22 +42,6 @@ test('user canon delivery follows its shared path tier while project canon stays
   expect(forcedDocDelivery({ ...user, slug: '.agents/reference/servers.md' })).toBe('demand')
   expect(
     forcedDocDelivery({ scope: 'canon', subject: PLATFORM_NAME, owner: null, slug: 'AGENTS.md' }),
-  ).toBe('demand')
-})
-
-test('effective delivery applies a forced tier before requested or stored delivery', () => {
-  expect(
-    effectiveDocDelivery(
-      {
-        scope: 'canon',
-        subject: null,
-        slug: '.agents/reference/servers.md',
-        delivery: 'inject',
-      },
-      'user',
-      { delivery: 'inject' },
-      'working',
-    ),
   ).toBe('demand')
 })
 

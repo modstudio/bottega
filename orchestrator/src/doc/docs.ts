@@ -8,6 +8,7 @@ import { assertDocSections } from '../../../shared/doc-sections.ts'
 import {
   DOC_SCOPE_ALLOWS_OWNER,
   DOC_SCOPE_SUBJECT_KIND,
+  type DocKind,
   type DocScope,
   type DocStatus,
 } from '../../../shared/docs.ts'
@@ -122,7 +123,7 @@ import {
   consumeDocBody,
   type DocDelivery,
   docWriteProjectName,
-  effectiveDocDelivery,
+  forcedDocDelivery,
   globalCanonWriteTargets,
   injectPackBudgetRefusal,
   refuseOversizedInject,
@@ -494,6 +495,20 @@ async function resolvedDocWriteState(
   return { owner, target, prior }
 }
 
+function effectiveDocDelivery(
+  input: DocWriteInput,
+  owner: string | null,
+  prior: DocWriteTarget['doc'],
+  kind: DocKind,
+): DocDelivery {
+  return (
+    forcedDocDelivery({ scope: input.scope, subject: input.subject, owner, slug: input.slug }) ??
+    input.delivery ??
+    prior?.delivery ??
+    (prior === null && kind === 'article' ? 'demand' : 'inject')
+  )
+}
+
 async function writeDocWithOp(
   input: DocWriteInput,
   requestedOp?: 'import',
@@ -848,31 +863,6 @@ function restoredRevisionWriteFields(revision: DocRevision) {
   }
 }
 
-function restorePrelude(
-  scope: string,
-  subject: string | null,
-  owner: string | null,
-  slug: string,
-  revision: DocRevision,
-  context: DocWriteContext,
-  target: Awaited<ReturnType<typeof readDocForWrite>>,
-  current: Doc | null,
-): DocDelivery {
-  const delivery = effectiveDocDelivery(
-    { scope, subject, slug, delivery: revision.delivery },
-    owner,
-    current,
-    revision.kind,
-  )
-  assertLocalReferenceRestore(current, revision)
-  assertLocalRevisionWrite(
-    { scope, subject, slug, expectedRevision: context.expectedRevision },
-    target.currentRevision ?? current?.revision ?? null,
-    false,
-  )
-  return delivery
-}
-
 async function restoredParentSlug(
   scope: string,
   subject: string | null,
@@ -908,7 +898,13 @@ export async function restoreDoc(
   }
   const target = await readDocForWrite(scope, subject, slug, owner)
   const current = target.doc
-  const delivery = restorePrelude(scope, subject, owner, slug, revision, context, target, current)
+  const expectedCurrent = target.currentRevision ?? current?.revision ?? null
+  assertLocalReferenceRestore(current, revision)
+  assertLocalRevisionWrite(
+    { scope, subject, slug, expectedRevision: context.expectedRevision },
+    expectedCurrent,
+    false,
+  )
   const canonWarnings = await assertRestoredDocWriteAllowed({
     scope,
     subject,
@@ -916,7 +912,7 @@ export async function restoreDoc(
     slug,
     title: revision.title,
     body: revision.body,
-    delivery,
+    delivery: revision.delivery,
     ...context,
   })
   assertDocLint(
@@ -927,7 +923,7 @@ export async function restoreDoc(
       slug,
       title: revision.title,
       body: revision.body,
-      delivery,
+      delivery: revision.delivery,
       kind: revision.kind,
       status: revision.status,
       ...localRevisionArticleReferences(revision),
@@ -964,7 +960,6 @@ export async function restoreDoc(
         liveRecordId: current?.record_id,
         projectId,
         ...restoredRevisionWriteFields(revision),
-        delivery,
         ...tree,
         identity,
         ...context,
@@ -996,7 +991,7 @@ export async function restoreDoc(
           slug,
           title: revision.title,
           body: revision.body,
-          delivery,
+          delivery: revision.delivery,
           audiences: revision.audiences,
           parentRecordId: localParentRecordId({
             scope,
@@ -1032,7 +1027,6 @@ export async function restoreDoc(
         slug,
         projectId,
         ...restoredRevisionWriteFields(revision),
-        delivery,
         ...tree,
         identity,
         ...context,

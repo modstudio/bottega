@@ -65,7 +65,6 @@ export function recordCacheSpaces(
   if (!identity.activeSpaceId) return { spaces: [], projectSpaces: new Map() }
   const memberships = parseRecordSpaceMemberships(identity.memberships)
   const spaces = new Set([identity.activeSpaceId])
-  if (identity.personalSpaceId) spaces.add(identity.personalSpaceId)
   const projectSpaces = new Map<string, string | null>()
   for (const project of [...projects(undefined, local), ...projects({ retired: true }, local)]) {
     const destination = projectRecordDestination(
@@ -89,7 +88,6 @@ function applyDocPage(
   ownership: {
     pullingSpaceId: string
     activeSpaceId: string
-    personalSpaceId?: string | null
     projectSpaces: ReadonlyMap<string, string | null>
   },
   unresolvedParents: Map<string, string>,
@@ -128,7 +126,6 @@ async function pullDocsForSpace(
   input: {
     spaceId: string
     activeSpaceId: string
-    personalSpaceId?: string | null
     projectSpaces: ReadonlyMap<string, string | null>
   } & DocDeferrals,
 ): Promise<{ docs: number; skippedDocs: number; cursorKey: string; cursor?: RecordCursor }> {
@@ -197,7 +194,6 @@ async function pullDocs(
     const pulled = await pullDocsForSpace(local, {
       spaceId,
       activeSpaceId: identity.activeSpaceId as string,
-      personalSpaceId: identity.personalSpaceId,
       projectSpaces,
       unresolvedParents,
       subjectDeferrals,
