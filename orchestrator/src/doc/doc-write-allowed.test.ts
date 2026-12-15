@@ -307,7 +307,7 @@ describe('globalCanonWriteTargets', () => {
   })
 })
 
-const revisionOperations = ['create', 'set', undefined] as const
+const revisionOperations = ['create', 'set', 'consume', 'delete', 'restore', undefined] as const
 const revisionRows = ['present', 'absent'] as const
 const revisionExpectations = ['none', 'matching', 'stale'] as const
 const guardedRevisionScopes = new Set(['canon', 'settings', 'context'])
@@ -390,6 +390,35 @@ describe('decideDocRevisionWrite', () => {
         ...address,
       }),
     ).toEqual({ allow: true })
+  })
+
+  test('revision refusals name the refused verb and every argument needed to retry', () => {
+    const cases = [
+      ['create', 'set', ['revision-test', '--scope canon', '--expect revision-2']],
+      ['set', 'set', ['revision-test', '--scope canon', '--expect revision-2']],
+      ['consume', 'consume', ['revision-test', '--scope canon', '--expect revision-2']],
+      ['delete', 'rm', ['revision-test', '--scope canon', '--expect revision-2']],
+      [
+        'restore',
+        'restore',
+        ['canon', '-', 'revision-test', '<revision>', '--reason <reason>', '--expect revision-2'],
+      ],
+    ] as const
+    for (const [op, verb, requiredArguments] of cases) {
+      const decision = decideDocRevisionWrite({
+        current: 'revision-2',
+        isCreate: false,
+        op,
+        scope: 'canon',
+        ...address,
+      })
+      expect(decision.allow).toBe(false)
+      if (!decision.allow) {
+        const rendered = renderRefusal(decision.refusal)
+        expect(rendered).toContain(`${PLATFORM_SLUG} doc ${verb}`)
+        for (const argument of requiredArguments) expect(rendered).toContain(argument)
+      }
+    }
   })
 
   test('requires the current revision for an existing settings doc', () => {

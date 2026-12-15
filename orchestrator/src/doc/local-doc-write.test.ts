@@ -232,6 +232,34 @@ test('an article cannot be created or changed to effective inject delivery', asy
   ).rejects.toThrow('kind article requires effective delivery demand')
 })
 
+test('a new article defaults to demand and reports all missing requirements with a command', async () => {
+  const article = await setDoc({
+    scope: 'machine',
+    subject: null,
+    slug: 'article-default-demand',
+    title: 'Article default demand',
+    body: 'Current.',
+    kind: 'article',
+    audiences: ['technical'],
+    reason: 'prove article default',
+  })
+  expect(article.delivery).toBe('demand')
+
+  await expect(
+    setDoc({
+      scope: 'machine',
+      subject: null,
+      slug: 'article-missing-fields',
+      title: 'Article missing fields',
+      body: 'Current.',
+      kind: 'article',
+      reason: 'prove aggregated refusal',
+    }),
+  ).rejects.toThrow(
+    /unmet article create requirements: --audience[\s\S]*doc set article-missing-fields --scope machine[\s\S]*--delivery demand[\s\S]*--audience/,
+  )
+})
+
 test('set and restore repair the project id on an existing document', () => {
   upsertProject({
     recordId: newRecordId(),

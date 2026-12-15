@@ -41,6 +41,7 @@ import { reorderDocs } from './doc-order-service.ts'
 import { removeReadDoc } from './doc-removal-service.ts'
 import { readOpenResumes } from './doc-resume-list.ts'
 import { searchDocs } from './doc-search-service.ts'
+import { docSetArgumentRefusal, effectiveDocSetTitle } from './doc-set-command.ts'
 import { setDocFromCommand } from './doc-set-source-files.ts'
 import { docWriteMissRefusal } from './doc-write-miss.ts'
 import { resolveDocWriteSpace } from './doc-write-space.ts'
@@ -110,8 +111,12 @@ export function userAddressScope(user: boolean, explicitScope: string | undefine
   return user ? (explicitScope ?? 'canon') : explicitScope
 }
 
-async function lintDocs(flags: DocFlags, presentation: DocPresentation): Promise<void> {
-  const linted = await listedLintedDocs(flags, lintStoredDoc)
+async function lintDocs(
+  flags: DocFlags,
+  presentation: DocPresentation,
+  address: { scope: string | undefined; subject: string | null; owner: string | null },
+): Promise<void> {
+  const linted = await listedLintedDocs(flags, lintStoredDoc, address)
   const findings = linted.flatMap(projectListedDocFindings)
   const summary = summarizeDocLint(
     linted.map(({ doc, findings: docFindings }) => ({
@@ -143,15 +148,18 @@ async function listedLintedDocs(
   lint: (
     doc: Awaited<ReturnType<typeof authoritativeDocs>>[number],
   ) => ReturnType<typeof lintStoredDoc>,
+  address: { scope: string | undefined; subject: string | null; owner: string | null },
 ) {
-  const scope = flags.flag('scope')
-  const subject = flags.flag('subject') ?? null
-  return (await authoritativeDocs({ scope, ...(flags.has('subject') ? { subject } : {}) })).map(
-    (doc) => ({
-      doc,
-      findings: lint(doc),
-    }),
-  )
+  return (
+    await authoritativeDocs({
+      scope: address.scope,
+      ...(flags.has('subject') || flags.has('user') ? { subject: address.subject } : {}),
+      owner: address.owner,
+    })
+  ).map((doc) => ({
+    doc,
+    findings: lint(doc),
+  }))
 }
 
 async function listedDocFindings(
@@ -159,8 +167,9 @@ async function listedDocFindings(
   lint: (
     doc: Awaited<ReturnType<typeof authoritativeDocs>>[number],
   ) => ReturnType<typeof lintStoredDoc>,
+  address: { scope: string | undefined; subject: string | null; owner: string | null },
 ) {
-  return (await listedLintedDocs(flags, lint)).flatMap(projectListedDocFindings)
+  return (await listedLintedDocs(flags, lint, address)).flatMap(projectListedDocFindings)
 }
 
 function projectListedDocFindings({
@@ -179,10 +188,14 @@ function docWarningAddress(doc: { scope: string; subject: string | null; slug: s
   return `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
 }
 
-async function listDocWarnings(flags: DocFlags, presentation: DocPresentation): Promise<void> {
-  const scope = flags.flag('scope')
-  if (!scope) throw new Error(`${PLATFORM_SLUG} doc warnings --scope S [--subject X] [--json]`)
-  const warnings = (await listedDocFindings(flags, storedDocWarnings)).map(
+async function listDocWarnings(
+  flags: DocFlags,
+  presentation: DocPresentation,
+  address: { scope: string | undefined; subject: string | null; owner: string | null },
+): Promise<void> {
+  if (!address.scope)
+    throw new Error(`${PLATFORM_SLUG} doc warnings --scope S [--subject X] [--user] [--json]`)
+  const warnings = (await listedDocFindings(flags, storedDocWarnings, address)).map(
     ({ scope: warningScope, subject, slug, line, message, remedy }) => ({
       address: docWarningAddress({ scope: warningScope, subject, slug }),
       line,
@@ -257,7 +270,8 @@ function commandDocWriteTree(
     cwd: flags.flag('cwd'),
     shellCwd: presentation.cwd(),
   })
-  if (tree && !flags.has('json')) presentation.log(`tree: ${tree.root}`)
+  if (tree && (scope === 'canon' || flags.has('cwd')) && !flags.has('json'))
+    presentation.log(`tree: ${tree.root}`)
   return tree
 }
 
@@ -309,9 +323,10 @@ async function handledEarlyDocCommand(
   argv: string[],
   flags: DocFlags,
   presentation: DocPresentation,
+  address: { scope: string | undefined; subject: string | null; owner: string | null },
 ): Promise<boolean> {
-  if (sub === 'lint') await lintDocs(flags, presentation)
-  else if (sub === 'warnings') await listDocWarnings(flags, presentation)
+  if (sub === 'lint') await lintDocs(flags, presentation, address)
+  else if (sub === 'warnings') await listDocWarnings(flags, presentation, address)
   else if (sub === 'search') await semanticSearch(argv, flags, presentation)
   else return false
   return true
@@ -551,15 +566,32 @@ async function handleSetDocCommand(
   const slug = argv[2]
   const title = flag('title')
   const reason = flag('reason')
-  if (!slug || !address.scope || title === undefined || !reason?.trim()) {
-    throw new Error(
-      `${PLATFORM_SLUG} doc set <slug> --scope S [--subject X] [--cwd PATH] --title T --reason TEXT [--expect REVISION] (--file F | body on stdin)`,
-    )
+  const argumentInput = {
+    slug,
+    scope: address.scope,
+    title,
+    reason,
+    article: flag('kind') === 'article',
+    audience: flag('audience'),
   }
-  const scope = address.scope
+  const addressRefusal = docSetArgumentRefusal(argumentInput, 'address')
+  if (addressRefusal) throw new Error(addressRefusal)
+  const scope = address.scope!
   const subject = readDocSubject(flags, address)
   const selectedSpace = await resolveDocWriteSpace('doc set', flag('space'))
-  const target = await readDocForWrite(scope, subject, slug, address.owner, selectedSpace)
+  const target = await readDocForWrite(scope, subject, slug!, address.owner, selectedSpace)
+  const argumentRefusal = docSetArgumentRefusal(
+    {
+      ...argumentInput,
+      scope,
+      creating: target.doc === null,
+    },
+    'write',
+  )
+  if (argumentRefusal) throw new Error(argumentRefusal)
+  const resolvedReason = reason!
+  const effectiveTitle = effectiveDocSetTitle(title, target.doc?.title)
+  const resolvedTitle = effectiveTitle!
   const canonTree = commandDocWriteTree(
     scope,
     target.doc?.subject ?? subject ?? address.subject,
@@ -582,10 +614,10 @@ async function handleSetDocCommand(
         ...address,
         scope,
         subject,
-        slug,
-        title,
+        slug: slug!,
+        title: resolvedTitle,
         body,
-        reason,
+        reason: resolvedReason,
         author: flag('author'),
         delivery,
         ...tree,
@@ -996,7 +1028,7 @@ export async function docCommand(
   const subject = has('user') ? null : (flag('subject') ?? null)
   const owner = has('user') ? await signedInDocOwner() : null
   const address = { scope, subject, owner }
-  if (await handledEarlyDocCommand(sub, argv, flags, presentation)) return
+  if (await handledEarlyDocCommand(sub, argv, flags, presentation, address)) return
   if (await handledReadOrRevisionDocCommand(sub, argv, flags, presentation, address, ports)) return
   if (await handledWriteDocCommand(sub, argv, flags, presentation, address, ports)) return
   if (

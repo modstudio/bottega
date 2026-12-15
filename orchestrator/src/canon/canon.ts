@@ -406,12 +406,19 @@ function scripts(root: string): Set<string> {
   const cached = scriptsCache.get(root)
   if (cached) return cached
   const result = new Set<string>()
-  for (const rel of [
-    'package.json',
-    'orchestrator/package.json',
-    'hub/package.json',
-    'hub/web/package.json',
-  ]) {
+  const trackedFiles = tracked(root)
+  const packageManifests = [...(trackedFiles ?? [])].filter(
+    (rel) => rel === 'package.json' || rel.endsWith('/package.json'),
+  )
+  if (trackedFiles === null) {
+    packageManifests.push(
+      'package.json',
+      'orchestrator/package.json',
+      'hub/package.json',
+      'hub/web/package.json',
+    )
+  }
+  for (const rel of packageManifests) {
     const path = join(root, rel)
     if (!existsSync(path)) continue
     try {

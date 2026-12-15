@@ -26,8 +26,9 @@ const canonFacts = {
   sourceTexts: [],
 }
 
-function smallCanonTree() {
-  return { project: projectByName(project)!, root: selectedTree }
+function smallCanonTree(input?: { subject: string | null }) {
+  const selected = projectByName(input?.subject ?? project)
+  return selected ? { project: selected, root: selectedTree } : undefined
 }
 
 const collectCanonLintInput = () => canonFacts

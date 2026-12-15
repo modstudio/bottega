@@ -8,6 +8,7 @@ import { assertDocSections } from '../../../shared/doc-sections.ts'
 import {
   DOC_SCOPE_ALLOWS_OWNER,
   DOC_SCOPE_SUBJECT_KIND,
+  type DocKind,
   type DocScope,
   type DocStatus,
 } from '../../../shared/docs.ts'
@@ -54,6 +55,7 @@ import {
   readDocs,
 } from './doc-authoritative-read.ts'
 import { assertDocBodyCommands, assertStoredDocBodyCommands } from './doc-command-check.ts'
+import { resolveConsumeDocTarget } from './doc-consume-target.ts'
 import { exportDocFiles, importDocFiles } from './doc-files.ts'
 import { contextTaskOwner, hostedDocClient } from './doc-hosted-client.ts'
 import { hostedUnmirroredDoc } from './doc-hosted-unmirrored.ts'
@@ -497,12 +499,13 @@ function effectiveDocDelivery(
   input: DocWriteInput,
   owner: string | null,
   prior: DocWriteTarget['doc'],
+  kind: DocKind,
 ): DocDelivery {
   return (
     forcedDocDelivery({ scope: input.scope, subject: input.subject, owner, slug: input.slug }) ??
     input.delivery ??
     prior?.delivery ??
-    'inject'
+    (prior === null && kind === 'article' ? 'demand' : 'inject')
   )
 }
 
@@ -513,8 +516,8 @@ async function writeDocWithOp(
 ): Promise<WrittenDoc> {
   const [secretScan, identity] = docWritePrelude(input)
   const { owner, target, prior } = await resolvedDocWriteState(input, suppliedState)
-  const delivery = effectiveDocDelivery(input, owner, prior)
   const kind = input.kind ?? prior?.kind ?? 'working'
+  const delivery = effectiveDocDelivery(input, owner, prior, kind)
   const projectName = docWriteProjectName(input.scope, input.subject)
   const articleFields = resolveLocalDocArticleFields(input, prior, kind, projectName)
   const tree = await docTreeWriteFields(input, prior)
@@ -698,7 +701,7 @@ export async function consumeDoc(
   const identity = resolvedDocWriteIdentity(context)
   const target =
     suppliedTarget === undefined
-      ? await readDocForWrite(scope, requestedSubject, slug, null, selectedSpace)
+      ? await resolveConsumeDocTarget(scope, requestedSubject, slug, selectedSpace)
       : suppliedTarget
   const doc = target.doc
   if (!doc) throw new Error(docWriteMissRefusal(scope, requestedSubject, slug, null, selectedSpace))

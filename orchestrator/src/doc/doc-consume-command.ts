@@ -2,7 +2,7 @@
 /** Applies and presents one document consume, delegating resume handoff through a port. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readDocForWrite } from './doc-authoritative-read.ts'
+import { resolveConsumeDocTarget } from './doc-consume-target.ts'
 import { resolveDocWriteSpace } from './doc-write-space.ts'
 import { type ConsumedDoc, consumeDoc, type Doc } from './docs.ts'
 
@@ -33,7 +33,7 @@ export async function handleDocConsumeCommand(input: {
       `${PLATFORM_SLUG} doc consume <slug> --scope S [--subject X] [--expect REVISION]`,
     )
   const selectedSpace = await resolveDocWriteSpace('doc consume', input.flags.flag('space'))
-  const selected = await readDocForWrite(input.scope, input.subject, slug, null, selectedSpace)
+  const selected = await resolveConsumeDocTarget(input.scope, input.subject, slug, selectedSpace)
   const finishHandoff = await input.handoff.prepare(selected.doc)
   const result = await consumeDoc(
     input.scope,

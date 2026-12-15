@@ -823,7 +823,7 @@ remove a document
 
 ## bottega doc search
 
-**Synopsis:** `bottega doc search [query] [--scope <value>] [--subject <value>] [--user] [--include-drafts] [--k <value>] [--json]`
+**Synopsis:** `bottega doc search [query] [--scope <value>] [--subject <value>] [--user] [--k <value>] [--include-drafts] [--json]`
 
 search documents semantically
 
@@ -832,8 +832,8 @@ search documents semantically
 - `--scope <value>`: select the document scope
 - `--subject <value>`: select the document subject
 - `--user`: address the signed-in user document
+- `-k, --k <value>`: limit semantic search results
 - `--include-drafts`: include draft documents
-- `--k <value>`: limit semantic search results
 - `--json`: print JSON output
 
 ### Related

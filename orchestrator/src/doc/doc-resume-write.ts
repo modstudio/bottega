@@ -105,6 +105,16 @@ function scratchLocationViolations(body: string): OpenResumeViolation[] {
   for (const match of body.matchAll(PATH_TOKEN)) {
     if (urlSpans.some(({ start, end }) => match.index! >= start && match.index! < end)) continue
     if (!isScratchLocation(match[0])) continue
+    const lineStart = body.lastIndexOf('\n', match.index! - 1) + 1
+    const lineEnd = body.indexOf('\n', match.index!)
+    const line = body.slice(lineStart, lineEnd < 0 ? body.length : lineEnd)
+    const pathOffset = match.index! - lineStart
+    const beforePath = line.slice(0, pathOffset)
+    if (
+      match[0].startsWith('/tmp/') &&
+      /(?:^\s*(?:`|\$\s*)?|[;&|]\s*)(?:ssh|sftp|scp|rsync|fly)(?:\s|$)/.test(beforePath)
+    )
+      continue
     violations.push({
       offendingText: match[0],
       remedy: 'remove the scratch location and name a durable repository or doc-store location',

@@ -12,6 +12,7 @@ import type { DocGenerator } from '../doc/doc-generator.ts'
 import { resumeFrontmatter } from '../doc/doc-resume-frontmatter.ts'
 import { resumeRestoreRefusal, resumeWriteRefusal } from '../doc/doc-resume-write.ts'
 import {
+  articleCreateRequirementsRefusal,
   consumeDocBody,
   type DocDelivery,
   type DocRevisionOp,
@@ -250,11 +251,7 @@ export async function upsertRecordDoc(
       }),
     )
     const kind = storedDocKind(input, existing[0])
-    if (!existing[0] && kind === 'article' && input.audiences === undefined) {
-      throw new RecordDocError(
-        'creating an article requires audiences; supply the audiences parameter',
-      )
-    }
+    if (!existing[0]) assertWrite(articleCreateRequirementsRefusal({ ...input, kind }))
     assertWrite(refuseArticleDelivery({ ...input, delivery, kind }))
     assertHostedReferenceLintAllowed(existing[0], input, kind)
     const resolvedProject = await resolvedDocProjectId(tx, input.spaceId, input)

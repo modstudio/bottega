@@ -507,7 +507,17 @@ describe('canon current reference rules', () => {
     ).toEqual([])
   })
 
-  test('script references require a package script and include fenced commands', () => {
+  test('script references require a package script only in prose', () => {
+    expect(
+      inputRules('bun run absent', 'canon/reference-script', {
+        packageScripts: ['check'],
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        rule: 'canon/reference-script',
+        message: 'package script absent is not defined',
+      }),
+    ])
     expect(
       inputRules('run `bun run check`\n```sh\nnpm run check\n```', 'canon/reference-script', {
         packageScripts: ['check'],
@@ -517,12 +527,25 @@ describe('canon current reference rules', () => {
       inputRules('```sh\nbun run absent\n```', 'canon/reference-script', {
         packageScripts: ['check'],
       }),
-    ).toHaveLength(1)
+    ).toEqual([])
     expect(
       inputRules('bun run scripts/check.ts', 'canon/reference-script', {
         packageScripts: [],
       }),
     ).toEqual([])
+  })
+
+  test('a dotted code token is grounded by its first segment', () => {
+    expect(
+      inputRules('`gc.pruneExpire`', 'canon/reference-code', {
+        sourceTexts: [{ path: 'src/gc.ts', text: 'export const gc = makeGc()' }],
+      }),
+    ).toEqual([])
+    expect(
+      inputRules('`missing.pruneExpire`', 'canon/reference-code', {
+        sourceTexts: [{ path: 'src/gc.ts', text: 'export const gc = makeGc()' }],
+      }),
+    ).toHaveLength(1)
   })
 
   test('numerals report prose values but exclude technical words, markers, and code', () => {

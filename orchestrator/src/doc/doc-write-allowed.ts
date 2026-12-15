@@ -38,8 +38,7 @@ import {
 
 export { refuseSettingsBody }
 
-export const MISSING_HOSTED_REVISION_REMEDY =
-  'cleared by: repair the document revision state, then retry the write'
+export const MISSING_HOSTED_REVISION_REMEDY = `cleared by: no command repairs a single missing revision row; file the defect with '${PLATFORM_SLUG} note new --project ${PLATFORM_SLUG}' naming the document address, then the hosted record's owner must restore it before the write can pass`
 
 export function isReferenceGeneratorWrite(input: {
   storedForm?: string | null
@@ -172,7 +171,7 @@ export function refuseArticleDelivery(input: {
 }): string | null {
   if (input.kind !== 'article') return null
   const address = docAddress(input)
-  const command = docSetCommand(input)
+  const command = docWriteCommand(input, 'set')
   if (input.scope === 'canon') {
     return (
       `refusing article document ${address}: canon scope requires kind working\n` +
@@ -186,6 +185,23 @@ export function refuseArticleDelivery(input: {
     )
   }
   return null
+}
+
+export function articleCreateRequirementsRefusal(input: {
+  scope: string
+  subject: string | null
+  slug: string
+  kind: DocKind
+  audiences?: unknown
+}): string | null {
+  const unmet = [input.audiences === undefined ? '--audience' : null].filter(
+    (value): value is string => value !== null,
+  )
+  if (input.kind !== 'article' || !unmet.length) return null
+  return (
+    `unmet article create requirements: ${unmet.join(', ')}\n` +
+    `retry with: ${docWriteCommand(input, 'set')} --kind article --delivery demand --audience <audience> --title <title> --reason <reason> (--file <file> | body on stdin)`
+  )
 }
 
 /** Enforces article attachment invariants after adapters resolve subject references. */
@@ -279,8 +295,8 @@ function docAddress(input: RevisionAddress): string {
   return `${input.scope}/${input.subject ?? '_'}/${input.slug}`
 }
 
-function docSetCommand(input: RevisionAddress): string {
-  return `${PLATFORM_SLUG} doc set ${input.slug} --scope ${input.scope}${input.subject === null ? '' : ` --subject ${input.subject}`}`
+function docWriteCommand(input: RevisionAddress, verb: 'set' | 'consume' | 'rm'): string {
+  return `${PLATFORM_SLUG} doc ${verb} ${input.slug} --scope ${input.scope}${input.subject === null ? '' : ` --subject ${input.subject}`}`
 }
 
 /** Decides optimistic document writes without knowing either backing store. */
@@ -371,10 +387,14 @@ function revisionRemedy(
   current: string,
   operation: 'create' | 'update',
 ): string {
-  if (input.scope === 'settings') {
+  if (input.scope === 'settings' && input.op !== 'delete' && input.op !== 'restore') {
     return `read the settings, then write them with ${PLATFORM_SLUG} machine settings import ${input.subject === null ? '--user' : `--project ${input.subject}`}`
   }
-  const command = `${docSetCommand(input)} --expect ${current}`
+  const verb = input.op === 'delete' ? 'rm' : input.op === 'consume' ? 'consume' : 'set'
+  const command =
+    input.op === 'restore'
+      ? `${PLATFORM_SLUG} doc restore ${input.scope} ${input.subject ?? '-'} ${input.slug} <revision> --reason <reason> --expect ${current}`
+      : `${docWriteCommand(input, verb)} --expect ${current}`
   return operation === 'create'
     ? `read the doc, then write it with ${command}`
     : `re-read the doc, then re-apply the edit with ${command}`

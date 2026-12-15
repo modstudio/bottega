@@ -322,7 +322,7 @@ describe('scoped operator docs', () => {
     ).rejects.toThrow(
       "this row's latest revision is missing, so its revision cannot be checked\n" +
         'refusal: doc.missing-hosted-revision\n' +
-        'cleared by: repair the document revision state, then retry the write',
+        `cleared by: no command repairs a single missing revision row; file the defect with '${PLATFORM_SLUG} note new --project ${PLATFORM_SLUG}' naming the document address, then the hosted record's owner must restore it before the write can pass`,
     )
   })
 

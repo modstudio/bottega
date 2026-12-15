@@ -93,7 +93,7 @@ const descriptions: Record<string, string> = {
   confirm: 'repeat the project or space name to confirm deletion',
 }
 
-const key = (flags: string) => flags.match(/^--([^ <]+)/)?.[1] ?? flags
+const key = (flags: string) => flags.match(/--([^ <]+)/)?.[1] ?? flags
 const o = (flags: string, collect?: true): Opt => [flags, descriptions[key(flags)]!, collect]
 function options(command: Command, specs: readonly Opt[]): Command {
   for (const [flags, description, repeated] of specs) {
@@ -189,7 +189,7 @@ const docSpecs: readonly Spec[] = [
   [
     'search [query]',
     'search documents semantically',
-    [...address, o('--include-drafts'), o('--k <value>'), ...json],
+    [...address, o('-k, --k <value>'), o('--include-drafts'), ...json],
   ],
   ['lint', 'lint stored documents', [...address, ...json]],
   ['warnings', 'show stored document warnings', [...address, ...json]],

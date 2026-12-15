@@ -16,6 +16,7 @@ import type { ContextTaskIdentity } from './doc-context-write.ts'
 import type { DocGenerator } from './doc-generator.ts'
 import type { Doc, DocRevision } from './doc-read-store.ts'
 import {
+  articleCreateRequirementsRefusal,
   articleFieldRefusal,
   type CanonWriteTree,
   refuseArticleDelivery,
@@ -89,7 +90,7 @@ function resolveSummary(input: ArticleFieldInput, prior: Doc | null): string | n
 }
 
 export function resolveLocalDocArticleFields(
-  input: ArticleFieldInput & { scope: string },
+  input: ArticleFieldInput & Pick<DocWriteInput, 'scope' | 'subject' | 'slug'>,
   prior: Doc | null,
   kind: DocKind,
   projectName: string | null,
@@ -132,11 +133,8 @@ export function resolveLocalDocArticleFields(
     checkedAgainstCommit,
   })
   if (refusal) throw new Error(refusal)
-  if (!prior && kind === 'article' && input.audiences === undefined) {
-    throw new Error(
-      'creating an article requires audiences; pass --audience on the CLI or audiences through MCP/API',
-    )
-  }
+  const createRefusal = !prior ? articleCreateRequirementsRefusal({ ...input, kind }) : null
+  if (createRefusal) throw new Error(createRefusal)
   return { form, articleSubject, relatedSubjects, sourceFiles, checkedAgainstCommit, summary }
 }
 

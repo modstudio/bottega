@@ -16,6 +16,7 @@ export function storedDocDelivery(
     owner?: string | null
     slug: string
     delivery?: DocDelivery
+    kind?: DocKind
   },
   existing?: StoredDocRow,
 ): DocDelivery {
@@ -28,6 +29,7 @@ export function storedDocDelivery(
   return (
     forced ??
     input.delivery ??
+    (!existing && input.kind === 'article' ? 'demand' : undefined) ??
     (existing?.delivery == null ? 'inject' : (String(existing.delivery) as DocDelivery))
   )
 }
