@@ -154,11 +154,16 @@ const composeSchema = strictObject({
   wait: z.boolean().optional(),
 })
 
-const tunnelSubdomainSchema = z.string().superRefine((label, context) => {
-  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) {
+const tunnelSubdomainLabelPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+
+const tunnelSubdomainSchema = z.string().superRefine((entry, context) => {
+  if (
+    entry.length > 253 ||
+    entry.split('.').some((label) => !tunnelSubdomainLabelPattern.test(label))
+  ) {
     context.addIssue({
       code: 'custom',
-      message: `subdomain label ${JSON.stringify(label)} must be a lowercase DNS label`,
+      message: `subdomain ${JSON.stringify(entry)} must be lowercase DNS labels separated by dots`,
     })
   }
 })
@@ -181,7 +186,7 @@ const recipeShape = strictObject({
   baseRef: z.string().optional(),
   subdomains: tunnelSubdomainsSchema
     .describe(
-      "Lowercase DNS labels this project's web app serves as subdomains; machine tunnel setup routes <label>.<machine> to the machine through the SSH tunnel.",
+      "Lowercase host names (dot-separated DNS labels) this project's web app serves; machine tunnel setup routes <entry>.<machine> to the machine through the SSH tunnel.",
     )
     .optional(),
   relativePaths: z

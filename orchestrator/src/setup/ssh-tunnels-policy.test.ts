@@ -134,3 +134,11 @@ test('sorts declared subdomains into remote lines and routes every tunnel wildca
     'function FindProxyForURL(url, host) {\n  if (shExpMatch(host, "gx10")) return "SOCKS5 127.0.0.1:1081";\n  if (shExpMatch(host, "*.gx10")) return "SOCKS5 127.0.0.1:1081";\n  return "DIRECT";\n}\n',
   )
 })
+
+test('renders a dotted subdomain entry as its full host name', () => {
+  const entries = ['app.shulbase']
+  expect(tunnelAuthorizedKeysLine(resolved, 'ssh-ed25519 AAAA test\n', entries)).toBe(
+    'restrict,port-forwarding,command="/bin/false",permitopen="gx10:*",permitopen="app.shulbase.gx10:*" ssh-ed25519 AAAA test',
+  )
+  expect(tunnelRemoteHostsLine(resolved, entries)).toBe('127.0.0.1 gx10 app.shulbase.gx10')
+})

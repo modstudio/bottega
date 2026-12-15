@@ -23,11 +23,24 @@ describe('tracked recipe refusal rules', () => {
       'app-2',
     ])
     expect(messages({ create: [], subdomains: ['Bad_Label'] }).join('\n')).toContain(
-      'subdomain label "Bad_Label"',
+      'subdomain "Bad_Label"',
     )
     expect(messages({ create: [], subdomains: ['app', 'app'] }).join('\n')).toContain(
       'subdomain label "app" is duplicated',
     )
+  })
+
+  test('accepts dotted subdomain names and refuses invalid or oversized names', () => {
+    expect(recipeSchema.parse({ create: [], subdomains: ['app.shulbase'] }).subdomains).toEqual([
+      'app.shulbase',
+    ])
+
+    const oversizedName = Array.from({ length: 4 }, () => 'a'.repeat(63)).join('.')
+    for (const entry of ['App.x', 'a..b', '.a', 'a.', oversizedName]) {
+      expect(messages({ create: [], subdomains: [entry] }).join('\n')).toContain(
+        `subdomain ${JSON.stringify(entry)} must be lowercase DNS labels separated by dots`,
+      )
+    }
   })
 
   test('accepts Compose defaults and refuses empty or escaping paths and unknown keys', () => {
