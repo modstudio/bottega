@@ -175,7 +175,7 @@ test('setup apply removes a checkout-pointing symlink and refuses a file or fore
   expect(refusedFile[0]?.status).toBe('refused')
   expect(refusedFile[0]?.message).toContain('not a removable leftover PATH symlink')
   expect(refusedFile[0]?.message).toContain(
-    `leave it or remove it by hand if you own it, then re-run ${PLATFORM_SLUG} machine setup plan`,
+    `leave ${file} or remove it by hand if you own it, then re-run ${PLATFORM_SLUG} machine setup plan`,
   )
   expect(existsSync(file)).toBe(true)
 
@@ -186,7 +186,7 @@ test('setup apply removes a checkout-pointing symlink and refuses a file or fore
   expect(refusedForeign[0]?.status).toBe('refused')
   expect(refusedForeign[0]?.message).toContain('not a removable leftover PATH symlink')
   expect(refusedForeign[0]?.message).toContain(
-    `leave it or remove it by hand if you own it, then re-run ${PLATFORM_SLUG} machine setup plan`,
+    `leave ${foreignLink} or remove it by hand if you own it, then re-run ${PLATFORM_SLUG} machine setup plan`,
   )
   expect(existsSync(foreignLink)).toBe(true)
 })

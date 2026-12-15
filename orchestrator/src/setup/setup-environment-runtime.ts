@@ -46,6 +46,10 @@ import {
   restoreOperatorEnvironmentBackup,
   reversePreparedStateFileMigration,
 } from './setup-environment.ts'
+import {
+  environmentProcessConflictRefusal,
+  setupWorkerRunUserOnlyRefusal,
+} from './setup-refusals.ts'
 
 export type EnvironmentRecordRenderResult =
   | { kind: 'not-run' }
@@ -213,8 +217,9 @@ function assertStateFileRenameAllowed(action: 'migration' | 'restore'): void {
     throw new Error(linkedWorktreeDatabaseInitializationMessage())
   }
   if (isOrchWorkerProcess(process.env, process.pid)) {
-    throw new Error(
-      `refusing setup ${action} from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine setup ${action === 'migration' ? 'apply' : 'restore'}`,
+    throw setupWorkerRunUserOnlyRefusal(
+      action,
+      `${PLATFORM_SLUG} machine setup ${action === 'migration' ? 'apply' : 'restore'}`,
     )
   }
 }
@@ -255,9 +260,7 @@ export function migrateProcessEnvironment(environment: Record<string, string | u
           : `${legacyNames.join(' and ')} both set ${replacementName}`,
       )
       .join(', ')
-    throw new Error(
-      `refusing environment migration: ${names} have different values in the running process; unset one name from each pair, then re-run ${PLATFORM_SLUG} machine setup apply`,
-    )
+    throw environmentProcessConflictRefusal(names)
   }
   for (const [name, value] of Object.entries(migration.set)) environment[name] = value
   for (const name of migration.unset) delete environment[name]

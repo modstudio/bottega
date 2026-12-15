@@ -105,6 +105,12 @@ export const settingsModules: SettingsModule[] = [
   module('orchestrator/src/config/config-entry-policy.ts', [
     '../../../shared/brand.ts',
     '../../../shared/machine-config.ts',
+    './config-refusals.ts',
+  ]),
+  module('orchestrator/src/config/config-refusals.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/config/personal-config-write-destination.ts', [
     '../../../shared/config-client.ts',
@@ -251,6 +257,7 @@ export const settingsModules: SettingsModule[] = [
     '../config/machine-identity.ts',
     '../config/personal-config-write-destination.ts',
     '../config/config-entry-policy.ts',
+    '../config/config-refusals.ts',
     '../config/display-timezone-cache.ts',
     '../config/hosted-config-call-outcome.ts',
     '../config/machine-trust.ts',

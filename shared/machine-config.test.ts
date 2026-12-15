@@ -225,7 +225,7 @@ describe('machine config resolution', () => {
 
   test('refuses an invalid environment override without requiring a machine config path', () => {
     expect(() => readMachineValue('hub.port', { BOTTEGA_HUB_PORT: 'not-an-integer' })).toThrow(
-      'refusing machine config key hub.port: BOTTEGA_HUB_PORT must be an integer; set BOTTEGA_HUB_PORT to an integer or unset it',
+      'refusing machine config key hub.port: BOTTEGA_HUB_PORT must be an integer\nrefusal: machine-config.environment-value-wrong-type\ncleared by: set BOTTEGA_HUB_PORT to an integer or unset it',
     )
   })
 
@@ -420,7 +420,7 @@ describe('machine config resolution', () => {
       const config = join(root, 'config')
       const env = { HOME: root, [CONFIG_HOME_ENV]: config }
       expect(() => setMachineValue('machine.id', 'work-laptop', env)).toThrow(
-        `refusing machine config key machine.id: value must be a UUID; write a valid value with \`${PLATFORM_SLUG} machine config set --machine machine.id <uuid>\``,
+        `refusing machine config key machine.id: value must be a UUID\nrefusal: machine-config.value-invalid\ncleared by: write a valid value with ${PLATFORM_SLUG} machine config set --machine machine.id <uuid>`,
       )
       expect(() => readFileSync(join(config, 'machine.toml'), 'utf8')).toThrow()
     } finally {
@@ -460,7 +460,7 @@ describe('machine config resolution', () => {
         freshWarnings(),
       ),
     ).toThrow(
-      'refusing machine config key hub.port: BOTTEGA_HUB_PORT must be an integer; set BOTTEGA_HUB_PORT to an integer or unset it',
+      'refusing machine config key hub.port: BOTTEGA_HUB_PORT must be an integer\nrefusal: machine-config.environment-value-wrong-type\ncleared by: set BOTTEGA_HUB_PORT to an integer or unset it',
     )
   })
 })
