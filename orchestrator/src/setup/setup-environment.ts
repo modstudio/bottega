@@ -19,6 +19,12 @@ import {
 } from './environment-name-migration.ts'
 import { includesLaunchAgents, installationPlistOwners } from './launchd-owners.ts'
 import {
+  environmentNameConflictRefusal,
+  environmentNameResidueRefusal,
+  restoreManifestMalformedRefusal,
+  restoreStateFileAbsentRefusal,
+} from './setup-refusals.ts'
+import {
   decideStateFileMove,
   defaultStateFilePair,
   renameStateFiles,
@@ -427,9 +433,7 @@ async function restoreStateFileMigrationDecision(
     throw new Error(`${decision.reason}; then re-run ${PLATFORM_SLUG} machine setup restore`)
   }
   if (decision.kind !== 'move') {
-    throw new Error(
-      `refusing setup restore: recorded state file is absent: ${pair.newPath}; recover the recorded database at that path, then re-run ${PLATFORM_SLUG} machine setup restore`,
-    )
+    throw restoreStateFileAbsentRefusal(pair.newPath)
   }
   return decision
 }
@@ -458,7 +462,7 @@ export async function restoreOperatorEnvironmentBackup(
       (typeof manifest.stateFile?.oldPath !== 'string' ||
         typeof manifest.stateFile?.newPath !== 'string'))
   ) {
-    throw new Error(`refusing setup restore: malformed manifest in ${directory}`)
+    throw restoreManifestMalformedRefusal(directory)
   }
   if (manifest.stateFile) {
     adapters.authorizeStateFileRename?.()
@@ -492,14 +496,10 @@ function acceptedEnvironmentFilePlan(sources: EnvironmentSource[]) {
   const plan = environmentFilesDecision(sources)
   if (plan.kind === 'refuse') {
     const { first, second, newName } = plan
-    throw new Error(
-      `refusing environment migration: ${first.name} in ${first.path} at line ${first.line} and ${second.name} in ${second.path} at line ${second.line} both set ${newName}; delete ${second.path} line ${second.line}, then re-run ${PLATFORM_SLUG} machine setup apply`,
-    )
+    throw environmentNameConflictRefusal(first, second, newName)
   }
   if (plan.kind === 'refuse-residue') {
-    throw new Error(
-      `refusing environment migration: ${plan.name} remains in ${plan.path} at line ${plan.line}; edit ${plan.path} line ${plan.line}, then re-run ${PLATFORM_SLUG} machine setup apply`,
-    )
+    throw environmentNameResidueRefusal(plan.name, plan.path, plan.line)
   }
   return plan
 }

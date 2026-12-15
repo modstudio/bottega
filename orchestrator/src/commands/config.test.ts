@@ -205,7 +205,7 @@ test('an orchestrator worker run cannot write autonomy while an operator process
   expect(() =>
     assertConfigWriteAllowed('autonomy.release', 'promote', { BOTTEGA_RUN_ID: '6731' }),
   ).toThrow(
-    `refusing operator-only machine config write from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine config set autonomy.ship-to production`,
+    `refusing user-only machine config write from an orchestrator worker run\nrefusal: config.worker-run-user-only\ncleared by: ask the user to run ${PLATFORM_SLUG} machine config set autonomy.ship-to production`,
   )
   expect(() =>
     assertConfigWriteAllowed('autonomy.release', 'promote', {}, operatorPid, operatorInventory),
@@ -227,7 +227,7 @@ test('a descendant of an orchestrator run executor cannot write autonomy after u
     ],
   }
   expect(() => assertConfigWriteAllowed('autonomy.release', 'promote', {}, 300, inventory)).toThrow(
-    'refusing operator-only machine config write from an orchestrator worker run',
+    'refusing user-only machine config write from an orchestrator worker run',
   )
   expect(() =>
     assertConfigWriteAllowed('autonomy.release', 'promote', {}, 400, inventory),
@@ -238,12 +238,12 @@ test('an orchestrator worker run cannot change machine delegation', () => {
   expect(() =>
     assertConfigWriteAllowed('delegation.implement', 'harness', { BOTTEGA_RUN_ID: '6731' }),
   ).toThrow(
-    `refusing operator-only machine config write from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine config set --machine delegation.implement harness`,
+    `refusing user-only machine config write from an orchestrator worker run\nrefusal: config.worker-run-user-only\ncleared by: ask the user to run ${PLATFORM_SLUG} machine config set --machine delegation.implement harness`,
   )
   expect(() =>
     assertConfigWriteAllowed('delegation.review', undefined, { BOTTEGA_RUN_ID: '6731' }),
   ).toThrow(
-    `refusing operator-only machine config write from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine config delete --machine delegation.review`,
+    `refusing user-only machine config write from an orchestrator worker run\nrefusal: config.worker-run-user-only\ncleared by: ask the user to run ${PLATFORM_SLUG} machine config delete --machine delegation.review`,
   )
 })
 
@@ -310,7 +310,7 @@ test('config space selection refuses empty and bare write slugs with the supplie
     `${PLATFORM_SLUG} machine config set autonomy.preset autonomous --space <slug>`
   for (const verb of ['delete', 'get', 'list', 'set'] as const) {
     expect(() => configSpaceSelection(verb, '', verb === 'get' || verb === 'list', remedy)).toThrow(
-      `refusing machine config ${verb}: --space requires a slug; retry \`${remedy()}\``,
+      `refusing machine config ${verb}: --space requires a slug\nrefusal: config.space-slug-required\ncleared by: retry with a slug: ${remedy()}`,
     )
   }
   expect(() => configSpaceSelection('set', true, false, remedy)).toThrow(
@@ -328,7 +328,7 @@ test('config delete refuses an empty space slug before deleting', async () => {
   } as unknown as ConfigClient
 
   await expect(deleteSelectedConfig('display.timezone', { space: '' }, client)).rejects.toThrow(
-    `refusing machine config delete: --space requires a slug; retry \`${PLATFORM_SLUG} machine config delete display.timezone --space <slug>\``,
+    `refusing machine config delete: --space requires a slug\nrefusal: config.space-slug-required\ncleared by: retry with a slug: ${PLATFORM_SLUG} machine config delete display.timezone --space <slug>`,
   )
   expect(deletes).toBe(0)
 })

@@ -15,6 +15,12 @@ import {
   SHIP_TO_VALUES,
   storedShipToLevel,
 } from '../../../shared/ship-to.ts'
+import {
+  machineAndSpaceExclusiveRefusal,
+  machineDeleteWithSpaceOrExpectRefusal,
+  spaceSlugRequiredRefusal,
+  workerRunUserOnlyRefusal,
+} from '../config/config-refusals.ts'
 import type { getConfigEntry, setConfigEntry } from '../config/machine-settings.ts'
 import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
 import { subscriptionMonthlyUsdKey } from '../run/run-subscription-cost.ts'
@@ -49,7 +55,7 @@ function registerConfigSet(config: Command): void {
         setRemedy(write.key, 'space', '<slug>', write.value),
       )
       if (options.machine && space !== undefined) {
-        throw new Error('refusing machine config set: --machine cannot be combined with --space')
+        throw machineAndSpaceExclusiveRefusal('set')
       }
       const requestedHome = options.machine
         ? 'machine'
@@ -120,8 +126,7 @@ function registerConfigGet(config: Command): void {
         import('../config/hosted-config-call-outcome.ts'),
       ])
       const { key, space } = configGetRequest(parsedKey, options.space)
-      if (options.machine && space !== undefined)
-        throw new Error('refusing machine config get: --machine cannot be combined with --space')
+      if (options.machine && space !== undefined) throw machineAndSpaceExclusiveRefusal('get')
       const requested = options.machine ? 'machine' : space !== undefined ? 'space' : undefined
       const client =
         configHome(key, requested, 'get') === 'machine' ? undefined : hostedConfigClient()
@@ -207,14 +212,8 @@ export function configSpaceSelection(
   allowActive: boolean,
   remedy: () => string,
 ): true | string | undefined {
-  if (requested === '')
-    throw new Error(
-      `refusing machine config ${verb}: --space requires a slug; retry \`${remedy()}\``,
-    )
-  if (requested === true && !allowActive)
-    throw new Error(
-      `refusing machine config ${verb}: --space requires a slug; retry \`${remedy()}\``,
-    )
+  if (requested === '' || (requested === true && !allowActive))
+    throw spaceSlugRequiredRefusal(verb, remedy())
   return requested
 }
 
@@ -238,8 +237,8 @@ export function assertConfigWriteAllowed(
   const normalized = value === undefined ? { key, value } : shipToWrite(key, value)
   if (operatorOnlyMachineKey(key) && isOrchWorkerProcess(env, pid, inventory)) {
     const machineFlag = isDelegationKey(normalized.key) ? '--machine ' : ''
-    throw new Error(
-      `refusing operator-only machine config write from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine config ${normalized.value === undefined ? `delete ${machineFlag}${normalized.key}` : `set ${machineFlag}${normalized.key} ${normalized.value}`}`,
+    throw workerRunUserOnlyRefusal(
+      `${PLATFORM_SLUG} machine config ${normalized.value === undefined ? `delete ${machineFlag}${normalized.key}` : `set ${machineFlag}${normalized.key} ${normalized.value}`}`,
     )
   }
   if (value !== undefined && isShipToConfigKey(key) && storedShipToLevel(value) === undefined)
@@ -458,8 +457,7 @@ function registerConfigList(config: Command): void {
         true,
         () => `${PLATFORM_SLUG} machine config list --space <slug>`,
       )
-      if (options.machine && space !== undefined)
-        throw new Error('refusing machine config list: --machine cannot be combined with --space')
+      if (options.machine && space !== undefined) throw machineAndSpaceExclusiveRefusal('list')
       const client = options.machine ? undefined : hostedConfigClient()
       const destination = client
         ? await configReadDestination('machine config list', space, client)
@@ -533,10 +531,7 @@ export async function deleteSelectedConfig(
     () => `${PLATFORM_SLUG} machine config delete ${key} --space <slug>`,
   )
   if (options.machine) {
-    if (space !== undefined || options.expect)
-      throw new Error(
-        'refusing machine config delete: --machine cannot be combined with --space or --expect',
-      )
+    if (space !== undefined || options.expect) throw machineDeleteWithSpaceOrExpectRefusal()
     deleteMachineEntry(key)
     log(
       `machine settings take effect at the next session start (or after \`${PLATFORM_SLUG} machine settings apply\`)`,

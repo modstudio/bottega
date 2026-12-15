@@ -28,6 +28,15 @@ import {
 } from './setup-mcp.ts'
 import { migrateMcpConfigText } from './setup-mcp-config.ts'
 import { type SetupAction, setupActionLine, setupActionPrerequisiteKinds } from './setup-planner.ts'
+import {
+  legacyPathNotRemovableRefusal,
+  legacyPathRetargetedRefusal,
+  recipeExistsRefusal,
+  recipeParentOutsideRepositoryRefusal,
+  recipePathNotDirectoryRefusal,
+  recipePathOutsideRepositoryRefusal,
+  recipePathSymlinkRefusal,
+} from './setup-refusals.ts'
 import { applyMaintenanceSchedules } from './setup-schedule-runtime.ts'
 import { applySshTunnels } from './ssh-tunnels.ts'
 import { applySshWake } from './ssh-wake.ts'
@@ -116,7 +125,7 @@ function isBeneath(root: string, path: string): boolean {
 async function ensureRecipeParent(root: string, parent: string): Promise<void> {
   const offset = relative(root, parent)
   if (!isBeneath(root, parent)) {
-    throw new Error(`refusing worktree recipe path outside repository ${root}`)
+    throw recipePathOutsideRepositoryRefusal(root)
   }
   let current = root
   for (const component of offset.split(sep).filter(Boolean)) {
@@ -139,10 +148,10 @@ async function ensureRecipeDirectory(path: string): Promise<void> {
     state = await lstat(path)
   }
   if (state.isSymbolicLink()) {
-    throw new Error(`refusing worktree recipe path: ${path} is a symbolic link`)
+    throw recipePathSymlinkRefusal(path)
   }
   if (!state.isDirectory()) {
-    throw new Error(`refusing worktree recipe path: ${path} is not a directory`)
+    throw recipePathNotDirectoryRefusal(path)
   }
 }
 
@@ -151,13 +160,13 @@ async function writeRecipe(action: AddAction | SetAction): Promise<CreatedRecipe
   const root = await realpath(action.path)
   const path = resolve(root, action.recipeFile.path)
   if (!isBeneath(root, path)) {
-    throw new Error(`refusing worktree recipe path outside repository ${root}`)
+    throw recipePathOutsideRepositoryRefusal(root)
   }
   const parent = dirname(path)
   await ensureRecipeParent(root, parent)
   const canonicalParent = await realpath(parent)
   if (!isBeneath(root, canonicalParent)) {
-    throw new Error(`refusing worktree recipe parent outside repository ${root}`)
+    throw recipeParentOutsideRepositoryRefusal(root)
   }
   try {
     const handle = await open(path, 'wx')
@@ -175,9 +184,7 @@ async function writeRecipe(action: AddAction | SetAction): Promise<CreatedRecipe
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new Error(
-        `refusing to overwrite worktree recipe ${path}; re-run ${PLATFORM_SLUG} machine setup plan`,
-      )
+      throw recipeExistsRefusal(path)
     }
     throw error
   }
@@ -626,14 +633,10 @@ async function applyLegacyPathSymlinkRemoval(
   }
   const target = removableLegacyPathTarget(action.path)
   if (target === null) {
-    throw new Error(
-      `refusing to remove ${action.path}: it is not a removable leftover PATH symlink; leave it or remove it by hand if you own it, then re-run ${PLATFORM_SLUG} machine setup plan`,
-    )
+    throw legacyPathNotRemovableRefusal(action.path)
   }
   if (target !== action.target) {
-    throw new Error(
-      `refusing to remove ${action.path}: it now points at ${target}; re-run ${PLATFORM_SLUG} machine setup plan and apply the new plan`,
-    )
+    throw legacyPathRetargetedRefusal(action.path, target)
   }
   await rm(action.path)
   return 'applied'

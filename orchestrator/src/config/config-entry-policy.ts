@@ -11,6 +11,12 @@ import {
   type MachineValueSource,
   validateAutonomyEntry,
 } from '../../../shared/machine-config.ts'
+import {
+  configKeyFamilyRefusal,
+  configKeyHomeRefusal,
+  displayTimezoneInvalidRefusal,
+  subscriptionPriceInvalidRefusal,
+} from './config-refusals.ts'
 
 export function machineSourceLabel(source: MachineValueSource): string {
   if (source.kind === 'environment') return `environment ${source.name}`
@@ -21,9 +27,7 @@ export function machineSourceLabel(source: MachineValueSource): string {
 function acceptedHomes(key: string): readonly ConfigHome[] {
   const homes = configHomes(key)
   if (homes) return homes
-  throw new Error(
-    `refusing config key ${key}: accepted families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd; inspect machine keys with \`${PLATFORM_SLUG} machine config list --machine\``,
-  )
+  throw configKeyFamilyRefusal(key)
 }
 
 function homeLabel(home: ConfigHome): string {
@@ -68,17 +72,13 @@ export function configHome(
     operation === 'get'
       ? `read it with \`${getRemedy(key)}\``
       : `write it with \`${setRemedy(key, home)}\``
-  throw new Error(
-    `refusing config key ${key} in ${homeLabel(chosen)}: its home is ${homeLabel(home)}; ${remedy}`,
-  )
+  throw configKeyHomeRefusal(key, homeLabel(chosen), homeLabel(home), remedy)
 }
 
 export function validateHostedValue(key: string, value: string): void {
   if (key === DISPLAY_TIMEZONE_KEY) {
     if (!isDisplayTimezone(value)) {
-      throw new Error(
-        `refusing ${DISPLAY_TIMEZONE_KEY} ${value}: not an IANA time zone; e.g. ${PLATFORM_SLUG} machine config set ${DISPLAY_TIMEZONE_KEY} America/New_York`,
-      )
+      throw displayTimezoneInvalidRefusal(DISPLAY_TIMEZONE_KEY, value)
     }
     return
   }
@@ -88,7 +88,6 @@ export function validateHostedValue(key: string, value: string): void {
   }
   if (isSubscriptionPriceKey(key)) {
     const parsed = Number(value)
-    if (!Number.isFinite(parsed) || parsed < 0)
-      throw new Error(`refusing config key ${key}: value must be a non-negative number`)
+    if (!Number.isFinite(parsed) || parsed < 0) throw subscriptionPriceInvalidRefusal(key)
   }
 }

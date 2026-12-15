@@ -22,7 +22,11 @@ import {
 } from './delegation-mode.ts'
 import { KEYSTORE_DEFAULT, KEYSTORE_ENV, KEYSTORE_VALUES } from './key-store-constants.ts'
 import {
+  autonomyValueInvalidMessage,
+  environmentValueWrongTypeMessage,
   type MachineConfigEntry,
+  machineIdNotUuidMessage,
+  machineValueInvalidMessage,
   validateFile,
   valueSchema,
   warnedMachineConfigMessages,
@@ -307,9 +311,7 @@ function resolveMachineEnvironmentValue<Entry extends MachineConfigEntry>(
   const result = valueSchema(entry, true).safeParse(env[environmentSource])
   if (!result.success) {
     const expected = entry.type === 'integer' ? 'an integer' : 'a string'
-    throw new Error(
-      `refusing machine config key ${key}: ${environmentSource} must be ${expected}; set ${environmentSource} to ${expected} or unset it`,
-    )
+    throw new Error(environmentValueWrongTypeMessage(key, environmentSource, expected))
   }
   assertAllowedMachineValue(key, entry, result.data)
   return {
@@ -575,17 +577,13 @@ export function validateAutonomyEntry(key: string, value: string): void {
   const kind = autonomyEntryKind(key)
   if (kind === 'ship-to') {
     if (storedShipToLevel(value) === undefined)
-      throw new Error(
-        `refusing autonomy config key ${key}: value must be one of ${SHIP_TO_VALUES.join(', ')}`,
-      )
+      throw new Error(autonomyValueInvalidMessage(key, SHIP_TO_VALUES))
     return
   }
   const accepted =
     kind === 'preset' ? AUTONOMY_PRESETS : kind === 'rulings' ? ['agent', 'user'] : AUTONOMY_VALUES
   if (!accepted.includes(value as never))
-    throw new Error(
-      `refusing autonomy config key ${key}: value must be one of ${accepted.join(', ')}`,
-    )
+    throw new Error(autonomyValueInvalidMessage(key, accepted))
 }
 
 export function setMachineAutonomy(
@@ -788,10 +786,7 @@ export function setMachineValue(
   }
   assertAllowedMachineValue(key, entry, result.data)
   const validation = entry.validator?.(result.data)
-  if (validation)
-    throw new Error(
-      `refusing machine config key ${key}: ${validation}; write a valid value with \`${PLATFORM_SLUG} machine config set --machine ${key} ${key === 'machine.id' ? '<uuid>' : '<value>'}\``,
-    )
+  if (validation) throw new Error(machineValueInvalidMessage(key, validation))
   atomicPatch((root) => {
     const parts = key.split('.')
     let table = root
@@ -863,10 +858,7 @@ const machineIdentityLockWait: MachineIdentityLockWait = {
 export function storedMachineId(env: ConfigEnvironment = process.env): string | null {
   const id = readMachineValue('machine.id', env)
   if (!id) return null
-  if (!MACHINE_ID.test(id))
-    throw new Error(
-      `refusing machine config: machine.id must be a UUID; write a valid value with \`${PLATFORM_SLUG} machine config set --machine machine.id <uuid>\``,
-    )
+  if (!MACHINE_ID.test(id)) throw new Error(machineIdNotUuidMessage())
   return id
 }
 

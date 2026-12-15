@@ -6,6 +6,7 @@ import { type Command, InvalidArgumentError, Option } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { repeatable } from '../../../shared/cli-repeat-guard.ts'
 import { MACHINE_LEVELS, type MachineLevel } from '../../../shared/machine-config.ts'
+import { setupWorkerRunUserOnlyRefusal } from '../setup/setup-refusals.ts'
 import type { SetupService } from '../setup/setup-service.ts'
 import { collect, log } from './support.ts'
 
@@ -44,9 +45,7 @@ const includedFolders = (options: SetupOptions): string[] =>
 
 async function refuseWorkerRestore(): Promise<void> {
   if (!(await import('../run/run-process.ts')).isOrchWorkerProcess(process.env, process.pid)) return
-  throw new Error(
-    `refusing setup restore from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} machine setup restore`,
-  )
+  throw setupWorkerRunUserOnlyRefusal('restore', `${PLATFORM_SLUG} machine setup restore`)
 }
 
 async function applyNonInteractiveSetup(

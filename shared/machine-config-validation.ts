@@ -74,8 +74,15 @@ function validatedChildTable(
   if (entry) {
     const result = valueSchema(entry, false).safeParse(child)
     if (!result.success) {
+      const expected = entry.type === 'integer' ? 'an integer' : 'a string'
       throw new Error(
-        `refusing machine config ${path}: key ${key} must be ${entry.type === 'integer' ? 'an integer' : 'a string'}`,
+        renderRefusal(
+          refusal(
+            'machine-config.file-key-wrong-type',
+            `refusing machine config ${path}: key ${key} must be ${expected}`,
+            { kind: 'edit', text: `edit ${path} so ${key} is ${expected}` },
+          ),
+        ),
       )
     }
     return null
@@ -151,7 +158,16 @@ function validatePermissionsTable(
   }
   if (!result.success)
     throw new Error(
-      `refusing machine config ${path}: permissions must contain only optional allow, ask, deny string lists and a drop table with the same lists`,
+      renderRefusal(
+        refusal(
+          'machine-config.permissions-shape-invalid',
+          `refusing machine config ${path}: permissions must contain only optional allow, ask, deny string lists and a drop table with the same lists`,
+          {
+            kind: 'edit',
+            text: `edit ${path} so permissions holds only allow, ask and deny string lists and a drop table with the same lists`,
+          },
+        ),
+      ),
     )
   return true
 }
@@ -233,4 +249,54 @@ export function validateFile(
     }
   }
   visit(parsed as Record<string, unknown>)
+}
+
+/** The refusal text for a machine value whose environment variable has the wrong type. */
+export function environmentValueWrongTypeMessage(
+  key: string,
+  environmentSource: string,
+  expected: string,
+): string {
+  return renderRefusal(
+    refusal(
+      'machine-config.environment-value-wrong-type',
+      `refusing machine config key ${key}: ${environmentSource} must be ${expected}`,
+      { kind: 'edit', text: `set ${environmentSource} to ${expected} or unset it` },
+    ),
+  )
+}
+
+/** The refusal text for an autonomy value outside the accepted list. */
+export function autonomyValueInvalidMessage(key: string, accepted: readonly string[]): string {
+  return renderRefusal(
+    refusal(
+      'machine-config.autonomy-value-invalid',
+      `refusing autonomy config key ${key}: value must be one of ${accepted.join(', ')}`,
+      { kind: 'edit', text: `pass one of ${accepted.join(', ')} as the value for ${key}` },
+    ),
+  )
+}
+
+/** The refusal text for a machine value its validator rejected; `validation` is the validator's reason. */
+export function machineValueInvalidMessage(key: string, validation: string): string {
+  return renderRefusal(
+    refusal('machine-config.value-invalid', `refusing machine config key ${key}: ${validation}`, {
+      kind: 'edit',
+      text: `write a valid value with ${PLATFORM_SLUG} machine config set --machine ${key} ${key === 'machine.id' ? '<uuid>' : '<value>'}`,
+    }),
+  )
+}
+
+/** The refusal text for a stored machine.id that is not a UUID. */
+export function machineIdNotUuidMessage(): string {
+  return renderRefusal(
+    refusal(
+      'machine-config.machine-id-not-uuid',
+      'refusing machine config: machine.id must be a UUID',
+      {
+        kind: 'edit',
+        text: `write a valid value with ${PLATFORM_SLUG} machine config set --machine machine.id <uuid>`,
+      },
+    ),
+  )
 }
