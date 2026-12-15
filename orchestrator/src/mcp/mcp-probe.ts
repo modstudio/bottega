@@ -99,6 +99,7 @@ export type McpProbeResult = {
 
 /** One server's launch as an `.mcp.json` entry holds it, before the key names it. */
 export type McpServerConfig = McpHeadersConfig & {
+  type?: 'http'
   command?: string
   args?: string[]
   env?: Record<string, string>

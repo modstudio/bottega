@@ -226,3 +226,63 @@ test('a starship-shaped required writer server refuses routing before dispatch',
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('a declared required server uses register writer tools instead of .mcp.json', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orch-declared-route-'))
+  const withoutToolsId = newRecordId()
+  const withToolsId = newRecordId()
+  const declaration = {
+    name: 'declared-server',
+    kind: 'http' as const,
+    url: 'fixture/url',
+    headers: {},
+    sessions: 'project' as const,
+  }
+  try {
+    writeFileSync(join(root, '.mcp.json'), '{invalid json')
+    upsertProject({
+      recordId: withoutToolsId,
+      name: 'declared-route-without-tools',
+      path: root,
+      settings: { mcp: { servers: [declaration] } },
+    })
+    upsertProject({
+      recordId: withToolsId,
+      name: 'declared-route-with-tools',
+      path: root,
+      settings: {
+        mcp: {
+          servers: [declaration],
+          writer_tools: { 'declared-server': ['update-task'] },
+        },
+      },
+    })
+    const required = (projectId: string, project: string) => ({
+      projectId,
+      project,
+      server: 'declared-server',
+      mode: 'require' as const,
+    })
+
+    expect(() =>
+      pick('implement', 'codex', 0, false, null, {
+        requiredMcp: required(withoutToolsId, 'declared-route-without-tools'),
+        project: 'declared-route-without-tools',
+      }),
+    ).toThrow(PROJECT_MCP_WRITER_TOOLS_ADVICE.replace('<server>', 'declared-server'))
+    expect(
+      pick('understand', 'codex', 0, false, null, {
+        requiredMcp: required(withoutToolsId, 'declared-route-without-tools'),
+        project: 'declared-route-without-tools',
+      }).agent,
+    ).toBe('codex')
+    expect(
+      pick('implement', 'codex', 0, false, null, {
+        requiredMcp: required(withToolsId, 'declared-route-with-tools'),
+        project: 'declared-route-with-tools',
+      }).agent,
+    ).toBe('codex')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

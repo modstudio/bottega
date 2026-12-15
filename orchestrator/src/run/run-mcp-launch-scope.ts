@@ -31,6 +31,7 @@ import {
   PROJECT_MCP_WRITER_TOOLS_ADVICE,
   type ProjectMcpSelection,
   type ProjectMcpWithheld,
+  projectDeclaresMcpWriterTools,
   projectMcpWithheldLine,
   selectProjectMcpServers,
   type WriterProxyDecision,
@@ -91,7 +92,7 @@ export async function declaredSelection(
   const selected: string[] = []
   const withheld: ProjectMcpWithheld[] = []
   for (const { declaration } of declared) {
-    if (writesJob && !project.settings.mcp?.writer_tools?.[declaration.name]?.length) {
+    if (writesJob && !projectDeclaresMcpWriterTools(project, declaration.name)) {
       withheld.push(
         writerWithheld(
           declaration.name,

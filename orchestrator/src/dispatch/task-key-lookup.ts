@@ -5,6 +5,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { namesMissingTask } from '../../../shared/task-missing.ts'
 import { trackerSourceFor } from '../../../shared/trackers.ts'
 import { resolveProjectMcpCommand } from '../mcp/mcp-command.ts'
+import {
+  type DeclaredMcpConfigResolution,
+  resolveDeclaredMcpConfig,
+} from '../mcp/mcp-declared-config.ts'
 import { McpHeadersHelperError, resolveMcpHeaders } from '../mcp/mcp-headers-helper.ts'
 import {
   type McpServerConfig,
@@ -80,35 +84,59 @@ type RemoteCaller = {
   credentialConfig: () => McpServerConfig
 }
 
-function remoteTrackerCaller(project: Project): RemoteCaller | null {
+type RemoteCallerResolution =
+  | { kind: 'ready'; remote: RemoteCaller }
+  | Extract<DeclaredMcpConfigResolution, { kind: 'refused' }>
+  | { kind: 'missing' }
+
+type RemoteTrackerDependencies = {
+  resolveDeclaredConfig?: typeof resolveDeclaredMcpConfig
+  callTool?: typeof callMcpTool
+}
+
+async function remoteTrackerCaller(
+  project: Project,
+  dependencies: RemoteTrackerDependencies = {},
+): Promise<RemoteCallerResolution> {
   const server = project.settings.mcpServer ?? project.name
-  const config = readMcpConfig(project.path)[server]
-  if (!config) return null
+  const declared = await (dependencies.resolveDeclaredConfig ?? resolveDeclaredMcpConfig)(
+    project,
+    server,
+  )
+  if (declared.kind === 'refused') return declared
+  const config =
+    declared.kind === 'declared' ? declared.config : readMcpConfig(project.path)[server]
+  if (!config) return { kind: 'missing' }
+  const headersAlreadyResolved = declared.kind === 'declared'
   let credentials = config
   return {
-    credentialConfig: () => credentials,
-    caller: {
-      callTool: async (name, args) => {
-        const environment = processEnvironment()
-        const headers = config.url
-          ? await resolveMcpHeaders(config, project.path, environment)
-          : config.headers
-        credentials = { ...config, headers }
-        return callMcpTool(
-          {
-            command: config.command
-              ? resolveProjectMcpCommand(config.command, project.path)
-              : undefined,
-            args: config.args,
-            cwd: project.path,
-            url: config.url,
-            headers,
-            env: config.env,
-          },
-          environment,
-          name,
-          args,
-        )
+    kind: 'ready',
+    remote: {
+      credentialConfig: () => credentials,
+      caller: {
+        callTool: async (name, args) => {
+          const environment = processEnvironment()
+          const headers =
+            config.url && !headersAlreadyResolved
+              ? await resolveMcpHeaders(config, project.path, environment)
+              : config.headers
+          credentials = { ...config, headers }
+          return (dependencies.callTool ?? callMcpTool)(
+            {
+              command: config.command
+                ? resolveProjectMcpCommand(config.command, project.path)
+                : undefined,
+              args: config.args,
+              cwd: project.path,
+              url: config.url,
+              headers,
+              env: config.env,
+            },
+            environment,
+            name,
+            args,
+          )
+        },
       },
     },
   }
@@ -122,6 +150,8 @@ export async function readTaskText(
     toolCaller?: { callTool(name: string, args: Record<string, unknown>): Promise<unknown> }
     hubTaskLookup?: HubTaskLookup
     withRecordId?: boolean
+    resolveDeclaredConfig?: typeof resolveDeclaredMcpConfig
+    callMcpTool?: typeof callMcpTool
   } = {},
 ): Promise<TaskTextRead> {
   if (project.settings.tracker?.protocol === 'hub') return readHubTaskText(project, key)
@@ -134,8 +164,17 @@ export async function readTaskText(
         reason: `tracker protocol ${project.settings.tracker?.protocol ?? '(missing)'} has no task text adapter`,
       }
     }
-    remote = dependencies.toolCaller ? null : remoteTrackerCaller(project)
-    if (!dependencies.toolCaller && !remote) {
+    const remoteResolution = dependencies.toolCaller
+      ? null
+      : await remoteTrackerCaller(project, {
+          resolveDeclaredConfig: dependencies.resolveDeclaredConfig,
+          callTool: dependencies.callMcpTool,
+        })
+    if (remoteResolution?.kind === 'refused') {
+      return { available: false, reason: remoteResolution.message }
+    }
+    remote = remoteResolution?.kind === 'ready' ? remoteResolution.remote : null
+    if (!dependencies.toolCaller && remoteResolution?.kind === 'missing') {
       const server = project.settings.mcpServer ?? project.name
       return {
         available: false,
@@ -203,7 +242,11 @@ async function lookupHubTask(project: Project, key: string): Promise<TaskKeyLook
   }
 }
 
-async function lookupRemoteTask(project: Project, key: string): Promise<TaskKeyLookupResult> {
+async function lookupRemoteTask(
+  project: Project,
+  key: string,
+  dependencies: RemoteTrackerDependencies = {},
+): Promise<TaskKeyLookupResult> {
   const source = trackerSourceFor(project)
   if (!source?.lookup) {
     return {
@@ -211,14 +254,18 @@ async function lookupRemoteTask(project: Project, key: string): Promise<TaskKeyL
       condition: `tracker protocol ${project.settings.tracker?.protocol ?? '(missing)'} has no task lookup adapter`,
     }
   }
-  const remote = remoteTrackerCaller(project)
-  if (!remote) {
+  const resolution = await remoteTrackerCaller(project, dependencies)
+  if (resolution.kind === 'refused') {
+    return { state: 'unreachable', condition: resolution.message }
+  }
+  if (resolution.kind === 'missing') {
     const server = project.settings.mcpServer ?? project.name
     return {
       state: 'unreachable',
       condition: `MCP server ${server} is not configured in ${project.path}/.mcp.json`,
     }
   }
+  const remote = resolution.remote
   try {
     const task = await source.lookup(remote.caller, key)
     return task ? { state: 'found' } : { state: 'not-found' }
@@ -233,8 +280,9 @@ async function lookupRemoteTask(project: Project, key: string): Promise<TaskKeyL
 export async function lookupProjectTaskKey(
   project: Project,
   key: string,
+  dependencies: RemoteTrackerDependencies = {},
 ): Promise<TaskKeyLookupResult> {
   return project.settings.tracker?.protocol === 'hub'
     ? lookupHubTask(project, key)
-    : lookupRemoteTask(project, key)
+    : lookupRemoteTask(project, key, dependencies)
 }

@@ -1,12 +1,45 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { missingTaskLine, missingTaskMessage } from '../../../shared/task-missing.ts'
 import type { Project } from '../project/projects.ts'
 import {
   classifyHubTaskLookup,
+  lookupProjectTaskKey,
   readTaskText,
   trackerLookupFailureCondition,
 } from './task-key-lookup.ts'
+
+const remoteProject = (path: string, declared = true): Project =>
+  ({
+    recordId: 'project-id',
+    name: 'remote-project',
+    path,
+    stack: null,
+    canon: false,
+    retiredAt: null,
+    settings: {
+      mcpServer: 'remote-server',
+      tracker: { protocol: 'array-mcp', envPrefix: 'REMOTE', openStatuses: [] },
+      ...(declared
+        ? {
+            mcp: {
+              servers: [
+                {
+                  name: 'remote-server',
+                  kind: 'http',
+                  url: 'fixture/url',
+                  headers: {},
+                  sessions: 'project',
+                },
+              ],
+            },
+          }
+        : {}),
+    },
+  }) as Project
 
 describe('built-in task-key lookup output', () => {
   test('classifies hub exact not-found output as established absence', () => {
@@ -138,4 +171,100 @@ test('does not read the mirror when no record id is requested', async () => {
 
   expect(result.available && result.recordId).toBeNull()
   expect(mirrorReads).toBe(0)
+})
+
+test('reads task text through a declared HTTP server with resolved headers', async () => {
+  let calledUrl: string | undefined
+  let calledWithResolvedHeader = false
+  const result = await readTaskText(remoteProject('/fixture-project'), 'REMOTE-10', {
+    resolveDeclaredConfig: async () => ({
+      kind: 'declared',
+      config: {
+        name: 'remote-server',
+        type: 'http',
+        url: 'https://fixture.invalid/mcp',
+        headers: { 'X-Fixture': 'fixture-value' },
+      },
+    }),
+    callMcpTool: async (launch) => {
+      calledUrl = launch.url
+      calledWithResolvedHeader = launch.headers?.['X-Fixture'] === 'fixture-value'
+      return [
+        {
+          id: 'external-id',
+          key: 'REMOTE-10',
+          title: 'Remote title',
+          description: 'Remote body',
+        },
+      ]
+    },
+  })
+
+  expect(result.available).toBe(true)
+  expect(calledUrl).toBe('https://fixture.invalid/mcp')
+  expect(calledWithResolvedHeader).toBe(true)
+})
+
+test('looks up a task through a declared stdio server with resolved environment', async () => {
+  let calledCommand: string | undefined
+  let calledWithResolvedEnvironment = false
+  const result = await lookupProjectTaskKey(remoteProject('/fixture-project'), 'REMOTE-11', {
+    resolveDeclaredConfig: async () => ({
+      kind: 'declared',
+      config: {
+        name: 'remote-server',
+        command: 'fixture-command',
+        args: ['serve'],
+        env: { FIXTURE_KEY: 'fixture-value' },
+      },
+    }),
+    callTool: async (launch) => {
+      calledCommand = launch.command
+      calledWithResolvedEnvironment = launch.env?.FIXTURE_KEY === 'fixture-value'
+      return [{ id: 'external-id', key: 'REMOTE-11', title: 'Remote title' }]
+    },
+  })
+
+  expect(result).toEqual({ state: 'found' })
+  expect(calledCommand).toBe('fixture-command')
+  expect(calledWithResolvedEnvironment).toBe(true)
+})
+
+test('reports a declared server refusal for text reads and key lookups', async () => {
+  const refusal = async () =>
+    ({ kind: 'refused', message: 'config fixture/url is missing' }) as const
+  const text = await readTaskText(remoteProject('/fixture-project'), 'REMOTE-12', {
+    resolveDeclaredConfig: refusal,
+  })
+  const lookup = await lookupProjectTaskKey(remoteProject('/fixture-project'), 'REMOTE-12', {
+    resolveDeclaredConfig: refusal,
+  })
+
+  expect(text).toEqual({ available: false, reason: 'config fixture/url is missing' })
+  expect(lookup).toEqual({ state: 'unreachable', condition: 'config fixture/url is missing' })
+})
+
+test('uses .mcp.json for an undeclared tracker server', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orch-task-lookup-'))
+  try {
+    writeFileSync(
+      join(root, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { 'remote-server': { url: 'https://fallback.invalid/mcp' } },
+      }),
+    )
+    let calledUrl: string | undefined
+    const result = await readTaskText(remoteProject(root, false), 'REMOTE-13', {
+      resolveDeclaredConfig: async () => ({ kind: 'undeclared' }),
+      callMcpTool: async (launch) => {
+        calledUrl = launch.url
+        return [{ id: 'external-id', key: 'REMOTE-13', title: 'Remote title', description: '' }]
+      },
+    })
+
+    expect(result.available).toBe(true)
+    expect(calledUrl).toBe('https://fallback.invalid/mcp')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

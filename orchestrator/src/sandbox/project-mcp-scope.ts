@@ -89,6 +89,31 @@ export type ProjectMcpProject = {
   }
 }
 
+/** Whether the register permits a writing worker to call one declared project server. */
+export function projectDeclaresMcpWriterTools(project: ProjectMcpProject, server: string): boolean {
+  return Boolean(project.settings.mcp?.writer_tools?.[server]?.length)
+}
+
+/** Refuse a required declared server that the register does not expose to writers. */
+export function requiredDeclaredProjectMcpWriterIneligibility(
+  server: string,
+  mode: 'require' | 'prefer',
+  writesRepository: boolean,
+  project: ProjectMcpProject,
+): string | null {
+  if (mode !== 'require' || !writesRepository || projectDeclaresMcpWriterTools(project, server))
+    return null
+  const withheld = writerWithheld(
+    server,
+    project,
+    PROJECT_MCP_WRITER_TOOLS_ADVICE.replace('<server>', server),
+  )
+  return (
+    `required project MCP server '${server}' is withheld from writing workers ` +
+    `(${withheld.reason}); ${withheld.advice}; cleared by: ${withheld.remedy}`
+  )
+}
+
 /** Whether a writer must withhold one project server instead of attaching it directly. */
 function projectMcpWriterWithholds(config: McpServerConfig): boolean {
   return Boolean(
