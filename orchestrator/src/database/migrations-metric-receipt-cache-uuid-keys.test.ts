@@ -146,6 +146,7 @@ test('refuses a NULL metric day with the migration remedy', () => {
     `)
     expect(() => applyMigrations(database)).toThrow(
       'metric.day is NULL or empty, or metric.record_id is NULL, empty, or duplicate for days [<NULL>]\n' +
+        'refusal: database.metric-receipt-cache-identities-invalid\n' +
         `cleared by: repair the named metric identities, then run \`${PLATFORM_SLUG} machine migrate\``,
     )
     expect(column(database, 'metric', 'day')).toEqual({ name: 'day', notnull: 0, pk: 1 })
