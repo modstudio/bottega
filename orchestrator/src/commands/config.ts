@@ -170,7 +170,11 @@ async function selectedMachineSpace(
 }
 
 export function register(program: Command, commandName = 'config'): void {
-  const config = program.command(commandName).description('manage scoped configuration values')
+  const config = program
+    .command(commandName)
+    .description(
+      `manage machine identity; configuration values are managed by ${PLATFORM_SLUG} config`,
+    )
   registerMachineCommands(config)
   config
     .command('get [key]', { hidden: true })

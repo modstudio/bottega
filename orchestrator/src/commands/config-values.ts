@@ -532,6 +532,12 @@ async function presentJsonSettingList(
   return true
 }
 
+function validateListConfigOptions(options: ListConfigOptions): void {
+  if (options.machine && options.space !== undefined)
+    throw new Error('--machine and --space are mutually exclusive')
+  if (options.path) refuseValuePathCompatibilityOptions(options)
+}
+
 function registerListConfigCommand(config: Command, ports: ConfigCommandPorts): void {
   config
     .command('list')
@@ -542,17 +548,18 @@ function registerListConfigCommand(config: Command, ports: ConfigCommandPorts): 
     .option('--json', 'write the setting rows as a JSON array')
     .description('list reachable settings and values across all scopes')
     .action(async (options: ListConfigOptions) => {
-      if (options.machine && options.space !== undefined)
-        throw new Error('--machine and --space are mutually exclusive')
-      if (options.path && options.json)
-        throw new Error('value paths have no JSON form; omit --json')
-      if (await presentJsonSettingList(options, ports)) return
-      for (const row of ports.listMachineSettings()) ports.present(JSON.stringify(row))
-      if (options.machine) return
+      validateListConfigOptions(options)
+      if (!options.json)
+        for (const row of ports.listMachineSettings()) ports.present(JSON.stringify(row))
+      if (options.machine) {
+        await presentJsonSettingList(options, ports)
+        return
+      }
       if (!ports.hasRecordSession()) {
         ports.present(`hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`)
         return
       }
+      if (await presentJsonSettingList(options, ports)) return
       const client = ports.configClient()
       const destination =
         typeof options.space === 'string'

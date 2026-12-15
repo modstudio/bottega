@@ -14,6 +14,7 @@ import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import type { ConfigHome, MachineConfigFileEntry } from '../../../shared/machine-config.ts'
 import {
   type ConfigReadResult,
+  deleteConfigEntry,
   getConfigEntry,
   setConfigEntry,
 } from '../config/machine-settings.ts'
@@ -376,6 +377,16 @@ test('config list without a record session shows machine values and the sign-in 
   ])
 })
 
+test('config list --json without a record session names the sign-in remedy', async () => {
+  const state = fixture()
+  state.ports.hasRecordSession = () => false
+  state.ports.configClient = () => {
+    throw new Error('record session was opened')
+  }
+  await invoke(['config', 'list', '--json'], state)
+  expect(state.output).toEqual([`hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`])
+})
+
 test('hub setting argv shapes produce their existing JSON contracts', async () => {
   const hostedRow = {
     key: 'autonomy.stage.review',
@@ -446,6 +457,22 @@ test('value paths refuse setting JSON and row-version flags', async () => {
   await expect(
     invoke(['config', 'delete', 'fixture/url', '--expect', '1'], fixture()),
   ).rejects.toThrow('value paths have no row-version form')
+})
+
+test('machine setting delete refuses --expect with the hosted-only code and remedy', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'config-values-delete-expect-'))
+  try {
+    const state = fixture()
+    state.ports.environment = { [CONFIG_HOME_ENV]: root }
+    state.ports.deleteSetting = deleteConfigEntry
+    await expect(
+      invoke(['config', 'delete', 'machine.browser_host', '--machine', '--expect', '1'], state),
+    ).rejects.toThrow(
+      `refusing config key machine.browser_host: --expect applies only to hosted values\nrefusal: settings.config-expect-hosted-only\ncleared by: drop --expect and delete its machine home with \`${PLATFORM_SLUG} config delete machine.browser_host --machine\``,
+    )
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 test('config run combines project context with exact path selection', async () => {

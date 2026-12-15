@@ -165,7 +165,7 @@ rank reported environment blockers by recurrence
 
 **Synopsis:** `bottega machine config`
 
-manage scoped configuration values
+manage machine identity; configuration values are managed by bottega config
 
 ### Related
 
