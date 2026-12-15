@@ -16,6 +16,7 @@ import { machineId, storedMachineId } from '../../shared/machine-config.ts'
 import type { QuestionIdentity, WorkflowCursorIdentityRow } from '../../shared/orch-contract.ts'
 import { processCommandLine } from '../../shared/process-identity.ts'
 import { createReadOnlyDatabaseAccess } from '../../shared/read-only-database-access.ts'
+import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import {
   legacyStoreRefusal,
   realPathForPotentialPath,
@@ -236,8 +237,8 @@ export const dbSourcePath = fileURLToPath(import.meta.url)
 
 /** Ensure an ordinary store-needing command has a current, authorized store. */
 export function requireDatabase(): void {
-  const refusal = legacyDatabaseRefusal()
-  if (refusal) throw new Error(refusal)
+  const legacyRefusal = legacyDatabaseRefusal()
+  if (legacyRefusal) throw new Error(legacyRefusal)
   if (existsSync(DB_PATH)) return
   migrateDatabase()
 }
@@ -369,7 +370,19 @@ export async function hubDatabaseLockHolder(
 
 /** Open the only sanctioned multi-statement write transaction. */
 export function writeTransaction<T>(fn: (conn: Database) => T, database?: Database): T {
-  if (databaseAccess.active()) throw new Error('refusing a write from a read-only command')
+  if (databaseAccess.active())
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'hub-db.read-only-write-refused',
+          'refusing to open a write transaction from a read-only command',
+          {
+            kind: 'edit',
+            text: 'run the command that performs the write, not a read-only one; a read-only command must not call writeTransaction',
+          },
+        ),
+      ),
+    )
   assertHubStoreWritable(database)
   const target = database ?? db()
   const conn = refuseOrReloadStaleSchema(target, true)
@@ -441,8 +454,13 @@ export async function questionIdentitiesForMigrations(
     return await readQuestionIdentities(numbers)
   } catch (error) {
     throw new Error(
-      `refusing question UUID migration: could not obtain the orchestrator identity map; ` +
-        `run ${PLATFORM_SLUG} machine migrate\n${error instanceof Error ? error.message : String(error)}`,
+      renderRefusal(
+        refusal(
+          'migration.question-identity-map-unreadable',
+          `refusing question UUID migration: could not obtain the orchestrator identity map\n${error instanceof Error ? error.message : String(error)}`,
+          { kind: 'edit', text: `run \`${PLATFORM_SLUG} machine migrate\`` },
+        ),
+      ),
     )
   }
 }
@@ -450,8 +468,8 @@ export async function questionIdentitiesForMigrations(
 function openMigrationDatabase(): { database: Database; create: boolean } {
   if (hubStoreAccess(restrictedHubActor(), DB_PATH).migrationsRefused)
     throw new Error(restrictedActorWriteRefusal())
-  const refusal = legacyDatabaseRefusal()
-  if (refusal) throw new Error(refusal)
+  const legacyRefusal = legacyDatabaseRefusal()
+  if (legacyRefusal) throw new Error(legacyRefusal)
   const create = !existsSync(DB_PATH)
   const creationRefusal = create
     ? implicitHubDatabaseCreationRefusal(
@@ -501,7 +519,13 @@ function migrateOpenDatabase(
   const identity = create ? machineId() : storedMachineId()
   if (!identity)
     throw new Error(
-      `refusing to migrate hub before carrying over the machine identity; run ${PLATFORM_SLUG} machine migrate`,
+      renderRefusal(
+        refusal(
+          'migration.machine-identity-missing',
+          'refusing to migrate hub before carrying over the machine identity',
+          { kind: 'edit', text: `run \`${PLATFORM_SLUG} machine migrate\`` },
+        ),
+      ),
     )
   const versions = applyMigrations(
     d,
@@ -544,8 +568,13 @@ export async function migrateDatabaseWithQuestionIdentityMap(
         cursorIdentities = await readCursorIdentities()
       } catch (error) {
         throw new Error(
-          `refusing workflow cursor UUID migration: could not obtain the orchestrator identity map; ` +
-            `run ${PLATFORM_SLUG} machine migrate\n${error instanceof Error ? error.message : String(error)}`,
+          renderRefusal(
+            refusal(
+              'migration.cursor-identity-map-unreadable',
+              `refusing workflow cursor UUID migration: could not obtain the orchestrator identity map\n${error instanceof Error ? error.message : String(error)}`,
+              { kind: 'edit', text: `run \`${PLATFORM_SLUG} machine migrate\`` },
+            ),
+          ),
         )
       }
     }

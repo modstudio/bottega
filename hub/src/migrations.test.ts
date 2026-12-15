@@ -28,7 +28,6 @@ import {
   CONNECTION_SCHEMA_INVARIANT,
   canonicalSchemaHash,
   expectedSchemaHash,
-  JOURNAL_WHEN_ORDER,
   MIGRATIONS_FOLDER,
   MIGRATIONS_TABLE,
   migrationJournal,
@@ -388,7 +387,7 @@ describe('hub migration journal', () => {
         ],
       }),
     )
-    expect(() => migrationJournal(dir)).toThrow(`invariant: ${JOURNAL_WHEN_ORDER}`)
+    expect(() => migrationJournal(dir)).toThrow('refusal: migration.journal-when-order')
     rmSync(dir, { recursive: true, force: true })
   })
 

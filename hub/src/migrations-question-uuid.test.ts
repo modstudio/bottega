@@ -58,7 +58,7 @@ describe('Hub question UUID migration', () => {
         questionIdentitiesForMigrations(pending, async (_numbers) => {
           throw new Error('orchestrator unavailable')
         }),
-      ).rejects.toThrow(`run ${PLATFORM_SLUG} machine migrate`)
+      ).rejects.toThrow(`cleared by: run \`${PLATFORM_SLUG} machine migrate\``)
     } finally {
       pending.close()
     }

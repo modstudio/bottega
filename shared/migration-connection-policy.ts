@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from './brand.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 
 export type MigrationConnectionSettings = {
   legacyAlterTable: number
@@ -40,9 +41,16 @@ export function enterMigrationConnectionPolicy(d: Database): MigrationConnection
     legacyAlterTable !== 0 ? `legacy_alter_table remained ${legacyAlterTable}` : null,
   ].filter((value): value is string => value !== null)
   throw new Error(
-    `refusing to migrate: migration connection settings could not be established (${failed.join(', ')})\n` +
-      'invariant: migrations run with foreign_keys off and legacy_alter_table off\n' +
-      `cleared by: run \`${PLATFORM_SLUG} machine migrate\`, which opens its own connection`,
+    renderRefusal(
+      refusal(
+        'migration.connection-settings-unestablished',
+        `refusing to migrate: migration connection settings could not be established (${failed.join(', ')})`,
+        {
+          kind: 'edit',
+          text: `run \`${PLATFORM_SLUG} machine migrate\`, which opens its own connection with foreign_keys off and legacy_alter_table off, as every migration requires`,
+        },
+      ),
+    ),
   )
 }
 
@@ -59,8 +67,16 @@ export function assertMigrationForeignKeyIntegrity(d: Database): void {
     .join('; ')
   const remainder = broken.length > FOREIGN_KEY_VIOLATION_LIMIT ? '; ...' : ''
   throw new Error(
-    `refusing to commit migration with dangling foreign keys: ${broken.length} violation(s) [${shown}${remainder}]\n` +
-      `cleared by: repair the named rows, then run \`${PLATFORM_SLUG} machine migrate\``,
+    renderRefusal(
+      refusal(
+        'migration.dangling-foreign-keys',
+        `refusing to commit migration with dangling foreign keys: ${broken.length} violation(s) [${shown}${remainder}]`,
+        {
+          kind: 'edit',
+          text: `repair the named rows, then run \`${PLATFORM_SLUG} machine migrate\``,
+        },
+      ),
+    ),
   )
 }
 

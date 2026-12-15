@@ -58,7 +58,7 @@ test('hub cursor UUID migration refuses a missing identity atomically', () => {
     d.exec(`INSERT INTO question(record_id,number,workflow_cursor_id,asked_at) VALUES
       ('01990000-0000-7000-8000-000000000001',1,576,'2026-10-23')`)
     expect(() => applyMigrations(d, undefined, HUB_MIGRATION_BACKFILL_VALUES)).toThrow(
-      `cursor numbers [576]; restore the matching orchestrator store and rerun ${PLATFORM_SLUG} machine migrate`,
+      `cursor numbers [576]\nrefusal: migration.cursor-identity-map-missing\ncleared by: restore the matching orchestrator store, then run \`${PLATFORM_SLUG} machine migrate\``,
     )
     expect(
       d

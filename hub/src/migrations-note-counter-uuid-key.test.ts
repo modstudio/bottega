@@ -67,6 +67,7 @@ test('refuses a NULL project with the migration remedy', () => {
     `)
     expect(() => applyMigrations(database, undefined, HUB_MIGRATION_BACKFILL_VALUES)).toThrow(
       'note_counter.project is NULL or empty for rows [rowid=1 project=<NULL>]\n' +
+        'refusal: migration.note-counter-project-invalid\n' +
         `cleared by: repair the named note counters, then run \`${PLATFORM_SLUG} machine migrate\``,
     )
     expect(database.query('SELECT project,next FROM note_counter').get()).toEqual({
