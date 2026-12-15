@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test'
-import { leadingHeading, paneTitle, readingBody, viewedPaneTitle } from './body.ts'
+import {
+  docsBodyTransform,
+  leadingHeading,
+  paneTitle,
+  readingBody,
+  viewedPaneTitle,
+} from './body.ts'
 
 test('the pane shows the body heading as the title and the stored title beneath it', () => {
   expect(paneTitle('Product philosophy: what it is for', '# Product philosophy\n\nText.')).toEqual({
@@ -26,6 +32,33 @@ test('a leading level-one heading is dropped so the pane title is the only one',
   expect(readingBody('# Getting started\n\nInstall the tool.\n')).toBe('\nInstall the tool.\n')
   expect(readingBody('\n\n# Title\n\nBody')).toBe('\nBody')
   expect(readingBody('# Title')).toBe('')
+})
+
+test('a level-one heading after frontmatter is promoted and removed without removing frontmatter', () => {
+  const body = '---\nform: rule\n---\n\n# Canon heading\n\nCanon body.\n'
+
+  expect(leadingHeading(body)).toBe('Canon heading')
+  expect(paneTitle('Stored canon title', body)).toEqual({
+    title: 'Canon heading',
+    lede: 'Stored canon title',
+  })
+  expect(readingBody(body)).toBe('---\nform: rule\n---\n\n\nCanon body.\n')
+  const { editable, retained } = docsBodyTransform.split(body)
+  expect(docsBodyTransform.join(editable, retained)).toBe(body)
+})
+
+test('an unclosed frontmatter block is left alone', () => {
+  const body = '---\nform: rule\n\n# Not a leading heading\n\nBody.\n'
+
+  expect(leadingHeading(body)).toBeNull()
+  expect(readingBody(body)).toBe(body)
+})
+
+test('a frontmatter-like block after a blank line behaves as ordinary markdown', () => {
+  const body = '\n---\nform: rule\n---\n\n# Later heading\n'
+
+  expect(leadingHeading(body)).toBeNull()
+  expect(readingBody(body)).toBe(body)
 })
 
 test('a body that does not begin with a level-one heading is unchanged', () => {

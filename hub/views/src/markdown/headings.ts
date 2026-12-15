@@ -35,7 +35,7 @@ function uniqueHeadingId(title: string, seen: Map<string, number>): string {
   return count === 0 ? base : `${base}-${count + 1}`
 }
 
-function leadingFrontmatterEndLine(lines: string[]): number {
+export function leadingFrontmatterEndLine(lines: string[]): number {
   if (!/^---[ \t]*$/.test(lines[0] ?? '')) return 0
   const closingOffset = lines.slice(1).findIndex((line) => /^---[ \t]*$/.test(line))
   return closingOffset < 0 ? 0 : closingOffset + 2
