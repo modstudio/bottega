@@ -497,7 +497,9 @@ test('hub setting argv shapes produce their existing JSON contracts', async () =
   expect(hosted.settingInputs.pop()).toEqual(['set', 'autonomy.stage.review', 'auto', 'user', 4])
 
   await invoke(['config', 'list', '--json'], hosted)
-  expect(ConfigEntrySchema.array().parse(JSON.parse(hosted.output.pop()!))).toEqual([hostedRow])
+  const hostedList = JSON.parse(hosted.output.pop()!)
+  expect(hostedList).toEqual([{ ...hostedRow, source: 'user' }])
+  expect(ConfigEntrySchema.array().parse(hostedList)).toEqual([hostedRow])
 
   await invoke(['config', 'delete', 'autonomy.stage.review', '--expect', '3'], hosted)
   expect(hosted.settingInputs.pop()).toEqual(['delete', 'autonomy.stage.review', 'user', 3])

@@ -542,7 +542,14 @@ async function presentJsonSettingList(
     typeof options.space === 'string'
       ? await resolveConfigSpaceDestination(options.space, ports.project)
       : {}
-  ports.present(JSON.stringify(await ports.listSettings(client, destination)))
+  ports.present(
+    JSON.stringify(
+      (await ports.listSettings(client, destination)).map((row) => ({
+        ...row,
+        source: row.scope,
+      })),
+    ),
+  )
   return true
 }
 

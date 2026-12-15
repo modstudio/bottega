@@ -402,7 +402,6 @@ test('systemd schedule units render every placeholder and preserve intervals and
       [
         `ExecStart="${values.bottegaBin}" machine monitor --backstop`,
         ...servicePolicy,
-        `Environment="BOTTEGA_HOSTED_URL=${values.hostedUrl}"`,
       ],
     ],
     [
@@ -426,7 +425,6 @@ test('systemd schedule units render every placeholder and preserve intervals and
       [
         `ExecStart="${values.bottegaBin}" workflow fix-defect`,
         ...servicePolicy,
-        `Environment="BOTTEGA_HOSTED_URL=${values.hostedUrl}"`,
       ],
     ],
     [
@@ -494,7 +492,6 @@ test('systemd schedule units render every placeholder and preserve intervals and
       [
         `ExecStart=/bin/sh -c '"${values.bottegaBin}" note stale; stale_status=$$?; "${values.bottegaBin}" note curate --scheduled; curator_status=$$?; if [ "$$stale_status" -ne 0 ] || [ "$$curator_status" -ne 0 ]; then exit 1; fi'`,
         ...servicePolicy,
-        `Environment="BOTTEGA_HOSTED_URL=${values.hostedUrl}"`,
       ],
     ],
     [
