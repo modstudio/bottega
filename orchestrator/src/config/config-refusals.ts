@@ -53,7 +53,7 @@ export function configKeyFamilyRefusal(key: string): RefusalError {
   return new RefusalError(
     refusal(
       'config.key-family-unknown',
-      `refusing config key ${key}: accepted families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd`,
+      `refusing config key ${key}: accepted registered setting key families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd; configuration value paths have two or three lower-case slug segments separated by /`,
       {
         kind: 'edit',
         text: `use a key from an accepted family; ${PLATFORM_SLUG} machine config list --machine names the machine keys`,

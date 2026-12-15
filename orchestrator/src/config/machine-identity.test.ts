@@ -68,7 +68,7 @@ test('the declared home chooses machine and hosted keys and refuses an unsupport
     `${PLATFORM_SLUG} machine config get routing.cost_policy --machine`,
   )
   expect(() => configHome('unknown.key')).toThrow(
-    `accepted families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd\nrefusal: config.key-family-unknown\ncleared by: use a key from an accepted family; ${PLATFORM_SLUG} machine config list --machine names the machine keys`,
+    `accepted registered setting key families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd; configuration value paths have two or three lower-case slug segments separated by /\nrefusal: config.key-family-unknown\ncleared by: use a key from an accepted family; ${PLATFORM_SLUG} machine config list --machine names the machine keys`,
   )
 })
 
@@ -81,12 +81,14 @@ test('machine delete refuses an unknown key with every accepted family and the l
   )
 })
 
-test('routing cost policy defaults to machine.toml and get reports the machine file source', async () => {
+test('routing cost policy defaults to machine.toml without reading hosted scopes', async () => {
   const root = mkdtempSync(join(tmpdir(), 'config-home-'))
   roots.push(root)
   const env = { HOME: root, [CONFIG_HOME_ENV]: join(root, 'config') }
   const client = {
-    listEntries: async () => [{ key: 'routing.cost_policy', scope: 'space' }],
+    listEntries: async () => {
+      throw new Error('unexpected hosted list')
+    },
     getEntry: async () => {
       throw new Error('unexpected hosted read')
     },
@@ -110,7 +112,6 @@ test('routing cost policy defaults to machine.toml and get reports the machine f
     value: '{"enabled":false}',
     home: 'machine',
     source: 'machine.toml',
-    ignoredHostedScopes: ['space'],
   })
 })
 
@@ -138,7 +139,6 @@ test('machine-home set and get do not construct an unconfigured hosted client', 
   ).resolves.toMatchObject({
     value: '{"enabled":false}',
     source: 'machine.toml',
-    ignoredHostedScopes: [],
   })
 })
 
@@ -230,19 +230,10 @@ test('named-space config set refuses success when its written row cannot be read
   const remedy = `${PLATFORM_SLUG} machine config set autonomy.preset autonomous --space other`
 
   await expect(
-    setConfigEntry(
-      'autonomy.preset',
-      'autonomous',
-      'space',
-      undefined,
-      client,
-      process.env,
-      () => client,
-      {
-        destination: { destinationSpaceId: 'space-other' },
-        remedy,
-      },
-    ),
+    setConfigEntry('autonomy.preset', 'autonomous', 'space', undefined, client, {}, () => client, {
+      destination: { destinationSpaceId: 'space-other' },
+      spaceSlug: 'other',
+    }),
   ).rejects.toThrow(`verify record access, then retry \`${remedy}\``)
 })
 

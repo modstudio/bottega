@@ -16,9 +16,9 @@ import {
   memoryRecordSession,
 } from '../../test/fixtures/record-session.ts'
 import { setRemedy } from '../config/config-entry-policy.ts'
+import { assertConfigSettingWriteAllowed } from '../config/config-setting-write-policy.ts'
 import { getConfigEntry, listEntries, setConfigEntry } from '../config/machine-settings.ts'
 import {
-  assertConfigWriteAllowed,
   configGetRequest,
   configListPresentation,
   configReadDestination,
@@ -189,7 +189,6 @@ test('config get presents the local autonomy value that outranks a hosted row', 
         value: 'manual',
         home: 'user',
         source: 'hosted user scope',
-        ignoredHostedScopes: [],
         outrankingMachineValue: 'autonomous',
       },
       false,
@@ -203,12 +202,18 @@ test('config get presents the local autonomy value that outranks a hosted row', 
 
 test('an orchestrator worker run cannot write autonomy while an operator process can', () => {
   expect(() =>
-    assertConfigWriteAllowed('autonomy.release', 'promote', { BOTTEGA_RUN_ID: '6731' }),
+    assertConfigSettingWriteAllowed('autonomy.release', 'promote', { BOTTEGA_RUN_ID: '6731' }),
   ).toThrow(
     `refusing user-only machine config write from an orchestrator worker run\nrefusal: config.worker-run-user-only\ncleared by: ask the user to run ${PLATFORM_SLUG} machine config set autonomy.ship-to production`,
   )
   expect(() =>
-    assertConfigWriteAllowed('autonomy.release', 'promote', {}, operatorPid, operatorInventory),
+    assertConfigSettingWriteAllowed(
+      'autonomy.release',
+      'promote',
+      {},
+      operatorPid,
+      operatorInventory,
+    ),
   ).not.toThrow()
 })
 
@@ -226,22 +231,22 @@ test('a descendant of an orchestrator run executor cannot write autonomy after u
       },
     ],
   }
-  expect(() => assertConfigWriteAllowed('autonomy.release', 'promote', {}, 300, inventory)).toThrow(
-    'refusing user-only machine config write from an orchestrator worker run',
-  )
   expect(() =>
-    assertConfigWriteAllowed('autonomy.release', 'promote', {}, 400, inventory),
+    assertConfigSettingWriteAllowed('autonomy.release', 'promote', {}, 300, inventory),
+  ).toThrow('refusing user-only machine config write from an orchestrator worker run')
+  expect(() =>
+    assertConfigSettingWriteAllowed('autonomy.release', 'promote', {}, 400, inventory),
   ).not.toThrow()
 })
 
 test('an orchestrator worker run cannot change machine delegation', () => {
   expect(() =>
-    assertConfigWriteAllowed('delegation.implement', 'harness', { BOTTEGA_RUN_ID: '6731' }),
+    assertConfigSettingWriteAllowed('delegation.implement', 'harness', { BOTTEGA_RUN_ID: '6731' }),
   ).toThrow(
     `refusing user-only machine config write from an orchestrator worker run\nrefusal: config.worker-run-user-only\ncleared by: ask the user to run ${PLATFORM_SLUG} machine config set --machine delegation.implement harness`,
   )
   expect(() =>
-    assertConfigWriteAllowed('delegation.review', undefined, { BOTTEGA_RUN_ID: '6731' }),
+    assertConfigSettingWriteAllowed('delegation.review', undefined, { BOTTEGA_RUN_ID: '6731' }),
   ).toThrow(
     `refusing user-only machine config write from an orchestrator worker run\nrefusal: config.worker-run-user-only\ncleared by: ask the user to run ${PLATFORM_SLUG} machine config delete --machine delegation.review`,
   )
@@ -249,7 +254,13 @@ test('an orchestrator worker run cannot change machine delegation', () => {
 
 test('an explicit invalid ship-to write is refused with the shared allowed list', () => {
   expect(() =>
-    assertConfigWriteAllowed('autonomy.release', 'automatic', {}, operatorPid, operatorInventory),
+    assertConfigSettingWriteAllowed(
+      'autonomy.release',
+      'automatic',
+      {},
+      operatorPid,
+      operatorInventory,
+    ),
   ).toThrow('expected one of branch, trunk, production')
 })
 
@@ -399,7 +410,7 @@ test('named-space config reads route to the same destination as the write', asyn
     () => client,
     {
       destination: target.destination,
-      remedy: `${PLATFORM_SLUG} machine config set autonomy.stage.review review --space other`,
+      spaceSlug: 'other',
     },
   )
   if (!('environment' in written.row)) throw new Error('expected a hosted row')

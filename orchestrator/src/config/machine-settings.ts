@@ -2,12 +2,11 @@
 /** Owns non-secret machine and hosted user settings. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  type ConfigClient,
-  ConfigClientError,
-  type ConfigDestination,
-  type ConfigScope,
-  type ConfigWriteDestination,
+import type {
+  ConfigClient,
+  ConfigDestination,
+  ConfigScope,
+  ConfigWriteDestination,
 } from '../../../shared/config-client.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import {
@@ -33,6 +32,7 @@ import {
 } from '../../../shared/ship-to.ts'
 import { RefusalError } from '../refusal-error.ts'
 import * as configEntryPolicy from './config-entry-policy.ts'
+import { assertConfigSettingWriteAllowed } from './config-setting-write-policy.ts'
 import { verifyConfigWrite } from './config-write-verification.ts'
 import { isNotFound } from './data-key-access.ts'
 import { refreshDisplayTimezoneCache } from './display-timezone-cache.ts'
@@ -91,22 +91,6 @@ async function deleteHostedEntry(
   )
 }
 
-async function ignoredHostedScopes(
-  key: string,
-  clientFactory: () => ConfigClient,
-): Promise<ConfigScope[]> {
-  try {
-    const rows = await clientFactory().listEntries(HOSTED_CONFIG_ENVIRONMENT)
-    return rows
-      .filter((row) => row.key === key)
-      .map((row) => row.scope)
-      .sort()
-  } catch (error) {
-    if (error instanceof ConfigClientError && error.reason === 'not-configured') return []
-    throw error
-  }
-}
-
 export async function getEntry(
   key: string,
   scope: ConfigScope,
@@ -121,7 +105,6 @@ export type ConfigReadResult = {
   value: string
   home: import('../../../shared/machine-config.ts').ConfigHome
   source: string
-  ignoredHostedScopes: ConfigScope[]
   outrankingMachineValue?: string
   row?: Awaited<ReturnType<typeof getEntry>>
 }
@@ -134,8 +117,9 @@ export async function setConfigEntry(
   client: ConfigClient | undefined = undefined,
   env: ConfigEnvironment = process.env,
   clientFactory: () => ConfigClient = () => hostedConfigClient(env),
-  options: { destination?: ConfigWriteDestination; remedy?: string } = {},
+  options: { destination?: ConfigWriteDestination; spaceSlug?: string } = {},
 ) {
+  assertConfigSettingWriteAllowed(key, value, env)
   const home = configEntryPolicy.configHome(key, requested)
   if (home === 'machine') {
     if (expectedRowVersion !== undefined)
@@ -153,16 +137,15 @@ export async function setConfigEntry(
   }
   configEntryPolicy.validateHostedValue(key, value)
   const hostedClient = client ?? clientFactory()
-  const row = await setEntry(
-    key,
-    value,
-    home,
-    expectedRowVersion,
-    hostedClient,
-    options.destination ?? (await personalConfigWriteDestination(hostedClient)),
-  )
-  if (home === 'space' && options.destination && options.remedy)
-    await verifyConfigWrite(hostedClient, row, options.destination, options.remedy)
+  const destination = options.destination ?? (await personalConfigWriteDestination(hostedClient))
+  const row = await setEntry(key, value, home, expectedRowVersion, hostedClient, destination)
+  if (home === 'space')
+    await verifyConfigWrite(
+      hostedClient,
+      row,
+      destination,
+      configEntryPolicy.setRemedy(key, 'space', options.spaceSlug, value),
+    )
   if (key === DISPLAY_TIMEZONE_KEY) refreshDisplayTimezoneCache(value, env)
   return { home, row }
 }
@@ -183,7 +166,7 @@ export async function getConfigEntry(
         throw new Error(
           `machine.toml has no value for ${key}; write it with \`${configEntryPolicy.setRemedy(key, 'machine')}\``,
         )
-      return { key, value: row.value, home, source: 'machine.toml', ignoredHostedScopes: [] }
+      return { key, value: row.value, home, source: 'machine.toml' }
     }
     const machineKey = key as MachineConfigKey
     if (requested === 'machine') {
@@ -192,7 +175,7 @@ export async function getConfigEntry(
         throw new Error(
           `machine.toml has no value for ${key}; write it with \`${configEntryPolicy.setRemedy(key, 'machine')}\``,
         )
-      return { key, value: String(value), home, source: 'machine.toml', ignoredHostedScopes: [] }
+      return { key, value: String(value), home, source: 'machine.toml' }
     }
     const resolved = readMachineValueWithSource(machineKey, env)
     return {
@@ -200,7 +183,6 @@ export async function getConfigEntry(
       value: String(resolved.value),
       home,
       source: configEntryPolicy.machineSourceLabel(resolved.source),
-      ignoredHostedScopes: await ignoredHostedScopes(key, () => client ?? clientFactory()),
     }
   }
   const row = await getEntry(key, home, client ?? clientFactory(), destination)
@@ -221,7 +203,6 @@ export async function getConfigEntry(
     value: row.value,
     home,
     source: `hosted ${home} scope`,
-    ignoredHostedScopes: [],
     outrankingMachineValue: machineRow?.value,
     row,
   }
@@ -283,4 +264,42 @@ export async function deleteEntry(
 ) {
   const version = expectedRowVersion ?? (await getEntry(key, scope, client, destination)).rowVersion
   return deleteHostedEntry(key, scope, version, client, destination)
+}
+
+export async function deleteConfigEntry(
+  key: string,
+  requested: import('../../../shared/machine-config.ts').ConfigHome | undefined,
+  expectedRowVersion?: number,
+  client: ConfigClient | undefined = undefined,
+  env: ConfigEnvironment = process.env,
+  clientFactory: () => ConfigClient = () => hostedConfigClient(env),
+  destination?: ConfigWriteDestination,
+): Promise<{ home: import('../../../shared/machine-config.ts').ConfigHome }> {
+  assertConfigSettingWriteAllowed(key, undefined, env)
+  const home = configEntryPolicy.configHome(key, requested)
+  if (home === 'machine') {
+    if (expectedRowVersion !== undefined)
+      throw new Error('--expect applies only to hosted setting values')
+    deleteMachineEntry(key, env)
+    return { home }
+  }
+
+  const hostedClient = client ?? clientFactory()
+  const target = destination ?? (await personalConfigWriteDestination(hostedClient))
+  if (isShipToConfigKey(key)) {
+    const rows = (await listEntries(hostedClient, target)).filter(
+      (row) => row.scope === home && isShipToConfigKey(row.key),
+    )
+    if (!rows.length) await deleteEntry(key, home, expectedRowVersion, hostedClient, target)
+    for (const row of rows)
+      await deleteEntry(
+        row.key,
+        home,
+        row.key === key ? (expectedRowVersion ?? row.rowVersion) : row.rowVersion,
+        hostedClient,
+        target,
+      )
+  } else await deleteEntry(key, home, expectedRowVersion, hostedClient, target)
+  if (key === DISPLAY_TIMEZONE_KEY) refreshDisplayTimezoneCache(null, env)
+  return { home }
 }

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { McpServer } from '@modelcontextprotocol/server'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { setConfigEntry } from '../config/machine-settings.ts'
 import { registerConfigTools } from './mcp-config-tools.ts'
 
 const plain = {
@@ -22,7 +23,10 @@ const plain = {
   ownerSpaceId: 'space',
 }
 
-async function withClient(run: (client: Client) => Promise<void>) {
+async function withClient(
+  run: (client: Client) => Promise<void>,
+  overrides: Parameters<typeof registerConfigTools>[1] = {},
+) {
   const server = new McpServer({ name: 'config-test', version: '1' })
   registerConfigTools(server, {
     project: async () => ({ id: null, spaceId: 'space', destinationSpaceId: 'space' }),
@@ -37,6 +41,21 @@ async function withClient(run: (client: Client) => Promise<void>) {
         }),
         setConfig: async () => plain,
       }) as never,
+    client: () => ({}) as never,
+    getSetting: async (key, requested) => ({
+      key,
+      value: 'fixture-host',
+      home: requested ?? 'machine',
+      source: 'machine.toml',
+    }),
+    listMachineSettings: () => [],
+    listSettings: async () => [],
+    setSetting: async (key, value) => ({
+      home: 'machine' as const,
+      row: { key, value, scope: 'machine' },
+    }),
+    hasRecordSession: () => true,
+    ...overrides,
   })
   const client = new Client({ name: 'client', version: '1' })
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
@@ -61,6 +80,31 @@ test('config MCP tools list/get plain data or hints and refuse secret writes', a
       arguments: { path: 'fixture/url', type: 'url', value: 'https://example.test' },
     })
     expect(set.isError).not.toBe(true)
+    const settingSet = await client.callTool({
+      name: 'set_config',
+      arguments: { path: 'machine.browser_host', value: 'fixture-host', machine: true },
+    })
+    expect(settingSet.isError).not.toBe(true)
+    const settingGet = await client.callTool({
+      name: 'get_config',
+      arguments: { path: 'machine.browser_host' },
+    })
+    expect(JSON.stringify(settingGet.content)).toContain('fixture-host')
+    const spaceSettingGet = await client.callTool({
+      name: 'get_config',
+      arguments: { path: 'autonomy.preset', space: 'fixture' },
+    })
+    expect(spaceSettingGet.isError).not.toBe(true)
+    const spaceSettingSet = await client.callTool({
+      name: 'set_config',
+      arguments: { path: 'autonomy.preset', value: 'autonomous', space: 'fixture' },
+    })
+    expect(spaceSettingSet.isError).not.toBe(true)
+    const spaceList = await client.callTool({
+      name: 'list_config',
+      arguments: { space: 'fixture' },
+    })
+    expect(spaceList.isError).not.toBe(true)
     const refused = await client.callTool({
       name: 'set_config',
       arguments: { path: 'fixture/token', type: 'token', value: 'fixture-secret' },
@@ -71,7 +115,57 @@ test('config MCP tools list/get plain data or hints and refuse secret writes', a
     const invalid = await client.callTool({ name: 'get_config', arguments: { path: 'INVALID' } })
     expect(invalid.isError).toBe(true)
     expect(JSON.stringify(invalid.content)).toContain(
-      'config path INVALID is invalid: config path must have two or three lower-case slug segments',
+      'configuration value paths have two or three lower-case slug segments separated by /',
     )
   })
+})
+
+test('set_config refuses autonomy writes from a worker environment', async () => {
+  await withClient(
+    async (client) => {
+      const refused = await client.callTool({
+        name: 'set_config',
+        arguments: { path: 'autonomy.preset', value: 'autonomous' },
+      })
+      expect(refused.isError).toBe(true)
+      expect(JSON.stringify(refused.content)).toContain(
+        'refusing user-only machine config write from an orchestrator worker run',
+      )
+    },
+    {
+      setSetting: async (key, value, requested, expected, client, _environment, factory, options) =>
+        setConfigEntry(
+          key,
+          value,
+          requested,
+          expected,
+          client,
+          { BOTTEGA_RUN_ID: 'worker-run' },
+          factory,
+          options,
+        ),
+    },
+  )
+})
+
+test('list_config passes a value path prefix through to the store', async () => {
+  await withClient(
+    async (client) => {
+      const listed = await client.callTool({
+        name: 'list_config',
+        arguments: { path: 'stopal' },
+      })
+      expect(listed.isError).not.toBe(true)
+      expect(JSON.stringify(listed.content)).toContain('https://example.test')
+    },
+    {
+      store: () =>
+        ({
+          listConfig: async (_project: unknown, path?: string) => {
+            expect(path).toBe('stopal')
+            return [plain]
+          },
+        }) as never,
+    },
+  )
 })

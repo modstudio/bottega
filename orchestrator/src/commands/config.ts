@@ -4,25 +4,20 @@ import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ConfigClient, ConfigDestination } from '../../../shared/config-client.ts'
 import { credentialMachineTrustCommands } from '../../../shared/credential-machine-trust.ts'
-import { isDelegationKey } from '../../../shared/delegation-mode.ts'
 import { KEYSTORE_ENV } from '../../../shared/key-store-constants.ts'
-import { DISPLAY_TIMEZONE_KEY } from '../../../shared/machine-config.ts'
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { resolveRecordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
 import {
   isShipToConfigKey,
   SHIP_TO_CONFIG_KEY,
-  SHIP_TO_VALUES,
   storedShipToLevel,
 } from '../../../shared/ship-to.ts'
 import {
   machineAndSpaceExclusiveRefusal,
   machineDeleteWithSpaceOrExpectRefusal,
   spaceSlugRequiredRefusal,
-  workerRunUserOnlyRefusal,
 } from '../config/config-refusals.ts'
 import type { getConfigEntry, setConfigEntry } from '../config/machine-settings.ts'
-import { isOrchWorkerProcess, type ProcessInventory } from '../run/run-process.ts'
 import { subscriptionMonthlyUsdKey } from '../run/run-subscription-cost.ts'
 import { registerMachineJoinCommands } from './machine-join-commands.ts'
 import { log } from './support.ts'
@@ -50,7 +45,6 @@ function registerConfigSet(config: Command): void {
           import('../config/hosted-config-call-outcome.ts'),
         ])
       const write = shipToWrite(key, value)
-      assertConfigWriteAllowed(write.key, write.value)
       const space = configSpaceSelection('set', options.space, false, () =>
         setRemedy(write.key, 'space', '<slug>', write.value),
       )
@@ -81,11 +75,7 @@ function registerConfigSet(config: Command): void {
         () => client ?? hostedConfigClient(),
         {
           destination: target?.destination,
-          ...(target?.scope === 'space'
-            ? {
-                remedy: setRemedy(write.key, 'space', target.spaceSlug, write.value),
-              }
-            : {}),
+          spaceSlug: target?.scope === 'space' ? target.spaceSlug : undefined,
         },
       )
       logConfigSetResult(written, Boolean(options.json))
@@ -227,28 +217,6 @@ function expectedRowVersion(value: string | undefined): number | null | undefine
   return parsed
 }
 
-export function assertConfigWriteAllowed(
-  key: string,
-  value: string | undefined,
-  env: Record<string, string | undefined> = process.env,
-  pid = process.pid,
-  inventory?: ProcessInventory,
-): void {
-  const normalized = value === undefined ? { key, value } : shipToWrite(key, value)
-  if (operatorOnlyMachineKey(key) && isOrchWorkerProcess(env, pid, inventory)) {
-    const machineFlag = isDelegationKey(normalized.key) ? '--machine ' : ''
-    throw workerRunUserOnlyRefusal(
-      `${PLATFORM_SLUG} machine config ${normalized.value === undefined ? `delete ${machineFlag}${normalized.key}` : `set ${machineFlag}${normalized.key} ${normalized.value}`}`,
-    )
-  }
-  if (value !== undefined && isShipToConfigKey(key) && storedShipToLevel(value) === undefined)
-    throw new Error(`invalid autonomy.ship-to; expected one of ${SHIP_TO_VALUES.join(', ')}`)
-}
-
-function operatorOnlyMachineKey(key: string): boolean {
-  return key.startsWith('autonomy.') || isDelegationKey(key)
-}
-
 function shipToWrite(key: string, value: string): { key: string; value: string } {
   if (!isShipToConfigKey(key)) return { key, value }
   return { key: SHIP_TO_CONFIG_KEY, value: storedShipToLevel(value) ?? value }
@@ -271,7 +239,6 @@ export const configReadPresentation = (
           : [
               `machine.toml value outranks it at the local user scope: ${result.outrankingMachineValue}`,
             ]),
-        ...result.ignoredHostedScopes.map((ignored) => `ignored hosted value: ${ignored} scope`),
       ]
 export const configListPresentation = (
   rows: { scope: string; key: string; value: string }[],
@@ -518,12 +485,10 @@ export async function deleteSelectedConfig(
   options: { expect?: string; machine?: boolean; space?: string },
   client?: ConfigClient,
 ): Promise<void> {
-  const [{ deleteEntry, deleteMachineEntry, listEntries }, { hostedConfigClient }] =
-    await Promise.all([
-      import('../config/machine-settings.ts'),
-      import('../config/hosted-config-call-outcome.ts'),
-    ])
-  assertConfigWriteAllowed(key, undefined)
+  const [{ deleteConfigEntry }, { hostedConfigClient }] = await Promise.all([
+    import('../config/machine-settings.ts'),
+    import('../config/hosted-config-call-outcome.ts'),
+  ])
   const space = configSpaceSelection(
     'delete',
     options.space,
@@ -532,7 +497,7 @@ export async function deleteSelectedConfig(
   )
   if (options.machine) {
     if (space !== undefined || options.expect) throw machineDeleteWithSpaceOrExpectRefusal()
-    deleteMachineEntry(key)
+    await deleteConfigEntry(key, 'machine')
     log(
       `machine settings take effect at the next session start (or after \`${PLATFORM_SLUG} machine settings apply\`)`,
     )
@@ -546,23 +511,13 @@ export async function deleteSelectedConfig(
     typeof space === 'string' ? space : undefined,
     hostedClient,
   )
-  if (isShipToConfigKey(key)) {
-    const selectedScope = target.scope
-    const rows = (await listEntries(hostedClient, target.destination)).filter(
-      (row) => row.scope === selectedScope && isShipToConfigKey(row.key),
-    )
-    if (!rows.length)
-      await deleteEntry(key, selectedScope, expected, hostedClient, target.destination)
-    for (const row of rows) {
-      await deleteEntry(
-        row.key,
-        selectedScope,
-        row.key === key ? (expected ?? row.rowVersion) : row.rowVersion,
-        hostedClient,
-        target.destination,
-      )
-    }
-  } else await deleteEntry(key, target.scope, expected, hostedClient, target.destination)
-  if (key === DISPLAY_TIMEZONE_KEY)
-    (await import('../config/display-timezone-cache.ts')).refreshDisplayTimezoneCache(null)
+  await deleteConfigEntry(
+    key,
+    target.scope,
+    expected ?? undefined,
+    hostedClient,
+    process.env,
+    () => hostedClient,
+    target.destination,
+  )
 }

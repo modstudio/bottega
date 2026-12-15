@@ -1,6 +1,17 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { type ConfigClient, ConfigClientError } from '../../../shared/config-client.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
+import type { ConfigHome, MachineConfigFileEntry } from '../../../shared/machine-config.ts'
+import {
+  type ConfigReadResult,
+  getConfigEntry,
+  setConfigEntry,
+} from '../config/machine-settings.ts'
 import {
   configDeleteCommand,
   parseConfigMigrationMapping,
@@ -29,6 +40,7 @@ const row = {
 function fixture() {
   const output: string[] = []
   const setInputs: unknown[] = []
+  const settingInputs: unknown[] = []
   const deleteInputs: unknown[] = []
   const runSelections: unknown[] = []
   const runProjects: unknown[] = []
@@ -118,7 +130,7 @@ function fixture() {
     reach: async () => null,
     stdin: async () => 'https://example.test',
     stdinIsTTY: () => false,
-    environment: { PATH: '/bin' },
+    environment: { PATH: '/bin' } as Record<string, string | undefined>,
     run: async (_argv: readonly string[], env: Record<string, string | undefined>) => {
       expect(env).toEqual({ PATH: '/bin', FIXTURE_URL: 'https://example.test' })
       return 0
@@ -129,11 +141,52 @@ function fixture() {
     refuse: () => {
       refused = true
     },
+    configClient: () => ({}) as never,
+    deleteSetting: async (...args: unknown[]) => {
+      settingInputs.push(['delete', ...args.slice(0, 3)])
+      return { home: args[1] }
+    },
+    getSetting: async (
+      key: string,
+      requested: ConfigHome | undefined,
+      _client?: ConfigClient,
+      _environment?: Record<string, string | undefined>,
+      _clientFactory?: () => ConfigClient,
+      destination: { destinationSpaceId?: string } = {},
+    ): Promise<ConfigReadResult> => {
+      settingInputs.push(['get', key, requested, destination])
+      return {
+        key,
+        value: 'setting-value',
+        home: requested ?? 'machine',
+        source: 'machine.toml',
+      }
+    },
+    listMachineSettings: (): MachineConfigFileEntry[] => [],
+    listSettings: async () => [],
+    setSetting: async (key: string, value: string, requested: ConfigHome | undefined) => {
+      const home = requested ?? 'machine'
+      settingInputs.push(['set', key, value, requested])
+      if (home === 'machine') return { home, row: { key, value, scope: home } }
+      return {
+        home,
+        row: {
+          key,
+          value,
+          scope: home,
+          environment: 'default',
+          rowVersion: 1,
+          updatedAt: new Date(0).toISOString(),
+        },
+      }
+    },
+    hasRecordSession: () => true,
   }
   return {
     output,
     ports,
     setInputs,
+    settingInputs,
     deleteInputs,
     runSelections,
     runProjects,
@@ -199,6 +252,112 @@ test('config verbs pass parsed inputs and present service results without secret
   await expect(
     invoke(['config', 'set', 'fixture/token', 'fixture-secret', '--type', 'token'], fixture()),
   ).rejects.toThrow()
+})
+
+test('machine-home setting set and get round-trip without opening a record session', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'config-values-machine-'))
+  try {
+    const state = fixture()
+    state.ports.environment = { [CONFIG_HOME_ENV]: root }
+    state.ports.hasRecordSession = () => false
+    state.ports.configClient = () => {
+      throw new Error('record session was opened')
+    }
+    state.ports.setSetting = setConfigEntry
+    state.ports.getSetting = getConfigEntry
+    await invoke(['config', 'set', 'machine.browser_host', 'fixture-host'], state)
+    await invoke(['config', 'get', 'machine.browser_host'], state)
+    expect(JSON.parse(state.output.at(-1)!)).toMatchObject({
+      key: 'machine.browser_host',
+      value: 'fixture-host',
+      home: 'machine',
+    })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('setting names select space scope while path-only flags remain protected', async () => {
+  const state = fixture()
+  await invoke(['config', 'set', 'autonomy.preset', 'autonomous', '--space', 'fixture'], state)
+  await invoke(['config', 'delete', 'autonomy.preset', '--space', 'fixture'], state)
+  expect(state.settingInputs[0]).toEqual(['set', 'autonomy.preset', 'autonomous', 'space'])
+  expect(state.settingInputs[1]).toEqual(['delete', 'autonomy.preset', 'space', undefined])
+  await expect(
+    invoke(['config', 'set', 'fixture/url', 'unsafe', '--type', 'url'], fixture()),
+  ).rejects.toThrow('positional value is accepted only for setting keys')
+  await expect(invoke(['config', 'get', 'fixture/url', '--machine'], fixture())).rejects.toThrow(
+    '--machine accepts setting keys, not value paths',
+  )
+  await expect(invoke(['config', 'get', 'unknown.setting'], fixture())).rejects.toThrow(
+    'registered setting key families',
+  )
+})
+
+test('space setting get uses the routed home and resolved destination', async () => {
+  const state = fixture()
+  await invoke(['config', 'get', 'autonomy.preset', '--space', 'fixture'], state)
+  expect(state.projectInputs).toEqual([{ space: 'fixture' }])
+  expect(state.settingInputs).toEqual([
+    ['get', 'autonomy.preset', 'space', { destinationSpaceId: 'space-id' }],
+  ])
+})
+
+test('space setting set verifies the written row through its resolved destination', async () => {
+  const state = fixture()
+  let written = false
+  const reads: unknown[] = []
+  const client = {
+    getEntry: async (
+      key: string,
+      scope: string,
+      environment: string,
+      destination: { destinationSpaceId: string },
+    ) => {
+      reads.push([key, scope, environment, destination])
+      if (!written) throw new ConfigClientError('response', '/v1/config/entries', 404)
+      return {
+        key,
+        scope,
+        environment,
+        value: 'autonomous',
+        rowVersion: 1,
+        updatedAt: new Date(0).toISOString(),
+      }
+    },
+    putEntry: async (
+      key: string,
+      input: { scope: 'user' | 'space'; environment: string; value: string },
+    ) => {
+      written = true
+      return {
+        key,
+        ...input,
+        rowVersion: 1,
+        updatedAt: new Date(0).toISOString(),
+      }
+    },
+  } as unknown as ConfigClient
+  state.ports.configClient = () => client as never
+  state.ports.setSetting = setConfigEntry
+  await invoke(['config', 'set', 'autonomy.preset', 'autonomous', '--space', 'fixture'], state)
+  expect(reads).toEqual([
+    ['autonomy.preset', 'space', 'default', { destinationSpaceId: 'space-id' }],
+    ['autonomy.preset', 'space', 'default', { destinationSpaceId: 'space-id' }],
+  ])
+})
+
+test('config list without a record session shows machine values and the sign-in line', async () => {
+  const state = fixture()
+  state.ports.hasRecordSession = () => false
+  state.ports.listMachineSettings = () => [
+    { key: 'machine.browser_host', value: 'fixture-host', scope: 'machine' },
+  ]
+  await invoke(['config', 'list'], state)
+  expect(state.output).toEqual([
+    JSON.stringify({ key: 'machine.browser_host', value: 'fixture-host', scope: 'machine' }),
+    `hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`,
+  ])
 })
 
 test('config run combines project context with exact path selection', async () => {
@@ -356,15 +515,19 @@ test('config set and delete refuse account-shared addresses', async () => {
   ).rejects.toThrow('--account and --shared are mutually exclusive')
 })
 
-test('get, delete and run refuse an invalid path with its required shape', async () => {
+test('get, delete and run refuse an invalid name with its required shape', async () => {
   for (const argv of [
     ['config', 'get', 'INVALID'],
     ['config', 'delete', 'INVALID'],
-    ['config', 'run', '--path', 'INVALID', '--', 'fixture-command'],
   ])
     await expect(invoke(argv, fixture())).rejects.toThrow(
-      'config path INVALID is invalid: config path must have two or three lower-case slug segments',
+      'configuration value paths have two or three lower-case slug segments separated by /',
     )
+  await expect(
+    invoke(['config', 'run', '--path', 'INVALID', '--', 'fixture-command'], fixture()),
+  ).rejects.toThrow(
+    'config path INVALID is invalid: config path must have two or three lower-case slug segments',
+  )
 })
 
 test('config migrate validates mapping shape and presents the migration report', async () => {
