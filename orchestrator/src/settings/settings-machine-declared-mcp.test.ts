@@ -99,6 +99,62 @@ test('refuses a duplicate server name across spaces and renders that name nowher
   )
 })
 
+test('renders declarations when same-name owners in other spaces declare no servers', () => {
+  const selection = selectMachineDeclaredMcpServers(
+    [],
+    [
+      {
+        recordId: 'project-a',
+        spaceId: 'space-a',
+        name: 'shared-project',
+        declarations: [server('one', 'project'), server('two', 'project')],
+      },
+      {
+        recordId: 'project-b',
+        spaceId: 'space-b',
+        name: 'shared-project',
+        declarations: [],
+      },
+      {
+        recordId: 'project-c',
+        spaceId: 'space-c',
+        name: 'shared-project',
+        declarations: [],
+      },
+    ],
+  )
+
+  expect(selection.owners).toHaveLength(3)
+  expect(selection.renderable.map(({ server }) => server.name)).toEqual(['one', 'two'])
+  expect(selection.refused).toEqual([])
+})
+
+test('refuses declarations when same-name owners in two spaces both declare servers', () => {
+  const selection = selectMachineDeclaredMcpServers(
+    [],
+    [
+      {
+        recordId: 'project-a',
+        spaceId: 'space-a',
+        name: 'shared-project',
+        declarations: [server('one', 'project')],
+      },
+      {
+        recordId: 'project-b',
+        spaceId: 'space-b',
+        name: 'shared-project',
+        declarations: [server('two', 'project')],
+      },
+    ],
+  )
+
+  expect(selection.renderable).toEqual([])
+  expect(selection.refused).toHaveLength(1)
+  expect(selection.refused[0]?.detail).toContain('shared-project (space space-a)')
+  expect(selection.refused[0]?.detail).toContain('shared-project (space space-b)')
+  expect(selection.refused[0]?.blockedServerNames).toEqual(['one', 'two'])
+})
+
 test('places all-session servers at user scope and owns every managed shadow name', () => {
   const placement = declaredMcpPlacement([
     {
