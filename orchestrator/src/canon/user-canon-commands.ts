@@ -17,6 +17,12 @@ import { projectsIncludingRetired } from '../project/projects.ts'
 import { isOrchWorkerProcess } from '../run/run-process.ts'
 import { assertCurrentMachineHomeWriteAuthority } from '../settings/settings-machine-write-authority.ts'
 import { planCanonImport } from './canon-import-policy.ts'
+import {
+  canonImportEmptySetRefusal,
+  userCanonHydrateWorkerRunRefusal,
+  userCanonImportFindingsRefusal,
+  userCanonImportNoFilesRefusal,
+} from './canon-refusals.ts'
 import { stripUserCanonManagedMarker, stripUserCanonReferenceIndex } from './user-canon-home.ts'
 import {
   applyUserCanonHomePlans,
@@ -77,9 +83,7 @@ function assertUserCanonHydrateFlags(flags: UserCanonFlags): void {
 
 function assertUserCanonHydrateOperator(flags: UserCanonFlags, workerProcess: () => boolean): void {
   if (flags.has('check') || flags.has('dry-run') || !workerProcess()) return
-  throw new Error(
-    `refusing doc canon hydrate --user from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} doc canon hydrate --user`,
-  )
+  throw userCanonHydrateWorkerRunRefusal()
 }
 
 export async function userCanonImportCommand(
@@ -93,7 +97,7 @@ export async function userCanonImportCommand(
   )[0]!
   const files = collectUserCanonHome(claudeHome)
   if (files.length === 0) {
-    throw new Error(`refusing user canon import: no canon files found under ${claudeHome.path}`)
+    throw userCanonImportNoFilesRefusal(claudeHome.path)
   }
   const rows = files.map(({ slug, text }) => ({
     slug,
@@ -155,10 +159,10 @@ export async function userCanonImportCommand(
   }
 
   if (preview.refusal === 'empty') {
-    throw new Error('refusing user canon import: desired canon set is empty')
+    throw canonImportEmptySetRefusal('user')
   }
   if (preview.refusal === 'findings') {
-    throw new Error('refusing user canon import: introduced canon findings')
+    throw userCanonImportFindingsRefusal()
   }
 
   const reason = 'imported from Claude home'

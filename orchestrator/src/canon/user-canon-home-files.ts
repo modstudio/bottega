@@ -35,6 +35,13 @@ import {
   USER_CANON_MANAGED_MARKER,
   userCanonHarnessInUse,
 } from './user-canon-home.ts'
+import {
+  homeFileChangedAfterCollectionRefusal,
+  homeFileHardLinkRefusal,
+  homeFileUnmarkedDiffersRefusal,
+  homePathParentMissingRefusal,
+  homePathUnsafeRefusal,
+} from './user-canon-home-refusals.ts'
 
 export type UserCanonHomeFile = { slug: string; path: string; text: string; mode: number }
 export type UserCanonHomeTarget = {
@@ -255,11 +262,7 @@ export function planUserCanonHome(input: {
         })
         continue
       }
-      throw new Error(
-        `refusing to overwrite unmarked ${input.home.mapping.harness} home file ${path}: its content differs from user canon\n` +
-          `keep the file (file wins): ${PLATFORM_SLUG} doc canon import --user\n` +
-          `keep the store (store wins): ${PLATFORM_SLUG} doc canon hydrate --user --adopt`,
-      )
+      throw homeFileUnmarkedDiffersRefusal(input.home.mapping.harness, path)
     }
     if (decision.action === 'write') {
       if (file) {
@@ -410,9 +413,7 @@ function createUserCanonFile(
       .filter((tier) => tier !== null)
       .map((tier) => join(home.path, tier.homeDirectory))
     if (!managedDirectories.includes(parent)) {
-      throw new Error(
-        `refusing ${home.mapping.harness} home path ${row.path}: parent directory does not exist`,
-      )
+      throw homePathParentMissingRefusal(home.mapping.harness, row.path, parent)
     }
     mkdirSync(parent)
     const created = lstatSync(parent)
@@ -558,17 +559,12 @@ function removeCreatedDirectories(
 function assertSingleLinkAdoptPath(target: UserCanonHomeTarget, path: string): void {
   const stat = lstatSync(path)
   if (stat.nlink !== 1) {
-    throw new Error(
-      `refusing to adopt ${target.mapping.harness} home file ${path}: hard links are not allowed; ` +
-        'replace it with a singly linked regular file',
-    )
+    throw homeFileHardLinkRefusal(target.mapping.harness, path)
   }
 }
 
 function refuseUnsafePath(target: UserCanonHomeTarget, path: string, detail: string): never {
-  throw new Error(
-    `refusing ${target.mapping.harness} home path ${path}: ${detail}; replace the link with a regular file or directory`,
-  )
+  throw homePathUnsafeRefusal(target.mapping.harness, path, detail)
 }
 
 function assertRegularPath(
@@ -637,10 +633,7 @@ function assertCollectedFileUnchanged(path: string, collected: CollectedFileStat
 }
 
 function changedAfterCollection(path: string): never {
-  throw new Error(
-    `refusing user canon hydrate: ${path} changed after collection\n` +
-      'cleared by: inspect the change and run the hydrate command again',
-  )
+  throw homeFileChangedAfterCollectionRefusal(path)
 }
 
 function deleteUserCanonFile(

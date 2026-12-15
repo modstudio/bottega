@@ -92,7 +92,7 @@ test('user canon hydrate refuses writes from a worker process', async () => {
       [],
     ),
   ).rejects.toThrow(
-    `refusing doc canon hydrate --user from an orchestrator worker run; an operator must run ${PLATFORM_SLUG} doc canon hydrate --user`,
+    `refusing doc canon hydrate --user from an orchestrator worker run\nrefusal: canon.user-hydrate-from-worker\ncleared by: ask the user to run ${PLATFORM_SLUG} doc canon hydrate --user`,
   )
 })
 
