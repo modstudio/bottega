@@ -155,12 +155,16 @@ const composeSchema = strictObject({
 })
 
 const tunnelSubdomainLabelPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+const tunnelSubdomainMaxLength = 253
 
 const tunnelSubdomainSchema = z.string().superRefine((entry, context) => {
-  if (
-    entry.length > 253 ||
-    entry.split('.').some((label) => !tunnelSubdomainLabelPattern.test(label))
-  ) {
+  if (entry.length > tunnelSubdomainMaxLength) {
+    context.addIssue({
+      code: 'custom',
+      message: `subdomain ${JSON.stringify(entry)} must be at most ${tunnelSubdomainMaxLength} characters`,
+    })
+  }
+  if (entry.split('.').some((label) => !tunnelSubdomainLabelPattern.test(label))) {
     context.addIssue({
       code: 'custom',
       message: `subdomain ${JSON.stringify(entry)} must be lowercase DNS labels separated by dots`,
@@ -168,17 +172,17 @@ const tunnelSubdomainSchema = z.string().superRefine((entry, context) => {
   }
 })
 
-const tunnelSubdomainsSchema = z.array(tunnelSubdomainSchema).superRefine((labels, context) => {
+const tunnelSubdomainsSchema = z.array(tunnelSubdomainSchema).superRefine((entries, context) => {
   const seen = new Set<string>()
-  for (const [index, label] of labels.entries()) {
-    if (seen.has(label)) {
+  for (const [index, entry] of entries.entries()) {
+    if (seen.has(entry)) {
       context.addIssue({
         code: 'custom',
         path: [index],
-        message: `subdomain label ${JSON.stringify(label)} is duplicated`,
+        message: `subdomain ${JSON.stringify(entry)} is duplicated`,
       })
     }
-    seen.add(label)
+    seen.add(entry)
   }
 })
 

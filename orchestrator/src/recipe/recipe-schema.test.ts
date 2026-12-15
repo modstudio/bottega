@@ -26,7 +26,7 @@ describe('tracked recipe refusal rules', () => {
       'subdomain "Bad_Label"',
     )
     expect(messages({ create: [], subdomains: ['app', 'app'] }).join('\n')).toContain(
-      'subdomain label "app" is duplicated',
+      'subdomain "app" is duplicated',
     )
   })
 
@@ -35,12 +35,18 @@ describe('tracked recipe refusal rules', () => {
       'app.shulbase',
     ])
 
-    const oversizedName = Array.from({ length: 4 }, () => 'a'.repeat(63)).join('.')
-    for (const entry of ['App.x', 'a..b', '.a', 'a.', oversizedName]) {
+    for (const entry of ['App.x', 'a..b', '.a', 'a.']) {
       expect(messages({ create: [], subdomains: [entry] }).join('\n')).toContain(
         `subdomain ${JSON.stringify(entry)} must be lowercase DNS labels separated by dots`,
       )
     }
+
+    const oversizedName = Array.from({ length: 4 }, () => 'a'.repeat(63)).join('.')
+    const oversizedMessages = messages({ create: [], subdomains: [oversizedName] }).join('\n')
+    expect(oversizedMessages).toContain(
+      `subdomain ${JSON.stringify(oversizedName)} must be at most 253 characters`,
+    )
+    expect(oversizedMessages).not.toContain('must be lowercase DNS labels separated by dots')
   })
 
   test('accepts Compose defaults and refuses empty or escaping paths and unknown keys', () => {
