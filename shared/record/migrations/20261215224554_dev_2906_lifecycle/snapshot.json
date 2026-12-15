@@ -1,9 +1,9 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "4d6ee291-a341-4376-9c08-dbaba3f88e54",
+  "id": "de1dfa49-72b7-45a8-bb16-a54748cdea59",
   "prevIds": [
-    "0731289e-267a-45b2-84c1-6ccc5d9982b5"
+    "c003687e-1cc9-4139-a8eb-f05d694d0d7c"
   ],
   "ddl": [
     {
@@ -4568,6 +4568,19 @@
       "generated": null,
       "identity": null,
       "name": "answer_channel",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "question"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "answer_override_code",
       "entityType": "columns",
       "schema": "public",
       "table": "question"
