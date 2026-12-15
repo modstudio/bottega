@@ -6,6 +6,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { MachineLevel } from '../../../shared/machine-config.ts'
+import { refusal as refusalValue } from '../../../shared/refusal.ts'
 import { db } from '../database/db.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import {
@@ -26,6 +27,7 @@ import {
   resolvedWorktreeTool,
   validateStoredProjectSettings,
 } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   implicitReviewRefusal,
   measureImplicitReviewTarget,
@@ -194,9 +196,15 @@ export function preflight(
   callerChoseCwd = false,
 ): string | undefined {
   if (depth() >= MAX_DEPTH) {
-    throw new Error(
-      `refusing to delegate at depth ${depth()}: this process is itself a delegated agent. ` +
-        'Answer the question with the tools you have, or hand it back to the caller.',
+    throw new RefusalError(
+      refusalValue(
+        'dispatch.delegation-depth-limit',
+        `refusing to delegate at depth ${depth()}: this process is itself a delegated agent`,
+        {
+          kind: 'edit',
+          text: 'answer the question with the tools you have, or hand it back to the caller',
+        },
+      ),
     )
   }
   const named = repo?.trim() ? projectByName(repo) : projectAt(cwd)

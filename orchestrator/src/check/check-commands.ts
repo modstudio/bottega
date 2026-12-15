@@ -4,6 +4,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { gitToplevel } from '../../../shared/git.ts'
 import { installationIdentity } from '../../../shared/install-root.ts'
+import { refusal as refusalValue } from '../../../shared/refusal.ts'
 import { flagValue } from '../cli/args.ts'
 import {
   type GitHubTokenEnvironment,
@@ -11,6 +12,7 @@ import {
 } from '../config/github-token.ts'
 import { GATE_FACTS_ENV, parseGateFacts, projectAtGateFacts } from '../gate/gate-facts.ts'
 import { type Project, projectAt, projectByName } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   formatAttributionFinding,
   type SourcedAttributionFinding,
@@ -60,7 +62,14 @@ function checkout(project: Project, explicitProject: boolean, cwd: string): stri
     const registered = realpathSync(project.path)
     if (actual !== registered && !actual.startsWith(`${registered}/`)) return project.path
   }
-  if (!root) throw new Error(`refusing ${cwd}: not a git checkout`)
+  if (!root) {
+    throw new RefusalError(
+      refusalValue('check.not-a-git-checkout', `refusing ${cwd}: not a git checkout`, {
+        kind: 'edit',
+        text: 'run the check from inside a git checkout of the project',
+      }),
+    )
+  }
   return root
 }
 

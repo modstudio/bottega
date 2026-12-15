@@ -705,8 +705,15 @@ export function selectContinuedTaskBranch(
 ): TaskBranchCandidate {
   const candidate = candidates.find((item) => item.branch === branch)
   if (!candidate) {
-    throw new Error(
-      `refusing --continue ${branch}: it is not a live, unlanded branch for task ${key}`,
+    throw new RefusalError(
+      refusalValue(
+        'branch.continue-not-live-unlanded',
+        `refusing --continue ${branch}: it is not a live, unlanded branch for task ${key}`,
+        {
+          kind: 'edit',
+          text: `name a live, unlanded branch for task ${key} with --continue, or run without --continue to start a fresh branch`,
+        },
+      ),
     )
   }
   return candidate

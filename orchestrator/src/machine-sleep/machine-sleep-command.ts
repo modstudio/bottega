@@ -7,6 +7,8 @@ import {
   readMachineFileValue,
   readMachineValue,
 } from '../../../shared/machine-config.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   gatherMachineSleepFacts,
   readMachineSleepLastBusy,
@@ -42,8 +44,15 @@ export async function machineSleepEvaluation(
 ): Promise<{ facts: MachineSleepFact[]; verdict: MachineSleepVerdict }> {
   const provider = dependencies.readFileValue('machine.sleep.provider')
   if (typeof provider !== 'string' || provider.trim() === '') {
-    throw new Error(
-      `refusing machine sleep: machine.sleep.provider is not set; set it with \`${PLATFORM_SLUG} config set --machine machine.sleep.provider hetzner\``,
+    throw new RefusalError(
+      refusal(
+        'machine-sleep.provider-unset',
+        'refusing machine sleep: machine.sleep.provider is not set',
+        {
+          kind: 'command',
+          argv: [PLATFORM_SLUG, 'config', 'set', '--machine', 'machine.sleep.provider', 'hetzner'],
+        },
+      ),
     )
   }
   requireValidSnapshotRetention(Number(dependencies.readValue('machine.sleep.keep_snapshots')))

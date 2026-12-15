@@ -650,7 +650,10 @@ const declaredModules: ArchitectureModule[] = [
     './step-catalogue-definition.ts',
     './workflow-definition.ts',
   ]),
-  module('orchestrator/src/workflow/workflow-shared-promotion.ts', []),
+  module('orchestrator/src/workflow/workflow-shared-promotion.ts', [
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
+  ]),
   module('orchestrator/src/workflow/workflow-shared-promotion-store.ts', [
     'bun:sqlite',
     '../../../shared/refusal.ts',

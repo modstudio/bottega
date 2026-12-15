@@ -141,7 +141,16 @@ export function clearConfinement(
   }
   if (suppliedTip && suppliedTip !== currentTip) {
     auditOnly()
-    throw new Error(`refusing --tip ${suppliedTip}: ${branch}'s current tip is ${currentTip}`)
+    throw new RefusalError(
+      refusal(
+        'confinement.supplied-tip-differs',
+        `refusing --tip ${suppliedTip}: ${branch}'s current tip is ${currentTip}`,
+        {
+          kind: 'edit',
+          text: `rerun with --tip ${currentTip}, or without --tip to rule on the current tip`,
+        },
+      ),
+    )
   }
   const transitions = rows.map((row) => {
     const mode = row.pre_confinement ? 'restored' : 'forward'

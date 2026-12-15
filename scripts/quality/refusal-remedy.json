@@ -218,6 +218,9 @@
     },
     "orchestrator/src/transport/transport.ts#acpRuntimeGaps": {
       "test": "orchestrator/src/transport/transport-acp.test.ts: installing checkout dependencies clears the ajv gap"
+    },
+    "orchestrator/src/machine-sleep/machine-sleep-command.ts#machineSleepEvaluation": {
+      "test": "orchestrator/src/machine-sleep/machine-sleep-command.test.ts: dry run refuses before gathering facts when the provider key is absent"
     }
   }
 }

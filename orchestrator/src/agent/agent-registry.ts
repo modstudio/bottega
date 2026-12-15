@@ -6,8 +6,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { parseConfigPath } from '../../../shared/config-store.ts'
 import { CREDENTIAL_SLUG_PATTERN } from '../../../shared/credential.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { DB_PATH, db as dbForAgents, writableDb } from '../database/db.ts'
 import { jobContextBudget, OUTPUT_RESERVE, PROMPT_BYTES_PER_TOKEN } from '../jobs/jobs.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { AGENT_BILLINGS } from '../transport/vendor-usage.ts'
 import { type Agent, assertResumableAgent, BUILTIN_AGENTS } from './agents.ts'
 import { type Caps, declaredContextTokens } from './capabilities.ts'
@@ -699,9 +701,15 @@ export function removeAgent(name: string): void {
     dbForAgents().query('SELECT COUNT(*) n FROM run WHERE agent=?').get(name) as { n: number }
   ).n
   if (count) {
-    throw new Error(
-      `refusing to remove agent "${name}": ${count} run row${count === 1 ? '' : 's'} name it\n` +
-        `disable it instead: ${PLATFORM_SLUG} agent set ${name} --enabled false --reason <reason>`,
+    throw new RefusalError(
+      refusal(
+        'agent.remove-named-by-runs',
+        `refusing to remove agent "${name}": ${count} run row${count === 1 ? '' : 's'} name it`,
+        {
+          kind: 'edit',
+          text: `disable it instead: ${PLATFORM_SLUG} agent set ${name} --enabled false --reason <reason>`,
+        },
+      ),
     )
   }
   const result = writableDb().query('DELETE FROM agent WHERE name=?').run(name)

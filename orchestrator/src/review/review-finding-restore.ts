@@ -291,8 +291,15 @@ export function restoreReviewFindingsCommand(
       flags.has('json') ? JSON.stringify(report) : renderFindingRestoreReport(report),
     )
     if (report.unusable.length) {
-      throw new Error(
-        `refusing to restore review findings in ${target}: ${report.unusable.length} payload(s) could not be used`,
+      throw new RefusalError(
+        refusal(
+          'review.restore-unusable-payloads',
+          `refusing to restore review findings in ${target}: ${report.unusable.length} payload(s) could not be used`,
+          {
+            kind: 'edit',
+            text: 'repair or remove the unusable outbox payloads the report lists, then run the restore again',
+          },
+        ),
       )
     }
   } finally {
