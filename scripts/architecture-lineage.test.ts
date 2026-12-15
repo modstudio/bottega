@@ -25,6 +25,21 @@ test('a new merge-base coverage call outside lineage fails the manifest rule', (
   ])
 })
 
+test('a merge-base coverage call under hub src fails the manifest rule', () => {
+  const result = lineageCoverageViolations(
+    new Map([['hub/src/new-decider.ts', `git(['merge-base', a, b])`]]),
+    {
+      moduleRoot: 'shared/lineage-git.ts',
+      baselineSites: 1,
+      mergeBaseSites: {},
+      localLedgerSites: {},
+    },
+  )
+  expect(result.violations).toEqual([
+    'hub/src/new-decider.ts: lineage coverage decisions may not add git merge-base outside shared/lineage-git.ts',
+  ])
+})
+
 test('a recorded site removed without lowering the baseline fails the ratchet', () => {
   const result = lineageCoverageViolations(new Map(), {
     moduleRoot: 'orchestrator/src/lineage/',

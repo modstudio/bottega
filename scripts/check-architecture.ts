@@ -210,7 +210,7 @@ for (const { file } of modules) {
 // frozen baseline holds the files that do not yet, and only shrinks.
 const sourceFiles = declaredSourceFiles()
 const lineageSources = new Map<string, string>()
-for (const root of ['orchestrator/src', 'scripts', 'shared']) {
+for (const root of ['orchestrator/src', 'hub/src', 'scripts', 'shared']) {
   for (const relative of new Glob('**/*.ts').scanSync({ cwd: join(ROOT, root) })) {
     if (relative.endsWith('.test.ts') || relative.endsWith('.fixture.ts')) continue
     const file = `${root}/${relative}`

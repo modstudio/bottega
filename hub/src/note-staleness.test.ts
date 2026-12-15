@@ -34,7 +34,13 @@ describe('note staleness', () => {
         note: {
           anchors: [
             anchor({
-              branch: { name: 'topic', trunk: 'master', exists: true, landed: false },
+              branch: {
+                name: 'topic',
+                trunk: 'master',
+                exists: true,
+                landed: false,
+                landingFailure: null,
+              },
             }),
           ],
           promotedTask: null,
@@ -49,6 +55,36 @@ describe('note staleness', () => {
   test('does not use trunk distance to vanish a commit anchor', () => {
     const result = evaluateNoteStaleness(facts())
     expect(result).toEqual({ action: 'unchanged', reason: null, triaged: false })
+  })
+
+  test('annotates an unknown landing without marking the note stale', () => {
+    const result = evaluateNoteStaleness(
+      facts({
+        note: {
+          anchors: [
+            anchor({
+              branch: {
+                name: 'topic',
+                trunk: 'main',
+                exists: true,
+                landed: null,
+                landingFailure:
+                  'git merge-base failed: missing object; establish it with git fetch --all --prune',
+              },
+            }),
+          ],
+          promotedTask: null,
+          staleAt: null,
+          staleReason: null,
+        },
+      }),
+    )
+    expect(result).toEqual({
+      action: 'annotate',
+      reason:
+        'branch topic landing is unknown: git merge-base failed: missing object; establish it with git fetch --all --prune',
+      triaged: false,
+    })
   })
 
   test('uses observed shifted file text and existence-only empty text', () => {
@@ -107,7 +143,13 @@ describe('note staleness', () => {
 
   test('a reporter keep is not triage while another session keep is', () => {
     const gone = anchor({
-      branch: { name: 'gone', trunk: 'main', exists: false, landed: false },
+      branch: {
+        name: 'gone',
+        trunk: 'main',
+        exists: false,
+        landed: false,
+        landingFailure: null,
+      },
     })
     const note = {
       anchors: [gone],
@@ -133,7 +175,13 @@ describe('note staleness', () => {
         note: {
           anchors: [
             anchor({
-              branch: { name: 'gone', trunk: 'main', exists: false, landed: false },
+              branch: {
+                name: 'gone',
+                trunk: 'main',
+                exists: false,
+                landed: false,
+                landingFailure: null,
+              },
             }),
           ],
           promotedTask: null,
@@ -167,7 +215,13 @@ describe('note staleness', () => {
         note: {
           anchors: [
             anchor({
-              branch: { name: 'gone', trunk: 'main', exists: false, landed: false },
+              branch: {
+                name: 'gone',
+                trunk: 'main',
+                exists: false,
+                landed: false,
+                landingFailure: null,
+              },
             }),
           ],
           promotedTask: null,

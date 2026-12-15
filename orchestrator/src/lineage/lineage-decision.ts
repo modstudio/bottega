@@ -1,6 +1,8 @@
 // concern: lineage decision
 /** Pure policy for deciding whether evidence recorded at one commit still covers another. */
 
+import type { CannotTell, ForkPointAnswer } from '../../../shared/lineage-answer.ts'
+
 export const LINEAGE_KINDS = ['release', 'review', 'gate', 'ci', 'floor', 'landing'] as const
 export type LineageKind = (typeof LINEAGE_KINDS)[number]
 
@@ -12,10 +14,6 @@ export type LineageRelation =
   | { kind: 'same-tree' }
   | { kind: 'diverged' }
   | { kind: 'cannot-tell'; reason: string; establishingCommand: string }
-
-export type CannotTell = Extract<LineageRelation, { kind: 'cannot-tell' }>
-export type AncestryAnswer = { kind: 'yes' } | { kind: 'no' } | CannotTell
-export type ForkPointAnswer = { kind: 'found'; commit: string } | { kind: 'unrelated' } | CannotTell
 
 export type TrunkResolution =
   | { kind: 'resolved'; forkPoint: ForkPointAnswer }
