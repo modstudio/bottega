@@ -12,6 +12,13 @@
         "baseRef": {
           "type": "string"
         },
+        "subdomains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Lowercase DNS labels this project's web app serves as subdomains; machine tunnel setup routes <label>.<machine> to the machine through the SSH tunnel."
+        },
         "relativePaths": {
           "type": "boolean",
           "description": "Pass --relative-paths to git worktree add so Git metadata remains valid when the checkout is mounted at another root. Defaults to false."

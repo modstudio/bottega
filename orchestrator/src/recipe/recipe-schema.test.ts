@@ -17,6 +17,19 @@ function messages(value: unknown): string[] {
 }
 
 describe('tracked recipe refusal rules', () => {
+  test('accepts DNS subdomain labels and names invalid or duplicate labels', () => {
+    expect(recipeSchema.parse({ create: [], subdomains: ['admin', 'app-2'] }).subdomains).toEqual([
+      'admin',
+      'app-2',
+    ])
+    expect(messages({ create: [], subdomains: ['Bad_Label'] }).join('\n')).toContain(
+      'subdomain label "Bad_Label"',
+    )
+    expect(messages({ create: [], subdomains: ['app', 'app'] }).join('\n')).toContain(
+      'subdomain label "app" is duplicated',
+    )
+  })
+
   test('accepts Compose defaults and refuses empty or escaping paths and unknown keys', () => {
     expect(
       recipeSchema.parse({ compose: { files: ['compose.yaml'] }, create: [] }).compose,

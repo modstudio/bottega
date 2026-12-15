@@ -149,19 +149,42 @@ export function renderTunnelLaunchdPlist(tunnel: ResolvedSshTunnel): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${tunnelLaunchdLabel(tunnel.name)}</string>\n  <key>ProgramArguments</key>\n  <array>\n${args}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>30</integer>\n</dict>\n</plist>\n`
 }
 
-export function tunnelAuthorizedKeysLine(tunnel: SshTunnel, publicKey: string): string {
-  return `restrict,port-forwarding,command="/bin/false",permitopen="${tunnel.name}:*" ${publicKey.trim()}`
+function tunnelSubdomainHosts(tunnel: SshTunnel, subdomains: readonly string[]): string[] {
+  return subdomains.map((label) => `${label}.${tunnel.name}`).sort()
 }
 
-export function tunnelRemoteHostsLine(tunnel: SshTunnel): string {
-  return `127.0.0.1 ${tunnel.name}`
+export function tunnelAuthorizedKeysLine(
+  tunnel: SshTunnel,
+  publicKey: string,
+  subdomains: readonly string[] = [],
+): string {
+  const permits = [
+    `permitopen="${tunnel.name}:*"`,
+    ...tunnelSubdomainHosts(tunnel, subdomains).map((host) => `permitopen="${host}:*"`),
+  ]
+  return `restrict,port-forwarding,command="/bin/false",${permits.join(',')} ${publicKey.trim()}`
 }
 
-export function renderTunnelProxyPac(tunnels: readonly SshTunnel[]): string {
+export function tunnelRemoteHostsLine(
+  tunnel: SshTunnel,
+  subdomains: readonly string[] = [],
+): string {
+  return `127.0.0.1 ${[tunnel.name, ...tunnelSubdomainHosts(tunnel, subdomains)].join(' ')}`
+}
+
+export function renderTunnelProxyPac(
+  tunnels: readonly SshTunnel[],
+  subdomains: readonly string[] = [],
+): string {
   return `function FindProxyForURL(url, host) {\n${tunnels
-    .map(
-      (tunnel) =>
-        `  if (shExpMatch(host, ${JSON.stringify(tunnel.name)})) return ${JSON.stringify(`SOCKS5 127.0.0.1:${tunnel.socksPort}`)};`,
-    )
+    .flatMap((tunnel) => {
+      const proxy = JSON.stringify(`SOCKS5 127.0.0.1:${tunnel.socksPort}`)
+      return [
+        `  if (shExpMatch(host, ${JSON.stringify(tunnel.name)})) return ${proxy};`,
+        ...(subdomains.length
+          ? [`  if (shExpMatch(host, ${JSON.stringify(`*.${tunnel.name}`)})) return ${proxy};`]
+          : []),
+      ]
+    })
     .join('\n')}\n  return "DIRECT";\n}\n`
 }
