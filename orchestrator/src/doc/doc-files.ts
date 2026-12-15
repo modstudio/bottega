@@ -10,6 +10,8 @@ import {
   type DocStatus,
   normalizeDocAudiences,
 } from '../../../shared/docs.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { type Doc, validDocScope } from './doc-read-store.ts'
 import { importedDocDelivery } from './doc-write-allowed.ts'
 
@@ -55,8 +57,12 @@ function unsafeDocPathPart(value: string): boolean {
 export function docFileRelativePath(doc: DocFileAddress): string {
   const subject = doc.subject ?? NULL_SUBJECT_DIRECTORY
   if (unsafeDocPathPart(subject) || unsafeDocPathPart(doc.slug)) {
-    throw new Error(
-      `refusing doc file path for scope ${JSON.stringify(doc.scope)}, subject ${JSON.stringify(doc.subject)}, slug ${JSON.stringify(doc.slug)}: subject and slug must be relative with no .. segment`,
+    throw new RefusalError(
+      refusal(
+        'doc.file-path-unsafe',
+        `refusing doc file path for scope ${JSON.stringify(doc.scope)}, subject ${JSON.stringify(doc.subject)}, slug ${JSON.stringify(doc.slug)}: subject and slug must be relative with no .. segment`,
+        { kind: 'edit', text: 'use a subject and slug that are relative with no .. segment' },
+      ),
     )
   }
   return join(doc.scope, subject, `${doc.slug}${DOC_FILE_SUFFIX}`)

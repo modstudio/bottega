@@ -3,7 +3,9 @@
 
 import { parseRecordSpaceMemberships } from '../../../shared/record-space-membership.ts'
 import { resolveRecordSpaceOwnerDestination } from '../../../shared/record-space-owner-destination.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
+import { RefusalError } from '../refusal-error.ts'
 import type { DocWriteSpace, DocWriteTarget } from './doc-authoritative-read.ts'
 
 export async function resolveDocWriteSpace(
@@ -23,6 +25,12 @@ export async function resolveDocWriteSpace(
 
 export function hostedDocWriteDestination(target: DocWriteTarget, address: string) {
   if (target.doc && !target.spaceId)
-    throw new Error(`refusing hosted write for ${address}: the read target names no space`)
+    throw new RefusalError(
+      refusal(
+        'doc.hosted-write-no-space',
+        `refusing hosted write for ${address}: the read target names no space`,
+        { kind: 'edit', text: `read ${address} from a hosted space, then retry the write` },
+      ),
+    )
   return target.spaceId
 }

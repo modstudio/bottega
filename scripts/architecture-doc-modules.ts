@@ -30,8 +30,14 @@ export const docModules: DocModule[] = [
   module('orchestrator/src/doc/doc-write-space.ts', [
     '../../../shared/record-space-membership.ts',
     '../../../shared/record-space-owner-destination.ts',
+    '../../../shared/refusal.ts',
     '../record/record-api-client.ts',
+    '../refusal-error.ts',
     './doc-authoritative-read.ts',
+  ]),
+  module('orchestrator/src/doc/doc-write-refusals.ts', [
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/doc/doc-write-miss.ts', [
     '../../../shared/brand.ts',
@@ -64,8 +70,11 @@ export const docModules: DocModule[] = [
   module('orchestrator/src/doc/doc-write-tree.ts', [
     'node:fs',
     '../../../shared/git.ts',
+    '../../../shared/refusal.ts',
     '../project/projects.ts',
+    '../refusal-error.ts',
     './doc-write-allowed.ts',
+    './doc-write-refusals.ts',
   ]),
   module('orchestrator/src/doc/context-cursor-warning-decision.ts', [
     '../../../shared/brand.ts',
@@ -320,6 +329,8 @@ export const docModules: DocModule[] = [
   module('orchestrator/src/doc/doc-hosted-client.ts', [
     '../../../shared/record-id.ts',
     '../../../shared/record-write-space.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
     '../database/db.ts',
     '../project/projects.ts',
     '../project-space-cache.ts',
@@ -374,6 +385,8 @@ export const docModules: DocModule[] = [
     'node:fs',
     'node:path',
     '../../../shared/docs.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
     './doc-read-store.ts',
     './doc-write-allowed.ts',
   ]),
@@ -417,7 +430,9 @@ export const docModules: DocModule[] = [
   module('orchestrator/src/doc/local-doc-tree-service.ts', [
     '../../../shared/brand.ts',
     '../../../shared/docs.ts',
+    '../../../shared/refusal.ts',
     '../database/db.ts',
+    '../refusal-error.ts',
     './doc-audiences-codec.ts',
     './doc-read-store.ts',
     './doc-tree-rules.ts',

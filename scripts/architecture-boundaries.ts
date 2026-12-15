@@ -199,7 +199,13 @@ export const importBoundaries: ImportBoundary[] = [
   boundary(
     'canon-hydrate-boundary',
     'orchestrator/src/canon/canon-hydrate.ts',
-    ['node:path', './canon-lint.ts', './codex-project-doc.ts', './user-canon-home.ts'],
+    [
+      'node:path',
+      './canon-lint.ts',
+      './canon-refusals.ts',
+      './codex-project-doc.ts',
+      './user-canon-home.ts',
+    ],
     'Keep canon hydration planning pure and independent of filesystems, stores, commands, and processes.',
   ),
   boundary(

@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import type { RecordWriteOwner } from '../../../shared/record-write-space.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { db } from '../database/db.ts'
 import { projectRowByName } from '../project/projects.ts'
 import { cachedProjectSpace } from '../project-space-cache.ts'
@@ -13,6 +14,7 @@ import {
   recordApiClient,
 } from '../record/record-api-client.ts'
 import { recordWriteDestination } from '../record/record-write-destination.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { docWriteProjectName } from './doc-write-allowed.ts'
 
 type BindWriteDestination<Method> = Method extends (
@@ -59,8 +61,12 @@ function assertFullBodyWrite(value: unknown): void {
         (candidate as Record<string, unknown>).bodyTrimmed === true,
     )
   ) {
-    throw new Error(
-      'refusing to write a frontmatter-only document row; read the full document body, then retry',
+    throw new RefusalError(
+      refusal(
+        'doc.hosted-frontmatter-only-write',
+        'refusing to write a frontmatter-only document row',
+        { kind: 'edit', text: 'read the full document body, then retry the write' },
+      ),
     )
   }
 }
@@ -175,9 +181,16 @@ export async function readHostedUserSettingsDocuments(): Promise<{
   ])
   const unreadable = [...settings.unreadable, ...canon.unreadable]
   if (unreadable.length > 0) {
-    throw new Error(
-      'refusing settings apply: hosted personal document rows could not be read: ' +
-        unreadable.map(({ id, reason }) => `${id}: ${reason}`).join('; '),
+    throw new RefusalError(
+      refusal(
+        'doc.settings-apply-unreadable-rows',
+        'refusing settings apply: hosted personal document rows could not be read: ' +
+          unreadable.map(({ id, reason }) => `${id}: ${reason}`).join('; '),
+        {
+          kind: 'edit',
+          text: 'make the listed hosted document rows readable, then run settings apply again',
+        },
+      ),
     )
   }
   return { settings: settings.items, canon: canon.items }
