@@ -285,7 +285,8 @@ export function machineEnvironmentSource(
   key: MachineConfigKey,
   env: ConfigEnvironment = process.env,
 ): string | undefined {
-  const name = MACHINE_CONFIG[key].environment
+  const entry: MachineConfigEntry = MACHINE_CONFIG[key]
+  const name = entry.environment
   return name && env[name] !== undefined ? name : undefined
 }
 

@@ -17,8 +17,9 @@ import {
   isDisplayTimezone,
   isMachineConfigKey,
   listMachineAutonomy,
-  machineEnvironmentSource,
   type MachineConfigKey,
+  machineEnvironmentSource,
+  machineValueSourceLabel,
   type ResolvedMachineConfigEntry,
   resolvedMachineEntry,
   setMachineAutonomy,
@@ -174,7 +175,12 @@ export async function getConfigEntry(
         throw new Error(
           `machine.toml has no value for ${key}; write it with \`${configEntryPolicy.setRemedy(key, 'machine')}\``,
         )
-      return { key, value: row.value, home, source: 'machine.toml' }
+      return {
+        key,
+        value: row.value,
+        home,
+        source: machineValueSourceLabel({ kind: 'machine-file' }),
+      }
     }
     const machineKey = key as MachineConfigKey
     const { scope: _scope, ...resolved } = resolvedMachineEntry(machineKey, env)

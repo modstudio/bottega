@@ -388,7 +388,7 @@ async function setSettingName(
     { destination, spaceSlug: options.space },
   )
   ports.present(JSON.stringify(written.row))
-  if (written.shadowedBy)
+  if ('shadowedBy' in written && written.shadowedBy)
     ports.warn(
       `warning: ${written.shadowedBy} overrides ${route.key} for this process; the stored value was written but is shadowed`,
     )
