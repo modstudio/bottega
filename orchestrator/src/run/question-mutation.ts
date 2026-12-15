@@ -20,6 +20,7 @@ import {
 } from '../question-store/question-store-read.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { rulingActor } from './question-vocabulary.ts'
+import { requireSelfDeclaredAllowed } from './ruling-attribution.ts'
 import { adoptedMutationReason } from './run-authority.ts'
 import {
   joinMutationReason,
@@ -252,6 +253,7 @@ export async function answerWorkflowQuestion(
     at: string
     actor: string | null
     fromOperator: boolean
+    forOverride?: string | null
     personName: string | null
     channel: 'cli' | 'mcp' | 'ui'
     adoptionReason?: string | null
@@ -264,6 +266,7 @@ export async function answerWorkflowQuestion(
     throw new Error(
       `question ${input.questionId} was not found; check the identifier with ${PLATFORM_SLUG} question inbox --all`,
     )
+  if (input.channel !== 'ui') requireSelfDeclaredAllowed(input.fromOperator)
   const expected = input.expect ?? 'open'
   if (
     row.workflow_cursor_record_id !== input.cursorId ||
@@ -288,6 +291,7 @@ export async function answerWorkflowQuestion(
       answeredBy: rulingActor(input.fromOperator, input.actor),
       answeredByName: input.personName,
       answererKind: input.fromOperator ? 'operator' : 'agent',
+      answerOverrideCode: input.fromOperator ? (input.forOverride ?? null) : null,
       answerChannel: input.channel,
     },
   })
@@ -301,6 +305,7 @@ export async function answerClosedWorkflowQuestion(
     cursorId: string
     ruling: string
     fromOperator: boolean
+    forOverride?: string | null
     channel: 'cli' | 'mcp' | 'ui'
   },
   database: Database = db(),

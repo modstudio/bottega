@@ -112,6 +112,8 @@ export const mcpModules: McpModule[] = [
     './mcp.ts',
   ]),
   module('orchestrator/src/mcp/mcp-workflow-context-tools.ts', [
+    // Validates the for_override code against the passable override codes.
+    '../refusal-override/refusal-override-policy.ts',
     '@modelcontextprotocol/server',
     'zod',
     '../../../shared/record-shape.ts',
@@ -168,6 +170,8 @@ export const mcpModules: McpModule[] = [
     '../../../shared/bounded-process.ts',
   ]),
   module('orchestrator/src/mcp/mcp-operator-tools.ts', [
+    // Validates the for_override code against the passable override codes.
+    '../refusal-override/refusal-override-policy.ts',
     '@modelcontextprotocol/sdk/server/mcp.js',
     'zod',
     '../../../shared/docs.ts',

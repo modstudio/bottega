@@ -42,6 +42,7 @@ export const questionValues = (
   answeredByName: text(row.answeredByName),
   answererKind: text(row.answererKind),
   answerChannel: text(row.answerChannel),
+  answerOverrideCode: text(row.answerOverrideCode),
   awaitingOperatorAt: nullableRecordDate(row.awaitingOperatorAt),
   relayedBy: text(row.relayedBy),
   overturnedAt: nullableRecordDate(row.overturnedAt),

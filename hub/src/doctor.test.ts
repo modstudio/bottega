@@ -56,7 +56,7 @@ describe(`${PLATFORM_SLUG} machine doctor`, () => {
         platform: 'darwin',
         machineLevel: 'full',
       })
-      expect(lines.some((line) => /^collect slow   pass — \d+s old$/.test(line))).toBeTrue()
+      expect(lines.some((line) => /^collect slow {3}pass — \d+s old$/.test(line))).toBeTrue()
     })
   })
 

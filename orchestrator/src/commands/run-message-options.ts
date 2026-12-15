@@ -20,6 +20,7 @@ export const answerCommandDefinition = (program: Command): Command =>
     .option('--record-only', 'record the ruling without resuming the run')
     .option('--from-operator', 'attribute the ruling to the operator')
     .option('--from-operator-q<id>', 'attribute only question <id> to the operator')
+    .option('--for-override <code>', 'bind the user ruling to the override code it was given for')
     .option('--channel <value>', 'record the channel that supplied the ruling')
     .option('--json', 'write the answer result as JSON')
 

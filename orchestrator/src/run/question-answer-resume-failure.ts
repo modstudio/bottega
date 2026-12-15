@@ -52,6 +52,7 @@ export async function restoreOpenQuestionsAfterResumeFailure(
         answeredByName: null,
         answererKind: null,
         answerChannel: null,
+        answerOverrideCode: null,
         awaitingOperatorAt: q.awaiting_operator_at,
       },
     })

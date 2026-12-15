@@ -59,7 +59,7 @@ async function sendTrackerTaskStage(
   sendOptions: ReturnType<typeof hostedTaskChangeSendOptions>,
   options?: HostedTaskWriteOptions,
 ) {
-  let taskChanges = changed.map(trackerGuardedChange)
+  const taskChanges = changed.map(trackerGuardedChange)
   const retried = new Set<string>()
   while (true) {
     try {

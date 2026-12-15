@@ -96,6 +96,7 @@ export const HOSTED_SECRET_EXCLUSIONS = {
       'answered_by_kind',
       'answerer_kind',
       'answer_channel',
+      'answer_override_code',
       'filed_as',
       'filed_ref',
       'jev_model',

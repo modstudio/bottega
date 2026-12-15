@@ -57,6 +57,7 @@ export async function ruleWorkflow(
   context: WorkflowCursorContext,
   database: Database = writableDb(),
   cursor?: number,
+  forOverride: string | null = null,
 ): Promise<{ summary: string; questionId: number; cursorRecordId: string }> {
   if (ruling?.trim())
     await assertOrchestratorProse([{ field: 'ruling text', text: ruling, prior: null }])
@@ -129,6 +130,7 @@ export async function ruleWorkflow(
     ruling: ruling.trim(),
     actor,
     fromOperator,
+    forOverride,
     channel,
     adoptionReason,
     at,
@@ -145,6 +147,7 @@ async function applyWorkflowRulingLocally(input: {
   ruling: string
   actor: string | null
   fromOperator: boolean
+  forOverride: string | null
   channel: 'cli' | 'mcp'
   adoptionReason: string | null
   at: string
@@ -162,6 +165,7 @@ async function applyWorkflowRulingLocally(input: {
       at: input.at,
       actor: input.actor,
       fromOperator: input.fromOperator,
+      forOverride: input.forOverride,
       personName: resolvedRulingPersonName(input.fromOperator),
       channel: input.channel,
       adoptionReason: input.adoptionReason,

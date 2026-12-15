@@ -1938,6 +1938,14 @@
       "tag": "0251_board_relay_attempt",
       "breakpoints": true,
       "compatibility": "additive"
+    },
+    {
+      "idx": 252,
+      "version": "6",
+      "when": 1794758400026,
+      "tag": "0252_question_answer_override_code",
+      "breakpoints": true,
+      "compatibility": "additive"
     }
   ]
 }

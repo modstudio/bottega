@@ -163,6 +163,7 @@ export function listingQuestion(q: Record<string, unknown>) {
     asked_via: AskedVia | null
     answerer_kind: AnswererKind | null
     answer_channel: AnswerChannel | null
+    answer_override_code?: string | null
     overturned_at: string | null
     closed_at: string | null
     close_reason: string | null
@@ -178,6 +179,7 @@ export function listingQuestion(q: Record<string, unknown>) {
     asked_via: question.asked_via ?? null,
     answerer_kind: question.answerer_kind ?? null,
     answer_channel: question.answer_channel ?? null,
+    answer_override_code: question.answer_override_code ?? null,
     overturned_at: question.overturned_at ?? null,
     closed_at: question.closed_at ?? null,
     close_reason: question.close_reason ?? null,

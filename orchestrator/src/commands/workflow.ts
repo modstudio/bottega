@@ -476,6 +476,7 @@ function registerWorkflowRulings({
       .option('--project <value>', 'select this registered project')
       .option('--ruling <value>', 'supply the ruling text')
       .option('--from-operator', 'mark the ruling as supplied by the operator')
+      .option('--for-override <code>', 'bind the user ruling to the override code it was given for')
       .addOption(collectedOption('--arg <value>', 'supply a workflow argument as name=value')),
   )
     .allowExcessArguments(false)

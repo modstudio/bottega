@@ -5,7 +5,7 @@
 // scripts/quality/override-paths.json and may only shrink.
 //
 // Declared as NOT override-shaped, so never matched: plain `--force` (destructive confirmation),
-// `--operator` and `--from-operator` (attribution). Override-shaped means a name matching
+// `--operator`, `--from-operator` and `--for-override` (attribution). Override-shaped means a name matching
 // OVERRIDE_SHAPE after an MCP snake_case key is turned into kebab-case.
 //
 // The vocabulary in shared/override-vocabulary.ts is the one definition of the flags, the removed
@@ -40,6 +40,8 @@ const OVERRIDE_COMMAND_FILES: readonly string[] = [
   'orchestrator/src/commands/removed-pr-commands.ts',
 ]
 const OVERRIDE_SHAPE = /override|bypass|allow-|force-/
+/** `--for-override` (MCP `for_override`) records which code a user's ruling was given for; it passes nothing, so it is attribution, not an override path. */
+const BINDING_NAMES: ReadonlySet<string> = new Set(['for-override', 'for_override'])
 /** Identifiers of removed client-supplied bypass strings; none may reappear outside the removed-flag registry. */
 const REMOVED_BYPASS_IDENTIFIERS: ReadonlySet<string> = new Set(['forceInject'])
 
@@ -115,7 +117,9 @@ function nameFinding(
   node: ts.Node,
   name: string,
 ): OverridePathFinding[] {
-  return OVERRIDE_SHAPE.test(name) ? [{ file, line: lineOf(source, node), name }] : []
+  return OVERRIDE_SHAPE.test(name) && !BINDING_NAMES.has(name.replace(/^--/, ''))
+    ? [{ file, line: lineOf(source, node), name }]
+    : []
 }
 
 function overrideCommandFinding(
