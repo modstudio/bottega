@@ -14,6 +14,8 @@ export const RECORD_SPACE_AGENTS_ROUTE = '/v1/space-agents'
 export const RECORD_CONTEXT_ITEM_HOLDERS_ROUTE = '/v1/context-items/holders'
 export const CONTEXT_ITEM_HOLDER_BATCH_LIMIT = 100
 
+export const recordPathSegment = (id: string): string => encodeURIComponent(id)
+
 export type RecordRequestDestination = { destinationSpaceId?: string }
 export type RecordWriteDestination = { destinationSpaceId: string }
 export type RecordApiAuthentication = {

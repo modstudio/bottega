@@ -71,6 +71,40 @@ test('an absent addressed hosted reference raises the recognized missing-doc err
   expect(isMissingHostedDoc(cause)).toBe(true)
 })
 
+test('an unreadable addressed hosted reference refuses instead of reporting absence', async () => {
+  const memory = createMemoryRecordApiClient()
+  installRecordApiClient({
+    ...memory,
+    whoami: async () => ({
+      user: { id: 'user-a' },
+      activeSpaceId: 'personal-space',
+      personalSpaceId: 'personal-space',
+      memberships: [],
+    }),
+    listDocs: async () => ({
+      items: [],
+      unreadable: [{ id: 'unreadable-doc-id', reason: 'invalid source_files' }],
+      nextCursor: null,
+    }),
+  })
+
+  const cause = await readHostedDocReference('settings/_/broken').catch((error) => error)
+  expect(isMissingHostedDoc(cause)).toBe(false)
+  expect(cause).toMatchObject({
+    message: expect.stringContaining('unreadable-doc-id: invalid source_files'),
+    refusalDetail: {
+      code: 'doc.hosted-reference-unreadable-row',
+      condition: expect.any(String),
+      remedies: [
+        {
+          kind: 'edit',
+          text: 'make the listed hosted document row readable, then retry the command',
+        },
+      ],
+    },
+  })
+})
+
 test('a project-addressed document client omits the destination only for cross-space lists', async () => {
   upsertProject({
     recordId: newRecordId(),

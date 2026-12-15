@@ -13,6 +13,7 @@ import {
   CONTEXT_ITEM_HOLDER_BATCH_LIMIT,
   RECORD_CONTEXT_ITEM_HOLDERS_ROUTE,
   RECORD_CONTEXT_ITEMS_ROUTE,
+  recordPathSegment,
 } from './record-api-client-paths.ts'
 import type { RecordContextItem, RecordContextItemInput } from './record-context-items.ts'
 
@@ -74,7 +75,7 @@ export function recordContextItemClient(request: RecordClientRequest): RecordCon
         ...destination,
       }),
     deleteContextItem: (id, input, destination) =>
-      request(`${RECORD_CONTEXT_ITEMS_ROUTE}/${id}`, {
+      request(`${RECORD_CONTEXT_ITEMS_ROUTE}/${recordPathSegment(id)}`, {
         method: 'DELETE',
         body: JSON.stringify(input),
         ...destination,

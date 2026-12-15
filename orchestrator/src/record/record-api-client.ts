@@ -57,6 +57,7 @@ import {
   type RecordProjectSubjectMethod,
   type RecordRequestDestination,
   type RecordWriteDestination,
+  recordPathSegment,
   subjectMutationBody,
 } from './record-api-client-paths.ts'
 import { type RecordPortClient, recordPortClient } from './record-api-client-port.ts'
@@ -742,13 +743,11 @@ async function listDocRevisionsRequest(
   request: RecordClientRequest = recordApiRequest,
 ): Promise<Record<string, unknown>[]> {
   const body = await request<{ items?: Record<string, unknown>[] }>(
-    `/v1/docs/${recordPathId(id)}/revisions`,
+    `/v1/docs/${recordPathSegment(id)}/revisions`,
     destination,
   )
   return Array.isArray(body) ? body : (body.items ?? [])
 }
-
-const recordPathId = (id: string): string => encodeURIComponent(id)
 
 export function authenticatedRecordApiClient(
   authentication: RecordApiAuthentication,
@@ -836,7 +835,8 @@ const recordPublicDocClient = (
   origin: () => string = recordApiBaseUrl,
 ): Pick<RecordApiClient, 'listPublicDocs' | 'getPublicDoc' | 'searchPublicDocs'> => ({
   listPublicDocs: () => publicRequest('/public/v1/docs', transport, origin),
-  getPublicDoc: (id) => publicRequest(`/public/v1/docs/${recordPathId(id)}`, transport, origin),
+  getPublicDoc: (id) =>
+    publicRequest(`/public/v1/docs/${recordPathSegment(id)}`, transport, origin),
   searchPublicDocs: (query) =>
     publicRequest(`/public/v1/docs/search?${new URLSearchParams({ q: query })}`, transport, origin),
 })
@@ -864,9 +864,9 @@ const recordDocReadClient = (
     const suffix = search.toString()
     return request(`/v1/docs${suffix ? `?${suffix}` : ''}`, destination)
   },
-  getDoc: (id, destination) => request(`/v1/docs/${recordPathId(id)}`, destination),
+  getDoc: (id, destination) => request(`/v1/docs/${recordPathSegment(id)}`, destination),
   getDocRevision: (id, destination) =>
-    request(`/v1/doc-revisions/${recordPathId(id)}`, destination),
+    request(`/v1/doc-revisions/${recordPathSegment(id)}`, destination),
   listRevisions: (id, destination) => listDocRevisionsRequest(id, destination, request),
 })
 
@@ -906,24 +906,27 @@ const recordDocWriteClient = (
       ...destination,
     }),
   deleteDoc: (id, input, destination) =>
-    request(`/v1/docs/${recordPathId(id)}`, {
+    request(`/v1/docs/${recordPathSegment(id)}`, {
       method: 'DELETE',
       body: JSON.stringify(input),
       ...destination,
     }).then(ids),
   consumeDoc: async (id, input, destination) => {
-    const body = await request<Record<string, unknown>>(`/v1/docs/${recordPathId(id)}/consume`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-      ...destination,
-    })
+    const body = await request<Record<string, unknown>>(
+      `/v1/docs/${recordPathSegment(id)}/consume`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+        ...destination,
+      },
+    )
     return {
       ...ids(body),
       alreadyConsumed: Boolean(body.alreadyConsumed),
     }
   },
   restoreDoc: (id, input, destination) =>
-    request(`/v1/docs/${recordPathId(id)}/restore`, {
+    request(`/v1/docs/${recordPathSegment(id)}/restore`, {
       method: 'POST',
       body: JSON.stringify(input),
       ...destination,
@@ -952,13 +955,13 @@ const recordProjectSubjectClient = (
   addProjectSubject: (input, destination) =>
     request('/v1/subjects', { method: 'PUT', body: JSON.stringify(input), ...destination }),
   renameProjectSubject: (input, destination) =>
-    request(`/v1/subjects/${recordPathId(input.id)}/rename`, {
+    request(`/v1/subjects/${recordPathSegment(input.id)}/rename`, {
       method: 'POST',
       body: subjectMutationBody(input, { name: input.name }),
       ...destination,
     }),
   defineProjectSubject: (input, destination) =>
-    request(`/v1/subjects/${recordPathId(input.id)}/define`, {
+    request(`/v1/subjects/${recordPathSegment(input.id)}/define`, {
       method: 'POST',
       body: subjectMutationBody(input, { definition: input.definition }),
       ...destination,
@@ -970,7 +973,7 @@ const recordProjectSubjectClient = (
       ...destination,
     }),
   retireProjectSubject: (input, destination) =>
-    request(`/v1/subjects/${recordPathId(input.id)}/retire`, {
+    request(`/v1/subjects/${recordPathSegment(input.id)}/retire`, {
       method: 'POST',
       body: JSON.stringify({ project: input.project, projectId: input.projectId }),
       ...destination,
