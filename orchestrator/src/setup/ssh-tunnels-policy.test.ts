@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { launchdServicePath, systemdServicePath } from '../../../shared/service-path.ts'
+import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import {
   automaticProxyActions,
   parseTunnels,
@@ -63,18 +65,19 @@ test('derives unit identities and renders both supervisor definitions', () => {
   expect(plist).toContain('<integer>30</integer>')
 })
 
-test('PAC supervisor definitions include the user-local executable path', () => {
+test('PAC supervisor definitions carry the shared service path and setup state root', () => {
   const home = '/Users/operator & co'
+  const stateRoot = '/state/operator & co'
   const argv = [`/checkout/bin/${PLATFORM_SLUG}`, 'machine', 'tunnels', 'serve-pac']
 
-  const systemd = renderTunnelPacSystemdUnit(argv, home)
-  expect(systemd).toContain(
-    'Environment="PATH=/usr/bin:/bin:/usr/sbin:/sbin:/Users/operator & co/.local/bin"',
-  )
+  const systemd = renderTunnelPacSystemdUnit(argv, home, stateRoot)
+  expect(systemd).toContain(`Environment="PATH=${systemdServicePath(home)}"`)
+  expect(systemd).toContain(`Environment="${STATE_HOME_ENV}=${stateRoot}"`)
 
-  const launchd = renderTunnelPacLaunchdPlist(argv, home)
+  const launchd = renderTunnelPacLaunchdPlist(argv, home, stateRoot)
+  expect(launchd).toContain(`<string>${launchdServicePath(home).replace('&', '&amp;')}</string>`)
   expect(launchd).toContain(
-    '<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/Users/operator &amp; co/.local/bin</string>',
+    `<key>${STATE_HOME_ENV}</key>\n    <string>/state/operator &amp; co</string>`,
   )
 })
 

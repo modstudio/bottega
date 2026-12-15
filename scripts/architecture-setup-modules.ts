@@ -536,7 +536,11 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
   {
     name: 'ssh-tunnels-policy-boundary',
     file: 'orchestrator/src/setup/ssh-tunnels-policy.ts',
-    allowed: ['../../../shared/brand.ts'],
+    allowed: [
+      '../../../shared/brand.ts',
+      '../../../shared/service-path.ts',
+      '../../../shared/state-directory.ts',
+    ],
     typeOnlyAllowed: [],
     reason: 'Keep declared SSH tunnel parsing and rendering pure within the setup concern.',
   },

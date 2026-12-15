@@ -103,6 +103,7 @@ async function reconcileSystemd(desired: boolean, deps: PacDependencies): Promis
   const rendered = renderTunnelPacSystemdUnit(
     [...deps.platformArgv, 'machine', 'tunnels', 'serve-pac'],
     deps.home,
+    deps.stateRoot,
   )
   const current = await readIfPresent(target)
   const loaded = deps.loaded('systemd', TUNNEL_PAC_SYSTEMD_UNIT)
@@ -137,6 +138,7 @@ async function reconcileLaunchd(desired: boolean, deps: PacDependencies): Promis
   const rendered = renderTunnelPacLaunchdPlist(
     [...deps.platformArgv, 'machine', 'tunnels', 'serve-pac'],
     deps.home,
+    deps.stateRoot,
   )
   const current = await readIfPresent(target)
   if (current === rendered && loaded) return false
