@@ -15,6 +15,17 @@ export const canonModules: CanonModule[] = [
   ...canonMirrorDecisionBoundarySpecs.map((spec) =>
     module(spec.file, [...spec.allowed, ...spec.typeOnlyAllowed]),
   ),
+  module('orchestrator/src/canon/canon-refusals.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
+    './canon-empty-store-refusal.ts',
+  ]),
+  module('orchestrator/src/canon/user-canon-home-refusals.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
+  ]),
   module('orchestrator/src/canon/canon-mirror-pull-request.ts', ['./canon-mirror-port.ts']),
   module('orchestrator/src/canon/canon-mirror-port.ts', [
     '../close/close-out.ts',

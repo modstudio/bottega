@@ -32,7 +32,6 @@ import {
 } from './canon.ts'
 import { applyHydration } from './canon-apply.ts'
 import { auditRepositoryCanon, type CanonAuditResult } from './canon-audit.ts'
-import { EMPTY_PROJECT_CANON_STORE_REFUSAL } from './canon-empty-store-refusal.ts'
 import { canonGitRoot, collectCanonLintInput, collectCanonTree } from './canon-files.ts'
 import {
   composeCanonRows,
@@ -51,6 +50,14 @@ import {
 } from './canon-lint.ts'
 import { HARNESS_NAMES, type HarnessName, type LoadPlan, planHarnessLoad } from './canon-load.ts'
 import { gatherHarnessLoadFacts, gatherWorkerHarnessLoadFacts } from './canon-load-files.ts'
+import {
+  canonHydrateEmptyProjectStoreRefusal,
+  canonHydrateMainCheckoutRefusal,
+  canonImportEmptySetRefusal,
+  canonImportFindingsRefusal,
+  canonImportNoRowsRefusal,
+  canonImportRenderedDiffersRefusal,
+} from './canon-refusals.ts'
 import { storedRepositoryCanonRows } from './canon-stored-rows.ts'
 import { userCanonLint } from './canon-write-gate.ts'
 import { userCanonHydrateCommand, userCanonImportCommand } from './user-canon-commands.ts'
@@ -167,16 +174,14 @@ async function projectCanonImportPlan(
     .filter((file) => file.symlinkTarget === undefined && classifyCanonFile(file) !== null)
     .map(({ path, text }) => ({ slug: path, body: text }))
   if (renderedRows.length === 0) {
-    throw new Error(`refusing canon import: no canon rows found under --cwd ${requestedCwd}`)
+    throw canonImportNoRowsRefusal(requestedCwd)
   }
   const global = await listDocs({ scope: 'canon', subject: null, status: 'current' })
   const globalBySlug = new Map(global.map((row) => [row.slug, row]))
   for (const row of renderedRows) {
     const globalRow = globalBySlug.get(row.slug)
     if (globalRow && globalRow.body !== row.body) {
-      throw new Error(
-        `refusing canon import: rendered ${row.slug} differs from canon/_/${row.slug}; edit the global canon row`,
-      )
+      throw canonImportRenderedDiffersRefusal(row.slug)
     }
   }
   const rows = renderedRows.filter((row) => !globalBySlug.has(row.slug))
@@ -256,8 +261,9 @@ async function canonImportCommand(
     presentation.log(`would import ${rows.length} canon rows, remove ${plan.deletionSlugs.length}`)
     return
   }
-  if (plan.refusal === 'empty') throw new Error('refusing canon import: desired canon set is empty')
-  if (plan.refusal === 'findings') throw new Error(canonFindingsRefusal(plan.findings)!)
+  if (plan.refusal === 'empty') throw canonImportEmptySetRefusal('project')
+  if (plan.refusal === 'findings')
+    throw canonImportFindingsRefusal(canonFindingsRefusal(plan.findings)!)
 
   const imported = await importCanon({
     address: { kind: 'project', subject: project.name, projectId: project.recordId },
@@ -299,11 +305,7 @@ async function canonHydrateCommand(
       dryRun: flags.has('dry-run'),
     })
   ) {
-    throw new Error(
-      `refusing to hydrate registered main checkout ${project.path}\n` +
-        'invariant: canon hydration writes a disposable project tree, never the main checkout\n' +
-        'cleared by: pass --cwd for a worktree',
-    )
+    throw canonHydrateMainCheckoutRefusal(project.path)
   }
   const rows = await canonRows(project.name)
   const plan = planHydration({
@@ -326,7 +328,7 @@ async function canonHydrateCommand(
       deleteCount: plan.deletes.length,
     })
   ) {
-    throw new Error(`refusing canon hydrate: ${EMPTY_PROJECT_CANON_STORE_REFUSAL}`)
+    throw canonHydrateEmptyProjectStoreRefusal()
   }
   applyHydration(root, plan)
   presentation.log(`hydrated ${count} paths`)

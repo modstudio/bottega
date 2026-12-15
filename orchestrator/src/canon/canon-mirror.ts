@@ -51,7 +51,6 @@ import {
 } from '../worktree/worktree-attribution.ts'
 import { attributeWorktree } from '../worktree/worktree-create.ts'
 import { applyHydration } from './canon-apply.ts'
-import { EMPTY_PROJECT_CANON_STORE_REFUSAL } from './canon-empty-store-refusal.ts'
 import { collectCanonLintInput, collectCanonTreeAtRef } from './canon-files.ts'
 import { emptyStoreHydrationRefusal, hydrationDrift, planHydration } from './canon-hydrate.ts'
 import { introducedCanonFindings, lintCanon } from './canon-lint.ts'
@@ -72,6 +71,14 @@ import {
   canonMirrorCommitBody,
   revisionRows,
 } from './canon-mirror-revisions.ts'
+import {
+  canonHydrateEmptyProjectStoreRefusal,
+  canonMirrorBranchUnownedRefusal,
+  canonMirrorLandingMovedRefusal,
+  canonMirrorPullRequestForeignRefusal,
+  canonMirrorWorktreeNoBranchRefusal,
+  canonMirrorWorktreeUnownedRefusal,
+} from './canon-refusals.ts'
 
 export type { CanonMirrorPort } from './canon-mirror-port.ts'
 
@@ -419,12 +426,9 @@ function releaseOwnedLeftover(
     ownership !== 'owned' ||
     !owners.some((r) => r.record_id === markerRun.record_id)
   ) {
-    throw new Error(
-      'refusing unowned canon mirror worktree .claude/worktrees/canon-mirror; it was left intact',
-    )
+    throw canonMirrorWorktreeUnownedRefusal()
   }
-  if (!markerRun.branch || !markerRun.base_commit)
-    throw new Error('refusing owned canon mirror worktree with no recorded branch or base')
+  if (!markerRun.branch || !markerRun.base_commit) throw canonMirrorWorktreeNoBranchRefusal()
   const remoteTip = port.remoteBranchTip(project, markerRun.branch)
   const dirty = port.treeDirty(path)
   const unpushedCommitCount = port.unpushedCommitCount(
@@ -462,8 +466,11 @@ function proveLocalBranchOwnership(
 ): void {
   if (tip === null) return
   if (previous && (tip === previous.tip || tip === previous.base)) return
-  throw new Error(
-    `refusing unowned local branch ${branch} at ${tip}; expected prior canon-mirror tip ${previous?.tip ?? 'none'} or base ${previous?.base ?? 'none'}; it was left intact`,
+  throw canonMirrorBranchUnownedRefusal(
+    branch,
+    tip,
+    previous?.tip ?? 'none',
+    previous?.base ?? 'none',
   )
 }
 function settleReleasedBranch(runId: string, branch: string): void {
@@ -546,7 +553,7 @@ function recordPushedTip(runId: string, commit: string): void {
 
 function refuseEmptyStoreHydration(projectRowCount: number, deleteCount: number): void {
   if (emptyStoreHydrationRefusal({ projectRowCount, deleteCount }))
-    throw new Error(EMPTY_PROJECT_CANON_STORE_REFUSAL)
+    throw canonHydrateEmptyProjectStoreRefusal()
 }
 
 type MirrorPublicationInput = {
@@ -693,8 +700,10 @@ function finishPullRequestPublication(
       existing.baseRef !== trunk ||
       (existing.headSha !== previous?.tip && existing.headSha !== commit))
   ) {
-    throw new Error(
-      `refusing foreign pull request ${existing.number}: expected ${branch} -> ${trunk} at ${previous?.tip ?? commit} or ${commit}, found ${existing.headRef} -> ${existing.baseRef} at ${existing.headSha}`,
+    throw canonMirrorPullRequestForeignRefusal(
+      existing.number,
+      `${branch} -> ${trunk} at ${previous?.tip ?? commit} or ${commit}`,
+      `${existing.headRef} -> ${existing.baseRef} at ${existing.headSha}`,
     )
   }
   const bodyDir = mkdtempSync(join(tmpdir(), 'canon-mirror-pr-'))
@@ -728,8 +737,7 @@ function finishPullRequestPublication(
       }
     }
     // Re-read immediately before merge. gh cannot bind the base SHA atomically.
-    if (port.remoteTrunkTip(project, trunk) !== base)
-      throw new Error('refusing merge because the landing branch moved after checks')
+    if (port.remoteTrunkTip(project, trunk) !== base) throw canonMirrorLandingMovedRefusal()
     port.merge(path, pr.number, commit)
     setRunTerminal(runId, started)
     return { project: project.name, failed: false, text: `merged, ${pr.url}${lintWarnings}` }

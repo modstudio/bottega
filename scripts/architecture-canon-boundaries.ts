@@ -98,6 +98,25 @@ const canonEditGuardBoundarySpecs: ImportBoundary[] = [
 
 const canonEmptyStoreRefusalBoundarySpecs: ImportBoundary[] = [
   {
+    name: 'canon-refusals-boundary',
+    file: `${source}canon-refusals.ts`,
+    allowed: [
+      'shared/brand.ts',
+      'shared/refusal.ts',
+      'orchestrator/src/refusal-error.ts',
+      `${source}canon-empty-store-refusal.ts`,
+    ],
+    typeOnlyAllowed: [],
+    reason: 'Keep canon refusal wording independent of canon planning, stores, trees and commands.',
+  },
+  {
+    name: 'user-canon-home-refusals-boundary',
+    file: `${source}user-canon-home-refusals.ts`,
+    allowed: ['shared/brand.ts', 'shared/refusal.ts', 'orchestrator/src/refusal-error.ts'],
+    typeOnlyAllowed: [],
+    reason: 'Keep user canon home refusal wording independent of filesystems, stores and commands.',
+  },
+  {
     name: 'canon-empty-store-refusal-boundary',
     file: `${source}canon-empty-store-refusal.ts`,
     allowed: ['shared/brand.ts'],
@@ -124,6 +143,7 @@ const canonCommandBoundarySpecs: ImportBoundary[] = [
       `${source}canon-hydrate.ts`,
       `${source}canon-import-policy.ts`,
       `${source}canon-lint.ts`,
+      `${source}canon-refusals.ts`,
       `${source}canon-write-gate.ts`,
       `${source}canon-load-files.ts`,
       `${source}canon-load.ts`,
@@ -242,7 +262,7 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
       'shared/bounded-process.ts',
       `${source}canon-apply.ts`,
       'shared/secret-shaped.ts',
-      `${source}canon-empty-store-refusal.ts`,
+      `${source}canon-refusals.ts`,
       `${source}canon-files.ts`,
       `${source}canon-hydrate.ts`,
       `${source}canon-lint.ts`,
@@ -360,6 +380,7 @@ const userCanonBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/run/run-process.ts',
       'orchestrator/src/settings/settings-machine-write-authority.ts',
+      `${source}canon-refusals.ts`,
       `${source}canon-lint.ts`,
       `${source}canon-write-gate.ts`,
       `${source}user-canon-home.ts`,
@@ -392,6 +413,7 @@ const userCanonBoundarySpecs: ImportBoundary[] = [
       'node:fs',
       'node:path',
       'orchestrator/src/settings/settings-write.ts',
+      `${source}user-canon-home-refusals.ts`,
       `${source}user-canon-home.ts`,
     ],
     typeOnlyAllowed: ['shared/state-directory.ts'],

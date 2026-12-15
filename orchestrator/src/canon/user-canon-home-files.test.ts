@@ -308,7 +308,7 @@ describe('Claude home canon files', () => {
     symlinkSync(outside, join(claudeHome.path, 'CLAUDE.md'))
 
     expect(() => collectUserCanonHome(claudeHome)).toThrow(
-      /CLAUDE\.md: symbolic link targets.*replace the link/,
+      /CLAUDE\.md: symbolic link targets.*cleared by: replace the link/s,
     )
     const plan = planUserCanonHome({
       home: claudeHome,
@@ -327,7 +327,7 @@ describe('Claude home canon files', () => {
     symlinkSync(outside, join(claudeHome.path, 'rules'))
 
     expect(() => collectUserCanonHome(claudeHome)).toThrow(
-      /rules: symbolic link targets.*replace the link/,
+      /rules: symbolic link targets.*cleared by: replace the link/s,
     )
     expect(readFileSync(join(outside, 'secret.md'), 'utf8')).toBe('outside secret')
   })
