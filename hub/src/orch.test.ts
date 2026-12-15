@@ -149,15 +149,13 @@ test('managed context wrappers build exact argv', () => {
     '--json',
   ])
   expect(configArgv('get', 'autonomy.stage.review')).toEqual([
-    'machine',
     'config',
     'get',
     'autonomy.stage.review',
     '--json',
   ])
-  expect(configArgv('list')).toEqual(['machine', 'config', 'list', '--json'])
+  expect(configArgv('list')).toEqual(['config', 'list', '--json'])
   expect(configArgv('set', 'autonomy.stage.review', 'auto')).toEqual([
-    'machine',
     'config',
     'set',
     'autonomy.stage.review',
@@ -165,7 +163,6 @@ test('managed context wrappers build exact argv', () => {
     '--json',
   ])
   expect(configArgv('set', 'autonomy.preset', 'manual', 4)).toEqual([
-    'machine',
     'config',
     'set',
     'autonomy.preset',
@@ -175,22 +172,19 @@ test('managed context wrappers build exact argv', () => {
     '--json',
   ])
   expect(configDeleteArgv('autonomy.stage.review')).toEqual([
-    'machine',
     'config',
     'delete',
     'autonomy.stage.review',
   ])
   expect(configDeleteArgv('autonomy.stage.review', 3)).toEqual([
-    'machine',
     'config',
     'delete',
     'autonomy.stage.review',
     '--expect',
     '3',
   ])
-  expect(machineConfigArgv('list')).toEqual(['machine', 'config', 'list', '--machine', '--json'])
+  expect(machineConfigArgv('list')).toEqual(['config', 'list', '--machine', '--json'])
   expect(machineConfigArgv('set', 'autonomy.stage.review', 'auto')).toEqual([
-    'machine',
     'config',
     'set',
     'autonomy.stage.review',
@@ -199,7 +193,6 @@ test('managed context wrappers build exact argv', () => {
     '--json',
   ])
   expect(machineConfigArgv('delete', 'autonomy.ship-to')).toEqual([
-    'machine',
     'config',
     'delete',
     'autonomy.ship-to',

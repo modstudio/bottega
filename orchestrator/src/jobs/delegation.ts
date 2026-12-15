@@ -44,7 +44,7 @@ export function harnessDelegationRefusal(
     `this machine runs ${jobClass} work through the harness's own sub-agent (${setting}=harness)`,
     {
       kind: 'command',
-      argv: [PLATFORM_SLUG, 'machine', 'config', 'set', '--machine', setting, 'external'],
+      argv: [PLATFORM_SLUG, 'config', 'set', '--machine', setting, 'external'],
     },
   )
 }

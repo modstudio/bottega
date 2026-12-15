@@ -89,7 +89,7 @@ def harness_delegated_keys():
     """Admit any native spawn when either class is harness; any read failure preserves the gate."""
     try:
         result = subprocess.run(
-            [BOTTEGA_BIN, "machine", "config", "list", "--machine", "--json"],
+            [BOTTEGA_BIN, "config", "list", "--machine", "--json"],
             check=True,
             capture_output=True,
             text=True,
