@@ -392,7 +392,7 @@ test('ship cleanup refuses a landed classification without a recorded landing ti
         dependencies,
       }),
   ).toThrow(
-    `refusing ship cleanup: branch DEV-1392-c3 has no recorded landing time; cleared by: ${PLATFORM_SLUG} tree branch landed DEV-1392-c3 --pr <number>`,
+    `refusing ship cleanup: branch DEV-1392-c3 has no recorded landing time\nrefusal: ship-cleanup.landing-time-missing\ncleared by: record the landing with ${PLATFORM_SLUG} tree branch landed DEV-1392-c3 --pr <number>`,
   )
 })
 

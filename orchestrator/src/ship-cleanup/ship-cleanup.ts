@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { disposalTaskState } from '../branch/branch-disposal-decision.ts'
 import { readBranchLandingRecords } from '../branch/branch-landing-records.ts'
 import { branchVerdictRemedy } from '../branch/branch-prune-remedy.ts'
@@ -36,6 +37,7 @@ import {
   type RemovedTreeProcessCleanup,
   reclaimRemovedTreeProcesses,
 } from '../reclaim/orphan-process-reclaim.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { runArtifactsDir, runScratchDir } from '../run/run-artifacts.ts'
 import { STORAGE_WALK_ENTRY_LIMIT, walkStoragePaths } from '../storage-walk.ts'
 import { removalWorkingDirectoryRefusal } from '../worktree/removal-working-directory.ts'
@@ -713,13 +715,27 @@ function requireLandingMergedAt(input: {
     !landingMergedAt &&
     input.adapter.landingState(input.project, input.branch).state !== 'landed'
   ) {
-    throw new Error(
-      `refusing ship cleanup: branch ${input.branch} has not been confirmed landed; cleared by: ${PLATFORM_SLUG} pr merge ${input.branch}`,
+    throw new RefusalError(
+      refusal(
+        'ship-cleanup.branch-not-landed',
+        `refusing ship cleanup: branch ${input.branch} has not been confirmed landed`,
+        {
+          kind: 'edit',
+          text: `merge the pull request for ${input.branch} with ${PLATFORM_SLUG} pr merge <number>`,
+        },
+      ),
     )
   }
   if (landingMergedAt) return landingMergedAt
-  throw new Error(
-    `refusing ship cleanup: branch ${input.branch} has no recorded landing time; cleared by: ${PLATFORM_SLUG} tree branch landed ${input.branch} --pr <number>`,
+  throw new RefusalError(
+    refusal(
+      'ship-cleanup.landing-time-missing',
+      `refusing ship cleanup: branch ${input.branch} has no recorded landing time`,
+      {
+        kind: 'edit',
+        text: `record the landing with ${PLATFORM_SLUG} tree branch landed ${input.branch} --pr <number>`,
+      },
+    ),
   )
 }
 

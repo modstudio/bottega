@@ -147,8 +147,13 @@ export const worktreeModules: WorktreeModule[] = [
     '../resources/resource-claims.ts',
     './snapshotless-tracked-recipe.ts',
     './removal-working-directory.ts',
+    './worktree-remove-refusals.ts',
     './worktree-tool.ts',
     './worktree-types.ts',
+  ]),
+  module('orchestrator/src/worktree/worktree-remove-refusals.ts', [
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/worktree/worktree-tool.ts', [
     './worktree-template.ts',
