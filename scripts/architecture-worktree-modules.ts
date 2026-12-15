@@ -12,6 +12,24 @@ const module = (file: string, allowed: string[]): WorktreeModule => ({
 })
 
 export const worktreeModules: WorktreeModule[] = [
+  module('orchestrator/src/resources/ref-guard.ts', [
+    '../database/db.ts',
+    '../filesystem-identity-plan.ts',
+    '../../../shared/process-identity.ts',
+    '../../../shared/brand.ts',
+    '../worktree/worktree-attribution.ts',
+    '../git/git-environment.ts',
+    '../run/run-status.ts',
+    './ref-guard-refusals.ts',
+    './ref-guard-refusals.ts',
+    './ref-guard-runtime.ts',
+    './resource-claims.ts',
+    './worker-hooks.ts',
+  ]),
+  module('orchestrator/src/resources/ref-guard-refusals.ts', [
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
+  ]),
   module('orchestrator/src/worktree/reader-clone-commit-observer.ts', [
     '../git/git-environment.ts',
   ]),

@@ -2,8 +2,10 @@
 /** Guards local branch mutations against case-confusable refs. */
 
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { db } from '../database/db.ts'
 import { git, targetGitEnvironment } from '../git/git-environment.ts'
+import { RefusalError } from '../refusal-error.ts'
 
 export type BranchRefDecision =
   | { allowed: true }
@@ -103,8 +105,15 @@ export function assertBranchRefMayBeCreated(repoRoot: string, branch: string): v
   const decision = branchRefMutationDecision(repoRoot, 'create', branch)
   if (decision.allowed) return
   if (decision.reason === 'exact-missing') return
-  throw new Error(
-    `refusing to create branch ${branch}: existing local branch ${decision.existing} differs only by case${recordedOwner(repoRoot, decision.existing)}; use a different branch name`,
+  throw new RefusalError(
+    refusal(
+      'branch.create-differs-by-case',
+      `refusing to create branch ${branch}: existing local branch ${decision.existing} differs only by case${recordedOwner(repoRoot, decision.existing)}`,
+      {
+        kind: 'edit',
+        text: `use a branch name that differs from ${decision.existing} by more than case`,
+      },
+    ),
   )
 }
 
@@ -115,10 +124,26 @@ export function assertBranchRefDecisionMayBeDeleted(
 ): void {
   if (decision.allowed) return
   if (decision.reason === 'exact-missing') {
-    throw new Error(`refusing to delete branch ${branch}: that exact local branch does not exist`)
+    throw new RefusalError(
+      refusal(
+        'branch.delete-missing',
+        `refusing to delete branch ${branch}: that exact local branch does not exist`,
+        {
+          kind: 'edit',
+          text: `name an existing local branch, spelled exactly, instead of ${branch}`,
+        },
+      ),
+    )
   }
-  throw new Error(
-    `refusing to delete branch ${branch}: local branch ${decision.existing} differs only by case; both names must be disambiguated before deletion`,
+  throw new RefusalError(
+    refusal(
+      'branch.delete-differs-by-case',
+      `refusing to delete branch ${branch}: local branch ${decision.existing} differs only by case`,
+      {
+        kind: 'edit',
+        text: `rename one of ${branch} and ${decision.existing} yourself so the names differ by more than case, then delete again`,
+      },
+    ),
   )
 }
 
