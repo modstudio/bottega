@@ -105,6 +105,18 @@ export type RecordClientRequest = <T>(
   },
 ) => Promise<T>
 
+export async function listDocRevisionsRequest(
+  id: string,
+  destination: RecordRequestDestination | undefined,
+  request: RecordClientRequest,
+): Promise<Record<string, unknown>[]> {
+  const body = await request<{ items?: Record<string, unknown>[] }>(
+    `/v1/docs/${recordPathSegment(id)}/revisions`,
+    destination,
+  )
+  return Array.isArray(body) ? body : (body.items ?? [])
+}
+
 export function subjectMutationBody(
   input: { project: string; projectId?: string | null },
   change: Record<string, string>,

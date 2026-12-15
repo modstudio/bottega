@@ -185,10 +185,6 @@ export const recordModules = [
     './record-api-client-paths.ts',
     './record-board-contract.ts',
   ]),
-  module('orchestrator/src/record/record-api-client-doc-read.ts', [
-    './record-api-client-paths.ts',
-    './record-api-client.ts',
-  ]),
   module('orchestrator/src/record/record-api-client-response.ts', [
     './record-keyed-read.ts',
     './record-task-flow-contract.ts',
