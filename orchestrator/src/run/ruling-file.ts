@@ -312,7 +312,7 @@ async function recordFiling(
 }
 
 export async function fileRuling(input: FileRulingInput, stores: RulingFileStores) {
-  if (input.channel !== 'ui') requireSelfDeclaredAllowed(input.fromOperator)
+  requireSelfDeclaredAllowed(input.fromOperator)
   writableDb()
   const row = await loadQuestion(input.questionId)
   const requested = requestedKind(input.as)

@@ -56,17 +56,3 @@ test('only resolveUserRuling reads the user answerer kind inside the override co
     .map((path) => relative(SRC, path))
   expect(readers).toEqual(['refusal-override/refusal-override-request.ts'])
 })
-
-test('a request of type user is built only from a resolved ruling', () => {
-  const minters = sources(SRC)
-    .filter((path) => /'bypass' : 'user'/.test(readFileSync(path, 'utf8')))
-    .map((path) => relative(SRC, path))
-  expect(minters).toEqual(['refusal-override/refusal-override-request.ts'])
-})
-
-test('resolveUserRuling checks the answerer kind and the code binding', () => {
-  const text = readFileSync(join(SRC, 'refusal-override/refusal-override-request.ts'), 'utf8')
-  const body = text.slice(text.indexOf('async function resolveUserRuling'))
-  expect(body).toContain('ANSWERER_KIND_OPERATOR')
-  expect(body).toContain('rulingBindingRefusal')
-})

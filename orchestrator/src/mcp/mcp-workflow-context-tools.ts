@@ -4,7 +4,10 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { answerRecordShape, assertRecordShape } from '../../../shared/record-shape.ts'
 import type { ContextMomentPorts } from '../doc/context-moment-adapter.ts'
-import { isPassableRefusalCode } from '../refusal-override/refusal-override-policy.ts'
+import {
+  forOverrideCodeSchema,
+  requireUserForBinding,
+} from '../refusal-override/override-binding.ts'
 import { workflowQuestionContextMoment } from '../workflow/workflow-context-moment.ts'
 import { awaitWorkflowRuling } from '../workflow/workflow-cursor.ts'
 import { ruleWorkflow } from '../workflow/workflow-cursor-ruling.ts'
@@ -71,19 +74,13 @@ function registerRuleWorkflowTool(server: McpServer, ports: McpWorkflowContextPo
         args: z.record(z.string(), z.string()).optional(),
         ruling: z.string().trim().min(1),
         from_operator: z.boolean().optional(),
-        for_override: z
-          .string()
-          .refine(isPassableRefusalCode, 'for_override must be a refusal code an override can pass')
-          .optional(),
+        for_override: forOverrideCodeSchema.optional(),
         cursor: z.number().int().positive().optional(),
       }),
     },
     async ({ slug, project, mode, args, ruling, from_operator, for_override, cursor }) => {
       const operatorRuled = Boolean(from_operator)
-      if (for_override !== undefined && !operatorRuled)
-        throw new Error(
-          'for_override binds a ruling the user gave; set from_operator on the ruling, or drop for_override',
-        )
+      requireUserForBinding(for_override, operatorRuled)
       const shapedRuling = assertRecordShape(answerRecordShape(operatorRuled), ruling)
       const { context, effectiveMode } = await resolveMcpLinkedWorkflowCursor(
         slug,

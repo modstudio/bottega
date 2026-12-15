@@ -266,7 +266,7 @@ export async function answerWorkflowQuestion(
     throw new Error(
       `question ${input.questionId} was not found; check the identifier with ${PLATFORM_SLUG} question inbox --all`,
     )
-  if (input.channel !== 'ui') requireSelfDeclaredAllowed(input.fromOperator)
+  requireSelfDeclaredAllowed(input.fromOperator)
   const expected = input.expect ?? 'open'
   if (
     row.workflow_cursor_record_id !== input.cursorId ||

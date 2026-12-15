@@ -27,7 +27,10 @@ import { applyContextMoment, type ContextMomentPorts } from '../doc/context-mome
 import { newestTurnOutputPath } from '../evidence/evidence-query.ts'
 import { jobTakesFidelity } from '../jobs/job-fidelity.ts'
 import { JOBS } from '../jobs/jobs.ts'
-import { FOR_OVERRIDE_FLAG, parseForOverrideArgs } from '../refusal-override/override-binding.ts'
+import {
+  parseForOverrideArgs,
+  requireUserForBinding,
+} from '../refusal-override/override-binding.ts'
 import {
   REVIEW_COVERAGE,
   REVIEW_LIMITS,
@@ -125,11 +128,9 @@ function requireOperatorForBinding(
   fromOperator: boolean,
   rulings: AnswerRunInput['rulings'],
 ): void {
-  if (code === null || fromOperator) return
-  if (Array.isArray(rulings) && rulings.some((ruling) => ruling.fromOperator)) return
-  throw new Error(
-    `${FOR_OVERRIDE_FLAG} binds a ruling the user gave; add --from-operator to the answer, or drop ${FOR_OVERRIDE_FLAG}\nnothing was stored`,
-  )
+  const attributed =
+    fromOperator || (Array.isArray(rulings) && rulings.some((ruling) => ruling.fromOperator))
+  requireUserForBinding(code, attributed)
 }
 
 /** Each `--from-operator-q<id>` must accompany the `--q<id>` ruling it attributes. */

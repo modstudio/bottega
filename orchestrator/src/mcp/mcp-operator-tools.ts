@@ -22,7 +22,10 @@ import { setDoc } from '../doc/docs.ts'
 import { resolve } from '../identity/identity.ts'
 import { identityContext } from '../identity/identity-context.ts'
 import { operatorWaiting, relayQuestion } from '../operator/operator-waiting.ts'
-import { isPassableRefusalCode } from '../refusal-override/refusal-override-policy.ts'
+import {
+  forOverrideCodeSchema,
+  requireUserForBinding,
+} from '../refusal-override/override-binding.ts'
 import { resolveQuestionIdentifier } from '../run/question-identifier.ts'
 import { rulingAttributionDecision } from '../run/question-vocabulary.ts'
 import { fileRuling, type RulingFileStores } from '../run/ruling-file.ts'
@@ -105,10 +108,6 @@ const answerRulingSchema = z
   )
   .strict()
 
-const forOverrideSchema = z
-  .string()
-  .refine(isPassableRefusalCode, 'for_override must be a refusal code an override can pass')
-
 async function resolveAnswerRulings(
   rulings: z.infer<typeof answerRulingSchema>[],
   commandFromOperator: boolean,
@@ -146,17 +145,17 @@ function registerAnswerQuestionsTool(
         run_record_id: identifier,
         rulings: z.array(answerRulingSchema).min(1),
         from_operator: z.boolean().optional(),
-        for_override: forOverrideSchema.optional(),
+        for_override: forOverrideCodeSchema.optional(),
         record_only: z.boolean().optional(),
       }),
       outputSchema: z.object(AnswerWaitingResultSchema.shape).strict(),
     },
     async ({ run_record_id, rulings, from_operator, for_override, record_only }) => {
       const resolved = await resolveAnswerRulings(rulings, from_operator ?? false)
-      if (for_override !== undefined && !resolved.some((ruling) => ruling.fromOperator))
-        throw new Error(
-          'for_override binds a ruling the user gave; set from_operator on the answer, or drop for_override',
-        )
+      requireUserForBinding(
+        for_override,
+        resolved.some((ruling) => ruling.fromOperator),
+      )
       const run = await resolve(run_record_id, identityContext(db()), 'run')
       const admission = await admitKeyedTurn({
         runId: run.recordId,

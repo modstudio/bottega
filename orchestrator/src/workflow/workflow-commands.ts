@@ -12,7 +12,10 @@ import type { ContextMomentPorts } from '../doc/context-moment-adapter.ts'
 import { resolveGateIdentifier } from '../gate/gate-identifier.ts'
 import { formatOutcomeLine } from '../outcome-line.ts'
 import { type Project, projectAt, projects } from '../project/projects.ts'
-import { FOR_OVERRIDE_FLAG, requireForOverrideCode } from '../refusal-override/override-binding.ts'
+import {
+  requireForOverrideCode,
+  requireUserForBinding,
+} from '../refusal-override/override-binding.ts'
 import { resolveReviewIdentifier } from '../review/review-identifier.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { assertKeylessCursorIdleAdmission } from '../session/keyless-cursor-idle-admission.ts'
@@ -464,10 +467,7 @@ export function evidenceFromArgv(argv: string[]): WorkflowEvidenceInput {
 /** Validates `--for-override` once at the edge; it binds a ruling the user gave, so it needs `--from-operator`. */
 function forOverrideFlag(value: string | undefined, operatorRuled: boolean): string | null {
   if (value === undefined) return null
-  if (!operatorRuled)
-    throw new Error(
-      `${FOR_OVERRIDE_FLAG} binds a ruling the user gave; add --from-operator to the ruling, or drop ${FOR_OVERRIDE_FLAG}`,
-    )
+  requireUserForBinding(value, operatorRuled)
   return requireForOverrideCode(value)
 }
 
