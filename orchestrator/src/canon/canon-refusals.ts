@@ -1,5 +1,5 @@
 // concern: canon-refusals
-/** Knows the refusals for project canon import and hydration, user canon commands and the canon mirror, one builder and one code per condition; it must not know stores, rows, trees or rendering. */
+/** Knows the refusals for project canon import and hydration, user canon commands and the canon mirror's branch, worktree, pull request and landing conditions, one builder and one code per condition; it must not know stores, rows, trees or rendering. */
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import { RefusalError } from '../refusal-error.ts'

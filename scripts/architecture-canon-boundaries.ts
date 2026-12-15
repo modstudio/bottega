@@ -262,7 +262,6 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
       'shared/bounded-process.ts',
       `${source}canon-apply.ts`,
       'shared/secret-shaped.ts',
-      `${source}canon-empty-store-refusal.ts`,
       `${source}canon-refusals.ts`,
       `${source}canon-files.ts`,
       `${source}canon-hydrate.ts`,
