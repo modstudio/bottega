@@ -1,13 +1,14 @@
 import { createPrivateKey, createPublicKey } from 'node:crypto'
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLATFORM_NAME, PLATFORM_SLUG } from './brand.ts'
+import { PLATFORM_NAME } from './brand.ts'
 import {
   type ConfigEnvironment,
   machineKeyFilePath,
   resolveConfigRoot,
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
+import { machineRecoverCommand } from './credential-machine-trust.ts'
 import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
 import { decideKeyStore } from './key-store.ts'
 import type { Keystore } from './key-store-constants.ts'
@@ -27,7 +28,7 @@ const SERVICE = `${PLATFORM_NAME}-machine-key`
 const ACCOUNT = 'machine'
 const PKCS8_PREFIX = Buffer.from('302e020100300506032b656e04220420', 'hex')
 
-const MACHINE_KEY_RESTORE_REMEDY = `restore the machine key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${PLATFORM_SLUG} machine recover --space <slug>\``
+const MACHINE_KEY_RESTORE_REMEDY = `restore the machine key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${machineRecoverCommand('<slug>')}\``
 
 const privateKeyMalformed = () =>
   new Error(

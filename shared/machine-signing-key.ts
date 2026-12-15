@@ -1,13 +1,14 @@
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { PLATFORM_NAME, PLATFORM_SLUG } from './brand.ts'
+import { PLATFORM_NAME } from './brand.ts'
 import {
   type ConfigEnvironment,
   machineSigningKeyFilePath,
   resolveConfigRoot,
   revokedMachineKeyDirectory,
 } from './config-directory.ts'
+import { machineRecoverCommand } from './credential-machine-trust.ts'
 import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
 import {
   deleteKeychainItem,
@@ -42,7 +43,7 @@ function decode(value: string): Uint8Array {
           'refusing machine signing key: stored value is malformed',
           {
             kind: 'edit',
-            text: `restore the machine signing key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${PLATFORM_SLUG} machine recover --space <slug>\``,
+            text: `restore the machine signing key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${machineRecoverCommand('<slug>')}\``,
           },
         ),
       ),
