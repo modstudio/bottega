@@ -793,13 +793,28 @@ function releaseCommandTargetAtRung(
     rollbackReason !== undefined,
   )
   const ancestry = releaseAncestry(live.commit, checkout.head, checkoutPath)
-  const forward = forwardReleaseDecision({
-    candidate: checkout.head,
-    live: live.commit,
-    liveIsAncestor: ancestry.value,
-    ancestryFailure: ancestry.failure,
-    rollbackReason,
-  })
+  const forward =
+    live.commit === null
+      ? forwardReleaseDecision({
+          candidate: checkout.head,
+          live: null,
+          liveIsAncestor: null,
+          rollbackReason,
+        })
+      : ancestry.value === null
+        ? forwardReleaseDecision({
+            candidate: checkout.head,
+            live: live.commit,
+            liveIsAncestor: null,
+            ancestryFailure: ancestry.failure!,
+            rollbackReason,
+          })
+        : forwardReleaseDecision({
+            candidate: checkout.head,
+            live: live.commit,
+            liveIsAncestor: ancestry.value,
+            rollbackReason,
+          })
   if (!forward.ok) {
     if ('refusal' in forward) throw new RefusalError(forward.refusal)
     throw new Error(forward.message)
