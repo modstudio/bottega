@@ -22,11 +22,9 @@ export function register(
     .description('publish tracked generated command-reference pages')
     .action(async () => {
       const cwd = (dependencies.cwd ?? process.cwd)()
-      const root = (dependencies.toplevel ?? gitToplevel)(cwd)
-      if (!root) throw new Error(`refusing reference publish: ${cwd} is not inside a git checkout`)
+      const root = (dependencies.toplevel ?? gitToplevel)(cwd) ?? cwd
       const publish =
         dependencies.publish ?? (await import('../doc/reference-publish.ts')).publishReferenceDocs
-      for (const result of await publish(root))
-        log(`${result.slug}: ${result.disposition}`)
+      for (const result of await publish(root)) log(`${result.slug}: ${result.disposition}`)
     })
 }
