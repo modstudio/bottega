@@ -10,6 +10,7 @@ import { docScopeHasProjectSubject } from '../../../shared/docs.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { optionalCheckoutRoot } from '../../../shared/install-root.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { isCliCommand } from '../cli/args.ts'
 import { db, nowIso, storeWritesRefused, writeTransaction } from '../database/db.ts'
 import type { Doc } from '../doc/doc-authoritative-read.ts'
@@ -18,6 +19,7 @@ import { docsForRun } from '../doc/docs.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
 import { DEFAULT_PACK_BYTES, job as getJob, JOBS } from '../jobs/jobs.ts'
 import { projectAt, projectByName, projects } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   joinPackSections,
   packedCanonMarkdownFromRows,
@@ -645,10 +647,15 @@ export type PackDiff = {
 export async function acceptPackDiff(diff: PackDiff): Promise<Pack | null> {
   if (diff.stored?.sha256 === diff.current.sha256) return null
   if (storeWritesRefused()) {
-    throw new Error(
-      'refusing canon acceptance: this process cannot write the shared store\n' +
-        'invariant: Canon is accepted by the process that may write the shared store.\n' +
-        `cleared by: run this command as an operator from the main checkout with bin/${PLATFORM_SLUG}; a worker reports the change in its reply for the architect to accept`,
+    throw new RefusalError(
+      refusal(
+        'canon.acceptance-store-write-refused',
+        'refusing canon acceptance: this process cannot write the shared store; canon is accepted by the process that may write the shared store',
+        {
+          kind: 'edit',
+          text: `run this command as an operator from the main checkout with bin/${PLATFORM_SLUG}; a worker reports the change in its reply for the architect to accept`,
+        },
+      ),
     )
   }
   await recordPack(diff.current)

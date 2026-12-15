@@ -753,7 +753,7 @@ test('machine update requires the registered landing branch in the main checkout
       },
     ),
   ).rejects.toThrow(
-    `registered landing branch is main, but ${dir} is on release; run git -C '${dir}' switch 'main', then retry`,
+    `registered landing branch is main, but ${dir} is on release\nrefusal: database.machine-update-main-checkout-off-trunk\ncleared by: run git -C '${dir}' switch 'main', then retry`,
   )
 })
 

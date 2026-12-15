@@ -6,6 +6,8 @@ import {
   type ConfigEntry,
   type ConfigWriteDestination,
 } from '../../../shared/config-client.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 
 type WrittenConfigRow = Pick<ConfigEntry, 'value' | 'rowVersion'>
 
@@ -30,7 +32,11 @@ export async function verifyConfigWrite(
     if (!(error instanceof ConfigClientError && error.status === 404)) throw error
   }
   if (isWrittenConfigRow(read, expected)) return
-  throw new Error(
-    `refusing config write success: wrote ${expected.key} in space ${destination.destinationSpaceId} but could not read that row back from space ${destination.destinationSpaceId}; verify record access, then retry \`${remedy}\``,
+  throw new RefusalError(
+    refusal(
+      'config.write-read-back-failed',
+      `refusing config write success: wrote ${expected.key} in space ${destination.destinationSpaceId} but could not read that row back from space ${destination.destinationSpaceId}`,
+      { kind: 'edit', text: `verify record access, then retry \`${remedy}\`` },
+    ),
   )
 }
