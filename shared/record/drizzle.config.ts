@@ -24,6 +24,7 @@ export default defineConfig({
     './shared/record/schema-lens-catalogue.ts',
     './shared/record/schema-port.ts',
     './shared/record/schema-record-change.ts',
+    './shared/record/schema-lifecycle.ts',
   ],
   out: './shared/record/migrations',
 })

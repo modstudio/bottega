@@ -24,6 +24,7 @@ export const postgresSchema =
     'schema-lens-catalogue.ts',
     'schema-port.ts',
     'schema-record-change.ts',
+    'schema-lifecycle.ts',
     'schema-context-items.ts',
     'schema-space-agents.ts',
     'schema-session.ts',

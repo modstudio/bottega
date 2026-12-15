@@ -1,0 +1,221 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { RECORD_ACTOR_ROLE } from '../../../shared/record/schema.ts'
+import { asSpace, psql, succeeds } from '../../test/fixtures/postgres-rls.ts'
+import {
+  openLifecycleChange,
+  releaseLifecycleLease,
+  renewLifecycleLease,
+  takeLifecycleLease,
+  writeLifecycleAttempt,
+} from '../record/record-lifecycle.ts'
+
+const actorUrl = process.env.BOTTEGA_TEST_LIFECYCLE_URL
+const realPostgres = actorUrl ? describe : describe.skip
+
+const SPACE_A = '01990000-0000-7000-8000-000000029061'
+const SPACE_B = '01990000-0000-7000-8000-000000029062'
+const USER_WRITE = '01990000-0000-7000-8000-000000029063'
+const USER_READ = '01990000-0000-7000-8000-000000029064'
+const PROJECT_A = '01990000-0000-7000-8000-000000029065'
+const PROJECT_B = '01990000-0000-7000-8000-000000029066'
+const MACHINE = 'lifecycle-proof-machine'
+
+const tenant = {
+  url: actorUrl!,
+  userId: USER_WRITE,
+  spaceId: SPACE_A,
+  spaceIds: [SPACE_A],
+}
+
+realPostgres('hosted lifecycle fencing and RLS', () => {
+  beforeAll(() => {
+    succeeds(
+      'postgres',
+      'postgres',
+      `
+      INSERT INTO space (id,name,slug,created_at) VALUES
+        ('${SPACE_A}','lifecycle-a','lifecycle-a',now()),
+        ('${SPACE_B}','lifecycle-b','lifecycle-b',now());
+      INSERT INTO "user" (id,email,name,created_at) VALUES
+        ('${USER_WRITE}','lifecycle-write@example.test','Lifecycle writer',now()),
+        ('${USER_READ}','lifecycle-read@example.test','Lifecycle reader',now());
+      INSERT INTO membership (id,space_id,user_id,role,permission,created_at) VALUES
+        ('01990000-0000-7000-8000-000000029067','${SPACE_A}','${USER_WRITE}','member','write',now()),
+        ('01990000-0000-7000-8000-000000029068','${SPACE_A}','${USER_READ}','member','read',now());
+      INSERT INTO project (id,space_id,name,key_prefixes,created_at) VALUES
+        ('${PROJECT_A}','${SPACE_A}','lifecycle-project-a',ARRAY['DEV'],now()),
+        ('${PROJECT_B}','${SPACE_B}','lifecycle-project-b',ARRAY['DEV'],now());
+      INSERT INTO lifecycle_change
+        (id,space_id,project_id,task_key,attempt,mode,created_at,updated_at)
+      VALUES
+        ('01990000-0000-7000-8000-000000029070','${SPACE_B}','${PROJECT_B}','DEV-B',1,'default',now(),now());
+      INSERT INTO lifecycle_stage_attempt
+        (id,space_id,project_id,change_id,stage,attempt,status,epoch,created_at,updated_at)
+      VALUES
+        ('01990000-0000-7000-8000-000000029071','${SPACE_B}','${PROJECT_B}',
+         '01990000-0000-7000-8000-000000029070','open',1,'done',1,now(),now());
+      INSERT INTO lifecycle_resource
+        (id,space_id,project_id,change_id,machine,kind,desired,observed,epoch,created_at,updated_at)
+      VALUES
+        ('01990000-0000-7000-8000-000000029072','${SPACE_B}','${PROJECT_B}',
+         '01990000-0000-7000-8000-000000029070','${MACHINE}','tree','present','present',1,now(),now());
+      INSERT INTO lifecycle_claim
+        (id,space_id,project_id,resource_id,holder_kind,holder_id,machine,created_at)
+      VALUES
+        ('01990000-0000-7000-8000-000000029073','${SPACE_B}','${PROJECT_B}',
+         '01990000-0000-7000-8000-000000029072','session','proof','${MACHINE}',now());
+      `,
+    )
+  })
+
+  afterAll(() => {
+    succeeds(
+      'postgres',
+      'postgres',
+      `DELETE FROM lifecycle_claim WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM lifecycle_resource WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM lifecycle_stage_attempt WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM lifecycle_change WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM project WHERE id IN ('${PROJECT_A}','${PROJECT_B}');
+       DELETE FROM membership WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM "user" WHERE id IN ('${USER_WRITE}','${USER_READ}');
+       DELETE FROM space WHERE id IN ('${SPACE_A}','${SPACE_B}');`,
+    )
+  })
+
+  test('a stale epoch cannot renew, release, or append after another writer takes', async () => {
+    const change = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-TWO-WRITER',
+      mode: 'default',
+    })
+    const first = await takeLifecycleLease({
+      ...tenant,
+      id: change.id,
+      session: 'writer-a',
+      machine: MACHINE,
+      ttlSeconds: 30,
+    })
+    expect(first?.epoch).toBe(1)
+    succeeds(
+      'postgres',
+      'postgres',
+      `UPDATE lifecycle_change SET lease_until=now()-interval '1 second' WHERE id='${change.id}';`,
+    )
+    const second = await takeLifecycleLease({
+      ...tenant,
+      id: change.id,
+      session: 'writer-b',
+      machine: MACHINE,
+      ttlSeconds: 30,
+    })
+    expect(second?.epoch).toBe(2)
+
+    expect(
+      await renewLifecycleLease({
+        ...tenant,
+        id: change.id,
+        session: 'writer-a',
+        epoch: 1,
+        ttlSeconds: 30,
+      }),
+    ).toBeNull()
+    expect(
+      await releaseLifecycleLease({ ...tenant, id: change.id, session: 'writer-a', epoch: 1 }),
+    ).toBe(false)
+    expect(
+      await writeLifecycleAttempt({
+        ...tenant,
+        changeId: change.id,
+        session: 'writer-a',
+        epoch: 1,
+        stage: 'open',
+        attempt: 1,
+        status: 'pending',
+      }),
+    ).toBeNull()
+
+    expect(
+      await renewLifecycleLease({
+        ...tenant,
+        id: change.id,
+        session: 'writer-b',
+        epoch: 2,
+        ttlSeconds: 30,
+      }),
+    ).not.toBeNull()
+    expect(
+      await writeLifecycleAttempt({
+        ...tenant,
+        changeId: change.id,
+        session: 'writer-b',
+        epoch: 2,
+        stage: 'open',
+        attempt: 1,
+        status: 'pending',
+      }),
+    ).not.toBeNull()
+    expect(
+      await releaseLifecycleLease({ ...tenant, id: change.id, session: 'writer-b', epoch: 2 }),
+    ).toBe(true)
+  })
+
+  test('exactly one concurrent take wins a free change', async () => {
+    const change = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-CONCURRENT',
+      mode: 'default',
+    })
+    const results = await Promise.all([
+      takeLifecycleLease({
+        ...tenant,
+        id: change.id,
+        session: 'concurrent-a',
+        machine: MACHINE,
+        ttlSeconds: 30,
+      }),
+      takeLifecycleLease({
+        ...tenant,
+        id: change.id,
+        session: 'concurrent-b',
+        machine: MACHINE,
+        ttlSeconds: 30,
+      }),
+    ])
+    expect(results.filter(Boolean)).toHaveLength(1)
+  })
+
+  test('another space sees none of the four lifecycle tables', () => {
+    for (const table of [
+      'lifecycle_change',
+      'lifecycle_stage_attempt',
+      'lifecycle_resource',
+      'lifecycle_claim',
+    ]) {
+      const result = asSpace(
+        RECORD_ACTOR_ROLE,
+        'actor-password',
+        SPACE_A,
+        `SELECT count(*) FROM ${table} WHERE space_id='${SPACE_B}';`,
+      )
+      expect(result.code, result.stderr).toBe(0)
+      expect(result.stdout).toBe('0')
+    }
+  })
+
+  test('an actor without write membership cannot insert', () => {
+    const result = psql(
+      RECORD_ACTOR_ROLE,
+      'actor-password',
+      `SET app.space_id='${SPACE_A}'; SET app.user_id='${USER_READ}';
+       INSERT INTO lifecycle_change
+         (id,space_id,project_id,task_key,attempt,mode,created_at,updated_at)
+       VALUES ('01990000-0000-7000-8000-000000029079','${SPACE_A}','${PROJECT_A}',
+         'DEV-READ-ONLY',1,'default',now(),now());`,
+    )
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('violates row-level security policy')
+  })
+})
