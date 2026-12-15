@@ -762,13 +762,28 @@ export function readMachineValueWithSource<Key extends MachineConfigKey>(
   return readResolvedMachineValue(key, env)
 }
 
-export function machineEnvironmentOverrideName(
+export function machineValueSourceLabel(source: MachineValueSource): string {
+  if (source.kind === 'environment') return `env:${source.name}`
+  if (source.kind === 'machine-file') return 'machine.toml'
+  return 'default'
+}
+
+export function resolvedMachineEntry(
   key: MachineConfigKey,
   env: ConfigEnvironment = process.env,
-): string | undefined {
-  const entry: MachineConfigEntry = MACHINE_CONFIG[key]
-  const name = entry.environment
-  return name && env[name] !== undefined ? name : undefined
+): ResolvedMachineConfigEntry {
+  const resolved = readMachineValueWithSource(key, env)
+  const stored =
+    resolved.source.kind === 'environment' ? readMachineFileValue(key, env) : undefined
+  return {
+    key,
+    value: String(resolved.value),
+    scope: 'machine',
+    source: machineValueSourceLabel(resolved.source),
+    ...(stored === undefined
+      ? {}
+      : { shadowed: { source: 'machine.toml' as const, value: String(stored) } }),
+  }
 }
 
 export function readMachineFileValue(
@@ -853,26 +868,9 @@ export function readDelegationSettings(env: ConfigEnvironment = process.env): De
 export function listResolvedMachineEntries(
   env: ConfigEnvironment = process.env,
 ): ResolvedMachineConfigEntry[] {
-  const catalogue = Object.keys(MACHINE_CONFIG).map((key) => {
-    const machineKey = key as MachineConfigKey
-    const resolved = readMachineValueWithSource(machineKey, env)
-    const stored =
-      resolved.source.kind === 'environment' ? readMachineFileValue(machineKey, env) : undefined
-    return {
-      key,
-      value: String(resolved.value),
-      scope: 'machine' as const,
-      source:
-        resolved.source.kind === 'environment'
-          ? `env:${resolved.source.name}`
-          : resolved.source.kind === 'machine-file'
-            ? 'machine.toml'
-            : 'default',
-      ...(stored === undefined
-        ? {}
-        : { shadowed: { source: 'machine.toml' as const, value: String(stored) } }),
-    }
-  })
+  const catalogue = Object.keys(MACHINE_CONFIG).map((key) =>
+    resolvedMachineEntry(key as MachineConfigKey, env),
+  )
   const autonomy = listMachineAutonomy(env).map((row) => ({ ...row, source: 'machine.toml' }))
   return [...catalogue, ...autonomy].sort((left, right) => left.key.localeCompare(right.key))
 }

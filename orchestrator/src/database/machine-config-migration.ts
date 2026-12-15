@@ -23,6 +23,12 @@ import {
 
 type Presentation = { log(message: string): void }
 
+const RETIRED_ENVIRONMENT_KEYS: Readonly<Record<string, MachineConfigKey>> = {
+  BOTTEGA_LOCAL_BASE_URL: 'model_host.url',
+  BOTTEGA_LOCAL_MODEL: 'model_host.model',
+  BOTTEGA_LOCAL_WOL_MAC: 'model_host.wol_mac',
+}
+
 function removeRetiredKeysAndReport(
   presentation: Presentation,
   environment: ConfigEnvironment,
@@ -33,6 +39,9 @@ function removeRetiredKeysAndReport(
 }
 
 const registryEnvironmentKeys = new Map<string, MachineConfigKey>()
+for (const [name, key] of Object.entries(RETIRED_ENVIRONMENT_KEYS)) {
+  registryEnvironmentKeys.set(name, key)
+}
 for (const [key, entry] of Object.entries(MACHINE_CONFIG)) {
   if ('environment' in entry && entry.environment) {
     registryEnvironmentKeys.set(entry.environment, key as MachineConfigKey)

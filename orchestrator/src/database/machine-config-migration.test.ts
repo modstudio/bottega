@@ -36,6 +36,19 @@ test('moves an unset registry variable into machine.toml and removes the env fil
   }
 })
 
+test('moves a retired model-host variable into machine.toml and removes the env file', () => {
+  const item = fixture()
+  try {
+    writeFileSync(item.path, 'BOTTEGA_LOCAL_BASE_URL=https://model.example.test\n')
+    migrateRetiredMachineConfiguration({ log: (line) => item.output.push(line) }, item.env)
+    expect(readMachineFileValue('model_host.url', item.env)).toBe('https://model.example.test')
+    expect(existsSync(item.path)).toBeFalse()
+    expect(item.output.join('\n')).not.toContain('https://model.example.test')
+  } finally {
+    rmSync(item.root, { recursive: true, force: true })
+  }
+})
+
 test('drops a registry variable that matches machine.toml', () => {
   const item = fixture()
   try {

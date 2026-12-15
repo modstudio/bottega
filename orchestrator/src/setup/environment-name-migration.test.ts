@@ -4,6 +4,7 @@ import { processEnvironmentNameMigration } from './environment-name-migration.ts
 const legacyRecordApiUrl = ['ORCH', 'RECORD', 'API', 'URL'].join('_')
 const legacyHubRecordApiUrl = ['HUB', 'RECORD', 'API', 'URL'].join('_')
 const legacyPortsExample = ['ORCH', 'PORTS', 'EXAMPLE'].join('_')
+const retiredModelHostUrl = ['BOTTEGA', 'LOCAL', 'BASE', 'URL'].join('_')
 
 test('decides running-process renames without exposing environment values', () => {
   const legacyOnly = processEnvironmentNameMigration({ [legacyRecordApiUrl]: 'legacy-secret' })
@@ -35,6 +36,13 @@ test('decides running-process renames without exposing environment values', () =
   expect(family).toEqual({
     set: { BOTTEGA_PORTS_EXAMPLE: '4312' },
     unset: [legacyPortsExample],
+    conflicts: [],
+  })
+
+  const retired = processEnvironmentNameMigration({ [retiredModelHostUrl]: 'retired-secret' })
+  expect(retired).toEqual({
+    set: { BOTTEGA_MODEL_HOST_URL: 'retired-secret' },
+    unset: [retiredModelHostUrl],
     conflicts: [],
   })
 })

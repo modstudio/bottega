@@ -15,7 +15,7 @@ import {
   isMachineConfigKey,
   listMachineEntries,
   listResolvedMachineEntries,
-  machineEnvironmentOverrideName,
+  readMachineValueWithSource,
 } from '../../../shared/machine-config.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
@@ -393,10 +393,10 @@ async function setSettingName(
     { destination, spaceSlug: options.space },
   )
   if (isMachineConfigKey(route.key)) {
-    const override = machineEnvironmentOverrideName(route.key, ports.environment)
-    if (override)
+    const source = readMachineValueWithSource(route.key, ports.environment).source
+    if (source.kind === 'environment')
       ports.warn(
-        `warning: ${override} overrides ${route.key} for this process; the stored value was written but is shadowed`,
+        `warning: ${source.name} overrides ${route.key} for this process; the stored value was written but is shadowed`,
       )
   }
   ports.present(JSON.stringify(written.row))

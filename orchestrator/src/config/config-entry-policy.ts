@@ -8,7 +8,6 @@ import {
   DISPLAY_TIMEZONE_KEY,
   isDisplayTimezone,
   isSubscriptionPriceKey,
-  type MachineValueSource,
   validateAutonomyEntry,
 } from '../../../shared/machine-config.ts'
 import {
@@ -17,12 +16,6 @@ import {
   displayTimezoneInvalidRefusal,
   subscriptionPriceInvalidRefusal,
 } from './config-refusals.ts'
-
-export function machineSourceLabel(source: MachineValueSource): string {
-  if (source.kind === 'environment') return `env:${source.name}`
-  if (source.kind === 'machine-file') return 'machine.toml'
-  return 'default'
-}
 
 function acceptedHomes(key: string): readonly ConfigHome[] {
   const homes = configHomes(key)

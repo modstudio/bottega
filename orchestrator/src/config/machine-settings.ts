@@ -18,8 +18,7 @@ import {
   isMachineConfigKey,
   listMachineAutonomy,
   type MachineConfigKey,
-  readMachineFileValue,
-  readMachineValueWithSource,
+  resolvedMachineEntry,
   setMachineAutonomy,
   setMachineValue,
 } from '../../../shared/machine-config.ts'
@@ -174,18 +173,8 @@ export async function getConfigEntry(
       return { key, value: row.value, home, source: 'machine.toml' }
     }
     const machineKey = key as MachineConfigKey
-    const resolved = readMachineValueWithSource(machineKey, env)
-    const stored =
-      resolved.source.kind === 'environment' ? readMachineFileValue(machineKey, env) : undefined
-    return {
-      key,
-      value: String(resolved.value),
-      home,
-      source: configEntryPolicy.machineSourceLabel(resolved.source),
-      ...(stored === undefined
-        ? {}
-        : { shadowed: { source: 'machine.toml' as const, value: String(stored) } }),
-    }
+    const { scope: _scope, ...resolved } = resolvedMachineEntry(machineKey, env)
+    return { ...resolved, home }
   }
   const row = await getEntry(key, home, client ?? clientFactory(), destination)
   if (key === DISPLAY_TIMEZONE_KEY) {
