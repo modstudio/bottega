@@ -15,6 +15,7 @@ import {
 import { Server } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { isConnectionRefused, isLoopbackUrl } from '../../../shared/loopback-connection.ts'
 import { missingMcpConfigMessage } from '../../../shared/mcp-server-resolver.ts'
 import { renderRemedyLine } from '../../../shared/refusal.ts'
 import type { Project } from '../project/projects.ts'
@@ -544,6 +545,19 @@ async function serveMcpConnect(
       ...secretPaths,
     ])
     if (rejection) throw rejection
+    if (
+      target.launch.kind === 'http' &&
+      isLoopbackUrl(target.launch.url) &&
+      isConnectionRefused(error)
+    ) {
+      const launchUrl = new URL(target.launch.url)
+      throw new Error(
+        sanitizeProbeError(
+          `${serverName} is not running at ${launchUrl.origin}${launchUrl.pathname}`,
+          secrets,
+        ),
+      )
+    }
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))
   }
   const upstream = clientUpstream(connected)

@@ -147,6 +147,39 @@ test('allows only a local-mcp loopback HTTP sibling and never exposes a value in
   expect(JSON.stringify(result)).not.toContain(secret)
 })
 
+test('reports a refused local MCP loopback as not running', async () => {
+  const result = await runDeclaredConfigCheck({
+    path: 'fixture/local-mcp/token',
+    value: 'named-fake-local-mcp-token',
+    siblingUrl: 'http://localhost:8000/mcp/fixture',
+    transport: async () => {
+      throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } })
+    },
+  })
+  expect(result).toEqual({
+    path: 'fixture/local-mcp/token',
+    status: 'unchecked',
+    reason: 'not running on this machine',
+  })
+})
+
+test('does not report a refused non-loopback MCP server as not running locally', async () => {
+  const result = await runDeclaredConfigCheck({
+    path: 'fixture/local-mcp/token',
+    value: 'named-fake-local-mcp-token',
+    siblingUrl: 'https://mcp.example.test/mcp/fixture',
+    transport: async () => {
+      throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } })
+    },
+  })
+  expect(result).toEqual({
+    path: 'fixture/local-mcp/token',
+    status: 'unchecked',
+    reason: 'provider check failed: TypeError',
+  })
+  expect(result.reason).not.toBe('not running on this machine')
+})
+
 test('keeps the OpenAI-compatible sibling fallback after explicit declarations', () => {
   expect(declaredConfigCheck('fixture/api-key')).toMatchObject({
     siblingPath: 'fixture/url',

@@ -132,6 +132,87 @@ test('reports each existing unreadable user store without exposing its contents'
   }
 })
 
+test('flags a project managed name only when its Claude local entry is absent', () => {
+  const root = mkdtempSync(join(tmpdir(), 'harness-mcp-local-override-'))
+  const project = join(root, 'project')
+  const projectPath = join(project, '.mcp.json')
+  const claudePath = join(root, '.claude.json')
+  mkdirSync(project)
+  writeFileSync(projectPath, JSON.stringify({ mcpServers: { managed: { command: 'legacy' } } }))
+  const plan = {
+    managedNames: ['managed'],
+    claude: {
+      path: claudePath,
+      topLevelNames: ['managed'],
+      projectNames: { [project]: ['managed'] },
+    },
+    projectFiles: [projectPath],
+    codex: { path: join(root, '.codex', 'config.toml'), names: [] },
+    goose: { path: join(root, '.config', 'goose', 'config.yaml'), names: [] },
+    checkouts: [],
+  }
+  try {
+    writeFileSync(
+      claudePath,
+      JSON.stringify({
+        mcpServers: { managed: { url: 'https://managed.example.test/mcp' } },
+        projects: {
+          [project]: { mcpServers: { managed: { url: 'https://managed.example.test/mcp' } } },
+        },
+      }),
+    )
+    expect(
+      harnessMcpFindings(plan).filter(({ code }) => code === 'mcp.managed-name-shadowed'),
+    ).toEqual([])
+
+    writeFileSync(
+      claudePath,
+      JSON.stringify({ mcpServers: { managed: { url: 'https://managed.example.test/mcp' } } }),
+    )
+    expect(
+      harnessMcpFindings(plan).filter(({ code }) => code === 'mcp.managed-name-shadowed'),
+    ).toEqual([
+      {
+        code: 'mcp.managed-name-shadowed',
+        file: projectPath,
+        server: 'managed',
+        field: 'mcpServers.managed',
+      },
+    ])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("does not flag another project's project-session server", () => {
+  const root = mkdtempSync(join(tmpdir(), 'harness-mcp-other-project-'))
+  const project = join(root, 'project')
+  const projectPath = join(project, '.mcp.json')
+  mkdirSync(project)
+  writeFileSync(
+    projectPath,
+    JSON.stringify({ mcpServers: { otherProject: { command: 'legacy' } } }),
+  )
+  try {
+    expect(
+      harnessMcpFindings({
+        managedNames: ['otherProject'],
+        claude: {
+          path: join(root, '.claude.json'),
+          topLevelNames: [],
+          projectNames: { [project]: [] },
+        },
+        projectFiles: [projectPath],
+        codex: { path: join(root, '.codex', 'config.toml'), names: [] },
+        goose: { path: join(root, '.config', 'goose', 'config.yaml'), names: [] },
+        checkouts: [],
+      }).filter(({ code }) => code === 'mcp.managed-name-shadowed'),
+    ).toEqual([])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('doctor lines present harness findings as warnings without values', () => {
   const root = mkdtempSync(join(tmpdir(), 'mcp-guard-doctor-'))
   const projectPath = join(root, 'project')
@@ -172,6 +253,7 @@ test('doctor lines present harness findings as warnings without values', () => {
     expect(lines.every((line) => line.startsWith('WARNING mcp.'))).toBe(true)
     expect(lines.some((line) => line.includes('mcp.harness-credential-literal'))).toBe(true)
     expect(lines.some((line) => line.includes('mcp.managed-name-shadowed'))).toBe(true)
+    expect(lines.some((line) => line.includes('machine settings apply'))).toBe(true)
     expect(lines.join('\n')).not.toContain('fixture-value')
   } finally {
     rmSync(root, { recursive: true, force: true })

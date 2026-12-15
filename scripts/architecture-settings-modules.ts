@@ -451,10 +451,10 @@ export const settingsModules: SettingsModule[] = [
     'node:path',
     '../../../shared/brand.ts',
     '../../../shared/mcp-server-resolver.ts',
+    '../mcp/mcp-probe.ts',
     '../project/projects.ts',
     '../git/git-info-exclude.ts',
     '../setup/setup-mcp.ts',
-    './settings-machine-mcp-retirement.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-hosted-mcp.ts', [
     '../../../shared/brand.ts',
@@ -466,17 +466,11 @@ export const settingsModules: SettingsModule[] = [
     '../record/record-write-decision.ts',
     './settings-machine-declared-mcp.ts',
   ]),
-  module('orchestrator/src/settings/settings-machine-mcp-retirement.ts', [
-    'node:fs',
-    '../mcp/mcp-credential-literal.ts',
-    './settings-write.ts',
-  ]),
   module('orchestrator/src/settings/settings-machine-declared-mcp-render.ts', [
     '../../../shared/brand.ts',
     './settings-machine-declared-mcp.ts',
     './settings-machine-declared-mcp-checkouts.ts',
     './settings-machine-declared-mcp-goose.ts',
-    './settings-machine-mcp-retirement.ts',
   ]),
   module('orchestrator/src/settings/settings-machine-declared-mcp-goose.ts', [
     'node:fs',
@@ -503,6 +497,8 @@ export const settingsModules: SettingsModule[] = [
     '@decimalturn/toml-patch',
     'yaml',
     'node:fs',
+    'node:path',
+    '../../../shared/brand.ts',
     '../mcp/mcp-credential-literal.ts',
     '../project/projects.ts',
     './settings-machine-declared-mcp.ts',

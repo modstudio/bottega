@@ -2,8 +2,10 @@
 /** Reads and scans exactly the MCP stores and placements owned by the renderer. */
 
 import { existsSync, readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { parse as parseToml } from '@decimalturn/toml-patch'
 import { parse as parseYaml } from 'yaml'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   credentialArgumentIndexes,
   hasEnvironmentLaunchReference,
@@ -178,6 +180,12 @@ function unreadableFinding(path: string): UnreadableHarnessMcpFinding {
   return { code: 'mcp.harness-store-unreadable', file: path }
 }
 
+function claudeLocalServerNames(claude: StoreRead, checkout: string): string[] {
+  if (claude.status !== 'readable') return []
+  const projects = object(claude.value.projects)
+  return Object.keys(object(object(projects[checkout]).mcpServers))
+}
+
 function scanPlannedStore(input: {
   path: string
   format: 'json' | 'toml' | 'yaml'
@@ -230,13 +238,14 @@ export function harnessMcpFindings(plan: HarnessMcpStorePlan): HarnessMcpFinding
     const project = readObject(path, 'json')
     if (project.status === 'unreadable') findings.push(unreadableFinding(path))
     if (project.status !== 'readable') continue
+    const checkout = dirname(path)
     findings.push(
       ...scanScope({
         file: path,
         prefix: 'mcpServers',
         servers: project.value.mcpServers ?? project.value.servers,
-        managed,
-        expected: new Set(),
+        managed: new Set(plan.claude.projectNames[checkout] ?? []),
+        expected: new Set(claudeLocalServerNames(claude, checkout)),
       }),
     )
   }
@@ -279,7 +288,10 @@ export function harnessMcpFindingDetail(finding: HarnessMcpFinding): string {
   if (finding.code === 'mcp.harness-store-unreadable') {
     return `file ${finding.file} could not be scanned; fix the file so the check can run`
   }
-  return `file ${finding.file} server ${finding.server} field ${finding.field}`
+  const detail = `file ${finding.file} server ${finding.server} field ${finding.field}`
+  return finding.code === 'mcp.managed-name-shadowed'
+    ? `${detail}; run ${PLATFORM_SLUG} machine settings apply`
+    : detail
 }
 
 export function declaredMcpGuardFindings(

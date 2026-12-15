@@ -209,6 +209,7 @@ export const mcpModules: McpModule[] = [
   ]),
   module('orchestrator/src/mcp/mcp-connect.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/loopback-connection.ts',
     '../../../shared/mcp-server-resolver.ts',
     '../../../shared/refusal.ts',
     '@modelcontextprotocol/client',
