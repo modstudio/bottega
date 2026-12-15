@@ -103,7 +103,6 @@ async function showChange(
 }
 
 export function registerChangeCommands(program: Command): void {
-  const service = lifecycleService(recordApiClient())
   const change = program.command('change').description('inspect hosted lifecycle changes')
   change
     .command('show <task-key>')
@@ -117,7 +116,7 @@ export function registerChangeCommands(program: Command): void {
     .action((taskKey, options) =>
       showChange(taskKey, options, {
         project: (name) => runtimeConfigProject({ project: name }),
-        service,
+        service: lifecycleService(recordApiClient()),
         present: log,
       }),
     )
