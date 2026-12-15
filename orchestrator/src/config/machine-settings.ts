@@ -119,6 +119,7 @@ export type ConfigReadResult = {
   value: string
   home: import('../../../shared/machine-config.ts').ConfigHome
   source: string
+  shadowed?: { source: 'machine.toml'; value: string }
   outrankingMachineValue?: string
   row?: Awaited<ReturnType<typeof getEntry>>
 }
@@ -173,20 +174,17 @@ export async function getConfigEntry(
       return { key, value: row.value, home, source: 'machine.toml' }
     }
     const machineKey = key as MachineConfigKey
-    if (requested === 'machine') {
-      const value = readMachineFileValue(machineKey, env)
-      if (value === undefined)
-        throw new Error(
-          `machine.toml has no value for ${key}; write it with \`${configEntryPolicy.setRemedy(key, 'machine')}\``,
-        )
-      return { key, value: String(value), home, source: 'machine.toml' }
-    }
     const resolved = readMachineValueWithSource(machineKey, env)
+    const stored =
+      resolved.source.kind === 'environment' ? readMachineFileValue(machineKey, env) : undefined
     return {
       key,
       value: String(resolved.value),
       home,
       source: configEntryPolicy.machineSourceLabel(resolved.source),
+      ...(stored === undefined
+        ? {}
+        : { shadowed: { source: 'machine.toml' as const, value: String(stored) } }),
     }
   }
   const row = await getEntry(key, home, client ?? clientFactory(), destination)
@@ -206,7 +204,7 @@ export async function getConfigEntry(
     key: row.key,
     value: row.value,
     home,
-    source: `hosted ${home} scope`,
+    source: home,
     outrankingMachineValue: machineRow?.value,
     row,
   }

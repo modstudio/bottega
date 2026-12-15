@@ -37,9 +37,6 @@ for (const [key, entry] of Object.entries(MACHINE_CONFIG)) {
   if ('environment' in entry && entry.environment) {
     registryEnvironmentKeys.set(entry.environment, key as MachineConfigKey)
   }
-  if ('legacyEnvironment' in entry && entry.legacyEnvironment) {
-    registryEnvironmentKeys.set(entry.legacyEnvironment, key as MachineConfigKey)
-  }
 }
 
 function parsedAssignment(line: string, lineNumber: number): MigrationEnvLine | null {

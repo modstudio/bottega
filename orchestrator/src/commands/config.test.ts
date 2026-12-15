@@ -16,24 +16,16 @@ async function runRetiredConfig(argv: readonly string[]): Promise<void> {
 
 test.each([
   {
-    verb: 'get',
-    argv: ['get', 'hub.url', '--machine'],
-    remedy: `${PLATFORM_SLUG} config get <key>`,
+    verb: 'get', argv: ['get', 'hub.url', '--machine'], remedy: `${PLATFORM_SLUG} config get <key>`,
   },
   {
-    verb: 'set',
-    argv: ['set', 'hub.url', 'https://hub.example.test', '--machine'],
-    remedy: `${PLATFORM_SLUG} config set <key> <value>`,
+    verb: 'set', argv: ['set', 'hub.url', 'https://hub.example.test', '--machine'], remedy: `${PLATFORM_SLUG} config set <key> <value>`,
   },
   {
-    verb: 'list',
-    argv: ['list', '--machine'],
-    remedy: `${PLATFORM_SLUG} config list --machine`,
+    verb: 'list', argv: ['list', '--machine'], remedy: `${PLATFORM_SLUG} config list --machine`,
   },
   {
-    verb: 'delete',
-    argv: ['delete', 'hub.url', '--machine'],
-    remedy: `${PLATFORM_SLUG} config delete <key>`,
+    verb: 'delete', argv: ['delete', 'hub.url', '--machine'], remedy: `${PLATFORM_SLUG} config delete <key>`,
   },
 ])('machine config $verb exits non-zero and names its config replacement', async (fixture) => {
   await expect(runRetiredConfig(fixture.argv)).rejects.toThrow(
@@ -52,16 +44,14 @@ test('machine config list without --machine names the unscoped replacement', asy
 })
 
 test('machine credentials shows credential times and preserves the JSON array', async () => {
-  const credentials = [
-    {
-      id: 'credential-a',
-      name: 'machine:fixture-machine',
-      machineId: 'fixture-machine',
-      start: 'btg_fixture',
-      createdAt: '2026-12-01T12:00:00.000Z',
-      lastRequest: '2026-12-02T03:04:05.000Z',
-    },
-  ]
+  const credentials = [{
+    id: 'credential-a',
+    name: 'machine:fixture-machine',
+    machineId: 'fixture-machine',
+    start: 'btg_fixture',
+    createdAt: '2026-12-01T12:00:00.000Z',
+    lastRequest: '2026-12-02T03:04:05.000Z',
+  }]
   const previousFetch = globalThis.fetch
   const previousRecordApi = process.env.BOTTEGA_RECORD_API_URL
   const originalWrite = process.stdout.write

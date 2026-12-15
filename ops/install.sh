@@ -104,11 +104,6 @@ remove_skipped_agent "com.user.orch-settings-apply" "retired; settings apply run
 # shared/schedule-policy.ts owns the retired launchd schedule label list.
 remove_skipped_agent "com.user.local-model-tunnel" "not installed by this release"
 
-if [[ -z "${BOTTEGA_HOSTED_URL:-}" ]]; then
-  hosted_labels="$(grep -l "__HUB_HOSTED_URL__" "$CONCERN"/launchd/*.plist.template | xargs -n1 basename | sed 's/\.plist\.template$//' | paste -sd ' ' -)"
-  echo "warning: BOTTEGA_HOSTED_URL is unset for ${hosted_labels}; set BOTTEGA_HOSTED_URL and rerun ops/install.sh" >&2
-fi
-
 for tmpl in "$CONCERN"/launchd/*.plist.template; do
   label="$(basename "$tmpl" .plist.template)"
 
@@ -153,8 +148,7 @@ for tmpl in "$CONCERN"/launchd/*.plist.template; do
       "__SPARE_START_MINUTE__" "$SPARE_START_MINUTE" \
       "__RECORD_TUNNEL_APP__" "$RECORD_TUNNEL_APP" \
       "__RECORD_TUNNEL_LOCAL_PORT__" "$RECORD_TUNNEL_LOCAL_PORT" \
-      "__RECORD_TUNNEL_REMOTE_PORT__" "$RECORD_TUNNEL_REMOTE_PORT" \
-      "__HUB_HOSTED_URL__" "${BOTTEGA_HOSTED_URL:-}"
+      "__RECORD_TUNNEL_REMOTE_PORT__" "$RECORD_TUNNEL_REMOTE_PORT"
   if ! bun --no-env-file "$INSTALL_ROOT/orchestrator/src/setup/environment-name-migration.ts" check-file "$target"; then
     echo "refusing installed plist with a legacy environment name: $target" >&2
     FAILED_LABELS+=("$label")

@@ -172,11 +172,11 @@ describe('machine config resolution', () => {
     }
   })
 
-  test('resolves canonical environment over legacy, file, and default', () => {
+  test('resolves environment over file and default', () => {
     expect(
       resolveMachineValue(
         MACHINE_CONFIG,
-        { BOTTEGA_MODEL_HOST_URL: 'canonical', BOTTEGA_LOCAL_BASE_URL: 'legacy' },
+        { BOTTEGA_MODEL_HOST_URL: 'canonical' },
         { model_host: { url: 'file' } },
         'model_host.url',
         path,
@@ -186,20 +186,6 @@ describe('machine config resolution', () => {
     ).toEqual({
       value: 'canonical',
       source: { kind: 'environment', name: 'BOTTEGA_MODEL_HOST_URL' },
-    })
-    expect(
-      resolveMachineValue(
-        MACHINE_CONFIG,
-        { BOTTEGA_LOCAL_BASE_URL: 'legacy' },
-        { model_host: { url: 'file' } },
-        'model_host.url',
-        path,
-        silent,
-        freshWarnings(),
-      ),
-    ).toEqual({
-      value: 'legacy',
-      source: { kind: 'environment', name: 'BOTTEGA_LOCAL_BASE_URL' },
     })
     expect(
       resolveMachineValue(
@@ -227,23 +213,6 @@ describe('machine config resolution', () => {
     expect(() => readMachineValue('hub.port', { BOTTEGA_HUB_PORT: 'not-an-integer' })).toThrow(
       'refusing machine config key hub.port: BOTTEGA_HUB_PORT must be an integer\nrefusal: machine-config.environment-value-wrong-type\ncleared by: set BOTTEGA_HUB_PORT to an integer or unset it',
     )
-  })
-
-  test('warns once when a legacy environment variable supplies the value', () => {
-    const warnings: string[] = []
-    const warned = new Set<string>()
-    for (let index = 0; index < 2; index++) {
-      resolveMachineValue(
-        MACHINE_CONFIG,
-        { BOTTEGA_LOCAL_MODEL: 'legacy' },
-        {},
-        'model_host.model',
-        path,
-        (message) => warnings.push(message),
-        warned,
-      )
-    }
-    expect(warnings).toEqual(['BOTTEGA_LOCAL_MODEL is deprecated; use BOTTEGA_MODEL_HOST_MODEL'])
   })
 
   test('ignores unknown file keys and warns once per path and key', () => {

@@ -11,7 +11,15 @@ import {
 } from '../../../shared/config-client.ts'
 import { ConfigEntrySchema, MachineConfigFileEntrySchema } from '../../../shared/config-contract.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
-import type { ConfigHome, MachineConfigFileEntry } from '../../../shared/machine-config.ts'
+import {
+  type ConfigHome,
+  type MachineConfigFileEntry,
+  listMachineEntries,
+  listResolvedMachineEntries,
+  type ResolvedMachineConfigEntry,
+  readMachineFileValue,
+  setMachineValue,
+} from '../../../shared/machine-config.ts'
 import {
   type ConfigReadResult,
   deleteConfigEntry,
@@ -45,6 +53,7 @@ const row = {
 
 function fixture() {
   const output: string[] = []
+  const warnings: string[] = []
   const setInputs: unknown[] = []
   const settingInputs: unknown[] = []
   const deleteInputs: unknown[] = []
@@ -142,7 +151,7 @@ function fixture() {
       return 0
     },
     present: (value: string) => output.push(value),
-    warn: (value: string) => output.push(value),
+    warn: (value: string) => warnings.push(value),
     readFile: async () => '{"LEGACY_TOKEN":{"path":"fixture/token","type":"token"}}',
     refuse: () => {
       refused = true
@@ -168,7 +177,8 @@ function fixture() {
         source: 'machine.toml',
       }
     },
-    listMachineSettings: (): MachineConfigFileEntry[] => [],
+    listMachineSettings: (): ResolvedMachineConfigEntry[] => [],
+    listStoredMachineSettings: (): MachineConfigFileEntry[] => [],
     listSettings: async (): Promise<ConfigEntry[]> => [],
     setSetting: async (
       key: string,
@@ -195,6 +205,7 @@ function fixture() {
   }
   return {
     output,
+    warnings,
     ports,
     setInputs,
     settingInputs,
@@ -250,6 +261,7 @@ test('config verbs pass parsed inputs and present service results without secret
     variable: 'FIXTURE_URL',
     type: 'url',
     scope: 'user',
+    source: 'user',
     projectId: 'project-id',
     mode: 'default',
     environment: 'local',
@@ -283,6 +295,59 @@ test('machine-home setting set and get round-trip without opening a record sessi
       value: 'fixture-host',
       home: 'machine',
     })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('machine get and list show an environment source and the shadowed stored value', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'config-values-source-'))
+  try {
+    const environment = {
+      HOME: root,
+      [CONFIG_HOME_ENV]: join(root, 'config'),
+      BOTTEGA_HOSTED_URL: 'https://effective.example.test',
+    }
+    setMachineValue('hub.url', 'https://stored.example.test', environment)
+    const state = fixture()
+    state.ports.environment = environment
+    state.ports.getSetting = getConfigEntry
+    state.ports.listMachineSettings = () => listResolvedMachineEntries(environment)
+
+    await invoke(['config', 'get', 'hub.url'], state)
+    await invoke(['config', 'list', '--machine'], state)
+
+    const rows = state.output.map((line) => JSON.parse(line))
+    const expected = {
+      value: 'https://effective.example.test',
+      source: 'env:BOTTEGA_HOSTED_URL',
+      shadowed: { source: 'machine.toml', value: 'https://stored.example.test' },
+    }
+    expect(rows[0]).toMatchObject({ key: 'hub.url', ...expected })
+    expect(rows).toContainEqual({ key: 'hub.url', scope: 'machine', ...expected })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('config set warns when the process environment shadows the machine write', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'config-values-set-warning-'))
+  try {
+    const state = fixture()
+    state.ports.environment = {
+      HOME: root,
+      [CONFIG_HOME_ENV]: join(root, 'config'),
+      BOTTEGA_HOSTED_URL: 'https://effective.example.test',
+    }
+    state.ports.setSetting = setConfigEntry
+    await invoke(['config', 'set', 'hub.url', 'https://stored.example.test'], state)
+    expect(state.warnings).toEqual([
+      'warning: BOTTEGA_HOSTED_URL overrides hub.url for this process; the stored value was written but is shadowed',
+    ])
+    expect(readMachineFileValue('hub.url', state.ports.environment)).toBe(
+      'https://stored.example.test',
+    )
+    expect(state.output.join('\n')).not.toContain('https://effective.example.test')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -368,11 +433,21 @@ test('config list without a record session shows machine values and the sign-in 
   const state = fixture()
   state.ports.hasRecordSession = () => false
   state.ports.listMachineSettings = () => [
-    { key: 'machine.browser_host', value: 'fixture-host', scope: 'machine' },
+    {
+      key: 'machine.browser_host',
+      value: 'fixture-host',
+      scope: 'machine',
+      source: 'machine.toml',
+    },
   ]
   await invoke(['config', 'list'], state)
   expect(state.output).toEqual([
-    JSON.stringify({ key: 'machine.browser_host', value: 'fixture-host', scope: 'machine' }),
+    JSON.stringify({
+      key: 'machine.browser_host',
+      value: 'fixture-host',
+      scope: 'machine',
+      source: 'machine.toml',
+    }),
     `hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`,
   ])
 })
@@ -428,6 +503,7 @@ test('hub setting argv shapes produce their existing JSON contracts', async () =
     scope: 'machine' as const,
   }
   machine.ports.listMachineSettings = () => [machineRow]
+  machine.ports.listStoredMachineSettings = () => [machineRow]
 
   await invoke(['config', 'list', '--machine', '--json'], machine)
   expect(MachineConfigFileEntrySchema.array().parse(JSON.parse(machine.output.pop()!))).toEqual([
@@ -439,6 +515,32 @@ test('hub setting argv shapes produce their existing JSON contracts', async () =
 
   await invoke(['config', 'delete', 'autonomy.ship-to', '--machine'], machine)
   expect(machine.settingInputs.pop()).toEqual(['delete', 'autonomy.ship-to', 'machine', undefined])
+})
+
+test('config list --machine --json keeps the hub stored-entry contract', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'config-values-machine-json-'))
+  try {
+    const environment = {
+      HOME: root,
+      [CONFIG_HOME_ENV]: join(root, 'config'),
+      BOTTEGA_HOSTED_URL: 'https://effective.example.test',
+    }
+    setMachineValue('hub.url', 'https://stored.example.test', environment)
+    const state = fixture()
+    state.ports.environment = environment
+    state.ports.listMachineSettings = () => listResolvedMachineEntries(environment)
+    state.ports.listStoredMachineSettings = () => listMachineEntries(environment)
+
+    await invoke(['config', 'list', '--machine', '--json'], state)
+
+    const rows = MachineConfigFileEntrySchema.array().parse(JSON.parse(state.output.at(-1)!))
+    expect(rows).toEqual([
+      { key: 'hub.url', value: 'https://stored.example.test', scope: 'machine' },
+    ])
+    expect(rows.some((row) => row.key === 'hub.port')).toBeFalse()
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 test('value paths refuse setting JSON and row-version flags', async () => {

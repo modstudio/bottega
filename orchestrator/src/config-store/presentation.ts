@@ -34,6 +34,7 @@ export function presentConfigValue(
     variable: row.variable,
     type: row.type,
     scope: row.scope,
+    source: row.scope,
     projectId: row.projectId,
     mode: row.mode,
     environment: row.environment,

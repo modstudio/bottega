@@ -19,7 +19,7 @@ import {
 } from './config-refusals.ts'
 
 export function machineSourceLabel(source: MachineValueSource): string {
-  if (source.kind === 'environment') return `environment ${source.name}`
+  if (source.kind === 'environment') return `env:${source.name}`
   if (source.kind === 'machine-file') return 'machine.toml'
   return 'default'
 }

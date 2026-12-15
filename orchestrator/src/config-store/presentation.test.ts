@@ -19,6 +19,7 @@ test('listed-value presentation exposes a secret hint without a value', () => {
     variable: 'FIXTURE_TOKEN',
     type: 'token',
     scope: 'user',
+    source: 'user',
     projectId: null,
     mode: 'default',
     environment: 'local',
