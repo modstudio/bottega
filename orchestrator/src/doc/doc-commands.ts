@@ -268,7 +268,8 @@ function commandDocWriteTree(
     cwd: flags.flag('cwd'),
     shellCwd: presentation.cwd(),
   })
-  if (tree && !flags.has('json')) presentation.log(`tree: ${tree.root}`)
+  if (tree && (scope === 'canon' || flags.has('cwd')) && !flags.has('json'))
+    presentation.log(`tree: ${tree.root}`)
   return tree
 }
 

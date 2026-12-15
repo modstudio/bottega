@@ -63,7 +63,7 @@ export function collectDocReferenceProjects(
   selectedTree?: CanonWriteTree,
 ): DocReferenceProject[] {
   return docReferenceTargetProjects(doc, projects()).map((project) => {
-    const path = selectedTree?.project.name === project.name ? selectedTree.root : project.path
+    const path = selectedTree?.project?.name === project.name ? selectedTree.root : project.path
     if (!existsSync(path)) return { name: project.name, stack: project.stack, checkout: null }
     try {
       const root = canonGitRoot(path)
