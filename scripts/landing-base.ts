@@ -19,7 +19,7 @@ function resolveRemoteLandingBase(
   landingBranch: string,
 ): LandingBase {
   const remoteBranch = `origin/${landingBranch}`
-  const command = ['git', `merge${'-base'}`, remoteBranch, 'HEAD']
+  const command = ['lineage', 'fork-point', remoteBranch, 'HEAD']
   let commit: string
   try {
     commit = forkPointOrThrow(root, remoteBranch, 'HEAD')

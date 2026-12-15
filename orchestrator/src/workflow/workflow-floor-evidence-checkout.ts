@@ -4,7 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { existsSync, statSync } from 'node:fs'
 import { gitAt } from '../../../shared/git.ts'
-import { isAncestor } from '../lineage/lineage-git.ts'
+import { isAncestor, isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
 import { checkoutLanding } from './workflow-checkout-landing.ts'
 import { type CheckoutResolution, decideCheckoutAnswer } from './workflow-checkout-refusal.ts'
@@ -32,13 +32,15 @@ function commitExists(cwd: string, ref: string): boolean {
 
 function ancestorOfAnyResolvedRef(cwd: string, commit: string | null, refs: string[]): boolean {
   if (!commit) return false
+  let failure: Extract<ReturnType<typeof isAncestor>, { kind: 'cannot-tell' }> | null = null
   for (const ref of refs) {
     if (!commitExists(cwd, ref)) continue
     const answer = isAncestor(cwd, commit, ref)
     if (answer.kind === 'yes') return true
-    if (answer.kind === 'cannot-tell')
-      throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
+    if (answer.kind === 'cannot-tell' && !failure) failure = answer
   }
+  if (failure)
+    throw new Error(`${failure.reason}; establish it with ${failure.establishingCommand}`)
   return false
 }
 
@@ -92,12 +94,7 @@ export function productionResolveCheckout(
     ? Boolean(
         landingCommit &&
           headCommit &&
-          (() => {
-            const answer = isAncestor(checkout, landingCommit, headCommit)
-            if (answer.kind === 'cannot-tell')
-              throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
-            return answer.kind === 'yes'
-          })(),
+          isAncestorOrThrow(checkout, landingCommit, headCommit),
       )
     : undefined
   const recordedLandingTip = landing.recordedTip
