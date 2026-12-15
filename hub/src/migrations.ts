@@ -882,6 +882,22 @@ function prepareMigrationEntry(
   if (tag === '0047_drop_git_tasks') assertGitTaskCascadeDependents(d)
 }
 
+function questionIdentityMapMissingMessage(
+  missing: readonly { table: string; numbers: readonly number[] }[],
+): string {
+  return renderRefusal(
+    refusal(
+      'migration.question-identity-map-missing',
+      `refusing question UUID migration: orchestrator identity map is missing Hub question numbers ` +
+        missing.map((row) => `${row.table} [${row.numbers.join(', ')}]`).join('; '),
+      {
+        kind: 'edit',
+        text: `restore the matching orchestrator store, then run \`${PLATFORM_SLUG} machine migrate\``,
+      },
+    ),
+  )
+}
+
 /** Apply pending journal entries and re-run backfills under one IMMEDIATE lock. */
 export function applyMigrations(
   d: Database,
@@ -946,20 +962,7 @@ export function applyMigrations(
               .sort((a, b) => a - b),
           }))
           .filter((row) => row.numbers.length)
-        if (missing.length)
-          throw new Error(
-            renderRefusal(
-              refusal(
-                'migration.question-identity-map-missing',
-                `refusing question UUID migration: orchestrator identity map is missing Hub question numbers ` +
-                  missing.map((row) => `${row.table} [${row.numbers.join(', ')}]`).join('; '),
-                {
-                  kind: 'edit',
-                  text: `restore the matching orchestrator store, then run \`${PLATFORM_SLUG} machine migrate\``,
-                },
-              ),
-            ),
-          )
+        if (missing.length) throw new Error(questionIdentityMapMissingMessage(missing))
         d.exec(
           'CREATE TABLE question_identity_map_input(number INTEGER PRIMARY KEY,record_id TEXT NOT NULL UNIQUE)',
         )
