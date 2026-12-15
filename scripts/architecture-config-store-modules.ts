@@ -62,7 +62,10 @@ export const configStoreModules = [
   module('orchestrator/src/config-store/config-value-address.ts', [
     '../../../shared/config-store-read.ts',
   ]),
-  module('orchestrator/src/config-store/provider-check.ts', ['../../../shared/brand.ts']),
+  module('orchestrator/src/config-store/provider-check.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/loopback-connection.ts',
+  ]),
   module('orchestrator/src/config-store/presentation.ts', ['../../../shared/config-store.ts']),
   module('orchestrator/src/config-store/migrate-decision.ts', [
     '../../../shared/config-client.ts',

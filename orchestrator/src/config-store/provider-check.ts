@@ -2,6 +2,7 @@
 /** Pure provider-check declarations and their bounded HTTP adapter. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { isConnectionRefused, isLoopbackUrl } from '../../../shared/loopback-connection.ts'
 
 export type ConfigCheckResult = {
   path: string
@@ -150,31 +151,14 @@ function checkedUrl(declaration: ConfigCheckDeclaration, siblingUrl?: string): s
   } catch {
     return null
   }
-  const loopback = base.hostname === 'localhost' || base.hostname === '127.0.0.1'
   if (
     base.protocol !== 'https:' &&
-    !(declaration.allowLoopbackHttp && base.protocol === 'http:' && loopback)
+    !(declaration.allowLoopbackHttp && base.protocol === 'http:' && isLoopbackUrl(base.toString()))
   )
     return null
   return declaration.suffix
     ? new URL(declaration.suffix, siblingUrl.replace(/\/?$/, '/')).toString()
     : base.toString()
-}
-
-function refusedConnection(error: unknown): boolean {
-  const seen = new Set<unknown>()
-  let current = error
-  while (current && !seen.has(current)) {
-    seen.add(current)
-    if ((current as { code?: unknown }).code === 'ECONNREFUSED') return true
-    current = (current as { cause?: unknown }).cause
-  }
-  return false
-}
-
-function loopbackUrl(url: string): boolean {
-  const hostname = new URL(url).hostname
-  return hostname === 'localhost' || hostname === '127.0.0.1'
 }
 
 export async function runDeclaredConfigCheck(input: {
@@ -208,7 +192,7 @@ export async function runDeclaredConfigCheck(input: {
       return { path: input.path, status: 'refused', reason: `HTTP ${response.status}` }
     return { path: input.path, status: 'unchecked', reason: `HTTP ${response.status}` }
   } catch (error) {
-    if (loopbackUrl(url) && refusedConnection(error))
+    if (isLoopbackUrl(url) && isConnectionRefused(error))
       return { path: input.path, status: 'unchecked', reason: 'not running on this machine' }
     const name = error instanceof Error && error.name ? error.name : 'request error'
     return { path: input.path, status: 'unchecked', reason: `provider check failed: ${name}` }

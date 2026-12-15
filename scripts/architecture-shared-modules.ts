@@ -15,6 +15,7 @@ export const sharedModules: ArchitectureModule[] = [
   module('shared/tree-run-scripts.ts', []),
   module('shared/launch-agent-liveness.ts', ['node:fs', 'node:path', './bounded-process.ts']),
   module('shared/project-trunk.ts', []),
+  module('shared/loopback-connection.ts', []),
   module('shared/distribution-manifest.ts', ['./brand.ts']),
   module('shared/record-shape.ts', []),
   module('shared/record-paging-contract.ts', []),

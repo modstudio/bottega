@@ -15,6 +15,7 @@ import {
 import { Server } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { isConnectionRefused, isLoopbackUrl } from '../../../shared/loopback-connection.ts'
 import { missingMcpConfigMessage } from '../../../shared/mcp-server-resolver.ts'
 import { renderRemedyLine } from '../../../shared/refusal.ts'
 import type { Project } from '../project/projects.ts'
@@ -298,22 +299,6 @@ function rejectedAuthorizationPaths(
   return [...new Set([...(authPath ? [authPath] : []), ...secretPaths])]
 }
 
-function refusedConnection(error: unknown): boolean {
-  const seen = new Set<unknown>()
-  let current = error
-  while (current && !seen.has(current)) {
-    seen.add(current)
-    if ((current as { code?: unknown }).code === 'ECONNREFUSED') return true
-    current = (current as { cause?: unknown }).cause
-  }
-  return false
-}
-
-function loopbackUrl(url: string): boolean {
-  const hostname = new URL(url).hostname
-  return hostname === 'localhost' || hostname === '127.0.0.1'
-}
-
 function rejectedAuthorizationError(error: unknown, paths: readonly string[]): Error | null {
   const rejectedPaths = rejectedAuthorizationPaths(error, null, paths)
   if (!rejectedPaths.length) return null
@@ -560,8 +545,14 @@ async function serveMcpConnect(
       ...secretPaths,
     ])
     if (rejection) throw rejection
-    if (target.launch.kind === 'http' && loopbackUrl(target.launch.url) && refusedConnection(error))
-      throw new Error(`${serverName} is not running at ${target.launch.url}`)
+    if (
+      target.launch.kind === 'http' &&
+      isLoopbackUrl(target.launch.url) &&
+      isConnectionRefused(error)
+    )
+      throw new Error(
+        sanitizeProbeError(`${serverName} is not running at ${target.launch.url}`, secrets),
+      )
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))
   }
   const upstream = clientUpstream(connected)
