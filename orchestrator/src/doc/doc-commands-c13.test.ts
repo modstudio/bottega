@@ -36,14 +36,8 @@ async function command(args: string[]) {
       },
       {
         log: (...parts) => out.push(parts.join(' ')),
-        usage: (): never => {
-          throw new Error('unexpected usage')
-        },
         error: (...parts) => err.push(parts.join(' ')),
-        write: (value) => out.push(value),
-        writeStdout: async (value) => {
-          out.push(value)
-        },
+        write: (value: string) => out.push(value),
         stdinText: async () => '',
         stdinIsTTY: false,
         cwd: () => process.cwd(),

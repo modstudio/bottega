@@ -192,7 +192,7 @@ export function articleCreateRequirementsRefusal(input: {
   subject: string | null
   slug: string
   kind: DocKind
-  audiences?: readonly string[]
+  audiences?: unknown
 }): string | null {
   const unmet = [input.audiences === undefined ? '--audience' : null].filter(
     (value): value is string => value !== null,
@@ -395,9 +395,7 @@ function revisionRemedy(
       ? 'rm'
       : input.op === 'consume'
         ? 'consume'
-        : input.op === 'restore'
-          ? 'restore'
-          : 'set'
+        : 'set'
   const command =
     input.op === 'restore'
       ? `${PLATFORM_SLUG} doc restore ${input.scope} ${input.subject ?? '-'} ${input.slug} <revision> --reason <reason> --expect ${current}`
