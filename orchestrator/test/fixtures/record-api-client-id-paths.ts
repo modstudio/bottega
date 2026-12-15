@@ -1,8 +1,17 @@
-import { expect } from 'bun:test'
-import { recordApiClientOver } from './record-api-client.ts'
-import type { RecordClientRequest } from './record-api-client-paths.ts'
+import { recordApiClientOver } from '../../src/record/record-api-client.ts'
+import { recordApiError } from '../../src/record/record-api-client-error.ts'
+import type { RecordClientRequest } from '../../src/record/record-api-client-paths.ts'
 
-export async function assertRecordIdPathsEncoded(): Promise<void> {
+export function assertGenericClientRefusalRetainsServerRemedy(): void {
+  const message = recordApiError(
+    { error: 'the write names no space', remedy: 'retry with --space <slug>' },
+    409,
+  ).message
+  if (message !== 'the write names no space\nretry with --space <slug>')
+    throw new Error(`unexpected refusal message: ${message}`)
+}
+
+export async function assertRecordIdPathsEncoded(): Promise<boolean> {
   const hostileId = 'abc/../../v1/spaces?x=1#frag'
   const encoded = encodeURIComponent(hostileId)
   const paths: string[] = []
@@ -21,7 +30,6 @@ export async function assertRecordIdPathsEncoded(): Promise<void> {
     origin: () => 'https://api.example.test',
   })
   const destination = { destinationSpaceId: 'space' }
-
   await client.getPublicDoc(hostileId)
   await client.getDoc(hostileId)
   await client.getDocRevision(hostileId)
@@ -42,8 +50,7 @@ export async function assertRecordIdPathsEncoded(): Promise<void> {
     destination,
   )
   await client.retireProjectSubject({ project: 'project', id: hostileId }, destination)
-
-  expect(paths).toEqual([
+  const expected = [
     `/public/v1/docs/${encoded}`,
     `/v1/docs/${encoded}`,
     `/v1/doc-revisions/${encoded}`,
@@ -54,8 +61,10 @@ export async function assertRecordIdPathsEncoded(): Promise<void> {
     `/v1/subjects/${encoded}/rename`,
     `/v1/subjects/${encoded}/define`,
     `/v1/subjects/${encoded}/retire`,
-  ])
-  expect(
-    paths.every((path) => !path.includes('../') && !path.includes('?') && !path.includes('#')),
-  ).toBe(true)
+  ]
+  if (JSON.stringify(paths) !== JSON.stringify(expected))
+    throw new Error(`record id paths were not encoded: ${JSON.stringify(paths)}`)
+  if (paths.some((path) => path.includes('../') || path.includes('?') || path.includes('#')))
+    throw new Error(`record id escaped its path segment: ${JSON.stringify(paths)}`)
+  return true
 }

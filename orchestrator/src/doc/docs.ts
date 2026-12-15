@@ -123,7 +123,7 @@ import {
   consumeDocBody,
   type DocDelivery,
   docWriteProjectName,
-  forcedDocDelivery,
+  effectiveDocDelivery,
   globalCanonWriteTargets,
   injectPackBudgetRefusal,
   refuseOversizedInject,
@@ -495,20 +495,6 @@ async function resolvedDocWriteState(
   return { owner, target, prior }
 }
 
-function effectiveDocDelivery(
-  input: Pick<DocWriteInput, 'scope' | 'subject' | 'slug' | 'delivery'>,
-  owner: string | null,
-  prior: DocWriteTarget['doc'],
-  kind: DocKind,
-): DocDelivery {
-  return (
-    forcedDocDelivery({ scope: input.scope, subject: input.subject, owner, slug: input.slug }) ??
-    input.delivery ??
-    prior?.delivery ??
-    (prior === null && kind === 'article' ? 'demand' : 'inject')
-  )
-}
-
 async function writeDocWithOp(
   input: DocWriteInput,
   requestedOp?: 'import',
@@ -863,20 +849,29 @@ function restoredRevisionWriteFields(revision: DocRevision) {
   }
 }
 
-function effectiveRestoredDocDelivery(
+function restoredDocWritePrelude(
   scope: string,
   subject: string | null,
   owner: string | null,
   slug: string,
   revision: DocRevision,
+  context: DocWriteContext,
+  target: Awaited<ReturnType<typeof readDocForWrite>>,
   current: Doc | null,
 ): DocDelivery {
-  return effectiveDocDelivery(
+  const delivery = effectiveDocDelivery(
     { scope, subject, slug, delivery: revision.delivery },
     owner,
     current,
     revision.kind,
   )
+  assertLocalReferenceRestore(current, revision)
+  assertLocalRevisionWrite(
+    { scope, subject, slug, expectedRevision: context.expectedRevision },
+    target.currentRevision ?? current?.revision ?? null,
+    false,
+  )
+  return delivery
 }
 
 async function restoredParentSlug(
@@ -914,12 +909,15 @@ export async function restoreDoc(
   }
   const target = await readDocForWrite(scope, subject, slug, owner)
   const current = target.doc
-  const delivery = effectiveRestoredDocDelivery(scope, subject, owner, slug, revision, current)
-  assertLocalReferenceRestore(current, revision)
-  assertLocalRevisionWrite(
-    { scope, subject, slug, expectedRevision: context.expectedRevision },
-    target.currentRevision ?? current?.revision ?? null,
-    false,
+  const delivery = restoredDocWritePrelude(
+    scope,
+    subject,
+    owner,
+    slug,
+    revision,
+    context,
+    target,
+    current,
   )
   const canonWarnings = await assertRestoredDocWriteAllowed({
     scope,

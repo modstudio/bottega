@@ -161,6 +161,20 @@ export function forcedDocDelivery(input: {
   return 'demand'
 }
 
+export function effectiveDocDelivery(
+  input: { scope: string; subject: string | null; slug: string; delivery?: DocDelivery },
+  owner: string | null,
+  prior: { delivery: DocDelivery } | null,
+  kind: DocKind,
+): DocDelivery {
+  return (
+    forcedDocDelivery({ ...input, owner }) ??
+    input.delivery ??
+    prior?.delivery ??
+    (prior === null && kind === 'article' ? 'demand' : 'inject')
+  )
+}
+
 /** Articles are discovered on demand and never participate in canon or prompt injection. */
 export function refuseArticleDelivery(input: {
   scope: string
