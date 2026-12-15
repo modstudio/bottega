@@ -8,7 +8,7 @@ import {
 import { register } from './config.ts'
 import { drainStdout } from './support.ts'
 
-async function runRetiredConfig(argv: string[]): Promise<void> {
+async function runRetiredConfig(argv: readonly string[]): Promise<void> {
   const program = new Command().enablePositionalOptions().exitOverride()
   register(program, 'machine-config')
   await program.parseAsync(['machine-config', ...argv], { from: 'user' })
