@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { decideLineage, decideTrunkForkPoint } from './lineage-decision.ts'
+import {
+  decideLineage,
+  decideTrunkForkPoint,
+  type TrunkForkPointDecision,
+  type TrunkForkPointFacts,
+} from './lineage-decision.ts'
 import { inspectGitLineage } from './lineage-git.ts'
 
 describe('release lineage policy', () => {
@@ -51,7 +56,7 @@ describe('trunk fork-point policy', () => {
     recordedBase: 'recorded-base',
   }
 
-  test.each([
+  const cases: Array<[string, TrunkForkPointFacts, TrunkForkPointDecision]> = [
     [
       'resolved fork point',
       {
@@ -102,7 +107,9 @@ describe('trunk fork-point policy', () => {
         message: 'git command failed; establish it with git fetch --all --prune',
       },
     ],
-  ])('%s', (_name, facts, expected) => {
+  ]
+
+  test.each(cases)('%s', (_name, facts, expected) => {
     expect(decideTrunkForkPoint(facts)).toEqual(expected)
   })
 })
