@@ -863,6 +863,22 @@ function restoredRevisionWriteFields(revision: DocRevision) {
   }
 }
 
+function effectiveRestoredDocDelivery(
+  scope: string,
+  subject: string | null,
+  owner: string | null,
+  slug: string,
+  revision: DocRevision,
+  current: Doc | null,
+): DocDelivery {
+  return effectiveDocDelivery(
+    { scope, subject, slug, delivery: revision.delivery },
+    owner,
+    current,
+    revision.kind,
+  )
+}
+
 async function restoredParentSlug(
   scope: string,
   subject: string | null,
@@ -898,17 +914,11 @@ export async function restoreDoc(
   }
   const target = await readDocForWrite(scope, subject, slug, owner)
   const current = target.doc
-  const expectedCurrent = target.currentRevision ?? current?.revision ?? null
-  const delivery = effectiveDocDelivery(
-    { scope, subject, slug, delivery: revision.delivery },
-    owner,
-    current,
-    revision.kind,
-  )
+  const delivery = effectiveRestoredDocDelivery(scope, subject, owner, slug, revision, current)
   assertLocalReferenceRestore(current, revision)
   assertLocalRevisionWrite(
     { scope, subject, slug, expectedRevision: context.expectedRevision },
-    expectedCurrent,
+    target.currentRevision ?? current?.revision ?? null,
     false,
   )
   const canonWarnings = await assertRestoredDocWriteAllowed({
