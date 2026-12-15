@@ -13,8 +13,8 @@ import {
 } from '../database/machine-update-mover.ts'
 import { recordedChainRootsForWorktree } from '../dispatch/dispatch-preflight.ts'
 import { git, gitOk, repoRootOf } from '../git/git-environment.ts'
-import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
 import { forkPointOrThrow } from '../lineage/lineage-git.ts'
+import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
 import { projectAt, resolvedWorktreeTool } from '../project/projects.ts'
 import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { resolveWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
@@ -82,6 +82,17 @@ function countCommits(range: string, cwd: string): number {
   return count
 }
 
+export function refreshCommitCounts(
+  treeRoot: string,
+  remoteCommit: string,
+): { ownCommits: number; behindCommits: number } {
+  const mergeBase = forkPointOrThrow(treeRoot, 'HEAD', remoteCommit)
+  return {
+    ownCommits: countCommits(`${mergeBase}..HEAD`, treeRoot),
+    behindCommits: countCommits(`${mergeBase}..${remoteCommit}`, treeRoot),
+  }
+}
+
 function pathsFromGit(value: string): string[] {
   return splitNulPaths(value)
 }
@@ -143,9 +154,7 @@ function fastForwardTree(
 ): string {
   const remote = `origin/${trunk}`
   const remoteCommit = fetchRefreshRemote(treeRoot, trunk)
-  const mergeBase = forkPointOrThrow(treeRoot, 'HEAD', remoteCommit)
-  const ownCommits = countCommits(`${mergeBase}..HEAD`, treeRoot)
-  const behindCommits = countCommits(`${mergeBase}..${remoteCommit}`, treeRoot)
+  const { ownCommits, behindCommits } = refreshCommitCounts(treeRoot, remoteCommit)
   const decision = decideTreeRefresh({ clean: true, ownCommits, behindCommits })
   if (decision.action === 'refuse') {
     throw new Error(

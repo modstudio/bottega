@@ -22,9 +22,9 @@
 
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { gitOk, gitToplevel } from '../git/git-environment.ts'
+import { isAncestor } from '../lineage/lineage-git.ts'
 import { projectAt, type WorktreeTool } from '../project/projects.ts'
 import { declaredRecipeBaseRef } from '../recipe/recipe-loader.ts'
-import { isAncestor } from '../lineage/lineage-git.ts'
 import { landingUpstreamRef, resolveReadOnlyBase } from './worktree-caller.ts'
 
 /** Abbreviated commit length in the line naming the chosen base. */

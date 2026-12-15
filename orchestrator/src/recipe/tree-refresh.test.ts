@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { missingCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
@@ -8,11 +9,24 @@ import {
   collidingRefreshPaths,
   decideMainCheckoutBranch,
   decideTreeRefresh,
+  refreshCommitCounts,
   refreshInstallationMainCheckout,
   refreshStepContext,
   requireRefreshSnapshot,
   snapshotlessRefreshPlaceholder,
 } from './tree-refresh.ts'
+
+test('refresh refuses when a missing object makes the fork point unknowable', () => {
+  const fixture = missingCommitFixture('tree-refresh-lineage-')
+  try {
+    expect(() => refreshCommitCounts(fixture.repo, fixture.other)).toThrow(
+      /git merge-base HEAD[\s\S]*git fetch --all --prune/,
+    )
+  } finally {
+    fixture.cleanup()
+  }
+})
+
 import { reseedLivenessRefusal, reseedSeed, reseedStep } from './tree-reseed.ts'
 
 describe('tree refresh path collisions', () => {

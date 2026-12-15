@@ -1,15 +1,28 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { missingCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import { db } from '../database/db.ts'
 import { latestArchitectRead } from '../review/review-read.ts'
 import {
   chooseSinceReadBound,
+  isAncestor,
   readRunDiffSource,
   runDiffCommand,
   unchangedSinceReadMessage,
   validateRunDiffBounds,
 } from './run-diff.ts'
+
+test('a missing ancestry object is not a false run-diff verdict', () => {
+  const fixture = missingCommitFixture('run-diff-lineage-')
+  try {
+    expect(() => isAncestor(fixture.repo, fixture.missing, fixture.head)).toThrow(
+      /git merge-base --is-ancestor[\s\S]*git fetch --all --prune/,
+    )
+  } finally {
+    fixture.cleanup()
+  }
+})
 
 test('since-read and since-base refuse because they choose different lower bounds', () => {
   expect(() =>

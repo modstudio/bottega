@@ -1,7 +1,8 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { missingCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import { addProject } from '../../test/fixtures/offline-branch-landing.ts'
 import { spawnFixtureGitSync } from '../../test/fixtures/spawn.ts'
 import { db } from '../database/db.ts'
@@ -12,6 +13,33 @@ import {
   type TrunkBaseFacts,
   writerTreeBaseRef,
 } from './trunk-base-choice.ts'
+
+test('an unknowable upstream ancestry leaves HEAD alone and reports the establishing command', () => {
+  const fixture = missingCommitFixture('trunk-base-lineage-')
+  const git = (...args: string[]) => {
+    const result = spawnFixtureGitSync(args, { cwd: fixture.repo })
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+  }
+  const error = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    git('update-ref', 'refs/remotes/origin/main', fixture.other)
+    git('config', 'branch.main.remote', 'origin')
+    git('config', 'branch.main.merge', 'refs/heads/main')
+    const recordId = addProject('trunk-base-missing-fixture', fixture.repo)
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(JSON.stringify({ trunk: 'main', worktree: { create: ['true'] } }), recordId)
+
+    expect(resolveNewTreeBase({ cwd: fixture.repo, ref: null })).toBe(fixture.head)
+    expect(error).toHaveBeenCalledWith(
+      expect.stringMatching(/git merge-base --is-ancestor[\s\S]*git fetch --all --prune/),
+    )
+  } finally {
+    error.mockRestore()
+    fixture.cleanup()
+  }
+})
+
 import { toolFor } from './worktree-preflight.ts'
 
 const MAIN_AT_TRUNK: TrunkBaseFacts = {

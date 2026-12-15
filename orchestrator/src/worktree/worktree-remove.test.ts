@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { missingCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { git } from '../git/git-environment.ts'
 import { upsertProject } from '../project/projects.ts'
@@ -28,6 +29,33 @@ import {
 
 const directories: string[] = []
 const originalPath = process.env.PATH
+
+test('observed changes do not fall back when a resolvable trunk has an unknowable fork point', () => {
+  const fixture = missingCommitFixture('worktree-remove-lineage-')
+  const run = (args: string[]): string => git(args, fixture.repo)
+  try {
+    run(['checkout', '--detach', fixture.head])
+    run(['update-ref', 'refs/heads/main', fixture.other])
+    expect(() =>
+      changesInIndex(
+        { path: fixture.repo, branch: 'main', base: fixture.missing, repoRoot: fixture.repo },
+        false,
+        undefined,
+        run,
+        (args) => {
+          try {
+            return run(args)
+          } catch {
+            return null
+          }
+        },
+        run,
+      ),
+    ).toThrow(/git merge-base HEAD main[\s\S]*git fetch --all --prune/)
+  } finally {
+    fixture.cleanup()
+  }
+})
 
 function fakeGit(localRefs = ''): { log: string } {
   const root = mkdtempSync(join(tmpdir(), 'orch-fake-git-'))
