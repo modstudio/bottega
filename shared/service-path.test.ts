@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test'
 import { readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { PLATFORM_NAME, PLATFORM_SLUG } from './brand.ts'
+import { LAUNCHD_TEMPLATE_OWNERS } from './launchd-owners.ts'
+import { SYSTEMD_TEMPLATE_DIRECTORY } from './schedule-policy.ts'
 import { launchdServicePath, systemdServicePath } from './service-path.ts'
 
 const launchesPlatform = new RegExp(
@@ -22,12 +24,15 @@ async function bottegaServiceDefinitions(directory: string, suffix: string) {
 }
 
 test(`every ${PLATFORM_NAME} service template carries the shared service PATH`, async () => {
-  const launchd = await bottegaServiceDefinitions(
-    join(repositoryRoot, 'ops', 'launchd'),
-    '.plist.template',
-  )
+  const launchd = (
+    await Promise.all(
+      LAUNCHD_TEMPLATE_OWNERS.map(({ concern, directory }) =>
+        bottegaServiceDefinitions(join(repositoryRoot, concern, directory), '.plist.template'),
+      ),
+    )
+  ).flat()
   const systemd = await bottegaServiceDefinitions(
-    join(repositoryRoot, 'ops', 'systemd'),
+    join(repositoryRoot, SYSTEMD_TEMPLATE_DIRECTORY),
     '.service',
   )
 
