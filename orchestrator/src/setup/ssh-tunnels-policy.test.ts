@@ -123,3 +123,14 @@ test('renders remote setup lines and an exact-name PAC for two hosts', () => {
     'function FindProxyForURL(url, host) {\n  if (shExpMatch(host, "gx10")) return "SOCKS5 127.0.0.1:1081";\n  if (shExpMatch(host, "hetzner")) return "SOCKS5 127.0.0.1:1082";\n  return "DIRECT";\n}\n',
   )
 })
+
+test('sorts declared subdomains into remote lines and routes every tunnel wildcard in the PAC', () => {
+  const labels = ['app', 'admin']
+  expect(tunnelAuthorizedKeysLine(resolved, 'ssh-ed25519 AAAA test\n', labels)).toBe(
+    'restrict,port-forwarding,command="/bin/false",permitopen="gx10:*",permitopen="admin.gx10:*",permitopen="app.gx10:*" ssh-ed25519 AAAA test',
+  )
+  expect(tunnelRemoteHostsLine(resolved, labels)).toBe('127.0.0.1 gx10 admin.gx10 app.gx10')
+  expect(renderTunnelProxyPac([resolved], labels)).toBe(
+    'function FindProxyForURL(url, host) {\n  if (shExpMatch(host, "gx10")) return "SOCKS5 127.0.0.1:1081";\n  if (shExpMatch(host, "*.gx10")) return "SOCKS5 127.0.0.1:1081";\n  return "DIRECT";\n}\n',
+  )
+})

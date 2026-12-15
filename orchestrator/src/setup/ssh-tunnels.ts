@@ -15,6 +15,7 @@ import {
   systemdUserManagerAvailable,
 } from './setup-systemd-schedules.ts'
 import { pacAgentPresent, reconcileAutomaticProxy, reconcilePacAgent } from './ssh-tunnel-pac.ts'
+import { type DeclaredTunnelSubdomains, declaredTunnelSubdomains } from './ssh-tunnel-subdomains.ts'
 import {
   parseTunnels,
   type ResolvedSshTunnel,
@@ -51,6 +52,7 @@ export type SshTunnelApplyDependencies = {
   systemdUserManagerAvailable(): boolean
   loaded(kind: 'systemd' | 'launchd', identity: string): boolean
   platformArgv: string[]
+  declaredSubdomains(): DeclaredTunnelSubdomains
 }
 
 function tunnelStateDirectory(stateRoot: string): string {
@@ -136,6 +138,7 @@ function defaultDependencies(): SshTunnelApplyDependencies {
     run,
     systemdUserManagerAvailable,
     platformArgv: bottegaEntryArgv(PLATFORM_SLUG),
+    declaredSubdomains: () => declaredTunnelSubdomains(),
     loaded: (kind, identity) => {
       if (kind === 'systemd') {
         const systemctl = Bun.which('systemctl')
@@ -404,6 +407,7 @@ export async function applySshTunnels(
     )
   }
   const directory = tunnelStateDirectory(deps.stateRoot)
+  const declared = deps.declaredSubdomains()
   const resolved = await resolveTunnels(tunnels, directory, deps)
   const unitsChanged =
     deps.platform === 'linux'
@@ -411,7 +415,7 @@ export async function applySshTunnels(
       : await reconcileLaunchd(resolved.tunnels, deps)
   const pacChanged = await reconcileFile(
     proxyPacPath(deps.stateRoot),
-    tunnels.length ? renderTunnelProxyPac(tunnels) : null,
+    tunnels.length ? renderTunnelProxyPac(tunnels, declared.subdomains) : null,
   )
   const pacAgentChanged = await reconcilePacAgent(tunnels.length > 0, deps)
   const automaticProxy = await reconcileAutomaticProxy(tunnels.length > 0, deps)
@@ -420,12 +424,13 @@ export async function applySshTunnels(
     return {
       changed:
         unitsChanged || pacChanged || pacAgentChanged || automaticProxy.changed || keysChanged,
-      message: null,
+      message: declared.warnings.length ? declared.warnings.join('\n') : null,
     }
   const lines = resolved.tunnels.flatMap((tunnel) => [
-    `${tunnel.name} authorized_keys: ${tunnelAuthorizedKeysLine(tunnel, tunnel.publicKey)}`,
-    `${tunnel.name} remote /etc/hosts: ${tunnelRemoteHostsLine(tunnel)}`,
+    `${tunnel.name} authorized_keys: ${tunnelAuthorizedKeysLine(tunnel, tunnel.publicKey, declared.subdomains)}`,
+    `${tunnel.name} remote /etc/hosts: ${tunnelRemoteHostsLine(tunnel, declared.subdomains)}`,
   ])
+  lines.push(...declared.warnings)
   if (automaticProxy.set.length)
     lines.push(`Automatic proxy set to ${TUNNEL_PAC_URL} for: ${automaticProxy.set.join(', ')}`)
   for (const service of automaticProxy.left)

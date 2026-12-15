@@ -154,8 +154,32 @@ const composeSchema = strictObject({
   wait: z.boolean().optional(),
 })
 
+const tunnelSubdomainSchema = z.string().superRefine((label, context) => {
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) {
+    context.addIssue({
+      code: 'custom',
+      message: `subdomain label ${JSON.stringify(label)} must be a lowercase DNS label`,
+    })
+  }
+})
+
+const tunnelSubdomainsSchema = z.array(tunnelSubdomainSchema).superRefine((labels, context) => {
+  const seen = new Set<string>()
+  for (const [index, label] of labels.entries()) {
+    if (seen.has(label)) {
+      context.addIssue({
+        code: 'custom',
+        path: [index],
+        message: `subdomain label ${JSON.stringify(label)} is duplicated`,
+      })
+    }
+    seen.add(label)
+  }
+})
+
 const recipeShape = strictObject({
   baseRef: z.string().optional(),
+  subdomains: tunnelSubdomainsSchema.optional(),
   relativePaths: z
     .boolean()
     .describe(

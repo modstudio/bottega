@@ -58,6 +58,7 @@ async function fixture(platform: 'linux' | 'darwin') {
     },
     systemdUserManagerAvailable: () => true,
     platformArgv: [`/bin/${PLATFORM_SLUG}`],
+    declaredSubdomains: () => ({ subdomains: [], warnings: [] }),
   }
   return { root, stateRoot, systemdDirectory, launchdDirectory, commands, loaded, deps }
 }
@@ -87,6 +88,31 @@ test('systemd install is idempotent, keeps the key, and reports remote setup tex
     expect(second.changed).toBe(false)
     expect(readFileSync(key, 'utf8')).toBe('preserve-me')
     expect(f.commands).toEqual([['/bin/ssh', '-G', 'gx10-stopal']])
+  } finally {
+    await rm(f.root, { recursive: true, force: true })
+  }
+})
+
+test('applies declared subdomains to every tunnel output and preserves recipe warnings', async () => {
+  const f = await fixture('linux')
+  try {
+    const result = await applySshTunnels([gx10], {
+      ...f.deps,
+      declaredSubdomains: () => ({
+        subdomains: ['admin', 'app'],
+        warnings: [
+          'Tunnel subdomains skipped for project broken at /projects/broken/bottega.jsonc',
+        ],
+      }),
+    })
+    expect(result.message).toContain(
+      'permitopen="gx10:*",permitopen="admin.gx10:*",permitopen="app.gx10:*"',
+    )
+    expect(result.message).toContain('127.0.0.1 gx10 admin.gx10 app.gx10')
+    expect(result.message).toContain('project broken')
+    expect(readFileSync(join(f.stateRoot, 'proxy.pac'), 'utf8')).toContain(
+      'shExpMatch(host, "*.gx10")',
+    )
   } finally {
     await rm(f.root, { recursive: true, force: true })
   }
