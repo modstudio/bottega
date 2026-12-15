@@ -1,3 +1,5 @@
+import { refusal, renderRefusal } from './refusal.ts'
+
 const BACKFILL_UNCLOSED = 'migration backfill blocks must be closed by -- /BACKFILL'
 
 export type MigrationSourceParts = {
@@ -12,8 +14,16 @@ export function splitMigrationSource(source: string): MigrationSourceParts {
   const closes = source.match(/^[ \t]*--[ \t]*\/BACKFILL[ \t]*$/gm) ?? []
   if (opens.length !== closes.length) {
     throw new Error(
-      `refusing to load a migration whose backfill block is not closed\n` +
-        `invariant: ${BACKFILL_UNCLOSED}`,
+      renderRefusal(
+        refusal(
+          'migration.backfill-block-unclosed',
+          'refusing to load a migration whose backfill block is not closed',
+          {
+            kind: 'edit',
+            text: `close every backfill block in the migration: ${BACKFILL_UNCLOSED}`,
+          },
+        ),
+      ),
     )
   }
   const backfillBlocks: MigrationSourceParts['backfillBlocks'] = []

@@ -49,7 +49,7 @@ export const sharedModules: ArchitectureModule[] = [
   module('shared/record-timestamp.ts', []),
   module('shared/session-liveness.ts', []),
   module('shared/run-process-marker.ts', []),
-  module('shared/migration-source.ts', []),
+  module('shared/migration-source.ts', ['./refusal.ts']),
   module('shared/migration-refusals.ts', ['./refusal.ts']),
   module('shared/store-ahead-remedy.ts', ['./brand.ts', './install-root.ts', './refusal.ts']),
   module('shared/gate-timing-directory.ts', ['./brand.ts', './state-directory.ts']),
@@ -142,7 +142,12 @@ export const sharedModules: ArchitectureModule[] = [
   module('shared/record-remedies.ts', ['./brand.ts', './refusal.ts']),
   module('shared/record-migrate-secret.ts', []),
   module('shared/stored-settings.ts', ['./brand.ts', './refusal.ts', 'zod']),
-  module('shared/hosted-config-space.ts', ['node:fs', 'node:path', './config-directory.ts']),
+  module('shared/hosted-config-space.ts', [
+    'node:fs',
+    'node:path',
+    './config-directory.ts',
+    './refusal.ts',
+  ]),
   module('shared/hosted-secret-opening.ts', [
     './brand.ts',
     './config-client.ts',

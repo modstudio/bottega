@@ -50,12 +50,9 @@ test('day writers refuse to mint a missing machine identity', async () => {
   const prior = process.env[CONFIG_HOME_ENV]
   try {
     process.env[CONFIG_HOME_ENV] = join(root, 'config')
-    expect(() => rollUpDays()).toThrow(
-      `refusing to write daily totals without a machine identity; run ${PLATFORM_SLUG} machine migrate`,
-    )
-    await expect(ingestGit('2026-10-01')).rejects.toThrow(
-      `refusing to write daily totals without a machine identity; run ${PLATFORM_SLUG} machine migrate`,
-    )
+    const refusal = `refusing to write daily totals without a machine identity\nrefusal: hub.machine-identity-missing\ncleared by: run \`${PLATFORM_SLUG} machine migrate\`, then rerun the command`
+    expect(() => rollUpDays()).toThrow(refusal)
+    await expect(ingestGit('2026-10-01')).rejects.toThrow(refusal)
   } finally {
     if (prior === undefined) delete process.env[CONFIG_HOME_ENV]
     else process.env[CONFIG_HOME_ENV] = prior

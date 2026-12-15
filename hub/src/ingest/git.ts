@@ -6,13 +6,14 @@
  * every migration, so adding one column reads as a 23,000-line day. Left in,
  * the lines lens measures the ORM's verbosity rather than anything anyone did.
  */
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { categorizeFile, type FileKind } from '../../../shared/file-kind.ts'
 import { gitAt } from '../../../shared/git.ts'
 import { storedMachineId } from '../../../shared/machine-config.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
+import { renderRefusal } from '../../../shared/refusal.ts'
 import { keyPattern, refreshKeyPrefixes, writeCommitKey } from '../attribute.ts'
 import { nowIso, writeTransaction } from '../db.ts'
+import { machineIdentityMissingRefusal } from '../machine-identity-refusal.ts'
 import { projects } from '../projects.ts'
 import { chunks, type IngestTransaction } from './batches.ts'
 
@@ -131,10 +132,7 @@ export async function ingestGit(
   options: { transaction?: IngestTransaction; batchSize?: number } = {},
 ): Promise<{ days: number; tasks: number }> {
   const machine = storedMachineId()
-  if (!machine)
-    throw new Error(
-      `refusing to write daily totals without a machine identity; run ${PLATFORM_SLUG} machine migrate`,
-    )
+  if (!machine) throw new Error(renderRefusal(machineIdentityMissingRefusal()))
   const { days, commits } = scanGit(since)
   const at = nowIso()
   writeGitIngestBatches({ days, commits }, machine, at, options.transaction, options.batchSize)

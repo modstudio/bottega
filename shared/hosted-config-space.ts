@@ -1,6 +1,7 @@
 import { linkSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type ConfigEnvironment, resolveConfigRoot } from './config-directory.ts'
+import { refusal, renderRefusal } from './refusal.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -23,7 +24,16 @@ export function readHostedConfigIdentity(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
     throw new Error(
-      `refusing hosted config bootstrap ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      renderRefusal(
+        refusal(
+          'config.hosted-identity-unreadable',
+          `refusing hosted config bootstrap ${path}: ${error instanceof Error ? error.message : String(error)}`,
+          {
+            kind: 'edit',
+            text: `repair ${path} so it is JSON holding a valid spaceId and userId`,
+          },
+        ),
+      ),
     )
   }
 }

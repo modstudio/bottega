@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDeadlineBreach, startBoundedSync } from './bounded-process.ts'
 import { BoundExceededError, type CallBudgetName } from './call-budgets.ts'
+import { type RefusalRemedy, refusal, renderRefusal } from './refusal.ts'
 
 /**
  * Hermetic git against a chosen tree.
@@ -62,6 +63,11 @@ function localEnvVarQueryEnv(): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH ?? '/usr/bin:/bin' }
 }
 
+const LOCAL_ENV_VARS_REMEDY: RefusalRemedy = {
+  kind: 'edit',
+  text: 'install a current git on PATH whose `git rev-parse --local-env-vars` lists GIT_DIR, then rerun',
+}
+
 function localEnvVarNames(): string[] {
   if (listedLocalEnvVars) return listedLocalEnvVars
   try {
@@ -71,7 +77,13 @@ function localEnvVarNames(): string[] {
     })
     if (result.exitCode !== 0) {
       throw new Error(
-        `refusing operational git: git rev-parse --local-env-vars failed with exit ${result.exitCode}: ${result.stderr.trim() || 'no error output'}`,
+        renderRefusal(
+          refusal(
+            'git.local-env-vars-failed',
+            `refusing operational git: git rev-parse --local-env-vars failed with exit ${result.exitCode}: ${result.stderr.trim() || 'no error output'}`,
+            LOCAL_ENV_VARS_REMEDY,
+          ),
+        ),
       )
     }
     const names = result.stdout.split(/\s+/).filter(Boolean)
@@ -79,7 +91,13 @@ function localEnvVarNames(): string[] {
     // the query cannot establish that repository routing will be removed.
     if (!names.includes('GIT_DIR')) {
       throw new Error(
-        'refusing operational git: git rev-parse --local-env-vars did not list GIT_DIR',
+        renderRefusal(
+          refusal(
+            'git.local-env-vars-missing-git-dir',
+            'refusing operational git: git rev-parse --local-env-vars did not list GIT_DIR',
+            LOCAL_ENV_VARS_REMEDY,
+          ),
+        ),
       )
     }
     listedLocalEnvVars = names
@@ -88,7 +106,13 @@ function localEnvVarNames(): string[] {
     if (error instanceof BoundExceededError) throw error
     if (error instanceof Error && error.message.startsWith('refusing operational git:')) throw error
     throw new Error(
-      `refusing operational git: could not run git rev-parse --local-env-vars: ${String(error)}`,
+      renderRefusal(
+        refusal(
+          'git.local-env-vars-unrunnable',
+          `refusing operational git: could not run git rev-parse --local-env-vars: ${String(error)}`,
+          LOCAL_ENV_VARS_REMEDY,
+        ),
+      ),
     )
   }
 }

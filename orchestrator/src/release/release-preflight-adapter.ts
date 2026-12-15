@@ -11,6 +11,7 @@ import { releaseCapturedText } from './release-decision.ts'
 import { entryClosureAtCommit } from './release-entry-closure.ts'
 import {
   decidePreflight,
+  mergePreflightRefusal,
   missingLiveProbeResult,
   preflightRungs,
   type ReleasePreflightRung,
@@ -69,7 +70,7 @@ export async function runReleasePreflight(input: ReleasePreflightInput): Promise
     requiredRungs(input).map((rung) => probeRung(rung, input, allRungs)),
   )
   if (!decision.ok) {
-    throw new Error(`refusing merge: ${decision.refusal.replace('<target>', input.target)}`)
+    throw mergePreflightRefusal(decision.refusal, input.target)
   }
   for (const notice of decision.notices) console.log(notice)
 }

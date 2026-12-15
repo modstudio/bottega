@@ -2,11 +2,13 @@
 /** Owns production workflow-tree reads and validated draft imports. Must not know commands, filesystems, projects, runs, or transports. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal as refusalValue } from '../../../shared/refusal.ts'
 import { db, writableDb, writeTransaction } from '../database/db.ts'
 import {
   currentRecordWriteDecision,
   throwIfRecordRefused,
 } from '../record/record-write-authority.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   type CatalogueSequence,
   type CatalogueStep,
@@ -431,7 +433,7 @@ function staleReversionRefusal(
   production: WorkflowTreeStore,
   facts: ReturnType<typeof productionHistory>,
   branchChangedPaths: ReadonlySet<string>,
-): Error | null {
+): RefusalError | null {
   const reversions = workflowTreeReversions({
     tree,
     production: { tree: production, ...facts },
@@ -439,17 +441,22 @@ function staleReversionRefusal(
     branchChangedPaths,
   })
   if (!reversions.length) return null
-  return new Error(
-    `refusing stale workflow tree reversion:\n${reversions
-      .map(
-        ({ kind, slug, matchedVersion, productionVersion }) =>
-          `- ${kind} ${slug}: tree matches production version ${matchedVersion}; current production version is ${productionVersion}`,
-      )
-      .join(
-        '\n',
-      )}\nremedy: in a project worktree, never the registered main checkout, run ${PLATFORM_SLUG} workflow hydrate --cwd <worktree> ${reversions
-      .map(({ path }) => `--path ${path}`)
-      .join(' ')}, then commit the hydrated files and land them by pull request`,
+  return new RefusalError(
+    refusalValue(
+      'workflow.stale-tree-reversion',
+      `refusing stale workflow tree reversion:\n${reversions
+        .map(
+          ({ kind, slug, matchedVersion, productionVersion }) =>
+            `- ${kind} ${slug}: tree matches production version ${matchedVersion}; current production version is ${productionVersion}`,
+        )
+        .join('\n')}`,
+      {
+        kind: 'edit',
+        text: `in a project worktree, never the registered main checkout, run ${PLATFORM_SLUG} workflow hydrate --cwd <worktree> ${reversions
+          .map(({ path }) => `--path ${path}`)
+          .join(' ')}, then commit the hydrated files and land them by pull request`,
+      },
+    ),
   )
 }
 

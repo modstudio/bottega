@@ -221,6 +221,7 @@ export const releaseModules = [
     allowed: [
       'shared/brand.ts',
       'shared/refusal.ts',
+      'orchestrator/src/refusal-error.ts',
       'orchestrator/src/release/release-entry-closure.ts',
       'orchestrator/src/release/release-decision.ts',
       'orchestrator/src/release/release-required.ts',

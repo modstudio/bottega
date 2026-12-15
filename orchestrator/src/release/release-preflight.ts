@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { unprovableReleaseRungMessage } from './release-decision.ts'
 import type { EntryClosure } from './release-entry-closure.ts'
 import { decideRequiredRungs, type RequiredReleaseRung } from './release-required.ts'
@@ -85,6 +86,20 @@ function failedProbe(
       {
         kind: 'edit',
         text: `${fix}, then ${PLATFORM_SLUG} pr merge <target> --release-required`,
+      },
+    ),
+  )
+}
+
+/** The merge refusal for a failed preflight; the decision's own text already names its probe condition. */
+export function mergePreflightRefusal(decisionRefusal: string, target: string): RefusalError {
+  return new RefusalError(
+    refusal(
+      'release.merge-preflight-failed',
+      `refusing merge: ${decisionRefusal.replace('<target>', target)}`,
+      {
+        kind: 'edit',
+        text: `clear the preflight condition above, then run ${PLATFORM_SLUG} pr merge ${target} --release-required`,
       },
     ),
   )

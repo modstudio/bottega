@@ -18,7 +18,9 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
+import { RefusalError } from '../refusal-error.ts'
 
 type WorkerHookName = 'commit-msg' | 'pre-push'
 export type WorkerHookRecognition = 'current' | 'orch-generated' | 'unrecognized'
@@ -178,6 +180,17 @@ function replaceWorkerHook(installed: string, content: string): void {
   }
 }
 
+function unrecognizedWorkerHookRefusal(name: WorkerHookName, installed: string) {
+  return refusal(
+    'worker-hooks.unrecognized-hook',
+    `refusing to replace worker ${name} hook ${installed}: it was not written by orch`,
+    [
+      { kind: 'edit', text: `remove ${installed}` },
+      { kind: 'edit', text: `run ${PLATFORM_SLUG} run discard <run> for the chain` },
+    ],
+  )
+}
+
 export function installWorkerHook(hookDir: string, name: WorkerHookName, content: string): void {
   const installed = join(hookDir, name)
   if (pathEntryExists(installed)) {
@@ -192,10 +205,7 @@ export function installWorkerHook(hookDir: string, name: WorkerHookName, content
       replaceWorkerHook(installed, content)
       return
     }
-    throw new Error(
-      `refusing to replace worker ${name} hook ${installed}: it was not written by orch; ` +
-        `remove ${installed} or run ${PLATFORM_SLUG} run discard <run> for the chain`,
-    )
+    throw new RefusalError(unrecognizedWorkerHookRefusal(name, installed))
   }
   let fd: number | null = null
   try {

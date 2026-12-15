@@ -83,9 +83,11 @@ export const workflowTreeModules: WorkflowTreeModule[] = [
   ]),
   module('orchestrator/src/workflow/workflow-tree-store.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
     'bun:sqlite',
     '../database/db.ts',
     '../record/record-write-authority.ts',
+    '../refusal-error.ts',
     './step-catalogue.ts',
     './workflow-read-space.ts',
     './workflow-step-sequences.ts',

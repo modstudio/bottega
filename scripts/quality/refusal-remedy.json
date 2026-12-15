@@ -37,7 +37,6 @@
     "orchestrator/src/pull-request/merge-decision.ts": 7,
     "orchestrator/src/pull-request/override-decision.ts": 2,
     "orchestrator/src/pull-request/pr-admission.ts": 9,
-    "orchestrator/src/record/outbox-redaction.ts": 1,
     "orchestrator/src/record/outbox-secret-audit.ts": 1,
     "orchestrator/src/record/record-doc-article-fields.ts": 3,
     "orchestrator/src/record/record-doc-mapping.ts": 1,
@@ -56,7 +55,6 @@
     "orchestrator/src/run/run-diff.ts": 2,
     "orchestrator/src/run/run-mcp-attachment.ts": 1,
     "orchestrator/src/run/run-terminal.ts": 1,
-    "orchestrator/src/runtime/calibration-port.ts": 1,
     "orchestrator/src/sandbox/project-mcp-scope.ts": 1,
     "orchestrator/src/settings/settings-commands.ts": 2,
     "orchestrator/src/settings/settings.ts": 2,
@@ -149,7 +147,6 @@
     "scripts/publish-release.ts": 2,
     "scripts/record-rehearse.ts": 3,
     "shared/change-view.ts": 1,
-    "shared/git.ts": 1,
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
