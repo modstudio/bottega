@@ -129,6 +129,21 @@ test('checkpoint commits a fresh untracked file', () => {
   }
 })
 
+// DEV-2766 class C5 · bottega#3412 · flips in slice 4
+test.failing('a checkpointer stops writing once its run is closed out', () => {
+  const { database, repository, runId } = fixture('closed-run')
+  try {
+    database.query("UPDATE run SET status='failed' WHERE record_id=?").run(runId)
+    writeFileSync(join(repository, 'tracked.ts'), 'export const tracked = false\n')
+    const head = git(['rev-parse', 'HEAD'], repository)
+
+    expect(checkpoint(database, repository, runId).created).toBe(false)
+    expect(git(['rev-parse', 'HEAD'], repository)).toBe(head)
+  } finally {
+    database.close()
+  }
+})
+
 test('checkpoint does not commit a gitignored file', () => {
   const { database, repository, runId } = fixture('ignored')
   try {

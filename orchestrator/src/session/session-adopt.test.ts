@@ -177,6 +177,33 @@ test('cut-off adopts only when recent last_seen is the sole reason liveness is u
   })
 })
 
+// DEV-2766 class A · bottega#3499 · flips in slice 7
+test.failing(
+  'a closed-out owner hands its live run to a successor despite a still-open harness pid',
+  () => {
+    const root = addRun({ agent: 'codex', job: 'implement', status: 'ok', session: 'closed-owner' })
+    seen('closed-owner', '2026-10-24T01:30:00.000Z')
+
+    let report: ReturnType<typeof adoptSessionRuns> | undefined
+    const adopt = () => {
+      report =
+      adoptSessionRuns('closed-owner', 'closed owner handoff', {
+        database: db(),
+        actor: 'successor',
+        now: Date.parse('2026-10-24T02:00:00.000Z'),
+        probe: (pid) =>
+          pid === 987_655
+            ? { alive: true, startTime: 'owner-start' }
+            : { alive: false, startTime: null },
+        machine,
+      })
+    }
+
+    expect(adopt).not.toThrow()
+    expect(report?.runs[0]?.recordId).toBe(root)
+  },
+)
+
 test('cut-off refuses a live owner and liveness without established process evidence', () => {
   seen('live-cut-off-owner', '2026-10-24T01:30:00.000Z')
   expect(() =>

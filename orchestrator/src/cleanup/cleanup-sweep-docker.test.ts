@@ -88,6 +88,32 @@ test('Docker sweep fails and records a nonzero inventory exit', () => {
   expect([...inventoryErrors]).toEqual(['docker ps -a inventory unavailable: daemon unavailable'])
 })
 
+// DEV-2766 class C7 · bottega#3675 · flips in slice 5
+test.failing('a branch with no recorded Compose resources skips the docker inventory', () => {
+  const name = `docker-free-${newRecordId()}`
+  upsertProject({
+    recordId: newRecordId(),
+    name,
+    path: join(dir, name),
+    settings: { worktree: {} },
+  })
+  const commands: string[] = []
+  spyOn(Bun, 'spawnSync').mockImplementation(((args: string[]) => {
+    commands.push(args.join(' '))
+    return result('')
+  }) as typeof Bun.spawnSync)
+
+  reclaimSweptDockerResources({
+    dryRun: true,
+    selectedProject: projectByName(name),
+    presentation: presentation([]),
+    inventoryErrors: new Set(),
+    leaked: new Map(),
+  })
+
+  expect(commands).toEqual([])
+})
+
 test('a project-scoped sweep previews reclamation only for that project', () => {
   const alphaRun = addRun({ agent: 'codex', job: 'implement', status: 'failed' })
   const bravoRun = addRun({ agent: 'codex', job: 'implement', status: 'failed' })

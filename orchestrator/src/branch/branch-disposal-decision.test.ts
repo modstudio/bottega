@@ -114,3 +114,8 @@ test('a system-job branch bypasses the open task only when its content is landed
     ),
   ).toEqual({ eligible: false, reason: 'open-task' })
 })
+
+// DEV-2766 class A · bottega#2587 · flips in slice 4
+test.failing('every circular remedy names a verb that does not itself refuse', () => {
+  expect(decideBranchDisposal(facts({ taskStatus: 'open' }))).toEqual({ eligible: true })
+})

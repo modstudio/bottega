@@ -5,8 +5,9 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
 import { db } from '../database/db.ts'
+import { removeHookTree } from '../hook-tree/tree.ts'
 import { openCursorWorktrees } from '../workflow/workflow-cursor-worktrees.ts'
-import { namedProjectTreePaths } from './tree-keep.ts'
+import { closeOutKeepTreeDecision, namedProjectTreePaths } from './tree-keep.ts'
 
 const created: string[] = []
 
@@ -63,3 +64,27 @@ test('named project paths do not hold a terminal run worktree', async () => {
 
   expect(namedProjectTreePaths(project, await openCursorWorktrees())).toEqual(new Set())
 })
+
+// DEV-2766 classes A, A1.1, C1, C2 · bottega#2971 #2880 #3012 #3049 #3201 #3232 · flips in slice 4
+test.failing(
+  "an open cursor's claim and a terminal run's ownership do not deadlock tree open against run close-out",
+  async () => {
+    const project = `deadlock-project-${newRecordId()}`
+    const worktree = tree()
+    const run = addRun({ agent: 'codex', job: 'implement', status: 'ok', repo: project })
+    db().query('UPDATE run SET worktree=?, cwd=? WHERE record_id=?').run(worktree, worktree, run)
+    addOpenCursorWorktree(db(), { project, worktree })
+
+    const closeOut = closeOutKeepTreeDecision(
+      run,
+      worktree,
+      'terminal',
+      await openCursorWorktrees(),
+    )
+    const treeOpenCanClear = await removeHookTree(worktree)
+      .then(() => true)
+      .catch(() => false)
+
+    expect(closeOut.hold.held === false || treeOpenCanClear).toBeTrue()
+  },
+)
