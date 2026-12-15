@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
+import { getConfigEntry, setConfigEntry } from '../config/machine-settings.ts'
 import {
   configDeleteCommand,
   parseConfigMigrationMapping,
@@ -29,6 +34,7 @@ const row = {
 function fixture() {
   const output: string[] = []
   const setInputs: unknown[] = []
+  const settingInputs: unknown[] = []
   const deleteInputs: unknown[] = []
   const runSelections: unknown[] = []
   const runProjects: unknown[] = []
@@ -129,11 +135,35 @@ function fixture() {
     refuse: () => {
       refused = true
     },
+    configClient: () => ({}) as never,
+    deleteSetting: async (...args: unknown[]) => {
+      settingInputs.push(['delete', ...args.slice(0, 3)])
+      return { home: args[1] }
+    },
+    getSetting: async (...args: unknown[]) => {
+      settingInputs.push(['get', ...args.slice(0, 2)])
+      return {
+        key: args[0],
+        value: 'setting-value',
+        home: args[1] ?? 'machine',
+        source: 'machine.toml',
+        ignoredHostedScopes: [],
+      }
+    },
+    listMachineSettings: () => [],
+    listSettings: async () => [],
+    setSetting: async (...args: unknown[]) => {
+      settingInputs.push(['set', ...args.slice(0, 3)])
+      return { home: args[2], row: { key: args[0], value: args[1], scope: args[2] } }
+    },
+    settingWriteAllowed: () => {},
+    hasRecordSession: () => true,
   }
   return {
     output,
     ports,
     setInputs,
+    settingInputs,
     deleteInputs,
     runSelections,
     runProjects,
@@ -199,6 +229,56 @@ test('config verbs pass parsed inputs and present service results without secret
   await expect(
     invoke(['config', 'set', 'fixture/token', 'fixture-secret', '--type', 'token'], fixture()),
   ).rejects.toThrow()
+})
+
+test('machine-home setting set and get round-trip without opening a record session', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'config-values-machine-'))
+  try {
+    const state = fixture()
+    state.ports.environment = { [CONFIG_HOME_ENV]: root }
+    state.ports.configClient = () => {
+      throw new Error('record session was opened')
+    }
+    state.ports.setSetting = setConfigEntry
+    state.ports.getSetting = getConfigEntry
+    await invoke(['config', 'set', 'machine.browser_host', 'fixture-host'], state)
+    await invoke(['config', 'get', 'machine.browser_host'], state)
+    expect(JSON.parse(state.output.at(-1)!)).toMatchObject({
+      key: 'machine.browser_host',
+      value: 'fixture-host',
+      home: 'machine',
+    })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('setting names select space scope while path-only flags remain protected', async () => {
+  const state = fixture()
+  await invoke(['config', 'set', 'autonomy.preset', 'autonomous', '--space', 'fixture'], state)
+  expect(state.settingInputs[0]).toEqual(['set', 'autonomy.preset', 'autonomous', 'space'])
+  await expect(
+    invoke(['config', 'set', 'fixture/url', 'unsafe', '--type', 'url'], fixture()),
+  ).rejects.toThrow('positional value is accepted only for setting keys')
+  await expect(invoke(['config', 'get', 'fixture/url', '--machine'], fixture())).rejects.toThrow(
+    '--machine accepts setting keys, not value paths',
+  )
+  await expect(invoke(['config', 'get', 'unknown.setting'], fixture())).rejects.toThrow(
+    'registered setting key',
+  )
+})
+
+test('config list without a record session shows machine values and the sign-in line', async () => {
+  const state = fixture()
+  state.ports.hasRecordSession = () => false
+  state.ports.listMachineSettings = () => [
+    { key: 'machine.browser_host', value: 'fixture-host', scope: 'machine' },
+  ]
+  await invoke(['config', 'list'], state)
+  expect(state.output).toEqual([
+    JSON.stringify({ key: 'machine.browser_host', value: 'fixture-host', scope: 'machine' }),
+    `hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`,
+  ])
 })
 
 test('config run combines project context with exact path selection', async () => {

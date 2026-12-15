@@ -37,6 +37,21 @@ async function withClient(run: (client: Client) => Promise<void>) {
         }),
         setConfig: async () => plain,
       }) as never,
+    client: () => ({}) as never,
+    getSetting: async (key, requested) => ({
+      key,
+      value: 'fixture-host',
+      home: requested ?? 'machine',
+      source: 'machine.toml',
+      ignoredHostedScopes: [],
+    }),
+    listMachineSettings: () => [],
+    listSettings: async () => [],
+    setSetting: async (key, value, requested) => ({
+      home: requested ?? 'machine',
+      row: { key, value, scope: 'machine' },
+    }),
+    hasRecordSession: () => true,
   })
   const client = new Client({ name: 'client', version: '1' })
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
@@ -61,6 +76,16 @@ test('config MCP tools list/get plain data or hints and refuse secret writes', a
       arguments: { path: 'fixture/url', type: 'url', value: 'https://example.test' },
     })
     expect(set.isError).not.toBe(true)
+    const settingSet = await client.callTool({
+      name: 'set_config',
+      arguments: { path: 'machine.browser_host', value: 'fixture-host', machine: true },
+    })
+    expect(settingSet.isError).not.toBe(true)
+    const settingGet = await client.callTool({
+      name: 'get_config',
+      arguments: { path: 'machine.browser_host' },
+    })
+    expect(JSON.stringify(settingGet.content)).toContain('fixture-host')
     const refused = await client.callTool({
       name: 'set_config',
       arguments: { path: 'fixture/token', type: 'token', value: 'fixture-secret' },

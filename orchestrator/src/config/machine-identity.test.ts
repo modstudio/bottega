@@ -81,12 +81,14 @@ test('machine delete refuses an unknown key with every accepted family and the l
   )
 })
 
-test('routing cost policy defaults to machine.toml and get reports the machine file source', async () => {
+test('routing cost policy defaults to machine.toml without reading hosted scopes', async () => {
   const root = mkdtempSync(join(tmpdir(), 'config-home-'))
   roots.push(root)
   const env = { HOME: root, [CONFIG_HOME_ENV]: join(root, 'config') }
   const client = {
-    listEntries: async () => [{ key: 'routing.cost_policy', scope: 'space' }],
+    listEntries: async () => {
+      throw new Error('unexpected hosted list')
+    },
     getEntry: async () => {
       throw new Error('unexpected hosted read')
     },
@@ -110,7 +112,7 @@ test('routing cost policy defaults to machine.toml and get reports the machine f
     value: '{"enabled":false}',
     home: 'machine',
     source: 'machine.toml',
-    ignoredHostedScopes: ['space'],
+    ignoredHostedScopes: [],
   })
 })
 

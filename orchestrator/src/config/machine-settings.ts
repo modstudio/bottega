@@ -2,12 +2,11 @@
 /** Owns non-secret machine and hosted user settings. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  type ConfigClient,
-  ConfigClientError,
-  type ConfigDestination,
-  type ConfigScope,
-  type ConfigWriteDestination,
+import type {
+  ConfigClient,
+  ConfigDestination,
+  ConfigScope,
+  ConfigWriteDestination,
 } from '../../../shared/config-client.ts'
 import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import {
@@ -89,22 +88,6 @@ async function deleteHostedEntry(
     { scope, environment: HOSTED_CONFIG_ENVIRONMENT, expectedRowVersion },
     destination,
   )
-}
-
-async function ignoredHostedScopes(
-  key: string,
-  clientFactory: () => ConfigClient,
-): Promise<ConfigScope[]> {
-  try {
-    const rows = await clientFactory().listEntries(HOSTED_CONFIG_ENVIRONMENT)
-    return rows
-      .filter((row) => row.key === key)
-      .map((row) => row.scope)
-      .sort()
-  } catch (error) {
-    if (error instanceof ConfigClientError && error.reason === 'not-configured') return []
-    throw error
-  }
 }
 
 export async function getEntry(
@@ -200,7 +183,7 @@ export async function getConfigEntry(
       value: String(resolved.value),
       home,
       source: configEntryPolicy.machineSourceLabel(resolved.source),
-      ignoredHostedScopes: await ignoredHostedScopes(key, () => client ?? clientFactory()),
+      ignoredHostedScopes: [],
     }
   }
   const row = await getEntry(key, home, client ?? clientFactory(), destination)
@@ -283,4 +266,41 @@ export async function deleteEntry(
 ) {
   const version = expectedRowVersion ?? (await getEntry(key, scope, client, destination)).rowVersion
   return deleteHostedEntry(key, scope, version, client, destination)
+}
+
+export async function deleteConfigEntry(
+  key: string,
+  requested: import('../../../shared/machine-config.ts').ConfigHome | undefined,
+  expectedRowVersion?: number,
+  client: ConfigClient | undefined = undefined,
+  env: ConfigEnvironment = process.env,
+  clientFactory: () => ConfigClient = () => hostedConfigClient(env),
+  destination?: ConfigWriteDestination,
+): Promise<{ home: import('../../../shared/machine-config.ts').ConfigHome }> {
+  const home = configEntryPolicy.configHome(key, requested)
+  if (home === 'machine') {
+    if (expectedRowVersion !== undefined)
+      throw new Error('--expect applies only to hosted setting values')
+    deleteMachineEntry(key, env)
+    return { home }
+  }
+
+  const hostedClient = client ?? clientFactory()
+  const target = destination ?? (await personalConfigWriteDestination(hostedClient))
+  if (isShipToConfigKey(key)) {
+    const rows = (await listEntries(hostedClient, target)).filter(
+      (row) => row.scope === home && isShipToConfigKey(row.key),
+    )
+    if (!rows.length) await deleteEntry(key, home, expectedRowVersion, hostedClient, target)
+    for (const row of rows)
+      await deleteEntry(
+        row.key,
+        home,
+        row.key === key ? (expectedRowVersion ?? row.rowVersion) : row.rowVersion,
+        hostedClient,
+        target,
+      )
+  } else await deleteEntry(key, home, expectedRowVersion, hostedClient, target)
+  if (key === DISPLAY_TIMEZONE_KEY) refreshDisplayTimezoneCache(null, env)
+  return { home }
 }

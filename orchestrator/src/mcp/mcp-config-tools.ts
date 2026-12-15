@@ -10,8 +10,12 @@ import {
   CONFIG_SECRET_TYPES,
   CONFIG_TYPES,
   type ConfigType,
-  parseConfigPath,
 } from '../../../shared/config-store.ts'
+import { configHomes, listMachineEntries } from '../../../shared/machine-config.ts'
+import { readRecordSessionToken } from '../../../shared/record-session.ts'
+import { routeConfigName } from '../config/config-name-routing.ts'
+import { hostedConfigClient } from '../config/hosted-config-call-outcome.ts'
+import { getConfigEntry, listEntries, setConfigEntry } from '../config/machine-settings.ts'
 import { presentConfigValue } from '../config-store/presentation.ts'
 import { runtimeConfigProject, runtimeConfigStore } from '../config-store/runtime.ts'
 
@@ -23,48 +27,90 @@ const output = (value: unknown) => ({
 type ConfigToolPorts = {
   store: typeof runtimeConfigStore
   project: typeof runtimeConfigProject
+  client: typeof hostedConfigClient
+  getSetting: typeof getConfigEntry
+  listMachineSettings: typeof listMachineEntries
+  listSettings: typeof listEntries
+  setSetting: typeof setConfigEntry
+  hasRecordSession(): boolean
 }
 
-function validateConfigPath(path: string): void {
-  try {
-    parseConfigPath(path)
-  } catch (error) {
-    const shape = error instanceof Error ? error.message : String(error)
-    throw new Error(`config path ${path} is invalid: ${shape}`)
-  }
-}
-
-export function registerConfigTools(
-  server: McpServer,
-  ports: ConfigToolPorts = { store: runtimeConfigStore, project: runtimeConfigProject },
-): void {
+function registerListConfigTool(server: McpServer, ports: ConfigToolPorts): void {
   server.registerTool(
     'list_config',
     {
       description: 'List reachable typed configuration values and secret hints.',
-      inputSchema: { project: z.string().optional(), path: z.string().optional() },
+      inputSchema: {
+        project: z.string().optional(),
+        path: z.string().optional(),
+        machine: z.boolean().optional(),
+      },
     },
-    async ({ project, path }) => {
-      const rows = await ports.store().listConfig(await ports.project({ project }), path)
-      return output({ items: rows.map(presentConfigValue) })
+    async ({ project, path, machine }) => {
+      if (path && configHomes(path)) {
+        const route = routeConfigName(path, { machine })
+        if (route.kind !== 'setting') throw new Error('expected a setting key')
+        const client = route.home === 'machine' ? undefined : ports.client()
+        return output({
+          items: [
+            await ports.getSetting(
+              route.key,
+              machine ? 'machine' : undefined,
+              client,
+              process.env,
+              () => client ?? ports.client(),
+            ),
+          ],
+        })
+      }
+      if (machine && path) routeConfigName(path, { machine })
+      const settings = ports.listMachineSettings()
+      if (machine) return output({ items: settings })
+      if (!ports.hasRecordSession())
+        return output({
+          items: settings,
+          notice: `hosted values need sign-in: ${PLATFORM_SLUG} record sign-in`,
+        })
+      const client = ports.client()
+      const [entries, rows] = await Promise.all([
+        ports.listSettings(client),
+        ports.store().listConfig(await ports.project({ project }), path),
+      ])
+      return output({ items: [...settings, ...entries, ...rows.map(presentConfigValue)] })
     },
   )
+}
+
+function registerGetConfigTool(server: McpServer, ports: ConfigToolPorts): void {
   server.registerTool(
     'get_config',
     {
       description: 'Get one reachable plain value or secret hint.',
       inputSchema: {
         path: z.string(),
+        machine: z.boolean().optional(),
         project: z.string().optional(),
         mode: z.enum(['live', 'test', 'default']).optional(),
         environment: z.literal('local').optional(),
       },
     },
-    async ({ path, project, mode, environment }) => {
-      validateConfigPath(path)
+    async ({ path, machine, project, mode, environment }) => {
+      const route = routeConfigName(path, { machine })
+      if (route.kind === 'setting') {
+        const client = route.home === 'machine' ? undefined : ports.client()
+        return output(
+          await ports.getSetting(
+            route.key,
+            machine ? 'machine' : undefined,
+            client,
+            process.env,
+            () => client ?? ports.client(),
+          ),
+        )
+      }
       return output(
         presentConfigValue(
-          await ports.store().getConfigMetadata(path, await ports.project({ project }), {
+          await ports.store().getConfigMetadata(route.path, await ports.project({ project }), {
             mode: mode ?? 'default',
             environment: environment ?? 'local',
           }),
@@ -72,31 +118,50 @@ export function registerConfigTools(
       )
     },
   )
+}
+
+function registerSetConfigTool(server: McpServer, ports: ConfigToolPorts): void {
   server.registerTool(
     'set_config',
     {
       description: 'Set one plain typed configuration value. Secrets use the CLI.',
       inputSchema: {
         path: z.string(),
-        type: z.enum(CONFIG_TYPES),
+        type: z.enum(CONFIG_TYPES).optional(),
         value: z.string(),
+        machine: z.boolean().optional(),
         project: z.string().optional(),
         scope: z.enum(['personal', 'shared']).optional(),
       },
     },
-    async ({ path, type, value, project, scope }) => {
+    async ({ path, type, value, machine, project, scope }) => {
+      const route = routeConfigName(path, { machine })
+      if (route.kind === 'setting') {
+        const client = route.home === 'machine' ? undefined : ports.client()
+        const written = await ports.setSetting(
+          route.key,
+          value,
+          route.home,
+          undefined,
+          client,
+          process.env,
+          () => client ?? ports.client(),
+        )
+        return output(written.row)
+      }
+      if (!type) throw new Error('a value path requires type')
       if ((CONFIG_SECRET_TYPES as readonly string[]).includes(type))
         throw new Error(
           `secret type ${type} must be set with ${PLATFORM_SLUG} config set ${path} --type ${type}`,
         )
       if (!(CONFIG_PLAIN_TYPES as readonly string[]).includes(type))
         throw new Error('invalid plain config type')
-      assertConfigTypeFitsPath(path, type as ConfigType)
+      assertConfigTypeFitsPath(route.path, type as ConfigType)
       const target = await ports.project({ project })
       return output(
         presentConfigValue(
           await ports.store().setConfig({
-            path,
+            path: route.path,
             type: type as ConfigType,
             value,
             project: target,
@@ -106,4 +171,24 @@ export function registerConfigTools(
       )
     },
   )
+}
+
+export function registerConfigTools(
+  server: McpServer,
+  overrides: Partial<ConfigToolPorts> = {},
+): void {
+  const ports: ConfigToolPorts = {
+    store: runtimeConfigStore,
+    project: runtimeConfigProject,
+    client: hostedConfigClient,
+    getSetting: getConfigEntry,
+    listMachineSettings: listMachineEntries,
+    listSettings: listEntries,
+    setSetting: setConfigEntry,
+    hasRecordSession: () => readRecordSessionToken() !== null,
+    ...overrides,
+  }
+  registerListConfigTool(server, ports)
+  registerGetConfigTool(server, ports)
+  registerSetConfigTool(server, ports)
 }
