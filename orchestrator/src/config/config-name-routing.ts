@@ -2,7 +2,8 @@
 /** Purely distinguishes registered setting keys from typed value paths. */
 
 import { parseConfigPath } from '../../../shared/config-store.ts'
-import { type ConfigHome, configHomes, MACHINE_CONFIG } from '../../../shared/machine-config.ts'
+import { type ConfigHome, MACHINE_CONFIG } from '../../../shared/machine-config.ts'
+import * as configEntryPolicy from './config-entry-policy.ts'
 
 export type ConfigNameRoute =
   | { kind: 'setting'; key: string; home: ConfigHome }
@@ -42,12 +43,11 @@ export function routeConfigName(name: string, flags: ConfigRouteFlags = {}): Con
     return { kind: 'value', path: name }
   }
 
-  const homes = configHomes(name)
-  if (!homes) throw invalidName(name)
-  const home: ConfigHome = flags.machine ? 'machine' : flags.space ? 'space' : homes[0]!
-  if (!homes.includes(home))
-    throw new Error(
-      `setting key ${name} cannot use ${home} scope; accepted homes are ${homes.join(', ')}`,
-    )
+  const requested: ConfigHome | undefined = flags.machine
+    ? 'machine'
+    : flags.space
+      ? 'space'
+      : undefined
+  const home = configEntryPolicy.configHome(name, requested)
   return { kind: 'setting', key: name, home }
 }

@@ -68,7 +68,7 @@ test('the declared home chooses machine and hosted keys and refuses an unsupport
     `${PLATFORM_SLUG} machine config get routing.cost_policy --machine`,
   )
   expect(() => configHome('unknown.key')).toThrow(
-    `accepted families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd\nrefusal: config.key-family-unknown\ncleared by: use a key from an accepted family; ${PLATFORM_SLUG} machine config list --machine names the machine keys`,
+    `accepted registered setting key families are machine catalogue keys, display.timezone, autonomy.*, and subscription.<harness>.monthly_usd; configuration value paths have two or three lower-case slug segments separated by /\nrefusal: config.key-family-unknown\ncleared by: use a key from an accepted family; ${PLATFORM_SLUG} machine config list --machine names the machine keys`,
   )
 })
 
@@ -112,7 +112,6 @@ test('routing cost policy defaults to machine.toml without reading hosted scopes
     value: '{"enabled":false}',
     home: 'machine',
     source: 'machine.toml',
-    ignoredHostedScopes: [],
   })
 })
 
@@ -140,7 +139,6 @@ test('machine-home set and get do not construct an unconfigured hosted client', 
   ).resolves.toMatchObject({
     value: '{"enabled":false}',
     source: 'machine.toml',
-    ignoredHostedScopes: [],
   })
 })
 
@@ -238,11 +236,11 @@ test('named-space config set refuses success when its written row cannot be read
       'space',
       undefined,
       client,
-      process.env,
+      {},
       () => client,
       {
         destination: { destinationSpaceId: 'space-other' },
-        remedy,
+        spaceSlug: 'other',
       },
     ),
   ).rejects.toThrow(`verify record access, then retry \`${remedy}\``)

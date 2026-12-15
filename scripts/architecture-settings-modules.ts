@@ -80,6 +80,7 @@ export const settingsModules: SettingsModule[] = [
     '../record/machine-name.ts',
     './display-timezone-cache.ts',
     './config-entry-policy.ts',
+    './config-setting-write-policy.ts',
     './machine-settings.ts',
     './config-write-verification.ts',
     './trust-log-revoke.ts',
@@ -110,6 +111,17 @@ export const settingsModules: SettingsModule[] = [
   module('orchestrator/src/config/config-name-routing.ts', [
     '../../../shared/config-store.ts',
     '../../../shared/machine-config.ts',
+    './config-entry-policy.ts',
+  ]),
+  module('orchestrator/src/config/config-setting-write-policy.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/delegation-mode.ts',
+    '../../../shared/ship-to.ts',
+    '../run/run-process.ts',
+    './config-refusals.ts',
+  ]),
+  module('orchestrator/src/config/config-space-destination.ts', [
+    '../../../shared/config-client.ts',
   ]),
   module('orchestrator/src/config/config-refusals.ts', [
     '../../../shared/brand.ts',
@@ -284,6 +296,7 @@ export const settingsModules: SettingsModule[] = [
     '../../../shared/machine-config.ts',
     '../../../shared/record-session.ts',
     '../config/config-name-routing.ts',
+    '../config/config-space-destination.ts',
     '../config/hosted-config-call-outcome.ts',
     '../config/machine-settings.ts',
     '../config/secret-run.ts',
@@ -291,7 +304,6 @@ export const settingsModules: SettingsModule[] = [
     '../config-store/presentation.ts',
     '../config-store/runtime.ts',
     '../config-store/service.ts',
-    './config.ts',
     './support.ts',
   ]),
   module('orchestrator/src/commands/hidden-prompt.ts', ['node:readline/promises', 'node:stream']),

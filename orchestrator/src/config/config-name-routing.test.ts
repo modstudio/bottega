@@ -15,9 +15,11 @@ test('config names route registered settings by home and typed paths unchanged',
   expect(routeConfigName('fixture/token')).toEqual({ kind: 'value', path: 'fixture/token' })
 })
 
-test('config name refusals explain both accepted grammars and reject machine paths', () => {
-  expect(() => routeConfigName('unknown.setting')).toThrow('registered setting key')
+test('config name refusals use setting policy and reject machine paths', () => {
+  expect(() => routeConfigName('unknown.setting')).toThrow('registered setting key families')
   expect(() => routeConfigName('unknown.setting')).toThrow('segments separated by /')
+  expect(() => routeConfigName('fixture/INVALID')).toThrow('registered setting key')
+  expect(() => routeConfigName('fixture/INVALID')).toThrow('lower-case slug segments')
   expect(() => routeConfigName('fixture/token', { machine: true })).toThrow(
     '--machine accepts setting keys, not value paths',
   )

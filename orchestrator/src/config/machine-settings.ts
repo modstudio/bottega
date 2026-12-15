@@ -32,6 +32,7 @@ import {
 } from '../../../shared/ship-to.ts'
 import { RefusalError } from '../refusal-error.ts'
 import * as configEntryPolicy from './config-entry-policy.ts'
+import { assertConfigSettingWriteAllowed } from './config-setting-write-policy.ts'
 import { verifyConfigWrite } from './config-write-verification.ts'
 import { isNotFound } from './data-key-access.ts'
 import { refreshDisplayTimezoneCache } from './display-timezone-cache.ts'
@@ -104,7 +105,6 @@ export type ConfigReadResult = {
   value: string
   home: import('../../../shared/machine-config.ts').ConfigHome
   source: string
-  ignoredHostedScopes: ConfigScope[]
   outrankingMachineValue?: string
   row?: Awaited<ReturnType<typeof getEntry>>
 }
@@ -117,8 +117,9 @@ export async function setConfigEntry(
   client: ConfigClient | undefined = undefined,
   env: ConfigEnvironment = process.env,
   clientFactory: () => ConfigClient = () => hostedConfigClient(env),
-  options: { destination?: ConfigWriteDestination; remedy?: string } = {},
+  options: { destination?: ConfigWriteDestination; spaceSlug?: string } = {},
 ) {
+  assertConfigSettingWriteAllowed(key, value, env)
   const home = configEntryPolicy.configHome(key, requested)
   if (home === 'machine') {
     if (expectedRowVersion !== undefined)
@@ -136,16 +137,23 @@ export async function setConfigEntry(
   }
   configEntryPolicy.validateHostedValue(key, value)
   const hostedClient = client ?? clientFactory()
+  const destination =
+    options.destination ?? (await personalConfigWriteDestination(hostedClient))
   const row = await setEntry(
     key,
     value,
     home,
     expectedRowVersion,
     hostedClient,
-    options.destination ?? (await personalConfigWriteDestination(hostedClient)),
+    destination,
   )
-  if (home === 'space' && options.destination && options.remedy)
-    await verifyConfigWrite(hostedClient, row, options.destination, options.remedy)
+  if (home === 'space')
+    await verifyConfigWrite(
+      hostedClient,
+      row,
+      destination,
+      configEntryPolicy.setRemedy(key, 'space', options.spaceSlug, value),
+    )
   if (key === DISPLAY_TIMEZONE_KEY) refreshDisplayTimezoneCache(value, env)
   return { home, row }
 }
@@ -166,7 +174,7 @@ export async function getConfigEntry(
         throw new Error(
           `machine.toml has no value for ${key}; write it with \`${configEntryPolicy.setRemedy(key, 'machine')}\``,
         )
-      return { key, value: row.value, home, source: 'machine.toml', ignoredHostedScopes: [] }
+      return { key, value: row.value, home, source: 'machine.toml' }
     }
     const machineKey = key as MachineConfigKey
     if (requested === 'machine') {
@@ -175,7 +183,7 @@ export async function getConfigEntry(
         throw new Error(
           `machine.toml has no value for ${key}; write it with \`${configEntryPolicy.setRemedy(key, 'machine')}\``,
         )
-      return { key, value: String(value), home, source: 'machine.toml', ignoredHostedScopes: [] }
+      return { key, value: String(value), home, source: 'machine.toml' }
     }
     const resolved = readMachineValueWithSource(machineKey, env)
     return {
@@ -183,7 +191,6 @@ export async function getConfigEntry(
       value: String(resolved.value),
       home,
       source: configEntryPolicy.machineSourceLabel(resolved.source),
-      ignoredHostedScopes: [],
     }
   }
   const row = await getEntry(key, home, client ?? clientFactory(), destination)
@@ -204,7 +211,6 @@ export async function getConfigEntry(
     value: row.value,
     home,
     source: `hosted ${home} scope`,
-    ignoredHostedScopes: [],
     outrankingMachineValue: machineRow?.value,
     row,
   }
@@ -277,6 +283,7 @@ export async function deleteConfigEntry(
   clientFactory: () => ConfigClient = () => hostedConfigClient(env),
   destination?: ConfigWriteDestination,
 ): Promise<{ home: import('../../../shared/machine-config.ts').ConfigHome }> {
+  assertConfigSettingWriteAllowed(key, undefined, env)
   const home = configEntryPolicy.configHome(key, requested)
   if (home === 'machine') {
     if (expectedRowVersion !== undefined)
