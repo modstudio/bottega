@@ -37,7 +37,8 @@ export async function withDocWriteTreeRemedy<T>(
       tree &&
       error instanceof Error &&
       (error.message.startsWith('refusing canon write;') ||
-        error.message.startsWith('refusing canon removal;'))
+        error.message.startsWith('refusing canon removal;') ||
+        error.message.startsWith('refusing doc '))
     ) {
       throw new Error(
         `${error.message}; judged against ${tree.root}; pass ${cwdParameter} <checkout> to validate against another checkout of ${tree.project.name}`,
@@ -84,7 +85,7 @@ export function selectDocWriteTree(input: {
   const subjectProject = projectByName(projectName)
   if (!subjectProject) return undefined
   if (!input.cwd) {
-    if (input.scope !== 'canon') return undefined
+    if (input.scope !== 'canon') return { project: subjectProject, root: subjectProject.path }
     const shellCwd = input.shellCwd ?? process.cwd()
     let shellCheckout: { repositoryIdentity: string | null; toplevel: string | null }
     try {

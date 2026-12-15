@@ -496,12 +496,13 @@ function effectiveDocDelivery(
   input: DocWriteInput,
   owner: string | null,
   prior: DocWriteTarget['doc'],
+  kind: DocKind,
 ): DocDelivery {
   return (
     forcedDocDelivery({ scope: input.scope, subject: input.subject, owner, slug: input.slug }) ??
     input.delivery ??
     prior?.delivery ??
-    'inject'
+    (prior === null && kind === 'article' ? 'demand' : 'inject')
   )
 }
 
@@ -512,8 +513,8 @@ async function writeDocWithOp(
 ): Promise<WrittenDoc> {
   const [secretScan, identity] = docWritePrelude(input)
   const { owner, target, prior } = await resolvedDocWriteState(input, suppliedState)
-  const delivery = effectiveDocDelivery(input, owner, prior)
   const kind = input.kind ?? prior?.kind ?? 'working'
+  const delivery = effectiveDocDelivery(input, owner, prior, kind)
   const projectName = docWriteProjectName(input.scope, input.subject)
   const articleFields = resolveLocalDocArticleFields(input, prior, kind, projectName)
   const tree = await docTreeWriteFields(input, prior)

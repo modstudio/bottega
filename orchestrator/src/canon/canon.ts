@@ -408,12 +408,10 @@ function scripts(root: string): Set<string> {
   const cached = scriptsCache.get(root)
   if (cached) return cached
   const result = new Set<string>()
-  for (const rel of [
-    'package.json',
-    'orchestrator/package.json',
-    'hub/package.json',
-    'hub/web/package.json',
-  ]) {
+  const packageManifests = [...(tracked(root) ?? [])].filter(
+    (rel) => rel === 'package.json' || rel.endsWith('/package.json'),
+  )
+  for (const rel of packageManifests) {
     const path = join(root, rel)
     if (!existsSync(path)) continue
     try {

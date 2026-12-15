@@ -39,7 +39,7 @@ import {
 export { refuseSettingsBody }
 
 export const MISSING_HOSTED_REVISION_REMEDY =
-  'cleared by: repair the document revision state, then retry the write'
+  `cleared by: no command repairs a single missing revision row; file it with '${PLATFORM_SLUG} note new --project ${PLATFORM_SLUG}' naming the document address, then pass the write with '${PLATFORM_SLUG} --override doc.missing-hosted-revision --reason <why>' before the command`
 
 export function isReferenceGeneratorWrite(input: {
   storedForm?: string | null
@@ -374,7 +374,15 @@ function revisionRemedy(
   if (input.scope === 'settings') {
     return `read the settings, then write them with ${PLATFORM_SLUG} machine settings import ${input.subject === null ? '--user' : `--project ${input.subject}`}`
   }
-  const command = `${docSetCommand(input)} --expect ${current}`
+  const verb =
+    input.op === 'delete'
+      ? 'rm'
+      : input.op === 'consume'
+        ? 'consume'
+        : input.op === 'restore'
+          ? 'restore'
+          : 'set'
+  const command = `${PLATFORM_SLUG} doc ${verb} ${input.slug} --scope ${input.scope}${input.subject === null ? '' : ` --subject ${input.subject}`} --expect ${current}`
   return operation === 'create'
     ? `read the doc, then write it with ${command}`
     : `re-read the doc, then re-apply the edit with ${command}`

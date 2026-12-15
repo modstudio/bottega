@@ -102,6 +102,11 @@ test('registered doc reorder accepts parent and repeatable slug handles', async 
   expect(result.firstLine).not.toContain('unknown option')
 })
 
+test('registered doc search accepts the documented -k short option', async () => {
+  const result = await runRegisteredCommand(['doc', 'search', 'x', '-k', '3', '--json'])
+  expect(result.firstLine).not.toContain("unknown option '-k'")
+})
+
 test('the four doc write verbs accept a record space selector', async () => {
   const invocations = [
     ['doc', 'set', 'example', '--space', 'missing-space'],
@@ -141,7 +146,7 @@ test('converted command families preserve trunk output and exit status without o
     [
       ['doc', 'set'],
       1,
-      `${PLATFORM_SLUG} doc set <slug> --scope S [--subject X] [--cwd PATH] --title T --reason TEXT [--expect REVISION] (--file F | body on stdin)`,
+      'missing required arguments: slug, --scope, --reason',
     ],
     [
       ['doc', 'status'],

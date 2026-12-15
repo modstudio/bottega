@@ -4,6 +4,9 @@ import { lintProse } from './prose-lint.ts'
 const rules = (text: string) => lintProse(text).map(({ rule }) => rule)
 
 describe('shared prose rules', () => {
+  test('note citations do not count as prose numerals', () => {
+    expect(lintProse('See bottega#1071 for the sighting.')).toEqual([])
+  })
   test('finds task keys, history phrases, numerals, and ISO dates', () => {
     expect(rules('DEV-880\nThis was called old.\nThere are 5 paths.\nOn 2026-09-23.')).toEqual([
       'issue',

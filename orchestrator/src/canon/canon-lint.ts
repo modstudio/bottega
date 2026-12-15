@@ -452,10 +452,13 @@ function referenceCodeFindings(file: CanonFile, source: string): CanonFinding[] 
       /^(?:([A-Za-z_$][\w$]*)\(\)|[A-Za-z_$][\w$]*\.([A-Za-z_$][\w$]*)(?:\(\))?|([A-Z][A-Z0-9_]*_[A-Z0-9_]*))$/,
     )
     const identifier = match?.[1] ?? match?.[2] ?? match?.[3]
+    const dottedRoot = content.includes('.') ? content.split('.')[0] : null
     if (
       !identifier ||
       (match?.[3] && content.length < 4) ||
-      new RegExp(`\\b${escapedIdentifier(identifier)}\\b`).test(source)
+      new RegExp(`\\b${escapedIdentifier(identifier)}\\b`).test(source) ||
+      (dottedRoot !== null &&
+        new RegExp(`\\b${escapedIdentifier(dottedRoot)}\\b`).test(source))
     )
       return []
     return [
@@ -471,7 +474,7 @@ function referenceCodeFindings(file: CanonFile, source: string): CanonFinding[] 
 
 function referenceScriptFindings(file: CanonFile, packageScripts: string[]): CanonFinding[] {
   const scripts = new Set(packageScripts)
-  return file.text.split(/\r?\n/).flatMap((lineText, index) =>
+  return proseLines(file.text).flatMap(({ text: lineText, line }) =>
     [...lineText.matchAll(/\b(?:bun|npm) run ([a-z][\w:.-]*)(?![\w:.$/-])/g)].flatMap((match) => {
       const name = match[1]!
       if (
@@ -485,7 +488,7 @@ function referenceScriptFindings(file: CanonFile, packageScripts: string[]): Can
       return [
         {
           file: file.path,
-          line: index + 1,
+          line,
           rule: 'canon/reference-script',
           message: `package script ${name} is not defined`,
         },

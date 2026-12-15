@@ -179,6 +179,19 @@ describe('open resume write decision', () => {
     ).toEqual([])
   })
 
+  test('accepts remote commands that name remote /tmp paths', () => {
+    for (const command of [
+      'ssh host cat /tmp/out',
+      'sftp host:/tmp/out',
+      'scp /tmp/out host:x',
+      'rsync host:/tmp/out .',
+      'fly ssh console --command cat /tmp/out',
+    ]) {
+      expect(violations(brief(['NEXT ACTION: continue', command]))).toEqual([])
+    }
+    expect(violations(brief(['NEXT ACTION: continue', 'cat /tmp/out']))).toHaveLength(1)
+  })
+
   test('returns all violations together', () => {
     const body = `---\nstatus: open\nepic:\nproject:\nwritten:\n---\n\n/tmp/a /private/tmp/b /var/folders/c notes/scratchpad/d /state/orchestrator/runs/e\n`
     expect(violations(body).map(({ offendingText }) => offendingText)).toEqual([

@@ -189,7 +189,7 @@ const docSpecs: readonly Spec[] = [
   [
     'search [query]',
     'search documents semantically',
-    [...address, o('--include-drafts'), o('--k <value>'), ...json],
+    [...address, o('-k, --k <value>'), o('--include-drafts'), ...json],
   ],
   ['lint', 'lint stored documents', [...address, ...json]],
   ['warnings', 'show stored document warnings', [...address, ...json]],

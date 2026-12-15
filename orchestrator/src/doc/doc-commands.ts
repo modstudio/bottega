@@ -110,8 +110,12 @@ export function userAddressScope(user: boolean, explicitScope: string | undefine
   return user ? (explicitScope ?? 'canon') : explicitScope
 }
 
-async function lintDocs(flags: DocFlags, presentation: DocPresentation): Promise<void> {
-  const linted = await listedLintedDocs(flags, lintStoredDoc)
+async function lintDocs(
+  flags: DocFlags,
+  presentation: DocPresentation,
+  address: { scope: string | undefined; subject: string | null; owner: string | null },
+): Promise<void> {
+  const linted = await listedLintedDocs(flags, lintStoredDoc, address)
   const findings = linted.flatMap(projectListedDocFindings)
   const summary = summarizeDocLint(
     linted.map(({ doc, findings: docFindings }) => ({
@@ -143,10 +147,17 @@ async function listedLintedDocs(
   lint: (
     doc: Awaited<ReturnType<typeof authoritativeDocs>>[number],
   ) => ReturnType<typeof lintStoredDoc>,
+  address?: { scope: string | undefined; subject: string | null; owner: string | null },
 ) {
-  const scope = flags.flag('scope')
-  const subject = flags.flag('subject') ?? null
-  return (await authoritativeDocs({ scope, ...(flags.has('subject') ? { subject } : {}) })).map(
+  const scope = address?.scope ?? flags.flag('scope')
+  const subject = address?.subject ?? flags.flag('subject') ?? null
+  return (
+    await authoritativeDocs({
+      scope,
+      ...(flags.has('subject') || flags.has('user') ? { subject } : {}),
+      ...(address ? { owner: address.owner } : {}),
+    })
+  ).map(
     (doc) => ({
       doc,
       findings: lint(doc),
@@ -309,8 +320,9 @@ async function handledEarlyDocCommand(
   argv: string[],
   flags: DocFlags,
   presentation: DocPresentation,
+  address: { scope: string | undefined; subject: string | null; owner: string | null },
 ): Promise<boolean> {
-  if (sub === 'lint') await lintDocs(flags, presentation)
+  if (sub === 'lint') await lintDocs(flags, presentation, address)
   else if (sub === 'warnings') await listDocWarnings(flags, presentation)
   else if (sub === 'search') await semanticSearch(argv, flags, presentation)
   else return false
@@ -551,15 +563,25 @@ async function handleSetDocCommand(
   const slug = argv[2]
   const title = flag('title')
   const reason = flag('reason')
-  if (!slug || !address.scope || title === undefined || !reason?.trim()) {
+  const command = `${PLATFORM_SLUG} doc set <slug> --scope S [--subject X] [--cwd PATH] --title T --reason TEXT [--expect REVISION] (--file F | body on stdin)`
+  const missing = [
+    !slug ? 'slug' : null,
+    !address.scope ? '--scope' : null,
+    !reason?.trim() ? '--reason' : null,
+  ].filter((value): value is string => value !== null)
+  if (missing.length) {
     throw new Error(
-      `${PLATFORM_SLUG} doc set <slug> --scope S [--subject X] [--cwd PATH] --title T --reason TEXT [--expect REVISION] (--file F | body on stdin)`,
+      `missing required arguments: ${missing.join(', ')}\ncleared by: ${command}`,
     )
   }
-  const scope = address.scope
+  const scope = address.scope!
   const subject = readDocSubject(flags, address)
   const selectedSpace = await resolveDocWriteSpace('doc set', flag('space'))
-  const target = await readDocForWrite(scope, subject, slug, address.owner, selectedSpace)
+  const target = await readDocForWrite(scope, subject, slug!, address.owner, selectedSpace)
+  const effectiveTitle = title ?? target.doc?.title
+  if (effectiveTitle === undefined) {
+    throw new Error(`missing required arguments: --title\ncleared by: ${command}`)
+  }
   const canonTree = commandDocWriteTree(
     scope,
     target.doc?.subject ?? subject ?? address.subject,
@@ -582,8 +604,8 @@ async function handleSetDocCommand(
         ...address,
         scope,
         subject,
-        slug,
-        title,
+        slug: slug!,
+        title: effectiveTitle,
         body,
         reason,
         author: flag('author'),
@@ -996,7 +1018,7 @@ export async function docCommand(
   const subject = has('user') ? null : (flag('subject') ?? null)
   const owner = has('user') ? await signedInDocOwner() : null
   const address = { scope, subject, owner }
-  if (await handledEarlyDocCommand(sub, argv, flags, presentation)) return
+  if (await handledEarlyDocCommand(sub, argv, flags, presentation, address)) return
   if (await handledReadOrRevisionDocCommand(sub, argv, flags, presentation, address, ports)) return
   if (await handledWriteDocCommand(sub, argv, flags, presentation, address, ports)) return
   if (

@@ -404,6 +404,12 @@ export function docLintRefusal(
   const errors = findings.filter(({ level }) => level === 'error')
   if (!errors.length) return null
   const address = `${doc.scope}/${doc.subject ?? '_'}/${doc.slug}`
+  const kindCanClear = errors.every(({ rule }) =>
+    ['doc/article-heading', 'doc/article-summary', 'doc/article-structure'].includes(rule),
+  )
+  const referenceRemedy = errors.some(({ rule }) => rule === 'doc/line-anchor')
+    ? '; cite a tracked identifier instead of file:line'
+    : ''
   return (
     `refusing doc ${address} with ${doc.kind} profile:\n` +
     errors
@@ -412,7 +418,9 @@ export function docLintRefusal(
           `- ${finding.rule} line ${finding.line}: ${finding.message}\n  remedy: ${finding.remedy}`,
       )
       .join('\n') +
-    `\nclear with ${PLATFORM_SLUG} doc set ${doc.slug} --scope ${doc.scope}${doc.subject === null ? '' : ` --subject ${doc.subject}`} --kind ${doc.kind} and a corrected body` +
-    (doc.kind === 'article' ? '' : `, or use --kind article when this is a product article`)
+    `\nclear with ${PLATFORM_SLUG} doc set ${doc.slug} --scope ${doc.scope}${doc.subject === null ? '' : ` --subject ${doc.subject}`} --kind ${doc.kind} and a corrected body${referenceRemedy}` +
+    (doc.kind === 'article' || !kindCanClear
+      ? ''
+      : `, or use --kind article when this is a product article`)
   )
 }

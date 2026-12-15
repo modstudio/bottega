@@ -113,7 +113,9 @@ export function lintProse(text: string): ProseFinding[] {
       })
     }
 
-    const prose = proseOnly(line)
+    const prose = proseOnly(line).replace(/\b[A-Za-z][\w-]*#\d+\b/g, (value) =>
+      ' '.repeat(value.length),
+    )
     const date = prose.match(ISO_DATE_PATTERN)?.[0]
     if (date) {
       findings.push({

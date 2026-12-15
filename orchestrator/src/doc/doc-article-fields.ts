@@ -89,7 +89,7 @@ function resolveSummary(input: ArticleFieldInput, prior: Doc | null): string | n
 }
 
 export function resolveLocalDocArticleFields(
-  input: ArticleFieldInput & { scope: string },
+  input: ArticleFieldInput & Pick<DocWriteInput, 'scope' | 'subject' | 'slug'>,
   prior: Doc | null,
   kind: DocKind,
   projectName: string | null,
@@ -134,7 +134,7 @@ export function resolveLocalDocArticleFields(
   if (refusal) throw new Error(refusal)
   if (!prior && kind === 'article' && input.audiences === undefined) {
     throw new Error(
-      'creating an article requires audiences; pass --audience on the CLI or audiences through MCP/API',
+      `refusing article create; unmet requirements: --audience\ncleared by: ${PLATFORM_SLUG} doc set ${input.slug} --scope ${input.scope}${input.subject === null ? '' : ` --subject ${input.subject}`} --kind article --delivery demand --audience <audience> --title <title> --reason <reason> (--file <file> | body on stdin)`,
     )
   }
   return { form, articleSubject, relatedSubjects, sourceFiles, checkedAgainstCommit, summary }

@@ -2,7 +2,7 @@
 /** Applies and presents one document consume, delegating resume handoff through a port. */
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { readDocForWrite } from './doc-authoritative-read.ts'
+import { readDoc, readDocForWrite } from './doc-authoritative-read.ts'
 import { resolveDocWriteSpace } from './doc-write-space.ts'
 import { type ConsumedDoc, consumeDoc, type Doc } from './docs.ts'
 
@@ -33,11 +33,19 @@ export async function handleDocConsumeCommand(input: {
       `${PLATFORM_SLUG} doc consume <slug> --scope S [--subject X] [--expect REVISION]`,
     )
   const selectedSpace = await resolveDocWriteSpace('doc consume', input.flags.flag('space'))
-  const selected = await readDocForWrite(input.scope, input.subject, slug, null, selectedSpace)
+  const resolved =
+    input.subject === undefined ? await readDoc(input.scope, undefined, slug, null) : null
+  if (input.subject === undefined && !resolved) {
+    throw new Error(
+      `cannot resolve ${input.scope}/_/${slug}; pass --subject <value> from '${PLATFORM_SLUG} doc get ${slug} --scope ${input.scope} --json'`,
+    )
+  }
+  const subject = input.subject === undefined ? resolved!.subject : input.subject
+  const selected = await readDocForWrite(input.scope, subject, slug, null, selectedSpace)
   const finishHandoff = await input.handoff.prepare(selected.doc)
   const result = await consumeDoc(
     input.scope,
-    input.subject,
+    subject,
     slug,
     {
       reason: input.flags.flag('reason') ?? 'consumed by session',
