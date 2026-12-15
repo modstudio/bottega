@@ -101,7 +101,7 @@ test('applies declared subdomains to every tunnel output and preserves recipe wa
       declaredSubdomains: () => ({
         subdomains: ['admin', 'app'],
         warnings: [
-          'Tunnel subdomains skipped for project broken at /projects/broken/bottega.jsonc',
+          `Tunnel subdomains skipped for project broken at /projects/broken/${PLATFORM_SLUG}.jsonc`,
         ],
       }),
     })

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { Project } from '../project/projects.ts'
 import { declaredTunnelSubdomains } from './ssh-tunnel-subdomains.ts'
 
@@ -11,7 +12,7 @@ function project(name: string, path = `/projects/${name}`): Project {
     stack: null,
     canon: false,
     retiredAt: null,
-    settings: { worktree: { recipePath: 'bottega.jsonc' } },
+    settings: { worktree: { recipePath: `${PLATFORM_SLUG}.jsonc` } },
   }
 }
 
@@ -43,7 +44,7 @@ test('turns one unreadable tracked recipe into one warning naming its project an
   expect(result.subdomains).toEqual([])
   expect(result.warnings).toHaveLength(1)
   expect(result.warnings[0]).toContain('project broken')
-  expect(result.warnings[0]).toContain('/projects/broken/bottega.jsonc')
+  expect(result.warnings[0]).toContain(`/projects/broken/${PLATFORM_SLUG}.jsonc`)
 })
 
 test('inline and undeclared recipes contribute nothing and need no warning', () => {

@@ -519,11 +519,20 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       '../../../shared/self-spawn.ts',
       './setup-systemd-schedules.ts',
       './ssh-tunnel-pac.ts',
+      './ssh-tunnel-subdomains.ts',
       './ssh-tunnels-policy.ts',
     ],
     typeOnlyAllowed: [],
     reason:
       'Keep dynamic SSH tunnel observation and supervisor reconciliation independent of setup planning, presentation, and stores.',
+  },
+  {
+    name: 'ssh-tunnel-subdomains-boundary',
+    file: 'orchestrator/src/setup/ssh-tunnel-subdomains.ts',
+    allowed: ['node:fs', 'node:path', '../project/projects.ts', '../recipe/recipe-loader.ts'],
+    typeOnlyAllowed: [],
+    reason:
+      'Keep project recipe observation separate from pure tunnel rendering and supervisor reconciliation.',
   },
   {
     name: 'ssh-tunnel-pac-boundary',
