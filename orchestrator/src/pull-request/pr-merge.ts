@@ -484,8 +484,15 @@ function refuseUncaughtMergeError(cause: unknown, input: MergeErrorContext): nev
   throwMergeOperationError(cause, {
     ...input,
     fallback: (error) =>
-      new Error(
-        `refusing merge because the pull request proof was not checked: ${error}; cleared by: restore forge and repository access, then ${PLATFORM_SLUG} pr merge ${input.target}`,
+      new RefusalError(
+        refusal(
+          'pull-request.merge-proof-unchecked',
+          `refusing merge because the pull request proof was not checked: ${error}`,
+          {
+            kind: 'edit',
+            text: `restore forge and repository access, then ${PLATFORM_SLUG} pr merge ${input.target}`,
+          },
+        ),
       ),
   })
 }
@@ -685,8 +692,12 @@ function requeueForMergeQueue(
       number: pullRequest.number,
       adapter,
       fallback: (message) =>
-        new Error(
-          `refusing merge: pull request #${pullRequest.number} could not be requeued after ${evidence}: ${message}; cleared by: ${mergeQueueEnqueueFailureRemedy(pullRequest.number, message)}`,
+        new RefusalError(
+          refusal(
+            'pull-request.merge-requeue-failed',
+            `refusing merge: pull request #${pullRequest.number} could not be requeued after ${evidence}: ${message}`,
+            { kind: 'edit', text: mergeQueueEnqueueFailureRemedy(pullRequest.number, message) },
+          ),
         ),
     })
   }
@@ -707,8 +718,12 @@ function enqueueForMergeQueue(
       number: pullRequest.number,
       adapter,
       fallback: (message) =>
-        new Error(
-          `refusing merge: pull request #${pullRequest.number} could not be added to the merge queue: ${message}; cleared by: ${mergeQueueEnqueueFailureRemedy(pullRequest.number, message)}`,
+        new RefusalError(
+          refusal(
+            'pull-request.merge-enqueue-failed',
+            `refusing merge: pull request #${pullRequest.number} could not be added to the merge queue: ${message}`,
+            { kind: 'edit', text: mergeQueueEnqueueFailureRemedy(pullRequest.number, message) },
+          ),
         ),
     })
   }

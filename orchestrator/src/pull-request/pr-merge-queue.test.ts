@@ -441,7 +441,7 @@ test('a requeue failure refuses with the requeue, failed-run evidence, and remed
         }),
       ),
   ).toThrow(
-    `refusing merge: pull request #42 could not be requeued after failure merge-group run 9876 (https://github.example/actions/runs/9876): GraphQL mutation refused; cleared by: fix the reported forge condition, then ${PLATFORM_SLUG} pr merge 42`,
+    `refusing merge: pull request #42 could not be requeued after failure merge-group run 9876 (https://github.example/actions/runs/9876): GraphQL mutation refused\nrefusal: pull-request.merge-requeue-failed\ncleared by: fix the reported forge condition, then ${PLATFORM_SLUG} pr merge 42`,
   )
 })
 
@@ -724,7 +724,7 @@ test('an enqueue failure reports the queue operation and its specific remedy', a
         }),
       ),
   ).toThrow(
-    `refusing merge: pull request #42 could not be added to the merge queue: Auto merge is not allowed for this repository (enablePullRequestAutoMerge); cleared by: enable auto-merge on the repository (allow_auto_merge), then ${PLATFORM_SLUG} pr merge 42`,
+    `refusing merge: pull request #42 could not be added to the merge queue: Auto merge is not allowed for this repository (enablePullRequestAutoMerge)\nrefusal: pull-request.merge-enqueue-failed\ncleared by: enable auto-merge on the repository (allow_auto_merge), then ${PLATFORM_SLUG} pr merge 42`,
   )
 })
 

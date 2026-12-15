@@ -22,6 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
+import { refusal } from '../../../shared/refusal.ts'
 import {
   runArtifactsDir as artifactDirectory,
   DROPPED_ARTIFACTS_MANIFEST,
@@ -39,6 +40,7 @@ import {
 } from '../database/review-lens-input-artifact.ts'
 import { type ArtifactPathEvent, recordRunWarning, runEventsPath } from '../events.ts'
 import type { FilesystemIdentityPlan, FilesystemIdentityRun } from '../filesystem-identity-plan.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { teardownTerminalRunResources } from '../resources/resource-ownership.ts'
 import { KEEP_RUN_FILES_DAYS } from './run-artifact-limits.ts'
 import {
@@ -652,8 +654,12 @@ export function persistRunArtifacts(
     lstatSync(root, { throwIfNoEntry: false })?.isSymbolicLink(),
   )
   if (linkedRoots.length > 0)
-    throw new Error(
-      `refusing to collect run artifacts through a symlinked root: ${linkedRoots.join(', ')}; inspect where it points, then remove the link`,
+    throw new RefusalError(
+      refusal(
+        'run.artifact-root-symlinked',
+        `refusing to collect run artifacts through a symlinked root: ${linkedRoots.join(', ')}`,
+        { kind: 'edit', text: 'inspect where the link points, then remove the link' },
+      ),
     )
   const { listed, namedLogical, failures } = collectArtifactCandidates({
     id,

@@ -4,8 +4,10 @@
  * lifecycle facts. Must not create trees, touch stores, or run processes.
  */
 
+import { refusal } from '../../../shared/refusal.ts'
 import { repoRootOf } from '../git/git-environment.ts'
 import { isCommitShapedBranch } from '../project/branch-name.ts'
+import { RefusalError } from '../refusal-error.ts'
 import type { ResumeCreationLifecycle } from './resume-tree.ts'
 import { isSyntheticLifecycleJob } from './synthetic-lifecycle-job.ts'
 
@@ -62,8 +64,11 @@ export function claimedRunBranch(
     rootReviewBranch ??
     (worktreeBranch || null)
   if (branch && isCommitShapedBranch(branch)) {
-    throw new Error(
-      `refusing to record commit-shaped branch ${branch}; dispatch with --review <branch>`,
+    throw new RefusalError(
+      refusal('run.commit-shaped-branch', `refusing to record commit-shaped branch ${branch}`, {
+        kind: 'edit',
+        text: 'dispatch with --review <branch>',
+      }),
     )
   }
   return branch

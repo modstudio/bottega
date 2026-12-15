@@ -1,7 +1,10 @@
 // concern: run-retry-claim
 /** Revalidates a retry-root tree while its project lease and creation lock are held. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { branchOf, gitContext } from '../git/git-environment.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { worktreeExists } from '../worktree/worktree.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
@@ -32,6 +35,15 @@ export function assertRetryRootWorkspace(input: {
     validatedTip: input.validatedTip,
   })
   if (decision.action === 'refuse') {
-    throw new Error(`refusing retry workspace ${input.operation}: ${decision.reason}`)
+    throw new RefusalError(
+      refusal(
+        'run.retry-workspace-changed',
+        `refusing retry workspace ${input.operation}: ${decision.reason}`,
+        {
+          kind: 'edit',
+          text: `repeat the retry with ${PLATFORM_SLUG} run retry <id> to resolve the retained workspace again`,
+        },
+      ),
+    )
   }
 }
