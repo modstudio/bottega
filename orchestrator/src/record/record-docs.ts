@@ -251,8 +251,7 @@ export async function upsertRecordDoc(
       }),
     )
     const kind = storedDocKind(input, existing[0])
-    if (!existing[0])
-      assertWrite(articleCreateRequirementsRefusal({ ...input, kind }))
+    if (!existing[0]) assertWrite(articleCreateRequirementsRefusal({ ...input, kind }))
     assertWrite(refuseArticleDelivery({ ...input, delivery, kind }))
     assertHostedReferenceLintAllowed(existing[0], input, kind)
     const resolvedProject = await resolvedDocProjectId(tx, input.spaceId, input)

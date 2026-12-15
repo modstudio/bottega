@@ -133,9 +133,7 @@ export function resolveLocalDocArticleFields(
     checkedAgainstCommit,
   })
   if (refusal) throw new Error(refusal)
-  const createRefusal = !prior
-    ? articleCreateRequirementsRefusal({ ...input, kind })
-    : null
+  const createRefusal = !prior ? articleCreateRequirementsRefusal({ ...input, kind }) : null
   if (createRefusal) throw new Error(createRefusal)
   return { form, articleSubject, relatedSubjects, sourceFiles, checkedAgainstCommit, summary }
 }

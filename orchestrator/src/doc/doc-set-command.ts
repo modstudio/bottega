@@ -20,9 +20,7 @@ export function missingDocSetArguments(input: DocSetArgumentInput): string[] {
     !input.slug ? 'slug' : null,
     !input.scope ? '--scope' : null,
     input.creating !== false && input.title === undefined ? '--title' : null,
-    input.creating !== false && input.article && input.audience === undefined
-      ? '--audience'
-      : null,
+    input.creating !== false && input.article && input.audience === undefined ? '--audience' : null,
     !input.reason?.trim() ? '--reason' : null,
   ].filter((value): value is string => value !== null)
 }

@@ -50,6 +50,7 @@ import {
 import {
   type DocWriteSpace,
   type DocWriteTarget,
+  readDoc,
   readDocForWrite,
   readDocRevision,
   readDocs,
@@ -699,7 +700,7 @@ export async function consumeDoc(
   const identity = resolvedDocWriteIdentity(context)
   const target =
     suppliedTarget === undefined
-      ? await readDocForWrite(scope, requestedSubject, slug, null, selectedSpace)
+      ? await resolveConsumeDocTarget(scope, requestedSubject, slug, selectedSpace)
       : suppliedTarget
   const doc = target.doc
   if (!doc) throw new Error(docWriteMissRefusal(scope, requestedSubject, slug, null, selectedSpace))
@@ -783,6 +784,35 @@ export async function consumeDoc(
       })
     },
   })
+}
+
+export async function resolveConsumeDocTarget(
+  scope: string,
+  requestedSubject: string | null | undefined,
+  slug: string,
+  selectedSpace?: DocWriteSpace,
+): Promise<DocWriteTarget> {
+  let subject = requestedSubject
+  if (subject === undefined) {
+    let resolved: Doc | null
+    try {
+      resolved = await readDoc(scope, undefined, slug, null)
+    } catch (error) {
+      if (error instanceof Error && error.message.endsWith('; pass subject')) {
+        throw new Error(
+          error.message.replace('; pass subject', '; pass --subject <one of the named values>'),
+        )
+      }
+      throw error
+    }
+    if (!resolved) {
+      throw new Error(
+        `cannot resolve ${scope}/_/${slug}; pass --subject <value> shown by '${PLATFORM_SLUG} doc list --scope ${scope}'`,
+      )
+    }
+    subject = resolved.subject
+  }
+  return readDocForWrite(scope, subject, slug, null, selectedSpace)
 }
 
 export type InjectedDoc = Doc & { revision_id: string }

@@ -37,9 +37,7 @@ test('doc set builds one complete missing-argument refusal for each phase', () =
       { article: true, slug: 'article', scope: 'project', creating: true },
       'write',
     ),
-  ).toBe(
-    `missing required arguments: --title, --audience, --reason\nrun: ${DOC_SET_COMMAND}`,
-  )
+  ).toBe(`missing required arguments: --title, --audience, --reason\nrun: ${DOC_SET_COMMAND}`)
 })
 
 test('doc set requires a title only when no stored title exists', () => {
@@ -48,7 +46,7 @@ test('doc set requires a title only when no stored title exists', () => {
   expect(effectiveDocSetTitle('New title', 'Stored title')).toBe('New title')
 })
 
-test('the ten doc write-path class-measure signatures are absent', () => {
+test('the doc write-path class-measure signatures are absent', () => {
   const sources = {
     commands: readFileSync(new URL('doc-commands.ts', import.meta.url), 'utf8'),
     docs: readFileSync(new URL('docs.ts', import.meta.url), 'utf8'),
@@ -75,7 +73,7 @@ test('the ten doc write-path class-measure signatures are absent', () => {
     [sources.commands, 'listedLintedDocs(flags, lintStoredDoc)'],
     [sources.prose, 'const prose = proseOnly(line)\n'],
     [sources.commandRegistration, "o('--k <value>')"],
-    [sources.lintAdapter, 'selectedTree?.project.name'],
+    [sources.lintAdapter, 'selectedTree?.project?.name'],
     [sources.recordDocs, 'creating an article requires audiences'],
     [sources.recordStoredFields, "input.delivery ??\n    (existing?.delivery == null ? 'inject'"],
   ] as const

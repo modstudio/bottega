@@ -394,7 +394,7 @@ describe('scoped operator docs', () => {
     ).toEqual(['case-a', 'case-b', 'case-c', 'case-d'])
   })
 
-  test('consuming a resume brief with no subject refuses and names --subject', async () => {
+  test('consuming a resume brief with no subject resolves the only stored match', async () => {
     upsertProject({
       recordId: newRecordId(),
       name: 'known',
@@ -411,9 +411,10 @@ describe('scoped operator docs', () => {
       body: resumeBody('open'),
     })
 
-    await expect(consumeDoc('resume', undefined, 'subjectless-consume')).rejects.toThrow(
-      'resume document writes require --subject',
-    )
+    await expect(consumeDoc('resume', undefined, 'subjectless-consume')).resolves.toMatchObject({
+      subject: 'known',
+      already_consumed: false,
+    })
     await expect(consumeDoc('resume', null, 'subjectless-consume')).rejects.toThrow(
       'no resume/_ doc "subjectless-consume" in the active space',
     )

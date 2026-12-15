@@ -580,11 +580,14 @@ async function handleSetDocCommand(
   const subject = readDocSubject(flags, address)
   const selectedSpace = await resolveDocWriteSpace('doc set', flag('space'))
   const target = await readDocForWrite(scope, subject, slug!, address.owner, selectedSpace)
-  const argumentRefusal = docSetArgumentRefusal({
-    ...argumentInput,
-    scope,
-    creating: target.doc === null,
-  }, 'write')
+  const argumentRefusal = docSetArgumentRefusal(
+    {
+      ...argumentInput,
+      scope,
+      creating: target.doc === null,
+    },
+    'write',
+  )
   if (argumentRefusal) throw new Error(argumentRefusal)
   const resolvedReason = reason!
   const effectiveTitle = effectiveDocSetTitle(title, target.doc?.title)

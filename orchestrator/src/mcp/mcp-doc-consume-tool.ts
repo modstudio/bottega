@@ -3,10 +3,9 @@
 
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { readDocForWrite } from '../doc/doc-authoritative-read.ts'
 import type { ConsumeDocHandoff } from '../doc/doc-consume-command.ts'
 import { resolveDocWriteSpace } from '../doc/doc-write-space.ts'
-import { consumeDoc } from '../doc/docs.ts'
+import { consumeDoc, resolveConsumeDocTarget } from '../doc/docs.ts'
 import { resumeBriefHandoff } from '../session/resume-brief-handoff.ts'
 import { decideMcpDocWrite } from './mcp-doc-write.ts'
 
@@ -34,7 +33,7 @@ export function registerMcpDocConsumeTool(
       const refusal = decideMcpDocWrite('consume_doc', scope)
       if (refusal) throw new Error(refusal)
       const selectedSpace = await resolveDocWriteSpace('consume_doc', space)
-      const selected = await readDocForWrite(scope, subject, slug, null, selectedSpace)
+      const selected = await resolveConsumeDocTarget(scope, subject, slug, selectedSpace)
       const finishHandoff = await handoff.prepare(selected.doc)
       const result = await consumeDoc(
         scope,
