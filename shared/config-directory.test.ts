@@ -32,7 +32,6 @@ describe('config root resolution', () => {
       `${CONFIG_HOME_ENV} must be an absolute config root; set it to an absolute path`,
     )
   })
-
 })
 
 test('production sources do not read or write the harness env file', async () => {

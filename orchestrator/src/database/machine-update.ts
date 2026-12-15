@@ -31,6 +31,7 @@ import {
   migrationAuthorityRefusal,
   withSynchronousDatabaseForMigrationStep,
 } from './db.ts'
+import { migrateRetiredMachineConfiguration } from './machine-config-migration.ts'
 import {
   clearMachineUpdateIntent,
   localStoreJournalPositions,
@@ -38,7 +39,6 @@ import {
   requiredLocalStoreJournalPositions,
   writeMachineUpdateIntent,
 } from './machine-update-intent.ts'
-import { migrateRetiredMachineConfiguration } from './machine-config-migration.ts'
 import {
   decideMachineUpdateRecovery,
   type StoreJournalPositions,

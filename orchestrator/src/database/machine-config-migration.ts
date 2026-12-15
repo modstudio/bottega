@@ -13,6 +13,8 @@ import {
   removeRetiredMachineConfigKeys,
   setMachineValue,
 } from '../../../shared/machine-config.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 
 type Presentation = { log(message: string): void }
 
@@ -32,6 +34,34 @@ function parsedAssignment(line: string): { name: string; value: string } | null 
   } catch {
     return null
   }
+}
+
+function migrateAssignment(input: {
+  assignment: { name: string; value: string }
+  environment: ConfigEnvironment
+  presentation: Presentation
+}): boolean {
+  const key = registryEnvironmentKeys.get(input.assignment.name)
+  if (!key) {
+    input.presentation.log(`dropped unmapped environment variable ${input.assignment.name}`)
+    return false
+  }
+  const stored = readMachineFileValue(key, input.environment)
+  if (stored === undefined) {
+    setMachineValue(key, input.assignment.value, input.environment)
+    input.presentation.log(`moved ${input.assignment.name} to machine config key ${key}`)
+    return false
+  }
+  const expected =
+    MACHINE_CONFIG[key].type === 'integer' ? Number(input.assignment.value) : input.assignment.value
+  if (stored === expected) {
+    input.presentation.log(`dropped ${input.assignment.name}; it matches machine config key ${key}`)
+    return false
+  }
+  input.presentation.log(
+    `kept conflicting ${input.assignment.name}; machine config key ${key} differs`,
+  )
+  return true
 }
 
 /** Migrate and remove the retired bottega.env source plus retired machine.toml keys. */
@@ -55,24 +85,7 @@ export function migrateRetiredMachineConfiguration(
       }
       continue
     }
-    const key = registryEnvironmentKeys.get(assignment.name)
-    if (!key) {
-      presentation.log(`dropped unmapped environment variable ${assignment.name}`)
-      continue
-    }
-    const stored = readMachineFileValue(key, environment)
-    if (stored === undefined) {
-      setMachineValue(key, assignment.value, environment)
-      presentation.log(`moved ${assignment.name} to machine config key ${key}`)
-      continue
-    }
-    const expected = MACHINE_CONFIG[key].type === 'integer' ? Number(assignment.value) : assignment.value
-    if (stored === expected) {
-      presentation.log(`dropped ${assignment.name}; it matches machine config key ${key}`)
-      continue
-    }
-    conflicts.push(line)
-    presentation.log(`kept conflicting ${assignment.name}; machine config key ${key} differs`)
+    if (migrateAssignment({ assignment, environment, presentation })) conflicts.push(line)
   }
 
   if (conflicts.length === 0) {
@@ -81,7 +94,14 @@ export function migrateRetiredMachineConfiguration(
     return
   }
   writeFileSync(path, `${conflicts.join('\n')}\n`, { mode: 0o600 })
-  throw new Error(
-    `refusing machine update: ${path} has conflicting registry variables; edit the named lines to match machine.toml or remove them, then rerun ${PLATFORM_SLUG} machine update`,
+  throw new RefusalError(
+    refusal(
+      'machine-config.env-file-conflict',
+      `refusing machine update: ${path} has conflicting registry variables`,
+      {
+        kind: 'edit',
+        text: `edit the named lines in ${path} to match machine.toml or remove them, then rerun ${PLATFORM_SLUG} machine update`,
+      },
+    ),
   )
 }

@@ -3,11 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CONFIG_HOME_ENV } from './config-directory.ts'
-import {
-  MACHINE_CONFIG,
-  resolveMachineValue,
-  setMachineValue,
-} from './machine-config.ts'
+import { MACHINE_CONFIG, resolveMachineValue, setMachineValue } from './machine-config.ts'
 
 test('a retired key warns as retired and the next write removes it', () => {
   const root = mkdtempSync(join(tmpdir(), 'machine-config-retired-'))

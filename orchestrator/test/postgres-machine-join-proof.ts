@@ -4,10 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { type ConfigClient, configClient } from '../../shared/config-client.ts'
-import {
-  CONFIG_HOME_ENV,
-  type ConfigEnvironment,
-} from '../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV, type ConfigEnvironment } from '../../shared/config-directory.ts'
 import { openHostedSecret } from '../../shared/hosted-secret-opening.ts'
 import { KEYSTORE_ENV } from '../../shared/key-store-constants.ts'
 import { machineKeyId } from '../../shared/machine-key-id.ts'

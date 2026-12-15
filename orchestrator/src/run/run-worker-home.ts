@@ -28,9 +28,7 @@ import {
   type RunSandbox,
   removeNewSandboxHomeAfterFailure,
 } from '../sandbox/sandbox.ts'
-import {
-  workerStateEnvironment,
-} from '../sandbox/worker-sandbox-environment.ts'
+import { workerStateEnvironment } from '../sandbox/worker-sandbox-environment.ts'
 import { prepareWorkerMcpConfig } from '../worktree/worktree-mcp.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { childEnv } from './run-process.ts'

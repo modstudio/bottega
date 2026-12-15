@@ -10,6 +10,8 @@ import { sourceFiles } from './source-analysis.ts'
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const SOURCE_ROOTS = ['orchestrator', 'hub', 'shared', 'cli'] as const
 const MIGRATION = 'orchestrator/src/database/machine-config-migration.ts'
+// A project register connection names project-owned data inside that project, not Bottega config.
+const PROJECT_CONNECTION_ADAPTER = 'orchestrator/src/recipe/database-connection.ts'
 const FILE_READERS = new Set(['readFile', 'readFileSync', 'Bun.file'])
 
 function productionTypeScript(path: string): boolean {
@@ -59,7 +61,7 @@ export function envFileConfigViolations(
 ): string[] {
   const violations: string[] = []
   for (const file of files) {
-    if (file.path === MIGRATION) continue
+    if (file.path === MIGRATION || file.path === PROJECT_CONNECTION_ADAPTER) continue
     const sourceFile = ts.createSourceFile(
       file.path,
       file.source,

@@ -43,7 +43,9 @@ test('drops a registry variable that matches machine.toml', () => {
     writeFileSync(item.path, 'BOTTEGA_HOSTED_URL=https://hub.example.test\n')
     migrateRetiredMachineConfiguration({ log: (line) => item.output.push(line) }, item.env)
     expect(existsSync(item.path)).toBeFalse()
-    expect(item.output.some((line) => line.includes('matches machine config key hub.url'))).toBeTrue()
+    expect(
+      item.output.some((line) => line.includes('matches machine config key hub.url')),
+    ).toBeTrue()
   } finally {
     rmSync(item.root, { recursive: true, force: true })
   }
@@ -57,9 +59,7 @@ test('keeps and refuses a registry variable that conflicts with machine.toml', (
     expect(() =>
       migrateRetiredMachineConfiguration({ log: (line) => item.output.push(line) }, item.env),
     ).toThrow(`rerun ${PLATFORM_SLUG} machine update`)
-    expect(readFileSync(item.path, 'utf8')).toBe(
-      'BOTTEGA_HOSTED_URL=https://other.example.test\n',
-    )
+    expect(readFileSync(item.path, 'utf8')).toBe('BOTTEGA_HOSTED_URL=https://other.example.test\n')
     expect(item.output.join('\n')).not.toContain('https://other.example.test')
   } finally {
     rmSync(item.root, { recursive: true, force: true })

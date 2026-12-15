@@ -28,9 +28,7 @@ import {
 } from '../sandbox/checkout-cli-freshness.ts'
 import { probeSandboxProfileForCwd, resetSandbox, sandboxLaunchArgv } from '../sandbox/sandbox.ts'
 import { sandboxRuntimeAvailability } from '../sandbox/sandbox-runtime.ts'
-import {
-  workerStateEnvironment,
-} from '../sandbox/worker-sandbox-environment.ts'
+import { workerStateEnvironment } from '../sandbox/worker-sandbox-environment.ts'
 import { assertEvidenceCheckoutIdentity } from '../worktree/evidence-checkout.ts'
 import { handOffWorkflowEvidence } from './workflow-evidence-handoff.ts'
 import type { WorkflowEvidencePayload } from './workflow-evidence-payload.ts'

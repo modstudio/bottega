@@ -155,6 +155,8 @@ export const databaseModules: ArchitectureModule[] = [
     '../../../shared/brand.ts',
     '../../../shared/config-directory.ts',
     '../../../shared/machine-config.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/database/machine-update-intent.ts', [
     'bun:sqlite',
