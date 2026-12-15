@@ -150,6 +150,27 @@ test('a hosted read resolves a parent slug from its record id', async () => {
   })
 })
 
+test('a hosted orphan reads with a null parent slug on list and single paths', async () => {
+  process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
+  const parentId = newRecordId()
+  const child = hostedRow({ id: newRecordId(), slug: 'child', parentId })
+  const client = createMemoryRecordApiClient()
+  installRecordApiClient({
+    ...client,
+    listDocs: async () => ({ items: [child], nextCursor: null }),
+    getDoc: async () => {
+      throw new RecordApiRequestError('doc not found', 'refused', 404)
+    },
+  })
+
+  expect(await readDocs({ scope: 'global' })).toEqual([
+    expect.objectContaining({ parent_record_id: parentId, parent_slug: null }),
+  ])
+  await expect(readDoc('global', null, 'child')).resolves.toEqual(
+    expect.objectContaining({ parent_record_id: parentId, parent_slug: null }),
+  )
+})
+
 test('a hosted single read refuses a row returned for a different slug', async () => {
   process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
   const client = createMemoryRecordApiClient()

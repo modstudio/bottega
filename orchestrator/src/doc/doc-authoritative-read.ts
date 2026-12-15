@@ -157,7 +157,7 @@ function resolvedFilters(filters: DocListFilters): DocListFilters {
   }
 }
 
-function docFromHosted(row: HostedRow, parentSlug: string | null = null): Doc {
+function docFromHosted(row: HostedRow, parentSlug: string | null): Doc {
   const body = String(row.body ?? '')
   return {
     record_id: String(row.id),
@@ -195,8 +195,7 @@ function docFromHosted(row: HostedRow, parentSlug: string | null = null): Doc {
 function hostedParentSlug(row: HostedRow, rowsById: Map<string, HostedRow>): string | null {
   if (row.parentId == null) return null
   const parent = rowsById.get(String(row.parentId))
-  if (!parent) throw new Error(`hosted document parent ${String(row.parentId)} was not returned`)
-  return String(parent.slug)
+  return parent ? String(parent.slug) : null
 }
 
 async function readHostedParent(
@@ -213,7 +212,12 @@ async function readHostedParent(
         destinationSpaceId: space.id,
       })
     : fallback
-  return client.getDoc(String(row.parentId))
+  try {
+    return await client.getDoc(String(row.parentId))
+  } catch (cause) {
+    if (isMissingHostedDoc(cause)) return null
+    throw cause
+  }
 }
 
 async function hostedDocRows(
