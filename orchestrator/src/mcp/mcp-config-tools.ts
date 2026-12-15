@@ -43,32 +43,13 @@ function registerListConfigTool(server: McpServer, ports: ConfigToolPorts): void
       description: 'List reachable typed configuration values and secret hints.',
       inputSchema: {
         project: z.string().optional(),
-        path: z.string().optional(),
+        path: z.string().optional().describe('Value path prefix.'),
         machine: z.boolean().optional(),
         space: z.string().optional(),
       },
     },
     async ({ project, path, machine, space }) => {
       if (machine && space) throw new Error('machine and space are mutually exclusive')
-      const route = path
-        ? routeConfigName(path, { machine, space: space !== undefined })
-        : undefined
-      if (route?.kind === 'setting') {
-        const client = route.home === 'machine' ? undefined : ports.client()
-        const destination = space ? await resolveConfigSpaceDestination(space, ports.project) : {}
-        return output({
-          items: [
-            await ports.getSetting(
-              route.key,
-              route.home,
-              client,
-              process.env,
-              () => client ?? ports.client(),
-              destination,
-            ),
-          ],
-        })
-      }
       const settings = ports.listMachineSettings()
       if (machine) return output({ items: settings })
       if (!ports.hasRecordSession())
@@ -80,12 +61,7 @@ function registerListConfigTool(server: McpServer, ports: ConfigToolPorts): void
       const destination = space ? await resolveConfigSpaceDestination(space, ports.project) : {}
       const [entries, rows] = await Promise.all([
         ports.listSettings(client, destination),
-        ports
-          .store()
-          .listConfig(
-            await ports.project({ project, space }),
-            route?.kind === 'value' ? route.path : undefined,
-          ),
+        ports.store().listConfig(await ports.project({ project, space }), path),
       ])
       return output({ items: [...settings, ...entries, ...rows.map(presentConfigValue)] })
     },

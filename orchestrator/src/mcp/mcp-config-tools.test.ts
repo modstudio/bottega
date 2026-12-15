@@ -147,3 +147,25 @@ test('set_config refuses autonomy writes from a worker environment', async () =>
     },
   )
 })
+
+test('list_config passes a value path prefix through to the store', async () => {
+  await withClient(
+    async (client) => {
+      const listed = await client.callTool({
+        name: 'list_config',
+        arguments: { path: 'stopal' },
+      })
+      expect(listed.isError).not.toBe(true)
+      expect(JSON.stringify(listed.content)).toContain('https://example.test')
+    },
+    {
+      store: () =>
+        ({
+          listConfig: async (_project: unknown, path?: string) => {
+            expect(path).toBe('stopal')
+            return [plain]
+          },
+        }) as never,
+    },
+  )
+})
