@@ -451,6 +451,7 @@ export const settingsModules: SettingsModule[] = [
     'node:path',
     '../../../shared/brand.ts',
     '../../../shared/mcp-server-resolver.ts',
+    '../mcp/mcp-probe.ts',
     '../project/projects.ts',
     '../git/git-info-exclude.ts',
     '../setup/setup-mcp.ts',

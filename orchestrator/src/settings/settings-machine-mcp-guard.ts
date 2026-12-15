@@ -238,13 +238,14 @@ export function harnessMcpFindings(plan: HarnessMcpStorePlan): HarnessMcpFinding
     const project = readObject(path, 'json')
     if (project.status === 'unreadable') findings.push(unreadableFinding(path))
     if (project.status !== 'readable') continue
+    const checkout = dirname(path)
     findings.push(
       ...scanScope({
         file: path,
         prefix: 'mcpServers',
         servers: project.value.mcpServers ?? project.value.servers,
-        managed,
-        expected: new Set(claudeLocalServerNames(claude, dirname(path))),
+        managed: new Set(plan.claude.projectNames[checkout] ?? []),
+        expected: new Set(claudeLocalServerNames(claude, checkout)),
       }),
     )
   }

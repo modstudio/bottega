@@ -7,6 +7,7 @@ import { parse as parseToml, stringify as stringifyToml } from '@decimalturn/tom
 import { MCP_SERVER_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { McpServerDeclaration } from '../../../shared/mcp-server-resolver.ts'
 import { MCP_CHECKOUT_CONFIG_PATHS } from '../git/git-info-exclude.ts'
+import { readMcpConfig } from '../mcp/mcp-probe.ts'
 import type { Project } from '../project/projects.ts'
 import { stableMcpServers } from '../setup/setup-mcp.ts'
 
@@ -294,12 +295,7 @@ function declarationEntries(
 }
 
 function projectServerNames(path: string): Set<string> {
-  try {
-    const config = readJson(join(path, '.mcp.json'))
-    return new Set(Object.keys(object(config.mcpServers ?? config.servers)))
-  } catch {
-    return new Set()
-  }
+  return new Set(Object.keys(readMcpConfig(path)))
 }
 
 function claudeLocalServers(

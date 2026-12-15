@@ -549,10 +549,15 @@ async function serveMcpConnect(
       target.launch.kind === 'http' &&
       isLoopbackUrl(target.launch.url) &&
       isConnectionRefused(error)
-    )
+    ) {
+      const launchUrl = new URL(target.launch.url)
       throw new Error(
-        sanitizeProbeError(`${serverName} is not running at ${target.launch.url}`, secrets),
+        sanitizeProbeError(
+          `${serverName} is not running at ${launchUrl.origin}${launchUrl.pathname}`,
+          secrets,
+        ),
       )
+    }
     throw new Error(sanitizeProbeError(String((error as Error)?.message ?? error), secrets))
   }
   const upstream = clientUpstream(connected)

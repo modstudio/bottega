@@ -184,6 +184,32 @@ test('flags a project managed name only when its Claude local entry is absent', 
   }
 })
 
+test("does not flag another project's project-session server", () => {
+  const root = mkdtempSync(join(tmpdir(), 'harness-mcp-other-project-'))
+  const project = join(root, 'project')
+  const projectPath = join(project, '.mcp.json')
+  mkdirSync(project)
+  writeFileSync(projectPath, JSON.stringify({ mcpServers: { otherProject: { command: 'legacy' } } }))
+  try {
+    expect(
+      harnessMcpFindings({
+        managedNames: ['otherProject'],
+        claude: {
+          path: join(root, '.claude.json'),
+          topLevelNames: [],
+          projectNames: { [project]: [] },
+        },
+        projectFiles: [projectPath],
+        codex: { path: join(root, '.codex', 'config.toml'), names: [] },
+        goose: { path: join(root, '.config', 'goose', 'config.yaml'), names: [] },
+        checkouts: [],
+      }).filter(({ code }) => code === 'mcp.managed-name-shadowed'),
+    ).toEqual([])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('doctor lines present harness findings as warnings without values', () => {
   const root = mkdtempSync(join(tmpdir(), 'mcp-guard-doctor-'))
   const projectPath = join(root, 'project')
