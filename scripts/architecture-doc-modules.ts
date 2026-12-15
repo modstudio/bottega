@@ -327,6 +327,7 @@ export const docModules: DocModule[] = [
   module('shared/doc-snippet.ts', []),
   module('orchestrator/src/doc/doc-audiences-codec.ts', ['../../../shared/docs.ts']),
   module('orchestrator/src/doc/doc-hosted-client.ts', [
+    '../../../shared/brand.ts',
     '../../../shared/record-id.ts',
     '../../../shared/record-write-space.ts',
     '../../../shared/refusal.ts',

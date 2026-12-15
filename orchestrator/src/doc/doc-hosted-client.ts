@@ -2,6 +2,7 @@
 /** Binds project-addressed hosted document operations to the register's destination. */
 
 import type { Database } from 'bun:sqlite'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { hasRecordIdShape } from '../../../shared/record-id.ts'
 import type { RecordWriteOwner } from '../../../shared/record-write-space.ts'
 import { refusal } from '../../../shared/refusal.ts'
@@ -188,7 +189,7 @@ export async function readHostedUserSettingsDocuments(): Promise<{
           unreadable.map(({ id, reason }) => `${id}: ${reason}`).join('; '),
         {
           kind: 'edit',
-          text: 'make the listed hosted document rows readable, then run settings apply again',
+          text: `make the listed hosted document rows readable, then run \`${PLATFORM_SLUG} machine settings apply\` again`,
         },
       ),
     )
