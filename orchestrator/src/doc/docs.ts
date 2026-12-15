@@ -796,7 +796,10 @@ export async function resolveConsumeDocTarget(
   if (subject === undefined) {
     let resolved: Doc | null
     try {
-      resolved = await readDoc(scope, undefined, slug, null)
+      resolved = await readDoc(scope, undefined, slug, null, {
+        refuseSpaceDuplicates: true,
+        selectedSpace,
+      })
     } catch (error) {
       if (error instanceof Error && error.message.endsWith('; pass subject')) {
         throw new Error(

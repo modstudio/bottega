@@ -467,6 +467,7 @@ export function readDoc(
   subject: string | null | undefined,
   slug: string,
   owner: string | null = null,
+  options: { refuseSpaceDuplicates?: boolean; selectedSpace?: DocWriteSpace } = {},
 ): Promise<Doc | null> {
   return applyRecordReadAuthority<Doc | null>({
     local: () => getDocStore(scope, subject, slug, owner),
@@ -474,12 +475,16 @@ export function readDoc(
       withReadRemedy(
         async () =>
           (
-            await hostedSingleDoc({
-              scope,
-              ...(subject !== undefined ? { subject } : {}),
-              slug,
-              owner,
-            })
+            await hostedSingleDoc(
+              {
+                scope,
+                ...(subject !== undefined ? { subject } : {}),
+                slug,
+                owner,
+              },
+              options.refuseSpaceDuplicates,
+              options.selectedSpace,
+            )
           ).doc,
       ),
   })
