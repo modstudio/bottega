@@ -312,7 +312,6 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       'orchestrator/src/git/git-info-exclude.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/setup/setup-mcp.ts',
-      `${source}settings-machine-mcp-retirement.ts`,
     ],
     typeOnlyAllowed: [],
     reason:
@@ -335,17 +334,6 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
     reason: 'Keep hosted declaration transport outside placement and rendering decisions.',
   },
   {
-    name: 'settings-machine-mcp-retirement-boundary',
-    file: `${source}settings-machine-mcp-retirement.ts`,
-    allowed: [
-      'node:fs',
-      'orchestrator/src/mcp/mcp-credential-literal.ts',
-      `${source}settings-write.ts`,
-    ],
-    typeOnlyAllowed: [],
-    reason: 'Keep the retired-launch decision dependent only on the canonical detector.',
-  },
-  {
     name: 'settings-machine-declared-mcp-render-boundary',
     file: `${source}settings-machine-declared-mcp-render.ts`,
     allowed: [
@@ -353,7 +341,6 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       `${source}settings-machine-declared-mcp.ts`,
       `${source}settings-machine-declared-mcp-checkouts.ts`,
       `${source}settings-machine-declared-mcp-goose.ts`,
-      `${source}settings-machine-mcp-retirement.ts`,
     ],
     typeOnlyAllowed: [],
     reason: 'Keep one coordinator responsible for every declared MCP harness decision.',
@@ -365,6 +352,8 @@ export const settingsBoundarySpecs: ImportBoundary[] = [
       '@decimalturn/toml-patch',
       'yaml',
       'node:fs',
+      'node:path',
+      'shared/brand.ts',
       'orchestrator/src/mcp/mcp-credential-literal.ts',
       'orchestrator/src/project/projects.ts',
       `${source}settings-machine-declared-mcp.ts`,

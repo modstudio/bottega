@@ -180,6 +180,12 @@ function unreadableFinding(path: string): UnreadableHarnessMcpFinding {
   return { code: 'mcp.harness-store-unreadable', file: path }
 }
 
+function claudeLocalServerNames(claude: StoreRead, checkout: string): string[] {
+  if (claude.status !== 'readable') return []
+  const projects = object(claude.value.projects)
+  return Object.keys(object(object(projects[checkout]).mcpServers))
+}
+
 function scanPlannedStore(input: {
   path: string
   format: 'json' | 'toml' | 'yaml'
@@ -238,14 +244,7 @@ export function harnessMcpFindings(plan: HarnessMcpStorePlan): HarnessMcpFinding
         prefix: 'mcpServers',
         servers: project.value.mcpServers ?? project.value.servers,
         managed,
-        expected: new Set(
-          Object.keys(
-            object(
-              object(object(claude.status === 'readable' ? claude.value.projects : {})[dirname(path)])
-                .mcpServers,
-            ),
-          ),
-        ),
+        expected: new Set(claudeLocalServerNames(claude, dirname(path))),
       }),
     )
   }

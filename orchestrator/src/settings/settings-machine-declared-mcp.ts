@@ -307,10 +307,7 @@ function claudeLocalServers(
   local: DeclaredMcpPlacement['local'][number],
 ): McpServerDeclaration[] {
   const projectNames = projectServerNames(local.path)
-  return [
-    ...local.servers,
-    ...placement.user.filter(({ name }) => projectNames.has(name)),
-  ]
+  return [...local.servers, ...placement.user.filter(({ name }) => projectNames.has(name))]
 }
 
 function mergeManagedServerMap(
