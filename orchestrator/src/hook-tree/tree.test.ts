@@ -63,3 +63,18 @@ test('a repeated removal reports an absent tree from its released claim', async 
 
   expect(await removeHookTreeResult(path, 'operator-removal')).toEqual({ outcome: 'absent' })
 })
+
+// Lifecycle class F · bottega#3464 · flips in slice 4
+test.failing('removing a tree claimed by two lifecycle runs is idempotent, not ordering-dependent', async () => {
+  const path = `/no-such-shared-lifecycle-tree-${newRecordId()}`
+  for (const job of ['hook-tree', 'landing-tree']) {
+    const id = addRun({ agent: '(hook)', job, status: 'ok' })
+    db().query('UPDATE run SET worktree=?, cwd=? WHERE record_id=?').run(path, path, id)
+  }
+
+  const first = await removeHookTreeResult(path, 'operator-removal')
+  const retry = await removeHookTreeResult(path, 'operator-removal')
+
+  expect(first.outcome).not.toBe('failed')
+  expect(retry.outcome).toBe('absent')
+})
