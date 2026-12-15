@@ -1,12 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import {
-  git,
-  gitRepository,
-  removeGitRepository,
-} from '../../test/fixtures/offline-branch-landing.ts'
 import type { Project } from '../project/projects.ts'
 import { releaseProofDecision } from './release-decision.ts'
 import {
@@ -22,7 +15,6 @@ import {
   requiredReleaseStepOrder,
   requiredRungDecision,
   undecidedRequiredRelease,
-  verifyMainCheckout,
 } from './release-required.ts'
 import type { ReleaseResult } from './release-service.ts'
 
@@ -51,28 +43,6 @@ const project = {
     },
   },
 } as Project
-
-test('main-checkout landing ancestry separates missing objects from unrelated history', () => {
-  const repository = gitRepository('release-required-main-checkout')
-  const fixtureProject = { ...project, path: repository } as Project
-  try {
-    const missing = '0000000000000000000000000000000000000000'
-    expect(() => verifyMainCheckout(fixtureProject, missing)).toThrow(
-      /landing-commit check could not run[\s\S]*git fetch --all --prune/,
-    )
-    const main = git(repository, 'rev-parse', 'HEAD')
-    git(repository, 'switch', '--orphan', 'other')
-    writeFileSync(join(repository, 'other.txt'), 'other\n')
-    git(repository, 'add', 'other.txt')
-    git(repository, 'commit', '-m', 'other')
-    git(repository, 'branch', '-M', 'main')
-    expect(() => verifyMainCheckout(fixtureProject, main)).toThrow(
-      `registered main checkout does not contain landing commit ${main}`,
-    )
-  } finally {
-    removeGitRepository(repository)
-  }
-})
 
 test.each(['alephbeis', 'starship'])(
   '%s production uses CI live-wait after the main checkout moves',

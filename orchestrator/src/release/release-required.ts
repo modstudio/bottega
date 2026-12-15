@@ -658,7 +658,7 @@ export function verifyMainCheckout(project: Project, mergeCommit?: string): void
       throw new Error(`registered main checkout does not contain landing commit ${mergeCommit}`)
     if (ancestry.kind === 'cannot-tell')
       throw new Error(
-        `registered main checkout landing-commit check could not run for ${mergeCommit}: ${ancestry.reason}; establish it with ${ancestry.establishingCommand}`,
+        `registered main checkout landing-commit check could not run for ${mergeCommit}: ${ancestry.reason}; run git fetch --all --prune, then retry`,
       )
   }
 }

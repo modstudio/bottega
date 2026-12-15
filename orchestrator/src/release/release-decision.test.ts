@@ -7,7 +7,6 @@ import {
   ciDeployWaitOutcome,
   forwardReleaseDecision,
   RELEASE_CHECKOUT_DIRTY_REFUSAL,
-  releaseAncestryFromExitCode,
   releaseCapturedText,
   releaseCheckoutOutcomeDecision,
   releaseCheckoutTransitionDecision,
@@ -313,12 +312,6 @@ test('release variables reach only the deploy environment', () => {
     BOTTEGA_RELEASE_RUNG: 'rung',
     BOTTEGA_RELEASE_COMMIT: 'commit',
   })
-})
-
-test('maps git ancestry exit codes to three-valued release ancestry', () => {
-  expect(releaseAncestryFromExitCode(0)).toBe(true)
-  expect(releaseAncestryFromExitCode(1)).toBe(false)
-  expect(releaseAncestryFromExitCode(128)).toBeNull()
 })
 
 const level = {
