@@ -91,11 +91,7 @@ export function productionResolveCheckout(
     landingCommit && gitOk(checkout, ['cat-file', '-e', `${landingCommit}^{commit}`]),
   )
   const landingIsHeadOrAncestor = landingCommitAvailable
-    ? Boolean(
-        landingCommit &&
-          headCommit &&
-          isAncestorOrThrow(checkout, landingCommit, headCommit),
-      )
+    ? Boolean(landingCommit && headCommit && isAncestorOrThrow(checkout, landingCommit, headCommit))
     : undefined
   const recordedLandingTip = landing.recordedTip
   const headIsRecordedTipOrAncestor = Boolean(

@@ -44,12 +44,7 @@ function corruptFirstTrunkRef(repository: string): { head: string; missing: stri
   return { head, missing }
 }
 
-function recordLanding(
-  project: string,
-  branch: string,
-  tip: string,
-  mergeCommit: string,
-): void {
+function recordLanding(project: string, branch: string, tip: string, mergeCommit: string): void {
   db()
     .query(
       `INSERT INTO branch_landing_record
@@ -136,13 +131,7 @@ test('floor checkout throws when recorded landing ancestry cannot be read', () =
 
     let failure: unknown
     try {
-      productionResolveCheckout(
-        repository,
-        head,
-        'change',
-        { project, worktree: repository },
-        db(),
-      )
+      productionResolveCheckout(repository, head, 'change', { project, worktree: repository }, db())
     } catch (error) {
       failure = error
     }
