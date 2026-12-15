@@ -29,7 +29,7 @@ function fixture(): Database {
       workflow_task_record_id TEXT, asked_at TEXT, answer_basis TEXT, answered_at TEXT, kind TEXT,
       jev_model TEXT, jev_pick TEXT, jev_probabilities TEXT, jev_agreed INTEGER,
       jev_question_version INTEGER, jev_fits REAL, jev_order_flipped INTEGER, answered_by TEXT,
-      answered_by_name TEXT, asked_via TEXT, answerer_kind TEXT, answer_channel TEXT, closed_at TEXT,
+      answered_by_name TEXT, asked_via TEXT, answerer_kind TEXT, answer_channel TEXT, answer_override_code TEXT, closed_at TEXT,
       close_reason TEXT, overturned_at TEXT, overturned_by TEXT, overturned_by_name TEXT,
       overturn_reason TEXT, replacement TEXT, filed_as TEXT, filed_ref TEXT, filed_record_id TEXT,
       filed_label TEXT, filed_at TEXT, change_seq INTEGER DEFAULT 0

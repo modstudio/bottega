@@ -16,9 +16,9 @@ test('--for-override is taken out of the arguments and validated', () => {
   expect(parseForOverrideArgs(['--for-override=doc.word-limit']).code).toBe('doc.word-limit')
   expect(parseForOverrideArgs(['a']).code).toBeNull()
   expect(() => parseForOverrideArgs(['--for-override', 'nope'])).toThrow(
-    /refusal-override\.unknown-code/,
+    /refusal-override\.for-override-unknown/,
   )
-  expect(() => requireForOverrideCode('')).toThrow(/refusal-override\.unknown-code/)
+  expect(() => requireForOverrideCode('')).toThrow(/refusal-override\.for-override-unknown/)
   expect(() =>
     parseForOverrideArgs(['--for-override=doc.word-limit', '--for-override=doc.form-missing']),
   ).toThrow(/only once/)
