@@ -477,7 +477,10 @@ export function readGitBlobPrefix(
   const blobArgs = ['cat-file', 'blob', `${commit}:${path}`]
   const blob = runner(cwd, blobArgs)
   if (blob.exitCode !== 0) return cannotTell(commit, path, blobArgs, blob)
-  return { kind: 'content', content: blob.output.slice(0, maxBytes) }
+  return {
+    kind: 'content',
+    content: Buffer.from(blob.output).subarray(0, maxBytes).toString('utf8'),
+  }
 }
 
 export type GitFirstParentAnswer =
