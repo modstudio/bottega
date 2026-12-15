@@ -1,9 +1,11 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { replicatedRecordId } from '../../../shared/record-id.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { activeRecordSpace } from '../project-space.ts'
 import { cachedProjectSpaces } from '../project-space-cache.ts'
 import { storeHasAttachedToHostedRecord } from '../record/install-binding.ts'
+import { RefusalError } from '../refusal-error.ts'
 
 function composingSpaces(d: Database): string[] {
   const values = new Set<string>()
@@ -487,24 +489,42 @@ function rewriteWorkflowAttachmentReferences(d: Database): void {
 export function prepareWorkflowUuidMigration(d: Database): void {
   const staleCopyPreflight = workflowStaleCopyPreflight(d)
   if (staleCopyPreflight.conflicts.length) {
-    throw new Error(
-      `refusing workflow UUID-key migration: bound store has NULL-space workflow rows without equivalent hosted twins (${staleCopyPreflight.conflicts.join(', ')})\n` +
-        `cleared by: reconcile the named rows with the hosted record, then run \`${PLATFORM_SLUG} machine migrate\``,
+    throw new RefusalError(
+      refusal(
+        'migration.workflow-stale-copies',
+        `refusing workflow UUID-key migration: bound store has NULL-space workflow rows without equivalent hosted twins (${staleCopyPreflight.conflicts.join(', ')})`,
+        {
+          kind: 'edit',
+          text: `reconcile the named rows with the hosted record, then run \`${PLATFORM_SLUG} machine migrate\``,
+        },
+      ),
     )
   }
   const cursorResolutionConflicts = workflowCursorResolutionConflicts(d)
   if (cursorResolutionConflicts.length)
-    throw new Error(
-      `refusing workflow UUID-key migration: cursors would not resolve after NULL-space deletion (${cursorResolutionConflicts.join(', ')})\n` +
-        `cleared by: restore the named cursor's project route and hosted workflow rows, then run \`${PLATFORM_SLUG} machine migrate\``,
+    throw new RefusalError(
+      refusal(
+        'migration.workflow-cursor-unresolvable',
+        `refusing workflow UUID-key migration: cursors would not resolve after NULL-space deletion (${cursorResolutionConflicts.join(', ')})`,
+        {
+          kind: 'edit',
+          text: `restore the named cursor's project route and hosted workflow rows, then run \`${PLATFORM_SLUG} machine migrate\``,
+        },
+      ),
     )
   for (const report of staleCopyPreflight.supersededEvents)
     console.error(`workflow UUID migration: ${report}`)
   const referenceConflicts = workflowAttachmentReferenceConflicts(d)
   if (referenceConflicts.length)
-    throw new Error(
-      `refusing workflow UUID-key migration: structured workflow evidence names missing rows (${referenceConflicts.join(', ')})\n` +
-        `cleared by: restore or remove the named cursor's structured reference, then run \`${PLATFORM_SLUG} machine migrate\``,
+    throw new RefusalError(
+      refusal(
+        'migration.workflow-evidence-missing-rows',
+        `refusing workflow UUID-key migration: structured workflow evidence names missing rows (${referenceConflicts.join(', ')})`,
+        {
+          kind: 'edit',
+          text: `restore or remove the named cursor's structured reference, then run \`${PLATFORM_SLUG} machine migrate\``,
+        },
+      ),
     )
   rewriteWorkflowAttachmentReferences(d)
 }

@@ -12,6 +12,10 @@ import {
   enterMigrationConnectionPolicy,
   leaveMigrationConnectionPolicy,
 } from '../../shared/migration-connection-policy.ts'
+import {
+  baselineMismatchRefusal,
+  journalWhenOrderRefusal,
+} from '../../shared/migration-refusals.ts'
 import { splitMigrationSource } from '../../shared/migration-source.ts'
 import type { QuestionIdentity, WorkflowCursorIdentityRow } from '../../shared/orch-contract.ts'
 import { refusal, renderRefusal } from '../../shared/refusal.ts'
@@ -25,7 +29,6 @@ export const MIGRATIONS_TABLE = 'hub_migrations'
 export const SCHEMA_LOCK_TABLE = 'hub_schema_lock'
 const SCHEMA_INVARIANT = `Only ${PLATFORM_SLUG} machine migrate changes the store schema.`
 export const CONNECTION_SCHEMA_INVARIANT = 'A process writes only the schema version it opened.'
-export const JOURNAL_WHEN_ORDER = 'migration journal when values must be strictly increasing'
 
 export type JournalEntry = { idx: number; when: number; tag: string }
 type SupersededMigrationHash = {
@@ -90,11 +93,7 @@ export function migrationJournal(folder = MIGRATIONS_FOLDER): JournalEntry[] {
     const previous = entries[i - 1]!
     const current = entries[i]!
     if (current.when <= previous.when) {
-      throw new Error(
-        `refusing to load a migration journal whose when values are not strictly increasing\n` +
-          `invariant: ${JOURNAL_WHEN_ORDER}\n` +
-          `${previous.tag}@${previous.when} then ${current.tag}@${current.when}`,
-      )
+      throw new Error(renderRefusal(journalWhenOrderRefusal(previous, current)))
     }
   }
   return entries
@@ -680,10 +679,13 @@ function adoptBaseline(d: Database, folder: string): string[] {
     .digest('hex')
   if (storedHash !== expectedHash) {
     throw new Error(
-      `refusing to adopt migration baseline: the existing store does not match it\n` +
-        `stored hash: ${storedHash}\nexpected hash: ${expectedHash}\n` +
-        `${inventoryDiff(actualInventory, expectedInventory)}\n` +
-        `back up the store and run the old binary's open once`,
+      renderRefusal(
+        baselineMismatchRefusal(
+          storedHash,
+          expectedHash,
+          inventoryDiff(actualInventory, expectedInventory),
+        ),
+      ),
     )
   }
   const entry = migrationJournal(folder)[0]!
@@ -715,8 +717,16 @@ function prepareCursorIdentityInput(
   ].sort((a, b) => a - b)
   if (missing.length)
     throw new Error(
-      `refusing workflow cursor UUID migration: orchestrator identity map is missing cursor numbers [${missing.join(', ')}]; ` +
-        `restore the matching orchestrator store and rerun ${PLATFORM_SLUG} machine migrate`,
+      renderRefusal(
+        refusal(
+          'migration.cursor-identity-map-missing',
+          `refusing workflow cursor UUID migration: orchestrator identity map is missing cursor numbers [${missing.join(', ')}]`,
+          {
+            kind: 'edit',
+            text: `restore the matching orchestrator store, then run \`${PLATFORM_SLUG} machine migrate\``,
+          },
+        ),
+      ),
     )
   d.exec(
     'CREATE TABLE cursor_identity_map_input(number INTEGER PRIMARY KEY,record_id TEXT NOT NULL UNIQUE)',
@@ -739,8 +749,16 @@ function assertNoteCounterProjects(d: Database): void {
     .map((row) => `rowid=${row.rowid} project=${row.project === null ? '<NULL>' : '<empty>'}`)
     .join(', ')
   throw new Error(
-    `refusing note counter UUID migration: note_counter.project is NULL or empty for rows [${rows}]\n` +
-      `cleared by: repair the named note counters, then run \`${PLATFORM_SLUG} machine migrate\``,
+    renderRefusal(
+      refusal(
+        'migration.note-counter-project-invalid',
+        `refusing note counter UUID migration: note_counter.project is NULL or empty for rows [${rows}]`,
+        {
+          kind: 'edit',
+          text: `repair the named note counters, then run \`${PLATFORM_SLUG} machine migrate\``,
+        },
+      ),
+    ),
   )
 }
 
@@ -864,6 +882,22 @@ function prepareMigrationEntry(
   if (tag === '0047_drop_git_tasks') assertGitTaskCascadeDependents(d)
 }
 
+function questionIdentityMapMissingMessage(
+  missing: readonly { table: string; numbers: readonly number[] }[],
+): string {
+  return renderRefusal(
+    refusal(
+      'migration.question-identity-map-missing',
+      `refusing question UUID migration: orchestrator identity map is missing Hub question numbers ` +
+        missing.map((row) => `${row.table} [${row.numbers.join(', ')}]`).join('; '),
+      {
+        kind: 'edit',
+        text: `restore the matching orchestrator store, then run \`${PLATFORM_SLUG} machine migrate\``,
+      },
+    ),
+  )
+}
+
 /** Apply pending journal entries and re-run backfills under one IMMEDIATE lock. */
 export function applyMigrations(
   d: Database,
@@ -928,12 +962,7 @@ export function applyMigrations(
               .sort((a, b) => a - b),
           }))
           .filter((row) => row.numbers.length)
-        if (missing.length)
-          throw new Error(
-            `refusing question UUID migration: orchestrator identity map is missing Hub question numbers ` +
-              `${missing.map((row) => `${row.table} [${row.numbers.join(', ')}]`).join('; ')}; ` +
-              `restore the matching orchestrator store and rerun ${PLATFORM_SLUG} machine migrate`,
-          )
+        if (missing.length) throw new Error(questionIdentityMapMissingMessage(missing))
         d.exec(
           'CREATE TABLE question_identity_map_input(number INTEGER PRIMARY KEY,record_id TEXT NOT NULL UNIQUE)',
         )

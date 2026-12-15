@@ -9,11 +9,17 @@ import {
   enterMigrationConnectionPolicy,
   leaveMigrationConnectionPolicy,
 } from '../../../shared/migration-connection-policy.ts'
+import {
+  baselineMismatchRefusal,
+  journalWhenOrderRefusal,
+} from '../../../shared/migration-refusals.ts'
 import { splitMigrationSource } from '../../../shared/migration-source.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import {
   storeAheadMigrationRefusal,
   storeAheadOfJournalRefusal,
 } from '../../../shared/store-ahead-remedy.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { assertAgentPortBaselineIdentities } from './agent-port-baseline-uuid-migration-preflight.ts'
 import {
   hasMigrationCompatibilityColumn,
@@ -49,7 +55,6 @@ import { isWriteProbeTable } from './write-probe.ts'
 export const MIGRATIONS_FOLDER = assetPath('orchestrator', 'migrations')
 export const SCHEMA_LOCK_TABLE = 'orch_schema_lock'
 const SCHEMA_INVARIANT = "Only the main checkout's binary migrates the store."
-export const JOURNAL_WHEN_ORDER = 'migration journal when values must be strictly increasing'
 const RUN_UUID_KEY_MIGRATION = '0124_run_uuid_key'
 const LENS_PORT_UUID_KEY_MIGRATION = '0131_lens_port_uuid_key'
 const MONITOR_RELEASE_CLAIM_UUID_KEY_MIGRATION = '0156_monitor_release_claim_uuid_keys'
@@ -113,11 +118,7 @@ export function migrationJournal(folder = MIGRATIONS_FOLDER): MigrationJournalEn
     const previous = entries[i - 1]!
     const current = entries[i]!
     if (current.when <= previous.when) {
-      throw new Error(
-        `refusing to load a migration journal whose when values are not strictly increasing\n` +
-          `invariant: ${JOURNAL_WHEN_ORDER}\n` +
-          `${previous.tag}@${previous.when} then ${current.tag}@${current.when}`,
-      )
+      throw new RefusalError(journalWhenOrderRefusal(previous, current))
     }
   }
   return entries
@@ -882,11 +883,12 @@ function adoptBaseline(d: Database, folder: string): string[] {
     .update(inventoryLines(expectedInventory).join('\n'))
     .digest('hex')
   if (storedHash !== expectedHash) {
-    throw new Error(
-      `refusing to adopt migration baseline: the existing store does not match it\n` +
-        `stored hash: ${storedHash}\nexpected hash: ${expectedHash}\n` +
-        `${inventoryDiff(actualInventory, expectedInventory)}\n` +
-        `back up the store and run the old binary's open once`,
+    throw new RefusalError(
+      baselineMismatchRefusal(
+        storedHash,
+        expectedHash,
+        inventoryDiff(actualInventory, expectedInventory),
+      ),
     )
   }
   const entry = migrationJournal(folder)[0]!
@@ -935,18 +937,31 @@ function prepareMigrationEntry(
   const orphanCounts = migrationOrphanCounts(d, entry.tag)
   if (orphanCounts.length) {
     const label = migrationEntityLabel(entry.tag)
-    throw new Error(
-      `refusing ${label.migration} UUID-key migration: ` +
-        `integer references have no parent ${label.parent} ` +
-        `(${orphanCounts.join(', ')})`,
+    throw new RefusalError(
+      refusal(
+        'migration.uuid-key-orphan-references',
+        `refusing ${label.migration} UUID-key migration: ` +
+          `integer references have no parent ${label.parent} ` +
+          `(${orphanCounts.join(', ')})`,
+        {
+          kind: 'edit',
+          text: `back up the orchestrator store, restore the missing parent rows or remove the orphaned child rows named in the counts, then run \`${PLATFORM_SLUG} machine migrate\``,
+        },
+      ),
     )
   }
   if (entry.tag === LENS_PORT_UUID_KEY_MIGRATION) {
     const conflicts = portStaleCopyConflicts(d)
     if (conflicts.length) {
-      throw new Error(
-        `refusing lens/port UUID-key migration: bound store has NULL-space port rows without equivalent hosted twins (${conflicts.join(', ')})\n` +
-          `cleared by: reconcile the named rows with the hosted record, then run \`${PLATFORM_SLUG} machine migrate\``,
+      throw new RefusalError(
+        refusal(
+          'migration.lens-port-stale-copies',
+          `refusing lens/port UUID-key migration: bound store has NULL-space port rows without equivalent hosted twins (${conflicts.join(', ')})`,
+          {
+            kind: 'edit',
+            text: `reconcile the named rows with the hosted record, then run \`${PLATFORM_SLUG} machine migrate\``,
+          },
+        ),
       )
     }
   }

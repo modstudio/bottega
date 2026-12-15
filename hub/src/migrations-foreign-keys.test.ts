@@ -63,6 +63,7 @@ test('a migration that creates a dangling reference is refused and rolled back',
 
   expect(() => applyMigrations(d, folder)).toThrow(
     `refusing to commit migration with dangling foreign keys: 1 violation(s) [table orphan, rowid 1, parent parent, fkid 0]\n` +
+      `refusal: migration.dangling-foreign-keys\n` +
       `cleared by: repair the named rows, then run \`${PLATFORM_SLUG} machine migrate\``,
   )
   expect(d.query("SELECT name FROM sqlite_master WHERE name='orphan'").get()).toBeNull()
@@ -73,9 +74,7 @@ test('a migration that creates a dangling reference is refused and rolled back',
 test('migration refuses when its connection policy cannot be established', () => {
   const d = new Database(':memory:')
   d.exec('PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = ON; BEGIN IMMEDIATE')
-  expect(() => applyMigrations(d)).toThrow(
-    `cleared by: run \`${PLATFORM_SLUG} machine migrate\`, which opens its own connection`,
-  )
+  expect(() => applyMigrations(d)).toThrow('refusal: migration.connection-settings-unestablished')
   expect(d.query('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
   expect(d.query('PRAGMA legacy_alter_table').get()).toEqual({ legacy_alter_table: 1 })
   d.exec('ROLLBACK')

@@ -17,7 +17,6 @@ import {
   applyMigrationsBefore,
   canonicalSchemaHash,
   expectedSchemaHash,
-  JOURNAL_WHEN_ORDER,
   MIGRATIONS_FOLDER,
   migrationJournal,
   migrationRefusal,
@@ -300,7 +299,7 @@ describe('Drizzle migration journal', () => {
     expect(() => migrationJournal(dir)).toThrow(
       'refusing to load a migration journal whose when values are not strictly increasing',
     )
-    expect(() => migrationJournal(dir)).toThrow(`invariant: ${JOURNAL_WHEN_ORDER}`)
+    expect(() => migrationJournal(dir)).toThrow('refusal: migration.journal-when-order')
     expect(() => migrationJournal(dir)).toThrow('0001_later@300 then 0002_earlier@200')
     rmSync(dir, { recursive: true, force: true })
   })
