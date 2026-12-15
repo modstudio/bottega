@@ -52,12 +52,14 @@ export const worktreeModules: WorktreeModule[] = [
     '../git/git-environment.ts',
     '../git/checkout-identity.ts',
     '../recipe/recipe-loader.ts',
+    '../lineage/lineage-git.ts',
     './worktree-caller.ts',
   ]),
   module('orchestrator/src/worktree/worktree-caller.ts', [
     '../../../shared/git-path-list.ts',
     '../project/projects.ts',
     '../git/git-environment.ts',
+    '../lineage/lineage-git.ts',
     './worktree-types.ts',
   ]),
   module('orchestrator/src/worktree/worktree-create.ts', [
@@ -123,6 +125,7 @@ export const worktreeModules: WorktreeModule[] = [
     '../refusal-error.ts',
     './worktree-attribution.ts',
     '../git/git-environment.ts',
+    '../lineage/lineage-git.ts',
     '../resources/ref-guard.ts',
     '../resources/resource-claims.ts',
     './snapshotless-tracked-recipe.ts',

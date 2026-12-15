@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { decideLineage } from './lineage-decision.ts'
+import {
+  decideLineage,
+  decideTrunkForkPoint,
+  type TrunkForkPointDecision,
+  type TrunkForkPointFacts,
+} from './lineage-decision.ts'
 import { inspectGitLineage } from './lineage-git.ts'
 
 describe('release lineage policy', () => {
@@ -36,5 +41,79 @@ describe('release lineage policy', () => {
         requiredPathChanged: true,
       }).answer,
     ).toBe('not-covered')
+  })
+})
+
+describe('trunk fork-point policy', () => {
+  const cannotTell = {
+    kind: 'cannot-tell' as const,
+    reason: 'git command failed',
+    establishingCommand: 'git fetch --all --prune',
+  }
+  const base = {
+    trunkConfigured: false,
+    trunkName: 'main',
+    recordedBase: 'recorded-base',
+  }
+
+  const cases: Array<[string, TrunkForkPointFacts, TrunkForkPointDecision]> = [
+    [
+      'resolved fork point',
+      {
+        ...base,
+        trunk: {
+          kind: 'resolved' as const,
+          forkPoint: { kind: 'found' as const, commit: 'fork' },
+        },
+      },
+      { kind: 'selected', value: { commit: 'fork', usedRecordedFallback: false } },
+    ],
+    [
+      'absent unconfigured trunk',
+      { ...base, trunk: { kind: 'absent' as const } },
+      { kind: 'selected', value: { commit: 'recorded-base', usedRecordedFallback: true } },
+    ],
+    [
+      'unrelated unconfigured trunk',
+      {
+        ...base,
+        trunk: { kind: 'resolved' as const, forkPoint: { kind: 'unrelated' as const } },
+      },
+      { kind: 'selected', value: { commit: 'recorded-base', usedRecordedFallback: true } },
+    ],
+    [
+      'absent configured trunk',
+      { ...base, trunkConfigured: true, trunk: { kind: 'absent' as const } },
+      { kind: 'refusal', message: 'cannot find merge-base between the run tip and trunk main' },
+    ],
+    [
+      'unrelated configured trunk',
+      {
+        ...base,
+        trunkConfigured: true,
+        trunk: { kind: 'resolved' as const, forkPoint: { kind: 'unrelated' as const } },
+      },
+      { kind: 'refusal', message: 'cannot find merge-base between the run tip and trunk main' },
+    ],
+    [
+      'unknowable trunk',
+      { ...base, trunk: cannotTell },
+      {
+        kind: 'refusal',
+        message: 'git command failed; establish it with git fetch --all --prune',
+      },
+    ],
+    [
+      'unknowable fork point',
+      { ...base, trunk: { kind: 'resolved' as const, forkPoint: cannotTell } },
+      {
+        kind: 'refusal',
+        message: 'git command failed; establish it with git fetch --all --prune',
+      },
+    ],
+  ]
+
+  test.each(cases)('%s', (_name, facts, expected) => {
+    expect(decideTrunkForkPoint(facts)).toEqual(expected)
   })
 })

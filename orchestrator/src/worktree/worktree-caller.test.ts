@@ -1,9 +1,53 @@
 import { describe, expect, test } from 'bun:test'
+import { missingCommitFixture } from '../../test/fixtures/missing-commit.ts'
+import { addProject } from '../../test/fixtures/offline-branch-landing.ts'
+import { db } from '../database/db.ts'
 import {
+  assertCallerAncestry,
+  callerDrift,
   otherWorktreePaths,
   readOnlyBaseResolutionDirectory,
   shouldAssertCallerAncestry,
 } from './worktree-caller.ts'
+
+test('caller drift marks a missing ancestry object as unverified', () => {
+  const fixture = missingCommitFixture('caller-drift-lineage-')
+  try {
+    const recordId = addProject('caller-drift-missing-fixture', fixture.repo)
+    db()
+      .query('UPDATE project SET settings=? WHERE record_id=?')
+      .run(
+        JSON.stringify({ trunk: 'main', worktree: { recipe: { create: [], baseRef: 'other' } } }),
+        recordId,
+      )
+    expect(callerDrift(fixture.repo)).toEqual({
+      callerHead: fixture.head,
+      base: fixture.other,
+      baseRef: 'other',
+      cannotTell: expect.stringMatching(
+        /git merge-base --is-ancestor[\s\S]*git fetch --all --prune/,
+      ),
+    })
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('carried state reports a missing base as cannot-tell, not divergence', () => {
+  const fixture = missingCommitFixture('worktree-caller-lineage-')
+  try {
+    expect(() =>
+      assertCallerAncestry(fixture.repo, {
+        path: fixture.repo,
+        repoRoot: fixture.repo,
+        branch: 'work',
+        base: fixture.missing,
+      }),
+    ).toThrow(/git merge-base --is-ancestor[\s\S]*git fetch --all --prune/)
+  } finally {
+    fixture.cleanup()
+  }
+})
 
 const canonicalize = (path: string): string => `/canonical${path}`
 

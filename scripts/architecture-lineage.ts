@@ -9,16 +9,8 @@ export type LineageCoverageRule = {
 /** Frozen call-site manifest: additions must enter through orchestrator/src/lineage. */
 export const lineageCoverageArchitectureRule = {
   moduleRoot: 'orchestrator/src/lineage/',
-  baselineSites: 16,
-  mergeBaseSites: {
-    'orchestrator/src/recipe/tree-refresh.ts': 1,
-    'orchestrator/src/run/chain-tree-service.ts': 2,
-    'orchestrator/src/run/run-diff.ts': 2,
-    'orchestrator/src/run/run-retry-workspace.ts': 1,
-    'orchestrator/src/worktree/trunk-base-choice.ts': 1,
-    'orchestrator/src/worktree/worktree-caller.ts': 2,
-    'orchestrator/src/worktree/worktree-remove.ts': 2,
-  },
+  baselineSites: 5,
+  mergeBaseSites: {},
   localLedgerSites: {
     'orchestrator/src/release/release-required.ts': 2,
     'orchestrator/src/release/release-service.ts': 1,

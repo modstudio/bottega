@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { missingCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { trackedTestResidue } from '../../test/residue.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
@@ -16,7 +17,20 @@ import {
   cursorTreeAttachment,
   type PreparedChainTree,
   prepareChainTreeAttachment,
+  relationToTip,
 } from './chain-tree-service.ts'
+
+test('a missing object cannot be reported as a diverged chain tree', () => {
+  const fixture = missingCommitFixture('chain-tree-lineage-')
+  try {
+    expect(() => relationToTip(fixture.repo, fixture.head, fixture.missing)).toThrow(
+      /git merge-base --is-ancestor[\s\S]*git fetch --all --prune/,
+    )
+  } finally {
+    fixture.cleanup()
+  }
+})
+
 import { cursorTreeAttribution } from './cursor-tree-adapter.ts'
 import { claimRun } from './run-claim.ts'
 import { runProjectAttribution } from './run-project-attribution.ts'

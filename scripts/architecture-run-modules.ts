@@ -355,6 +355,7 @@ export const runModuleBoundarySpecs = [
       'node:fs',
       '../database/db.ts',
       '../git/git-environment.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       '../review/review-read-remedy.ts',
     ],

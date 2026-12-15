@@ -8,7 +8,10 @@ import type {
   CannotTell,
   ForkPointAnswer,
   LineageRelation,
+  TrunkForkPoint,
+  TrunkResolution,
 } from './lineage-decision.ts'
+import { decideTrunkForkPoint } from './lineage-decision.ts'
 
 type LineageGitResult = { exitCode: number; output: string }
 export type LineageGitRunner = (cwd: string, args: readonly string[]) => LineageGitResult
@@ -49,6 +52,14 @@ function cannotTell(
   return {
     kind: 'cannot-tell',
     reason: `${command} failed for evidence ${evidence} and target ${target}: ${result.output || `exit ${result.exitCode}`}`,
+    establishingCommand: 'git fetch --all --prune',
+  }
+}
+
+function cannotResolve(ref: string, args: readonly string[], result: LineageGitResult): CannotTell {
+  return {
+    kind: 'cannot-tell',
+    reason: `git ${args.join(' ')} could not resolve ${ref}: ${result.output || `exit ${result.exitCode}`}`,
     establishingCommand: 'git fetch --all --prune',
   }
 }
@@ -108,6 +119,33 @@ export function forkPointOrThrow(
     throw new Error(`git merge-base ${left} ${right} found no common ancestor`)
   }
   throw new Error(`${answer.reason}; establish it with ${answer.establishingCommand}`)
+}
+
+/** Resolve the shared run/worktree diff floor while preserving unregistered scratch repositories. */
+export function trunkForkPoint(
+  cwd: string,
+  tip: string,
+  trunk: string,
+  recordedBase: string,
+  trunkConfigured: boolean,
+  runner: LineageGitRunner = runGit,
+): TrunkForkPoint {
+  const resolveArgs = ['rev-parse', '--verify', '--quiet', `${trunk}^{commit}`]
+  const resolved = runner(cwd, resolveArgs)
+  const trunkAnswer: TrunkResolution =
+    resolved.exitCode === 0
+      ? { kind: 'resolved', forkPoint: forkPoint(cwd, tip, trunk, runner) }
+      : resolved.exitCode === 1
+        ? { kind: 'absent' }
+        : cannotResolve(trunk, resolveArgs, resolved)
+  const decision = decideTrunkForkPoint({
+    trunk: trunkAnswer,
+    trunkConfigured,
+    trunkName: trunk,
+    recordedBase,
+  })
+  if (decision.kind === 'refusal') throw new Error(decision.message)
+  return decision.value
 }
 
 /** Read the repository relation. Exit 1 means "not ancestor"; every other failure is unknown. */

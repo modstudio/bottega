@@ -1,15 +1,105 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { missingCommitFixture, unrelatedCommitFixture } from '../../test/fixtures/missing-commit.ts'
 import { db } from '../database/db.ts'
 import { latestArchitectRead } from '../review/review-read.ts'
 import {
   chooseSinceReadBound,
+  isAncestor,
   readRunDiffSource,
   runDiffCommand,
   unchangedSinceReadMessage,
   validateRunDiffBounds,
 } from './run-diff.ts'
+
+test('a missing ancestry object is not a false run-diff verdict', () => {
+  const fixture = missingCommitFixture('run-diff-lineage-')
+  try {
+    expect(() => isAncestor(fixture.repo, fixture.missing, fixture.head)).toThrow(
+      /git merge-base --is-ancestor[\s\S]*git fetch --all --prune/,
+    )
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+function evidenceRun(repoRoot: string, branch: string, baseCommit: string): string {
+  const database = db()
+  const project = `diff-evidence-${crypto.randomUUID()}`
+  database
+    .query(
+      'INSERT INTO project (record_id,name,path,settings) VALUES (lower(hex(randomblob(4))) || char(45) || lower(hex(randomblob(2))) || char(45,55) || substr(lower(hex(randomblob(2))),2) || char(45,56) || substr(lower(hex(randomblob(2))),2) || char(45) || lower(hex(randomblob(6))),?,?,?)',
+    )
+    .run(project, repoRoot, '{}')
+  return database
+    .query<{ id: string }, []>(
+      `INSERT INTO run
+        (record_id,number,started_at,agent,job,prompt_sha,prompt_bytes,prompt_head,status,repo,cwd,worktree,
+         branch,base_commit,project_record_id)
+       VALUES
+        ('${newRecordId()}',(SELECT COALESCE(MAX(number),0)+1 FROM run),'2026-10-12','codex','implementation','sha',1,'head','running',
+         '${project}','${repoRoot}',NULL,'${branch}','${baseCommit}',
+         (SELECT record_id FROM project WHERE name='${project}'))
+       RETURNING record_id AS id`,
+    )
+    .get()!.id
+}
+
+function evidencePresentation(repoRoot: string, branchTip: string, output: string[]) {
+  return {
+    error: () => {},
+    write: (value: string) => output.push(value),
+    usage: (): never => {
+      throw new Error('unexpected usage')
+    },
+    cleanupRepoRoot: () => repoRoot,
+    observedChangesIn: (): never => {
+      throw new Error('live worktree path must not run')
+    },
+    latestArchitectRead: () => null,
+    commitAt: () => branchTip,
+    isAncestor: () => false,
+    commitsBetween: () => '',
+    exists: () => false,
+    withWorktreeLease: <T>(_root: string, _path: string, action: () => T): T => action(),
+    writesRepo: () => true,
+  }
+}
+
+test('discarded-run evidence refuses an unknowable trunk fork point', async () => {
+  const fixture = missingCommitFixture('run-diff-evidence-lineage-')
+  try {
+    const runId = evidenceRun(fixture.repo, 'other', fixture.missing)
+    await expect(
+      runDiffCommand(
+        runId,
+        { has: () => false },
+        evidencePresentation(fixture.repo, fixture.other, []),
+      ),
+    ).rejects.toThrow(/git merge-base other main[\s\S]*git fetch --all --prune/)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('discarded-run evidence keeps the recorded base for unrelated unconfigured history', async () => {
+  const fixture = unrelatedCommitFixture('run-diff-evidence-unrelated-')
+  const output: string[] = []
+  try {
+    const runId = evidenceRun(fixture.repo, 'other', fixture.head)
+    await runDiffCommand(
+      runId,
+      { has: () => false },
+      evidencePresentation(fixture.repo, fixture.other, output),
+    )
+    expect(output.join('')).toContain(
+      `since: ${fixture.head} (recorded fallback; worktree discarded)`,
+    )
+  } finally {
+    fixture.cleanup()
+  }
+})
 
 test('since-read and since-base refuse because they choose different lower bounds', () => {
   expect(() =>

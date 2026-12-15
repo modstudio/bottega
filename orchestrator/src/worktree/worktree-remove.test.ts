@@ -12,6 +12,11 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
+import {
+  missingCommitFixture,
+  missingCommitOutsideHeadFixture,
+  unrelatedCommitFixture,
+} from '../../test/fixtures/missing-commit.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { git } from '../git/git-environment.ts'
 import { upsertProject } from '../project/projects.ts'
@@ -28,6 +33,84 @@ import {
 
 const directories: string[] = []
 const originalPath = process.env.PATH
+
+test('observed changes do not fall back when a resolvable trunk has an unknowable fork point', () => {
+  const fixture = missingCommitFixture('worktree-remove-lineage-')
+  const run = (args: string[]): string => git(args, fixture.repo)
+  try {
+    run(['checkout', '--detach', fixture.head])
+    run(['update-ref', 'refs/heads/main', fixture.other])
+    expect(() =>
+      changesInIndex(
+        { path: fixture.repo, branch: 'main', base: fixture.missing, repoRoot: fixture.repo },
+        false,
+        undefined,
+        run,
+        (args) => {
+          try {
+            return run(args)
+          } catch {
+            return null
+          }
+        },
+        run,
+      ),
+    ).toThrow(/git merge-base HEAD main[\s\S]*git fetch --all --prune/)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('an unregistered repository with unrelated main history keeps its recorded-base fallback', () => {
+  const fixture = unrelatedCommitFixture('worktree-remove-unrelated-')
+  const run = (args: string[]): string => git(args, fixture.repo)
+  try {
+    run(['checkout', '--detach', fixture.head])
+    run(['update-ref', 'refs/heads/main', fixture.other])
+    const result = changesInIndex(
+      { path: fixture.repo, branch: 'work', base: fixture.head, repoRoot: fixture.repo },
+      false,
+      undefined,
+      run,
+      (args) => {
+        try {
+          return run(args)
+        } catch {
+          return null
+        }
+      },
+      run,
+    )
+    expect(result.since).toBe(fixture.head)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('an unreadable recorded base outside HEAD ancestry is not a false below-base verdict', () => {
+  const fixture = missingCommitOutsideHeadFixture('worktree-remove-base-lineage-')
+  const run = (args: string[]): string => git(args, fixture.repo)
+  try {
+    expect(() =>
+      changesInIndex(
+        { path: fixture.repo, branch: 'work', base: fixture.missing, repoRoot: fixture.repo },
+        false,
+        undefined,
+        run,
+        (args) => {
+          try {
+            return run(args)
+          } catch {
+            return null
+          }
+        },
+        run,
+      ),
+    ).toThrow(/git merge-base --is-ancestor[\s\S]*git fetch --all --prune/)
+  } finally {
+    fixture.cleanup()
+  }
+})
 
 function fakeGit(localRefs = ''): { log: string } {
   const root = mkdtempSync(join(tmpdir(), 'orch-fake-git-'))
@@ -88,7 +171,6 @@ test('an explicit observed-change lower bound bypasses base and merge-base selec
 
   expect(result.since).toBe('architect-read')
   expect(result.diff).toBe('read-bounded patch')
-  expect(calls).not.toContain('merge-base HEAD main')
   expect(calls).toContain('diff --cached architect-read')
 })
 
@@ -111,17 +193,20 @@ test('observed changes without an explicit bound still use the trunk merge-base'
     },
     (args) => {
       calls.push(args.join(' '))
-      return args[0] === 'merge-base' ? 'trunk-merge-base' : ''
+      return ''
     },
     (args) => {
       calls.push(args.join(' '))
       return args[0] === 'diff' ? 'whole patch' : ''
     },
+    () => {
+      return { commit: 'trunk-merge-base', usedRecordedFallback: false }
+    },
+    () => true,
   )
 
   expect(result.since).toBe('trunk-merge-base')
   expect(result.diff).toBe('whole patch')
-  expect(calls).toContain('merge-base HEAD main')
   expect(calls).toContain('diff --cached trunk-merge-base')
 })
 
@@ -144,11 +229,6 @@ test('a branch cut ahead of the local trunk never diffs below its recorded base'
     },
     (args) => {
       calls.push(args.join(' '))
-      if (args[0] === 'merge-base') {
-        // The local trunk still points at the caller's HEAD, below the base
-        // this run's tree was cut from.
-        return args.includes('--is-ancestor') ? null : 'caller-trunk-tip'
-      }
       const since = args.find((arg) => arg === 'run-base' || arg === 'caller-trunk-tip')
       if (args.includes('--name-only'))
         return since === 'run-base' ? 'work.txt\0' : 'landed.txt\0work.txt\0'
@@ -160,12 +240,13 @@ test('a branch cut ahead of the local trunk never diffs below its recorded base'
       calls.push(args.join(' '))
       return args[0] === 'diff' ? 'run patch' : ''
     },
+    () => ({ commit: 'caller-trunk-tip', usedRecordedFallback: false }),
+    () => false,
   )
 
   expect(result.since).toBe('run-base')
   expect(result.files).toEqual(['work.txt'])
   expect(result.insertions).toBe(1)
-  expect(calls).toContain('merge-base --is-ancestor run-base caller-trunk-tip')
   expect(calls).toContain('diff --cached run-base')
 })
 

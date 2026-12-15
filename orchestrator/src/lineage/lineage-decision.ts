@@ -17,6 +17,22 @@ export type CannotTell = Extract<LineageRelation, { kind: 'cannot-tell' }>
 export type AncestryAnswer = { kind: 'yes' } | { kind: 'no' } | CannotTell
 export type ForkPointAnswer = { kind: 'found'; commit: string } | { kind: 'unrelated' } | CannotTell
 
+export type TrunkResolution =
+  | { kind: 'resolved'; forkPoint: ForkPointAnswer }
+  | { kind: 'absent' }
+  | CannotTell
+export type TrunkForkPoint = { commit: string; usedRecordedFallback: boolean }
+export type TrunkForkPointDecision =
+  | { kind: 'selected'; value: TrunkForkPoint }
+  | { kind: 'refusal'; message: string }
+
+export type TrunkForkPointFacts = {
+  trunk: TrunkResolution
+  trunkConfigured: boolean
+  trunkName: string
+  recordedBase: string
+}
+
 export type LineageAnswer =
   | { answer: 'covered'; relation: LineageRelation['kind']; reason: string }
   | { answer: 'not-covered'; relation: LineageRelation['kind']; reason: string }
@@ -56,6 +72,35 @@ export function releaseRungCoversTarget(facts: ReleaseRungCoverageFacts): boolea
       requiredPathChanged: facts.requiredSinceLive,
     }).answer === 'covered'
   )
+}
+
+function cannotTellRefusal(answer: CannotTell): TrunkForkPointDecision {
+  return {
+    kind: 'refusal',
+    message: `${answer.reason}; establish it with ${answer.establishingCommand}`,
+  }
+}
+
+/** Decide the diff floor after Git has gathered trunk and fork-point facts. */
+export function decideTrunkForkPoint(input: TrunkForkPointFacts): TrunkForkPointDecision {
+  if (input.trunk.kind === 'cannot-tell') return cannotTellRefusal(input.trunk)
+  if (input.trunk.kind === 'resolved') {
+    const { forkPoint } = input.trunk
+    if (forkPoint.kind === 'cannot-tell') return cannotTellRefusal(forkPoint)
+    if (forkPoint.kind === 'found') {
+      return { kind: 'selected', value: { commit: forkPoint.commit, usedRecordedFallback: false } }
+    }
+  }
+  if (input.trunkConfigured) {
+    return {
+      kind: 'refusal',
+      message: `cannot find merge-base between the run tip and trunk ${input.trunkName}`,
+    }
+  }
+  return {
+    kind: 'selected',
+    value: { commit: input.recordedBase, usedRecordedFallback: true },
+  }
 }
 
 /** Map a repository relation to the deliberately distinct policy of each evidence kind. */

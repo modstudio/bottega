@@ -6,6 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { db, sessionId } from '../database/db.ts'
 import { realpathOrSpelled, withoutTrailingSeparators } from '../git/checkout-identity.ts'
 import { branchOf, git, gitContext, gitOk, worktreeListPorcelain } from '../git/git-environment.ts'
+import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
 import { type Project, resolvedWorktreeTool } from '../project/projects.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -153,10 +154,10 @@ function commitList(cwd: string, range: string): string[] {
   return output ? output.split('\n') : []
 }
 
-function relationToTip(cwd: string, head: string, tip: string | null): ChainTreeRelation {
+export function relationToTip(cwd: string, head: string, tip: string | null): ChainTreeRelation {
   if (!tip || head === tip) return 'equal'
-  if (gitOk(['merge-base', '--is-ancestor', tip, head], cwd) !== null) return 'head-ahead'
-  if (gitOk(['merge-base', '--is-ancestor', head, tip], cwd) !== null) return 'tip-ahead'
+  if (isAncestorOrThrow(cwd, tip, head)) return 'head-ahead'
+  if (isAncestorOrThrow(cwd, head, tip)) return 'tip-ahead'
   return 'diverged'
 }
 

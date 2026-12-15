@@ -5,7 +5,8 @@ import { SESSION_LIVE_MS } from '../../../shared/session-liveness.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { pidAlive } from '../../../shared/process-identity.ts'
 import { db } from '../database/db.ts'
-import { gitContext, gitOk } from '../git/git-environment.ts'
+import { gitContext } from '../git/git-environment.ts'
+import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projectByName, resolvedWorktreeTool } from '../project/projects.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
@@ -131,16 +132,14 @@ export function resolveRetryTree(input: {
   }
 }
 
-function branchTipRelation(
+export function branchTipRelation(
   projectPath: string,
   recordedTip: string,
   liveTip: string | null,
 ): RetryBranchTipRelation {
   if (!liveTip) return 'missing'
   if (liveTip === recordedTip) return 'recorded'
-  return gitOk(['merge-base', '--is-ancestor', recordedTip, liveTip], projectPath) !== null
-    ? 'descendant'
-    : 'diverged'
+  return isAncestorOrThrow(projectPath, recordedTip, liveTip) ? 'descendant' : 'diverged'
 }
 
 type RetryWorkspaceRow = {

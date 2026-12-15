@@ -18,6 +18,7 @@ import {
   gitRaw,
   withTemporaryGitIndex,
 } from '../git/git-environment.ts'
+import { isAncestorOrThrow, trunkForkPoint } from '../lineage/lineage-git.ts'
 import {
   absentTreeTeardownPlan,
   projectAt,
@@ -149,14 +150,19 @@ export function changesInIndex(
   run: (args: string[]) => string,
   runOk: (args: string[]) => string | null,
   runRaw: (args: string[]) => string,
+  readTrunkForkPoint = (tip: string, trunk: string, base: string, configured: boolean) =>
+    trunkForkPoint(w.path, tip, trunk, base, configured),
+  readIsAncestor = (ancestor: string, descendant: string) =>
+    isAncestorOrThrow(w.path, ancestor, descendant),
 ): Changes {
   run(['add', '-A'])
   const configuredTrunk = projectAt(w.repoRoot)?.settings.trunk?.trim()
   const trunk = configuredTrunk || 'main'
-  const mergeBase = lowerBound ?? (sinceBase ? w.base : runOk(['merge-base', 'HEAD', trunk]))
-  if (!mergeBase && configuredTrunk) {
-    throw new Error(`cannot find merge-base between the run tip and trunk ${trunk}`)
-  }
+  const explicitBound = lowerBound !== undefined || sinceBase
+  const selected = explicitBound
+    ? undefined
+    : readTrunkForkPoint('HEAD', trunk, w.base, Boolean(configuredTrunk))
+  const mergeBase = selected?.commit ?? lowerBound ?? w.base
   // Never compare below the run's recorded base. A tree cut from the landing
   // branch's upstream while the local trunk branch still points at the caller's
   // HEAD has a merge-base with trunk strictly below the base it was cut from,
@@ -167,13 +173,13 @@ export function changesInIndex(
   const mergeBaseBelowBase =
     lowerBound === undefined &&
     !sinceBase &&
-    mergeBase !== null &&
+    !selected?.usedRecordedFallback &&
     w.base !== '' &&
-    runOk(['merge-base', '--is-ancestor', w.base, mergeBase]) === null
+    !readIsAncestor(w.base, mergeBase)
   // Unregistered scratch repositories predate the register and do not all call
   // their initial branch `main`. Their only truthful fallback is the recorded
   // base; registered projects must resolve their declared trunk above.
-  const since = mergeBaseBelowBase ? w.base : (mergeBase ?? w.base)
+  const since = mergeBaseBelowBase ? w.base : mergeBase
   // Raw: this is a patch, and `git apply` counts its bytes.
   const diff = runRaw(['diff', '--cached', since])
   const names = runOk(nulPathListArgs(['diff', '--cached', '--name-only', since])) ?? ''
