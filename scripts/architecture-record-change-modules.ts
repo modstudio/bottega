@@ -33,6 +33,7 @@ export const recordChangeModules = [
   ]),
   module('orchestrator/src/record/record-api-client-changes.ts', [
     'zod',
+    './record-api-client-lifecycle.ts',
     './record-api-client-paths.ts',
   ]),
   module('orchestrator/src/record/record-cache-feed.ts', [

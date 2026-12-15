@@ -133,7 +133,7 @@ test('feed route resets without a cursor and refuses wait', async () => {
     },
   })
   expect(wait?.status).toBe(400)
-  expect(await wait?.json()).toEqual({ error: 'wait is unsupported by the hub change feed' })
+  expect(await wait?.json()).toEqual({ error: 'wait is unsupported by the hosted change feed' })
 })
 
 test('push route authorizes the requested space and refuses unaccepted tables', async () => {

@@ -24,6 +24,11 @@ export const TASK_IDENTITY_INTEGER_COLUMNS = [
 ] as const
 
 export const HOSTED_TASK_IDENTITY_INTEGER_COLUMNS = [
+  'lifecycle_change.attempt',
+  'lifecycle_change.epoch',
+  'lifecycle_stage_attempt.attempt',
+  'lifecycle_stage_attempt.epoch',
+  'lifecycle_resource.epoch',
   'task_flow.revision',
   'task_flow_stage.active_ordinal',
   'question.workflow_step_ordinal',
@@ -36,4 +41,17 @@ export const HOSTED_TASK_IDENTITY_INTEGER_COLUMNS = [
   'workflow_step_text.step_ordinal',
 ] as const
 
-export const HOSTED_TASK_EXTERNAL_IDENTIFIERS = ['lifecycle_change.task_key'] as const
+export const HOSTED_TASK_EXTERNAL_IDENTIFIERS = [
+  'lifecycle_change.task_key',
+  'lifecycle_claim.holder_id',
+  'lifecycle_stage_attempt.idempotency_key',
+] as const
+
+export const HOSTED_TASK_DISPLAY_LABELS = [
+  {
+    store: 'hosted',
+    column: 'run.task_key',
+    sibling: 'run.task_id',
+    reason: 'display label beside the task UUID reference',
+  },
+] as const

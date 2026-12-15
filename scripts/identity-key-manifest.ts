@@ -403,6 +403,7 @@ const INTEGER_VALUES: readonly ManifestColumn[] = [
 
 const DISPLAY_LABELS: readonly DisplayLabel[] = [
   ...TASK_CHILD_DISPLAY_LABELS,
+  ...taskIdentity.HOSTED_TASK_DISPLAY_LABELS,
   {
     store: 'orchestrator',
     column: 'question.filed_ref',
@@ -504,12 +505,6 @@ const DISPLAY_LABELS: readonly DisplayLabel[] = [
     column: 'question.workflow_key',
     sibling: 'question.workflow_task_id',
     reason: 'display label beside the workflow task UUID reference',
-  },
-  {
-    store: 'hosted',
-    column: 'run.task_key',
-    sibling: 'run.task_id',
-    reason: 'display label beside the task UUID reference',
   },
 ]
 
@@ -633,6 +628,7 @@ const EXTERNAL_IDENTIFIERS: readonly ManifestColumn[] = [
     'landing.session_id',
     'landing_review_carry.session_id',
     'landing_triage_snapshot.session_id',
+    'lifecycle_change.owner_session',
     'release.session_id',
     'review_read.session_id',
     'review_funnel_decision.session_id',

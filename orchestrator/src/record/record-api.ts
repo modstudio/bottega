@@ -521,7 +521,6 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
   })
   registerPublicDocRoutes(app, deps)
   registerRecordIdentityMiddleware(app, deps)
-  // The report route must follow the identity middleware that authenticates it.
   registerRecordWriteTelemetry(app, writeTelemetryDeps(deps))
   registerRecordRequestSpace(app)
   registerRecordIdentityRoutes(app, deps)
