@@ -236,6 +236,7 @@ test('machine-home setting set and get round-trip without opening a record sessi
   try {
     const state = fixture()
     state.ports.environment = { [CONFIG_HOME_ENV]: root }
+    state.ports.hasRecordSession = () => false
     state.ports.configClient = () => {
       throw new Error('record session was opened')
     }
@@ -256,7 +257,9 @@ test('machine-home setting set and get round-trip without opening a record sessi
 test('setting names select space scope while path-only flags remain protected', async () => {
   const state = fixture()
   await invoke(['config', 'set', 'autonomy.preset', 'autonomous', '--space', 'fixture'], state)
+  await invoke(['config', 'delete', 'autonomy.preset', '--space', 'fixture'], state)
   expect(state.settingInputs[0]).toEqual(['set', 'autonomy.preset', 'autonomous', 'space'])
+  expect(state.settingInputs[1]).toEqual(['delete', 'autonomy.preset', 'space', undefined])
   await expect(
     invoke(['config', 'set', 'fixture/url', 'unsafe', '--type', 'url'], fixture()),
   ).rejects.toThrow('positional value is accepted only for setting keys')

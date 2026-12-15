@@ -50,9 +50,9 @@ check declared provider credentials; use --all before credential cleanup
 
 ## bottega config delete
 
-**Synopsis:** `bottega config delete <path> [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>]`
+**Synopsis:** `bottega config delete <name> [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine]`
 
-delete one typed value
+delete one setting or typed value
 
 ### Options
 
@@ -63,6 +63,7 @@ delete one typed value
 - `--mode <mode>`: live or test or default (default: default)
 - `--env <environment>`: local (default: local)
 - `--reach <spaces>`: all or comma-separated space slugs
+- `--machine`: delete a setting from machine configuration
 
 ### Related
 
@@ -70,13 +71,15 @@ delete one typed value
 
 ## bottega config get
 
-**Synopsis:** `bottega config get <path> [--project <name>] [--mode <mode>] [--env <environment>]`
+**Synopsis:** `bottega config get <name> [--project <name>] [--space [slug]] [--machine] [--mode <mode>] [--env <environment>]`
 
-get a value or secret hint
+get a setting, value, or secret hint
 
 ### Options
 
 - `--project <name>`: resolve for a registered project
+- `--space [slug]`: read a setting from the active or named space scope
+- `--machine`: read a setting from machine configuration
 - `--mode <mode>`: live or test or default (default: default)
 - `--env <environment>`: local (default: local)
 
@@ -96,14 +99,16 @@ display help for command
 
 ## bottega config list
 
-**Synopsis:** `bottega config list [--project <name>] [--path <prefix>]`
+**Synopsis:** `bottega config list [--project <name>] [--path <prefix>] [--space [slug]] [--machine]`
 
-list reachable values across all scopes
+list reachable settings and values across all scopes
 
 ### Options
 
 - `--project <name>`: resolve for a registered project
 - `--path <prefix>`: limit paths by prefix
+- `--space [slug]`: list settings from the active or named space
+- `--machine`: list machine settings only
 
 ### Related
 
@@ -140,9 +145,9 @@ Options are documented by `--help`.
 
 ## bottega config set
 
-**Synopsis:** `bottega config set <path> [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] --type <type> [--from-env <variable>]`
+**Synopsis:** `bottega config set <name> [value] [--project <name>] [--space <slug>] [--account] [--shared] [--mode <mode>] [--env <environment>] [--reach <spaces>] [--machine] [--type <type>] [--from-env <variable>]`
 
-set a typed value from stdin or an environment variable
+set a setting from its positional value, or a typed value from stdin
 
 ### Options
 
@@ -153,6 +158,7 @@ set a typed value from stdin or an environment variable
 - `--mode <mode>`: live or test or default (default: default)
 - `--env <environment>`: local (default: local)
 - `--reach <spaces>`: all or comma-separated space slugs
+- `--machine`: write a setting in machine configuration
 - `--type <type>`: api-key, access-key, client-secret, private-key, webhook-secret, token, password, connection-url, encryption-key, url, username, email, text, integer, boolean
 - `--from-env <variable>`: read the value from this environment variable
 

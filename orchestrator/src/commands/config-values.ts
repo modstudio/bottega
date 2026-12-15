@@ -341,80 +341,86 @@ function registerMigrateConfigCommand(config: Command, ports: ConfigCommandPorts
     })
 }
 
+type SetConfigOptions = BindingOptions & {
+  machine?: boolean
+  type?: string
+  fromEnv?: string
+}
+
+async function setSettingName(
+  route: Extract<ReturnType<typeof routeConfigName>, { kind: 'setting' }>,
+  value: string | undefined,
+  options: SetConfigOptions,
+  ports: ConfigCommandPorts,
+): Promise<void> {
+  if (value === undefined) throw new Error('a setting key requires a positional value')
+  if (options.fromEnv) throw new Error('setting keys require a positional value, not --from-env')
+  ports.settingWriteAllowed(route.key, value)
+  const client = route.home === 'machine' ? undefined : ports.configClient()
+  const destination =
+    route.home === 'space'
+      ? {
+          destinationSpaceId: (await ports.project({ space: options.space })).destinationSpaceId,
+        }
+      : undefined
+  const written = await ports.setSetting(
+    route.key,
+    value,
+    route.home,
+    undefined,
+    client,
+    ports.environment,
+    () => client ?? ports.configClient(),
+    { destination },
+  )
+  ports.present(JSON.stringify(written.row))
+}
+
+async function setValuePath(
+  route: Extract<ReturnType<typeof routeConfigName>, { kind: 'value' }>,
+  value: string | undefined,
+  options: SetConfigOptions,
+  ports: ConfigCommandPorts,
+): Promise<void> {
+  if (value !== undefined)
+    throw new Error('a positional value is accepted only for setting keys; value paths use stdin')
+  if (!options.type) throw new Error('a value path requires --type')
+  const type = typeFrom(options.type)
+  assertConfigTypeFitsPath(route.path, type)
+  if (!options.fromEnv && ports.stdinIsTTY())
+    throw new Error('config value must be provided on stdin')
+  const input = options.fromEnv ? ports.environment[options.fromEnv] : await ports.stdin()
+  if (input === undefined) throw new Error(`environment variable ${options.fromEnv} is not set`)
+  const project = await ports.project(options)
+  const row = await ports.store().setConfig({
+    path: route.path,
+    type,
+    value: input,
+    project,
+    scope: options.shared ? 'shared' : 'personal',
+    account: options.account,
+    reachSpaceIds: options.reach ? await ports.reach(options.reach) : undefined,
+    mode: options.mode,
+    environment: options.env,
+  })
+  ports.present(JSON.stringify(presentConfigValue(row)))
+}
+
 function registerSetConfigCommand(config: Command, ports: ConfigCommandPorts): void {
   bindingOptions(config.command('set <name> [value]'))
     .description('set a setting from its positional value, or a typed value from stdin')
     .option('--machine', 'write a setting in machine configuration')
     .option('--type <type>', CONFIG_TYPES.join(', '))
     .option('--from-env <variable>', 'read the value from this environment variable')
-    .action(
-      async (
-        name: string,
-        value: string | undefined,
-        options: BindingOptions & {
-          machine?: boolean
-          type?: string
-          fromEnv?: string
-        },
-      ) => {
-        validateBinding(options)
-        const route = routeConfigName(name, {
-          machine: options.machine,
-          space: options.space !== undefined,
-        })
-        if (route.kind === 'setting') {
-          if (value === undefined) throw new Error('a setting key requires a positional value')
-          if (options.fromEnv)
-            throw new Error('setting keys require a positional value, not --from-env')
-          ports.settingWriteAllowed(route.key, value)
-          const client = route.home === 'machine' ? undefined : ports.configClient()
-          const destination =
-            route.home === 'space'
-              ? {
-                  destinationSpaceId: (await ports.project({ space: options.space }))
-                    .destinationSpaceId,
-                }
-              : undefined
-          const written = await ports.setSetting(
-            route.key,
-            value,
-            route.home,
-            undefined,
-            client,
-            ports.environment,
-            () => client ?? ports.configClient(),
-            { destination },
-          )
-          ports.present(JSON.stringify(written.row))
-          return
-        }
-        if (value !== undefined)
-          throw new Error(
-            'a positional value is accepted only for setting keys; value paths use stdin',
-          )
-        if (!options.type) throw new Error('a value path requires --type')
-        const type = typeFrom(options.type)
-        assertConfigTypeFitsPath(route.path, type)
-        if (!options.fromEnv && ports.stdinIsTTY())
-          throw new Error('config value must be provided on stdin')
-        const input = options.fromEnv ? ports.environment[options.fromEnv] : await ports.stdin()
-        if (input === undefined)
-          throw new Error(`environment variable ${options.fromEnv} is not set`)
-        const project = await ports.project(options)
-        const row = await ports.store().setConfig({
-          path: route.path,
-          type,
-          value: input,
-          project,
-          scope: options.shared ? 'shared' : 'personal',
-          account: options.account,
-          reachSpaceIds: options.reach ? await ports.reach(options.reach) : undefined,
-          mode: options.mode,
-          environment: options.env,
-        })
-        ports.present(JSON.stringify(presentConfigValue(row)))
-      },
-    )
+    .action(async (name: string, value: string | undefined, options: SetConfigOptions) => {
+      validateBinding(options)
+      const route = routeConfigName(name, {
+        machine: options.machine,
+        space: options.space !== undefined,
+      })
+      if (route.kind === 'setting') return setSettingName(route, value, options, ports)
+      return setValuePath(route, value, options, ports)
+    })
 }
 
 function registerGetConfigCommand(config: Command, ports: ConfigCommandPorts): void {
