@@ -10,7 +10,7 @@ import { retireProject, upsertProject } from '../project/projects.ts'
 import { rememberProjectSpace } from '../project-space-cache.ts'
 import { hostedContextItemClient } from './context-item-hosted-client.ts'
 import { CONTEXT_FACTS_PORTS_KEY, type ContextFactsPorts } from './context-write-adapter.ts'
-import { hostedDocClient } from './doc-hosted-client.ts'
+import { hostedDocClient, isMissingHostedDoc, readHostedDocReference } from './doc-hosted-client.ts'
 
 const globals = globalThis as typeof globalThis & {
   [CONTEXT_FACTS_PORTS_KEY]?: ContextFactsPorts
@@ -18,6 +18,57 @@ const globals = globalThis as typeof globalThis & {
 
 afterEach(() => {
   delete globals[CONTEXT_FACTS_PORTS_KEY]
+})
+
+test('an addressed hosted reference resolves its slug before reading by record id', async () => {
+  const calls: unknown[] = []
+  const memory = createMemoryRecordApiClient()
+  installRecordApiClient({
+    ...memory,
+    whoami: async () => ({
+      user: { id: 'user-a' },
+      activeSpaceId: 'organization-space',
+      personalSpaceId: 'personal-space',
+      memberships: [],
+    }),
+    listDocs: async (query, destination) => {
+      calls.push({ query, destination })
+      return { items: [{ id: 'hosted-doc-id' }], nextCursor: null }
+    },
+    getDoc: async (id, destination) => {
+      calls.push({ id, destination })
+      return { id, body: 'Hosted body.' }
+    },
+  })
+
+  await expect(readHostedDocReference('settings/_/preferences')).resolves.toEqual({
+    id: 'hosted-doc-id',
+    body: 'Hosted body.',
+  })
+  expect(calls).toEqual([
+    {
+      query: { scope: 'settings', subject: null, slug: 'preferences', limit: 1 },
+      destination: { destinationSpaceId: 'personal-space' },
+    },
+    { id: 'hosted-doc-id', destination: { destinationSpaceId: 'personal-space' } },
+  ])
+})
+
+test('an absent addressed hosted reference raises the recognized missing-doc error', async () => {
+  const memory = createMemoryRecordApiClient()
+  installRecordApiClient({
+    ...memory,
+    whoami: async () => ({
+      user: { id: 'user-a' },
+      activeSpaceId: 'personal-space',
+      personalSpaceId: 'personal-space',
+      memberships: [],
+    }),
+    listDocs: async () => ({ items: [], nextCursor: null }),
+  })
+
+  const cause = await readHostedDocReference('settings/_/missing').catch((error) => error)
+  expect(isMissingHostedDoc(cause)).toBe(true)
 })
 
 test('a project-addressed document client omits the destination only for cross-space lists', async () => {

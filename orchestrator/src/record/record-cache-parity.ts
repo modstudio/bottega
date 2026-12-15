@@ -23,6 +23,7 @@ type LocalCacheCounts = {
 export type RecordCacheParityInput = {
   space: string
   activeSpace: string
+  personalSpace?: string | null
   projectSpaces: ReadonlyMap<string, string | null>
   local: LocalCacheCounts
   hosted?: RecordCacheCounts
@@ -62,6 +63,7 @@ export function decideRecordCacheParity(input: RecordCacheParityInput): RecordDo
       scope: row.scope,
       subject: row.project,
       activeSpaceId: input.activeSpace,
+      personalSpaceId: input.personalSpace,
       projectSpaces: input.projectSpaces,
     })
     if (owner !== input.space) continue
@@ -121,6 +123,7 @@ export async function recordCacheParityChecks(
       const base = {
         space,
         activeSpace: identity.activeSpaceId!,
+        personalSpace: identity.personalSpaceId,
         projectSpaces: cache.projectSpaces,
         local: localCacheCounts(local, space),
       }

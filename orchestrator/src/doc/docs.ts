@@ -496,7 +496,7 @@ async function resolvedDocWriteState(
 }
 
 function effectiveDocDelivery(
-  input: DocWriteInput,
+  input: Pick<DocWriteInput, 'scope' | 'subject' | 'slug' | 'delivery'>,
   owner: string | null,
   prior: DocWriteTarget['doc'],
   kind: DocKind,
@@ -899,6 +899,12 @@ export async function restoreDoc(
   const target = await readDocForWrite(scope, subject, slug, owner)
   const current = target.doc
   const expectedCurrent = target.currentRevision ?? current?.revision ?? null
+  const delivery = effectiveDocDelivery(
+    { scope, subject, slug, delivery: revision.delivery },
+    owner,
+    current,
+    revision.kind,
+  )
   assertLocalReferenceRestore(current, revision)
   assertLocalRevisionWrite(
     { scope, subject, slug, expectedRevision: context.expectedRevision },
@@ -912,7 +918,7 @@ export async function restoreDoc(
     slug,
     title: revision.title,
     body: revision.body,
-    delivery: revision.delivery,
+    delivery,
     ...context,
   })
   assertDocLint(
@@ -923,7 +929,7 @@ export async function restoreDoc(
       slug,
       title: revision.title,
       body: revision.body,
-      delivery: revision.delivery,
+      delivery,
       kind: revision.kind,
       status: revision.status,
       ...localRevisionArticleReferences(revision),
@@ -960,6 +966,7 @@ export async function restoreDoc(
         liveRecordId: current?.record_id,
         projectId,
         ...restoredRevisionWriteFields(revision),
+        delivery,
         ...tree,
         identity,
         ...context,
@@ -991,7 +998,7 @@ export async function restoreDoc(
           slug,
           title: revision.title,
           body: revision.body,
-          delivery: revision.delivery,
+          delivery,
           audiences: revision.audiences,
           parentRecordId: localParentRecordId({
             scope,
@@ -1027,6 +1034,7 @@ export async function restoreDoc(
         slug,
         projectId,
         ...restoredRevisionWriteFields(revision),
+        delivery,
         ...tree,
         identity,
         ...context,

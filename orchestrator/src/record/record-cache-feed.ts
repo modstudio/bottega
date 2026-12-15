@@ -410,6 +410,7 @@ const order = (change: Change): number => {
 
 type Ownership = {
   activeSpaceId: string
+  personalSpaceId?: string | null
   projectSpaces: ReadonlyMap<string, string | null>
 }
 
@@ -735,6 +736,7 @@ async function pullFeedPages(input: {
     }
     const page = applyPage(input.local, cursor, response, input.deps, {
       activeSpaceId: input.identity.activeSpaceId,
+      personalSpaceId: input.identity.personalSpaceId,
       projectSpaces: input.cache.projectSpaces,
     })
     if (!page.applied) {
