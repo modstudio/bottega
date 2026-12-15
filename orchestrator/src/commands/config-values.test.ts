@@ -325,6 +325,12 @@ test('machine get and list show an environment source and the shadowed stored va
     }
     expect(rows[0]).toMatchObject({ key: 'hub.url', ...expected })
     expect(rows).toContainEqual({ key: 'hub.url', scope: 'machine', ...expected })
+    expect(rows).toContainEqual({
+      key: 'machine.browser_host',
+      value: 'localhost',
+      scope: 'machine',
+      source: 'default',
+    })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
