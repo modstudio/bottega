@@ -532,6 +532,8 @@ export const importBoundaries: ImportBoundary[] = [
       '../../../shared/call-budgets.ts',
       '../../../shared/git.ts',
       '../../../shared/git-path-list.ts',
+      '../../../shared/lineage-answer.ts',
+      '../../../shared/lineage-git.ts',
       './fetch-retry.ts',
     ],
     'Keep hermetic git observation independent of lifecycle and policy concerns.',

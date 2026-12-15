@@ -6,7 +6,10 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { db } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
-import { isAncestorOrThrow, trunkForkPoint } from '../lineage/lineage-git.ts'
+import {
+  isAncestorOrThrow as lineageIsAncestorOrThrow,
+  trunkForkPoint,
+} from '../lineage/lineage-git.ts'
 import { projectByName } from '../project/projects.ts'
 import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
@@ -38,7 +41,7 @@ type RunDiffPresentation = {
   ): Changes
   latestArchitectRead(project: string, branch: string): ArchitectRead | null
   commitAt(cwd: string, ref: string): string
-  isAncestor(cwd: string, ancestor: string, descendant: string): boolean
+  isAncestorOrThrow(cwd: string, ancestor: string, descendant: string): boolean
   commitsBetween(cwd: string, since: string, tip: string): string
   exists(path: string): boolean
   withWorktreeLease<T extends SynchronousResult>(
@@ -101,8 +104,8 @@ export function commitAt(cwd: string, ref: string): string {
   return result.stdout.trim()
 }
 
-export function isAncestor(cwd: string, ancestor: string, descendant: string): boolean {
-  return isAncestorOrThrow(cwd, ancestor, descendant)
+export function isAncestorOrThrow(cwd: string, ancestor: string, descendant: string): boolean {
+  return lineageIsAncestorOrThrow(cwd, ancestor, descendant)
 }
 
 export function commitsBetween(cwd: string, since: string, tip: string): string {
@@ -171,7 +174,7 @@ export async function runDiffCommand(
     observedChangesIn,
     latestArchitectRead,
     commitAt,
-    isAncestor,
+    isAncestorOrThrow,
     commitsBetween,
     exists,
     withWorktreeLease,
@@ -218,7 +221,7 @@ export async function runDiffCommand(
       branch,
       read,
       comparisonTip,
-      readIsAncestor: Boolean(read && isAncestor(cwd, read.tip, comparisonTip)),
+      readIsAncestor: Boolean(read && isAncestorOrThrow(cwd, read.tip, comparisonTip)),
     })
     if (decision.kind === 'refusal') throw new Error(decision.message)
     return decision.read

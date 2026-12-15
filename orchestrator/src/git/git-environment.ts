@@ -18,6 +18,8 @@ import {
   gitToplevel as sharedGitToplevel,
 } from '../../../shared/git.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
+import type { CannotTell } from '../../../shared/lineage-answer.ts'
+import { cannotTell, type LineageGitRunner } from '../../../shared/lineage-git.ts'
 import { runWithGitFetchRetry } from './fetch-retry.ts'
 
 /**
@@ -436,23 +438,75 @@ export function gitContext(cwd: string, ...args: string[]): string | null {
   }
 }
 
-/** The first `maxBytes` of a file as it was at one commit, or null when it was not a file there. */
+export type GitBlobPrefixAnswer =
+  | { kind: 'content'; content: string }
+  | { kind: 'absent' }
+  | CannotTell
+
+const runGitObservation: LineageGitRunner = (cwd, args) => {
+  try {
+    const result = startBoundedSync(['git', ...args], {
+      budget: args[0] === 'cat-file' ? 'git-object' : 'git-plumbing',
+      cwd,
+      env: targetGitEnvironment(cwd),
+    })
+    const stdout = result.stdout
+    const stderr = result.stderr.trim()
+    return {
+      exitCode: result.exitCode,
+      output: result.exitCode === 0 ? stdout : [stdout.trim(), stderr].filter(Boolean).join('\n'),
+    }
+  } catch (error) {
+    return { exitCode: -1, output: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** Read a bounded file prefix without collapsing a missing path and an unreadable object. */
+export function readGitBlobPrefix(
+  cwd: string,
+  commit: string,
+  path: string,
+  maxBytes: number,
+  runner: LineageGitRunner = runGitObservation,
+): GitBlobPrefixAnswer {
+  const treeArgs = ['ls-tree', commit, '--', path]
+  const tree = runner(cwd, treeArgs)
+  if (tree.exitCode !== 0) return cannotTell(commit, path, treeArgs, tree)
+  if (!tree.output.trim()) return { kind: 'absent' }
+
+  const blobArgs = ['cat-file', 'blob', `${commit}:${path}`]
+  const blob = runner(cwd, blobArgs)
+  if (blob.exitCode !== 0) return cannotTell(commit, path, blobArgs, blob)
+  return { kind: 'content', content: blob.output.slice(0, maxBytes) }
+}
+
+export type GitFirstParentAnswer =
+  | { kind: 'found'; commit: string }
+  | { kind: 'absent' }
+  | CannotTell
+
+/** Resolve the first parent while keeping a root commit distinct from an unreadable object. */
+export function gitFirstParent(
+  cwd: string,
+  commit: string,
+  runner: LineageGitRunner = runGitObservation,
+): GitFirstParentAnswer {
+  const args = ['rev-parse', `${commit}^@`]
+  const result = runner(cwd, args)
+  if (result.exitCode !== 0) return cannotTell(commit, 'first parent', args, result)
+  const parent = result.output.trim().split(/\r?\n/).find(Boolean)
+  return parent ? { kind: 'found', commit: parent } : { kind: 'absent' }
+}
+
+/** The first `maxBytes` of a file as it was at one commit, or null when unavailable. */
 export function gitBlobPrefix(
   cwd: string,
   commit: string,
   path: string,
   maxBytes: number,
 ): string | null {
-  try {
-    const p = startBoundedSyncBytes(['git', '-C', cwd, 'cat-file', 'blob', `${commit}:${path}`], {
-      budget: 'git-object',
-      env: targetGitEnvironment(cwd),
-    })
-    if (p.exitCode !== 0) return null
-    return Buffer.from(p.stdout).subarray(0, maxBytes).toString('utf8')
-  } catch {
-    return null
-  }
+  const answer = readGitBlobPrefix(cwd, commit, path, maxBytes)
+  return answer.kind === 'content' ? answer.content : null
 }
 
 export function branchOf(cwd: string): string | null {
