@@ -2,9 +2,9 @@
 /** Reads project-owned tracked recipes and adapts their declarations into one machine-wide label set. */
 
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { type Project, projects, resolvedWorktreeTool } from '../project/projects.ts'
+import { type Project, projects } from '../project/projects.ts'
 import { type LoadTrackedRecipeResult, loadTrackedRecipe } from '../recipe/recipe-loader.ts'
+import { resolvedProjectWorktreeLifecycle } from '../worktree/worktree-lifecycle.ts'
 
 export type DeclaredTunnelSubdomains = {
   subdomains: string[]
@@ -33,13 +33,16 @@ export function declaredTunnelSubdomains(
   const warnings: string[] = []
   for (const project of registered) {
     if (!deps.checkoutExists(project.path)) continue
-    const recipePath = resolvedWorktreeTool(project, deps.fileExists)?.recipePath
-    if (!recipePath) continue
-    const loaded = deps.loadRecipe(project.path, recipePath)
+    const lifecycle = resolvedProjectWorktreeLifecycle(
+      project.settings.worktree,
+      project.path,
+      deps.fileExists,
+    )
+    if (lifecycle.form !== 'tracked-recipe') continue
+    const loaded = deps.loadRecipe(project.path, lifecycle.recipePath)
     if (!loaded.ok) {
-      const path = resolve(project.path, recipePath)
       warnings.push(
-        `Tunnel subdomains skipped for project ${project.name} at ${path}: ${loaded.errors.join('; ').replaceAll('\n', ' ')}`,
+        `Tunnel subdomains skipped for project ${project.name}: ${loaded.errors.join('; ').replaceAll('\n', ' ')}`,
       )
       continue
     }

@@ -529,7 +529,12 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
   {
     name: 'ssh-tunnel-subdomains-boundary',
     file: 'orchestrator/src/setup/ssh-tunnel-subdomains.ts',
-    allowed: ['node:fs', 'node:path', '../project/projects.ts', '../recipe/recipe-loader.ts'],
+    allowed: [
+      'node:fs',
+      '../project/projects.ts',
+      '../recipe/recipe-loader.ts',
+      '../worktree/worktree-lifecycle.ts',
+    ],
     typeOnlyAllowed: [],
     reason:
       'Keep project recipe observation separate from pure tunnel rendering and supervisor reconciliation.',

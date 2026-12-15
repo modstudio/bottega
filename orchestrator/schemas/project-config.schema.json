@@ -16,7 +16,8 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "Lowercase DNS labels this project's web app serves as subdomains; machine tunnel setup routes <label>.<machine> to the machine through the SSH tunnel."
         },
         "relativePaths": {
           "type": "boolean",

@@ -179,7 +179,11 @@ const tunnelSubdomainsSchema = z.array(tunnelSubdomainSchema).superRefine((label
 
 const recipeShape = strictObject({
   baseRef: z.string().optional(),
-  subdomains: tunnelSubdomainsSchema.optional(),
+  subdomains: tunnelSubdomainsSchema
+    .describe(
+      "Lowercase DNS labels this project's web app serves as subdomains; machine tunnel setup routes <label>.<machine> to the machine through the SSH tunnel.",
+    )
+    .optional(),
   relativePaths: z
     .boolean()
     .describe(

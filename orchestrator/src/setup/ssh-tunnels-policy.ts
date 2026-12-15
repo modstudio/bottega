@@ -149,8 +149,8 @@ export function renderTunnelLaunchdPlist(tunnel: ResolvedSshTunnel): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${tunnelLaunchdLabel(tunnel.name)}</string>\n  <key>ProgramArguments</key>\n  <array>\n${args}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>30</integer>\n</dict>\n</plist>\n`
 }
 
-function sortedSubdomains(subdomains: readonly string[]): string[] {
-  return [...subdomains].sort()
+function tunnelSubdomainHosts(tunnel: SshTunnel, subdomains: readonly string[]): string[] {
+  return subdomains.map((label) => `${label}.${tunnel.name}`).sort()
 }
 
 export function tunnelAuthorizedKeysLine(
@@ -160,7 +160,7 @@ export function tunnelAuthorizedKeysLine(
 ): string {
   const permits = [
     `permitopen="${tunnel.name}:*"`,
-    ...sortedSubdomains(subdomains).map((label) => `permitopen="${label}.${tunnel.name}:*"`),
+    ...tunnelSubdomainHosts(tunnel, subdomains).map((host) => `permitopen="${host}:*"`),
   ]
   return `restrict,port-forwarding,command="/bin/false",${permits.join(',')} ${publicKey.trim()}`
 }
@@ -169,8 +169,7 @@ export function tunnelRemoteHostsLine(
   tunnel: SshTunnel,
   subdomains: readonly string[] = [],
 ): string {
-  const aliases = sortedSubdomains(subdomains).map((label) => `${label}.${tunnel.name}`)
-  return `127.0.0.1 ${[tunnel.name, ...aliases].join(' ')}`
+  return `127.0.0.1 ${[tunnel.name, ...tunnelSubdomainHosts(tunnel, subdomains)].join(' ')}`
 }
 
 export function renderTunnelProxyPac(
