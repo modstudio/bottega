@@ -4,7 +4,6 @@
  * Subject-bearing facts name one subject; resume briefs use the project and epic slug.
  */
 
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { assertDocSections } from '../../../shared/doc-sections.ts'
 import {
   DOC_SCOPE_ALLOWS_OWNER,
@@ -12,7 +11,7 @@ import {
   type DocScope,
   type DocStatus,
 } from '../../../shared/docs.ts'
-import { refusal, renderRefusal } from '../../../shared/refusal.ts'
+import { renderRefusal } from '../../../shared/refusal.ts'
 import { collectCanonLintInput as productionCanonLintInput } from '../canon/canon-files.ts'
 import { type CanonRow, composeCanonRows } from '../canon/canon-hydrate.ts'
 import { decideNextCanonSet, decideUserCanonImport } from '../canon/canon-write-gate.ts'
@@ -425,6 +424,8 @@ export {
   storedDocWarnings,
 } from './doc-lint-adapter.ts'
 
+import { docWithoutRevisionRefusal } from './doc-without-revision-refusal.ts'
+
 function assertDocLint(input: DocWriteInput, prior: Doc | null): void {
   assertLocalReferenceWrite(prior, input)
   if (skipsProseLint(prior, input)) return
@@ -796,23 +797,11 @@ export async function docsForRun(input: {
   return docs.map((doc) => {
     const revisionId = doc.revision
     if (!revisionId) {
-      throw injectedDocWithoutRevision(doc)
+      throw docWithoutRevisionRefusal(doc, 'run')
     }
     return { ...doc, revision_id: revisionId }
   })
 }
-
-const injectedDocWithoutRevision = (doc: { scope: string; subject: string | null; slug: string }) =>
-  new RefusalError(
-    refusal(
-      'doc.injected-doc-without-revision',
-      `doc ${doc.scope}/${doc.subject ?? '_'}/${doc.slug} has no revision; refusing run`,
-      {
-        kind: 'edit',
-        text: `give the doc a revision by writing it again with \`${PLATFORM_SLUG} doc set --scope ${doc.scope}${doc.subject ? ` --subject ${doc.subject}` : ''} ${doc.slug} --file <body file>\``,
-      },
-    ),
-  )
 
 export function docsMarkdown(docs: Doc[]): string {
   return joinPackSections(...docs.map(renderPackDocSection))

@@ -25,6 +25,8 @@ function messageText(node: ts.Expression | undefined): string {
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken)
     return `${messageText(node.left)} ${messageText(node.right)}`
   if (ts.isParenthesizedExpression(node)) return messageText(node.expression)
+  if (ts.isConditionalExpression(node))
+    return `${messageText(node.whenTrue)} ${messageText(node.whenFalse)}`
   return ''
 }
 

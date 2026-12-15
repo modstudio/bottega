@@ -20,6 +20,8 @@ import {
 import { decideMachineKeyStore } from './machine-key-store.ts'
 import { refusal, renderRefusal } from './refusal.ts'
 
+const SIGNING_KEY_RESTORE_REMEDY = `restore the machine signing key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${machineRecoverCommand('<slug>')}\``
+
 const SERVICE = `${PLATFORM_NAME}-machine-key`
 const ACCOUNT = 'signing'
 
@@ -55,7 +57,7 @@ const machineSigningKeyNotInitialized = () =>
         'machine signing key is not initialized; refusing to replace it',
         {
           kind: 'edit',
-          text: `restore the machine signing key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${machineRecoverCommand('<slug>')}\``,
+          text: SIGNING_KEY_RESTORE_REMEDY,
         },
       ),
     ),
@@ -71,7 +73,7 @@ function decode(value: string): Uint8Array {
           'refusing machine signing key: stored value is malformed',
           {
             kind: 'edit',
-            text: `restore the machine signing key from a backup; replacing it makes a new machine identity, which only the user decides and enrolls with \`${machineRecoverCommand('<slug>')}\``,
+            text: SIGNING_KEY_RESTORE_REMEDY,
           },
         ),
       ),

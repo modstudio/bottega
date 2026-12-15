@@ -39,6 +39,11 @@ export const docModules: DocModule[] = [
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
   ]),
+  module('orchestrator/src/doc/doc-without-revision-refusal.ts', [
+    '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
+  ]),
   module('orchestrator/src/doc/doc-write-miss.ts', [
     '../../../shared/brand.ts',
     './doc-authoritative-read.ts',

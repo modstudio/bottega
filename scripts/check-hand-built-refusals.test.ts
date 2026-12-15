@@ -81,3 +81,12 @@ test('fails a rise, and a fall the baseline does not record, and passes an equal
   expect(handBuiltRefusalViolations([], { count: 1 })[0]).toContain('lower "count"')
   expect(handBuiltRefusalViolations(one, { count: 1 })).toEqual([])
 })
+
+test('counts a refusal whose message is a conditional', () => {
+  const found = handBuiltRefusals(
+    file(
+      "throw new Error(flag ? 'x is missing; refusing to run' : 'y is missing; refusing to run')",
+    ),
+  )
+  expect(found).toHaveLength(1)
+})

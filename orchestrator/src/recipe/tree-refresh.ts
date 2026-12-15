@@ -28,14 +28,18 @@ import { phasedRecipeSteps, stepPlaceholders, type TrackedRecipe } from './recip
 import { hostExecutableOnPath, runStep, type StepContext } from './recipe-step.ts'
 import { executeTrackedRefreshSteps, type RecipeSnapshot, readSnapshot } from './tracked-recipe.ts'
 
-const worktreeRecordedByManyRoots = (treeRoot: string, roots: readonly string[]) =>
+export const worktreeRecordedByManyRoots = (
+  treeRoot: string,
+  roots: readonly string[],
+  action: 'refresh' | 'reseed',
+) =>
   new RefusalError(
     refusal(
       'tree-refresh.recorded-by-many-roots',
-      `worktree ${treeRoot} is recorded by multiple root runs: ${roots.join(', ')}; refusing to refresh`,
+      `worktree ${treeRoot} is recorded by multiple root runs: ${roots.join(', ')}; refusing to ${action}`,
       {
         kind: 'edit',
-        text: `release it with \`${PLATFORM_SLUG} tree remove ${treeRoot}\` and cut a fresh worktree with \`${PLATFORM_SLUG} tree create\``,
+        text: `close the extra root runs that record this worktree with \`${PLATFORM_SLUG} run close-out <id>\` for each listed root until one remains, then ${action} again`,
       },
     ),
   )
@@ -351,7 +355,7 @@ function refreshWorktree(target: ReturnType<typeof registeredRefreshTarget>): st
   )
   const roots = recordedChainRootsForWorktree(treeRoot)
   if (roots.length > 1) {
-    throw worktreeRecordedByManyRoots(treeRoot, roots)
+    throw worktreeRecordedByManyRoots(treeRoot, roots, 'refresh')
   }
   const owner = roots[0] === undefined ? null : readSnapshot(roots[0])
   requireRefreshSnapshot(loaded.recipe, Boolean(owner?.snapshot), treeRoot)
