@@ -90,6 +90,8 @@ test('landing observation holds when a missing object makes the merge base unkno
 
     const decision = observeLandingTreeRelease(observationRow(project, repository, 'change'))
     expect(decision.action).toBe('keep')
+    if (decision.action === 'release')
+      throw new Error('expected the missing lineage to hold the tree')
     expect(decision.reason).toMatch(/merge base cannot-tell:[\s\S]*git fetch --all --prune/)
   } finally {
     rmSync(repository, { recursive: true, force: true })
@@ -117,6 +119,8 @@ test('landing observation keeps unrelated histories unavailable', () => {
 
     const decision = observeLandingTreeRelease(observationRow(project, repository, 'change'))
     expect(decision.action).toBe('keep')
+    if (decision.action === 'release')
+      throw new Error('expected unrelated histories to hold the tree')
     expect(decision.reason).toContain('no common ancestor')
   } finally {
     rmSync(repository, { recursive: true, force: true })
