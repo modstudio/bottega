@@ -29,9 +29,8 @@ export const workflowTreeModules: WorkflowTreeModule[] = [
   module('orchestrator/src/workflow/workflow-import-output.ts', ['./workflow-tree-store.ts']),
   module('orchestrator/src/workflow/workflow-promotion-admission.ts', []),
   module('orchestrator/src/workflow/workflow-promotion-command.ts', [
-    '../../../shared/bounded-process.ts',
     '../cli/args.ts',
-    '../git/git-environment.ts',
+    '../lineage/lineage-git.ts',
     '../project/projects.ts',
     './workflow-promotion-admission.ts',
   ]),

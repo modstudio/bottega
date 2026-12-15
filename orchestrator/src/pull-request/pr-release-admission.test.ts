@@ -45,6 +45,10 @@ function writeFixture(repository: string, path: string): void {
   writeFileSync(absolute, `${path}\n`)
 }
 
+function removeLooseObject(repository: string, object: string): void {
+  rmSync(join(repository, '.git', 'objects', object.slice(0, 2), object.slice(2)))
+}
+
 function plan(rung: string, requiredBy: ReleaseRungPlan['requiredBy']): ReleaseRungPlan {
   return {
     rung,
@@ -284,6 +288,48 @@ test('a project without explicit release requirements returns before changed-pat
       baseBranch: 'main',
     }),
   ).toEqual({ decided: true, required: [], rungs: [], error: null, changedPaths: null })
+})
+
+test('a missing merge-base object is release lookup failure, not a changed-path verdict', () => {
+  const repository = mkdtempSync(join(tmpdir(), 'pr-release-missing-object-'))
+  temporaryRepositories.push(repository)
+  fixtureGit(repository, 'init', '--initial-branch=main')
+  writeFixture(repository, 'base.txt')
+  fixtureGit(repository, 'add', 'base.txt')
+  fixtureGit(repository, 'commit', '-m', 'base')
+  const base = fixtureGit(repository, 'rev-parse', 'HEAD')
+  const origin = join(repository, 'origin.git')
+  fixtureGit(repository, 'init', '--bare', origin)
+  fixtureGit(repository, 'remote', 'add', 'origin', origin)
+  fixtureGit(repository, 'switch', '-c', 'change')
+  writeFixture(repository, 'head.txt')
+  fixtureGit(repository, 'add', 'head.txt')
+  fixtureGit(repository, 'commit', '-m', 'head')
+  const head = fixtureGit(repository, 'rev-parse', 'HEAD')
+  fixtureGit(repository, 'switch', 'main')
+  writeFixture(repository, 'remote.txt')
+  fixtureGit(repository, 'add', 'remote.txt')
+  fixtureGit(repository, 'commit', '-m', 'remote tip')
+  fixtureGit(repository, 'push', '-u', 'origin', 'main')
+  fixtureGit(repository, 'switch', 'change')
+  removeLooseObject(repository, base)
+  const project = {
+    path: repository,
+    name: 'missing-object',
+    settings: {
+      trunk: 'main',
+      release: {
+        rungs: [{ name: 'hosted-api', branch: 'main', requiredWhenChanged: ['**'] }],
+      },
+    },
+  } as Project
+
+  expect(() =>
+    pullRequestReleaseDecisionAtHead(project, repository, {
+      headCommit: head,
+      baseBranch: 'main',
+    }),
+  ).toThrow(/failed during release merge-base lookup:[\s\S]*git fetch --all --prune/)
 })
 
 test('a migration-carrying commit preserves one path read for release and local store notices', () => {

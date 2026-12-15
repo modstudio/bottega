@@ -3,6 +3,7 @@
 
 import { taskBranchAlreadyLanded, taskBranchPatchEquivalent } from '../branch/task-branch.ts'
 import { git, gitContext } from '../git/git-environment.ts'
+import { forkPoint } from '../lineage/lineage-git.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
 import { LANDING_TREE_JOB } from '../run/synthetic-lifecycle-job.ts'
 import { type LandingTreeReleaseDecision, landingTreeReleaseDecision } from './landing-tree.ts'
@@ -73,8 +74,15 @@ export function observeLandingTreeRelease(row: LandingTreeReleaseRow): LandingTr
     if (!branchTip) return unavailable(row, `refs/heads/${row.branch} is missing`)
     const trunkTip = gitContext(project.path, 'rev-parse', '--verify', `${trunk}^{commit}`)
     if (!trunkTip) return unavailable(row, `trunk ${trunk} is missing`)
-    const mergeBase = gitContext(project.path, 'merge-base', trunkTip, branchTip)
-    if (!mergeBase) return unavailable(row, 'merge base is unavailable')
+    const mergeBaseAnswer = forkPoint(project.path, trunkTip, branchTip)
+    if (mergeBaseAnswer.kind === 'unrelated')
+      return unavailable(row, 'merge base is unavailable: the commits have no common ancestor')
+    if (mergeBaseAnswer.kind === 'cannot-tell')
+      return unavailable(
+        row,
+        `merge base cannot-tell: ${mergeBaseAnswer.reason}; establish it with ${mergeBaseAnswer.establishingCommand}`,
+      )
+    const mergeBase = mergeBaseAnswer.commit
     const landed = row.launchKey
       ? taskBranchAlreadyLanded({
           project,

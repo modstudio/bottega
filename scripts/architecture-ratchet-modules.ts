@@ -21,6 +21,7 @@ export const ratchetModules = [
       '../../../shared/git.ts',
       '../../../shared/ratchet.ts',
       '../gate/gate-decision.ts',
+      '../lineage/lineage-git.ts',
       '../project/projects.ts',
       './biome-adapter.ts',
       './php-report-adapters.ts',

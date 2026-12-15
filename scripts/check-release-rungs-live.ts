@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
 import { fileURLToPath } from 'node:url'
+import { isAncestorOrThrow } from '../orchestrator/src/lineage/lineage-git.ts'
 import { readLiveCommit } from '../orchestrator/src/release/live-reading.ts'
 import { type Decision, tagRungLiveDecision } from '../orchestrator/src/release/release-decision.ts'
 import { entryClosureAtCommit } from '../orchestrator/src/release/release-entry-closure.ts'
@@ -35,16 +36,6 @@ function gitOutput(args: string[]): string {
   return result.stdout.trim()
 }
 
-function isAncestor(ancestor: string, descendant: string): boolean {
-  const result = gitAt(root, ['merge-base', '--is-ancestor', ancestor, descendant])
-  if (result.code === 0) return true
-  if (result.code === 1) return false
-  const output = result.stderr.trim() || `exit ${result.code}`
-  throw new Error(
-    gitFailure(`git merge-base --is-ancestor ${ancestor} ${descendant} failed`, output),
-  )
-}
-
 function changedPaths(from: string, to: string): string[] {
   const args = nulPathListArgs(['diff', '--name-only', `${from}..${to}`, '--'])
   const result = gitAt(root, args)
@@ -53,6 +44,14 @@ function changedPaths(from: string, to: string): string[] {
     throw new Error(gitFailure(`git diff --name-only ${from}..${to} failed`, output))
   }
   return splitNulPaths(result.stdout)
+}
+
+export function releaseRungAncestor(
+  repository: string,
+  ancestor: string,
+  descendant: string,
+): boolean {
+  return isAncestorOrThrow(repository, ancestor, descendant)
 }
 
 function requiringPaths(
@@ -93,8 +92,8 @@ function main(): void {
       continue
     }
     try {
-      const liveContainsTag = isAncestor(tagCommit, reading.commit)
-      const tagContainsLive = isAncestor(reading.commit, tagCommit)
+      const liveContainsTag = releaseRungAncestor(root, tagCommit, reading.commit)
+      const tagContainsLive = releaseRungAncestor(root, reading.commit, tagCommit)
       const paths = tagContainsLive
         ? requiringPaths(rung.name, changedPaths(reading.commit, tagCommit), tracked.rungs, closure)
         : []
@@ -131,9 +130,11 @@ function main(): void {
   )
 }
 
-try {
-  main()
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error))
-  process.exit(1)
+if (import.meta.main) {
+  try {
+    main()
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exit(1)
+  }
 }

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -9,6 +10,7 @@ import { db } from '../database/db.ts'
 import { projectAt } from '../project/projects.ts'
 import { applyWorkflowCatalogueRow } from '../record/record-cache-workflow.fixture.ts'
 import { workflowImportBase } from './workflow-import-branch.ts'
+import { admittedWorkflowPromotion } from './workflow-promotion-command.ts'
 import {
   hostedWorkflowRepositoryFixture,
   installHostedWorkflowTreeFixture,
@@ -30,6 +32,92 @@ const runGit = (cwd: string, args: string[]): string => {
     throw new Error(result.stderr.trim() || `git exited ${result.exitCode}`)
   return result.stdout.trim()
 }
+
+test('workflow promotion reports missing ancestry as an inspection failure', () => {
+  const repository = mkdtempSync(join(tmpdir(), 'promotion-missing-object-'))
+  try {
+    runGit(repository, ['init', '--initial-branch=main'])
+    writeFileSync(join(repository, 'base'), 'base')
+    runGit(repository, ['add', 'base'])
+    runGit(repository, [
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=fixture@example.test',
+      'commit',
+      '--quiet',
+      '-m',
+      'base',
+    ])
+    const base = runGit(repository, ['rev-parse', 'HEAD'])
+    runGit(repository, ['switch', '-c', 'change'])
+    writeFileSync(join(repository, 'head'), 'head')
+    runGit(repository, ['add', 'head'])
+    runGit(repository, [
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=fixture@example.test',
+      'commit',
+      '--quiet',
+      '-m',
+      'head',
+    ])
+    rmSync(join(repository, '.git', 'objects', base.slice(0, 2), base.slice(2)))
+    expect(() =>
+      admittedWorkflowPromotion({
+        argv: [],
+        root: repository,
+        project: { settings: { trunk: 'main' } } as never,
+        operatorName: null,
+      }),
+    ).toThrow(/could not be established:[\s\S]*git fetch --all --prune/)
+  } finally {
+    rmSync(repository, { recursive: true, force: true })
+  }
+})
+
+test('workflow promotion treats unrelated history as not contained', () => {
+  const repository = mkdtempSync(join(tmpdir(), 'promotion-unrelated-'))
+  try {
+    runGit(repository, ['init', '--initial-branch=main'])
+    writeFileSync(join(repository, 'main'), 'main')
+    runGit(repository, ['add', 'main'])
+    runGit(repository, [
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=fixture@example.test',
+      'commit',
+      '--quiet',
+      '-m',
+      'main',
+    ])
+    runGit(repository, ['switch', '--orphan', 'unrelated'])
+    writeFileSync(join(repository, 'unrelated'), 'unrelated')
+    runGit(repository, ['add', 'unrelated'])
+    runGit(repository, [
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=fixture@example.test',
+      'commit',
+      '--quiet',
+      '-m',
+      'unrelated',
+    ])
+    expect(() =>
+      admittedWorkflowPromotion({
+        argv: [],
+        root: repository,
+        project: { settings: { trunk: 'main' } } as never,
+        operatorName: null,
+      }),
+    ).toThrow('registered landing branch main does not contain')
+  } finally {
+    rmSync(repository, { recursive: true, force: true })
+  }
+})
 
 test('workflow import refuses before writing when the landing branch has no merge base', async () => {
   const fixture = hostedWorkflowRepositoryFixture('import')

@@ -1,5 +1,4 @@
-import { startBoundedSync } from '../shared/bounded-process.ts'
-import { inspectionGitEnv } from '../shared/git.ts'
+import { forkPointOrThrow } from '../orchestrator/src/lineage/lineage-git.ts'
 
 type CpuTime = { user: number | bigint; system: number | bigint }
 
@@ -20,20 +19,17 @@ function resolveRemoteLandingBase(
   landingBranch: string,
 ): LandingBase {
   const remoteBranch = `origin/${landingBranch}`
-  const command = ['git', 'merge-base', remoteBranch, 'HEAD']
-  const result = startBoundedSync(command, {
-    budget: 'git-plumbing',
-    cwd: root,
-    env: inspectionGitEnv(),
-  })
-  if (result.exitCode !== 0) {
-    const detail = result.stderr.toString().trim()
+  const command = ['lineage', 'fork-point', remoteBranch, 'HEAD']
+  let commit: string
+  try {
+    commit = forkPointOrThrow(root, remoteBranch, 'HEAD')
+  } catch (error) {
     throw new Error(
-      `${checkName} could not resolve CI merge base with ${remoteBranch}${detail ? `: ${detail}` : ''}`,
+      `${checkName} could not resolve CI merge base with ${remoteBranch}: ${error instanceof Error ? error.message : String(error)}`,
     )
   }
   return {
-    commit: result.stdout.toString().trim(),
+    commit,
     command,
   }
 }

@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { existsSync, statSync } from 'node:fs'
 import { gitAt } from '../../../shared/git.ts'
+import { isAncestor, isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
 import { checkoutLanding } from './workflow-checkout-landing.ts'
 import { type CheckoutResolution, decideCheckoutAnswer } from './workflow-checkout-refusal.ts'
@@ -23,6 +24,24 @@ function gitOk(cwd: string, args: string[]): boolean {
   } catch {
     return false
   }
+}
+
+function commitExists(cwd: string, ref: string): boolean {
+  return gitOk(cwd, ['rev-parse', '--verify', `${ref}^{commit}`])
+}
+
+function ancestorOfAnyResolvedRef(cwd: string, commit: string | null, refs: string[]): boolean {
+  if (!commit) return false
+  let failure: Extract<ReturnType<typeof isAncestor>, { kind: 'cannot-tell' }> | null = null
+  for (const ref of refs) {
+    if (!commitExists(cwd, ref)) continue
+    const answer = isAncestor(cwd, commit, ref)
+    if (answer.kind === 'yes') return true
+    if (answer.kind === 'cannot-tell' && !failure) failure = answer
+  }
+  if (failure)
+    throw new Error(`${failure.reason}; establish it with ${failure.establishingCommand}`)
+  return false
 }
 
 function cwdProject(
@@ -57,12 +76,12 @@ export function productionResolveCheckout(
   const branchRefs = expectedBranch ? [expectedBranch, `origin/${expectedBranch}`] : []
   const trunkRefs = [`origin/${landingBranch}`, landingBranch]
   const commitIsAncestorOfAnyRef = (commit: string | null, refs: string[]): boolean =>
-    Boolean(
-      commit && refs.some((ref) => gitOk(checkout, ['merge-base', '--is-ancestor', commit, ref])),
-    )
+    ancestorOfAnyResolvedRef(checkout, commit, refs)
   const headIsTipOrAncestor = commitIsAncestorOfAnyRef(headCommit, branchRefs)
   const headIsOnTrunk = commitIsAncestorOfAnyRef(headCommit, trunkRefs)
-  const branchTipIsOnTrunk = branchRefs.some((ref) => commitIsAncestorOfAnyRef(ref, trunkRefs))
+  const branchTipIsOnTrunk = branchRefs.some(
+    (ref) => commitExists(checkout, ref) && commitIsAncestorOfAnyRef(ref, trunkRefs),
+  )
   const landing =
     headIsTipOrAncestor && !headIsOnTrunk
       ? { commit: null, recordedTip: null }
@@ -72,17 +91,11 @@ export function productionResolveCheckout(
     landingCommit && gitOk(checkout, ['cat-file', '-e', `${landingCommit}^{commit}`]),
   )
   const landingIsHeadOrAncestor = landingCommitAvailable
-    ? Boolean(
-        landingCommit &&
-          headCommit &&
-          gitOk(checkout, ['merge-base', '--is-ancestor', landingCommit, headCommit]),
-      )
+    ? Boolean(landingCommit && headCommit && isAncestorOrThrow(checkout, landingCommit, headCommit))
     : undefined
   const recordedLandingTip = landing.recordedTip
   const headIsRecordedTipOrAncestor = Boolean(
-    headCommit &&
-      recordedLandingTip &&
-      gitOk(checkout, ['merge-base', '--is-ancestor', headCommit, recordedLandingTip]),
+    headCommit && recordedLandingTip && commitIsAncestorOfAnyRef(headCommit, [recordedLandingTip]),
   )
   const landingIsOnTrunk = Boolean(
     landingCommitAvailable && commitIsAncestorOfAnyRef(landingCommit, trunkRefs),

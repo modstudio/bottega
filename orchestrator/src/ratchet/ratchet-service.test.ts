@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
 import {
   lstatSync,
   mkdirSync,
@@ -10,7 +11,50 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { materializeSupport, runReportsMode } from './ratchet-service.ts'
+import { newRecordId } from '../../../shared/record-id.ts'
+import { upsertProject } from '../project/projects.ts'
+import { comparisonBase, materializeSupport, runReportsMode } from './ratchet-service.ts'
+
+function fixtureGit(repository: string, ...args: string[]): string {
+  return execFileSync(
+    'git',
+    ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args],
+    { cwd: repository, encoding: 'utf8' },
+  ).trim()
+}
+
+test('comparison base reports missing lineage instead of choosing a base', () => {
+  const repository = mkdtempSync(join(tmpdir(), 'ratchet-lineage-'))
+  try {
+    fixtureGit(repository, 'init', '--initial-branch=main')
+    writeFileSync(join(repository, 'base'), 'base')
+    fixtureGit(repository, 'add', 'base')
+    fixtureGit(repository, 'commit', '-m', 'base')
+    const base = fixtureGit(repository, 'rev-parse', 'HEAD')
+    fixtureGit(repository, 'branch', 'origin/main')
+    writeFileSync(join(repository, 'head'), 'head')
+    fixtureGit(repository, 'add', 'head')
+    fixtureGit(repository, 'commit', '-m', 'head')
+    upsertProject({
+      recordId: newRecordId(),
+      name: `ratchet-lineage-${Date.now()}`,
+      path: repository,
+      settings: { trunk: 'main' },
+    })
+    rmSync(join(repository, '.git', 'objects', base.slice(0, 2), base.slice(2)))
+
+    expect(() =>
+      comparisonBase(repository, {
+        cwd: repository,
+        format: 'biome',
+        staged: false,
+        support: [],
+      }),
+    ).toThrow(/failed for evidence[\s\S]*git fetch --all --prune/)
+  } finally {
+    rmSync(repository, { recursive: true, force: true })
+  }
+})
 
 test('support files and directories are materialized into the mirror', () => {
   const root = mkdtempSync(join(tmpdir(), 'orch-ratchet-support-root-'))

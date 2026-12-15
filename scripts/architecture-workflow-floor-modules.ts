@@ -440,6 +440,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     'node:child_process',
     'node:fs',
     '../project/projects.ts',
+    '../lineage/lineage-git.ts',
     './workflow-checkout-landing.ts',
     './workflow-checkout-refusal.ts',
     '../../../shared/git.ts',
