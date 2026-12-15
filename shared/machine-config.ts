@@ -773,8 +773,7 @@ export function resolvedMachineEntry(
   env: ConfigEnvironment = process.env,
 ): ResolvedMachineConfigEntry {
   const resolved = readMachineValueWithSource(key, env)
-  const stored =
-    resolved.source.kind === 'environment' ? readMachineFileValue(key, env) : undefined
+  const stored = resolved.source.kind === 'environment' ? readMachineFileValue(key, env) : undefined
   return {
     key,
     value: String(resolved.value),

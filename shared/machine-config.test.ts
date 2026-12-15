@@ -11,6 +11,7 @@ import {
   listMachineEntries,
   MACHINE_CONFIG,
   machineId,
+  machineValueSourceLabel,
   parseFormerShortNames,
   readDelegationSettings,
   readMachinePermissions,
@@ -26,6 +27,14 @@ import {
 const path = '/config/platform/machine.toml'
 const silent = () => {}
 const freshWarnings = () => new Set<string>()
+
+test('machine value sources have stable presentation labels', () => {
+  expect(machineValueSourceLabel({ kind: 'environment', name: 'EXAMPLE_NAME' })).toBe(
+    'env:EXAMPLE_NAME',
+  )
+  expect(machineValueSourceLabel({ kind: 'machine-file' })).toBe('machine.toml')
+  expect(machineValueSourceLabel({ kind: 'default' })).toBe('default')
+})
 
 describe('stored machine names', () => {
   let configRoot: string

@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import { processEnvironmentNameMigration } from './environment-name-migration.ts'
 
 const legacyRecordApiUrl = ['ORCH', 'RECORD', 'API', 'URL'].join('_')
 const legacyHubRecordApiUrl = ['HUB', 'RECORD', 'API', 'URL'].join('_')
 const legacyPortsExample = ['ORCH', 'PORTS', 'EXAMPLE'].join('_')
-const retiredModelHostUrl = ['BOTTEGA', 'LOCAL', 'BASE', 'URL'].join('_')
+const retiredModelHostUrl = [PLATFORM_NAME.toUpperCase(), 'LOCAL', 'BASE', 'URL'].join('_')
 
 test('decides running-process renames without exposing environment values', () => {
   const legacyOnly = processEnvironmentNameMigration({ [legacyRecordApiUrl]: 'legacy-secret' })
