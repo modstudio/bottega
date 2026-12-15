@@ -510,7 +510,7 @@ test('hub setting argv shapes produce their existing JSON contracts', async () =
     value: 'auto',
     scope: 'machine' as const,
   }
-  machine.ports.listMachineSettings = () => [machineRow]
+  machine.ports.listMachineSettings = () => [{ ...machineRow, source: 'machine.toml' }]
   machine.ports.listStoredMachineSettings = () => [machineRow]
 
   await invoke(['config', 'list', '--machine', '--json'], machine)
