@@ -4,9 +4,25 @@
  */
 /** The text of a body's leading level-one ATX heading, when it has one. */
 export function leadingHeading(body: string): string | null {
-  const first = body.split('\n').find((line) => line.trim() !== '')
+  const lines = body.split('\n')
+  const index = leadingHeadingLineIndex(lines)
+  const first = index === null ? undefined : lines[index]
   const match = first === undefined ? null : /^#(?!#)[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(first)
   return match?.[1] ? match[1] : null
+}
+
+function leadingHeadingLineIndex(lines: string[]): number | null {
+  let index = 0
+  while (index < lines.length && lines[index]!.trim() === '') index += 1
+  if (lines[index]?.trim() !== '---') return index
+
+  index += 1
+  while (index < lines.length && lines[index]!.trim() !== '---') index += 1
+  if (index === lines.length) return null
+
+  index += 1
+  while (index < lines.length && lines[index]!.trim() === '') index += 1
+  return index
 }
 
 /**
@@ -32,14 +48,24 @@ export function viewedPaneTitle(
  * of that heading line (blank lines before it included), `rest` everything after it. Without such
  * a heading `prefix` is empty and `rest` is the whole body.
  */
-function splitLeadingHeading(body: string): { prefix: string; rest: string } {
+function splitLeadingHeading(body: string): {
+  beforeHeading: string
+  prefix: string
+  rest: string
+} {
   const lines = body.split('\n')
-  let index = 0
-  while (index < lines.length && lines[index]!.trim() === '') index += 1
-  const first = lines[index]
-  if (first === undefined || !/^#(?!#)[ \t]+/.test(first)) return { prefix: '', rest: body }
+  const index = leadingHeadingLineIndex(lines)
+  const first = index === null ? undefined : lines[index]
+  if (index === null || first === undefined || !/^#(?!#)[ \t]+/.test(first)) {
+    return { beforeHeading: '', prefix: '', rest: body }
+  }
+  const firstContent = lines.findIndex((line) => line.trim() !== '')
+  const beforeHeading =
+    lines[firstContent]?.trim() === '---'
+      ? lines.slice(0, index).join('\n') + (index === 0 ? '' : '\n')
+      : ''
   const prefix = lines.slice(0, index + 1).join('\n')
-  return { prefix, rest: body.slice(prefix.length) }
+  return { beforeHeading, prefix, rest: body.slice(prefix.length) }
 }
 
 export const docsBodyTransform = {
@@ -53,6 +79,6 @@ export const docsBodyTransform = {
 }
 
 export function readingBody(body: string): string {
-  const { prefix, rest } = splitLeadingHeading(body)
-  return prefix ? rest.slice(1) : body
+  const { beforeHeading, prefix, rest } = splitLeadingHeading(body)
+  return prefix ? `${beforeHeading}${rest.slice(1)}` : body
 }

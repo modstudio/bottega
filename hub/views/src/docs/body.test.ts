@@ -28,6 +28,24 @@ test('a leading level-one heading is dropped so the pane title is the only one',
   expect(readingBody('# Title')).toBe('')
 })
 
+test('a level-one heading after frontmatter is promoted and removed without removing frontmatter', () => {
+  const body = '---\nform: rule\n---\n\n# Canon heading\n\nCanon body.\n'
+
+  expect(leadingHeading(body)).toBe('Canon heading')
+  expect(paneTitle('Stored canon title', body)).toEqual({
+    title: 'Canon heading',
+    lede: 'Stored canon title',
+  })
+  expect(readingBody(body)).toBe('---\nform: rule\n---\n\n\nCanon body.\n')
+})
+
+test('an unclosed frontmatter block is left alone', () => {
+  const body = '---\nform: rule\n\n# Not a leading heading\n\nBody.\n'
+
+  expect(leadingHeading(body)).toBeNull()
+  expect(readingBody(body)).toBe(body)
+})
+
 test('a body that does not begin with a level-one heading is unchanged', () => {
   expect(readingBody('## Open a task\n\nEvery piece of work carries a key.\n')).toBe(
     '## Open a task\n\nEvery piece of work carries a key.\n',
