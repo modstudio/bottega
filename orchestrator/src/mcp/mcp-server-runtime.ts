@@ -46,6 +46,7 @@ export type RuntimeMcpServerResolution =
   | {
       kind: 'resolved'
       project: string
+      owner?: DeclaredMcpOwner
       launch: Extract<McpServerResolution, { kind: 'resolved' }>['launch']
     }
   | Extract<McpServerResolution, { kind: 'refused' }>
@@ -140,7 +141,12 @@ async function resolveMachineDeclaredMcpServer(
   )
   return resolution.kind === 'refused'
     ? resolution
-    : { kind: 'resolved', project: selected.owner.name, launch: resolution.launch }
+    : {
+        kind: 'resolved',
+        project: selected.owner.name,
+        owner: selected.owner,
+        launch: resolution.launch,
+      }
 }
 
 async function resolveInjectedDeclaredMcpServer(

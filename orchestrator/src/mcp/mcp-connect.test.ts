@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client, InMemoryTransport, SdkErrorCode, SdkHttpError } from '@modelcontextprotocol/client'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { DeclaredMcpOwner } from '../settings/settings-machine-declared-mcp.ts'
 import {
   createMcpConnectProxy,
   type McpConnectProxy,
@@ -243,6 +244,48 @@ test('HTTP connect keeps the token out of argv and environment and rereads it in
   expect(errors).toEqual(['MCP connect for fixture could not start: fixture connection stopped'])
 })
 
+test('hosted-only HTTP connect rereads its bearer through the resolved owner identity', async () => {
+  const owner: DeclaredMcpOwner = {
+    recordId: 'hosted-project-id',
+    spaceId: 'hosted-space-id',
+    name: 'hosted-project',
+    declarations: [],
+  }
+  const reads: Array<{ path: string; owner: string | DeclaredMcpOwner }> = []
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'hosted',
+    {},
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: owner.name,
+        owner,
+        launch: {
+          kind: 'http',
+          url: 'https://hosted.example.test/mcp',
+          headers: { Authorization: 'Bearer initial-fixture-value' },
+          secretPaths: ['hosted/mcp/token'],
+          auth: { header: 'Authorization', path: 'hosted/mcp/token' },
+        },
+      }),
+      readConfig: async (path, selectedOwner) => {
+        reads.push({ path, owner: selectedOwner })
+        return 'refreshed-fixture-value'
+      },
+      projectByName: () => null,
+      connect: async (launch) => {
+        await launch.authProvider?.token()
+        throw new Error('fixture connection stopped')
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(reads).toEqual([{ path: 'hosted/mcp/token', owner }])
+  expect(errors).toEqual(['MCP connect for hosted could not start: fixture connection stopped'])
+})
+
 test('worker connect requires and cannot exceed the recorded run policy', async () => {
   const run = (job: string) => ({
     id: 'run-a',
@@ -458,6 +501,89 @@ test('stdio connect passes resolved env only to the child launch and never argv'
     },
   )
   expect(errors).toEqual(['MCP connect for tracker could not start: fixture connection stopped'])
+})
+
+test('hosted-only PATH stdio connect launches from the user home directory', async () => {
+  let cwd: string | undefined
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'hosted',
+    {},
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'hosted-project',
+        launch: { kind: 'stdio', command: 'hosted-mcp', args: [], env: {} },
+      }),
+      projectByName: () => null,
+      homeDirectory: () => '/home/fixture',
+      connect: async (launch) => {
+        cwd = launch.cwd
+        throw new Error('fixture connection stopped')
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(cwd).toBe('/home/fixture')
+  expect(errors).toEqual(['MCP connect for hosted could not start: fixture connection stopped'])
+})
+
+test('hosted-only project-relative stdio connect names the registration remedy', async () => {
+  let connected = false
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'hosted',
+    {},
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'hosted-project',
+        launch: { kind: 'stdio', command: './hosted-mcp', args: [], env: {} },
+      }),
+      projectByName: () => null,
+      connect: async () => {
+        connected = true
+        throw new Error('connect must not run')
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(connected).toBeFalse()
+  expect(errors).toEqual([
+    `MCP connect for hosted could not start: project hosted-project is not registered on this machine; its server hosted runs a project-relative command; cleared by: ${PLATFORM_SLUG} project add <path> --name hosted-project`,
+  ])
+})
+
+test('registered stdio owner keeps its checkout as cwd', async () => {
+  let cwd: string | undefined
+  const errors: string[] = []
+  await mcpConnectCommand(
+    'registered',
+    {},
+    {
+      resolveTarget: async () => ({
+        kind: 'resolved',
+        project: 'registered-project',
+        launch: { kind: 'stdio', command: 'registered-mcp', args: [], env: {} },
+      }),
+      projectByName: () => ({
+        name: 'registered-project',
+        path: '/projects/registered',
+        settings: {},
+      }),
+      homeDirectory: () => '/home/fixture',
+      connect: async (launch) => {
+        cwd = launch.cwd
+        throw new Error('fixture connection stopped')
+      },
+      error: (line) => errors.push(line),
+      setExitCode: () => {},
+    },
+  )
+  expect(cwd).toBe('/projects/registered')
+  expect(errors).toEqual(['MCP connect for registered could not start: fixture connection stopped'])
 })
 
 test('policy commands launch in the run tree and select the matching register grants', async () => {

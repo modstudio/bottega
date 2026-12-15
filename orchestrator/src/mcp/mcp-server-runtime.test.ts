@@ -133,6 +133,11 @@ test('a hosted-only HTTP server resolves its URL and headers from the same owner
   expect(resolution).toMatchObject({
     kind: 'resolved',
     project: 'hosted-project',
+    owner: {
+      recordId: 'hosted-project-id',
+      spaceId: 'hosted-space-id',
+      name: 'hosted-project',
+    },
     launch: {
       kind: 'http',
       url: 'https://hosted.example.test/mcp',

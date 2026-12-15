@@ -13,10 +13,12 @@ import {
 } from '@modelcontextprotocol/client'
 import { Server } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
+import { homedir } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { missingMcpConfigMessage } from '../../../shared/mcp-server-resolver.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
+import type { DeclaredMcpOwner } from '../settings/settings-machine-declared-mcp.ts'
 import { isProjectRelativeStdioServer } from './mcp-command.ts'
 import { sanitizeProbeError } from './mcp-probe.ts'
 import {
@@ -291,12 +293,12 @@ function rejectedAuthorizationError(error: unknown, paths: readonly string[]): E
 
 function authProvider(
   path: string,
-  project: string,
-  read: (path: string, project: string) => Promise<string | undefined>,
+  owner: string | DeclaredMcpOwner,
+  read: (path: string, owner: string | DeclaredMcpOwner) => Promise<string | undefined>,
   secrets: string[],
 ): AuthProvider {
   const token = async () => {
-    const value = await read(path, project)
+    const value = await read(path, owner)
     if (value === undefined) throw new Error(missingMcpConfigMessage(path))
     if (value) secrets.push(value)
     return value
@@ -311,8 +313,8 @@ function authProvider(
 
 function launchForTarget(
   target: Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>,
-  cwd: string,
-  read: (path: string, project: string) => Promise<string | undefined>,
+  cwd: string | undefined,
+  read: (path: string, owner: string | DeclaredMcpOwner) => Promise<string | undefined>,
   secrets: string[],
 ): { launch: McpToolListLaunch; authPath: string | null; secretPaths: string[] } {
   if (target.launch.kind === 'stdio') {
@@ -335,7 +337,9 @@ function launchForTarget(
     launch: {
       url: target.launch.url,
       headers,
-      ...(bearer ? { authProvider: authProvider(bearer.path, target.project, read, secrets) } : {}),
+      ...(bearer
+        ? { authProvider: authProvider(bearer.path, target.owner ?? target.project, read, secrets) }
+        : {}),
     },
     authPath: bearer?.path ?? null,
     secretPaths: target.launch.secretPaths,
@@ -348,7 +352,7 @@ type McpConnectServeHandle = { close(): Promise<void> }
 
 type McpConnectDependencies = {
   resolveTarget(server: string): Promise<RuntimeMcpServerResolution>
-  readConfig(path: string, project: string): Promise<string | undefined>
+  readConfig(path: string, owner: string | DeclaredMcpOwner): Promise<string | undefined>
   projectByName(name: string): McpConnectProject | null
   connect(
     launch: McpToolListLaunch,
@@ -363,6 +367,7 @@ type McpConnectDependencies = {
   ): void
   warn(line: string): void
   authorizeTree(tree: string, project: string): string
+  homeDirectory(): string
 }
 
 const mcpConnectDependencies: McpConnectDependencies = {
@@ -379,6 +384,7 @@ const mcpConnectDependencies: McpConnectDependencies = {
     void assertWorkerMcpConnectPolicy(policy, tree, { environment }),
   warn: (line) => console.error(line),
   authorizeTree: authorizedMcpPolicyTree,
+  homeDirectory: homedir,
 }
 
 type McpConnectOptions = {
@@ -398,19 +404,27 @@ function commandPolicy(options: McpConnectOptions): ProjectToolPolicy | null {
 }
 
 function connectProjects(
+  serverName: string,
   target: Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>,
   options: McpConnectOptions,
   dependencies: McpConnectDependencies,
-): { policyProject: McpConnectProject | null; cwd: string } {
+): { policyProject: McpConnectProject | null; cwd: string | undefined } {
   const owner = dependencies.projectByName(target.project)
-  if (!owner) throw new Error(`project ${JSON.stringify(target.project)} is not registered`)
   const policyProject = options.project ? dependencies.projectByName(options.project) : null
   if (options.project && !policyProject)
     throw new Error(`project ${JSON.stringify(options.project)} is not registered`)
-  const cwd =
+  const policyTree =
     policyProject && options.tree
       ? dependencies.authorizeTree(options.tree, policyProject.name)
-      : owner.path
+      : undefined
+  if (policyTree) return { policyProject, cwd: policyTree }
+  if (owner) return { policyProject, cwd: owner.path }
+  if (target.launch.kind === 'http') return { policyProject, cwd: undefined }
+  if (isProjectRelativeStdioServer(target.launch))
+    throw new Error(
+      `project ${target.project} is not registered on this machine; its server ${serverName} runs a project-relative command; cleared by: ${PLATFORM_SLUG} project add <path> --name ${target.project}`,
+    )
+  const cwd = dependencies.homeDirectory()
   return { policyProject, cwd }
 }
 
@@ -423,7 +437,7 @@ async function serveMcpConnect(
   dependencies.authorizePolicy(policy, dependencies.environment, options.tree)
   const target = await dependencies.resolveTarget(serverName)
   if (target.kind === 'refused') throw new Error(target.message)
-  const { policyProject, cwd } = connectProjects(target, options, dependencies)
+  const { policyProject, cwd } = connectProjects(serverName, target, options, dependencies)
   const secrets = credentialSecrets(target.launch)
   if (policy && target.launch.kind === 'stdio' && isProjectRelativeStdioServer(target.launch))
     throw new Error(
