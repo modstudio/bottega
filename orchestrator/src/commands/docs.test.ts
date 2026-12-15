@@ -143,11 +143,7 @@ test('converted command families preserve trunk output and exit status without o
     ],
     [['doc', 'lint'], 0, 'summary:'],
     [['doc', 'warnings'], 1, `${PLATFORM_SLUG} doc warnings --scope S [--subject X] [--json]`],
-    [
-      ['doc', 'set'],
-      1,
-      'missing required arguments: slug, --scope, --reason',
-    ],
+    [['doc', 'set'], 1, 'missing required arguments: slug, --scope, --reason'],
     [
       ['doc', 'status'],
       1,

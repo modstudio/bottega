@@ -157,12 +157,10 @@ async function listedLintedDocs(
       ...(flags.has('subject') || flags.has('user') ? { subject } : {}),
       ...(address ? { owner: address.owner } : {}),
     })
-  ).map(
-    (doc) => ({
-      doc,
-      findings: lint(doc),
-    }),
-  )
+  ).map((doc) => ({
+    doc,
+    findings: lint(doc),
+  }))
 }
 
 async function listedDocFindings(
@@ -550,6 +548,24 @@ function setTreeOptions(flags: DocFlags): {
   }
 }
 
+export const DOC_SET_COMMAND = `${PLATFORM_SLUG} doc set <slug> --scope S [--subject X] [--cwd PATH] --title T --reason TEXT [--expect REVISION] (--file F | body on stdin)`
+
+export function missingDocSetArguments(input: {
+  slug?: string
+  scope?: string
+  reason?: string
+}): string[] {
+  return [
+    !input.slug ? 'slug' : null,
+    !input.scope ? '--scope' : null,
+    !input.reason?.trim() ? '--reason' : null,
+  ].filter((value): value is string => value !== null)
+}
+
+export function effectiveDocSetTitle(requested: string | undefined, stored: string | undefined) {
+  return requested ?? stored
+}
+
 async function handleSetDocCommand(
   sub: string,
   argv: string[],
@@ -564,24 +580,17 @@ async function handleSetDocCommand(
   const slug = argv[2]
   const title = flag('title')
   const reason = flag('reason')
-  const command = `${PLATFORM_SLUG} doc set <slug> --scope S [--subject X] [--cwd PATH] --title T --reason TEXT [--expect REVISION] (--file F | body on stdin)`
-  const missing = [
-    !slug ? 'slug' : null,
-    !address.scope ? '--scope' : null,
-    !reason?.trim() ? '--reason' : null,
-  ].filter((value): value is string => value !== null)
+  const missing = missingDocSetArguments({ slug, scope: address.scope, reason })
   if (missing.length) {
-    throw new Error(
-      `missing required arguments: ${missing.join(', ')}\ncleared by: ${command}`,
-    )
+    throw new Error(`missing required arguments: ${missing.join(', ')}\nrun: ${DOC_SET_COMMAND}`)
   }
   const scope = address.scope!
   const subject = readDocSubject(flags, address)
   const selectedSpace = await resolveDocWriteSpace('doc set', flag('space'))
   const target = await readDocForWrite(scope, subject, slug!, address.owner, selectedSpace)
-  const effectiveTitle = title ?? target.doc?.title
+  const effectiveTitle = effectiveDocSetTitle(title, target.doc?.title)
   if (effectiveTitle === undefined) {
-    throw new Error(`missing required arguments: --title\ncleared by: ${command}`)
+    throw new Error(`missing required arguments: --title\nrun: ${DOC_SET_COMMAND}`)
   }
   const canonTree = commandDocWriteTree(
     scope,

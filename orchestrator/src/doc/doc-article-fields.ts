@@ -134,7 +134,7 @@ export function resolveLocalDocArticleFields(
   if (refusal) throw new Error(refusal)
   if (!prior && kind === 'article' && input.audiences === undefined) {
     throw new Error(
-      `refusing article create; unmet requirements: --audience\ncleared by: ${PLATFORM_SLUG} doc set ${input.slug} --scope ${input.scope}${input.subject === null ? '' : ` --subject ${input.subject}`} --kind article --delivery demand --audience <audience> --title <title> --reason <reason> (--file <file> | body on stdin)`,
+      `unmet article create requirements: --audience\nretry with: ${PLATFORM_SLUG} doc set ${input.slug} --scope ${input.scope}${input.subject === null ? '' : ` --subject ${input.subject}`} --kind article --delivery demand --audience <audience> --title <title> --reason <reason> (--file <file> | body on stdin)`,
     )
   }
   return { form, articleSubject, relatedSubjects, sourceFiles, checkedAgainstCommit, summary }

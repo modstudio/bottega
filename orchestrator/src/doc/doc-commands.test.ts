@@ -556,35 +556,6 @@ describe('scoped operator docs', () => {
     expect(getDoc('global', null, 'round-trip')?.body).toBe(body)
   })
 
-  test(`${PLATFORM_SLUG} doc set reports every missing argument and requires title only for create`, async () => {
-    const missing = await command(['doc', 'set'])
-    expect(missing.err).toContain('missing required arguments: slug, --scope, --reason')
-    expect(missing.err).toContain(`${PLATFORM_SLUG} doc set <slug> --scope S`)
-
-    const create = await command(
-      ['doc', 'set', 'title-required', '--scope', 'global', '--reason', 'create fixture'],
-      'Body',
-    )
-    expect(create.err).toContain('missing required arguments: --title')
-
-    await setDoc({
-      scope: 'global',
-      subject: null,
-      slug: 'title-preserved',
-      title: 'Preserved',
-      body: 'Before',
-    })
-    const update = await command(
-      ['doc', 'set', 'title-preserved', '--scope', 'global', '--reason', 'update fixture'],
-      'After',
-    )
-    expect(update.code).toBe(0)
-    expect(getDoc('global', null, 'title-preserved')).toMatchObject({
-      title: 'Preserved',
-      body: 'After',
-    })
-  })
-
   test(`${PLATFORM_SLUG} doc set prints document lint warnings in the existing warning shape`, async () => {
     const result = await command(
       [

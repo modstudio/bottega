@@ -256,7 +256,7 @@ test('a new article defaults to demand and reports all missing requirements with
       reason: 'prove aggregated refusal',
     }),
   ).rejects.toThrow(
-    /unmet requirements: --audience[\s\S]*doc set article-missing-fields --scope machine[\s\S]*--delivery demand[\s\S]*--audience/,
+    /unmet article create requirements: --audience[\s\S]*doc set article-missing-fields --scope machine[\s\S]*--delivery demand[\s\S]*--audience/,
   )
 })
 

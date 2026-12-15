@@ -457,8 +457,7 @@ function referenceCodeFindings(file: CanonFile, source: string): CanonFinding[] 
       !identifier ||
       (match?.[3] && content.length < 4) ||
       new RegExp(`\\b${escapedIdentifier(identifier)}\\b`).test(source) ||
-      (dottedRoot !== null &&
-        new RegExp(`\\b${escapedIdentifier(dottedRoot)}\\b`).test(source))
+      (dottedRoot !== null && new RegExp(`\\b${escapedIdentifier(dottedRoot)}\\b`).test(source))
     )
       return []
     return [
