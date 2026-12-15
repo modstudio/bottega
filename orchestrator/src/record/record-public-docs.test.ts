@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { SQL } from 'bun'
 import { DOC_SNIPPET_START, DOC_SNIPPET_STOP } from '../../../shared/doc-snippet.ts'
+import { createHostedRecordFixture, pgliteSql } from '../../test/fixtures/hosted-record.ts'
 import { installRecordPool } from '../../test/fixtures/record-pool-injection.ts'
 import {
   listPublicRecordDocs,
@@ -12,40 +12,41 @@ import {
 } from './record-public-docs.ts'
 
 describe('record public docs', () => {
-  test('the public tree reads a written-summary row without its body', async () => {
+  test('the public tree projects bodies only for summaries that need derivation', async () => {
     const url = 'postgres://public-doc-tree.test/record'
-    let query = ''
-    const tx = ((strings: TemplateStringsArray) => {
-      query = strings.join('?')
-      return Promise.resolve([
-        {
-          id: 'doc-a',
-          slug: 'guide',
-          title: 'Guide',
-          body: null,
-          summary: 'Written summary',
-          featured: false,
-          parent_id: null,
-          position: 1,
-          updated_at: '2026-12-15T12:00:00Z',
-          scope: 'global',
-          subject: null,
-          audiences: ['customer'],
-          kind: 'article',
-          form: 'overview',
-        },
-      ])
-    }) as unknown as SQL
-    tx.unsafe = (() => Promise.resolve([])) as unknown as SQL['unsafe']
-    const pool = { begin: (read: (transaction: SQL) => Promise<unknown>) => read(tx) } as SQL
-    const restorePool = installRecordPool(url, pool)
+    const spaceId = '01990000-0000-7000-8000-000000002230'
+    const userId = '01990000-0000-7000-8000-000000002231'
+    const projectId = '01990000-0000-7000-8000-000000002232'
+    const database = await createHostedRecordFixture({ spaceId, userId })
+    await database.exec(`
+      RESET ROLE;
+      INSERT INTO project (id, space_id, name, created_at)
+      VALUES ('${projectId}', '${spaceId}', 'public-doc-tree', now());
+      INSERT INTO public_doc_space (id, space_id, project_id)
+      VALUES ('01990000-0000-7000-8000-000000002233', '${spaceId}', '${projectId}');
+      INSERT INTO doc (
+        id, space_id, project_id, scope, subject, slug, title, body, summary, delivery,
+        audiences, kind, form, position, status, created_at, updated_at
+      ) VALUES
+        ('01990000-0000-7000-8000-000000002234', '${spaceId}', '${projectId}',
+         'global', NULL, 'written', 'Written', 'Body must not be projected.', 'Written summary',
+         'demand', ARRAY['customer'], 'article', 'overview', 1, 'current', now(), '2026-12-15T12:00:00Z'),
+        ('01990000-0000-7000-8000-000000002235', '${spaceId}', '${projectId}',
+         'global', NULL, 'null-summary', 'Null summary', 'Null derived summary.\n\nMore.', NULL,
+         'demand', ARRAY['customer'], 'article', 'overview', 2, 'current', now(), '2026-12-15T12:00:00Z'),
+        ('01990000-0000-7000-8000-000000002236', '${spaceId}', '${projectId}',
+         'global', NULL, 'blank-summary', 'Blank summary', 'Blank derived summary.\n\nMore.', E' \t\n',
+         'demand', ARRAY['customer'], 'article', 'overview', 3, 'current', now(), '2026-12-15T12:00:00Z');
+      SET ROLE record_actor;
+    `)
+    const restorePool = installRecordPool(url, pgliteSql(database))
 
     try {
       expect(await listPublicRecordDocs({ url })).toEqual([
         {
-          id: 'doc-a',
-          slug: 'guide',
-          title: 'Guide',
+          id: '01990000-0000-7000-8000-000000002234',
+          slug: 'written',
+          title: 'Written',
           summary: 'Written summary',
           summarySource: 'written',
           featured: false,
@@ -58,12 +59,44 @@ describe('record public docs', () => {
           kind: 'article',
           form: 'overview',
         },
+        {
+          id: '01990000-0000-7000-8000-000000002235',
+          slug: 'null-summary',
+          title: 'Null summary',
+          summary: 'Null derived summary.',
+          summarySource: 'derived',
+          featured: false,
+          parentId: null,
+          position: 2,
+          updatedAt: '2026-12-15T12:00:00.000Z',
+          scope: 'global',
+          subject: null,
+          audiences: ['customer'],
+          kind: 'article',
+          form: 'overview',
+        },
+        {
+          id: '01990000-0000-7000-8000-000000002236',
+          slug: 'blank-summary',
+          title: 'Blank summary',
+          summary: 'Blank derived summary.',
+          summarySource: 'derived',
+          featured: false,
+          parentId: null,
+          position: 3,
+          updatedAt: '2026-12-15T12:00:00.000Z',
+          scope: 'global',
+          subject: null,
+          audiences: ['customer'],
+          kind: 'article',
+          form: 'overview',
+        },
       ])
-      expect(query).toContain('CASE WHEN summary IS NULL THEN body END AS body')
     } finally {
       restorePool()
+      await database.close()
     }
-  })
+  }, 15_000)
 
   test('normalizes a search query', () => {
     expect(normalizeDocSearchQuery('  public\n\t document   search  ')).toBe(
