@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../lifecycle-stages.ts'
 
 const migration = readFileSync(
-  new URL('./migrations/20261215223643_dev_2906_lifecycle/migration.sql', import.meta.url),
+  new URL('./migrations/20261215224554_dev_2906_lifecycle/migration.sql', import.meta.url),
   'utf8',
 )
 

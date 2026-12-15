@@ -38,6 +38,7 @@ import {
 } from './record-api-client-error.ts'
 import { hostedErrorBody } from './record-api-client-hosted-response.ts'
 import { type RecordLensClient, recordLensClient } from './record-api-client-lens.ts'
+import { type RecordLifecycleClient, recordLifecycleClient } from './record-api-client-lifecycle.ts'
 import { type RecordMachineClient, recordMachineClient } from './record-api-client-machine.ts'
 import { recordModerationClient } from './record-api-client-moderation.ts'
 import { recordOutsideClient } from './record-api-client-outside.ts'
@@ -251,6 +252,7 @@ export type RecordApiClient = ProjectIdentityClient &
   RecordSessionClient &
   RecordPortClient &
   RecordWorkflowClient &
+  RecordLifecycleClient &
   RecordSettingsClient &
   RecordCountsClient &
   ReturnType<typeof recordModerationClient> &
@@ -804,6 +806,7 @@ export function recordApiClientOver(
     ...recordLensClient(request),
     ...recordPortClient(request),
     ...recordWorkflowClient(request),
+    ...recordLifecycleClient(request),
     ...projectIdentityClient(request),
     ...recordProjectSubjectClient(request),
     ...recordRoutingEvidenceClient(request),

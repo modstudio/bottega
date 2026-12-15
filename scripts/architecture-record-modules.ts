@@ -50,6 +50,15 @@ export const recordModules = [
     'bun',
     '../../../shared/record/service-connection.ts',
   ]),
+  module('orchestrator/src/record/record-lifecycle.ts', [
+    'bun',
+    '../../../shared/lifecycle-stages.ts',
+    '../../../shared/record/jsonb-sql.ts',
+    '../../../shared/record/schema.ts',
+    '../../../shared/record/tenant.ts',
+    '../../../shared/record-timestamp.ts',
+    './record-pool.ts',
+  ]),
   module('orchestrator/src/record/record-retention.ts', [
     'bun',
     './record-board-presence.ts',

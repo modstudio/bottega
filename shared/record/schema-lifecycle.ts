@@ -34,7 +34,6 @@ const stageCheck = (column: AnyPgColumn) =>
   sql`${column} IN ${sql.raw(`(${LIFECYCLE_STAGES.map((value) => `'${value}'`).join(',')})`)}`
 const statusCheck = (column: AnyPgColumn) =>
   sql`${column} IN ${sql.raw(`(${LIFECYCLE_STAGE_STATUSES.map((value) => `'${value}'`).join(',')})`)}`
-const jsonValueCheck = (column: AnyPgColumn) => sql`jsonb_typeof(${column}) <> 'string'`
 
 function lifecyclePolicies(table: string, spaceId: AnyPgColumn) {
   const ownsSpace = sql`${spaceId} = nullif(current_setting('app.space_id', true), '')::uuid`
@@ -148,11 +147,6 @@ export const lifecycleStageAttempt = pgTable.withRLS(
     check('lifecycle_stage_attempt_number_check', sql`${table.attempt} >= 1`),
     check('lifecycle_stage_attempt_stage_check', stageCheck(table.stage)),
     check('lifecycle_stage_attempt_status_check', statusCheck(table.status)),
-    check('lifecycle_stage_attempt_outputs_json_check', jsonValueCheck(table.outputs)),
-    check(
-      'lifecycle_stage_attempt_wait_payload_json_check',
-      sql`${table.waitPayload} IS NULL OR ${jsonValueCheck(table.waitPayload)}`,
-    ),
     ...lifecyclePolicies('lifecycle_stage_attempt', table.spaceId),
   ],
 )
@@ -191,10 +185,6 @@ export const lifecycleResource = pgTable.withRLS(
     check(
       'lifecycle_resource_observed_check',
       sql`${table.observed} IN ('present','absent','unknown')`,
-    ),
-    check(
-      'lifecycle_resource_undo_json_check',
-      sql`${table.undo} IS NULL OR ${jsonValueCheck(table.undo)}`,
     ),
     ...lifecyclePolicies('lifecycle_resource', table.spaceId),
   ],

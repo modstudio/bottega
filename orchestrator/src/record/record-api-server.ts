@@ -118,6 +118,16 @@ import {
   upsertRecordLensProfile,
 } from './record-lens-catalogue.ts'
 import {
+  getLifecycleChange,
+  listLifecycleAttempts,
+  listLifecycleChanges,
+  openLifecycleChange,
+  releaseLifecycleLease,
+  renewLifecycleLease,
+  takeLifecycleLease,
+  writeLifecycleAttempt,
+} from './record-lifecycle.ts'
+import {
   deleteMachineCredential,
   listMachineCredentials,
   mintMachineCredential,
@@ -606,6 +616,14 @@ async function serveRecordApiWithAuth(
     upsertSnapshot: upsertRecordSnapshot,
     listSnapshots: listRecordSnapshots,
     ...recordConfigDependencies(),
+    openLifecycleChange,
+    listLifecycleChanges,
+    getLifecycleChange,
+    listLifecycleAttempts,
+    takeLifecycleLease,
+    renewLifecycleLease,
+    releaseLifecycleLease,
+    writeLifecycleAttempt,
     ...recordSpaceAccessDependencies(),
     ...recordBoardDependencies(),
     boardWakeSource,

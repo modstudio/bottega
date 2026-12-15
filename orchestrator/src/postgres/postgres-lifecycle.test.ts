@@ -188,18 +188,33 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
   })
 
   test('another space sees none of the four lifecycle tables', () => {
-    for (const table of [
-      'lifecycle_change',
-      'lifecycle_stage_attempt',
-      'lifecycle_resource',
-      'lifecycle_claim',
-    ]) {
-      const result = asSpace(
+    const results = [
+      asSpace(
         RECORD_ACTOR_ROLE,
         'actor-password',
         SPACE_A,
-        `SELECT count(*) FROM ${table} WHERE space_id='${SPACE_B}';`,
-      )
+        `SELECT count(*) FROM lifecycle_change WHERE space_id='${SPACE_B}';`,
+      ),
+      asSpace(
+        RECORD_ACTOR_ROLE,
+        'actor-password',
+        SPACE_A,
+        `SELECT count(*) FROM lifecycle_stage_attempt WHERE space_id='${SPACE_B}';`,
+      ),
+      asSpace(
+        RECORD_ACTOR_ROLE,
+        'actor-password',
+        SPACE_A,
+        `SELECT count(*) FROM lifecycle_resource WHERE space_id='${SPACE_B}';`,
+      ),
+      asSpace(
+        RECORD_ACTOR_ROLE,
+        'actor-password',
+        SPACE_A,
+        `SELECT count(*) FROM lifecycle_claim WHERE space_id='${SPACE_B}';`,
+      ),
+    ]
+    for (const result of results) {
       expect(result.code, result.stderr).toBe(0)
       expect(result.stdout).toBe('0')
     }

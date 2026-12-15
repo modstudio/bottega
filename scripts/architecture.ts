@@ -119,6 +119,13 @@ const concerns = {
 }
 
 const declaredModules: ArchitectureModule[] = [
+  module('orchestrator/src/lifecycle/lifecycle-next.ts', [
+    '../../../shared/lifecycle-stages.ts',
+    '../record/record-lifecycle.ts',
+  ]),
+  module('orchestrator/src/lifecycle/lifecycle-service.ts', [
+    '../record/record-api-client-lifecycle.ts',
+  ]),
   ...lineageModules.map((spec) => module(spec.file, [...spec.allowed])),
   ...configStoreModules,
   ...questionCallerModules,

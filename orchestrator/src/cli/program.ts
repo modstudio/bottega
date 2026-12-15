@@ -27,6 +27,7 @@ import { AGENT_COMMAND_VERBS } from '../agent/agent-commands.ts'
 import { registerBoardCommands } from '../board/board-commands.ts'
 import { register as registerBoardHead } from '../commands/board-head.ts'
 import { register as registerBranches } from '../commands/branches.ts'
+import { registerChangeCommands } from '../commands/change.ts'
 import { register as registerCleanup } from '../commands/cleanup.ts'
 import { register as registerCode } from '../commands/code.ts'
 import { register as registerConfig } from '../commands/config.ts'
@@ -121,6 +122,7 @@ registerBoardHead(program)
 registerHubImport(program)
 registerInbox(program)
 registerCleanup(program)
+registerChangeCommands(program)
 registerConfigValueCommands(program)
 registerConfig(program, 'machine-config')
 registerCredentialCommands(program)

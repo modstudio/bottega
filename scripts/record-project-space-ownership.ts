@@ -20,6 +20,10 @@ export const RECORD_PROJECT_SPACE_OWNERSHIP = [
   { table: 'context_review', kind: 'space', reason: 'personal-space session telemetry' },
   { table: 'hook_emission', kind: 'space', reason: 'personal-space session telemetry' },
   { table: 'branch_disposal', kind: 'project', ownerColumns: ['project_id'] },
+  { table: 'lifecycle_change', kind: 'project', ownerColumns: ['project_id'] },
+  { table: 'lifecycle_stage_attempt', kind: 'project', ownerColumns: ['project_id'] },
+  { table: 'lifecycle_resource', kind: 'project', ownerColumns: ['project_id'] },
+  { table: 'lifecycle_claim', kind: 'project', ownerColumns: ['project_id'] },
   { table: 'board_presence', kind: 'project', ownerColumns: ['project_id'] },
   { table: 'config_entry', kind: 'space', reason: 'space configuration' },
   {

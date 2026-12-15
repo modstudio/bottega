@@ -1,0 +1,84 @@
+// concern: lifecycle-next
+/** Pure lifecycle transition policy over one change and its append-only attempt log. */
+
+import {
+  LIFECYCLE_STAGE_CLASS,
+  LIFECYCLE_STAGES,
+  type LifecycleStage,
+} from '../../../shared/lifecycle-stages.ts'
+import type { LifecycleAttemptRecord, LifecycleChangeRecord } from '../record/record-lifecycle.ts'
+
+export type LifecycleRuling = {
+  stage: LifecycleStage
+  attempt: number
+  choice: 'retry' | 'compensate' | 'resume'
+}
+export type LifecycleFacts = {
+  now: string
+  skipped: LifecycleStage[]
+  answeredWaits: string[]
+  rulings: LifecycleRuling[]
+}
+export type LifecycleAction =
+  | { action: 'start'; stage: LifecycleStage }
+  | { action: 'retry'; stage: LifecycleStage }
+  | { action: 'wait'; name: string }
+  | { action: 'resume'; stage: LifecycleStage }
+  | { action: 'ruling'; stage: LifecycleStage; options: ('retry' | 'compensate' | 'resume')[] }
+  | { action: 'compensate'; stages: LifecycleStage[] }
+  | { action: 'finish' }
+
+function latestAttempts(attempts: readonly LifecycleAttemptRecord[]) {
+  const latest = new Map<LifecycleStage, LifecycleAttemptRecord>()
+  for (const attempt of attempts) {
+    const prior = latest.get(attempt.stage)
+    if (!prior || attempt.attempt > prior.attempt) latest.set(attempt.stage, attempt)
+  }
+  return latest
+}
+
+function compensationStages(latest: ReadonlyMap<LifecycleStage, LifecycleAttemptRecord>) {
+  return LIFECYCLE_STAGES.filter(
+    (stage) =>
+      LIFECYCLE_STAGE_CLASS[stage] === 'compensable' && latest.get(stage)?.status === 'done',
+  ).reverse()
+}
+
+export function nextLifecycleAction(
+  change: LifecycleChangeRecord,
+  attempts: readonly LifecycleAttemptRecord[],
+  facts: LifecycleFacts,
+): LifecycleAction {
+  const latest = latestAttempts(attempts)
+  for (const stage of LIFECYCLE_STAGES) {
+    if (facts.skipped.includes(stage)) continue
+    const attempt = latest.get(stage)
+    if (!attempt) return { action: 'start', stage }
+    if (attempt.status === 'done' || attempt.status === 'skipped') continue
+    if (attempt.status === 'pending') return { action: 'start', stage }
+    if (attempt.status === 'running') {
+      if (!change.leaseUntil || Date.parse(change.leaseUntil) < Date.parse(facts.now))
+        return { action: 'retry', stage }
+      return { action: 'wait', name: `lease:${stage}` }
+    }
+    if (attempt.status === 'waiting') {
+      if (attempt.waitName && facts.answeredWaits.includes(attempt.waitName))
+        return { action: 'resume', stage }
+      return { action: 'wait', name: attempt.waitName ?? stage }
+    }
+    if (attempt.status === 'failed') {
+      const beforeLand = LIFECYCLE_STAGE_CLASS[stage] === 'compensable'
+      const options = beforeLand ? (['retry', 'compensate'] as const) : (['resume'] as const)
+      const ruling = facts.rulings.find(
+        (candidate) => candidate.stage === stage && candidate.attempt === attempt.attempt,
+      )
+      if (!ruling || !options.includes(ruling.choice as never))
+        return { action: 'ruling', stage, options: [...options] }
+      if (ruling.choice === 'retry') return { action: 'retry', stage }
+      if (ruling.choice === 'resume') return { action: 'resume', stage }
+      return { action: 'compensate', stages: compensationStages(latest) }
+    }
+    if (attempt.status === 'compensated') return { action: 'finish' }
+  }
+  return { action: 'finish' }
+}

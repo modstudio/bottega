@@ -147,6 +147,19 @@
     "reason": "catalogue list uses an unnamed cap contract"
   },
   {
+    "route": "GET /v1/lifecycle/changes",
+    "kind": "list",
+    "cap": "LIFECYCLE_CHANGES_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  { "route": "GET /v1/lifecycle/changes/:id", "kind": "point" },
+  {
+    "route": "GET /v1/lifecycle/changes/:id/attempts",
+    "kind": "list",
+    "cap": "LIFECYCLE_ATTEMPTS_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  {
     "route": "GET /v1/moderation/hidden",
     "kind": "unbounded",
     "reason": "legacy moderation list has no paging contract"

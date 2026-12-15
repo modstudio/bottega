@@ -54,8 +54,7 @@ CREATE TABLE "lifecycle_resource" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "lifecycle_resource_kind_check" CHECK ("kind" IN ('tree','database','ports','compose','service')),
 	CONSTRAINT "lifecycle_resource_desired_check" CHECK ("desired" IN ('present','released')),
-	CONSTRAINT "lifecycle_resource_observed_check" CHECK ("observed" IN ('present','absent','unknown')),
-	CONSTRAINT "lifecycle_resource_undo_json_check" CHECK ("undo" IS NULL OR jsonb_typeof("undo") <> 'string')
+	CONSTRAINT "lifecycle_resource_observed_check" CHECK ("observed" IN ('present','absent','unknown'))
 );
 --> statement-breakpoint
 ALTER TABLE "lifecycle_resource" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -81,9 +80,7 @@ CREATE TABLE "lifecycle_stage_attempt" (
 	CONSTRAINT "lifecycle_stage_attempt_unique" UNIQUE("change_id","stage","attempt"),
 	CONSTRAINT "lifecycle_stage_attempt_number_check" CHECK ("attempt" >= 1),
 	CONSTRAINT "lifecycle_stage_attempt_stage_check" CHECK ("stage" IN ('open','plan','provision','implement','review','gate','pull request','land','release','update','clean','close')),
-	CONSTRAINT "lifecycle_stage_attempt_status_check" CHECK ("status" IN ('pending','running','waiting','done','failed','skipped','compensated')),
-	CONSTRAINT "lifecycle_stage_attempt_outputs_json_check" CHECK (jsonb_typeof("outputs") <> 'string'),
-	CONSTRAINT "lifecycle_stage_attempt_wait_payload_json_check" CHECK ("wait_payload" IS NULL OR jsonb_typeof("wait_payload") <> 'string')
+	CONSTRAINT "lifecycle_stage_attempt_status_check" CHECK ("status" IN ('pending','running','waiting','done','failed','skipped','compensated'))
 );
 --> statement-breakpoint
 ALTER TABLE "lifecycle_stage_attempt" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "cc8a9622-7352-43c4-90ea-46248963560d",
+  "id": "4d6ee291-a341-4376-9c08-dbaba3f88e54",
   "prevIds": [
     "0731289e-267a-45b2-84c1-6ccc5d9982b5"
   ],
@@ -31269,13 +31269,6 @@
       "table": "lifecycle_resource"
     },
     {
-      "value": "\"undo\" IS NULL OR jsonb_typeof(\"undo\") <> 'string'",
-      "name": "lifecycle_resource_undo_json_check",
-      "entityType": "checks",
-      "schema": "public",
-      "table": "lifecycle_resource"
-    },
-    {
       "value": "\"attempt\" >= 1",
       "name": "lifecycle_stage_attempt_number_check",
       "entityType": "checks",
@@ -31292,20 +31285,6 @@
     {
       "value": "\"status\" IN ('pending','running','waiting','done','failed','skipped','compensated')",
       "name": "lifecycle_stage_attempt_status_check",
-      "entityType": "checks",
-      "schema": "public",
-      "table": "lifecycle_stage_attempt"
-    },
-    {
-      "value": "jsonb_typeof(\"outputs\") <> 'string'",
-      "name": "lifecycle_stage_attempt_outputs_json_check",
-      "entityType": "checks",
-      "schema": "public",
-      "table": "lifecycle_stage_attempt"
-    },
-    {
-      "value": "\"wait_payload\" IS NULL OR jsonb_typeof(\"wait_payload\") <> 'string'",
-      "name": "lifecycle_stage_attempt_wait_payload_json_check",
       "entityType": "checks",
       "schema": "public",
       "table": "lifecycle_stage_attempt"
