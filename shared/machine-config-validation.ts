@@ -9,7 +9,6 @@ import {
 
 export type MachineConfigEntry = {
   environment?: string
-  legacyEnvironment?: string
   type: 'string' | 'integer'
   default: string | number
   values?: readonly string[]

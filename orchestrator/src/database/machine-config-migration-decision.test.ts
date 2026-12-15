@@ -69,17 +69,11 @@ test('conflicts every line when mapped variables for one key have different valu
   const decision = decideMachineConfigMigration(
     [
       { line: 2, name: 'BOTTEGA_MODEL_HOST_URL', value: 'https://canonical.example.test' },
-      { line: 4, name: 'BOTTEGA_LOCAL_BASE_URL', value: 'https://legacy.example.test' },
+      { line: 4, name: 'BOTTEGA_MODEL_HOST_URL', value: 'https://other.example.test' },
     ],
     [
       {
         variable: 'BOTTEGA_MODEL_HOST_URL',
-        key: 'model_host.url',
-        type: 'string',
-        stored: undefined,
-      },
-      {
-        variable: 'BOTTEGA_LOCAL_BASE_URL',
         key: 'model_host.url',
         type: 'string',
         stored: undefined,
@@ -90,7 +84,7 @@ test('conflicts every line when mapped variables for one key have different valu
   expect(decision.moves).toEqual([])
   expect(decision.conflicts).toEqual([
     { line: 2, variable: 'BOTTEGA_MODEL_HOST_URL', key: 'model_host.url' },
-    { line: 4, variable: 'BOTTEGA_LOCAL_BASE_URL', key: 'model_host.url' },
+    { line: 4, variable: 'BOTTEGA_MODEL_HOST_URL', key: 'model_host.url' },
   ])
 })
 

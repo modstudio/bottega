@@ -15,8 +15,6 @@ whatever connection you configure.
 Set `BOTTEGA_MODEL_HOST_URL` to the forwarded local `/v1` URL and set
 `BOTTEGA_MODEL_HOST_MODEL` to the served model name. These variables must be
 visible to non-interactive shells that run `bottega`.
-The legacy names `BOTTEGA_LOCAL_BASE_URL` and `BOTTEGA_LOCAL_MODEL` remain accepted
-temporarily and emit deprecation warnings on stderr.
 
 The inference server binds localhost on the model host. The SSH tunnel is the
 only route to it, because inference servers commonly have no authentication and

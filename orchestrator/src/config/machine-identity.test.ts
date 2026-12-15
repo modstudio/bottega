@@ -153,11 +153,12 @@ test('effective machine get prefers the declared environment over machine.toml',
 
   await expect(getConfigEntry('hub.port', undefined, client, env)).resolves.toMatchObject({
     value: '9100',
-    source: 'environment BOTTEGA_HUB_PORT',
+    source: 'env:BOTTEGA_HUB_PORT',
+    shadowed: { source: 'machine.toml', value: '9000' },
   })
 })
 
-test('explicit machine get reads machine.toml while the environment holds another value', async () => {
+test('explicit machine get still reports the effective environment value', async () => {
   const root = mkdtempSync(join(tmpdir(), 'config-file-only-'))
   roots.push(root)
   const config = join(root, 'config')
@@ -166,8 +167,9 @@ test('explicit machine get reads machine.toml while the environment holds anothe
   writeFileSync(join(config, 'machine.toml'), '[hub]\nport = 9000\n')
 
   await expect(getConfigEntry('hub.port', 'machine', undefined, env)).resolves.toMatchObject({
-    value: '9000',
-    source: 'machine.toml',
+    value: '9100',
+    source: 'env:BOTTEGA_HUB_PORT',
+    shadowed: { source: 'machine.toml', value: '9000' },
   })
 })
 
@@ -348,7 +350,7 @@ test('hosted autonomy get reports the machine value that outranks it locally', a
 
   await expect(getConfigEntry('autonomy.preset', undefined, client, env)).resolves.toMatchObject({
     value: 'manual',
-    source: 'hosted user scope',
+    source: 'user',
     outrankingMachineValue: 'autonomous',
   })
 })

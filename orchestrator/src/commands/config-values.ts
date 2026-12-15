@@ -11,7 +11,7 @@ import {
   parseConfigPath,
 } from '../../../shared/config-store.ts'
 import { CREDENTIAL_MODES } from '../../../shared/credential.ts'
-import { listMachineEntries } from '../../../shared/machine-config.ts'
+import { listMachineEntries, listResolvedMachineEntries } from '../../../shared/machine-config.ts'
 import { readRecordSessionToken } from '../../../shared/record-session.ts'
 import { routeConfigName } from '../config/config-name-routing.ts'
 import { resolveConfigSpaceDestination } from '../config/config-space-destination.ts'
@@ -110,7 +110,8 @@ type ConfigCommandPorts = {
   configClient: typeof hostedConfigClient
   deleteSetting: typeof deleteConfigEntry
   getSetting: typeof getConfigEntry
-  listMachineSettings: typeof listMachineEntries
+  listMachineSettings: typeof listResolvedMachineEntries
+  listStoredMachineSettings: typeof listMachineEntries
   listSettings: typeof listEntries
   setSetting: typeof setConfigEntry
   hasRecordSession(): boolean
@@ -135,7 +136,8 @@ const defaultPorts: ConfigCommandPorts = {
   configClient: hostedConfigClient,
   deleteSetting: deleteConfigEntry,
   getSetting: getConfigEntry,
-  listMachineSettings: listMachineEntries,
+  listMachineSettings: listResolvedMachineEntries,
+  listStoredMachineSettings: listMachineEntries,
   listSettings: listEntries,
   setSetting: setConfigEntry,
   hasRecordSession: () => readRecordSessionToken() !== null,
@@ -386,6 +388,10 @@ async function setSettingName(
     { destination, spaceSlug: options.space },
   )
   ports.present(JSON.stringify(written.row))
+  if ('shadowedBy' in written && written.shadowedBy)
+    ports.warn(
+      `warning: ${written.shadowedBy} overrides ${route.key} for this process; the stored value was written but is shadowed`,
+    )
 }
 
 async function setValuePath(
@@ -520,7 +526,7 @@ async function presentJsonSettingList(
 ): Promise<boolean> {
   if (!options.json) return false
   if (options.machine) {
-    ports.present(JSON.stringify(ports.listMachineSettings()))
+    ports.present(JSON.stringify(ports.listStoredMachineSettings()))
     return true
   }
   const client = ports.configClient()
@@ -528,7 +534,14 @@ async function presentJsonSettingList(
     typeof options.space === 'string'
       ? await resolveConfigSpaceDestination(options.space, ports.project)
       : {}
-  ports.present(JSON.stringify(await ports.listSettings(client, destination)))
+  ports.present(
+    JSON.stringify(
+      (await ports.listSettings(client, destination)).map((row) => ({
+        ...row,
+        source: row.scope,
+      })),
+    ),
+  )
   return true
 }
 
@@ -566,7 +579,7 @@ function registerListConfigCommand(config: Command, ports: ConfigCommandPorts): 
           ? await resolveConfigSpaceDestination(options.space, ports.project)
           : {}
       for (const row of await ports.listSettings(client, destination))
-        ports.present(JSON.stringify(row))
+        ports.present(JSON.stringify({ ...row, source: row.scope }))
       const project = await ports.project({
         project: options.project,
         space: typeof options.space === 'string' ? options.space : undefined,

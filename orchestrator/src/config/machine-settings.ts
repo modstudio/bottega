@@ -18,8 +18,10 @@ import {
   isMachineConfigKey,
   listMachineAutonomy,
   type MachineConfigKey,
-  readMachineFileValue,
-  readMachineValueWithSource,
+  machineEnvironmentSource,
+  machineValueSourceLabel,
+  type ResolvedMachineConfigEntry,
+  resolvedMachineEntry,
   setMachineAutonomy,
   setMachineValue,
 } from '../../../shared/machine-config.ts'
@@ -119,6 +121,7 @@ export type ConfigReadResult = {
   value: string
   home: import('../../../shared/machine-config.ts').ConfigHome
   source: string
+  shadowed?: ResolvedMachineConfigEntry['shadowed']
   outrankingMachineValue?: string
   row?: Awaited<ReturnType<typeof getEntry>>
 }
@@ -137,7 +140,9 @@ export async function setConfigEntry(
   const home = configEntryPolicy.configHome(key, requested)
   if (home === 'machine') {
     if (expectedRowVersion !== undefined) throw configExpectHostedOnlyRefusal(key, 'set')
-    return { home, row: setMachineEntry(key, value, env) }
+    const row = setMachineEntry(key, value, env)
+    const shadowedBy = isMachineConfigKey(key) ? machineEnvironmentSource(key, env) : undefined
+    return { home, row, ...(shadowedBy ? { shadowedBy } : {}) }
   }
   configEntryPolicy.validateHostedValue(key, value)
   const hostedClient = client ?? clientFactory()
@@ -170,24 +175,16 @@ export async function getConfigEntry(
         throw new Error(
           `machine.toml has no value for ${key}; write it with \`${configEntryPolicy.setRemedy(key, 'machine')}\``,
         )
-      return { key, value: row.value, home, source: 'machine.toml' }
+      return {
+        key,
+        value: row.value,
+        home,
+        source: machineValueSourceLabel({ kind: 'machine-file' }),
+      }
     }
     const machineKey = key as MachineConfigKey
-    if (requested === 'machine') {
-      const value = readMachineFileValue(machineKey, env)
-      if (value === undefined)
-        throw new Error(
-          `machine.toml has no value for ${key}; write it with \`${configEntryPolicy.setRemedy(key, 'machine')}\``,
-        )
-      return { key, value: String(value), home, source: 'machine.toml' }
-    }
-    const resolved = readMachineValueWithSource(machineKey, env)
-    return {
-      key,
-      value: String(resolved.value),
-      home,
-      source: configEntryPolicy.machineSourceLabel(resolved.source),
-    }
+    const { scope: _scope, ...resolved } = resolvedMachineEntry(machineKey, env)
+    return { ...resolved, home }
   }
   const row = await getEntry(key, home, client ?? clientFactory(), destination)
   if (key === DISPLAY_TIMEZONE_KEY) {
@@ -206,7 +203,7 @@ export async function getConfigEntry(
     key: row.key,
     value: row.value,
     home,
-    source: `hosted ${home} scope`,
+    source: home,
     outrankingMachineValue: machineRow?.value,
     row,
   }

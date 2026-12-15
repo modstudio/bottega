@@ -58,7 +58,7 @@ function machineIdValidation(value: string | number): string | null {
 
 /**
  * Machine configuration keys and their sources. Precedence is canonical
- * environment, legacy environment, machine.toml, then default.
+ * environment, machine.toml, then default.
  */
 const DELEGATION_MACHINE_CONFIG = Object.values(DELEGATION_SETTING_KEYS).reduce<
   Record<DelegationSettingKey, MachineConfigEntry>
@@ -137,19 +137,16 @@ export const MACHINE_CONFIG = {
   ...DELEGATION_MACHINE_CONFIG,
   'model_host.url': {
     environment: 'BOTTEGA_MODEL_HOST_URL',
-    legacyEnvironment: 'BOTTEGA_LOCAL_BASE_URL',
     type: 'string',
     default: '',
   },
   'model_host.model': {
     environment: 'BOTTEGA_MODEL_HOST_MODEL',
-    legacyEnvironment: 'BOTTEGA_LOCAL_MODEL',
     type: 'string',
     default: '',
   },
   'model_host.wol_mac': {
     environment: 'BOTTEGA_MODEL_HOST_WOL_MAC',
-    legacyEnvironment: 'BOTTEGA_LOCAL_WOL_MAC',
     type: 'string',
     default: '',
   },
@@ -283,32 +280,28 @@ export type MachineValueSource =
   | { kind: 'machine-file' }
   | { kind: 'default' }
 
+/** Name the environment source that is present without parsing its value. */
+export function machineEnvironmentSource(
+  key: MachineConfigKey,
+  env: ConfigEnvironment = process.env,
+): string | undefined {
+  const entry: MachineConfigEntry = MACHINE_CONFIG[key]
+  const name = entry.environment
+  return name && env[name] !== undefined ? name : undefined
+}
+
 function resolveMachineEnvironmentValue<Entry extends MachineConfigEntry>(
   entry: Entry,
   env: ConfigEnvironment,
   key: string,
-  warn: (message: string) => void,
-  warned: Set<string>,
 ):
   | {
       value: MachineConfigValue<Entry>
       source: Extract<MachineValueSource, { kind: 'environment' }>
     }
   | undefined {
-  const environmentSource =
-    entry.environment && env[entry.environment] !== undefined
-      ? entry.environment
-      : entry.legacyEnvironment && env[entry.legacyEnvironment] !== undefined
-        ? entry.legacyEnvironment
-        : undefined
+  const environmentSource = machineEnvironmentSource(key as MachineConfigKey, env)
   if (!environmentSource) return undefined
-
-  if (environmentSource === entry.legacyEnvironment) {
-    if (!warned.has(environmentSource)) {
-      warned.add(environmentSource)
-      warn(`${environmentSource} is deprecated; use ${entry.environment}`)
-    }
-  }
   const result = valueSchema(entry, true).safeParse(env[environmentSource])
   if (!result.success) {
     const expected = entry.type === 'integer' ? 'an integer' : 'a string'
@@ -352,7 +345,7 @@ export function resolveMachineValue<
       ),
     )
 
-  const environmentValue = resolveMachineEnvironmentValue(entry, env, key, warn, warned)
+  const environmentValue = resolveMachineEnvironmentValue(entry, env, key)
   if (environmentValue) return environmentValue
 
   const stored = fileValue(parsed, key)
@@ -684,6 +677,11 @@ export type MachineConfigFileEntry = {
   scope: 'machine'
 }
 
+export type ResolvedMachineConfigEntry = MachineConfigFileEntry & {
+  source: string
+  shadowed?: { source: 'machine.toml'; value: string }
+}
+
 export function listMachineAutonomy(
   env: ConfigEnvironment = process.env,
 ): MachineConfigFileEntry[] {
@@ -744,13 +742,7 @@ function readResolvedMachineValue<Key extends MachineConfigKey>(
   key: Key,
   env: ConfigEnvironment,
 ): { value: MachineConfigValue<(typeof MACHINE_CONFIG)[Key]>; source: MachineValueSource } {
-  const environmentValue = resolveMachineEnvironmentValue(
-    MACHINE_CONFIG[key],
-    env,
-    key,
-    writeWarning,
-    warnedMachineConfigMessages,
-  )
+  const environmentValue = resolveMachineEnvironmentValue(MACHINE_CONFIG[key], env, key)
   if (environmentValue) return environmentValue
   const path = machineConfigPath(env)
   return resolveMachineValue(
@@ -777,6 +769,29 @@ export function readMachineValueWithSource<Key extends MachineConfigKey>(
   env: ConfigEnvironment = process.env,
 ): { value: MachineConfigValue<(typeof MACHINE_CONFIG)[Key]>; source: MachineValueSource } {
   return readResolvedMachineValue(key, env)
+}
+
+export function machineValueSourceLabel(source: MachineValueSource): string {
+  if (source.kind === 'environment') return `env:${source.name}`
+  if (source.kind === 'machine-file') return 'machine.toml'
+  return 'default'
+}
+
+export function resolvedMachineEntry(
+  key: MachineConfigKey,
+  env: ConfigEnvironment = process.env,
+): ResolvedMachineConfigEntry {
+  const resolved = readMachineValueWithSource(key, env)
+  const stored = resolved.source.kind === 'environment' ? readMachineFileValue(key, env) : undefined
+  return {
+    key,
+    value: String(resolved.value),
+    scope: 'machine',
+    source: machineValueSourceLabel(resolved.source),
+    ...(stored === undefined
+      ? {}
+      : { shadowed: { source: 'machine.toml' as const, value: String(stored) } }),
+  }
 }
 
 export function readMachineFileValue(
@@ -856,6 +871,16 @@ export function readDelegationSettings(env: ConfigEnvironment = process.env): De
   return Object.fromEntries(
     Object.values(DELEGATION_SETTING_KEYS).map((key) => [key, readMachineValue(key, env)]),
   ) as DelegationSettings
+}
+
+export function listResolvedMachineEntries(
+  env: ConfigEnvironment = process.env,
+): ResolvedMachineConfigEntry[] {
+  const catalogue = Object.keys(MACHINE_CONFIG).map((key) =>
+    resolvedMachineEntry(key as MachineConfigKey, env),
+  )
+  const autonomy = listMachineAutonomy(env).map((row) => ({ ...row, source: 'machine.toml' }))
+  return [...catalogue, ...autonomy].sort((left, right) => left.key.localeCompare(right.key))
 }
 
 export function listMachineEntries(env: ConfigEnvironment = process.env): MachineConfigFileEntry[] {
