@@ -102,31 +102,43 @@ export function jsonStringAtPath(source: string | null, key: string): string | n
   }
 }
 
+type VersionIntroduction = { kind: 'introduced' } | { kind: 'not-introduced' } | CannotTell
+
+export type VersionIntroductionHit = {
+  commit: string
+  introduced: VersionIntroduction
+  branchAncestor: boolean
+}
+
+export type MappedVersionCommit =
+  | { kind: 'mapped'; commit: string }
+  | { kind: 'unmapped' }
+  | CannotTell
+
+/** The version string a blob answer holds at a key; an absent file holds none. */
+function versionValueAt(answer: GitBlobPrefixAnswer, key: string): string | null {
+  return jsonStringAtPath(answer.kind === 'content' ? answer.content : null, key)
+}
+
 /** Confirm that one commit, rather than a removal hit, introduces a version value. */
 export function versionIntroducedAtCommit(facts: {
   current: GitBlobPrefixAnswer
   firstParent: GitBlobPrefixAnswer
   key: string
   version: string
-}): { kind: 'introduced' } | { kind: 'not-introduced' } | CannotTell {
+}): VersionIntroduction {
   if (facts.current.kind === 'cannot-tell') return facts.current
   if (facts.firstParent.kind === 'cannot-tell') return facts.firstParent
-  const current = facts.current.kind === 'content' ? facts.current.content : null
-  const firstParent = facts.firstParent.kind === 'content' ? facts.firstParent.content : null
-  return jsonStringAtPath(current, facts.key) === facts.version &&
-    jsonStringAtPath(firstParent, facts.key) !== facts.version
+  return versionValueAt(facts.current, facts.key) === facts.version &&
+    versionValueAt(facts.firstParent, facts.key) !== facts.version
     ? { kind: 'introduced' }
     : { kind: 'not-introduced' }
 }
 
 /** Choose the newest confirmed introduction that belongs to the searched branch. */
 export function newestVersionIntroduction(
-  hits: readonly {
-    commit: string
-    introduced: { kind: 'introduced' } | { kind: 'not-introduced' } | CannotTell
-    branchAncestor: boolean
-  }[],
-): { kind: 'mapped'; commit: string } | { kind: 'unmapped' } | CannotTell {
+  hits: readonly VersionIntroductionHit[],
+): MappedVersionCommit {
   for (const hit of hits) {
     if (hit.introduced.kind === 'cannot-tell') return hit.introduced
     if (hit.introduced.kind === 'introduced' && hit.branchAncestor)
@@ -159,8 +171,7 @@ function readVersionAtCommit(
   settings: Pick<LiveVersionSettings, 'file' | 'key'>,
 ): string | null | CannotTell {
   const answer = readGitBlobPrefix(cwd, commit, settings.file, RELEASE_VERSION_FILE_BYTES)
-  if (answer.kind === 'cannot-tell') return answer
-  return jsonStringAtPath(answer.kind === 'content' ? answer.content : null, settings.key)
+  return answer.kind === 'cannot-tell' ? answer : versionValueAt(answer, settings.key)
 }
 
 export type VersionCommitReader = {
@@ -176,11 +187,6 @@ export const versionCommitReader: VersionCommitReader = {
   firstParent: gitFirstParent,
   isAncestor: isAncestorOrThrow,
 }
-
-export type MappedVersionCommit =
-  | { kind: 'mapped'; commit: string }
-  | { kind: 'unmapped' }
-  | CannotTell
 
 export function mappedVersionCommit(
   cwd: string,
@@ -209,7 +215,7 @@ export function mappedVersionCommit(
     )
   }
   const commits = log.stdout.split(/\r?\n/).filter(Boolean)
-  const hits: Parameters<typeof newestVersionIntroduction>[0][number][] = []
+  const hits: VersionIntroductionHit[] = []
   for (const commit of commits) {
     const current = reader.blob(cwd, commit, settings.file, RELEASE_VERSION_FILE_BYTES)
     const parent =

@@ -45,6 +45,25 @@ test('git blob and parent reads keep missing objects unknown', () => {
   }
 })
 
+test('a missing blob object under a readable tree stays unknown', () => {
+  const repository = gitRepository('live-reading-blob')
+  try {
+    writeFileSync(join(repository, 'package.json'), JSON.stringify({ version: '0.48.0' }))
+    git(repository, 'add', 'package.json')
+    git(repository, 'commit', '-m', 'version')
+    const commit = git(repository, 'rev-parse', 'HEAD')
+    const blob = git(repository, 'rev-parse', 'HEAD:package.json')
+    rmSync(join(repository, '.git', 'objects', blob.slice(0, 2), blob.slice(2)))
+    expect(readGitBlobPrefix(repository, commit, 'package.json', 1024)).toMatchObject({
+      kind: 'cannot-tell',
+      reason: expect.stringContaining(`git cat-file blob ${commit}:package.json`),
+      establishingCommand: 'git fetch --all --prune',
+    })
+  } finally {
+    removeGitRepository(repository)
+  }
+})
+
 test('version mapping never reads a missing-object failure as outside the branch', () => {
   const repository = gitRepository('live-reading-lineage')
   const settings = { file: 'package.json', key: 'version' }

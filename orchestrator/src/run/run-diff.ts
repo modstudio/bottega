@@ -6,10 +6,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { db } from '../database/db.ts'
 import { targetGitEnvironment } from '../git/git-environment.ts'
-import {
-  isAncestorOrThrow as lineageIsAncestorOrThrow,
-  trunkForkPoint,
-} from '../lineage/lineage-git.ts'
+import { isAncestorOrThrow, trunkForkPoint } from '../lineage/lineage-git.ts'
 import { projectByName } from '../project/projects.ts'
 import { reviewReadRemedy } from '../review/review-read-remedy.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
@@ -102,10 +99,6 @@ export function commitAt(cwd: string, ref: string): string {
   })
   if (result.exitCode !== 0) throw new Error(result.stderr.trim())
   return result.stdout.trim()
-}
-
-export function isAncestorOrThrow(cwd: string, ancestor: string, descendant: string): boolean {
-  return lineageIsAncestorOrThrow(cwd, ancestor, descendant)
 }
 
 export function commitsBetween(cwd: string, since: string, tip: string): string {
