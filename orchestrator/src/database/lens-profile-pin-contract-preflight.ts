@@ -2,6 +2,8 @@
 /** Refuses the destructive local pin contract until every durable identity is present. */
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import type { MigrationJournalEntry } from './migration-compatibility.ts'
 
 export const LENS_PROFILE_PIN_CONTRACT_MIGRATION = '0193_lens_profile_pin_contract'
@@ -70,10 +72,22 @@ export function assertLensProfilePinContract(database: Database): void {
       counts.unidentifiedProfiles -
       cachedRows
   if (cachedRows + localRows === 0) return
-  throw new Error(
-    `refusing lens profile pin contract: unresolved project_lens_profile=${counts.unresolvedSelections} ` +
-      `project_lens_profile_revision=${counts.unresolvedRevisions}; lens_profile.current_version_id NULL=${counts.unidentifiedProfiles}\n` +
-      `space-cached rows=${cachedRows}; cleared by: run \`${PLATFORM_SLUG} record sync\`, then retry the migration\n` +
-      `local rows=${localRows}; cleared by: re-pin each local selection with \`${PLATFORM_SLUG} project select-profile --version <number>\`, revise or recreate each local profile without a current version id, then retry the migration`,
+  throw new RefusalError(
+    refusal(
+      'database.lens-profile-pin-unresolved',
+      `refusing lens profile pin contract: unresolved project_lens_profile=${counts.unresolvedSelections} ` +
+        `project_lens_profile_revision=${counts.unresolvedRevisions}; lens_profile.current_version_id NULL=${counts.unidentifiedProfiles}; ` +
+        `space-cached rows=${cachedRows}; local rows=${localRows}`,
+      [
+        {
+          kind: 'edit',
+          text: `for space-cached rows, run \`${PLATFORM_SLUG} record sync\`, then retry the migration`,
+        },
+        {
+          kind: 'edit',
+          text: `for local rows, re-pin each local selection with \`${PLATFORM_SLUG} project select-profile --version <number>\`, revise or recreate each local profile without a current version id, then retry the migration`,
+        },
+      ],
+    ),
   )
 }

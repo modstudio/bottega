@@ -15,12 +15,15 @@ import {
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+
 import { pidAlive } from '../../../shared/process-identity.ts'
 import { createReadOnlyDatabaseAccess } from '../../../shared/read-only-database-access.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { ORCHESTRATOR_DATABASE_WRITE_ENV } from '../../../shared/state-directory.ts'
 import { decideStoreAccess } from '../../../shared/store-access.ts'
 import { classifyCaller } from '../caller-classification.ts'
+import { RefusalError } from '../refusal-error.ts'
 import type { SynchronousResult } from '../synchronous-result.ts'
 import { appliedMigrationCompatibilities } from './applied-migration-compatibilities.ts'
 import {
@@ -125,10 +128,12 @@ function registeredOpenHooks(): OpenHooks {
     (openHooks.afterWritableOpen?.length || openHooks.afterInitialize?.length || openHooks.access)
   )
     return openHooks
-  throw new Error(
-    'refusing writable database open: standard store hooks are not registered\n' +
-      'invariant: Writable stores run evidence hygiene, liveness reaping, and workflow seeding.\n' +
-      'cleared by: call registerStandardHooks() before opening the store',
+  throw new RefusalError(
+    refusal(
+      'database.standard-hooks-unregistered',
+      'refusing writable database open: standard store hooks are not registered; writable stores run evidence hygiene, liveness reaping, and workflow seeding',
+      { kind: 'edit', text: 'call registerStandardHooks() before opening the store' },
+    ),
   )
 }
 function requireOpenHooksForWritableMode(): void {
@@ -571,7 +576,18 @@ export function openProcessStoreHandle(
 
 export function db(writable = false): Database {
   if (databaseAccess.active()) {
-    if (writable) throw new Error('refusing a write from a read-only command')
+    if (writable) {
+      throw new RefusalError(
+        refusal(
+          'database.write-from-read-only-command',
+          'refusing a write from a read-only command',
+          {
+            kind: 'edit',
+            text: 'run the write from a command that opens the store writable, not from one registered read-only',
+          },
+        ),
+      )
+    }
     return commandReadOnlyDatabase()
   }
   return defaultDatabase(writable)

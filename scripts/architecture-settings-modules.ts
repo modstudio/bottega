@@ -102,6 +102,8 @@ export const settingsModules: SettingsModule[] = [
   ]),
   module('orchestrator/src/config/config-write-verification.ts', [
     '../../../shared/config-client.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/config/config-entry-policy.ts', [
     '../../../shared/brand.ts',

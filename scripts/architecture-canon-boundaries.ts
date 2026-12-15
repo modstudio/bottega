@@ -191,7 +191,9 @@ export const canonMirrorDecisionBoundarySpecs: ImportBoundary[] = [
     allowed: [
       `${source}canon-mirror-revisions.ts`,
       `${source}canon-stored-rows.ts`,
+      'orchestrator/src/refusal-error.ts',
       'orchestrator/src/review-funnel/review-funnel-policy.ts',
+      'shared/refusal.ts',
     ],
     typeOnlyAllowed: [],
     reason: 'Keep hosted mirror prefetch outside the synchronous worktree lock.',
@@ -243,7 +245,7 @@ const canonMirrorBoundarySpecs: ImportBoundary[] = [
   {
     name: 'canon-apply-boundary',
     file: `${source}canon-apply.ts`,
-    allowed: ['node:fs', 'node:path'],
+    allowed: ['node:fs', 'node:path', 'orchestrator/src/refusal-error.ts', 'shared/refusal.ts'],
     typeOnlyAllowed: [`${source}canon-hydrate.ts`],
     reason: 'Keep hydration file writes independent of stores, commands, runs, and transports.',
   },
@@ -397,7 +399,9 @@ const userCanonBoundarySpecs: ImportBoundary[] = [
       'node:path',
       'shared/brand.ts',
       'shared/canon-frontmatter.ts',
+      'shared/refusal.ts',
       'shared/user-canon-home.ts',
+      'orchestrator/src/refusal-error.ts',
       `${source}canon-budget.ts`,
     ],
     typeOnlyAllowed: [],

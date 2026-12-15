@@ -20,6 +20,7 @@ import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { BoundExceededError } from '../../../shared/call-budgets.ts'
 import type { DistributionManifest } from '../../../shared/distribution-manifest.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import {
   DEFAULT_RELEASE_DOWNLOAD_ROOT,
   DOWNLOAD_BASE_URL_ENV,
@@ -34,6 +35,7 @@ import {
 } from '../../../shared/state-directory.ts'
 import { machineUpdateLockHeldEnvironment } from '../../../shared/update-lock.ts'
 import { MACHINE_JOURNAL_SCHEMA, MACHINE_JOURNAL_SCHEMA_VERSION } from '../machine-journal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { withSynchronousDatabaseForMigrationStep } from './db.ts'
 import {
   clearMachineUpdateIntent,
@@ -327,9 +329,12 @@ export async function prepareReleaseUpdate(input: {
   if (!targetName) throw new Error(unsupportedTargetRefusal(process.platform, process.arch))
   const target = realpathSync(process.execPath)
   if (basename(target) !== PLATFORM_SLUG) {
-    throw new Error(
-      `refusing release update: running executable ${target} is not named ${PLATFORM_SLUG}; ` +
-        `run the installed ${PLATFORM_SLUG} binary`,
+    throw new RefusalError(
+      refusal(
+        'database.release-update-executable-misnamed',
+        `refusing release update: running executable ${target} is not named ${PLATFORM_SLUG}`,
+        { kind: 'edit', text: `run the installed ${PLATFORM_SLUG} binary` },
+      ),
     )
   }
   const rootValue = process.env[DOWNLOAD_BASE_URL_ENV] ?? DEFAULT_RELEASE_DOWNLOAD_ROOT

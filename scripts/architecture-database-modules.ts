@@ -83,10 +83,12 @@ export const databaseModules: ArchitectureModule[] = [
     '../../../shared/call-budgets.ts',
     '../../../shared/distribution-manifest.ts',
     '../../../shared/install-root.ts',
+    '../../../shared/refusal.ts',
     '../../../shared/release-artifacts.ts',
     '../../../shared/state-directory.ts',
     '../../../shared/update-lock.ts',
     '../machine-journal.ts',
+    '../refusal-error.ts',
     './db.ts',
     './machine-update-intent.ts',
     './machine-update-recovery.ts',
@@ -209,6 +211,8 @@ export const databaseModules: ArchitectureModule[] = [
   module('orchestrator/src/database/lens-profile-pin-contract-preflight.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
     './migration-compatibility.ts',
   ]),
   module('orchestrator/src/database/migration-backfill-compatibility.ts', [

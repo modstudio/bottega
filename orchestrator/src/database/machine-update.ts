@@ -11,14 +11,18 @@ import {
   resolveInstallationPaths,
   runningInstallationIdentity,
 } from '../../../shared/install-root.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import {
   machineUpdateLockHeldEnvironment,
   withMachineUpdateLock,
 } from '../../../shared/update-lock.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
+
 import { git, targetGitEnvironment } from '../git/git-environment.ts'
 import { returnMainCheckoutToTrunkCommand } from '../project/main-checkout-invariant.ts'
+
 import { projectAt } from '../project/projects.ts'
+import { RefusalError } from '../refusal-error.ts'
 import {
   incomingRequiredRungGuard,
   passReleaseRungUnproved,
@@ -444,9 +448,15 @@ function verifiedLandingBranch(
   if (!branch) throw new Error(`${project.name}: no registered landing branch`)
   const current = runGit(project.path, ['branch', '--show-current']) || '(detached HEAD)'
   if (current !== branch) {
-    throw new Error(
-      `refusing machine update: registered landing branch is ${branch}, but ${project.path} is on ${current}; ` +
-        `run ${returnMainCheckoutToTrunkCommand(project.path, branch)}, then retry`,
+    throw new RefusalError(
+      refusal(
+        'database.machine-update-main-checkout-off-trunk',
+        `refusing machine update: registered landing branch is ${branch}, but ${project.path} is on ${current}`,
+        {
+          kind: 'edit',
+          text: `run ${returnMainCheckoutToTrunkCommand(project.path, branch)}, then retry`,
+        },
+      ),
     )
   }
   return branch
@@ -588,8 +598,12 @@ export async function machineUpdateCommandUnderLock(
 ): Promise<void> {
   if (!existsSync(DB_PATH)) throw new Error(missingDatabaseMessage())
   if (!deps.authorityRefusal && DATABASE_RESOLUTION().method === 'BOTTEGA_ORCHESTRATOR_DB') {
-    throw new Error(
-      `refusing machine update through BOTTEGA_ORCHESTRATOR_DB; run it from the main checkout without the override`,
+    throw new RefusalError(
+      refusal(
+        'database.machine-update-database-override',
+        'refusing machine update through BOTTEGA_ORCHESTRATOR_DB',
+        { kind: 'edit', text: 'run it from the main checkout without the override' },
+      ),
     )
   }
   const authorityRefusal = (deps.authorityRefusal ?? migrationAuthorityRefusal)()

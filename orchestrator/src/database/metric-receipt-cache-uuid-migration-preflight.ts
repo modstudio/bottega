@@ -1,5 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 
 /** Refuse a UUID-key rebuild that would drop or merge an invalid metric identity. */
 function invalidMetricIdentityDays(database: Database): string[] {
@@ -24,8 +26,14 @@ function invalidMetricIdentityDays(database: Database): string[] {
 export function assertMetricIdentities(database: Database): void {
   const days = invalidMetricIdentityDays(database)
   if (!days.length) return
-  throw new Error(
-    `refusing metric/receipt cache UUID-key migration: metric.day is NULL or empty, or metric.record_id is NULL, empty, or duplicate for days [${days.join(',')}]\n` +
-      `cleared by: repair the named metric identities, then run \`${PLATFORM_SLUG} machine migrate\``,
+  throw new RefusalError(
+    refusal(
+      'database.metric-receipt-cache-identities-invalid',
+      `refusing metric/receipt cache UUID-key migration: metric.day is NULL or empty, or metric.record_id is NULL, empty, or duplicate for days [${days.join(',')}]`,
+      {
+        kind: 'edit',
+        text: `repair the named metric identities, then run \`${PLATFORM_SLUG} machine migrate\``,
+      },
+    ),
   )
 }

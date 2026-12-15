@@ -2,6 +2,8 @@
 /** Applies a validated canon hydration plan to one repository tree. */
 import { lstatSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, relative, resolve, sep } from 'node:path'
+import { refusal } from '../../../shared/refusal.ts'
+import { RefusalError } from '../refusal-error.ts'
 import type { HydrationPlan } from './canon-hydrate.ts'
 
 function statOrNull(path: string): ReturnType<typeof lstatSync> | null {
@@ -27,8 +29,15 @@ function refuseSymlinkedAncestor(root: string, path: string): void {
     const stat = statOrNull(ancestor)
     if (!stat) return
     if (stat.isSymbolicLink()) {
-      throw new Error(
-        `refusing canon hydration through symlinked ancestor for ${path}: ${ancestor}`,
+      throw new RefusalError(
+        refusal(
+          'canon.hydration-symlinked-ancestor',
+          `refusing canon hydration through symlinked ancestor for ${path}: ${ancestor}`,
+          {
+            kind: 'edit',
+            text: `replace the symlink ${ancestor} with a real directory, then run the canon hydration again`,
+          },
+        ),
       )
     }
   }
