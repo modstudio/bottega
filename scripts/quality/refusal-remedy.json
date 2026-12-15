@@ -164,6 +164,9 @@
     "shared/test-git-repository.ts": 1
   },
   "commandCases": {
+    "orchestrator/src/mcp/mcp-connect.ts#connectProjects": {
+      "test": "orchestrator/src/mcp/mcp-connect.test.ts: hosted-only project-relative stdio connect names the registration remedy"
+    },
     "orchestrator/src/machine-sleep/hetzner-client.ts#createHetznerClient": {
       "test": "orchestrator/src/machine-sleep/hetzner-client.test.ts: setting the account token clears the missing-token refusal"
     },

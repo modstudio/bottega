@@ -1,6 +1,7 @@
 // concern: mcp-connect
 /** Serves one declared MCP server over stdio, optionally applying a project tool policy. */
 
+import { homedir } from 'node:os'
 import {
   type AuthProvider,
   type CallToolResult,
@@ -13,12 +14,11 @@ import {
 } from '@modelcontextprotocol/client'
 import { Server } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
-import { homedir } from 'node:os'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { missingMcpConfigMessage } from '../../../shared/mcp-server-resolver.ts'
+import { renderRemedyLine } from '../../../shared/refusal.ts'
 import type { Project } from '../project/projects.ts'
 import { projectByName } from '../project/projects.ts'
-import type { DeclaredMcpOwner } from '../settings/settings-machine-declared-mcp.ts'
 import { isProjectRelativeStdioServer } from './mcp-command.ts'
 import { sanitizeProbeError } from './mcp-probe.ts'
 import {
@@ -41,6 +41,9 @@ import { assertWorkerMcpConnectPolicy, authorizedMcpPolicyTree } from './mcp-wor
 
 const MCP_CONNECT_LIST_TIMEOUT_MS = 8_000
 const MCP_CONNECT_CALL_TIMEOUT_MS = 2 * 60_000
+
+type ResolvedRuntimeMcpServer = Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>
+type RuntimeMcpServerOwner = NonNullable<ResolvedRuntimeMcpServer['owner']>
 
 export type ProjectToolPolicyFacts = {
   policy: ProjectToolPolicy
@@ -223,9 +226,7 @@ export function redactCredentialValues<T>(value: T, secrets: readonly string[]):
   return value
 }
 
-function credentialSecrets(
-  launch: Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>['launch'],
-): string[] {
+function credentialSecrets(launch: ResolvedRuntimeMcpServer['launch']): string[] {
   const values = launch.kind === 'http' ? Object.values(launch.headers) : Object.values(launch.env)
   return values
     .flatMap((value) => [value, ...value.split(/\s+/)])
@@ -293,8 +294,8 @@ function rejectedAuthorizationError(error: unknown, paths: readonly string[]): E
 
 function authProvider(
   path: string,
-  owner: string | DeclaredMcpOwner,
-  read: (path: string, owner: string | DeclaredMcpOwner) => Promise<string | undefined>,
+  owner: string | RuntimeMcpServerOwner,
+  read: (path: string, owner: string | RuntimeMcpServerOwner) => Promise<string | undefined>,
   secrets: string[],
 ): AuthProvider {
   const token = async () => {
@@ -312,9 +313,9 @@ function authProvider(
 }
 
 function launchForTarget(
-  target: Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>,
+  target: ResolvedRuntimeMcpServer,
   cwd: string | undefined,
-  read: (path: string, owner: string | DeclaredMcpOwner) => Promise<string | undefined>,
+  read: (path: string, owner: string | RuntimeMcpServerOwner) => Promise<string | undefined>,
   secrets: string[],
 ): { launch: McpToolListLaunch; authPath: string | null; secretPaths: string[] } {
   if (target.launch.kind === 'stdio') {
@@ -352,7 +353,7 @@ type McpConnectServeHandle = { close(): Promise<void> }
 
 type McpConnectDependencies = {
   resolveTarget(server: string): Promise<RuntimeMcpServerResolution>
-  readConfig(path: string, owner: string | DeclaredMcpOwner): Promise<string | undefined>
+  readConfig(path: string, owner: string | RuntimeMcpServerOwner): Promise<string | undefined>
   projectByName(name: string): McpConnectProject | null
   connect(
     launch: McpToolListLaunch,
@@ -405,7 +406,7 @@ function commandPolicy(options: McpConnectOptions): ProjectToolPolicy | null {
 
 function connectProjects(
   serverName: string,
-  target: Extract<RuntimeMcpServerResolution, { kind: 'resolved' }>,
+  target: ResolvedRuntimeMcpServer,
   options: McpConnectOptions,
   dependencies: McpConnectDependencies,
 ): { policyProject: McpConnectProject | null; cwd: string | undefined } {
@@ -422,7 +423,7 @@ function connectProjects(
   if (target.launch.kind === 'http') return { policyProject, cwd: undefined }
   if (isProjectRelativeStdioServer(target.launch))
     throw new Error(
-      `project ${target.project} is not registered on this machine; its server ${serverName} runs a project-relative command; cleared by: ${PLATFORM_SLUG} project add <path> --name ${target.project}`,
+      `project ${target.project} is not registered on this machine; its server ${serverName} runs a project-relative command; ${renderRemedyLine({ kind: 'command', argv: [PLATFORM_SLUG, 'project', 'add', '<path>', '--name', target.project] })}`,
     )
   const cwd = dependencies.homeDirectory()
   return { policyProject, cwd }
