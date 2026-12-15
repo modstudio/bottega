@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test'
-import { leadingHeading, paneTitle, readingBody, viewedPaneTitle } from './body.ts'
+import {
+  docsBodyTransform,
+  leadingHeading,
+  paneTitle,
+  readingBody,
+  viewedPaneTitle,
+} from './body.ts'
 
 test('the pane shows the body heading as the title and the stored title beneath it', () => {
   expect(paneTitle('Product philosophy: what it is for', '# Product philosophy\n\nText.')).toEqual({
@@ -37,10 +43,19 @@ test('a level-one heading after frontmatter is promoted and removed without remo
     lede: 'Stored canon title',
   })
   expect(readingBody(body)).toBe('---\nform: rule\n---\n\n\nCanon body.\n')
+  const { editable, retained } = docsBodyTransform.split(body)
+  expect(docsBodyTransform.join(editable, retained)).toBe(body)
 })
 
 test('an unclosed frontmatter block is left alone', () => {
   const body = '---\nform: rule\n\n# Not a leading heading\n\nBody.\n'
+
+  expect(leadingHeading(body)).toBeNull()
+  expect(readingBody(body)).toBe(body)
+})
+
+test('a frontmatter-like block after a blank line behaves as ordinary markdown', () => {
+  const body = '\n---\nform: rule\n---\n\n# Later heading\n'
 
   expect(leadingHeading(body)).toBeNull()
   expect(readingBody(body)).toBe(body)

@@ -134,8 +134,7 @@ export async function listPublicRecordDocs(input: {
 }): Promise<PublicRecordDocTreeItem[]> {
   return publicRead(input.url, async (tx) => {
     const rows = await tx`
-      SELECT id, slug, title, CASE WHEN summary IS NULL OR summary !~ '\\S' THEN body END AS body, summary,
-             featured, parent_id, position, updated_at, scope, subject, audiences, kind, form
+      SELECT id, slug, title, body, summary, featured, parent_id, position, updated_at, scope, subject, audiences, kind, form
       FROM doc
       WHERE kind = 'article'
       ORDER BY position, title, id

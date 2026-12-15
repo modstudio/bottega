@@ -2,6 +2,8 @@
  * Body the reading pane feeds to Markdown: a leading level-one ATX heading is
  * dropped so the title above the body is the only one.
  */
+import { leadingFrontmatterEndLine } from '../markdown/headings.ts'
+
 /** The text of a body's leading level-one ATX heading, when it has one. */
 export function leadingHeading(body: string): string | null {
   const lines = body.split('\n')
@@ -12,15 +14,10 @@ export function leadingHeading(body: string): string | null {
 }
 
 function leadingHeadingLineIndex(lines: string[]): number | null {
-  let index = 0
-  while (index < lines.length && lines[index]!.trim() === '') index += 1
-  if (lines[index]?.trim() !== '---') return index
+  const frontmatterEndLine = leadingFrontmatterEndLine(lines)
+  if (frontmatterEndLine === 0 && /^---[ \t]*$/.test(lines[0] ?? '')) return null
 
-  index += 1
-  while (index < lines.length && lines[index]!.trim() !== '---') index += 1
-  if (index === lines.length) return null
-
-  index += 1
+  let index = frontmatterEndLine
   while (index < lines.length && lines[index]!.trim() === '') index += 1
   return index
 }
@@ -59,11 +56,8 @@ function splitLeadingHeading(body: string): {
   if (index === null || first === undefined || !/^#(?!#)[ \t]+/.test(first)) {
     return { beforeHeading: '', prefix: '', rest: body }
   }
-  const firstContent = lines.findIndex((line) => line.trim() !== '')
-  const beforeHeading =
-    lines[firstContent]?.trim() === '---'
-      ? lines.slice(0, index).join('\n') + (index === 0 ? '' : '\n')
-      : ''
+  const frontmatterEndLine = leadingFrontmatterEndLine(lines)
+  const beforeHeading = frontmatterEndLine > 0 ? `${lines.slice(0, index).join('\n')}\n` : ''
   const prefix = lines.slice(0, index + 1).join('\n')
   return { beforeHeading, prefix, rest: body.slice(prefix.length) }
 }
