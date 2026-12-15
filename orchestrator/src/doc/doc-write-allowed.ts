@@ -390,12 +390,7 @@ function revisionRemedy(
   if (input.scope === 'settings' && input.op !== 'delete' && input.op !== 'restore') {
     return `read the settings, then write them with ${PLATFORM_SLUG} machine settings import ${input.subject === null ? '--user' : `--project ${input.subject}`}`
   }
-  const verb =
-    input.op === 'delete'
-      ? 'rm'
-      : input.op === 'consume'
-        ? 'consume'
-        : 'set'
+  const verb = input.op === 'delete' ? 'rm' : input.op === 'consume' ? 'consume' : 'set'
   const command =
     input.op === 'restore'
       ? `${PLATFORM_SLUG} doc restore ${input.scope} ${input.subject ?? '-'} ${input.slug} <revision> --reason <reason> --expect ${current}`
