@@ -148,6 +148,14 @@ export const databaseModules: ArchitectureModule[] = [
     '../../../shared/embedded-assets.ts',
     '../../../shared/install-root.ts',
   ]),
+  module('orchestrator/src/database/machine-config-migration.ts', [
+    'node:fs',
+    'node:path',
+    'node:util',
+    '../../../shared/brand.ts',
+    '../../../shared/config-directory.ts',
+    '../../../shared/machine-config.ts',
+  ]),
   module('orchestrator/src/database/machine-update-intent.ts', [
     'bun:sqlite',
     'node:crypto',

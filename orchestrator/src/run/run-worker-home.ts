@@ -29,7 +29,6 @@ import {
   removeNewSandboxHomeAfterFailure,
 } from '../sandbox/sandbox.ts'
 import {
-  workerSandboxEnvironment,
   workerStateEnvironment,
 } from '../sandbox/worker-sandbox-environment.ts'
 import { prepareWorkerMcpConfig } from '../worktree/worktree-mcp.ts'
@@ -201,7 +200,6 @@ export function workerChildEnvironment(input: {
     {
       ...input.environment,
       ...(input.includeStore ? workerStateEnvironment(input.stateEnvironment) : {}),
-      ...(input.sandbox === 'srt' ? workerSandboxEnvironment() : {}),
     },
     input.includeStore,
     input.runNumber,

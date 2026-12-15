@@ -807,7 +807,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../transport/transport.ts',
   ]),
   module('orchestrator/src/run/run-launch-environment.ts', [
-    '../../../shared/env-source.ts',
     '../agent/agents.ts',
     '../agent/claude-oauth-token.ts',
     '../agent/endpoint-api-key.ts',

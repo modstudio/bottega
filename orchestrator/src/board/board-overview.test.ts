@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test'
-import { CONFIG_HOME_ENV, PLATFORM_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
+import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
 import {
   createMemoryRecordApiClient,
@@ -22,7 +22,6 @@ import type { BoardThreadState } from './board-thread-policy.ts'
 const clock = Date.parse('2026-10-05T12:00:00.000Z')
 const noRecordEnv = {
   [CONFIG_HOME_ENV]: '/definitely-missing-config',
-  [PLATFORM_ENV_FILE_ENV]: '',
 }
 const origin = {
   kind: 'architect',

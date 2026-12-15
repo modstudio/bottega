@@ -327,10 +327,9 @@ export const recordModules = [
     './record-workflow-contract.ts',
   ]),
   module('orchestrator/src/record/record-use.ts', [
-    'node:fs',
-    'node:path',
     '../../../shared/brand.ts',
     '../../../shared/config-directory.ts',
+    '../../../shared/machine-config.ts',
     '../../../shared/record-client-addresses.ts',
   ]),
   module('orchestrator/src/record/record-api-client-paths.ts', [

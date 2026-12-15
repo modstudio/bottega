@@ -22,7 +22,7 @@ import { homedir } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { SandboxRuntimeConfig as LibrarySandboxRuntimeConfig } from '@anthropic-ai/sandbox-runtime'
 import { PLATFORM_SLUG, WORKER_MCP_SERVER_NAME } from '../../../shared/brand.ts'
-import { type ConfigEnvironment, resolveEnvFilePaths } from '../../../shared/config-directory.ts'
+import type { ConfigEnvironment } from '../../../shared/config-directory.ts'
 import { fileBackedSecretPaths } from '../../../shared/file-backed-secret-paths.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
@@ -187,7 +187,6 @@ function protectedDenyPaths(project: Project | null, environment: ConfigEnvironm
   return [
     ...new Set([
       ...mandatorySrtDenyRead(environment),
-      ...readonlyLensOperatorEnvFileDenyPaths(resolveEnvFilePaths(environment)),
       ...readonlyLensLoginKeychainDenyPaths(READONLY_LENS_LOGIN_KEYCHAIN_PATHS.map(expandHome)),
       ...resolveSecretPaths(project),
     ]),
@@ -208,7 +207,6 @@ export function readonlyLensReportInputs(
     denyRead: [...protectedDenyPaths(project, environment), ...socketDenyPaths],
     envFilePaths: readonlyLensOperatorEnvFileDenyPaths([
       expandHome(READONLY_LENS_OPERATOR_ENV_FILE),
-      ...resolveEnvFilePaths(environment),
     ]),
     keychainPaths: readonlyLensLoginKeychainDenyPaths(
       READONLY_LENS_LOGIN_KEYCHAIN_PATHS.map(expandHome),

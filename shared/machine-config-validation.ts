@@ -18,6 +18,8 @@ export type MachineConfigEntry = {
 
 export const warnedMachineConfigMessages = new Set<string>()
 
+export const RETIRED_MACHINE_CONFIG_KEYS = ['refusal.bypass-default'] as const
+
 export function writeWarning(message: string): void {
   process.stderr.write(`${message}\n`)
 }
@@ -34,6 +36,18 @@ function warnUnknownMachineKey(
   warn(
     `machine config ${path}: ignoring unknown key ${key}; a newer ${PLATFORM_SLUG} may have written it`,
   )
+}
+
+function warnRetiredMachineKey(
+  path: string,
+  key: string,
+  warn: (message: string) => void,
+  warned: Set<string>,
+): void {
+  const warningKey = `retired:${path}:${key}`
+  if (warned.has(warningKey)) return
+  warned.add(warningKey)
+  warn(`machine config ${path}: ignoring retired key ${key}; the next write will remove it`)
 }
 
 const permissionRuleSchema = z
@@ -85,6 +99,10 @@ function validatedChildTable(
         ),
       )
     }
+    return null
+  }
+  if ((RETIRED_MACHINE_CONFIG_KEYS as readonly string[]).includes(key)) {
+    warnRetiredMachineKey(path, key, warn, warned)
     return null
   }
   if (!known.some((candidate) => candidate.startsWith(`${key}.`))) {
@@ -234,7 +252,7 @@ export function validateFile(
       ),
     )
   }
-  const known = Object.keys(table)
+  const known = [...Object.keys(table), ...RETIRED_MACHINE_CONFIG_KEYS]
   const visit = (value: Record<string, unknown>, prefix = ''): void => {
     for (const [name, child] of Object.entries(value)) {
       const key = prefix ? `${prefix}.${name}` : name

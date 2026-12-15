@@ -12,7 +12,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { classifyCaller } from '../../../shared/caller-classification.ts'
-import { PLATFORM_ENV_FILE_ENV } from '../../../shared/config-directory.ts'
 import {
   HUB_DATABASE_ENV,
   resolveHubDatabase,
@@ -88,7 +87,7 @@ test('a writer gets cwd-discovered MCP configuration and a reader does not', () 
 
 const grokAgent = { name: 'grok', harness: 'grok' } as Agent
 
-test('the shared worker child shaper pins state, disables the platform env file and classifies the caller', () => {
+test('the shared worker child shaper pins state and classifies the caller', () => {
   const environment = workerChildEnvironment({
     agent: grokAgent,
     sandbox: 'srt',
@@ -101,7 +100,6 @@ test('the shared worker child shaper pins state, disables the platform env file 
   })
   expect(classifyCaller(environment)).toEqual({ kind: 'worker' })
   expect(environment.BOTTEGA_HUB_DB).toBe('/fixture/hub.db')
-  expect(environment[PLATFORM_ENV_FILE_ENV]).toBe('')
 })
 
 test('Grok launch scopes only a reader home while leaving a writer direct', async () => {

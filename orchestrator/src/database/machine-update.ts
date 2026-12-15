@@ -38,6 +38,7 @@ import {
   requiredLocalStoreJournalPositions,
   writeMachineUpdateIntent,
 } from './machine-update-intent.ts'
+import { migrateRetiredMachineConfiguration } from './machine-config-migration.ts'
 import {
   decideMachineUpdateRecovery,
   type StoreJournalPositions,
@@ -593,6 +594,7 @@ export async function machineUpdateCommandUnderLock(
   }
   const authorityRefusal = (deps.authorityRefusal ?? migrationAuthorityRefusal)()
   if (authorityRefusal) throw new Error(authorityRefusal)
+  migrateRetiredMachineConfiguration(presentation)
   const identity = deps.identity ?? runningInstallationIdentity(import.meta.dir, process.env)
   recoverAbandonedMachineUpdate(
     presentation,

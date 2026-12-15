@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startBounded, startBoundedSync } from '../../../shared/bounded-process.ts'
 import { FROZEN_STATE_NAMES, PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { resolveEnvFilePaths } from '../../../shared/config-directory.ts'
 import { bottegaEntryArgv } from '../../../shared/self-spawn.ts'
 import { releaseRunFailoverAttempts } from '../close/close-out.ts'
 import { ISSUE_WORKER_SCHEMA, type IssueWorkerReply } from '../contract/contract.ts'
@@ -376,7 +375,7 @@ async function shell(
     sandboxHome: input.sandboxHome,
     path: process.env.PATH ?? '/usr/bin:/bin',
     lang: process.env.LANG ?? 'C.UTF-8',
-    operatorEnvPaths: resolveEnvFilePaths(process.env),
+    operatorEnvPaths: [],
     secretPaths: resolveSecretPaths(input.project),
     workerEnvironment: input.workerEnvironment,
   })

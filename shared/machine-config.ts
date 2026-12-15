@@ -27,6 +27,7 @@ import {
   type MachineConfigEntry,
   machineIdNotUuidMessage,
   machineValueInvalidMessage,
+  RETIRED_MACHINE_CONFIG_KEYS,
   validateFile,
   valueSchema,
   warnedMachineConfigMessages,
@@ -452,11 +453,12 @@ export type MachinePermissionOperation = 'add' | 'remove' | 'drop' | 'undrop'
 function atomicPatch(
   mutate: (root: Record<string, unknown>) => void,
   env: ConfigEnvironment,
-): void {
+): string[] {
   const path = machineConfigPath(env)
   const text = readMachineText(path)
   const parsed = text ? (Bun.TOML.parse(text) as Record<string, unknown>) : {}
   validateFile(MACHINE_CONFIG, parsed, path)
+  const retired = removeRetiredKeys(parsed)
   mutate(parsed)
   validateFile(MACHINE_CONFIG, parsed, path)
   const rendered = patchToml(text, parsed)
@@ -479,6 +481,48 @@ function atomicPatch(
     } catch {}
     throw error
   }
+  return retired
+}
+
+function removeRetiredKeys(root: Record<string, unknown>): string[] {
+  const removed: string[] = []
+  for (const key of RETIRED_MACHINE_CONFIG_KEYS) {
+    const parts = key.split('.')
+    const tables: Record<string, unknown>[] = [root]
+    let table = root
+    let found = true
+    for (const part of parts.slice(0, -1)) {
+      const child = table[part]
+      if (typeof child !== 'object' || child === null || Array.isArray(child)) {
+        found = false
+        break
+      }
+      table = child as Record<string, unknown>
+      tables.push(table)
+    }
+    if (!found || !Object.hasOwn(table, parts.at(-1)!)) continue
+    delete table[parts.at(-1)!]
+    removed.push(key)
+    for (let index = tables.length - 1; index > 0; index--) {
+      if (Object.keys(tables[index]!).length) break
+      delete tables[index - 1]![parts[index - 1]!]
+    }
+  }
+  return removed
+}
+
+/** Remove keys whose machine configuration meaning has been retired. */
+export function removeRetiredMachineConfigKeys(
+  env: ConfigEnvironment = process.env,
+): readonly string[] {
+  const path = machineConfigPath(env)
+  const text = readMachineText(path)
+  const parsed = text ? (Bun.TOML.parse(text) as Record<string, unknown>) : {}
+  validateFile(MACHINE_CONFIG, parsed, path)
+  const removed = removeRetiredKeys(parsed)
+  if (removed.length === 0) return removed
+  atomicPatch(() => {}, env)
+  return removed
 }
 
 export function editMachinePermission(
