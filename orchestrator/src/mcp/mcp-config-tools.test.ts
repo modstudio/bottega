@@ -47,8 +47,8 @@ async function withClient(run: (client: Client) => Promise<void>) {
     }),
     listMachineSettings: () => [],
     listSettings: async () => [],
-    setSetting: async (key, value, requested) => ({
-      home: requested ?? 'machine',
+    setSetting: async (key, value) => ({
+      home: 'machine' as const,
       row: { key, value, scope: 'machine' },
     }),
     hasRecordSession: () => true,

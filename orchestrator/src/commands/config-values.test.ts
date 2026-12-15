@@ -5,7 +5,12 @@ import { join } from 'node:path'
 import { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { CONFIG_HOME_ENV } from '../../../shared/config-directory.ts'
-import { getConfigEntry, setConfigEntry } from '../config/machine-settings.ts'
+import type { ConfigHome, MachineConfigFileEntry } from '../../../shared/machine-config.ts'
+import {
+  type ConfigReadResult,
+  getConfigEntry,
+  setConfigEntry,
+} from '../config/machine-settings.ts'
 import {
   configDeleteCommand,
   parseConfigMigrationMapping,
@@ -124,7 +129,7 @@ function fixture() {
     reach: async () => null,
     stdin: async () => 'https://example.test',
     stdinIsTTY: () => false,
-    environment: { PATH: '/bin' },
+    environment: { PATH: '/bin' } as Record<string, string | undefined>,
     run: async (_argv: readonly string[], env: Record<string, string | undefined>) => {
       expect(env).toEqual({ PATH: '/bin', FIXTURE_URL: 'https://example.test' })
       return 0
@@ -140,21 +145,36 @@ function fixture() {
       settingInputs.push(['delete', ...args.slice(0, 3)])
       return { home: args[1] }
     },
-    getSetting: async (...args: unknown[]) => {
-      settingInputs.push(['get', ...args.slice(0, 2)])
+    getSetting: async (
+      key: string,
+      requested: ConfigHome | undefined,
+    ): Promise<ConfigReadResult> => {
+      settingInputs.push(['get', key, requested])
       return {
-        key: args[0],
+        key,
         value: 'setting-value',
-        home: args[1] ?? 'machine',
+        home: requested ?? 'machine',
         source: 'machine.toml',
         ignoredHostedScopes: [],
       }
     },
-    listMachineSettings: () => [],
+    listMachineSettings: (): MachineConfigFileEntry[] => [],
     listSettings: async () => [],
-    setSetting: async (...args: unknown[]) => {
-      settingInputs.push(['set', ...args.slice(0, 3)])
-      return { home: args[2], row: { key: args[0], value: args[1], scope: args[2] } }
+    setSetting: async (key: string, value: string, requested: ConfigHome | undefined) => {
+      const home = requested ?? 'machine'
+      settingInputs.push(['set', key, value, requested])
+      if (home === 'machine') return { home, row: { key, value, scope: home } }
+      return {
+        home,
+        row: {
+          key,
+          value,
+          scope: home,
+          environment: 'default',
+          rowVersion: 1,
+          updatedAt: new Date(0).toISOString(),
+        },
+      }
     },
     settingWriteAllowed: () => {},
     hasRecordSession: () => true,
