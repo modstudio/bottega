@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type ConfigEnvironment, resolveConfigRoot } from './config-directory.ts'
+import { machineAnchorCommand } from './credential-machine-trust.ts'
 import { readOwnerOnlySecretFile } from './file-backed-secret-paths.ts'
 import { refusal, renderRefusal } from './refusal.ts'
 
@@ -30,7 +31,18 @@ export function readRememberedTrustLogHead(
   if (value === null) return null
   const normalized = value.trim()
   if (!/^[0-9a-f]{64}$/.test(normalized))
-    throw new Error(`refusing remembered trust log head ${path}: contents must be lowercase hex`)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'trust-log-head.not-hex',
+          `refusing remembered trust log head ${path}: contents must be lowercase hex`,
+          {
+            kind: 'edit',
+            text: `restore the file from a backup so it holds 64 lowercase hex characters; removing it weakens the pin, so the user decides whether to remove it and anchors again with \`${machineAnchorCommand('<slug>')}\``,
+          },
+        ),
+      ),
+    )
   return new Uint8Array(Buffer.from(normalized, 'hex'))
 }
 
