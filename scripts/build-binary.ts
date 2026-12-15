@@ -10,6 +10,7 @@ import {
   registerEmbeddedAssets,
 } from '../shared/embedded-assets.ts'
 import { LAUNCHD_TEMPLATE_OWNERS } from '../shared/launchd-owners.ts'
+import { refusal, renderRefusal } from '../shared/refusal.ts'
 import { BINARY_TARGETS, type BinaryTarget } from '../shared/release-artifacts.ts'
 import { sandboxRuntimePayloadPaths } from '../shared/sandbox-runtime-assets.ts'
 import { SYSTEMD_TEMPLATE_DIRECTORY, SYSTEMD_UNIT_SUFFIXES } from '../shared/schedule-policy.ts'
@@ -125,7 +126,13 @@ function targetParts(target: BinaryTarget): {
 export function assertTargetHost(target: BinaryTarget, hostPlatform: NodeJS.Platform): void {
   if (target.startsWith('darwin-') && hostPlatform !== 'darwin') {
     throw new Error(
-      `refusing to build ${target} on ${hostPlatform}: Darwin binaries must be ad-hoc signed on a Darwin host`,
+      renderRefusal(
+        refusal(
+          'build.darwin-target-on-foreign-host',
+          `refusing to build ${target} on ${hostPlatform}: Darwin binaries must be ad-hoc signed on a Darwin host`,
+          { kind: 'edit', text: `build ${target} on a Darwin host` },
+        ),
+      ),
     )
   }
 }

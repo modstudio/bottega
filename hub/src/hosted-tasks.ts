@@ -4,6 +4,7 @@ import { maskHostedTableWrite } from '../../shared/hosted-secret-mask.ts'
 import { bindJsonb } from '../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
 import { MISSING_PROJECT_ID_REMEDY } from '../../shared/record-project-identity.ts'
+import { refusal, renderRefusal } from '../../shared/refusal.ts'
 import { DELETED_ON_HOSTED_RECORD_REASON } from './hosted-delete.ts'
 import { storedHubProjectId } from './hosted-project-identity.ts'
 import { hostedTaskJoin, repairHostedTaskReferences, taskIdFor } from './hosted-task-reference.ts'
@@ -214,7 +215,15 @@ export function confirmCount(
   policy: ConfirmationPolicy,
 ) {
   if ((policy === 'exact-always' || count > 1) && confirmation !== count)
-    throw new Error(`refusing to delete ${count} rows without confirmation count ${count}`)
+    throw new Error(
+      renderRefusal(
+        refusal(
+          'hub.delete-confirmation-count-missing',
+          `refusing to delete ${count} rows without confirmation count ${count}`,
+          { kind: 'edit', text: `pass the confirmation count ${count} with the delete` },
+        ),
+      ),
+    )
 }
 
 type MirrorIdentity = { id: string; spaceId: string; naturalKey: string }

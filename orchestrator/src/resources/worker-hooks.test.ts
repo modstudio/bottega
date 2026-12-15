@@ -115,8 +115,7 @@ test('worker hook installer refuses an unrecognized hook with both remedies', ()
     writeFileSync(installed, '#!/bin/sh\necho custom\n')
 
     expect(() => installWorkerHook(hookDir, 'commit-msg', CURRENT_COMMIT_MSG)).toThrow(
-      `refusing to replace worker commit-msg hook ${installed}: it was not written by orch; ` +
-        `remove ${installed} or run ${PLATFORM_SLUG} run discard <run> for the chain`,
+      `refusing to replace worker commit-msg hook ${installed}: it was not written by orch\nrefusal: worker-hooks.unrecognized-hook\ncleared by: remove ${installed}\ncleared by: run ${PLATFORM_SLUG} run discard <run> for the chain`,
     )
   } finally {
     rmSync(hookDir, { recursive: true, force: true })

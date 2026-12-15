@@ -566,8 +566,10 @@ export const recordModules = [
   module('orchestrator/src/record/outbox-redaction.ts', [
     '../../../shared/brand.ts',
     '../../../shared/record-id.ts',
+    '../../../shared/refusal.ts',
     'bun:sqlite',
     '../database/db.ts',
+    '../refusal-error.ts',
     './outbox-enqueue.ts',
     './outbox-prune-payload.ts',
     './outbox-sanitize.ts',

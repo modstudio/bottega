@@ -3,7 +3,9 @@
 import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
+import { refusal } from '../../../shared/refusal.ts'
 import { nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
+import { RefusalError } from '../refusal-error.ts'
 import { insertOutboxRow } from './outbox-enqueue.ts'
 import { isReleasedOutboxPayload } from './outbox-prune-payload.ts'
 import { sanitizeOutboxPayloadForRules, stringifyOutboxPayload } from './outbox-sanitize.ts'
@@ -61,10 +63,17 @@ function parsePayload(row: SyncedOutboxRow): Record<string, unknown> {
   } catch {
     // The refusal below deliberately omits payload text.
   }
-  throw new Error(
-    `refusing synced outbox redaction: outbox row ${row.id} has an unreadable payload\n` +
-      'invariant: Redaction never reports success for a payload it could not inspect.\n' +
-      `cleared by: repair the stored JSON or retire row ${row.id} with ${PLATFORM_SLUG} record outbox retire orch:${row.id}`,
+  throw new RefusalError(unreadablePayloadRefusal(row.id))
+}
+
+function unreadablePayloadRefusal(id: number) {
+  return refusal(
+    'record.outbox-payload-unreadable',
+    `refusing synced outbox redaction: outbox row ${id} has an unreadable payload; redaction never reports success for a payload it could not inspect`,
+    {
+      kind: 'edit',
+      text: `repair the stored JSON or retire row ${id} with ${PLATFORM_SLUG} record outbox retire orch:${id}`,
+    },
   )
 }
 

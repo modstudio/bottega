@@ -1,9 +1,11 @@
 import { hubMcpModuleSpecs } from './architecture-hub-mcp-modules.ts'
+import { hubRefusalModuleSpecs } from './architecture-hub-refusal-modules.ts'
 import { noteEvaluationModuleSpecs } from './architecture-note-evaluation-modules.ts'
 
 export const hubModuleSpecs = [
   ...noteEvaluationModuleSpecs,
   ...hubMcpModuleSpecs,
+  ...hubRefusalModuleSpecs,
   {
     file: 'hub/src/orch-view.ts',
     allowed: [

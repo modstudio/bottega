@@ -432,7 +432,10 @@ const declaredModules: ArchitectureModule[] = [
     '../evidence/evidence-query.ts',
     '../resources/resource-claims.ts',
   ]),
-  module('orchestrator/src/runtime/calibration-port.ts', []),
+  module('orchestrator/src/runtime/calibration-port.ts', [
+    '../../../shared/refusal.ts',
+    '../refusal-error.ts',
+  ]),
   module('orchestrator/src/agent/capabilities.ts', []),
   module('orchestrator/src/agent/worker-launch-env.ts', []),
   module('orchestrator/src/agent/cli-version.ts', [
@@ -564,7 +567,9 @@ const declaredModules: ArchitectureModule[] = [
   ]),
   module('orchestrator/src/resources/worker-hooks.ts', [
     '../../../shared/brand.ts',
+    '../../../shared/refusal.ts',
     '../../../shared/self-spawn.ts',
+    '../refusal-error.ts',
   ]),
   module('orchestrator/src/reclaim/orphan-process-reclaim.ts', [
     '../../../shared/brand.ts',
