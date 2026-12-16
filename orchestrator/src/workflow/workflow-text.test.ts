@@ -145,9 +145,9 @@ describe('workflow text decisions', () => {
 
   test('attachment token redaction preserves surrounding and Unicode text', () => {
     const replacement = '[omitted]'
-    expect(redactWorkflowTextAttachmentTokens(`before ${attachmentToken()} after`, replacement)).toBe(
-      `before ${replacement} after`,
-    )
+    expect(
+      redactWorkflowTextAttachmentTokens(`before ${attachmentToken()} after`, replacement),
+    ).toBe(`before ${replacement} after`)
     expect(redactWorkflowTextAttachmentTokens(`İİ ${attachmentToken()} end`, replacement)).toBe(
       `İİ ${replacement} end`,
     )
