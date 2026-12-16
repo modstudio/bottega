@@ -1304,6 +1304,15 @@
     "status": 500
   },
   {
+    "sample": "record.listLifecycleResources",
+    "method": "GET",
+    "path": "/v1/lifecycle/changes/01990000-0000-7000-8000-000000000001/resources",
+    "query": [["limit", "100"]],
+    "body": null,
+    "recordSpace": true,
+    "status": 500
+  },
+  {
     "sample": "record.listOutsideBlocks",
     "method": "GET",
     "path": "/v1/outside-blocks",
@@ -2336,6 +2345,38 @@
       "stage": "open",
       "attempt": 1,
       "status": "running"
+    },
+    "recordSpace": true,
+    "status": 500
+  },
+  {
+    "sample": "record.writeLifecycleResourceIntent",
+    "method": "POST",
+    "path": "/v1/lifecycle/changes/01990000-0000-7000-8000-000000000001/resources",
+    "query": [],
+    "body": {
+      "session": "sample-session",
+      "epoch": 1,
+      "machine": "sample-machine",
+      "kind": "tree",
+      "path": "/sample/tree",
+      "branch": "DEV-1-orch-sample",
+      "desired": "present",
+      "observed": "unknown"
+    },
+    "recordSpace": true,
+    "status": 500
+  },
+  {
+    "sample": "record.writeLifecycleResourceObservation",
+    "method": "POST",
+    "path": "/v1/lifecycle/resources/01990000-0000-7000-8000-000000000001/observation",
+    "query": [],
+    "body": {
+      "session": "sample-session",
+      "epoch": 1,
+      "machine": "sample-machine",
+      "observed": "present"
     },
     "recordSpace": true,
     "status": 500
