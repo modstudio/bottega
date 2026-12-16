@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
-import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
+import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { closeOutRun } from './close-out.ts'
 
 test('worktree settlement records the close-out caller', async () => {

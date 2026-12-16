@@ -830,16 +830,16 @@ async function executeForcedReclaim(input: {
   if (liveRefusal) throw new LiveClaimRemovalError(liveRefusal)
   if (initial.decision.kind !== 'release' && initial.decision.kind !== 'archive-then-release')
     throw new Error('reason' in initial.decision ? initial.decision.reason : 'reclaim refused')
-  const tip = input.row.tree.branch
-    ? branchTip(input.row.projectPath, input.row.tree.branch)
-    : null
+  const tip = input.row.tree.branch ? branchTip(input.row.projectPath, input.row.tree.branch) : null
   const result = await teardownChangeTree({
     decision: initial.decision,
     ports: forcedTeardownPorts({ ...input, tip, forceDecision }),
   })
   if (result.kind === 'released') return
   const detail = 'decision' in result ? result.decision : result.message
-  throw new Error(typeof detail === 'string' ? detail : 'reason' in detail ? detail.reason : detail.kind)
+  throw new Error(
+    typeof detail === 'string' ? detail : 'reason' in detail ? detail.reason : detail.kind,
+  )
 }
 
 export async function reclaimMachineChangeTree(selector: string): Promise<void> {

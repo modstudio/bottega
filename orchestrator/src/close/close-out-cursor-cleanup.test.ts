@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import {
   createMemoryRecordApiClient,
@@ -12,6 +11,7 @@ import {
   db,
   withSynchronousDatabaseForMigrationStep,
 } from '../database/db.ts'
+import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { closeOutRun } from './close-out.ts'
 import { prepareCloseOut, prepareCursorWorktreeClear } from './close-out-preparation.ts'
 
@@ -105,7 +105,11 @@ test('tree removal reports a cursor cleanup failure without changing the absent 
   installRecordApiClient(taskFlowClient)
 
   try {
-    const result = await closeOutRun(id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'operator-removal', taskFlowClient })
+    const result = await closeOutRun(id, {
+      releaseChangeTree: unmatchedChangeTreeRelease,
+      intent: 'operator-removal',
+      taskFlowClient,
+    })
 
     expect(result).toMatchObject({
       outcome: 'absent',
