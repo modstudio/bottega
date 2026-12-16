@@ -1,0 +1,195 @@
+import { describe, expect, test } from 'bun:test'
+import type {
+  LifecycleChangeRecord,
+  LifecycleResourceRecord,
+} from '../../../shared/lifecycle-contract.ts'
+import {
+  type ChangeTreeCreatePorts,
+  createChangeTree,
+  isGitLockFailure,
+} from './change-tree-create.ts'
+import { treeIdentity } from './tree-identity.ts'
+
+const change: LifecycleChangeRecord = {
+  id: '01990000-0000-7000-8000-000000002908',
+  projectId: crypto.randomUUID(),
+  taskKey: 'DEV-2908',
+  attempt: 1,
+  mode: 'default',
+  currentStage: null,
+  outcome: null,
+  ownerSession: 'session',
+  ownerMachine: 'machine',
+  leaseUntil: '2026-12-16T02:00:00.000Z',
+  epoch: 2,
+  createdAt: '2026-12-16T01:00:00.000Z',
+  updatedAt: '2026-12-16T01:00:00.000Z',
+}
+const identity = treeIdentity(change, { path: '/repo', branchTemplate: '{key}-orch-{id}' })
+const resource: LifecycleResourceRecord = {
+  id: crypto.randomUUID(),
+  changeId: change.id,
+  parentId: null,
+  machine: 'machine',
+  kind: 'tree',
+  path: identity.path,
+  branch: identity.branch,
+  desired: 'present',
+  observed: 'unknown',
+  observedAt: null,
+  epoch: change.epoch,
+  undo: null,
+  createdAt: change.createdAt,
+  updatedAt: change.updatedAt,
+}
+
+function fixture(initial: 'absent' | 'present' = 'absent') {
+  const events: string[] = []
+  let observed = initial === 'present'
+  let lockHeld = false
+  const ports: ChangeTreeCreatePorts = {
+    readAttempts: async () => [],
+    writeAttempt: async (input) => void events.push(`attempt:${input.attempt}:${input.status}`),
+    recordIntent: async () => {
+      events.push('intent')
+      return resource
+    },
+    recordObservation: async () => {
+      events.push('observe')
+      return { ...resource, observed: 'present' }
+    },
+    resolveBase: async () => {
+      events.push('base')
+      return { base: 'origin/main' }
+    },
+    inspect: async () =>
+      observed ? { branch: identity.branch, locked: true, lockReason: identity.lockReason } : null,
+    withCreateLock: (run) => {
+      lockHeld = true
+      events.push('lock:start')
+      try {
+        return run()
+      } finally {
+        events.push('lock:end')
+        lockHeld = false
+        events.push('contention')
+      }
+    },
+    add: () => {
+      events.push('git')
+      observed = true
+    },
+    relock: () => events.push('relock'),
+    provision: async () => void events.push(`provision:${lockHeld}`),
+    sleep: async () => {},
+  }
+  return { events, ports }
+}
+
+describe('createChangeTree', () => {
+  test('recognizes git lock paths in real error messages only', () => {
+    expect(
+      isGitLockFailure(
+        "fatal: cannot lock ref 'refs/heads/probe': Unable to create '/x/.git/refs/heads/probe.lock': File exists.",
+      ),
+    ).toBe(true)
+    expect(isGitLockFailure("fatal: Unable to create '/x/.git/index.lock': File exists.")).toBe(
+      true,
+    )
+    expect(isGitLockFailure("fatal: invalid reference: 'missing'")).toBe(false)
+  })
+
+  test('records intent before git and holds the create lock only for git', async () => {
+    const { events, ports } = fixture()
+    await createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    })
+    expect(events).toEqual([
+      'attempt:1:running',
+      'intent',
+      'base',
+      'lock:start',
+      'git',
+      'lock:end',
+      'contention',
+      'provision:false',
+      'observe',
+      'attempt:1:done',
+    ])
+  })
+
+  test('adopts a matching killed-writer tree without running git', async () => {
+    const { events, ports } = fixture('present')
+    await createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: true,
+      ports,
+    })
+    expect(events).not.toContain('git')
+    expect(events).toContain('provision:false')
+  })
+
+  test('re-locks an older-epoch tree and provisions it without adding it again', async () => {
+    const { events, ports } = fixture('present')
+    let reason = identity.lockReason.replace(/e\d+$/, 'e1')
+    ports.inspect = async () => ({ branch: identity.branch, locked: true, lockReason: reason })
+    ports.relock = () => {
+      events.push('relock')
+      reason = identity.lockReason
+    }
+    await createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: true,
+      ports,
+    })
+    expect(events).toContain('relock')
+    expect(events).not.toContain('git')
+  })
+
+  test('uses the next provision attempt and leaves a failed prior attempt untouched', async () => {
+    const { events, ports } = fixture()
+    ports.readAttempts = async () => [
+      {
+        id: crypto.randomUUID(),
+        changeId: change.id,
+        stage: 'provision',
+        attempt: 1,
+        status: 'failed',
+        epoch: 1,
+        outputs: null,
+        error: 'killed',
+        remedy: null,
+        idempotencyKey: null,
+        waitName: null,
+        waitPayload: null,
+        startedAt: change.createdAt,
+        endedAt: change.updatedAt,
+        createdAt: change.createdAt,
+        updatedAt: change.updatedAt,
+      },
+    ]
+    await createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    })
+    expect(events.filter((event) => event.startsWith('attempt:'))).toEqual([
+      'attempt:2:running',
+      'attempt:2:done',
+    ])
+  })
+})

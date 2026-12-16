@@ -161,6 +161,11 @@ export function worktreeListPorcelain(repoRoot: string): string {
   return git(['worktree', 'list', '--porcelain'], repoRoot)
 }
 
+/** Read the NUL-delimited stable worktree inventory used by lifecycle adoption. */
+export function worktreeListPorcelainZ(repoRoot: string): string {
+  return git(['worktree', 'list', '--porcelain', '-z'], repoRoot)
+}
+
 /** Same, but a failure is an answer rather than an error. */
 function gitOk(
   args: string[],

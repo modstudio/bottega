@@ -160,6 +160,12 @@
     "cursor": "after"
   },
   {
+    "route": "GET /v1/lifecycle/changes/:id/resources",
+    "kind": "list",
+    "cap": "LIFECYCLE_RESOURCES_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  {
     "route": "GET /v1/moderation/hidden",
     "kind": "unbounded",
     "reason": "legacy moderation list has no paging contract"

@@ -1,18 +1,22 @@
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
-import type { LifecycleChangeRecord } from './record-lifecycle.ts'
+import type { LifecycleResourceWriteResult } from './record-lifecycle.ts'
 
 const contractRoutes = [
   'GET /v1/lifecycle/changes',
   'GET /v1/lifecycle/changes/:id',
   'GET /v1/lifecycle/changes/:id/attempts',
+  'GET /v1/lifecycle/changes/:id/resources',
   'POST /v1/lifecycle/changes',
   'POST /v1/lifecycle/changes/:id/attempts',
+  'POST /v1/lifecycle/changes/:id/resources',
   'POST /v1/lifecycle/changes/:id/lease',
   'POST /v1/lifecycle/changes/:id/lease/release',
   'POST /v1/lifecycle/changes/:id/lease/renew',
+  'POST /v1/lifecycle/resources/:id/observation',
 ] as const
 
 const changeId = crypto.randomUUID()
@@ -39,7 +43,11 @@ type MutationMethod =
   | 'releaseLifecycleLease'
   | 'writeLifecycleAttempt'
 
-function app(stale = false, failureMethod?: MutationMethod) {
+function app(
+  stale = false,
+  failureMethod?: MutationMethod,
+  observationResult: LifecycleResourceWriteResult = { kind: 'fenced' },
+) {
   const app = new Hono()
   let listedSpace = ''
   registerRecordLifecycleRoutes(
@@ -52,6 +60,7 @@ function app(stale = false, failureMethod?: MutationMethod) {
       },
       getLifecycleChange: async () => change,
       listLifecycleAttempts: async () => [],
+      listLifecycleResources: async () => [],
       takeLifecycleLease: async () => {
         if (failureMethod === 'takeLifecycleLease') throw new Error('database unavailable')
         return stale ? null : { epoch: 1, leaseUntil: change.leaseUntil }
@@ -68,6 +77,8 @@ function app(stale = false, failureMethod?: MutationMethod) {
         if (failureMethod === 'writeLifecycleAttempt') throw new Error('database unavailable')
         return null
       },
+      writeLifecycleResourceIntent: async () => ({ kind: 'fenced' }),
+      writeLifecycleResourceObservation: async () => observationResult,
     },
     {
       scope: () => ({
@@ -86,6 +97,9 @@ function app(stale = false, failureMethod?: MutationMethod) {
 
 test('lifecycle routes keep reads bounded and tenant scoped', async () => {
   const fixture = app()
+  expect(fixture.app.routes.map(({ method, path }) => `${method} ${path}`)).toEqual(
+    expect.arrayContaining([...contractRoutes]),
+  )
   const list = await fixture.app.request(`/v1/lifecycle/changes?projectId=${projectId}&limit=1`)
   expect(list.status).toBe(200)
   expect(fixture.listedSpace()).toBe('space-a')
@@ -124,7 +138,29 @@ test('lifecycle writes expose every route and stale fencing returns the show rem
       remedy: `${PLATFORM_SLUG} change show DEV-2906`,
     })
   }
-  expect(contractRoutes).toHaveLength(8)
+})
+
+test('an unseen lifecycle resource observation returns a coded not-found refusal', async () => {
+  const fixture = app(false, undefined, { kind: 'not-found' })
+  const response = await fixture.app.request(
+    `/v1/lifecycle/resources/${crypto.randomUUID()}/observation`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: 'session',
+        epoch: 1,
+        machine: 'machine',
+        observed: 'present',
+      }),
+    },
+  )
+  expect(response.status).toBe(404)
+  expect(await response.json()).toEqual({
+    error: 'lifecycle resource is not visible in this space',
+    code: 'lifecycle_resource_not_found',
+    remedy: `resource is not visible in this space; re-read the owning change with ${PLATFORM_NAME} change show <task>`,
+  })
 })
 
 test('lifecycle mutation routes map database failures through writeError', async () => {

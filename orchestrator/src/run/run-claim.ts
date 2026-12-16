@@ -11,14 +11,12 @@ import { dirname, join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import type { Agent } from '../agent/agents.ts'
-import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import type { TaskBranchCandidate } from '../branch/task-branch.ts'
 import type { Pack } from '../canon/canon.ts'
 import { readStrictCodexSchema } from '../contract/codex-schema.ts'
 import { replyFileInstruction, TEXT_REPLY_SCHEMA } from '../contract/contract.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
 import type { ReviewLensInputStatuses } from '../database/review-lens-input-artifact.ts'
-import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { retargetRepositoryPromptForDispatch } from '../dispatch/prompt-retarget.ts'
 import { appendRunEvent, recordRunWarning } from '../events.ts'
 import { checkoutAliases, realpathOrSpelled } from '../git/checkout-identity.ts'
@@ -48,18 +46,12 @@ import { confinedLaunchCwd as decideCwd } from '../sandbox/confined-launch-cwd.t
 import { type KeepTreeExemption, recordedKeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import { writerTreeBaseRef } from '../worktree/trunk-base-choice.ts'
 import { createWorkerWorktree, worktreeExists } from '../worktree/worktree.ts'
-import {
-  assertCallerAncestry,
-  type CarriedWorkingState,
-  carryWorkingState,
-  shouldAssertCallerAncestry,
-} from '../worktree/worktree-caller.ts'
+import type { CarriedWorkingState } from '../worktree/worktree-caller.ts'
 import {
   createIsolatedWorkerDirectory,
   type prepareWorkerMcpConfig,
 } from '../worktree/worktree-mcp.ts'
 import { toolFor } from '../worktree/worktree-preflight.ts'
-import { removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { heldLandingTreeRefusal } from './held-branch-remedy.ts'
@@ -72,6 +64,13 @@ import {
   writeDispatchState,
   writeGeneratedSchema,
 } from './run-artifacts.ts'
+import {
+  changeTreeClaimProject,
+  changeTreeOptions,
+  chooseRunTree,
+  claimRunChangeTree,
+  finishClaimedRunTree,
+} from './run-change-tree-claim.ts'
 import { executorClaimFacts, installExecutorPushGuard } from './run-claim-executor.ts'
 import { admitFreshRepositoryRun, type HostCapacityWaitDeps } from './run-claim-host-capacity.ts'
 import type { RunWorkflowBinding } from './run-claim-inheritance.ts'
@@ -103,7 +102,7 @@ import { carriedRefusalFailure } from './run-prelaunch-refusal.ts'
 import { errorTail } from './run-process.ts'
 import { recordRunPrompt } from './run-prompt-record.ts'
 import { readOnlyWorktreeStepRecorder, recordRunWorktree } from './run-resource-step-recording.ts'
-import { prepareResumeBranchIfNeeded, restoreResumeIfNeeded } from './run-resume-claim.ts'
+import { prepareResumeBranchIfNeeded } from './run-resume-claim.ts'
 import { claimIdentity, resumeFacts } from './run-resume-kind.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
 import { assertRetryRootWorkspace } from './run-retry-claim.ts'
@@ -617,6 +616,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
    * writes it terminal, so the failure is recorded rather than silent.
    */
   let worktree: Worktree | null = opts.resume?.worktree ?? null
+  let lifecycleChangeId: string | null = null
   let carried: CarriedWorkingState | null = null
   let isolatedCwd: string | null = null
   let removeIsolatedCwd: (() => void) | null = null
@@ -726,89 +726,87 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
             }),
           )
         const callerProject = projectAt(callerCwd)
-        worktree = withReaderCreationLocks(input, claim.id, repoRoot, (sharingOptions) => {
-          assertBranchHasNoAliveOwner({
-            branch: existingBranch,
-            conversationRootId: resumePlan?.rootId ?? claim.id,
-            projectId: runProjectRecordId,
-          })
-          prepareResumeBranchIfNeeded(repoRoot, resumePlan)
-          // The PROJECT owns its worktrees. A bare `git worktree add` here would
-          // produce a directory with no .env, no vendor and no database, in which
-          // every test the worker runs is meaningless and green. The isolation
-          // module selects the declared lifecycle or Git fallback as one operation.
-          const created = createWorkerWorktree({
-            tool: creationTool,
-            cwd: callerCwd,
-            mainProjectPath: callerProject?.path ?? repoRoot,
+        const finishCreated = (created: Worktree): Worktree => {
+          const finished = finishClaimedRunTree({
+            created,
+            resumePlan,
             runId: claim.id,
-            writes: writesJob,
-            readOnlyBase: readOnlyBase!,
-            seed,
-            key: opts.key,
-            baseRef:
-              resumeCreation.baseRef ??
-              reviewTarget?.commit ??
-              opts.base ??
-              (writesJob && !resolvedTaskBranch
-                ? writerTreeBaseRef(creationTool, callerCwd, repoRoot, Boolean(opts.carry))
-                : undefined),
-            record: recordWorktree,
-            recordPending: worktreeSteps.recordPending,
-            detached: Boolean(reviewTarget),
-            existingBranch: resumeCreation.existingBranch ?? resolvedTaskBranch?.branch,
-            existingBranchTip: resumeCreation.existingBranchTip ?? resolvedTaskBranch?.tip,
-            recordRecipeResource,
-            claimRecipePort: claimRecipeServePort,
-            mainStackConsumers: callerProject?.settings.mainStack?.consumers,
-            mainStackRequiredServices: callerProject?.settings.mainStack?.requiredServices,
-            mainStackProject: callerProject ?? undefined,
-            provisionTimeoutMs: timeoutMs,
-            ...sharingOptions,
+            callerCwd,
+            options: opts,
+            resolvedTaskBranch,
+            reviewTarget,
           })
-          const restored = restoreResumeIfNeeded(created, resumePlan, claim.id)
-          const current = db().query('SELECT status FROM run WHERE record_id=?').get(claim.id) as {
-            status: string
-          }
-          if (current.status === 'stopped') {
-            const cleanup = removeFor(restored, restored.repoRoot, false, false, claim.id)
-            settleCreateTimeBranchCleanup(restored, claim.id)
-            if (cleanup.removed)
-              db().query('UPDATE run SET worktree=NULL WHERE record_id=?').run(claim.id)
-            throw new Error(
-              `run ${claim.id} was stopped during worktree creation; cleanup: ` +
-                `${cleanup.removed ? 'removed' : cleanup.detail}`,
-            )
-          }
-          try {
-            // Carry only by request; resumes and explicit reviews have their own ancestry.
-            if (
-              shouldAssertCallerAncestry(Boolean(opts.carry), Boolean(resumePlan)) &&
-              !resolvedTaskBranch &&
-              (!reviewTarget || opts.carry) &&
-              !namesRecordedRunTree({
-                cwd: callerCwd,
-                explicitCwd: opts.cwd !== undefined,
-                base: opts.base,
-                resume: opts.resume,
+          carried = finished.carried
+          return finished.worktree
+        }
+        const changeProject = changeTreeClaimProject(writesJob, callerProject)
+        worktree = await chooseRunTree(
+          changeProject,
+          launchKey,
+          async (changeProject, changeLaunchKey) => {
+            const claimedTree = await claimRunChangeTree({
+              project: changeProject,
+              launchKey: changeLaunchKey,
+              callerCwd,
+              repoRoot,
+              tool: creationTool,
+              ...changeTreeOptions(resumeCreation, reviewTarget, opts, resolvedTaskBranch),
+              branchOwnerCandidate: existingBranch,
+              runId: claim.id,
+              conversationRootId: resumePlan?.rootId ?? claim.id,
+              runProjectId: runProjectRecordId,
+              prepareBranch: () => prepareResumeBranchIfNeeded(repoRoot, resumePlan),
+              record: recordWorktree,
+              recordRecipeResource,
+              claimRecipePort: claimRecipeServePort,
+            })
+            lifecycleChangeId = claimedTree.changeId
+            return finishCreated(claimedTree.worktree)
+          },
+          () =>
+            withReaderCreationLocks(input, claim.id, repoRoot, (sharingOptions) => {
+              assertBranchHasNoAliveOwner({
+                branch: existingBranch,
+                conversationRootId: resumePlan?.rootId ?? claim.id,
+                projectId: runProjectRecordId,
               })
-            ) {
-              assertCallerAncestry(callerCwd, restored)
-            }
-            carried =
-              opts.carry && !resumePlan
-                ? carryWorkingState(callerCwd, restored)
-                : { base: restored.base, tracked: [], untracked: [] }
-          } catch (e) {
-            const cleanup = removeFor(restored, restored.repoRoot, false, false, claim.id)
-            settleCreateTimeBranchCleanup(restored, claim.id)
-            throw new Error(
-              `${String((e as Error)?.message ?? e)}\n` +
-                `incomplete worktree cleanup: ${cleanup.removed ? 'removed' : cleanup.detail}`,
-            )
-          }
-          return restored
-        })
+              prepareResumeBranchIfNeeded(repoRoot, resumePlan)
+              // The PROJECT owns its worktrees. A bare `git worktree add` here would
+              // produce a directory with no .env, no vendor and no database, in which
+              // every test the worker runs is meaningless and green. The isolation
+              // module selects the declared lifecycle or Git fallback as one operation.
+              const created = createWorkerWorktree({
+                tool: creationTool,
+                cwd: callerCwd,
+                mainProjectPath: callerProject?.path ?? repoRoot,
+                runId: claim.id,
+                writes: writesJob,
+                readOnlyBase: readOnlyBase!,
+                seed,
+                key: opts.key,
+                baseRef:
+                  resumeCreation.baseRef ??
+                  reviewTarget?.commit ??
+                  opts.base ??
+                  (writesJob && !resolvedTaskBranch
+                    ? writerTreeBaseRef(creationTool, callerCwd, repoRoot, Boolean(opts.carry))
+                    : undefined),
+                record: recordWorktree,
+                recordPending: worktreeSteps.recordPending,
+                detached: Boolean(reviewTarget),
+                existingBranch: resumeCreation.existingBranch ?? resolvedTaskBranch?.branch,
+                existingBranchTip: resumeCreation.existingBranchTip ?? resolvedTaskBranch?.tip,
+                recordRecipeResource,
+                claimRecipePort: claimRecipeServePort,
+                mainStackConsumers: callerProject?.settings.mainStack?.consumers,
+                mainStackRequiredServices: callerProject?.settings.mainStack?.requiredServices,
+                mainStackProject: callerProject ?? undefined,
+                provisionTimeoutMs: timeoutMs,
+                ...sharingOptions,
+              })
+              return finishCreated(created)
+            }),
+        )
         break
       }
       case 'caller':
@@ -986,7 +984,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
       // address, which is the evidence an audit needs.
       recordRunPrompt(promptPath, prompt, claim.id)
       installExecutorPushGuard(execution.harness, worktree, claim.id)
-      await bindRecordedRunCursor(claim.id)
+      await bindRecordedRunCursor(claim.id, lifecycleChangeId)
     }
     ;({
       provisionedMcpConfig,

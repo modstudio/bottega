@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "lifecycle_resource_tree_change_unique" ON "lifecycle_resource" ("change_id") WHERE "kind" = 'tree';--> statement-breakpoint
+ALTER TABLE "lifecycle_resource" DROP CONSTRAINT "lifecycle_resource_change_id_lifecycle_change_id_fkey", ADD CONSTRAINT "lifecycle_resource_change_id_lifecycle_change_id_fkey" FOREIGN KEY ("change_id") REFERENCES "lifecycle_change"("id") ON DELETE CASCADE;

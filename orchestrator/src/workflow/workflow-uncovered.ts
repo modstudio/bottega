@@ -19,7 +19,7 @@ import {
   LANDING_TREE_JOB,
 } from '../run/synthetic-lifecycle-job.ts'
 import { type TaskFlowReadStore, taskFlowReadStore } from './task-flow-store.ts'
-import { workflowCursorBranchAndWorktree } from './workflow-cursor-worktrees.ts'
+import { resolveWorkflowCursorBranchAndWorktree } from './workflow-cursor-worktrees.ts'
 
 const WORKFLOW_UNCOVERED_DEFAULT_DAYS = 14
 // Plan-to-ship tree rows preceded their cursor by 8.9 to 25.8 s on 2026-11-21; this allows headroom without binding later work.
@@ -249,13 +249,17 @@ export async function workflowUncoveredReport(
       { cause: error },
     )
   }
-  const cursors = cursorRows.map((row) => ({
-    project: row.project,
-    key: row.workflow_key,
-    openedAt: row.created_at,
-    closedAt: isClosedStageState(row.state) ? row.updated_at : null,
-    branch: workflowCursorBranchAndWorktree(row.args).branch ?? undefined,
-  }))
+  const cursors = await Promise.all(
+    cursorRows.map(async (row) => ({
+      project: row.project,
+      key: row.workflow_key,
+      openedAt: row.created_at,
+      closedAt: isClosedStageState(row.state) ? row.updated_at : null,
+      branch:
+        (await resolveWorkflowCursorBranchAndWorktree(row.args, row.project, database)).branch ??
+        undefined,
+    })),
+  )
   const byRecordId = new Map(cursorRows.map((row) => [row.record_id, row]))
   const handoffs = cursorRows.flatMap((row): HandoffTransition[] => {
     const previous = row.handed_off_from_record_id

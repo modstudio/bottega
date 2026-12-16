@@ -4,6 +4,7 @@
 import type { Database } from 'bun:sqlite'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
+import { projectByName } from '../project/project-read.ts'
 import { machineId } from '../record/machine-identity.ts'
 import {
   taskFlowWriteTarget,
@@ -22,6 +23,7 @@ import { readCommitsPastLanding, workflowComposeBranchRefusal } from './workflow
 import { adoptWorkflowTask } from './workflow-cursor-adoption.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { storedCursorAutonomyForComposition } from './workflow-cursor-autonomy.ts'
+import { changeBoundCursorArguments } from './workflow-cursor-binding.ts'
 import {
   assertPlanTaskNoteProvenance,
   graduatingExploreCursor,
@@ -65,8 +67,12 @@ type HandoffInput = {
 export function handoffTargetArguments(
   row: SelectableCursorRow,
   args: Record<string, string>,
+  database: Database = db(),
 ): Record<string, string> {
-  return row.workflow_key && !args.key ? { ...args, key: row.workflow_key } : args
+  const keyed = row.workflow_key && !args.key ? { ...args, key: row.workflow_key } : args
+  if (!projectByName(row.project, database)?.settings.worktree?.create_through_change) return keyed
+  const source = JSON.parse(row.args) as Record<string, string>
+  return source.change ? changeBoundCursorArguments(keyed, source.change) : keyed
 }
 
 async function validateHandoffSource(input: HandoffInput, d: Database) {
@@ -120,7 +126,7 @@ async function validateHandoffSourceForWrite(input: HandoffInput, d: Database) {
 
 async function validateHandoffTarget(input: HandoffInput, d: Database) {
   const row = input.row
-  const targetArgs = handoffTargetArguments(row, input.args)
+  const targetArgs = handoffTargetArguments(row, input.args, d)
   const composition = composeWorkflow(
     input.workflow,
     row.project,

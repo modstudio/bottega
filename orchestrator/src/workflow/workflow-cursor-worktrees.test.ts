@@ -15,8 +15,10 @@ import { openKeylessCursorsForSession } from './workflow-cursor-list.ts'
 import { database } from './workflow-cursor-test.fixture.ts'
 import {
   clearOpenCursorWorktreesAtPath,
+  hostedChangeTreeResolver,
   openCursorWorktrees,
   openCursorWorktreesAtSpellings,
+  resolveWorkflowCursorBranchAndWorktree,
   workflowCursorBranchAndWorktree,
   workflowCursorClaimHandles,
   workflowCursorWorktreeByRecordId,
@@ -71,13 +73,14 @@ test('reads valid worktree arguments only from open workflow cursors', async () 
   expect(await workflowCursorWorktreeByRecordId(selected, d)).toBe('/trees/running')
 })
 
-test('cursor claim handles include worktree and branch and ignore malformed arguments', () => {
+test('cursor claim handles include worktree and branch and ignore malformed arguments', async () => {
   expect(
-    workflowCursorClaimHandles(
+    await workflowCursorClaimHandles(
       JSON.stringify({ worktree: '/trees/work', branch: 'DEV-2293-work' }),
+      'fixture',
     ),
   ).toEqual(['/trees/work', 'DEV-2293-work'])
-  expect(workflowCursorClaimHandles('{malformed')).toEqual([])
+  expect(await workflowCursorClaimHandles('{malformed', 'fixture')).toEqual([])
 })
 
 test('cursor branch and worktree handles are trimmed and nullable', () => {
@@ -90,6 +93,71 @@ test('cursor branch and worktree handles are trimmed and nullable', () => {
     worktree: null,
     branch: null,
   })
+})
+
+test('a change-bound cursor follows the tree resource when its path changes', async () => {
+  const d = database()
+  const changeId = crypto.randomUUID()
+  const secondPage = crypto.randomUUID()
+  let path = '/trees/first'
+  const memory = createMemoryRecordApiClient()
+  const client = {
+    ...memory,
+    whoami: async () => ({
+      user: { id: 'fixture-user' },
+      activeSpaceId: 'fixture-space-id',
+      personalSpaceId: 'fixture-space-id',
+      memberships: [
+        {
+          space_id: 'fixture-space-id',
+          name: 'Fixture',
+          slug: 'fixture-space',
+          role: 'owner',
+          permission: 'write' as const,
+        },
+      ],
+    }),
+    listLifecycleResources: async (input: { after?: string }) =>
+      input.after
+        ? {
+            items: [
+              {
+                id: crypto.randomUUID(),
+                changeId,
+                parentId: null,
+                machine: 'fixture-machine',
+                kind: 'tree' as const,
+                path,
+                branch: 'DEV-2908-work',
+                desired: 'present' as const,
+                observed: 'present' as const,
+                observedAt: '2026-12-16T00:00:00.000Z',
+                epoch: 1,
+                undo: null,
+                createdAt: '2026-12-16T00:00:00.000Z',
+                updatedAt: '2026-12-16T00:00:00.000Z',
+              },
+            ],
+            nextCursor: null,
+          }
+        : { items: [], nextCursor: secondPage },
+  }
+  const resolve = (project: string, change: string) =>
+    hostedChangeTreeResolver(project, change, d, client)
+  const args = JSON.stringify({ key: 'DEV-2908', change: changeId })
+  expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
+    branch: 'DEV-2908-work',
+    worktree: '/trees/first',
+  })
+  path = '/trees/rebound'
+  expect(await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', d, resolve)).toEqual({
+    branch: 'DEV-2908-work',
+    worktree: '/trees/rebound',
+  })
+  expect(await workflowCursorClaimHandles(args, 'fixture', d, resolve)).toEqual([
+    '/trees/rebound',
+    'DEV-2908-work',
+  ])
 })
 
 test('clears every open cursor worktree pointer at a removed path and records the change', async () => {
@@ -122,8 +190,17 @@ test('clears every open cursor worktree pointer at a removed path and records th
     JSON.stringify({ worktree: '/trees/unrelated', branch: 'other-work' }),
     'running',
   )
+  const changeBound = newRecordId()
+  const changeId = newRecordId()
+  insert.run(
+    changeBound,
+    workflowVersionRecordId(d),
+    catalogueVersionRecordId(d),
+    JSON.stringify({ change: changeId }),
+    'running',
+  )
 
-  const hostedStages = [...ids, unrelated].map((id) => hostedCursorStageFixture(d, id))
+  const hostedStages = [...ids, unrelated, changeBound].map((id) => hostedCursorStageFixture(d, id))
   const previousRecordUrl = process.env.BOTTEGA_RECORD_API_URL
   process.env.BOTTEGA_RECORD_API_URL = 'https://record.example.test'
   d.query(
@@ -141,13 +218,16 @@ test('clears every open cursor worktree pointer at a removed path and records th
       memberships: [{ space_id: 'fixture-space', slug: 'fixture', permission: 'write' as const }],
     }),
   }
+  const resolveChange = async (_project: string, requestedChange: string) =>
+    requestedChange === changeId ? { branch: 'DEV-2908-work', worktree: path } : null
 
   try {
-    expect(await openCursorWorktreesAtSpellings([path], guarded, client)).toEqual([
+    expect(await openCursorWorktreesAtSpellings([path], guarded, client, resolveChange)).toEqual([
       expect.objectContaining({ number: 1, project: 'fixture', worktree: path }),
       expect.objectContaining({ number: 2, project: 'fixture', worktree: path }),
+      expect.objectContaining({ number: 5, project: 'fixture', worktree: path }),
     ])
-    expect(await clearOpenCursorWorktreesAtPath([path], guarded, client)).toBe(2)
+    expect(await clearOpenCursorWorktreesAtPath([path], guarded, client, resolveChange)).toBe(2)
   } finally {
     if (previousRecordUrl === undefined) delete process.env.BOTTEGA_RECORD_API_URL
     else process.env.BOTTEGA_RECORD_API_URL = previousRecordUrl
@@ -169,6 +249,8 @@ test('clears every open cursor worktree pointer at a removed path and records th
     branch: 'other-work',
   })
   expect(hostedStages[3]!.stage.closedStepNotes).toEqual([])
+  expect(hostedStages[4]!.stage.arguments).toEqual({ change: changeId })
+  expect(hostedStages[4]!.stage.closedStepNotes).toEqual([])
 })
 
 test('open keyless cursor reader excludes a done cursor and task-bound cursor', async () => {

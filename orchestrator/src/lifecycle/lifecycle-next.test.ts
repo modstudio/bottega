@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import type {
+  LifecycleAttemptRecord,
+  LifecycleChangeRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
-import type { LifecycleAttemptRecord, LifecycleChangeRecord } from '../record/record-lifecycle.ts'
 import { type LifecycleFacts, nextLifecycleAction } from './lifecycle-next.ts'
 
 const change = (leaseUntil: string | null = null): LifecycleChangeRecord => ({

@@ -36,6 +36,7 @@ import {
   type WorkflowCursorHandoffLink,
 } from '../workflow/workflow-cursor-transition.ts'
 import {
+  resolveWorkflowCursorBranchAndWorktree,
   workflowCursorBranchAndWorktree,
   workflowCursorClaimHandles,
 } from '../workflow/workflow-cursor-worktrees.ts'
@@ -317,22 +318,26 @@ export function workingKeysForBrief(
     .map((cursor) => ({ key: cursor.workflow_key, project: cursor.project }))
 }
 
-function claimBoundToCursor(
+async function claimBoundToCursor(
   claim: Pick<ClaimView, 'project' | 'subject'>,
   cursors: readonly Pick<
     WorkflowCursorListRow,
     'record_id' | 'project' | 'workflow_key' | 'args'
   >[],
-): boolean {
-  return cursors.some((cursor) => {
+): Promise<boolean> {
+  for (const cursor of cursors) {
     if (
       claim.subject.kind === 'task' &&
       claim.project === cursor.project &&
       claim.subject.value === cursor.workflow_key
     )
       return true
-    return workflowCursorClaimHandles(cursor.args).includes(claim.subject.value)
-  })
+    if (
+      (await workflowCursorClaimHandles(cursor.args, cursor.project)).includes(claim.subject.value)
+    )
+      return true
+  }
+  return false
 }
 
 type BriefLiveRun = ContextBrief['runs'][number] & { cursor_record_id: string | null }
@@ -355,7 +360,7 @@ export function contextBriefCursorHandles(
 }
 
 /** Assign live runs and claims to their cursor or unbound brief bucket. */
-export function selectBriefInFlight(
+export async function selectBriefInFlight(
   liveRuns: readonly BriefLiveRun[],
   cursors: readonly Pick<
     WorkflowCursorListRow,
@@ -374,9 +379,16 @@ export function selectBriefInFlight(
       recordId: cursor.record_id,
       runs: liveRuns.filter((run) => runCursor(run) === cursor.record_id).map((run) => run.number),
     })),
-    claims: liveClaims
-      .filter((claim) => !claimBoundToCursor(claim, cursors))
-      .map((claim) => claim.subject),
+    claims: (
+      await Promise.all(
+        liveClaims.map(async (claim) => ({
+          claim,
+          bound: await claimBoundToCursor(claim, cursors),
+        })),
+      )
+    )
+      .filter(({ bound }) => !bound)
+      .map(({ claim }) => claim.subject),
   }
 }
 
@@ -403,6 +415,19 @@ export async function contextBriefWithCursors(
   hubTaskLookup: ProjectTaskLookupReader = lookupProjectTasks,
 ): Promise<{ brief: ContextBrief; cursors: WorkflowCursorListRow[] }> {
   const cursors = await listWorkflowCursors({ session }, database)
+  const resolvedCursors = await Promise.all(
+    cursors.map(async (cursor) => {
+      const handles = await resolveWorkflowCursorBranchAndWorktree(
+        cursor.args,
+        cursor.project,
+        database,
+      )
+      const args = JSON.parse(cursor.args) as Record<string, unknown>
+      if (handles.branch) args.branch = handles.branch
+      if (handles.worktree) args.worktree = handles.worktree
+      return { ...cursor, args: JSON.stringify(args) }
+    }),
+  )
   const keylessCursors = cursors.filter((cursor) => !cursor.workflow_key)
   const liveClaims = await boardLiveClaimsOfSession(session, Date.now(), database)
   const working = workingKeysForBrief(cursors)
@@ -435,7 +460,7 @@ export async function contextBriefWithCursors(
   const references = holderSequence(session, working, taskRows, keylessCursors)
   const holders = await storedBriefHolders(references, database)
   const fullHolder = holders.find((holder) => holder.kind === 'task' || holder.kind === 'epic')
-  const inFlight = selectBriefInFlight(liveRuns, cursors, liveClaims, handoffLinks)
+  const inFlight = await selectBriefInFlight(liveRuns, resolvedCursors, liveClaims, handoffLinks)
   const brief: ContextBrief = {
     session,
     fullCommand: fullHolder
@@ -443,7 +468,7 @@ export async function contextBriefWithCursors(
       : `${PLATFORM_SLUG} agent context show --session ${session}`,
     holders,
     runs: inFlight.runs,
-    cursors: cursors.map((cursor) => {
+    cursors: resolvedCursors.map((cursor) => {
       const idle = cursor.workflow_key ? null : keylessCursorIdle(cursor.updated_at)
       return {
         recordId: cursor.record_id,

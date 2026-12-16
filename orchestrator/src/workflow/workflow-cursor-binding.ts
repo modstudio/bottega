@@ -49,6 +49,17 @@ export type TaskKeyWorktreeBindingResult =
   | { action: 'ambiguous'; cursors: number[] }
   | { action: 'refused'; cursor: number; warning: string }
 
+/** Replace path handles with the durable lifecycle change identity. */
+export function changeBoundCursorArguments(
+  stored: Readonly<Record<string, string>>,
+  change: string,
+): Record<string, string> {
+  const rebound: Record<string, string> = { ...stored, change }
+  delete rebound.branch
+  delete rebound.worktree
+  return rebound
+}
+
 function pullRequestNumberForBranch(
   database: Database,
   project: string,
@@ -175,12 +186,32 @@ export function latestCursorImplementBranch(
   )
 }
 
+function suppliedCursorArguments(
+  row: TaskFlowStageCursorRow,
+  stored: Record<string, string>,
+  input: { branch?: string | null; worktree?: string | null },
+  database: Database,
+):
+  | { supplied: Record<string, string> }
+  | { refusal: Extract<CursorArgumentBindingResult, { action: 'refused' }> } {
+  const declared = declaredCursorArguments(row, database)
+  const supplied: Record<string, string> = {}
+  if (declared.has('worktree') && input.worktree?.trim()) supplied.worktree = input.worktree
+  if (declared.has('branch')) {
+    const branch = discoveredBranchBinding(row, stored, input.branch, database)
+    if (branch.refusal) return { refusal: branch.refusal }
+    if (branch.branch) supplied.branch = branch.branch
+  }
+  return { supplied }
+}
+
 /** Merge lifecycle-discovered arguments and persist them through the task-flow stage-update port. */
 export async function bindCursorArguments(
   input: {
     cursorRecordId: string | null
     branch?: string | null
     worktree?: string | null
+    change?: string | null
   },
   database: Database = db(),
   client?: RecordTaskFlowClient,
@@ -190,15 +221,34 @@ export async function bindCursorArguments(
   if (!row) return { action: 'unbound' }
   try {
     const stored = JSON.parse(row.args) as Record<string, string>
-    const declared = declaredCursorArguments(row, database)
-    const supplied: Record<string, string> = {}
-    if (declared.has('worktree') && input.worktree?.trim()) supplied.worktree = input.worktree
-
-    if (declared.has('branch')) {
-      const branch = discoveredBranchBinding(row, stored, input.branch, database)
-      if (branch.refusal) return branch.refusal
-      if (branch.branch) supplied.branch = branch.branch
+    if (input.change?.trim()) {
+      const rebound = changeBoundCursorArguments(stored, input.change.trim())
+      if (JSON.stringify(rebound) === JSON.stringify(stored)) return { action: 'no-op' }
+      const payload: TaskFlowIntentInput<'stage-update'> = {
+        requestId: taskFlowRequestId('stage-update', [row.record_id, String(row.revision)]),
+        stages: [
+          {
+            id: row.record_id,
+            expectedRevision: row.revision,
+            values: { arguments: rebound, updatedAt: new Date().toISOString() },
+          },
+        ],
+      }
+      const hosted = await writeHostedTaskFlow(
+        'stage-update',
+        payload,
+        taskFlowWriteTarget(row.project, database),
+        client,
+      )
+      writeTransaction(
+        () => taskFlowLocalStore(database).write('stage-update', payload, hosted),
+        database,
+      )
+      return { action: 'updated' }
     }
+    const suppliedResult = suppliedCursorArguments(row, stored, input, database)
+    if ('refusal' in suppliedResult) return suppliedResult.refusal
+    const { supplied } = suppliedResult
 
     if (Object.keys(supplied).length === 0) return { action: 'no-op' }
     const resolved = resolveCursorArguments(row, supplied, database)
@@ -238,6 +288,7 @@ export async function bindRecordedRunCursorArguments(
   runRecordId: string,
   database: Database = db(),
   client?: RecordTaskFlowClient,
+  changeId?: string | null,
 ): Promise<CursorArgumentBindingResult> {
   const run = database
     .query<
@@ -260,6 +311,7 @@ export async function bindRecordedRunCursorArguments(
       cursorRecordId: run.cursor_record_id,
       branch,
       worktree: run.worktree,
+      change: changeId,
     },
     database,
     client,

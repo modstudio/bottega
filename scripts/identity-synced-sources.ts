@@ -88,6 +88,7 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
     'listLensCatalogue',
     'listLifecycleAttempts',
     'listLifecycleChanges',
+    'listLifecycleResources',
     'listPortCatalogue',
     'listProjectSubjects',
     'listProjects',
@@ -244,6 +245,8 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
       'renewLifecycleLease',
       'takeLifecycleLease',
       'writeLifecycleAttempt',
+      'writeLifecycleResourceIntent',
+      'writeLifecycleResourceObservation',
     ],
   ),
   ...writeEntries(

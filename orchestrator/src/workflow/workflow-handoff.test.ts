@@ -427,7 +427,7 @@ test('brief lineage lists a carried run under the real handoff successor', async
     fixture.row.record_id,
     successor.record_id,
   ])
-  const selected = selectBriefInFlight(
+  const selected = await selectBriefInFlight(
     [
       {
         number: fixture.run.number,

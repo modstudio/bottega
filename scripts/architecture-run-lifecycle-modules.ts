@@ -14,6 +14,13 @@ const module = (
     target.startsWith('.') ? normalize(`${dirname(file)}/${target}`) : target,
   ),
 })
+const dependencies = (paths: string): string[] => paths.split(' ')
+const runChangeTreeClaimDependencies = dependencies(
+  '../branch/create-time-settlement.ts ../database/db.ts ../dispatch/dispatch-preflight.ts ../git/checkout-identity.ts ../lifecycle/change-tree-base.ts ../lifecycle/change-tree-create.ts ../lifecycle/change-tree-ports.ts ../lifecycle/lifecycle-service.ts ../lifecycle/tree-identity.ts ../project/projects.ts ../record/machine-identity.ts ../record/record-api-client.ts ../record/record-project-destination-client.ts ../worktree/worktree-caller.ts ../worktree/worktree-create.ts ../worktree/worktree-remove.ts ../worktree/worktree-types.ts ./branch-owner-guard.ts ./run-resume-claim.ts ./run-resume-options.ts',
+)
+const runPromptRecordDependencies = dependencies(
+  'node:fs node:path ../database/db.ts ./prompt-sha.ts',
+)
 
 export const runLifecycleModules: ArchitectureModule[] = [
   module(
@@ -399,14 +406,12 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
     '../agent/agents.ts',
-    '../branch/create-time-settlement.ts',
     '../contract/codex-schema.ts',
     '../canon/canon.ts',
     '../git/checkout-identity.ts',
     '../contract/contract.ts',
     '../database/db.ts',
     '../database/review-lens-input-artifact.ts',
-    '../dispatch/dispatch-preflight.ts',
     '../events.ts',
     '../jobs/jobs.ts',
     '../route/failover.ts',
@@ -443,7 +448,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../worktree/worktree-caller.ts',
     '../worktree/worktree-mcp.ts',
     '../worktree/worktree-preflight.ts',
-    '../worktree/worktree-remove.ts',
     '../worktree/worktree-types.ts',
     '../run-owned-paths.ts',
     './run-claim-plan.ts',
@@ -452,6 +456,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './run-cursor-binding.ts',
     './run-claim-inheritance.ts',
     './run-claim-host-capacity.ts',
+    './run-change-tree-claim.ts',
     './reader-tree-sharing-claim.ts',
     './run-resume-kind.ts',
     './run-resume-options.ts',
@@ -466,12 +471,8 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './run-task-reference.ts',
     './run-task-branch-resolution.ts',
   ]),
-  module('orchestrator/src/run/run-prompt-record.ts', [
-    'node:fs',
-    'node:path',
-    '../database/db.ts',
-    './prompt-sha.ts',
-  ]),
+  module('orchestrator/src/run/run-change-tree-claim.ts', runChangeTreeClaimDependencies),
+  module('orchestrator/src/run/run-prompt-record.ts', runPromptRecordDependencies),
   module('orchestrator/src/run/run-credential-claim.ts', []),
   module('orchestrator/src/run/run-temp.ts', ['node:fs', '../run-owned-paths.ts']),
   module('orchestrator/src/run/run-claim-mcp.ts', [

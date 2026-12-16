@@ -2,50 +2,24 @@
 /** The only SQL adapter for hosted lifecycle changes and fenced stage attempts. */
 
 import type { SQL } from 'bun'
+import {
+  attemptTransitionAllowed,
+  type LifecycleAttemptRecord,
+  type LifecycleAttemptWrite,
+  type LifecycleChangeRecord,
+  type LifecycleResourceIntentWrite,
+  type LifecycleResourceObservationWrite,
+  type LifecycleResourceRecord,
+  type LifecycleTenant,
+} from '../../../shared/lifecycle-contract.ts'
 import type { LifecycleStage, LifecycleStageStatus } from '../../../shared/lifecycle-stages.ts'
 import { bindJsonb } from '../../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../../shared/record/schema.ts'
-import { bindTenant, type TenantPrincipal } from '../../../shared/record/tenant.ts'
+import { bindTenant } from '../../../shared/record/tenant.ts'
 import { recordIso } from '../../../shared/record-timestamp.ts'
 import { recordPool } from './record-pool.ts'
 
 export const LIFECYCLE_LEASE_MAX_SECONDS = 900
-
-export type LifecycleTenant = { url: string } & TenantPrincipal
-export type LifecycleChangeRecord = {
-  id: string
-  projectId: string
-  taskKey: string
-  attempt: number
-  mode: string
-  currentStage: LifecycleStage | null
-  outcome: 'done' | 'abandoned' | 'landed-stage-failed' | null
-  ownerSession: string | null
-  ownerMachine: string | null
-  leaseUntil: string | null
-  epoch: number
-  createdAt: string
-  updatedAt: string
-}
-
-export type LifecycleAttemptRecord = {
-  id: string
-  changeId: string
-  stage: LifecycleStage
-  attempt: number
-  status: LifecycleStageStatus
-  epoch: number
-  outputs: unknown
-  error: string | null
-  remedy: string | null
-  idempotencyKey: string | null
-  waitName: string | null
-  waitPayload: unknown
-  startedAt: string | null
-  endedAt: string | null
-  createdAt: string
-  updatedAt: string
-}
 
 const nullableIso = (value: unknown) => (value == null ? null : recordIso(value))
 const changeRow = (value: Record<string, unknown>): LifecycleChangeRecord => ({
@@ -85,24 +59,35 @@ const attemptRow = (value: Record<string, unknown>): LifecycleAttemptRecord => (
   updatedAt: recordIso(value.updated_at),
 })
 
+const resourceRow = (value: Record<string, unknown>): LifecycleResourceRecord => ({
+  id: String(value.id),
+  changeId: String(value.change_id),
+  parentId: value.parent_id == null ? null : String(value.parent_id),
+  machine: String(value.machine),
+  kind: String(value.kind) as LifecycleResourceRecord['kind'],
+  path: value.path == null ? null : String(value.path),
+  branch: value.branch == null ? null : String(value.branch),
+  desired: String(value.desired) as LifecycleResourceRecord['desired'],
+  observed: String(value.observed) as LifecycleResourceRecord['observed'],
+  observedAt: nullableIso(value.observed_at),
+  epoch: Number(value.epoch),
+  undo: value.undo ?? null,
+  createdAt: recordIso(value.created_at),
+  updatedAt: recordIso(value.updated_at),
+})
+
+export type LifecycleResourceWriteResult =
+  | { kind: 'ok'; resource: LifecycleResourceRecord }
+  | { kind: 'not-found' }
+  | { kind: 'fenced' }
+  | { kind: 'wrong-machine' }
+  | { kind: 'conflict' }
+
 async function tenant<T>(input: LifecycleTenant, operation: (tx: SQL) => Promise<T>): Promise<T> {
   return recordPool(input.url).begin(async (tx) => {
     await bindTenant(tx, input)
     return operation(tx)
   })
-}
-
-function attemptTransitionAllowed(from: LifecycleStageStatus, to: LifecycleStageStatus): boolean {
-  const allowed: Readonly<Record<LifecycleStageStatus, readonly LifecycleStageStatus[]>> = {
-    pending: ['running', 'waiting', 'skipped'],
-    running: ['waiting', 'done', 'failed'],
-    waiting: ['running', 'failed'],
-    done: ['compensated'],
-    failed: ['compensated'],
-    skipped: [],
-    compensated: [],
-  }
-  return allowed[from].includes(to)
 }
 
 export async function openLifecycleChange(
@@ -170,6 +155,89 @@ export async function listLifecycleAttempts(
   })
 }
 
+export async function listLifecycleResources(
+  input: LifecycleTenant & { changeId: string; after?: string | null; limit: number },
+): Promise<LifecycleResourceRecord[]> {
+  return tenant(input, async (tx) => {
+    const rows = await tx`
+      SELECT r.* FROM lifecycle_resource r
+      JOIN lifecycle_change c ON c.id=r.change_id
+      WHERE c.space_id=${input.spaceId}::uuid AND r.change_id=${input.changeId}::uuid
+        AND (${input.after ?? null}::uuid IS NULL OR r.id>${input.after ?? null}::uuid)
+      ORDER BY r.id LIMIT ${input.limit + 1}
+    `
+    return rows.map((row: Record<string, unknown>) => resourceRow(row))
+  })
+}
+
+export async function writeLifecycleResourceIntent(
+  input: LifecycleTenant & LifecycleResourceIntentWrite,
+): Promise<LifecycleResourceWriteResult> {
+  return tenant(input, async (tx) => {
+    const valid = await tx`
+      SELECT id FROM lifecycle_change
+      WHERE id=${input.changeId}::uuid AND epoch=${input.epoch}
+        AND owner_session=${input.session} AND lease_until >= now()
+    `
+    if (!valid[0]) return { kind: 'fenced' }
+    const existing = await tx`
+      SELECT * FROM lifecycle_resource
+      WHERE change_id=${input.changeId}::uuid AND kind=${input.kind}
+        AND parent_id IS NOT DISTINCT FROM ${input.parentId ?? null}::uuid
+        AND path IS NOT DISTINCT FROM ${input.path ?? null}::text
+      ORDER BY id LIMIT 1
+    `
+    if (existing[0]) return { kind: 'ok', resource: resourceRow(existing[0]) }
+    const rows = await tx`
+      INSERT INTO lifecycle_resource
+        (id,space_id,project_id,change_id,parent_id,machine,kind,path,branch,desired,observed,
+         epoch,undo,created_at,updated_at)
+      SELECT ${newRecordId()}::uuid,c.space_id,c.project_id,c.id,
+        ${input.parentId ?? null}::uuid,${input.machine},${input.kind},${input.path ?? null},
+        ${input.branch ?? null},${input.desired},${input.observed},${input.epoch},
+        ${bindJsonb(tx, input.undo ?? null)},now(),now()
+      FROM lifecycle_change c
+      WHERE c.id=${input.changeId}::uuid AND c.epoch=${input.epoch}
+        AND c.owner_session=${input.session} AND c.lease_until >= now()
+      ON CONFLICT DO NOTHING
+      RETURNING *
+    `
+    if (rows[0]) return { kind: 'ok', resource: resourceRow(rows[0]) }
+    const raced = await tx`
+      SELECT * FROM lifecycle_resource
+      WHERE change_id=${input.changeId}::uuid AND kind=${input.kind}
+        AND parent_id IS NOT DISTINCT FROM ${input.parentId ?? null}::uuid
+        AND path IS NOT DISTINCT FROM ${input.path ?? null}::text
+      ORDER BY id LIMIT 1
+    `
+    return raced[0] ? { kind: 'ok', resource: resourceRow(raced[0]) } : { kind: 'conflict' }
+  })
+}
+
+export async function writeLifecycleResourceObservation(
+  input: LifecycleTenant & LifecycleResourceObservationWrite,
+): Promise<LifecycleResourceWriteResult> {
+  return tenant(input, async (tx) => {
+    const current = await tx`
+      SELECT r.* FROM lifecycle_resource r
+      JOIN lifecycle_change c ON c.id=r.change_id
+      WHERE r.id=${input.id}::uuid AND c.space_id=${input.spaceId}::uuid
+    `
+    if (!current[0]) return { kind: 'not-found' }
+    if (String(current[0].machine) !== input.machine) return { kind: 'wrong-machine' }
+    const rows = await tx`
+      UPDATE lifecycle_resource r
+      SET observed=${input.observed},desired=COALESCE(${input.desired ?? null},r.desired),
+        observed_at=now(),epoch=${input.epoch},updated_at=now()
+      FROM lifecycle_change c
+      WHERE r.id=${input.id}::uuid AND r.change_id=c.id AND c.epoch=${input.epoch}
+        AND c.owner_session=${input.session} AND c.lease_until >= now()
+      RETURNING r.*
+    `
+    return rows[0] ? { kind: 'ok', resource: resourceRow(rows[0]) } : { kind: 'fenced' }
+  })
+}
+
 export async function takeLifecycleLease(
   input: LifecycleTenant & { id: string; session: string; machine: string; ttlSeconds: number },
 ): Promise<Pick<LifecycleChangeRecord, 'epoch' | 'leaseUntil'> | null> {
@@ -215,23 +283,6 @@ export async function releaseLifecycleLease(
     `
     return rows.length === 1
   })
-}
-
-export type LifecycleAttemptWrite = {
-  changeId: string
-  session: string
-  epoch: number
-  stage: LifecycleStage
-  attempt: number
-  status: LifecycleStageStatus
-  outputs?: unknown
-  error?: string | null
-  remedy?: string | null
-  idempotencyKey?: string | null
-  waitName?: string | null
-  waitPayload?: unknown
-  startedAt?: string | null
-  endedAt?: string | null
 }
 
 export async function writeLifecycleAttempt(

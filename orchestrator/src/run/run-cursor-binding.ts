@@ -4,9 +4,12 @@
 import { recordRunWarning } from '../events.ts'
 import { bindRecordedRunCursorArguments } from '../workflow/workflow-cursor-binding.ts'
 
-export async function bindRecordedRunCursor(runRecordId: string): Promise<void> {
+export async function bindRecordedRunCursor(
+  runRecordId: string,
+  changeId?: string | null,
+): Promise<void> {
   try {
-    const result = await bindRecordedRunCursorArguments(runRecordId)
+    const result = await bindRecordedRunCursorArguments(runRecordId, undefined, undefined, changeId)
     if (result.action === 'refused') recordRunWarning(runRecordId, result.warning)
   } catch (error) {
     recordRunWarning(

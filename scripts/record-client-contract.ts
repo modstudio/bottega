@@ -18,6 +18,10 @@ import { recordApiTestApp } from '../orchestrator/test/fixtures/record-api-app.t
 import { type ConfigClient, configClient } from '../shared/config-client.ts'
 import { enumerateClientMethods } from './identity-client-enumeration.ts'
 import { formatRecordClientContractJson } from './record-client-contract-json.ts'
+import {
+  LIFECYCLE_RECORD_SAMPLE_NAMES,
+  lifecycleRecordSampleArguments,
+} from './record-client-contract-lifecycle.ts'
 
 export type RecordClientContractEntry = {
   sample: string
@@ -124,6 +128,7 @@ const RECORD_SAMPLE_NAMES = [
   'listLensCatalogue',
   'listLifecycleAttempts',
   'listLifecycleChanges',
+  ...LIFECYCLE_RECORD_SAMPLE_NAMES,
   'listOutsideBlocks',
   'listPortCatalogue',
   'listProjectSubjects',
@@ -385,6 +390,7 @@ function missingClientSamples(record: RecordApiClient, config: ConfigClient): st
 type SampleMember = (typeof RECORD_SAMPLE_NAMES)[number] | (typeof CONFIG_SAMPLE_NAMES)[number]
 
 const SAMPLE_ARGUMENTS = {
+  ...lifecycleRecordSampleArguments(SAMPLE_ID, SAMPLE_DESTINATION),
   abandonTaskFlow: () => [SAMPLE_INPUT, SAMPLE_DESTINATION],
   acceptInvitation: () => [SAMPLE_ID],
   addProjectSubject: () => [SAMPLE_INPUT, SAMPLE_DESTINATION],

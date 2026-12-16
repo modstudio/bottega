@@ -793,14 +793,14 @@ test('selects only the task on an open cursor and lets holder order add its epic
   ).toEqual([session, 'DEV-2293', 'DEV-2200'])
 })
 
-test('assigns cursor-bound runs and claims while retaining only unbound work', () => {
+test('assigns cursor-bound runs and claims while retaining only unbound work', async () => {
   const cursor = {
     record_id: 'cursor-record',
     project: PLATFORM_SLUG,
     workflow_key: 'DEV-2293',
     args: JSON.stringify({ worktree: '/tmp/dev-2293', branch: 'DEV-2293-work' }),
   }
-  const selected = selectBriefInFlight(
+  const selected = await selectBriefInFlight(
     [
       {
         number: 101,
