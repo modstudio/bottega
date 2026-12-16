@@ -73,8 +73,8 @@ import {
   claimRunChangeTree,
   finishClaimedRunTree,
 } from './run-change-tree-claim.ts'
-import { executorClaimFacts, installExecutorPushGuard } from './run-claim-executor.ts'
 import { requiredOwnerSession } from './run-claim-boundaries.ts'
+import { executorClaimFacts, installExecutorPushGuard } from './run-claim-executor.ts'
 import { admitFreshRepositoryRun, type HostCapacityWaitDeps } from './run-claim-host-capacity.ts'
 import type { RunWorkflowBinding } from './run-claim-inheritance.ts'
 import {

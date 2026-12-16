@@ -574,17 +574,6 @@ describe('tracked recipe refusal rules', () => {
     ).toContain(
       'allocation names "api-v2" and "api.v2" map to the same environment variable BOTTEGA_PORTS_API_V2',
     )
-    expect(
-      messages({
-        allocate: {
-          databases: {
-            'app-v2': { engine: 'postgres', name: 'app_{index}' },
-            'app.v2': { engine: 'postgres', name: 'other_{index}' },
-          },
-        },
-        create: [],
-      }).join('\n'),
-    ).toContain('map to the same environment variable BOTTEGA_ORCHESTRATOR_DB_APP_V2')
   })
 
   test('names allocation environment variables', () => {

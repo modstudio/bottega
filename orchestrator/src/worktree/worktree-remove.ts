@@ -41,6 +41,7 @@ import {
 } from '../recipe/recipe.ts'
 import { teardownTrackedRecipe } from '../recipe/tracked-recipe.ts'
 import { RefusalError } from '../refusal-error.ts'
+import { DOCKER_BUDGET } from '../resources/docker-executable.ts'
 import { markedWorktreeRunId, removeSharedRefGuard } from '../resources/ref-guard.ts'
 import {
   recipePortClaimForRun,
@@ -109,7 +110,7 @@ function runHostedComposeUndo(child: HostedChild): ChildUndoResult {
   })
   if (!plan) return { ok: false, detail: 'recorded Compose undo facts produced no plan' }
   try {
-    const result = startBoundedSync(plan.down, { budget: 'docker' })
+    const result = startBoundedSync(plan.down, { budget: DOCKER_BUDGET })
     return result.exitCode === 0
       ? { ok: true }
       : { ok: false, detail: `${plan.down.join(' ')} failed: ${result.stderr.trim()}` }

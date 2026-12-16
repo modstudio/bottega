@@ -2,6 +2,7 @@
 /** Knows only the stored recipe grammar and its refusal rules. Must not read files, execute steps, or know the project register. */
 import { z } from 'zod'
 export const PORT_BLOCK_SIZE = 10
+
 import { validateProvisionGroups } from '../worktree/provision-group-validation.ts'
 import {
   databaseAllocationDefaults,

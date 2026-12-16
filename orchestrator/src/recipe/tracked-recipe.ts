@@ -52,8 +52,8 @@ import { databaseUrlSecrets, writeTrackedEnvFiles } from './tracked-env-files.ts
 import {
   changeTreeTrackedAllocator,
   composeContext,
-  trackedAllocator,
   type TrackedAllocator,
+  trackedAllocator,
 } from './tracked-recipe-allocation.ts'
 import {
   startTrackedTeardownMainStack,
@@ -69,13 +69,14 @@ import {
   type TrackedWorktreeAddInput,
 } from './tracked-worktree-add.ts'
 
+export type { TrackedAllocator } from './tracked-recipe-allocation.ts'
 export type {
   AllocationAttempt,
   RecipeAllocations,
   RecipeSnapshot,
 } from './tracked-recipe-types.ts'
-export type { TrackedAllocator } from './tracked-recipe-allocation.ts'
 export { changeTreeTrackedAllocator, trackedAllocator }
+
 type StepRunner = (step: Step, context: StepContext) => StepResult
 
 function provisionTrackedDependencies(
@@ -93,6 +94,12 @@ function provisionTrackedDependencies(
       cloneProvisionRecorder(input.runId),
     ),
   )
+}
+
+function reportProvisionSkips(skipped: readonly { path: string; reason: string }[]): void {
+  for (const entry of skipped)
+    if (entry.reason !== 'missing source')
+      console.error(`orch: provision skipped "${entry.path}": ${entry.reason}`)
 }
 
 function recordTrackedCreateSteps(runId: string, results: readonly StepResult[]): void {
@@ -676,10 +683,7 @@ export function createTrackedRecipe(
   input.attribute(worktree)
   const context = { treeRoot: path, vars }
   try {
-    const skipped = provisionTrackedDependencies(input, path, snapshot)
-    for (const entry of skipped.filter((entry) => entry.reason !== 'missing source')) {
-      console.error(`orch: provision skipped "${entry.path}": ${entry.reason}`)
-    }
+    reportProvisionSkips(provisionTrackedDependencies(input, path, snapshot))
   } catch (error) {
     failTrackedCreation({
       createInput: input,
@@ -822,9 +826,7 @@ export function provisionTrackedRecipeInExistingTree(
   writeSnapshot(input.runId, prepared.snapshot)
   const context = { treeRoot: input.path, vars: prepared.vars }
   try {
-    const skipped = provisionTrackedDependencies(input, input.path, prepared.snapshot)
-    for (const entry of skipped.filter((entry) => entry.reason !== 'missing source'))
-      console.error(`orch: provision skipped "${entry.path}": ${entry.reason}`)
+    reportProvisionSkips(provisionTrackedDependencies(input, input.path, prepared.snapshot))
     const urls = databaseUrlSecrets(
       prepared.recipe,
       prepared.snapshot.allocations?.databases ?? {},

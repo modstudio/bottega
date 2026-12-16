@@ -33,6 +33,7 @@ export const worktreeModules: WorktreeModule[] = [
   module('orchestrator/src/resources/ref-guard-refusals.ts', [
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
+    '../resources/docker-executable.ts',
   ]),
   module('orchestrator/src/worktree/reader-clone-commit-observer.ts', [
     '../git/git-environment.ts',
