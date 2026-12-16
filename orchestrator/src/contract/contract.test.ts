@@ -185,6 +185,7 @@ describe('reply dialect resolution', () => {
       'verify-claim': 'VERIFY_CLAIM_SCHEMA',
       'canon-lookup': 'text-reply',
       summarize: 'text-reply',
+      brief: 'text-reply',
       implement: 'WORKER_SCHEMA',
       fix: 'WORKER_SCHEMA',
       'mcp-query': 'text-reply',

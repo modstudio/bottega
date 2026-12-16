@@ -63,7 +63,7 @@ function settledWriterOutcomes(writers: readonly SessionBriefWriter[]): SessionB
     return {
       session: writer.session,
       status: 'missing',
-      reason: `session brief writer for session ${writer.session} did not settle within ${WRITER_SETTLEMENT_GRACE_MS}ms after it was aborted\nremedy: inspect and stop its summarize run with ${PLATFORM_SLUG} run list and ${PLATFORM_SLUG} run stop <run>, then retry ${PLATFORM_SLUG} session brief ${writer.session}`,
+      reason: `session brief writer for session ${writer.session} did not settle within ${WRITER_SETTLEMENT_GRACE_MS}ms after it was aborted\nremedy: inspect and stop its brief run with ${PLATFORM_SLUG} run list and ${PLATFORM_SLUG} run stop <run>, then retry ${PLATFORM_SLUG} session brief ${writer.session}`,
     }
   })
 }

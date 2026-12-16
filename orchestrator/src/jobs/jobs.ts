@@ -115,6 +115,7 @@ export const JOB_TIMEOUTS = {
   'file-question': { defaultMinutes: null, ceilingMinutes: 20 },
   'canon-lookup': { defaultMinutes: null, ceilingMinutes: 20 },
   summarize: { defaultMinutes: null, ceilingMinutes: 20 },
+  brief: { defaultMinutes: null, ceilingMinutes: 20 },
   'mcp-query': { defaultMinutes: null, ceilingMinutes: 20 },
   'verify-claim': { defaultMinutes: null, ceilingMinutes: 20 },
   'review-lens-inline': { defaultMinutes: null, ceilingMinutes: 20 },
@@ -374,6 +375,13 @@ export const JOBS: Record<string, Job> = {
     what: 'Condense supplied text. Context is inline; no repo access needed.',
     needs: { readsRepo: false },
     prefer: ['qwen36-goose', 'agy'],
+    contextTokens: ERRAND,
+  },
+  brief: {
+    name: 'brief',
+    what: 'Write a resume brief from supplied session facts and a transcript excerpt. Context is inline; no repo access needed.',
+    needs: { readsRepo: false },
+    prefer: ['codex'],
     contextTokens: ERRAND,
   },
   /**
