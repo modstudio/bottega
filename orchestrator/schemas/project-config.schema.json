@@ -31,6 +31,7 @@
           "type": "object",
           "properties": {
             "ports": {
+              "maxItems": 10,
               "type": "array",
               "items": {
                 "type": "string",
@@ -40,7 +41,9 @@
             "databases": {
               "type": "object",
               "propertyNames": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 28,
+                "pattern": "^[a-z0-9_]+$"
               },
               "additionalProperties": {
                 "type": "object",

@@ -238,7 +238,7 @@ export function recipePortAllocation(
   return port === null ? { action: 'full' } : { action: 'claim', port }
 }
 
-export function alignedPortBlockStarts(band: PortBand, size = PORT_BLOCK_SIZE): number[] {
+function alignedPortBlockStarts(band: PortBand, size = PORT_BLOCK_SIZE): number[] {
   const first = Math.ceil(band.start / size) * size
   const starts: number[] = []
   for (let start = first; start + size <= band.end; start += size) starts.push(start)

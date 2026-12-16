@@ -52,6 +52,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'node:fs',
       'node:path',
+      'shared/bounded-process.ts',
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/branch/branch-disposal.ts',
@@ -99,6 +100,27 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/worktree/worktree-types.ts',
     ],
   },
+  {
+    file: 'orchestrator/src/lifecycle/change-tree-provision.ts',
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/recipe/recipe-loader.ts',
+      'orchestrator/src/recipe/recipe-schema.ts',
+      'orchestrator/src/recipe/tracked-recipe.ts',
+      'orchestrator/src/resources/resource-claims.ts',
+      'orchestrator/src/worktree/worktree-create.ts',
+      'orchestrator/src/worktree/worktree-remove.ts',
+      'orchestrator/src/worktree/worktree-types.ts',
+      'orchestrator/src/lifecycle/change-tree-child-name.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/port-block-probe.ts',
+    ],
+  },
+  { file: 'orchestrator/src/lifecycle/change-tree-child-name.ts', allowed: [] },
+  { file: 'orchestrator/src/lifecycle/change-child-orphan-report.ts', allowed: [] },
+  { file: 'orchestrator/src/lifecycle/port-block-probe.ts', allowed: [] },
   {
     file: 'orchestrator/src/lifecycle/lifecycle-next.ts',
     allowed: [

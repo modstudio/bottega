@@ -2,6 +2,7 @@
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative } from 'node:path'
+import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
@@ -64,6 +65,22 @@ export type WorktreeRemovalResult = {
 type HostedChild = Pick<LifecycleResourceRecord, 'id' | 'kind' | 'name' | 'observed' | 'undo'>
 
 type ChildUndoResult = { ok: true } | { ok: false; detail: string }
+type HostedDatabaseUndo = {
+  engine: 'postgres' | 'mysql' | 'mariadb' | 'sqlite'
+  name: string
+  connection?: { key?: unknown; file?: unknown } | null
+}
+
+function hostedDatabaseUndoFacts(child: HostedChild): HostedDatabaseUndo | null {
+  const undo = child.undo as {
+    engine?: unknown
+    name?: unknown
+    connection?: { key?: unknown; file?: unknown } | null
+  } | null
+  if (!undo || typeof undo.name !== 'string') return null
+  if (!['postgres', 'mysql', 'mariadb', 'sqlite'].includes(String(undo.engine))) return null
+  return undo as HostedDatabaseUndo
+}
 
 function runHostedComposeUndo(child: HostedChild): ChildUndoResult {
   const undo = child.undo as { project?: unknown; files?: unknown } | null
@@ -78,33 +95,19 @@ function runHostedComposeUndo(child: HostedChild): ChildUndoResult {
   })
   if (!plan) return { ok: false, detail: 'recorded Compose undo facts produced no plan' }
   try {
-    const result = Bun.spawnSync(plan.down, {
-      stdout: 'pipe',
-      stderr: 'pipe',
-      timeout: 120_000,
-      killSignal: 'SIGKILL',
-    })
+    const result = startBoundedSync(plan.down, { budget: 'docker' })
     return result.exitCode === 0
       ? { ok: true }
-      : { ok: false, detail: `${plan.down.join(' ')} failed: ${result.stderr.toString().trim()}` }
+      : { ok: false, detail: `${plan.down.join(' ')} failed: ${result.stderr.trim()}` }
   } catch (cause) {
     return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }
   }
 }
 
 function runHostedDatabaseUndo(child: HostedChild, projectRoot: string): ChildUndoResult {
-  const undo = child.undo as {
-    engine?: unknown
-    name?: unknown
-    connection?: { key?: unknown; file?: unknown } | null
-  } | null
-  if (
-    !undo ||
-    !['postgres', 'mysql', 'mariadb', 'sqlite'].includes(String(undo.engine)) ||
-    typeof undo.name !== 'string'
-  )
-    return { ok: false, detail: 'recorded database undo facts are incomplete' }
-  const engine = undo.engine as 'postgres' | 'mysql' | 'mariadb' | 'sqlite'
+  const undo = hostedDatabaseUndoFacts(child)
+  if (!undo) return { ok: false, detail: 'recorded database undo facts are incomplete' }
+  const engine = undo.engine
   let plan: ReturnType<typeof databaseCommandPlan>
   try {
     plan = databaseCommandPlan({
@@ -120,16 +123,15 @@ function runHostedDatabaseUndo(child: HostedChild, projectRoot: string): ChildUn
   }
   if (engine === 'sqlite') {
     try {
-      const result = Bun.spawnSync(plan.drop.argv, {
+      const result = startBoundedSync(plan.drop.argv, {
+        budget: 'process-table',
         cwd: projectRoot,
-        stdout: 'pipe',
-        stderr: 'pipe',
       })
       return result.exitCode === 0
         ? { ok: true }
         : {
             ok: false,
-            detail: `${plan.drop.argv.join(' ')} failed: ${result.stderr.toString().trim()}`,
+            detail: `${plan.drop.argv.join(' ')} failed: ${result.stderr.trim()}`,
           }
     } catch (cause) {
       return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }

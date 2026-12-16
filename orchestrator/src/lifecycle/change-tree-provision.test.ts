@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { configDocumentSchema } from '../recipe/recipe-schema.ts'
 import { provisionTrackedChangeTree } from './change-tree-provision.ts'
@@ -75,7 +76,7 @@ test('tracked change provisioning records every child before leasing or creating
   await provisionTrackedChangeTree({
     worktree,
     tree,
-    tool: { recipePath: 'bottega.jsonc' },
+    tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
     runId: 'run',
     changeId: tree.changeId,
     epoch: 1,

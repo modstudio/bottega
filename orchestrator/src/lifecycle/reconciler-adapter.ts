@@ -3,6 +3,7 @@
 
 import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
@@ -64,21 +65,50 @@ const allProjects = () => changeTreeProjects(projects(), projects({ retired: tru
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
 
+const hasLocalComposeChild = (row: Pick<Row, 'tree' | 'children'>): boolean =>
+  Boolean(
+    row.children?.some((child) => child.kind === 'compose' && child.machine === row.tree.machine),
+  )
+
+function declaredChildInventory(): {
+  compose: boolean
+  databaseNames: string[]
+  errors: string[]
+} {
+  let compose = false
+  const databaseNames: string[] = []
+  const errors: string[] = []
+  for (const project of allProjects()) {
+    if (!project.settings.worktree?.create_through_change) continue
+    const tool = resolvedWorktreeTool(project)
+    if (!tool?.recipePath) continue
+    try {
+      const loaded = loadTrackedRecipe(project.path, tool.recipePath)
+      if (!loaded.ok) throw new Error(loaded.errors.join('; '))
+      if (!loaded.recipe) continue
+      compose ||= Boolean(loaded.recipe.compose)
+      const listed = listChangeTreeDatabases(loaded.recipe, project.path)
+      databaseNames.push(...listed.names)
+      errors.push(...listed.errors)
+    } catch (cause) {
+      errors.push(cause instanceof Error ? cause.message : String(cause))
+    }
+  }
+  return { compose, databaseNames, errors }
+}
+
 function listedChangeComposeProjects(): { names: string[]; error: string | null } {
-  let result: ReturnType<typeof Bun.spawnSync>
+  let result: ReturnType<typeof startBoundedSync>
   try {
-    result = Bun.spawnSync([DOCKER_EXECUTABLE, 'compose', 'ls', '--all', '--format', 'json'], {
-      stdout: 'pipe',
-      stderr: 'pipe',
-      timeout: 10_000,
-      killSignal: 'SIGKILL',
+    result = startBoundedSync([DOCKER_EXECUTABLE, 'compose', 'ls', '--all', '--format', 'json'], {
+      budget: 'docker-probe',
     })
   } catch {
     return { names: [], error: 'docker compose ls could not inventory change-tree projects' }
   }
   if (result.exitCode !== 0)
     return { names: [], error: 'docker compose ls could not inventory change-tree projects' }
-  const text = result.stdout?.toString().trim() ?? ''
+  const text = result.stdout.trim()
   if (!text) return { names: [], error: null }
   try {
     const decoded = JSON.parse(text) as { Name?: string }[] | { Name?: string }
@@ -98,29 +128,10 @@ export function childOrphanReports(
   rows: readonly Pick<Row, 'tree' | 'children'>[],
 ): OrphanReport[] {
   const known = new Set(rows.map((row) => changeTreeToken(row.tree.id)))
-  const databaseNames: string[] = []
-  const errors: string[] = []
-  let composeDeclared = rows.some((row) =>
-    row.children?.some((child) => child.kind === 'compose' && child.machine === row.tree.machine),
-  )
-  for (const project of allProjects()) {
-    if (!project.settings.worktree?.create_through_change) continue
-    const tool = resolvedWorktreeTool(project)
-    if (!tool?.recipePath) continue
-    try {
-      const loaded = loadTrackedRecipe(project.path, tool.recipePath)
-      if (!loaded.ok) throw new Error(loaded.errors.join('; '))
-      if (!loaded.recipe) continue
-      composeDeclared ||= Boolean(loaded.recipe.compose)
-      const listed = listChangeTreeDatabases(loaded.recipe, project.path)
-      databaseNames.push(...listed.names)
-      errors.push(...listed.errors)
-    } catch (cause) {
-      errors.push(cause instanceof Error ? cause.message : String(cause))
-    }
-  }
+  const declared = declaredChildInventory()
+  const composeDeclared = declared.compose || rows.some(hasLocalComposeChild)
   const compose = composeDeclared ? listedChangeComposeProjects() : { names: [], error: null }
-  const reports: OrphanReport[] = errors.map((reason, index) => ({
+  const reports: OrphanReport[] = declared.errors.map((reason, index) => ({
     changeId: `inventory-${index}`,
     changeKey: 'change-child-inventory',
     kind: 'stop',
@@ -135,7 +146,7 @@ export function childOrphanReports(
     })
   for (const orphan of unknownChangeTreeChildren(known, {
     compose: compose.names,
-    database: databaseNames,
+    database: declared.databaseNames,
     ports: recipePortBlockLeases(db()),
   })) {
     reports.push({

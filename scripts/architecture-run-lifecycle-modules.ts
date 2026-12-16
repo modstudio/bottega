@@ -181,6 +181,7 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../run/synthetic-lifecycle-job.ts',
     './resource-step-recorder.ts',
   ]),
+  module('orchestrator/src/resources/recipe-port-block.ts', []),
   module('orchestrator/src/resources/resource-step-recorder.ts', [
     'bun:sqlite',
     '../../../shared/record-id.ts',
@@ -191,6 +192,12 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../worktree/worktree-types.ts',
     './resume-tree.ts',
     './run-resume-kind.ts',
+  ]),
+  module('orchestrator/src/run/run-claim-boundaries.ts', [
+    '../../../shared/brand.ts',
+    '../database/db.ts',
+    '../jobs/jobs.ts',
+    './run-executor.ts',
   ]),
   module(
     'orchestrator/src/run/run-probe-launch.ts',

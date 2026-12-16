@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import {
-  changeTreeChildName,
   changeTreeComposeName,
   changeTreeDatabaseName,
   changeTreeToken,
@@ -12,7 +11,6 @@ test('all child names come from the normalized tree resource id', () => {
   expect(changeTreeToken(id)).toBe('01a2804144217695a32d19939cef0d68')
   expect(changeTreeComposeName(id)).toBe('t_01a2804144217695a32d19939cef0d68')
   expect(changeTreeDatabaseName(id, 'app')).toBe('t_01a2804144217695a32d19939cef0d68_app')
-  expect(changeTreeChildName(id, 'ports')).toBe('ports')
 })
 
 test('database child keys are portable identifiers with bounded names', () => {

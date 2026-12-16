@@ -136,6 +136,7 @@ export const worktreeModules: WorktreeModule[] = [
     './worktree-provision.ts',
   ]),
   module('orchestrator/src/worktree/worktree-remove.ts', [
+    '../../../shared/bounded-process.ts',
     '../../../shared/brand.ts',
     '../../../shared/git-path-list.ts',
     '../../../shared/refusal.ts',

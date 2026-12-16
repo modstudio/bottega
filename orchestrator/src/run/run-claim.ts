@@ -8,7 +8,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import type { Agent } from '../agent/agents.ts'
 import type { TaskBranchCandidate } from '../branch/task-branch.ts'
@@ -21,7 +20,6 @@ import { retargetRepositoryPromptForDispatch } from '../dispatch/prompt-retarget
 import { appendRunEvent, recordRunWarning } from '../events.ts'
 import { checkoutAliases, realpathOrSpelled } from '../git/checkout-identity.ts'
 import { branchOf, gitContext } from '../git/git-environment.ts'
-import { job, jobBoundInstruction } from '../jobs/jobs.ts'
 import {
   type DeferredCwdMcpStep,
   type McpConnection,
@@ -75,6 +73,7 @@ import {
   finishClaimedRunTree,
 } from './run-change-tree-claim.ts'
 import { executorClaimFacts, installExecutorPushGuard } from './run-claim-executor.ts'
+import { bindRunBound, requiredOwnerSession } from './run-claim-boundaries.ts'
 import { admitFreshRepositoryRun, type HostCapacityWaitDeps } from './run-claim-host-capacity.ts'
 import type { RunWorkflowBinding } from './run-claim-inheritance.ts'
 import {
@@ -99,7 +98,6 @@ import {
 import { claimWithMigrationAdmission } from './run-claim-transaction.ts'
 import { type CredentialPayment, endpointKeyIdentityBindings } from './run-credential-claim.ts'
 import { bindRecordedRunCursor } from './run-cursor-binding.ts'
-import { HARNESS_AGENT } from './run-executor.ts'
 import { nextRunNumber } from './run-number.ts'
 import { carriedRefusalFailure } from './run-prelaunch-refusal.ts'
 import { errorTail } from './run-process.ts'
@@ -1069,29 +1067,4 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
     mcpConnection,
     usingMcp,
   }
-}
-function requiredOwnerSession(
-  name: string,
-  opts: ClaimOptions,
-  source: ReturnType<typeof resumeFacts>['workspaceSource'],
-): string | null {
-  const owner = source === 'retained' ? opts.resume!.sessionId : (opts.ownerSession ?? sessionId())
-  if (name === HARNESS_AGENT && !owner)
-    throw new Error(
-      `a harness run requires an owning agent session; remedy: run ${PLATFORM_SLUG} run start from an agent session`,
-    )
-  return owner
-}
-
-function bindRunBound(
-  prompt: string,
-  firstTurn: boolean,
-  jobName: string,
-  timeoutMs: number,
-  scratchDir: string,
-): string {
-  if (!firstTurn) return prompt
-  const boundLine = `\n\n${jobBoundInstruction(job(jobName), timeoutMs, scratchDir)}`
-  const split = prompt.lastIndexOf('\n---\n')
-  return split >= 0 ? prompt.slice(0, split) + boundLine + prompt.slice(split) : prompt + boundLine
 }
