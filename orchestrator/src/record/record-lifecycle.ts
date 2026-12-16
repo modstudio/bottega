@@ -92,18 +92,7 @@ async function tenant<T>(input: LifecycleTenant, operation: (tx: SQL) => Promise
   })
 }
 
-function leaseSeconds(value: number): number {
-  if (!Number.isInteger(value) || value < 1 || value > LIFECYCLE_LEASE_MAX_SECONDS)
-    throw new RangeError(
-      `lifecycle lease TTL must be an integer from 1 to ${LIFECYCLE_LEASE_MAX_SECONDS} seconds`,
-    )
-  return value
-}
-
-export function attemptTransitionAllowed(
-  from: LifecycleStageStatus,
-  to: LifecycleStageStatus,
-): boolean {
+function attemptTransitionAllowed(from: LifecycleStageStatus, to: LifecycleStageStatus): boolean {
   const allowed: Readonly<Record<LifecycleStageStatus, readonly LifecycleStageStatus[]>> = {
     pending: ['running', 'waiting', 'skipped'],
     running: ['waiting', 'done', 'failed'],
@@ -184,7 +173,7 @@ export async function listLifecycleAttempts(
 export async function takeLifecycleLease(
   input: LifecycleTenant & { id: string; session: string; machine: string; ttlSeconds: number },
 ): Promise<Pick<LifecycleChangeRecord, 'epoch' | 'leaseUntil'> | null> {
-  const ttl = leaseSeconds(input.ttlSeconds)
+  const ttl = input.ttlSeconds
   return tenant(input, async (tx) => {
     const rows = await tx`
       UPDATE lifecycle_change
@@ -202,7 +191,7 @@ export async function takeLifecycleLease(
 export async function renewLifecycleLease(
   input: LifecycleTenant & { id: string; session: string; epoch: number; ttlSeconds: number },
 ): Promise<string | null> {
-  const ttl = leaseSeconds(input.ttlSeconds)
+  const ttl = input.ttlSeconds
   return tenant(input, async (tx) => {
     const rows = await tx`
       UPDATE lifecycle_change SET lease_until=now()+make_interval(secs => ${ttl}),updated_at=now()
@@ -276,12 +265,17 @@ export async function writeLifecycleAttempt(
       UPDATE lifecycle_stage_attempt a
       SET status=${input.status},epoch=${input.epoch},
         outputs=${bindJsonb(tx, input.outputs ?? current.outputs)},
-        error=${input.error ?? null},remedy=${input.remedy ?? null},
+        error=${input.error === undefined ? current.error : input.error},
+        remedy=${input.remedy === undefined ? current.remedy : input.remedy},
         idempotency_key=${input.idempotencyKey ?? current.idempotencyKey},
-        wait_name=${input.waitName ?? null},
-        wait_payload=${bindJsonb(tx, input.waitPayload ?? null)},
+        wait_name=${input.waitName === undefined ? current.waitName : input.waitName},
+        wait_payload=${bindJsonb(
+          tx,
+          input.waitPayload === undefined ? current.waitPayload : input.waitPayload,
+        )},
         started_at=${input.startedAt ?? current.startedAt}::timestamptz,
-        ended_at=${input.endedAt ?? null}::timestamptz,updated_at=now()
+        ended_at=${input.endedAt === undefined ? current.endedAt : input.endedAt}::timestamptz,
+        updated_at=now()
       FROM lifecycle_change c
       WHERE a.change_id=c.id AND a.id=${current.id}::uuid AND a.status=${current.status}
         AND c.id=${input.changeId}::uuid AND c.epoch=${input.epoch}

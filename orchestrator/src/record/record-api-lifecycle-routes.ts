@@ -170,10 +170,14 @@ function registerLifecycleMutationRoutes(
     const body = lease.safeParse(await context.req.json().catch(() => null))
     if (!changeId.success || !body.success)
       return context.json({ error: 'invalid lease body' }, 422)
-    const result = await deps.takeLifecycleLease({ ...tenant, id: changeId.data, ...body.data })
-    if (!result)
-      return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
-    return context.json(result)
+    try {
+      const result = await deps.takeLifecycleLease({ ...tenant, id: changeId.data, ...body.data })
+      if (!result)
+        return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
+      return context.json(result)
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
   })
   app.post('/v1/lifecycle/changes/:id/lease/renew', async (context) => {
     const tenant = helpers.scope(context)
@@ -185,14 +189,18 @@ function registerLifecycleMutationRoutes(
       .safeParse(await context.req.json().catch(() => null))
     if (!changeId.success || !body.success)
       return context.json({ error: 'invalid lease body' }, 422)
-    const leaseUntil = await deps.renewLifecycleLease({
-      ...tenant,
-      id: changeId.data,
-      ...body.data,
-    })
-    if (!leaseUntil)
-      return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
-    return context.json({ leaseUntil })
+    try {
+      const leaseUntil = await deps.renewLifecycleLease({
+        ...tenant,
+        id: changeId.data,
+        ...body.data,
+      })
+      if (!leaseUntil)
+        return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
+      return context.json({ leaseUntil })
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
   })
   app.post('/v1/lifecycle/changes/:id/lease/release', async (context) => {
     const tenant = helpers.scope(context)
@@ -203,14 +211,18 @@ function registerLifecycleMutationRoutes(
       .safeParse(await context.req.json().catch(() => null))
     if (!changeId.success || !body.success)
       return context.json({ error: 'invalid lease body' }, 422)
-    const released = await deps.releaseLifecycleLease({
-      ...tenant,
-      id: changeId.data,
-      ...body.data,
-    })
-    if (!released)
-      return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
-    return context.json({ released: true })
+    try {
+      const released = await deps.releaseLifecycleLease({
+        ...tenant,
+        id: changeId.data,
+        ...body.data,
+      })
+      if (!released)
+        return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
+      return context.json({ released: true })
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
   })
   app.post('/v1/lifecycle/changes/:id/attempts', async (context) => {
     const tenant = helpers.scope(context)
@@ -219,14 +231,18 @@ function registerLifecycleMutationRoutes(
     const body = attempt.safeParse(await context.req.json().catch(() => null))
     if (!changeId.success || !body.success)
       return context.json({ error: 'invalid lifecycle attempt body' }, 422)
-    const result = await deps.writeLifecycleAttempt({
-      ...tenant,
-      changeId: changeId.data,
-      ...body.data,
-    })
-    if (!result)
-      return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
-    return context.json(result)
+    try {
+      const result = await deps.writeLifecycleAttempt({
+        ...tenant,
+        changeId: changeId.data,
+        ...body.data,
+      })
+      if (!result)
+        return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
+      return context.json(result)
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
   })
 }
 

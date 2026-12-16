@@ -123,6 +123,30 @@ describe('nextLifecycleAction', () => {
     ).toEqual({ action: 'compensate', stages: ['plan', 'open'] })
   })
 
+  test('continues partial compensation and finishes complete compensation', () => {
+    const ruling = facts({
+      rulings: [{ stage: 'provision', attempt: 1, choice: 'compensate' }],
+    })
+    expect(
+      nextLifecycleAction(
+        change(),
+        [attempt('open', 'compensated'), attempt('plan', 'done'), attempt('provision', 'failed')],
+        ruling,
+      ),
+    ).toEqual({ action: 'compensate', stages: ['plan'] })
+    expect(
+      nextLifecycleAction(
+        change(),
+        [
+          attempt('open', 'compensated'),
+          attempt('plan', 'compensated'),
+          attempt('provision', 'failed'),
+        ],
+        ruling,
+      ),
+    ).toEqual({ action: 'finish' })
+  })
+
   test('requests resume from land on and ignores choices outside the offered options', () => {
     const attempts = [...completedBefore('release'), attempt('release', 'failed')]
     expect(

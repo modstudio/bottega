@@ -187,6 +187,96 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     expect(results.filter(Boolean)).toHaveLength(1)
   })
 
+  test('attempt transitions preserve omitted diagnostics and allow explicit clearing', async () => {
+    const change = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-ATTEMPT-FIELDS',
+      mode: 'default',
+    })
+    const lease = await takeLifecycleLease({
+      ...tenant,
+      id: change.id,
+      session: 'attempt-writer',
+      machine: MACHINE,
+      ttlSeconds: 30,
+    })
+    const endedAt = '2026-12-15T20:00:00.000Z'
+    await writeLifecycleAttempt({
+      ...tenant,
+      changeId: change.id,
+      session: 'attempt-writer',
+      epoch: lease!.epoch,
+      stage: 'open',
+      attempt: 1,
+      status: 'running',
+    })
+    await writeLifecycleAttempt({
+      ...tenant,
+      changeId: change.id,
+      session: 'attempt-writer',
+      epoch: lease!.epoch,
+      stage: 'open',
+      attempt: 1,
+      status: 'failed',
+      error: 'failed detail',
+      remedy: 'retry later',
+      waitName: 'approval',
+      waitPayload: { answer: 42 },
+      endedAt,
+    })
+    const preserved = await writeLifecycleAttempt({
+      ...tenant,
+      changeId: change.id,
+      session: 'attempt-writer',
+      epoch: lease!.epoch,
+      stage: 'open',
+      attempt: 1,
+      status: 'compensated',
+    })
+    expect(preserved).toMatchObject({
+      error: 'failed detail',
+      remedy: 'retry later',
+      waitName: 'approval',
+      waitPayload: { answer: 42 },
+      endedAt,
+    })
+
+    const waiting = await writeLifecycleAttempt({
+      ...tenant,
+      changeId: change.id,
+      session: 'attempt-writer',
+      epoch: lease!.epoch,
+      stage: 'plan',
+      attempt: 1,
+      status: 'pending',
+      waitName: 'clear-me',
+      waitPayload: { clear: true },
+    })
+    expect(waiting).not.toBeNull()
+    const cleared = await writeLifecycleAttempt({
+      ...tenant,
+      changeId: change.id,
+      session: 'attempt-writer',
+      epoch: lease!.epoch,
+      stage: 'plan',
+      attempt: 1,
+      status: 'waiting',
+      error: null,
+      remedy: null,
+      waitName: null,
+      waitPayload: null,
+      endedAt: null,
+    })
+    expect(cleared).toMatchObject({
+      error: null,
+      remedy: null,
+      waitName: null,
+      waitPayload: null,
+      endedAt: null,
+    })
+  })
+
   test('another space sees none of the four lifecycle tables', () => {
     const results = [
       asSpace(

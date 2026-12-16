@@ -4,11 +4,10 @@
 import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
-import { runtimeConfigProject } from '../config-store/runtime.ts'
+import { projectRecordIdentityRefusal, runtimeConfigProject } from '../config-store/runtime.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectAt } from '../project/projects.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
-import type { LifecycleAttemptRecord, LifecycleChangeRecord } from '../record/record-lifecycle.ts'
 import { log } from './support.ts'
 
 type ChangeShowPorts = {
@@ -17,17 +16,10 @@ type ChangeShowPorts = {
   present(value: string): void
 }
 
-function latestByStage(attempts: readonly LifecycleAttemptRecord[]) {
-  const latest = new Map<string, LifecycleAttemptRecord>()
-  for (const attempt of attempts) {
-    const prior = latest.get(attempt.stage)
-    if (!prior || attempt.attempt > prior.attempt) latest.set(attempt.stage, attempt)
-  }
-  return latest
-}
-
-function changeView(change: LifecycleChangeRecord, attempts: readonly LifecycleAttemptRecord[]) {
-  const latest = latestByStage(attempts)
+function changeView(
+  change: NonNullable<Awaited<ReturnType<ChangeShowPorts['service']['show']>>>['change'],
+  latest: NonNullable<Awaited<ReturnType<ChangeShowPorts['service']['show']>>>['attempts'],
+) {
   return {
     projectId: change.projectId,
     key: change.taskKey,
@@ -58,21 +50,21 @@ async function showChange(
   ports: ChangeShowPorts,
 ): Promise<void> {
   const projectName = projectAt(process.cwd())?.name
-  if (!projectName) throw new Error('the current directory is not inside a registered project')
+  if (!projectName)
+    throw new Error(
+      `the current directory is not inside a registered project; run ${PLATFORM_SLUG} project add <path> and retry`,
+    )
   const project = await ports.project(projectName)
-  if (!project.id) throw new Error(`registered project ${projectName} has no hosted project id`)
+  if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
   const destination = { destinationSpaceId: project.destinationSpaceId }
-  const page = await ports.service.list({ projectId: project.id, taskKey, limit: 100 }, destination)
   const requested = options.attempt === undefined ? null : Number(options.attempt)
   if (requested !== null && (!Number.isInteger(requested) || requested < 1))
     throw new Error('--attempt must be a positive integer')
-  const change = requested
-    ? page.items.find((item) => item.attempt === requested)
-    : page.items.reduce<LifecycleChangeRecord | undefined>(
-        (latest, item) => (!latest || item.attempt > latest.attempt ? item : latest),
-        undefined,
-      )
-  if (!change) {
+  const result = await ports.service.show(
+    { projectId: project.id, taskKey, attempt: requested },
+    destination,
+  )
+  if (!result) {
     ports.present(
       options.json
         ? JSON.stringify({ recorded: false, project: projectName, taskKey, attempt: requested })
@@ -80,8 +72,7 @@ async function showChange(
     )
     return
   }
-  const attempts = await ports.service.attempts({ changeId: change.id, limit: 100 }, destination)
-  const view = changeView(change, attempts.items)
+  const view = changeView(result.change, result.attempts)
   if (options.json) {
     ports.present(JSON.stringify(view, null, 2))
     return

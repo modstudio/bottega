@@ -10,6 +10,7 @@ import * as d from '../../../shared/record/schema-docs.ts'
 import * as h from '../../../shared/record/schema-hub.ts'
 import * as la from '../../../shared/record/schema-landing.ts'
 import * as lc from '../../../shared/record/schema-lens-catalogue.ts'
+import * as lf from '../../../shared/record/schema-lifecycle.ts'
 import * as p from '../../../shared/record/schema-port.ts'
 import * as q from '../../../shared/record/schema-question.ts'
 import * as rc from '../../../shared/record/schema-record-change.ts'
@@ -45,6 +46,7 @@ const schemaModules = [
   ['./shared/record/schema-lens-catalogue.ts', lc],
   ['./shared/record/schema-port.ts', p],
   ['./shared/record/schema-record-change.ts', rc],
+  ['./shared/record/schema-lifecycle.ts', lf],
 ] as const
 const modules = schemaModules.map(([, schema]) => schema)
 const table = (value: unknown): value is PgTable => {

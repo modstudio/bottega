@@ -38,6 +38,7 @@ import {
 } from './record-api-client-error.ts'
 import { hostedErrorBody } from './record-api-client-hosted-response.ts'
 import { type RecordLensClient, recordLensClient } from './record-api-client-lens.ts'
+import { recordLifecycleClient } from './record-api-client-lifecycle.ts'
 import { type RecordMachineClient, recordMachineClient } from './record-api-client-machine.ts'
 import { recordModerationClient } from './record-api-client-moderation.ts'
 import { recordOutsideClient } from './record-api-client-outside.ts'
@@ -256,6 +257,7 @@ export type RecordApiClient = ProjectIdentityClient &
   ReturnType<typeof recordModerationClient> &
   ReturnType<typeof recordOutsideClient> &
   ReturnType<typeof recordConfigAccessClient> &
+  ReturnType<typeof recordLifecycleClient> &
   RecordContextItemClient &
   RecordSpaceAgentClient &
   RecordBoardClaimClient & {
@@ -785,9 +787,10 @@ export function recordApiClientOver(
 ): RecordApiClient {
   const transport = seams.transport ?? apiFetch
   const origin = seams.origin ?? recordApiBaseUrl
-  const client: RecordApiClient = {
+  return {
     storage: () => request<{ tables: TableStorageMeasurement[] }>('/v1/storage'),
     ...recordChangesClient(request),
+    ...recordLifecycleClient(request),
     ...recordMachineClient(request),
     ...recordConfigAccessClient(request),
     ...recordModerationClient(request),
@@ -824,7 +827,6 @@ export function recordApiClientOver(
       origin,
     ),
   }
-  return client
 }
 
 const recordPublicDocClient = (

@@ -1,0 +1,92 @@
+import { describe, expect, test } from 'bun:test'
+import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
+import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
+import type { LifecycleAttemptRecord, LifecycleChangeRecord } from '../record/record-lifecycle.ts'
+import { lifecycleService } from './lifecycle-service.ts'
+
+const change = (attempt: number): LifecycleChangeRecord => ({
+  id: `01990000-0000-7000-8000-0000000290${attempt}`,
+  projectId: '01990000-0000-7000-8000-000000029065',
+  taskKey: 'DEV-2906',
+  attempt,
+  mode: 'default',
+  currentStage: 'plan',
+  outcome: null,
+  ownerSession: null,
+  ownerMachine: null,
+  leaseUntil: null,
+  epoch: attempt,
+  createdAt: '2026-12-15T00:00:00.000Z',
+  updatedAt: '2026-12-15T00:00:00.000Z',
+})
+const stageAttempt = (stage: LifecycleStage, attempt: number): LifecycleAttemptRecord => ({
+  id: crypto.randomUUID(),
+  changeId: change(2).id,
+  stage,
+  attempt,
+  status: attempt === 1 ? 'failed' : 'running',
+  epoch: 2,
+  outputs: [],
+  error: attempt === 1 ? 'old failure' : null,
+  remedy: null,
+  idempotencyKey: null,
+  waitName: null,
+  waitPayload: null,
+  startedAt: null,
+  endedAt: null,
+  createdAt: '2026-12-15T00:00:00.000Z',
+  updatedAt: '2026-12-15T00:00:00.000Z',
+})
+
+function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
+  return {
+    openLifecycleChange: async () => change(1),
+    listLifecycleChanges: async () => ({ items: changes, next: null }),
+    getLifecycleChange: async () => change(1),
+    listLifecycleAttempts: async () => ({
+      items: [stageAttempt('open', 1), stageAttempt('open', 2), stageAttempt('plan', 1)],
+      next: null,
+    }),
+    takeLifecycleLease: async () => ({ epoch: 1, leaseUntil: '2026-12-15T00:01:00.000Z' }),
+    renewLifecycleLease: async () => ({ leaseUntil: '2026-12-15T00:01:00.000Z' }),
+    releaseLifecycleLease: async () => ({ released: true }),
+    writeLifecycleAttempt: async () => stageAttempt('open', 1),
+  }
+}
+
+const destination = { destinationSpaceId: '01990000-0000-7000-8000-000000000001' }
+
+describe('lifecycleService.show', () => {
+  test('selects the latest change and latest attempt for each stage', async () => {
+    const result = await lifecycleService(client([change(1), change(2)])).show(
+      { projectId: change(1).projectId, taskKey: 'DEV-2906', attempt: null },
+      destination,
+    )
+    expect(result?.change.attempt).toBe(2)
+    expect(result?.attempts.get('open')?.attempt).toBe(2)
+    expect(result?.attempts.get('plan')?.attempt).toBe(1)
+  })
+
+  test('selects a requested change attempt', async () => {
+    const result = await lifecycleService(client([change(1), change(2)])).show(
+      { projectId: change(1).projectId, taskKey: 'DEV-2906', attempt: 1 },
+      destination,
+    )
+    expect(result?.change.attempt).toBe(1)
+  })
+
+  test('returns no recorded change without requesting attempts', async () => {
+    let attemptReads = 0
+    const fixture = client([])
+    fixture.listLifecycleAttempts = async () => {
+      attemptReads += 1
+      return { items: [], next: null }
+    }
+    const result = await lifecycleService(fixture).show(
+      { projectId: change(1).projectId, taskKey: 'DEV-2906', attempt: null },
+      destination,
+    )
+    expect(result).toBeNull()
+    expect(attemptReads).toBe(0)
+  })
+})

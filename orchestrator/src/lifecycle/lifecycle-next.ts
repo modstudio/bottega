@@ -28,7 +28,7 @@ export type LifecycleAction =
   | { action: 'compensate'; stages: LifecycleStage[] }
   | { action: 'finish' }
 
-function latestAttempts(attempts: readonly LifecycleAttemptRecord[]) {
+export function latestAttemptByStage(attempts: readonly LifecycleAttemptRecord[]) {
   const latest = new Map<LifecycleStage, LifecycleAttemptRecord>()
   for (const attempt of attempts) {
     const prior = latest.get(attempt.stage)
@@ -52,7 +52,8 @@ function unfinishedStageAction(input: {
 }): LifecycleAction | null {
   const { change, attempt, facts, latest } = input
   const stage = attempt.stage
-  if (attempt.status === 'done' || attempt.status === 'skipped') return null
+  if (attempt.status === 'done' || attempt.status === 'skipped' || attempt.status === 'compensated')
+    return null
   if (attempt.status === 'pending') return { action: 'start', stage }
   if (attempt.status === 'running') {
     if (!change.leaseUntil || Date.parse(change.leaseUntil) < Date.parse(facts.now))
@@ -64,7 +65,6 @@ function unfinishedStageAction(input: {
       return { action: 'resume', stage }
     return { action: 'wait', name: attempt.waitName ?? stage }
   }
-  if (attempt.status === 'compensated') return { action: 'finish' }
   const beforeLand = LIFECYCLE_STAGE_CLASS[stage] === 'compensable'
   const options = beforeLand ? (['retry', 'compensate'] as const) : (['resume'] as const)
   const ruling = facts.rulings.find(
@@ -74,7 +74,8 @@ function unfinishedStageAction(input: {
     return { action: 'ruling', stage, options: [...options] }
   if (ruling.choice === 'retry') return { action: 'retry', stage }
   if (ruling.choice === 'resume') return { action: 'resume', stage }
-  return { action: 'compensate', stages: compensationStages(latest) }
+  const stages = compensationStages(latest)
+  return stages.length > 0 ? { action: 'compensate', stages } : { action: 'finish' }
 }
 
 export function nextLifecycleAction(
@@ -82,7 +83,7 @@ export function nextLifecycleAction(
   attempts: readonly LifecycleAttemptRecord[],
   facts: LifecycleFacts,
 ): LifecycleAction {
-  const latest = latestAttempts(attempts)
+  const latest = latestAttemptByStage(attempts)
   for (const stage of LIFECYCLE_STAGES) {
     if (facts.skipped.includes(stage)) continue
     const attempt = latest.get(stage)

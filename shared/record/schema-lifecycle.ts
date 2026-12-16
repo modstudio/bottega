@@ -58,6 +58,11 @@ function lifecyclePolicies(table: string, spaceId: AnyPgColumn) {
       using: writesRow,
       withCheck: writesRow,
     }),
+    pgPolicy(`${table}_actor_delete`, {
+      for: 'delete',
+      to: RECORD_ACTOR_ROLE,
+      using: writesRow,
+    }),
     pgPolicy(`${table}_reader_select`, {
       for: 'select',
       to: RECORD_READER_ROLE,

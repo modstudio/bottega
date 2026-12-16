@@ -119,6 +119,12 @@ CREATE POLICY "lifecycle_change_actor_update" ON "lifecycle_change" AS PERMISSIV
       AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
       AND m.permission = 'write'
   )));--> statement-breakpoint
+CREATE POLICY "lifecycle_change_actor_delete" ON "lifecycle_change" AS PERMISSIVE FOR DELETE TO "record_actor" USING (("lifecycle_change"."space_id" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (
+    SELECT 1 FROM membership m
+    WHERE m.space_id = "lifecycle_change"."space_id"
+      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+      AND m.permission = 'write'
+  )));--> statement-breakpoint
 CREATE POLICY "lifecycle_change_reader_select" ON "lifecycle_change" AS PERMISSIVE FOR SELECT TO "record_reader" USING ("lifecycle_change"."space_id" = ANY(
     string_to_array(nullif(current_setting('app.space_ids', true), ''), ',')::uuid[]
   ));--> statement-breakpoint
@@ -136,6 +142,12 @@ CREATE POLICY "lifecycle_claim_actor_update" ON "lifecycle_claim" AS PERMISSIVE 
       AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
       AND m.permission = 'write'
   ))) WITH CHECK (("lifecycle_claim"."space_id" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (
+    SELECT 1 FROM membership m
+    WHERE m.space_id = "lifecycle_claim"."space_id"
+      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+      AND m.permission = 'write'
+  )));--> statement-breakpoint
+CREATE POLICY "lifecycle_claim_actor_delete" ON "lifecycle_claim" AS PERMISSIVE FOR DELETE TO "record_actor" USING (("lifecycle_claim"."space_id" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (
     SELECT 1 FROM membership m
     WHERE m.space_id = "lifecycle_claim"."space_id"
       AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
@@ -163,6 +175,12 @@ CREATE POLICY "lifecycle_resource_actor_update" ON "lifecycle_resource" AS PERMI
       AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
       AND m.permission = 'write'
   )));--> statement-breakpoint
+CREATE POLICY "lifecycle_resource_actor_delete" ON "lifecycle_resource" AS PERMISSIVE FOR DELETE TO "record_actor" USING (("lifecycle_resource"."space_id" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (
+    SELECT 1 FROM membership m
+    WHERE m.space_id = "lifecycle_resource"."space_id"
+      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+      AND m.permission = 'write'
+  )));--> statement-breakpoint
 CREATE POLICY "lifecycle_resource_reader_select" ON "lifecycle_resource" AS PERMISSIVE FOR SELECT TO "record_reader" USING ("lifecycle_resource"."space_id" = ANY(
     string_to_array(nullif(current_setting('app.space_ids', true), ''), ',')::uuid[]
   ));--> statement-breakpoint
@@ -180,6 +198,12 @@ CREATE POLICY "lifecycle_stage_attempt_actor_update" ON "lifecycle_stage_attempt
       AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
       AND m.permission = 'write'
   ))) WITH CHECK (("lifecycle_stage_attempt"."space_id" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (
+    SELECT 1 FROM membership m
+    WHERE m.space_id = "lifecycle_stage_attempt"."space_id"
+      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+      AND m.permission = 'write'
+  )));--> statement-breakpoint
+CREATE POLICY "lifecycle_stage_attempt_actor_delete" ON "lifecycle_stage_attempt" AS PERMISSIVE FOR DELETE TO "record_actor" USING (("lifecycle_stage_attempt"."space_id" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (
     SELECT 1 FROM membership m
     WHERE m.space_id = "lifecycle_stage_attempt"."space_id"
       AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid

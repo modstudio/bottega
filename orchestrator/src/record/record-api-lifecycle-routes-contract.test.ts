@@ -33,7 +33,13 @@ const change: LifecycleChangeRecord = {
   updatedAt: new Date(0).toISOString(),
 }
 
-function app(stale = false) {
+type MutationMethod =
+  | 'takeLifecycleLease'
+  | 'renewLifecycleLease'
+  | 'releaseLifecycleLease'
+  | 'writeLifecycleAttempt'
+
+function app(stale = false, failureMethod?: MutationMethod) {
   const app = new Hono()
   let listedSpace = ''
   registerRecordLifecycleRoutes(
@@ -46,10 +52,22 @@ function app(stale = false) {
       },
       getLifecycleChange: async () => change,
       listLifecycleAttempts: async () => [],
-      takeLifecycleLease: async () => (stale ? null : { epoch: 1, leaseUntil: change.leaseUntil }),
-      renewLifecycleLease: async () => (stale ? null : change.leaseUntil),
-      releaseLifecycleLease: async () => !stale,
-      writeLifecycleAttempt: async () => null,
+      takeLifecycleLease: async () => {
+        if (failureMethod === 'takeLifecycleLease') throw new Error('database unavailable')
+        return stale ? null : { epoch: 1, leaseUntil: change.leaseUntil }
+      },
+      renewLifecycleLease: async () => {
+        if (failureMethod === 'renewLifecycleLease') throw new Error('database unavailable')
+        return stale ? null : change.leaseUntil
+      },
+      releaseLifecycleLease: async () => {
+        if (failureMethod === 'releaseLifecycleLease') throw new Error('database unavailable')
+        return !stale
+      },
+      writeLifecycleAttempt: async () => {
+        if (failureMethod === 'writeLifecycleAttempt') throw new Error('database unavailable')
+        return null
+      },
     },
     {
       scope: () => ({
@@ -59,9 +77,8 @@ function app(stale = false) {
         spaceIds: ['space-a'],
       }),
       noSpace: () => new Response(null, { status: 403 }),
-      writeError: (_context, error) => {
-        throw error
-      },
+      writeError: (context, error) =>
+        context.json({ mapped: error instanceof Error ? error.message : String(error) }, 503),
     },
   )
   return { app, listedSpace: () => listedSpace }
@@ -108,4 +125,27 @@ test('lifecycle writes expose every route and stale fencing returns the show rem
     })
   }
   expect(contractRoutes).toHaveLength(8)
+})
+
+test('lifecycle mutation routes map database failures through writeError', async () => {
+  const routes = [
+    ['/lease', { session: 'session', machine: 'machine', ttlSeconds: 30 }, 'takeLifecycleLease'],
+    ['/lease/renew', { session: 'session', epoch: 1, ttlSeconds: 30 }, 'renewLifecycleLease'],
+    ['/lease/release', { session: 'session', epoch: 1 }, 'releaseLifecycleLease'],
+    [
+      '/attempts',
+      { session: 'session', epoch: 1, stage: 'open', attempt: 1, status: 'running' },
+      'writeLifecycleAttempt',
+    ],
+  ] as const
+  for (const [suffix, body, method] of routes) {
+    const throwing = app(false, method)
+    const response = await throwing.app.request(`/v1/lifecycle/changes/${changeId}${suffix}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    expect(response.status, method).toBe(503)
+    expect(await response.json()).toEqual({ mapped: 'database unavailable' })
+  }
 })

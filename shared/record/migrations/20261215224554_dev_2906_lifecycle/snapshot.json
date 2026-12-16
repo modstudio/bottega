@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "de1dfa49-72b7-45a8-bb16-a54748cdea59",
+  "id": "b4e58b4e-81e8-4b3a-8e45-04911ccf4139",
   "prevIds": [
     "c003687e-1cc9-4139-a8eb-f05d694d0d7c"
   ],
@@ -37074,6 +37074,19 @@
     },
     {
       "as": "PERMISSIVE",
+      "for": "DELETE",
+      "roles": [
+        "record_actor"
+      ],
+      "using": "(\"lifecycle_change\".\"space_id\" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (\n    SELECT 1 FROM membership m\n    WHERE m.space_id = \"lifecycle_change\".\"space_id\"\n      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid\n      AND m.permission = 'write'\n  ))",
+      "withCheck": null,
+      "name": "lifecycle_change_actor_delete",
+      "entityType": "policies",
+      "schema": "public",
+      "table": "lifecycle_change"
+    },
+    {
+      "as": "PERMISSIVE",
       "for": "SELECT",
       "roles": [
         "record_reader"
@@ -37133,6 +37146,19 @@
       "using": "(\"lifecycle_claim\".\"space_id\" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (\n    SELECT 1 FROM membership m\n    WHERE m.space_id = \"lifecycle_claim\".\"space_id\"\n      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid\n      AND m.permission = 'write'\n  ))",
       "withCheck": "(\"lifecycle_claim\".\"space_id\" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (\n    SELECT 1 FROM membership m\n    WHERE m.space_id = \"lifecycle_claim\".\"space_id\"\n      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid\n      AND m.permission = 'write'\n  ))",
       "name": "lifecycle_claim_actor_update",
+      "entityType": "policies",
+      "schema": "public",
+      "table": "lifecycle_claim"
+    },
+    {
+      "as": "PERMISSIVE",
+      "for": "DELETE",
+      "roles": [
+        "record_actor"
+      ],
+      "using": "(\"lifecycle_claim\".\"space_id\" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (\n    SELECT 1 FROM membership m\n    WHERE m.space_id = \"lifecycle_claim\".\"space_id\"\n      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid\n      AND m.permission = 'write'\n  ))",
+      "withCheck": null,
+      "name": "lifecycle_claim_actor_delete",
       "entityType": "policies",
       "schema": "public",
       "table": "lifecycle_claim"
@@ -37204,6 +37230,19 @@
     },
     {
       "as": "PERMISSIVE",
+      "for": "DELETE",
+      "roles": [
+        "record_actor"
+      ],
+      "using": "(\"lifecycle_resource\".\"space_id\" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (\n    SELECT 1 FROM membership m\n    WHERE m.space_id = \"lifecycle_resource\".\"space_id\"\n      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid\n      AND m.permission = 'write'\n  ))",
+      "withCheck": null,
+      "name": "lifecycle_resource_actor_delete",
+      "entityType": "policies",
+      "schema": "public",
+      "table": "lifecycle_resource"
+    },
+    {
+      "as": "PERMISSIVE",
       "for": "SELECT",
       "roles": [
         "record_reader"
@@ -37263,6 +37302,19 @@
       "using": "(\"lifecycle_stage_attempt\".\"space_id\" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (\n    SELECT 1 FROM membership m\n    WHERE m.space_id = \"lifecycle_stage_attempt\".\"space_id\"\n      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid\n      AND m.permission = 'write'\n  ))",
       "withCheck": "(\"lifecycle_stage_attempt\".\"space_id\" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (\n    SELECT 1 FROM membership m\n    WHERE m.space_id = \"lifecycle_stage_attempt\".\"space_id\"\n      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid\n      AND m.permission = 'write'\n  ))",
       "name": "lifecycle_stage_attempt_actor_update",
+      "entityType": "policies",
+      "schema": "public",
+      "table": "lifecycle_stage_attempt"
+    },
+    {
+      "as": "PERMISSIVE",
+      "for": "DELETE",
+      "roles": [
+        "record_actor"
+      ],
+      "using": "(\"lifecycle_stage_attempt\".\"space_id\" = nullif(current_setting('app.space_id', true), '')::uuid) AND (EXISTS (\n    SELECT 1 FROM membership m\n    WHERE m.space_id = \"lifecycle_stage_attempt\".\"space_id\"\n      AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid\n      AND m.permission = 'write'\n  ))",
+      "withCheck": null,
+      "name": "lifecycle_stage_attempt_actor_delete",
       "entityType": "policies",
       "schema": "public",
       "table": "lifecycle_stage_attempt"

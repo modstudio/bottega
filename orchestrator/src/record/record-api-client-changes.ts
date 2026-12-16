@@ -1,7 +1,6 @@
 // concern: record-api-client
 /** Validates the record change-feed transport at the HTTP client edge. */
 import { z } from 'zod'
-import { recordLifecycleClient } from './record-api-client-lifecycle.ts'
 import type { RecordClientRequest } from './record-api-client-paths.ts'
 
 const entryBase = {
@@ -36,12 +35,11 @@ const parseReset = (body: unknown): RecordChangeListResult => {
   return { reset: { cursor: parsed.data.cursor, tables: parsed.data.tables } }
 }
 
-export type RecordChangesClient = ReturnType<typeof recordLifecycleClient> & {
+export type RecordChangesClient = {
   listChanges(input: { after?: string; wait: number }): Promise<RecordChangeListResult>
 }
 
 export const recordChangesClient = (request: RecordClientRequest): RecordChangesClient => ({
-  ...recordLifecycleClient(request),
   listChanges: ({ after, wait }) => {
     const search = new URLSearchParams({ wait: String(wait) })
     if (after) search.set('after', after)
