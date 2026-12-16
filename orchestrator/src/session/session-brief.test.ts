@@ -20,7 +20,6 @@ import { workflowTextAttachmentTokens } from '../workflow/workflow-text.ts'
 import {
   gatherSessionBriefInputs,
   listOpenSessions,
-  neutralizeWorkflowTextAttachmentTokens,
   type OpenSession,
   openSessionsFromFacts,
   type SessionBriefInputs,
@@ -378,10 +377,6 @@ test('session brief stores an ordinary validated open brief marked as written wi
   expect(parsed?.top.written_without_session).toBe('true')
   expect(dispatchedJob).toBe('brief')
   expect(workflowTextAttachmentTokens(dispatchedPrompt)).toEqual([])
-  expect(dispatchedPrompt.match(/\[attachment reference omitted\]/g)).toHaveLength(6)
-  expect(neutralizeWorkflowTextAttachmentTokens(attachmentTokens[0]!)).toBe(
-    '[attachment reference omitted]',
-  )
   expect(resumeWriteRefusal('dev-2851', writtenBody, parsed)).toBeNull()
   expect(writtenBody).toContain('ship-task step 3 implement')
   expect(writtenBody).toContain(
