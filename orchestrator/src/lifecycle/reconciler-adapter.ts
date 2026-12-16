@@ -29,11 +29,7 @@ import {
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { LiveClaimRemovalError, teardownChangeTree } from './change-tree-teardown.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
-import {
-  type MayReleaseDecision,
-  mayRelease,
-  type ReleaseObservation,
-} from './may-release.ts'
+import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
 import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 
