@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { assertBranchRefMayBeCreated } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db } from '../database/db.ts'
+import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { git, gitOk, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
 import { addGitInfoExcludes } from '../git/git-info-exclude.ts'
 import type { ChangeTreeIdentity, ObservedWorktree } from '../lifecycle/tree-identity.ts'
@@ -63,7 +64,10 @@ export function observedChangeWorktree(
   porcelain: string,
   expectedPath: string,
 ): ObservedWorktree | null {
-  const found = observedChangeWorktrees(porcelain).find((item) => item.path === expectedPath)
+  const resolvedPath = realpathOrSpelled(expectedPath)
+  const found = observedChangeWorktrees(porcelain).find(
+    (item) => item.path === expectedPath || item.path === resolvedPath,
+  )
   return found ? { branch: found.branch, locked: found.locked, lockReason: found.lockReason } : null
 }
 

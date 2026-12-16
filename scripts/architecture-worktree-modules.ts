@@ -91,6 +91,7 @@ export const worktreeModules: WorktreeModule[] = [
     '../recipe/tracked-worktree-add.ts',
     './worktree-template.ts',
     './worktree-attribution.ts',
+    '../git/checkout-identity.ts',
     '../git/git-environment.ts',
     '../git/git-info-exclude.ts',
     '../lifecycle/tree-identity.ts',
