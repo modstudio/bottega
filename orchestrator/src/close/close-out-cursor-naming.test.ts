@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
@@ -8,6 +8,8 @@ import { RUNS_DIR } from '../run/run-artifacts.ts'
 import { closeOutFixture, unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { closeOutRun as closeOutRunWithOptions } from './close-out.ts'
 import type { CloseOutOptions } from './close-out-options.ts'
+
+afterEach(() => mock.restore())
 
 const closeOutRun = (id: string, options: Omit<CloseOutOptions, 'releaseChangeTree'>) =>
   closeOutRunWithOptions(id, { ...options, releaseChangeTree: unmatchedChangeTreeRelease })
