@@ -1,11 +1,6 @@
 // concern: record-api-client-lifecycle
 /** Typed client for the hosted lifecycle route group. */
 
-import {
-  LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
-  LIFECYCLE_CHANGES_PAGE_LIMIT,
-  LIFECYCLE_RESOURCES_PAGE_LIMIT,
-} from '../../../shared/record-paging-contract.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
@@ -14,6 +9,11 @@ import type {
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import {
+  LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
+  LIFECYCLE_CHANGES_PAGE_LIMIT,
+  LIFECYCLE_RESOURCES_PAGE_LIMIT,
+} from '../../../shared/record-paging-contract.ts'
 import type { RecordClientRequest, RecordWriteDestination } from './record-api-client-paths.ts'
 
 type Page<T> = { items: T[]; nextCursor: string | null }

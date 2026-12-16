@@ -17,6 +17,7 @@ import {
   clearOpenCursorWorktreesAtPath,
   openCursorWorktrees,
   openCursorWorktreesAtSpellings,
+  resolveWorkflowCursorBranchAndWorktree,
   workflowCursorBranchAndWorktree,
   workflowCursorClaimHandles,
   workflowCursorWorktreeByRecordId,
@@ -90,6 +91,19 @@ test('cursor branch and worktree handles are trimmed and nullable', () => {
     worktree: null,
     branch: null,
   })
+})
+
+test('a change-bound cursor follows the tree resource when its path changes', async () => {
+  let path = '/trees/first'
+  const resolve = async () => ({ branch: 'DEV-2908-work', worktree: path })
+  const args = JSON.stringify({ key: 'DEV-2908', change: crypto.randomUUID() })
+  expect(
+    await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', database(), resolve),
+  ).toEqual({ branch: 'DEV-2908-work', worktree: '/trees/first' })
+  path = '/trees/rebound'
+  expect(
+    await resolveWorkflowCursorBranchAndWorktree(args, 'fixture', database(), resolve),
+  ).toEqual({ branch: 'DEV-2908-work', worktree: '/trees/rebound' })
 })
 
 test('clears every open cursor worktree pointer at a removed path and records the change', async () => {

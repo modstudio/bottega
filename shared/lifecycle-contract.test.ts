@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { LIFECYCLE_STAGE_STATUSES } from './lifecycle-stages.ts'
 import { attemptTransitionAllowed } from './lifecycle-contract.ts'
+import { LIFECYCLE_STAGE_STATUSES } from './lifecycle-stages.ts'
 
 describe('attemptTransitionAllowed', () => {
   test('allows only the lifecycle stage state-machine edges', () => {

@@ -6,13 +6,13 @@ import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.
 import { db } from '../database/db.ts'
 import { git, gitOk, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
 import { addGitInfoExcludes } from '../git/git-info-exclude.ts'
+import type { ChangeTreeIdentity, ObservedWorktree } from '../lifecycle/tree-identity.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, type WorktreeTool } from '../project/projects.ts'
 import { dbNameFor, type Recipe, type RecipeDatabaseProvider, runRecipe } from '../recipe/recipe.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
 import { createTrackedRecipe } from '../recipe/tracked-recipe.ts'
 import { buildTrackedWorktreeAddArgv } from '../recipe/tracked-worktree-add.ts'
-import type { ChangeTreeIdentity, ObservedWorktree } from '../lifecycle/tree-identity.ts'
 import { ORCH_RUN_MARKER } from './worktree-attribution.ts'
 import { resolveBase } from './worktree-caller.ts'
 import { branchTip, removeFor, removeWorktree } from './worktree-remove.ts'
@@ -30,6 +30,9 @@ export type ClaimRecipePort = () => number
 const LIVE_WORKTREE_OWNER_SQL =
   "SELECT record_id,number FROM run WHERE worktree = ? AND status IN ('running','asking') LIMIT 1"
 
+export const changeRecipeDatabaseName = (repoRoot: string, changeId: string): string =>
+  dbNameFor(repoRoot.split('/').pop() ?? 'app', changeId)
+
 /** Parse one path from Git's stable worktree inventory, including its lock reason. */
 export function observedChangeWorktree(
   porcelain: string,
@@ -43,7 +46,7 @@ export function observedChangeWorktree(
     if (path !== expectedPath) return null
     return { branch, locked, lockReason }
   }
-  for (const line of porcelain.split('\n')) {
+  for (const line of porcelain.replaceAll('\0', '\n').split('\n')) {
     if (line.startsWith('worktree ')) {
       const found = finish()
       if (found) return found
@@ -100,6 +103,7 @@ export function provisionChangeWorktree(input: {
   worktree: Worktree
   tool: WorktreeTool
   runId: string
+  changeId: string
   record?: RecordWorktree
   recordRecipeResource?: RecordRecipeResource
   claimRecipePort?: ClaimRecipePort
@@ -115,6 +119,7 @@ export function provisionChangeWorktree(input: {
     input.runId,
     input.recordRecipeResource,
     input.claimRecipePort,
+    input.changeId,
   )
   const failed = steps.find((step) => !step.ok)
   if (failed)
@@ -244,8 +249,9 @@ function runRecordedRecipe(
   runId: string,
   recordRecipeResource?: RecordRecipeResource,
   claimRecipePort?: ClaimRecipePort,
+  resourceIdentity = runId,
 ): ReturnType<typeof runRecipe> {
-  const dbName = dbNameFor(worktree.repoRoot.split('/').pop() ?? 'app', runId)
+  const dbName = changeRecipeDatabaseName(worktree.repoRoot, resourceIdentity)
   let recipeStarted = false
   try {
     const servePort = recipe.serve

@@ -6,8 +6,20 @@ import { createHash } from 'node:crypto'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { closeOutRun } from '../close/close-out.ts'
-import { db, nowIso, sessionId, tryWriteContention, writableDb, writeTransaction } from '../database/db.ts'
-import { branchOf, checkedOutWorktree, gitContext, worktreeListPorcelain } from '../git/git-environment.ts'
+import {
+  db,
+  nowIso,
+  sessionId,
+  tryWriteContention,
+  writableDb,
+  writeTransaction,
+} from '../database/db.ts'
+import {
+  branchOf,
+  checkedOutWorktree,
+  gitContext,
+  worktreeListPorcelainZ,
+} from '../git/git-environment.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
@@ -228,7 +240,13 @@ async function finishLandingTreeOpen(
       )
   }, database)
   if (!cursorRecordId) return undefined
-  return landingTreeCursorBindingWarning(cursorRecordId, worktree, database, bindCursorArguments, changeId)
+  return landingTreeCursorBindingWarning(
+    cursorRecordId,
+    worktree,
+    database,
+    bindCursorArguments,
+    changeId,
+  )
 }
 
 export async function landingTreeCursorBindingWarning(
@@ -406,43 +424,46 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
     )
   try {
     let lifecycleChangeId: string | null = null
-    const createLegacy = () => withWorktreeCreateLock(project.path, () => {
-      assertBranchHasNoAliveOwner({
-        branch,
-        conversationRootId: null,
-        projectId: project.recordId,
-        retryCommand,
+    const createLegacy = () =>
+      withWorktreeCreateLock(project.path, () => {
+        assertBranchHasNoAliveOwner({
+          branch,
+          conversationRootId: null,
+          projectId: project.recordId,
+          retryCommand,
+        })
+        prepareResumeBranchIfNeeded(project.path, plan)
+        return createWorkerWorktree({
+          tool,
+          cwd: project.path,
+          mainProjectPath: project.path,
+          runId: inserted.record_id,
+          writes: true,
+          readOnlyBase: plan.tip,
+          seed: effectiveSeed,
+          key: root.launch_key ?? undefined,
+          baseRef: plan.tip,
+          record,
+          detached: false,
+          existingBranch: branch,
+          existingBranchTip: plan.tip,
+          recordRecipeResource,
+          claimRecipePort: claimRecipeServePort,
+          templateBaseRef: templateBase,
+          mainStackConsumers: project.settings.mainStack?.consumers,
+          mainStackRequiredServices: project.settings.mainStack?.requiredServices,
+          mainStackProject: { recordId: project.recordId, name: project.name },
+        })
       })
-      prepareResumeBranchIfNeeded(project.path, plan)
-      return createWorkerWorktree({
-        tool,
-        cwd: project.path,
-        mainProjectPath: project.path,
-        runId: inserted.record_id,
-        writes: true,
-        readOnlyBase: plan.tip,
-        seed: effectiveSeed,
-        key: root.launch_key ?? undefined,
-        baseRef: plan.tip,
-        record,
-        detached: false,
-        existingBranch: branch,
-        existingBranchTip: plan.tip,
-        recordRecipeResource,
-        claimRecipePort: claimRecipeServePort,
-        templateBaseRef: templateBase,
-        mainStackConsumers: project.settings.mainStack?.consumers,
-        mainStackRequiredServices: project.settings.mainStack?.requiredServices,
-        mainStackProject: { recordId: project.recordId, name: project.name },
-      })
-    })
     const created = project.settings.worktree?.create_through_change
       ? await (async () => {
           if (!root.launch_key)
             throw new Error('change-owned landing tree creation requires the source task key')
           const ownerSession = sessionId()
           if (!ownerSession)
-            throw new Error('change-owned landing tree creation requires an active session identity')
+            throw new Error(
+              'change-owned landing tree creation requires an active session identity',
+            )
           const ownerMachine = machineId()
           const hosted = recordApiClient()
           const destination = {
@@ -496,7 +517,7 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
                 service.writeResourceObservation(id, observation, destination),
               resolveBase: async () => ({ base: plan.tip }),
               inspect: async (path) =>
-                observedChangeWorktree(worktreeListPorcelain(project.path), path),
+                observedChangeWorktree(worktreeListPorcelainZ(project.path), path),
               withCreateLock: (run) =>
                 withWorktreeCreateLock(project.path, () => {
                   const started = performance.now()
@@ -523,19 +544,19 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
                 })
               },
               provision: async () => {
-                const worktree =
-                  opened ?? {
-                    path: identity.path,
-                    branch: identity.branch,
-                    base: plan.tip,
-                    repoRoot: project.path,
-                    source: 'recipe' as const,
-                    mintedBranch: null,
-                  }
+                const worktree = opened ?? {
+                  path: identity.path,
+                  branch: identity.branch,
+                  base: plan.tip,
+                  repoRoot: project.path,
+                  source: 'recipe' as const,
+                  mintedBranch: null,
+                }
                 opened = provisionChangeWorktree({
                   worktree,
                   tool: tool ?? { recipe: {} },
                   runId: inserted.record_id,
+                  changeId: change.id,
                   record,
                   recordRecipeResource,
                   claimRecipePort: claimRecipeServePort,

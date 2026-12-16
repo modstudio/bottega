@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
-import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
+import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { lifecycleService } from './lifecycle-service.ts'
 
 const change = (attempt: number): LifecycleChangeRecord => ({

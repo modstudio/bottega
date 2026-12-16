@@ -209,9 +209,7 @@ export async function writeLifecycleResourceIntent(
         AND path IS NOT DISTINCT FROM ${input.path ?? null}::text
       ORDER BY id LIMIT 1
     `
-    return raced[0]
-      ? { kind: 'ok', resource: resourceRow(raced[0]) }
-      : { kind: 'conflict' }
+    return raced[0] ? { kind: 'ok', resource: resourceRow(raced[0]) } : { kind: 'conflict' }
   })
 }
 

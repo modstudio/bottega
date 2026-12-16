@@ -17,13 +17,13 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
-import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../lifecycle-stages.ts'
 import {
   LIFECYCLE_CHANGE_OUTCOMES,
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
 } from '../lifecycle-contract.ts'
+import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../lifecycle-stages.ts'
 import {
   project,
   RECORD_ACTOR_ROLE,
@@ -193,11 +193,11 @@ export const lifecycleResource = pgTable.withRLS(
     uniqueIndex('lifecycle_resource_tree_change_unique')
       .on(table.changeId)
       .where(sql`${table.kind} = 'tree'`),
+    check('lifecycle_resource_kind_check', valuesCheck(table.kind, LIFECYCLE_RESOURCE_KINDS)),
     check(
-      'lifecycle_resource_kind_check',
-      valuesCheck(table.kind, LIFECYCLE_RESOURCE_KINDS),
+      'lifecycle_resource_desired_check',
+      valuesCheck(table.desired, LIFECYCLE_RESOURCE_DESIRES),
     ),
-    check('lifecycle_resource_desired_check', valuesCheck(table.desired, LIFECYCLE_RESOURCE_DESIRES)),
     check(
       'lifecycle_resource_observed_check',
       valuesCheck(table.observed, LIFECYCLE_RESOURCE_OBSERVATIONS),

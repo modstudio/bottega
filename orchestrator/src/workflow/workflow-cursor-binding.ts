@@ -54,7 +54,7 @@ export function changeBoundCursorArguments(
   stored: Readonly<Record<string, string>>,
   change: string,
 ): Record<string, string> {
-  const rebound = { ...stored, change }
+  const rebound: Record<string, string> = { ...stored, change }
   delete rebound.branch
   delete rebound.worktree
   return rebound

@@ -8,10 +8,10 @@ import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
   LifecycleChangeRecord,
-  LifecycleTenant,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
+  LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import {
   LIFECYCLE_RESOURCE_DESIRES,
@@ -26,8 +26,8 @@ import {
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { pageRecordItems } from './record-cursor.ts'
-import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
 import type { LifecycleResourceWriteResult } from './record-lifecycle.ts'
+import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
 type Tenant = Omit<LifecycleTenant, 'spaceIds'> & { spaceIds: string[] }
@@ -228,7 +228,13 @@ function registerLifecycleReadRoutes(
       after: query.data.after ?? null,
     })
     return context.json(
-      pageRecordItems(items, query.data.limit, (item) => item.id, false, (value) => value),
+      pageRecordItems(
+        items,
+        query.data.limit,
+        (item) => item.id,
+        false,
+        (value) => value,
+      ),
     )
   })
 }
@@ -319,6 +325,13 @@ function registerLifecycleMutationRoutes(
       return helpers.writeError(context, error)
     }
   })
+}
+
+function registerLifecycleResourceMutationRoutes(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+): void {
   app.post('/v1/lifecycle/changes/:id/resources', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
@@ -381,4 +394,5 @@ export function registerRecordLifecycleRoutes(
   })
   registerLifecycleReadRoutes(app, deps, helpers)
   registerLifecycleMutationRoutes(app, deps, helpers)
+  registerLifecycleResourceMutationRoutes(app, deps, helpers)
 }

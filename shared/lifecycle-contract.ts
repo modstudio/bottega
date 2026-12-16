@@ -4,11 +4,7 @@
 import type { LifecycleStage, LifecycleStageStatus } from './lifecycle-stages.ts'
 import type { TenantPrincipal } from './record/tenant.ts'
 
-export const LIFECYCLE_CHANGE_OUTCOMES = [
-  'done',
-  'abandoned',
-  'landed-stage-failed',
-] as const
+export const LIFECYCLE_CHANGE_OUTCOMES = ['done', 'abandoned', 'landed-stage-failed'] as const
 export type LifecycleChangeOutcome = (typeof LIFECYCLE_CHANGE_OUTCOMES)[number]
 
 export const LIFECYCLE_RESOURCE_KINDS = ['tree', 'database', 'ports', 'compose', 'service'] as const
@@ -111,17 +107,16 @@ export type LifecycleResourceObservationWrite = {
   desired?: LifecycleResourceDesired
 }
 
-const ATTEMPT_TRANSITIONS: Readonly<
-  Record<LifecycleStageStatus, readonly LifecycleStageStatus[]>
-> = {
-  pending: ['running', 'waiting', 'skipped'],
-  running: ['waiting', 'done', 'failed'],
-  waiting: ['running', 'failed'],
-  done: ['compensated'],
-  failed: ['compensated'],
-  skipped: [],
-  compensated: [],
-}
+const ATTEMPT_TRANSITIONS: Readonly<Record<LifecycleStageStatus, readonly LifecycleStageStatus[]>> =
+  {
+    pending: ['running', 'waiting', 'skipped'],
+    running: ['waiting', 'done', 'failed'],
+    waiting: ['running', 'failed'],
+    done: ['compensated'],
+    failed: ['compensated'],
+    skipped: [],
+    compensated: [],
+  }
 
 export function attemptTransitionAllowed(
   from: LifecycleStageStatus,

@@ -1,11 +1,11 @@
 // concern: lifecycle-service
 /** The single lifecycle entry point; adapters call the hosted record client through this port. */
 
-import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleChangeRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
 import { latestAttemptByStage, nextLifecycleAction } from './lifecycle-next.ts'
 
 export type LifecycleShowResult = {
@@ -33,7 +33,10 @@ export function lifecycleService(client: RecordLifecycleClient) {
     list: client.listLifecycleChanges,
     get: client.getLifecycleChange,
     attempts: client.listLifecycleAttempts,
-    resources: client.listLifecycleResources,
+    resources: (
+      input: Parameters<RecordLifecycleClient['listLifecycleResources']>[0],
+      destination: Parameters<RecordLifecycleClient['listLifecycleResources']>[1],
+    ) => readAll((after) => client.listLifecycleResources({ ...input, after }, destination)),
     takeLease: client.takeLifecycleLease,
     renewLease: client.renewLifecycleLease,
     releaseLease: client.releaseLifecycleLease,

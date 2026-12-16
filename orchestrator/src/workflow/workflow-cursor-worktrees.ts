@@ -135,9 +135,8 @@ async function readOpenCursorWorktreeRows(
 ): Promise<OpenCursorWorktreeRow[]> {
   const resolved: OpenCursorWorktreeRow[] = []
   for (const row of await taskFlowReadStore(database, client).openStageWorktrees()) {
-    const worktree = (
-      await resolveWorkflowCursorBranchAndWorktree(row.args, row.project, database)
-    ).worktree
+    const worktree = (await resolveWorkflowCursorBranchAndWorktree(row.args, row.project, database))
+      .worktree
     if (worktree !== null) resolved.push({ ...row, worktree })
   }
   return resolved

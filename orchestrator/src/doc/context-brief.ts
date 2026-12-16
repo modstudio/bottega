@@ -36,9 +36,9 @@ import {
   type WorkflowCursorHandoffLink,
 } from '../workflow/workflow-cursor-transition.ts'
 import {
+  resolveWorkflowCursorBranchAndWorktree,
   workflowCursorBranchAndWorktree,
   workflowCursorClaimHandles,
-  resolveWorkflowCursorBranchAndWorktree,
 } from '../workflow/workflow-cursor-worktrees.ts'
 import {
   type HubTaskReference,

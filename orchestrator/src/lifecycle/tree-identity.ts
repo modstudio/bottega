@@ -54,8 +54,7 @@ export function adoptDecision(
       kind: 'unknown',
       reason: `expected branch ${expected.branch}, found ${observed.branch ?? 'detached HEAD'}`,
     }
-  if (!observed.locked)
-    return { kind: 'unknown', reason: 'the worktree is not locked' }
+  if (!observed.locked) return { kind: 'unknown', reason: 'the worktree is not locked' }
   if (observed.lockReason !== expected.lockReason)
     return {
       kind: 'unknown',

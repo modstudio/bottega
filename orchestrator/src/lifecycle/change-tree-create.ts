@@ -14,7 +14,9 @@ type WriteAttempt = Omit<LifecycleAttemptWrite, 'changeId' | 'session' | 'epoch'
 
 export type ChangeTreeCreatePorts = {
   writeAttempt(input: WriteAttempt): Promise<void>
-  recordIntent(input: Omit<LifecycleResourceIntentWrite, 'changeId'>): Promise<LifecycleResourceRecord>
+  recordIntent(
+    input: Omit<LifecycleResourceIntentWrite, 'changeId'>,
+  ): Promise<LifecycleResourceRecord>
   recordObservation(
     input: Omit<LifecycleResourceObservationWrite, 'id'> & { id: string },
   ): Promise<LifecycleResourceRecord>
@@ -90,7 +92,9 @@ export async function createChangeTree(input: {
       stage: 'provision',
       attempt: 1,
       status: 'done',
-      outputs: resolved.refreshFailure ? { baseRefreshFailure: resolved.refreshFailure } : undefined,
+      outputs: resolved.refreshFailure
+        ? { baseRefreshFailure: resolved.refreshFailure }
+        : undefined,
     })
     return present
   } catch (error) {

@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import type { LifecycleChangeRecord, LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
-import { createChangeTree, type ChangeTreeCreatePorts } from './change-tree-create.ts'
+import type {
+  LifecycleChangeRecord,
+  LifecycleResourceRecord,
+} from '../../../shared/lifecycle-contract.ts'
+import { type ChangeTreeCreatePorts, createChangeTree } from './change-tree-create.ts'
 import { treeIdentity } from './tree-identity.ts'
 
 const change: LifecycleChangeRecord = {
@@ -55,9 +58,7 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
       return { base: 'origin/main' }
     },
     inspect: async () =>
-      observed
-        ? { branch: identity.branch, locked: true, lockReason: identity.lockReason }
-        : null,
+      observed ? { branch: identity.branch, locked: true, lockReason: identity.lockReason } : null,
     withCreateLock: (run) => {
       lockHeld = true
       events.push('lock:start')
@@ -82,16 +83,38 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
 describe('createChangeTree', () => {
   test('records intent before git and holds the create lock only for git', async () => {
     const { events, ports } = fixture()
-    await createChangeTree({ change, identity, session: 'session', machine: 'machine', existingBranch: false, ports })
+    await createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    })
     expect(events).toEqual([
-      'attempt:running', 'intent', 'base', 'lock:start', 'git', 'lock:end', 'contention',
-      'provision:false', 'observe', 'attempt:done',
+      'attempt:running',
+      'intent',
+      'base',
+      'lock:start',
+      'git',
+      'lock:end',
+      'contention',
+      'provision:false',
+      'observe',
+      'attempt:done',
     ])
   })
 
   test('adopts a matching killed-writer tree without running git', async () => {
     const { events, ports } = fixture('present')
-    await createChangeTree({ change, identity, session: 'session', machine: 'machine', existingBranch: true, ports })
+    await createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: true,
+      ports,
+    })
     expect(events).not.toContain('git')
     expect(events).toContain('provision:false')
   })
