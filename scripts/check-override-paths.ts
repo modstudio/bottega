@@ -73,6 +73,33 @@ type OverridePathFindings = {
   options: OverridePathFinding[]
   remedies: OverridePathFinding[]
   forms: OverridePathFinding[]
+  admissions: OverridePathFinding[]
+}
+
+/** The one module that runs the admission sequence; the bare admission decision is called nowhere else, so a verb cannot skip the triage pass the sequence carries. */
+const ADMISSION_MODULE = 'orchestrator/src/pull-request/pr-admission.ts'
+const ADMISSION_DECISION = 'admissionDecision'
+
+/** A call of the bare admission decision outside the admission module: a second path that decides admission without the triage pass. */
+function admissionFindings(file: string, text: string): OverridePathFinding[] {
+  if (file === ADMISSION_MODULE || !text.includes(ADMISSION_DECISION)) return []
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const found: OverridePathFinding[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression
+      const name = ts.isIdentifier(callee)
+        ? callee.text
+        : ts.isPropertyAccessExpression(callee)
+          ? callee.name.text
+          : null
+      if (name === ADMISSION_DECISION)
+        found.push({ file, line: lineOf(source, node), name: `${ADMISSION_DECISION}(` })
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
 }
 
 function stringLiteral(node: ts.Node | undefined): string | null {
@@ -226,20 +253,22 @@ export function overridePathFindings(
   const options: OverridePathFinding[] = []
   const remedies: OverridePathFinding[] = []
   const forms: OverridePathFinding[] = []
+  const admissions: OverridePathFinding[] = []
   for (const [file, text] of Object.entries(files)) {
     if (!productionPath(file)) continue
+    admissions.push(...admissionFindings(file, text))
     options.push(...optionFindings(file, text))
     remedies.push(...remedyFindings(file, text, codes))
     if (file !== VOCABULARY_FILE) forms.push(...formFindings(file, text))
   }
-  return { options, remedies, forms }
+  return { options, remedies, forms, admissions }
 }
 
 export function overridePathViolations(
   findings: OverridePathFindings,
   baseline: { count: number },
 ): string[] {
-  const all = [...findings.options, ...findings.remedies, ...findings.forms]
+  const all = [...findings.options, ...findings.remedies, ...findings.forms, ...findings.admissions]
   const count = all.length
   const measured = (measure: number) => [
     {
@@ -285,7 +314,11 @@ function check(): boolean {
   )
   // Hook codes carry the grant entry form (hookGrantCommand), which scripts/check-hook-refusals.ts checks.
   const violations = overridePathViolations(findings, baseline)
-  const total = findings.options.length + findings.remedies.length + findings.forms.length
+  const total =
+    findings.options.length +
+    findings.remedies.length +
+    findings.forms.length +
+    findings.admissions.length
   if (violations.length) {
     for (const finding of findings.options) console.error(describe('second override path', finding))
     for (const finding of findings.remedies)
@@ -294,6 +327,8 @@ function check(): boolean {
       console.error(
         describe('override vocabulary spelled outside shared/override-vocabulary.ts', finding),
       )
+    for (const finding of findings.admissions)
+      console.error(describe('admission decided outside pr-admission.ts', finding))
     for (const violation of violations) console.error(violation)
     return false
   }

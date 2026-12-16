@@ -264,7 +264,7 @@ export function funnelRefusal(condition: string, verdict: ReviewFunnelVerdict): 
   )
 }
 
-/** The one admission evaluation used by create, merge, and pre-push. */
+/** Evaluates admission for create, merge and pre-push without the triage pass; `admitChange` is the sequence that carries the pass. */
 function admissionDecisionWithPolicy(
   change: PullRequestChange,
   database: Database,
@@ -287,6 +287,7 @@ function admissionDecisionWithPolicy(
   return { kind: 'measured', ...decision, verdict, triage }
 }
 
+/** `admissionDecisionWithPolicy` under the active review funnel policy, without the triage pass. */
 export async function admissionDecision(
   change: PullRequestChange,
   database: Database,
@@ -439,6 +440,37 @@ export function passTriageRefusalForChange(
     database,
     landingOverrideFacts(change, decision.attribution, decision.missingLenses),
   )
+}
+
+/**
+ * The admission sequence a pull request passes through: the triage decision, the funnel verdict,
+ * the triage pass the command carries, then the admission decision. `pr create` and `pr merge` both
+ * call it, so an override that passes triage at create passes it at merge for the tip current then.
+ * Runs inside the caller's write transaction because a pass records and spends a row.
+ */
+export function admitChange(
+  change: PullRequestChange,
+  database: Database,
+  policy: VersionedReviewFunnelPolicy,
+): PullRequestAdmission {
+  const triage = triageDecision(change, database, replayContext(change))
+  const beforeOverride = funnelVerdict(change, database, policy)
+  if (beforeOverride.kind === 'empty') return emptyAdmission(change, beforeOverride)
+  passTriageRefusalForChange(
+    change,
+    { reviewBudget: beforeOverride.verdict.budget, triage },
+    database,
+  )
+  return admissionDecisionWithPolicy(change, database, policy)
+}
+
+/** `admitChange` under the active review funnel policy, in its own write transaction. */
+export async function admitChangeAtActivePolicy(
+  change: PullRequestChange,
+  database: Database,
+): Promise<PullRequestAdmission> {
+  const policy = await activeReviewFunnelPolicy()
+  return writeTransaction(() => admitChange(change, database, policy), database)
 }
 
 export function recordTriageIntent(
@@ -668,17 +700,7 @@ function createPullRequestAdmittedChange(
   if (existing) finalizeTriageIntent(change.project.name, change.branch, existing.number)
   const database = writableDb()
   const checked = writeTransaction(() => {
-    const triage = triageDecision(change, database, replayContext(change))
-    const beforeOverride = funnelVerdict(change, database, policy)
-    if (beforeOverride.kind === 'empty') {
-      throw new Error(emptyCreateRefusal(change, emptyAdmission(change, beforeOverride)))
-    }
-    passTriageRefusalForChange(
-      change,
-      { reviewBudget: beforeOverride.verdict.budget, triage },
-      database,
-    )
-    const checkedAdmission = admissionDecisionWithPolicy(change, database, policy)
+    const checkedAdmission = admitChange(change, database, policy)
     if (checkedAdmission.kind === 'empty') {
       throw new Error(emptyCreateRefusal(change, checkedAdmission))
     }

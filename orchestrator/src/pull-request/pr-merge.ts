@@ -54,7 +54,7 @@ import { driveMergeQueueWait, type MergeQueueWaitAdapter } from './merge-queue-w
 import { decideMergeability, type MergeabilityFacts } from './mergeability-decision.ts'
 import {
   type AdmissionWithTriage,
-  admissionDecision,
+  admitChangeAtActivePolicy,
   type EvaluatedAdmission,
   funnelRefusal,
   type PullRequestAdmission,
@@ -278,7 +278,7 @@ const cliPullRequestMergeAdapter: CliPullRequestMergeAdapter = {
   },
   async admission(cwd, headCommit, headBranch, database) {
     const change = resolvePullRequestChange(cwd, headCommit, database, undefined, headBranch)
-    const evaluated = await admissionDecision(change, database)
+    const evaluated = await admitChangeAtActivePolicy(change, database)
     return { change, decision: evaluated }
   },
   recordAdmission(change, decision, prNumber, database) {
@@ -480,7 +480,7 @@ function throwMergeOperationError(
 
 function refuseUncaughtMergeError(cause: unknown, input: MergeErrorContext): never {
   const message = cause instanceof Error ? cause.message : String(cause)
-  if (message.startsWith('refusing merge:')) throw cause
+  if (message.startsWith('refusing merge:') || /^refusal: [a-z][\w.-]+$/m.test(message)) throw cause
   throwMergeOperationError(cause, {
     ...input,
     fallback: (error) =>
