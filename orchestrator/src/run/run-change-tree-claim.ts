@@ -28,6 +28,7 @@ import type {
 } from '../worktree/worktree-create.ts'
 import { removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
+import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { runLeaseState } from './run-lease.ts'
 import { restoreResumeIfNeeded } from './run-resume-claim.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
@@ -37,6 +38,21 @@ export const changeTreeClaimProject = (
   project: Project | null,
 ): Project | null =>
   writesJob && project?.settings.worktree?.create_through_change ? project : null
+
+export function assertClaimBranchHasNoAliveOwner(input: {
+  writesJob: boolean
+  project: Project | null
+  branch: string | undefined
+  conversationRootId: string | null
+  projectId: string | null
+}): void {
+  if (changeTreeClaimProject(input.writesJob, input.project)) return
+  assertBranchHasNoAliveOwner({
+    branch: input.branch,
+    conversationRootId: input.conversationRootId,
+    projectId: input.projectId,
+  })
+}
 
 export async function chooseRunTree<T>(
   project: Project | null,

@@ -53,7 +53,6 @@ import {
 } from '../worktree/worktree-mcp.ts'
 import { toolFor } from '../worktree/worktree-preflight.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
-import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { heldLandingTreeRefusal } from './held-branch-remedy.ts'
 import { sha } from './prompt-sha.ts'
 import { withReaderCreationLocks } from './reader-tree-sharing-claim.ts'
@@ -65,6 +64,7 @@ import {
   writeGeneratedSchema,
 } from './run-artifacts.ts'
 import {
+  assertClaimBranchHasNoAliveOwner,
   changeTreeClaimProject,
   changeTreeOptions,
   chooseRunTree,
@@ -267,21 +267,6 @@ function prepareClaimFiles(input: ClaimInput, recordId: string, claimedPrompt: s
 
 function recordClaimAttachmentWarnings(runId: string, warnings: readonly string[]): void {
   for (const warning of warnings) recordRunWarning(runId, warning)
-}
-
-function assertClaimBranchHasNoAliveOwner(input: {
-  writesJob: boolean
-  project: ReturnType<typeof projectAt>
-  branch: string | undefined
-  conversationRootId: string | null
-  projectId: string | null
-}): void {
-  if (changeTreeClaimProject(input.writesJob, input.project)) return
-  assertBranchHasNoAliveOwner({
-    branch: input.branch,
-    conversationRootId: input.conversationRootId,
-    projectId: input.projectId,
-  })
 }
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: the claim coordinator preserves one ordered ownership transaction

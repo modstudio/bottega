@@ -59,17 +59,8 @@ const checkCommand = async (
   ...args: Parameters<typeof import('../check/check-commands.ts').checkCommand>
 ) => (await import('../check/check-commands.ts')).checkCommand(...args)
 const closeOutCommand = async (
-  id: string,
-  nonBlocking: boolean,
-  target: { log(value: string): void; setExitCode(code: number): void },
-  json: boolean,
-) => {
-  const [closeOut, lifecycle] = await Promise.all([
-    import('../close/close-out-command.ts'),
-    import('../lifecycle/reconciler-adapter.ts'),
-  ])
-  return closeOut.closeOutCommand(id, nonBlocking, target, json, lifecycle.releaseChangeTreeByPath)
-}
+  ...args: Parameters<typeof import('./change-tree-close-out.ts').changeTreeCloseOutCommand>
+) => (await import('./change-tree-close-out.ts')).changeTreeCloseOutCommand(...args)
 const contractCommand = async (
   ...args: Parameters<typeof import('../contract/contract-command.ts').contractCommand>
 ) => (await import('../contract/contract-command.ts')).contractCommand(...args)

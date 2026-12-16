@@ -184,7 +184,7 @@ test('#2901 a process inside the tree keeps it and a later pass releases it', as
     clearClaim: async () => {},
     observe: async () => ({
       present: true,
-      lockReason: 'bottega change e1',
+      lockReason: `${PLATFORM_SLUG} change e1`,
       dirty: [],
       landed: true,
       unpushed: 0,
@@ -220,7 +220,7 @@ test('C1 run-close never tears down while an attempt claim is live', async () =>
       clearClaim: async () => {},
       observe: async () => ({
         present: true,
-        lockReason: 'bottega change e2',
+        lockReason: `${PLATFORM_SLUG} change e2`,
         dirty: [],
         landed: true,
         unpushed: 0,

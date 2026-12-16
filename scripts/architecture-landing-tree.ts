@@ -58,6 +58,7 @@ export const landingTreeModules = [
       '../run/branch-owner-guard.ts',
       '../run/run-resume-claim.ts',
       '../run/run-number.ts',
+      '../run/run-lease.ts',
       '../run/run-status.ts',
       '../run/run-terminal-lifecycle-store.ts',
       '../run/resume-tree.ts',

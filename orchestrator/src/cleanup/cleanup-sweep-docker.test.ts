@@ -644,7 +644,7 @@ function result(stdout: string, exitCode = 0, stderr = ''): ReturnType<typeof Bu
   } as ReturnType<typeof Bun.spawnSync>
 }
 
-// Lifecycle class C7 · bottega#3675 · flips in slice 5
+// Lifecycle class C7 · bottega#3675/#477 · flips in slice 5
 test.failing('a branch with no recorded Compose resources skips the docker inventory', () => {
   const name = `docker-free-${newRecordId()}`
   const selectedProject = {

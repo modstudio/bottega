@@ -10,7 +10,7 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { sessionId, tryWriteContention } from '../database/db.ts'
-import { git, gitOk, gitRaw, worktreeListPorcelainZ } from '../git/git-environment.ts'
+import { git, gitRaw, gitResult, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projects } from '../project/project-read.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -48,13 +48,93 @@ export const changeTreeProjects = <T>(active: readonly T[], retired: readonly T[
 
 const allProjects = () => changeTreeProjects(projects(), projects({ retired: true }))
 
+type OrphanReport = { changeId: string; kind: string; reason: string }
+
+async function projectLifecycleChanges(
+  service: LifecycleService,
+  projectId: string,
+  destination: Destination,
+): Promise<LifecycleChangeRecord[]> {
+  const changes: LifecycleChangeRecord[] = []
+  let after: string | undefined
+  do {
+    const page = await service.list({ projectId, after }, destination)
+    changes.push(...page.items)
+    after = page.nextCursor ?? undefined
+  } while (after)
+  return changes
+}
+
+async function adoptProjectOrphans(input: {
+  service: LifecycleService
+  session: string
+  machine: string
+  selector?: string
+  project: ReturnType<typeof allProjects>[number]
+  destination: Destination
+}): Promise<OrphanReport[]> {
+  const reports: OrphanReport[] = []
+  const changes = await projectLifecycleChanges(
+    input.service,
+    input.project.recordId,
+    input.destination,
+  )
+  const byId = new Map(changes.map((change) => [change.id, change]))
+  for (const found of observedChangeWorktrees(worktreeListPorcelainZ(input.project.path))) {
+    if (!found.locked) continue
+    const owner = parseChangeTreeLockReason(found.lockReason)
+    if (!owner) continue
+    const change = byId.get(owner.changeId)
+    if (input.selector && owner.changeId !== input.selector && change?.taskKey !== input.selector)
+      continue
+    if (!change) {
+      reports.push({
+        changeId: owner.changeId,
+        kind: 'stop',
+        reason: `unknown owner: locked worktree ${found.path} names no recorded change`,
+      })
+      continue
+    }
+    const resources = await input.service.resources({ changeId: change.id }, input.destination)
+    if (resources.some((resource) => resource.kind === 'tree')) continue
+    const lease = await input.service.takeLease(
+      change.id,
+      { session: input.session, machine: input.machine, ttlSeconds: 900 },
+      input.destination,
+    )
+    try {
+      await input.service.writeResourceIntent(
+        change.id,
+        {
+          session: input.session,
+          epoch: lease.epoch,
+          machine: input.machine,
+          kind: 'tree',
+          path: found.path,
+          branch: found.branch,
+          desired: change.outcome === null ? 'present' : 'released',
+          observed: 'present',
+        },
+        input.destination,
+      )
+    } finally {
+      await input.service.releaseLease(
+        change.id,
+        { session: input.session, epoch: lease.epoch },
+        input.destination,
+      )
+    }
+  }
+  return reports
+}
+
 async function adoptOrphanFindings(input: {
   service: LifecycleService
   session: string
   machine: string
   selector?: string
-}): Promise<{ changeId: string; kind: string; reason: string }[]> {
-  const reports: { changeId: string; kind: string; reason: string }[] = []
+}): Promise<OrphanReport[]> {
+  const reports: OrphanReport[] = []
   const client = recordApiClient()
   for (const project of allProjects()) {
     if (!project.settings.worktree?.create_through_change) continue
@@ -65,59 +145,7 @@ async function adoptOrphanFindings(input: {
         client,
       ),
     }
-    const changes: LifecycleChangeRecord[] = []
-    let after: string | undefined
-    do {
-      const page = await input.service.list({ projectId: project.recordId, after }, destination)
-      changes.push(...page.items)
-      after = page.nextCursor ?? undefined
-    } while (after)
-    const byId = new Map(changes.map((change) => [change.id, change]))
-    for (const found of observedChangeWorktrees(worktreeListPorcelainZ(project.path))) {
-      if (!found.locked) continue
-      const owner = parseChangeTreeLockReason(found.lockReason)
-      if (!owner) continue
-      const change = byId.get(owner.changeId)
-      if (input.selector && owner.changeId !== input.selector && change?.taskKey !== input.selector)
-        continue
-      if (!change) {
-        reports.push({
-          changeId: owner.changeId,
-          kind: 'stop',
-          reason: `unknown owner: locked worktree ${found.path} names no recorded change`,
-        })
-        continue
-      }
-      const resources = await input.service.resources({ changeId: change.id }, destination)
-      if (resources.some((resource) => resource.kind === 'tree')) continue
-      const lease = await input.service.takeLease(
-        change.id,
-        { session: input.session, machine: input.machine, ttlSeconds: 900 },
-        destination,
-      )
-      try {
-        await input.service.writeResourceIntent(
-          change.id,
-          {
-            session: input.session,
-            epoch: lease.epoch,
-            machine: input.machine,
-            kind: 'tree',
-            path: found.path,
-            branch: found.branch,
-            desired: change.outcome === null ? 'present' : 'released',
-            observed: 'present',
-          },
-          destination,
-        )
-      } finally {
-        await input.service.releaseLease(
-          change.id,
-          { session: input.session, epoch: lease.epoch },
-          destination,
-        )
-      }
-    }
+    reports.push(...(await adoptProjectOrphans({ ...input, project, destination })))
   }
   return reports
 }
@@ -286,6 +314,96 @@ export function assertPlainRemovalHasNoLiveClaim(decision: MayReleaseDecision): 
     throw new LiveClaimRemovalError(decision.reason)
 }
 
+function teardownRecordedChangeTree(input: {
+  row: Row
+  decision: Extract<MayReleaseDecision, { kind: 'release' | 'archive-then-release' }>
+  observation: ReleaseObservation
+  service: LifecycleService
+  machine: string
+  ownerSession: string
+}) {
+  const tip = input.row.tree.branch ? branchTip(input.row.projectPath, input.row.tree.branch) : null
+  let lastFreshDecision: MayReleaseDecision = input.decision
+  return teardownChangeTree({
+    decision: input.decision,
+    landed: input.observation.landed,
+    unpushed: input.observation.unpushed,
+    ports: {
+      teardownChildren: async () => {
+        const result = teardownChangeTreeChildren({
+          worktree: worktree(input.row),
+          changeId: input.row.change.id,
+        })
+        if (!result.ok) throw new Error(`${result.step}: ${result.detail}`)
+      },
+      archiveBranch: () => archive(input.row),
+      refreshDecision: async () => {
+        const claims = await input.service.claims(
+          { resourceId: input.row.tree.id },
+          input.row.destination,
+        )
+        const liveClaims = claims
+          .filter(
+            (claim) => claim.holderKind === 'attempt' && runLeaseState(claim.holderId) === 'held',
+          )
+          .map((claim) => ({ holderKind: claim.holderKind, holderId: claim.holderId }))
+        const fresh = observe(input.row)
+        liveClaims.push(
+          ...fresh.processIds.map((holderId) => ({ holderKind: 'process' as const, holderId })),
+        )
+        lastFreshDecision = mayRelease({
+          tree: input.row.tree,
+          changeEpoch: input.row.change.epoch,
+          changeKey: input.row.change.taskKey,
+          machine: input.machine,
+          liveClaims,
+          observation: fresh,
+        })
+        return { decision: lastFreshDecision, present: fresh.present }
+      },
+      unlock: async () => git(['worktree', 'unlock', input.row.tree.path!], input.row.projectPath),
+      removePlain: async () => {
+        assertPlainRemovalHasNoLiveClaim(lastFreshDecision)
+        const removed = gitResult(
+          ['worktree', 'remove', input.row.tree.path!],
+          input.row.projectPath,
+        )
+        return removed.ok ? { ok: true } : { ok: false, message: removed.stderr }
+      },
+      recordKeep: async (message) => {
+        await input.service.writeAttempt(
+          input.row.change.id,
+          {
+            session: input.ownerSession,
+            epoch: input.row.change.epoch,
+            stage: 'clean',
+            attempt: input.row.change.attempt,
+            status: 'waiting',
+            error: message,
+            remedy: `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${input.row.change.taskKey}`,
+          },
+          input.row.destination,
+        )
+      },
+      deleteBranch: async () => {
+        if (input.row.tree.branch) removeBranch(input.row.projectPath, input.row.tree.branch, tip)
+      },
+      observeAbsent: async () => {
+        await input.service.writeResourceObservation(
+          input.row.tree.id,
+          {
+            session: input.ownerSession,
+            epoch: input.row.change.epoch,
+            machine: input.machine,
+            observed: 'absent',
+          },
+          input.row.destination,
+        )
+      },
+    },
+  })
+}
+
 function machineReconcilerPorts(input: {
   rows: Row[]
   service: LifecycleService
@@ -305,88 +423,15 @@ function machineReconcilerPorts(input: {
       await input.service.clearClaim(claim.id, { machine: input.machine }, row.destination)
     },
     observe: async (row) => observe(row as Row),
-    teardown: async (candidate, decision, observation) => {
-      const row = candidate as Row
-      const tip = row.tree.branch ? branchTip(row.projectPath, row.tree.branch) : null
-      let lastFreshDecision: MayReleaseDecision = decision
-      return teardownChangeTree({
+    teardown: async (candidate, decision, observation) =>
+      teardownRecordedChangeTree({
+        row: candidate as Row,
         decision,
-        landed: observation.landed,
-        unpushed: observation.unpushed,
-        ports: {
-          teardownChildren: async () => {
-            const result = teardownChangeTreeChildren({
-              worktree: worktree(row),
-              changeId: row.change.id,
-            })
-            if (!result.ok) throw new Error(`${result.step}: ${result.detail}`)
-          },
-          archiveBranch: () => archive(row),
-          refreshDecision: async () => {
-            const claims = await input.service.claims({ resourceId: row.tree.id }, row.destination)
-            const liveClaims = claims
-              .filter(
-                (claim) =>
-                  claim.holderKind === 'attempt' && runLeaseState(claim.holderId) === 'held',
-              )
-              .map((claim) => ({ holderKind: claim.holderKind, holderId: claim.holderId }))
-            const fresh = observe(row)
-            liveClaims.push(
-              ...fresh.processIds.map((holderId) => ({
-                holderKind: 'process' as const,
-                holderId,
-              })),
-            )
-            lastFreshDecision = mayRelease({
-              tree: row.tree,
-              changeEpoch: row.change.epoch,
-              changeKey: row.change.taskKey,
-              machine: input.machine,
-              liveClaims,
-              observation: fresh,
-            })
-            return { decision: lastFreshDecision, present: fresh.present }
-          },
-          unlock: async () => git(['worktree', 'unlock', row.tree.path!], row.projectPath),
-          removePlain: async () => {
-            assertPlainRemovalHasNoLiveClaim(lastFreshDecision)
-            return gitOk(['worktree', 'remove', row.tree.path!], row.projectPath) !== null
-              ? { ok: true }
-              : { ok: false, message: 'git worktree remove refused; unique work remains' }
-          },
-          recordKeep: async (message) => {
-            await input.service.writeAttempt(
-              row.change.id,
-              {
-                session: input.ownerSession,
-                epoch: row.change.epoch,
-                stage: 'clean',
-                attempt: row.change.attempt,
-                status: 'waiting',
-                error: message,
-                remedy: `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${row.change.taskKey}`,
-              },
-              row.destination,
-            )
-          },
-          deleteBranch: async () => {
-            if (row.tree.branch) removeBranch(row.projectPath, row.tree.branch, tip)
-          },
-          observeAbsent: async () => {
-            await input.service.writeResourceObservation(
-              row.tree.id,
-              {
-                session: input.ownerSession,
-                epoch: row.change.epoch,
-                machine: input.machine,
-                observed: 'absent',
-              },
-              row.destination,
-            )
-          },
-        },
-      })
-    },
+        observation,
+        service: input.service,
+        machine: input.machine,
+        ownerSession: input.ownerSession,
+      }),
     recordMeasure: ({ durationMs, cwdScanMs, outcomes }) => {
       tryWriteContention({
         sessionId: input.ownerSession,
