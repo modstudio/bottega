@@ -330,7 +330,7 @@ test('session brief stores an ordinary validated open brief marked as written wi
       },
     ],
     transcriptPath: `/durable/${attachmentTokens[3]}.jsonl`,
-    transcriptExcerpt: `latest work ${attachmentTokens[4].toUpperCase()}`,
+    transcriptExcerpt: `latest work ${attachmentTokens[4]!.toUpperCase()}`,
   }
   let writtenBody = ''
   let dispatchedJob = ''
