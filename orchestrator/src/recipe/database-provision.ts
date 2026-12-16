@@ -2,6 +2,7 @@
 /** Reads one declared connection at use time and executes pure database plans without exposing secrets. */
 import { lstatSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { changeTreeDatabaseToken } from '../lifecycle/change-tree-child-name.ts'
 import {
   ADMIN_APPLICATION_NAME,
   parseConnectionUrl,
@@ -348,7 +349,7 @@ function inventoryChangeTreeDatabase(input: {
     .decode(output.stdout)
     .split(/\r?\n/)
     .map((name) => name.trim())
-    .filter((name) => /^t_[0-9a-f]{32}_/.test(name))
+    .filter((name) => changeTreeDatabaseToken(name) !== null)
   return { names, error: null }
 }
 

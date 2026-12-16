@@ -5,29 +5,34 @@ import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract
 import { tryWriteContention } from '../database/db.ts'
 import type { WorktreeTool } from '../project/projects.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
-import type { TrackedRecipe } from '../recipe/recipe-schema.ts'
+import { PORT_BLOCK_SIZE, type TrackedRecipe } from '../recipe/recipe-schema.ts'
 import { changeTreeTrackedAllocator } from '../recipe/tracked-recipe.ts'
 import type { PortBlockProbe } from '../resources/resource-claims.ts'
-import { PORT_BLOCK_SIZE } from '../resources/resource-claims.ts'
 import {
   type ClaimRecipePort,
   provisionChangeWorktree,
   type RecordRecipeResource,
   type RecordWorktree,
 } from '../worktree/worktree-create.ts'
-import { teardownChangeTreeChildren } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import {
   changeTreeComposeName,
   changeTreeDatabaseName,
   changeTreeToken,
 } from './change-tree-child-name.ts'
+import {
+  type ChildUndoResult,
+  type HostedChild,
+  teardownHostedChangeTreeChildren,
+} from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import { portPassesBindProbe } from './port-block-probe.ts'
 
-type Child = {
+type Child = HostedChild & {
   id: string
   kind: 'ports' | 'compose' | 'database'
+  name: string
+  observed: 'unknown'
   undo: unknown
 }
 type PortChild = Child & { kind: 'ports'; undo: { start: number | null; size: number } }
@@ -48,6 +53,8 @@ export type ChangeTreeProvisionInput = {
   recipe?: TrackedRecipe
   probe?: PortBlockProbe
   provision?: typeof provisionChangeWorktree
+  composeUndo?: (child: HostedChild) => ChildUndoResult
+  databaseUndo?: (child: HostedChild) => ChildUndoResult
 }
 
 async function writeChild(
@@ -69,7 +76,13 @@ async function writeChild(
     },
     input.destination,
   )
-  return { id: written.id, kind: child.kind, undo: child.undo }
+  return {
+    id: written.id,
+    kind: child.kind,
+    name: child.name,
+    observed: 'unknown',
+    undo: child.undo,
+  }
 }
 
 async function recordChildren(input: ChangeTreeProvisionInput, recipe: TrackedRecipe) {
@@ -167,6 +180,21 @@ async function observeChildren(
   }
 }
 
+async function observeAbsent(input: ChangeTreeProvisionInput, child: HostedChild): Promise<void> {
+  await input.service.writeResourceObservation(
+    child.id,
+    {
+      session: input.ownerSession,
+      epoch: input.epoch,
+      machine: input.tree.machine,
+      observed: 'absent',
+      desired: 'released',
+      undo: child.undo,
+    },
+    input.destination,
+  )
+}
+
 export async function provisionTrackedChangeTree(
   input: ChangeTreeProvisionInput,
 ): Promise<Worktree> {
@@ -196,16 +224,18 @@ export async function provisionTrackedChangeTree(
     await observeChildren(input, recorded.children, 'present')
     return worktree
   } catch (error) {
-    const cleanup = teardownChangeTreeChildren({
-      worktree: input.worktree,
-      changeId: input.changeId,
+    const cleanup = await teardownHostedChangeTreeChildren({
+      children: recorded.children,
+      projectRoot: input.worktree.repoRoot,
       treeId: input.tree.id,
+      observe: (child) => observeAbsent(input, child),
+      composeUndo: input.composeUndo,
+      databaseUndo: input.databaseUndo,
     })
     if (!cleanup.ok)
       throw new Error(
-        `${String((error as Error)?.message ?? error)}; child compensation failed at ${cleanup.step}: ${cleanup.detail}`,
+        `${String((error as Error)?.message ?? error)}; child compensation failed for ${cleanup.child.kind} ${cleanup.child.name ?? '(unnamed)'} at ${cleanup.step}: ${cleanup.detail}`,
       )
-    await observeChildren(input, recorded.children, 'absent')
     throw error
   }
 }

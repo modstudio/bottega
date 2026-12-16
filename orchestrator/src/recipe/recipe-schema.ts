@@ -2,6 +2,12 @@
 /** Knows only the stored recipe grammar and its refusal rules. Must not read files, execute steps, or know the project register. */
 import { z } from 'zod'
 export const PORT_BLOCK_SIZE = 10
+export const MAX_DATABASE_CHILD_NAME_LENGTH = 63
+const CHANGE_TREE_TOKEN_LENGTH = 32
+const CHANGE_TREE_DATABASE_NAME_OVERHEAD = 't__'.length + CHANGE_TREE_TOKEN_LENGTH
+const MAX_DATABASE_ALLOCATION_KEY_LENGTH =
+  MAX_DATABASE_CHILD_NAME_LENGTH - CHANGE_TREE_DATABASE_NAME_OVERHEAD
+export const DATABASE_ALLOCATION_KEY_PATTERN = /^[a-z0-9_]+$/
 
 import { validateProvisionGroups } from '../worktree/provision-group-validation.ts'
 import {
@@ -106,12 +112,12 @@ const allocationsSchema = strictObject({
       z
         .string()
         .regex(
-          /^[a-z0-9_]+$/,
+          DATABASE_ALLOCATION_KEY_PATTERN,
           'database allocation key must match [a-z0-9_]+; rename this key in worktree.allocate.databases',
         )
         .max(
-          28,
-          'database allocation key makes the change-tree child name longer than 63 characters; shorten this key in worktree.allocate.databases',
+          MAX_DATABASE_ALLOCATION_KEY_LENGTH,
+          `database allocation key makes the change-tree child name longer than ${MAX_DATABASE_CHILD_NAME_LENGTH} characters; shorten this key in worktree.allocate.databases`,
         ),
       databaseAllocationSchema,
     )

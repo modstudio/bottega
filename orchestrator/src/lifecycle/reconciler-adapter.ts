@@ -30,16 +30,16 @@ import {
   branchTip,
   removeBranch,
   teardownChangeTreeChildren,
-  teardownHostedChangeTreeChildren,
   unmergedBranch,
 } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { unknownChangeTreeChildren } from './change-child-orphan-report.ts'
-import { changeTreeToken } from './change-tree-child-name.ts'
+import { changeTreeComposeToken, changeTreeToken } from './change-tree-child-name.ts'
 import {
   type ChangeTreeTeardownPorts,
   LiveClaimRemovalError,
   teardownChangeTree,
+  teardownHostedChangeTreeChildren,
 } from './change-tree-teardown.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
@@ -115,7 +115,7 @@ function listedChangeComposeProjects(): { names: string[]; error: string | null 
     const rows = Array.isArray(decoded) ? decoded : [decoded]
     return {
       names: rows.flatMap((row) =>
-        row.Name && /^t_[0-9a-f]{32}$/.test(row.Name) ? [row.Name] : [],
+        row.Name && changeTreeComposeToken(row.Name) ? [row.Name] : [],
       ),
       error: null,
     }
@@ -126,15 +126,15 @@ function listedChangeComposeProjects(): { names: string[]; error: string | null 
 
 export function childOrphanReports(
   rows: readonly Pick<Row, 'tree' | 'children'>[],
+  declared = declaredChildInventory(),
 ): OrphanReport[] {
   const known = new Set(rows.map((row) => changeTreeToken(row.tree.id)))
-  const declared = declaredChildInventory()
   const composeDeclared = declared.compose || rows.some(hasLocalComposeChild)
   const compose = composeDeclared ? listedChangeComposeProjects() : { names: [], error: null }
   const reports: OrphanReport[] = declared.errors.map((reason, index) => ({
     changeId: `inventory-${index}`,
     changeKey: 'change-child-inventory',
-    kind: 'stop',
+    kind: 'unknown',
     reason,
   }))
   if (compose.error)

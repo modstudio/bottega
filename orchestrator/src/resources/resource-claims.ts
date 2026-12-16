@@ -8,17 +8,15 @@ import type { Database } from 'bun:sqlite'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
+import { PORT_BLOCK_SIZE } from '../recipe/recipe-schema.ts'
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
 import { SYNTHETIC_LIFECYCLE_JOBS } from '../run/synthetic-lifecycle-job.ts'
-import { PORT_BLOCK_SIZE } from './recipe-port-block.ts'
 import {
   type ClaimOwner,
   insertClaim,
   RESOURCE_CLAIM_KINDS,
   type ResourceClaimKind,
 } from './resource-step-recorder.ts'
-
-export { PORT_BLOCK_SIZE } from './recipe-port-block.ts'
 
 export const RESOURCE_CLAIM_MIGRATION = '0020_resource_claim'
 export const RECIPE_PORT_BAND: PortBand = { start: 21000, end: 25000 }

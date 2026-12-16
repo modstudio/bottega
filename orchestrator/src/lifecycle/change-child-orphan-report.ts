@@ -1,6 +1,12 @@
 // concern: lifecycle change child orphan report
 /** Classifies bounded machine inventories without deleting unattributed resources. */
 
+import {
+  changeTreeComposeToken,
+  changeTreeDatabaseToken,
+  changeTreeLabelToken,
+} from './change-tree-child-name.ts'
+
 export type ChangeChildInventory = {
   compose: readonly string[]
   database: readonly string[]
@@ -13,8 +19,6 @@ export type ChangeChildOrphan = {
   treeToken: string
 }
 
-const tokenFromNamedChild = (name: string) => /^t_([0-9a-f]{32})(?:_|$)/.exec(name)?.[1] ?? null
-
 export function unknownChangeTreeChildren(
   knownTreeTokens: ReadonlySet<string>,
   inventory: ChangeChildInventory,
@@ -25,14 +29,15 @@ export function unknownChangeTreeChildren(
     ['database', inventory.database],
   ] as const) {
     for (const name of names.slice(0, 1_000)) {
-      const treeToken = tokenFromNamedChild(name)
+      const treeToken =
+        kind === 'compose' ? changeTreeComposeToken(name) : changeTreeDatabaseToken(name)
       if (treeToken && !knownTreeTokens.has(treeToken)) found.push({ kind, name, treeToken })
     }
   }
   for (const lease of inventory.ports.slice(0, 1_000)) {
     if (
       lease.allocationKey.startsWith('ports:') &&
-      /^[0-9a-f]{32}$/.test(lease.label) &&
+      changeTreeLabelToken(lease.label) &&
       !knownTreeTokens.has(lease.label)
     )
       found.push({ kind: 'ports', name: lease.allocationKey, treeToken: lease.label })

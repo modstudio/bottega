@@ -179,8 +179,8 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../git/checkout-identity.ts',
     '../run/run-status.ts',
     '../run/synthetic-lifecycle-job.ts',
+    '../recipe/recipe-schema.ts',
     './resource-step-recorder.ts',
-    './recipe-port-block.ts',
   ]),
   module('orchestrator/src/resources/resource-step-recorder.ts', [
     'bun:sqlite',

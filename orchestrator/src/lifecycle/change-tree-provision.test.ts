@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
+import { addRun } from '../../test/fixtures/store.ts'
+import { db, nowIso } from '../database/db.ts'
 import { configDocumentSchema } from '../recipe/recipe-schema.ts'
+import { claimRecipePortBlock } from '../resources/resource-claims.ts'
 import { provisionTrackedChangeTree } from './change-tree-provision.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 
@@ -106,4 +109,142 @@ test('tracked change provisioning records every child before leasing or creating
   ])
   expect(events[4]).toBe('provision')
   expect(events.filter((event) => event.includes(':present'))).toHaveLength(3)
+})
+
+const compensatingRecipe = configDocumentSchema.parse({
+  worktree: {
+    allocate: {
+      ports: ['web'],
+      databases: {
+        app: {
+          engine: 'postgres',
+          name: 'ignored_{index}',
+          provision: { from: 'template', connection: { key: 'DATABASE_URL' } },
+        },
+      },
+    },
+    compose: { files: ['compose.yml'] },
+    create: [],
+  },
+}).worktree!
+
+function compensationService(events: string[]): LifecycleService {
+  let next = 0
+  return {
+    writeResourceIntent: async (_change: string, intent: Record<string, unknown>) => ({
+      ...tree,
+      id: `child-${++next}`,
+      parentId: tree.id,
+      name: String(intent.name),
+      kind: intent.kind,
+      observed: 'unknown',
+      undo: intent.undo,
+    }),
+    writeResourceObservation: async (id: string, observation: Record<string, unknown>) => {
+      events.push(`observe:${id}:${observation.observed}`)
+      return { ...tree, id, observed: observation.observed }
+    },
+  } as unknown as LifecycleService
+}
+
+function claimedBlock(): { runId: string; start: number } {
+  const runId = addRun({ agent: 'codex', job: 'implement', status: 'running' })
+  const start = claimRecipePortBlock(db(), {
+    rootRunId: runId,
+    runId,
+    projectId: null,
+    claimedAt: nowIso(),
+    band: { start: 24_800, end: 24_820 },
+    label: tree.id.replaceAll('-', ''),
+    probe: () => true,
+  })
+  return { runId, start }
+}
+
+test('failed tracked provisioning compensates hosted children without a run worktree row', async () => {
+  const { runId, start } = claimedBlock()
+  const events: string[] = []
+  await expect(
+    provisionTrackedChangeTree({
+      worktree: {
+        path: '/tree',
+        branch: tree.branch!,
+        base: 'base',
+        repoRoot: '/repo',
+        source: 'recipe',
+        mintedBranch: tree.branch!,
+      },
+      tree,
+      tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
+      runId,
+      changeId: tree.changeId,
+      epoch: 1,
+      ownerSession: 'session',
+      destination: { destinationSpaceId: 'space' },
+      service: compensationService(events),
+      record: () => {},
+      recordRecipeResource: () => {},
+      claimRecipePort: () => start,
+      recipe: compensatingRecipe,
+      provision: () => {
+        throw new Error('database create failed')
+      },
+      composeUndo: (child) => {
+        events.push(`undo:${child.kind}`)
+        return { ok: true }
+      },
+      databaseUndo: (child) => {
+        events.push(`undo:${child.kind}`)
+        return { ok: true }
+      },
+    }),
+  ).rejects.toThrow('database create failed')
+  expect(events).toEqual([
+    'undo:compose',
+    'observe:child-2:absent',
+    'undo:database',
+    'observe:child-3:absent',
+    'observe:child-1:absent',
+  ])
+  expect(
+    db().query('SELECT state FROM resource_claim WHERE allocation_key=?').get(`ports:${start}`),
+  ).toEqual({ state: 'released' })
+})
+
+test('failed child undo leaves that child and every later child observed for retry', async () => {
+  const { runId, start } = claimedBlock()
+  const events: string[] = []
+  await expect(
+    provisionTrackedChangeTree({
+      worktree: {
+        path: '/tree',
+        branch: tree.branch!,
+        base: 'base',
+        repoRoot: '/repo',
+        source: 'recipe',
+        mintedBranch: tree.branch!,
+      },
+      tree,
+      tool: { recipePath: `${PLATFORM_SLUG}.jsonc` },
+      runId,
+      changeId: tree.changeId,
+      epoch: 1,
+      ownerSession: 'session',
+      destination: { destinationSpaceId: 'space' },
+      service: compensationService(events),
+      record: () => {},
+      recordRecipeResource: () => {},
+      claimRecipePort: () => start,
+      recipe: compensatingRecipe,
+      provision: () => {
+        throw new Error('database create failed')
+      },
+      composeUndo: () => ({ ok: true }),
+      databaseUndo: () => ({ ok: false, detail: 'database is busy' }),
+    }),
+  ).rejects.toThrow('child compensation failed for database t_01a2804144217695a32d19939cef0d68_app')
+  expect(events).toEqual(['observe:child-2:absent'])
+  expect(
+    db().query('SELECT state FROM resource_claim WHERE allocation_key=?').get(`ports:${start}`),
+  ).toEqual({ state: 'claimed' })
 })

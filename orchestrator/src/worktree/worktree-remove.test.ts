@@ -20,6 +20,7 @@ import {
 import { addRun } from '../../test/fixtures/store.ts'
 import { db, nowIso } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
+import { teardownHostedChangeTreeChildren } from '../lifecycle/change-tree-teardown.ts'
 import { upsertProject } from '../project/projects.ts'
 import { claimRecipePortBlock } from '../resources/resource-claims.ts'
 import { createReadOnlyWorktree } from './worktree-readonly.ts'
@@ -32,7 +33,6 @@ import {
   removeFor,
   removeReadOnlyDirectory,
   teardownChangeTreeChildren,
-  teardownHostedChangeTreeChildren,
 } from './worktree-remove.ts'
 
 const directories: string[] = []

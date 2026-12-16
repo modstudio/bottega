@@ -411,6 +411,14 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     }
     const child = await writeLifecycleResourceIntent(childInput)
     expect(await writeLifecycleResourceIntent(childInput)).toEqual(child)
+    await expect(
+      writeLifecycleResourceIntent({
+        ...input,
+        parentId: first.resource.id,
+        kind: 'database',
+        path: null,
+      }),
+    ).rejects.toThrow('lifecycle_resource_child_name_check')
 
     for (const kind of ['database', 'ports'] as const)
       expect(

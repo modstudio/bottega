@@ -82,6 +82,18 @@ test('unavailable Docker is an unknown inventory gap rather than a stop', () => 
   }
 })
 
+test('recipe and database inventory failures are unknown gaps rather than stops', () => {
+  const reports = childOrphanReports([], {
+    compose: false,
+    databaseNames: [],
+    errors: ['recipe could not be loaded', 'database inventory timed out'],
+  })
+  expect(reports).toEqual([
+    expect.objectContaining({ kind: 'unknown', reason: 'recipe could not be loaded' }),
+    expect.objectContaining({ kind: 'unknown', reason: 'database inventory timed out' }),
+  ])
+})
+
 test('plain removal guard rejects the last fresh decision when it contains a live claim', () => {
   expect(() =>
     assertPlainRemovalHasNoLiveClaim({

@@ -198,6 +198,10 @@ export const lifecycleResource = pgTable.withRLS(
     uniqueIndex('lifecycle_resource_child_name_unique')
       .on(table.parentId, table.kind, table.name)
       .where(sql`${table.parentId} IS NOT NULL`),
+    check(
+      'lifecycle_resource_child_name_check',
+      sql`${table.parentId} IS NULL OR ${table.name} IS NOT NULL`,
+    ),
     check('lifecycle_resource_kind_check', valuesCheck(table.kind, LIFECYCLE_RESOURCE_KINDS)),
     check(
       'lifecycle_resource_desired_check',
