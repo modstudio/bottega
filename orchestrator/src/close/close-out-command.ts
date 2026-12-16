@@ -11,8 +11,8 @@ export async function closeOutCommand(
   id: string,
   nonBlocking: boolean,
   presentation: { log(value: string): void; setExitCode(code: number): void },
-  json = false,
-  releaseChangeTree?: ReleaseChangeTree,
+  json: boolean,
+  releaseChangeTree: ReleaseChangeTree,
 ): Promise<void> {
   writableDb()
   const result = await annotateHeldLandingInFlight(

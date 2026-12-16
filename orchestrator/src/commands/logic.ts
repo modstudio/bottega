@@ -579,7 +579,7 @@ function registerTreeCommands(program: Command): void {
     .description('archive and forcibly reclaim one owner-checked change tree')
     .allowExcessArguments(false)
     .action(async (change) => {
-      await (await import('../lifecycle/change-tree-reclaim.ts')).reclaimChangeTree(change)
+      await (await import('../lifecycle/reconciler-adapter.ts')).reclaimMachineChangeTree(change)
     })
   tree
     .command('create')

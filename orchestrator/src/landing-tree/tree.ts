@@ -11,6 +11,8 @@ import { branchOf, checkedOutWorktree, gitContext } from '../git/git-environment
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
+import { liveClaimsForTree } from '../lifecycle/reconciler.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
@@ -127,7 +129,10 @@ export async function releaseFailedLandingTree(runId: string): Promise<string[]>
     worktree: string | null
   }
   if (!recorded.worktree) return []
-  const cleanup = await closeOutRun(runId, { intent: 'failed-provision' })
+  const cleanup = await closeOutRun(runId, {
+    intent: 'failed-provision',
+    releaseChangeTree: releaseChangeTreeByPath,
+  })
   if (!['released', 'absent'].includes(cleanup.outcome)) {
     throw new Error(`landing tree cleanup ${cleanup.outcome}: ${cleanup.detail}`)
   }
@@ -347,15 +352,14 @@ async function createChangeOwnedLandingTree(
     (resource) => resource.kind === 'tree',
   )
   if (recordedTree) {
-    const live = (await service.claims({ resourceId: recordedTree.id }, destination)).filter(
-      (claim) =>
-        claim.holderKind === 'attempt' &&
-        claim.holderId !== input.runRecordId &&
-        runLeaseState(claim.holderId) === 'held',
-    )
-    if (live.length)
+    const live = await liveClaimsForTree({
+      claims: await service.claims({ resourceId: recordedTree.id }, destination),
+      attemptAlive: (holderId) => runLeaseState(holderId) === 'held',
+      excludeAttemptHolderId: input.runRecordId,
+    })
+    if (live.liveClaims.length)
       throw new Error(
-        `change tree has live attempt claim${live.length === 1 ? '' : 's'} ${live.map((claim) => claim.holderId).join(', ')}`,
+        `change tree has live attempt claim${live.liveClaims.length === 1 ? '' : 's'} ${live.liveClaims.map((claim) => claim.holderId).join(', ')}`,
       )
   }
   const state = { worktree: null as Worktree | null }

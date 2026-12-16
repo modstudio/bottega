@@ -69,7 +69,9 @@ function registerSweep(program: Command): void {
       const flags = optionFlags(options)
       if (!flags.has('dry-run')) {
         const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
-        await reconcileMachineChangeTrees()
+        const { formatReconcilePass } = await import('../lifecycle/reconciler.ts')
+        const result = await reconcileMachineChangeTrees()
+        for (const line of formatReconcilePass(result)) log(line)
       }
       if (!flags.has('dry-run')) {
         const { repairAskingTurns } = await import('../run/run-liveness.ts')

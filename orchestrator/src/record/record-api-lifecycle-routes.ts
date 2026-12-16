@@ -17,7 +17,6 @@ import type {
   LifecycleTenant,
 } from '../../../shared/lifecycle-contract.ts'
 import {
-  LIFECYCLE_CLAIM_HOLDER_KINDS,
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
@@ -137,7 +136,7 @@ const resourceObservation = z.object({
   desired: z.enum(LIFECYCLE_RESOURCE_DESIRES).optional(),
 })
 const claimTake = z.object({
-  holder_kind: z.enum(LIFECYCLE_CLAIM_HOLDER_KINDS),
+  holder_kind: z.literal('attempt'),
   holder_id: z.string().min(1),
   machine: z.string().min(1),
   live_until: z.iso.datetime().nullable().optional(),
@@ -186,18 +185,24 @@ const resourceConflict = (
 const claimConflict = (
   context: Context<Environment>,
   result: Exclude<LifecycleClaimWriteResult, { kind: 'ok' }>,
-) =>
-  context.json(
+) => {
+  const change = result.changeId ?? '<change id>'
+  const remedy =
+    result.kind === 'wrong-machine'
+      ? `run ${PLATFORM_SLUG} change reconcile ${change} on ${result.machine}`
+      : `${PLATFORM_SLUG} change reconcile ${change}`
+  return context.json(
     {
       error:
         result.kind === 'not-found'
           ? 'lifecycle claim or resource is not visible in this space'
           : 'lifecycle claim belongs to another machine',
       code: `lifecycle_claim_${result.kind.replace('-', '_')}`,
-      remedy: `${PLATFORM_SLUG} machine reconcile`,
+      remedy,
     },
     result.kind === 'not-found' ? 404 : 409,
   )
+}
 
 function registerLifecycleReadRoutes(
   app: Hono<Environment>,

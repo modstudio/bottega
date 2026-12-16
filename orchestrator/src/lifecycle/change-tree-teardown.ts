@@ -1,12 +1,12 @@
 // concern: lifecycle change tree teardown
 /** Applies an allowed change-tree release in the one fixed teardown order. */
 
-import type { MayReleaseDecision } from './may-release.ts'
+import type { MayReleaseDecision, ReleaseObservation } from './may-release.ts'
 
 export type ChangeTreeTeardownPorts = {
   teardownChildren(): Promise<void>
   archiveBranch(): Promise<void>
-  refreshDecision(): Promise<{ decision: MayReleaseDecision; present: boolean }>
+  refreshDecision(): Promise<{ decision: MayReleaseDecision; observation: ReleaseObservation }>
   unlock(): Promise<void>
   removePlain(): Promise<{ ok: true } | { ok: false; message: string }>
   recordKeep(message: string): Promise<void>
@@ -25,8 +25,6 @@ export class LiveClaimRemovalError extends Error {
 
 export async function teardownChangeTree(input: {
   decision: Extract<MayReleaseDecision, { kind: 'release' | 'archive-then-release' }>
-  landed: boolean
-  unpushed: number
   ports: ChangeTreeTeardownPorts
 }): Promise<ChangeTreeTeardownResult> {
   const beforeChildren = await input.ports.refreshDecision()
@@ -37,7 +35,7 @@ export async function teardownChangeTree(input: {
     return { kind: 'kept', decision: beforeChildren.decision }
 
   await input.ports.teardownChildren()
-  const archived = beforeChildren.decision.kind === 'archive-then-release'
+  let archived = beforeChildren.decision.kind === 'archive-then-release'
   if (archived) await input.ports.archiveBranch()
 
   const beforeUnlock = await input.ports.refreshDecision()
@@ -47,7 +45,12 @@ export async function teardownChangeTree(input: {
   )
     return { kind: 'kept', decision: beforeUnlock.decision }
 
-  if (beforeUnlock.present) {
+  if (beforeUnlock.decision.kind === 'archive-then-release' && !archived) {
+    await input.ports.archiveBranch()
+    archived = true
+  }
+
+  if (beforeUnlock.observation.present) {
     await input.ports.unlock()
     const removed = await input.ports.removePlain()
     if (!removed.ok) {
@@ -55,7 +58,8 @@ export async function teardownChangeTree(input: {
       return { kind: 'kept', message: removed.message }
     }
   }
-  if (input.landed || archived || input.unpushed === 0) await input.ports.deleteBranch()
+  if (beforeUnlock.observation.landed || archived || beforeUnlock.observation.unpushed === 0)
+    await input.ports.deleteBranch()
   await input.ports.observeAbsent()
   return { kind: 'released' }
 }

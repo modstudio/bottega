@@ -11,6 +11,7 @@ import { restoreBranch } from '../branch/branch-ref-guard.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
 import { gitContext, targetGitEnvironment } from '../git/git-environment.ts'
 import * as idleKill from '../idle-kill.ts'
+import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import {
   projectLockState,
   reclaimStaleProjectLock,
@@ -154,7 +155,9 @@ export async function releaseRunFailoverAttempts(runId: string): Promise<CloseOu
   const results: CloseOutResult[] = []
   for (const id of attempts.reverse()) {
     clearConversationKeepTreeHold(id)
-    results.push(await closeOutRun(id, { intent: 'terminal' }))
+    results.push(
+      await closeOutRun(id, { intent: 'terminal', releaseChangeTree: releaseChangeTreeByPath }),
+    )
   }
   return results
 }
@@ -1040,10 +1043,10 @@ export function closeOutRunPrepared(
 export async function reclaimTerminalTree(
   runId: string,
   _worktree: Worktree,
-  extraPids: number[] = [],
-  pgid: number | null = null,
-  closeOutLeaseHeld = false,
-  releaseChangeTree?: CloseOutOptions['releaseChangeTree'],
+  extraPids: number[],
+  pgid: number | null,
+  closeOutLeaseHeld: boolean,
+  releaseChangeTree: CloseOutOptions['releaseChangeTree'],
 ): Promise<void> {
   try {
     const result = await closeOutRun(runId, {

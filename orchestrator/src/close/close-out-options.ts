@@ -12,7 +12,7 @@ export type CloseOutOptions = {
   pgid?: number | null
   closeOutLeaseHeld?: boolean
   taskFlowClient?: CloseOutTaskFlowClient
-  releaseChangeTree?: ReleaseChangeTree
+  releaseChangeTree: ReleaseChangeTree
 }
 
 export type CloseOutPreparedOptions = CloseOutOptions & {

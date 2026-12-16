@@ -6,6 +6,7 @@ import type {
   LifecycleClaimRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ChangeTreeTeardownResult } from './change-tree-teardown.ts'
 import {
   type MayReleaseDecision,
@@ -40,27 +41,50 @@ export type ReconcilePassResult = {
   durationMs: number
   cwdScanMs: number
   outcomes: Record<string, number>
-  reports: { changeId: string; kind: string; reason?: string }[]
+  reports: { changeId: string; changeKey: string; kind: string; reason?: string; remedy?: string }[]
+}
+
+export function formatReconcilePass(result: ReconcilePassResult): string[] {
+  const lines = result.reports.map(
+    (report) =>
+      `${report.changeKey} ${report.kind}: ${report.reason ?? 'reconciled'}${report.remedy ? `; ${report.remedy}` : ''}`,
+  )
+  const summary = Object.entries(result.outcomes)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([kind, count]) => `${kind}=${count}`)
+    .join(' ')
+  lines.push(`change reconcile: ${summary || 'no changes'} (${result.durationMs.toFixed(1)}ms)`)
+  return lines
 }
 
 const increment = (outcomes: Record<string, number>, name: string) => {
   outcomes[name] = (outcomes[name] ?? 0) + 1
 }
 
-async function liveAttemptClaims(
-  claims: readonly LifecycleClaimRecord[],
-  ports: ReconcilerPorts,
-): Promise<ReleaseClaim[]> {
+export async function liveClaimsForTree(input: {
+  claims: readonly LifecycleClaimRecord[]
+  processIds?: readonly string[]
+  attemptAlive(holderId: string): boolean | Promise<boolean>
+  excludeAttemptHolderId?: string
+}): Promise<{ liveClaims: ReleaseClaim[]; deadClaims: LifecycleClaimRecord[] }> {
   const live: ReleaseClaim[] = []
-  for (const claim of claims) {
+  const dead: LifecycleClaimRecord[] = []
+  for (const claim of input.claims) {
     if (claim.holderKind !== 'attempt') continue
-    if (await ports.attemptAlive(claim.holderId)) {
+    if (claim.holderId === input.excludeAttemptHolderId) continue
+    if (await input.attemptAlive(claim.holderId)) {
       live.push({ holderKind: claim.holderKind, holderId: claim.holderId })
     } else {
-      await ports.clearClaim(claim)
+      dead.push(claim)
     }
   }
-  return live
+  live.push(
+    ...(input.processIds ?? []).map((holderId) => ({
+      holderKind: 'process' as const,
+      holderId,
+    })),
+  )
+  return { liveClaims: live, deadClaims: dead }
 }
 
 export async function reconcileChangeTrees(input: {
@@ -80,41 +104,56 @@ export async function reconcileChangeTrees(input: {
   )
   let cwdScanMs = 0
   for (const row of await input.ports.listTrees()) {
-    const claims = await liveAttemptClaims(await input.ports.listClaims(row.tree.id), input.ports)
-    const observation = await input.ports.observe(row)
-    cwdScanMs += observation.cwdScanMs
-    claims.push(
-      ...observation.processIds.map((holderId) => ({
-        holderKind: 'process' as const,
-        holderId,
-      })),
-    )
-    const decision = mayRelease({
-      tree: row.tree,
-      changeEpoch: row.change.epoch,
-      changeKey: row.change.taskKey,
-      machine: input.machine,
-      liveClaims: claims,
-      observation,
-    })
-    if (decision.kind === 'release' || decision.kind === 'archive-then-release') {
-      const result = await input.ports.teardown(row, decision, observation)
-      increment(outcomes, result.kind)
-      reports.push({
-        changeId: row.change.id,
-        kind: result.kind,
-        ...('decision' in result && 'reason' in result.decision
-          ? { reason: result.decision.reason }
-          : 'message' in result
-            ? { reason: result.message }
-            : {}),
+    try {
+      const claims = await input.ports.listClaims(row.tree.id)
+      const observation = await input.ports.observe(row)
+      cwdScanMs += observation.cwdScanMs
+      const liveness = await liveClaimsForTree({
+        claims,
+        processIds: observation.processIds,
+        attemptAlive: input.ports.attemptAlive,
       })
-    } else {
-      increment(outcomes, decision.kind)
+      for (const claim of liveness.deadClaims) await input.ports.clearClaim(claim)
+      const decision = mayRelease({
+        tree: row.tree,
+        changeEpoch: row.change.epoch,
+        changeKey: row.change.taskKey,
+        machine: input.machine,
+        liveClaims: liveness.liveClaims,
+        observation,
+      })
+      if (decision.kind === 'release' || decision.kind === 'archive-then-release') {
+        const result = await input.ports.teardown(row, decision, observation)
+        increment(outcomes, result.kind)
+        reports.push({
+          changeId: row.change.id,
+          changeKey: row.change.taskKey,
+          kind: result.kind,
+          ...('decision' in result && 'reason' in result.decision
+            ? { reason: result.decision.reason, remedy: result.decision.remedy }
+            : 'message' in result
+              ? { reason: result.message }
+              : {}),
+        })
+      } else {
+        increment(outcomes, decision.kind)
+        reports.push({
+          changeId: row.change.id,
+          changeKey: row.change.taskKey,
+          kind: decision.kind,
+          reason: decision.reason,
+          remedy: decision.remedy,
+        })
+      }
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause)
+      increment(outcomes, 'stop')
       reports.push({
         changeId: row.change.id,
-        kind: decision.kind,
-        ...('reason' in decision ? { reason: decision.reason } : {}),
+        changeKey: row.change.taskKey,
+        kind: 'stop',
+        reason,
+        remedy: `${PLATFORM_SLUG} change reconcile ${row.change.taskKey}`,
       })
     }
   }

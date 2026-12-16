@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { discardWorktreeAbsence } from '../cleanup/discard-worktree-absence.ts'
 import { db } from '../database/db.ts'
 import { isReadOnlyRepositoryJob } from '../jobs/jobs.ts'
+import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import { closeOutRun } from './close-out.ts'
 
 type StoppedReaderCloneReleaseOutcome =
@@ -90,7 +91,13 @@ export async function releaseStoppedReaderClone(
   if (recordedReaderCloneRelease(rootId)) return { outcome: 'released', detail: null }
   let detail: string | null = null
   try {
-    detail = (await closeOutRun(rootId, { intent: 'terminal', extraPids })).detail
+    detail = (
+      await closeOutRun(rootId, {
+        intent: 'terminal',
+        extraPids,
+        releaseChangeTree: releaseChangeTreeByPath,
+      })
+    ).detail
   } catch (error) {
     detail = String((error as Error).message ?? error)
     // Close-out may have recorded the release before throwing.

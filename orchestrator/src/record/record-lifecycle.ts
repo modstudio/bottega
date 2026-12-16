@@ -202,8 +202,8 @@ export async function listLifecycleClaims(
 
 export type LifecycleClaimWriteResult =
   | { kind: 'ok'; claim: LifecycleClaimRecord }
-  | { kind: 'not-found' }
-  | { kind: 'wrong-machine' }
+  | { kind: 'not-found'; changeId: null; machine: null }
+  | { kind: 'wrong-machine'; changeId: string; machine: string }
 
 export async function takeLifecycleClaim(
   input: LifecycleTenant & LifecycleClaimTake,
@@ -213,8 +213,13 @@ export async function takeLifecycleClaim(
       SELECT * FROM lifecycle_resource
       WHERE id=${input.resourceId}::uuid AND space_id=${input.spaceId}::uuid
     `
-    if (!resources[0]) return { kind: 'not-found' }
-    if (String(resources[0].machine) !== input.machine) return { kind: 'wrong-machine' }
+    if (!resources[0]) return { kind: 'not-found', changeId: null, machine: null }
+    if (String(resources[0].machine) !== input.machine)
+      return {
+        kind: 'wrong-machine',
+        changeId: String(resources[0].change_id),
+        machine: String(resources[0].machine),
+      }
     const rows = await tx`
       INSERT INTO lifecycle_claim
         (id,space_id,project_id,resource_id,holder_kind,holder_id,machine,live_until,created_at)
@@ -234,12 +239,17 @@ export async function clearLifecycleClaim(
 ): Promise<LifecycleClaimWriteResult> {
   return tenant(input, async (tx) => {
     const current = await tx`
-      SELECT claim.* FROM lifecycle_claim claim
+      SELECT claim.*,resource.change_id resource_change_id,resource.machine resource_machine
       JOIN lifecycle_resource resource ON resource.id=claim.resource_id
       WHERE claim.id=${input.id}::uuid AND resource.space_id=${input.spaceId}::uuid
     `
-    if (!current[0]) return { kind: 'not-found' }
-    if (String(current[0].machine) !== input.machine) return { kind: 'wrong-machine' }
+    if (!current[0]) return { kind: 'not-found', changeId: null, machine: null }
+    if (String(current[0].machine) !== input.machine)
+      return {
+        kind: 'wrong-machine',
+        changeId: String(current[0].resource_change_id),
+        machine: String(current[0].resource_machine),
+      }
     const rows = await tx`
       UPDATE lifecycle_claim SET cleared_at=COALESCE(cleared_at,now())
       WHERE id=${input.id}::uuid RETURNING *

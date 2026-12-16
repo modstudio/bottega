@@ -22,12 +22,9 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: ['orchestrator/src/lifecycle/may-release.ts'],
   },
   {
-    file: 'orchestrator/src/lifecycle/change-tree-reclaim.ts',
-    allowed: ['orchestrator/src/lifecycle/reconciler-adapter.ts'],
-  },
-  {
     file: 'orchestrator/src/lifecycle/reconciler.ts',
     allowed: [
+      'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/lifecycle/change-tree-teardown.ts',
       'orchestrator/src/lifecycle/may-release.ts',

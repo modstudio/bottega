@@ -12,9 +12,9 @@ export type ReleaseChangeTree = (input: { path: string; holderId: string }) => P
 export async function releaseChangeTreeBeforeCloseOut(input: {
   runId: string
   dryRun: boolean
-  release?: ReleaseChangeTree
+  release: ReleaseChangeTree
 }): Promise<CloseOutResult | null> {
-  if (input.dryRun || !input.release) return null
+  if (input.dryRun) return null
   const recorded = db()
     .query<{ worktree: string | null }, [string]>('SELECT worktree FROM run WHERE record_id=?')
     .get(input.runId)

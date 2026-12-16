@@ -21,8 +21,13 @@ export type ReleaseObservation = {
 export type MayReleaseDecision =
   | { kind: 'release' }
   | { kind: 'archive-then-release' }
-  | { kind: 'keep'; reason: string; remedy: string }
-  | { kind: 'stop'; reason: string; remedy: string }
+  | {
+      kind: 'keep'
+      cause: 'wanted' | 'other-machine' | 'fenced' | 'live-claim' | 'unique-work' | 'leased'
+      reason: string
+      remedy: string
+    }
+  | { kind: 'stop'; cause: 'unknown-owner'; reason: string; remedy: string }
 
 export function mayRelease(input: {
   tree: LifecycleResourceRecord
@@ -36,18 +41,21 @@ export function mayRelease(input: {
   if (tree.desired !== 'released')
     return {
       kind: 'keep',
+      cause: 'wanted',
       reason: 'wanted: the change still desires this tree present',
       remedy: `${PLATFORM_SLUG} change show ${input.changeKey}`,
     }
   if (tree.machine !== input.machine)
     return {
       kind: 'keep',
+      cause: 'other-machine',
       reason: `other machine: ${tree.machine} owns this tree`,
       remedy: `run ${PLATFORM_SLUG} change reconcile ${tree.changeId} on ${tree.machine}`,
     }
   if (tree.epoch < input.changeEpoch)
     return {
       kind: 'keep',
+      cause: 'fenced',
       reason: `fenced: tree epoch ${tree.epoch} is older than change epoch ${input.changeEpoch}`,
       remedy: `${PLATFORM_SLUG} change show ${input.changeKey}`,
     }
@@ -57,6 +65,7 @@ export function mayRelease(input: {
       .join(', ')
     return {
       kind: 'keep',
+      cause: 'live-claim',
       reason: `live claim: ${holders}`,
       remedy: 'the machine reconciler will retry after the named holder exits',
     }
@@ -66,12 +75,14 @@ export function mayRelease(input: {
   if (!lockOwner || lockOwner.changeId !== input.tree.changeId)
     return {
       kind: 'stop',
+      cause: 'unknown-owner',
       reason: `unknown owner: worktree lock says ${observation.lockReason}`,
       remedy: `${PLATFORM_SLUG} change show ${input.changeKey}`,
     }
   if (observation.dirty.length > 0)
     return {
       kind: 'keep',
+      cause: 'unique-work',
       reason: `unique work: ${observation.dirty.length} modified or untracked file${
         observation.dirty.length === 1 ? '' : 's'
       }`,

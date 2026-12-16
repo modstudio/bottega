@@ -115,7 +115,10 @@ export function registerChangeCommands(program: Command): void {
     .allowExcessArguments(false)
     .action(async (selector) => {
       const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
-      await reconcileMachineChangeTrees(selector)
+      const { formatReconcilePass } = await import('../lifecycle/reconciler.ts')
+      const result = await reconcileMachineChangeTrees(selector)
+      for (const line of formatReconcilePass(result)) log(line)
+      if (result.reports.some((report) => report.kind === 'stop')) process.exitCode = 1
     })
   change
     .command('show <task-key>')

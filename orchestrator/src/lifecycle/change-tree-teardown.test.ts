@@ -1,6 +1,15 @@
 import { expect, test } from 'bun:test'
 import { type ChangeTreeTeardownPorts, teardownChangeTree } from './change-tree-teardown.ts'
 
+const observation = (overrides: Record<string, unknown> = {}) => ({
+  present: true,
+  lockReason: 'bottega change e2',
+  dirty: [],
+  landed: true,
+  unpushed: 0,
+  ...overrides,
+})
+
 const ports = (
   events: string[],
   overrides: Partial<ChangeTreeTeardownPorts> = {},
@@ -13,7 +22,7 @@ const ports = (
   },
   refreshDecision: async () => {
     events.push('recheck')
-    return { decision: { kind: 'release' }, present: true }
+    return { decision: { kind: 'release' }, observation: observation() }
   },
   unlock: async () => {
     events.push('unlock')
@@ -40,15 +49,13 @@ test('teardown archives unique commits and follows the fixed order', async () =>
   expect(
     await teardownChangeTree({
       decision: { kind: 'archive-then-release' },
-      landed: false,
-      unpushed: 2,
       ports: ports(events, {
         refreshDecision: async () => {
           events.push('recheck')
           reads += 1
           return {
             decision: reads === 1 ? { kind: 'archive-then-release' } : { kind: 'release' },
-            present: true,
+            observation: observation({ landed: false, unpushed: reads === 1 ? 2 : 0 }),
           }
         },
       }),
@@ -70,16 +77,15 @@ test('a live claim discovered before children keeps the tree without destructive
   const events: string[] = []
   const action = teardownChangeTree({
     decision: { kind: 'release' },
-    landed: true,
-    unpushed: 0,
     ports: ports(events, {
       refreshDecision: async () => ({
         decision: {
           kind: 'keep',
+          cause: 'live-claim',
           reason: 'live claim: attempt run-1',
           remedy: 'the machine reconciler will retry after the named holder exits',
         },
-        present: true,
+        observation: observation(),
       }),
     }),
   })
@@ -92,21 +98,20 @@ test('a live claim discovered immediately before unlock keeps the tree', async (
   let reads = 0
   const result = await teardownChangeTree({
     decision: { kind: 'release' },
-    landed: true,
-    unpushed: 0,
     ports: ports(events, {
       refreshDecision: async () => {
         events.push('recheck')
         reads += 1
         return reads === 1
-          ? { decision: { kind: 'release' }, present: true }
+          ? { decision: { kind: 'release' }, observation: observation() }
           : {
               decision: {
                 kind: 'keep',
+                cause: 'live-claim',
                 reason: 'live claim: attempt run-1',
                 remedy: 'the machine reconciler will retry after the named holder exits',
               },
-              present: true,
+              observation: observation(),
             }
       },
     }),
@@ -119,8 +124,6 @@ test('plain git refusal records unique work and stops before branch deletion', a
   const events: string[] = []
   const result = await teardownChangeTree({
     decision: { kind: 'release' },
-    landed: true,
-    unpushed: 0,
     ports: ports(events, {
       removePlain: async () => {
         events.push('remove')
@@ -136,12 +139,10 @@ test('an absent tree still finishes children, deletes its landed branch and reco
   const events: string[] = []
   await teardownChangeTree({
     decision: { kind: 'release' },
-    landed: true,
-    unpushed: 0,
     ports: ports(events, {
       refreshDecision: async () => {
         events.push('recheck')
-        return { decision: { kind: 'release' }, present: false }
+        return { decision: { kind: 'release' }, observation: observation({ present: false }) }
       },
     }),
   })
@@ -152,9 +153,42 @@ test('#3025 C6 a clean unpushed-zero branch is deleted so the same name can be r
   const events: string[] = []
   await teardownChangeTree({
     decision: { kind: 'release' },
-    landed: false,
-    unpushed: 0,
-    ports: ports(events),
+    ports: ports(events, {
+      refreshDecision: async () => ({
+        decision: { kind: 'release' },
+        observation: observation({ landed: false, unpushed: 0 }),
+      }),
+    }),
   })
   expect(events).toContain('branch')
+})
+
+test('a clean commit discovered by the before-unlock refresh is archived before deletion', async () => {
+  const events: string[] = []
+  let reads = 0
+  await teardownChangeTree({
+    decision: { kind: 'release' },
+    ports: ports(events, {
+      refreshDecision: async () => {
+        events.push('recheck')
+        reads += 1
+        return reads === 1
+          ? { decision: { kind: 'release' }, observation: observation({ landed: false }) }
+          : {
+              decision: { kind: 'archive-then-release' },
+              observation: observation({ landed: false, unpushed: 1 }),
+            }
+      },
+    }),
+  })
+  expect(events).toEqual([
+    'recheck',
+    'children',
+    'recheck',
+    'archive',
+    'unlock',
+    'remove',
+    'branch',
+    'absent',
+  ])
 })
