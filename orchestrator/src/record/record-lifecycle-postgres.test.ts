@@ -1,0 +1,373 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { RECORD_ACTOR_ROLE } from '../../../shared/record/schema.ts'
+import type * as PostgresRls from '../../test/fixtures/postgres-rls.ts'
+import { pageRecordItems } from '../record/record-cursor.ts'
+import {
+  listLifecycleChanges,
+  openLifecycleChange,
+  releaseLifecycleLease,
+  renewLifecycleLease,
+  takeLifecycleLease,
+  writeLifecycleAttempt,
+} from '../record/record-lifecycle.ts'
+
+const actorUrl = process.env.BOTTEGA_TEST_LIFECYCLE_URL
+const realPostgres = actorUrl ? describe : describe.skip
+
+const SPACE_A = '01990000-0000-7000-8000-000000029061'
+const SPACE_B = '01990000-0000-7000-8000-000000029062'
+const USER_WRITE = '01990000-0000-7000-8000-000000029063'
+const USER_READ = '01990000-0000-7000-8000-000000029064'
+const PROJECT_A = '01990000-0000-7000-8000-000000029065'
+const PROJECT_B = '01990000-0000-7000-8000-000000029066'
+const MACHINE = 'lifecycle-proof-machine'
+
+const tenant = {
+  url: actorUrl!,
+  userId: USER_WRITE,
+  spaceId: SPACE_A,
+  spaceIds: [SPACE_A],
+}
+
+realPostgres('hosted lifecycle fencing and RLS', () => {
+  // The fixture reaches the orchestrator preload, which the root suite must not
+  // load; only the real-Postgres harness, run from orchestrator/, imports it.
+  let asSpace: typeof PostgresRls.asSpace
+  let psql: typeof PostgresRls.psql
+  let succeeds: typeof PostgresRls.succeeds
+  beforeAll(async () => {
+    ;({ asSpace, psql, succeeds } = await import('../../test/fixtures/postgres-rls.ts'))
+    succeeds(
+      'postgres',
+      'postgres',
+      `
+      INSERT INTO space (id,name,slug,created_at) VALUES
+        ('${SPACE_A}','lifecycle-a','lifecycle-a',now()),
+        ('${SPACE_B}','lifecycle-b','lifecycle-b',now());
+      INSERT INTO "user" (id,email,name,created_at) VALUES
+        ('${USER_WRITE}','lifecycle-write@example.test','Lifecycle writer',now()),
+        ('${USER_READ}','lifecycle-read@example.test','Lifecycle reader',now());
+      INSERT INTO membership (id,space_id,user_id,role,permission,created_at) VALUES
+        ('01990000-0000-7000-8000-000000029067','${SPACE_A}','${USER_WRITE}','member','write',now()),
+        ('01990000-0000-7000-8000-000000029068','${SPACE_A}','${USER_READ}','member','read',now());
+      INSERT INTO project (id,space_id,name,key_prefixes,created_at) VALUES
+        ('${PROJECT_A}','${SPACE_A}','lifecycle-project-a',ARRAY['DEV'],now()),
+        ('${PROJECT_B}','${SPACE_B}','lifecycle-project-b',ARRAY['DEV'],now());
+      INSERT INTO lifecycle_change
+        (id,space_id,project_id,task_key,attempt,mode,created_at,updated_at)
+      VALUES
+        ('01990000-0000-7000-8000-000000029070','${SPACE_B}','${PROJECT_B}','DEV-B',1,'default',now(),now());
+      INSERT INTO lifecycle_stage_attempt
+        (id,space_id,project_id,change_id,stage,attempt,status,epoch,created_at,updated_at)
+      VALUES
+        ('01990000-0000-7000-8000-000000029071','${SPACE_B}','${PROJECT_B}',
+         '01990000-0000-7000-8000-000000029070','open',1,'done',1,now(),now());
+      INSERT INTO lifecycle_resource
+        (id,space_id,project_id,change_id,machine,kind,desired,observed,epoch,created_at,updated_at)
+      VALUES
+        ('01990000-0000-7000-8000-000000029072','${SPACE_B}','${PROJECT_B}',
+         '01990000-0000-7000-8000-000000029070','${MACHINE}','tree','present','present',1,now(),now());
+      INSERT INTO lifecycle_claim
+        (id,space_id,project_id,resource_id,holder_kind,holder_id,machine,created_at)
+      VALUES
+        ('01990000-0000-7000-8000-000000029073','${SPACE_B}','${PROJECT_B}',
+         '01990000-0000-7000-8000-000000029072','session','proof','${MACHINE}',now());
+      `,
+    )
+  })
+
+  afterAll(() => {
+    succeeds(
+      'postgres',
+      'postgres',
+      `DELETE FROM lifecycle_claim WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM lifecycle_resource WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM lifecycle_stage_attempt WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM lifecycle_change WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM project WHERE id IN ('${PROJECT_A}','${PROJECT_B}');
+       DELETE FROM membership WHERE space_id IN ('${SPACE_A}','${SPACE_B}');
+       DELETE FROM "user" WHERE id IN ('${USER_WRITE}','${USER_READ}');
+       DELETE FROM space WHERE id IN ('${SPACE_A}','${SPACE_B}');`,
+    )
+  })
+
+  test('a stale epoch cannot renew, release, or append after another writer takes', async () => {
+    const change = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-TWO-WRITER',
+      mode: 'default',
+    })
+    const first = await takeLifecycleLease({
+      ...tenant,
+      id: change.id,
+      session: 'writer-a',
+      machine: MACHINE,
+      ttlSeconds: 30,
+    })
+    expect(first?.epoch).toBe(1)
+    succeeds(
+      'postgres',
+      'postgres',
+      `UPDATE lifecycle_change SET lease_until=now()-interval '1 second' WHERE id='${change.id}';`,
+    )
+    const second = await takeLifecycleLease({
+      ...tenant,
+      id: change.id,
+      session: 'writer-b',
+      machine: MACHINE,
+      ttlSeconds: 30,
+    })
+    expect(second?.epoch).toBe(2)
+
+    expect(
+      await renewLifecycleLease({
+        ...tenant,
+        id: change.id,
+        session: 'writer-a',
+        epoch: 1,
+        ttlSeconds: 30,
+      }),
+    ).toBeNull()
+    expect(
+      await releaseLifecycleLease({ ...tenant, id: change.id, session: 'writer-a', epoch: 1 }),
+    ).toBe(false)
+    expect(
+      await writeLifecycleAttempt({
+        ...tenant,
+        changeId: change.id,
+        session: 'writer-a',
+        epoch: 1,
+        stage: 'open',
+        attempt: 1,
+        status: 'pending',
+      }),
+    ).toBeNull()
+
+    expect(
+      await renewLifecycleLease({
+        ...tenant,
+        id: change.id,
+        session: 'writer-b',
+        epoch: 2,
+        ttlSeconds: 30,
+      }),
+    ).not.toBeNull()
+    expect(
+      await writeLifecycleAttempt({
+        ...tenant,
+        changeId: change.id,
+        session: 'writer-b',
+        epoch: 2,
+        stage: 'open',
+        attempt: 1,
+        status: 'pending',
+      }),
+    ).not.toBeNull()
+    expect(
+      await releaseLifecycleLease({ ...tenant, id: change.id, session: 'writer-b', epoch: 2 }),
+    ).toBe(true)
+  })
+
+  test('exactly one concurrent take wins a free change', async () => {
+    const change = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-CONCURRENT',
+      mode: 'default',
+    })
+    const results = await Promise.all([
+      takeLifecycleLease({
+        ...tenant,
+        id: change.id,
+        session: 'concurrent-a',
+        machine: MACHINE,
+        ttlSeconds: 30,
+      }),
+      takeLifecycleLease({
+        ...tenant,
+        id: change.id,
+        session: 'concurrent-b',
+        machine: MACHINE,
+        ttlSeconds: 30,
+      }),
+    ])
+    expect(results.filter(Boolean)).toHaveLength(1)
+  })
+
+  test('attempt transitions preserve omitted diagnostics and allow explicit clearing', async () => {
+    const change = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-ATTEMPT-FIELDS',
+      mode: 'default',
+    })
+    const lease = await takeLifecycleLease({
+      ...tenant,
+      id: change.id,
+      session: 'attempt-writer',
+      machine: MACHINE,
+      ttlSeconds: 30,
+    })
+    const endedAt = '2026-12-15T20:00:00.000Z'
+    await writeLifecycleAttempt({
+      ...tenant,
+      changeId: change.id,
+      session: 'attempt-writer',
+      epoch: lease!.epoch,
+      stage: 'open',
+      attempt: 1,
+      status: 'running',
+    })
+    await writeLifecycleAttempt({
+      ...tenant,
+      changeId: change.id,
+      session: 'attempt-writer',
+      epoch: lease!.epoch,
+      stage: 'open',
+      attempt: 1,
+      status: 'failed',
+      error: 'failed detail',
+      remedy: 'retry later',
+      waitName: 'approval',
+      waitPayload: { answer: 42 },
+      endedAt,
+    })
+    const preserved = await writeLifecycleAttempt({
+      ...tenant,
+      changeId: change.id,
+      session: 'attempt-writer',
+      epoch: lease!.epoch,
+      stage: 'open',
+      attempt: 1,
+      status: 'compensated',
+    })
+    expect(preserved).toMatchObject({
+      error: 'failed detail',
+      remedy: 'retry later',
+      waitName: 'approval',
+      waitPayload: { answer: 42 },
+      endedAt,
+    })
+
+    const waiting = await writeLifecycleAttempt({
+      ...tenant,
+      changeId: change.id,
+      session: 'attempt-writer',
+      epoch: lease!.epoch,
+      stage: 'plan',
+      attempt: 1,
+      status: 'pending',
+      waitName: 'clear-me',
+      waitPayload: { clear: true },
+    })
+    expect(waiting).not.toBeNull()
+    const cleared = await writeLifecycleAttempt({
+      ...tenant,
+      changeId: change.id,
+      session: 'attempt-writer',
+      epoch: lease!.epoch,
+      stage: 'plan',
+      attempt: 1,
+      status: 'waiting',
+      error: null,
+      remedy: null,
+      waitName: null,
+      waitPayload: null,
+      endedAt: null,
+    })
+    expect(cleared).toMatchObject({
+      error: null,
+      remedy: null,
+      waitName: null,
+      waitPayload: null,
+      endedAt: null,
+    })
+  })
+
+  test('a full change page carries a cursor that reaches the next page', async () => {
+    const opened = []
+    for (let index = 0; index < 3; index += 1)
+      opened.push(
+        await openLifecycleChange({
+          ...tenant,
+          projectId: PROJECT_A,
+          taskKey: 'DEV-PAGED',
+          mode: 'default',
+        }),
+      )
+    const read = (after: string | null) =>
+      listLifecycleChanges({
+        ...tenant,
+        projectId: PROJECT_A,
+        taskKey: 'DEV-PAGED',
+        after,
+        limit: 2,
+      })
+    const first = pageRecordItems(
+      await read(null),
+      2,
+      (item) => item.id,
+      false,
+      (value) => value,
+    )
+    expect(first.items.map((item) => item.attempt)).toEqual([1, 2])
+    expect(first.nextCursor).toBe(opened[1]!.id)
+    const second = pageRecordItems(
+      await read(first.nextCursor),
+      2,
+      (item) => item.id,
+      false,
+      (value) => value,
+    )
+    expect(second.items.map((item) => item.attempt)).toEqual([3])
+    expect(second.nextCursor).toBeNull()
+  })
+
+  test('another space sees none of the four lifecycle tables', () => {
+    const results = [
+      asSpace(
+        RECORD_ACTOR_ROLE,
+        'actor-password',
+        SPACE_A,
+        `SELECT count(*) FROM lifecycle_change WHERE space_id='${SPACE_B}';`,
+      ),
+      asSpace(
+        RECORD_ACTOR_ROLE,
+        'actor-password',
+        SPACE_A,
+        `SELECT count(*) FROM lifecycle_stage_attempt WHERE space_id='${SPACE_B}';`,
+      ),
+      asSpace(
+        RECORD_ACTOR_ROLE,
+        'actor-password',
+        SPACE_A,
+        `SELECT count(*) FROM lifecycle_resource WHERE space_id='${SPACE_B}';`,
+      ),
+      asSpace(
+        RECORD_ACTOR_ROLE,
+        'actor-password',
+        SPACE_A,
+        `SELECT count(*) FROM lifecycle_claim WHERE space_id='${SPACE_B}';`,
+      ),
+    ]
+    for (const result of results) {
+      expect(result.code, result.stderr).toBe(0)
+      expect(result.stdout).toBe('0')
+    }
+  })
+
+  test('an actor without write membership cannot insert', () => {
+    const result = psql(
+      RECORD_ACTOR_ROLE,
+      'actor-password',
+      `SET app.space_id='${SPACE_A}'; SET app.user_id='${USER_READ}';
+       INSERT INTO lifecycle_change
+         (id,space_id,project_id,task_key,attempt,mode,created_at,updated_at)
+       VALUES ('01990000-0000-7000-8000-000000029079','${SPACE_A}','${PROJECT_A}',
+         'DEV-READ-ONLY',1,'default',now(),now());`,
+    )
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('violates row-level security policy')
+  })
+})

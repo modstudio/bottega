@@ -40,6 +40,7 @@ import {
 } from './architecture-hub-packages.ts'
 import { identityModules } from './architecture-identity-modules.ts'
 import { landingTreeModules } from './architecture-landing-tree.ts'
+import { lifecycleModules } from './architecture-lifecycle-modules.ts'
 import { lineageCoverageArchitectureRule, lineageModules } from './architecture-lineage.ts'
 import { machineSleepModules } from './architecture-machine-sleep-modules.ts'
 import { mailModules } from './architecture-mail-modules.ts'
@@ -119,6 +120,7 @@ const concerns = {
 }
 
 const declaredModules: ArchitectureModule[] = [
+  ...lifecycleModules,
   ...lineageModules.map((spec) => module(spec.file, [...spec.allowed])),
   ...configStoreModules,
   ...questionCallerModules,

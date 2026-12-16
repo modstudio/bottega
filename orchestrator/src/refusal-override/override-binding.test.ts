@@ -43,7 +43,7 @@ function sources(directory: string): string[] {
 }
 
 /**
- * Class guard for DEV-2902: a user-only override code passes only on a ruling the user gave, and
+ * Class guard: a user-only override code passes only on a ruling the user gave, and
  * the one place that decides it is `resolveUserRuling` in `refusal-override-request.ts`. No other
  * file of the override concern may read the answerer kind or the user kind, and only that file
  * may mint an override request of type user.

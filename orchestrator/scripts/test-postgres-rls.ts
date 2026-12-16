@@ -669,6 +669,14 @@ try {
       })
       if (remigrate !== 0) process.exitCode = remigrate
       else {
+        const lifecycle = await run(
+          ['bun', 'test', '--timeout', '30000', 'src/record/record-lifecycle-postgres.test.ts'],
+          {
+            BOTTEGA_TEST_POSTGRES_CONTAINER: container,
+            BOTTEGA_TEST_LIFECYCLE_URL: actorUrl,
+          },
+        )
+        if (lifecycle !== 0) throw new EarlyExit(lifecycle)
         const catalogueImport = await run(
           [
             'bun',

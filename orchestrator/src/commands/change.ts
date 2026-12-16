@@ -1,0 +1,114 @@
+// concern: change-command
+/** Registers and presents the hosted lifecycle change inspection command. */
+
+import type { Command } from 'commander'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import { projectRecordIdentityRefusal, runtimeConfigProject } from '../config-store/runtime.ts'
+import { type LifecycleShowResult, lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { projectAt } from '../project/projects.ts'
+import { recordApiClient } from '../record/record-api-client.ts'
+import { log } from './support.ts'
+
+type ChangeShowPorts = {
+  project(name: string): ReturnType<typeof runtimeConfigProject>
+  service: ReturnType<typeof lifecycleService>
+  present(value: string): void
+}
+
+function changeView(
+  change: NonNullable<LifecycleShowResult>['change'],
+  latest: NonNullable<LifecycleShowResult>['attempts'],
+) {
+  return {
+    projectId: change.projectId,
+    key: change.taskKey,
+    attempt: change.attempt,
+    mode: change.mode,
+    currentStage: change.currentStage,
+    outcome: change.outcome,
+    owner: change.ownerSession
+      ? { session: change.ownerSession, machine: change.ownerMachine }
+      : null,
+    leaseUntil: change.leaseUntil,
+    epoch: change.epoch,
+    stages: LIFECYCLE_STAGES.map((stage) => {
+      const value = latest.get(stage)
+      return {
+        stage,
+        status: value?.status ?? null,
+        error: value?.error ?? null,
+        remedy: value?.remedy ?? null,
+      }
+    }),
+  }
+}
+
+async function showChange(
+  taskKey: string,
+  options: { attempt?: string; json?: boolean },
+  ports: ChangeShowPorts,
+): Promise<void> {
+  const projectName = projectAt(process.cwd())?.name
+  if (!projectName)
+    throw new Error(
+      `the current directory is not inside a registered project; run ${PLATFORM_SLUG} project add <path> and retry`,
+    )
+  const project = await ports.project(projectName)
+  if (!project.id) throw new Error(projectRecordIdentityRefusal(projectName))
+  const destination = { destinationSpaceId: project.destinationSpaceId }
+  const requested = options.attempt === undefined ? null : Number(options.attempt)
+  if (requested !== null && (!Number.isInteger(requested) || requested < 1))
+    throw new Error('--attempt must be a positive integer')
+  const result = await ports.service.show(
+    { projectId: project.id, taskKey, attempt: requested },
+    destination,
+  )
+  if (!result) {
+    ports.present(
+      options.json
+        ? JSON.stringify({ recorded: false, project: projectName, taskKey, attempt: requested })
+        : `No change is recorded for ${taskKey}${requested ? ` attempt ${requested}` : ''}.`,
+    )
+    return
+  }
+  const view = changeView(result.change, result.attempts)
+  if (options.json) {
+    ports.present(JSON.stringify(view, null, 2))
+    return
+  }
+  const lines = [
+    `${view.key} attempt ${view.attempt} (${view.mode})`,
+    `project: ${view.projectId}`,
+    `current stage: ${view.currentStage ?? 'none'}`,
+    `outcome: ${view.outcome ?? 'none'}`,
+    `owner: ${view.owner ? `${view.owner.session} on ${view.owner.machine ?? 'unknown machine'}` : 'none'}`,
+    `lease until: ${view.leaseUntil ?? 'none'}`,
+    `epoch: ${view.epoch}`,
+    ...view.stages.map(
+      (stage) =>
+        `${stage.stage}: ${stage.status ?? 'not started'}${stage.error ? `; error: ${stage.error}` : ''}${stage.remedy ? `; remedy: ${stage.remedy}` : ''}`,
+    ),
+  ]
+  ports.present(lines.join('\n'))
+}
+
+export function registerChangeCommands(program: Command): void {
+  const change = program.command('change').description('inspect hosted lifecycle changes')
+  change
+    .command('show <task-key>')
+    .description('show one hosted lifecycle change and the latest attempt for every stage')
+    .option('--attempt <number>', 'show this task change attempt instead of the latest')
+    .option('--json', 'write the change as JSON')
+    .addHelpText(
+      'after',
+      `\nUse this after a lifecycle conflict or from another machine. It refuses only when the hosted record cannot be reached; run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change show DEV-2906`,
+    )
+    .action((taskKey, options) =>
+      showChange(taskKey, options, {
+        project: (name) => runtimeConfigProject({ project: name }),
+        service: lifecycleService(recordApiClient()),
+        present: log,
+      }),
+    )
+}

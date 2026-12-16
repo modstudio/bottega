@@ -119,6 +119,7 @@ export const recordInvariantModules = [
     '../../../shared/record/schema-hub.ts',
     '../../../shared/record/schema-landing.ts',
     '../../../shared/record/schema-lens-catalogue.ts',
+    '../../../shared/record/schema-lifecycle.ts',
     '../../../shared/record/schema-port.ts',
     '../../../shared/record/schema-question.ts',
     '../../../shared/record/schema-record-change.ts',

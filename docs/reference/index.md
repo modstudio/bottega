@@ -14,6 +14,7 @@ Every command accepts `--help`.
 - [task](./task.md) — tasks and task documents
 - [note](./note.md) — observations and their lifecycle
 - [config](./config.md) — typed configuration values
+- [change](./change.md) — hosted lifecycle changes
 - [credential](./credential.md) — manage typed provider credentials
 - [report](./report.md) — reports
 - [board](./board.md) — the architects' board

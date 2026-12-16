@@ -38,6 +38,10 @@ import {
 import { recordDocumentScopes } from './record-api-doc-tenant.ts'
 import { renderRecordApiRefusal } from './record-api-errors.ts'
 import { type RecordLensRouteDeps, registerRecordLensRoutes } from './record-api-lens.ts'
+import {
+  type RecordLifecycleRouteDeps,
+  registerRecordLifecycleRoutes,
+} from './record-api-lifecycle-routes.ts'
 import { registerRecordMaskWarnings } from './record-api-mask-warnings.ts'
 import { type RecordPortRouteDeps, registerRecordPortRoutes } from './record-api-port.ts'
 import { registerPublicDocRoutes, registerSignedDocSearchRoute } from './record-api-public-docs.ts'
@@ -133,6 +137,7 @@ type Deps = RecordSubjectRouteDeps &
   RecordCredentialRouteDeps &
   RecordConfigRouteDeps &
   RecordSnapshotRouteDeps &
+  RecordLifecycleRouteDeps &
   Parameters<typeof registerRecordWriteRoutes>[1] &
   RecordApiDeps
 type RecordApiDeps = RecordSessionRouteDeps &
@@ -386,6 +391,11 @@ function registerRecordCoreRoutes(
     noSpace: ports.noSpace,
     writeError: recordWriteError,
   })
+  registerRecordLifecycleRoutes(app, deps, {
+    scope: ports.scope,
+    noSpace: ports.noSpace,
+    writeError: recordWriteError,
+  })
   registerRecordContextItemRoutes(app, deps, ports)
   registerRecordSpaceAgentRoutes(app, deps, ports)
   registerSignedDocSearchRoute(app, deps, ports)
@@ -511,7 +521,6 @@ export function recordApi(deps: Deps): Hono<ApiEnvironment> {
   })
   registerPublicDocRoutes(app, deps)
   registerRecordIdentityMiddleware(app, deps)
-  // The report route must follow the identity middleware that authenticates it.
   registerRecordWriteTelemetry(app, writeTelemetryDeps(deps))
   registerRecordRequestSpace(app)
   registerRecordIdentityRoutes(app, deps)

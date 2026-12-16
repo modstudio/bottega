@@ -467,6 +467,7 @@ export const CLI_COMMANDS = new Set([
   'board-head',
   'branches',
   'canon',
+  'change',
   'check',
   'close-out',
   'code',

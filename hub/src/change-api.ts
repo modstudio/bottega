@@ -37,7 +37,7 @@ import {
 } from './push-contract.ts'
 
 const TEST_REFUSAL =
-  'hub change API refuses real identity and database clients unless stubs are injected in tests'
+  'hosted change API refuses real identity and database clients unless stubs are injected in tests'
 
 type Dependencies = {
   fetch?: (input: string, init?: RequestInit) => Promise<Response>
@@ -65,7 +65,7 @@ const retiredChangeLogResponse = () =>
   )
 
 function feedInput(url: URL) {
-  if (url.searchParams.has('wait')) throw new Error('wait is unsupported by the hub change feed')
+  if (url.searchParams.has('wait')) throw new Error('wait is unsupported by the hosted change feed')
   const limitValue = url.searchParams.get('limit')
   const limit = limitValue === null ? MAX_RECORD_CHANGE_PAGE_SIZE : Number(limitValue)
   if (

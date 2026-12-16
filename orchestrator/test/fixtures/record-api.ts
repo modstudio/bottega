@@ -10,6 +10,7 @@ import type {
 } from '../../src/record/record-api-client.ts'
 import { unusedContextItemClientMethods } from '../../src/record/record-api-context-items.fixture.ts'
 import { identity } from '../../src/record/record-api-identity.fixture.ts'
+import { idleLifecycle, unusedLifecycle } from '../../src/record/record-api-lifecycle.fixture.ts'
 import type { RecordSubjectRouteDeps } from '../../src/record/record-api-subjects.ts'
 import {
   type HostedBoardChange,
@@ -121,9 +122,9 @@ function idleBoardDeps() {
 }
 
 export function idleRecordApiDeps() {
-  const unusedContext = async (): Promise<never> =>
-    Promise.reject(new Error('hosted context items are unused in this fixture'))
+  const unusedContext = async (): Promise<never> => Promise.reject(new Error('unused context'))
   return {
+    ...idleLifecycle(),
     readContextItems: unusedContext,
     readContextHolders: unusedContext,
     upsertContextItem: unusedContext,
@@ -287,7 +288,8 @@ export function unusedBoardClientMethods(): Pick<
   | 'retireWorkflow'
   | 'listPortCatalogue'
   | 'writePort'
-> {
+> &
+  ReturnType<typeof unusedLifecycle> {
   return {
     listPublicDocs: unusedBoard,
     getPublicDoc: unusedBoard,
@@ -331,6 +333,7 @@ export function unusedBoardClientMethods(): Pick<
     retireWorkflow: unusedSubject,
     listPortCatalogue: async () => ({ items: [], nextCursor: null }),
     writePort: unusedSubject,
+    ...unusedLifecycle(),
   }
 }
 
