@@ -309,6 +309,9 @@ const STATIC_CHECKS: readonly StaticCheckDeclaration[] = [
     reportsRemaining: true,
   }),
   script('scripts/check-brand.ts', run),
+  script('scripts/check-owned-literals.ts', run, {
+    extra: (qualityBase) => [qualityBase],
+  }),
   script('scripts/check-legacy-names.ts', run),
   script('scripts/check-doc-editor-rich-style.ts', run),
   script('scripts/check-harness-mirror.ts', run),

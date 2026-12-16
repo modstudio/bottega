@@ -1,0 +1,586 @@
+{
+  "entries": [
+    {
+      "file": "hub/src/hosted-change-cache.ts",
+      "literal": "hub_note_acknowledgement",
+      "owner": "HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE in hub/src/push-contract.ts",
+      "count": 3
+    },
+    {
+      "file": "hub/src/hosted-measures.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-notes.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-push-changes.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-push-changes.ts",
+      "literal": "revision-conflict",
+      "owner": "REVISION_CONFLICT_CODE in orchestrator/src/doc/doc-revision-conflict.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-push-conflict.ts",
+      "literal": "revision-conflict",
+      "owner": "REVISION_CONFLICT_CODE in orchestrator/src/doc/doc-revision-conflict.ts",
+      "count": 2
+    },
+    {
+      "file": "hub/src/hosted-push-decision.ts",
+      "literal": "revision-conflict",
+      "owner": "REVISION_CONFLICT_CODE in orchestrator/src/doc/doc-revision-conflict.ts",
+      "count": 2
+    },
+    {
+      "file": "hub/src/hosted-record-changes.ts",
+      "literal": "hub_note_acknowledgement",
+      "owner": "HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-record-changes.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-record-changes.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-record-changes.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-refusal.ts",
+      "literal": "revision-conflict",
+      "owner": "REVISION_CONFLICT_CODE in orchestrator/src/doc/doc-revision-conflict.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-report-gather.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-route-identity.ts",
+      "literal": "x-record-space",
+      "owner": "RECORD_SPACE_HEADER_NAME in shared/record-request-headers.ts",
+      "count": 3
+    },
+    {
+      "file": "hub/src/hosted-task-change-family.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "hub/src/hosted-task-change-family.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "hub/src/hosted-task-change-family.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "hub/src/hosted-task-reference.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-task-reference.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-task-reference.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-tasks.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "hub/src/hosted-tasks.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 3
+    },
+    {
+      "file": "hub/src/hosted-work.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-work.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/hosted-work.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "hub/src/note-cache.ts",
+      "literal": "hub_note_acknowledgement",
+      "owner": "HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "hub/src/note-relink-record.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/pending-hosted-edit.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/pending-hosted-edit.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/storage-lifecycle.ts",
+      "literal": "hub_migrations",
+      "owner": "MIGRATIONS_TABLE in hub/src/migrations.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/storage-lifecycle.ts",
+      "literal": "hub_schema_lock",
+      "owner": "SCHEMA_LOCK_TABLE in hub/src/migrations.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/task-cache.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/task-cache.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/task-cache.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "hub/src/task-document-demotion.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/board/board-adoption-policy.ts",
+      "literal": "board post rate limit reached; retry after the ten-minute author window",
+      "owner": "RATE_LIMITED in orchestrator/src/record/record-board-messages.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/board/board-adoption-policy.ts",
+      "literal": "claim conflicts with:",
+      "owner": "CLAIM_CONFLICT in orchestrator/src/record/record-board-claims.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/board/board-store.ts",
+      "literal": "board post rate limit reached; retry after the ten-minute author window",
+      "owner": "RATE_LIMITED in orchestrator/src/record/record-board-messages.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/board/board-thread-service.ts",
+      "literal": "board post rate limit reached; retry after the ten-minute author window",
+      "owner": "RATE_LIMITED in orchestrator/src/record/record-board-messages.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/canon/canon-load.ts",
+      "literal": "AGENTS.override.md",
+      "owner": "CODEX_PROJECT_DOC_PATH in orchestrator/src/canon/codex-project-doc.ts",
+      "count": 6
+    },
+    {
+      "file": "orchestrator/src/canon/canon-mirror.ts",
+      "literal": "canon-mirror",
+      "owner": "CANON_MIRROR_JOB in orchestrator/src/run/synthetic-lifecycle-job.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/commands/support.ts",
+      "literal": "session.heartbeat-unarmed",
+      "owner": "HEARTBEAT_REQUIRED_REFUSAL_CODE in orchestrator/src/session/heartbeat-requirement-decision.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/config-store/provider-check.ts",
+      "literal": "github/token",
+      "owner": "GITHUB_TOKEN_PATH in orchestrator/src/config/github-token.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/config/config-name-routing.ts",
+      "literal": "display.timezone",
+      "owner": "DISPLAY_TIMEZONE_KEY in shared/machine-config.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/database/migration-compatibility.ts",
+      "literal": "A process writes only the schema version it opened.",
+      "owner": "CONNECTION_SCHEMA_INVARIANT in hub/src/migrations.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/database/storage-lifecycle.ts",
+      "literal": "orch_migrations",
+      "owner": "MIGRATIONS_TABLE in orchestrator/src/database/applied-migration-compatibilities.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/database/storage-lifecycle.ts",
+      "literal": "orch_schema_lock",
+      "owner": "SCHEMA_LOCK_TABLE in orchestrator/src/database/migrations.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/dispatch/dispatch-preflight.ts",
+      "literal": "^[A-Z][A-Z0-9]+-[0-9]+$",
+      "owner": "DEFAULT_TASK_KEY_PATTERN in orchestrator/src/project/project-settings.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/hook-tree/tree.ts",
+      "literal": "^[A-Z][A-Z0-9]+-[0-9]+$",
+      "owner": "DEFAULT_TASK_KEY_PATTERN in orchestrator/src/project/project-settings.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/lens/lens-built-ins.ts",
+      "literal": "issue-blast-radius",
+      "owner": "ISSUE_BLAST_RADIUS_LENS in orchestrator/src/issue/issue-review.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/monitor/monitor-gate-tooling.ts",
+      "literal": "(not recorded)",
+      "owner": "UNRECORDED_COST_SOURCE in orchestrator/src/review/review-yield-cost.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/record/record-api-request-space.ts",
+      "literal": "x-record-space",
+      "owner": "RECORD_SPACE_HEADER_NAME in shared/record-request-headers.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/record/record-projects.ts",
+      "literal": "hub_interval",
+      "owner": "HOSTED_INTERVAL_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/record/record-projects.ts",
+      "literal": "hub_note_acknowledgement",
+      "owner": "HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/record/record-projects.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/record/record-projects.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/record/record-projects.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/refusal-override/refusal-override-policy.ts",
+      "literal": "session.heartbeat-unarmed",
+      "owner": "HEARTBEAT_REQUIRED_REFUSAL_CODE in orchestrator/src/session/heartbeat-requirement-decision.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/review/review-target.ts",
+      "literal": "^[A-Z][A-Z0-9]+-[0-9]+$",
+      "owner": "DEFAULT_TASK_KEY_PATTERN in orchestrator/src/project/project-settings.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/review/review-yield.ts",
+      "literal": "(not recorded)",
+      "owner": "UNRECORDED_COST_SOURCE in orchestrator/src/review/review-yield-cost.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/sandbox/record-connection-env.ts",
+      "literal": "BOTTEGA_RECORD_MIGRATE_URL",
+      "owner": "RECORD_MIGRATE_SECRET_NAME in shared/record-migrate-secret.ts",
+      "count": 1
+    },
+    {
+      "file": "orchestrator/src/session-losses/session-losses.ts",
+      "literal": "subscription, unpriced",
+      "owner": "SUBSCRIPTION_UNPRICED_SOURCE in orchestrator/src/run/run-subscription-cost.ts",
+      "count": 2
+    },
+    {
+      "file": "orchestrator/src/setup/setup-apply.ts",
+      "literal": "probe-agents",
+      "owner": "PROBE_AGENTS_QUESTION_ID in orchestrator/src/setup/setup-engine.ts",
+      "count": 2
+    },
+    {
+      "file": "orchestrator/src/setup/setup-apply.ts",
+      "literal": "register-agents",
+      "owner": "REGISTER_AGENTS_QUESTION_ID in orchestrator/src/setup/setup-engine.ts",
+      "count": 2
+    },
+    {
+      "file": "orchestrator/src/setup/setup-planner.ts",
+      "literal": "probe-agents",
+      "owner": "PROBE_AGENTS_QUESTION_ID in orchestrator/src/setup/setup-engine.ts",
+      "count": 4
+    },
+    {
+      "file": "orchestrator/src/setup/setup-planner.ts",
+      "literal": "register-agents",
+      "owner": "REGISTER_AGENTS_QUESTION_ID in orchestrator/src/setup/setup-engine.ts",
+      "count": 4
+    },
+    {
+      "file": "orchestrator/src/setup/setup-systemd-schedules.ts",
+      "literal": "com.user.machine-sleep",
+      "owner": "MACHINE_SLEEP_SCHEDULE_LABEL in shared/schedule-policy.ts",
+      "count": 2
+    },
+    {
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup-decision.ts",
+      "literal": "landing-tree",
+      "owner": "LANDING_TREE_JOB in orchestrator/src/run/synthetic-lifecycle-job.ts",
+      "count": 2
+    },
+    {
+      "file": "orchestrator/src/ship-cleanup/ship-cleanup.ts",
+      "literal": "landing-tree",
+      "owner": "LANDING_TREE_JOB in orchestrator/src/run/synthetic-lifecycle-job.ts",
+      "count": 2
+    },
+    {
+      "file": "scripts/architecture-shared-modules.ts",
+      "literal": "shared/tree-run-scripts.ts",
+      "owner": "TREE_RUN_SCRIPTS_MODULE in shared/tree-run-scripts.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/check-cascade-preservation.ts",
+      "literal": "0193_lens_profile_pin_contract",
+      "owner": "LENS_PROFILE_PIN_CONTRACT_MIGRATION in orchestrator/src/database/lens-profile-pin-contract-preflight.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/check-legacy-names.ts",
+      "literal": "voided with orch score --void",
+      "owner": "VOID_EXCLUSION_REASON in orchestrator/src/verdict/verdict-rules.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/check-note-evaluation-record-lint.ts",
+      "literal": "note-evaluation",
+      "owner": "NOTE_EVALUATION_RECORD_SLUG in hub/src/note-evaluation-identity.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/check-plan.ts",
+      "literal": "record-rehearsal",
+      "owner": "RECORD_REHEARSAL_STATUS_CONTEXT in scripts/record-rehearsal-status.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/check-sql-literal-schema.ts",
+      "literal": "01990000-0000-7000-8000-000000000001",
+      "owner": "PLATFORM_SPACE_ID in shared/record/schema.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/record-client-contract.ts",
+      "literal": "01990000-0000-7000-8000-000000000001",
+      "owner": "PLATFORM_SPACE_ID in shared/record/schema.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/record-client-contract.ts",
+      "literal": "x-record-space",
+      "owner": "RECORD_SPACE_HEADER_NAME in shared/record-request-headers.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/record-project-space-ownership.ts",
+      "literal": "hub_interval",
+      "owner": "HOSTED_INTERVAL_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/record-project-space-ownership.ts",
+      "literal": "hub_note_acknowledgement",
+      "owner": "HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/record-project-space-ownership.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/record-project-space-ownership.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/record-project-space-ownership.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "scripts/smoke-release-install.ts",
+      "literal": "settings apply",
+      "owner": "SETTINGS_APPLY_LOCK_TARGET in orchestrator/src/settings/settings-machine-apply.ts",
+      "count": 1
+    },
+    {
+      "file": "shared/record/schema-hub.ts",
+      "literal": "hub_interval",
+      "owner": "HOSTED_INTERVAL_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "shared/record/schema-hub.ts",
+      "literal": "hub_note_acknowledgement",
+      "owner": "HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "shared/record/schema-hub.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "shared/record/schema-hub.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "shared/record/schema-hub.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 2
+    },
+    {
+      "file": "shared/record/schema-record-change.ts",
+      "literal": "hub_note_acknowledgement",
+      "owner": "HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "shared/record/schema-record-change.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "shared/record/schema-record-change.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "shared/record/schema-record-change.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "shared/record/storage-lifecycle.ts",
+      "literal": "hub_interval",
+      "owner": "HOSTED_INTERVAL_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "shared/record/storage-lifecycle.ts",
+      "literal": "hub_note_acknowledgement",
+      "owner": "HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "shared/record/storage-lifecycle.ts",
+      "literal": "hub_task_comment",
+      "owner": "HOSTED_COMMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "shared/record/storage-lifecycle.ts",
+      "literal": "hub_task_document",
+      "owner": "HOSTED_DOCUMENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    },
+    {
+      "file": "shared/record/storage-lifecycle.ts",
+      "literal": "hub_task_status_event",
+      "owner": "HOSTED_STATUS_EVENT_TABLE in hub/src/push-contract.ts",
+      "count": 1
+    }
+  ]
+}
