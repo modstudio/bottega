@@ -38,6 +38,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'shared/record/schema.ts',
       'orchestrator/src/database/db.ts',
       'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/lineage/lineage-git.ts',
       'orchestrator/src/project/project-read.ts',
       'orchestrator/src/record/machine-identity.ts',
       'orchestrator/src/record/record-api-client.ts',

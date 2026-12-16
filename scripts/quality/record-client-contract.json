@@ -640,6 +640,17 @@
     "status": 200
   },
   {
+    "sample": "record.clearLifecycleClaim",
+    "method": "POST",
+    "path": "/v1/lifecycle/claims/01990000-0000-7000-8000-000000000001/clear",
+    "query": [],
+    "body": {
+      "machine": "sample-machine"
+    },
+    "recordSpace": true,
+    "status": 500
+  },
+  {
     "sample": "record.completeBoardFilingLease",
     "method": "POST",
     "path": "/v1/board/messages/01990000-0000-7000-8000-000000000001/filing-lease/complete",
@@ -1299,6 +1310,15 @@
       ["projectId", "01990000-0000-7000-8000-000000000001"],
       ["taskKey", "DEV-1"]
     ],
+    "body": null,
+    "recordSpace": true,
+    "status": 500
+  },
+  {
+    "sample": "record.listLifecycleClaims",
+    "method": "GET",
+    "path": "/v1/lifecycle/resources/01990000-0000-7000-8000-000000000001/claims",
+    "query": [["limit", "100"]],
     "body": null,
     "recordSpace": true,
     "status": 500
@@ -2123,6 +2143,19 @@
     },
     "recordSpace": true,
     "status": 200
+  },
+  {
+    "sample": "record.takeLifecycleClaim",
+    "method": "POST",
+    "path": "/v1/lifecycle/resources/01990000-0000-7000-8000-000000000001/claims",
+    "query": [],
+    "body": {
+      "holder_kind": "attempt",
+      "holder_id": "01990000-0000-7000-8000-000000000001",
+      "machine": "sample-machine"
+    },
+    "recordSpace": true,
+    "status": 500
   },
   {
     "sample": "record.takeLifecycleLease",

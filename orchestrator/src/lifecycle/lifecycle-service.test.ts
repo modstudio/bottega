@@ -51,12 +51,15 @@ function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
       nextCursor: null,
     }),
     listLifecycleResources: async () => ({ items: [], nextCursor: null }),
+    listLifecycleClaims: async () => ({ items: [], nextCursor: null }),
     takeLifecycleLease: async () => ({ epoch: 1, leaseUntil: '2026-12-15T00:01:00.000Z' }),
     renewLifecycleLease: async () => ({ leaseUntil: '2026-12-15T00:01:00.000Z' }),
     releaseLifecycleLease: async () => ({ released: true }),
     writeLifecycleAttempt: async () => stageAttempt('open', 1),
     writeLifecycleResourceIntent: async () => Promise.reject(new Error('unused')),
     writeLifecycleResourceObservation: async () => Promise.reject(new Error('unused')),
+    takeLifecycleClaim: async () => Promise.reject(new Error('unused')),
+    clearLifecycleClaim: async () => Promise.reject(new Error('unused')),
   }
 }
 

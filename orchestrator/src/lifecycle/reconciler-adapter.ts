@@ -7,6 +7,7 @@ import type { LifecycleClaimRecord } from '../../../shared/lifecycle-contract.ts
 import { newRecordId } from '../../../shared/record/schema.ts'
 import { sessionId, tryWriteContention } from '../database/db.ts'
 import { git, gitOk, gitRaw, worktreeListPorcelainZ } from '../git/git-environment.ts'
+import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projects } from '../project/project-read.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -35,6 +36,39 @@ type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
 
 const allProjects = () => [...projects(), ...projects({ retired: true })]
 
+async function projectChangeRows(input: {
+  project: ReturnType<typeof allProjects>[number]
+  selector: string | undefined
+  includeSettled: boolean
+  service: LifecycleService
+  destination: Destination
+}): Promise<Row[]> {
+  const rows: Row[] = []
+  let after: string | undefined
+  do {
+    const page = await input.service.list(
+      { projectId: input.project.recordId, after },
+      input.destination,
+    )
+    for (const change of page.items) {
+      if (input.selector && change.id !== input.selector && change.taskKey !== input.selector)
+        continue
+      const resources = await input.service.resources({ changeId: change.id }, input.destination)
+      const tree = resources.find((item) => item.kind === 'tree')
+      if (!tree || (!input.includeSettled && tree.desired === tree.observed)) continue
+      rows.push({
+        change,
+        tree,
+        projectPath: input.project.path,
+        landingBranch: input.project.settings.trunk ?? 'main',
+        destination: input.destination,
+      })
+    }
+    after = page.nextCursor ?? undefined
+  } while (after)
+  return rows
+}
+
 async function changeRows(selector: string | undefined, includeSettled = false): Promise<Row[]> {
   const client = recordApiClient()
   const service = lifecycleService(client)
@@ -48,27 +82,9 @@ async function changeRows(selector: string | undefined, includeSettled = false):
         client,
       ),
     }
-    let after: string | undefined
-    do {
-      const page = await service.list({ projectId: project.recordId, after }, destination)
-      for (const change of page.items) {
-        if (selector && change.id !== selector && change.taskKey !== selector) continue
-        const resources = await service.resources({ changeId: change.id }, destination)
-        const tree = resources.find((item) => item.kind === 'tree')
-        if (
-          tree &&
-          (includeSettled || tree.desired !== tree.observed || tree.observed === 'unknown')
-        )
-          rows.push({
-            change,
-            tree,
-            projectPath: project.path,
-            landingBranch: project.settings.trunk ?? 'main',
-            destination,
-          })
-      }
-      after = page.nextCursor ?? undefined
-    } while (after)
+    rows.push(
+      ...(await projectChangeRows({ project, selector, includeSettled, service, destination })),
+    )
   }
   return rows
 }
@@ -102,11 +118,7 @@ function observe(row: Row): ReleaseObservation & { cwdScanMs: number; processIds
             .filter(Boolean)
         : [],
     landed: Boolean(
-      branch &&
-        gitOk(
-          ['merge-base', '--is-ancestor', branch, `origin/${row.landingBranch}`],
-          row.projectPath,
-        ) !== null,
+      branch && isAncestorOrThrow(row.projectPath, branch, `origin/${row.landingBranch}`),
     ),
     unpushed: branch ? (unmergedBranch(row.projectPath, branch, null)?.count ?? 0) : 0,
     cwdScanMs: processes.durationMs,
@@ -130,6 +142,7 @@ async function archive(row: Row): Promise<void> {
   if (!row.tree.branch) throw new Error('cannot archive a tree without a branch')
   const tip = branchTip(row.projectPath, row.tree.branch)
   if (!tip) throw new Error(`cannot archive missing branch ${row.tree.branch}`)
+  // branch-ref-guard: non-local refs/orch/
   git(['update-ref', `refs/orch/archive/branch-disposal/${newRecordId()}`, tip], row.projectPath)
 }
 
@@ -137,6 +150,8 @@ export async function reconcileMachineChangeTrees(selector?: string): Promise<vo
   const client = recordApiClient()
   const service = lifecycleService(client)
   const machine = machineId()
+  const ownerSession = sessionId()
+  if (!ownerSession) throw new Error('change reconciliation requires an active session identity')
   const rows = await changeRows(selector)
   const byResource = new Map(rows.map((row) => [row.tree.id, row]))
   await reconcileChangeTrees({
@@ -211,7 +226,7 @@ export async function reconcileMachineChangeTrees(selector?: string): Promise<vo
               await service.writeResourceObservation(
                 row.tree.id,
                 {
-                  session: sessionId(),
+                  session: ownerSession,
                   epoch: row.change.epoch,
                   machine,
                   observed: 'absent',
@@ -224,8 +239,8 @@ export async function reconcileMachineChangeTrees(selector?: string): Promise<vo
       },
       recordMeasure: ({ durationMs, cwdScanMs, outcomes }) => {
         tryWriteContention({
-          sessionId: sessionId(),
-          resourceKind: 'lifecycle-reconcile',
+          sessionId: ownerSession,
+          resourceKind: 'lock',
           resourceKey: machine,
           eventKind: 'wait',
           durationMs,
