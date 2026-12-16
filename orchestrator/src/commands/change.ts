@@ -19,6 +19,7 @@ type ChangeShowPorts = {
 function changeView(
   change: NonNullable<LifecycleShowResult>['change'],
   latest: NonNullable<LifecycleShowResult>['attempts'],
+  resources: NonNullable<LifecycleShowResult>['resources'],
 ) {
   return {
     projectId: change.projectId,
@@ -41,6 +42,15 @@ function changeView(
         remedy: value?.remedy ?? null,
       }
     }),
+    resources: resources.map((resource) => ({
+      kind: resource.kind,
+      path: resource.path,
+      branch: resource.branch,
+      desired: resource.desired,
+      observed: resource.observed,
+      observedAt: resource.observedAt,
+      machine: resource.machine,
+    })),
   }
 }
 
@@ -72,7 +82,7 @@ async function showChange(
     )
     return
   }
-  const view = changeView(result.change, result.attempts)
+  const view = changeView(result.change, result.attempts, result.resources)
   if (options.json) {
     ports.present(JSON.stringify(view, null, 2))
     return
@@ -88,6 +98,10 @@ async function showChange(
     ...view.stages.map(
       (stage) =>
         `${stage.stage}: ${stage.status ?? 'not started'}${stage.error ? `; error: ${stage.error}` : ''}${stage.remedy ? `; remedy: ${stage.remedy}` : ''}`,
+    ),
+    ...view.resources.map(
+      (resource) =>
+        `resource ${resource.kind}: ${resource.path ?? '-'}; branch: ${resource.branch ?? '-'}; desired: ${resource.desired}; observed: ${resource.observed}${resource.observedAt ? ` at ${resource.observedAt}` : ''}; machine: ${resource.machine}`,
     ),
   ]
   ports.present(lines.join('\n'))

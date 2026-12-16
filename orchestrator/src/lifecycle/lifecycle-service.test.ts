@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
-import type { LifecycleAttemptRecord, LifecycleChangeRecord } from '../record/record-lifecycle.ts'
+import type {
+  LifecycleAttemptRecord,
+  LifecycleChangeRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import { lifecycleService } from './lifecycle-service.ts'
 
 const change = (attempt: number): LifecycleChangeRecord => ({
@@ -47,10 +50,13 @@ function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
       items: [stageAttempt('open', 1), stageAttempt('open', 2), stageAttempt('plan', 1)],
       nextCursor: null,
     }),
+    listLifecycleResources: async () => ({ items: [], nextCursor: null }),
     takeLifecycleLease: async () => ({ epoch: 1, leaseUntil: '2026-12-15T00:01:00.000Z' }),
     renewLifecycleLease: async () => ({ leaseUntil: '2026-12-15T00:01:00.000Z' }),
     releaseLifecycleLease: async () => ({ released: true }),
     writeLifecycleAttempt: async () => stageAttempt('open', 1),
+    writeLifecycleResourceIntent: async () => Promise.reject(new Error('unused')),
+    writeLifecycleResourceObservation: async () => Promise.reject(new Error('unused')),
   }
 }
 

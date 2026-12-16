@@ -19,6 +19,12 @@ import {
 } from 'drizzle-orm/pg-core'
 import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../lifecycle-stages.ts'
 import {
+  LIFECYCLE_CHANGE_OUTCOMES,
+  LIFECYCLE_RESOURCE_DESIRES,
+  LIFECYCLE_RESOURCE_KINDS,
+  LIFECYCLE_RESOURCE_OBSERVATIONS,
+} from '../lifecycle-contract.ts'
+import {
   project,
   RECORD_ACTOR_ROLE,
   RECORD_OWNER_ROLE,
@@ -34,6 +40,8 @@ const stageCheck = (column: AnyPgColumn) =>
   sql`${column} IN ${sql.raw(`(${LIFECYCLE_STAGES.map((value) => `'${value}'`).join(',')})`)}`
 const statusCheck = (column: AnyPgColumn) =>
   sql`${column} IN ${sql.raw(`(${LIFECYCLE_STAGE_STATUSES.map((value) => `'${value}'`).join(',')})`)}`
+const valuesCheck = (column: AnyPgColumn, values: readonly string[]) =>
+  sql`${column} IN ${sql.raw(`(${values.map((value) => `'${value}'`).join(',')})`)}`
 
 function lifecyclePolicies(table: string, spaceId: AnyPgColumn) {
   const ownsSpace = sql`${spaceId} = nullif(current_setting('app.space_id', true), '')::uuid`
@@ -111,7 +119,7 @@ export const lifecycleChange = pgTable.withRLS(
     ),
     check(
       'lifecycle_change_outcome_check',
-      sql`${table.outcome} IS NULL OR ${table.outcome} IN ('done','abandoned','landed-stage-failed')`,
+      sql`${table.outcome} IS NULL OR ${valuesCheck(table.outcome, LIFECYCLE_CHANGE_OUTCOMES)}`,
     ),
     ...lifecyclePolicies('lifecycle_change', table.spaceId),
   ],
@@ -166,7 +174,7 @@ export const lifecycleResource = pgTable.withRLS(
       .references(() => project.id),
     changeId: uuid('change_id')
       .notNull()
-      .references(() => lifecycleChange.id),
+      .references(() => lifecycleChange.id, { onDelete: 'cascade' }),
     parentId: uuid('parent_id').references((): AnyPgColumn => lifecycleResource.id),
     machine: text().notNull(),
     kind: text().notNull(),
@@ -182,14 +190,17 @@ export const lifecycleResource = pgTable.withRLS(
   },
   (table) => [
     index('lifecycle_resource_change_idx').on(table.changeId),
+    uniqueIndex('lifecycle_resource_tree_change_unique')
+      .on(table.changeId)
+      .where(sql`${table.kind} = 'tree'`),
     check(
       'lifecycle_resource_kind_check',
-      sql`${table.kind} IN ('tree','database','ports','compose','service')`,
+      valuesCheck(table.kind, LIFECYCLE_RESOURCE_KINDS),
     ),
-    check('lifecycle_resource_desired_check', sql`${table.desired} IN ('present','released')`),
+    check('lifecycle_resource_desired_check', valuesCheck(table.desired, LIFECYCLE_RESOURCE_DESIRES)),
     check(
       'lifecycle_resource_observed_check',
-      sql`${table.observed} IN ('present','absent','unknown')`,
+      valuesCheck(table.observed, LIFECYCLE_RESOURCE_OBSERVATIONS),
     ),
     ...lifecyclePolicies('lifecycle_resource', table.spaceId),
   ],

@@ -8,6 +8,7 @@ export type TrackedWorktreeAddInput = {
   detached: boolean
   existingBranch: boolean
   relativePaths?: boolean
+  lockReason?: string
 }
 
 /** Build the one git worktree-add shape used by every tracked creation form. */
@@ -16,6 +17,7 @@ export function buildTrackedWorktreeAddArgv(input: TrackedWorktreeAddInput): str
   return [
     'worktree',
     'add',
+    ...(input.lockReason ? ['--lock', '--reason', input.lockReason] : []),
     ...(input.relativePaths ? ['--relative-paths'] : []),
     ...(input.detached ? ['--detach'] : input.existingBranch ? [] : ['-b', input.branch]),
     input.path,

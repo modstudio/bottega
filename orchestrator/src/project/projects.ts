@@ -718,6 +718,12 @@ export function validateProjectSettings(
     problems.push('requireCleanMain must be a boolean')
   }
   if (
+    settings.worktree?.create_through_change !== undefined &&
+    typeof settings.worktree.create_through_change !== 'boolean'
+  ) {
+    problems.push('worktree.create_through_change must be a boolean')
+  }
+  if (
     settings.mcpServer !== undefined &&
     (typeof settings.mcpServer !== 'string' || !settings.mcpServer.trim())
   ) {

@@ -2,17 +2,20 @@ import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
-import type { LifecycleChangeRecord } from './record-lifecycle.ts'
+import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 
 const contractRoutes = [
   'GET /v1/lifecycle/changes',
   'GET /v1/lifecycle/changes/:id',
   'GET /v1/lifecycle/changes/:id/attempts',
+  'GET /v1/lifecycle/changes/:id/resources',
   'POST /v1/lifecycle/changes',
   'POST /v1/lifecycle/changes/:id/attempts',
+  'POST /v1/lifecycle/changes/:id/resources',
   'POST /v1/lifecycle/changes/:id/lease',
   'POST /v1/lifecycle/changes/:id/lease/release',
   'POST /v1/lifecycle/changes/:id/lease/renew',
+  'POST /v1/lifecycle/resources/:id/observation',
 ] as const
 
 const changeId = crypto.randomUUID()
@@ -52,6 +55,7 @@ function app(stale = false, failureMethod?: MutationMethod) {
       },
       getLifecycleChange: async () => change,
       listLifecycleAttempts: async () => [],
+      listLifecycleResources: async () => [],
       takeLifecycleLease: async () => {
         if (failureMethod === 'takeLifecycleLease') throw new Error('database unavailable')
         return stale ? null : { epoch: 1, leaseUntil: change.leaseUntil }
@@ -68,6 +72,8 @@ function app(stale = false, failureMethod?: MutationMethod) {
         if (failureMethod === 'writeLifecycleAttempt') throw new Error('database unavailable')
         return null
       },
+      writeLifecycleResourceIntent: async () => ({ kind: 'fenced' }),
+      writeLifecycleResourceObservation: async () => ({ kind: 'fenced' }),
     },
     {
       scope: () => ({
@@ -124,7 +130,7 @@ test('lifecycle writes expose every route and stale fencing returns the show rem
       remedy: `${PLATFORM_SLUG} change show DEV-2906`,
     })
   }
-  expect(contractRoutes).toHaveLength(8)
+  expect(contractRoutes).toHaveLength(11)
 })
 
 test('lifecycle mutation routes map database failures through writeError', async () => {

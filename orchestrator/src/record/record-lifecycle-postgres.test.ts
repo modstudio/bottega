@@ -4,11 +4,14 @@ import type * as PostgresRls from '../../test/fixtures/postgres-rls.ts'
 import { pageRecordItems } from '../record/record-cursor.ts'
 import {
   listLifecycleChanges,
+  listLifecycleResources,
   openLifecycleChange,
   releaseLifecycleLease,
   renewLifecycleLease,
   takeLifecycleLease,
   writeLifecycleAttempt,
+  writeLifecycleResourceIntent,
+  writeLifecycleResourceObservation,
 } from '../record/record-lifecycle.ts'
 
 const actorUrl = process.env.BOTTEGA_TEST_LIFECYCLE_URL
@@ -322,6 +325,107 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     )
     expect(second.items.map((item) => item.attempt)).toEqual([3])
     expect(second.nextCursor).toBeNull()
+  })
+
+  test('resource intents are fenced, idempotent, machine-owned, and paged', async () => {
+    const change = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-RESOURCES',
+      mode: 'default',
+    })
+    const lease = await takeLifecycleLease({
+      ...tenant,
+      id: change.id,
+      session: 'resource-writer',
+      machine: MACHINE,
+      ttlSeconds: 30,
+    })
+    const input = {
+      ...tenant,
+      changeId: change.id,
+      session: 'resource-writer',
+      epoch: lease!.epoch,
+      machine: MACHINE,
+      kind: 'tree' as const,
+      path: '/tmp/resource-tree',
+      branch: 'DEV-RESOURCES-orch-change',
+      desired: 'present' as const,
+      observed: 'unknown' as const,
+    }
+    const first = await writeLifecycleResourceIntent(input)
+    const repeated = await writeLifecycleResourceIntent(input)
+    expect(first.kind).toBe('ok')
+    expect(repeated).toEqual(first)
+
+    const stale = await writeLifecycleResourceIntent({
+      ...input,
+      kind: 'database',
+      path: null,
+      epoch: lease!.epoch - 1,
+    })
+    expect(stale).toEqual({ kind: 'fenced' })
+    const staleCount = psql(
+      'postgres',
+      'postgres',
+      `SELECT count(*) FROM lifecycle_resource WHERE change_id='${change.id}' AND kind='database';`,
+    )
+    expect(staleCount.stdout).toBe('0')
+
+    if (first.kind !== 'ok') throw new Error('resource intent was not recorded')
+    expect(
+      await writeLifecycleResourceObservation({
+        ...tenant,
+        id: first.resource.id,
+        session: 'resource-writer',
+        epoch: lease!.epoch,
+        machine: 'another-machine',
+        observed: 'present',
+      }),
+    ).toEqual({ kind: 'wrong-machine' })
+    const observed = await writeLifecycleResourceObservation({
+      ...tenant,
+      id: first.resource.id,
+      session: 'resource-writer',
+      epoch: lease!.epoch,
+      machine: MACHINE,
+      observed: 'present',
+    })
+    expect(observed.kind).toBe('ok')
+    if (observed.kind === 'ok') expect(observed.resource.observedAt).not.toBeNull()
+
+    for (const kind of ['database', 'ports'] as const)
+      expect(
+        (
+          await writeLifecycleResourceIntent({
+            ...input,
+            kind,
+            path: `/${kind}`,
+          })
+        ).kind,
+      ).toBe('ok')
+    const firstPage = pageRecordItems(
+      await listLifecycleResources({ ...tenant, changeId: change.id, limit: 2 }),
+      2,
+      (item) => item.id,
+      false,
+      (value) => value,
+    )
+    expect(firstPage.items).toHaveLength(2)
+    expect(firstPage.nextCursor).not.toBeNull()
+    const secondPage = pageRecordItems(
+      await listLifecycleResources({
+        ...tenant,
+        changeId: change.id,
+        limit: 2,
+        after: firstPage.nextCursor,
+      }),
+      2,
+      (item) => item.id,
+      false,
+      (value) => value,
+    )
+    expect(secondPage.items).toHaveLength(1)
   })
 
   test('another space sees none of the four lifecycle tables', () => {

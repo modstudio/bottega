@@ -4,20 +4,30 @@
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
-import {
-  LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
-  LIFECYCLE_CHANGES_PAGE_LIMIT,
-} from '../../../shared/record-paging-contract.ts'
-import type { RecordIdentity } from './record-auth.ts'
-import { pageRecordItems } from './record-cursor.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
   LifecycleChangeRecord,
   LifecycleTenant,
-} from './record-lifecycle.ts'
+  LifecycleResourceIntentWrite,
+  LifecycleResourceObservationWrite,
+  LifecycleResourceRecord,
+} from '../../../shared/lifecycle-contract.ts'
+import {
+  LIFECYCLE_RESOURCE_DESIRES,
+  LIFECYCLE_RESOURCE_KINDS,
+  LIFECYCLE_RESOURCE_OBSERVATIONS,
+} from '../../../shared/lifecycle-contract.ts'
+import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
+import {
+  LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
+  LIFECYCLE_CHANGES_PAGE_LIMIT,
+  LIFECYCLE_RESOURCES_PAGE_LIMIT,
+} from '../../../shared/record-paging-contract.ts'
+import type { RecordIdentity } from './record-auth.ts'
+import { pageRecordItems } from './record-cursor.ts'
 import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
+import type { LifecycleResourceWriteResult } from './record-lifecycle.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
 type Tenant = Omit<LifecycleTenant, 'spaceIds'> & { spaceIds: string[] }
@@ -43,6 +53,9 @@ export type RecordLifecycleRouteDeps = {
   listLifecycleAttempts(
     input: Tenant & { changeId: string; after?: string | null; limit: number },
   ): Promise<LifecycleAttemptRecord[]>
+  listLifecycleResources(
+    input: Tenant & { changeId: string; after?: string | null; limit: number },
+  ): Promise<LifecycleResourceRecord[]>
   takeLifecycleLease(
     input: Tenant & {
       id: string
@@ -60,6 +73,12 @@ export type RecordLifecycleRouteDeps = {
   writeLifecycleAttempt(
     input: Tenant & LifecycleAttemptWrite,
   ): Promise<LifecycleAttemptRecord | null>
+  writeLifecycleResourceIntent(
+    input: Tenant & LifecycleResourceIntentWrite,
+  ): Promise<LifecycleResourceWriteResult>
+  writeLifecycleResourceObservation(
+    input: Tenant & LifecycleResourceObservationWrite,
+  ): Promise<LifecycleResourceWriteResult>
 }
 
 const id = z.string().uuid()
@@ -88,12 +107,51 @@ const attempt = z.object({
   startedAt: z.iso.datetime().nullable().optional(),
   endedAt: z.iso.datetime().nullable().optional(),
 })
+const resourceIntent = z.object({
+  session: z.string().min(1),
+  epoch: z.number().int().nonnegative(),
+  machine: z.string().min(1),
+  kind: z.enum(LIFECYCLE_RESOURCE_KINDS),
+  parentId: id.nullable().optional(),
+  path: z.string().nullable().optional(),
+  branch: z.string().nullable().optional(),
+  desired: z.enum(LIFECYCLE_RESOURCE_DESIRES),
+  observed: z.enum(LIFECYCLE_RESOURCE_OBSERVATIONS),
+  undo: z.unknown().optional(),
+})
+const resourceObservation = z.object({
+  session: z.string().min(1),
+  epoch: z.number().int().nonnegative(),
+  machine: z.string().min(1),
+  observed: z.enum(LIFECYCLE_RESOURCE_OBSERVATIONS),
+  desired: z.enum(LIFECYCLE_RESOURCE_DESIRES).optional(),
+})
 
 const conflict = (context: Context<Environment>, change: LifecycleChangeRecord | null) =>
   context.json(
     {
       error: 'lifecycle write lost its lease or requested a disallowed transition',
+      code: 'lifecycle_write_fenced',
       remedy: `${PLATFORM_SLUG} change show ${change?.taskKey ?? '<task-key>'}`,
+    },
+    409,
+  )
+
+const resourceConflict = (
+  context: Context<Environment>,
+  result: Exclude<LifecycleResourceWriteResult, { kind: 'ok' }>,
+  taskKey = '<task-key>',
+) =>
+  context.json(
+    {
+      error:
+        result.kind === 'wrong-machine'
+          ? 'lifecycle resource observation belongs to another machine'
+          : result.kind === 'conflict'
+            ? 'lifecycle resource identity conflicts with the recorded intent'
+            : 'lifecycle resource write lost its lease',
+      code: `lifecycle_resource_${result.kind.replace('-', '_')}`,
+      remedy: `${PLATFORM_SLUG} change show ${taskKey}`,
     },
     409,
   )
@@ -154,6 +212,23 @@ function registerLifecycleReadRoutes(
         false,
         (value) => value,
       ),
+    )
+  })
+  app.get('/v1/lifecycle/changes/:id/resources', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const changeId = id.safeParse(context.req.param('id'))
+    const query = page(LIFECYCLE_RESOURCES_PAGE_LIMIT).safeParse(context.req.query())
+    if (!changeId.success || !query.success)
+      return context.json({ error: 'invalid lifecycle resource list query' }, 400)
+    const items = await deps.listLifecycleResources({
+      ...tenant,
+      changeId: changeId.data,
+      ...query.data,
+      after: query.data.after ?? null,
+    })
+    return context.json(
+      pageRecordItems(items, query.data.limit, (item) => item.id, false, (value) => value),
     )
   })
 }
@@ -240,6 +315,46 @@ function registerLifecycleMutationRoutes(
       if (!result)
         return conflict(context, await deps.getLifecycleChange({ ...tenant, id: changeId.data }))
       return context.json(result)
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
+  })
+  app.post('/v1/lifecycle/changes/:id/resources', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const changeId = id.safeParse(context.req.param('id'))
+    const body = resourceIntent.safeParse(await context.req.json().catch(() => null))
+    if (!changeId.success || !body.success)
+      return context.json({ error: 'invalid lifecycle resource intent body' }, 422)
+    try {
+      const result = await deps.writeLifecycleResourceIntent({
+        ...tenant,
+        changeId: changeId.data,
+        ...body.data,
+      })
+      if (result.kind === 'ok') return context.json(result.resource)
+      const change = await deps.getLifecycleChange({ ...tenant, id: changeId.data })
+      return resourceConflict(context, result, change?.taskKey)
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
+  })
+  app.post('/v1/lifecycle/resources/:id/observation', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const resourceId = id.safeParse(context.req.param('id'))
+    const body = resourceObservation.safeParse(await context.req.json().catch(() => null))
+    if (!resourceId.success || !body.success)
+      return context.json({ error: 'invalid lifecycle resource observation body' }, 422)
+    try {
+      const result = await deps.writeLifecycleResourceObservation({
+        ...tenant,
+        id: resourceId.data,
+        ...body.data,
+      })
+      return result.kind === 'ok'
+        ? context.json(result.resource)
+        : resourceConflict(context, result)
     } catch (error) {
       return helpers.writeError(context, error)
     }

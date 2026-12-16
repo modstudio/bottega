@@ -2,12 +2,16 @@
 /** The single lifecycle entry point; adapters call the hosted record client through this port. */
 
 import type { RecordLifecycleClient } from '../record/record-api-client-lifecycle.ts'
-import type { LifecycleAttemptRecord, LifecycleChangeRecord } from '../record/record-lifecycle.ts'
+import type {
+  LifecycleAttemptRecord,
+  LifecycleChangeRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import { latestAttemptByStage, nextLifecycleAction } from './lifecycle-next.ts'
 
 export type LifecycleShowResult = {
   change: LifecycleChangeRecord
   attempts: ReadonlyMap<LifecycleAttemptRecord['stage'], LifecycleAttemptRecord>
+  resources: readonly import('../../../shared/lifecycle-contract.ts').LifecycleResourceRecord[]
 } | null
 
 async function readAll<T>(
@@ -29,10 +33,13 @@ export function lifecycleService(client: RecordLifecycleClient) {
     list: client.listLifecycleChanges,
     get: client.getLifecycleChange,
     attempts: client.listLifecycleAttempts,
+    resources: client.listLifecycleResources,
     takeLease: client.takeLifecycleLease,
     renewLease: client.renewLifecycleLease,
     releaseLease: client.releaseLifecycleLease,
     writeAttempt: client.writeLifecycleAttempt,
+    writeResourceIntent: client.writeLifecycleResourceIntent,
+    writeResourceObservation: client.writeLifecycleResourceObservation,
     next: nextLifecycleAction,
     async show(
       input: { projectId: string; taskKey: string; attempt: number | null },
@@ -54,7 +61,10 @@ export function lifecycleService(client: RecordLifecycleClient) {
       const attempts = await readAll((after) =>
         client.listLifecycleAttempts({ changeId: change.id, after }, destination),
       )
-      return { change, attempts: latestAttemptByStage(attempts) }
+      const resources = await readAll((after) =>
+        client.listLifecycleResources({ changeId: change.id, after }, destination),
+      )
+      return { change, attempts: latestAttemptByStage(attempts), resources }
     },
   }
 }

@@ -2,7 +2,10 @@
 /** Pure lifecycle transition policy over one change and its append-only attempt log. */
 
 import { LIFECYCLE_STAGES, type LifecycleStage } from '../../../shared/lifecycle-stages.ts'
-import type { LifecycleAttemptRecord, LifecycleChangeRecord } from '../record/record-lifecycle.ts'
+import type {
+  LifecycleAttemptRecord,
+  LifecycleChangeRecord,
+} from '../../../shared/lifecycle-contract.ts'
 
 type LifecycleRuling = {
   stage: LifecycleStage

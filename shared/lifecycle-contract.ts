@@ -1,0 +1,131 @@
+// concern: lifecycle-contract
+/** Pure hosted lifecycle records, enumerations, and transition rulings. */
+
+import type { LifecycleStage, LifecycleStageStatus } from './lifecycle-stages.ts'
+import type { TenantPrincipal } from './record/tenant.ts'
+
+export const LIFECYCLE_CHANGE_OUTCOMES = [
+  'done',
+  'abandoned',
+  'landed-stage-failed',
+] as const
+export type LifecycleChangeOutcome = (typeof LIFECYCLE_CHANGE_OUTCOMES)[number]
+
+export const LIFECYCLE_RESOURCE_KINDS = ['tree', 'database', 'ports', 'compose', 'service'] as const
+export type LifecycleResourceKind = (typeof LIFECYCLE_RESOURCE_KINDS)[number]
+export const LIFECYCLE_RESOURCE_DESIRES = ['present', 'released'] as const
+export type LifecycleResourceDesired = (typeof LIFECYCLE_RESOURCE_DESIRES)[number]
+export const LIFECYCLE_RESOURCE_OBSERVATIONS = ['present', 'absent', 'unknown'] as const
+export type LifecycleResourceObserved = (typeof LIFECYCLE_RESOURCE_OBSERVATIONS)[number]
+
+export type LifecycleTenant = { url: string } & TenantPrincipal
+export type LifecycleChangeRecord = {
+  id: string
+  projectId: string
+  taskKey: string
+  attempt: number
+  mode: string
+  currentStage: LifecycleStage | null
+  outcome: LifecycleChangeOutcome | null
+  ownerSession: string | null
+  ownerMachine: string | null
+  leaseUntil: string | null
+  epoch: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type LifecycleAttemptRecord = {
+  id: string
+  changeId: string
+  stage: LifecycleStage
+  attempt: number
+  status: LifecycleStageStatus
+  epoch: number
+  outputs: unknown
+  error: string | null
+  remedy: string | null
+  idempotencyKey: string | null
+  waitName: string | null
+  waitPayload: unknown
+  startedAt: string | null
+  endedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type LifecycleAttemptWrite = {
+  changeId: string
+  session: string
+  epoch: number
+  stage: LifecycleStage
+  attempt: number
+  status: LifecycleStageStatus
+  outputs?: unknown
+  error?: string | null
+  remedy?: string | null
+  idempotencyKey?: string | null
+  waitName?: string | null
+  waitPayload?: unknown
+  startedAt?: string | null
+  endedAt?: string | null
+}
+
+export type LifecycleResourceRecord = {
+  id: string
+  changeId: string
+  parentId: string | null
+  machine: string
+  kind: LifecycleResourceKind
+  path: string | null
+  branch: string | null
+  desired: LifecycleResourceDesired
+  observed: LifecycleResourceObserved
+  observedAt: string | null
+  epoch: number
+  undo: unknown
+  createdAt: string
+  updatedAt: string
+}
+
+export type LifecycleResourceIntentWrite = {
+  changeId: string
+  session: string
+  epoch: number
+  machine: string
+  kind: LifecycleResourceKind
+  parentId?: string | null
+  path?: string | null
+  branch?: string | null
+  desired: LifecycleResourceDesired
+  observed: LifecycleResourceObserved
+  undo?: unknown
+}
+
+export type LifecycleResourceObservationWrite = {
+  id: string
+  session: string
+  epoch: number
+  machine: string
+  observed: LifecycleResourceObserved
+  desired?: LifecycleResourceDesired
+}
+
+const ATTEMPT_TRANSITIONS: Readonly<
+  Record<LifecycleStageStatus, readonly LifecycleStageStatus[]>
+> = {
+  pending: ['running', 'waiting', 'skipped'],
+  running: ['waiting', 'done', 'failed'],
+  waiting: ['running', 'failed'],
+  done: ['compensated'],
+  failed: ['compensated'],
+  skipped: [],
+  compensated: [],
+}
+
+export function attemptTransitionAllowed(
+  from: LifecycleStageStatus,
+  to: LifecycleStageStatus,
+): boolean {
+  return ATTEMPT_TRANSITIONS[from].includes(to)
+}
