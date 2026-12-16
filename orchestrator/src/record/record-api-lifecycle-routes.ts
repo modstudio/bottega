@@ -8,6 +8,9 @@ import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
   LifecycleChangeRecord,
+  LifecycleClaimClear,
+  LifecycleClaimRecord,
+  LifecycleClaimTake,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
@@ -22,11 +25,12 @@ import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../../../shared/life
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
   LIFECYCLE_CHANGES_PAGE_LIMIT,
+  LIFECYCLE_CLAIMS_PAGE_LIMIT,
   LIFECYCLE_RESOURCES_PAGE_LIMIT,
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { pageRecordItems } from './record-cursor.ts'
-import type { LifecycleResourceWriteResult } from './record-lifecycle.ts'
+import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
 import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
@@ -56,6 +60,9 @@ export type RecordLifecycleRouteDeps = {
   listLifecycleResources(
     input: Tenant & { changeId: string; after?: string | null; limit: number },
   ): Promise<LifecycleResourceRecord[]>
+  listLifecycleClaims(
+    input: Tenant & { resourceId: string; after?: string | null; limit: number },
+  ): Promise<LifecycleClaimRecord[]>
   takeLifecycleLease(
     input: Tenant & {
       id: string
@@ -79,6 +86,8 @@ export type RecordLifecycleRouteDeps = {
   writeLifecycleResourceObservation(
     input: Tenant & LifecycleResourceObservationWrite,
   ): Promise<LifecycleResourceWriteResult>
+  takeLifecycleClaim(input: Tenant & LifecycleClaimTake): Promise<LifecycleClaimWriteResult>
+  clearLifecycleClaim(input: Tenant & LifecycleClaimClear): Promise<LifecycleClaimWriteResult>
 }
 
 const id = z.string().uuid()
@@ -126,6 +135,13 @@ const resourceObservation = z.object({
   observed: z.enum(LIFECYCLE_RESOURCE_OBSERVATIONS),
   desired: z.enum(LIFECYCLE_RESOURCE_DESIRES).optional(),
 })
+const claimTake = z.object({
+  holder_kind: z.literal('attempt'),
+  holder_id: z.string().min(1),
+  machine: z.string().min(1),
+  live_until: z.iso.datetime().nullable().optional(),
+})
+const claimClear = z.object({ machine: z.string().min(1) })
 
 const conflict = (context: Context<Environment>, change: LifecycleChangeRecord | null) =>
   context.json(
@@ -163,6 +179,28 @@ const resourceConflict = (
       remedy: `${PLATFORM_SLUG} change show ${taskKey}`,
     },
     409,
+  )
+}
+
+const claimConflict = (
+  context: Context<Environment>,
+  result: Exclude<LifecycleClaimWriteResult, { kind: 'ok' }>,
+) => {
+  const change = result.changeId ?? '<change id>'
+  const remedy =
+    result.kind === 'wrong-machine'
+      ? `run ${PLATFORM_SLUG} change reconcile ${change} on ${result.machine}`
+      : `${PLATFORM_SLUG} change reconcile ${change}`
+  return context.json(
+    {
+      error:
+        result.kind === 'not-found'
+          ? 'lifecycle claim or resource is not visible in this space'
+          : 'lifecycle claim belongs to another machine',
+      code: `lifecycle_claim_${result.kind.replace('-', '_')}`,
+      remedy,
+    },
+    result.kind === 'not-found' ? 404 : 409,
   )
 }
 
@@ -234,6 +272,36 @@ function registerLifecycleReadRoutes(
     const items = await deps.listLifecycleResources({
       ...tenant,
       changeId: changeId.data,
+      ...query.data,
+      after: query.data.after ?? null,
+    })
+    return context.json(
+      pageRecordItems(
+        items,
+        query.data.limit,
+        (item) => item.id,
+        false,
+        (value) => value,
+      ),
+    )
+  })
+}
+
+function registerLifecycleClaimReadRoute(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+): void {
+  app.get('/v1/lifecycle/resources/:id/claims', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const resourceId = id.safeParse(context.req.param('id'))
+    const query = page(LIFECYCLE_CLAIMS_PAGE_LIMIT).safeParse(context.req.query())
+    if (!resourceId.success || !query.success)
+      return context.json({ error: 'invalid lifecycle claim list query' }, 400)
+    const items = await deps.listLifecycleClaims({
+      ...tenant,
+      resourceId: resourceId.data,
       ...query.data,
       after: query.data.after ?? null,
     })
@@ -382,6 +450,45 @@ function registerLifecycleResourceMutationRoutes(
       return helpers.writeError(context, error)
     }
   })
+  app.post('/v1/lifecycle/resources/:id/claims', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const resourceId = id.safeParse(context.req.param('id'))
+    const body = claimTake.safeParse(await context.req.json().catch(() => null))
+    if (!resourceId.success || !body.success)
+      return context.json({ error: 'invalid lifecycle claim body' }, 422)
+    try {
+      const result = await deps.takeLifecycleClaim({
+        ...tenant,
+        resourceId: resourceId.data,
+        holderKind: body.data.holder_kind,
+        holderId: body.data.holder_id,
+        machine: body.data.machine,
+        liveUntil: body.data.live_until,
+      })
+      return result.kind === 'ok' ? context.json(result.claim) : claimConflict(context, result)
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
+  })
+  app.post('/v1/lifecycle/claims/:id/clear', async (context) => {
+    const tenant = helpers.scope(context)
+    if (!tenant) return helpers.noSpace(context)
+    const claimId = id.safeParse(context.req.param('id'))
+    const body = claimClear.safeParse(await context.req.json().catch(() => null))
+    if (!claimId.success || !body.success)
+      return context.json({ error: 'invalid lifecycle claim clear body' }, 422)
+    try {
+      const result = await deps.clearLifecycleClaim({
+        ...tenant,
+        id: claimId.data,
+        machine: body.data.machine,
+      })
+      return result.kind === 'ok' ? context.json(result.claim) : claimConflict(context, result)
+    } catch (error) {
+      return helpers.writeError(context, error)
+    }
+  })
 }
 
 export function registerRecordLifecycleRoutes(
@@ -403,6 +510,7 @@ export function registerRecordLifecycleRoutes(
     }
   })
   registerLifecycleReadRoutes(app, deps, helpers)
+  registerLifecycleClaimReadRoute(app, deps, helpers)
   registerLifecycleMutationRoutes(app, deps, helpers)
   registerLifecycleResourceMutationRoutes(app, deps, helpers)
 }

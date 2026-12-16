@@ -27,6 +27,15 @@ async function readAll<T>(
   return items
 }
 
+const claimMethods = (client: RecordLifecycleClient) => ({
+  claims: (
+    input: Parameters<RecordLifecycleClient['listLifecycleClaims']>[0],
+    destination: Parameters<RecordLifecycleClient['listLifecycleClaims']>[1],
+  ) => readAll((after) => client.listLifecycleClaims({ ...input, after }, destination)),
+  takeClaim: client.takeLifecycleClaim,
+  clearClaim: client.clearLifecycleClaim,
+})
+
 export function lifecycleService(client: RecordLifecycleClient) {
   return {
     open: client.openLifecycleChange,
@@ -40,6 +49,7 @@ export function lifecycleService(client: RecordLifecycleClient) {
       input: Parameters<RecordLifecycleClient['listLifecycleResources']>[0],
       destination: Parameters<RecordLifecycleClient['listLifecycleResources']>[1],
     ) => readAll((after) => client.listLifecycleResources({ ...input, after }, destination)),
+    ...claimMethods(client),
     takeLease: client.takeLifecycleLease,
     renewLease: client.renewLifecycleLease,
     releaseLease: client.releaseLifecycleLease,

@@ -8,9 +8,11 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { branchOf, checkedOutWorktree, gitContext } from '../git/git-environment.ts'
+import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
@@ -126,7 +128,10 @@ export async function releaseFailedLandingTree(runId: string): Promise<string[]>
     worktree: string | null
   }
   if (!recorded.worktree) return []
-  const cleanup = await closeOutRun(runId, { intent: 'failed-provision' })
+  const cleanup = await closeOutRun(runId, {
+    intent: 'failed-provision',
+    releaseChangeTree: releaseChangeTreeByPath,
+  })
   if (!['released', 'absent'].includes(cleanup.outcome)) {
     throw new Error(`landing tree cleanup ${cleanup.outcome}: ${cleanup.detail}`)
   }
@@ -343,35 +348,37 @@ async function createChangeOwnedLandingTree(
     branchTemplate: input.tool?.branch,
   })
   const state = { worktree: null as Worktree | null }
-  assertBranchHasNoAliveOwner({
-    branch: identity.branch,
-    conversationRootId: null,
-    projectId: input.project.recordId,
-    retryCommand: input.retryCommand,
-  })
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
-  await createChangeTree({
-    change,
-    identity,
-    session: ownerSession,
+  await claimChangeTreeAttempt({
+    service,
+    changeId: change.id,
+    holderId: input.runRecordId,
     machine: ownerMachine,
-    existingBranch: true,
-    ports: changeTreeCreatePorts({
-      repoRoot: input.project.path,
-      runId: input.runRecordId,
-      tool: input.tool,
-      change,
-      ownerSession,
-      destination,
-      service,
-      identity,
-      state,
-      resolveBase: async () => ({ base: input.plan.tip }),
-      fallbackBase: () => input.plan.tip,
-      record: input.record,
-      recordRecipeResource: input.recordRecipeResource,
-      claimRecipePort: input.claimRecipeServePort,
-    }),
+    destination,
+    createTree: () =>
+      createChangeTree({
+        change,
+        identity,
+        session: ownerSession,
+        machine: ownerMachine,
+        existingBranch: true,
+        ports: changeTreeCreatePorts({
+          repoRoot: input.project.path,
+          runId: input.runRecordId,
+          tool: input.tool,
+          change,
+          ownerSession,
+          destination,
+          service,
+          identity,
+          state,
+          resolveBase: async () => ({ base: input.plan.tip }),
+          fallbackBase: () => input.plan.tip,
+          record: input.record,
+          recordRecipeResource: input.recordRecipeResource,
+          claimRecipePort: input.claimRecipeServePort,
+        }),
+      }),
   })
   if (!state.worktree) throw new Error('change-owned landing tree was not provisioned')
   return { created: state.worktree, changeId: change.id }
@@ -538,13 +545,15 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
   const effectiveSeed = seedDecision.seed
   validateProjectSeed(project, effectiveSeed)
   const templateBase = landingTemplateBase(project, tool)
-  assertBranchHasNoAliveOwner({
-    branch,
-    conversationRootId: null,
-    projectId: project.recordId,
-    retryCommand,
-  })
-  refuseExistingLandingTree(project.path, branch, retryCommand)
+  if (!project.settings.worktree?.create_through_change) {
+    assertBranchHasNoAliveOwner({
+      branch,
+      conversationRootId: null,
+      projectId: project.recordId,
+      retryCommand,
+    })
+    refuseExistingLandingTree(project.path, branch, retryCommand)
+  }
   const { database, startedAt, inserted, record, recordRecipeResource, claimRecipeServePort } =
     startLandingTreeRun({
       runId,

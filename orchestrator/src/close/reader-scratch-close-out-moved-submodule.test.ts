@@ -2,6 +2,7 @@ import { afterEach, expect, mock, test } from 'bun:test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { git } from '../git/git-environment.ts'
+import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { closeOutRun } from './close-out.ts'
 import {
   archivedClonePath,
@@ -20,7 +21,10 @@ test('reader close-out archives a clean submodule moved to a reader-only commit'
     commit(nested, 'reader-only nested commit')
     expect(git(['status', '--porcelain'], nested)).toBe('')
 
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, {
+      releaseChangeTree: unmatchedChangeTreeRelease,
+      intent: 'terminal',
+    })
 
     expect(result).toMatchObject({ outcome: 'released' })
     const archive = archivedClonePath(result.detail)

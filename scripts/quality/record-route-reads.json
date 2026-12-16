@@ -166,6 +166,12 @@
     "cursor": "after"
   },
   {
+    "route": "GET /v1/lifecycle/resources/:id/claims",
+    "kind": "list",
+    "cap": "LIFECYCLE_CLAIMS_PAGE_LIMIT",
+    "cursor": "after"
+  },
+  {
     "route": "GET /v1/moderation/hidden",
     "kind": "unbounded",
     "reason": "legacy moderation list has no paging contract"

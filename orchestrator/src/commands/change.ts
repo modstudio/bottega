@@ -110,6 +110,21 @@ async function showChange(
 export function registerChangeCommands(program: Command): void {
   const change = program.command('change').description('inspect hosted lifecycle changes')
   change
+    .command('reconcile [task-key-or-change-id]')
+    .description("reconcile this machine's change trees")
+    .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      `\nRun one release pass over this machine's change trees, or over one change when a task key or change id is given. It prints one line per change (released, keep or stop, with the reason and remedy) and a summary. A keep is a pending release, not a failure, and exits zero; a remedy that names this verb means run it again once the named holder is gone. It exits nonzero when any change stopped, such as a tree whose lock names an unknown owner; run \`${PLATFORM_SLUG} change show <task-key>\` to see that change. It refuses without a session identity or a reachable hosted record; run \`${PLATFORM_SLUG} record doctor\` and retry.\n\nExample:\n  ${PLATFORM_SLUG} change reconcile DEV-2909`,
+    )
+    .action(async (selector) => {
+      const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
+      const { formatReconcilePass } = await import('../lifecycle/reconciler.ts')
+      const result = await reconcileMachineChangeTrees(selector)
+      for (const line of formatReconcilePass(result)) log(line)
+      if (result.reports.some((report) => report.kind === 'stop')) process.exitCode = 1
+    })
+  change
     .command('show <task-key>')
     .description('show one hosted lifecycle change and the latest attempt for every stage')
     .option('--attempt <number>', 'show this task change attempt instead of the latest')
@@ -125,4 +140,20 @@ export function registerChangeCommands(program: Command): void {
         present: log,
       }),
     )
+}
+
+/** Register `tree reclaim`, the owner-checked forced release of one change tree. */
+export function registerTreeReclaimCommand(tree: Command): void {
+  tree
+    .command('reclaim <change>')
+    .description('archive and forcibly reclaim one owner-checked change tree')
+    .allowExcessArguments(false)
+    .addHelpText(
+      'after',
+      `\nUse this only when \`${PLATFORM_SLUG} change reconcile\` keeps a change tree for unique work you have decided to give up, or when a plain removal keeps failing. It archives an unlanded branch first, so its commits stay reachable from the archive ref, then removes the tree by force and finishes the teardown. It refuses a tree owned by another machine (run it on that machine) and a tree with a live claim (wait for the named holder to exit).\n\nExample:\n  ${PLATFORM_SLUG} tree reclaim DEV-2909`,
+    )
+    .action(async (change) => {
+      await (await import('../lifecycle/reconciler-adapter.ts')).reclaimMachineChangeTree(change)
+      log(`reclaimed change tree for ${change}`)
+    })
 }

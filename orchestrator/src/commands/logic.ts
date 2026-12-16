@@ -23,6 +23,7 @@ import {
 } from '../review/review-vocabulary.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { SHIP_CLEANUP_RESIDUE_EXIT_CODE } from '../ship-cleanup/ship-cleanup-decision.ts'
+import { registerTreeReclaimCommand } from './change.ts'
 import { registerDatabaseCommands } from './database.ts'
 import { ORCH_DO_OPTIONS } from './do-options.ts'
 import { efficiencyCommand, provisioningAliasOptions } from './efficiency-command.ts'
@@ -59,8 +60,8 @@ const checkCommand = async (
   ...args: Parameters<typeof import('../check/check-commands.ts').checkCommand>
 ) => (await import('../check/check-commands.ts')).checkCommand(...args)
 const closeOutCommand = async (
-  ...args: Parameters<typeof import('../close/close-out-command.ts').closeOutCommand>
-) => (await import('../close/close-out-command.ts')).closeOutCommand(...args)
+  ...args: Parameters<typeof import('./change-tree-close-out.ts').changeTreeCloseOutCommand>
+) => (await import('./change-tree-close-out.ts')).changeTreeCloseOutCommand(...args)
 const contractCommand = async (
   ...args: Parameters<typeof import('../contract/contract-command.ts').contractCommand>
 ) => (await import('../contract/contract-command.ts')).contractCommand(...args)
@@ -574,6 +575,7 @@ function registerMachineAttentionCommands(program: Command): void {
 
 function registerTreeCommands(program: Command): void {
   const tree = program.command('tree').description('create, refresh, and release worktrees')
+  registerTreeReclaimCommand(tree)
   tree
     .command('create')
     .description(TREE_DESCRIPTIONS.create)

@@ -6,6 +6,8 @@ import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 
+export const unmatchedChangeTreeRelease = async () => ({ matched: false as const })
+
 export function spawnResult(stdout = '', exitCode = 0): ReturnType<typeof Bun.spawnSync> {
   return {
     exitCode,

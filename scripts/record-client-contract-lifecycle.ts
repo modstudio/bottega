@@ -2,7 +2,10 @@
 /** Keeps lifecycle request samples together for released-client replay. */
 
 export const LIFECYCLE_RECORD_SAMPLE_NAMES = [
+  'clearLifecycleClaim',
+  'listLifecycleClaims',
   'listLifecycleResources',
+  'takeLifecycleClaim',
   'writeLifecycleResourceIntent',
   'writeLifecycleResourceObservation',
 ] as const
@@ -12,7 +15,18 @@ export function lifecycleRecordSampleArguments(
   destination: { destinationSpaceId: string; projectId: string },
 ) {
   return {
+    clearLifecycleClaim: () => [sampleId, { machine: 'sample-machine' }, destination],
+    listLifecycleClaims: () => [{ resourceId: sampleId }, destination],
     listLifecycleResources: () => [{ changeId: sampleId }, destination],
+    takeLifecycleClaim: () => [
+      sampleId,
+      {
+        holderKind: 'attempt',
+        holderId: sampleId,
+        machine: 'sample-machine',
+      },
+      destination,
+    ],
     writeLifecycleResourceIntent: () => [
       sampleId,
       {

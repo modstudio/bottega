@@ -68,6 +68,12 @@ function registerSweep(program: Command): void {
       const database = (await import('../database/db.ts')).db()
       const flags = optionFlags(options)
       if (!flags.has('dry-run')) {
+        const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
+        const { formatReconcilePass } = await import('../lifecycle/reconciler.ts')
+        const result = await reconcileMachineChangeTrees()
+        for (const line of formatReconcilePass(result)) log(line)
+      }
+      if (!flags.has('dry-run')) {
         const { repairAskingTurns } = await import('../run/run-liveness.ts')
         const repaired = repairAskingTurns(database, new Date().toISOString())
         log(
@@ -105,10 +111,28 @@ function registerDiscard(program: Command): void {
       ])
       const database = databaseModule.db()
       const flags = optionFlags(options)
-      await discardRun(identifier.resolveRunIdentifier(database, id), {
+      const runId = identifier.resolveRunIdentifier(database, id)
+      await discardRun(runId, {
         force: flags.has('force'),
         auditReason: auditReason(flags),
         presentation: cleanupPresentation(database),
+        closeOutChangeTree: async (candidate, worktree) => {
+          const [lifecycle, { closeOutRun }, { formatCloseOutReport }] = await Promise.all([
+            import('../lifecycle/reconciler-adapter.ts'),
+            import('../close/close-out.ts'),
+            import('../close/close-out-report.ts'),
+          ])
+          if (!(await lifecycle.isChangeTreePath(worktree))) return false
+          log(
+            formatCloseOutReport(
+              await closeOutRun(candidate, {
+                intent: 'operator-removal',
+                releaseChangeTree: lifecycle.releaseChangeTreeByPath,
+              }),
+            ),
+          )
+          return true
+        },
       })
     })
 }

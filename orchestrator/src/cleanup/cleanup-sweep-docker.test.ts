@@ -618,6 +618,7 @@ function presentation(lines: string[]): CleanupPresentation {
 
 function mockDockerForRun(runId: string, commands: string[]): void {
   let removed = false
+  const actualSpawnSync = Bun.spawnSync.bind(Bun)
   spyOn(Bun, 'spawnSync').mockImplementation(((args: string[]) => {
     const command = args.join(' ')
     commands.push(command)
@@ -629,6 +630,7 @@ function mockDockerForRun(runId: string, commands: string[]): void {
       removed = true
       return result('')
     }
+    if (command === 'git rev-parse --local-env-vars') return actualSpawnSync(args)
     if (command.startsWith('git rev-parse --git-common-dir')) return result('.git')
     return result('', 1, `unexpected command: ${command}`)
   }) as typeof Bun.spawnSync)
@@ -644,7 +646,7 @@ function result(stdout: string, exitCode = 0, stderr = ''): ReturnType<typeof Bu
   } as ReturnType<typeof Bun.spawnSync>
 }
 
-// Lifecycle class C7 · bottega#3675 · flips in slice 5
+// Lifecycle class C7 · bottega#3675/#477 · flips in slice 5
 test.failing('a branch with no recorded Compose resources skips the docker inventory', () => {
   const name = `docker-free-${newRecordId()}`
   const selectedProject = {

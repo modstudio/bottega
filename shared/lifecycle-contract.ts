@@ -13,6 +13,8 @@ export const LIFECYCLE_RESOURCE_DESIRES = ['present', 'released'] as const
 type LifecycleResourceDesired = (typeof LIFECYCLE_RESOURCE_DESIRES)[number]
 export const LIFECYCLE_RESOURCE_OBSERVATIONS = ['present', 'absent', 'unknown'] as const
 type LifecycleResourceObserved = (typeof LIFECYCLE_RESOURCE_OBSERVATIONS)[number]
+export const LIFECYCLE_CLAIM_HOLDER_KINDS = ['attempt', 'session', 'process'] as const
+type LifecycleClaimHolderKind = (typeof LIFECYCLE_CLAIM_HOLDER_KINDS)[number]
 
 export type LifecycleTenant = { url: string } & TenantPrincipal
 export type LifecycleChangeRecord = {
@@ -106,6 +108,27 @@ export type LifecycleResourceObservationWrite = {
   observed: LifecycleResourceObserved
   desired?: LifecycleResourceDesired
 }
+
+export type LifecycleClaimRecord = {
+  id: string
+  resourceId: string
+  holderKind: LifecycleClaimHolderKind
+  holderId: string
+  machine: string
+  liveUntil: string | null
+  createdAt: string
+  clearedAt: string | null
+}
+
+export type LifecycleClaimTake = {
+  resourceId: string
+  holderKind: LifecycleClaimHolderKind
+  holderId: string
+  machine: string
+  liveUntil?: string | null
+}
+
+export type LifecycleClaimClear = { id: string; machine: string }
 
 const ATTEMPT_TRANSITIONS: Readonly<Record<LifecycleStageStatus, readonly LifecycleStageStatus[]>> =
   {

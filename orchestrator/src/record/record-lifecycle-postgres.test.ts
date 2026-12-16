@@ -3,11 +3,14 @@ import { RECORD_ACTOR_ROLE } from '../../../shared/record/schema.ts'
 import type * as PostgresRls from '../../test/fixtures/postgres-rls.ts'
 import { pageRecordItems } from '../record/record-cursor.ts'
 import {
+  clearLifecycleClaim,
   listLifecycleChanges,
+  listLifecycleClaims,
   listLifecycleResources,
   openLifecycleChange,
   releaseLifecycleLease,
   renewLifecycleLease,
+  takeLifecycleClaim,
   takeLifecycleLease,
   writeLifecycleAttempt,
   writeLifecycleResourceIntent,
@@ -428,6 +431,84 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     expect(secondPage.items).toHaveLength(1)
   })
 
+  test('claims are machine-fenced, idempotent, clearable, and paged', async () => {
+    const change = await openLifecycleChange({
+      ...tenant,
+      projectId: PROJECT_A,
+      taskKey: 'DEV-CLAIMS',
+      mode: 'default',
+    })
+    const lease = await takeLifecycleLease({
+      ...tenant,
+      id: change.id,
+      session: 'claim-writer',
+      machine: MACHINE,
+      ttlSeconds: 30,
+    })
+    const tree = await writeLifecycleResourceIntent({
+      ...tenant,
+      changeId: change.id,
+      session: 'claim-writer',
+      epoch: lease!.epoch,
+      machine: MACHINE,
+      kind: 'tree',
+      path: '/tmp/claim-tree',
+      desired: 'present',
+      observed: 'present',
+    })
+    if (tree.kind !== 'ok') throw new Error('claim tree was not recorded')
+    const claimInput = {
+      ...tenant,
+      resourceId: tree.resource.id,
+      holderKind: 'attempt' as const,
+      holderId: 'run-a',
+      machine: MACHINE,
+    }
+    expect(await takeLifecycleClaim({ ...claimInput, machine: 'another-machine' })).toEqual({
+      kind: 'wrong-machine',
+      changeId: tree.resource.changeId,
+      machine: MACHINE,
+    })
+    const first = await takeLifecycleClaim(claimInput)
+    expect(await takeLifecycleClaim(claimInput)).toEqual(first)
+    if (first.kind !== 'ok') throw new Error('claim was not recorded')
+    expect(
+      await clearLifecycleClaim({
+        ...tenant,
+        id: first.claim.id,
+        machine: 'another-machine',
+      }),
+    ).toEqual({ kind: 'wrong-machine', changeId: tree.resource.changeId, machine: MACHINE })
+    const cleared = await clearLifecycleClaim({ ...tenant, id: first.claim.id, machine: MACHINE })
+    expect(await clearLifecycleClaim({ ...tenant, id: first.claim.id, machine: MACHINE })).toEqual(
+      cleared,
+    )
+    for (const holderId of ['run-b', 'run-c', 'run-d'])
+      await takeLifecycleClaim({ ...claimInput, holderId })
+    const firstPage = pageRecordItems(
+      await listLifecycleClaims({ ...tenant, resourceId: tree.resource.id, limit: 2 }),
+      2,
+      (item) => item.id,
+      false,
+      (value) => value,
+    )
+    expect(firstPage.items).toHaveLength(2)
+    expect(firstPage.nextCursor).not.toBeNull()
+    const secondPage = pageRecordItems(
+      await listLifecycleClaims({
+        ...tenant,
+        resourceId: tree.resource.id,
+        limit: 2,
+        after: firstPage.nextCursor,
+      }),
+      2,
+      (item) => item.id,
+      false,
+      (value) => value,
+    )
+    expect(secondPage.items).toHaveLength(1)
+  })
+
   test('another space sees none of the four lifecycle tables', () => {
     const results = [
       asSpace(
@@ -473,5 +554,19 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     )
     expect(result.code).not.toBe(0)
     expect(result.stderr).toContain('violates row-level security policy')
+  })
+
+  test('an actor without write membership cannot insert a lifecycle claim', () => {
+    const result = psql(
+      RECORD_ACTOR_ROLE,
+      'actor-password',
+      `SET app.space_id='${SPACE_A}'; SET app.user_id='${USER_READ}';
+       INSERT INTO lifecycle_claim
+         (id,space_id,project_id,resource_id,holder_kind,holder_id,machine,created_at)
+       VALUES ('01990000-0000-7000-8000-000000029080','${SPACE_A}','${PROJECT_A}',
+         '01990000-0000-7000-8000-000000029072','attempt','forbidden','${MACHINE}',now());`,
+    )
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('row-level security')
   })
 })

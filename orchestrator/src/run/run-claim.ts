@@ -65,6 +65,7 @@ import {
   writeGeneratedSchema,
 } from './run-artifacts.ts'
 import {
+  assertClaimBranchHasNoAliveOwner,
   changeTreeClaimProject,
   changeTreeOptions,
   chooseRunTree,
@@ -388,8 +389,11 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
     hasWorktree: Boolean(opts.resume?.worktree),
     refusalMessage: heldLandingTreeRefusal,
   })
+  const callerProject = projectAt(callerCwd)
   const existingBranch = resumePlan?.branch ?? resolvedTaskBranch?.branch
-  assertBranchHasNoAliveOwner({
+  assertClaimBranchHasNoAliveOwner({
+    writesJob,
+    project: callerProject,
     branch: existingBranch,
     conversationRootId: resumePlan?.rootId ?? null,
     projectId: runProjectRecordId,
@@ -725,7 +729,6 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
               band: RECIPE_PORT_BAND,
             }),
           )
-        const callerProject = projectAt(callerCwd)
         const finishCreated = (created: Worktree): Worktree => {
           const finished = finishClaimedRunTree({
             created,

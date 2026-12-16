@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import {
   LIFECYCLE_CHANGE_OUTCOMES,
+  LIFECYCLE_CLAIM_HOLDER_KINDS,
   LIFECYCLE_RESOURCE_DESIRES,
   LIFECYCLE_RESOURCE_KINDS,
   LIFECYCLE_RESOURCE_OBSERVATIONS,
@@ -228,9 +229,12 @@ export const lifecycleClaim = pgTable.withRLS(
     index('lifecycle_claim_live_resource_idx')
       .on(table.resourceId)
       .where(sql`${table.clearedAt} IS NULL`),
+    uniqueIndex('lifecycle_claim_live_holder_unique')
+      .on(table.resourceId, table.holderKind, table.holderId)
+      .where(sql`${table.clearedAt} IS NULL`),
     check(
       'lifecycle_claim_holder_kind_check',
-      sql`${table.holderKind} IN ('attempt','session','process')`,
+      valuesCheck(table.holderKind, LIFECYCLE_CLAIM_HOLDER_KINDS),
     ),
     ...lifecyclePolicies('lifecycle_claim', table.spaceId),
   ],

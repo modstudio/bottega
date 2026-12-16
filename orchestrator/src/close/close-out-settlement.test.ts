@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun, dir } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
+import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { closeOutRun } from './close-out.ts'
 
 test('worktree settlement records the close-out caller', async () => {
@@ -18,7 +19,7 @@ test('worktree settlement records the close-out caller', async () => {
     )
     .run(claimRecordId, runId, runId, worktree)
 
-  await closeOutRun(runId, { intent: 'requested' })
+  await closeOutRun(runId, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'requested' })
   const caller = `close-out intent=requested pid=${process.pid} ppid=${process.ppid}`
   const run = db()
     .query('SELECT close_out_detail detail FROM run WHERE record_id=?')

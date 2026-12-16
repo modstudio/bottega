@@ -9,6 +9,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { closeOutRun } from '../close/close-out.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
+import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import { projectAt, projects, resolvedWorktreeTool, stackAt } from '../project/projects.ts'
 import { trackedHookBranch } from '../recipe/tracked-recipe.ts'
 import {
@@ -308,6 +309,7 @@ async function removeRecordedHookTree(
   const result = await closeOutRun(owners[0]!.record_id, {
     intent,
     taskFlowClient,
+    releaseChangeTree: releaseChangeTreeByPath,
   })
   if (result.outcome === 'released' || result.outcome === 'absent')
     return successfulHookTreeRemovalResult(

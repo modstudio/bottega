@@ -129,7 +129,7 @@ test('checkpoint commits a fresh untracked file', () => {
   }
 })
 
-// Lifecycle class C5 · bottega#3412 · flips in slice 4
+// Lifecycle class C5 · bottega#3412 · removed in slice 8 with the legacy path; change-tree teardown removes the writing path before the case below can checkpoint again
 test.failing('a checkpointer stops writing once its run is closed out', () => {
   const { database, repository, runId } = fixture('closed-run')
   try {
@@ -139,6 +139,42 @@ test.failing('a checkpointer stops writing once its run is closed out', () => {
 
     expect(checkpoint(database, repository, runId).created).toBe(false)
     expect(git(['rev-parse', 'HEAD'], repository)).toBe(head)
+  } finally {
+    database.close()
+  }
+})
+
+test('a removed change tree receives no checkpoint', () => {
+  const { database, repository, runId } = fixture('released-change-tree')
+  try {
+    const removedBranch = 'DEV-835-removed-change-tree'
+    const removedTree = join(temporary, 'removed-change-tree-worktree')
+    git(['branch', removedBranch], repository)
+    git(['worktree', 'add', removedTree, removedBranch], repository)
+    writeFileSync(join(removedTree, 'tracked.ts'), 'export const tracked = false\n')
+    const tip = git(['rev-parse', removedBranch], repository)
+    rmSync(removedTree, { recursive: true })
+
+    expect(
+      checkpointRun({
+        database,
+        runId,
+        worktree: removedTree,
+        branch: removedBranch,
+        taskKey: 'DEV-835',
+        scratchDir: temporary,
+        guardEnvironment: identity,
+        containment: hostContainment,
+      }).created,
+    ).toBe(false)
+    expect(git(['rev-parse', removedBranch], repository)).toBe(tip)
+    expect(
+      database
+        .query<{ count: number }, [string]>(
+          'SELECT count(*) count FROM run_checkpoint WHERE run_record_id=?',
+        )
+        .get(runId)?.count,
+    ).toBe(0)
   } finally {
     database.close()
   }

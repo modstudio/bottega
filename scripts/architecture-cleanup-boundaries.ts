@@ -1,5 +1,48 @@
 export const cleanupBoundarySpecs = [
   {
+    name: 'close-out-change-tree-adapter-boundary',
+    file: 'orchestrator/src/close/close-out-change-tree.ts',
+    allowed: ['../database/db.ts', './close-out-report.ts'],
+    typeOnlyAllowed: [],
+    reason: 'Keep hosted change-tree release adaptation outside legacy close-out policy.',
+  },
+  {
+    name: 'close-out-options-boundary',
+    file: 'orchestrator/src/close/close-out-options.ts',
+    allowed: [
+      './close-out-change-tree.ts',
+      './close-out-preparation.ts',
+      './tree-keep-decision.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason: 'Keep close-out invocation wiring explicit.',
+  },
+  {
+    name: 'session-change-tree-release-boundary',
+    file: 'orchestrator/src/session/session-change-tree-release.ts',
+    allowed: ['../close/close-out.ts', '../lifecycle/reconciler-adapter.ts'],
+    typeOnlyAllowed: [],
+    reason: 'Keep hosted change-tree release behind the session adapter.',
+  },
+  {
+    name: 'run-change-tree-release-boundary',
+    file: 'orchestrator/src/run/run-change-tree-release.ts',
+    allowed: [
+      '../close/close-out.ts',
+      '../lifecycle/reconciler-adapter.ts',
+      '../worktree/worktree-types.ts',
+    ],
+    typeOnlyAllowed: [],
+    reason: 'Keep terminal run release adaptation outside run-close policy.',
+  },
+  {
+    name: 'change-tree-close-out-command-boundary',
+    file: 'orchestrator/src/commands/change-tree-close-out.ts',
+    allowed: ['../close/close-out-command.ts', '../lifecycle/reconciler-adapter.ts'],
+    typeOnlyAllowed: [],
+    reason: 'Keep CLI composition over close-out and lifecycle services in a command adapter.',
+  },
+  {
     name: 'session-epic-work-boundary',
     file: 'orchestrator/src/session/session-epic-work.ts',
     allowed: [
@@ -441,6 +484,7 @@ export const cleanupBoundarySpecs = [
       '../worktree/worktree-remove.ts',
       './session-close-out-decision.ts',
       './session-close-out-cursors.ts',
+      './session-change-tree-release.ts',
       './session-close-out-obligation-adapter.ts',
       './session-close-out-outbox.ts',
       './session-close-out-resource-release-adapter.ts',
@@ -530,6 +574,7 @@ export const cleanupBoundarySpecs = [
       '../branch/other-branch-state.ts',
       '../branch/task-status-observation.ts',
       '../close/close-out.ts',
+      '../lifecycle/reconciler-adapter.ts',
       '../database/db.ts',
       '../hook-tree/tree.ts',
       '../project/projects.ts',
@@ -602,6 +647,7 @@ export const cleanupBoundarySpecs = [
       '../resources/docker-resources.ts',
       '../hook-tree/hook-tree.ts',
       '../landing-tree/release-observation.ts',
+      '../lifecycle/reconciler-adapter.ts',
       '../../../shared/process-identity.ts',
       '../../../shared/session-liveness.ts',
       '../project/projects.ts',

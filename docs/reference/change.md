@@ -6,6 +6,7 @@ hosted lifecycle changes
 
 - [bottega change](#bottega-change)
 - [bottega change help](#bottega-change-help)
+- [bottega change reconcile](#bottega-change-reconcile)
 - [bottega change show](#bottega-change-show)
 
 ## bottega change
@@ -17,6 +18,7 @@ hosted lifecycle changes
 ### Related
 
 - [bottega change help](./change.md#bottega-change-help)
+- [bottega change reconcile](./change.md#bottega-change-reconcile)
 - [bottega change show](./change.md#bottega-change-show)
 
 ## bottega change help
@@ -24,6 +26,16 @@ hosted lifecycle changes
 **Synopsis:** `bottega change help [command]`
 
 display help for command
+
+### Related
+
+- [bottega change](./change.md#bottega-change)
+
+## bottega change reconcile
+
+**Synopsis:** `bottega change reconcile [task-key-or-change-id]`
+
+reconcile this machine's change trees
 
 ### Related
 

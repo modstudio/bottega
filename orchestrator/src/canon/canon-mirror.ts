@@ -187,6 +187,9 @@ function canonMirrorForgePort(
   }
 }
 
+const noChangeTree = async () => ({ matched: false as const })
+const canonCloseOutOptions = { intent: 'landed' as const, releaseChangeTree: noChangeTree }
+
 export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): CanonMirrorPort {
   const portCommand = (cwd: string, args: string[]) => command(cwd, args, githubEnvironment)
   const portSpawn = (cwd: string, args: string[]) => spawn(cwd, args, githubEnvironment)
@@ -272,7 +275,7 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
     prepareRelease: prepareCloseOut,
     releaseRun: (runId, preparation) => {
       const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
-      const result = closeOutRunPrepared(runId, { intent: 'landed' }, preparation)
+      const result = closeOutRunPrepared(runId, canonCloseOutOptions, preparation)
       return {
         ...result,
         cursorCleanup: completePreparedTreeNaming(

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { assertBranchRefMayBeCreated } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db } from '../database/db.ts'
+import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { git, gitOk, repoRootOf, targetGitEnvironment } from '../git/git-environment.ts'
 import { addGitInfoExcludes } from '../git/git-info-exclude.ts'
 import type { ChangeTreeIdentity, ObservedWorktree } from '../lifecycle/tree-identity.ts'
@@ -34,38 +35,40 @@ export const changeRecipeDatabaseName = (repoRoot: string, changeId: string): st
   dbNameFor(repoRoot.split('/').pop() ?? 'app', changeId)
 
 /** Parse one path from Git's stable worktree inventory, including its lock reason. */
+export function observedChangeWorktrees(
+  porcelain: string,
+): (ObservedWorktree & { path: string })[] {
+  const observed: (ObservedWorktree & { path: string })[] = []
+  let current: (ObservedWorktree & { path: string }) | null = null
+  for (const line of porcelain.replaceAll('\0', '\n').split('\n')) {
+    if (line.startsWith('worktree ')) {
+      if (current) observed.push(current)
+      current = {
+        path: line.slice('worktree '.length),
+        branch: null,
+        locked: false,
+        lockReason: null,
+      }
+    } else if (current && line.startsWith('branch refs/heads/')) {
+      current.branch = line.slice('branch refs/heads/'.length)
+    } else if (current && (line === 'locked' || line.startsWith('locked '))) {
+      current.locked = true
+      current.lockReason = line === 'locked' ? null : line.slice('locked '.length)
+    }
+  }
+  if (current) observed.push(current)
+  return observed
+}
+
 export function observedChangeWorktree(
   porcelain: string,
   expectedPath: string,
 ): ObservedWorktree | null {
-  let path: string | null = null
-  let branch: string | null = null
-  let locked = false
-  let lockReason: string | null = null
-  const finish = (): ObservedWorktree | null => {
-    if (path !== expectedPath) return null
-    return { branch, locked, lockReason }
-  }
-  for (const line of porcelain.replaceAll('\0', '\n').split('\n')) {
-    if (line.startsWith('worktree ')) {
-      const found = finish()
-      if (found) return found
-      path = line.slice('worktree '.length)
-      branch = null
-      locked = false
-      lockReason = null
-    } else if (line.startsWith('branch refs/heads/')) {
-      branch = line.slice('branch refs/heads/'.length)
-    } else if (line === 'locked' || line.startsWith('locked ')) {
-      locked = true
-      lockReason = line === 'locked' ? null : line.slice('locked '.length)
-    } else if (!line) {
-      const found = finish()
-      if (found) return found
-      path = null
-    }
-  }
-  return finish()
+  const resolvedPath = realpathOrSpelled(expectedPath)
+  const found = observedChangeWorktrees(porcelain).find(
+    (item) => item.path === expectedPath || item.path === resolvedPath,
+  )
+  return found ? { branch: found.branch, locked: found.locked, lockReason: found.lockReason } : null
 }
 
 /** Run only the git call for a change-owned tree. The caller owns the repository create lock. */
@@ -134,9 +137,36 @@ export function provisionChangeWorktree(input: {
     input.changeId,
   )
   const failed = steps.find((step) => !step.ok)
-  if (failed)
+  if (failed) {
+    removeFor(
+      input.worktree,
+      input.worktree.repoRoot,
+      false,
+      false,
+      input.runId,
+      false,
+      false,
+      false,
+      input.changeId,
+    )
     throw new Error(`worktree setup failed at "${failed.step}":\n${failed.detail.slice(-1200)}`)
-  verifyFreshWorktree(input.worktree)
+  }
+  try {
+    verifyFreshWorktree(input.worktree)
+  } catch (error) {
+    removeFor(
+      input.worktree,
+      input.worktree.repoRoot,
+      false,
+      false,
+      input.runId,
+      false,
+      false,
+      false,
+      input.changeId,
+    )
+    throw error
+  }
   return input.worktree
 }
 
@@ -280,7 +310,17 @@ function runRecordedRecipe(
     )
   } catch (error) {
     const cleanup = recipeStarted
-      ? removeFor(worktree, worktree.repoRoot, false, false, runId)
+      ? removeFor(
+          worktree,
+          worktree.repoRoot,
+          false,
+          false,
+          runId,
+          false,
+          false,
+          false,
+          resourceIdentity,
+        )
       : removeWorktree(worktree, false, branchTip(worktree.repoRoot, worktree.branch))
     settleCreateTimeBranchCleanup(worktree, runId)
     throw new Error(

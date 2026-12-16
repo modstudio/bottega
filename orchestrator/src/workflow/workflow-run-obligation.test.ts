@@ -8,7 +8,7 @@ const applyFindings = {
   dispatchWaivedBy: ['no-accepted-findings'],
 } satisfies StepRunObligation
 
-// Lifecycle class A1.3 · bottega#3005 · flips in slice 7
+// Lifecycle class A1.3 · bottega#3005/#3149 · flips in slice 7
 test.failing('a handoff carrying a branch also carries the chain that already satisfied the dispatch obligation', () => {
   expect(
     dispatchObligationRefusal({

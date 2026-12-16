@@ -32,6 +32,7 @@ import { closeOutRun } from '../close/close-out.ts'
 import { writableDb } from '../database/db.ts'
 import { renderUnjudgedRunRemedy } from '../evidence/unjudged-run-remedy.ts'
 import { type HookTreeRemovalResult, removeHookTreeResult } from '../hook-tree/tree.ts'
+import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import { projectAt, projectByName } from '../project/projects.ts'
 import {
   type RemovedTreeProcessCleanup,
@@ -94,6 +95,7 @@ export type ShipCleanupDependencies = {
   closeOut(runId: string):
     | Promise<{
         outcome: string
+        reportOutcome?: string
         detail: string
         cursorCleanupFailure?: string
         cursorCleanupRemedy?: string
@@ -102,6 +104,7 @@ export type ShipCleanupDependencies = {
       }>
     | {
         outcome: string
+        reportOutcome?: string
         detail: string
         cursorCleanupFailure?: string
         cursorCleanupRemedy?: string
@@ -131,7 +134,8 @@ type ShipCleanupCloseOutResult = Awaited<ReturnType<ShipCleanupDependencies['clo
 const dependencies: ShipCleanupDependencies = {
   landingState: (project, branch) => classifyMintedBranch(project, branch),
   observeBranchRef: (projectPath, branch) => observeGitRef(projectPath, `refs/heads/${branch}`),
-  closeOut: (runId) => closeOutRun(runId, { intent: 'landed' }),
+  closeOut: (runId) =>
+    closeOutRun(runId, { intent: 'landed', releaseChangeTree: releaseChangeTreeByPath }),
   prune: (project, branch) => pruneBranch({ project, branch }),
   measure: (paths) => {
     const walked = walkStoragePaths(paths, () => ({}), STORAGE_WALK_ENTRY_LIMIT)
@@ -386,6 +390,7 @@ function reportKeptCloseOutResult(
       callerLandingTreePath,
     ),
   )
+  if (result.reportOutcome === 'kept') return
   if (result.callerGroupHolderPids) return
   report.errors.push({
     item: `run ${row.number} worktree`,

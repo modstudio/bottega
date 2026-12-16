@@ -78,8 +78,10 @@ function teardownBuiltInRecipe(
   recipe: Recipe,
   w: Worktree,
   runId: string,
+  resourceIdentity = runId,
+  allowLegacyPortDerivation = true,
 ): { ok: true } | { ok: false; step: string; detail: string } {
-  const dbName = dbNameFor(w.repoRoot.split('/').pop() ?? 'app', runId)
+  const dbName = dbNameFor(w.repoRoot.split('/').pop() ?? 'app', resourceIdentity)
   const treeExists = existsSync(w.path)
   const temporaryCwd = treeExists ? null : mkdtempSync(join(tmpdir(), 'orch-teardown-'))
   const processCwd = temporaryCwd ?? w.path
@@ -88,7 +90,8 @@ function teardownBuiltInRecipe(
     const claimedPort = recipe.serve ? recipePortClaimForRun(db(), runId) : null
     // A recipe tree with no port claim predates ledger allocation. Only those
     // legacy trees derive the teardown port from their run id.
-    const teardownPort = claimedPort ?? (recipe.serve ? portFor(runId) : null)
+    const teardownPort =
+      claimedPort ?? (recipe.serve && allowLegacyPortDerivation ? portFor(runId) : null)
     teardown = teardownRecipe(recipe, w.path, processCwd, dbName, String(teardownPort ?? ''))
   } finally {
     if (temporaryCwd) rmSync(temporaryCwd, { recursive: true, force: true })
@@ -116,6 +119,27 @@ function teardownBuiltInRecipe(
   return firstFailure
     ? { ok: false, step: firstFailure.step, detail: firstFailure.detail }
     : { ok: true }
+}
+
+/** Teardown the children of a change tree without removing the tree itself. */
+export function teardownChangeTreeChildren(input: {
+  worktree: Worktree
+  changeId: string
+}): { ok: true } | { ok: false; step: string; detail: string } {
+  const tool = resolvedWorktreeTool(projectAt(input.worktree.repoRoot))
+  if (!tool?.recipe) return { ok: true }
+  const owner = db()
+    .query<{ record_id: string }, [string]>(
+      'SELECT record_id FROM run WHERE worktree=? ORDER BY number DESC LIMIT 1',
+    )
+    .get(input.worktree.path)
+  return teardownBuiltInRecipe(
+    tool.recipe,
+    input.worktree,
+    owner?.record_id ?? input.changeId,
+    input.changeId,
+    owner !== null,
+  )
 }
 
 /**
@@ -246,6 +270,7 @@ function removeWithTool(
   classifiedTip: string | null = branchTip(w.repoRoot, w.branch),
   removeTree: () => { removed: boolean; detail: string } = () =>
     removeWorktree(w, keepBranch, classifiedTip),
+  resourceIdentity?: string,
 ): WorktreeRemovalResult {
   const name = w.path.split('/').pop() ?? w.path
   const branchBefore = classifiedTip
@@ -256,7 +281,7 @@ function removeWithTool(
   // goes, because a compose file that lives in the worktree cannot bring
   // anything down once the worktree has been deleted.
   if (!tool.remove) {
-    return removeWithoutCommand(tool, w, keepBranch, classifiedTip, runId)
+    return removeWithoutCommand(tool, w, keepBranch, classifiedTip, runId, resourceIdentity)
   }
 
   const vars: Record<string, string> = { name, path: w.path }
@@ -384,6 +409,7 @@ function removeWithoutCommand(
   keepBranch: boolean,
   classifiedTip: string | null,
   runId?: string,
+  resourceIdentity?: string,
 ): WorktreeRemovalResult {
   const snapshotRefusal = snapshotlessTrackedRecipeRefusal({
     hasRunRow: runId !== undefined,
@@ -407,7 +433,7 @@ function removeWithoutCommand(
       : { ...removed, resourceTeardownFailed: true }
   }
   if (!tool.recipe || runId === undefined) return removeWorktree(w, keepBranch, classifiedTip)
-  const teardown = teardownBuiltInRecipe(tool.recipe, w, runId)
+  const teardown = teardownBuiltInRecipe(tool.recipe, w, runId, resourceIdentity)
   return teardown.ok
     ? { ...removeWorktree(w, keepBranch, classifiedTip), resourceTeardownCompleted: true }
     : {
@@ -611,6 +637,7 @@ function removeByLifecycle(input: {
   retainBranch: boolean
   classifiedTip: string | null
   runId?: string
+  resourceIdentity?: string
   removeTree(): { removed: boolean; detail: string }
 }): WorktreeRemovalResult {
   const { worktree, tool, runId, removeTree } = input
@@ -639,6 +666,7 @@ function removeByLifecycle(input: {
           runId,
           input.classifiedTip,
           removeTree,
+          input.resourceIdentity,
         )
       : removeWorktree(worktree, input.retainBranch, input.classifiedTip)
   return removed.output && input.projectName
@@ -656,6 +684,7 @@ export function removeFor(
   forceUnmerged = false,
   skipGitRemoval = false,
   scratchAlreadyArchived = false,
+  resourceIdentity?: string,
 ): WorktreeRemovalResult {
   const cwdRefusal = removalWorkingDirectoryRefusal(w.path, repoRoot)
   if (cwdRefusal) return { removed: false, detail: cwdRefusal }
@@ -688,6 +717,7 @@ export function removeFor(
     retainBranch,
     classifiedTip: classification?.tip ?? null,
     runId,
+    resourceIdentity,
     removeTree,
   })
   if (result.removed && owningRunId !== undefined && owningRunId !== null) {

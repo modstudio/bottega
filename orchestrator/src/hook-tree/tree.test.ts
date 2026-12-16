@@ -64,7 +64,7 @@ test('a repeated removal reports an absent tree from its released claim', async 
   expect(await removeHookTreeResult(path, 'operator-removal')).toEqual({ outcome: 'absent' })
 })
 
-// Lifecycle class F · bottega#3464 · flips in slice 4
+// Lifecycle class F · bottega#3464 · removed in slice 8 with the legacy path; the change-tree case passes in lifecycle/reconciler.test.ts:two dead lifecycle run claims are cleared before one idempotent change-tree teardown
 test.failing('removing a tree claimed by two lifecycle runs is idempotent, not ordering-dependent', async () => {
   const path = `/no-such-shared-lifecycle-tree-${newRecordId()}`
   for (const job of ['hook-tree', 'landing-tree']) {

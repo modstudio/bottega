@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { buildTrackedWorktreeAddArgv } from '../recipe/tracked-worktree-add.ts'
 import { changeRecipeDatabaseName, observedChangeWorktree } from './worktree-create.ts'
 
@@ -40,4 +43,20 @@ test('worktree observation reads the lock reason at the expected path', () => {
       '/repo/.claude/worktrees/orch-change',
     ),
   ).toEqual({ branch: 'DEV-2908-work', locked: true, lockReason: 'demo change e2' })
+})
+
+test('worktree observation finds a tree recorded through a symlinked path', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'observed-change-')))
+  try {
+    mkdirSync(join(root, 'real', 'orch-change'), { recursive: true })
+    symlinkSync(join(root, 'real'), join(root, 'alias'))
+    expect(
+      observedChangeWorktree(
+        `worktree ${join(root, 'real', 'orch-change')}\nHEAD abc\nbranch refs/heads/DEV-2909-work\nlocked demo change e2\n\n`,
+        join(root, 'alias', 'orch-change'),
+      ),
+    ).toEqual({ branch: 'DEV-2909-work', locked: true, lockReason: 'demo change e2' })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

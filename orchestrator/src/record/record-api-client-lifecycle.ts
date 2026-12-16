@@ -5,6 +5,7 @@ import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
   LifecycleChangeRecord,
+  LifecycleClaimRecord,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
@@ -12,6 +13,7 @@ import type {
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
   LIFECYCLE_CHANGES_PAGE_LIMIT,
+  LIFECYCLE_CLAIMS_PAGE_LIMIT,
   LIFECYCLE_RESOURCES_PAGE_LIMIT,
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordClientRequest, RecordWriteDestination } from './record-api-client-paths.ts'
@@ -39,6 +41,10 @@ export type RecordLifecycleClient = {
     input: { changeId: string; after?: string },
     destination: RecordWriteDestination,
   ): Promise<Page<LifecycleResourceRecord>>
+  listLifecycleClaims(
+    input: { resourceId: string; after?: string },
+    destination: RecordWriteDestination,
+  ): Promise<Page<LifecycleClaimRecord>>
   takeLifecycleLease(
     id: string,
     input: { session: string; machine: string; ttlSeconds: number },
@@ -69,6 +75,21 @@ export type RecordLifecycleClient = {
     input: Omit<LifecycleResourceObservationWrite, 'id'>,
     destination: RecordWriteDestination,
   ): Promise<LifecycleResourceRecord>
+  takeLifecycleClaim(
+    id: string,
+    input: {
+      holderKind: LifecycleClaimRecord['holderKind']
+      holderId: string
+      machine: string
+      liveUntil?: string | null
+    },
+    destination: RecordWriteDestination,
+  ): Promise<LifecycleClaimRecord>
+  clearLifecycleClaim(
+    id: string,
+    input: { machine: string },
+    destination: RecordWriteDestination,
+  ): Promise<LifecycleClaimRecord>
 }
 
 const destination = (value: RecordWriteDestination) => ({
@@ -110,6 +131,14 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
         destination(target),
       )
     },
+    listLifecycleClaims: (input, target) => {
+      const query = new URLSearchParams({ limit: String(LIFECYCLE_CLAIMS_PAGE_LIMIT) })
+      if (input.after) query.set('after', input.after)
+      return request(
+        `/v1/lifecycle/resources/${encodeURIComponent(input.resourceId)}/claims?${query}`,
+        destination(target),
+      )
+    },
     takeLifecycleLease: (id, input, target) =>
       request(`/v1/lifecycle/changes/${encodeURIComponent(id)}/lease`, {
         method: 'POST',
@@ -142,6 +171,23 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
       }),
     writeLifecycleResourceObservation: (id, input, target) =>
       request(`/v1/lifecycle/resources/${encodeURIComponent(id)}/observation`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        ...destination(target),
+      }),
+    takeLifecycleClaim: (id, input, target) =>
+      request(`/v1/lifecycle/resources/${encodeURIComponent(id)}/claims`, {
+        method: 'POST',
+        body: JSON.stringify({
+          holder_kind: input.holderKind,
+          holder_id: input.holderId,
+          machine: input.machine,
+          live_until: input.liveUntil,
+        }),
+        ...destination(target),
+      }),
+    clearLifecycleClaim: (id, input, target) =>
+      request(`/v1/lifecycle/claims/${encodeURIComponent(id)}/clear`, {
         method: 'POST',
         body: JSON.stringify(input),
         ...destination(target),

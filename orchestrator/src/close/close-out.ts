@@ -11,6 +11,7 @@ import { restoreBranch } from '../branch/branch-ref-guard.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
 import { gitContext, targetGitEnvironment } from '../git/git-environment.ts'
 import * as idleKill from '../idle-kill.ts'
+import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import {
   projectLockState,
   reclaimStaleProjectLock,
@@ -49,10 +50,11 @@ import {
   successfulReleaseResult,
 } from './absent-tree-close-out.ts'
 import { adoptedTreeCloseOutDecision } from './close-out-adoption.ts'
+import { releaseChangeTreeBeforeCloseOut } from './close-out-change-tree.ts'
 import { withCloseOutLease } from './close-out-lease.ts'
+import type { CloseOutOptions, CloseOutPreparedOptions } from './close-out-options.ts'
 import {
   type CloseOutPreparation,
-  type CloseOutTaskFlowClient,
   conversationRootAndWorktree,
   prepareCloseOut,
   prepareCursorWorktreeClear,
@@ -102,20 +104,6 @@ export type { CloseOutResult } from './close-out-report.ts'
 
 const CONVERSATION_IDS_SQL =
   'SELECT record_id FROM run WHERE record_id=? OR parent_run_record_id=? ORDER BY number'
-
-type CloseOutOptions = {
-  intent: CloseOutIntent
-  dryRun?: boolean
-  lockTimeoutMs?: number
-  extraPids?: number[]
-  pgid?: number | null
-  closeOutLeaseHeld?: boolean
-  taskFlowClient?: CloseOutTaskFlowClient
-}
-
-type CloseOutPreparedOptions = CloseOutOptions & {
-  cursorWorktrees: CloseOutPreparation['cursorWorktrees']
-}
 
 type CloseOutAttemptResult = PreparedTreeNamingResult
 
@@ -167,7 +155,9 @@ export async function releaseRunFailoverAttempts(runId: string): Promise<CloseOu
   const results: CloseOutResult[] = []
   for (const id of attempts.reverse()) {
     clearConversationKeepTreeHold(id)
-    results.push(await closeOutRun(id, { intent: 'terminal' }))
+    results.push(
+      await closeOutRun(id, { intent: 'terminal', releaseChangeTree: releaseChangeTreeByPath }),
+    )
   }
   return results
 }
@@ -1013,6 +1003,12 @@ export async function closeOutRun(
   runId: string,
   options: CloseOutOptions,
 ): Promise<CloseOutResult> {
+  const changeTree = await releaseChangeTreeBeforeCloseOut({
+    runId,
+    dryRun: Boolean(options.dryRun),
+    release: options.releaseChangeTree,
+  })
+  if (changeTree) return changeTree
   const preparation = await prepareCloseOut(options.taskFlowClient)
   const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
   const { questionRootIds, ...preparedResult } = closeOutRunPrepared(runId, options, preparation)
@@ -1047,9 +1043,10 @@ export function closeOutRunPrepared(
 export async function reclaimTerminalTree(
   runId: string,
   _worktree: Worktree,
-  extraPids: number[] = [],
-  pgid: number | null = null,
-  closeOutLeaseHeld = false,
+  extraPids: number[],
+  pgid: number | null,
+  closeOutLeaseHeld: boolean,
+  releaseChangeTree: CloseOutOptions['releaseChangeTree'],
 ): Promise<void> {
   try {
     const result = await closeOutRun(runId, {
@@ -1057,6 +1054,7 @@ export async function reclaimTerminalTree(
       extraPids,
       pgid,
       closeOutLeaseHeld,
+      releaseChangeTree,
     })
     if (result.outcome !== 'released' && result.outcome !== 'absent') {
       console.error(`orch: close-out ${result.outcome} worktree for run ${runId}: ${result.detail}`)

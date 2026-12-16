@@ -29,6 +29,7 @@ import {
   removeBranch,
   removeFor,
   removeReadOnlyDirectory,
+  teardownChangeTreeChildren,
 } from './worktree-remove.ts'
 
 const directories: string[] = []
@@ -432,6 +433,53 @@ branch refs/heads/DEV-1470-guard
 
     expect(outcome).toEqual({ removed: true, detail: `${path} was already gone` })
     expect(readFileSync(git.log, 'utf8')).not.toContain('branch -D DEV-668-test')
+  })
+
+  test('an adopted change-tree orphan with no run row still tears down its recipe', () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), 'orch-remove-orphan-'))
+    const path = join(repoRoot, 'orphan-tree')
+    const marker = join(repoRoot, 'torn-down')
+    mkdirSync(path)
+    directories.push(repoRoot)
+    git(['init', '--initial-branch=main'], repoRoot)
+    git(
+      [
+        '-c',
+        'user.name=Orch Test',
+        '-c',
+        'user.email=orch@example.invalid',
+        'commit',
+        '--allow-empty',
+        '-m',
+        'base',
+      ],
+      repoRoot,
+    )
+    upsertProject({
+      recordId: newRecordId(),
+      name: `orphan-teardown-${Date.now()}`,
+      path: repoRoot,
+      settings: {
+        worktree: {
+          recipe: { stop: `touch '${marker}'` },
+        },
+      },
+    })
+
+    expect(
+      teardownChangeTreeChildren({
+        worktree: {
+          path,
+          branch: 'DEV-2909-orphan',
+          base: 'base',
+          repoRoot,
+          source: 'recipe',
+          mintedBranch: 'DEV-2909-orphan',
+        },
+        changeId: 'change-without-a-run',
+      }),
+    ).toEqual({ ok: true })
+    expect(existsSync(marker)).toBeTrue()
   })
 
   test('a case peer prevents the project remover from running when the exact branch is absent', () => {

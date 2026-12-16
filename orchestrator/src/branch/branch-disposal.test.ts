@@ -12,12 +12,42 @@ import {
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import {
+  archiveBranchDisposal,
   composeBranchDisposalRefusal,
   composeContentLandedProofRefusal,
   disposeBranch,
   observeDisposalContentLanded,
 } from './branch-disposal.ts'
 import type { taskBranchContentLanded } from './task-branch.ts'
+
+test('change release archives through the migrated branch-disposal store', () => {
+  const repository = gitRepository('change-release-archive')
+  const project = `change-release-archive-${crypto.randomUUID()}`
+  const priorSession = process.env.CLAUDE_CODE_SESSION_ID
+  try {
+    process.env.CLAUDE_CODE_SESSION_ID = 'change-release-test'
+    git(repository, 'config', 'user.name', 'Fixture')
+    git(repository, 'config', 'user.email', 'fixture@example.com')
+    addProject(project, repository)
+    const tip = git(repository, 'rev-parse', 'HEAD')
+    const result = archiveBranchDisposal({
+      projectName: project,
+      branch: 'main',
+      tip,
+      taskKey: 'DEV-2909',
+      reason: 'change-release',
+      note: 'change tree release',
+    })
+    expect(git(repository, 'rev-parse', result.archiveRef)).toBe(tip)
+    expect(
+      db().query('SELECT reason FROM branch_disposal WHERE record_id=?').get(result.recordId),
+    ).toEqual({ reason: 'change-release' })
+  } finally {
+    if (priorSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID
+    else process.env.CLAUDE_CODE_SESSION_ID = priorSession
+    removeGitRepository(repository)
+  }
+})
 
 test('content-landed disposal proof uses the fetched landing branch, never local trunk', () => {
   const observed: Parameters<typeof taskBranchContentLanded>[0][] = []

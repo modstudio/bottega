@@ -17,6 +17,7 @@ import { expireUnjudgedRun, unjudgedRuns } from '../evidence/unjudged-expiry.ts'
 import { shouldSweepHookTree } from '../hook-tree/hook-tree.ts'
 import { pruneHostedCallOutcomes } from '../hosted-call-outcome.ts'
 import { observeLandingTreeRelease } from '../landing-tree/release-observation.ts'
+import { releaseChangeTreeByPath as releaseChangeTree } from '../lifecycle/reconciler-adapter.ts'
 import { pruneMonitorRows } from '../monitor/monitor-retention.ts'
 import {
   isProjectRepository,
@@ -758,10 +759,7 @@ async function sweepRecordedRow(
     )
     return
   }
-  const closed = await closeOutRun(r.record_id, {
-    intent: 'sweep',
-    dryRun: dry,
-  })
+  const closed = await closeOutRun(r.record_id, { intent: 'sweep', dryRun: dry, releaseChangeTree })
   const closeRuling = decideRecordedRunCloseOut({
     dry,
     outcome: closed.outcome,

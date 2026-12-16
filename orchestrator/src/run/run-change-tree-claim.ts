@@ -5,6 +5,7 @@ import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.
 import { db, sessionId } from '../database/db.ts'
 import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
+import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
@@ -37,6 +38,21 @@ export const changeTreeClaimProject = (
   project: Project | null,
 ): Project | null =>
   writesJob && project?.settings.worktree?.create_through_change ? project : null
+
+export function assertClaimBranchHasNoAliveOwner(input: {
+  writesJob: boolean
+  project: Project | null
+  branch: string | undefined
+  conversationRootId: string | null
+  projectId: string | null
+}): void {
+  if (changeTreeClaimProject(input.writesJob, input.project)) return
+  assertBranchHasNoAliveOwner({
+    branch: input.branch,
+    conversationRootId: input.conversationRootId,
+    projectId: input.projectId,
+  })
+}
 
 export async function chooseRunTree<T>(
   project: Project | null,
@@ -185,39 +201,42 @@ export async function claimRunChangeTree(input: {
     landingBranch: input.project.settings.trunk ?? 'main',
   })
   const state = { worktree: null as Worktree | null }
-  assertBranchHasNoAliveOwner({
-    branch: identity.branch,
-    conversationRootId: input.conversationRootId,
-    projectId: input.runProjectId,
-  })
   input.prepareBranch()
-  await createChangeTree({
-    change,
-    identity,
-    session: ownerSession,
+  await claimChangeTreeAttempt({
+    service,
+    changeId: change.id,
+    holderId: input.runId,
     machine: ownerMachine,
-    existingBranch: input.existingBranch,
-    ports: changeTreeCreatePorts({
-      repoRoot: input.repoRoot,
-      runId: input.runId,
-      tool: input.tool,
-      change,
-      ownerSession,
-      destination,
-      service,
-      identity,
-      state,
-      resolveBase: () =>
-        resolveChangeTreeBase({
+    destination,
+    createTree: () =>
+      createChangeTree({
+        change,
+        identity,
+        session: ownerSession,
+        machine: ownerMachine,
+        existingBranch: input.existingBranch,
+        ports: changeTreeCreatePorts({
           repoRoot: input.repoRoot,
-          decision,
-          resolve: (ref) => resolveBase(input.repoRoot, ref),
+          runId: input.runId,
+          tool: input.tool,
+          change,
+          ownerSession,
+          destination,
+          service,
+          identity,
+          state,
+          resolveBase: () =>
+            resolveChangeTreeBase({
+              repoRoot: input.repoRoot,
+              decision,
+              resolve: (ref) => resolveBase(input.repoRoot, ref),
+            }),
+          fallbackBase: () => resolveBase(identity.path, 'HEAD'),
+          record: input.record,
+          recordRecipeResource: input.recordRecipeResource,
+          claimRecipePort: input.claimRecipePort,
         }),
-      fallbackBase: () => resolveBase(identity.path, 'HEAD'),
-      record: input.record,
-      recordRecipeResource: input.recordRecipeResource,
-      claimRecipePort: input.claimRecipePort,
-    }),
+      }),
   })
   if (!state.worktree) throw new Error('change-owned worktree was not provisioned')
   return { changeId: change.id, worktree: state.worktree }

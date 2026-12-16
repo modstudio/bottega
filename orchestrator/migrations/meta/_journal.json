@@ -1946,6 +1946,14 @@
       "tag": "0252_question_answer_override_code",
       "breakpoints": true,
       "compatibility": "additive"
+    },
+    {
+      "idx": 253,
+      "version": "6",
+      "when": 1794758400027,
+      "tag": "0253_branch_disposal_change_release",
+      "breakpoints": true,
+      "compatibility": "fenced"
     }
   ]
 }
