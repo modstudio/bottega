@@ -11,7 +11,7 @@ import { branchesReport, pruneBranch } from '../branch/branches.ts'
 import { observeTaskStatus } from '../branch/task-status-observation.ts'
 import { reconcileAbsentClaims } from '../cleanup/claim-reconciliation.ts'
 import type { CleanupPresentation } from '../cleanup/cleanup.ts'
-import { closeOutRun } from '../close/close-out.ts'
+import type { closeOutRun } from '../close/close-out.ts'
 import { annotateHeldLandingInFlight } from '../close/close-out-in-flight.ts'
 import { type HeldTreeJson, heldTreeFromError, heldTreeJson } from '../close/close-out-report.ts'
 import { sessionId as callingSessionId, db, writableDb, writeTransaction } from '../database/db.ts'
@@ -36,11 +36,11 @@ import {
   HEARTBEAT_REQUIRED_REFUSAL_CODE,
   heartbeatRequirementDecision,
 } from './heartbeat-requirement-decision.ts'
-import { releaseSessionCursors } from './session-close-out-cursors.ts'
 import {
   closeOutSessionChangeTree,
   reportedSessionChangeTreeKeep,
 } from './session-change-tree-release.ts'
+import { releaseSessionCursors } from './session-close-out-cursors.ts'
 import {
   classifySessionCloseOut,
   classifyUnreadableProject,

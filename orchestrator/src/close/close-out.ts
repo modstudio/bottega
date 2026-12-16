@@ -49,10 +49,10 @@ import {
   successfulReleaseResult,
 } from './absent-tree-close-out.ts'
 import { adoptedTreeCloseOutDecision } from './close-out-adoption.ts'
+import { releaseChangeTreeBeforeCloseOut } from './close-out-change-tree.ts'
 import { withCloseOutLease } from './close-out-lease.ts'
+import type { CloseOutOptions, CloseOutPreparedOptions } from './close-out-options.ts'
 import {
-  type CloseOutPreparation,
-  type CloseOutTaskFlowClient,
   conversationRootAndWorktree,
   prepareCloseOut,
   prepareCursorWorktreeClear,
@@ -95,32 +95,13 @@ import {
   retainedRefForRun,
 } from './retained-branch.ts'
 import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
-import {
-  type ReleaseChangeTree,
-  releaseChangeTreeBeforeCloseOut,
-} from './close-out-change-tree.ts'
-import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
+import { closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
 
 export type { CloseOutResult } from './close-out-report.ts'
 
 const CONVERSATION_IDS_SQL =
   'SELECT record_id FROM run WHERE record_id=? OR parent_run_record_id=? ORDER BY number'
-
-type CloseOutOptions = {
-  intent: CloseOutIntent
-  dryRun?: boolean
-  lockTimeoutMs?: number
-  extraPids?: number[]
-  pgid?: number | null
-  closeOutLeaseHeld?: boolean
-  taskFlowClient?: CloseOutTaskFlowClient
-  releaseChangeTree?: ReleaseChangeTree
-}
-
-type CloseOutPreparedOptions = CloseOutOptions & {
-  cursorWorktrees: CloseOutPreparation['cursorWorktrees']
-}
 
 type CloseOutAttemptResult = PreparedTreeNamingResult
 
@@ -1061,6 +1042,7 @@ export async function reclaimTerminalTree(
   extraPids: number[] = [],
   pgid: number | null = null,
   closeOutLeaseHeld = false,
+  releaseChangeTree?: CloseOutOptions['releaseChangeTree'],
 ): Promise<void> {
   try {
     const result = await closeOutRun(runId, {
@@ -1068,6 +1050,7 @@ export async function reclaimTerminalTree(
       extraPids,
       pgid,
       closeOutLeaseHeld,
+      releaseChangeTree,
     })
     if (result.outcome !== 'released' && result.outcome !== 'absent') {
       console.error(`orch: close-out ${result.outcome} worktree for run ${runId}: ${result.detail}`)

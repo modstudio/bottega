@@ -1,5 +1,15 @@
 import { expect, test } from 'bun:test'
-import { decideBranchDisposal, disposalTaskState } from './branch-disposal-decision.ts'
+import {
+  BRANCH_DISPOSAL_REASONS,
+  BRANCH_DISPOSAL_RECORD_REASONS,
+  decideBranchDisposal,
+  disposalTaskState,
+} from './branch-disposal-decision.ts'
+
+test('change-release is record-only and cannot be supplied to the disposal verb', () => {
+  expect(BRANCH_DISPOSAL_RECORD_REASONS).toContain('change-release')
+  expect(BRANCH_DISPOSAL_REASONS).not.toContain('change-release' as never)
+})
 
 const facts = (overrides: Partial<Parameters<typeof decideBranchDisposal>[0]> = {}) => ({
   runMinted: true,

@@ -65,7 +65,7 @@ test('named project paths do not hold a terminal run worktree', async () => {
   expect(namedProjectTreePaths(project, await openCursorWorktrees())).toEqual(new Set())
 })
 
-// Lifecycle classes A, A1.1, C1, C2 · bottega#2971 #2880 #3012 #3049 #3201 #3232 · flips in slice 4
+// Lifecycle classes A, A1.1, C1, C2 · bottega#2971 #2880 #3012 #3049 #3201 #3232 · removed in slice 8 with the legacy path; the change-tree case passes in lifecycle/may-release.test.ts:an open cursor and terminal run do not deadlock a change-tree release
 test.failing("an open cursor's claim and a terminal run's ownership do not deadlock tree open against run close-out", async () => {
   const project = `deadlock-project-${newRecordId()}`
   const worktree = tree()

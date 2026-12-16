@@ -269,6 +269,21 @@ function recordClaimAttachmentWarnings(runId: string, warnings: readonly string[
   for (const warning of warnings) recordRunWarning(runId, warning)
 }
 
+function assertClaimBranchHasNoAliveOwner(input: {
+  writesJob: boolean
+  project: ReturnType<typeof projectAt>
+  branch: string | undefined
+  conversationRootId: string | null
+  projectId: string | null
+}): void {
+  if (changeTreeClaimProject(input.writesJob, input.project)) return
+  assertBranchHasNoAliveOwner({
+    branch: input.branch,
+    conversationRootId: input.conversationRootId,
+    projectId: input.projectId,
+  })
+}
+
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: the claim coordinator preserves one ordered ownership transaction
 export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
   let {
@@ -389,12 +404,13 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
     refusalMessage: heldLandingTreeRefusal,
   })
   const existingBranch = resumePlan?.branch ?? resolvedTaskBranch?.branch
-  if (!changeTreeClaimProject(writesJob, callerProject))
-    assertBranchHasNoAliveOwner({
-      branch: existingBranch,
-      conversationRootId: resumePlan?.rootId ?? null,
-      projectId: runProjectRecordId,
-    })
+  assertClaimBranchHasNoAliveOwner({
+    writesJob,
+    project: callerProject,
+    branch: existingBranch,
+    conversationRootId: resumePlan?.rootId ?? null,
+    projectId: runProjectRecordId,
+  })
   const claimedCwd = repoJob ? null : callerCwd
   const initiallyRecordedBranch = recordedBranch(repoJob ? null : branchOf(callerCwd))
   const identity = claimIdentity(opts.resume)

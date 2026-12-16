@@ -2,6 +2,33 @@ import type { ArchitectureModule } from './architecture.ts'
 
 export const lifecycleModules: ArchitectureModule[] = [
   {
+    file: 'orchestrator/src/close/close-out-change-tree.ts',
+    allowed: ['orchestrator/src/database/db.ts', 'orchestrator/src/close/close-out-report.ts'],
+  },
+  {
+    file: 'orchestrator/src/close/close-out-options.ts',
+    allowed: [
+      'orchestrator/src/close/close-out-change-tree.ts',
+      'orchestrator/src/close/close-out-preparation.ts',
+      'orchestrator/src/close/tree-keep-decision.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/session/session-change-tree-release.ts',
+    allowed: [
+      'orchestrator/src/close/close-out.ts',
+      'orchestrator/src/lifecycle/reconciler-adapter.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/run/run-change-tree-release.ts',
+    allowed: [
+      'orchestrator/src/close/close-out.ts',
+      'orchestrator/src/lifecycle/reconciler-adapter.ts',
+      'orchestrator/src/worktree/worktree-types.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/tree-identity.ts',
     allowed: ['node:path', 'shared/brand.ts', 'shared/lifecycle-contract.ts'],
   },
@@ -38,6 +65,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'node:fs',
       'node:path',
+      'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/branch/branch-disposal.ts',
       'orchestrator/src/database/db.ts',
@@ -57,6 +85,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/lifecycle/may-release.ts',
       'orchestrator/src/lifecycle/reconciler.ts',
+      'orchestrator/src/lifecycle/tree-identity.ts',
     ],
   },
   {

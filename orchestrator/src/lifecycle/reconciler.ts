@@ -66,10 +66,18 @@ async function liveAttemptClaims(
 export async function reconcileChangeTrees(input: {
   machine: string
   ports: ReconcilerPorts
+  startedAt?: number
+  initialReports?: ReconcilePassResult['reports']
 }): Promise<ReconcilePassResult> {
-  const started = performance.now()
-  const outcomes: Record<string, number> = {}
-  const reports: ReconcilePassResult['reports'] = []
+  const started = input.startedAt ?? performance.now()
+  const reports: ReconcilePassResult['reports'] = [...(input.initialReports ?? [])]
+  const outcomes: Record<string, number> = reports.reduce<Record<string, number>>(
+    (counts, report) => {
+      increment(counts, report.kind)
+      return counts
+    },
+    {},
+  )
   let cwdScanMs = 0
   for (const row of await input.ports.listTrees()) {
     const claims = await liveAttemptClaims(await input.ports.listClaims(row.tree.id), input.ports)

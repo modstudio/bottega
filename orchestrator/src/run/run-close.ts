@@ -8,7 +8,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { AGENTS } from '../agent/agent-registry.ts'
 import { providerCredentialRoutingAt } from '../agent/provider-credential-routing.ts'
-import { reclaimTerminalTree } from '../close/close-out.ts'
 import type { WorkerReply } from '../contract/contract.ts'
 import { db } from '../database/db.ts'
 import {
@@ -46,6 +45,7 @@ import type { Changes } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { closeRunChainQuestions, QUESTION_CLOSE_CHAIN_TERMINAL } from './question-close.ts'
 import { selectAgentWithCapacityEvents } from './run-agent-capacity.ts'
+import { reclaimTerminalChangeTree } from './run-change-tree-release.ts'
 import { terminateRunProcesses } from './run-process.ts'
 import type { RenewTaskClaim } from './run-task-claim-renewal.ts'
 import type { RunResult } from './run-types.ts'
@@ -491,7 +491,13 @@ export async function closeRun(input: CloseInput): Promise<RunResult> {
         // this completed attempt before returning into it, otherwise this
         // frame never reaches the ordinary terminal reclaim below.
         if (artifactsPersisted && worktree && reclaimsTreeByDefault(opts.job))
-          await reclaimTerminalTree(claim.id, worktree, terminalTreePids, terminalTreePgid, true)
+          await reclaimTerminalChangeTree(
+            claim.id,
+            worktree,
+            terminalTreePids,
+            terminalTreePgid,
+            true,
+          )
         return await dispatchFailoverSuccessor(
           run,
           {
@@ -569,7 +575,7 @@ export async function closeRun(input: CloseInput): Promise<RunResult> {
     status !== 'running' &&
     status !== 'stopped'
   ) {
-    await reclaimTerminalTree(claim.id, worktree, terminalTreePids, terminalTreePgid, true)
+    await reclaimTerminalChangeTree(claim.id, worktree, terminalTreePids, terminalTreePgid, true)
   }
 
   if (status === 'failed') {

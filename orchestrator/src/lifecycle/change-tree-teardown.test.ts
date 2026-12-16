@@ -148,7 +148,7 @@ test('an absent tree still finishes children, deletes its landed branch and reco
   expect(events).toEqual(['recheck', 'children', 'recheck', 'branch', 'absent'])
 })
 
-test('a clean unpushed-zero branch is deleted even when it was neither landed nor archived', async () => {
+test('#3025 C6 a clean unpushed-zero branch is deleted so the same name can be recreated', async () => {
   const events: string[] = []
   await teardownChangeTree({
     decision: { kind: 'release' },

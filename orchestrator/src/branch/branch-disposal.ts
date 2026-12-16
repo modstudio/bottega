@@ -18,6 +18,7 @@ import {
   type BranchDisposalReason,
   decideBranchDisposal,
   disposalTaskState,
+  type OperatorBranchDisposalReason,
 } from './branch-disposal-decision.ts'
 import { assertBranchRefMayBeCreated, assertBranchRefMayBeDeleted } from './branch-ref-guard.ts'
 import { settleDeletedBranch } from './branch-settlement.ts'
@@ -229,7 +230,7 @@ async function planBranchDisposal(input: {
     throw new Error('branch disposal target must be <project>:<branch>')
   const projectName = input.target.slice(0, separator)
   const branch = input.target.slice(separator + 1)
-  if (!BRANCH_DISPOSAL_REASONS.includes(input.reason as BranchDisposalReason))
+  if (!BRANCH_DISPOSAL_REASONS.includes(input.reason as OperatorBranchDisposalReason))
     throw new Error(`--reason must be ${BRANCH_DISPOSAL_REASONS.join(', ')}`)
   if (!input.note.trim()) throw new Error('--note must explain the disposal ruling')
   const actor = sessionId()
@@ -365,7 +366,7 @@ export function archiveBranchDisposal(input: {
   branch: string
   tip: string
   taskKey: string | null
-  reason: BranchDisposalReason
+  reason: Extract<BranchDisposalReason, 'change-release'>
   note: string
 }): BranchDisposalResult {
   const project = projectByName(input.projectName)

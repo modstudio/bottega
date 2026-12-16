@@ -3,7 +3,11 @@
 
 import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { LifecycleClaimRecord } from '../../../shared/lifecycle-contract.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type {
+  LifecycleChangeRecord,
+  LifecycleClaimRecord,
+} from '../../../shared/lifecycle-contract.ts'
 import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { sessionId, tryWriteContention } from '../database/db.ts'
 import { git, gitOk, gitRaw, worktreeListPorcelainZ } from '../git/git-environment.ts'
@@ -15,7 +19,7 @@ import { requireProjectRecordDestination } from '../record/record-project-destin
 import { processTableSnapshot, processWorkingDirectories } from '../resources/process-inventory.ts'
 import { ancestorChain } from '../resources/session-process-anchoring.ts'
 import { runLeaseState } from '../run/run-lease.ts'
-import { observedChangeWorktree } from '../worktree/worktree-create.ts'
+import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-create.ts'
 import {
   branchTip,
   removeBranch,
@@ -27,6 +31,7 @@ import { LiveClaimRemovalError, teardownChangeTree } from './change-tree-teardow
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { mayRelease, type ReleaseObservation } from './may-release.ts'
 import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
+import { parseChangeTreeLockReason } from './tree-identity.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
 type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
@@ -36,7 +41,86 @@ type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
   destination: Destination
 }
 
-const allProjects = () => [...projects(), ...projects({ retired: true })]
+export const changeTreeProjects = <T>(active: readonly T[], retired: readonly T[]): T[] => [
+  ...active,
+  ...retired,
+]
+
+const allProjects = () => changeTreeProjects(projects(), projects({ retired: true }))
+
+async function adoptOrphanFindings(input: {
+  service: LifecycleService
+  session: string
+  machine: string
+  selector?: string
+}): Promise<{ changeId: string; kind: string; reason: string }[]> {
+  const reports: { changeId: string; kind: string; reason: string }[] = []
+  const client = recordApiClient()
+  for (const project of allProjects()) {
+    if (!project.settings.worktree?.create_through_change) continue
+    const destination = {
+      destinationSpaceId: await requireProjectRecordDestination(
+        project.name,
+        project.settings,
+        client,
+      ),
+    }
+    const changes: LifecycleChangeRecord[] = []
+    let after: string | undefined
+    do {
+      const page = await input.service.list({ projectId: project.recordId, after }, destination)
+      changes.push(...page.items)
+      after = page.nextCursor ?? undefined
+    } while (after)
+    const byId = new Map(changes.map((change) => [change.id, change]))
+    for (const found of observedChangeWorktrees(worktreeListPorcelainZ(project.path))) {
+      if (!found.locked) continue
+      const owner = parseChangeTreeLockReason(found.lockReason)
+      if (!owner) continue
+      const change = byId.get(owner.changeId)
+      if (input.selector && owner.changeId !== input.selector && change?.taskKey !== input.selector)
+        continue
+      if (!change) {
+        reports.push({
+          changeId: owner.changeId,
+          kind: 'stop',
+          reason: `unknown owner: locked worktree ${found.path} names no recorded change`,
+        })
+        continue
+      }
+      const resources = await input.service.resources({ changeId: change.id }, destination)
+      if (resources.some((resource) => resource.kind === 'tree')) continue
+      const lease = await input.service.takeLease(
+        change.id,
+        { session: input.session, machine: input.machine, ttlSeconds: 900 },
+        destination,
+      )
+      try {
+        await input.service.writeResourceIntent(
+          change.id,
+          {
+            session: input.session,
+            epoch: lease.epoch,
+            machine: input.machine,
+            kind: 'tree',
+            path: found.path,
+            branch: found.branch,
+            desired: change.outcome === null ? 'present' : 'released',
+            observed: 'present',
+          },
+          destination,
+        )
+      } finally {
+        await input.service.releaseLease(
+          change.id,
+          { session: input.session, epoch: lease.epoch },
+          destination,
+        )
+      }
+    }
+  }
+  return reports
+}
 
 async function projectChangeRows(input: {
   project: ReturnType<typeof allProjects>[number]
@@ -159,7 +243,7 @@ async function archive(row: Row): Promise<void> {
     branch: row.tree.branch,
     tip,
     taskKey: row.change.taskKey,
-    reason: 'throwaway',
+    reason: 'change-release',
     note: `change-tree release ${row.change.id}`,
   })
 }
@@ -239,10 +323,7 @@ function machineReconcilerPorts(input: {
           },
           archiveBranch: () => archive(row),
           refreshDecision: async () => {
-            const claims = await input.service.claims(
-              { resourceId: row.tree.id },
-              row.destination,
-            )
+            const claims = await input.service.claims({ resourceId: row.tree.id }, row.destination)
             const liveClaims = claims
               .filter(
                 (claim) =>
@@ -273,7 +354,21 @@ function machineReconcilerPorts(input: {
               ? { ok: true }
               : { ok: false, message: 'git worktree remove refused; unique work remains' }
           },
-          recordKeep: async () => {},
+          recordKeep: async (message) => {
+            await input.service.writeAttempt(
+              row.change.id,
+              {
+                session: input.ownerSession,
+                epoch: row.change.epoch,
+                stage: 'clean',
+                attempt: row.change.attempt,
+                status: 'waiting',
+                error: message,
+                remedy: `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${row.change.taskKey}`,
+              },
+              row.destination,
+            )
+          },
           deleteBranch: async () => {
             if (row.tree.branch) removeBranch(row.projectPath, row.tree.branch, tip)
           },
@@ -308,19 +403,29 @@ function machineReconcilerPorts(input: {
 export async function reconcileMachineChangeTrees(
   selector?: string,
 ): Promise<import('./reconciler.ts').ReconcilePassResult> {
+  const started = performance.now()
   const client = recordApiClient()
   const service = lifecycleService(client)
   const machine = machineId()
   const ownerSession = sessionId()
   if (!ownerSession) throw new Error('change reconciliation requires an active session identity')
+  const orphanReports = await adoptOrphanFindings({
+    service,
+    session: ownerSession,
+    machine,
+    selector,
+  })
   const rows: Row[] = []
   for (const row of await changeRows(selector))
     rows.push(await takeRowLease({ row, service, session: ownerSession, machine }))
   try {
-    return await reconcileChangeTrees({
+    const result = await reconcileChangeTrees({
       machine,
+      startedAt: started,
+      initialReports: orphanReports,
       ports: machineReconcilerPorts({ rows, service, machine, ownerSession }),
     })
+    return result
   } finally {
     for (const row of rows)
       await service.releaseLease(
@@ -389,30 +494,52 @@ export async function reclaimMachineChangeTree(selector: string): Promise<void> 
         ? `no change tree matches ${selector}`
         : `more than one change tree matches ${selector}; pass its change id`,
     )
-  const row = rows[0]!
+  let row = rows[0]!
   const machine = machineId()
   if (row.tree.machine !== machine)
     throw new Error(`change tree belongs to machine ${row.tree.machine}, not ${machine}`)
   const service = lifecycleService(recordApiClient())
-  const claims = await service.claims({ resourceId: row.tree.id }, row.destination)
-  const liveAttempts = claims.filter(
-    (claim) => claim.holderKind === 'attempt' && runLeaseState(claim.holderId) === 'held',
-  )
-  const observation = observe(row)
-  if (liveAttempts.length || observation.processIds.length)
-    throw new Error(
-      `change tree has live claims: ${[
-        ...liveAttempts.map((claim) => `attempt ${claim.holderId}`),
-        ...observation.processIds.map((pid) => `process ${pid}`),
-      ].join(', ')}`,
+  const ownerSession = sessionId()
+  if (!ownerSession) throw new Error('change tree reclaim requires an active session identity')
+  row = await takeRowLease({ row, service, session: ownerSession, machine })
+  try {
+    const claims = await service.claims({ resourceId: row.tree.id }, row.destination)
+    const liveAttempts = claims.filter(
+      (claim) => claim.holderKind === 'attempt' && runLeaseState(claim.holderId) === 'held',
     )
-  const childResult = teardownChangeTreeChildren({
-    worktree: worktree(row),
-    changeId: row.change.id,
-  })
-  if (!childResult.ok) throw new Error(`${childResult.step}: ${childResult.detail}`)
-  if (!observation.landed) await archive(row)
-  git(['worktree', 'remove', '-f', '-f', row.tree.path!], row.projectPath)
-  if (row.tree.branch)
-    removeBranch(row.projectPath, row.tree.branch, branchTip(row.projectPath, row.tree.branch))
+    const observation = observe(row)
+    if (liveAttempts.length || observation.processIds.length)
+      throw new Error(
+        `change tree has live claims: ${[
+          ...liveAttempts.map((claim) => `attempt ${claim.holderId}`),
+          ...observation.processIds.map((pid) => `process ${pid}`),
+        ].join(', ')}`,
+      )
+    const childResult = teardownChangeTreeChildren({
+      worktree: worktree(row),
+      changeId: row.change.id,
+    })
+    if (!childResult.ok) throw new Error(`${childResult.step}: ${childResult.detail}`)
+    if (!observation.landed) await archive(row)
+    git(['worktree', 'remove', '-f', '-f', row.tree.path!], row.projectPath)
+    if (row.tree.branch)
+      removeBranch(row.projectPath, row.tree.branch, branchTip(row.projectPath, row.tree.branch))
+    await service.writeResourceObservation(
+      row.tree.id,
+      {
+        session: ownerSession,
+        epoch: row.change.epoch,
+        machine,
+        observed: 'absent',
+        desired: 'released',
+      },
+      row.destination,
+    )
+  } finally {
+    await service.releaseLease(
+      row.change.id,
+      { session: ownerSession, epoch: row.change.epoch },
+      row.destination,
+    )
+  }
 }

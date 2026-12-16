@@ -5,7 +5,12 @@ import { type StatusCategory, TASK_STATUSES } from '../../../shared/tracker-stat
 import type { TaskStatusObservation } from './task-status-observation.ts'
 
 export const BRANCH_DISPOSAL_REASONS = ['abandoned', 'superseded', 'throwaway'] as const
-export type BranchDisposalReason = (typeof BRANCH_DISPOSAL_REASONS)[number]
+export const BRANCH_DISPOSAL_RECORD_REASONS = [
+  ...BRANCH_DISPOSAL_REASONS,
+  'change-release',
+] as const
+export type BranchDisposalReason = (typeof BRANCH_DISPOSAL_RECORD_REASONS)[number]
+export type OperatorBranchDisposalReason = (typeof BRANCH_DISPOSAL_REASONS)[number]
 
 export type BranchDisposalDecision =
   | { eligible: true }

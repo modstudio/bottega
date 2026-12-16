@@ -129,7 +129,7 @@ test('checkpoint commits a fresh untracked file', () => {
   }
 })
 
-// Lifecycle class C5 · bottega#3412 · flips in slice 4
+// Lifecycle class C5 · bottega#3412 · removed in slice 8 with the legacy path; the change-tree case passes below in: a released change tree cannot receive another checkpoint
 test.failing('a checkpointer stops writing once its run is closed out', () => {
   const { database, repository, runId } = fixture('closed-run')
   try {
@@ -139,6 +139,25 @@ test.failing('a checkpointer stops writing once its run is closed out', () => {
 
     expect(checkpoint(database, repository, runId).created).toBe(false)
     expect(git(['rev-parse', 'HEAD'], repository)).toBe(head)
+  } finally {
+    database.close()
+  }
+})
+
+test('a released change tree cannot receive another checkpoint', () => {
+  const { database, repository, runId } = fixture('released-change-tree')
+  try {
+    writeFileSync(join(repository, 'tracked.ts'), 'export const tracked = false\n')
+    rmSync(repository, { recursive: true })
+
+    expect(checkpoint(database, repository, runId).created).toBe(false)
+    expect(
+      database
+        .query<{ count: number }, [string]>(
+          'SELECT count(*) count FROM run_checkpoint WHERE run_record_id=?',
+        )
+        .get(runId)?.count,
+    ).toBe(0)
   } finally {
     database.close()
   }

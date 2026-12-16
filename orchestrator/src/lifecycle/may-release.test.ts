@@ -123,4 +123,18 @@ describe('mayRelease', () => {
   test('releases a landed clean tree', () => {
     expect(decide()).toEqual({ kind: 'release' })
   })
+
+  test('#2587 a landed release does not name a refusal verb', () => {
+    expect(decide()).toEqual({ kind: 'release' })
+  })
+
+  test('C2 the lifecycle row change is the only ownership authority', () => {
+    expect(
+      decide({ observation: { ...observed, lockReason: `${PLATFORM_SLUG} change-id e99` } }),
+    ).toEqual({ kind: 'release' })
+  })
+
+  test('an open cursor and terminal run do not deadlock a change-tree release', () => {
+    expect(decide({ liveClaims: [] })).toEqual({ kind: 'release' })
+  })
 })
