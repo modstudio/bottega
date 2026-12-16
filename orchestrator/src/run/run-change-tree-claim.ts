@@ -28,6 +28,7 @@ import type {
 } from '../worktree/worktree-create.ts'
 import { removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
+import { runLeaseState } from './run-lease.ts'
 import { restoreResumeIfNeeded } from './run-resume-claim.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
 
@@ -183,6 +184,21 @@ export async function claimRunChangeTree(input: {
       realpathOrSpelled(input.callerCwd) === realpathOrSpelled(input.project.path),
     landingBranch: input.project.settings.trunk ?? 'main',
   })
+  const recordedTree = (await service.resources({ changeId: change.id }, destination)).find(
+    (resource) => resource.kind === 'tree',
+  )
+  if (recordedTree) {
+    const live = (await service.claims({ resourceId: recordedTree.id }, destination)).filter(
+      (claim) =>
+        claim.holderKind === 'attempt' &&
+        claim.holderId !== input.runId &&
+        runLeaseState(claim.holderId) === 'held',
+    )
+    if (live.length)
+      throw new Error(
+        `change tree has live attempt claim${live.length === 1 ? '' : 's'} ${live.map((claim) => claim.holderId).join(', ')}`,
+      )
+  }
   const state = { worktree: null as Worktree | null }
   input.prepareBranch()
   const treeResource = await createChangeTree({

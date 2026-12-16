@@ -389,11 +389,12 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
     refusalMessage: heldLandingTreeRefusal,
   })
   const existingBranch = resumePlan?.branch ?? resolvedTaskBranch?.branch
-  assertBranchHasNoAliveOwner({
-    branch: existingBranch,
-    conversationRootId: resumePlan?.rootId ?? null,
-    projectId: runProjectRecordId,
-  })
+  if (!changeTreeClaimProject(writesJob, callerProject))
+    assertBranchHasNoAliveOwner({
+      branch: existingBranch,
+      conversationRootId: resumePlan?.rootId ?? null,
+      projectId: runProjectRecordId,
+    })
   const claimedCwd = repoJob ? null : callerCwd
   const initiallyRecordedBranch = recordedBranch(repoJob ? null : branchOf(callerCwd))
   const identity = claimIdentity(opts.resume)

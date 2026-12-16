@@ -26,6 +26,7 @@ import {
 import { worktreePathSpellings } from '../resources/resource-ownership.ts'
 import { assertBranchHasNoAliveOwner } from '../run/branch-owner-guard.ts'
 import { continuationBranchPlan, resumeTreePlan } from '../run/resume-tree.ts'
+import { runLeaseState } from '../run/run-lease.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { prepareResumeBranchIfNeeded } from '../run/run-resume-claim.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
@@ -342,6 +343,21 @@ async function createChangeOwnedLandingTree(
     path: input.project.path,
     branchTemplate: input.tool?.branch,
   })
+  const recordedTree = (await service.resources({ changeId: change.id }, destination)).find(
+    (resource) => resource.kind === 'tree',
+  )
+  if (recordedTree) {
+    const live = (await service.claims({ resourceId: recordedTree.id }, destination)).filter(
+      (claim) =>
+        claim.holderKind === 'attempt' &&
+        claim.holderId !== input.runRecordId &&
+        runLeaseState(claim.holderId) === 'held',
+    )
+    if (live.length)
+      throw new Error(
+        `change tree has live attempt claim${live.length === 1 ? '' : 's'} ${live.map((claim) => claim.holderId).join(', ')}`,
+      )
+  }
   const state = { worktree: null as Worktree | null }
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
   const treeResource = await createChangeTree({

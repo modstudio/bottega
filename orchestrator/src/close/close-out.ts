@@ -95,6 +95,10 @@ import {
   retainedRefForRun,
 } from './retained-branch.ts'
 import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
+import {
+  type ReleaseChangeTree,
+  releaseChangeTreeBeforeCloseOut,
+} from './close-out-change-tree.ts'
 import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
 
@@ -111,10 +115,7 @@ type CloseOutOptions = {
   pgid?: number | null
   closeOutLeaseHeld?: boolean
   taskFlowClient?: CloseOutTaskFlowClient
-  releaseChangeTree?: (input: { path: string; holderId: string }) => Promise<{
-    matched: boolean
-    result?: { reports: { kind: string; reason?: string }[] }
-  }>
+  releaseChangeTree?: ReleaseChangeTree
 }
 
 type CloseOutPreparedOptions = CloseOutOptions & {
@@ -1017,25 +1018,12 @@ export async function closeOutRun(
   runId: string,
   options: CloseOutOptions,
 ): Promise<CloseOutResult> {
-  if (!options.dryRun) {
-    const recorded = db()
-      .query<{ worktree: string | null }, [string]>('SELECT worktree FROM run WHERE record_id=?')
-      .get(runId)
-    if (recorded?.worktree) {
-      const changeTree = await options.releaseChangeTree({ path: recorded.worktree, holderId: runId })
-      if (changeTree.matched) {
-        const report = changeTree.result?.reports[0]
-        if (report && report.kind !== 'released')
-          return {
-            runId,
-            worktree: recorded.worktree,
-            outcome: 'held',
-            reportOutcome: 'kept',
-            detail: report.reason ?? `change tree reconciliation is pending (${report.kind})`,
-          }
-      }
-    }
-  }
+  const changeTree = await releaseChangeTreeBeforeCloseOut({
+    runId,
+    dryRun: Boolean(options.dryRun),
+    release: options.releaseChangeTree,
+  })
+  if (changeTree) return changeTree
   const preparation = await prepareCloseOut(options.taskFlowClient)
   const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
   const { questionRootIds, ...preparedResult } = closeOutRunPrepared(runId, options, preparation)

@@ -100,7 +100,9 @@ describe('mayRelease', () => {
       reason: expect.stringContaining('unknown owner'),
     })
     expect(
-      decide({ observation: { ...observed, lockReason: `${PLATFORM_SLUG} prefix-change-id-suffix e4` } }),
+      decide({
+        observation: { ...observed, lockReason: `${PLATFORM_SLUG} prefix-change-id-suffix e4` },
+      }),
     ).toMatchObject({ kind: 'stop', reason: expect.stringContaining('unknown owner') })
   })
 

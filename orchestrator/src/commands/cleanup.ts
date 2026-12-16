@@ -115,12 +115,11 @@ function registerDiscard(program: Command): void {
         auditReason: auditReason(flags),
         presentation: cleanupPresentation(database),
         closeOutChangeTree: async (candidate, worktree) => {
-          const [lifecycle, { closeOutRun }, { formatCloseOutReport }] =
-            await Promise.all([
-              import('../lifecycle/reconciler-adapter.ts'),
-              import('../close/close-out.ts'),
-              import('../close/close-out-report.ts'),
-            ])
+          const [lifecycle, { closeOutRun }, { formatCloseOutReport }] = await Promise.all([
+            import('../lifecycle/reconciler-adapter.ts'),
+            import('../close/close-out.ts'),
+            import('../close/close-out-report.ts'),
+          ])
           if (!(await lifecycle.isChangeTreePath(worktree))) return false
           log(
             formatCloseOutReport(

@@ -1,8 +1,5 @@
 import { expect, test } from 'bun:test'
-import {
-  type ChangeTreeTeardownPorts,
-  teardownChangeTree,
-} from './change-tree-teardown.ts'
+import { type ChangeTreeTeardownPorts, teardownChangeTree } from './change-tree-teardown.ts'
 
 const ports = (
   events: string[],

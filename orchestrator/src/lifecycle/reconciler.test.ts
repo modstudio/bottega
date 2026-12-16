@@ -38,6 +38,31 @@ const tree: LifecycleResourceRecord = {
   createdAt: change.createdAt,
   updatedAt: change.updatedAt,
 }
+
+test('an empty reconciler pass records its bounded timing', async () => {
+  let measured: { durationMs: number; cwdScanMs: number } | null = null
+  const result = await reconcileChangeTrees({
+    machine: 'machine',
+    ports: {
+      listTrees: async () => [],
+      listClaims: async () => [],
+      attemptAlive: async () => false,
+      clearClaim: async () => {},
+      observe: async () => {
+        throw new Error('empty pass must not observe')
+      },
+      teardown: async () => {
+        throw new Error('empty pass must not tear down')
+      },
+      recordMeasure: (value) => {
+        measured = value
+      },
+    },
+  })
+  expect(result.outcomes).toEqual({})
+  expect(result.cwdScanMs).toBe(0)
+  expect(measured).toMatchObject({ cwdScanMs: 0 })
+})
 const claim: LifecycleClaimRecord = {
   id: 'claim',
   resourceId: tree.id,

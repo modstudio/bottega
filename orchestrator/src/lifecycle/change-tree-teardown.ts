@@ -30,7 +30,10 @@ export async function teardownChangeTree(input: {
   ports: ChangeTreeTeardownPorts
 }): Promise<ChangeTreeTeardownResult> {
   const beforeChildren = await input.ports.refreshDecision()
-  if (beforeChildren.decision.kind !== 'release' && beforeChildren.decision.kind !== 'archive-then-release')
+  if (
+    beforeChildren.decision.kind !== 'release' &&
+    beforeChildren.decision.kind !== 'archive-then-release'
+  )
     return { kind: 'kept', decision: beforeChildren.decision }
 
   await input.ports.teardownChildren()
@@ -38,7 +41,10 @@ export async function teardownChangeTree(input: {
   if (archived) await input.ports.archiveBranch()
 
   const beforeUnlock = await input.ports.refreshDecision()
-  if (beforeUnlock.decision.kind !== 'release' && beforeUnlock.decision.kind !== 'archive-then-release')
+  if (
+    beforeUnlock.decision.kind !== 'release' &&
+    beforeUnlock.decision.kind !== 'archive-then-release'
+  )
     return { kind: 'kept', decision: beforeUnlock.decision }
 
   if (beforeUnlock.present) {
