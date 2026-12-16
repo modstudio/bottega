@@ -137,7 +137,7 @@ export async function listLifecycleChanges(
       WHERE space_id=${input.spaceId}::uuid AND project_id=${input.projectId}::uuid
         AND (${input.taskKey ?? null}::text IS NULL OR task_key=${input.taskKey ?? null})
         AND (${input.after ?? null}::uuid IS NULL OR id>${input.after ?? null}::uuid)
-      ORDER BY id LIMIT ${input.limit}
+      ORDER BY id LIMIT ${input.limit + 1}
     `
     return rows.map((row: Record<string, unknown>) => changeRow(row))
   })
@@ -164,7 +164,7 @@ export async function listLifecycleAttempts(
       JOIN lifecycle_change c ON c.id=a.change_id
       WHERE c.space_id=${input.spaceId}::uuid AND a.change_id=${input.changeId}::uuid
         AND (${input.after ?? null}::uuid IS NULL OR a.id>${input.after ?? null}::uuid)
-      ORDER BY a.id LIMIT ${input.limit}
+      ORDER BY a.id LIMIT ${input.limit + 1}
     `
     return rows.map((row: Record<string, unknown>) => attemptRow(row))
   })

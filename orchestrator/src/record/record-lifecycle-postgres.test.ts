@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { RECORD_ACTOR_ROLE } from '../../../shared/record/schema.ts'
 import { asSpace, psql, succeeds } from '../../test/fixtures/postgres-rls.ts'
+import { pageRecordItems } from '../record/record-cursor.ts'
 import {
+  listLifecycleChanges,
   openLifecycleChange,
   releaseLifecycleLease,
   renewLifecycleLease,
@@ -275,6 +277,45 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
       waitPayload: null,
       endedAt: null,
     })
+  })
+
+  test('a full change page carries a cursor that reaches the next page', async () => {
+    const opened = []
+    for (let index = 0; index < 3; index += 1)
+      opened.push(
+        await openLifecycleChange({
+          ...tenant,
+          projectId: PROJECT_A,
+          taskKey: 'DEV-PAGED',
+          mode: 'default',
+        }),
+      )
+    const read = (after: string | null) =>
+      listLifecycleChanges({
+        ...tenant,
+        projectId: PROJECT_A,
+        taskKey: 'DEV-PAGED',
+        after,
+        limit: 2,
+      })
+    const first = pageRecordItems(
+      await read(null),
+      2,
+      (item) => item.id,
+      false,
+      (value) => value,
+    )
+    expect(first.items.map((item) => item.attempt)).toEqual([1, 2])
+    expect(first.nextCursor).toBe(opened[1]!.id)
+    const second = pageRecordItems(
+      await read(first.nextCursor),
+      2,
+      (item) => item.id,
+      false,
+      (value) => value,
+    )
+    expect(second.items.map((item) => item.attempt)).toEqual([3])
+    expect(second.nextCursor).toBeNull()
   })
 
   test('another space sees none of the four lifecycle tables', () => {
