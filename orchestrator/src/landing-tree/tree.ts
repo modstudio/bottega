@@ -343,14 +343,8 @@ async function createChangeOwnedLandingTree(
     branchTemplate: input.tool?.branch,
   })
   const state = { worktree: null as Worktree | null }
-  assertBranchHasNoAliveOwner({
-    branch: identity.branch,
-    conversationRootId: null,
-    projectId: input.project.recordId,
-    retryCommand: input.retryCommand,
-  })
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
-  await createChangeTree({
+  const treeResource = await createChangeTree({
     change,
     identity,
     session: ownerSession,
@@ -373,6 +367,15 @@ async function createChangeOwnedLandingTree(
       claimRecipePort: input.claimRecipeServePort,
     }),
   })
+  await service.takeClaim(
+    treeResource.id,
+    {
+      holderKind: 'attempt',
+      holderId: input.runRecordId,
+      machine: ownerMachine,
+    },
+    destination,
+  )
   if (!state.worktree) throw new Error('change-owned landing tree was not provisioned')
   return { created: state.worktree, changeId: change.id }
 }
@@ -538,13 +541,15 @@ export async function openLandingTree(runId: string, seed?: string): Promise<Ope
   const effectiveSeed = seedDecision.seed
   validateProjectSeed(project, effectiveSeed)
   const templateBase = landingTemplateBase(project, tool)
-  assertBranchHasNoAliveOwner({
-    branch,
-    conversationRootId: null,
-    projectId: project.recordId,
-    retryCommand,
-  })
-  refuseExistingLandingTree(project.path, branch, retryCommand)
+  if (!project.settings.worktree?.create_through_change) {
+    assertBranchHasNoAliveOwner({
+      branch,
+      conversationRootId: null,
+      projectId: project.recordId,
+      retryCommand,
+    })
+    refuseExistingLandingTree(project.path, branch, retryCommand)
+  }
   const { database, startedAt, inserted, record, recordRecipeResource, claimRecipeServePort } =
     startLandingTreeRun({
       runId,

@@ -28,7 +28,6 @@ import type {
 } from '../worktree/worktree-create.ts'
 import { removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
-import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { restoreResumeIfNeeded } from './run-resume-claim.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
 
@@ -185,13 +184,8 @@ export async function claimRunChangeTree(input: {
     landingBranch: input.project.settings.trunk ?? 'main',
   })
   const state = { worktree: null as Worktree | null }
-  assertBranchHasNoAliveOwner({
-    branch: identity.branch,
-    conversationRootId: input.conversationRootId,
-    projectId: input.runProjectId,
-  })
   input.prepareBranch()
-  await createChangeTree({
+  const treeResource = await createChangeTree({
     change,
     identity,
     session: ownerSession,
@@ -219,6 +213,15 @@ export async function claimRunChangeTree(input: {
       claimRecipePort: input.claimRecipePort,
     }),
   })
+  await service.takeClaim(
+    treeResource.id,
+    {
+      holderKind: 'attempt',
+      holderId: input.runId,
+      machine: ownerMachine,
+    },
+    destination,
+  )
   if (!state.worktree) throw new Error('change-owned worktree was not provisioned')
   return { changeId: change.id, worktree: state.worktree }
 }

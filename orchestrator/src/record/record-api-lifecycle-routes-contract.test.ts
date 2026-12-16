@@ -10,6 +10,7 @@ const contractRoutes = [
   'GET /v1/lifecycle/changes/:id',
   'GET /v1/lifecycle/changes/:id/attempts',
   'GET /v1/lifecycle/changes/:id/resources',
+  'GET /v1/lifecycle/resources/:id/claims',
   'POST /v1/lifecycle/changes',
   'POST /v1/lifecycle/changes/:id/attempts',
   'POST /v1/lifecycle/changes/:id/resources',
@@ -17,6 +18,8 @@ const contractRoutes = [
   'POST /v1/lifecycle/changes/:id/lease/release',
   'POST /v1/lifecycle/changes/:id/lease/renew',
   'POST /v1/lifecycle/resources/:id/observation',
+  'POST /v1/lifecycle/resources/:id/claims',
+  'POST /v1/lifecycle/claims/:id/clear',
 ] as const
 
 const changeId = crypto.randomUUID()
@@ -61,6 +64,7 @@ function app(
       getLifecycleChange: async () => change,
       listLifecycleAttempts: async () => [],
       listLifecycleResources: async () => [],
+      listLifecycleClaims: async () => [],
       takeLifecycleLease: async () => {
         if (failureMethod === 'takeLifecycleLease') throw new Error('database unavailable')
         return stale ? null : { epoch: 1, leaseUntil: change.leaseUntil }
@@ -79,6 +83,8 @@ function app(
       },
       writeLifecycleResourceIntent: async () => ({ kind: 'fenced' }),
       writeLifecycleResourceObservation: async () => observationResult,
+      takeLifecycleClaim: async () => ({ kind: 'not-found' }),
+      clearLifecycleClaim: async () => ({ kind: 'not-found' }),
     },
     {
       scope: () => ({

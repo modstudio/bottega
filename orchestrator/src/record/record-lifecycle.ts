@@ -4,6 +4,9 @@
 import type { SQL } from 'bun'
 import {
   attemptTransitionAllowed,
+  type LifecycleClaimClear,
+  type LifecycleClaimRecord,
+  type LifecycleClaimTake,
   type LifecycleAttemptRecord,
   type LifecycleAttemptWrite,
   type LifecycleChangeRecord,
@@ -74,6 +77,17 @@ const resourceRow = (value: Record<string, unknown>): LifecycleResourceRecord =>
   undo: value.undo ?? null,
   createdAt: recordIso(value.created_at),
   updatedAt: recordIso(value.updated_at),
+})
+
+const claimRow = (value: Record<string, unknown>): LifecycleClaimRecord => ({
+  id: String(value.id),
+  resourceId: String(value.resource_id),
+  holderKind: String(value.holder_kind) as LifecycleClaimRecord['holderKind'],
+  holderId: String(value.holder_id),
+  machine: String(value.machine),
+  liveUntil: nullableIso(value.live_until),
+  createdAt: recordIso(value.created_at),
+  clearedAt: nullableIso(value.cleared_at),
 })
 
 export type LifecycleResourceWriteResult =
@@ -167,6 +181,70 @@ export async function listLifecycleResources(
       ORDER BY r.id LIMIT ${input.limit + 1}
     `
     return rows.map((row: Record<string, unknown>) => resourceRow(row))
+  })
+}
+
+export async function listLifecycleClaims(
+  input: LifecycleTenant & { resourceId: string; after?: string | null; limit: number },
+): Promise<LifecycleClaimRecord[]> {
+  return tenant(input, async (tx) => {
+    const rows = await tx`
+      SELECT claim.* FROM lifecycle_claim claim
+      JOIN lifecycle_resource resource ON resource.id=claim.resource_id
+      WHERE resource.space_id=${input.spaceId}::uuid
+        AND claim.resource_id=${input.resourceId}::uuid AND claim.cleared_at IS NULL
+        AND (${input.after ?? null}::uuid IS NULL OR claim.id>${input.after ?? null}::uuid)
+      ORDER BY claim.id LIMIT ${input.limit + 1}
+    `
+    return rows.map((row: Record<string, unknown>) => claimRow(row))
+  })
+}
+
+export type LifecycleClaimWriteResult =
+  | { kind: 'ok'; claim: LifecycleClaimRecord }
+  | { kind: 'not-found' }
+  | { kind: 'wrong-machine' }
+
+export async function takeLifecycleClaim(
+  input: LifecycleTenant & LifecycleClaimTake,
+): Promise<LifecycleClaimWriteResult> {
+  return tenant(input, async (tx) => {
+    const resources = await tx`
+      SELECT * FROM lifecycle_resource
+      WHERE id=${input.resourceId}::uuid AND space_id=${input.spaceId}::uuid
+    `
+    if (!resources[0]) return { kind: 'not-found' }
+    if (String(resources[0].machine) !== input.machine) return { kind: 'wrong-machine' }
+    const rows = await tx`
+      INSERT INTO lifecycle_claim
+        (id,space_id,project_id,resource_id,holder_kind,holder_id,machine,live_until,created_at)
+      VALUES (${newRecordId()}::uuid,${input.spaceId}::uuid,${String(resources[0].project_id)}::uuid,
+        ${input.resourceId}::uuid,${input.holderKind},${input.holderId},${input.machine},
+        ${input.liveUntil ?? null}::timestamptz,now())
+      ON CONFLICT (resource_id,holder_kind,holder_id) WHERE cleared_at IS NULL
+      DO UPDATE SET live_until=COALESCE(EXCLUDED.live_until,lifecycle_claim.live_until)
+      RETURNING *
+    `
+    return { kind: 'ok', claim: claimRow(rows[0] as Record<string, unknown>) }
+  })
+}
+
+export async function clearLifecycleClaim(
+  input: LifecycleTenant & LifecycleClaimClear,
+): Promise<LifecycleClaimWriteResult> {
+  return tenant(input, async (tx) => {
+    const current = await tx`
+      SELECT claim.* FROM lifecycle_claim claim
+      JOIN lifecycle_resource resource ON resource.id=claim.resource_id
+      WHERE claim.id=${input.id}::uuid AND resource.space_id=${input.spaceId}::uuid
+    `
+    if (!current[0]) return { kind: 'not-found' }
+    if (String(current[0].machine) !== input.machine) return { kind: 'wrong-machine' }
+    const rows = await tx`
+      UPDATE lifecycle_claim SET cleared_at=COALESCE(cleared_at,now())
+      WHERE id=${input.id}::uuid RETURNING *
+    `
+    return { kind: 'ok', claim: claimRow(rows[0] as Record<string, unknown>) }
   })
 }
 

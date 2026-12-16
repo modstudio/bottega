@@ -1,0 +1,80 @@
+// concern: lifecycle may-release decision
+/** The only policy that decides whether a recorded change tree may be released. */
+
+import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+
+export type ReleaseClaim = {
+  holderKind: 'attempt' | 'session' | 'process'
+  holderId: string
+}
+
+export type ReleaseObservation = {
+  present: boolean
+  lockReason: string | null
+  dirty: readonly string[]
+  landed: boolean
+  unpushed: number
+}
+
+export type MayReleaseDecision =
+  | { kind: 'release' }
+  | { kind: 'archive-then-release' }
+  | { kind: 'keep'; reason: string; remedy: string }
+  | { kind: 'stop'; reason: string; remedy: string }
+
+export function mayRelease(input: {
+  tree: LifecycleResourceRecord
+  changeEpoch: number
+  changeKey: string
+  machine: string
+  liveClaims: readonly ReleaseClaim[]
+  observation: ReleaseObservation
+}): MayReleaseDecision {
+  const { tree, observation } = input
+  if (tree.desired !== 'released')
+    return {
+      kind: 'keep',
+      reason: 'wanted: the change still desires this tree present',
+      remedy: `${PLATFORM_SLUG} change show ${input.changeKey}`,
+    }
+  if (tree.machine !== input.machine)
+    return {
+      kind: 'keep',
+      reason: `other machine: ${tree.machine} owns this tree`,
+      remedy: `run ${PLATFORM_SLUG} machine reconcile --change ${tree.changeId} on ${tree.machine}`,
+    }
+  if (tree.epoch < input.changeEpoch)
+    return {
+      kind: 'keep',
+      reason: `fenced: tree epoch ${tree.epoch} is older than change epoch ${input.changeEpoch}`,
+      remedy: `${PLATFORM_SLUG} change show ${input.changeKey}`,
+    }
+  if (input.liveClaims.length > 0) {
+    const holders = input.liveClaims
+      .map((claim) => `${claim.holderKind} ${claim.holderId}`)
+      .join(', ')
+    return {
+      kind: 'keep',
+      reason: `live claim: ${holders}`,
+      remedy: 'the machine reconciler will retry after the named holder exits',
+    }
+  }
+  if (!observation.present) return { kind: 'release' }
+  if (observation.lockReason && !observation.lockReason.includes(input.tree.changeId))
+    return {
+      kind: 'stop',
+      reason: `unknown owner: worktree lock says ${observation.lockReason}`,
+      remedy: `${PLATFORM_SLUG} change show ${input.changeKey}`,
+    }
+  if (observation.dirty.length > 0)
+    return {
+      kind: 'keep',
+      reason: `unique work: ${observation.dirty.length} modified or untracked file${
+        observation.dirty.length === 1 ? '' : 's'
+      }`,
+      remedy: `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${input.changeKey}`,
+    }
+  if (!observation.landed && observation.unpushed > 0) return { kind: 'archive-then-release' }
+  return { kind: 'release' }
+}

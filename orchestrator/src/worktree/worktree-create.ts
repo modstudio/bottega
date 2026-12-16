@@ -134,9 +134,36 @@ export function provisionChangeWorktree(input: {
     input.changeId,
   )
   const failed = steps.find((step) => !step.ok)
-  if (failed)
+  if (failed) {
+    removeFor(
+      input.worktree,
+      input.worktree.repoRoot,
+      false,
+      false,
+      input.runId,
+      false,
+      false,
+      false,
+      input.changeId,
+    )
     throw new Error(`worktree setup failed at "${failed.step}":\n${failed.detail.slice(-1200)}`)
-  verifyFreshWorktree(input.worktree)
+  }
+  try {
+    verifyFreshWorktree(input.worktree)
+  } catch (error) {
+    removeFor(
+      input.worktree,
+      input.worktree.repoRoot,
+      false,
+      false,
+      input.runId,
+      false,
+      false,
+      false,
+      input.changeId,
+    )
+    throw error
+  }
   return input.worktree
 }
 
@@ -280,7 +307,17 @@ function runRecordedRecipe(
     )
   } catch (error) {
     const cleanup = recipeStarted
-      ? removeFor(worktree, worktree.repoRoot, false, false, runId)
+      ? removeFor(
+          worktree,
+          worktree.repoRoot,
+          false,
+          false,
+          runId,
+          false,
+          false,
+          false,
+          resourceIdentity,
+        )
       : removeWorktree(worktree, false, branchTip(worktree.repoRoot, worktree.branch))
     settleCreateTimeBranchCleanup(worktree, runId)
     throw new Error(

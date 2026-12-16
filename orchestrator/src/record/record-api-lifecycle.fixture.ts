@@ -9,12 +9,15 @@ export const idleLifecycle = () => ({
   getLifecycleChange: unused,
   listLifecycleAttempts: unused,
   listLifecycleResources: unused,
+  listLifecycleClaims: unused,
   takeLifecycleLease: unused,
   renewLifecycleLease: unused,
   releaseLifecycleLease: unused,
   writeLifecycleAttempt: unused,
   writeLifecycleResourceIntent: unused,
   writeLifecycleResourceObservation: unused,
+  takeLifecycleClaim: unused,
+  clearLifecycleClaim: unused,
 })
 
 export const unusedLifecycle = (): Pick<
@@ -24,10 +27,13 @@ export const unusedLifecycle = (): Pick<
   | 'getLifecycleChange'
   | 'listLifecycleAttempts'
   | 'listLifecycleResources'
+  | 'listLifecycleClaims'
   | 'takeLifecycleLease'
   | 'renewLifecycleLease'
   | 'releaseLifecycleLease'
   | 'writeLifecycleAttempt'
   | 'writeLifecycleResourceIntent'
   | 'writeLifecycleResourceObservation'
+  | 'takeLifecycleClaim'
+  | 'clearLifecycleClaim'
 > => idleLifecycle()

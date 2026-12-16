@@ -3,6 +3,7 @@
 
 import { sql } from 'drizzle-orm'
 import {
+  LIFECYCLE_CLAIM_HOLDER_KINDS,
   type AnyPgColumn,
   bigint,
   check,
@@ -228,10 +229,10 @@ export const lifecycleClaim = pgTable.withRLS(
     index('lifecycle_claim_live_resource_idx')
       .on(table.resourceId)
       .where(sql`${table.clearedAt} IS NULL`),
-    check(
-      'lifecycle_claim_holder_kind_check',
-      sql`${table.holderKind} IN ('attempt','session','process')`,
-    ),
+    uniqueIndex('lifecycle_claim_live_holder_unique')
+      .on(table.resourceId, table.holderKind, table.holderId)
+      .where(sql`${table.clearedAt} IS NULL`),
+    check('lifecycle_claim_holder_kind_check', valuesCheck(table.holderKind, LIFECYCLE_CLAIM_HOLDER_KINDS)),
     ...lifecyclePolicies('lifecycle_claim', table.spaceId),
   ],
 )

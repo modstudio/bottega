@@ -40,12 +40,18 @@ export function lifecycleService(client: RecordLifecycleClient) {
       input: Parameters<RecordLifecycleClient['listLifecycleResources']>[0],
       destination: Parameters<RecordLifecycleClient['listLifecycleResources']>[1],
     ) => readAll((after) => client.listLifecycleResources({ ...input, after }, destination)),
+    claims: (
+      input: Parameters<RecordLifecycleClient['listLifecycleClaims']>[0],
+      destination: Parameters<RecordLifecycleClient['listLifecycleClaims']>[1],
+    ) => readAll((after) => client.listLifecycleClaims({ ...input, after }, destination)),
     takeLease: client.takeLifecycleLease,
     renewLease: client.renewLifecycleLease,
     releaseLease: client.releaseLifecycleLease,
     writeAttempt: client.writeLifecycleAttempt,
     writeResourceIntent: client.writeLifecycleResourceIntent,
     writeResourceObservation: client.writeLifecycleResourceObservation,
+    takeClaim: client.takeLifecycleClaim,
+    clearClaim: client.clearLifecycleClaim,
     next: nextLifecycleAction,
     async openOrReuse(
       input: {
