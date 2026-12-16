@@ -9,14 +9,19 @@ import type {
   LifecycleClaimRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
-import { sessionId, tryWriteContention } from '../database/db.ts'
+import { db, sessionId, tryWriteContention } from '../database/db.ts'
 import { git, gitRaw, gitResult, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projects } from '../project/project-read.ts'
+import { resolvedWorktreeTool } from '../project/projects.ts'
+import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
+import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { processTableSnapshot, processWorkingDirectories } from '../resources/process-inventory.ts'
+import { recipePortBlockLeases } from '../resources/resource-claims.ts'
 import { ancestorChain } from '../resources/session-process-anchoring.ts'
 import { observedChangeWorktree, observedChangeWorktrees } from '../worktree/worktree-create.ts'
 import {
@@ -26,6 +31,8 @@ import {
   unmergedBranch,
 } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
+import { unknownChangeTreeChildren } from './change-child-orphan-report.ts'
+import { changeTreeToken } from './change-tree-child-name.ts'
 import {
   type ChangeTreeTeardownPorts,
   LiveClaimRemovalError,
@@ -53,6 +60,72 @@ const changeTreeProjects = <T>(active: readonly T[], retired: readonly T[]): T[]
 const allProjects = () => changeTreeProjects(projects(), projects({ retired: true }))
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
+
+function listedChangeComposeProjects(): { names: string[]; error: string | null } {
+  const result = Bun.spawnSync([DOCKER_EXECUTABLE, 'compose', 'ls', '--all', '--format', 'json'], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+    timeout: 10_000,
+    killSignal: 'SIGKILL',
+  })
+  if (result.exitCode !== 0)
+    return { names: [], error: 'docker compose ls could not inventory change-tree projects' }
+  const text = result.stdout.toString().trim()
+  if (!text) return { names: [], error: null }
+  try {
+    const decoded = JSON.parse(text) as { Name?: string }[] | { Name?: string }
+    const rows = Array.isArray(decoded) ? decoded : [decoded]
+    return {
+      names: rows.flatMap((row) =>
+        row.Name && /^t_[0-9a-f]{32}$/.test(row.Name) ? [row.Name] : [],
+      ),
+      error: null,
+    }
+  } catch {
+    return { names: [], error: 'docker compose ls returned malformed JSON' }
+  }
+}
+
+export function childOrphanReports(rows: readonly Pick<Row, 'tree'>[]): OrphanReport[] {
+  const known = new Set(rows.map((row) => changeTreeToken(row.tree.id)))
+  const compose = listedChangeComposeProjects()
+  const databaseNames: string[] = []
+  const errors: string[] = compose.error ? [compose.error] : []
+  for (const project of allProjects()) {
+    if (!project.settings.worktree?.create_through_change) continue
+    const tool = resolvedWorktreeTool(project)
+    if (!tool?.recipePath) continue
+    try {
+      const loaded = loadTrackedRecipe(project.path, tool.recipePath)
+      if (!loaded.ok) throw new Error(loaded.errors.join('; '))
+      if (!loaded.recipe) continue
+      const listed = listChangeTreeDatabases(loaded.recipe, project.path)
+      databaseNames.push(...listed.names)
+      errors.push(...listed.errors)
+    } catch (cause) {
+      errors.push(cause instanceof Error ? cause.message : String(cause))
+    }
+  }
+  const reports: OrphanReport[] = errors.map((reason, index) => ({
+    changeId: `inventory-${index}`,
+    changeKey: 'change-child-inventory',
+    kind: 'stop',
+    reason,
+  }))
+  for (const orphan of unknownChangeTreeChildren(known, {
+    compose: compose.names,
+    database: databaseNames,
+    ports: recipePortBlockLeases(db()),
+  })) {
+    reports.push({
+      changeId: `unknown-${orphan.treeToken}`,
+      changeKey: `t_${orphan.treeToken}`,
+      kind: `unknown-${orphan.kind}`,
+      reason: `${orphan.kind} ${orphan.name} has no hosted tree row and was not deleted`,
+    })
+  }
+  return reports
+}
 
 const leaseIsLive = (row: LifecycleChangeRecord) =>
   row.leaseUntil !== null && Date.parse(row.leaseUntil) >= Date.now()
@@ -509,10 +582,7 @@ function changeTreeTeardownPorts(input: {
     teardownChildren: async () => {
       const children = (
         input.service.resources
-          ? await input.service.resources(
-              { changeId: input.row.change.id },
-              input.row.destination,
-            )
+          ? await input.service.resources({ changeId: input.row.change.id }, input.row.destination)
           : []
       ).filter((resource) => resource.parentId === input.row.tree.id)
       const result = teardownChangeTreeChildren({
@@ -672,6 +742,7 @@ export async function reconcileMachineChangeTrees(
     machine,
     selector,
   })
+  orphanReports.push(...childOrphanReports(await changeRows({ machine })))
   const leases: RowLease[] = []
   const initialReports: import('./reconciler.ts').ReconcilePassResult['reports'] = orphanReports
   for (const row of await changeRows({ selector, machine, selectedOnly: true })) {

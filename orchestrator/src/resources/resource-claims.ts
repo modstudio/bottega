@@ -10,6 +10,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { TERMINAL_RUN_STATUS_SQL } from '../run/run-status.ts'
 import { SYNTHETIC_LIFECYCLE_JOBS } from '../run/synthetic-lifecycle-job.ts'
+import { PORT_BLOCK_SIZE } from './recipe-port-block.ts'
 import {
   type ClaimOwner,
   insertClaim,
@@ -17,9 +18,10 @@ import {
   type ResourceClaimKind,
 } from './resource-step-recorder.ts'
 
+export { PORT_BLOCK_SIZE } from './recipe-port-block.ts'
+
 export const RESOURCE_CLAIM_MIGRATION = '0020_resource_claim'
 export const RECIPE_PORT_BAND: PortBand = { start: 21000, end: 25000 }
-export const PORT_BLOCK_SIZE = 10
 
 export type ResourceClaimState =
   | 'pending'
@@ -278,7 +280,9 @@ export function claimRecipePortBlock(
       input.contention?.(start, 'claimed')
       continue
     }
-    if (!Array.from({ length: PORT_BLOCK_SIZE }, (_, offset) => start + offset).every(input.probe)) {
+    if (
+      !Array.from({ length: PORT_BLOCK_SIZE }, (_, offset) => start + offset).every(input.probe)
+    ) {
       input.contention?.(start, 'bind')
       continue
     }
@@ -301,7 +305,8 @@ export function claimRecipePortBlock(
         )
       return start
     } catch (error) {
-      if (!String((error as Error)?.message ?? error).includes('UNIQUE constraint failed')) throw error
+      if (!String((error as Error)?.message ?? error).includes('UNIQUE constraint failed'))
+        throw error
       input.contention?.(start, 'claimed')
     }
   }
@@ -320,13 +325,21 @@ export function releaseRecipePortBlocksByLabel(
        SET state='released',settled_at=?,settled_detail=?,settled_verb=?,settled_session=?
        WHERE kind='port' AND allocation_key LIKE 'ports:%' AND label=? AND state='claimed'`,
     )
-    .run(
-      input.settledAt,
-      input.detail,
-      input.by.verb,
-      input.by.session,
-      input.label,
-    ).changes
+    .run(input.settledAt, input.detail, input.by.verb, input.by.session, input.label).changes
+}
+
+export function recipePortBlockLeases(
+  database: Database,
+  limit = 1_000,
+): { allocationKey: string; label: string }[] {
+  return database
+    .query<{ allocationKey: string; label: string }, [number]>(
+      `SELECT allocation_key allocationKey,label
+       FROM resource_claim
+       WHERE kind='port' AND allocation_key LIKE 'ports:%' AND state='claimed'
+       ORDER BY allocation_key LIMIT ?`,
+    )
+    .all(limit)
 }
 
 export function indexAllocation(

@@ -393,9 +393,24 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
       epoch: lease!.epoch,
       machine: MACHINE,
       observed: 'present',
+      undo: { start: 21_000, size: 10 },
     })
     expect(observed.kind).toBe('ok')
-    if (observed.kind === 'ok') expect(observed.resource.observedAt).not.toBeNull()
+    if (observed.kind === 'ok') {
+      expect(observed.resource.observedAt).not.toBeNull()
+      expect(observed.resource.undo).toEqual({ start: 21_000, size: 10 })
+    }
+
+    const childInput = {
+      ...input,
+      parentId: first.resource.id,
+      name: 'ports',
+      kind: 'ports' as const,
+      path: null,
+      undo: { start: null, size: 10 },
+    }
+    const child = await writeLifecycleResourceIntent(childInput)
+    expect(await writeLifecycleResourceIntent(childInput)).toEqual(child)
 
     for (const kind of ['database', 'ports'] as const)
       expect(
