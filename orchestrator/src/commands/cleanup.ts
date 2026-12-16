@@ -95,18 +95,6 @@ function registerSweep(program: Command): void {
     })
 }
 
-function registerReconcile(program: Command): void {
-  program
-    .command('reconcile')
-    .description("reconcile this machine's change trees")
-    .option('--change <id>', 'reconcile only one lifecycle change')
-    .allowExcessArguments(false)
-    .action(async (options) => {
-      const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
-      await reconcileMachineChangeTrees(options.change)
-    })
-}
-
 function registerDiscard(program: Command): void {
   program
     .command('discard <id>')
@@ -196,7 +184,6 @@ function registerAbandon(program: Command): void {
 }
 
 export function register(program: Command): void {
-  registerReconcile(program)
   registerSweep(program)
   registerDiscard(program)
   registerStop(program)

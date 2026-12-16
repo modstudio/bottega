@@ -61,6 +61,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'board withdraw',
   'change',
   'change help',
+  'change reconcile',
   'change show',
   'config',
   'config check',

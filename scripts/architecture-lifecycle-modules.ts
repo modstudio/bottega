@@ -19,7 +19,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   },
   {
     file: 'orchestrator/src/lifecycle/change-tree-reclaim.ts',
-    allowed: ['shared/brand.ts'],
+    allowed: ['orchestrator/src/lifecycle/reconciler-adapter.ts'],
   },
   {
     file: 'orchestrator/src/lifecycle/reconciler.ts',
@@ -101,6 +101,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'shared/brand.ts',
       'shared/lifecycle-stages.ts',
       'orchestrator/src/config-store/runtime.ts',
+      'orchestrator/src/lifecycle/reconciler-adapter.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/record/record-api-client.ts',

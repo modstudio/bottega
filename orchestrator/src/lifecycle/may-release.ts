@@ -42,7 +42,7 @@ export function mayRelease(input: {
     return {
       kind: 'keep',
       reason: `other machine: ${tree.machine} owns this tree`,
-      remedy: `run ${PLATFORM_SLUG} machine reconcile --change ${tree.changeId} on ${tree.machine}`,
+      remedy: `run ${PLATFORM_SLUG} change reconcile ${tree.changeId} on ${tree.machine}`,
     }
   if (tree.epoch < input.changeEpoch)
     return {

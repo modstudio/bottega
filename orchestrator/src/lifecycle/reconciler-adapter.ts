@@ -35,7 +35,7 @@ type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
 
 const allProjects = () => [...projects(), ...projects({ retired: true })]
 
-async function changeRows(changeId: string | undefined): Promise<Row[]> {
+async function changeRows(selector: string | undefined, includeSettled = false): Promise<Row[]> {
   const client = recordApiClient()
   const service = lifecycleService(client)
   const rows: Row[] = []
@@ -52,10 +52,13 @@ async function changeRows(changeId: string | undefined): Promise<Row[]> {
     do {
       const page = await service.list({ projectId: project.recordId, after }, destination)
       for (const change of page.items) {
-        if (changeId && change.id !== changeId) continue
+        if (selector && change.id !== selector && change.taskKey !== selector) continue
         const resources = await service.resources({ changeId: change.id }, destination)
         const tree = resources.find((item) => item.kind === 'tree')
-        if (tree && (tree.desired !== tree.observed || tree.observed === 'unknown'))
+        if (
+          tree &&
+          (includeSettled || tree.desired !== tree.observed || tree.observed === 'unknown')
+        )
           rows.push({
             change,
             tree,
@@ -130,11 +133,11 @@ async function archive(row: Row): Promise<void> {
   git(['update-ref', `refs/orch/archive/branch-disposal/${newRecordId()}`, tip], row.projectPath)
 }
 
-export async function reconcileMachineChangeTrees(changeId?: string): Promise<void> {
+export async function reconcileMachineChangeTrees(selector?: string): Promise<void> {
   const client = recordApiClient()
   const service = lifecycleService(client)
   const machine = machineId()
-  const rows = await changeRows(changeId)
+  const rows = await changeRows(selector)
   const byResource = new Map(rows.map((row) => [row.tree.id, row]))
   await reconcileChangeTrees({
     machine,
@@ -231,4 +234,40 @@ export async function reconcileMachineChangeTrees(changeId?: string): Promise<vo
       },
     },
   })
+}
+
+export async function reclaimMachineChangeTree(selector: string): Promise<void> {
+  const rows = await changeRows(selector, true)
+  if (rows.length !== 1)
+    throw new Error(
+      rows.length === 0
+        ? `no change tree matches ${selector}`
+        : `more than one change tree matches ${selector}; pass its change id`,
+    )
+  const row = rows[0]!
+  const machine = machineId()
+  if (row.tree.machine !== machine)
+    throw new Error(`change tree belongs to machine ${row.tree.machine}, not ${machine}`)
+  const service = lifecycleService(recordApiClient())
+  const claims = await service.claims({ resourceId: row.tree.id }, row.destination)
+  const liveAttempts = claims.filter(
+    (claim) => claim.holderKind === 'attempt' && runLeaseState(claim.holderId) === 'held',
+  )
+  const observation = observe(row)
+  if (liveAttempts.length || observation.processIds.length)
+    throw new Error(
+      `change tree has live claims: ${[
+        ...liveAttempts.map((claim) => `attempt ${claim.holderId}`),
+        ...observation.processIds.map((pid) => `process ${pid}`),
+      ].join(', ')}`,
+    )
+  const childResult = teardownChangeTreeChildren({
+    worktree: worktree(row),
+    changeId: row.change.id,
+  })
+  if (!childResult.ok) throw new Error(`${childResult.step}: ${childResult.detail}`)
+  if (!observation.landed) await archive(row)
+  git(['worktree', 'remove', '-f', '-f', row.tree.path!], row.projectPath)
+  if (row.tree.branch)
+    removeBranch(row.projectPath, row.tree.branch, branchTip(row.projectPath, row.tree.branch))
 }

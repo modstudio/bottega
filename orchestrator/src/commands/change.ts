@@ -110,6 +110,14 @@ async function showChange(
 export function registerChangeCommands(program: Command): void {
   const change = program.command('change').description('inspect hosted lifecycle changes')
   change
+    .command('reconcile [task-key-or-change-id]')
+    .description("reconcile this machine's change trees")
+    .allowExcessArguments(false)
+    .action(async (selector) => {
+      const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
+      await reconcileMachineChangeTrees(selector)
+    })
+  change
     .command('show <task-key>')
     .description('show one hosted lifecycle change and the latest attempt for every stage')
     .option('--attempt <number>', 'show this task change attempt instead of the latest')
