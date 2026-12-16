@@ -43,7 +43,7 @@ import {
 import { processStartTime } from '../project/project-lock.ts'
 import { orchestratorProseGate } from '../prose-service.ts'
 import type { ResolvedReviewTarget } from '../review/review-target.ts'
-import type { CodexMcpScope } from '../sandbox/codex-mcp-scope.ts'
+import { type CodexMcpScope, codexTransportMcpScope } from '../sandbox/codex-mcp-scope.ts'
 import type { ProjectMcpSelection } from '../sandbox/project-mcp-scope.ts'
 import type { SandboxSelection } from '../sandbox/sandbox.ts'
 import { askExposureEvent } from '../transport/codex-ask-exposure.ts'
@@ -565,14 +565,6 @@ function captureLiveGooseLedger(input: LiveInput) {
     },
     warnForRun(input.claim.id),
   )
-}
-
-function codexTransportMcpScope(scope: CodexMcpScope | null, writableRoots: string[]) {
-  return {
-    writableRoots,
-    projectServers: scope?.servers,
-    withheldProjectServers: scope?.withheld.map((server) => server.name),
-  }
 }
 
 export async function runLive(input: LiveInput): Promise<LiveResult> {
