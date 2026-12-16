@@ -266,17 +266,28 @@ export function claimRecipePortBlock(
     .get(input.label) as { allocation_key: string } | null
   if (existing) return Number(existing.allocation_key.slice('ports:'.length))
 
-  const claimed = new Set(
-    (
-      database
-        .query(
-          "SELECT allocation_key FROM resource_claim WHERE kind='port' AND state='claimed' AND allocation_key LIKE 'ports:%'",
-        )
-        .all() as { allocation_key: string }[]
-    ).map((row) => Number(row.allocation_key.slice('ports:'.length))),
+  const liveClaims = database
+    .query(
+      "SELECT allocation_key FROM resource_claim WHERE kind='port' AND state='claimed' AND (allocation_key LIKE 'ports:%' OR allocation_key LIKE 'port:%')",
+    )
+    .all() as { allocation_key: string }[]
+  const claimedBlocks = new Set(
+    liveClaims
+      .filter((row) => row.allocation_key.startsWith('ports:'))
+      .map((row) => Number(row.allocation_key.slice('ports:'.length))),
+  )
+  const claimedPorts = new Set(
+    liveClaims
+      .filter((row) => row.allocation_key.startsWith('port:'))
+      .map((row) => Number(row.allocation_key.slice('port:'.length))),
   )
   for (const start of alignedPortBlockStarts(input.band)) {
-    if (claimed.has(start)) {
+    if (
+      claimedBlocks.has(start) ||
+      Array.from({ length: PORT_BLOCK_SIZE }, (_, offset) => start + offset).some((port) =>
+        claimedPorts.has(port),
+      )
+    ) {
       input.contention?.(start, 'claimed')
       continue
     }
@@ -507,7 +518,17 @@ export function claimRecipePort(
       )
       .all() as { allocation_key: string }[]
   ).map((row) => Number(row.allocation_key.slice('port:'.length)))
-  const attempted = new Set(claimedPorts)
+  const claimedBlockPorts = (
+    database
+      .query(
+        "SELECT allocation_key FROM resource_claim WHERE kind='port' AND state='claimed' AND allocation_key LIKE 'ports:%'",
+      )
+      .all() as { allocation_key: string }[]
+  ).flatMap((row) => {
+    const start = Number(row.allocation_key.slice('ports:'.length))
+    return Array.from({ length: PORT_BLOCK_SIZE }, (_, offset) => start + offset)
+  })
+  const attempted = new Set([...claimedPorts, ...claimedBlockPorts])
   const bandSize = input.band.end - input.band.start
 
   for (let attempt = 0; attempt < bandSize; attempt++) {

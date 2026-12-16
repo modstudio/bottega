@@ -355,6 +355,58 @@ describe('resource claim decisions', () => {
     ).toEqual({ count: 1 })
   })
 
+  test('single-port allocation skips every port held by a live block lease', () => {
+    const blockRoot = resourceRun()
+    const singleRoot = resourceRun()
+    expect(
+      claimRecipePortBlock(db(), {
+        rootRunId: blockRoot,
+        runId: blockRoot,
+        projectId: null,
+        claimedAt: nowIso(),
+        band: { start: 24950, end: 24970 },
+        label: 'f'.repeat(32),
+        probe: () => true,
+      }),
+    ).toBe(24950)
+
+    expect(
+      claimRecipePort(db(), {
+        rootRunId: singleRoot,
+        runId: singleRoot,
+        projectId: null,
+        claimedAt: nowIso(),
+        band: { start: 24950, end: 24970 },
+      }),
+    ).toBe(24960)
+  })
+
+  test('block allocation skips a candidate containing a live single-port claim', () => {
+    const singleRoot = resourceRun()
+    const blockRoot = resourceRun()
+    expect(
+      claimRecipePort(db(), {
+        rootRunId: singleRoot,
+        runId: singleRoot,
+        projectId: null,
+        claimedAt: nowIso(),
+        band: { start: 24951, end: 24952 },
+      }),
+    ).toBe(24951)
+
+    expect(
+      claimRecipePortBlock(db(), {
+        rootRunId: blockRoot,
+        runId: blockRoot,
+        projectId: null,
+        claimedAt: nowIso(),
+        band: { start: 24950, end: 24970 },
+        label: 'e'.repeat(32),
+        probe: () => true,
+      }),
+    ).toBe(24960)
+  })
+
   test('project indexes are stable per root and reusable after release', () => {
     const database = db()
     const insertProject = database.query<{ record_id: string }, [string, string]>(

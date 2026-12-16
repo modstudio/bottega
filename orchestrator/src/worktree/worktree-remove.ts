@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import {
@@ -25,6 +26,12 @@ import {
   resolvedWorktreeTool,
   type WorktreeTool,
 } from '../project/projects.ts'
+import {
+  readConnectionValue,
+} from '../recipe/database-connection.ts'
+import { runDatabaseClient } from '../recipe/database-provision.ts'
+import { databaseCommandPlan } from '../recipe/database-provision-plan.ts'
+import { composeCommandPlan } from '../recipe/compose-provision-plan.ts'
 import {
   databaseDroppedByTeardown,
   dbNameFor,
@@ -54,6 +61,134 @@ export type WorktreeRemovalResult = {
   output?: string
   resourceTeardownCompleted?: true
   resourceTeardownFailed?: true
+}
+
+type HostedChild = Pick<
+  LifecycleResourceRecord,
+  'id' | 'kind' | 'name' | 'observed' | 'undo'
+>
+
+type ChildUndoResult = { ok: true } | { ok: false; detail: string }
+
+function runHostedComposeUndo(child: HostedChild): ChildUndoResult {
+  const undo = child.undo as { project?: unknown; files?: unknown } | null
+  if (typeof undo?.project !== 'string' || !Array.isArray(undo.files))
+    return { ok: false, detail: 'recorded Compose undo facts are incomplete' }
+  const plan = composeCommandPlan({
+    recipe: { compose: { files: undo.files as string[] }, create: [] },
+    projectName: '',
+    rootRunId: '',
+    explicitProjectName: undo.project,
+    mainComposeProjects: [],
+  })
+  if (!plan) return { ok: false, detail: 'recorded Compose undo facts produced no plan' }
+  try {
+    const result = Bun.spawnSync(plan.down, {
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: 120_000,
+      killSignal: 'SIGKILL',
+    })
+    return result.exitCode === 0
+      ? { ok: true }
+      : { ok: false, detail: `${plan.down.join(' ')} failed: ${result.stderr.toString().trim()}` }
+  } catch (cause) {
+    return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }
+  }
+}
+
+function runHostedDatabaseUndo(child: HostedChild, projectRoot: string): ChildUndoResult {
+  const undo = child.undo as {
+    engine?: unknown
+    name?: unknown
+    connection?: { key?: unknown; file?: unknown } | null
+  } | null
+  if (
+    !undo ||
+    !['postgres', 'mysql', 'mariadb', 'sqlite'].includes(String(undo.engine)) ||
+    typeof undo.name !== 'string'
+  )
+    return { ok: false, detail: 'recorded database undo facts are incomplete' }
+  const engine = undo.engine as 'postgres' | 'mysql' | 'mariadb' | 'sqlite'
+  let plan
+  try {
+    plan = databaseCommandPlan({
+      engine,
+      name: undo.name,
+      from: undo.name,
+      reuse: true,
+      projectRoot,
+      treeRoot: projectRoot,
+    })
+  } catch (cause) {
+    return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }
+  }
+  if (engine === 'sqlite') {
+    try {
+      const result = Bun.spawnSync(plan.drop.argv, { cwd: projectRoot, stdout: 'pipe', stderr: 'pipe' })
+      return result.exitCode === 0
+        ? { ok: true }
+        : { ok: false, detail: `${plan.drop.argv.join(' ')} failed: ${result.stderr.toString().trim()}` }
+    } catch (cause) {
+      return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }
+    }
+  }
+  if (typeof undo.connection?.key !== 'string')
+    return { ok: false, detail: 'recorded database connection is incomplete' }
+  const connection = readConnectionValue(projectRoot, {
+    key: undo.connection.key,
+    file: typeof undo.connection.file === 'string' ? undo.connection.file : '.env',
+  })
+  if (!connection.ok) return { ok: false, detail: connection.detail }
+  const result = runDatabaseClient({
+    command: plan.drop,
+    engine,
+    connectionValue: connection.value,
+    exec: undefined,
+    cwd: projectRoot,
+    timeoutMs: 120_000,
+  })
+  return result.exitCode === 0
+    ? { ok: true }
+    : { ok: false, detail: `database drop failed: ${result.stderr.trim()}` }
+}
+
+/** Release hosted children in the canonical order, observing each only after its undo succeeds. */
+export async function teardownHostedChangeTreeChildren(input: {
+  children: readonly HostedChild[]
+  projectRoot: string
+  treeId: string
+  observe(child: HostedChild): Promise<void>
+  composeUndo?: (child: HostedChild) => ChildUndoResult
+  databaseUndo?: (child: HostedChild) => ChildUndoResult
+}): Promise<
+  { ok: true } | { ok: false; child: HostedChild; step: string; detail: string }
+> {
+  const order = { compose: 0, database: 1, ports: 2, service: 3, tree: 4 }
+  for (const child of [...input.children].sort((a, b) => order[a.kind] - order[b.kind])) {
+    if (child.observed === 'absent') continue
+    let result: ChildUndoResult
+    if (child.kind === 'compose')
+      result = (input.composeUndo ?? runHostedComposeUndo)(child)
+    else if (child.kind === 'database')
+      result = (input.databaseUndo ?? ((row) => runHostedDatabaseUndo(row, input.projectRoot)))(
+        child,
+      )
+    else if (child.kind === 'ports') {
+      writeTransaction(() => {
+        releaseRecipePortBlocksByLabel(db(), {
+          label: changeTreeToken(input.treeId),
+          settledAt: nowIso(),
+          detail: 'change tree port block released',
+          by: { verb: 'worktree-remove:removeFor', session: sessionId() },
+        })
+      })
+      result = { ok: true }
+    } else result = { ok: false, detail: `unsupported child kind ${child.kind}` }
+    if (!result.ok) return { ...result, child, step: `${child.kind} undo` }
+    await input.observe(child)
+  }
+  return { ok: true }
 }
 
 function portFor(runId: string): number {

@@ -7,6 +7,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
   LifecycleClaimRecord,
+  LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import { archiveBranchDisposal } from '../branch/branch-disposal.ts'
 import { db, sessionId, tryWriteContention } from '../database/db.ts'
@@ -28,6 +29,7 @@ import {
   branchTip,
   removeBranch,
   teardownChangeTreeChildren,
+  teardownHostedChangeTreeChildren,
   unmergedBranch,
 } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -50,6 +52,7 @@ type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
   projectPath: string
   landingBranch: string
   destination: Destination
+  children?: LifecycleResourceRecord[]
 }
 
 const changeTreeProjects = <T>(active: readonly T[], retired: readonly T[]): T[] => [
@@ -62,12 +65,20 @@ const allProjects = () => changeTreeProjects(projects(), projects({ retired: tru
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
 
 function listedChangeComposeProjects(): { names: string[]; error: string | null } {
-  const result = Bun.spawnSync([DOCKER_EXECUTABLE, 'compose', 'ls', '--all', '--format', 'json'], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    timeout: 10_000,
-    killSignal: 'SIGKILL',
-  })
+  let result: ReturnType<typeof Bun.spawnSync>
+  try {
+    result = Bun.spawnSync(
+      [DOCKER_EXECUTABLE, 'compose', 'ls', '--all', '--format', 'json'],
+      {
+        stdout: 'pipe',
+        stderr: 'pipe',
+        timeout: 10_000,
+        killSignal: 'SIGKILL',
+      },
+    )
+  } catch {
+    return { names: [], error: 'docker compose ls could not inventory change-tree projects' }
+  }
   if (result.exitCode !== 0)
     return { names: [], error: 'docker compose ls could not inventory change-tree projects' }
   const text = result.stdout.toString().trim()
@@ -86,11 +97,17 @@ function listedChangeComposeProjects(): { names: string[]; error: string | null 
   }
 }
 
-export function childOrphanReports(rows: readonly Pick<Row, 'tree'>[]): OrphanReport[] {
+export function childOrphanReports(
+  rows: readonly Pick<Row, 'tree' | 'children'>[],
+): OrphanReport[] {
   const known = new Set(rows.map((row) => changeTreeToken(row.tree.id)))
-  const compose = listedChangeComposeProjects()
   const databaseNames: string[] = []
-  const errors: string[] = compose.error ? [compose.error] : []
+  const errors: string[] = []
+  let composeDeclared = rows.some((row) =>
+    row.children?.some(
+      (child) => child.kind === 'compose' && child.machine === row.tree.machine,
+    ),
+  )
   for (const project of allProjects()) {
     if (!project.settings.worktree?.create_through_change) continue
     const tool = resolvedWorktreeTool(project)
@@ -99,6 +116,7 @@ export function childOrphanReports(rows: readonly Pick<Row, 'tree'>[]): OrphanRe
       const loaded = loadTrackedRecipe(project.path, tool.recipePath)
       if (!loaded.ok) throw new Error(loaded.errors.join('; '))
       if (!loaded.recipe) continue
+      composeDeclared ||= Boolean(loaded.recipe.compose)
       const listed = listChangeTreeDatabases(loaded.recipe, project.path)
       databaseNames.push(...listed.names)
       errors.push(...listed.errors)
@@ -106,12 +124,22 @@ export function childOrphanReports(rows: readonly Pick<Row, 'tree'>[]): OrphanRe
       errors.push(cause instanceof Error ? cause.message : String(cause))
     }
   }
+  const compose = composeDeclared
+    ? listedChangeComposeProjects()
+    : { names: [], error: null }
   const reports: OrphanReport[] = errors.map((reason, index) => ({
     changeId: `inventory-${index}`,
     changeKey: 'change-child-inventory',
     kind: 'stop',
     reason,
   }))
+  if (compose.error)
+    reports.push({
+      changeId: 'inventory-compose',
+      changeKey: 'change-child-inventory',
+      kind: 'unknown',
+      reason: compose.error,
+    })
   for (const orphan of unknownChangeTreeChildren(known, {
     compose: compose.names,
     database: databaseNames,
@@ -327,6 +355,7 @@ export async function projectChangeRows(input: {
         projectPath: input.project.path,
         landingBranch: input.project.settings.trunk ?? 'main',
         destination: input.destination,
+        children: resources.filter((item) => item.parentId === tree.id),
       })
     }
     after = page.nextCursor ?? undefined
@@ -585,29 +614,36 @@ function changeTreeTeardownPorts(input: {
           ? await input.service.resources({ changeId: input.row.change.id }, input.row.destination)
           : []
       ).filter((resource) => resource.parentId === input.row.tree.id)
-      const result = teardownChangeTreeChildren({
-        worktree: worktree(input.row),
-        changeId: input.row.change.id,
-        treeId: input.row.tree.id,
-      })
+      const result = children.length
+        ? await teardownHostedChangeTreeChildren({
+            children,
+            projectRoot: input.row.projectPath,
+            treeId: input.row.tree.id,
+            observe: async (child) => {
+              await input.service.writeResourceObservation(
+                child.id,
+                {
+                  session: input.ownerSession,
+                  epoch: input.row.change.epoch,
+                  machine: input.machine,
+                  observed: 'absent',
+                  desired: 'released',
+                },
+                input.row.destination,
+              )
+            },
+          })
+        : teardownChangeTreeChildren({
+            worktree: worktree(input.row),
+            changeId: input.row.change.id,
+            treeId: input.row.tree.id,
+          })
       if (!result.ok) {
-        const child = children.find((resource) => resource.observed !== 'absent')
+        const child = 'child' in result
+          ? result.child
+          : children.find((resource) => resource.observed !== 'absent')
         throw new Error(
           `keep(child ${child?.kind ?? 'unknown'} ${child?.name ?? '(unnamed)'}: ${result.step}: ${result.detail}); retry ${PLATFORM_SLUG} change reconcile`,
-        )
-      }
-      const order = { compose: 0, database: 1, ports: 2, service: 3, tree: 4 }
-      for (const child of [...children].sort((a, b) => order[a.kind] - order[b.kind])) {
-        await input.service.writeResourceObservation(
-          child.id,
-          {
-            session: input.ownerSession,
-            epoch: input.row.change.epoch,
-            machine: input.machine,
-            observed: 'absent',
-            desired: 'released',
-          },
-          input.row.destination,
         )
       }
     },

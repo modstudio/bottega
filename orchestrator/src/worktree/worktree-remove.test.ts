@@ -18,8 +18,10 @@ import {
   unrelatedCommitFixture,
 } from '../../test/fixtures/missing-commit.ts'
 import { addRun } from '../../test/fixtures/store.ts'
+import { db, nowIso } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
 import { upsertProject } from '../project/projects.ts'
+import { claimRecipePortBlock } from '../resources/resource-claims.ts'
 import { createReadOnlyWorktree } from './worktree-readonly.ts'
 import {
   branchTip,
@@ -30,6 +32,7 @@ import {
   removeFor,
   removeReadOnlyDirectory,
   teardownChangeTreeChildren,
+  teardownHostedChangeTreeChildren,
 } from './worktree-remove.ts'
 
 const directories: string[] = []
@@ -480,6 +483,75 @@ branch refs/heads/DEV-1470-guard
       }),
     ).toEqual({ ok: true })
     expect(existsSync(marker)).toBeTrue()
+  })
+
+  test('hosted children teardown without a run row executes and observes each undo in order', async () => {
+    const root = addRun({ agent: 'codex', job: 'implement', status: 'running' })
+    const treeId = '01a28041-4421-7695-a32d-19939cef0d68'
+    claimRecipePortBlock(db(), {
+      rootRunId: root,
+      runId: root,
+      projectId: null,
+      claimedAt: nowIso(),
+      band: { start: 24_800, end: 24_820 },
+      label: treeId.replaceAll('-', ''),
+      probe: () => true,
+    })
+    const events: string[] = []
+    const children = [
+      {
+        id: 'compose',
+        kind: 'compose' as const,
+        name: `t_${treeId.replaceAll('-', '')}`,
+        observed: 'present' as const,
+        undo: { project: `t_${treeId.replaceAll('-', '')}`, files: ['compose.yml'] },
+      },
+      {
+        id: 'database',
+        kind: 'database' as const,
+        name: `t_${treeId.replaceAll('-', '')}_app`,
+        observed: 'present' as const,
+        undo: { engine: 'postgres', name: `t_${treeId.replaceAll('-', '')}_app` },
+      },
+      {
+        id: 'ports',
+        kind: 'ports' as const,
+        name: 'ports',
+        observed: 'present' as const,
+        undo: { start: 24_800, size: 10 },
+      },
+    ]
+
+    expect(
+      await teardownHostedChangeTreeChildren({
+        children,
+        projectRoot: '/project',
+        treeId,
+        composeUndo: (child) => {
+          events.push(`undo:${child.kind}`)
+          return { ok: true }
+        },
+        databaseUndo: (child) => {
+          events.push(`undo:${child.kind}`)
+          return { ok: true }
+        },
+        observe: async (child) => {
+          events.push(`observe:${child.kind}`)
+        },
+      }),
+    ).toEqual({ ok: true })
+    expect(events).toEqual([
+      'undo:compose',
+      'observe:compose',
+      'undo:database',
+      'observe:database',
+      'observe:ports',
+    ])
+    expect(
+      db()
+        .query("SELECT state FROM resource_claim WHERE allocation_key='ports:24800'")
+        .get(),
+    ).toEqual({ state: 'released' })
   })
 
   test('a case peer prevents the project remover from running when the exact branch is absent', () => {

@@ -693,15 +693,11 @@ function projectHasNoRecordedCompose(project: Project): boolean {
       )
       .get(project.recordId),
   )
-  const recordedRun = Boolean(
-    db().query('SELECT 1 FROM run WHERE project_record_id=? LIMIT 1').get(project.recordId),
-  )
   return (
     project.settings.worktree !== undefined &&
     !inlineCompose &&
     !trackedCompose &&
-    !recordedCompose &&
-    !recordedRun
+    !recordedCompose
   )
 }
 

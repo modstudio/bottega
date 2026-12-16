@@ -659,6 +659,11 @@ test('a branch with no recorded Compose resources skips the docker inventory', (
     settings: { worktree: {} },
   } satisfies Project
   const commands: string[] = []
+  upsertProject(selectedProject)
+  const run = addRun({ agent: 'codex', job: 'implement', status: 'failed' })
+  db()
+    .query('UPDATE run SET project_record_id=?,recipe_snapshot=? WHERE record_id=?')
+    .run(selectedProject.recordId, JSON.stringify({ recipe: { create: [] } }), run)
   spyOn(Bun, 'spawnSync').mockImplementation(((args: string[]) => {
     commands.push(args.join(' '))
     return result('')

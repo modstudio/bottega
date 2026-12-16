@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
@@ -18,6 +18,7 @@ import type { LifecycleService } from './lifecycle-service.ts'
 import { reconcileChangeTrees } from './reconciler.ts'
 import {
   assertPlainRemovalHasNoLiveClaim,
+  childOrphanReports,
   executeForcedReclaim,
   guardedPlainRemoval,
   keepAttemptNumber,
@@ -28,6 +29,58 @@ import {
   reconcileLeaseDisposition,
   selectedChangeTreeRow,
 } from './reconciler-adapter.ts'
+
+test('child orphan inventory skips Docker when no switched recipe or hosted child uses Compose', () => {
+  const commands: string[] = []
+  const spawned = spyOn(Bun, 'spawnSync').mockImplementation(((args: string[]) => {
+    commands.push(args.join(' '))
+    return {
+      exitCode: 0,
+      stdout: Buffer.from(''),
+      stderr: Buffer.from(''),
+      success: true,
+      exitedDueToTimeout: false,
+    } as ReturnType<typeof Bun.spawnSync>
+  }) as typeof Bun.spawnSync)
+  try {
+    childOrphanReports([])
+    expect(commands.filter((command) => command.startsWith('docker compose ls'))).toEqual([])
+  } finally {
+    spawned.mockRestore()
+  }
+})
+
+test('unavailable Docker is an unknown inventory gap rather than a stop', () => {
+  const spawned = spyOn(Bun, 'spawnSync').mockImplementation((() => {
+    throw new Error('spawn docker ENOENT')
+  }) as typeof Bun.spawnSync)
+  try {
+    const reports = childOrphanReports([
+      {
+        tree: { ...tree, id: '01a28041-4421-7695-a32d-19939cef0d68' },
+        children: [
+          {
+            ...tree,
+            id: 'compose-child',
+            parentId: '01a28041-4421-7695-a32d-19939cef0d68',
+            kind: 'compose',
+            name: 't_01a2804144217695a32d19939cef0d68',
+            undo: { project: 't_01a2804144217695a32d19939cef0d68', files: [] },
+          },
+        ],
+      },
+    ])
+    expect(reports.some((report) => report.kind === 'stop')).toBeFalse()
+    expect(reports).toContainEqual(
+      expect.objectContaining({
+        kind: 'unknown',
+        reason: 'docker compose ls could not inventory change-tree projects',
+      }),
+    )
+  } finally {
+    spawned.mockRestore()
+  }
+})
 
 test('plain removal guard rejects the last fresh decision when it contains a live claim', () => {
   expect(() =>
