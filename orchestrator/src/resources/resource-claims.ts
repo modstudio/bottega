@@ -259,11 +259,11 @@ export function claimRecipePortBlock(
   const existing = database
     .query(
       `SELECT allocation_key FROM resource_claim
-       WHERE root_run_record_id=? AND kind='port' AND state='claimed'
+       WHERE label=? AND kind='port' AND state='claimed'
          AND allocation_key LIKE 'ports:%'
        ORDER BY claimed_at DESC,record_id DESC LIMIT 1`,
     )
-    .get(input.rootRunId) as { allocation_key: string } | null
+    .get(input.label) as { allocation_key: string } | null
   if (existing) return Number(existing.allocation_key.slice('ports:'.length))
 
   const claimed = new Set(

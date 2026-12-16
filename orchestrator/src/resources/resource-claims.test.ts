@@ -3,6 +3,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
+import { portPassesBindProbe } from '../lifecycle/port-block-probe.ts'
 import {
   allocationCollisionMessage,
   claimDatabaseName,
@@ -29,7 +30,6 @@ import {
   stringAllocationKey,
   stringClaimDecision,
 } from './resource-claims.ts'
-import { portPassesBindProbe } from '../lifecycle/port-block-probe.ts'
 import { claimCreationDecision } from './resource-step-recorder.ts'
 
 function resourceRun(projectRecordId: string | null = null, parent?: string): string {
@@ -327,6 +327,32 @@ describe('resource claim decisions', () => {
     } finally {
       listener.stop(true)
     }
+  })
+
+  test('a retried change adopts the port block by tree-token label across run roots', () => {
+    const first = resourceRun()
+    const retry = resourceRun()
+    const claim = (rootRunId: string) =>
+      writeTransaction(() =>
+        claimRecipePortBlock(db(), {
+          rootRunId,
+          runId: rootRunId,
+          projectId: null,
+          claimedAt: nowIso(),
+          band: { start: 24800, end: 24820 },
+          label: '01a2804144217695a32d19939cef0d68',
+          probe: () => true,
+        }),
+      )
+    expect(claim(first)).toBe(24800)
+    expect(claim(retry)).toBe(24800)
+    expect(
+      db()
+        .query(
+          "SELECT COUNT(*) count FROM resource_claim WHERE allocation_key LIKE 'ports:%' AND label=? AND state='claimed'",
+        )
+        .get('01a2804144217695a32d19939cef0d68'),
+    ).toEqual({ count: 1 })
   })
 
   test('project indexes are stable per root and reusable after release', () => {
