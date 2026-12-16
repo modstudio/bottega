@@ -267,8 +267,8 @@ async function runOnePull(
   }
   if (input.signal.aborted) return
   if (result.kind !== 'failed') logCompletedPull(input, result)
-  await relayAfterPull(input, result)
   if (result.kind !== 'failed') presenceSync(input)
+  await relayAfterPull(input, result)
   const event = boardWatchPullEvent(result, input.readCursor(), live.target)
   if (event === null) {
     live.target = null
@@ -312,7 +312,9 @@ function recordCompletedPull(
 function presenceSync(input: BoardWatchLoopInput): void {
   try {
     input.presence?.()
-  } catch {}
+  } catch (error) {
+    input.log(`${iso(input.now())} presence sync failed ${errorDetail(error)}`)
+  }
 }
 
 async function relayAfterPull(

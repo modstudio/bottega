@@ -774,6 +774,30 @@ test('a failing presence sync neither stops the loop nor blocks the relay', asyn
   await run.clock.flush()
   await run.clock.flush()
   expect(relays).toBeGreaterThan(before)
+  expect(
+    run.logs.some((line) =>
+      line.endsWith(' presence sync failed Error: presence store unavailable'),
+    ),
+  ).toBe(true)
+  run.ac.abort()
+  expect(await run.done).toBe(0)
+})
+
+test('the presence sync runs before the relay on a pull cycle', async () => {
+  const order: string[] = []
+  const run = await startLoop({
+    relay: async () => {
+      order.push('relay')
+    },
+    presence: () => {
+      order.push('presence')
+    },
+  })
+  order.length = 0
+  run.source().push(eventFrame('2'))
+  await run.clock.flush()
+  await run.clock.flush()
+  expect(order.slice(0, 2)).toEqual(['presence', 'relay'])
   run.ac.abort()
   expect(await run.done).toBe(0)
 })
