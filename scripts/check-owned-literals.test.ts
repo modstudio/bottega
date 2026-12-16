@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import {
   baselineFor,
+  baselineGrowth,
+  discoverSources,
+  mayImport,
   type OwnedLiteralBaseline,
   ownedLiteralFindings,
   ownedLiteralViolations,
@@ -87,5 +93,60 @@ describe('owned literals', () => {
     }
     const user = { path: 'hub/src/user.ts', text: "const s = 'subscription'\n" }
     expect(ownedLiteralFindings([word, user])).toEqual([])
+  })
+
+  test('a parenthesized initializer is still an owner', () => {
+    const paren = {
+      path: 'shared/paren.ts',
+      text: "export const PAREN_OWNER = ('literal-value')\n",
+    }
+    const user = { path: 'hub/src/user.ts', text: "const s = 'literal-value'\n" }
+    expect(ownedLiteralFindings([paren, user]).map((f) => f.owner.name)).toEqual(['PAREN_OWNER'])
+  })
+
+  test('a speller that may not import the owner is told to move it to shared', () => {
+    const hubOwner = { path: 'hub/src/owner.ts', text: OWNER.text }
+    const sharedUser = { path: 'shared/user.ts', text: SPELLER.text }
+    const [message] = ownedLiteralViolations(
+      ownedLiteralFindings([hubOwner, sharedUser]),
+      EMPTY,
+      [],
+    )
+    expect(message).toContain('shared/user.ts may not import hub/src/owner.ts')
+    expect(message).toContain('move the constant to shared/ and import it from there')
+    expect(mayImport('orchestrator/src/a.ts', 'hub/src/b.ts')).toBe(false)
+    expect(mayImport('hub/src/a.ts', 'shared/b.ts')).toBe(true)
+    expect(mayImport('hub/src/a.ts', 'hub/src/b.ts')).toBe(true)
+    expect(mayImport('shared/a.ts', 'hub/src/b.ts')).toBe(false)
+    expect(mayImport('scripts/a.ts', 'hub/src/b.ts')).toBe(true)
+  })
+
+  test('a candidate entry absent from or above the base baseline fails', () => {
+    const entry = { file: 'hub/src/a.ts', literal: 'x'.repeat(12), owner: 'N in shared/n.ts' }
+    const base = { entries: [{ ...entry, count: 1 }] }
+    expect(baselineGrowth(base, base)).toEqual([])
+    expect(baselineGrowth({ entries: [] }, base)).toEqual([])
+    expect(baselineGrowth({ entries: [{ ...entry, count: 2 }] }, base)).toHaveLength(1)
+    expect(baselineGrowth(base, { entries: [] })).toHaveLength(1)
+  })
+
+  test('discovery scans production sources and skips test files and test directories', () => {
+    const base = mkdtempSync(join(tmpdir(), 'owned-literals-'))
+    try {
+      for (const path of [
+        'orchestrator/src/prod.ts',
+        'orchestrator/src/prod.test.ts',
+        'orchestrator/test/helper.ts',
+        'hub/scripts/test-support.ts',
+      ]) {
+        mkdirSync(dirname(join(base, path)), { recursive: true })
+        writeFileSync(join(base, path), 'export const X = 1\n')
+      }
+      expect(discoverSources(base).map((source) => source.path)).toEqual([
+        'orchestrator/src/prod.ts',
+      ])
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
   })
 })

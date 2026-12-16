@@ -5,19 +5,36 @@
  *
  * Findings that exist on trunk live in scripts/owned-literals-baseline.json, which only
  * shrinks: a finding not in it fails, and an entry with no finding left fails until it is
- * removed. Tests, test-*.ts support, fixtures, stories, generated and declaration files are not
+ * removed. Only TypeScript production sources are scanned: SQL, shell and python files cannot
+ * import a constant, so they stay out of scope until a separate measured slice. Tests, test-*.ts support, fixtures, stories, generated and declaration files are not
  * scanned; lowercase-word literals are not owners; OWNED_LITERAL_EXEMPTIONS names the rest.
  */
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
+import { gitAt } from '../shared/git'
+import { isProductionSourceFile } from './architecture-undeclared-modules'
+import { sourceFiles } from './source-analysis'
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const BASELINE_PATH = join(root, 'scripts', 'owned-literals-baseline.json')
 const MIN_LITERAL_LENGTH = 12
 const OWNER_NAME = /^[A-Z][A-Z0-9_]*$/
-const OWNER_DECLARATION = /export\s+const\s+[A-Z][A-Z0-9_]*\s*(?::[^=]+)?=\s*['"`]/
+/** A superset of every file the AST rule can find an owner in: the parse decides, this only skips. */
+const OWNER_PREFILTER = 'export const'
+const BASELINE_RELATIVE_PATH = 'scripts/owned-literals-baseline.json'
+const WRITE_BASELINE_FLAG = '--write-baseline'
+const SCAN_ROOTS = [
+  'orchestrator',
+  'hub',
+  'ops',
+  'local-stack',
+  'retrieval',
+  'cli',
+  'shared',
+  'scripts',
+] as const
 
 export type OwnedLiteralSource = { path: string; text: string }
 export type OwnedLiteralOwner = { name: string; path: string; literal: string }
@@ -96,7 +113,7 @@ function declaredOwners(
 function collectOwners(sources: readonly OwnedLiteralSource[]) {
   const owners = new Map<string, { owner: OwnedLiteralOwner; node: ts.Node }>()
   for (const source of [...sources].sort((a, b) => a.path.localeCompare(b.path))) {
-    if (!OWNER_DECLARATION.test(source.text)) continue
+    if (!source.text.includes(OWNER_PREFILTER)) continue
     for (const declared of declaredOwners(source, parse(source))) {
       if (!owners.has(declared.owner.literal)) owners.set(declared.owner.literal, declared)
     }
@@ -171,6 +188,15 @@ function staleExemptions(
     )
 }
 
+/** Whether a file may import another: shared imports no concern, a concern only itself or shared. */
+export function mayImport(fromPath: string, ownerPath: string): boolean {
+  const from = fromPath.split('/')[0]
+  const to = ownerPath.split('/')[0]
+  if (from === 'scripts') return true
+  if (from === 'shared') return to === 'shared'
+  return from === to || to === 'shared'
+}
+
 function ownerText(owner: OwnedLiteralOwner): string {
   return `${owner.name} in ${owner.path}`
 }
@@ -212,8 +238,11 @@ export function ownedLiteralViolations(
     const count = (seen.get(key) ?? 0) + 1
     seen.set(key, count)
     if (count > (allowed.get(key) ?? 0)) {
+      const where = `${finding.path}:${finding.line} spells ${JSON.stringify(finding.literal)}, which ${ownerText(finding.owner)} owns`
       violations.push(
-        `${finding.path}:${finding.line} spells ${JSON.stringify(finding.literal)}, which ${ownerText(finding.owner)} owns; import ${finding.owner.name} instead of repeating it`,
+        mayImport(finding.path, finding.owner.path)
+          ? `${where}; import ${finding.owner.name} instead of repeating it`
+          : `${where}; ${finding.path} may not import ${finding.owner.path}; move the constant to shared/ and import it from there`,
       )
     }
   }
@@ -221,53 +250,87 @@ export function ownedLiteralViolations(
     const count = seen.get(`${entry.file}\0${entry.literal}`) ?? 0
     if (count < entry.count) {
       violations.push(
-        `${entry.file}: baseline lists ${entry.count} spelling(s) of ${JSON.stringify(entry.literal)} owned by ${entry.owner} but ${count} remain; the baseline only shrinks, so lower or remove this entry in scripts/owned-literals-baseline.json`,
+        `${entry.file}: baseline lists ${entry.count} spelling(s) of ${JSON.stringify(entry.literal)} owned by ${entry.owner} but ${count} remain; the baseline only shrinks, so run bun scripts/check-owned-literals.ts ${WRITE_BASELINE_FLAG} to lower or remove this entry`,
       )
     }
   }
   return violations
 }
 
-function ignoredPath(path: string): boolean {
+/** Candidate entries the base revision did not allow: absent from it, or counted higher. */
+export function baselineGrowth(
+  candidate: OwnedLiteralBaseline,
+  base: OwnedLiteralBaseline,
+): string[] {
+  const allowed = new Map(base.entries.map((e) => [`${e.file}\0${e.literal}`, e.count]))
+  return candidate.entries
+    .filter((e) => e.count > (allowed.get(`${e.file}\0${e.literal}`) ?? 0))
+    .map(
+      (e) =>
+        `${e.file}: baseline entry for ${JSON.stringify(e.literal)} grew past the base revision (${allowed.get(`${e.file}\0${e.literal}`) ?? 'absent'} to ${e.count}); the baseline only shrinks, so import ${e.owner} instead of adding an entry`,
+    )
+}
+
+/** Files this check adds to the shared production definition: support, generated and fixture code. */
+export function isScannedFile(path: string): boolean {
   const parts = path.split('/')
   return (
-    /\.(?:test|spec|fixture|stories|gen)\.tsx?$/.test(path) ||
-    path.endsWith('.d.ts') ||
-    /(?:^|\/)test-[^/]*\.tsx?$/.test(path) ||
-    parts.some((part) =>
-      ['node_modules', 'dist', 'test', 'tests', 'fixtures', '__fixtures__', 'runs'].includes(part),
+    /\.[cm]?tsx?$/.test(path) &&
+    isProductionSourceFile(path) &&
+    !/\.(?:fixture|stories|gen)\.tsx?$/.test(path) &&
+    !path.endsWith('.d.ts') &&
+    !/(?:^|\/)test-[^/]*\.tsx?$/.test(path) &&
+    !parts.some(
+      (part) =>
+        ['node_modules', 'dist', 'fixtures', '__fixtures__', 'runs'].includes(part) ||
+        part.startsWith('.'),
     )
   )
 }
 
-function productionSources(directory: string): OwnedLiteralSource[] {
-  const sources: OwnedLiteralSource[] = []
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
-    const path = join(directory, entry.name)
-    const repositoryPath = relative(root, path).split('\\').join('/')
-    if (entry.isDirectory()) {
-      if (!ignoredPath(repositoryPath)) sources.push(...productionSources(path))
-    } else if (/\.(?:ts|tsx|mts)$/.test(entry.name) && !ignoredPath(repositoryPath)) {
-      sources.push({ path: repositoryPath, text: readFileSync(path, 'utf8') })
-    }
-  }
-  return sources
+/** Discover the scanned production sources under a root: the one difference from the shared walk is isScannedFile's extra exclusions. */
+export function discoverSources(
+  base: string,
+  roots: readonly string[] = SCAN_ROOTS,
+): OwnedLiteralSource[] {
+  return sourceFiles(base, roots, isScannedFile).map((path) => ({
+    path,
+    text: readFileSync(join(base, path), 'utf8'),
+  }))
+}
+
+function baseBaseline(argv: string[]): OwnedLiteralBaseline | null {
+  const base = argv.find((argument) => argument.startsWith('--base='))?.slice(7)
+  if (!base) return null
+  const commit = gitAt(root, ['rev-parse', '--verify', `${base}^{commit}`])
+  if (commit.code !== 0) throw new Error(`check-owned-literals: cannot resolve base ${base}`)
+  const revision = `${commit.stdout.trim()}:${BASELINE_RELATIVE_PATH}`
+  if (gitAt(root, ['cat-file', '-e', revision]).code !== 0) return null
+  const shown = gitAt(root, ['show', revision])
+  if (shown.code !== 0) throw new Error(`check-owned-literals: cannot read ${revision}`)
+  return JSON.parse(shown.stdout) as OwnedLiteralBaseline
 }
 
 if (import.meta.main) {
   const started = performance.now()
-  const findings = ownedLiteralFindings(productionSources(root))
-  if (process.argv.includes('--print-baseline')) {
-    console.log(JSON.stringify(baselineFor(unexemptedFindings(findings)), null, 2))
+  const argv = process.argv.slice(2)
+  const findings = ownedLiteralFindings(discoverSources(root))
+  if (argv.includes(WRITE_BASELINE_FLAG)) {
+    const written = baselineFor(unexemptedFindings(findings))
+    writeFileSync(BASELINE_PATH, `${JSON.stringify(written, null, 2)}\n`)
+    console.log(
+      `owned-literals   wrote ${written.entries.length} entries to ${BASELINE_RELATIVE_PATH}`,
+    )
     process.exit(0)
   }
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as OwnedLiteralBaseline
   const violations = ownedLiteralViolations(findings, baseline)
+  const base = baseBaseline(argv)
+  if (base) violations.push(...baselineGrowth(baseline, base))
   const elapsed = Math.round(performance.now() - started)
   for (const violation of violations) console.error(violation)
   if (violations.length) process.exit(1)
   console.log(
-    `owned-literals   ${unexemptedFindings(findings).length} second spelling(s), all baselined (${baseline.entries.length} entries), in ${elapsed} ms`,
+    `owned-literals   ${unexemptedFindings(findings).length} second spelling(s), all baselined (${baseline.entries.length} entries), in ${elapsed} ms; ${base ? 'baseline checked against the base revision' : 'no base baseline to compare, growth not checked'}`,
   )
 }

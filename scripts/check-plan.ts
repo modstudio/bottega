@@ -230,6 +230,7 @@ export function legIsolatesTests(leg: CheckLeg): leg is IsolatedTestLeg {
 }
 
 export const ROOT_TEST_FILES = [
+  'scripts/check-owned-literals.test.ts',
   'scripts/check-platform-assumptions.test.ts',
   'scripts/check-ps-command-width.test.ts',
   'scripts/check-hosted-release-parity.test.ts',
