@@ -44,7 +44,7 @@ export type PresenceSyncInput = {
   record?: typeof recordPresence
 }
 
-function readRegistry(directory: string): unknown[] {
+export function readRegistry(directory: string): unknown[] {
   let names: string[]
   try {
     names = readdirSync(directory)

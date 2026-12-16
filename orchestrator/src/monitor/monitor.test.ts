@@ -8,6 +8,7 @@ import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { recordBoardWatchPull } from '../board/board-watch-record.ts'
 import { db, nowIso } from '../database/db.ts'
+import { fixtureProjectRecordId } from '../database/test-database.fixture.ts'
 import { upsertProject } from '../project/projects.ts'
 import { machineNames } from '../record/machine-identity.ts'
 import {
@@ -111,6 +112,58 @@ describe('operational monitor conditions', () => {
       )
     } finally {
       spawn.mockRestore()
+    }
+  })
+
+  test('invoked monitor reports a live session with no board presence row', async () => {
+    const clock = Date.now()
+    const home = mkdtempSync(join(tmpdir(), 'monitor-presence-home-'))
+    const root = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '')
+    const previousHome = process.env.HOME
+    const realSpawn = Bun.spawnSync.bind(Bun)
+    const spawn = spyOn(Bun, 'spawnSync').mockImplementation(((
+      ...args: Parameters<typeof Bun.spawnSync>
+    ) => {
+      const command = Array.isArray(args[0]) ? args[0] : (args[0] as { cmd: string[] }).cmd
+      return command[0] === 'docker'
+        ? ({
+            exitCode: 0,
+            stdout: Buffer.from(''),
+            stderr: Buffer.from(''),
+            success: true,
+          } as unknown as ReturnType<typeof Bun.spawnSync>)
+        : realSpawn(...args)
+    }) as typeof Bun.spawnSync)
+    try {
+      fixtureProjectRecordId(db())
+      db()
+        .query(`INSERT OR IGNORE INTO project(record_id,name,path,settings) VALUES (?,?,?,'{}')`)
+        .run(newRecordId(), 'monitor-presence-fixture', root)
+      mkdirSync(join(home, '.claude', 'sessions'), { recursive: true })
+      writeFileSync(
+        join(home, '.claude', 'sessions', 'a.json'),
+        JSON.stringify({
+          sessionId: 'monitor-presence-missing',
+          messagingSocketPath: home,
+          pid: process.pid,
+          procStart: '1',
+          kind: 'interactive',
+          cwd: root,
+          startedAt: clock - 60 * 60_000,
+        }),
+      )
+      process.env.HOME = home
+      const observed = await monitor('invoked', clock)
+      expect(observed.conditions).toContainEqual(
+        expect.objectContaining({
+          kind: 'board-presence-missing',
+          subject: `machine:${machineNames().displayName}`,
+        }),
+      )
+    } finally {
+      process.env.HOME = previousHome
+      spawn.mockRestore()
+      rmSync(home, { recursive: true, force: true })
     }
   })
 
