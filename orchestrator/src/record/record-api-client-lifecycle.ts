@@ -12,8 +12,8 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
-  LIFECYCLE_CLAIMS_PAGE_LIMIT,
   LIFECYCLE_CHANGES_PAGE_LIMIT,
+  LIFECYCLE_CLAIMS_PAGE_LIMIT,
   LIFECYCLE_RESOURCES_PAGE_LIMIT,
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordClientRequest, RecordWriteDestination } from './record-api-client-paths.ts'

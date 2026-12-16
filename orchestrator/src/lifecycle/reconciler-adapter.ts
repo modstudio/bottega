@@ -1,0 +1,234 @@
+// concern: lifecycle reconciler machine adapter
+/** Gathers local liveness and git facts for the hosted change-tree reconciler. */
+
+import { existsSync, realpathSync } from 'node:fs'
+import { resolve } from 'node:path'
+import type { LifecycleClaimRecord } from '../../../shared/lifecycle-contract.ts'
+import { newRecordId } from '../../../shared/record/schema.ts'
+import { sessionId, tryWriteContention } from '../database/db.ts'
+import { git, gitOk, gitRaw, worktreeListPorcelainZ } from '../git/git-environment.ts'
+import { projects } from '../project/project-read.ts'
+import { machineId } from '../record/machine-identity.ts'
+import { recordApiClient } from '../record/record-api-client.ts'
+import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
+import { processWorkingDirectories } from '../resources/process-inventory.ts'
+import { runLeaseState } from '../run/run-lease.ts'
+import { observedChangeWorktree } from '../worktree/worktree-create.ts'
+import {
+  branchTip,
+  removeBranch,
+  teardownChangeTreeChildren,
+  unmergedBranch,
+} from '../worktree/worktree-remove.ts'
+import type { Worktree } from '../worktree/worktree-types.ts'
+import { teardownChangeTree } from './change-tree-teardown.ts'
+import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
+import { mayRelease, type ReleaseObservation } from './may-release.ts'
+import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
+
+type Destination = Parameters<LifecycleService['resources']>[1]
+type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
+  projectPath: string
+  landingBranch: string
+  destination: Destination
+}
+
+const allProjects = () => [...projects(), ...projects({ retired: true })]
+
+async function changeRows(changeId: string | undefined): Promise<Row[]> {
+  const client = recordApiClient()
+  const service = lifecycleService(client)
+  const rows: Row[] = []
+  for (const project of allProjects()) {
+    if (!project.settings.worktree?.create_through_change) continue
+    const destination = {
+      destinationSpaceId: await requireProjectRecordDestination(
+        project.name,
+        project.settings,
+        client,
+      ),
+    }
+    let after: string | undefined
+    do {
+      const page = await service.list({ projectId: project.recordId, after }, destination)
+      for (const change of page.items) {
+        if (changeId && change.id !== changeId) continue
+        const resources = await service.resources({ changeId: change.id }, destination)
+        const tree = resources.find((item) => item.kind === 'tree')
+        if (tree && (tree.desired !== tree.observed || tree.observed === 'unknown'))
+          rows.push({
+            change,
+            tree,
+            projectPath: project.path,
+            landingBranch: project.settings.trunk ?? 'main',
+            destination,
+          })
+      }
+      after = page.nextCursor ?? undefined
+    } while (after)
+  }
+  return rows
+}
+
+const pathInside = (path: string, tree: string) => path === tree || path.startsWith(`${tree}/`)
+
+function processClaims(path: string): { ids: string[]; durationMs: number } {
+  const started = performance.now()
+  const tree = existsSync(path) ? realpathSync(path) : resolve(path)
+  const observed = processWorkingDirectories()
+  if (observed.error) throw new Error(`process cwd scan failed: ${observed.error}`)
+  const ids = [...observed.values]
+    .filter(([pid, cwd]) => pid !== process.pid && pathInside(resolve(cwd), tree))
+    .map(([pid]) => String(pid))
+  return { ids, durationMs: performance.now() - started }
+}
+
+function observe(row: Row): ReleaseObservation & { cwdScanMs: number; processIds: string[] } {
+  const present = row.tree.path
+    ? observedChangeWorktree(worktreeListPorcelainZ(row.projectPath), row.tree.path)
+    : null
+  const processes = row.tree.path ? processClaims(row.tree.path) : { ids: [], durationMs: 0 }
+  const branch = row.tree.branch
+  return {
+    present: present !== null,
+    lockReason: present?.lockReason ?? null,
+    dirty:
+      row.tree.path && existsSync(row.tree.path)
+        ? gitRaw(['status', '--porcelain=v1', '-z', '--untracked-files=all'], row.tree.path)
+            .split('\0')
+            .filter(Boolean)
+        : [],
+    landed: Boolean(
+      branch &&
+        gitOk(
+          ['merge-base', '--is-ancestor', branch, `origin/${row.landingBranch}`],
+          row.projectPath,
+        ) !== null,
+    ),
+    unpushed: branch ? (unmergedBranch(row.projectPath, branch, null)?.count ?? 0) : 0,
+    cwdScanMs: processes.durationMs,
+    processIds: processes.ids,
+  }
+}
+
+function worktree(row: Row): Worktree {
+  if (!row.tree.path || !row.tree.branch) throw new Error('tree lifecycle row lacks path or branch')
+  return {
+    path: row.tree.path,
+    branch: row.tree.branch,
+    base: '',
+    repoRoot: row.projectPath,
+    source: 'recipe',
+    mintedBranch: row.tree.branch,
+  }
+}
+
+async function archive(row: Row): Promise<void> {
+  if (!row.tree.branch) throw new Error('cannot archive a tree without a branch')
+  const tip = branchTip(row.projectPath, row.tree.branch)
+  if (!tip) throw new Error(`cannot archive missing branch ${row.tree.branch}`)
+  git(['update-ref', `refs/orch/archive/branch-disposal/${newRecordId()}`, tip], row.projectPath)
+}
+
+export async function reconcileMachineChangeTrees(changeId?: string): Promise<void> {
+  const client = recordApiClient()
+  const service = lifecycleService(client)
+  const machine = machineId()
+  const rows = await changeRows(changeId)
+  const byResource = new Map(rows.map((row) => [row.tree.id, row]))
+  await reconcileChangeTrees({
+    machine,
+    ports: {
+      listTrees: async () => rows,
+      listClaims: async (resourceId) => {
+        const row = byResource.get(resourceId)!
+        return service.claims({ resourceId }, row.destination)
+      },
+      attemptAlive: async (holderId) => runLeaseState(holderId) === 'held',
+      clearClaim: async (claim: LifecycleClaimRecord) => {
+        const row = byResource.get(claim.resourceId)!
+        await service.clearClaim(claim.id, { machine }, row.destination)
+      },
+      observe: async (input) => observe(input as Row),
+      teardown: async (input, decision, observation) => {
+        const row = input as Row
+        const tip = row.tree.branch ? branchTip(row.projectPath, row.tree.branch) : null
+        return teardownChangeTree({
+          decision,
+          landed: observation.landed,
+          ports: {
+            teardownChildren: async () => {
+              const result = teardownChangeTreeChildren({
+                worktree: worktree(row),
+                changeId: row.change.id,
+              })
+              if (!result.ok) throw new Error(`${result.step}: ${result.detail}`)
+            },
+            archiveBranch: () => archive(row),
+            refreshDecision: async () => {
+              const claims = await service.claims({ resourceId: row.tree.id }, row.destination)
+              const liveClaims = []
+              for (const claim of claims) {
+                if (claim.holderKind === 'attempt' && runLeaseState(claim.holderId) === 'held')
+                  liveClaims.push({ holderKind: claim.holderKind, holderId: claim.holderId })
+              }
+              const fresh = observe(row)
+              liveClaims.push(
+                ...fresh.processIds.map((holderId) => ({
+                  holderKind: 'process' as const,
+                  holderId,
+                })),
+              )
+              return {
+                decision: mayRelease({
+                  tree: row.tree,
+                  changeEpoch: row.change.epoch,
+                  changeKey: row.change.taskKey,
+                  machine,
+                  liveClaims,
+                  observation: fresh,
+                }),
+                present: fresh.present,
+              }
+            },
+            unlock: async () => {
+              git(['worktree', 'unlock', row.tree.path!], row.projectPath)
+            },
+            removePlain: async () => {
+              const output = gitOk(['worktree', 'remove', row.tree.path!], row.projectPath)
+              return output !== null
+                ? { ok: true }
+                : { ok: false, message: 'git worktree remove refused; unique work remains' }
+            },
+            recordKeep: async () => {},
+            deleteBranch: async () => {
+              if (row.tree.branch) removeBranch(row.projectPath, row.tree.branch, tip)
+            },
+            observeAbsent: async () => {
+              await service.writeResourceObservation(
+                row.tree.id,
+                {
+                  session: sessionId(),
+                  epoch: row.change.epoch,
+                  machine,
+                  observed: 'absent',
+                },
+                row.destination,
+              )
+            },
+          },
+        })
+      },
+      recordMeasure: ({ durationMs, cwdScanMs, outcomes }) => {
+        tryWriteContention({
+          sessionId: sessionId(),
+          resourceKind: 'lifecycle-reconcile',
+          resourceKey: machine,
+          eventKind: 'wait',
+          durationMs,
+          cause: `cwd=${cwdScanMs.toFixed(1)}ms outcomes=${JSON.stringify(outcomes)}`,
+        })
+      },
+    },
+  })
+}

@@ -12,6 +12,7 @@ worktrees and branches
 - [bottega tree create](#bottega-tree-create)
 - [bottega tree help](#bottega-tree-help)
 - [bottega tree open](#bottega-tree-open)
+- [bottega tree reclaim](#bottega-tree-reclaim)
 - [bottega tree refresh](#bottega-tree-refresh)
 - [bottega tree remove](#bottega-tree-remove)
 - [bottega tree reseed](#bottega-tree-reseed)
@@ -29,6 +30,7 @@ worktrees and branches
 - [bottega tree create](./tree.md#bottega-tree-create)
 - [bottega tree help](./tree.md#bottega-tree-help)
 - [bottega tree open](./tree.md#bottega-tree-open)
+- [bottega tree reclaim](./tree.md#bottega-tree-reclaim)
 - [bottega tree refresh](./tree.md#bottega-tree-refresh)
 - [bottega tree remove](./tree.md#bottega-tree-remove)
 - [bottega tree reseed](./tree.md#bottega-tree-reseed)
@@ -141,6 +143,16 @@ open an architect-owned worktree on a finished run branch
 ### Options
 
 - `--seed <value>`: provision the worktree from this project seed
+
+### Related
+
+- [bottega tree](./tree.md#bottega-tree)
+
+## bottega tree reclaim
+
+**Synopsis:** `bottega tree reclaim <change>`
+
+archive and forcibly reclaim one owner-checked change tree
 
 ### Related
 

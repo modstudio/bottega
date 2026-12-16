@@ -575,6 +575,13 @@ function registerMachineAttentionCommands(program: Command): void {
 function registerTreeCommands(program: Command): void {
   const tree = program.command('tree').description('create, refresh, and release worktrees')
   tree
+    .command('reclaim <change>')
+    .description('archive and forcibly reclaim one owner-checked change tree')
+    .allowExcessArguments(false)
+    .action(async (change) => {
+      await (await import('../lifecycle/change-tree-reclaim.ts')).reclaimChangeTree(change)
+    })
+  tree
     .command('create')
     .description(TREE_DESCRIPTIONS.create)
     .requiredOption('--name <text>', 'name the worktree')

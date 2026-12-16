@@ -14,7 +14,7 @@ type LifecycleResourceDesired = (typeof LIFECYCLE_RESOURCE_DESIRES)[number]
 export const LIFECYCLE_RESOURCE_OBSERVATIONS = ['present', 'absent', 'unknown'] as const
 type LifecycleResourceObserved = (typeof LIFECYCLE_RESOURCE_OBSERVATIONS)[number]
 export const LIFECYCLE_CLAIM_HOLDER_KINDS = ['attempt', 'session', 'process'] as const
-export type LifecycleClaimHolderKind = (typeof LIFECYCLE_CLAIM_HOLDER_KINDS)[number]
+type LifecycleClaimHolderKind = (typeof LIFECYCLE_CLAIM_HOLDER_KINDS)[number]
 
 export type LifecycleTenant = { url: string } & TenantPrincipal
 export type LifecycleChangeRecord = {

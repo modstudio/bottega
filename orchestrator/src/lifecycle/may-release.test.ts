@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { mayRelease, type ReleaseObservation } from './may-release.ts'
 
@@ -20,7 +21,7 @@ const tree: LifecycleResourceRecord = {
 }
 const observed: ReleaseObservation = {
   present: true,
-  lockReason: 'bottega change-id e4',
+  lockReason: `${PLATFORM_SLUG} change-id e4`,
   dirty: [],
   landed: true,
   unpushed: 0,
@@ -94,9 +95,7 @@ describe('mayRelease', () => {
   })
 
   test('keeps dirty files and names their count and reclaim remedy', () => {
-    expect(
-      decide({ observation: { ...observed, dirty: ['one', 'two'] } }),
-    ).toMatchObject({
+    expect(decide({ observation: { ...observed, dirty: ['one', 'two'] } })).toMatchObject({
       kind: 'keep',
       reason: expect.stringContaining('2 modified or untracked files'),
       remedy: expect.stringContaining('tree reclaim DEV-2909'),
@@ -104,9 +103,9 @@ describe('mayRelease', () => {
   })
 
   test('archives an unlanded branch with unique commits', () => {
-    expect(
-      decide({ observation: { ...observed, landed: false, unpushed: 2 } }),
-    ).toEqual({ kind: 'archive-then-release' })
+    expect(decide({ observation: { ...observed, landed: false, unpushed: 2 } })).toEqual({
+      kind: 'archive-then-release',
+    })
   })
 
   test('releases a landed clean tree', () => {

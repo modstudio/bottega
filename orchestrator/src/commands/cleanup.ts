@@ -68,6 +68,10 @@ function registerSweep(program: Command): void {
       const database = (await import('../database/db.ts')).db()
       const flags = optionFlags(options)
       if (!flags.has('dry-run')) {
+        const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
+        await reconcileMachineChangeTrees()
+      }
+      if (!flags.has('dry-run')) {
         const { repairAskingTurns } = await import('../run/run-liveness.ts')
         const repaired = repairAskingTurns(database, new Date().toISOString())
         log(
@@ -88,6 +92,18 @@ function registerSweep(program: Command): void {
           hubTaskReader: taskList.readProjectTaskList,
         },
       )
+    })
+}
+
+function registerReconcile(program: Command): void {
+  program
+    .command('reconcile')
+    .description("reconcile this machine's change trees")
+    .option('--change <id>', 'reconcile only one lifecycle change')
+    .allowExcessArguments(false)
+    .action(async (options) => {
+      const { reconcileMachineChangeTrees } = await import('../lifecycle/reconciler-adapter.ts')
+      await reconcileMachineChangeTrees(options.change)
     })
 }
 
@@ -180,6 +196,7 @@ function registerAbandon(program: Command): void {
 }
 
 export function register(program: Command): void {
+  registerReconcile(program)
   registerSweep(program)
   registerDiscard(program)
   registerStop(program)

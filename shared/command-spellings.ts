@@ -478,6 +478,7 @@ export const PLATFORM_COMMAND_WORDS = [
   'tree create',
   'tree help',
   'tree open',
+  'tree reclaim',
   'tree refresh',
   'tree remove',
   'tree reseed',

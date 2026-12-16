@@ -119,6 +119,23 @@ function teardownBuiltInRecipe(
     : { ok: true }
 }
 
+/** Teardown the children of a change tree without removing the tree itself. */
+export function teardownChangeTreeChildren(input: {
+  worktree: Worktree
+  changeId: string
+}): { ok: true } | { ok: false; step: string; detail: string } {
+  const tool = resolvedWorktreeTool(projectAt(input.worktree.repoRoot))
+  if (!tool?.recipe) return { ok: true }
+  const owner = db()
+    .query<{ record_id: string }, [string]>(
+      'SELECT record_id FROM run WHERE worktree=? ORDER BY number DESC LIMIT 1',
+    )
+    .get(input.worktree.path)
+  if (!owner)
+    return { ok: false, step: 'recipe-owner', detail: 'no recorded run names this change tree' }
+  return teardownBuiltInRecipe(tool.recipe, input.worktree, owner.record_id, input.changeId)
+}
+
 /**
  * What the worker actually changed.
  *

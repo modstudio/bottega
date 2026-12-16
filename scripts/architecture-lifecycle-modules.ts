@@ -10,6 +10,50 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: ['shared/bounded-process.ts', 'orchestrator/src/git/git-environment.ts'],
   },
   {
+    file: 'orchestrator/src/lifecycle/may-release.ts',
+    allowed: ['shared/brand.ts', 'shared/lifecycle-contract.ts'],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/change-tree-teardown.ts',
+    allowed: ['orchestrator/src/lifecycle/may-release.ts'],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/change-tree-reclaim.ts',
+    allowed: ['shared/brand.ts'],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/reconciler.ts',
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/lifecycle/change-tree-teardown.ts',
+      'orchestrator/src/lifecycle/may-release.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/reconciler-adapter.ts',
+    allowed: [
+      'node:fs',
+      'node:path',
+      'shared/lifecycle-contract.ts',
+      'shared/record/schema.ts',
+      'orchestrator/src/database/db.ts',
+      'orchestrator/src/git/git-environment.ts',
+      'orchestrator/src/project/project-read.ts',
+      'orchestrator/src/record/machine-identity.ts',
+      'orchestrator/src/record/record-api-client.ts',
+      'orchestrator/src/record/record-project-destination-client.ts',
+      'orchestrator/src/resources/process-inventory.ts',
+      'orchestrator/src/run/run-lease.ts',
+      'orchestrator/src/worktree/worktree-create.ts',
+      'orchestrator/src/worktree/worktree-remove.ts',
+      'orchestrator/src/worktree/worktree-types.ts',
+      'orchestrator/src/lifecycle/change-tree-teardown.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/may-release.ts',
+      'orchestrator/src/lifecycle/reconciler.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/change-tree-create.ts',
     allowed: [
       'shared/brand.ts',

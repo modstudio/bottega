@@ -1,8 +1,8 @@
 // concern: lifecycle may-release decision
 /** The only policy that decides whether a recorded change tree may be released. */
 
-import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 
 export type ReleaseClaim = {
   holderKind: 'attempt' | 'session' | 'process'

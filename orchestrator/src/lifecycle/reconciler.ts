@@ -8,21 +8,22 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import type { ChangeTreeTeardownResult } from './change-tree-teardown.ts'
 import {
-  mayRelease,
   type MayReleaseDecision,
+  mayRelease,
   type ReleaseClaim,
   type ReleaseObservation,
 } from './may-release.ts'
 
-export type ReconcileTree = { change: LifecycleChangeRecord; tree: LifecycleResourceRecord }
-export type ReconcileOutcome = MayReleaseDecision['kind'] | ChangeTreeTeardownResult['kind']
+type ReconcileTree = { change: LifecycleChangeRecord; tree: LifecycleResourceRecord }
 
 export type ReconcilerPorts = {
   listTrees(): Promise<readonly ReconcileTree[]>
   listClaims(resourceId: string): Promise<readonly LifecycleClaimRecord[]>
   attemptAlive(holderId: string): Promise<boolean>
   clearClaim(claim: LifecycleClaimRecord): Promise<void>
-  observe(row: ReconcileTree): Promise<ReleaseObservation & { cwdScanMs: number; processIds: string[] }>
+  observe(
+    row: ReconcileTree,
+  ): Promise<ReleaseObservation & { cwdScanMs: number; processIds: string[] }>
   teardown(
     row: ReconcileTree,
     decision: Extract<MayReleaseDecision, { kind: 'release' | 'archive-then-release' }>,

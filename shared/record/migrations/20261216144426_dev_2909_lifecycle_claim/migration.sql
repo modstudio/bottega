@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "lifecycle_claim_live_holder_unique" ON "lifecycle_claim" ("resource_id","holder_kind","holder_id") WHERE "cleared_at" IS NULL;

@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
   LifecycleClaimRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
-import { reconcileChangeTrees, type ReconcilerPorts } from './reconciler.ts'
+import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 
 const change: LifecycleChangeRecord = {
   id: 'change',
@@ -60,7 +61,7 @@ test('reconciler clears dead attempt claims and tears down the now-unclaimed tre
     },
     observe: async () => ({
       present: true,
-      lockReason: 'bottega change e2',
+      lockReason: `${PLATFORM_SLUG} change e2`,
       dirty: [],
       landed: true,
       unpushed: 0,
@@ -90,7 +91,7 @@ test('a cwd process is a live claim for this pass and prevents teardown', async 
     clearClaim: async () => {},
     observe: async () => ({
       present: true,
-      lockReason: 'bottega change e2',
+      lockReason: `${PLATFORM_SLUG} change e2`,
       dirty: [],
       landed: true,
       unpushed: 0,

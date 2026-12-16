@@ -7,10 +7,10 @@ import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
+  LifecycleChangeRecord,
   LifecycleClaimClear,
   LifecycleClaimRecord,
   LifecycleClaimTake,
-  LifecycleChangeRecord,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
@@ -25,16 +25,13 @@ import {
 import { LIFECYCLE_STAGE_STATUSES, LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import {
   LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
-  LIFECYCLE_CLAIMS_PAGE_LIMIT,
   LIFECYCLE_CHANGES_PAGE_LIMIT,
+  LIFECYCLE_CLAIMS_PAGE_LIMIT,
   LIFECYCLE_RESOURCES_PAGE_LIMIT,
 } from '../../../shared/record-paging-contract.ts'
 import type { RecordIdentity } from './record-auth.ts'
 import { pageRecordItems } from './record-cursor.ts'
-import type {
-  LifecycleClaimWriteResult,
-  LifecycleResourceWriteResult,
-} from './record-lifecycle.ts'
+import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
 import { LIFECYCLE_LEASE_MAX_SECONDS } from './record-lifecycle.ts'
 
 type Environment = { Variables: { identity: RecordIdentity; destinationSpaceId?: string } }
@@ -283,6 +280,13 @@ function registerLifecycleReadRoutes(
       ),
     )
   })
+}
+
+function registerLifecycleClaimReadRoute(
+  app: Hono<Environment>,
+  deps: RecordLifecycleRouteDeps,
+  helpers: Helpers,
+): void {
   app.get('/v1/lifecycle/resources/:id/claims', async (context) => {
     const tenant = helpers.scope(context)
     if (!tenant) return helpers.noSpace(context)
@@ -297,7 +301,13 @@ function registerLifecycleReadRoutes(
       after: query.data.after ?? null,
     })
     return context.json(
-      pageRecordItems(items, query.data.limit, (item) => item.id, false, (value) => value),
+      pageRecordItems(
+        items,
+        query.data.limit,
+        (item) => item.id,
+        false,
+        (value) => value,
+      ),
     )
   })
 }
@@ -495,6 +505,7 @@ export function registerRecordLifecycleRoutes(
     }
   })
   registerLifecycleReadRoutes(app, deps, helpers)
+  registerLifecycleClaimReadRoute(app, deps, helpers)
   registerLifecycleMutationRoutes(app, deps, helpers)
   registerLifecycleResourceMutationRoutes(app, deps, helpers)
 }
