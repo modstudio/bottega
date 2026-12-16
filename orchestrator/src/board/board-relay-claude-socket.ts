@@ -10,7 +10,7 @@ import { pidAlive } from '../../../shared/process-identity.ts'
 import { concernStateDirectory } from '../../../shared/state-directory.ts'
 import type { BoardRelayDeliveryPort, BoardRelayDeliveryStatus } from './board-relay-delivery.ts'
 
-type RegistryEntry = {
+export type RegistryEntry = {
   sessionId: string
   messagingSocketPath: string
   pid: number
@@ -25,10 +25,13 @@ type ClaudeRelayDependencies = {
   statusTimeoutMs: number
 }
 
+export function claudeSessionsDirectory(env: Record<string, string | undefined>): string {
+  return join(env.HOME ?? homedir(), '.claude', 'sessions')
+}
+
 function defaultDependencies(env: Record<string, string | undefined>): ClaudeRelayDependencies {
-  const home = env.HOME ?? homedir()
   return {
-    sessionsDirectory: join(home, '.claude', 'sessions'),
+    sessionsDirectory: claudeSessionsDirectory(env),
     replyDirectory: join(concernStateDirectory('orchestrator', env), 'board-relay'),
     exists: existsSync,
     pidExists: pidAlive,
@@ -36,7 +39,7 @@ function defaultDependencies(env: Record<string, string | undefined>): ClaudeRel
   }
 }
 
-function readJson(path: string): unknown {
+export function readJson(path: string): unknown {
   try {
     return JSON.parse(readFileSync(path, 'utf8'))
   } catch {
@@ -44,7 +47,7 @@ function readJson(path: string): unknown {
   }
 }
 
-function registryEntry(value: unknown): RegistryEntry | null {
+export function registryEntry(value: unknown): RegistryEntry | null {
   if (!value || typeof value !== 'object') return null
   const row = value as Partial<RegistryEntry>
   return typeof row.sessionId === 'string' &&
