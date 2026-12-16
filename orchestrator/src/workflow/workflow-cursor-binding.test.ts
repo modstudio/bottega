@@ -7,6 +7,7 @@ import { composeWorkflowWithCursor } from './workflow-cursor.ts'
 import {
   bindRecordedRunCursorArguments,
   bindTaskKeyWorktree,
+  changeBoundCursorArguments,
   decideCursorBranchBinding,
 } from './workflow-cursor-binding.ts'
 import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
@@ -23,6 +24,19 @@ import {
 const currentDatabase = testDatabaseFixture((d) =>
   seedCurrentWorkflowTreeFixture(d, ['explore', 'fix-defect'], 'DEV-2449 current workflow fixture'),
 )
+
+test('a switched cursor stores only its change identity for a tree', () => {
+  const args = changeBoundCursorArguments(
+    { key: 'DEV-2908', branch: 'DEV-2908-work', worktree: '/tmp/work' },
+    '01990000-0000-7000-8000-000000002908',
+  )
+  expect(args).toEqual({
+    key: 'DEV-2908',
+    change: '01990000-0000-7000-8000-000000002908',
+  })
+  expect(args).not.toHaveProperty('branch')
+  expect(args).not.toHaveProperty('worktree')
+})
 
 function resolutionFor(workflow: string, modeSlug: string, d: ReturnType<typeof currentDatabase>) {
   const definition = showResolvedWorkflow(workflow, undefined, 'fixture', d).definition

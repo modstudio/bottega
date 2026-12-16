@@ -16,14 +16,19 @@ import type { TaskBranchCandidate } from '../branch/task-branch.ts'
 import type { Pack } from '../canon/canon.ts'
 import { readStrictCodexSchema } from '../contract/codex-schema.ts'
 import { replyFileInstruction, TEXT_REPLY_SCHEMA } from '../contract/contract.ts'
-import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
+import { db, nowIso, sessionId, tryWriteContention, writeTransaction } from '../database/db.ts'
 import type { ReviewLensInputStatuses } from '../database/review-lens-input-artifact.ts'
 import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { retargetRepositoryPromptForDispatch } from '../dispatch/prompt-retarget.ts'
 import { appendRunEvent, recordRunWarning } from '../events.ts'
 import { checkoutAliases, realpathOrSpelled } from '../git/checkout-identity.ts'
 import { branchOf, gitContext } from '../git/git-environment.ts'
+import { worktreeListPorcelain } from '../git/git-environment.ts'
 import { job, jobBoundInstruction } from '../jobs/jobs.ts'
+import { createChangeTree } from '../lifecycle/change-tree-create.ts'
+import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
+import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import {
   type DeferredCwdMcpStep,
   type McpConnection,
@@ -33,6 +38,9 @@ import {
 } from '../mcp/mcp-preflight.ts'
 import { withWorktreeCreateLock, withWorktreeLease } from '../project/project-lock.ts'
 import { projectAt, stackAt } from '../project/projects.ts'
+import { machineId } from '../record/machine-identity.ts'
+import { recordApiClient } from '../record/record-api-client.ts'
+import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import { RefusalError } from '../refusal-error.ts'
 import {
   claimRecipePort,
@@ -49,9 +57,15 @@ import { type KeepTreeExemption, recordedKeepTreeExemption } from '../worktree/k
 import { writerTreeBaseRef } from '../worktree/trunk-base-choice.ts'
 import { createWorkerWorktree, worktreeExists } from '../worktree/worktree.ts'
 import {
+  addChangeWorktreeUnlocked,
+  observedChangeWorktree,
+  provisionChangeWorktree,
+} from '../worktree/worktree-create.ts'
+import {
   assertCallerAncestry,
   type CarriedWorkingState,
   carryWorkingState,
+  resolveBase,
   shouldAssertCallerAncestry,
 } from '../worktree/worktree-caller.ts'
 import {
@@ -617,6 +631,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
    * writes it terminal, so the failure is recorded rather than silent.
    */
   let worktree: Worktree | null = opts.resume?.worktree ?? null
+  let lifecycleChangeId: string | null = null
   let carried: CarriedWorkingState | null = null
   let isolatedCwd: string | null = null
   let removeIsolatedCwd: (() => void) | null = null
@@ -726,7 +741,173 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
             }),
           )
         const callerProject = projectAt(callerCwd)
-        worktree = withReaderCreationLocks(input, claim.id, repoRoot, (sharingOptions) => {
+        const finishCreated = (created: Worktree): Worktree => {
+          const restored = restoreResumeIfNeeded(created, resumePlan, claim.id)
+          const current = db().query('SELECT status FROM run WHERE record_id=?').get(claim.id) as {
+            status: string
+          }
+          if (current.status === 'stopped') {
+            const cleanup = removeFor(restored, restored.repoRoot, false, false, claim.id)
+            settleCreateTimeBranchCleanup(restored, claim.id)
+            if (cleanup.removed)
+              db().query('UPDATE run SET worktree=NULL WHERE record_id=?').run(claim.id)
+            throw new Error(
+              `run ${claim.id} was stopped during worktree creation; cleanup: ` +
+                `${cleanup.removed ? 'removed' : cleanup.detail}`,
+            )
+          }
+          try {
+            if (
+              shouldAssertCallerAncestry(Boolean(opts.carry), Boolean(resumePlan)) &&
+              !resolvedTaskBranch &&
+              (!reviewTarget || opts.carry) &&
+              !namesRecordedRunTree({
+                cwd: callerCwd,
+                explicitCwd: opts.cwd !== undefined,
+                base: opts.base,
+                resume: opts.resume,
+              })
+            ) {
+              assertCallerAncestry(callerCwd, restored)
+            }
+            carried =
+              opts.carry && !resumePlan
+                ? carryWorkingState(callerCwd, restored)
+                : { base: restored.base, tracked: [], untracked: [] }
+          } catch (e) {
+            const cleanup = removeFor(restored, restored.repoRoot, false, false, claim.id)
+            settleCreateTimeBranchCleanup(restored, claim.id)
+            throw new Error(
+              `${String((e as Error)?.message ?? e)}\n` +
+                `incomplete worktree cleanup: ${cleanup.removed ? 'removed' : cleanup.detail}`,
+            )
+          }
+          return restored
+        }
+        if (writesJob && callerProject?.settings.worktree?.create_through_change) {
+          if (!launchKey) throw new Error('change-owned worktree creation requires a task key')
+          const hosted = recordApiClient()
+          const destination = {
+            destinationSpaceId: await requireProjectRecordDestination(
+              callerProject.name,
+              callerProject.settings,
+              hosted,
+            ),
+          }
+          const service = lifecycleService(hosted)
+          const ownerSession = sessionId()
+          if (!ownerSession)
+            throw new Error('change-owned worktree creation requires an active session identity')
+          const ownerMachine = machineId()
+          const change = await service.openOrReuse(
+            {
+              projectId: callerProject.recordId,
+              taskKey: launchKey,
+              mode: 'default',
+              session: ownerSession,
+              machine: ownerMachine,
+              ttlSeconds: 900,
+            },
+            destination,
+          )
+          lifecycleChangeId = change.id
+          const identity = treeIdentity(change, {
+            path: callerProject.path,
+            branchTemplate: creationTool?.branch,
+          })
+          const explicitBase =
+            resumeCreation.baseRef ??
+            reviewTarget?.commit ??
+            opts.base ??
+            resumeCreation.existingBranchTip ??
+            resolvedTaskBranch?.tip
+          const decision = changeTreeBaseDecision({
+            explicitBase,
+            callerIsRegisteredMain:
+              realpathOrSpelled(callerCwd) === realpathOrSpelled(callerProject.path),
+            landingBranch: callerProject.settings.trunk ?? 'main',
+          })
+          let created: Worktree | null = null
+          assertBranchHasNoAliveOwner({
+            branch: existingBranch,
+            conversationRootId: resumePlan?.rootId ?? claim.id,
+            projectId: runProjectRecordId,
+          })
+          prepareResumeBranchIfNeeded(repoRoot, resumePlan)
+          await createChangeTree({
+            change,
+            identity,
+            session: ownerSession,
+            machine: ownerMachine,
+            existingBranch: Boolean(resumeCreation.existingBranch ?? resolvedTaskBranch?.branch),
+            ports: {
+              writeAttempt: async (attempt) => {
+                await service.writeAttempt(
+                  change.id,
+                  { ...attempt, session: ownerSession, epoch: change.epoch },
+                  destination,
+                )
+              },
+              recordIntent: (intent) => service.writeResourceIntent(change.id, intent, destination),
+              recordObservation: ({ id, ...observation }) =>
+                service.writeResourceObservation(id, observation, destination),
+              resolveBase: () =>
+                resolveChangeTreeBase({
+                  repoRoot,
+                  decision,
+                  resolve: (ref) => resolveBase(repoRoot, ref),
+                }),
+              inspect: async (path) => observedChangeWorktree(worktreeListPorcelain(repoRoot), path),
+              withCreateLock: (run) =>
+                withWorktreeCreateLock(repoRoot, () => {
+                  const started = performance.now()
+                  try {
+                    run()
+                  } finally {
+                    tryWriteContention({
+                      sessionId: ownerSession,
+                      resourceKind: 'lock',
+                      resourceKey: 'create',
+                      eventKind: 'wait',
+                      durationMs: performance.now() - started,
+                      cause: 'change-tree-git-add',
+                      runId: claim.id,
+                    })
+                  }
+                }),
+              add: ({ identity: expected, base, existingBranch: continues }) => {
+                created = addChangeWorktreeUnlocked({
+                  repoRoot,
+                  identity: expected,
+                  base,
+                  existingBranch: continues,
+                })
+              },
+              provision: async () => {
+                const tree =
+                  created ?? {
+                    path: identity.path,
+                    branch: identity.branch,
+                    base: resolveBase(identity.path, 'HEAD'),
+                    repoRoot,
+                    source: 'recipe' as const,
+                    mintedBranch: null,
+                  }
+                created = provisionChangeWorktree({
+                  worktree: tree,
+                  tool: creationTool ?? { recipe: {} },
+                  runId: claim.id,
+                  record: recordWorktree,
+                  recordRecipeResource,
+                  claimRecipePort: claimRecipeServePort,
+                })
+              },
+              sleep: (ms) => Bun.sleep(ms),
+            },
+          })
+          if (!created) throw new Error('change-owned worktree was not provisioned')
+          worktree = finishCreated(created)
+        } else worktree = withReaderCreationLocks(input, claim.id, repoRoot, (sharingOptions) => {
           assertBranchHasNoAliveOwner({
             branch: existingBranch,
             conversationRootId: resumePlan?.rootId ?? claim.id,
@@ -766,48 +947,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
             provisionTimeoutMs: timeoutMs,
             ...sharingOptions,
           })
-          const restored = restoreResumeIfNeeded(created, resumePlan, claim.id)
-          const current = db().query('SELECT status FROM run WHERE record_id=?').get(claim.id) as {
-            status: string
-          }
-          if (current.status === 'stopped') {
-            const cleanup = removeFor(restored, restored.repoRoot, false, false, claim.id)
-            settleCreateTimeBranchCleanup(restored, claim.id)
-            if (cleanup.removed)
-              db().query('UPDATE run SET worktree=NULL WHERE record_id=?').run(claim.id)
-            throw new Error(
-              `run ${claim.id} was stopped during worktree creation; cleanup: ` +
-                `${cleanup.removed ? 'removed' : cleanup.detail}`,
-            )
-          }
-          try {
-            // Carry only by request; resumes and explicit reviews have their own ancestry.
-            if (
-              shouldAssertCallerAncestry(Boolean(opts.carry), Boolean(resumePlan)) &&
-              !resolvedTaskBranch &&
-              (!reviewTarget || opts.carry) &&
-              !namesRecordedRunTree({
-                cwd: callerCwd,
-                explicitCwd: opts.cwd !== undefined,
-                base: opts.base,
-                resume: opts.resume,
-              })
-            ) {
-              assertCallerAncestry(callerCwd, restored)
-            }
-            carried =
-              opts.carry && !resumePlan
-                ? carryWorkingState(callerCwd, restored)
-                : { base: restored.base, tracked: [], untracked: [] }
-          } catch (e) {
-            const cleanup = removeFor(restored, restored.repoRoot, false, false, claim.id)
-            settleCreateTimeBranchCleanup(restored, claim.id)
-            throw new Error(
-              `${String((e as Error)?.message ?? e)}\n` +
-                `incomplete worktree cleanup: ${cleanup.removed ? 'removed' : cleanup.detail}`,
-            )
-          }
-          return restored
+          return finishCreated(created)
         })
         break
       }
@@ -986,7 +1126,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
       // address, which is the evidence an audit needs.
       recordRunPrompt(promptPath, prompt, claim.id)
       installExecutorPushGuard(execution.harness, worktree, claim.id)
-      await bindRecordedRunCursor(claim.id)
+      await bindRecordedRunCursor(claim.id, lifecycleChangeId)
     }
     ;({
       provisionedMcpConfig,

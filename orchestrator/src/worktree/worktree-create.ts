@@ -11,6 +11,8 @@ import { projectAt, type WorktreeTool } from '../project/projects.ts'
 import { dbNameFor, type Recipe, type RecipeDatabaseProvider, runRecipe } from '../recipe/recipe.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
 import { createTrackedRecipe } from '../recipe/tracked-recipe.ts'
+import { buildTrackedWorktreeAddArgv } from '../recipe/tracked-worktree-add.ts'
+import type { ChangeTreeIdentity, ObservedWorktree } from '../lifecycle/tree-identity.ts'
 import { ORCH_RUN_MARKER } from './worktree-attribution.ts'
 import { resolveBase } from './worktree-caller.ts'
 import { branchTip, removeFor, removeWorktree } from './worktree-remove.ts'
@@ -27,6 +29,99 @@ export type RecordRecipeResource = (resource: {
 export type ClaimRecipePort = () => number
 const LIVE_WORKTREE_OWNER_SQL =
   "SELECT record_id,number FROM run WHERE worktree = ? AND status IN ('running','asking') LIMIT 1"
+
+/** Parse one path from Git's stable worktree inventory, including its lock reason. */
+export function observedChangeWorktree(
+  porcelain: string,
+  expectedPath: string,
+): ObservedWorktree | null {
+  let path: string | null = null
+  let branch: string | null = null
+  let locked = false
+  let lockReason: string | null = null
+  const finish = (): ObservedWorktree | null => {
+    if (path !== expectedPath) return null
+    return { branch, locked, lockReason }
+  }
+  for (const line of porcelain.split('\n')) {
+    if (line.startsWith('worktree ')) {
+      const found = finish()
+      if (found) return found
+      path = line.slice('worktree '.length)
+      branch = null
+      locked = false
+      lockReason = null
+    } else if (line.startsWith('branch refs/heads/')) {
+      branch = line.slice('branch refs/heads/'.length)
+    } else if (line === 'locked' || line.startsWith('locked ')) {
+      locked = true
+      lockReason = line === 'locked' ? null : line.slice('locked '.length)
+    } else if (!line) {
+      const found = finish()
+      if (found) return found
+      path = null
+    }
+  }
+  return finish()
+}
+
+/** Run only the git call for a change-owned tree. The caller owns the repository create lock. */
+export function addChangeWorktreeUnlocked(input: {
+  repoRoot: string
+  identity: ChangeTreeIdentity
+  base: string
+  existingBranch: boolean
+}): Worktree {
+  mkdirSync(dirname(input.identity.path), { recursive: true })
+  if (!input.existingBranch) assertBranchRefMayBeCreated(input.repoRoot, input.identity.branch)
+  git(
+    buildTrackedWorktreeAddArgv({
+      branch: input.identity.branch,
+      path: input.identity.path,
+      base: input.base,
+      detached: false,
+      existingBranch: input.existingBranch,
+      lockReason: input.identity.lockReason,
+    }),
+    input.repoRoot,
+  )
+  return {
+    path: input.identity.path,
+    branch: input.identity.branch,
+    base: input.base,
+    repoRoot: input.repoRoot,
+    source: 'recipe',
+    mintedBranch: input.existingBranch ? null : input.identity.branch,
+  }
+}
+
+/** Attribute and provision a change-owned inline-recipe tree after the create lock is released. */
+export function provisionChangeWorktree(input: {
+  worktree: Worktree
+  tool: WorktreeTool
+  runId: string
+  record?: RecordWorktree
+  recordRecipeResource?: RecordRecipeResource
+  claimRecipePort?: ClaimRecipePort
+}): Worktree {
+  if (input.tool.create || input.tool.recipePath)
+    throw new Error(
+      'change-owned creation requires an inline recipe; change-owned command and tracked recipes are not implemented',
+    )
+  attributeWorktree(input.worktree, input.runId, input.record)
+  const steps = runRecordedRecipe(
+    input.worktree,
+    input.tool.recipe ?? {},
+    input.runId,
+    input.recordRecipeResource,
+    input.claimRecipePort,
+  )
+  const failed = steps.find((step) => !step.ok)
+  if (failed)
+    throw new Error(`worktree setup failed at "${failed.step}":\n${failed.detail.slice(-1200)}`)
+  verifyFreshWorktree(input.worktree)
+  return input.worktree
+}
 
 export function worktreeCreateVariables(
   branchTemplate: string | undefined,

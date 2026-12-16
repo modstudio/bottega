@@ -41,6 +41,48 @@ export function lifecycleService(client: RecordLifecycleClient) {
     writeResourceIntent: client.writeLifecycleResourceIntent,
     writeResourceObservation: client.writeLifecycleResourceObservation,
     next: nextLifecycleAction,
+    async openOrReuse(
+      input: {
+        projectId: string
+        taskKey: string
+        mode: string
+        session: string
+        machine: string
+        ttlSeconds: number
+      },
+      destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
+    ): Promise<LifecycleChangeRecord> {
+      const changes = await readAll((after) =>
+        client.listLifecycleChanges(
+          { projectId: input.projectId, taskKey: input.taskKey, after },
+          destination,
+        ),
+      )
+      const change =
+        changes
+          .filter((candidate) => candidate.outcome === null)
+          .sort((left, right) => right.attempt - left.attempt)[0] ??
+        (await client.openLifecycleChange(
+          { projectId: input.projectId, taskKey: input.taskKey, mode: input.mode },
+          destination,
+        ))
+      const lease = await client.takeLifecycleLease(
+        change.id,
+        {
+          session: input.session,
+          machine: input.machine,
+          ttlSeconds: input.ttlSeconds,
+        },
+        destination,
+      )
+      return {
+        ...change,
+        ownerSession: input.session,
+        ownerMachine: input.machine,
+        epoch: lease.epoch,
+        leaseUntil: lease.leaseUntil,
+      }
+    },
     async show(
       input: { projectId: string; taskKey: string; attempt: number | null },
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],

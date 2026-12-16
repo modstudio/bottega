@@ -49,6 +49,17 @@ export type TaskKeyWorktreeBindingResult =
   | { action: 'ambiguous'; cursors: number[] }
   | { action: 'refused'; cursor: number; warning: string }
 
+/** Replace path handles with the durable lifecycle change identity. */
+export function changeBoundCursorArguments(
+  stored: Readonly<Record<string, string>>,
+  change: string,
+): Record<string, string> {
+  const rebound = { ...stored, change }
+  delete rebound.branch
+  delete rebound.worktree
+  return rebound
+}
+
 function pullRequestNumberForBranch(
   database: Database,
   project: string,
@@ -181,6 +192,7 @@ export async function bindCursorArguments(
     cursorRecordId: string | null
     branch?: string | null
     worktree?: string | null
+    change?: string | null
   },
   database: Database = db(),
   client?: RecordTaskFlowClient,
@@ -190,6 +202,31 @@ export async function bindCursorArguments(
   if (!row) return { action: 'unbound' }
   try {
     const stored = JSON.parse(row.args) as Record<string, string>
+    if (input.change?.trim()) {
+      const rebound = changeBoundCursorArguments(stored, input.change.trim())
+      if (JSON.stringify(rebound) === JSON.stringify(stored)) return { action: 'no-op' }
+      const payload: TaskFlowIntentInput<'stage-update'> = {
+        requestId: taskFlowRequestId('stage-update', [row.record_id, String(row.revision)]),
+        stages: [
+          {
+            id: row.record_id,
+            expectedRevision: row.revision,
+            values: { arguments: rebound, updatedAt: new Date().toISOString() },
+          },
+        ],
+      }
+      const hosted = await writeHostedTaskFlow(
+        'stage-update',
+        payload,
+        taskFlowWriteTarget(row.project, database),
+        client,
+      )
+      writeTransaction(
+        () => taskFlowLocalStore(database).write('stage-update', payload, hosted),
+        database,
+      )
+      return { action: 'updated' }
+    }
     const declared = declaredCursorArguments(row, database)
     const supplied: Record<string, string> = {}
     if (declared.has('worktree') && input.worktree?.trim()) supplied.worktree = input.worktree
@@ -238,6 +275,7 @@ export async function bindRecordedRunCursorArguments(
   runRecordId: string,
   database: Database = db(),
   client?: RecordTaskFlowClient,
+  changeId?: string | null,
 ): Promise<CursorArgumentBindingResult> {
   const run = database
     .query<
@@ -260,6 +298,7 @@ export async function bindRecordedRunCursorArguments(
       cursorRecordId: run.cursor_record_id,
       branch,
       worktree: run.worktree,
+      change: changeId,
     },
     database,
     client,

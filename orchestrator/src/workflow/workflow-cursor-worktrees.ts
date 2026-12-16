@@ -3,7 +3,10 @@
 
 import type { Database } from 'bun:sqlite'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
+import { projectByName } from '../project/project-read.ts'
+import { recordApiClient } from '../record/record-api-client.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
+import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import {
   taskFlowWriteTarget,
   writeHostedTaskFlow,
@@ -47,6 +50,51 @@ export function workflowCursorBranchAndWorktree(args: string): {
   }
 }
 
+type ChangeTreeHandles = { branch: string | null; worktree: string | null }
+export type WorkflowChangeTreeResolver = (
+  project: string,
+  changeId: string,
+) => Promise<ChangeTreeHandles | null>
+
+async function hostedChangeTreeResolver(
+  projectName: string,
+  changeId: string,
+  database: Database,
+): Promise<ChangeTreeHandles | null> {
+  const project = projectByName(projectName, database)
+  if (!project) return null
+  const client = recordApiClient()
+  const destination = {
+    destinationSpaceId: await requireProjectRecordDestination(
+      project.name,
+      project.settings,
+      client,
+    ),
+  }
+  let after: string | undefined
+  do {
+    const page = await client.listLifecycleResources({ changeId, after }, destination)
+    const tree = page.items.find((resource) => resource.kind === 'tree')
+    if (tree) return { branch: tree.branch, worktree: tree.path }
+    after = page.nextCursor ?? undefined
+  } while (after)
+  return null
+}
+
+/** Resolve legacy path args or the tree resource named by a lifecycle change. */
+export async function resolveWorkflowCursorBranchAndWorktree(
+  args: string,
+  project: string,
+  database: Database = db(),
+  resolveChange: WorkflowChangeTreeResolver = (name, change) =>
+    hostedChangeTreeResolver(name, change, database),
+): Promise<ChangeTreeHandles> {
+  const parsed = workflowCursorStoredArgs(args)
+  const change = typeof parsed?.change === 'string' ? parsed.change.trim() : ''
+  if (!change) return workflowCursorBranchAndWorktree(args)
+  return (await resolveChange(project, change)) ?? { branch: null, worktree: null }
+}
+
 /** Read the normalized worktree carried by one selected cursor. */
 export async function workflowCursorWorktreeByRecordId(
   cursorRecordId: string | undefined,
@@ -55,11 +103,28 @@ export async function workflowCursorWorktreeByRecordId(
 ): Promise<string | null> {
   if (!cursorRecordId) return null
   const row = await taskFlowReadStore(database, client).stageByRecordId(cursorRecordId)
-  return row ? workflowCursorBranchAndWorktree(row.args).worktree : null
+  return row
+    ? (await resolveWorkflowCursorBranchAndWorktree(row.args, row.project, database)).worktree
+    : null
 }
 
 export function workflowCursorClaimHandles(args: string): string[] {
   const handles = workflowCursorBranchAndWorktree(args)
+  return [handles.worktree, handles.branch].filter((value): value is string => value !== null)
+}
+
+export async function resolvedWorkflowCursorClaimHandles(
+  args: string,
+  project: string,
+  database: Database = db(),
+  resolveChange?: WorkflowChangeTreeResolver,
+): Promise<string[]> {
+  const handles = await resolveWorkflowCursorBranchAndWorktree(
+    args,
+    project,
+    database,
+    resolveChange,
+  )
   return [handles.worktree, handles.branch].filter((value): value is string => value !== null)
 }
 
@@ -68,10 +133,14 @@ async function readOpenCursorWorktreeRows(
   database: Database,
   client?: RecordTaskFlowClient,
 ): Promise<OpenCursorWorktreeRow[]> {
-  return (await taskFlowReadStore(database, client).openStageWorktrees()).flatMap((row) => {
-    const worktree = workflowCursorBranchAndWorktree(row.args).worktree
-    return worktree === null ? [] : [{ ...row, worktree }]
-  })
+  const resolved: OpenCursorWorktreeRow[] = []
+  for (const row of await taskFlowReadStore(database, client).openStageWorktrees()) {
+    const worktree = (
+      await resolveWorkflowCursorBranchAndWorktree(row.args, row.project, database)
+    ).worktree
+    if (worktree !== null) resolved.push({ ...row, worktree })
+  }
+  return resolved
 }
 
 function publicOpenCursorWorktree(row: OpenCursorWorktreeRow): OpenCursorWorktree {

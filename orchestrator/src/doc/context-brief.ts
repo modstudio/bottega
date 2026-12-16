@@ -38,6 +38,7 @@ import {
 import {
   workflowCursorBranchAndWorktree,
   workflowCursorClaimHandles,
+  resolveWorkflowCursorBranchAndWorktree,
 } from '../workflow/workflow-cursor-worktrees.ts'
 import {
   type HubTaskReference,
@@ -403,6 +404,19 @@ export async function contextBriefWithCursors(
   hubTaskLookup: ProjectTaskLookupReader = lookupProjectTasks,
 ): Promise<{ brief: ContextBrief; cursors: WorkflowCursorListRow[] }> {
   const cursors = await listWorkflowCursors({ session }, database)
+  const resolvedCursors = await Promise.all(
+    cursors.map(async (cursor) => {
+      const handles = await resolveWorkflowCursorBranchAndWorktree(
+        cursor.args,
+        cursor.project,
+        database,
+      )
+      const args = JSON.parse(cursor.args) as Record<string, unknown>
+      if (handles.branch) args.branch = handles.branch
+      if (handles.worktree) args.worktree = handles.worktree
+      return { ...cursor, args: JSON.stringify(args) }
+    }),
+  )
   const keylessCursors = cursors.filter((cursor) => !cursor.workflow_key)
   const liveClaims = await boardLiveClaimsOfSession(session, Date.now(), database)
   const working = workingKeysForBrief(cursors)
@@ -435,7 +449,7 @@ export async function contextBriefWithCursors(
   const references = holderSequence(session, working, taskRows, keylessCursors)
   const holders = await storedBriefHolders(references, database)
   const fullHolder = holders.find((holder) => holder.kind === 'task' || holder.kind === 'epic')
-  const inFlight = selectBriefInFlight(liveRuns, cursors, liveClaims, handoffLinks)
+  const inFlight = selectBriefInFlight(liveRuns, resolvedCursors, liveClaims, handoffLinks)
   const brief: ContextBrief = {
     session,
     fullCommand: fullHolder
@@ -443,7 +457,7 @@ export async function contextBriefWithCursors(
       : `${PLATFORM_SLUG} agent context show --session ${session}`,
     holders,
     runs: inFlight.runs,
-    cursors: cursors.map((cursor) => {
+    cursors: resolvedCursors.map((cursor) => {
       const idle = cursor.workflow_key ? null : keylessCursorIdle(cursor.updated_at)
       return {
         recordId: cursor.record_id,
