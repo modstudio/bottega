@@ -32,7 +32,10 @@ export function lifecycleService(client: RecordLifecycleClient) {
     open: client.openLifecycleChange,
     list: client.listLifecycleChanges,
     get: client.getLifecycleChange,
-    attempts: client.listLifecycleAttempts,
+    attempts: (
+      input: Parameters<RecordLifecycleClient['listLifecycleAttempts']>[0],
+      destination: Parameters<RecordLifecycleClient['listLifecycleAttempts']>[1],
+    ) => readAll((after) => client.listLifecycleAttempts({ ...input, after }, destination)),
     resources: (
       input: Parameters<RecordLifecycleClient['listLifecycleResources']>[0],
       destination: Parameters<RecordLifecycleClient['listLifecycleResources']>[1],

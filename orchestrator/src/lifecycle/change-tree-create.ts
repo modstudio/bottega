@@ -2,17 +2,20 @@
 /** Orders record intent, narrow-lock git creation, provisioning, and observation. */
 
 import type {
+  LifecycleAttemptRecord,
   LifecycleAttemptWrite,
   LifecycleChangeRecord,
   LifecycleResourceIntentWrite,
   LifecycleResourceObservationWrite,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { latestAttemptByStage } from './lifecycle-next.ts'
 import { adoptDecision, type ChangeTreeIdentity, type ObservedWorktree } from './tree-identity.ts'
 
 type WriteAttempt = Omit<LifecycleAttemptWrite, 'changeId' | 'session' | 'epoch'>
 
 export type ChangeTreeCreatePorts = {
+  readAttempts(): Promise<readonly LifecycleAttemptRecord[]>
   writeAttempt(input: WriteAttempt): Promise<void>
   recordIntent(
     input: Omit<LifecycleResourceIntentWrite, 'changeId'>,
@@ -24,6 +27,7 @@ export type ChangeTreeCreatePorts = {
   inspect(path: string): Promise<ObservedWorktree | null>
   withCreateLock(run: () => void): void
   add(input: { identity: ChangeTreeIdentity; base: string; existingBranch: boolean }): void
+  relock(identity: ChangeTreeIdentity): void
   provision(resource: LifecycleResourceRecord): Promise<void>
   sleep(ms: number): Promise<void>
 }
@@ -58,7 +62,9 @@ export async function createChangeTree(input: {
 }): Promise<LifecycleResourceRecord> {
   const { change, identity, session, machine, ports } = input
   const writeIdentity = { session, epoch: change.epoch, machine }
-  await ports.writeAttempt({ stage: 'provision', attempt: 1, status: 'running' })
+  const prior = latestAttemptByStage(await ports.readAttempts()).get('provision')
+  const attempt = (prior?.attempt ?? 0) + 1
+  await ports.writeAttempt({ stage: 'provision', attempt, status: 'running' })
   const resource = await ports.recordIntent({
     ...writeIdentity,
     kind: 'tree',
@@ -77,6 +83,7 @@ export async function createChangeTree(input: {
       )
     if (decision.kind === 'create')
       await addWithRetry(identity, resolved.base, input.existingBranch, ports)
+    else if (decision.relock) ports.withCreateLock(() => ports.relock(identity))
     await ports.provision(resource)
     const confirmed = adoptDecision(identity, await ports.inspect(identity.path))
     if (confirmed.kind !== 'adopt')
@@ -90,7 +97,7 @@ export async function createChangeTree(input: {
     })
     await ports.writeAttempt({
       stage: 'provision',
-      attempt: 1,
+      attempt,
       status: 'done',
       outputs: resolved.refreshFailure
         ? { baseRefreshFailure: resolved.refreshFailure }
@@ -101,7 +108,7 @@ export async function createChangeTree(input: {
     const message = String((error as Error)?.message ?? error)
     await ports.writeAttempt({
       stage: 'provision',
-      attempt: 1,
+      attempt,
       status: 'failed',
       error: message,
       remedy: `run bottega change show ${change.taskKey}`,

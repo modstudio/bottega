@@ -44,7 +44,8 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
   let observed = initial === 'present'
   let lockHeld = false
   const ports: ChangeTreeCreatePorts = {
-    writeAttempt: async (input) => void events.push(`attempt:${input.status}`),
+    readAttempts: async () => [],
+    writeAttempt: async (input) => void events.push(`attempt:${input.attempt}:${input.status}`),
     recordIntent: async () => {
       events.push('intent')
       return resource
@@ -74,6 +75,7 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
       events.push('git')
       observed = true
     },
+    relock: () => events.push('relock'),
     provision: async () => void events.push(`provision:${lockHeld}`),
     sleep: async () => {},
   }
@@ -92,7 +94,7 @@ describe('createChangeTree', () => {
       ports,
     })
     expect(events).toEqual([
-      'attempt:running',
+      'attempt:1:running',
       'intent',
       'base',
       'lock:start',
@@ -101,7 +103,7 @@ describe('createChangeTree', () => {
       'contention',
       'provision:false',
       'observe',
-      'attempt:done',
+      'attempt:1:done',
     ])
   })
 
@@ -117,5 +119,61 @@ describe('createChangeTree', () => {
     })
     expect(events).not.toContain('git')
     expect(events).toContain('provision:false')
+  })
+
+  test('re-locks an older-epoch tree and provisions it without adding it again', async () => {
+    const { events, ports } = fixture('present')
+    let reason = `bottega ${change.id} e1`
+    ports.inspect = async () => ({ branch: identity.branch, locked: true, lockReason: reason })
+    ports.relock = () => {
+      events.push('relock')
+      reason = identity.lockReason
+    }
+    await createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: true,
+      ports,
+    })
+    expect(events).toContain('relock')
+    expect(events).not.toContain('git')
+  })
+
+  test('uses the next provision attempt and leaves a failed prior attempt untouched', async () => {
+    const { events, ports } = fixture()
+    ports.readAttempts = async () => [
+      {
+        id: crypto.randomUUID(),
+        changeId: change.id,
+        stage: 'provision',
+        attempt: 1,
+        status: 'failed',
+        epoch: 1,
+        outputs: null,
+        error: 'killed',
+        remedy: null,
+        idempotencyKey: null,
+        waitName: null,
+        waitPayload: null,
+        startedAt: change.createdAt,
+        endedAt: change.updatedAt,
+        createdAt: change.createdAt,
+        updatedAt: change.updatedAt,
+      },
+    ]
+    await createChangeTree({
+      change,
+      identity,
+      session: 'session',
+      machine: 'machine',
+      existingBranch: false,
+      ports,
+    })
+    expect(events.filter((event) => event.startsWith('attempt:'))).toEqual([
+      'attempt:2:running',
+      'attempt:2:done',
+    ])
   })
 })

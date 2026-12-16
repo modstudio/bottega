@@ -66,6 +66,7 @@ import {
   addChangeWorktreeUnlocked,
   observedChangeWorktree,
   provisionChangeWorktree,
+  relockChangeWorktreeUnlocked,
 } from '../worktree/worktree-create.ts'
 import {
   createIsolatedWorkerDirectory,
@@ -840,6 +841,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
             machine: ownerMachine,
             existingBranch: Boolean(resumeCreation.existingBranch ?? resolvedTaskBranch?.branch),
             ports: {
+              readAttempts: () => service.attempts({ changeId: change.id }, destination),
               writeAttempt: async (attempt) => {
                 await service.writeAttempt(
                   change.id,
@@ -883,6 +885,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
                   existingBranch: continues,
                 })
               },
+              relock: (expected) => relockChangeWorktreeUnlocked({ repoRoot, identity: expected }),
               provision: async () => {
                 const tree = created ?? {
                   path: identity.path,

@@ -115,3 +115,18 @@ describe('lifecycleService.show', () => {
     expect(result?.attempts.get('open')?.attempt).toBe(2)
   })
 })
+
+describe('lifecycleService.attempts', () => {
+  test('reads every attempt page for retry numbering', async () => {
+    const fixture = client([change(2)])
+    fixture.listLifecycleAttempts = async (input) =>
+      input.after
+        ? { items: [stageAttempt('provision', 2)], nextCursor: null }
+        : { items: [stageAttempt('provision', 1)], nextCursor: 'after-provision-1' }
+    const attempts = await lifecycleService(fixture).attempts(
+      { changeId: change(2).id },
+      destination,
+    )
+    expect(attempts.map((attempt) => attempt.attempt)).toEqual([1, 2])
+  })
+})

@@ -41,8 +41,18 @@ export function treeIdentity(
 
 export type AdoptDecision =
   | { kind: 'create' }
-  | { kind: 'adopt' }
+  | { kind: 'adopt'; relock: boolean }
   | { kind: 'unknown'; reason: string }
+
+export type ChangeTreeLockReason = { changeId: string; epoch: number }
+
+export function parseChangeTreeLockReason(reason: string | null): ChangeTreeLockReason | null {
+  const match = reason?.match(/^bottega (\S+) e(\d+)$/)
+  if (!match) return null
+  const epoch = Number(match[2])
+  if (!Number.isSafeInteger(epoch)) return null
+  return { changeId: match[1]!, epoch }
+}
 
 export function adoptDecision(
   expected: ChangeTreeIdentity,
@@ -55,10 +65,17 @@ export function adoptDecision(
       reason: `expected branch ${expected.branch}, found ${observed.branch ?? 'detached HEAD'}`,
     }
   if (!observed.locked) return { kind: 'unknown', reason: 'the worktree is not locked' }
-  if (observed.lockReason !== expected.lockReason)
+  const expectedReason = parseChangeTreeLockReason(expected.lockReason)
+  const observedReason = parseChangeTreeLockReason(observed.lockReason)
+  if (
+    !expectedReason ||
+    !observedReason ||
+    observedReason.changeId !== expected.changeId ||
+    observedReason.epoch > expectedReason.epoch
+  )
     return {
       kind: 'unknown',
       reason: `expected lock reason ${expected.lockReason}, found ${observed.lockReason ?? 'none'}`,
     }
-  return { kind: 'adopt' }
+  return { kind: 'adopt', relock: observedReason.epoch < expectedReason.epoch }
 }

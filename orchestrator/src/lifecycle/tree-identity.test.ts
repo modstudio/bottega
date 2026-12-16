@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { adoptDecision, treeIdentity } from './tree-identity.ts'
+import { adoptDecision, parseChangeTreeLockReason, treeIdentity } from './tree-identity.ts'
 
 const expected = treeIdentity(
   { id: '01990000-0000-7000-8000-000000002908', taskKey: 'DEV-2908', epoch: 3 },
@@ -27,17 +27,48 @@ describe('adoptDecision', () => {
         locked: true,
         lockReason: expected.lockReason,
       }),
-    ).toEqual({ kind: 'adopt' })
+    ).toEqual({ kind: 'adopt', relock: false })
+  })
+
+  test('adopts an older epoch for this change and requires it to be re-locked', () => {
+    expect(
+      adoptDecision(expected, {
+        branch: expected.branch,
+        locked: true,
+        lockReason: `bottega ${expected.changeId} e2`,
+      }),
+    ).toEqual({ kind: 'adopt', relock: true })
   })
 
   test.each([
     [{ branch: 'other', locked: true, lockReason: expected.lockReason }, 'expected branch'],
     [{ branch: expected.branch, locked: false, lockReason: null }, 'not locked'],
     [{ branch: expected.branch, locked: true, lockReason: 'other' }, 'expected lock reason'],
+    [
+      { branch: expected.branch, locked: true, lockReason: `bottega ${expected.changeId} e4` },
+      'expected lock reason',
+    ],
+    [
+      { branch: expected.branch, locked: true, lockReason: 'bottega another-change e2' },
+      'expected lock reason',
+    ],
   ] as const)('refuses an unknown existing tree %#', (observed, reason) => {
     expect(adoptDecision(expected, observed)).toEqual({
       kind: 'unknown',
       reason: expect.stringContaining(reason),
     })
+  })
+})
+
+describe('parseChangeTreeLockReason', () => {
+  test.each([
+    [expected.lockReason, { changeId: expected.changeId, epoch: 3 }],
+    ['bottega change e0', { changeId: 'change', epoch: 0 }],
+    ['bottega change e-1', null],
+    ['bottega change epoch1', null],
+    ['other', null],
+    [null, null],
+  ] as const)('parses %#', (reason, parsed) => {
+    expect(parseChangeTreeLockReason(reason)).toEqual(parsed)
   })
 })

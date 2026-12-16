@@ -98,6 +98,18 @@ export function addChangeWorktreeUnlocked(input: {
   }
 }
 
+/** Update a crash-adopted tree to the lease holder's current epoch. The caller owns the create lock. */
+export function relockChangeWorktreeUnlocked(input: {
+  repoRoot: string
+  identity: ChangeTreeIdentity
+}): void {
+  git(['worktree', 'unlock', input.identity.path], input.repoRoot)
+  git(
+    ['worktree', 'lock', '--reason', input.identity.lockReason, input.identity.path],
+    input.repoRoot,
+  )
+}
+
 /** Attribute and provision a change-owned inline-recipe tree after the create lock is released. */
 export function provisionChangeWorktree(input: {
   worktree: Worktree
