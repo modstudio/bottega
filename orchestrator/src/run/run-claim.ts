@@ -20,6 +20,7 @@ import { retargetRepositoryPromptForDispatch } from '../dispatch/prompt-retarget
 import { appendRunEvent, recordRunWarning } from '../events.ts'
 import { checkoutAliases, realpathOrSpelled } from '../git/checkout-identity.ts'
 import { branchOf, gitContext } from '../git/git-environment.ts'
+import { job, jobBoundInstruction } from '../jobs/jobs.ts'
 import {
   type DeferredCwdMcpStep,
   type McpConnection,
@@ -73,7 +74,7 @@ import {
   finishClaimedRunTree,
 } from './run-change-tree-claim.ts'
 import { executorClaimFacts, installExecutorPushGuard } from './run-claim-executor.ts'
-import { bindRunBound, requiredOwnerSession } from './run-claim-boundaries.ts'
+import { requiredOwnerSession } from './run-claim-boundaries.ts'
 import { admitFreshRepositoryRun, type HostCapacityWaitDeps } from './run-claim-host-capacity.ts'
 import type { RunWorkflowBinding } from './run-claim-inheritance.ts'
 import {
@@ -216,6 +217,19 @@ import type { ClaimResult } from './run-claim-types.ts'
 const REPEAT_DISPATCH_REMEDY = 'repeat the dispatch to resolve the task branch again'
 
 export type { ClaimResult } from './run-claim-types.ts'
+
+function bindRunBound(
+  prompt: string,
+  firstTurn: boolean,
+  jobName: string,
+  timeoutMs: number,
+  scratchDir: string,
+): string {
+  if (!firstTurn) return prompt
+  const boundLine = `\n\n${jobBoundInstruction(job(jobName), timeoutMs, scratchDir)}`
+  const split = prompt.lastIndexOf('\n---\n')
+  return split >= 0 ? prompt.slice(0, split) + boundLine + prompt.slice(split) : prompt + boundLine
+}
 
 function sandboxRootForRun(runId: string): { record_id: string } {
   return db()

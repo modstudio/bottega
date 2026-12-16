@@ -3,7 +3,6 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { sessionId } from '../database/db.ts'
-import { job, jobBoundInstruction } from '../jobs/jobs.ts'
 import { HARNESS_AGENT } from './run-executor.ts'
 
 export function requiredOwnerSession(
@@ -17,17 +16,4 @@ export function requiredOwnerSession(
       `a harness run requires an owning agent session; remedy: run ${PLATFORM_SLUG} run start from an agent session`,
     )
   return owner
-}
-
-export function bindRunBound(
-  prompt: string,
-  firstTurn: boolean,
-  jobName: string,
-  timeoutMs: number,
-  scratchDir: string,
-): string {
-  if (!firstTurn) return prompt
-  const boundLine = `\n\n${jobBoundInstruction(job(jobName), timeoutMs, scratchDir)}`
-  const split = prompt.lastIndexOf('\n---\n')
-  return split >= 0 ? prompt.slice(0, split) + boundLine + prompt.slice(split) : prompt + boundLine
 }

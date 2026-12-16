@@ -82,6 +82,20 @@ function hostedDatabaseUndoFacts(child: HostedChild): HostedDatabaseUndo | null 
   return undo as HostedDatabaseUndo
 }
 
+function runHostedSqliteUndo(argv: string[], projectRoot: string): ChildUndoResult {
+  try {
+    const result = startBoundedSync(argv, {
+      budget: 'process-table',
+      cwd: projectRoot,
+    })
+    return result.exitCode === 0
+      ? { ok: true }
+      : { ok: false, detail: `${argv.join(' ')} failed: ${result.stderr.trim()}` }
+  } catch (cause) {
+    return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }
+  }
+}
+
 function runHostedComposeUndo(child: HostedChild): ChildUndoResult {
   const undo = child.undo as { project?: unknown; files?: unknown } | null
   if (typeof undo?.project !== 'string' || !Array.isArray(undo.files))
@@ -121,22 +135,7 @@ function runHostedDatabaseUndo(child: HostedChild, projectRoot: string): ChildUn
   } catch (cause) {
     return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }
   }
-  if (engine === 'sqlite') {
-    try {
-      const result = startBoundedSync(plan.drop.argv, {
-        budget: 'process-table',
-        cwd: projectRoot,
-      })
-      return result.exitCode === 0
-        ? { ok: true }
-        : {
-            ok: false,
-            detail: `${plan.drop.argv.join(' ')} failed: ${result.stderr.trim()}`,
-          }
-    } catch (cause) {
-      return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }
-    }
-  }
+  if (engine === 'sqlite') return runHostedSqliteUndo(plan.drop.argv, projectRoot)
   if (typeof undo.connection?.key !== 'string')
     return { ok: false, detail: 'recorded database connection is incomplete' }
   const connection = readConnectionValue(projectRoot, {

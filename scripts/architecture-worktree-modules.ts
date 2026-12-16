@@ -12,6 +12,11 @@ const module = (file: string, allowed: string[]): WorktreeModule => ({
 })
 
 export const worktreeModules: WorktreeModule[] = [
+  module('orchestrator/src/run/run-claim-boundaries.ts', [
+    '../../../shared/brand.ts',
+    '../database/db.ts',
+    './run-executor.ts',
+  ]),
   module('orchestrator/src/resources/ref-guard.ts', [
     '../database/db.ts',
     '../filesystem-identity-plan.ts',
@@ -137,13 +142,19 @@ export const worktreeModules: WorktreeModule[] = [
   ]),
   module('orchestrator/src/worktree/worktree-remove.ts', [
     '../../../shared/bounded-process.ts',
+    '../../../shared/lifecycle-contract.ts',
     '../../../shared/brand.ts',
     '../../../shared/git-path-list.ts',
     '../../../shared/refusal.ts',
     '../branch/branch-ref-guard.ts',
     '../database/db.ts',
+    '../lifecycle/change-tree-child-name.ts',
     '../project/projects.ts',
     '../recipe/recipe.ts',
+    '../recipe/compose-provision-plan.ts',
+    '../recipe/database-connection.ts',
+    '../recipe/database-provision-plan.ts',
+    '../recipe/database-provision.ts',
     '../recipe/tracked-recipe.ts',
     '../refusal-error.ts',
     './worktree-attribution.ts',

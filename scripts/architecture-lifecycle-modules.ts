@@ -74,6 +74,13 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/lifecycle/tree-identity.ts',
       'orchestrator/src/lifecycle/tree-liveness.ts',
+      'orchestrator/src/lifecycle/change-child-orphan-report.ts',
+      'orchestrator/src/lifecycle/change-tree-child-name.ts',
+      'orchestrator/src/project/projects.ts',
+      'orchestrator/src/recipe/database-provision.ts',
+      'orchestrator/src/recipe/recipe-loader.ts',
+      'orchestrator/src/resources/docker-executable.ts',
+      'orchestrator/src/resources/resource-claims.ts',
     ],
   },
   {
@@ -98,6 +105,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/worktree/worktree-create.ts',
       'orchestrator/src/worktree/worktree-types.ts',
+      'orchestrator/src/lifecycle/change-tree-provision.ts',
     ],
   },
   {
