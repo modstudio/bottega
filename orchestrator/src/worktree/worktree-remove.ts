@@ -26,9 +26,7 @@ import {
   resolvedWorktreeTool,
   type WorktreeTool,
 } from '../project/projects.ts'
-import {
-  readConnectionValue,
-} from '../recipe/database-connection.ts'
+import { readConnectionValue } from '../recipe/database-connection.ts'
 import { runDatabaseClient } from '../recipe/database-provision.ts'
 import { databaseCommandPlan } from '../recipe/database-provision-plan.ts'
 import { composeCommandPlan } from '../recipe/compose-provision-plan.ts'
@@ -63,10 +61,7 @@ export type WorktreeRemovalResult = {
   resourceTeardownFailed?: true
 }
 
-type HostedChild = Pick<
-  LifecycleResourceRecord,
-  'id' | 'kind' | 'name' | 'observed' | 'undo'
->
+type HostedChild = Pick<LifecycleResourceRecord, 'id' | 'kind' | 'name' | 'observed' | 'undo'>
 
 type ChildUndoResult = { ok: true } | { ok: false; detail: string }
 
@@ -125,10 +120,17 @@ function runHostedDatabaseUndo(child: HostedChild, projectRoot: string): ChildUn
   }
   if (engine === 'sqlite') {
     try {
-      const result = Bun.spawnSync(plan.drop.argv, { cwd: projectRoot, stdout: 'pipe', stderr: 'pipe' })
+      const result = Bun.spawnSync(plan.drop.argv, {
+        cwd: projectRoot,
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
       return result.exitCode === 0
         ? { ok: true }
-        : { ok: false, detail: `${plan.drop.argv.join(' ')} failed: ${result.stderr.toString().trim()}` }
+        : {
+            ok: false,
+            detail: `${plan.drop.argv.join(' ')} failed: ${result.stderr.toString().trim()}`,
+          }
     } catch (cause) {
       return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }
     }
@@ -161,15 +163,12 @@ export async function teardownHostedChangeTreeChildren(input: {
   observe(child: HostedChild): Promise<void>
   composeUndo?: (child: HostedChild) => ChildUndoResult
   databaseUndo?: (child: HostedChild) => ChildUndoResult
-}): Promise<
-  { ok: true } | { ok: false; child: HostedChild; step: string; detail: string }
-> {
+}): Promise<{ ok: true } | { ok: false; child: HostedChild; step: string; detail: string }> {
   const order = { compose: 0, database: 1, ports: 2, service: 3, tree: 4 }
   for (const child of [...input.children].sort((a, b) => order[a.kind] - order[b.kind])) {
     if (child.observed === 'absent') continue
     let result: ChildUndoResult
-    if (child.kind === 'compose')
-      result = (input.composeUndo ?? runHostedComposeUndo)(child)
+    if (child.kind === 'compose') result = (input.composeUndo ?? runHostedComposeUndo)(child)
     else if (child.kind === 'database')
       result = (input.databaseUndo ?? ((row) => runHostedDatabaseUndo(row, input.projectRoot)))(
         child,

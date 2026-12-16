@@ -694,10 +694,7 @@ function projectHasNoRecordedCompose(project: Project): boolean {
       .get(project.recordId),
   )
   return (
-    project.settings.worktree !== undefined &&
-    !inlineCompose &&
-    !trackedCompose &&
-    !recordedCompose
+    project.settings.worktree !== undefined && !inlineCompose && !trackedCompose && !recordedCompose
   )
 }
 

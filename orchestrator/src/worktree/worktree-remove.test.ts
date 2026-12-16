@@ -548,9 +548,7 @@ branch refs/heads/DEV-1470-guard
       'observe:ports',
     ])
     expect(
-      db()
-        .query("SELECT state FROM resource_claim WHERE allocation_key='ports:24800'")
-        .get(),
+      db().query("SELECT state FROM resource_claim WHERE allocation_key='ports:24800'").get(),
     ).toEqual({ state: 'released' })
   })
 

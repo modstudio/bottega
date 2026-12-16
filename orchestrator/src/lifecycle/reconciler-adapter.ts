@@ -67,21 +67,18 @@ type OrphanReport = { changeId: string; changeKey: string; kind: string; reason:
 function listedChangeComposeProjects(): { names: string[]; error: string | null } {
   let result: ReturnType<typeof Bun.spawnSync>
   try {
-    result = Bun.spawnSync(
-      [DOCKER_EXECUTABLE, 'compose', 'ls', '--all', '--format', 'json'],
-      {
-        stdout: 'pipe',
-        stderr: 'pipe',
-        timeout: 10_000,
-        killSignal: 'SIGKILL',
-      },
-    )
+    result = Bun.spawnSync([DOCKER_EXECUTABLE, 'compose', 'ls', '--all', '--format', 'json'], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: 10_000,
+      killSignal: 'SIGKILL',
+    })
   } catch {
     return { names: [], error: 'docker compose ls could not inventory change-tree projects' }
   }
   if (result.exitCode !== 0)
     return { names: [], error: 'docker compose ls could not inventory change-tree projects' }
-  const text = result.stdout.toString().trim()
+  const text = result.stdout?.toString().trim() ?? ''
   if (!text) return { names: [], error: null }
   try {
     const decoded = JSON.parse(text) as { Name?: string }[] | { Name?: string }
@@ -104,9 +101,7 @@ export function childOrphanReports(
   const databaseNames: string[] = []
   const errors: string[] = []
   let composeDeclared = rows.some((row) =>
-    row.children?.some(
-      (child) => child.kind === 'compose' && child.machine === row.tree.machine,
-    ),
+    row.children?.some((child) => child.kind === 'compose' && child.machine === row.tree.machine),
   )
   for (const project of allProjects()) {
     if (!project.settings.worktree?.create_through_change) continue
@@ -124,9 +119,7 @@ export function childOrphanReports(
       errors.push(cause instanceof Error ? cause.message : String(cause))
     }
   }
-  const compose = composeDeclared
-    ? listedChangeComposeProjects()
-    : { names: [], error: null }
+  const compose = composeDeclared ? listedChangeComposeProjects() : { names: [], error: null }
   const reports: OrphanReport[] = errors.map((reason, index) => ({
     changeId: `inventory-${index}`,
     changeKey: 'change-child-inventory',
@@ -639,9 +632,10 @@ function changeTreeTeardownPorts(input: {
             treeId: input.row.tree.id,
           })
       if (!result.ok) {
-        const child = 'child' in result
-          ? result.child
-          : children.find((resource) => resource.observed !== 'absent')
+        const child =
+          'child' in result
+            ? (result.child as LifecycleResourceRecord)
+            : children.find((resource) => resource.observed !== 'absent')
         throw new Error(
           `keep(child ${child?.kind ?? 'unknown'} ${child?.name ?? '(unnamed)'}: ${result.step}: ${result.detail}); retry ${PLATFORM_SLUG} change reconcile`,
         )
