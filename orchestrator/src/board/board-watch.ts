@@ -266,7 +266,9 @@ async function runOnePull(
     result = { kind: 'failed', reason: error instanceof Error ? error.message : String(error) }
   }
   if (input.signal.aborted) return
-  await settlePull(input, result)
+  if (result.kind !== 'failed') logCompletedPull(input, result)
+  await relayAfterPull(input, result)
+  if (result.kind !== 'failed') presenceSync(input)
   const event = boardWatchPullEvent(result, input.readCursor(), live.target)
   if (event === null) {
     live.target = null
@@ -284,15 +286,14 @@ async function runOnePull(
   gate.queued = true
 }
 
-async function settlePull(input: BoardWatchLoopInput, result: BoardWatchPullResult): Promise<void> {
-  if (result.kind !== 'failed') {
-    const completedAt = input.now()
-    if (result.applied > 0) input.log(`${iso(completedAt)} pulled ${result.applied}`)
-    input.log(boardWatchPullOutcomeLine(completedAt, result, input.readCursor()))
-    recordCompletedPull(input, completedAt, result)
-  }
-  await relayAfterPull(input, result)
-  if (result.kind !== 'failed') presenceSync(input)
+function logCompletedPull(
+  input: BoardWatchLoopInput,
+  result: Exclude<BoardWatchPullResult, { kind: 'failed' }>,
+): void {
+  const completedAt = input.now()
+  if (result.applied > 0) input.log(`${iso(completedAt)} pulled ${result.applied}`)
+  input.log(boardWatchPullOutcomeLine(completedAt, result, input.readCursor()))
+  recordCompletedPull(input, completedAt, result)
 }
 
 function recordCompletedPull(
