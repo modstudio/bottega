@@ -53,6 +53,7 @@ import {
 } from '../worktree/worktree-mcp.ts'
 import { toolFor } from '../worktree/worktree-preflight.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
+import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { heldLandingTreeRefusal } from './held-branch-remedy.ts'
 import { sha } from './prompt-sha.ts'
 import { withReaderCreationLocks } from './reader-tree-sharing-claim.ts'
@@ -388,6 +389,7 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
     hasWorktree: Boolean(opts.resume?.worktree),
     refusalMessage: heldLandingTreeRefusal,
   })
+  const callerProject = projectAt(callerCwd)
   const existingBranch = resumePlan?.branch ?? resolvedTaskBranch?.branch
   assertClaimBranchHasNoAliveOwner({
     writesJob,
@@ -727,7 +729,6 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
               band: RECIPE_PORT_BAND,
             }),
           )
-        const callerProject = projectAt(callerCwd)
         const finishCreated = (created: Worktree): Worktree => {
           const finished = finishClaimedRunTree({
             created,

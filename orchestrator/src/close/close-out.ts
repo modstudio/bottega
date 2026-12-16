@@ -53,6 +53,7 @@ import { releaseChangeTreeBeforeCloseOut } from './close-out-change-tree.ts'
 import { withCloseOutLease } from './close-out-lease.ts'
 import type { CloseOutOptions, CloseOutPreparedOptions } from './close-out-options.ts'
 import {
+  type CloseOutPreparation,
   conversationRootAndWorktree,
   prepareCloseOut,
   prepareCursorWorktreeClear,
@@ -95,7 +96,7 @@ import {
   retainedRefForRun,
 } from './retained-branch.ts'
 import { closeOutKeepTreeDecision, conversationKeepTreeHold } from './tree-keep.ts'
-import { closeOutIntentAuthority } from './tree-keep-decision.ts'
+import { type CloseOutIntent, closeOutIntentAuthority } from './tree-keep-decision.ts'
 import { treeProcessCwdHold } from './tree-process-cwd-hold.ts'
 
 export type { CloseOutResult } from './close-out-report.ts'
@@ -914,7 +915,7 @@ function closeOutRunHoldingLease(
   if (!keepTree.hold.held && 'expiredAt' in keepTree.hold) {
     result.detail = `${result.detail}; keep-tree hold expired at ${keepTree.hold.expiredAt}`
   }
-  if (!options.dryRun && options.releaseChangeTree) {
+  if (!options.dryRun) {
     result = appendRetainedBranchDetail(result)
     writeTransaction(() => {
       result = settlementLivenessResult(result)

@@ -95,6 +95,7 @@ export type ShipCleanupDependencies = {
   closeOut(runId: string):
     | Promise<{
         outcome: string
+        reportOutcome?: string
         detail: string
         cursorCleanupFailure?: string
         cursorCleanupRemedy?: string
@@ -103,6 +104,7 @@ export type ShipCleanupDependencies = {
       }>
     | {
         outcome: string
+        reportOutcome?: string
         detail: string
         cursorCleanupFailure?: string
         cursorCleanupRemedy?: string

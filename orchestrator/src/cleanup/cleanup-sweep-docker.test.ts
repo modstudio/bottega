@@ -618,6 +618,7 @@ function presentation(lines: string[]): CleanupPresentation {
 
 function mockDockerForRun(runId: string, commands: string[]): void {
   let removed = false
+  const actualSpawnSync = Bun.spawnSync.bind(Bun)
   spyOn(Bun, 'spawnSync').mockImplementation(((args: string[]) => {
     const command = args.join(' ')
     commands.push(command)
@@ -629,6 +630,7 @@ function mockDockerForRun(runId: string, commands: string[]): void {
       removed = true
       return result('')
     }
+    if (command === 'git rev-parse --local-env-vars') return actualSpawnSync(args)
     if (command.startsWith('git rev-parse --git-common-dir')) return result('.git')
     return result('', 1, `unexpected command: ${command}`)
   }) as typeof Bun.spawnSync)
