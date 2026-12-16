@@ -8,6 +8,7 @@ import { RECORD_SIGN_IN_REMEDY } from '../../../shared/record-remedies.ts'
 import { enableSchemaReload } from '../database/db.ts'
 import { type RecordBoardStreamOpen, recordApiClient } from '../record/record-api-client.ts'
 import { hostedBoardCursor } from './board-hosted-cache.ts'
+import { syncBoardPresence } from './board-presence-sync.ts'
 import { type BoardRelay, boardRelayEnabled, createBoardRelay } from './board-relay.ts'
 import { claudeSocketBoardRelay } from './board-relay-claude-socket.ts'
 import {
@@ -46,6 +47,7 @@ export type BoardWatchLoopInput = {
   pull: () => Promise<BoardWatchPullResult>
   recordPull: (now: number, applied: number, lagMs: number | null) => void
   relay?: () => Promise<void>
+  presence?: () => void
   readCursor: () => string
   readBuild: () => string | null
   startedBuild: string | null
@@ -134,6 +136,7 @@ export async function runBoardWatchLoop(input: BoardWatchLoopInput): Promise<num
     announce(input, decision)
     return decision.exitCode ?? 0
   }
+  presenceSync(input)
   const gate: PullGate = { pulling: false, queued: false }
   const live: LiveWatch = {
     state: initialBoardWatchState(),
@@ -263,13 +266,7 @@ async function runOnePull(
     result = { kind: 'failed', reason: error instanceof Error ? error.message : String(error) }
   }
   if (input.signal.aborted) return
-  if (result.kind !== 'failed') {
-    const completedAt = input.now()
-    if (result.applied > 0) input.log(`${iso(completedAt)} pulled ${result.applied}`)
-    input.log(boardWatchPullOutcomeLine(completedAt, result, input.readCursor()))
-    recordCompletedPull(input, completedAt, result)
-  }
-  await relayAfterPull(input, result)
+  await settlePull(input, result)
   const event = boardWatchPullEvent(result, input.readCursor(), live.target)
   if (event === null) {
     live.target = null
@@ -287,6 +284,17 @@ async function runOnePull(
   gate.queued = true
 }
 
+async function settlePull(input: BoardWatchLoopInput, result: BoardWatchPullResult): Promise<void> {
+  if (result.kind !== 'failed') {
+    const completedAt = input.now()
+    if (result.applied > 0) input.log(`${iso(completedAt)} pulled ${result.applied}`)
+    input.log(boardWatchPullOutcomeLine(completedAt, result, input.readCursor()))
+    recordCompletedPull(input, completedAt, result)
+  }
+  await relayAfterPull(input, result)
+  if (result.kind !== 'failed') presenceSync(input)
+}
+
 function recordCompletedPull(
   input: BoardWatchLoopInput,
   completedAt: number,
@@ -298,6 +306,12 @@ function recordCompletedPull(
   } catch (error) {
     input.log(`${iso(input.now())} pull record failed ${errorDetail(error)}`)
   }
+}
+
+function presenceSync(input: BoardWatchLoopInput): void {
+  try {
+    input.presence?.()
+  } catch {}
 }
 
 async function relayAfterPull(
@@ -513,6 +527,9 @@ export async function watchHostedBoard(): Promise<number> {
       pull: () => pullHostedBoardForWatch(BOARD_WATCH_REFRESH_BUDGET_MS),
       recordPull: recordBoardWatchPull,
       relay: createBoardWatchRelay(),
+      presence: () => {
+        syncBoardPresence()
+      },
       readCursor: () => hostedBoardCursor(),
       readBuild: () => installationBuildId(import.meta.dir, process.env),
       startedBuild,

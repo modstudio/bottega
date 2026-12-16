@@ -215,6 +215,7 @@ async function startLoop(
         recordedPulls.push({ pullAt, applied, lagMs })
       }),
     relay: overrides.relay,
+    presence: overrides.presence,
     readCursor: () => cursor,
     readBuild: () => {
       buildReads += 1
@@ -725,4 +726,54 @@ test('an oversized frame reconnects on the error path', async () => {
   expect(run.opens()).toBe(2)
   run.ac.abort()
   await run.done
+})
+
+test('the presence sync runs at start-up and after each successful pull, whether or not the relay is on', async () => {
+  for (const relayOn of [false, true]) {
+    let syncs = 0
+    let relays = 0
+    const relay = createBoardWatchRelay({
+      enabled: () => relayOn,
+      create: () => ({
+        afterSuccessfulPull: async () => {
+          relays += 1
+        },
+      }),
+    })
+    const run = await startLoop({
+      relay,
+      presence: () => {
+        syncs += 1
+      },
+    })
+    const atStart = syncs
+    expect(atStart).toBeGreaterThanOrEqual(1)
+    run.source().push(eventFrame('2'))
+    await run.clock.flush()
+    await run.clock.flush()
+    expect(syncs).toBeGreaterThan(atStart)
+    expect(relays > 0).toBe(relayOn)
+    expect(syncs).toBeGreaterThanOrEqual(2)
+    run.ac.abort()
+    expect(await run.done).toBe(0)
+  }
+})
+
+test('a failing presence sync neither stops the loop nor blocks the relay', async () => {
+  let relays = 0
+  const run = await startLoop({
+    relay: async () => {
+      relays += 1
+    },
+    presence: () => {
+      throw new Error('presence store unavailable')
+    },
+  })
+  const before = relays
+  run.source().push(eventFrame('2'))
+  await run.clock.flush()
+  await run.clock.flush()
+  expect(relays).toBeGreaterThan(before)
+  run.ac.abort()
+  expect(await run.done).toBe(0)
 })
