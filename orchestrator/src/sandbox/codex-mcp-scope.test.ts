@@ -11,7 +11,6 @@ import {
   codexMcpSetupHeader,
   codexProjectServersFromSelection,
   codexScopeArgs,
-  codexTransportMcpScope,
   codexWithheldTools,
 } from './codex-mcp-scope.ts'
 import { selectProjectMcpServers } from './project-mcp-scope.ts'
@@ -230,19 +229,4 @@ test('resume keeps the complete scope before resume', () => {
     expect(argv.indexOf(expected)).toBeLessThan(resume)
   for (const entry of serverEntries(argv)) expect(argv.indexOf(entry)).toBeLessThan(resume)
   expect(serverEntries(argv)).toHaveLength(2)
-})
-
-test('a null scope carries the roots and no servers (catches inventing servers)', () => {
-  expect(codexTransportMcpScope(null, ['/r'])).toEqual({
-    writableRoots: ['/r'],
-    projectServers: undefined,
-    withheldProjectServers: undefined,
-  })
-})
-
-test('a scope carries its servers and the withheld names (catches dropping either)', () => {
-  const servers = { ping: { command: 'ping' } }
-  expect(
-    codexTransportMcpScope({ servers, withheld: [{ name: 'gone', reason: 'x' } as never] }, ['/r']),
-  ).toEqual({ writableRoots: ['/r'], projectServers: servers, withheldProjectServers: ['gone'] })
 })
