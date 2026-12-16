@@ -3,8 +3,8 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative } from 'node:path'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { nulPathListArgs, splitNulPaths } from '../../../shared/git-path-list.ts'
+import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { refusal, renderRefusal } from '../../../shared/refusal.ts'
 import {
   assertBranchRefDecisionMayBeDeleted,
@@ -19,6 +19,7 @@ import {
   gitRaw,
   withTemporaryGitIndex,
 } from '../git/git-environment.ts'
+import { changeTreeToken } from '../lifecycle/change-tree-child-name.ts'
 import { isAncestorOrThrow, trunkForkPoint } from '../lineage/lineage-git.ts'
 import {
   absentTreeTeardownPlan,
@@ -26,10 +27,10 @@ import {
   resolvedWorktreeTool,
   type WorktreeTool,
 } from '../project/projects.ts'
+import { composeCommandPlan } from '../recipe/compose-provision-plan.ts'
 import { readConnectionValue } from '../recipe/database-connection.ts'
 import { runDatabaseClient } from '../recipe/database-provision.ts'
 import { databaseCommandPlan } from '../recipe/database-provision-plan.ts'
-import { composeCommandPlan } from '../recipe/compose-provision-plan.ts'
 import {
   databaseDroppedByTeardown,
   dbNameFor,
@@ -45,7 +46,6 @@ import {
   releaseRecipePortBlocksByLabel,
   settleDatabaseClaim,
 } from '../resources/resource-claims.ts'
-import { changeTreeToken } from '../lifecycle/change-tree-child-name.ts'
 import { removalWorkingDirectoryRefusal } from './removal-working-directory.ts'
 import { snapshotlessTrackedRecipeRefusal } from './snapshotless-tracked-recipe.ts'
 import { extractWorktree, ORCH_RUN_MARKER } from './worktree-attribution.ts'
@@ -105,7 +105,7 @@ function runHostedDatabaseUndo(child: HostedChild, projectRoot: string): ChildUn
   )
     return { ok: false, detail: 'recorded database undo facts are incomplete' }
   const engine = undo.engine as 'postgres' | 'mysql' | 'mariadb' | 'sqlite'
-  let plan
+  let plan: ReturnType<typeof databaseCommandPlan>
   try {
     plan = databaseCommandPlan({
       engine,

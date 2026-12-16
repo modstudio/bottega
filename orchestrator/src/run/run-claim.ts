@@ -47,8 +47,8 @@ import { confinedLaunchCwd as decideCwd } from '../sandbox/confined-launch-cwd.t
 import { type KeepTreeExemption, recordedKeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import { writerTreeBaseRef } from '../worktree/trunk-base-choice.ts'
 import { createWorkerWorktree, worktreeExists } from '../worktree/worktree.ts'
-import type { ClaimRecipePort } from '../worktree/worktree-create.ts'
 import type { CarriedWorkingState } from '../worktree/worktree-caller.ts'
+import type { ClaimRecipePort } from '../worktree/worktree-create.ts'
 import {
   createIsolatedWorkerDirectory,
   type prepareWorkerMcpConfig,

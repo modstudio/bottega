@@ -32,7 +32,11 @@ export type RecordRecipeResource = (resource: {
   name: string
 }) => void
 export type ClaimRecipePort = (input?: {
-  block?: { label: string; probe(port: number): boolean; contention(start: number, reason: string): void }
+  block?: {
+    label: string
+    probe(port: number): boolean
+    contention(start: number, reason: string): void
+  }
 }) => number
 const LIVE_WORKTREE_OWNER_SQL =
   "SELECT record_id,number FROM run WHERE worktree = ? AND status IN ('running','asking') LIMIT 1"

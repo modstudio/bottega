@@ -56,8 +56,7 @@ import {
   type StepResult,
 } from './recipe-step.ts'
 import { claimTrackedNamedAllocations } from './tracked-allocation-claims.ts'
-import { trackedAllocationKeys } from './tracked-allocation-keys.ts'
-import { renderTrackedNamedAllocations } from './tracked-allocation-keys.ts'
+import { renderTrackedNamedAllocations, trackedAllocationKeys } from './tracked-allocation-keys.ts'
 import { databaseUrlSecrets, writeTrackedEnvFiles } from './tracked-env-files.ts'
 import {
   startTrackedTeardownMainStack,
@@ -290,7 +289,9 @@ export function changeTreeTrackedAllocator(input: {
           project_record_id: string | null
         } | null
         if (!owner?.project_record_id)
-          throw new Error(`tracked recipe allocation for run ${allocationInput.runId} requires a project`)
+          throw new Error(
+            `tracked recipe allocation for run ${allocationInput.runId} requires a project`,
+          )
         const watermark = (
           database.query('SELECT COALESCE(MAX(number),0) number FROM resource_claim').get() as {
             number: number
@@ -306,7 +307,10 @@ export function changeTreeTrackedAllocator(input: {
           ...identity,
           renderAllocationKeys: (candidate) =>
             trackedAllocationKeys({
-              recipe: { ...allocationInput.recipe, allocate: { ...allocationInput.recipe.allocate, databases: {} } },
+              recipe: {
+                ...allocationInput.recipe,
+                allocate: { ...allocationInput.recipe.allocate, databases: {} },
+              },
               staticVars: allocationInput.staticVars,
               projectId: identity.projectId,
               index: candidate,
@@ -979,7 +983,8 @@ export function provisionTrackedRecipeInExistingTree(
   allocator: TrackedAllocator = trackedAllocator,
   composeSpawn?: ComposeSpawn,
 ): Worktree {
-  if (!existsSync(input.path)) throw new Error(`change tree ${input.path} is absent; recreate it and retry`)
+  if (!existsSync(input.path))
+    throw new Error(`change tree ${input.path} is absent; recreate it and retry`)
   const prepared = prepareTrackedCreate(input, allocator, runStep)
   prepared.snapshot.composeProjectName = input.composeProjectName
   const worktree: Worktree = {

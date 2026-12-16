@@ -27,7 +27,8 @@ export function composeCommandPlan(input: {
 }): ComposeCommandPlan | null {
   const compose = input.recipe.compose
   if (!compose) return null
-  const projectName = input.explicitProjectName ?? composeProjectName(input.projectName, input.rootRunId)
+  const projectName =
+    input.explicitProjectName ?? composeProjectName(input.projectName, input.rootRunId)
   if (input.mainComposeProjects.includes(projectName)) {
     throw new Error(
       `derived Compose project ${projectName} belongs to a registered main checkout; change the registered project name so the derived worktree project is distinct`,
