@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { PresenceFacts } from '../board/board-presence-sync.ts'
@@ -153,6 +153,27 @@ describe('observeBoardPresence', () => {
       rmSync(directory, { recursive: true, force: true })
     }
   })
+
+  test.skipIf(process.getuid?.() === 0)(
+    'an unreadable registry directory is an observation error, never an empty answer',
+    () => {
+      registerProject()
+      const directory = directoryOf([entry('pm-denied')])
+      try {
+        chmodSync(directory, 0o000)
+        const observed = observeBoardPresence(db(), now, {
+          sessionsDirectory: directory,
+          facts: alive,
+        })
+        expect(observed.conditions).toEqual([])
+        expect(observed.errors).toHaveLength(1)
+        expect(observed.errors[0]).toContain('board presence observation on')
+      } finally {
+        chmodSync(directory, 0o700)
+        rmSync(directory, { recursive: true, force: true })
+      }
+    },
+  )
 
   test('a presence table read failure is an error, never an empty answer', () => {
     registerProject()
