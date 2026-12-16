@@ -14,6 +14,13 @@ const module = (
     target.startsWith('.') ? normalize(`${dirname(file)}/${target}`) : target,
   ),
 })
+const dependencies = (paths: string): string[] => paths.split(' ')
+const runChangeTreeClaimDependencies = dependencies(
+  '../branch/create-time-settlement.ts ../database/db.ts ../dispatch/dispatch-preflight.ts ../git/checkout-identity.ts ../lifecycle/change-tree-base.ts ../lifecycle/change-tree-create.ts ../lifecycle/change-tree-ports.ts ../lifecycle/lifecycle-service.ts ../lifecycle/tree-identity.ts ../project/projects.ts ../record/machine-identity.ts ../record/record-api-client.ts ../record/record-project-destination-client.ts ../worktree/worktree-caller.ts ../worktree/worktree-create.ts ../worktree/worktree-remove.ts ../worktree/worktree-types.ts ./branch-owner-guard.ts ./run-resume-claim.ts ./run-resume-options.ts',
+)
+const runPromptRecordDependencies = dependencies(
+  'node:fs node:path ../database/db.ts ./prompt-sha.ts',
+)
 
 export const runLifecycleModules: ArchitectureModule[] = [
   module(
@@ -409,18 +416,10 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../jobs/jobs.ts',
     '../route/failover.ts',
     '../git/git-environment.ts',
-    '../lifecycle/change-tree-base.ts',
-    '../lifecycle/change-tree-create.ts',
-    '../lifecycle/change-tree-ports.ts',
-    '../lifecycle/lifecycle-service.ts',
-    '../lifecycle/tree-identity.ts',
     '../worktree/keep-tree-hold.ts',
     '../mcp/mcp-preflight.ts',
     '../project/project-lock.ts',
     '../project/projects.ts',
-    '../record/machine-identity.ts',
-    '../record/record-api-client.ts',
-    '../record/record-project-destination-client.ts',
     '../dispatch/prompt-retarget.ts',
     '../../../shared/record-id.ts',
     '../resources/resource-claims.ts',
@@ -472,12 +471,8 @@ export const runLifecycleModules: ArchitectureModule[] = [
     './run-task-reference.ts',
     './run-task-branch-resolution.ts',
   ]),
-  module('orchestrator/src/run/run-prompt-record.ts', [
-    'node:fs',
-    'node:path',
-    '../database/db.ts',
-    './prompt-sha.ts',
-  ]),
+  module('orchestrator/src/run/run-change-tree-claim.ts', runChangeTreeClaimDependencies),
+  module('orchestrator/src/run/run-prompt-record.ts', runPromptRecordDependencies),
   module('orchestrator/src/run/run-credential-claim.ts', []),
   module('orchestrator/src/run/run-temp.ts', ['node:fs', '../run-owned-paths.ts']),
   module('orchestrator/src/run/run-claim-mcp.ts', [

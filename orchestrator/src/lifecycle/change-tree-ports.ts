@@ -24,7 +24,7 @@ export type ChangeTreeWorktreeState = { worktree: Worktree | null }
 
 export function changeTreeCreatePorts(input: {
   repoRoot: string
-  runId?: string | null
+  runId: string
   tool: WorktreeTool | null
   change: LifecycleChangeRecord
   ownerSession: string
@@ -91,7 +91,7 @@ export function changeTreeCreatePorts(input: {
       input.state.worktree = provisionChangeWorktree({
         worktree,
         tool: input.tool ?? { recipe: {} },
-        runId: input.runId ?? undefined,
+        runId: input.runId,
         changeId: change.id,
         record: input.record,
         recordRecipeResource: input.recordRecipeResource,

@@ -5,6 +5,20 @@ import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.t
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
 import type { LifecycleResourceWriteResult } from './record-lifecycle.ts'
 
+const contractRoutes = [
+  'GET /v1/lifecycle/changes',
+  'GET /v1/lifecycle/changes/:id',
+  'GET /v1/lifecycle/changes/:id/attempts',
+  'GET /v1/lifecycle/changes/:id/resources',
+  'POST /v1/lifecycle/changes',
+  'POST /v1/lifecycle/changes/:id/attempts',
+  'POST /v1/lifecycle/changes/:id/resources',
+  'POST /v1/lifecycle/changes/:id/lease',
+  'POST /v1/lifecycle/changes/:id/lease/release',
+  'POST /v1/lifecycle/changes/:id/lease/renew',
+  'POST /v1/lifecycle/resources/:id/observation',
+] as const
+
 const changeId = crypto.randomUUID()
 const projectId = crypto.randomUUID()
 const change: LifecycleChangeRecord = {
@@ -83,6 +97,9 @@ function app(
 
 test('lifecycle routes keep reads bounded and tenant scoped', async () => {
   const fixture = app()
+  expect(fixture.app.routes.map(({ method, path }) => `${method} ${path}`)).toEqual(
+    expect.arrayContaining([...contractRoutes]),
+  )
   const list = await fixture.app.request(`/v1/lifecycle/changes?projectId=${projectId}&limit=1`)
   expect(list.status).toBe(200)
   expect(fixture.listedSpace()).toBe('space-a')
