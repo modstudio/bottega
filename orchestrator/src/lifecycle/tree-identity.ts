@@ -2,6 +2,7 @@
 /** Pure identity and adoption rulings for a change-owned writing tree. */
 
 import { join } from 'node:path'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 
 export type ChangeTreeIdentity = {
@@ -33,7 +34,7 @@ export function treeIdentity(
   return {
     path: join(project.path, '.claude', 'worktrees', `orch-${change.id}`),
     branch,
-    lockReason: `bottega ${change.id} e${change.epoch}`,
+    lockReason: `${PLATFORM_SLUG} ${change.id} e${change.epoch}`,
     changeId: change.id,
     taskKey: change.taskKey,
   }
@@ -47,7 +48,10 @@ export type AdoptDecision =
 export type ChangeTreeLockReason = { changeId: string; epoch: number }
 
 export function parseChangeTreeLockReason(reason: string | null): ChangeTreeLockReason | null {
-  const match = reason?.match(/^bottega (\S+) e(\d+)$/)
+  const prefix = `${PLATFORM_SLUG} `
+  const match = reason?.startsWith(prefix)
+    ? reason.slice(prefix.length).match(/^(\S+) e(\d+)$/)
+    : null
   if (!match) return null
   const epoch = Number(match[2])
   if (!Number.isSafeInteger(epoch)) return null

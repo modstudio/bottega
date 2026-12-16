@@ -29,7 +29,7 @@ export const lifecycleModules: ArchitectureModule[] = [
   },
   {
     file: 'orchestrator/src/lifecycle/tree-identity.ts',
-    allowed: ['node:path', 'shared/lifecycle-contract.ts'],
+    allowed: ['node:path', 'shared/brand.ts', 'shared/lifecycle-contract.ts'],
   },
   {
     file: 'orchestrator/src/lifecycle/change-tree-base.ts',

@@ -21,7 +21,6 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/workflow-class-audit-command.ts', [
     '../cli/args.ts',
     '../database/db.ts',
-    '../project/project-read.ts',
     '../mcp/hub-notes.ts',
     './workflow-class-audit.ts',
     './workflow-commands.ts',
@@ -41,7 +40,6 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/workflow-child-queue.ts', [
     '../../../shared/brand.ts',
     './workflow-cursor-format.ts',
-    './workflow-cursor-binding.ts',
     './workflow-task-tree.ts',
   ]),
   module('orchestrator/src/workflow/workflow-child-facts.ts', [
@@ -87,6 +85,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     'bun:sqlite',
     '../../../shared/record-id.ts',
     '../database/db.ts',
+    '../project/project-read.ts',
     '../record/machine-identity.ts',
     '../record/record-task-flow-write-client.ts',
     '../record/record-task-flow-write-contract.ts',
@@ -95,6 +94,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
     './task-flow-store-types.ts',
     './workflow-compose-branch.ts',
     './workflow-cursor-arguments.ts',
+    './workflow-cursor-binding.ts',
     './workflow-cursor-autonomy.ts',
     './workflow-cursor-adoption.ts',
     './workflow-cursor-format.ts',
