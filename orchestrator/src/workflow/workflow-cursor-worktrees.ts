@@ -113,21 +113,6 @@ export function workflowCursorClaimHandles(args: string): string[] {
   return [handles.worktree, handles.branch].filter((value): value is string => value !== null)
 }
 
-export async function resolvedWorkflowCursorClaimHandles(
-  args: string,
-  project: string,
-  database: Database = db(),
-  resolveChange?: WorkflowChangeTreeResolver,
-): Promise<string[]> {
-  const handles = await resolveWorkflowCursorBranchAndWorktree(
-    args,
-    project,
-    database,
-    resolveChange,
-  )
-  return [handles.worktree, handles.branch].filter((value): value is string => value !== null)
-}
-
 /** Read normalized open cursor worktrees in the store's project/number order. */
 async function readOpenCursorWorktreeRows(
   database: Database,

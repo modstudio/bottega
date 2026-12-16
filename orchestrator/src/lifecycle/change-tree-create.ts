@@ -1,6 +1,7 @@
 // concern: lifecycle change tree creation
 /** Orders record intent, narrow-lock git creation, provisioning, and observation. */
 
+import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
@@ -79,7 +80,7 @@ export async function createChangeTree(input: {
     const decision = adoptDecision(identity, observed)
     if (decision.kind === 'unknown')
       throw new Error(
-        `change tree identity is unknown: ${decision.reason}; run bottega change show ${change.taskKey}`,
+        `change tree identity is unknown: ${decision.reason}; run ${PLATFORM_NAME} change show ${change.taskKey}`,
       )
     if (decision.kind === 'create')
       await addWithRetry(identity, resolved.base, input.existingBranch, ports)
@@ -88,7 +89,7 @@ export async function createChangeTree(input: {
     const confirmed = adoptDecision(identity, await ports.inspect(identity.path))
     if (confirmed.kind !== 'adopt')
       throw new Error(
-        `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; run bottega change show ${change.taskKey}`,
+        `change tree observation failed: ${confirmed.kind === 'unknown' ? confirmed.reason : 'tree is absent'}; run ${PLATFORM_NAME} change show ${change.taskKey}`,
       )
     const present = await ports.recordObservation({
       id: resource.id,
@@ -111,7 +112,7 @@ export async function createChangeTree(input: {
       attempt,
       status: 'failed',
       error: message,
-      remedy: `run bottega change show ${change.taskKey}`,
+      remedy: `run ${PLATFORM_NAME} change show ${change.taskKey}`,
     })
     throw error
   }

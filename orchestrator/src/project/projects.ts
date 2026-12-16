@@ -666,6 +666,13 @@ function repositoryProblems(value: unknown, context: ProjectSettingsValidationCo
   ]
 }
 
+function createThroughChangeProblems(worktree: WorktreeTool | undefined): string[] {
+  return worktree?.create_through_change !== undefined &&
+    typeof worktree.create_through_change !== 'boolean'
+    ? ['worktree.create_through_change must be a boolean']
+    : []
+}
+
 export function validateProjectSettings(
   settings: ProjectSettings,
   mode: SettingsObjectMode,
@@ -697,6 +704,7 @@ export function validateProjectSettings(
     ...mcpServerNameProblems(settings, context),
     ...visibilityProblems(settings.visibility),
     ...repositoryProblems(settings.repository, context),
+    ...createThroughChangeProblems(settings.worktree),
     ...focusedTestsProblems(settings.focusedTests),
     ...gateInputProblems(settings.gateInput),
     ...gateToolingProblems(settings.gateTooling),
@@ -716,12 +724,6 @@ export function validateProjectSettings(
     problems.push('workerMcpServers must be an array of non-empty strings')
   if (settings.requireCleanMain !== undefined && typeof settings.requireCleanMain !== 'boolean') {
     problems.push('requireCleanMain must be a boolean')
-  }
-  if (
-    settings.worktree?.create_through_change !== undefined &&
-    typeof settings.worktree.create_through_change !== 'boolean'
-  ) {
-    problems.push('worktree.create_through_change must be a boolean')
   }
   if (
     settings.mcpServer !== undefined &&

@@ -5,14 +5,14 @@ import type { LifecycleStage, LifecycleStageStatus } from './lifecycle-stages.ts
 import type { TenantPrincipal } from './record/tenant.ts'
 
 export const LIFECYCLE_CHANGE_OUTCOMES = ['done', 'abandoned', 'landed-stage-failed'] as const
-export type LifecycleChangeOutcome = (typeof LIFECYCLE_CHANGE_OUTCOMES)[number]
+type LifecycleChangeOutcome = (typeof LIFECYCLE_CHANGE_OUTCOMES)[number]
 
 export const LIFECYCLE_RESOURCE_KINDS = ['tree', 'database', 'ports', 'compose', 'service'] as const
-export type LifecycleResourceKind = (typeof LIFECYCLE_RESOURCE_KINDS)[number]
+type LifecycleResourceKind = (typeof LIFECYCLE_RESOURCE_KINDS)[number]
 export const LIFECYCLE_RESOURCE_DESIRES = ['present', 'released'] as const
-export type LifecycleResourceDesired = (typeof LIFECYCLE_RESOURCE_DESIRES)[number]
+type LifecycleResourceDesired = (typeof LIFECYCLE_RESOURCE_DESIRES)[number]
 export const LIFECYCLE_RESOURCE_OBSERVATIONS = ['present', 'absent', 'unknown'] as const
-export type LifecycleResourceObserved = (typeof LIFECYCLE_RESOURCE_OBSERVATIONS)[number]
+type LifecycleResourceObserved = (typeof LIFECYCLE_RESOURCE_OBSERVATIONS)[number]
 
 export type LifecycleTenant = { url: string } & TenantPrincipal
 export type LifecycleChangeRecord = {

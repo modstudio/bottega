@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { PLATFORM_NAME } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
@@ -123,7 +124,7 @@ describe('createChangeTree', () => {
 
   test('re-locks an older-epoch tree and provisions it without adding it again', async () => {
     const { events, ports } = fixture('present')
-    let reason = `bottega ${change.id} e1`
+    let reason = `${PLATFORM_NAME} ${change.id} e1`
     ports.inspect = async () => ({ branch: identity.branch, locked: true, lockReason: reason })
     ports.relock = () => {
       events.push('relock')

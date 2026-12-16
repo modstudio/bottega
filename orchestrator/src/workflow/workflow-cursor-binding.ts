@@ -186,6 +186,9 @@ export function latestCursorImplementBranch(
   )
 }
 
+const requestedChangeBinding = (change: string | null | undefined): string | null =>
+  change?.trim() || null
+
 /** Merge lifecycle-discovered arguments and persist them through the task-flow stage-update port. */
 export async function bindCursorArguments(
   input: {
@@ -202,8 +205,9 @@ export async function bindCursorArguments(
   if (!row) return { action: 'unbound' }
   try {
     const stored = JSON.parse(row.args) as Record<string, string>
-    if (input.change?.trim()) {
-      const rebound = changeBoundCursorArguments(stored, input.change.trim())
+    const change = requestedChangeBinding(input.change)
+    if (change) {
+      const rebound = changeBoundCursorArguments(stored, change)
       if (JSON.stringify(rebound) === JSON.stringify(stored)) return { action: 'no-op' }
       const payload: TaskFlowIntentInput<'stage-update'> = {
         requestId: taskFlowRequestId('stage-update', [row.record_id, String(row.revision)]),

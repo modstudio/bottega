@@ -120,8 +120,8 @@ import {
 import {
   getLifecycleChange,
   listLifecycleAttempts,
-  listLifecycleResources,
   listLifecycleChanges,
+  listLifecycleResources,
   openLifecycleChange,
   releaseLifecycleLease,
   renewLifecycleLease,
