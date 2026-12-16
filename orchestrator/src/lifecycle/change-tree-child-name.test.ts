@@ -17,13 +17,13 @@ test('all child names come from the normalized tree resource id', () => {
 })
 
 test('recognizes only canonical Compose, database and label names', () => {
-  const token = '01a2804144217695a32d19939cef0d68'
-  expect(changeTreeComposeToken(`t_${token}`)).toBe(token)
-  expect(changeTreeDatabaseToken(`t_${token}_app`)).toBe(token)
-  expect(changeTreeLabelToken(token)).toBe(token)
-  expect(changeTreeComposeToken(`t_${token}_app`)).toBeNull()
-  expect(changeTreeDatabaseToken(`t_${token}`)).toBeNull()
-  expect(changeTreeLabelToken(`t_${token}`)).toBeNull()
+  const treeId = '01a2804144217695a32d19939cef0d68'
+  expect(changeTreeComposeToken(`t_${treeId}`)).toBe(treeId)
+  expect(changeTreeDatabaseToken(`t_${treeId}_app`)).toBe(treeId)
+  expect(changeTreeLabelToken(treeId)).toBe(treeId)
+  expect(changeTreeComposeToken(`t_${treeId}_app`)).toBeNull()
+  expect(changeTreeDatabaseToken(`t_${treeId}`)).toBeNull()
+  expect(changeTreeLabelToken(`t_${treeId}`)).toBeNull()
 })
 
 test('database child keys are portable identifiers with bounded names', () => {

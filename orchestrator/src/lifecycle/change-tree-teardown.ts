@@ -130,7 +130,7 @@ export async function teardownHostedChangeTreeChildren(input: {
           label: changeTreeToken(input.treeId),
           settledAt: nowIso(),
           detail: 'change tree port block released',
-          by: { verb: 'change-tree-teardown:children', session: sessionId() },
+          by: { verb: 'worktree-remove:removeFor', session: sessionId() },
         })
       })
       result = { ok: true }
