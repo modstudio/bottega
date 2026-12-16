@@ -33,7 +33,6 @@ export const worktreeModules: WorktreeModule[] = [
   module('orchestrator/src/resources/ref-guard-refusals.ts', [
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
-    '../resources/docker-executable.ts',
   ]),
   module('orchestrator/src/worktree/reader-clone-commit-observer.ts', [
     '../git/git-environment.ts',
@@ -162,6 +161,7 @@ export const worktreeModules: WorktreeModule[] = [
     '../git/git-environment.ts',
     '../lineage/lineage-git.ts',
     '../resources/ref-guard.ts',
+    '../resources/docker-executable.ts',
     '../resources/resource-claims.ts',
     './snapshotless-tracked-recipe.ts',
     './removal-working-directory.ts',
