@@ -139,6 +139,10 @@ test('resolver switches on only the high-stakes lens tier by default', () => {
       group: 'light',
     },
   )
+  expect(resolveRouteCostPolicy(DEFAULT_ROUTE_COST_POLICY, 'brief', null, false)).toMatchObject({
+    enabled: false,
+    group: 'light',
+  })
   expect(resolveRouteCostPolicy(DEFAULT_ROUTE_COST_POLICY, 'new-writer', null, true)).toEqual({
     enabled: false,
     group: 'writing',

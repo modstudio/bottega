@@ -23,6 +23,7 @@ import { stopRun } from '../run/run-stop.ts'
 import { terminalSharedGitConfigForRecordedRun } from '../run/shared-git-config-run.ts'
 import { contextReviewSnapshot } from '../session/context-review.ts'
 import { decideContextReview } from '../session/context-review-decision.ts'
+import { redactWorkflowTextAttachmentTokens } from '../workflow/workflow-text.ts'
 
 export type SessionBriefPresence = {
   session: string
@@ -218,8 +219,10 @@ export async function gatherSessionBriefInputs(
   }
 }
 
+const OMITTED_ATTACHMENT_REFERENCE = '[attachment reference omitted]'
+
 function briefPrompt(input: SessionBriefInputs): string {
-  return `Write the compact markdown body of a resume brief for architect session ${input.session.session}.
+  const prompt = `Write the compact markdown body of a resume brief for architect session ${input.session.session}.
 Use only the supplied open workflow cursors, fresh context items, and transcript excerpt as current facts. Cleared stale items are historical: list them as cleared, but state no fact from them. Name the current task and workflow step, every other open cursor, awaited rulings, and an explicit line beginning "NEXT ACTION:". If no next action is recoverable, write exactly "NEXT ACTION: none recorded, read the transcript at ${input.transcriptPath ?? '<no transcript recorded>'}". Do not emit YAML frontmatter or a scratch path.
 
 OPEN CURSORS
@@ -236,6 +239,7 @@ ${input.transcriptPath ?? 'none recorded'}
 
 BOUNDED TRANSCRIPT EXCERPT
 ${input.transcriptExcerpt ?? 'none recorded'}`
+  return redactWorkflowTextAttachmentTokens(prompt, OMITTED_ATTACHMENT_REFERENCE)
 }
 
 function summaryText(output: string): string {
@@ -378,7 +382,7 @@ export async function writeSessionBrief(
     sessionId,
     read: dependencies.read ?? readOpenResumeAtAddress,
   })
-  const runId = await (dependencies.dispatch ?? detach)('summarize', briefPrompt(inputs), {
+  const runId = await (dependencies.dispatch ?? detach)('brief', briefPrompt(inputs), {
     cwd: address.cwd,
     label: `resume brief for session ${sessionId}`,
   })

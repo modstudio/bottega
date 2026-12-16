@@ -28,7 +28,7 @@ export const DEFAULT_ROUTE_COST_POLICY: RouteCostPolicy = {
     review: { enabled: false, jobs: ['review-lens'], rate: 1.25, floor: 0.8 },
     light: {
       enabled: false,
-      jobs: ['verify-claim', 'summarize', 'file-question', 'canon-lookup'],
+      jobs: ['verify-claim', 'summarize', 'brief', 'file-question', 'canon-lookup'],
       rate: 1,
       floor: 0.8,
     },

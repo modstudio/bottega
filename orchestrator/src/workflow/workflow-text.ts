@@ -39,6 +39,10 @@ export function workflowTextAttachmentTokens(text: string): string[] {
   return [...text.matchAll(WORKFLOW_TEXT_ATTACHMENT_PATTERN)].map((match) => match[0].toLowerCase())
 }
 
+export function redactWorkflowTextAttachmentTokens(text: string, replacement: string): string {
+  return text.replace(WORKFLOW_TEXT_ATTACHMENT_PATTERN, replacement)
+}
+
 export const workflowTextAttachmentId = (reference: string): string =>
   reference.startsWith(WORKFLOW_TEXT_ATTACHMENT_PREFIX)
     ? reference.slice(WORKFLOW_TEXT_ATTACHMENT_PREFIX.length)

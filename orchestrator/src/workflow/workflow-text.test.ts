@@ -23,6 +23,7 @@ import {
   attachWorkflowText,
   attachWorkflowTextByHandle,
   decideWorkflowTextAttach,
+  redactWorkflowTextAttachmentTokens,
   WORKFLOW_TEXT_ATTACHMENT_MAX_BYTES,
   WORKFLOW_TEXT_CURSOR_MAX_BYTES,
   workflowTextFacts,
@@ -42,6 +43,7 @@ import {
 import { promoteWorkflowLocal, setWorkflowLocal } from './workflows.ts'
 
 const context = { session: 'text-owner' }
+const attachmentToken = (prefix = 'attached-text') => [prefix, newRecordId()].join(':')
 
 const database = testDatabaseFixture((d) => {
   seedWorkflows(d)
@@ -130,6 +132,37 @@ const rowCount = (d: Database, cursor: number) =>
   ).count
 
 describe('workflow text decisions', () => {
+  test('attachment token redaction is case-insensitive', () => {
+    const replacement = '[omitted]'
+    expect(redactWorkflowTextAttachmentTokens(attachmentToken(), replacement)).toBe(replacement)
+    expect(redactWorkflowTextAttachmentTokens(attachmentToken('ATTACHED-TEXT'), replacement)).toBe(
+      replacement,
+    )
+    expect(redactWorkflowTextAttachmentTokens(attachmentToken('Attached-Text'), replacement)).toBe(
+      replacement,
+    )
+  })
+
+  test('attachment token redaction preserves surrounding and Unicode text', () => {
+    const replacement = '[omitted]'
+    expect(
+      redactWorkflowTextAttachmentTokens(`before ${attachmentToken()} after`, replacement),
+    ).toBe(`before ${replacement} after`)
+    expect(redactWorkflowTextAttachmentTokens(`İİ ${attachmentToken()} end`, replacement)).toBe(
+      `İİ ${replacement} end`,
+    )
+  })
+
+  test('attachment token redaction handles adjacent tokens and leaves other text unchanged', () => {
+    const replacement = '[omitted]'
+    expect(
+      redactWorkflowTextAttachmentTokens(`${attachmentToken()}${attachmentToken()}`, replacement),
+    ).toBe(`${replacement}${replacement}`)
+    expect(redactWorkflowTextAttachmentTokens('ordinary workflow text', replacement)).toBe(
+      'ordinary workflow text',
+    )
+  })
+
   test('link state distinguishes linked, keyless, and unresolved stages', () => {
     expect(workflowTextLinkState({ workflow_key: 'DEV-2620', task_record_id: 'task-id' })).toBe(
       'linked',

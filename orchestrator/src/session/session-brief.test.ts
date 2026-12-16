@@ -16,6 +16,7 @@ import { publishHarnessSession } from '../harness-session/harness-session.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import { composeWorkflowWithCursor } from '../workflow/workflow-cursor.ts'
 import { seedCurrentWorkflowTreeFixture } from '../workflow/workflow-store.fixture.ts'
+import { workflowTextAttachmentTokens } from '../workflow/workflow-text.ts'
 import {
   gatherSessionBriefInputs,
   listOpenSessions,
@@ -293,6 +294,7 @@ test('session brief stores an ordinary validated open brief marked as written wi
       currentTask: 'DEV-2851',
     },
   }
+  const attachmentTokens = Array.from({ length: 5 }, () => `attached-text:${newRecordId()}`)
   const inputs: SessionBriefInputs = {
     session: open,
     cursors: [
@@ -303,10 +305,18 @@ test('session brief stores an ordinary validated open brief marked as written wi
         step: 3,
         stepSlug: 'implement',
         state: 'running',
-        awaitedQuestion: null,
+        awaitedQuestion: `waiting on ${attachmentTokens[0]}`,
       },
     ],
-    context: [],
+    context: [
+      {
+        holder: 'task:record',
+        id: 'fresh-fact',
+        kind: 'fact',
+        body: `current detail ${attachmentTokens[1]}`,
+        source: 'test',
+      },
+    ],
     cleared: [
       {
         holder: 'task:record',
@@ -315,20 +325,26 @@ test('session brief stores an ordinary validated open brief marked as written wi
         body: 'obsolete detail',
         source: 'test',
         revision: 'old-revision',
-        reason: 'older than the current step',
+        reason: `older than the current step ${attachmentTokens[2]}`,
       },
     ],
-    transcriptPath: '/durable/transcript.jsonl',
-    transcriptExcerpt: 'latest work',
+    transcriptPath: `/durable/${attachmentTokens[3]}.jsonl`,
+    transcriptExcerpt: `latest work ${attachmentTokens[4]!.toUpperCase()}`,
   }
   let writtenBody = ''
+  let dispatchedJob = ''
+  let dispatchedPrompt = ''
   const longSummary = `${'Recovered transcript detail. '.repeat(400)}\n\nCurrent task DEV-2851 is at ship-task step 3 implement.\n\nNEXT ACTION: finish slice 2.`
   await writeSessionBrief('session-one', {
     database: db(),
     open: () => [open],
     gather: async () => inputs,
     read: async () => null,
-    dispatch: async () => 'run-one',
+    dispatch: async (job, prompt) => {
+      dispatchedJob = job
+      dispatchedPrompt = prompt
+      return 'run-one'
+    },
     collect: async () => ({
       kind: 'finished',
       runs: [
@@ -359,6 +375,8 @@ test('session brief stores an ordinary validated open brief marked as written wi
 
   const parsed = resumeFrontmatter(writtenBody)
   expect(parsed?.top.written_without_session).toBe('true')
+  expect(dispatchedJob).toBe('brief')
+  expect(workflowTextAttachmentTokens(dispatchedPrompt)).toEqual([])
   expect(resumeWriteRefusal('dev-2851', writtenBody, parsed)).toBeNull()
   expect(writtenBody).toContain('ship-task step 3 implement')
   expect(writtenBody).toContain(
@@ -716,7 +734,7 @@ test('an existing user-approved open brief is not replaced', async () => {
   expect(writeCalls).toBe(0)
 })
 
-test('aborting a session brief stops its summarize run and reports a retry remedy', async () => {
+test('aborting a session brief stops its brief run and reports a retry remedy', async () => {
   const controller = new AbortController()
   const open: OpenSession = {
     session: 'session-one',

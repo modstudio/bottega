@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 import { DEFAULT_EXTERNAL_WAIT_IDLE_KILL_MS } from '../idle-kill.ts'
+import { DEFAULT_ROUTE_COST_POLICY } from '../route/route-cost-policy.ts'
+import { ACP_PILOT_JOBS } from '../transport/transport.ts'
 import {
   isReadOnlyRepositoryJob,
   JOBS,
@@ -14,6 +16,22 @@ test('jobs exposes fidelity only for writing jobs', () => {
   expect(JOBS.implement!.needs.writesRepo).toBe(true)
   expect(JOBS.fix!.needs.writesRepo).toBe(true)
   expect(JOBS['review-lens']!.needs.writesRepo).not.toBe(true)
+})
+
+test('brief is an inline job with its own declared routing preference', () => {
+  expect(JOBS.brief).toMatchObject({
+    name: 'brief',
+    needs: { readsRepo: false },
+    prefer: ['codex'],
+  })
+})
+
+test('transport and cost-policy job names are declared', () => {
+  const configured = [
+    ...ACP_PILOT_JOBS,
+    ...Object.values(DEFAULT_ROUTE_COST_POLICY.groups).flatMap((group) => group.jobs),
+  ]
+  expect(configured.filter((name) => !JOBS[name])).toEqual([])
 })
 
 test('a read-only repository job reads the repo and does not write it', () => {
