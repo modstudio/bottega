@@ -122,6 +122,7 @@ const resourceIntent = z.object({
   machine: z.string().min(1),
   kind: z.enum(LIFECYCLE_RESOURCE_KINDS),
   parentId: id.nullable().optional(),
+  name: z.string().nullable().optional(),
   path: z.string().nullable().optional(),
   branch: z.string().nullable().optional(),
   desired: z.enum(LIFECYCLE_RESOURCE_DESIRES),
@@ -134,6 +135,7 @@ const resourceObservation = z.object({
   machine: z.string().min(1),
   observed: z.enum(LIFECYCLE_RESOURCE_OBSERVATIONS),
   desired: z.enum(LIFECYCLE_RESOURCE_DESIRES).optional(),
+  undo: z.unknown().optional(),
 })
 const claimTake = z.object({
   holder_kind: z.literal('attempt'),

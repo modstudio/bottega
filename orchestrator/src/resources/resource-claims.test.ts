@@ -10,6 +10,7 @@ import {
   claimIndex,
   claimKindForCreation,
   claimRecipePort,
+  claimRecipePortBlock,
   claimString,
   createdWorktreeClaimKinds,
   databaseAllocationKey,
@@ -28,6 +29,7 @@ import {
   stringAllocationKey,
   stringClaimDecision,
 } from './resource-claims.ts'
+import { portPassesBindProbe } from '../lifecycle/port-block-probe.ts'
 import { claimCreationDecision } from './resource-step-recorder.ts'
 
 function resourceRun(projectRecordId: string | null = null, parent?: string): string {
@@ -297,6 +299,34 @@ describe('resource claim decisions', () => {
     expect(claim('api')).toBe(24102)
     expect(claim('web')).toBe(24101)
     expect(claim()).toBe(24100)
+  })
+
+  test('a foreign listener makes block allocation skip the whole aligned block', () => {
+    const listener = Bun.listen({
+      hostname: '127.0.0.1',
+      port: 24901,
+      socket: { data() {} },
+    })
+    try {
+      const root = resourceRun()
+      const contentions: number[] = []
+      const start = writeTransaction(() =>
+        claimRecipePortBlock(db(), {
+          rootRunId: root,
+          runId: root,
+          projectId: null,
+          claimedAt: nowIso(),
+          band: { start: 24900, end: 24920 },
+          label: 'tree-token',
+          probe: portPassesBindProbe,
+          contention: (candidate) => contentions.push(candidate),
+        }),
+      )
+      expect(start).toBe(24910)
+      expect(contentions).toEqual([24900])
+    } finally {
+      listener.stop(true)
+    }
   })
 
   test('project indexes are stable per root and reusable after release', () => {

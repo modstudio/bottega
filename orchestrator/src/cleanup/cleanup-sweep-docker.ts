@@ -34,6 +34,7 @@ import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import type { CleanupPresentation } from './cleanup.ts'
 import { decideConversationProjectOwnership } from './cleanup-sweep-decisions.ts'
+import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 
 type DockerOwner = {
   record_id: string
@@ -684,6 +685,33 @@ export function reclaimSweptDockerResources(input: {
   onDockerAbsent?(): void
 }): boolean {
   const { dryRun, selectedProject, presentation, inventoryErrors, leaked } = input
+  if (selectedProject) {
+    const tool = resolvedWorktreeTool(selectedProject)
+    const inlineCompose = tool?.recipe?.database?.provider === 'compose'
+    let trackedCompose = false
+    if (tool?.recipePath) {
+      try {
+        trackedCompose = Boolean(
+          loadTrackedRecipe(selectedProject.path, tool.recipePath).recipe.compose,
+        )
+      } catch {
+        // An unreadable recipe cannot prove this project owns Compose resources.
+      }
+    }
+    const recordedCompose = Boolean(
+      db()
+        .query(
+          `SELECT 1 FROM run
+           WHERE project_record_id=? AND recipe_snapshot IS NOT NULL
+             AND json_type(recipe_snapshot,'$.recipe.compose') IS NOT NULL LIMIT 1`,
+        )
+        .get(selectedProject.recordId),
+    )
+    const recordedRun = Boolean(
+      db().query('SELECT 1 FROM run WHERE project_record_id=? LIMIT 1').get(selectedProject.recordId),
+    )
+    if (!inlineCompose && !trackedCompose && !recordedCompose && !recordedRun) return false
+  }
   const inventory = dockerRunResources(
     projects()
       .filter(isProjectRepository)

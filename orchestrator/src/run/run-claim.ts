@@ -34,6 +34,7 @@ import { projectAt, stackAt } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
 import {
   claimRecipePort,
+  claimRecipePortBlock,
   RECIPE_PORT_BAND,
   recordDatabaseClaim,
 } from '../resources/resource-claims.ts'
@@ -46,6 +47,7 @@ import { confinedLaunchCwd as decideCwd } from '../sandbox/confined-launch-cwd.t
 import { type KeepTreeExemption, recordedKeepTreeExemption } from '../worktree/keep-tree-hold.ts'
 import { writerTreeBaseRef } from '../worktree/trunk-base-choice.ts'
 import { createWorkerWorktree, worktreeExists } from '../worktree/worktree.ts'
+import type { ClaimRecipePort } from '../worktree/worktree-create.ts'
 import type { CarriedWorkingState } from '../worktree/worktree-caller.ts'
 import {
   createIsolatedWorkerDirectory,
@@ -719,15 +721,26 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
             })
           })
         }
-        const claimRecipeServePort = () =>
+        const claimRecipeServePort: ClaimRecipePort = (request) =>
           writeTransaction(() =>
-            claimRecipePort(db(), {
-              rootRunId: sandboxRoot.record_id,
-              runId: claim.id,
-              projectId: runProjectRecordId,
-              claimedAt: nowIso(),
-              band: RECIPE_PORT_BAND,
-            }),
+            request?.block
+              ? claimRecipePortBlock(db(), {
+                  rootRunId: sandboxRoot.record_id,
+                  runId: claim.id,
+                  projectId: runProjectRecordId,
+                  claimedAt: nowIso(),
+                  band: RECIPE_PORT_BAND,
+                  label: request.block.label,
+                  probe: request.block.probe,
+                  contention: request.block.contention,
+                })
+              : claimRecipePort(db(), {
+                  rootRunId: sandboxRoot.record_id,
+                  runId: claim.id,
+                  projectId: runProjectRecordId,
+                  claimedAt: nowIso(),
+                  band: RECIPE_PORT_BAND,
+                }),
           )
         const finishCreated = (created: Worktree): Worktree => {
           const finished = finishClaimedRunTree({

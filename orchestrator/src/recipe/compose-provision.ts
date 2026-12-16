@@ -46,6 +46,7 @@ type ComposeContext = {
   commandRoot?: string
   projectName: string
   rootRunId: string
+  explicitProjectName?: string
   mainComposeProjects: readonly string[]
   treeExists?: boolean
 }
@@ -176,6 +177,7 @@ function preparedPlan(
         recipe,
         projectName: context.projectName,
         rootRunId: context.rootRunId,
+        explicitProjectName: context.explicitProjectName,
         mainComposeProjects: context.mainComposeProjects,
       }),
     }

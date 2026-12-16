@@ -66,6 +66,7 @@ const resourceRow = (value: Record<string, unknown>): LifecycleResourceRecord =>
   id: String(value.id),
   changeId: String(value.change_id),
   parentId: value.parent_id == null ? null : String(value.parent_id),
+  name: value.name == null ? null : String(value.name),
   machine: String(value.machine),
   kind: String(value.kind) as LifecycleResourceRecord['kind'],
   path: value.path == null ? null : String(value.path),
@@ -273,16 +274,17 @@ export async function writeLifecycleResourceIntent(
       SELECT * FROM lifecycle_resource
       WHERE change_id=${input.changeId}::uuid AND kind=${input.kind}
         AND parent_id IS NOT DISTINCT FROM ${input.parentId ?? null}::uuid
+        AND name IS NOT DISTINCT FROM ${input.name ?? null}::text
         AND path IS NOT DISTINCT FROM ${input.path ?? null}::text
       ORDER BY id LIMIT 1
     `
     if (existing[0]) return { kind: 'ok', resource: resourceRow(existing[0]) }
     const rows = await tx`
       INSERT INTO lifecycle_resource
-        (id,space_id,project_id,change_id,parent_id,machine,kind,path,branch,desired,observed,
+        (id,space_id,project_id,change_id,parent_id,name,machine,kind,path,branch,desired,observed,
          epoch,undo,created_at,updated_at)
       SELECT ${newRecordId()}::uuid,c.space_id,c.project_id,c.id,
-        ${input.parentId ?? null}::uuid,${input.machine},${input.kind},${input.path ?? null},
+        ${input.parentId ?? null}::uuid,${input.name ?? null},${input.machine},${input.kind},${input.path ?? null},
         ${input.branch ?? null},${input.desired},${input.observed},${input.epoch},
         ${bindJsonb(tx, input.undo ?? null)},now(),now()
       FROM lifecycle_change c
@@ -296,6 +298,7 @@ export async function writeLifecycleResourceIntent(
       SELECT * FROM lifecycle_resource
       WHERE change_id=${input.changeId}::uuid AND kind=${input.kind}
         AND parent_id IS NOT DISTINCT FROM ${input.parentId ?? null}::uuid
+        AND name IS NOT DISTINCT FROM ${input.name ?? null}::text
         AND path IS NOT DISTINCT FROM ${input.path ?? null}::text
       ORDER BY id LIMIT 1
     `
@@ -317,6 +320,7 @@ export async function writeLifecycleResourceObservation(
     const rows = await tx`
       UPDATE lifecycle_resource r
       SET observed=${input.observed},desired=COALESCE(${input.desired ?? null},r.desired),
+        undo=CASE WHEN ${input.undo === undefined} THEN r.undo ELSE ${bindJsonb(tx, input.undo ?? null)} END,
         observed_at=now(),epoch=${input.epoch},updated_at=now()
       FROM lifecycle_change c
       WHERE r.id=${input.id}::uuid AND r.change_id=c.id AND c.epoch=${input.epoch}

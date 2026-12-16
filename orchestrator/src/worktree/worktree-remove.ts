@@ -35,7 +35,12 @@ import {
 import { teardownTrackedRecipe } from '../recipe/tracked-recipe.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { markedWorktreeRunId, removeSharedRefGuard } from '../resources/ref-guard.ts'
-import { recipePortClaimForRun, settleDatabaseClaim } from '../resources/resource-claims.ts'
+import {
+  recipePortClaimForRun,
+  releaseRecipePortBlocksByLabel,
+  settleDatabaseClaim,
+} from '../resources/resource-claims.ts'
+import { changeTreeToken } from '../lifecycle/change-tree-child-name.ts'
 import { removalWorkingDirectoryRefusal } from './removal-working-directory.ts'
 import { snapshotlessTrackedRecipeRefusal } from './snapshotless-tracked-recipe.ts'
 import { extractWorktree, ORCH_RUN_MARKER } from './worktree-attribution.ts'
@@ -125,14 +130,34 @@ function teardownBuiltInRecipe(
 export function teardownChangeTreeChildren(input: {
   worktree: Worktree
   changeId: string
+  treeId?: string
 }): { ok: true } | { ok: false; step: string; detail: string } {
   const tool = resolvedWorktreeTool(projectAt(input.worktree.repoRoot))
-  if (!tool?.recipe) return { ok: true }
   const owner = db()
     .query<{ record_id: string }, [string]>(
       'SELECT record_id FROM run WHERE worktree=? ORDER BY number DESC LIMIT 1',
     )
     .get(input.worktree.path)
+  if (tool?.recipePath && owner) {
+    const teardown = teardownTrackedRecipe({
+      runId: owner.record_id,
+      worktree: input.worktree,
+      remove: () => ({ removed: true, detail: 'change tree children released' }),
+    })
+    if (!teardown.removed) return { ok: false, step: 'tracked recipe', detail: teardown.detail }
+    if (input.treeId) {
+      writeTransaction(() => {
+        releaseRecipePortBlocksByLabel(db(), {
+          label: changeTreeToken(input.treeId!),
+          settledAt: nowIso(),
+          detail: 'change tree port block released',
+          by: { verb: 'worktree-remove:removeFor', session: sessionId() },
+        })
+      })
+    }
+    return { ok: true }
+  }
+  if (!tool?.recipe) return { ok: true }
   return teardownBuiltInRecipe(
     tool.recipe,
     input.worktree,

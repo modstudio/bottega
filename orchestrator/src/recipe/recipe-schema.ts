@@ -2,6 +2,7 @@
 /** Knows only the stored recipe grammar and its refusal rules. Must not read files, execute steps, or know the project register. */
 import { z } from 'zod'
 import { validateProvisionGroups } from '../worktree/provision-group-validation.ts'
+import { PORT_BLOCK_SIZE } from '../resources/resource-claims.ts'
 import {
   databaseAllocationDefaults,
   databaseAllocationSchema,
@@ -95,8 +96,25 @@ const seedsSchema = strictObject({
 })
 
 const allocationsSchema = strictObject({
-  ports: z.array(z.string().min(1)).optional(),
-  databases: z.record(z.string(), databaseAllocationSchema).optional(),
+  ports: z
+    .array(z.string().min(1))
+    .max(PORT_BLOCK_SIZE, `worktree.allocate.ports may declare at most ${PORT_BLOCK_SIZE} names`)
+    .optional(),
+  databases: z
+    .record(
+      z
+        .string()
+        .regex(
+          /^[a-z0-9_]+$/,
+          'database allocation key must match [a-z0-9_]+; rename this key in worktree.allocate.databases',
+        )
+        .max(
+          28,
+          'database allocation key makes the change-tree child name longer than 63 characters; shorten this key in worktree.allocate.databases',
+        ),
+      databaseAllocationSchema,
+    )
+    .optional(),
   strings: z
     .record(z.string(), z.string())
     .describe(

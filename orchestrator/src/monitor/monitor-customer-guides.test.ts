@@ -16,6 +16,7 @@ test('reports a cached customer article made stale by a command removal', async 
     delivery: 'demand',
     audiences: ['customer'] as ['customer'],
     parentId: null,
+  name: null,
     position: 0,
     kind: 'article',
     identity: { author: 'test', reason: 'fixture predates command removal', session: null },

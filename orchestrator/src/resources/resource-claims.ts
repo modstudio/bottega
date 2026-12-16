@@ -19,6 +19,7 @@ import {
 
 export const RESOURCE_CLAIM_MIGRATION = '0020_resource_claim'
 export const RECIPE_PORT_BAND: PortBand = { start: 21000, end: 25000 }
+export const PORT_BLOCK_SIZE = 10
 
 export type ResourceClaimState =
   | 'pending'
@@ -29,6 +30,7 @@ export type ResourceClaimState =
   | 'absent'
   | 'stuck'
 export type PortBand = { start: number; end: number }
+export type PortBlockProbe = (port: number) => boolean
 const CLAIM_SETTLEMENT_VERBS = [
   'discard',
   'abandon',
@@ -234,6 +236,99 @@ export function recipePortAllocation(
   return port === null ? { action: 'full' } : { action: 'claim', port }
 }
 
+export function alignedPortBlockStarts(band: PortBand, size = PORT_BLOCK_SIZE): number[] {
+  const first = Math.ceil(band.start / size) * size
+  const starts: number[] = []
+  for (let start = first; start + size <= band.end; start += size) starts.push(start)
+  return starts
+}
+
+/** Lease one aligned block after proving every port bindable. The UNIQUE index is the race guard. */
+export function claimRecipePortBlock(
+  database: Database,
+  input: ClaimOwner & {
+    claimedAt: string
+    band: PortBand
+    label: string
+    probe: PortBlockProbe
+    contention?(start: number, reason: 'claimed' | 'bind'): void
+  },
+): number {
+  const existing = database
+    .query(
+      `SELECT allocation_key FROM resource_claim
+       WHERE root_run_record_id=? AND kind='port' AND state='claimed'
+         AND allocation_key LIKE 'ports:%'
+       ORDER BY claimed_at DESC,record_id DESC LIMIT 1`,
+    )
+    .get(input.rootRunId) as { allocation_key: string } | null
+  if (existing) return Number(existing.allocation_key.slice('ports:'.length))
+
+  const claimed = new Set(
+    (
+      database
+        .query(
+          "SELECT allocation_key FROM resource_claim WHERE kind='port' AND state='claimed' AND allocation_key LIKE 'ports:%'",
+        )
+        .all() as { allocation_key: string }[]
+    ).map((row) => Number(row.allocation_key.slice('ports:'.length))),
+  )
+  for (const start of alignedPortBlockStarts(input.band)) {
+    if (claimed.has(start)) {
+      input.contention?.(start, 'claimed')
+      continue
+    }
+    if (!Array.from({ length: PORT_BLOCK_SIZE }, (_, offset) => start + offset).every(input.probe)) {
+      input.contention?.(start, 'bind')
+      continue
+    }
+    try {
+      database
+        .query(
+          `INSERT INTO resource_claim
+           (record_id,root_run_record_id,run_record_id,project_record_id,kind,allocation_key,identity,label,state,claimed_at)
+           VALUES (?,?,?,?,'port',?,?,?,'claimed',?)`,
+        )
+        .run(
+          newRecordId(),
+          input.rootRunId,
+          input.runId,
+          input.projectId,
+          `ports:${start}`,
+          JSON.stringify({ runId: input.runId, projectId: input.projectId, size: PORT_BLOCK_SIZE }),
+          input.label,
+          input.claimedAt,
+        )
+      return start
+    } catch (error) {
+      if (!String((error as Error)?.message ?? error).includes('UNIQUE constraint failed')) throw error
+      input.contention?.(start, 'claimed')
+    }
+  }
+  throw new Error(
+    `recipe port band [${input.band.start}, ${input.band.end}) has no bindable ${PORT_BLOCK_SIZE}-port block; release a ports lease or stop the foreign listener and retry`,
+  )
+}
+
+export function releaseRecipePortBlocksByLabel(
+  database: Database,
+  input: { label: string; settledAt: string; detail: string; by: ClaimSettlementBy },
+): number {
+  return database
+    .query(
+      `UPDATE resource_claim
+       SET state='released',settled_at=?,settled_detail=?,settled_verb=?,settled_session=?
+       WHERE kind='port' AND allocation_key LIKE 'ports:%' AND label=? AND state='claimed'`,
+    )
+    .run(
+      input.settledAt,
+      input.detail,
+      input.by.verb,
+      input.by.session,
+      input.label,
+    ).changes
+}
+
 export function indexAllocation(
   claimedIndexes: readonly number[],
   existingClaimedIndex: number | null,
@@ -394,7 +489,9 @@ export function claimRecipePort(
   const existingPort = existing ? Number(existing.allocation_key.slice('port:'.length)) : null
   const claimedPorts = (
     database
-      .query("SELECT allocation_key FROM resource_claim WHERE kind='port' AND state='claimed'")
+      .query(
+        "SELECT allocation_key FROM resource_claim WHERE kind='port' AND state='claimed' AND allocation_key LIKE 'port:%'",
+      )
       .all() as { allocation_key: string }[]
   ).map((row) => Number(row.allocation_key.slice('port:'.length)))
   const attempted = new Set(claimedPorts)

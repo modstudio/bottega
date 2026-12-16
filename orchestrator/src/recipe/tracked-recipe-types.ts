@@ -9,6 +9,7 @@ export type RecipeSnapshot = {
   allocations?: RecipeAllocations
   databaseOwnership?: DatabaseOwnership
   composeOwnership?: boolean
+  composeProjectName?: string
 }
 
 export type RecipeAllocations = {

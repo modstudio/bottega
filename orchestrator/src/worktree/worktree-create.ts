@@ -12,7 +12,11 @@ import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { projectAt, type WorktreeTool } from '../project/projects.ts'
 import { dbNameFor, type Recipe, type RecipeDatabaseProvider, runRecipe } from '../recipe/recipe.ts'
 import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
-import { createTrackedRecipe } from '../recipe/tracked-recipe.ts'
+import {
+  createTrackedRecipe,
+  provisionTrackedRecipeInExistingTree,
+  type TrackedAllocator,
+} from '../recipe/tracked-recipe.ts'
 import { buildTrackedWorktreeAddArgv } from '../recipe/tracked-worktree-add.ts'
 import { ORCH_RUN_MARKER } from './worktree-attribution.ts'
 import { resolveBase } from './worktree-caller.ts'
@@ -27,7 +31,9 @@ export type RecordRecipeResource = (resource: {
   provider: RecipeDatabaseProvider
   name: string
 }) => void
-export type ClaimRecipePort = () => number
+export type ClaimRecipePort = (input?: {
+  block?: { label: string; probe(port: number): boolean; contention(start: number, reason: string): void }
+}) => number
 const LIVE_WORKTREE_OWNER_SQL =
   "SELECT record_id,number FROM run WHERE worktree = ? AND status IN ('running','asking') LIMIT 1"
 
@@ -122,11 +128,35 @@ export function provisionChangeWorktree(input: {
   record?: RecordWorktree
   recordRecipeResource?: RecordRecipeResource
   claimRecipePort?: ClaimRecipePort
+  trackedAllocator?: TrackedAllocator
+  composeProjectName?: string
 }): Worktree {
-  if (input.tool.create || input.tool.recipePath)
+  if (input.tool.create)
     throw new Error(
-      'change-owned creation requires an inline recipe; change-owned command and tracked recipes are not implemented',
+      'change-owned command-template creation is not implemented; use a tracked recipe until lifecycle slice 6 lands',
     )
+  if (input.tool.recipePath) {
+    return provisionTrackedRecipeInExistingTree(
+      {
+        tool: input.tool,
+        repoRoot: input.worktree.repoRoot,
+        runId: input.runId,
+        branch: input.worktree.branch,
+        existingBranch: input.worktree.branch,
+        name: input.worktree.branch,
+        path: input.worktree.path,
+        browserHost: recipeBrowserHost(),
+        composeProjectName: input.composeProjectName,
+        attribute: (worktree) => attributeWorktree(worktree, input.runId, input.record),
+        verify: verifyFreshWorktree,
+        remove: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
+        removeProvisioned: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
+      },
+      undefined,
+      undefined,
+      input.trackedAllocator,
+    )
+  }
   attributeWorktree(input.worktree, input.runId, input.record)
   const steps = runRecordedRecipe(
     input.worktree,

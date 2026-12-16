@@ -73,6 +73,7 @@ export type LifecycleResourceRecord = {
   id: string
   changeId: string
   parentId: string | null
+  name: string | null
   machine: string
   kind: LifecycleResourceKind
   path: string | null
@@ -93,6 +94,7 @@ export type LifecycleResourceIntentWrite = {
   machine: string
   kind: LifecycleResourceKind
   parentId?: string | null
+  name?: string | null
   path?: string | null
   branch?: string | null
   desired: LifecycleResourceDesired
@@ -107,6 +109,7 @@ export type LifecycleResourceObservationWrite = {
   machine: string
   observed: LifecycleResourceObserved
   desired?: LifecycleResourceDesired
+  undo?: unknown
 }
 
 export type LifecycleClaimRecord = {
