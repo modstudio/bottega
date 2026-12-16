@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { RECORD_ACTOR_ROLE } from '../../../shared/record/schema.ts'
-import { asSpace, psql, succeeds } from '../../test/fixtures/postgres-rls.ts'
+import type * as PostgresRls from '../../test/fixtures/postgres-rls.ts'
 import { pageRecordItems } from '../record/record-cursor.ts'
 import {
   listLifecycleChanges,
@@ -30,7 +30,13 @@ const tenant = {
 }
 
 realPostgres('hosted lifecycle fencing and RLS', () => {
-  beforeAll(() => {
+  // The fixture reaches the orchestrator preload, which the root suite must not
+  // load; only the real-Postgres harness, run from orchestrator/, imports it.
+  let asSpace: typeof PostgresRls.asSpace
+  let psql: typeof PostgresRls.psql
+  let succeeds: typeof PostgresRls.succeeds
+  beforeAll(async () => {
+    ;({ asSpace, psql, succeeds } = await import('../../test/fixtures/postgres-rls.ts'))
     succeeds(
       'postgres',
       'postgres',
