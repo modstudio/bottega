@@ -32,7 +32,7 @@ function watcherLog(platform: NodeJS.Platform): string {
     : '~/Library/Logs/orch-board-watch/launchd.log'
 }
 
-function restartWatcher(platform: NodeJS.Platform): string {
+export function restartWatcher(platform: NodeJS.Platform): string {
   const unit = boardWatchUnitName(platform)
   return platform === 'linux'
     ? `run systemctl --user restart ${unit}`

@@ -12,6 +12,19 @@ const module = (file: string, allowed: string[]): MonitorModule => ({
 })
 
 export const monitorModules: MonitorModule[] = [
+  module('orchestrator/src/monitor/monitor-board-presence.ts', [
+    'bun:sqlite',
+    'node:fs',
+    '../../../shared/process-identity.ts',
+    '../board/board-presence-sync.ts',
+    '../board/board-relay-claude-socket.ts',
+    '../board/board-watch-decision.ts',
+    '../database/db.ts',
+    '../project/projects.ts',
+    '../record/machine-identity.ts',
+    './monitor-board-watch.ts',
+    './monitor-types.ts',
+  ]),
   module('orchestrator/src/monitor/monitor-board-watch.ts', [
     'bun:sqlite',
     '../../../shared/brand.ts',
@@ -307,6 +320,7 @@ export const monitorModules: MonitorModule[] = [
     './monitor-history.ts',
     './monitor-record-tunnel.ts',
     './monitor-board-watch.ts',
+    './monitor-board-presence.ts',
     './monitor-result.ts',
     './monitor-retrieval-pins.ts',
     './reader-tree-conditions.ts',

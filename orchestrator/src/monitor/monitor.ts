@@ -42,6 +42,7 @@ import { missingPrunableWorktrees } from '../worktree/worktree-porcelain.ts'
 import { observeCollectorLegFailures } from './collector-leg-conditions.ts'
 import { treeDatabaseConnectionConditions } from './database-connection-conditions.ts'
 import { hostPressureObservation, persistedHostPressureDetail } from './host-pressure-conditions.ts'
+import { observeBoardPresence } from './monitor-board-presence.ts'
 import { observeBoardWatch } from './monitor-board-watch.ts'
 import { branchInventoryDecision, branchMonitorConditions } from './monitor-branches.ts'
 import { observeProjectCanonDrift } from './monitor-canon-drift.ts'
@@ -655,6 +656,7 @@ async function appendServiceObservations(
 ): Promise<void> {
   appendObserved(conditions, errors, unobserved, await observeRecordTunnel())
   appendObserved(conditions, errors, unobserved, observeBoardWatch(database, clock))
+  appendObserved(conditions, errors, unobserved, observeBoardPresence(database, clock))
 }
 
 export async function monitor(
