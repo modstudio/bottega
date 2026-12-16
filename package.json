@@ -76,7 +76,10 @@
     "zod": "^4.6.7"
   },
   "overrides": {
-    "@types/node": "22.20.3"
+    "@types/node": "22.20.3",
+    "semver": "7.8.6",
+    "@babel/core/semver": "6.3.2",
+    "@babel/helper-compilation-targets/semver": "6.3.2"
   },
   "patchedDependencies": {
     "@anthropic-ai/sandbox-runtime@0.0.75": "patches/@anthropic-ai%2Fsandbox-runtime@0.0.75.patch"
