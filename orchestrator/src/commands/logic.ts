@@ -23,6 +23,7 @@ import {
 } from '../review/review-vocabulary.ts'
 import { resolveRunIdentifier } from '../run/run-identifier.ts'
 import { SHIP_CLEANUP_RESIDUE_EXIT_CODE } from '../ship-cleanup/ship-cleanup-decision.ts'
+import { registerTreeReclaimCommand } from './change.ts'
 import { registerDatabaseCommands } from './database.ts'
 import { ORCH_DO_OPTIONS } from './do-options.ts'
 import { efficiencyCommand, provisioningAliasOptions } from './efficiency-command.ts'
@@ -574,18 +575,7 @@ function registerMachineAttentionCommands(program: Command): void {
 
 function registerTreeCommands(program: Command): void {
   const tree = program.command('tree').description('create, refresh, and release worktrees')
-  tree
-    .command('reclaim <change>')
-    .description('archive and forcibly reclaim one owner-checked change tree')
-    .allowExcessArguments(false)
-    .addHelpText(
-      'after',
-      `\nUse this only when \`${PLATFORM_SLUG} change reconcile\` keeps a change tree for unique work you have decided to give up, or when a plain removal keeps failing. It archives an unlanded branch first, so its commits stay reachable from the archive ref, then removes the tree by force and finishes the teardown. It refuses a tree owned by another machine (run it on that machine) and a tree with a live claim (wait for the named holder to exit).\n\nExample:\n  ${PLATFORM_SLUG} tree reclaim DEV-2909`,
-    )
-    .action(async (change) => {
-      await (await import('../lifecycle/reconciler-adapter.ts')).reclaimMachineChangeTree(change)
-      log(`reclaimed change tree for ${change}`)
-    })
+  registerTreeReclaimCommand(tree)
   tree
     .command('create')
     .description(TREE_DESCRIPTIONS.create)
