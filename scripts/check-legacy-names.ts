@@ -205,8 +205,12 @@ function textForLegacyScan(path: string, text: string): string {
   ) {
     scanned = scanned.replaceAll(/\b(?:ORCH|HUB)_[A-Z][A-Z0-9_]*\b/g, '')
   }
-  if (path !== 'orchestrator/src/verdict/verdict-rules.ts') return scanned
-  // This exact value is persisted data and must remain readable by unvoid and hosted sync.
+  if (
+    path !== 'orchestrator/src/verdict/verdict-rules.ts' &&
+    path !== 'scripts/owned-literals-baseline.json'
+  )
+    return scanned
+  // This exact value is persisted data and must remain readable by unvoid and hosted sync; the owned-literals baseline restates it as the finding's literal.
   return scanned.replaceAll('voided with orch score --void', 'voided with frozen score --void')
 }
 

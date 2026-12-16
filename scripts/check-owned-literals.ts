@@ -37,14 +37,14 @@ const SCAN_ROOTS = [
 ] as const
 
 export type OwnedLiteralSource = { path: string; text: string }
-export type OwnedLiteralOwner = { name: string; path: string; literal: string }
+type OwnedLiteralOwner = { name: string; path: string; literal: string }
 export type OwnedLiteralFinding = {
   path: string
   line: number
   literal: string
   owner: OwnedLiteralOwner
 }
-export type OwnedLiteralBaselineEntry = {
+type OwnedLiteralBaselineEntry = {
   file: string
   literal: string
   owner: string
@@ -54,7 +54,7 @@ export type OwnedLiteralBaseline = { entries: OwnedLiteralBaselineEntry[] }
 /** Exactly one of path (a file, or a prefix ending in `*`) or literal, and why it is exempt. */
 export type OwnedLiteralExemption = { path?: string; literal?: string; reason: string }
 
-export const OWNED_LITERAL_EXEMPTIONS: readonly OwnedLiteralExemption[] = [
+const OWNED_LITERAL_EXEMPTIONS: readonly OwnedLiteralExemption[] = [
   {
     path: 'orchestrator/src/setup/environment-name-migration.ts',
     reason: 'a rename migration must spell the legacy names it replaces',
@@ -85,6 +85,22 @@ function isExported(statement: ts.VariableStatement): boolean {
   return !!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
 }
 
+/** The owner a declaration makes, if it is an UPPER_CASE string constant long enough to name a fact. */
+function ownerOf(
+  source: OwnedLiteralSource,
+  declaration: ts.VariableDeclaration,
+): { owner: OwnedLiteralOwner; node: ts.Node } | null {
+  if (!ts.isIdentifier(declaration.name) || !OWNER_NAME.test(declaration.name.text)) return null
+  const literal = stringValue(declaration.initializer)
+  // A plain lowercase word names a concept, not a fact.
+  if (literal === null || literal.length < MIN_LITERAL_LENGTH || /^[a-z]+$/.test(literal))
+    return null
+  return {
+    owner: { name: declaration.name.text, path: source.path, literal },
+    node: declaration.initializer as ts.Node,
+  }
+}
+
 /** The exported UPPER_CASE string constants a file declares, with their initializer nodes. */
 function declaredOwners(
   source: OwnedLiteralSource,
@@ -95,15 +111,8 @@ function declaredOwners(
     if (!ts.isVariableStatement(statement) || !isExported(statement)) continue
     if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue
     for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || !OWNER_NAME.test(declaration.name.text)) continue
-      const literal = stringValue(declaration.initializer)
-      if (literal === null || literal.length < MIN_LITERAL_LENGTH) continue
-      // A plain lowercase word names a concept, not a fact.
-      if (/^[a-z]+$/.test(literal)) continue
-      owners.push({
-        owner: { name: declaration.name.text, path: source.path, literal },
-        node: declaration.initializer as ts.Node,
-      })
+      const owner = ownerOf(source, declaration)
+      if (owner) owners.push(owner)
     }
   }
   return owners
@@ -272,7 +281,7 @@ export function baselineGrowth(
 }
 
 /** Files this check adds to the shared production definition: support, generated and fixture code. */
-export function isScannedFile(path: string): boolean {
+function isScannedFile(path: string): boolean {
   const parts = path.split('/')
   return (
     /\.[cm]?tsx?$/.test(path) &&
@@ -321,8 +330,12 @@ if (import.meta.main) {
     console.log(
       `owned-literals   wrote ${written.entries.length} entries to ${BASELINE_RELATIVE_PATH}`,
     )
-    process.exit(0)
+  } else {
+    checkAgainstBaseline(findings, argv, started)
   }
+}
+
+function checkAgainstBaseline(findings: OwnedLiteralFinding[], argv: string[], started: number) {
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as OwnedLiteralBaseline
   const violations = ownedLiteralViolations(findings, baseline)
   const base = baseBaseline(argv)
