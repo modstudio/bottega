@@ -2,15 +2,14 @@
 /** Creates one writing run tree through its hosted lifecycle change. */
 
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
-import { db, sessionId, tryWriteContention } from '../database/db.ts'
+import { db, sessionId } from '../database/db.ts'
 import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
-import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
-import { type ChangeTreeCreatePorts, createChangeTree } from '../lifecycle/change-tree-create.ts'
+import { createChangeTree } from '../lifecycle/change-tree-create.ts'
+import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
-import { type ChangeTreeIdentity, treeIdentity } from '../lifecycle/tree-identity.ts'
-import { withWorktreeCreateLock } from '../project/project-lock.ts'
+import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
@@ -22,22 +21,16 @@ import {
   resolveBase,
   shouldAssertCallerAncestry,
 } from '../worktree/worktree-caller.ts'
-import {
-  addChangeWorktreeUnlocked,
-  type ClaimRecipePort,
-  observedChangeWorktree,
-  provisionChangeWorktree,
-  type RecordRecipeResource,
-  type RecordWorktree,
-  relockChangeWorktreeUnlocked,
+import type {
+  ClaimRecipePort,
+  RecordRecipeResource,
+  RecordWorktree,
 } from '../worktree/worktree-create.ts'
 import { removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
 import { restoreResumeIfNeeded } from './run-resume-claim.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
-
-type ChangeTreeState = { worktree: Worktree | null }
 
 export const changeTreeClaimProject = (
   writesJob: boolean,
@@ -140,91 +133,6 @@ export function finishClaimedRunTree(input: {
   }
 }
 
-function changeTreePorts(input: {
-  repoRoot: string
-  runId: string
-  tool: WorktreeTool | null
-  changeId: string
-  epoch: number
-  ownerSession: string
-  destination: { destinationSpaceId: string }
-  service: ReturnType<typeof lifecycleService>
-  identity: ChangeTreeIdentity
-  decision: ReturnType<typeof changeTreeBaseDecision>
-  state: ChangeTreeState
-  record: RecordWorktree
-  recordRecipeResource: RecordRecipeResource
-  claimRecipePort: ClaimRecipePort
-}): ChangeTreeCreatePorts {
-  return {
-    readAttempts: () => input.service.attempts({ changeId: input.changeId }, input.destination),
-    writeAttempt: async (attempt) => {
-      await input.service.writeAttempt(
-        input.changeId,
-        { ...attempt, session: input.ownerSession, epoch: input.epoch },
-        input.destination,
-      )
-    },
-    recordIntent: (intent) =>
-      input.service.writeResourceIntent(input.changeId, intent, input.destination),
-    recordObservation: ({ id, ...observation }) =>
-      input.service.writeResourceObservation(id, observation, input.destination),
-    resolveBase: () =>
-      resolveChangeTreeBase({
-        repoRoot: input.repoRoot,
-        decision: input.decision,
-        resolve: (ref) => resolveBase(input.repoRoot, ref),
-      }),
-    inspect: async (path) => observedChangeWorktree(worktreeListPorcelainZ(input.repoRoot), path),
-    withCreateLock: (run) =>
-      withWorktreeCreateLock(input.repoRoot, () => {
-        const started = performance.now()
-        try {
-          run()
-        } finally {
-          tryWriteContention({
-            sessionId: input.ownerSession,
-            resourceKind: 'lock',
-            resourceKey: 'create',
-            eventKind: 'wait',
-            durationMs: performance.now() - started,
-            cause: 'change-tree-git-add',
-            runId: input.runId,
-          })
-        }
-      }),
-    add: ({ identity, base, existingBranch }) => {
-      input.state.worktree = addChangeWorktreeUnlocked({
-        repoRoot: input.repoRoot,
-        identity,
-        base,
-        existingBranch,
-      })
-    },
-    relock: (identity) => relockChangeWorktreeUnlocked({ repoRoot: input.repoRoot, identity }),
-    provision: async () => {
-      const tree = input.state.worktree ?? {
-        path: input.identity.path,
-        branch: input.identity.branch,
-        base: resolveBase(input.identity.path, 'HEAD'),
-        repoRoot: input.repoRoot,
-        source: 'recipe' as const,
-        mintedBranch: null,
-      }
-      input.state.worktree = provisionChangeWorktree({
-        worktree: tree,
-        tool: input.tool ?? { recipe: {} },
-        runId: input.runId,
-        changeId: input.changeId,
-        record: input.record,
-        recordRecipeResource: input.recordRecipeResource,
-        claimRecipePort: input.claimRecipePort,
-      })
-    },
-    sleep: (ms) => Bun.sleep(ms),
-  }
-}
-
 export async function claimRunChangeTree(input: {
   project: Project
   launchKey: string
@@ -276,9 +184,9 @@ export async function claimRunChangeTree(input: {
       realpathOrSpelled(input.callerCwd) === realpathOrSpelled(input.project.path),
     landingBranch: input.project.settings.trunk ?? 'main',
   })
-  const state: ChangeTreeState = { worktree: null }
+  const state = { worktree: null as Worktree | null }
   assertBranchHasNoAliveOwner({
-    branch: input.branchOwnerCandidate,
+    branch: identity.branch,
     conversationRootId: input.conversationRootId,
     projectId: input.runProjectId,
   })
@@ -289,16 +197,26 @@ export async function claimRunChangeTree(input: {
     session: ownerSession,
     machine: ownerMachine,
     existingBranch: input.existingBranch,
-    ports: changeTreePorts({
-      ...input,
-      changeId: change.id,
-      epoch: change.epoch,
+    ports: changeTreeCreatePorts({
+      repoRoot: input.repoRoot,
+      runId: input.runId,
+      tool: input.tool,
+      change,
       ownerSession,
       destination,
       service,
       identity,
-      decision,
       state,
+      resolveBase: () =>
+        resolveChangeTreeBase({
+          repoRoot: input.repoRoot,
+          decision,
+          resolve: (ref) => resolveBase(input.repoRoot, ref),
+        }),
+      fallbackBase: () => resolveBase(identity.path, 'HEAD'),
+      record: input.record,
+      recordRecipeResource: input.recordRecipeResource,
+      claimRecipePort: input.claimRecipePort,
     }),
   })
   if (!state.worktree) throw new Error('change-owned worktree was not provisioned')

@@ -3,7 +3,7 @@
 
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
+import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleAttemptRecord,
   LifecycleAttemptWrite,
@@ -141,8 +141,17 @@ const resourceConflict = (
   context: Context<Environment>,
   result: Exclude<LifecycleResourceWriteResult, { kind: 'ok' }>,
   taskKey = '<task-key>',
-) =>
-  context.json(
+) => {
+  if (result.kind === 'not-found')
+    return context.json(
+      {
+        error: 'lifecycle resource is not visible in this space',
+        code: 'lifecycle_resource_not_found',
+        remedy: `resource is not visible in this space; re-read the owning change with ${PLATFORM_NAME} change show <task>`,
+      },
+      404,
+    )
+  return context.json(
     {
       error:
         result.kind === 'wrong-machine'
@@ -155,6 +164,7 @@ const resourceConflict = (
     },
     409,
   )
+}
 
 function registerLifecycleReadRoutes(
   app: Hono<Environment>,

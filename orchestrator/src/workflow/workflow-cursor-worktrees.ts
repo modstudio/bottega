@@ -3,8 +3,9 @@
 
 import type { Database } from 'bun:sqlite'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
+import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectByName } from '../project/project-read.ts'
-import { recordApiClient } from '../record/record-api-client.ts'
+import { type RecordApiClient, recordApiClient } from '../record/record-api-client.ts'
 import type { RecordTaskFlowClient } from '../record/record-api-client-task-flow.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
 import {
@@ -56,14 +57,14 @@ export type WorkflowChangeTreeResolver = (
   changeId: string,
 ) => Promise<ChangeTreeHandles | null>
 
-async function hostedChangeTreeResolver(
+export async function hostedChangeTreeResolver(
   projectName: string,
   changeId: string,
   database: Database,
+  client: RecordApiClient = recordApiClient(),
 ): Promise<ChangeTreeHandles | null> {
   const project = projectByName(projectName, database)
   if (!project) return null
-  const client = recordApiClient()
   const destination = {
     destinationSpaceId: await requireProjectRecordDestination(
       project.name,
@@ -71,14 +72,9 @@ async function hostedChangeTreeResolver(
       client,
     ),
   }
-  let after: string | undefined
-  do {
-    const page = await client.listLifecycleResources({ changeId, after }, destination)
-    const tree = page.items.find((resource) => resource.kind === 'tree')
-    if (tree) return { branch: tree.branch, worktree: tree.path }
-    after = page.nextCursor ?? undefined
-  } while (after)
-  return null
+  const resources = await lifecycleService(client).resources({ changeId }, destination)
+  const tree = resources.find((resource) => resource.kind === 'tree')
+  return tree ? { branch: tree.branch, worktree: tree.path } : null
 }
 
 /** Resolve legacy path args or the tree resource named by a lifecycle change. */
@@ -108,8 +104,18 @@ export async function workflowCursorWorktreeByRecordId(
     : null
 }
 
-export function workflowCursorClaimHandles(args: string): string[] {
-  const handles = workflowCursorBranchAndWorktree(args)
+export async function workflowCursorClaimHandles(
+  args: string,
+  project: string,
+  database: Database = db(),
+  resolveChange?: WorkflowChangeTreeResolver,
+): Promise<string[]> {
+  const handles = await resolveWorkflowCursorBranchAndWorktree(
+    args,
+    project,
+    database,
+    resolveChange,
+  )
   return [handles.worktree, handles.branch].filter((value): value is string => value !== null)
 }
 
@@ -117,11 +123,13 @@ export function workflowCursorClaimHandles(args: string): string[] {
 async function readOpenCursorWorktreeRows(
   database: Database,
   client?: RecordTaskFlowClient,
+  resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<OpenCursorWorktreeRow[]> {
   const resolved: OpenCursorWorktreeRow[] = []
   for (const row of await taskFlowReadStore(database, client).openStageWorktrees()) {
-    const worktree = (await resolveWorkflowCursorBranchAndWorktree(row.args, row.project, database))
-      .worktree
+    const worktree = (
+      await resolveWorkflowCursorBranchAndWorktree(row.args, row.project, database, resolveChange)
+    ).worktree
     if (worktree !== null) resolved.push({ ...row, worktree })
   }
   return resolved
@@ -141,9 +149,10 @@ async function readOpenCursorWorktreeRowsAtSpellings(
   capturedSpellings: readonly string[],
   database: Database,
   client?: RecordTaskFlowClient,
+  resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<OpenCursorWorktreeRow[]> {
   const spellings = new Set(capturedSpellings)
-  return (await readOpenCursorWorktreeRows(database, client)).filter((row) =>
+  return (await readOpenCursorWorktreeRows(database, client, resolveChange)).filter((row) =>
     spellings.has(row.worktree),
   )
 }
@@ -160,10 +169,11 @@ export async function openCursorWorktreesAtSpellings(
   capturedSpellings: readonly string[],
   database: Database = db(),
   client?: RecordTaskFlowClient,
+  resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<OpenCursorWorktree[]> {
-  return (await readOpenCursorWorktreeRowsAtSpellings(capturedSpellings, database, client)).map(
-    publicOpenCursorWorktree,
-  )
+  return (
+    await readOpenCursorWorktreeRowsAtSpellings(capturedSpellings, database, client, resolveChange)
+  ).map(publicOpenCursorWorktree)
 }
 
 /** Clear open cursor claims that point at a tree which has just been removed. */
@@ -171,10 +181,18 @@ export async function clearOpenCursorWorktreesAtPath(
   capturedSpellings: readonly string[],
   database: Database = db(),
   client?: RecordTaskFlowClient,
+  resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<number> {
-  const rows = await readOpenCursorWorktreeRowsAtSpellings(capturedSpellings, database, client)
+  const rows = await readOpenCursorWorktreeRowsAtSpellings(
+    capturedSpellings,
+    database,
+    client,
+    resolveChange,
+  )
+  let cleared = 0
   for (const row of rows) {
     const args = JSON.parse(row.args) as Record<string, string>
+    if (typeof args.change === 'string' && args.change.trim()) continue
     const oldValue = args.worktree!
     delete args.worktree
     const at = nowIso()
@@ -207,6 +225,7 @@ export async function clearOpenCursorWorktreesAtPath(
       () => taskFlowLocalStore(database).write('stage-update', payload, hosted),
       database,
     )
+    cleared += 1
   }
-  return rows.length
+  return cleared
 }

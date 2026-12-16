@@ -33,7 +33,7 @@ export type ChangeTreeCreatePorts = {
   sleep(ms: number): Promise<void>
 }
 
-const isGitLockFailure = (error: unknown) => /(?:^|\s)\S+\.lock(?:\s|$)/.test(String(error))
+export const isGitLockFailure = (error: unknown) => /\.lock(?:['":]|\s|$)/.test(String(error))
 
 async function addWithRetry(
   identity: ChangeTreeIdentity,

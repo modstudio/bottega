@@ -3,7 +3,11 @@ import type {
   LifecycleChangeRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
-import { type ChangeTreeCreatePorts, createChangeTree } from './change-tree-create.ts'
+import {
+  type ChangeTreeCreatePorts,
+  createChangeTree,
+  isGitLockFailure,
+} from './change-tree-create.ts'
 import { treeIdentity } from './tree-identity.ts'
 
 const change: LifecycleChangeRecord = {
@@ -83,6 +87,18 @@ function fixture(initial: 'absent' | 'present' = 'absent') {
 }
 
 describe('createChangeTree', () => {
+  test('recognizes git lock paths in real error messages only', () => {
+    expect(
+      isGitLockFailure(
+        "fatal: cannot lock ref 'refs/heads/probe': Unable to create '/x/.git/refs/heads/probe.lock': File exists.",
+      ),
+    ).toBe(true)
+    expect(isGitLockFailure("fatal: Unable to create '/x/.git/index.lock': File exists.")).toBe(
+      true,
+    )
+    expect(isGitLockFailure("fatal: invalid reference: 'missing'")).toBe(false)
+  })
+
   test('records intent before git and holds the create lock only for git', async () => {
     const { events, ports } = fixture()
     await createChangeTree({

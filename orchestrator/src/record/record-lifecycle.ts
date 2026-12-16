@@ -78,6 +78,7 @@ const resourceRow = (value: Record<string, unknown>): LifecycleResourceRecord =>
 
 export type LifecycleResourceWriteResult =
   | { kind: 'ok'; resource: LifecycleResourceRecord }
+  | { kind: 'not-found' }
   | { kind: 'fenced' }
   | { kind: 'wrong-machine' }
   | { kind: 'conflict' }
@@ -222,7 +223,7 @@ export async function writeLifecycleResourceObservation(
       JOIN lifecycle_change c ON c.id=r.change_id
       WHERE r.id=${input.id}::uuid AND c.space_id=${input.spaceId}::uuid
     `
-    if (!current[0]) return { kind: 'fenced' }
+    if (!current[0]) return { kind: 'not-found' }
     if (String(current[0].machine) !== input.machine) return { kind: 'wrong-machine' }
     const rows = await tx`
       UPDATE lifecycle_resource r

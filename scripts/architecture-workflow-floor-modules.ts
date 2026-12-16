@@ -695,6 +695,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     'node:fs',
     'node:path',
     '../database/db.ts',
+    '../lifecycle/lifecycle-service.ts',
     '../project/project-read.ts',
     '../record/record-api-client.ts',
     '../record/record-api-client-task-flow.ts',

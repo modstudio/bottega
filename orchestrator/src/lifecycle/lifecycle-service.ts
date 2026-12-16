@@ -116,3 +116,5 @@ export function lifecycleService(client: RecordLifecycleClient) {
     },
   }
 }
+
+export type LifecycleService = ReturnType<typeof lifecycleService>
