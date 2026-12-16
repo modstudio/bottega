@@ -54,7 +54,7 @@ import { driveMergeQueueWait, type MergeQueueWaitAdapter } from './merge-queue-w
 import { decideMergeability, type MergeabilityFacts } from './mergeability-decision.ts'
 import {
   type AdmissionWithTriage,
-  admissionDecision,
+  admitChangeAtActivePolicy,
   type EvaluatedAdmission,
   funnelRefusal,
   type PullRequestAdmission,
@@ -278,7 +278,7 @@ const cliPullRequestMergeAdapter: CliPullRequestMergeAdapter = {
   },
   async admission(cwd, headCommit, headBranch, database) {
     const change = resolvePullRequestChange(cwd, headCommit, database, undefined, headBranch)
-    const evaluated = await admissionDecision(change, database)
+    const evaluated = await admitChangeAtActivePolicy(change, database)
     return { change, decision: evaluated }
   },
   recordAdmission(change, decision, prNumber, database) {

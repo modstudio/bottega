@@ -8,7 +8,11 @@ import {
   hasGrantForm,
   hookGrantCommand,
 } from '../../../shared/hook-refusals.ts'
-import { renderGrantForm } from '../../../shared/override-vocabulary.ts'
+import {
+  REMEDY_REASON,
+  renderGrantForm,
+  renderOverrideEntry,
+} from '../../../shared/override-vocabulary.ts'
 import { type Refusal, refusal } from '../../../shared/refusal.ts'
 import { recordRequestedPass } from './refusal-override-pass.ts'
 import {
@@ -16,6 +20,9 @@ import {
   isPassableRefusalCode,
   type PassableRefusalCode,
 } from './refusal-override-policy.ts'
+
+/** A passable code whose pass is carried on the verb that raises it, never recorded ahead as a grant. */
+const VERB_ONLY_CODE = 'pull-request.triage-incomplete'
 
 export type GrantRequest = { code: string; subjectKind: string; subjectId: string }
 
@@ -56,6 +63,7 @@ function hookRefusal(
 
 /** Names why a request cannot be granted, or null when it is a passable code with a subject the refusal can name. */
 function grantRequestRefusal(request: GrantRequest): Refusal | null {
+  if (request.code === VERB_ONLY_CODE) return notPassableRefusal(request.code, undefined, true)
   const entry = HOOK_REFUSALS.find((candidate) => candidate.code === request.code)
   if (!entry) return isPassableRefusalCode(request.code) ? null : notPassableRefusal(request.code)
   if (hasGrantForm(entry) && entry.subjectKind !== request.subjectKind)
@@ -67,18 +75,22 @@ function grantRequestRefusal(request: GrantRequest): Refusal | null {
   return null
 }
 
-function notPassableRefusal(code: string, entry?: HookRefusal): Refusal {
+function notPassableRefusal(code: string, entry?: HookRefusal, verbOnly = false): Refusal {
   const formless = entry !== undefined
+  const reason = formless
+    ? `refusing to grant ${code}: its hook has no grant form`
+    : `refusing to grant ${code}: it is not a passable refusal`
+  const remedy = formless
+    ? `no grant form exists for it; ${entry.reason ?? 'the hook never waives it'}`
+    : `rerun with --code set to the code the refusal printed; ${PLATFORM_SLUG} --override ${code} names every passable code when it is wrong`
   return refusal(
     'override.grant-not-hook',
-    formless
-      ? `refusing to grant ${code}: its hook has no grant form`
-      : `refusing to grant ${code}: it is not a passable refusal`,
+    verbOnly ? `refusing to grant ${code}: the verb that raises it takes the pass itself` : reason,
     {
       kind: 'edit',
-      text: formless
-        ? `no grant form exists for it; ${entry.reason ?? 'the hook never waives it'}`
-        : `rerun with --code set to the code the refusal printed; ${PLATFORM_SLUG} --override ${code} names every passable code when it is wrong`,
+      text: verbOnly
+        ? `pass it on the verb that raised it: ${renderOverrideEntry({ bin: PLATFORM_SLUG, code, reason: REMEDY_REASON, followedBy: 'pr create' })}, or the same before pr merge`
+        : remedy,
     },
   )
 }

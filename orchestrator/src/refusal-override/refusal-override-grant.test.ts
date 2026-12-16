@@ -196,3 +196,26 @@ test('the entry form shell-quotes a subject id with a space and a quote', () => 
   if (!result.granted)
     expect(renderRefusal(result.refusal)).toContain(`--subject-id '/my repo/it'\\''s'`)
 })
+
+test('a grant of the triage pass is refused with the verb flag and records nothing', () => {
+  const database = store()
+  installResolvedOverrideRequest({
+    code: 'pull-request.triage-incomplete',
+    reason: 'the user accepts the unreviewed change',
+    type: 'user',
+    rulingId: null,
+  })
+  const result = grantHookOverride(
+    { code: 'pull-request.triage-incomplete', subjectKind: 'pull-request', subjectId: 'b@tip' },
+    database,
+  )
+  expect(result.granted).toBe(false)
+  if (!result.granted) {
+    const text = renderRefusal(result.refusal)
+    expect(text).toContain('override.grant-not-hook')
+    expect(text).toContain('--override pull-request.triage-incomplete')
+    expect(text).toContain('pr create')
+    expect(text).toContain('pr merge')
+  }
+  expect(database.query('SELECT 1 FROM refusal_override').all()).toEqual([])
+})

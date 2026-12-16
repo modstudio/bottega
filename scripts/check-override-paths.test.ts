@@ -148,3 +148,29 @@ test('the vocabulary file is the one place that spells them, and a test file is 
     overridePathViolations(find({ 'orchestrator/src/example.ts': body }), { count: 0 }),
   ).not.toEqual([])
 })
+
+test('the bare admission decision is called only in the admission module', () => {
+  const call = `const admitted = await admissionDecision(change, database)`
+  const admissions = (file: string, body = call) =>
+    find({ [file]: body }).admissions.map((finding) => finding.name)
+  expect(admissions('orchestrator/src/pull-request/pr-admission.ts')).toEqual([])
+  expect(admissions('orchestrator/src/pull-request/pr-merge.ts')).toEqual(['admissionDecision('])
+  expect(
+    admissions(
+      'orchestrator/src/pull-request/pr-merge.ts',
+      `await admission.admissionDecision(c, d)`,
+    ),
+  ).toEqual(['admissionDecision('])
+  expect(
+    admissions(
+      'orchestrator/src/pull-request/pr-merge.ts',
+      `await admitChangeAtActivePolicy(c, d)`,
+    ),
+  ).toEqual([])
+  expect(admissions('orchestrator/src/pull-request/pr-merge.test.ts')).toEqual([])
+  expect(
+    overridePathViolations(find({ 'orchestrator/src/pull-request/pr-merge.ts': call }), {
+      count: 0,
+    }),
+  ).not.toEqual([])
+})
