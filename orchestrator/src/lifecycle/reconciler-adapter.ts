@@ -503,10 +503,7 @@ function changeTreeTeardownPorts(input: {
       input.row.tree.path!,
     )
     if (current?.locked && current.lockReason === reason) return
-    git(
-      ['worktree', 'lock', '--reason', reason, input.row.tree.path!],
-      input.row.projectPath,
-    )
+    git(['worktree', 'lock', '--reason', reason, input.row.tree.path!], input.row.projectPath)
   }
   return {
     teardownChildren: async () => {
@@ -538,8 +535,7 @@ function changeTreeTeardownPorts(input: {
           },
         })),
     recordKeep:
-      input.overrides?.recordKeep ??
-      ((message) => recordTeardownKeep({ ...input, message })),
+      input.overrides?.recordKeep ?? ((message) => recordTeardownKeep({ ...input, message })),
     deleteBranch: async () => {
       if (input.row.tree.branch) removeBranch(input.row.projectPath, input.row.tree.branch, tip)
     },
@@ -731,6 +727,25 @@ async function requireRowLease(input: {
   return lease
 }
 
+export function leasedChangeTreeReleaseResult(
+  change: Pick<LifecycleChangeRecord, 'id' | 'taskKey'>,
+): import('./reconciler.ts').ReconcilePassResult {
+  return {
+    durationMs: 0,
+    cwdScanMs: 0,
+    outcomes: { keep: 1 },
+    reports: [
+      {
+        changeId: change.id,
+        changeKey: change.taskKey,
+        kind: 'keep',
+        reason: 'leased by another session',
+        remedy: `${PLATFORM_SLUG} change reconcile ${change.taskKey}`,
+      },
+    ],
+  }
+}
+
 export async function releaseChangeTreeByPath(input: {
   path: string
   holderId?: string
@@ -755,24 +770,9 @@ export async function releaseChangeTreeByPath(input: {
     releaseDesired: true,
   })
   if (!lease) {
-    const reason = 'leased by another session'
-    const remedy = `${PLATFORM_SLUG} change reconcile ${candidate.change.taskKey}`
     return {
       matched: true,
-      result: {
-        durationMs: 0,
-        cwdScanMs: 0,
-        outcomes: { keep: 1 },
-        reports: [
-          {
-            changeId: candidate.change.id,
-            changeKey: candidate.change.taskKey,
-            kind: 'keep',
-            reason,
-            remedy,
-          },
-        ],
-      },
+      result: leasedChangeTreeReleaseResult(candidate.change),
     }
   }
   const row = lease.row
@@ -828,7 +828,7 @@ function requireSingleReclaimRow(rows: Row[], selector: string): Row {
   )
 }
 
-async function executeForcedReclaim(input: {
+export async function executeForcedReclaim(input: {
   row: Row
   service: LifecycleService
   machine: string

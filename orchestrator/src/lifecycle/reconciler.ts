@@ -8,11 +8,7 @@ import type {
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
 import type { ChangeTreeTeardownResult } from './change-tree-teardown.ts'
-import {
-  type MayReleaseDecision,
-  mayRelease,
-  type ReleaseObservation,
-} from './may-release.ts'
+import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
 
 type ReconcileTree = { change: LifecycleChangeRecord; tree: LifecycleResourceRecord }

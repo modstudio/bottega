@@ -5,13 +5,9 @@ import type {
   LifecycleClaimRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
-import { acquireRunLease } from '../run/run-lease.ts'
 import { addRun } from '../../test/fixtures/store.ts'
-import {
-  formatReconcilePass,
-  type ReconcilerPorts,
-  reconcileChangeTrees,
-} from './reconciler.ts'
+import { acquireRunLease } from '../run/run-lease.ts'
+import { formatReconcilePass, type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
 
 const change: LifecycleChangeRecord = {

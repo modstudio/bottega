@@ -138,5 +138,4 @@ describe('mayRelease', () => {
       decide({ observation: { ...observed, lockReason: `${PLATFORM_SLUG} change-id e99` } }),
     ).toEqual({ kind: 'release' })
   })
-
 })
