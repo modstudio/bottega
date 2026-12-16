@@ -443,7 +443,8 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
       false,
       (value) => value,
     )
-    expect(secondPage.items).toHaveLength(1)
+    expect(secondPage.items).toHaveLength(2)
+    expect(secondPage.nextCursor).toBeNull()
   })
 
   test('claims are machine-fenced, idempotent, clearable, and paged', async () => {
