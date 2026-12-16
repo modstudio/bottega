@@ -27,7 +27,11 @@ import {
   unmergedBranch,
 } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
-import { LiveClaimRemovalError, teardownChangeTree } from './change-tree-teardown.ts'
+import {
+  type ChangeTreeTeardownPorts,
+  LiveClaimRemovalError,
+  teardownChangeTree,
+} from './change-tree-teardown.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
 import { liveClaimsForTree, type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
@@ -53,6 +57,14 @@ type OrphanReport = { changeId: string; changeKey: string; kind: string; reason:
 const leaseIsLive = (row: LifecycleChangeRecord) =>
   row.leaseUntil !== null && Date.parse(row.leaseUntil) >= Date.now()
 
+export function reconcileLeaseDisposition(
+  change: LifecycleChangeRecord,
+  session: string,
+): 'reuse' | 'take' | 'held' {
+  if (!leaseIsLive(change)) return 'take'
+  return change.ownerSession === session ? 'reuse' : 'held'
+}
+
 async function projectLifecycleChanges(
   service: LifecycleService,
   projectId: string,
@@ -77,8 +89,9 @@ async function adoptClosedOrphan(input: {
   destination: Destination
 }): Promise<OrphanReport | null> {
   const { change } = input
-  const alreadyOwned = change.ownerSession === input.session && leaseIsLive(change)
-  if (!alreadyOwned && change.ownerSession !== null && leaseIsLive(change))
+  const disposition = reconcileLeaseDisposition(change, input.session)
+  const alreadyOwned = disposition === 'reuse'
+  if (disposition === 'held')
     return {
       changeId: change.id,
       changeKey: change.taskKey,
@@ -146,12 +159,14 @@ async function adoptProjectOrphans(input: {
     input.destination,
   )
   const byId = new Map(changes.map((change) => [change.id, change]))
-  for (const found of observedChangeWorktrees(worktreeListPorcelainZ(input.project.path))) {
-    const owner = found.locked ? parseChangeTreeLockReason(found.lockReason) : null
+  const findings = observedChangeWorktrees(worktreeListPorcelainZ(input.project.path))
+  for (const found of findings) {
+    const owner = found.locked && parseChangeTreeLockReason(found.lockReason)
     if (!owner) continue
     const change = byId.get(owner.changeId)
-    if (input.selector && owner.changeId !== input.selector && change?.taskKey !== input.selector)
-      continue
+    const selected =
+      !input.selector || owner.changeId === input.selector || change?.taskKey === input.selector
+    if (!selected) continue
     if (!change) {
       reports.push({
         changeId: owner.changeId,
@@ -224,10 +239,7 @@ export async function projectChangeRows(input: {
       const resources = await input.service.resources({ changeId: change.id }, input.destination)
       const tree = resources.find((item) => item.kind === 'tree')
       if (!tree) continue
-      if (
-        input.selectedOnly &&
-        !selectedChangeTreeRow({ change, tree, machine: input.machine! })
-      )
+      if (input.selectedOnly && !selectedChangeTreeRow({ change, tree, machine: input.machine! }))
         continue
       rows.push({
         change,
@@ -351,10 +363,9 @@ async function acquireRowLease(input: {
   machine: string
   releaseDesired: boolean
 }): Promise<RowLease | null> {
-  const alreadyOwned =
-    input.row.change.ownerSession === input.session && leaseIsLive(input.row.change)
-  if (!alreadyOwned && input.row.change.ownerSession !== null && leaseIsLive(input.row.change))
-    return null
+  const disposition = reconcileLeaseDisposition(input.row.change, input.session)
+  const alreadyOwned = disposition === 'reuse'
+  if (disposition === 'held') return null
   let epoch = input.row.change.epoch
   let leaseUntil = input.row.change.leaseUntil
   if (!alreadyOwned) {
@@ -414,6 +425,30 @@ export async function guardedPlainRemoval(input: {
 }): Promise<{ ok: true } | { ok: false; message: string }> {
   assertPlainRemovalHasNoLiveClaim(await input.freshDecision())
   return input.remove()
+}
+
+export function keepAttemptNumber(
+  changeAttempt: number,
+  attempts: readonly { stage: string; attempt: number; status: string }[],
+): number {
+  const clean = attempts.find(
+    (attempt) => attempt.stage === 'clean' && attempt.attempt === changeAttempt,
+  )
+  return clean && ['done', 'failed', 'skipped', 'compensated'].includes(clean.status)
+    ? changeAttempt + 1
+    : changeAttempt
+}
+
+export function reclaimChangeTreeRefusal(input: {
+  treeMachine: string
+  machine: string
+  decision?: MayReleaseDecision
+}): string | null {
+  if (input.treeMachine !== input.machine)
+    return `change tree belongs to machine ${input.treeMachine}, not ${input.machine}`
+  if (input.decision?.kind === 'keep' && input.decision.cause === 'live-claim')
+    return input.decision.reason
+  return null
 }
 
 function teardownRecordedChangeTree(input: {
@@ -478,18 +513,13 @@ function teardownRecordedChangeTree(input: {
           { changeId: input.row.change.id },
           input.row.destination,
         )
-        const clean = attempts.find(
-          (attempt) => attempt.stage === 'clean' && attempt.attempt === input.row.change.attempt,
-        )
-        const terminal =
-          clean && ['done', 'failed', 'skipped', 'compensated'].includes(clean.status)
         const written = await input.service.writeAttempt(
           input.row.change.id,
           {
             session: input.ownerSession,
             epoch: input.row.change.epoch,
             stage: 'clean',
-            attempt: terminal ? input.row.change.attempt + 1 : input.row.change.attempt,
+            attempt: keepAttemptNumber(input.row.change.attempt, attempts),
             status: 'waiting',
             error: message,
             remedy: `commit the files, or run ${PLATFORM_SLUG} tree reclaim ${input.row.change.taskKey}`,
@@ -702,18 +732,122 @@ export async function isChangeTreePath(path: string): Promise<boolean> {
   )
 }
 
+function forcedTeardownPorts(input: {
+  row: Row
+  service: LifecycleService
+  machine: string
+  ownerSession: string
+  tip: string | null
+  forceDecision(): ReturnType<ChangeTreeTeardownPorts['refreshDecision']>
+}): ChangeTreeTeardownPorts {
+  return {
+    teardownChildren: async () => {
+      const childResult = teardownChangeTreeChildren({
+        worktree: worktree(input.row),
+        changeId: input.row.change.id,
+      })
+      if (!childResult.ok) throw new Error(`${childResult.step}: ${childResult.detail}`)
+    },
+    archiveBranch: () => archive(input.row),
+    refreshDecision: input.forceDecision,
+    unlock: async () => {},
+    removePlain: async () => {
+      const fresh = await input.forceDecision()
+      assertPlainRemovalHasNoLiveClaim(fresh.decision)
+      git(['worktree', 'remove', '-f', '-f', input.row.tree.path!], input.row.projectPath)
+      return { ok: true }
+    },
+    recordKeep: async (message) => {
+      throw new Error(message)
+    },
+    deleteBranch: async () => {
+      if (input.row.tree.branch)
+        removeBranch(input.row.projectPath, input.row.tree.branch, input.tip)
+    },
+    observeAbsent: async () => {
+      await input.service.writeResourceObservation(
+        input.row.tree.id,
+        {
+          session: input.ownerSession,
+          epoch: input.row.change.epoch,
+          machine: input.machine,
+          observed: 'absent',
+          desired: 'released',
+        },
+        input.row.destination,
+      )
+    },
+  }
+}
+
+async function forcedReclaimDecision(row: Row, service: LifecycleService, machine: string) {
+  const claims = await service.claims({ resourceId: row.tree.id }, row.destination)
+  const observation = observe(row)
+  const liveness = await liveClaimsForTree({
+    claims,
+    processIds: observation.processIds,
+    attemptAlive: (holderId) => runLeaseState(holderId) === 'held',
+  })
+  const decision = mayRelease({
+    tree: row.tree,
+    changeEpoch: row.change.epoch,
+    changeKey: row.change.taskKey,
+    machine,
+    liveClaims: liveness.liveClaims,
+    observation: { ...observation, dirty: [] },
+  })
+  return {
+    decision:
+      decision.kind === 'release' && observation.present && !observation.landed
+        ? ({ kind: 'archive-then-release' } as const)
+        : decision,
+    observation,
+  }
+}
+
+function requireSingleReclaimRow(rows: Row[], selector: string): Row {
+  if (rows.length === 1) return rows[0]!
+  throw new Error(
+    rows.length === 0
+      ? `no change tree matches ${selector}`
+      : `more than one change tree matches ${selector}; pass its change id`,
+  )
+}
+
+async function executeForcedReclaim(input: {
+  row: Row
+  service: LifecycleService
+  machine: string
+  ownerSession: string
+}): Promise<void> {
+  const forceDecision = () => forcedReclaimDecision(input.row, input.service, input.machine)
+  const initial = await forceDecision()
+  const liveRefusal = reclaimChangeTreeRefusal({
+    treeMachine: input.row.tree.machine,
+    machine: input.machine,
+    decision: initial.decision,
+  })
+  if (liveRefusal) throw new LiveClaimRemovalError(liveRefusal)
+  if (initial.decision.kind !== 'release' && initial.decision.kind !== 'archive-then-release')
+    throw new Error('reason' in initial.decision ? initial.decision.reason : 'reclaim refused')
+  const tip = input.row.tree.branch
+    ? branchTip(input.row.projectPath, input.row.tree.branch)
+    : null
+  const result = await teardownChangeTree({
+    decision: initial.decision,
+    ports: forcedTeardownPorts({ ...input, tip, forceDecision }),
+  })
+  if (result.kind === 'released') return
+  const detail = 'decision' in result ? result.decision : result.message
+  throw new Error(typeof detail === 'string' ? detail : 'reason' in detail ? detail.reason : detail.kind)
+}
+
 export async function reclaimMachineChangeTree(selector: string): Promise<void> {
   const rows = await changeRows({ selector })
-  if (rows.length !== 1)
-    throw new Error(
-      rows.length === 0
-        ? `no change tree matches ${selector}`
-        : `more than one change tree matches ${selector}; pass its change id`,
-    )
-  const candidate = rows[0]!
+  const candidate = requireSingleReclaimRow(rows, selector)
   const machine = machineId()
-  if (candidate.tree.machine !== machine)
-    throw new Error(`change tree belongs to machine ${candidate.tree.machine}, not ${machine}`)
+  const ownerRefusal = reclaimChangeTreeRefusal({ treeMachine: candidate.tree.machine, machine })
+  if (ownerRefusal) throw new Error(ownerRefusal)
   const service = lifecycleService(recordApiClient())
   const ownerSession = sessionId()
   if (!ownerSession) throw new Error('change tree reclaim requires an active session identity')
@@ -724,81 +858,8 @@ export async function reclaimMachineChangeTree(selector: string): Promise<void> 
     machine,
     releaseDesired: true,
   })
-  const row = lease.row
-  const forceDecision = async () => {
-    const claims = await service.claims({ resourceId: row.tree.id }, row.destination)
-    const observation = observe(row)
-    const liveness = await liveClaimsForTree({
-      claims,
-      processIds: observation.processIds,
-      attemptAlive: (holderId) => runLeaseState(holderId) === 'held',
-    })
-    const decision = mayRelease({
-      tree: row.tree,
-      changeEpoch: row.change.epoch,
-      changeKey: row.change.taskKey,
-      machine,
-      liveClaims: liveness.liveClaims,
-      observation: { ...observation, dirty: [] },
-    })
-    return {
-      decision:
-        decision.kind === 'release' && observation.present && !observation.landed
-          ? ({ kind: 'archive-then-release' } as const)
-          : decision,
-      observation,
-    }
-  }
   try {
-    const initial = await forceDecision()
-    assertPlainRemovalHasNoLiveClaim(initial.decision)
-    if (initial.decision.kind !== 'release' && initial.decision.kind !== 'archive-then-release')
-      throw new Error('reason' in initial.decision ? initial.decision.reason : 'reclaim refused')
-    const tip = row.tree.branch ? branchTip(row.projectPath, row.tree.branch) : null
-    const result = await teardownChangeTree({
-      decision: initial.decision,
-      ports: {
-        teardownChildren: async () => {
-          const childResult = teardownChangeTreeChildren({
-            worktree: worktree(row),
-            changeId: row.change.id,
-          })
-          if (!childResult.ok) throw new Error(`${childResult.step}: ${childResult.detail}`)
-        },
-        archiveBranch: () => archive(row),
-        refreshDecision: forceDecision,
-        unlock: async () => {},
-        removePlain: async () => {
-          const fresh = await forceDecision()
-          assertPlainRemovalHasNoLiveClaim(fresh.decision)
-          git(['worktree', 'remove', '-f', '-f', row.tree.path!], row.projectPath)
-          return { ok: true }
-        },
-        recordKeep: async (message) => {
-          throw new Error(message)
-        },
-        deleteBranch: async () => {
-          if (row.tree.branch) removeBranch(row.projectPath, row.tree.branch, tip)
-        },
-        observeAbsent: async () => {
-          await service.writeResourceObservation(
-            row.tree.id,
-            {
-              session: ownerSession,
-              epoch: row.change.epoch,
-              machine,
-              observed: 'absent',
-              desired: 'released',
-            },
-            row.destination,
-          )
-        },
-      },
-    })
-    if (result.kind !== 'released') {
-      const detail = 'decision' in result ? result.decision : result.message
-      throw new Error(typeof detail === 'string' ? detail : 'reason' in detail ? detail.reason : detail.kind)
-    }
+    await executeForcedReclaim({ row: lease.row, service, machine, ownerSession })
   } finally {
     await releaseRowLease({ lease, service, session: ownerSession })
   }

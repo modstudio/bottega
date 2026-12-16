@@ -6,13 +6,16 @@ import type {
 } from '../../../shared/lifecycle-contract.ts'
 import { LiveClaimRemovalError } from './change-tree-teardown.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
+import { reconcileChangeTrees } from './reconciler.ts'
 import {
   assertPlainRemovalHasNoLiveClaim,
   guardedPlainRemoval,
+  keepAttemptNumber,
   projectChangeRows,
+  reclaimChangeTreeRefusal,
+  reconcileLeaseDisposition,
   selectedChangeTreeRow,
 } from './reconciler-adapter.ts'
-import { reconcileChangeTrees } from './reconciler.ts'
 
 test('plain removal guard rejects the last fresh decision when it contains a live claim', () => {
   expect(() =>
@@ -68,7 +71,7 @@ const tree: LifecycleResourceRecord = {
   kind: 'tree',
   path: '/retired/project/.claude/worktrees/change',
   branch: 'DEV-2088-change',
-  desired: 'present',
+  desired: 'released',
   observed: 'present',
   observedAt: null,
   epoch: 2,
@@ -78,10 +81,51 @@ const tree: LifecycleResourceRecord = {
 }
 
 test('row selection leaves open and foreign-machine trees untouched', () => {
-  expect(selectedChangeTreeRow({ change: { ...change, outcome: null }, tree, machine: 'machine' }))
-    .toBe(false)
+  expect(
+    selectedChangeTreeRow({
+      change: { ...change, outcome: null },
+      tree: { ...tree, desired: 'present' },
+      machine: 'machine',
+    }),
+  ).toBe(false)
   expect(selectedChangeTreeRow({ change, tree, machine: 'another-machine' })).toBe(false)
   expect(selectedChangeTreeRow({ change, tree, machine: 'machine' })).toBe(true)
+})
+
+test('the pass skips another live lease and reuses this session lease without bumping its epoch', () => {
+  const leased = {
+    ...change,
+    ownerSession: 'owner',
+    leaseUntil: new Date(Date.now() + 60_000).toISOString(),
+    epoch: 7,
+  }
+  expect(reconcileLeaseDisposition(leased, 'other')).toBe('held')
+  expect(reconcileLeaseDisposition(leased, 'owner')).toBe('reuse')
+  expect(leased.epoch).toBe(7)
+})
+
+test('a plain-remove keep after a done clean attempt uses the next attempt number', () => {
+  expect(keepAttemptNumber(3, [{ stage: 'clean', attempt: 3, status: 'done' }])).toBe(4)
+  expect(keepAttemptNumber(3, [{ stage: 'clean', attempt: 3, status: 'running' }])).toBe(3)
+})
+
+test('reclaim refuses another machine and a live claim, but accepts a clean owned tree', () => {
+  expect(reclaimChangeTreeRefusal({ treeMachine: 'other', machine: 'this' })).toContain(
+    'belongs to machine other',
+  )
+  expect(
+    reclaimChangeTreeRefusal({
+      treeMachine: 'this',
+      machine: 'this',
+      decision: {
+        kind: 'keep',
+        cause: 'live-claim',
+        reason: 'live claim: attempt run-1',
+        remedy: 'retry',
+      },
+    }),
+  ).toBe('live claim: attempt run-1')
+  expect(reclaimChangeTreeRefusal({ treeMachine: 'this', machine: 'this' })).toBeNull()
 })
 
 test('#2088 reconciler releases a retired project row using its recorded path', async () => {

@@ -469,6 +469,8 @@ POST /v1/lifecycle/changes/:id/lease/release
 POST /v1/lifecycle/changes/:id/attempts
 POST /v1/lifecycle/changes/:id/resources
 POST /v1/lifecycle/resources/:id/observation
+POST /v1/lifecycle/resources/:id/claims
+POST /v1/lifecycle/claims/:id/clear
 POST /v1/questions/:intent
 POST /v1/task-flow/import
 POST /v1/task-flow/compose

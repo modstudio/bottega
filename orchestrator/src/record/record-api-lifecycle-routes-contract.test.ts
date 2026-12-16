@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import { PLATFORM_NAME, PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleChangeRecord } from '../../../shared/lifecycle-contract.ts'
 import { registerRecordLifecycleRoutes } from './record-api-lifecycle-routes.ts'
-import type { LifecycleResourceWriteResult } from './record-lifecycle.ts'
+import type { LifecycleClaimWriteResult, LifecycleResourceWriteResult } from './record-lifecycle.ts'
 
 const contractRoutes = [
   'GET /v1/lifecycle/changes',
@@ -50,6 +50,7 @@ function app(
   stale = false,
   failureMethod?: MutationMethod,
   observationResult: LifecycleResourceWriteResult = { kind: 'fenced' },
+  claimResult: LifecycleClaimWriteResult = { kind: 'not-found', changeId: null, machine: null },
 ) {
   const app = new Hono()
   let listedSpace = ''
@@ -83,8 +84,8 @@ function app(
       },
       writeLifecycleResourceIntent: async () => ({ kind: 'fenced' }),
       writeLifecycleResourceObservation: async () => observationResult,
-  takeLifecycleClaim: async () => ({ kind: 'not-found', changeId: null, machine: null }),
-  clearLifecycleClaim: async () => ({ kind: 'not-found', changeId: null, machine: null }),
+      takeLifecycleClaim: async () => claimResult,
+      clearLifecycleClaim: async () => claimResult,
     },
     {
       scope: () => ({
@@ -100,6 +101,46 @@ function app(
   )
   return { app, listedSpace: () => listedSpace }
 }
+
+test('claim routes accept attempts only and name the lifecycle reconciler remedy', async () => {
+  const resourceId = crypto.randomUUID()
+  const json = { 'content-type': 'application/json' }
+  const sessionClaim = await app().app.request(`/v1/lifecycle/resources/${resourceId}/claims`, {
+    method: 'POST',
+    headers: json,
+    body: JSON.stringify({ holder_kind: 'session', holder_id: 'session', machine: 'machine' }),
+  })
+  expect(sessionClaim.status).toBe(422)
+
+  const missing = await app().app.request(`/v1/lifecycle/resources/${resourceId}/claims`, {
+    method: 'POST',
+    headers: json,
+    body: JSON.stringify({ holder_kind: 'attempt', holder_id: 'run', machine: 'machine' }),
+  })
+  expect(missing.status).toBe(404)
+  expect((await missing.json()) as object).toMatchObject({
+    remedy: `${PLATFORM_SLUG} change reconcile <change id>`,
+  })
+
+  const wrongMachine = await app(
+    false,
+    undefined,
+    { kind: 'fenced' },
+    {
+      kind: 'wrong-machine',
+      changeId,
+      machine: 'owner-machine',
+    },
+  ).app.request(`/v1/lifecycle/resources/${resourceId}/claims`, {
+    method: 'POST',
+    headers: json,
+    body: JSON.stringify({ holder_kind: 'attempt', holder_id: 'run', machine: 'machine' }),
+  })
+  expect(wrongMachine.status).toBe(409)
+  expect((await wrongMachine.json()) as object).toMatchObject({
+    remedy: `run ${PLATFORM_SLUG} change reconcile ${changeId} on owner-machine`,
+  })
+})
 
 test('lifecycle routes keep reads bounded and tenant scoped', async () => {
   const fixture = app()
