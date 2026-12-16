@@ -1,0 +1,273 @@
+/**
+ * A fact is written in one place. An exported UPPER_CASE string constant of 12 or more
+ * characters is that place: its owner. Any other production file that repeats the same
+ * literal in quotes is a second spelling and a finding.
+ *
+ * Findings that exist on trunk live in scripts/owned-literals-baseline.json, which only
+ * shrinks: a finding not in it fails, and an entry with no finding left fails until it is
+ * removed. Tests, test-*.ts support, fixtures, stories, generated and declaration files are not
+ * scanned; lowercase-word literals are not owners; OWNED_LITERAL_EXEMPTIONS names the rest.
+ */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import * as ts from 'typescript'
+
+const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
+const BASELINE_PATH = join(root, 'scripts', 'owned-literals-baseline.json')
+const MIN_LITERAL_LENGTH = 12
+const OWNER_NAME = /^[A-Z][A-Z0-9_]*$/
+const OWNER_DECLARATION = /export\s+const\s+[A-Z][A-Z0-9_]*\s*(?::[^=]+)?=\s*['"`]/
+
+export type OwnedLiteralSource = { path: string; text: string }
+export type OwnedLiteralOwner = { name: string; path: string; literal: string }
+export type OwnedLiteralFinding = {
+  path: string
+  line: number
+  literal: string
+  owner: OwnedLiteralOwner
+}
+export type OwnedLiteralBaselineEntry = {
+  file: string
+  literal: string
+  owner: string
+  count: number
+}
+export type OwnedLiteralBaseline = { entries: OwnedLiteralBaselineEntry[] }
+/** Exactly one of path (a file, or a prefix ending in `*`) or literal, and why it is exempt. */
+export type OwnedLiteralExemption = { path?: string; literal?: string; reason: string }
+
+export const OWNED_LITERAL_EXEMPTIONS: readonly OwnedLiteralExemption[] = [
+  {
+    path: 'orchestrator/src/setup/environment-name-migration.ts',
+    reason: 'a rename migration must spell the legacy names it replaces',
+  },
+  {
+    path: 'scripts/identity-*',
+    reason: 'manifests restate owner values on purpose',
+  },
+]
+
+function parse(source: OwnedLiteralSource): ts.SourceFile {
+  return ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true)
+}
+
+function stringValue(node: ts.Node | undefined): string | null {
+  if (!node) return null
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text
+  if (
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isParenthesizedExpression(node)
+  )
+    return stringValue(node.expression)
+  return null
+}
+
+function isExported(statement: ts.VariableStatement): boolean {
+  return !!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+}
+
+/** The exported UPPER_CASE string constants a file declares, with their initializer nodes. */
+function declaredOwners(
+  source: OwnedLiteralSource,
+  file: ts.SourceFile,
+): { owner: OwnedLiteralOwner; node: ts.Node }[] {
+  const owners: { owner: OwnedLiteralOwner; node: ts.Node }[] = []
+  for (const statement of file.statements) {
+    if (!ts.isVariableStatement(statement) || !isExported(statement)) continue
+    if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue
+    for (const declaration of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || !OWNER_NAME.test(declaration.name.text)) continue
+      const literal = stringValue(declaration.initializer)
+      if (literal === null || literal.length < MIN_LITERAL_LENGTH) continue
+      // A plain lowercase word names a concept, not a fact.
+      if (/^[a-z]+$/.test(literal)) continue
+      owners.push({
+        owner: { name: declaration.name.text, path: source.path, literal },
+        node: declaration.initializer as ts.Node,
+      })
+    }
+  }
+  return owners
+}
+
+/** One owner per literal: the first by path and position, so a duplicate owner is a finding. */
+function collectOwners(sources: readonly OwnedLiteralSource[]) {
+  const owners = new Map<string, { owner: OwnedLiteralOwner; node: ts.Node }>()
+  for (const source of [...sources].sort((a, b) => a.path.localeCompare(b.path))) {
+    if (!OWNER_DECLARATION.test(source.text)) continue
+    for (const declared of declaredOwners(source, parse(source))) {
+      if (!owners.has(declared.owner.literal)) owners.set(declared.owner.literal, declared)
+    }
+  }
+  return owners
+}
+
+function isModuleSpecifier(node: ts.Node): boolean {
+  const parent = node.parent
+  return (
+    (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent)) &&
+    parent.moduleSpecifier === node
+  )
+}
+
+/** Every production literal that repeats an owner's literal outside the owner's own file. */
+export function ownedLiteralFindings(
+  sources: readonly OwnedLiteralSource[],
+): OwnedLiteralFinding[] {
+  const owners = collectOwners(sources)
+  const literals = [...owners.keys()]
+  const findings: OwnedLiteralFinding[] = []
+  for (const source of sources) {
+    if (!literals.some((literal) => source.text.includes(literal))) continue
+    const file = parse(source)
+    const visit = (node: ts.Node): void => {
+      if (
+        (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+        !isModuleSpecifier(node)
+      ) {
+        const declared = owners.get(node.text)
+        if (declared && declared.owner.path !== source.path) {
+          findings.push({
+            path: source.path,
+            line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1,
+            literal: node.text,
+            owner: declared.owner,
+          })
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(file)
+  }
+  return findings.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line)
+}
+
+function exempts(exemption: OwnedLiteralExemption, finding: OwnedLiteralFinding): boolean {
+  if (exemption.literal !== undefined && exemption.literal === finding.literal) return true
+  const path = exemption.path
+  if (path === undefined) return false
+  return path.endsWith('*') ? finding.path.startsWith(path.slice(0, -1)) : finding.path === path
+}
+
+/** The findings no exemption covers. */
+export function unexemptedFindings(
+  findings: readonly OwnedLiteralFinding[],
+  exemptions: readonly OwnedLiteralExemption[] = OWNED_LITERAL_EXEMPTIONS,
+): OwnedLiteralFinding[] {
+  return findings.filter((finding) => !exemptions.some((e) => exempts(e, finding)))
+}
+
+function staleExemptions(
+  findings: readonly OwnedLiteralFinding[],
+  exemptions: readonly OwnedLiteralExemption[],
+): string[] {
+  return exemptions
+    .filter((e) => !findings.some((finding) => exempts(e, finding)))
+    .map(
+      (e) =>
+        `exemption for ${e.path ?? JSON.stringify(e.literal)} (${e.reason}) matches no finding; remove it from OWNED_LITERAL_EXEMPTIONS in scripts/check-owned-literals.ts`,
+    )
+}
+
+function ownerText(owner: OwnedLiteralOwner): string {
+  return `${owner.name} in ${owner.path}`
+}
+
+/** The baseline entries that equal a set of findings, in stable order. */
+export function baselineFor(findings: readonly OwnedLiteralFinding[]): OwnedLiteralBaseline {
+  const entries = new Map<string, OwnedLiteralBaselineEntry>()
+  for (const finding of findings) {
+    const key = `${finding.path}\0${finding.literal}`
+    const entry = entries.get(key)
+    if (entry) entry.count += 1
+    else
+      entries.set(key, {
+        file: finding.path,
+        literal: finding.literal,
+        owner: ownerText(finding.owner),
+        count: 1,
+      })
+  }
+  return {
+    entries: [...entries.values()].sort(
+      (a, b) => a.file.localeCompare(b.file) || a.literal.localeCompare(b.literal),
+    ),
+  }
+}
+
+/** What the baseline cannot cover: a second spelling it does not list, or an entry nothing needs. */
+export function ownedLiteralViolations(
+  rawFindings: readonly OwnedLiteralFinding[],
+  baseline: OwnedLiteralBaseline,
+  exemptions: readonly OwnedLiteralExemption[] = OWNED_LITERAL_EXEMPTIONS,
+): string[] {
+  const findings = unexemptedFindings(rawFindings, exemptions)
+  const allowed = new Map(baseline.entries.map((e) => [`${e.file}\0${e.literal}`, e.count]))
+  const seen = new Map<string, number>()
+  const violations: string[] = staleExemptions(rawFindings, exemptions)
+  for (const finding of findings) {
+    const key = `${finding.path}\0${finding.literal}`
+    const count = (seen.get(key) ?? 0) + 1
+    seen.set(key, count)
+    if (count > (allowed.get(key) ?? 0)) {
+      violations.push(
+        `${finding.path}:${finding.line} spells ${JSON.stringify(finding.literal)}, which ${ownerText(finding.owner)} owns; import ${finding.owner.name} instead of repeating it`,
+      )
+    }
+  }
+  for (const entry of baseline.entries) {
+    const count = seen.get(`${entry.file}\0${entry.literal}`) ?? 0
+    if (count < entry.count) {
+      violations.push(
+        `${entry.file}: baseline lists ${entry.count} spelling(s) of ${JSON.stringify(entry.literal)} owned by ${entry.owner} but ${count} remain; the baseline only shrinks, so lower or remove this entry in scripts/owned-literals-baseline.json`,
+      )
+    }
+  }
+  return violations
+}
+
+function ignoredPath(path: string): boolean {
+  const parts = path.split('/')
+  return (
+    /\.(?:test|spec|fixture|stories|gen)\.tsx?$/.test(path) ||
+    path.endsWith('.d.ts') ||
+    /(?:^|\/)test-[^/]*\.tsx?$/.test(path) ||
+    parts.some((part) =>
+      ['node_modules', 'dist', 'test', 'tests', 'fixtures', '__fixtures__', 'runs'].includes(part),
+    )
+  )
+}
+
+function productionSources(directory: string): OwnedLiteralSource[] {
+  const sources: OwnedLiteralSource[] = []
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
+    const path = join(directory, entry.name)
+    const repositoryPath = relative(root, path).split('\\').join('/')
+    if (entry.isDirectory()) {
+      if (!ignoredPath(repositoryPath)) sources.push(...productionSources(path))
+    } else if (/\.(?:ts|tsx|mts)$/.test(entry.name) && !ignoredPath(repositoryPath)) {
+      sources.push({ path: repositoryPath, text: readFileSync(path, 'utf8') })
+    }
+  }
+  return sources
+}
+
+if (import.meta.main) {
+  const started = performance.now()
+  const findings = ownedLiteralFindings(productionSources(root))
+  if (process.argv.includes('--print-baseline')) {
+    console.log(JSON.stringify(baselineFor(unexemptedFindings(findings)), null, 2))
+    process.exit(0)
+  }
+  const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as OwnedLiteralBaseline
+  const violations = ownedLiteralViolations(findings, baseline)
+  const elapsed = Math.round(performance.now() - started)
+  for (const violation of violations) console.error(violation)
+  if (violations.length) process.exit(1)
+  console.log(
+    `owned-literals   ${unexemptedFindings(findings).length} second spelling(s), all baselined (${baseline.entries.length} entries), in ${elapsed} ms`,
+  )
+}
