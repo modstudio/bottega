@@ -94,6 +94,16 @@ describe('mayRelease', () => {
     })
   })
 
+  test('stops when the lock reason does not parse', () => {
+    expect(decide({ observation: { ...observed, lockReason: null } })).toMatchObject({
+      kind: 'stop',
+      reason: expect.stringContaining('unknown owner'),
+    })
+    expect(
+      decide({ observation: { ...observed, lockReason: `${PLATFORM_SLUG} prefix-change-id-suffix e4` } }),
+    ).toMatchObject({ kind: 'stop', reason: expect.stringContaining('unknown owner') })
+  })
+
   test('keeps dirty files and names their count and reclaim remedy', () => {
     expect(decide({ observation: { ...observed, dirty: ['one', 'two'] } })).toMatchObject({
       kind: 'keep',

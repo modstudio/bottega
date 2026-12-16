@@ -11,7 +11,11 @@ export const lifecycleModules: ArchitectureModule[] = [
   },
   {
     file: 'orchestrator/src/lifecycle/may-release.ts',
-    allowed: ['shared/brand.ts', 'shared/lifecycle-contract.ts'],
+    allowed: [
+      'shared/brand.ts',
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/lifecycle/tree-identity.ts',
+    ],
   },
   {
     file: 'orchestrator/src/lifecycle/change-tree-teardown.ts',
@@ -35,7 +39,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'node:fs',
       'node:path',
       'shared/lifecycle-contract.ts',
-      'shared/record/schema.ts',
+      'orchestrator/src/branch/branch-disposal.ts',
       'orchestrator/src/database/db.ts',
       'orchestrator/src/git/git-environment.ts',
       'orchestrator/src/lineage/lineage-git.ts',
@@ -44,6 +48,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-api-client.ts',
       'orchestrator/src/record/record-project-destination-client.ts',
       'orchestrator/src/resources/process-inventory.ts',
+      'orchestrator/src/resources/session-process-anchoring.ts',
       'orchestrator/src/run/run-lease.ts',
       'orchestrator/src/worktree/worktree-create.ts',
       'orchestrator/src/worktree/worktree-remove.ts',

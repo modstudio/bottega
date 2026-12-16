@@ -40,6 +40,7 @@ export type ReconcilePassResult = {
   durationMs: number
   cwdScanMs: number
   outcomes: Record<string, number>
+  reports: { changeId: string; kind: string; reason?: string }[]
 }
 
 const increment = (outcomes: Record<string, number>, name: string) => {
@@ -68,6 +69,7 @@ export async function reconcileChangeTrees(input: {
 }): Promise<ReconcilePassResult> {
   const started = performance.now()
   const outcomes: Record<string, number> = {}
+  const reports: ReconcilePassResult['reports'] = []
   let cwdScanMs = 0
   for (const row of await input.ports.listTrees()) {
     const claims = await liveAttemptClaims(await input.ports.listClaims(row.tree.id), input.ports)
@@ -90,11 +92,25 @@ export async function reconcileChangeTrees(input: {
     if (decision.kind === 'release' || decision.kind === 'archive-then-release') {
       const result = await input.ports.teardown(row, decision, observation)
       increment(outcomes, result.kind)
+      reports.push({
+        changeId: row.change.id,
+        kind: result.kind,
+        ...('decision' in result && 'reason' in result.decision
+          ? { reason: result.decision.reason }
+          : 'message' in result
+            ? { reason: result.message }
+            : {}),
+      })
     } else {
       increment(outcomes, decision.kind)
+      reports.push({
+        changeId: row.change.id,
+        kind: decision.kind,
+        ...('reason' in decision ? { reason: decision.reason } : {}),
+      })
     }
   }
-  const result = { durationMs: performance.now() - started, cwdScanMs, outcomes }
+  const result = { durationMs: performance.now() - started, cwdScanMs, outcomes, reports }
   input.ports.recordMeasure(result)
   return result
 }

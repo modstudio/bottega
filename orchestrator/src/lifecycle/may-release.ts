@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
+import { parseChangeTreeLockReason } from './tree-identity.ts'
 
 export type ReleaseClaim = {
   holderKind: 'attempt' | 'session' | 'process'
@@ -61,7 +62,8 @@ export function mayRelease(input: {
     }
   }
   if (!observation.present) return { kind: 'release' }
-  if (observation.lockReason && !observation.lockReason.includes(input.tree.changeId))
+  const lockOwner = parseChangeTreeLockReason(observation.lockReason)
+  if (!lockOwner || lockOwner.changeId !== input.tree.changeId)
     return {
       kind: 'stop',
       reason: `unknown owner: worktree lock says ${observation.lockReason}`,

@@ -109,10 +109,29 @@ function registerDiscard(program: Command): void {
       ])
       const database = databaseModule.db()
       const flags = optionFlags(options)
-      await discardRun(identifier.resolveRunIdentifier(database, id), {
+      const runId = identifier.resolveRunIdentifier(database, id)
+      await discardRun(runId, {
         force: flags.has('force'),
         auditReason: auditReason(flags),
         presentation: cleanupPresentation(database),
+        closeOutChangeTree: async (candidate, worktree) => {
+          const [lifecycle, { closeOutRun }, { formatCloseOutReport }] =
+            await Promise.all([
+              import('../lifecycle/reconciler-adapter.ts'),
+              import('../close/close-out.ts'),
+              import('../close/close-out-report.ts'),
+            ])
+          if (!(await lifecycle.isChangeTreePath(worktree))) return false
+          log(
+            formatCloseOutReport(
+              await closeOutRun(candidate, {
+                intent: 'operator-removal',
+                releaseChangeTree: lifecycle.releaseChangeTreeByPath,
+              }),
+            ),
+          )
+          return true
+        },
       })
     })
 }

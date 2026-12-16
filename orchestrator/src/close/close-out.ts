@@ -111,6 +111,10 @@ type CloseOutOptions = {
   pgid?: number | null
   closeOutLeaseHeld?: boolean
   taskFlowClient?: CloseOutTaskFlowClient
+  releaseChangeTree?: (input: { path: string; holderId: string }) => Promise<{
+    matched: boolean
+    result?: { reports: { kind: string; reason?: string }[] }
+  }>
 }
 
 type CloseOutPreparedOptions = CloseOutOptions & {
@@ -928,7 +932,7 @@ function closeOutRunHoldingLease(
   if (!keepTree.hold.held && 'expiredAt' in keepTree.hold) {
     result.detail = `${result.detail}; keep-tree hold expired at ${keepTree.hold.expiredAt}`
   }
-  if (!options.dryRun) {
+  if (!options.dryRun && options.releaseChangeTree) {
     result = appendRetainedBranchDetail(result)
     writeTransaction(() => {
       result = settlementLivenessResult(result)
@@ -1013,6 +1017,25 @@ export async function closeOutRun(
   runId: string,
   options: CloseOutOptions,
 ): Promise<CloseOutResult> {
+  if (!options.dryRun) {
+    const recorded = db()
+      .query<{ worktree: string | null }, [string]>('SELECT worktree FROM run WHERE record_id=?')
+      .get(runId)
+    if (recorded?.worktree) {
+      const changeTree = await options.releaseChangeTree({ path: recorded.worktree, holderId: runId })
+      if (changeTree.matched) {
+        const report = changeTree.result?.reports[0]
+        if (report && report.kind !== 'released')
+          return {
+            runId,
+            worktree: recorded.worktree,
+            outcome: 'held',
+            reportOutcome: 'kept',
+            detail: report.reason ?? `change tree reconciliation is pending (${report.kind})`,
+          }
+      }
+    }
+  }
   const preparation = await prepareCloseOut(options.taskFlowClient)
   const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
   const { questionRootIds, ...preparedResult } = closeOutRunPrepared(runId, options, preparation)

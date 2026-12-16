@@ -359,6 +359,60 @@ const branchDisposalDependencies: BranchDisposalDependencies = {
   record: recordDisposal,
 }
 
+/** Archive a branch tip through the durable branch-disposal record without deleting the branch. */
+export function archiveBranchDisposal(input: {
+  projectName: string
+  branch: string
+  tip: string
+  taskKey: string | null
+  reason: BranchDisposalReason
+  note: string
+}): BranchDisposalResult {
+  const project = projectByName(input.projectName)
+  if (!project) throw new Error(`project ${input.projectName} is not registered`)
+  const actor = sessionId()
+  if (!actor) throw new Error('branch disposal archive requires an active session identity')
+  const recordId = newRecordId()
+  const archiveRef = `refs/orch/archive/branch-disposal/${recordId}`
+  const disposedAt = nowIso()
+  const archiveExpiresAt = new Date(
+    Date.parse(disposedAt) + BRANCH_DISPOSAL_ARCHIVE_RETENTION_MS,
+  ).toISOString()
+  const plan: DisposalPlan = {
+    recordId,
+    projectName: input.projectName,
+    branch: input.branch,
+    tip: input.tip,
+    archiveRef,
+    archiveExpiresAt,
+    actor,
+    project,
+    taskKey: input.taskKey,
+    reason: input.reason,
+    note: input.note,
+    disposedAt,
+  }
+  withWorktreeCreateLock(project.path, () => {
+    // branch-ref-guard: non-local refs/orch/
+    git(project.path, ['update-ref', archiveRef, input.tip])
+    try {
+      recordDisposal(plan)
+    } catch (cause) {
+      // branch-ref-guard: non-local refs/orch/
+      git(project.path, ['update-ref', '-d', archiveRef, input.tip])
+      throw cause
+    }
+  })
+  return {
+    recordId,
+    project: input.projectName,
+    branch: input.branch,
+    tip: input.tip,
+    archiveRef,
+    archiveExpiresAt,
+  }
+}
+
 export async function disposeBranch(
   input: {
     target: string

@@ -29,6 +29,7 @@ import {
   reclaimRemovedTreeDockerResources,
 } from '../cleanup/cleanup-sweep-docker.ts'
 import { closeOutRun } from '../close/close-out.ts'
+import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import { writableDb } from '../database/db.ts'
 import { renderUnjudgedRunRemedy } from '../evidence/unjudged-run-remedy.ts'
 import { type HookTreeRemovalResult, removeHookTreeResult } from '../hook-tree/tree.ts'
@@ -131,7 +132,8 @@ type ShipCleanupCloseOutResult = Awaited<ReturnType<ShipCleanupDependencies['clo
 const dependencies: ShipCleanupDependencies = {
   landingState: (project, branch) => classifyMintedBranch(project, branch),
   observeBranchRef: (projectPath, branch) => observeGitRef(projectPath, `refs/heads/${branch}`),
-  closeOut: (runId) => closeOutRun(runId, { intent: 'landed' }),
+  closeOut: (runId) =>
+    closeOutRun(runId, { intent: 'landed', releaseChangeTree: releaseChangeTreeByPath }),
   prune: (project, branch) => pruneBranch({ project, branch }),
   measure: (paths) => {
     const walked = walkStoragePaths(paths, () => ({}), STORAGE_WALK_ENTRY_LIMIT)
@@ -386,6 +388,7 @@ function reportKeptCloseOutResult(
       callerLandingTreePath,
     ),
   )
+  if (result.reportOutcome === 'kept') return
   if (result.callerGroupHolderPids) return
   report.errors.push({
     item: `run ${row.number} worktree`,

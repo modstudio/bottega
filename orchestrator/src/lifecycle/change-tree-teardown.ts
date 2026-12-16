@@ -26,21 +26,22 @@ export class LiveClaimRemovalError extends Error {
 export async function teardownChangeTree(input: {
   decision: Extract<MayReleaseDecision, { kind: 'release' | 'archive-then-release' }>
   landed: boolean
+  unpushed: number
   ports: ChangeTreeTeardownPorts
 }): Promise<ChangeTreeTeardownResult> {
+  const beforeChildren = await input.ports.refreshDecision()
+  if (beforeChildren.decision.kind !== 'release' && beforeChildren.decision.kind !== 'archive-then-release')
+    return { kind: 'kept', decision: beforeChildren.decision }
+
   await input.ports.teardownChildren()
-  const archived = input.decision.kind === 'archive-then-release'
+  const archived = beforeChildren.decision.kind === 'archive-then-release'
   if (archived) await input.ports.archiveBranch()
 
-  const fresh = await input.ports.refreshDecision()
-  if (fresh.decision.kind === 'keep') {
-    if (fresh.decision.reason.startsWith('live claim:'))
-      throw new LiveClaimRemovalError(fresh.decision.reason)
-    return { kind: 'kept', decision: fresh.decision }
-  }
-  if (fresh.decision.kind === 'stop') return { kind: 'kept', decision: fresh.decision }
+  const beforeUnlock = await input.ports.refreshDecision()
+  if (beforeUnlock.decision.kind !== 'release' && beforeUnlock.decision.kind !== 'archive-then-release')
+    return { kind: 'kept', decision: beforeUnlock.decision }
 
-  if (fresh.present) {
+  if (beforeUnlock.present) {
     await input.ports.unlock()
     const removed = await input.ports.removePlain()
     if (!removed.ok) {
@@ -48,7 +49,7 @@ export async function teardownChangeTree(input: {
       return { kind: 'kept', message: removed.message }
     }
   }
-  if (input.landed || archived) await input.ports.deleteBranch()
+  if (input.landed || archived || input.unpushed === 0) await input.ports.deleteBranch()
   await input.ports.observeAbsent()
   return { kind: 'released' }
 }

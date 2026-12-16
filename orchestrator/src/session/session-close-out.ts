@@ -12,6 +12,7 @@ import { observeTaskStatus } from '../branch/task-status-observation.ts'
 import { reconcileAbsentClaims } from '../cleanup/claim-reconciliation.ts'
 import type { CleanupPresentation } from '../cleanup/cleanup.ts'
 import { closeOutRun } from '../close/close-out.ts'
+import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import { annotateHeldLandingInFlight } from '../close/close-out-in-flight.ts'
 import { type HeldTreeJson, heldTreeFromError, heldTreeJson } from '../close/close-out-report.ts'
 import { sessionId as callingSessionId, db, writableDb, writeTransaction } from '../database/db.ts'
@@ -607,7 +608,7 @@ function currentTreeOwners(database: Database, path: string): { runId: string; p
 
 async function throwUnlessReleased(result: Awaited<ReturnType<typeof closeOutRun>>): Promise<void> {
   const annotated = await annotateHeldLandingInFlight(result)
-  if (['released', 'absent'].includes(annotated.outcome)) return
+  if (['released', 'absent'].includes(annotated.outcome) || annotated.reportOutcome === 'kept') return
   const error = new Error(`${annotated.outcome}: ${annotated.detail}`)
   const held = heldTreeJson(annotated)
   if (held) Object.assign(error, { heldTree: held })
@@ -638,8 +639,23 @@ async function applyMechanicalAction(
   | { kind: 'complete' }
 > {
   if (action.kind === 'close-run') {
-    const result = await closeOutRun(action.runId, { intent: 'requested' })
+    const result = await closeOutRun(action.runId, {
+      intent: 'requested',
+      releaseChangeTree: releaseChangeTreeByPath,
+    })
     await throwUnlessReleased(result)
+    if (result.reportOutcome === 'kept')
+      return {
+        kind: 'reported',
+        items: [
+          {
+            item: `run ${result.runId} worktree`,
+            reason: result.detail,
+            reasonKind: 'safety-hold',
+            owner: 'other',
+          },
+        ],
+      }
     return { kind: 'released', runId: result.runId }
   }
   if (action.kind === 'remove-tree') {
@@ -648,8 +664,23 @@ async function applyMechanicalAction(
       throw new Error(
         `planned tree ${action.path} is no longer owned only by run ${action.runId}; gather again before removing it`,
       )
-    const result = await closeOutRun(action.runId, { intent: 'requested' })
+    const result = await closeOutRun(action.runId, {
+      intent: 'requested',
+      releaseChangeTree: releaseChangeTreeByPath,
+    })
     await throwUnlessReleased(result)
+    if (result.reportOutcome === 'kept')
+      return {
+        kind: 'reported',
+        items: [
+          {
+            item: `run ${result.runId} worktree`,
+            reason: result.detail,
+            reasonKind: 'safety-hold',
+            owner: 'other',
+          },
+        ],
+      }
     return { kind: 'released', runId: result.runId }
   }
   if (action.kind === 'ship-cleanup') {

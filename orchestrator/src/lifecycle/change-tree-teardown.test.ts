@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
   type ChangeTreeTeardownPorts,
-  LiveClaimRemovalError,
   teardownChangeTree,
 } from './change-tree-teardown.ts'
 
@@ -40,21 +39,42 @@ const ports = (
 
 test('teardown archives unique commits and follows the fixed order', async () => {
   const events: string[] = []
+  let reads = 0
   expect(
     await teardownChangeTree({
       decision: { kind: 'archive-then-release' },
       landed: false,
-      ports: ports(events),
+      unpushed: 2,
+      ports: ports(events, {
+        refreshDecision: async () => {
+          events.push('recheck')
+          reads += 1
+          return {
+            decision: reads === 1 ? { kind: 'archive-then-release' } : { kind: 'release' },
+            present: true,
+          }
+        },
+      }),
     }),
   ).toEqual({ kind: 'released' })
-  expect(events).toEqual(['children', 'archive', 'recheck', 'unlock', 'remove', 'branch', 'absent'])
+  expect(events).toEqual([
+    'recheck',
+    'children',
+    'archive',
+    'recheck',
+    'unlock',
+    'remove',
+    'branch',
+    'absent',
+  ])
 })
 
-test('a live claim discovered at the removal guard is a coded error', async () => {
+test('a live claim discovered before children keeps the tree without destructive work', async () => {
   const events: string[] = []
   const action = teardownChangeTree({
     decision: { kind: 'release' },
     landed: true,
+    unpushed: 0,
     ports: ports(events, {
       refreshDecision: async () => ({
         decision: {
@@ -66,8 +86,36 @@ test('a live claim discovered at the removal guard is a coded error', async () =
       }),
     }),
   })
-  await expect(action).rejects.toBeInstanceOf(LiveClaimRemovalError)
-  expect(events).toEqual(['children'])
+  await expect(action).resolves.toMatchObject({ kind: 'kept', decision: { kind: 'keep' } })
+  expect(events).toEqual([])
+})
+
+test('a live claim discovered immediately before unlock keeps the tree', async () => {
+  const events: string[] = []
+  let reads = 0
+  const result = await teardownChangeTree({
+    decision: { kind: 'release' },
+    landed: true,
+    unpushed: 0,
+    ports: ports(events, {
+      refreshDecision: async () => {
+        events.push('recheck')
+        reads += 1
+        return reads === 1
+          ? { decision: { kind: 'release' }, present: true }
+          : {
+              decision: {
+                kind: 'keep',
+                reason: 'live claim: attempt run-1',
+                remedy: 'the machine reconciler will retry after the named holder exits',
+              },
+              present: true,
+            }
+      },
+    }),
+  })
+  expect(result).toMatchObject({ kind: 'kept', decision: { kind: 'keep' } })
+  expect(events).toEqual(['recheck', 'children', 'recheck'])
 })
 
 test('plain git refusal records unique work and stops before branch deletion', async () => {
@@ -75,6 +123,7 @@ test('plain git refusal records unique work and stops before branch deletion', a
   const result = await teardownChangeTree({
     decision: { kind: 'release' },
     landed: true,
+    unpushed: 0,
     ports: ports(events, {
       removePlain: async () => {
         events.push('remove')
@@ -83,7 +132,7 @@ test('plain git refusal records unique work and stops before branch deletion', a
     }),
   })
   expect(result).toEqual({ kind: 'kept', message: 'modified files remain' })
-  expect(events).toEqual(['children', 'recheck', 'unlock', 'remove', 'record-keep'])
+  expect(events).toEqual(['recheck', 'children', 'recheck', 'unlock', 'remove', 'record-keep'])
 })
 
 test('an absent tree still finishes children, deletes its landed branch and records absence', async () => {
@@ -91,6 +140,7 @@ test('an absent tree still finishes children, deletes its landed branch and reco
   await teardownChangeTree({
     decision: { kind: 'release' },
     landed: true,
+    unpushed: 0,
     ports: ports(events, {
       refreshDecision: async () => {
         events.push('recheck')
@@ -98,5 +148,16 @@ test('an absent tree still finishes children, deletes its landed branch and reco
       },
     }),
   })
-  expect(events).toEqual(['children', 'recheck', 'branch', 'absent'])
+  expect(events).toEqual(['recheck', 'children', 'recheck', 'branch', 'absent'])
+})
+
+test('a clean unpushed-zero branch is deleted even when it was neither landed nor archived', async () => {
+  const events: string[] = []
+  await teardownChangeTree({
+    decision: { kind: 'release' },
+    landed: false,
+    unpushed: 0,
+    ports: ports(events),
+  })
+  expect(events).toContain('branch')
 })
