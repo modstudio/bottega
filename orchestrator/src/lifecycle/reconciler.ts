@@ -11,16 +11,15 @@ import type { ChangeTreeTeardownResult } from './change-tree-teardown.ts'
 import {
   type MayReleaseDecision,
   mayRelease,
-  type ReleaseClaim,
   type ReleaseObservation,
 } from './may-release.ts'
+import { liveClaimsForTree } from './tree-liveness.ts'
 
 type ReconcileTree = { change: LifecycleChangeRecord; tree: LifecycleResourceRecord }
 
 export type ReconcilerPorts = {
   listTrees(): Promise<readonly ReconcileTree[]>
   listClaims(resourceId: string): Promise<readonly LifecycleClaimRecord[]>
-  attemptAlive(holderId: string): Promise<boolean>
   clearClaim(claim: LifecycleClaimRecord): Promise<void>
   observe(
     row: ReconcileTree,
@@ -71,7 +70,6 @@ async function reconcileTree(
   const liveness = await liveClaimsForTree({
     claims,
     processIds: observation.processIds,
-    attemptAlive: ports.attemptAlive,
   })
   for (const claim of liveness.deadClaims) await ports.clearClaim(claim)
   const decision = mayRelease({
@@ -107,32 +105,6 @@ async function reconcileTree(
           : {}),
     },
   }
-}
-
-export async function liveClaimsForTree(input: {
-  claims: readonly LifecycleClaimRecord[]
-  processIds?: readonly string[]
-  attemptAlive(holderId: string): boolean | Promise<boolean>
-  excludeAttemptHolderId?: string
-}): Promise<{ liveClaims: ReleaseClaim[]; deadClaims: LifecycleClaimRecord[] }> {
-  const live: ReleaseClaim[] = []
-  const dead: LifecycleClaimRecord[] = []
-  for (const claim of input.claims) {
-    if (claim.holderKind !== 'attempt') continue
-    if (claim.holderId === input.excludeAttemptHolderId) continue
-    if (await input.attemptAlive(claim.holderId)) {
-      live.push({ holderKind: claim.holderKind, holderId: claim.holderId })
-    } else {
-      dead.push(claim)
-    }
-  }
-  live.push(
-    ...(input.processIds ?? []).map((holderId) => ({
-      holderKind: 'process' as const,
-      holderId,
-    })),
-  )
-  return { liveClaims: live, deadClaims: dead }
 }
 
 export async function reconcileChangeTrees(input: {

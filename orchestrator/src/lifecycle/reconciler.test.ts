@@ -5,12 +5,14 @@ import type {
   LifecycleClaimRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
+import { acquireRunLease } from '../run/run-lease.ts'
+import { addRun } from '../../test/fixtures/store.ts'
 import {
   formatReconcilePass,
-  liveClaimsForTree,
   type ReconcilerPorts,
   reconcileChangeTrees,
 } from './reconciler.ts'
+import { liveClaimsForTree } from './tree-liveness.ts'
 
 const change: LifecycleChangeRecord = {
   id: 'change',
@@ -51,7 +53,6 @@ test('an empty reconciler pass records its bounded timing', async () => {
     ports: {
       listTrees: async () => [],
       listClaims: async () => [],
-      attemptAlive: async () => false,
       clearClaim: async () => {},
       observe: async () => {
         throw new Error('empty pass must not observe')
@@ -85,7 +86,6 @@ test('reconciler clears dead attempt claims and tears down the now-unclaimed tre
   const ports: ReconcilerPorts = {
     listTrees: async () => [{ change, tree }],
     listClaims: async () => [claim],
-    attemptAlive: async () => false,
     clearClaim: async () => {
       events.push('clear')
     },
@@ -128,7 +128,6 @@ test('two dead lifecycle run claims are cleared before one idempotent change-tre
   const ports: ReconcilerPorts = {
     listTrees: async () => [{ change, tree }],
     listClaims: async () => claims,
-    attemptAlive: async () => false,
     clearClaim: async (claim) => {
       cleared.push(claim.id)
     },
@@ -157,7 +156,6 @@ test('a cwd process is a live claim for this pass and prevents teardown', async 
   const ports: ReconcilerPorts = {
     listTrees: async () => [{ change, tree }],
     listClaims: async () => [],
-    attemptAlive: async () => false,
     clearClaim: async () => {},
     observe: async () => ({
       present: true,
@@ -185,7 +183,6 @@ test('#2901 a process inside the tree keeps it and a later pass releases it', as
   const ports: ReconcilerPorts = {
     listTrees: async () => [{ change, tree }],
     listClaims: async () => [],
-    attemptAlive: async () => false,
     clearClaim: async () => {},
     observe: async () => ({
       present: true,
@@ -216,13 +213,51 @@ test('#2901 a process inside the tree keeps it and a later pass releases it', as
 
 test('C1 run-close never tears down while an attempt claim is live', async () => {
   let teardown = false
+  const liveRunId = addRun({ agent: 'codex', job: 'implement', status: 'running' })
+  const liveClaim = { ...claim, holderId: liveRunId }
+  const lease = acquireRunLease(liveRunId)
+  try {
+    const result = await reconcileChangeTrees({
+      machine: 'machine',
+      ports: {
+        listTrees: async () => [{ change, tree }],
+        listClaims: async () => [liveClaim],
+        clearClaim: async () => {},
+        observe: async (row) => ({
+          present: true,
+          lockReason: `${PLATFORM_SLUG} ${row.change.id} e2`,
+          dirty: [],
+          landed: true,
+          unpushed: 0,
+          cwdScanMs: 0,
+          processIds: [],
+        }),
+        teardown: async () => {
+          teardown = true
+          return { kind: 'released' }
+        },
+        recordMeasure: () => {},
+      },
+    })
+    expect(result.outcomes).toEqual({ keep: 1 })
+    expect(teardown).toBe(false)
+  } finally {
+    lease.release()
+  }
+})
+
+test('an open cursor and terminal owner run do not deadlock a change-tree release', async () => {
+  const openCursor = { changeId: change.id, number: 42 }
+  const cleared: string[] = []
+  let tornDown = false
   const result = await reconcileChangeTrees({
     machine: 'machine',
     ports: {
       listTrees: async () => [{ change, tree }],
-      listClaims: async () => [claim],
-      attemptAlive: async () => true,
-      clearClaim: async () => {},
+      listClaims: async () => [{ ...claim, holderId: 'terminal-run-with-no-lease' }],
+      clearClaim: async (dead) => {
+        cleared.push(dead.holderId)
+      },
       observe: async (row) => ({
         present: true,
         lockReason: `${PLATFORM_SLUG} ${row.change.id} e2`,
@@ -233,14 +268,16 @@ test('C1 run-close never tears down while an attempt claim is live', async () =>
         processIds: [],
       }),
       teardown: async () => {
-        teardown = true
+        tornDown = true
         return { kind: 'released' }
       },
       recordMeasure: () => {},
     },
   })
-  expect(result.outcomes).toEqual({ keep: 1 })
-  expect(teardown).toBe(false)
+  expect(openCursor).toEqual({ changeId: change.id, number: 42 })
+  expect(cleared).toEqual(['terminal-run-with-no-lease'])
+  expect(tornDown).toBeTrue()
+  expect(result.outcomes).toEqual({ released: 1 })
 })
 
 test('one throwing teardown is reported as stop and the pass continues to the next row', async () => {
@@ -254,7 +291,6 @@ test('one throwing teardown is reported as stop and the pass continues to the ne
     ports: {
       listTrees: async () => [{ change, tree }, second],
       listClaims: async () => [],
-      attemptAlive: async () => false,
       clearClaim: async () => {},
       observe: async (row) => ({
         present: true,

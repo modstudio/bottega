@@ -152,7 +152,6 @@ test('#2088 reconciler releases a retired project row using its recorded path', 
     ports: {
       listTrees: async () => rows,
       listClaims: async () => [],
-      attemptAlive: async () => false,
       clearClaim: async () => {},
       observe: async (row) => ({
         present: true,

@@ -22,12 +22,29 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: ['orchestrator/src/lifecycle/may-release.ts'],
   },
   {
+    file: 'orchestrator/src/lifecycle/tree-liveness.ts',
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/run/run-lease.ts',
+      'orchestrator/src/lifecycle/may-release.ts',
+    ],
+  },
+  {
+    file: 'orchestrator/src/lifecycle/change-tree-attempt-claim.ts',
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'orchestrator/src/lifecycle/lifecycle-service.ts',
+      'orchestrator/src/lifecycle/tree-liveness.ts',
+    ],
+  },
+  {
     file: 'orchestrator/src/lifecycle/reconciler.ts',
     allowed: [
       'shared/brand.ts',
       'shared/lifecycle-contract.ts',
       'orchestrator/src/lifecycle/change-tree-teardown.ts',
       'orchestrator/src/lifecycle/may-release.ts',
+      'orchestrator/src/lifecycle/tree-liveness.ts',
     ],
   },
   {
@@ -47,7 +64,6 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/record/record-project-destination-client.ts',
       'orchestrator/src/resources/process-inventory.ts',
       'orchestrator/src/resources/session-process-anchoring.ts',
-      'orchestrator/src/run/run-lease.ts',
       'orchestrator/src/worktree/worktree-create.ts',
       'orchestrator/src/worktree/worktree-remove.ts',
       'orchestrator/src/worktree/worktree-types.ts',
@@ -56,6 +72,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'orchestrator/src/lifecycle/may-release.ts',
       'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/lifecycle/tree-identity.ts',
+      'orchestrator/src/lifecycle/tree-liveness.ts',
     ],
   },
   {

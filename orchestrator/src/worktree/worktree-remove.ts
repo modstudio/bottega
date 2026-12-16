@@ -79,6 +79,7 @@ function teardownBuiltInRecipe(
   w: Worktree,
   runId: string,
   resourceIdentity = runId,
+  allowLegacyPortDerivation = true,
 ): { ok: true } | { ok: false; step: string; detail: string } {
   const dbName = dbNameFor(w.repoRoot.split('/').pop() ?? 'app', resourceIdentity)
   const treeExists = existsSync(w.path)
@@ -89,7 +90,8 @@ function teardownBuiltInRecipe(
     const claimedPort = recipe.serve ? recipePortClaimForRun(db(), runId) : null
     // A recipe tree with no port claim predates ledger allocation. Only those
     // legacy trees derive the teardown port from their run id.
-    const teardownPort = claimedPort ?? (recipe.serve ? portFor(runId) : null)
+    const teardownPort =
+      claimedPort ?? (recipe.serve && allowLegacyPortDerivation ? portFor(runId) : null)
     teardown = teardownRecipe(recipe, w.path, processCwd, dbName, String(teardownPort ?? ''))
   } finally {
     if (temporaryCwd) rmSync(temporaryCwd, { recursive: true, force: true })
@@ -131,9 +133,13 @@ export function teardownChangeTreeChildren(input: {
       'SELECT record_id FROM run WHERE worktree=? ORDER BY number DESC LIMIT 1',
     )
     .get(input.worktree.path)
-  if (!owner)
-    return { ok: false, step: 'recipe-owner', detail: 'no recorded run names this change tree' }
-  return teardownBuiltInRecipe(tool.recipe, input.worktree, owner.record_id, input.changeId)
+  return teardownBuiltInRecipe(
+    tool.recipe,
+    input.worktree,
+    owner?.record_id ?? input.changeId,
+    input.changeId,
+    owner !== null,
+  )
 }
 
 /**

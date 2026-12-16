@@ -70,7 +70,10 @@ export function mayRelease(input: {
       remedy: 'the machine reconciler will retry after the named holder exits',
     }
   }
-  if (!observation.present) return { kind: 'release' }
+  if (!observation.present) {
+    if (!observation.landed && observation.unpushed > 0) return { kind: 'archive-then-release' }
+    return { kind: 'release' }
+  }
   const lockOwner = parseChangeTreeLockReason(observation.lockReason)
   if (!lockOwner || lockOwner.changeId !== input.tree.changeId)
     return {

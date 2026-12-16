@@ -88,6 +88,14 @@ describe('mayRelease', () => {
     ).toEqual({ kind: 'release' })
   })
 
+  test('archives an absent tree whose branch still has unique commits', () => {
+    expect(
+      decide({
+        observation: { ...observed, present: false, landed: false, unpushed: 2 },
+      }),
+    ).toEqual({ kind: 'archive-then-release' })
+  })
+
   test('stops for a lock that does not name the change', () => {
     expect(decide({ observation: { ...observed, lockReason: 'unknown owner' } })).toMatchObject({
       kind: 'stop',
@@ -121,11 +129,7 @@ describe('mayRelease', () => {
     })
   })
 
-  test('releases a landed clean tree', () => {
-    expect(decide()).toEqual({ kind: 'release' })
-  })
-
-  test('#2587 a landed release does not name a refusal verb', () => {
+  test('#2587 releases a landed clean tree without naming a refusal verb', () => {
     expect(decide()).toEqual({ kind: 'release' })
   })
 
@@ -135,7 +139,4 @@ describe('mayRelease', () => {
     ).toEqual({ kind: 'release' })
   })
 
-  test('an open cursor and terminal run do not deadlock a change-tree release', () => {
-    expect(decide({ liveClaims: [] })).toEqual({ kind: 'release' })
-  })
 })

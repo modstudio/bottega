@@ -28,6 +28,9 @@ const ports = (
   unlock: async () => {
     events.push('unlock')
   },
+  relock: async () => {
+    events.push('relock')
+  },
   removePlain: async () => {
     events.push('remove')
     return { ok: true }
@@ -94,7 +97,7 @@ test('a live claim discovered before children keeps the tree without destructive
   expect(events).toEqual([])
 })
 
-test('a live claim discovered immediately before unlock keeps the tree', async () => {
+test('a live claim discovered immediately before unlock keeps the tree locked', async () => {
   const events: string[] = []
   let reads = 0
   const result = await teardownChangeTree({
@@ -133,7 +136,31 @@ test('plain git refusal records unique work and stops before branch deletion', a
     }),
   })
   expect(result).toEqual({ kind: 'kept', message: 'modified files remain' })
-  expect(events).toEqual(['recheck', 'children', 'recheck', 'unlock', 'remove', 'record-keep'])
+  expect(events).toEqual([
+    'recheck',
+    'children',
+    'recheck',
+    'unlock',
+    'remove',
+    'relock',
+    'record-keep',
+  ])
+})
+
+test('a refusal at the removal boundary re-locks before surfacing the error', async () => {
+  const events: string[] = []
+  await expect(
+    teardownChangeTree({
+      decision: { kind: 'release' },
+      ports: ports(events, {
+        removePlain: async () => {
+          events.push('remove')
+          throw new Error('live claim appeared')
+        },
+      }),
+    }),
+  ).rejects.toThrow('live claim appeared')
+  expect(events).toEqual(['recheck', 'children', 'recheck', 'unlock', 'remove', 'relock'])
 })
 
 test('an absent tree still finishes children, deletes its landed branch and records absence', async () => {
@@ -148,6 +175,23 @@ test('an absent tree still finishes children, deletes its landed branch and reco
     }),
   })
   expect(events).toEqual(['recheck', 'children', 'recheck', 'branch', 'absent'])
+})
+
+test('an absent tree archives unique commits before deleting its branch', async () => {
+  const events: string[] = []
+  await teardownChangeTree({
+    decision: { kind: 'archive-then-release' },
+    ports: ports(events, {
+      refreshDecision: async () => {
+        events.push('recheck')
+        return {
+          decision: { kind: 'archive-then-release' },
+          observation: observation({ present: false, landed: false, unpushed: 2 }),
+        }
+      },
+    }),
+  })
+  expect(events).toEqual(['recheck', 'children', 'archive', 'recheck', 'branch', 'absent'])
 })
 
 test('#3025 C6 a clean unpushed-zero branch is deleted so the same name can be recreated', async () => {

@@ -9,9 +9,9 @@ import { closeOutRun } from '../close/close-out.ts'
 import { db, nowIso, sessionId, writableDb, writeTransaction } from '../database/db.ts'
 import { branchOf, checkedOutWorktree, gitContext } from '../git/git-environment.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
+import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
-import { liveClaimsForTree } from '../lifecycle/reconciler.ts'
 import { releaseChangeTreeByPath } from '../lifecycle/reconciler-adapter.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import { withWorktreeCreateLock } from '../project/project-lock.ts'
@@ -28,7 +28,6 @@ import {
 import { worktreePathSpellings } from '../resources/resource-ownership.ts'
 import { assertBranchHasNoAliveOwner } from '../run/branch-owner-guard.ts'
 import { continuationBranchPlan, resumeTreePlan } from '../run/resume-tree.ts'
-import { runLeaseState } from '../run/run-lease.ts'
 import { nextRunNumber } from '../run/run-number.ts'
 import { prepareResumeBranchIfNeeded } from '../run/run-resume-claim.ts'
 import { TERMINAL_RUN_STATUS_SET } from '../run/run-status.ts'
@@ -348,54 +347,39 @@ async function createChangeOwnedLandingTree(
     path: input.project.path,
     branchTemplate: input.tool?.branch,
   })
-  const recordedTree = (await service.resources({ changeId: change.id }, destination)).find(
-    (resource) => resource.kind === 'tree',
-  )
-  if (recordedTree) {
-    const live = await liveClaimsForTree({
-      claims: await service.claims({ resourceId: recordedTree.id }, destination),
-      attemptAlive: (holderId) => runLeaseState(holderId) === 'held',
-      excludeAttemptHolderId: input.runRecordId,
-    })
-    if (live.liveClaims.length)
-      throw new Error(
-        `change tree has live attempt claim${live.liveClaims.length === 1 ? '' : 's'} ${live.liveClaims.map((claim) => claim.holderId).join(', ')}`,
-      )
-  }
   const state = { worktree: null as Worktree | null }
   prepareResumeBranchIfNeeded(input.project.path, input.plan)
-  const treeResource = await createChangeTree({
-    change,
-    identity,
-    session: ownerSession,
+  await claimChangeTreeAttempt({
+    service,
+    changeId: change.id,
+    holderId: input.runRecordId,
     machine: ownerMachine,
-    existingBranch: true,
-    ports: changeTreeCreatePorts({
-      repoRoot: input.project.path,
-      runId: input.runRecordId,
-      tool: input.tool,
-      change,
-      ownerSession,
-      destination,
-      service,
-      identity,
-      state,
-      resolveBase: async () => ({ base: input.plan.tip }),
-      fallbackBase: () => input.plan.tip,
-      record: input.record,
-      recordRecipeResource: input.recordRecipeResource,
-      claimRecipePort: input.claimRecipeServePort,
-    }),
-  })
-  await service.takeClaim(
-    treeResource.id,
-    {
-      holderKind: 'attempt',
-      holderId: input.runRecordId,
-      machine: ownerMachine,
-    },
     destination,
-  )
+    createTree: () =>
+      createChangeTree({
+        change,
+        identity,
+        session: ownerSession,
+        machine: ownerMachine,
+        existingBranch: true,
+        ports: changeTreeCreatePorts({
+          repoRoot: input.project.path,
+          runId: input.runRecordId,
+          tool: input.tool,
+          change,
+          ownerSession,
+          destination,
+          service,
+          identity,
+          state,
+          resolveBase: async () => ({ base: input.plan.tip }),
+          fallbackBase: () => input.plan.tip,
+          record: input.record,
+          recordRecipeResource: input.recordRecipeResource,
+          claimRecipePort: input.claimRecipeServePort,
+        }),
+      }),
+  })
   if (!state.worktree) throw new Error('change-owned landing tree was not provisioned')
   return { created: state.worktree, changeId: change.id }
 }

@@ -8,6 +8,7 @@ export type ChangeTreeTeardownPorts = {
   archiveBranch(): Promise<void>
   refreshDecision(): Promise<{ decision: MayReleaseDecision; observation: ReleaseObservation }>
   unlock(): Promise<void>
+  relock(): Promise<void>
   removePlain(): Promise<{ ok: true } | { ok: false; message: string }>
   recordKeep(message: string): Promise<void>
   deleteBranch(): Promise<void>
@@ -52,8 +53,15 @@ export async function teardownChangeTree(input: {
 
   if (beforeUnlock.observation.present) {
     await input.ports.unlock()
-    const removed = await input.ports.removePlain()
+    let removed: Awaited<ReturnType<ChangeTreeTeardownPorts['removePlain']>>
+    try {
+      removed = await input.ports.removePlain()
+    } catch (cause) {
+      await input.ports.relock()
+      throw cause
+    }
     if (!removed.ok) {
+      await input.ports.relock()
       await input.ports.recordKeep(removed.message)
       return { kind: 'kept', message: removed.message }
     }

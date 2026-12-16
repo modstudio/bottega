@@ -6,10 +6,10 @@ import { db, sessionId } from '../database/db.ts'
 import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
+import { claimChangeTreeAttempt } from '../lifecycle/change-tree-attempt-claim.ts'
 import { createChangeTree } from '../lifecycle/change-tree-create.ts'
 import { changeTreeCreatePorts } from '../lifecycle/change-tree-ports.ts'
 import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
-import { liveClaimsForTree } from '../lifecycle/reconciler.ts'
 import { treeIdentity } from '../lifecycle/tree-identity.ts'
 import type { Project, WorktreeTool } from '../project/projects.ts'
 import { machineId } from '../record/machine-identity.ts'
@@ -30,7 +30,6 @@ import type {
 import { removeFor } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { assertBranchHasNoAliveOwner } from './branch-owner-guard.ts'
-import { runLeaseState } from './run-lease.ts'
 import { restoreResumeIfNeeded } from './run-resume-claim.ts'
 import type { RunResumeOptions } from './run-resume-options.ts'
 
@@ -201,59 +200,44 @@ export async function claimRunChangeTree(input: {
       realpathOrSpelled(input.callerCwd) === realpathOrSpelled(input.project.path),
     landingBranch: input.project.settings.trunk ?? 'main',
   })
-  const recordedTree = (await service.resources({ changeId: change.id }, destination)).find(
-    (resource) => resource.kind === 'tree',
-  )
-  if (recordedTree) {
-    const live = await liveClaimsForTree({
-      claims: await service.claims({ resourceId: recordedTree.id }, destination),
-      attemptAlive: (holderId) => runLeaseState(holderId) === 'held',
-      excludeAttemptHolderId: input.runId,
-    })
-    if (live.liveClaims.length)
-      throw new Error(
-        `change tree has live attempt claim${live.liveClaims.length === 1 ? '' : 's'} ${live.liveClaims.map((claim) => claim.holderId).join(', ')}`,
-      )
-  }
   const state = { worktree: null as Worktree | null }
   input.prepareBranch()
-  const treeResource = await createChangeTree({
-    change,
-    identity,
-    session: ownerSession,
+  await claimChangeTreeAttempt({
+    service,
+    changeId: change.id,
+    holderId: input.runId,
     machine: ownerMachine,
-    existingBranch: input.existingBranch,
-    ports: changeTreeCreatePorts({
-      repoRoot: input.repoRoot,
-      runId: input.runId,
-      tool: input.tool,
-      change,
-      ownerSession,
-      destination,
-      service,
-      identity,
-      state,
-      resolveBase: () =>
-        resolveChangeTreeBase({
-          repoRoot: input.repoRoot,
-          decision,
-          resolve: (ref) => resolveBase(input.repoRoot, ref),
-        }),
-      fallbackBase: () => resolveBase(identity.path, 'HEAD'),
-      record: input.record,
-      recordRecipeResource: input.recordRecipeResource,
-      claimRecipePort: input.claimRecipePort,
-    }),
-  })
-  await service.takeClaim(
-    treeResource.id,
-    {
-      holderKind: 'attempt',
-      holderId: input.runId,
-      machine: ownerMachine,
-    },
     destination,
-  )
+    createTree: () =>
+      createChangeTree({
+        change,
+        identity,
+        session: ownerSession,
+        machine: ownerMachine,
+        existingBranch: input.existingBranch,
+        ports: changeTreeCreatePorts({
+          repoRoot: input.repoRoot,
+          runId: input.runId,
+          tool: input.tool,
+          change,
+          ownerSession,
+          destination,
+          service,
+          identity,
+          state,
+          resolveBase: () =>
+            resolveChangeTreeBase({
+              repoRoot: input.repoRoot,
+              decision,
+              resolve: (ref) => resolveBase(input.repoRoot, ref),
+            }),
+          fallbackBase: () => resolveBase(identity.path, 'HEAD'),
+          record: input.record,
+          recordRecipeResource: input.recordRecipeResource,
+          claimRecipePort: input.claimRecipePort,
+        }),
+      }),
+  })
   if (!state.worktree) throw new Error('change-owned worktree was not provisioned')
   return { changeId: change.id, worktree: state.worktree }
 }
