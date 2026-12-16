@@ -311,6 +311,7 @@ export const importBoundaries: ImportBoundary[] = [
       '../database/db.ts',
       '../git/git-environment.ts',
       '../idle-kill.ts',
+      '../lifecycle/reconciler-adapter.ts',
       '../../../shared/process-identity.ts',
       '../../../shared/session-liveness.ts',
       '../project/project-lock.ts',

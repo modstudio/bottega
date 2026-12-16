@@ -1,12 +1,12 @@
 // concern: lifecycle change tree reconciler
 /** Runs one bounded change-tree reconciliation pass for an owning machine. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type {
   LifecycleChangeRecord,
   LifecycleClaimRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { ChangeTreeTeardownResult } from './change-tree-teardown.ts'
 import {
   type MayReleaseDecision,
@@ -61,6 +61,54 @@ const increment = (outcomes: Record<string, number>, name: string) => {
   outcomes[name] = (outcomes[name] ?? 0) + 1
 }
 
+async function reconcileTree(
+  row: ReconcileTree,
+  machine: string,
+  ports: ReconcilerPorts,
+): Promise<{ cwdScanMs: number; report: ReconcilePassResult['reports'][number] }> {
+  const claims = await ports.listClaims(row.tree.id)
+  const observation = await ports.observe(row)
+  const liveness = await liveClaimsForTree({
+    claims,
+    processIds: observation.processIds,
+    attemptAlive: ports.attemptAlive,
+  })
+  for (const claim of liveness.deadClaims) await ports.clearClaim(claim)
+  const decision = mayRelease({
+    tree: row.tree,
+    changeEpoch: row.change.epoch,
+    changeKey: row.change.taskKey,
+    machine,
+    liveClaims: liveness.liveClaims,
+    observation,
+  })
+  if (decision.kind !== 'release' && decision.kind !== 'archive-then-release')
+    return {
+      cwdScanMs: observation.cwdScanMs,
+      report: {
+        changeId: row.change.id,
+        changeKey: row.change.taskKey,
+        kind: decision.kind,
+        reason: decision.reason,
+        remedy: decision.remedy,
+      },
+    }
+  const result = await ports.teardown(row, decision, observation)
+  return {
+    cwdScanMs: observation.cwdScanMs,
+    report: {
+      changeId: row.change.id,
+      changeKey: row.change.taskKey,
+      kind: result.kind,
+      ...('decision' in result && 'reason' in result.decision
+        ? { reason: result.decision.reason, remedy: result.decision.remedy }
+        : 'message' in result
+          ? { reason: result.message }
+          : {}),
+    },
+  }
+}
+
 export async function liveClaimsForTree(input: {
   claims: readonly LifecycleClaimRecord[]
   processIds?: readonly string[]
@@ -105,46 +153,10 @@ export async function reconcileChangeTrees(input: {
   let cwdScanMs = 0
   for (const row of await input.ports.listTrees()) {
     try {
-      const claims = await input.ports.listClaims(row.tree.id)
-      const observation = await input.ports.observe(row)
-      cwdScanMs += observation.cwdScanMs
-      const liveness = await liveClaimsForTree({
-        claims,
-        processIds: observation.processIds,
-        attemptAlive: input.ports.attemptAlive,
-      })
-      for (const claim of liveness.deadClaims) await input.ports.clearClaim(claim)
-      const decision = mayRelease({
-        tree: row.tree,
-        changeEpoch: row.change.epoch,
-        changeKey: row.change.taskKey,
-        machine: input.machine,
-        liveClaims: liveness.liveClaims,
-        observation,
-      })
-      if (decision.kind === 'release' || decision.kind === 'archive-then-release') {
-        const result = await input.ports.teardown(row, decision, observation)
-        increment(outcomes, result.kind)
-        reports.push({
-          changeId: row.change.id,
-          changeKey: row.change.taskKey,
-          kind: result.kind,
-          ...('decision' in result && 'reason' in result.decision
-            ? { reason: result.decision.reason, remedy: result.decision.remedy }
-            : 'message' in result
-              ? { reason: result.message }
-              : {}),
-        })
-      } else {
-        increment(outcomes, decision.kind)
-        reports.push({
-          changeId: row.change.id,
-          changeKey: row.change.taskKey,
-          kind: decision.kind,
-          reason: decision.reason,
-          remedy: decision.remedy,
-        })
-      }
+      const reconciled = await reconcileTree(row, input.machine, input.ports)
+      cwdScanMs += reconciled.cwdScanMs
+      increment(outcomes, reconciled.report.kind)
+      reports.push(reconciled.report)
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : String(cause)
       increment(outcomes, 'stop')

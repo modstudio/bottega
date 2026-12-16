@@ -8,7 +8,7 @@ import { addOpenCursorWorktree } from '../../test/fixtures/workflow.ts'
 import { db } from '../database/db.ts'
 import { upsertProject } from '../project/projects.ts'
 import { RUNS_DIR } from '../run/run-artifacts.ts'
-import { closeOutFixture, normalizedGitArgs, spawnResult } from './close-out.fixture.ts'
+import { closeOutFixture, normalizedGitArgs, spawnResult, unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import {
   clearConversationKeepTreeHold,
   closeOutRun,
@@ -33,7 +33,7 @@ test('reader close-out excludes its base when the source no longer reaches it', 
     )
     .run(fixture.id)
   try {
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('released')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('released')
     expect(fixture.spawnCommands.map(normalizedGitArgs)).toContainEqual([
       'rev-list',
       '--all',
@@ -50,7 +50,10 @@ describe('close-out of a tree named by an open workflow cursor', () => {
       const fixture = closeOutFixture('owned')
       const number = addOpenCursorWorktree(db(), { project: 'segnavia', worktree: fixture.tree })
       try {
-        const result = await closeOutRun(fixture.id, { intent })
+        const result = await closeOutRun(fixture.id, {
+          releaseChangeTree: unmatchedChangeTreeRelease,
+          intent,
+        })
 
         expect(result.outcome).toBe('held')
         expect(result.detail).toContain(`open workflow cursor ${number} (ship-task, segnavia)`)
@@ -67,7 +70,10 @@ describe('close-out of a tree named by an open workflow cursor', () => {
       const number = addOpenCursorWorktree(db(), { project: 'segnavia', worktree: fixture.tree })
       mkdirSync(join(RUNS_DIR, `sandbox-${fixture.id}`), { recursive: true })
       try {
-        const result = await closeOutRun(fixture.id, { intent })
+        const result = await closeOutRun(fixture.id, {
+          releaseChangeTree: unmatchedChangeTreeRelease,
+          intent,
+        })
 
         expect(result.outcome).toBe('released')
         expect(result.detail).toContain(
@@ -109,7 +115,7 @@ describe('close-out of a tree named by an open workflow cursor', () => {
         '2026-11-20T00:00:01Z',
       )
     try {
-      const result = await closeOutRun(fixture.id, { intent: 'landed' })
+      const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'landed' })
 
       expect(result).toMatchObject({ outcome: 'released' })
       expect(result.clearedCursorClaims).toEqual([
@@ -135,7 +141,7 @@ describe('close-out of a tree named by an open workflow cursor', () => {
       )
       const number = addOpenCursorWorktree(db(), { project: 'segnavia', worktree: fixture.tree })
       try {
-        const result = await closeOutRun(fixture.id, { intent: 'landed' })
+        const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'landed' })
 
         expect(result).toMatchObject({ outcome: 'held' })
         expect(result.detail).toContain(`open workflow cursor ${number} (ship-task, segnavia)`)
@@ -155,7 +161,7 @@ describe('close-out of a tree named by an open workflow cursor', () => {
        BEGIN SELECT RAISE(ABORT,'cursor clear refused'); END`,
     )
     try {
-      const result = await closeOutRun(fixture.id, { intent: 'operator-removal' })
+      const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'operator-removal' })
       const persisted = db()
         .query<{ detail: string }, [string]>(
           'SELECT close_out_detail detail FROM run WHERE record_id=?',
@@ -181,7 +187,7 @@ describe('close-out of a tree named by an open workflow cursor', () => {
       if (!number) number = addOpenCursorWorktree(db(), { project: 'segnavia', worktree: tree })
     })
     try {
-      const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+      const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
 
       expect(number).toBeGreaterThan(0)
       expect(result.outcome).toBe('released')
@@ -196,7 +202,7 @@ describe('close-out of a tree named by an open workflow cursor', () => {
 test('close-out forgets an attached tree without removing its directory', async () => {
   const fixture = closeOutFixture('attached')
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
 
     expect(result.outcome).toBe('forgotten')
     expect(existsSync(fixture.tree)).toBe(true)
@@ -211,7 +217,7 @@ test('a process working inside the tree holds close-out', async () => {
     stdout: (tree) => `p${holderPid}\nn${tree}/packages/app\n`,
   })
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
 
     expect(result).toMatchObject({ outcome: 'held' })
     expect(result.detail).toContain(`pid ${holderPid}`)
@@ -231,7 +237,7 @@ test('a dry run forecasts a process cwd hold', async () => {
     stdout: (tree) => `p${holderPid}\nn${tree}\n`,
   })
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'sweep', dryRun: true })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'sweep', dryRun: true })
 
     expect(result).toMatchObject({ outcome: 'held' })
     expect(result.detail).toContain(`pid ${holderPid}`)
@@ -245,7 +251,7 @@ test('a dry run forecasts a process cwd hold', async () => {
 test('a process cwd scan error holds close-out', async () => {
   const fixture = closeOutFixture('owned', false, undefined, { exitCode: 1 })
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
 
     expect(result).toMatchObject({ outcome: 'held' })
     expect(result.detail).toContain('process cwd scan could not establish')
@@ -259,7 +265,7 @@ test('a process cwd scan error holds close-out', async () => {
 test('a recreated released tree path survives a second close-out', async () => {
   const fixture = closeOutFixture('owned')
   try {
-    const first = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const first = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
     expect(first.outcome).toBe('released')
     expect(first.detail).toContain(
       `DEV-647-orch-${fixture.id} is kept so this run's commits stay recoverable until the task lands`,
@@ -274,7 +280,7 @@ test('a recreated released tree path survives a second close-out', async () => {
 
     mkdirSync(fixture.tree, { recursive: true })
     writeFileSync(join(fixture.tree, 'replacement'), 'caller owned\n')
-    const second = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const second = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
 
     expect(second.outcome).toBe('absent')
     expect(existsSync(join(fixture.tree, 'replacement'))).toBe(true)
@@ -291,7 +297,7 @@ test('a released tree clears a child turn that spells the same path differently'
       .query('UPDATE run SET parent_run_record_id=?, worktree=? WHERE record_id=?')
       .run(fixture.id, `${fixture.tree}/`, child)
 
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('released')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('released')
     expect(db().query('SELECT worktree FROM run WHERE record_id=?').get(child)).toEqual({
       worktree: null,
     })
@@ -347,7 +353,7 @@ test("a resumed turn's retained branch claim is settled with the branch it marks
   ).number
 
   try {
-    expect((await closeOutRun(child, { intent: 'terminal' })).outcome).toBe('released')
+    expect((await closeOutRun(child, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('released')
     expect(
       db().query('SELECT state,settled_detail FROM resource_claim WHERE number=?').get(claimId),
     ).toEqual({
@@ -362,7 +368,7 @@ test("a resumed turn's retained branch claim is settled with the branch it marks
 test('a close-out that fails after removing the tree still clears its pointer', async () => {
   const fixture = closeOutFixture('owned', true)
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
 
     expect(result.outcome).toBe('failed')
     expect(existsSync(fixture.tree)).toBe(false)
@@ -396,7 +402,7 @@ test('present-tree recipe teardown becomes done with successful close-out', asyn
     )
     .run(snapshot, fixture.id)
   try {
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('released')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('released')
     expect(
       (
         db().query('SELECT resource_teardown FROM run WHERE record_id=?').get(fixture.id) as {
@@ -452,7 +458,7 @@ test('present-tree recipe teardown stays done when Git removal fails and is not 
     return spawnResult()
   }) as typeof Bun.spawnSync)
   try {
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('failed')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('failed')
     expect(
       (
         db().query('SELECT resource_teardown FROM run WHERE record_id=?').get(fixture.id) as {
@@ -460,7 +466,7 @@ test('present-tree recipe teardown stays done when Git removal fails and is not 
         }
       ).resource_teardown,
     ).toBe('done')
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('failed')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('failed')
     expect(commands.filter((command) => command === 'teardown-marker')).toHaveLength(1)
     expect(existsSync(fixture.tree)).toBe(true)
   } finally {
@@ -501,7 +507,7 @@ test('present-tree inline-recipe teardown stays done when Git removal fails and 
     return spawnResult()
   }) as typeof Bun.spawnSync)
   try {
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('failed')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('failed')
     expect(
       (
         db().query('SELECT resource_teardown FROM run WHERE record_id=?').get(fixture.id) as {
@@ -509,7 +515,7 @@ test('present-tree inline-recipe teardown stays done when Git removal fails and 
         }
       ).resource_teardown,
     ).toBe('done')
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('failed')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('failed')
     expect(commands.filter((command) => command === 'sh -c inline-stop-marker')).toHaveLength(1)
     expect(existsSync(fixture.tree)).toBe(true)
   } finally {
@@ -520,7 +526,7 @@ test('present-tree inline-recipe teardown stays done when Git removal fails and 
 test('landing-tree sweep rechecks cleanliness under the close-out lock', async () => {
   const fixture = closeOutFixture('owned', false, 'becomes-dirty')
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'sweep' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'sweep' })
 
     expect(result).toMatchObject({
       outcome: 'held',
@@ -543,7 +549,7 @@ test('clean landing-tree close-out persists held while reporting kept', async ()
     await closeOutCommand(fixture.id, true, {
       log: (line) => lines.push(line),
       setExitCode: (code) => exitCodes.push(code),
-    })
+    }, false, unmatchedChangeTreeRelease)
 
     expect(lines).toHaveLength(1)
     expect(lines[0]).toStartWith(`kept run ${fixture.id} ${fixture.tree}: clean landing tree;`)
@@ -562,7 +568,7 @@ test('clean landing-tree close-out persists held while reporting kept', async ()
 test('landing-tree sweep does not substitute tree HEAD for a missing branch ref', async () => {
   const fixture = closeOutFixture('owned', false, 'missing-branch')
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'sweep' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'sweep' })
 
     expect(result).toMatchObject({ outcome: 'held' })
     expect(result.detail).toContain('landing status could not be established')
@@ -576,7 +582,7 @@ test('landing-tree sweep does not substitute tree HEAD for a missing branch ref'
 test('landed releases a clean landing tree whose branch ref is missing', async () => {
   const fixture = closeOutFixture('owned', false, 'missing-branch')
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'landed' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'landed' })
 
     expect(result).toMatchObject({ outcome: 'released' })
     expect(existsSync(fixture.tree)).toBe(false)
@@ -621,7 +627,7 @@ test('absent terminal landing-tree close-out clears its pointer and settles miss
          VALUES (?,?,?,?,'queued','2026-09-29T00:00:00.000Z')`,
       )
       .run(newRecordId(), project, projectId, `DEV-1023-orch-${id}`)
-    expect(await closeOutRun(id, { intent: 'requested' })).toMatchObject({
+    expect(await closeOutRun(id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'requested' })).toMatchObject({
       outcome: 'held',
       detail: 'landing tree held by session owner: landing is in flight',
     })
@@ -637,7 +643,7 @@ test('absent terminal landing-tree close-out clears its pointer and settles miss
       parent: id,
     })
     db().query('UPDATE run SET pid=NULL,agent_pid=? WHERE record_id=?').run(process.pid, child)
-    expect(await closeOutRun(id, { intent: 'sweep' })).toMatchObject({
+    expect(await closeOutRun(id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'sweep' })).toMatchObject({
       outcome: 'live',
       detail:
         `tree ${tree} has live run(s): ${child} (running, this conversation)\n` +
@@ -647,7 +653,7 @@ test('absent terminal landing-tree close-out clears its pointer and settles miss
       worktree: tree,
     })
     db().query('UPDATE run SET pid=?,agent_pid=NULL WHERE record_id=?').run(process.pid, child)
-    expect(await closeOutRun(id, { intent: 'sweep' })).toMatchObject({
+    expect(await closeOutRun(id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'sweep' })).toMatchObject({
       outcome: 'live',
       detail:
         `tree ${tree} has live run(s): ${child} (running, this conversation)\n` +
@@ -655,7 +661,7 @@ test('absent terminal landing-tree close-out clears its pointer and settles miss
     })
     db().query("UPDATE run SET status='ok',pid=NULL WHERE record_id=?").run(child)
 
-    const result = await closeOutRun(id, { intent: 'sweep' })
+    const result = await closeOutRun(id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'sweep' })
 
     expect(result).toMatchObject({ outcome: 'absent' })
     expect(result.detail).toContain(`ref-guard ${project}:${id} was already absent`)
@@ -698,7 +704,7 @@ test('absent landing-tree close-out rechecks conversation liveness before cleari
     return spawnResult('', 1)
   }) as typeof Bun.spawnSync)
   try {
-    expect(await closeOutRun(id, { intent: 'requested' })).toMatchObject({
+    expect(await closeOutRun(id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'requested' })).toMatchObject({
       outcome: 'live',
       detail:
         `tree ${tree} has live run(s): ${child} (running, this conversation)\n` +
@@ -726,9 +732,9 @@ test('clearing a keep-tree hold lets terminal close-out proceed', async () => {
       id,
     )
 
-  expect((await closeOutRun(id, { intent: 'terminal' })).outcome).toBe('held')
+  expect((await closeOutRun(id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('held')
   clearConversationKeepTreeHold(id)
-  expect((await closeOutRun(id, { intent: 'terminal' })).outcome).toBe('absent')
+  expect((await closeOutRun(id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('absent')
 })
 
 function absentRecipeFixture() {
@@ -763,7 +769,7 @@ test('an absent tracked-recipe tree tears resources down without Git worktree re
     return spawnResult()
   }) as typeof Bun.spawnSync)
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
     expect(result.outcome).toBe('absent')
     expect(result.detail).toContain('worktree was already absent; resources torn down')
     expect(commands).toContain('teardown-marker')
@@ -775,7 +781,7 @@ test('an absent tracked-recipe tree tears resources down without Git worktree re
         }
       ).resource_teardown,
     ).toBe('done')
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('absent')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('absent')
     expect(commands.filter((command) => command === 'teardown-marker')).toHaveLength(1)
   } finally {
     rmSync(fixture.repo, { recursive: true, force: true })
@@ -802,7 +808,7 @@ test('absent-tree recipe teardown stays done when retained-ref unpin fails', asy
     return spawnResult()
   }) as typeof Bun.spawnSync)
   try {
-    expect((await closeOutRun(fixture.id, { intent: 'requested' })).outcome).toBe('failed')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'requested' })).outcome).toBe('failed')
     expect(
       (
         db().query('SELECT resource_teardown FROM run WHERE record_id=?').get(fixture.id) as {
@@ -810,7 +816,7 @@ test('absent-tree recipe teardown stays done when retained-ref unpin fails', asy
         }
       ).resource_teardown,
     ).toBe('done')
-    expect((await closeOutRun(fixture.id, { intent: 'requested' })).outcome).toBe('absent')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'requested' })).outcome).toBe('absent')
     expect(commands.filter((command) => command === 'teardown-marker')).toHaveLength(1)
   } finally {
     rmSync(fixture.repo, { recursive: true, force: true })
@@ -829,7 +835,7 @@ test('a failed absent-tree teardown stays pending and retries', async () => {
     return spawnResult()
   }) as typeof Bun.spawnSync)
   try {
-    const first = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const first = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
     expect(first).toMatchObject({ outcome: 'failed' })
     expect(first.detail).toContain('recipe teardown failed at "release resources"')
     expect(
@@ -840,7 +846,7 @@ test('a failed absent-tree teardown stays pending and retries', async () => {
       ).resource_teardown,
     ).toBe('pending')
 
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('absent')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('absent')
     expect(attempts).toBe(2)
     expect(
       (
@@ -865,7 +871,7 @@ test('a legacy absent tracked-recipe tree with null teardown state is not torn d
     return spawnResult()
   }) as typeof Bun.spawnSync)
   try {
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('absent')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('absent')
     expect(commands).not.toContain('teardown-marker')
   } finally {
     rmSync(fixture.repo, { recursive: true, force: true })
@@ -890,7 +896,7 @@ test('an absent attached tree does not run its registered remove command', async
     return spawnResult()
   }) as typeof Bun.spawnSync)
   try {
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('absent')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('absent')
     expect(commands.some((command) => command.includes('registered-remove-marker'))).toBe(false)
     expect(commands.some((command) => command.includes('worktree remove'))).toBe(false)
   } finally {
@@ -915,7 +921,7 @@ test('an absent recipe tree runs its registered remove command without Git remov
     return spawnResult()
   }) as typeof Bun.spawnSync)
   try {
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('absent')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('absent')
     expect(commands.some((command) => command.includes('registered-remove-marker'))).toBe(true)
     expect(commands.some((command) => command.includes('worktree remove'))).toBe(false)
     expect(
@@ -925,7 +931,7 @@ test('an absent recipe tree runs its registered remove command without Git remov
         }
       ).resource_teardown,
     ).toBe('done')
-    expect((await closeOutRun(fixture.id, { intent: 'terminal' })).outcome).toBe('absent')
+    expect((await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('absent')
     expect(commands.filter((command) => command.includes('registered-remove-marker'))).toHaveLength(
       1,
     )
@@ -947,7 +953,7 @@ test('a live sharer blocks absent-tree recipe teardown', async () => {
     return spawnResult()
   }) as typeof Bun.spawnSync)
   try {
-    expect(await closeOutRun(fixture.id, { intent: 'terminal' })).toMatchObject({
+    expect(await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).toMatchObject({
       outcome: 'live',
       detail:
         `tree ${fixture.tree} has live run(s): run 2 [${sharer}] (running, launched from this tree; automatic failover relaunches from it)\n` +
@@ -968,7 +974,7 @@ test('absent-tree dry run reports teardown without executing it', async () => {
     return spawnResult()
   }) as typeof Bun.spawnSync)
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'requested', dryRun: true })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'requested', dryRun: true })
     expect(result).toMatchObject({ outcome: 'absent' })
     expect(result.detail).toContain('would run its recorded resource teardown')
     expect(commands).not.toContain('teardown-marker')
@@ -1004,12 +1010,12 @@ test('releasing a failover successor releases every held attempt oldest first', 
       successor,
     )
 
-  expect((await closeOutRun(predecessor, { intent: 'terminal' })).outcome).toBe('held')
-  expect((await closeOutRun(successor, { intent: 'terminal' })).outcome).toBe('held')
+  expect((await closeOutRun(predecessor, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('held')
+  expect((await closeOutRun(successor, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('held')
   expect((await releaseRunFailoverAttempts(successor)).map((result) => result.runId)).toEqual([
     predecessor,
     successor,
   ])
-  expect((await closeOutRun(predecessor, { intent: 'terminal' })).outcome).toBe('absent')
-  expect((await closeOutRun(successor, { intent: 'terminal' })).outcome).toBe('absent')
+  expect((await closeOutRun(predecessor, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('absent')
+  expect((await closeOutRun(successor, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })).outcome).toBe('absent')
 })

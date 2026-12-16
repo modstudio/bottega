@@ -20,6 +20,10 @@ test('session close-out reports a kept change tree as a safety hold with its rea
     ],
   })
   expect(
-    reportedSessionChangeTreeKeep({ runId: 'run-1', detail: 'released', reportOutcome: 'released' }),
+    reportedSessionChangeTreeKeep({
+      runId: 'run-1',
+      detail: 'released',
+      reportOutcome: 'released',
+    }),
   ).toBeNull()
 })

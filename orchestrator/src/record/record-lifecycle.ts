@@ -240,6 +240,7 @@ export async function clearLifecycleClaim(
   return tenant(input, async (tx) => {
     const current = await tx`
       SELECT claim.*,resource.change_id resource_change_id,resource.machine resource_machine
+      FROM lifecycle_claim claim
       JOIN lifecycle_resource resource ON resource.id=claim.resource_id
       WHERE claim.id=${input.id}::uuid AND resource.space_id=${input.spaceId}::uuid
     `

@@ -30,11 +30,7 @@ import type { Worktree } from '../worktree/worktree-types.ts'
 import { LiveClaimRemovalError, teardownChangeTree } from './change-tree-teardown.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
-import {
-  liveClaimsForTree,
-  type ReconcilerPorts,
-  reconcileChangeTrees,
-} from './reconciler.ts'
+import { liveClaimsForTree, type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 
 type Destination = Parameters<LifecycleService['resources']>[1]
@@ -54,6 +50,9 @@ const allProjects = () => changeTreeProjects(projects(), projects({ retired: tru
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
 
+const leaseIsLive = (row: LifecycleChangeRecord) =>
+  row.leaseUntil !== null && Date.parse(row.leaseUntil) >= Date.now()
+
 async function projectLifecycleChanges(
   service: LifecycleService,
   projectId: string,
@@ -67,6 +66,69 @@ async function projectLifecycleChanges(
     after = page.nextCursor ?? undefined
   } while (after)
   return changes
+}
+
+async function adoptClosedOrphan(input: {
+  service: LifecycleService
+  session: string
+  machine: string
+  change: LifecycleChangeRecord
+  found: ReturnType<typeof observedChangeWorktrees>[number]
+  destination: Destination
+}): Promise<OrphanReport | null> {
+  const { change } = input
+  const alreadyOwned = change.ownerSession === input.session && leaseIsLive(change)
+  if (!alreadyOwned && change.ownerSession !== null && leaseIsLive(change))
+    return {
+      changeId: change.id,
+      changeKey: change.taskKey,
+      kind: 'keep',
+      reason: 'leased by another session',
+    }
+  let epoch = change.epoch
+  if (!alreadyOwned) {
+    try {
+      const lease = await input.service.takeLease(
+        change.id,
+        { session: input.session, machine: input.machine, ttlSeconds: 900 },
+        input.destination,
+      )
+      epoch = lease.epoch
+    } catch (cause) {
+      if (!(cause instanceof RecordApiRequestError && cause.code === 'lifecycle_write_fenced'))
+        throw cause
+      return {
+        changeId: change.id,
+        changeKey: change.taskKey,
+        kind: 'keep',
+        reason: 'leased by another session',
+      }
+    }
+  }
+  try {
+    await input.service.writeResourceIntent(
+      change.id,
+      {
+        session: input.session,
+        epoch,
+        machine: input.machine,
+        kind: 'tree',
+        path: input.found.path,
+        branch: input.found.branch,
+        desired: 'released',
+        observed: 'present',
+      },
+      input.destination,
+    )
+  } finally {
+    if (!alreadyOwned)
+      await input.service.releaseLease(
+        change.id,
+        { session: input.session, epoch },
+        input.destination,
+      )
+  }
+  return null
 }
 
 async function adoptProjectOrphans(input: {
@@ -85,8 +147,7 @@ async function adoptProjectOrphans(input: {
   )
   const byId = new Map(changes.map((change) => [change.id, change]))
   for (const found of observedChangeWorktrees(worktreeListPorcelainZ(input.project.path))) {
-    if (!found.locked) continue
-    const owner = parseChangeTreeLockReason(found.lockReason)
+    const owner = found.locked ? parseChangeTreeLockReason(found.lockReason) : null
     if (!owner) continue
     const change = byId.get(owner.changeId)
     if (input.selector && owner.changeId !== input.selector && change?.taskKey !== input.selector)
@@ -103,61 +164,8 @@ async function adoptProjectOrphans(input: {
     if (change.outcome === null) continue
     const resources = await input.service.resources({ changeId: change.id }, input.destination)
     if (resources.some((resource) => resource.kind === 'tree')) continue
-    const alreadyOwned = change.ownerSession === input.session && leaseIsLive(change)
-    if (!alreadyOwned && change.ownerSession !== null && leaseIsLive(change)) {
-      reports.push({
-        changeId: change.id,
-        changeKey: change.taskKey,
-        kind: 'keep',
-        reason: 'leased by another session',
-      })
-      continue
-    }
-    let epoch = change.epoch
-    if (!alreadyOwned) {
-      try {
-        const lease = await input.service.takeLease(
-          change.id,
-          { session: input.session, machine: input.machine, ttlSeconds: 900 },
-          input.destination,
-        )
-        epoch = lease.epoch
-      } catch (cause) {
-        if (cause instanceof RecordApiRequestError && cause.code === 'lifecycle_write_fenced') {
-          reports.push({
-            changeId: change.id,
-            changeKey: change.taskKey,
-            kind: 'keep',
-            reason: 'leased by another session',
-          })
-          continue
-        }
-        throw cause
-      }
-    }
-    try {
-      await input.service.writeResourceIntent(
-        change.id,
-        {
-          session: input.session,
-          epoch,
-          machine: input.machine,
-          kind: 'tree',
-          path: found.path,
-          branch: found.branch,
-          desired: 'released',
-          observed: 'present',
-        },
-        input.destination,
-      )
-    } finally {
-      if (!alreadyOwned)
-        await input.service.releaseLease(
-          change.id,
-          { session: input.session, epoch },
-          input.destination,
-        )
-    }
+    const report = await adoptClosedOrphan({ ...input, change, found })
+    if (report) reports.push(report)
   }
   return reports
 }
@@ -184,7 +192,18 @@ async function adoptOrphanFindings(input: {
   return reports
 }
 
-async function projectChangeRows(input: {
+export function selectedChangeTreeRow(input: {
+  change: LifecycleChangeRecord
+  tree: Row['tree']
+  machine: string
+}): boolean {
+  return (
+    input.tree.machine === input.machine &&
+    (input.tree.desired === 'released' || input.change.outcome !== null)
+  )
+}
+
+export async function projectChangeRows(input: {
   project: ReturnType<typeof allProjects>[number]
   selector: string | undefined
   machine?: string
@@ -207,8 +226,9 @@ async function projectChangeRows(input: {
       if (!tree) continue
       if (
         input.selectedOnly &&
-        (tree.machine !== input.machine || (tree.desired !== 'released' && change.outcome === null))
-      ) continue
+        !selectedChangeTreeRow({ change, tree, machine: input.machine! })
+      )
+        continue
       rows.push({
         change,
         tree,
@@ -324,9 +344,6 @@ async function archive(row: Row): Promise<void> {
 
 type RowLease = { row: Row; taken: boolean }
 
-const leaseIsLive = (row: LifecycleChangeRecord) =>
-  row.leaseUntil !== null && Date.parse(row.leaseUntil) >= Date.now()
-
 async function acquireRowLease(input: {
   row: Row
   service: LifecycleService
@@ -336,11 +353,8 @@ async function acquireRowLease(input: {
 }): Promise<RowLease | null> {
   const alreadyOwned =
     input.row.change.ownerSession === input.session && leaseIsLive(input.row.change)
-  if (
-    !alreadyOwned &&
-    input.row.change.ownerSession !== null &&
-    leaseIsLive(input.row.change)
-  ) return null
+  if (!alreadyOwned && input.row.change.ownerSession !== null && leaseIsLive(input.row.change))
+    return null
   let epoch = input.row.change.epoch
   let leaseUntil = input.row.change.leaseUntil
   if (!alreadyOwned) {
@@ -394,6 +408,14 @@ export function assertPlainRemovalHasNoLiveClaim(decision: MayReleaseDecision): 
     throw new LiveClaimRemovalError(decision.reason)
 }
 
+export async function guardedPlainRemoval(input: {
+  freshDecision(): Promise<MayReleaseDecision>
+  remove(): { ok: true } | { ok: false; message: string }
+}): Promise<{ ok: true } | { ok: false; message: string }> {
+  assertPlainRemovalHasNoLiveClaim(await input.freshDecision())
+  return input.remove()
+}
+
 function teardownRecordedChangeTree(input: {
   row: Row
   decision: Extract<MayReleaseDecision, { kind: 'release' | 'archive-then-release' }>
@@ -440,12 +462,16 @@ function teardownRecordedChangeTree(input: {
         git(['worktree', 'unlock', input.row.tree.path!], input.row.projectPath)
       },
       removePlain: async () => {
-        assertPlainRemovalHasNoLiveClaim((await freshDecision()).decision)
-        const removed = gitResult(
-          ['worktree', 'remove', input.row.tree.path!],
-          input.row.projectPath,
-        )
-        return removed.ok ? { ok: true } : { ok: false, message: removed.stderr }
+        return guardedPlainRemoval({
+          freshDecision: async () => (await freshDecision()).decision,
+          remove: () => {
+            const removed = gitResult(
+              ['worktree', 'remove', input.row.tree.path!],
+              input.row.projectPath,
+            )
+            return removed.ok ? { ok: true } : { ok: false, message: removed.stderr }
+          },
+        })
       },
       recordKeep: async (message) => {
         const attempts = await input.service.attempts(
@@ -455,7 +481,8 @@ function teardownRecordedChangeTree(input: {
         const clean = attempts.find(
           (attempt) => attempt.stage === 'clean' && attempt.attempt === input.row.change.attempt,
         )
-        const terminal = clean && ['done', 'failed', 'skipped', 'compensated'].includes(clean.status)
+        const terminal =
+          clean && ['done', 'failed', 'skipped', 'compensated'].includes(clean.status)
         const written = await input.service.writeAttempt(
           input.row.change.id,
           {
@@ -768,8 +795,10 @@ export async function reclaimMachineChangeTree(selector: string): Promise<void> 
         },
       },
     })
-    if (result.kind !== 'released')
-      throw new Error('decision' in result && 'reason' in result.decision ? result.decision.reason : result.message)
+    if (result.kind !== 'released') {
+      const detail = 'decision' in result ? result.decision : result.message
+      throw new Error(typeof detail === 'string' ? detail : 'reason' in detail ? detail.reason : detail.kind)
+    }
   } finally {
     await releaseRowLease({ lease, service, session: ownerSession })
   }

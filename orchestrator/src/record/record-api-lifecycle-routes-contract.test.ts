@@ -83,8 +83,8 @@ function app(
       },
       writeLifecycleResourceIntent: async () => ({ kind: 'fenced' }),
       writeLifecycleResourceObservation: async () => observationResult,
-      takeLifecycleClaim: async () => ({ kind: 'not-found' }),
-      clearLifecycleClaim: async () => ({ kind: 'not-found' }),
+  takeLifecycleClaim: async () => ({ kind: 'not-found', changeId: null, machine: null }),
+  clearLifecycleClaim: async () => ({ kind: 'not-found', changeId: null, machine: null }),
     },
     {
       scope: () => ({

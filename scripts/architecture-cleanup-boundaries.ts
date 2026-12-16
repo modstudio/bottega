@@ -647,6 +647,7 @@ export const cleanupBoundarySpecs = [
       '../resources/docker-resources.ts',
       '../hook-tree/hook-tree.ts',
       '../landing-tree/release-observation.ts',
+      '../lifecycle/reconciler-adapter.ts',
       '../../../shared/process-identity.ts',
       '../../../shared/session-liveness.ts',
       '../project/projects.ts',

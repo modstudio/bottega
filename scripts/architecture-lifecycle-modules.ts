@@ -107,6 +107,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'shared/lifecycle-stages.ts',
       'orchestrator/src/config-store/runtime.ts',
       'orchestrator/src/lifecycle/reconciler-adapter.ts',
+      'orchestrator/src/lifecycle/reconciler.ts',
       'orchestrator/src/lifecycle/lifecycle-service.ts',
       'orchestrator/src/project/projects.ts',
       'orchestrator/src/record/record-api-client.ts',

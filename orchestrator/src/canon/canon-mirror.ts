@@ -272,7 +272,11 @@ export function canonMirrorPortFor(githubEnvironment: GitHubTokenEnvironment): C
     prepareRelease: prepareCloseOut,
     releaseRun: (runId, preparation) => {
       const clearCursorWorktrees = prepareCursorWorktreeClear(runId, preparation)
-      const result = closeOutRunPrepared(runId, { intent: 'landed' }, preparation)
+      const result = closeOutRunPrepared(
+        runId,
+        { intent: 'landed', releaseChangeTree: async () => ({ matched: false }) },
+        preparation,
+      )
       return {
         ...result,
         cursorCleanup: completePreparedTreeNaming(

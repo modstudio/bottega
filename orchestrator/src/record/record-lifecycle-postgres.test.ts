@@ -466,6 +466,8 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
     }
     expect(await takeLifecycleClaim({ ...claimInput, machine: 'another-machine' })).toEqual({
       kind: 'wrong-machine',
+      changeId: tree.resource.changeId,
+      machine: MACHINE,
     })
     const first = await takeLifecycleClaim(claimInput)
     expect(await takeLifecycleClaim(claimInput)).toEqual(first)
@@ -476,7 +478,7 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
         id: first.claim.id,
         machine: 'another-machine',
       }),
-    ).toEqual({ kind: 'wrong-machine' })
+    ).toEqual({ kind: 'wrong-machine', changeId: tree.resource.changeId, machine: MACHINE })
     const cleared = await clearLifecycleClaim({ ...tenant, id: first.claim.id, machine: MACHINE })
     expect(await clearLifecycleClaim({ ...tenant, id: first.claim.id, machine: MACHINE })).toEqual(
       cleared,

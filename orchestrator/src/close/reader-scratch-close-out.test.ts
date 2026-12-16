@@ -1,4 +1,5 @@
 import { afterEach, expect, mock, test } from 'bun:test'
+import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { addRun } from '../../test/fixtures/store.ts'
@@ -74,7 +75,7 @@ test('last shared reader archives committed and uncommitted changes after the cr
     )
     writeFileSync(join(fixture.worktree, 'untracked.txt'), 'escaped untracked\n')
 
-    const result = await closeOutRun(attacher, { intent: 'terminal' })
+    const result = await closeOutRun(attacher, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
     const archive = archivedClonePath(result.detail)
     const pointer = JSON.parse(
       readFileSync(join(runArtifactsDir(attacher), 'reader-clone-archive.json'), 'utf8'),
@@ -130,7 +131,7 @@ test('last shared reader archives a unique commit on a non-HEAD branch', async (
     const escapedCommit = git(['rev-parse', 'HEAD'], fixture.worktree)
     git(['checkout', '--detach', base], fixture.worktree)
 
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
     const archive = archivedClonePath(result.detail)
     const bundle = join(archive, 'head.bundle')
     expect(result.outcome).toBe('released')
@@ -144,7 +145,7 @@ test('last shared reader archives a unique commit on a non-HEAD branch', async (
 test('reader close-out releases a clean clone without nested repositories', async () => {
   const fixture = closeOutFixture()
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
 
     expect(result).toMatchObject({ outcome: 'released' })
     expect(existsSync(fixture.worktree)).toBe(false)
@@ -156,7 +157,7 @@ test('reader close-out releases a clean clone without nested repositories', asyn
 test('reader close-out releases a clean clone at its carry base instead of the trunk base', async () => {
   const fixture = closeOutFixture({ carryBase: true })
   try {
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
 
     expect(result).toMatchObject({ outcome: 'released' })
     expect(existsSync(fixture.worktree)).toBe(false)
@@ -171,7 +172,7 @@ test('reader close-out archives a dirty initialized submodule', async () => {
   try {
     writeFileSync(join(fixture.worktree, 'nested', 'nested.txt'), 'dirty nested\n')
     writeFileSync(join(fixture.worktree, 'nested', 'untracked.txt'), 'untracked nested\n')
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
     const archive = archivedClonePath(result.detail)
     expect(result.outcome).toBe('released')
     expect(readFileSync(join(archive, 'nested', 'nested.txt'), 'utf8')).toBe('dirty nested\n')
@@ -199,7 +200,7 @@ test('reader close-out archives a clean clone with a repository in a tracked dir
     const nested = join(fixture.worktree, 'tracked-directory')
     git(['init', '--initial-branch=main'], nested)
 
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
     const archive = archivedClonePath(result.detail)
 
     expect(result.outcome).toBe('released')
@@ -217,7 +218,7 @@ test('reader close-out archives an untracked non-ignored nested repository', asy
     mkdirSync(nested, { recursive: true })
     git(['init', '--initial-branch=main'], nested)
 
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
     const archive = archivedClonePath(result.detail)
 
     expect(result.outcome).toBe('released')
@@ -241,7 +242,7 @@ test('reader close-out removes ignored paths from an archived dirty clone', asyn
     writeFileSync(join(fixture.worktree, 'ignored-storage', '.git', 'HEAD'), 'ignored\n')
     writeFileSync(join(fixture.worktree, 'tracked.txt'), 'dirty\n')
 
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
     const archive = archivedClonePath(result.detail)
     const pointer = JSON.parse(
       readFileSync(join(runArtifactsDir(fixture.id), 'reader-clone-archive.json'), 'utf8'),
@@ -264,7 +265,7 @@ test('reader close-out releases a clean clone with nested Git storage only in an
     mkdirSync(join(fixture.worktree, 'ignored-storage', '.git'), { recursive: true })
     writeFileSync(join(fixture.worktree, 'ignored-storage', '.git', 'HEAD'), 'ignored\n')
 
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
 
     expect(result.outcome).toBe('released')
     expect(existsSync(fixture.worktree)).toBe(false)

@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { type ChangeTreeTeardownPorts, teardownChangeTree } from './change-tree-teardown.ts'
 
 const observation = (overrides: Record<string, unknown> = {}) => ({
   present: true,
-  lockReason: 'bottega change e2',
+  lockReason: `${PLATFORM_SLUG} change e2`,
   dirty: [],
   landed: true,
   unpushed: 0,

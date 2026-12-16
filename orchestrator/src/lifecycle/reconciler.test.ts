@@ -5,7 +5,12 @@ import type {
   LifecycleClaimRecord,
   LifecycleResourceRecord,
 } from '../../../shared/lifecycle-contract.ts'
-import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
+import {
+  formatReconcilePass,
+  liveClaimsForTree,
+  type ReconcilerPorts,
+  reconcileChangeTrees,
+} from './reconciler.ts'
 
 const change: LifecycleChangeRecord = {
   id: 'change',
@@ -218,9 +223,9 @@ test('C1 run-close never tears down while an attempt claim is live', async () =>
       listClaims: async () => [claim],
       attemptAlive: async () => true,
       clearClaim: async () => {},
-      observe: async () => ({
+      observe: async (row) => ({
         present: true,
-        lockReason: `${PLATFORM_SLUG} change e2`,
+        lockReason: `${PLATFORM_SLUG} ${row.change.id} e2`,
         dirty: [],
         landed: true,
         unpushed: 0,
@@ -236,4 +241,82 @@ test('C1 run-close never tears down while an attempt claim is live', async () =>
   })
   expect(result.outcomes).toEqual({ keep: 1 })
   expect(teardown).toBe(false)
+})
+
+test('one throwing teardown is reported as stop and the pass continues to the next row', async () => {
+  const second = {
+    change: { ...change, id: 'change-2', taskKey: 'DEV-2910' },
+    tree: { ...tree, id: 'tree-2', changeId: 'change-2' },
+  }
+  const tornDown: string[] = []
+  const result = await reconcileChangeTrees({
+    machine: 'machine',
+    ports: {
+      listTrees: async () => [{ change, tree }, second],
+      listClaims: async () => [],
+      attemptAlive: async () => false,
+      clearClaim: async () => {},
+      observe: async (row) => ({
+        present: true,
+        lockReason: `${PLATFORM_SLUG} ${row.change.id} e2`,
+        dirty: [],
+        landed: true,
+        unpushed: 0,
+        cwdScanMs: 0,
+        processIds: [],
+      }),
+      teardown: async (row) => {
+        if (row.change.id === change.id) throw new Error('injected teardown failure')
+        tornDown.push(row.change.id)
+        return { kind: 'released' }
+      },
+      recordMeasure: () => {},
+    },
+  })
+  expect(result.outcomes).toEqual({ stop: 1, released: 1 })
+  expect(result.reports[0]).toMatchObject({
+    changeKey: 'DEV-2909',
+    kind: 'stop',
+    reason: 'injected teardown failure',
+    remedy: `${PLATFORM_SLUG} change reconcile DEV-2909`,
+  })
+  expect(tornDown).toEqual(['change-2'])
+})
+
+test('reconcile presentation prints every report and a summary', () => {
+  expect(
+    formatReconcilePass({
+      durationMs: 12.25,
+      cwdScanMs: 2,
+      outcomes: { keep: 1, stop: 1 },
+      reports: [
+        { changeId: 'one', changeKey: 'DEV-1', kind: 'keep', reason: 'live claim' },
+        {
+          changeId: 'two',
+          changeKey: 'DEV-2',
+          kind: 'stop',
+          reason: 'failed',
+          remedy: `${PLATFORM_SLUG} change reconcile DEV-2`,
+        },
+      ],
+    }),
+  ).toEqual([
+    'DEV-1 keep: live claim',
+    `DEV-2 stop: failed; ${PLATFORM_SLUG} change reconcile DEV-2`,
+    'change reconcile: keep=1 stop=1 (12.3ms)',
+  ])
+})
+
+test('one liveness helper excludes self and reports live attempts and observed processes', async () => {
+  const result = await liveClaimsForTree({
+    claims: [claim, { ...claim, id: 'self', holderId: 'self-run' }],
+    processIds: ['42'],
+    attemptAlive: () => true,
+    excludeAttemptHolderId: 'self-run',
+  })
+  expect(result.liveClaims).toEqual([
+    { holderKind: 'attempt', holderId: 'run' },
+    { holderKind: 'process', holderId: '42' },
+  ])
+  expect(result.deadClaims).toEqual([])
 })

@@ -69,6 +69,7 @@ describe('mayRelease', () => {
       }),
     ).toEqual({
       kind: 'keep',
+      cause: 'live-claim',
       reason: 'live claim: attempt run-1, process 42',
       remedy: 'the machine reconciler will retry after the named holder exits',
     })

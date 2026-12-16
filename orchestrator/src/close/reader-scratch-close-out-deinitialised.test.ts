@@ -1,4 +1,5 @@
 import { afterEach, expect, mock, test } from 'bun:test'
+import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { git } from '../git/git-environment.ts'
@@ -15,7 +16,7 @@ test('reader close-out archives deinitialised submodule Git storage', async () =
   const fixture = closeOutFixture({ submodule: true })
   try {
     git(['submodule', 'deinit', '-f', 'nested'], fixture.worktree)
-    const result = await closeOutRun(fixture.id, { intent: 'terminal' })
+    const result = await closeOutRun(fixture.id, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' })
     const archive = archivedClonePath(result.detail)
     expect(result.outcome).toBe('released')
     expect(existsSync(join(archive, '.git', 'modules', 'nested', 'HEAD'))).toBe(true)

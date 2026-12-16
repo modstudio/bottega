@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { unmatchedChangeTreeRelease } from './close-out.fixture.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db } from '../database/db.ts'
 import { heldRunCloseOutLeaseIds, withRunCloseOutLease } from '../run/run-lease.ts'
@@ -49,7 +50,7 @@ test('the coordinator still closes out under the close-out lease it already hold
     () => {},
     () => {
       expect(
-        closeOutRunPrepared(runId, { intent: 'terminal' }, { cursorWorktrees: [] }),
+        closeOutRunPrepared(runId, { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal' }, { cursorWorktrees: [] }),
       ).toMatchObject({
         outcome: 'held',
         hold: 'close-out-lease',
@@ -57,7 +58,7 @@ test('the coordinator still closes out under the close-out lease it already hold
       expect(
         closeOutRunPrepared(
           runId,
-          { intent: 'terminal', closeOutLeaseHeld: true },
+          { releaseChangeTree: unmatchedChangeTreeRelease, intent: 'terminal', closeOutLeaseHeld: true },
           { cursorWorktrees: [] },
         ).outcome,
       ).toBe('absent')

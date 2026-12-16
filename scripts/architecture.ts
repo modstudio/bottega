@@ -354,20 +354,18 @@ const declaredModules: ArchitectureModule[] = [
     './reader-scratch-release.ts',
   ]),
   module('orchestrator/src/close/reader-scratch-release.ts', []),
-  module('orchestrator/src/close/close-out-stop-release.ts', [
-    '../cleanup/discard-worktree-absence.ts',
-    '../database/db.ts',
-    '../jobs/jobs.ts',
-    './close-out.ts',
-  ]),
-  module('orchestrator/src/cleanup/cleanup-sweep-reclaim.ts', [
-    'node:fs',
-    '../branch/branches.ts',
-    '../database/db.ts',
-    '../project/projects.ts',
-    '../reclaim/reclaim-residue.ts',
-    './cleanup.ts',
-  ]),
+  module(
+    'orchestrator/src/close/close-out-stop-release.ts',
+    '../cleanup/discard-worktree-absence.ts ../database/db.ts ../jobs/jobs.ts ../lifecycle/reconciler-adapter.ts ./close-out.ts'.split(
+      ' ',
+    ),
+  ),
+  module(
+    'orchestrator/src/cleanup/cleanup-sweep-reclaim.ts',
+    'node:fs ../branch/branches.ts ../database/db.ts ../project/projects.ts ../reclaim/reclaim-residue.ts ./cleanup.ts'.split(
+      ' ',
+    ),
+  ),
   module('orchestrator/src/cleanup/goose-ledger-sweep.ts', [
     'bun:sqlite',
     'node:fs',
