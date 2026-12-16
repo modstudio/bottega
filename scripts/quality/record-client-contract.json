@@ -1285,7 +1285,7 @@
     "sample": "record.listLifecycleAttempts",
     "method": "GET",
     "path": "/v1/lifecycle/changes/01990000-0000-7000-8000-000000000001/attempts",
-    "query": [["limit", "1"]],
+    "query": [["limit", "100"]],
     "body": null,
     "recordSpace": true,
     "status": 500
@@ -1295,7 +1295,7 @@
     "method": "GET",
     "path": "/v1/lifecycle/changes",
     "query": [
-      ["limit", "1"],
+      ["limit", "100"],
       ["projectId", "01990000-0000-7000-8000-000000000001"],
       ["taskKey", "DEV-1"]
     ],

@@ -436,11 +436,8 @@ const SAMPLE_ARGUMENTS = {
   listDataKeys: () => [SAMPLE_DESTINATION],
   listEntries: () => ['default', SAMPLE_DESTINATION],
   listHidden: () => [],
-  listLifecycleAttempts: () => [{ changeId: SAMPLE_ID, limit: 1 }, SAMPLE_DESTINATION],
-  listLifecycleChanges: () => [
-    { projectId: SAMPLE_ID, taskKey: 'DEV-1', limit: 1 },
-    SAMPLE_DESTINATION,
-  ],
+  listLifecycleAttempts: () => [{ changeId: SAMPLE_ID }, SAMPLE_DESTINATION],
+  listLifecycleChanges: () => [{ projectId: SAMPLE_ID, taskKey: 'DEV-1' }, SAMPLE_DESTINATION],
   listInvitations: () => [],
   listOutsideBlocks: () => [SAMPLE_DESTINATION],
   listMachineKeys: () => [SAMPLE_DESTINATION],

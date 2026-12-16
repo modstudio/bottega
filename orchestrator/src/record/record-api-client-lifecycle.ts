@@ -1,6 +1,10 @@
 // concern: record-api-client-lifecycle
 /** Typed client for the hosted lifecycle route group. */
 
+import {
+  LIFECYCLE_ATTEMPTS_PAGE_LIMIT,
+  LIFECYCLE_CHANGES_PAGE_LIMIT,
+} from '../../../shared/record-paging-contract.ts'
 import type { RecordClientRequest, RecordWriteDestination } from './record-api-client-paths.ts'
 import type {
   LifecycleAttemptRecord,
@@ -8,7 +12,7 @@ import type {
   LifecycleChangeRecord,
 } from './record-lifecycle.ts'
 
-type Page<T> = { items: T[]; next: string | null }
+type Page<T> = { items: T[]; nextCursor: string | null }
 
 export type RecordLifecycleClient = {
   openLifecycleChange(
@@ -16,7 +20,7 @@ export type RecordLifecycleClient = {
     destination: RecordWriteDestination,
   ): Promise<LifecycleChangeRecord>
   listLifecycleChanges(
-    input: { projectId: string; taskKey?: string; limit: number; after?: string },
+    input: { projectId: string; taskKey?: string; after?: string },
     destination: RecordWriteDestination,
   ): Promise<Page<LifecycleChangeRecord>>
   getLifecycleChange(
@@ -24,7 +28,7 @@ export type RecordLifecycleClient = {
     destination: RecordWriteDestination,
   ): Promise<LifecycleChangeRecord>
   listLifecycleAttempts(
-    input: { changeId: string; limit: number; after?: string },
+    input: { changeId: string; after?: string },
     destination: RecordWriteDestination,
   ): Promise<Page<LifecycleAttemptRecord>>
   takeLifecycleLease(
@@ -64,7 +68,7 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
     listLifecycleChanges: (input, target) => {
       const query = new URLSearchParams({
         projectId: input.projectId,
-        limit: String(input.limit),
+        limit: String(LIFECYCLE_CHANGES_PAGE_LIMIT),
       })
       if (input.taskKey) query.set('taskKey', input.taskKey)
       if (input.after) query.set('after', input.after)
@@ -73,7 +77,7 @@ export function recordLifecycleClient(request: RecordClientRequest): RecordLifec
     getLifecycleChange: (id, target) =>
       request(`/v1/lifecycle/changes/${encodeURIComponent(id)}`, destination(target)),
     listLifecycleAttempts: (input, target) => {
-      const query = new URLSearchParams({ limit: String(input.limit) })
+      const query = new URLSearchParams({ limit: String(LIFECYCLE_ATTEMPTS_PAGE_LIMIT) })
       if (input.after) query.set('after', input.after)
       return request(
         `/v1/lifecycle/changes/${encodeURIComponent(input.changeId)}/attempts?${query}`,

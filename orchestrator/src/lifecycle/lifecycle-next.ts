@@ -1,17 +1,29 @@
 // concern: lifecycle-next
 /** Pure lifecycle transition policy over one change and its append-only attempt log. */
 
-import {
-  LIFECYCLE_STAGE_CLASS,
-  LIFECYCLE_STAGES,
-  type LifecycleStage,
-} from '../../../shared/lifecycle-stages.ts'
+import { LIFECYCLE_STAGES, type LifecycleStage } from '../../../shared/lifecycle-stages.ts'
 import type { LifecycleAttemptRecord, LifecycleChangeRecord } from '../record/record-lifecycle.ts'
 
 type LifecycleRuling = {
   stage: LifecycleStage
   attempt: number
   choice: 'retry' | 'compensate' | 'resume'
+}
+const LIFECYCLE_STAGE_CLASSES = ['compensable', 'pivot', 'forward'] as const
+type LifecycleStageClass = (typeof LIFECYCLE_STAGE_CLASSES)[number]
+const LIFECYCLE_STAGE_CLASS: Readonly<Record<LifecycleStage, LifecycleStageClass>> = {
+  open: 'compensable',
+  plan: 'compensable',
+  provision: 'compensable',
+  implement: 'compensable',
+  review: 'compensable',
+  gate: 'compensable',
+  'pull request': 'compensable',
+  land: 'pivot',
+  release: 'forward',
+  update: 'forward',
+  clean: 'forward',
+  close: 'forward',
 }
 export type LifecycleFacts = {
   now: string

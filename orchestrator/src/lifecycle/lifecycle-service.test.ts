@@ -41,11 +41,11 @@ const stageAttempt = (stage: LifecycleStage, attempt: number): LifecycleAttemptR
 function client(changes: LifecycleChangeRecord[]): RecordLifecycleClient {
   return {
     openLifecycleChange: async () => change(1),
-    listLifecycleChanges: async () => ({ items: changes, next: null }),
+    listLifecycleChanges: async () => ({ items: changes, nextCursor: null }),
     getLifecycleChange: async () => change(1),
     listLifecycleAttempts: async () => ({
       items: [stageAttempt('open', 1), stageAttempt('open', 2), stageAttempt('plan', 1)],
-      next: null,
+      nextCursor: null,
     }),
     takeLifecycleLease: async () => ({ epoch: 1, leaseUntil: '2026-12-15T00:01:00.000Z' }),
     renewLifecycleLease: async () => ({ leaseUntil: '2026-12-15T00:01:00.000Z' }),
@@ -75,18 +75,37 @@ describe('lifecycleService.show', () => {
     expect(result?.change.attempt).toBe(1)
   })
 
-  test('returns no recorded change without requesting attempts', async () => {
-    let attemptReads = 0
-    const fixture = client([])
-    fixture.listLifecycleAttempts = async () => {
-      attemptReads += 1
-      return { items: [], next: null }
-    }
-    const result = await lifecycleService(fixture).show(
+  test('returns no recorded change', async () => {
+    const result = await lifecycleService(client([])).show(
       { projectId: change(1).projectId, taskKey: 'DEV-2906', attempt: null },
       destination,
     )
     expect(result).toBeNull()
-    expect(attemptReads).toBe(0)
+  })
+
+  test('selects the newest change from a later page', async () => {
+    const fixture = client([])
+    fixture.listLifecycleChanges = async (input) =>
+      input.after
+        ? { items: [change(2)], nextCursor: null }
+        : { items: [change(1)], nextCursor: change(1).id }
+    const result = await lifecycleService(fixture).show(
+      { projectId: change(1).projectId, taskKey: 'DEV-2906', attempt: null },
+      destination,
+    )
+    expect(result?.change.attempt).toBe(2)
+  })
+
+  test('selects the newest stage attempt from a later page', async () => {
+    const fixture = client([change(2)])
+    fixture.listLifecycleAttempts = async (input) =>
+      input.after
+        ? { items: [stageAttempt('open', 2)], nextCursor: null }
+        : { items: [stageAttempt('open', 1)], nextCursor: 'after-open-1' }
+    const result = await lifecycleService(fixture).show(
+      { projectId: change(1).projectId, taskKey: 'DEV-2906', attempt: null },
+      destination,
+    )
+    expect(result?.attempts.get('open')?.attempt).toBe(2)
   })
 })

@@ -5,7 +5,7 @@ import type { Command } from 'commander'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { LIFECYCLE_STAGES } from '../../../shared/lifecycle-stages.ts'
 import { projectRecordIdentityRefusal, runtimeConfigProject } from '../config-store/runtime.ts'
-import { lifecycleService } from '../lifecycle/lifecycle-service.ts'
+import { type LifecycleShowResult, lifecycleService } from '../lifecycle/lifecycle-service.ts'
 import { projectAt } from '../project/projects.ts'
 import { recordApiClient } from '../record/record-api-client.ts'
 import { log } from './support.ts'
@@ -17,8 +17,8 @@ type ChangeShowPorts = {
 }
 
 function changeView(
-  change: NonNullable<Awaited<ReturnType<ChangeShowPorts['service']['show']>>>['change'],
-  latest: NonNullable<Awaited<ReturnType<ChangeShowPorts['service']['show']>>>['attempts'],
+  change: NonNullable<LifecycleShowResult>['change'],
+  latest: NonNullable<LifecycleShowResult>['attempts'],
 ) {
   return {
     projectId: change.projectId,

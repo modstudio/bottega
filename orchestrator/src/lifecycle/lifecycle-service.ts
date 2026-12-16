@@ -10,6 +10,19 @@ export type LifecycleShowResult = {
   attempts: ReadonlyMap<LifecycleAttemptRecord['stage'], LifecycleAttemptRecord>
 } | null
 
+async function readAll<T>(
+  read: (after?: string) => Promise<{ items: T[]; nextCursor: string | null }>,
+): Promise<T[]> {
+  const items: T[] = []
+  let after: string | undefined
+  do {
+    const page = await read(after)
+    items.push(...page.items)
+    after = page.nextCursor ?? undefined
+  } while (after)
+  return items
+}
+
 export function lifecycleService(client: RecordLifecycleClient) {
   return {
     open: client.openLifecycleChange,
@@ -25,22 +38,23 @@ export function lifecycleService(client: RecordLifecycleClient) {
       input: { projectId: string; taskKey: string; attempt: number | null },
       destination: Parameters<RecordLifecycleClient['listLifecycleChanges']>[1],
     ): Promise<LifecycleShowResult> {
-      const page = await client.listLifecycleChanges(
-        { projectId: input.projectId, taskKey: input.taskKey, limit: 100 },
-        destination,
+      const changes = await readAll((after) =>
+        client.listLifecycleChanges(
+          { projectId: input.projectId, taskKey: input.taskKey, after },
+          destination,
+        ),
       )
       const change = input.attempt
-        ? page.items.find((item) => item.attempt === input.attempt)
-        : page.items.reduce<LifecycleChangeRecord | undefined>(
+        ? changes.find((item) => item.attempt === input.attempt)
+        : changes.reduce<LifecycleChangeRecord | undefined>(
             (latest, item) => (!latest || item.attempt > latest.attempt ? item : latest),
             undefined,
           )
       if (!change) return null
-      const attempts = await client.listLifecycleAttempts(
-        { changeId: change.id, limit: 100 },
-        destination,
+      const attempts = await readAll((after) =>
+        client.listLifecycleAttempts({ changeId: change.id, after }, destination),
       )
-      return { change, attempts: latestAttemptByStage(attempts.items) }
+      return { change, attempts: latestAttemptByStage(attempts) }
     },
   }
 }
