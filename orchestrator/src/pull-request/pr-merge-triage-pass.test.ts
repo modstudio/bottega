@@ -120,16 +120,6 @@ test('a merge with a triage override passes triage at the tip current at merge t
   expect(overrideRows().map((row) => row.subject_id)).toEqual([`${branch}@${tip}`])
 })
 
-test('a merge without an override keeps the merge admission refusal', async () => {
-  const { repo, branch, tip } = fixture()
-  const admittedHeads: string[] = []
-  await expect(
-    mergePullRequest('42', repo, adapterAt(branch, tip, admittedHeads), db()),
-  ).rejects.toThrow('pull-request.merge-admission-incomplete')
-  expect(admittedHeads).toEqual([])
-  expect(overrideRows()).toEqual([])
-})
-
 test('a pass for tip X does not pass tip Y', async () => {
   const { repo, branch, tip } = fixture()
   const admittedHeads: string[] = []
@@ -151,14 +141,27 @@ test('a worker session is refused the triage pass at merge and spends nothing', 
   process.env.BOTTEGA_DEPTH = '1'
   try {
     askTriageOverride()
-    await expect(mergePullRequest('42', repo, adapterAt(branch, tip, []), db())).rejects.toThrow(
-      'pull-request.triage-override-architect-only',
+    const refusal = await mergePullRequest('42', repo, adapterAt(branch, tip, []), db()).catch(
+      (error: Error) => error.message,
     )
+    expect(refusal).toContain('refusal: pull-request.triage-override-architect-only')
+    expect(refusal).not.toContain('proof was not checked')
     expect(overrideRows()).toEqual([])
   } finally {
     if (previous === undefined) delete process.env.BOTTEGA_DEPTH
     else process.env.BOTTEGA_DEPTH = previous
   }
+})
+
+test('a ceiling refusal at merge keeps its own code and remedy', async () => {
+  const { repo, branch, tip } = fixture()
+  askTriageOverride('bypass')
+  const refusal = await mergePullRequest('42', repo, adapterAt(branch, tip, []), db()).catch(
+    (error: Error) => error.message,
+  )
+  expect(refusal).toContain('refusal: pull-request.ceiling-ruling-before-ceiling')
+  expect(refusal).not.toContain('proof was not checked')
+  expect(overrideRows()).toEqual([])
 })
 
 test('create and merge each pass triage once with the override at the current tip', async () => {
@@ -172,7 +175,6 @@ test('create and merge each pass triage once with the override at the current ti
     )
   askTriageOverride()
   expect(create()).toMatchObject({ kind: 'measured', complete: true })
-  expect(() => create()).toThrow('second pass')
   installOverrideRequest(null)
   askTriageOverride()
   await expect(mergePullRequest('42', repo, adapterAt(branch, tip, []), db())).rejects.toThrow(

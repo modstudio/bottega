@@ -478,9 +478,14 @@ function throwMergeOperationError(
   throw input.fallback(message)
 }
 
+/** True when the message is a rendered refusal that already names its own code and remedy. */
+function carriesRefusalCode(message: string): boolean {
+  return /^refusal: [a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/m.test(message)
+}
+
 function refuseUncaughtMergeError(cause: unknown, input: MergeErrorContext): never {
   const message = cause instanceof Error ? cause.message : String(cause)
-  if (message.startsWith('refusing merge:')) throw cause
+  if (message.startsWith('refusing merge:') || carriesRefusalCode(message)) throw cause
   throwMergeOperationError(cause, {
     ...input,
     fallback: (error) =>

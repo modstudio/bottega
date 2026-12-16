@@ -33,6 +33,14 @@ const NON_HOOK_PASSABLE_CODES = [
   'release.migration-set-unreadable',
 ] as const
 
+/** The passable codes whose pass is carried on the verb that raises it, never recorded ahead as a grant. */
+const VERB_ONLY_PASSABLE_CODES: ReadonlySet<string> = new Set(['pull-request.triage-incomplete'])
+
+/** Whether a pass of this code is carried on the verb that raises it rather than granted ahead. */
+export function isVerbOnlyPassableCode(code: string): boolean {
+  return VERB_ONLY_PASSABLE_CODES.has(code)
+}
+
 /** A hook refusal code; the registry in `shared/hook-refusals.json` is the only list of them. */
 export type HookRefusalCode = `hook.${string}`
 

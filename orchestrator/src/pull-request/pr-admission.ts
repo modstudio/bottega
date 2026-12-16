@@ -264,7 +264,7 @@ export function funnelRefusal(condition: string, verdict: ReviewFunnelVerdict): 
   )
 }
 
-/** The one admission evaluation used by create, merge, and pre-push. */
+/** Evaluates admission for create, merge and pre-push without the triage pass; `admitChange` is the sequence that carries the pass. */
 function admissionDecisionWithPolicy(
   change: PullRequestChange,
   database: Database,
@@ -287,6 +287,7 @@ function admissionDecisionWithPolicy(
   return { kind: 'measured', ...decision, verdict, triage }
 }
 
+/** `admissionDecisionWithPolicy` under the active review funnel policy, without the triage pass. */
 export async function admissionDecision(
   change: PullRequestChange,
   database: Database,
@@ -442,7 +443,7 @@ export function passTriageRefusalForChange(
 }
 
 /**
- * The one admission sequence a pull request passes through: the triage decision, the funnel verdict,
+ * The admission sequence a pull request passes through: the triage decision, the funnel verdict,
  * the triage pass the command carries, then the admission decision. `pr create` and `pr merge` both
  * call it, so an override that passes triage at create passes it at merge for the tip current then.
  * Runs inside the caller's write transaction because a pass records and spends a row.

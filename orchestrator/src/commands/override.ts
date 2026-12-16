@@ -149,7 +149,7 @@ function registerGrant(family: Command): void {
       'after',
       `\nUse it when a refusal reached a caller with no command line (a hook or an MCP tool) and the refusal does not apply: put the entry flags before the verb, ` +
         `and the next refusal of that code for that subject passes once, whoever retries it. A code whose Override rule is ask needs --ruling <question id>; one whose rule is deny cannot be passed.\n` +
-        `It refuses a code that is not a passable refusal, ` +
+        `It refuses a code that is not a passable refusal, a code whose pass rides the verb that raises it (pull-request.triage-incomplete: pass it with --override on pr create or pr merge), ` +
         `and a call without ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: '<code>', followedBy: 'before it' })}, whose refusal names that form.\n` +
         `Example: ${renderOverrideEntry({ bin: PLATFORM_SLUG, code: 'hook.main-checkout-guard', reason: '"release from main"', followedBy: 'override grant' })} ` +
         `--code hook.main-checkout-guard --subject-kind checkout --subject-id /repo`,

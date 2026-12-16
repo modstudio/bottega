@@ -18,11 +18,9 @@ import { recordRequestedPass } from './refusal-override-pass.ts'
 import {
   type HookRefusalCode,
   isPassableRefusalCode,
+  isVerbOnlyPassableCode,
   type PassableRefusalCode,
 } from './refusal-override-policy.ts'
-
-/** A passable code whose pass is carried on the verb that raises it, never recorded ahead as a grant. */
-const VERB_ONLY_CODE = 'pull-request.triage-incomplete'
 
 export type GrantRequest = { code: string; subjectKind: string; subjectId: string }
 
@@ -63,7 +61,7 @@ function hookRefusal(
 
 /** Names why a request cannot be granted, or null when it is a passable code with a subject the refusal can name. */
 function grantRequestRefusal(request: GrantRequest): Refusal | null {
-  if (request.code === VERB_ONLY_CODE) return notPassableRefusal(request.code, undefined, true)
+  if (isVerbOnlyPassableCode(request.code)) return notPassableRefusal(request.code, undefined, true)
   const entry = HOOK_REFUSALS.find((candidate) => candidate.code === request.code)
   if (!entry) return isPassableRefusalCode(request.code) ? null : notPassableRefusal(request.code)
   if (hasGrantForm(entry) && entry.subjectKind !== request.subjectKind)
