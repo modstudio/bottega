@@ -245,13 +245,9 @@ export const SYNCED_SOURCE_DECLARATIONS: SyncedSources = {
       'renewLifecycleLease',
       'takeLifecycleLease',
       'writeLifecycleAttempt',
+      'writeLifecycleResourceIntent',
+      'writeLifecycleResourceObservation',
     ],
-  ),
-  ...writeEntries(
-    'orchestrator',
-    'recordApiClient',
-    ['lifecycle_change', 'lifecycle_resource'],
-    ['writeLifecycleResourceIntent', 'writeLifecycleResourceObservation'],
   ),
   ...writeEntries(
     'orchestrator',

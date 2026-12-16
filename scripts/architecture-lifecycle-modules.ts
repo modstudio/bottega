@@ -6,6 +6,7 @@ export const lifecycleModules: ArchitectureModule[] = [
     allowed: [
       'orchestrator/src/branch/create-time-settlement.ts',
       'orchestrator/src/database/db.ts',
+      'orchestrator/src/dispatch/dispatch-preflight.ts',
       'orchestrator/src/git/checkout-identity.ts',
       'orchestrator/src/git/git-environment.ts',
       'orchestrator/src/lifecycle/change-tree-base.ts',
@@ -45,11 +46,16 @@ export const lifecycleModules: ArchitectureModule[] = [
   },
   {
     file: 'orchestrator/src/lifecycle/lifecycle-next.ts',
-    allowed: ['shared/lifecycle-stages.ts', 'orchestrator/src/record/record-lifecycle.ts'],
+    allowed: [
+      'shared/lifecycle-contract.ts',
+      'shared/lifecycle-stages.ts',
+      'orchestrator/src/record/record-lifecycle.ts',
+    ],
   },
   {
     file: 'orchestrator/src/lifecycle/lifecycle-service.ts',
     allowed: [
+      'shared/lifecycle-contract.ts',
       'orchestrator/src/record/record-api-client-lifecycle.ts',
       'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/lifecycle/lifecycle-next.ts',

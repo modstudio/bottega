@@ -186,8 +186,24 @@ export function latestCursorImplementBranch(
   )
 }
 
-const requestedChangeBinding = (change: string | null | undefined): string | null =>
-  change?.trim() || null
+function suppliedCursorArguments(
+  row: TaskFlowStageCursorRow,
+  stored: Record<string, string>,
+  input: { branch?: string | null; worktree?: string | null },
+  database: Database,
+):
+  | { supplied: Record<string, string> }
+  | { refusal: Extract<CursorArgumentBindingResult, { action: 'refused' }> } {
+  const declared = declaredCursorArguments(row, database)
+  const supplied: Record<string, string> = {}
+  if (declared.has('worktree') && input.worktree?.trim()) supplied.worktree = input.worktree
+  if (declared.has('branch')) {
+    const branch = discoveredBranchBinding(row, stored, input.branch, database)
+    if (branch.refusal) return { refusal: branch.refusal }
+    if (branch.branch) supplied.branch = branch.branch
+  }
+  return { supplied }
+}
 
 /** Merge lifecycle-discovered arguments and persist them through the task-flow stage-update port. */
 export async function bindCursorArguments(
@@ -205,9 +221,8 @@ export async function bindCursorArguments(
   if (!row) return { action: 'unbound' }
   try {
     const stored = JSON.parse(row.args) as Record<string, string>
-    const change = requestedChangeBinding(input.change)
-    if (change) {
-      const rebound = changeBoundCursorArguments(stored, change)
+    if (input.change?.trim()) {
+      const rebound = changeBoundCursorArguments(stored, input.change.trim())
       if (JSON.stringify(rebound) === JSON.stringify(stored)) return { action: 'no-op' }
       const payload: TaskFlowIntentInput<'stage-update'> = {
         requestId: taskFlowRequestId('stage-update', [row.record_id, String(row.revision)]),
@@ -231,15 +246,9 @@ export async function bindCursorArguments(
       )
       return { action: 'updated' }
     }
-    const declared = declaredCursorArguments(row, database)
-    const supplied: Record<string, string> = {}
-    if (declared.has('worktree') && input.worktree?.trim()) supplied.worktree = input.worktree
-
-    if (declared.has('branch')) {
-      const branch = discoveredBranchBinding(row, stored, input.branch, database)
-      if (branch.refusal) return branch.refusal
-      if (branch.branch) supplied.branch = branch.branch
-    }
+    const suppliedResult = suppliedCursorArguments(row, stored, input, database)
+    if ('refusal' in suppliedResult) return suppliedResult.refusal
+    const { supplied } = suppliedResult
 
     if (Object.keys(supplied).length === 0) return { action: 'no-op' }
     const resolved = resolveCursorArguments(row, supplied, database)

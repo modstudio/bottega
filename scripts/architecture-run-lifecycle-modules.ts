@@ -405,7 +405,6 @@ export const runLifecycleModules: ArchitectureModule[] = [
     '../contract/contract.ts',
     '../database/db.ts',
     '../database/review-lens-input-artifact.ts',
-    '../dispatch/dispatch-preflight.ts',
     '../events.ts',
     '../jobs/jobs.ts',
     '../route/failover.ts',

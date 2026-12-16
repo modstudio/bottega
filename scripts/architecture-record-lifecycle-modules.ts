@@ -5,6 +5,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
     file: 'orchestrator/src/record/record-lifecycle.ts',
     allowed: [
       'bun',
+      'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
       'shared/record/jsonb-sql.ts',
       'shared/record/schema.ts',
@@ -19,6 +20,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
       'hono',
       'zod',
       'shared/brand.ts',
+      'shared/lifecycle-contract.ts',
       'shared/lifecycle-stages.ts',
       'shared/record-paging-contract.ts',
       'orchestrator/src/record/record-auth.ts',
@@ -29,6 +31,7 @@ export const recordLifecycleModules: ArchitectureModule[] = [
   {
     file: 'orchestrator/src/record/record-api-client-lifecycle.ts',
     allowed: [
+      'shared/lifecycle-contract.ts',
       'shared/record-paging-contract.ts',
       'orchestrator/src/record/record-lifecycle.ts',
       'orchestrator/src/record/record-api-client-paths.ts',

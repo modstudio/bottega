@@ -21,6 +21,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/workflow-class-audit-command.ts', [
     '../cli/args.ts',
     '../database/db.ts',
+    '../project/project-read.ts',
     '../mcp/hub-notes.ts',
     './workflow-class-audit.ts',
     './workflow-commands.ts',
@@ -40,6 +41,7 @@ export const workflowCommandModules: WorkflowCommandModule[] = [
   module('orchestrator/src/workflow/workflow-child-queue.ts', [
     '../../../shared/brand.ts',
     './workflow-cursor-format.ts',
+    './workflow-cursor-binding.ts',
     './workflow-task-tree.ts',
   ]),
   module('orchestrator/src/workflow/workflow-child-facts.ts', [

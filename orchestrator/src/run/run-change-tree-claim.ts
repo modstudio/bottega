@@ -3,6 +3,7 @@
 
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db, sessionId, tryWriteContention } from '../database/db.ts'
+import { namesRecordedRunTree } from '../dispatch/dispatch-preflight.ts'
 import { realpathOrSpelled } from '../git/checkout-identity.ts'
 import { worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { changeTreeBaseDecision, resolveChangeTreeBase } from '../lifecycle/change-tree-base.ts'
@@ -19,6 +20,7 @@ import {
   type CarriedWorkingState,
   carryWorkingState,
   resolveBase,
+  shouldAssertCallerAncestry,
 } from '../worktree/worktree-caller.ts'
 import {
   addChangeWorktreeUnlocked,
@@ -37,13 +39,73 @@ import type { RunResumeOptions } from './run-resume-options.ts'
 
 type ChangeTreeState = { worktree: Worktree | null }
 
+export const changeTreeClaimProject = (
+  writesJob: boolean,
+  project: Project | null,
+): Project | null =>
+  writesJob && project?.settings.worktree?.create_through_change ? project : null
+
+export async function chooseRunTree<T>(
+  project: Project | null,
+  launchKey: string | null,
+  createChange: (project: Project, launchKey: string) => Promise<T>,
+  createLegacy: () => T,
+): Promise<T> {
+  if (!project) return createLegacy()
+  if (!launchKey) throw new Error('change-owned worktree creation requires a task key')
+  return createChange(project, launchKey)
+}
+
+const firstDefined = (values: readonly (string | undefined)[]): string | undefined =>
+  values.find((value) => value !== undefined)
+
+export function changeTreeOptions(
+  resume: { baseRef?: string; existingBranch?: string; existingBranchTip?: string },
+  review: { commit: string } | null,
+  options: { base?: string },
+  taskBranch: { branch: string; tip: string } | null,
+): { explicitBase?: string; existingBranch: boolean } {
+  const explicitBase = firstDefined([
+    resume.baseRef,
+    review?.commit,
+    options.base,
+    resume.existingBranchTip,
+    taskBranch?.tip,
+  ])
+  return {
+    ...(explicitBase !== undefined ? { explicitBase } : {}),
+    existingBranch: firstDefined([resume.existingBranch, taskBranch?.branch]) !== undefined,
+  }
+}
+
+function shouldAssertClaimedRunTreeAncestry(input: {
+  options: { carry?: boolean; cwd?: string; base?: string; resume?: RunResumeOptions }
+  resumePlan: RunResumeOptions['treePlan']
+  resolvedTaskBranch: unknown
+  reviewTarget: unknown
+  callerCwd: string
+}): boolean {
+  return (
+    shouldAssertCallerAncestry(Boolean(input.options.carry), Boolean(input.resumePlan)) &&
+    !input.resolvedTaskBranch &&
+    (!input.reviewTarget || Boolean(input.options.carry)) &&
+    !namesRecordedRunTree({
+      cwd: input.callerCwd,
+      explicitCwd: input.options.cwd !== undefined,
+      base: input.options.base,
+      resume: input.options.resume,
+    })
+  )
+}
+
 export function finishClaimedRunTree(input: {
   created: Worktree
   resumePlan: RunResumeOptions['treePlan']
   runId: string
   callerCwd: string
-  carry: boolean
-  assertAncestry: boolean
+  options: { carry?: boolean; cwd?: string; base?: string; resume?: RunResumeOptions }
+  resolvedTaskBranch: unknown
+  reviewTarget: unknown
 }): { worktree: Worktree; carried: CarriedWorkingState } {
   const restored = restoreResumeIfNeeded(input.created, input.resumePlan, input.runId)
   const current = db().query('SELECT status FROM run WHERE record_id=?').get(input.runId) as {
@@ -60,11 +122,11 @@ export function finishClaimedRunTree(input: {
     )
   }
   try {
-    if (input.assertAncestry) assertCallerAncestry(input.callerCwd, restored)
+    if (shouldAssertClaimedRunTreeAncestry(input)) assertCallerAncestry(input.callerCwd, restored)
     return {
       worktree: restored,
       carried:
-        input.carry && !input.resumePlan
+        input.options.carry && !input.resumePlan
           ? carryWorkingState(input.callerCwd, restored)
           : { base: restored.base, tracked: [], untracked: [] },
     }
