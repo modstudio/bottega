@@ -295,10 +295,7 @@ test('session brief stores an ordinary validated open brief marked as written wi
       currentTask: 'DEV-2851',
     },
   }
-  const attachmentTokens = Array.from(
-    { length: 5 },
-    () => `attached-text:${newRecordId()}`,
-  )
+  const attachmentTokens = Array.from({ length: 5 }, () => `attached-text:${newRecordId()}`)
   const inputs: SessionBriefInputs = {
     session: open,
     cursors: [

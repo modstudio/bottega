@@ -60,9 +60,7 @@ test('the shared deadline aborts a hung writer and reports fake-clock elapsed ti
             () => {
               stopped = true
               reject(
-                new Error(
-                  `brief run stopped\nremedy: retry ${PLATFORM_SLUG} session brief hung`,
-                ),
+                new Error(`brief run stopped\nremedy: retry ${PLATFORM_SLUG} session brief hung`),
               )
             },
             { once: true },

@@ -40,6 +40,7 @@ export const sessionContextModules: SessionContextModule[] = [
     '../run/run-process.ts',
     '../run/run-stop.ts',
     '../run/shared-git-config-run.ts',
+    '../workflow/workflow-text.ts',
     './context-review-decision.ts',
     './context-review.ts',
     '../metric/transcript-reader.ts',
