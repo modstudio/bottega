@@ -230,7 +230,27 @@ test('an unresolvable bound change reports missing handles and the change remedy
       async () => null,
     ),
   ).rejects.toThrow(
-    `missing required arguments: branch, worktree\nbound change change-2925 has no tree resource; run ${PLATFORM_SLUG} change show DEV-2925`,
+    `missing required arguments: branch, worktree\nbound change change-2925 has no tree resource; read its recorded remedy with ${PLATFORM_SLUG} change show DEV-2925`,
+  )
+  await expect(
+    getWorkflowStepWithCursor(
+      slug,
+      'fixture',
+      'frame',
+      { key: 'DEV-2925' },
+      'default',
+      { session: context.session, taskRecordId: 'task-DEV-2925' },
+      d,
+      live,
+      row.id,
+      undefined,
+      undefined,
+      async () => {
+        throw new Error('hosted record unavailable')
+      },
+    ),
+  ).rejects.toThrow(
+    `missing required arguments: branch, worktree\nbound change change-2925 could not be read from the hosted record; run ${PLATFORM_SLUG} record doctor, then retry`,
   )
 })
 

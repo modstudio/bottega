@@ -7,16 +7,35 @@ import { foreignCursorOwner } from './workflow-cursor-transition.ts'
 
 export const WORKFLOW_CURSOR_QUESTION_SUMMARY_CHARS = 120
 export const workflowCursorListCommand = `${PLATFORM_SLUG} workflow cursors`
-export const workflowChangeShowCommand = (key: string): string =>
+const workflowChangeShowCommand = (key: string): string =>
   `${PLATFORM_SLUG} change show ${key}`
+export type CursorChangeBinding = {
+  boundChange: string | null
+  treeState: 'resolved' | 'absent' | 'unseen'
+}
 
-export function boundChangeTreeLine(
-  binding: { boundChange: string | null; missingTree: boolean } | undefined,
+export function boundChangeTreeRemedy(
+  binding: CursorChangeBinding | undefined,
   key: string | undefined,
 ): string {
-  return binding?.missingTree
-    ? `\nbound change ${binding.boundChange} has no tree resource; run ${workflowChangeShowCommand(key ?? '<task-key>')}`
-    : ''
+  if (!binding?.boundChange || binding.treeState === 'resolved') return ''
+  return binding.treeState === 'absent'
+    ? `bound change ${binding.boundChange} has no tree resource; read its recorded remedy with ${workflowChangeShowCommand(key ?? '<task-key>')}`
+    : `bound change ${binding.boundChange} could not be read from the hosted record; run ${PLATFORM_SLUG} record doctor, then retry`
+}
+
+export function boundChangeTreeLine(
+  binding: CursorChangeBinding | undefined,
+  key: string | undefined,
+): string {
+  const remedy = boundChangeTreeRemedy(binding, key)
+  return remedy ? `\n${remedy}` : ''
+}
+
+export function userSuppliedWorkflowArguments(
+  args: Record<string, string>,
+): Record<string, string> {
+  return Object.fromEntries(Object.entries(args).filter(([name]) => name !== 'change'))
 }
 
 export const workflowCursorNumberOption = (cursor: number | '<n>'): string => ` --cursor ${cursor}`
@@ -75,7 +94,7 @@ export function workflowCursorComposeCommand(row: {
     row.workflow_slug,
     row.project,
     row.mode_slug,
-    JSON.parse(row.args) as Record<string, string>,
+    userSuppliedWorkflowArguments(JSON.parse(row.args) as Record<string, string>),
   )
 }
 

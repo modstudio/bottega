@@ -17,6 +17,7 @@ import {
 } from './workflow-cursor.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { cursorName } from './workflow-cursor-format.ts'
+import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import { ruleWorkflow } from './workflow-cursor-ruling.ts'
 import {
   type SelectableCursorRow,
@@ -284,6 +285,7 @@ export async function selectAndNextWorkflowStep(
   selfRuling?: WorkflowSelfRulingInput,
   outcome?: string,
   live?: LiveCursorAutonomy,
+  resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<string> {
   const key = workflowKeyOf(callArgs)
   const row = (await selectWorkflowCursorForClose(
@@ -310,6 +312,7 @@ export async function selectAndNextWorkflowStep(
       selfRuling,
       outcome,
       live,
+      resolveChange,
     )
   ).text
 }

@@ -16,10 +16,9 @@ import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
 import { renderWorkflowCursorLine, workflowCursorListCommand } from './workflow-cursor-format.ts'
 import { workflowCursorProjectScope } from './workflow-cursor-selection.ts'
 import {
-  expandChangeBoundArguments,
   expandedCursorArguments,
-  type WorkflowChangeTreeResolver,
-} from './workflow-cursor-worktrees.ts'
+} from './workflow-cursor-change-arguments.ts'
+import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import { openObligationFromRow } from './workflow-obligation-floor.ts'
 import { composeWorkflow } from './workflows.ts'
 
@@ -85,23 +84,17 @@ async function listedCursorArguments(
     catalogueVersionRecordId: row.catalogue_version_record_id,
   }
   const stored = JSON.parse(row.args)
-  const preliminary = composeWorkflow(
-    row.workflow_slug,
-    row.project,
-    row.mode_slug,
-    expandChangeBoundArguments(stored, { branch: null, worktree: null }, new Set()),
-    d,
-    selection,
-    cursorAutonomy(row),
-  )
-  const expanded = await expandedCursorArguments(
+  const expanded = await expandedCursorArguments({
     stored,
-    row.project,
-    new Set(preliminary.declaredArguments.map(({ name }) => name)),
-    d,
+    workflow: row.workflow_slug,
+    project: row.project,
+    mode: row.mode_slug,
+    database: d,
+    selection,
+    autonomy: cursorAutonomy(row),
     resolveChange,
-  )
-  return { args: expanded.args, selection }
+  })
+  return { expanded, selection }
 }
 
 export async function listWorkflowCursors(
@@ -158,10 +151,11 @@ export async function listWorkflowCursors(
             row.workflow_slug,
             row.project,
             row.mode_slug,
-            expanded!.args,
+            expanded!.expanded.args,
             d,
             expanded!.selection,
             cursorAutonomy(row),
+            expanded!.expanded,
           )
       const summary = summaries.get(row.record_id)
       if (!closed && !summary)

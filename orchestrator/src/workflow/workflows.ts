@@ -27,7 +27,7 @@ import { missingWorkflowArguments, refuseUnknownWorkflowArgument } from './workf
 import { assertAutonomyCoverage } from './workflow-autonomy-coverage.ts'
 import { autonomyNoticeOutput } from './workflow-autonomy-output.ts'
 import { BUILT_IN_WORKFLOW_AUTHOR } from './workflow-built-ins.ts'
-import { boundChangeTreeLine } from './workflow-cursor-format.ts'
+import { boundChangeTreeLine, type CursorChangeBinding } from './workflow-cursor-format.ts'
 import type { WorkflowDefinition, WorkflowMode, WorkflowModeStep } from './workflow-definition.ts'
 import { workflowHostedSpace } from './workflow-hosted-space.ts'
 import {
@@ -797,6 +797,7 @@ export function composeWorkflow(
   d: Database = db(),
   selection: WorkflowSelection = {},
   autonomy?: WorkflowAutonomyResolution,
+  cursorBinding?: CursorChangeBinding,
 ) {
   const spaceId = workflowReadSpaceFor(d, projectName)
   const row = selectWorkflowVersion(selection, d, () =>
@@ -841,6 +842,7 @@ export function composeWorkflow(
     effectiveAutonomy,
     workflowCompositionFactExtras,
     mergedChangeSources(d),
+    cursorBinding,
   )
   const values: Record<string, unknown> = { project: projectName, ...args, ...facts }
   return {
@@ -879,6 +881,7 @@ export function composeWorkflow(
     },
     facts,
     needs,
+    cursorBinding,
     rulings: effectiveAutonomy.rulings,
     ...autonomyNoticeOutput(autonomy, projectName),
   }
@@ -917,7 +920,7 @@ export function getWorkflowStep(
   d: Database = db(),
   selection: WorkflowSelection = {},
   autonomy?: WorkflowAutonomyResolution,
-  cursorBinding?: { boundChange: string | null; missingTree: boolean },
+  cursorBinding?: CursorChangeBinding,
 ) {
   const spaceId = workflowReadSpaceFor(d, projectName)
   const row = selectWorkflowVersion(selection, d, () =>
@@ -937,9 +940,11 @@ export function getWorkflowStep(
     throw new Error(`workflow "${slug}" has no mode "${selection.mode}"`)
   if (!referenced || !step) throw new Error(`workflow "${slug}" has no step "${stepSlug}"`)
   refuseMissingWorkflowStepArguments(
-    definition,
-    selectedMode ? [selectedMode.mode] : containingModes.map(({ mode }) => mode),
-    args,
+    missingWorkflowArguments(
+      definition,
+      selectedMode ? [selectedMode.mode] : containingModes.map(({ mode }) => mode),
+      args,
+    ),
     boundChangeTreeLine(cursorBinding, args.key),
   )
   const project = projectByName(projectName, d)
@@ -960,7 +965,7 @@ export function getWorkflowStep(
     effectiveAutonomy,
     [],
     mergedChangeSources(d),
-    cursorBinding?.boundChange ?? undefined,
+    cursorBinding,
   )
   const values: Record<string, unknown> = { project: projectName, ...args, ...facts }
   const keylessTrackerActionPaths = new Set<string>()

@@ -23,7 +23,11 @@ import {
 } from '../release/ship-to-reach.ts'
 import type { WorkflowAutonomyResolution } from './autonomy.ts'
 import { checkoutLanding } from './workflow-checkout-landing.ts'
-import { workflowChangeShowCommand, workflowCursorResetRemedy } from './workflow-cursor-format.ts'
+import {
+  boundChangeTreeRemedy,
+  type CursorChangeBinding,
+  workflowCursorResetRemedy,
+} from './workflow-cursor-format.ts'
 
 export type WorkflowFactProject = Pick<Project, 'name' | 'stack' | 'settings'>
 
@@ -120,14 +124,14 @@ function mergedChangeFor(
   branch: string | undefined,
   needed: boolean,
   sources: MergedChangeSources,
-  boundChange?: string,
+  cursorBinding?: CursorChangeBinding,
   taskKey?: string,
 ): { changedPaths: readonly string[] } | undefined {
   if (!needed) return undefined
   if (!branch)
     throw new Error(
-      boundChange
-        ? `cannot establish the merged change: bound change ${boundChange} has no tree resource; run ${workflowChangeShowCommand(taskKey ?? '<task-key>')}`
+      cursorBinding?.boundChange
+        ? `cannot establish the merged change: ${boundChangeTreeRemedy(cursorBinding, taskKey)}`
         : 'cannot establish the merged change: this step needs the branch argument; cleared by: passing --arg branch=<branch> to the workflow',
     )
   const mergeCommit = sources.landing(project, branch)
@@ -156,7 +160,7 @@ function shipToFact(
   autonomy: WorkflowAutonomyResolution,
   projectFacts: Record<string, unknown>,
   sources: MergedChangeSources,
-  boundChange?: string,
+  cursorBinding?: CursorChangeBinding,
 ) {
   if (!needs.includes('ship-to')) return {}
   if (!autonomy.shipTo) {
@@ -182,7 +186,7 @@ function shipToFact(
     args.branch,
     needsMergedChange,
     sources,
-    boundChange,
+    cursorBinding,
     args.key,
   )
   const decision = decideShipToReach(autonomy.shipTo.value, reachableRungs, args.depth, merge)
@@ -219,7 +223,7 @@ export function resolveWorkflowProjectFacts(
   autonomy: WorkflowAutonomyResolution,
   extras: readonly InjectionSource[],
   sources: MergedChangeSources,
-  boundChange?: string,
+  cursorBinding?: CursorChangeBinding,
 ) {
   const { resolved, facts: projectFacts } = resolveDeclaredFacts(
     project,
@@ -241,7 +245,7 @@ export function resolveWorkflowProjectFacts(
         autonomy,
         projectFacts,
         sources,
-        boundChange,
+        cursorBinding,
       ),
     },
   }

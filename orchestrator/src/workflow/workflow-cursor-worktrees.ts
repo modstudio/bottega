@@ -51,34 +51,11 @@ export function workflowCursorBranchAndWorktree(args: string): {
   }
 }
 
-type ChangeTreeHandles = { branch: string | null; worktree: string | null }
+export type ChangeTreeHandles = { branch: string | null; worktree: string | null }
 export type WorkflowChangeTreeResolver = (
   project: string,
   changeId: string,
 ) => Promise<ChangeTreeHandles | null>
-
-export type ExpandedCursorArguments = {
-  args: Record<string, string>
-  boundChange: string | null
-  missingTree: boolean
-}
-
-/** Replace one durable change identity with its current tree handles for composition. */
-export function expandChangeBoundArguments(
-  stored: Record<string, string>,
-  handles: ChangeTreeHandles,
-  declaredNames: ReadonlySet<string>,
-): Record<string, string> {
-  const change = typeof stored.change === 'string' ? stored.change.trim() : ''
-  if (!change) return stored
-  const expanded = { ...stored }
-  delete expanded.change
-  if (declaredNames.has('branch') && !expanded.branch && handles.branch !== null)
-    expanded.branch = handles.branch
-  if (declaredNames.has('worktree') && !expanded.worktree && handles.worktree !== null)
-    expanded.worktree = handles.worktree
-  return expanded
-}
 
 export async function hostedChangeTreeResolver(
   projectName: string,
@@ -98,34 +75,6 @@ export async function hostedChangeTreeResolver(
   const resources = await lifecycleService(client).resources({ changeId }, destination)
   const tree = resources.find((resource) => resource.kind === 'tree')
   return tree ? { branch: tree.branch, worktree: tree.path } : null
-}
-
-/** Resolve a cursor's durable change identity into arguments accepted by its workflow. */
-export async function expandedCursorArguments(
-  stored: Record<string, string>,
-  project: string,
-  declaredNames: ReadonlySet<string>,
-  database: Database = db(),
-  resolveChange: WorkflowChangeTreeResolver = (name, change) =>
-    hostedChangeTreeResolver(name, change, database),
-): Promise<ExpandedCursorArguments> {
-  const boundChange = typeof stored.change === 'string' ? stored.change.trim() : ''
-  if (!boundChange) return { args: stored, boundChange: null, missingTree: false }
-  let handles: ChangeTreeHandles | null = null
-  try {
-    handles = await resolveChange(project, boundChange)
-  } catch {
-    // Resolution failure is represented as a missing tree so composition can report missing args.
-  }
-  return {
-    args: expandChangeBoundArguments(
-      stored,
-      handles ?? { branch: null, worktree: null },
-      declaredNames,
-    ),
-    boundChange,
-    missingTree: handles === null,
-  }
 }
 
 /** Resolve legacy path args or the tree resource named by a lifecycle change. */

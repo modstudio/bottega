@@ -44,11 +44,11 @@ import {
 } from './workflow-cursor-transition.ts'
 import {
   type ExpandedCursorArguments,
-  expandChangeBoundArguments,
   expandedCursorArguments,
-  type WorkflowChangeTreeResolver,
-} from './workflow-cursor-worktrees.ts'
+} from './workflow-cursor-change-arguments.ts'
+import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
+import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
 import { followTaskCursorClaim } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
 import { withWorkflowTextFacts } from './workflow-text.ts'
@@ -69,22 +69,17 @@ export async function cursorComposition(
     catalogueVersionRecordId: row.catalogue_version_record_id,
   }
   const stored = JSON.parse(row.args) as Record<string, string>
-  const argumentShape = composeWorkflow(
-    row.workflow_slug,
-    row.project,
-    row.mode_slug,
-    expandChangeBoundArguments(stored, { branch: null, worktree: null }, new Set()),
+  const autonomy = cursorAutonomy(row, live)
+  const expanded = await expandedCursorArguments({
+    stored,
+    workflow: row.workflow_slug,
+    project: row.project,
+    mode: row.mode_slug,
     database,
     selection,
-    cursorAutonomy(row, live),
-  )
-  const expanded = await expandedCursorArguments(
-    stored,
-    row.project,
-    new Set(argumentShape.declaredArguments.map(({ name }) => name)),
-    database,
+    autonomy,
     resolveChange,
-  )
+  })
   return composeWorkflow(
     row.workflow_slug,
     row.project,
@@ -92,7 +87,8 @@ export async function cursorComposition(
     expanded.args,
     database,
     selection,
-    cursorAutonomy(row, live),
+    autonomy,
+    expanded,
   )
 }
 
@@ -107,23 +103,17 @@ async function expandedCompositionInput(
   resolveChange: WorkflowChangeTreeResolver | undefined,
 ): Promise<ExpandedCursorArguments> {
   if (!(row && input.startDecision === 'reuse'))
-    return { args: input.effectiveArgs, boundChange: null, missingTree: false }
-  const shape = composeWorkflow(
-    slug,
+    return { args: input.effectiveArgs, boundChange: null, treeState: 'resolved' }
+  return expandedCursorArguments({
+    stored: input.effectiveArgs,
+    workflow: slug,
     project,
     mode,
-    expandChangeBoundArguments(input.effectiveArgs, { branch: null, worktree: null }, new Set()),
     database,
-    input.selection,
-    cursorAutonomy(row, live),
-  )
-  return expandedCursorArguments(
-    input.effectiveArgs,
-    project,
-    new Set(shape.declaredArguments.map(({ name }) => name)),
-    database,
+    selection: input.selection,
+    autonomy: cursorAutonomy(row, live),
     resolveChange,
-  )
+  })
 }
 
 async function prepareStepServe(
@@ -190,6 +180,7 @@ async function prepareStepServe(
     database,
     input.selection,
     row && input.startDecision === 'reuse' ? cursorAutonomy(row, live) : autonomy,
+    expanded,
   )
   const resolvedStepSlug = resolveWorkflowStepReference(stepSlug, [
     { mode, steps: composition.steps.map((step) => step.slug) },
@@ -238,7 +229,10 @@ async function refreshStepServe(
     resolveChange,
   )
   if (prepared.index === 0 && prepared.row && decideCursorStart(prepared.row.state) === 'retire') {
-    refuseMissingWorkflowArguments(prepared.composition)
+    refuseMissingWorkflowStepArguments(
+      prepared.composition.needs.arguments ?? [],
+      boundChangeTreeLine(prepared.expanded, prepared.expanded.args.key),
+    )
     await insertWorkflowCursor(
       prepared.composition,
       context,
@@ -264,20 +258,6 @@ async function refreshStepServe(
     )
   }
   return prepared
-}
-
-function refuseMissingWorkflowArguments(
-  composition: ReturnType<typeof composeWorkflow>,
-  expanded: ExpandedCursorArguments = {
-    args: composition.arguments,
-    boundChange: null,
-    missingTree: false,
-  },
-): void {
-  if (composition.needs.arguments)
-    throw new Error(
-      `missing required arguments: ${composition.needs.arguments.map(({ name }) => name).join(', ')}${boundChangeTreeLine(expanded, expanded.args.key)}`,
-    )
 }
 
 const openWorkflowCursor = (
@@ -533,7 +513,10 @@ async function serveWorkflowStepWithCursor(
   const { opensCursor, composition, requested, index, resolvedArguments, expanded } = prepared
   const decision = serveDecision(prepared, slug, mode, args)
   if (!row) {
-    refuseMissingWorkflowArguments(composition, expanded)
+    refuseMissingWorkflowStepArguments(
+      composition.needs.arguments ?? [],
+      boundChangeTreeLine(expanded, expanded.args.key),
+    )
     row = await openWorkflowCursor(composition, context, database, autonomy, commitCount, listNotes)
   }
   await applyServeTransition(row, decision, context, database, resolvedArguments)

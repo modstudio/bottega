@@ -26,7 +26,7 @@ import {
   type CursorTrailEntry,
   closedStepsFromTrail,
 } from './workflow-cursor-trail.ts'
-import { expandChangeBoundArguments, expandedCursorArguments } from './workflow-cursor-worktrees.ts'
+import { expandedCursorArguments } from './workflow-cursor-change-arguments.ts'
 import { decideCloseFloors } from './workflow-floor.ts'
 import {
   decideWorkflowRepin,
@@ -66,19 +66,14 @@ const repinExpected = (row: SelectableCursorRow): TaskFlowIntentInput<'repin'>['
 
 async function currentCursorArguments(row: SelectableCursorRow, d: Database) {
   const stored = JSON.parse(row.args) as Record<string, string>
-  const preliminary = composeWorkflow(
-    row.workflow_slug,
-    row.project,
-    row.mode_slug,
-    expandChangeBoundArguments(stored, { branch: null, worktree: null }, new Set()),
-    d,
-  )
-  return expandedCursorArguments(
+  return expandedCursorArguments({
     stored,
-    row.project,
-    new Set(preliminary.declaredArguments.map(({ name }) => name)),
-    d,
-  )
+    workflow: row.workflow_slug,
+    project: row.project,
+    mode: row.mode_slug,
+    database: d,
+    autonomy: cursorAutonomy(row),
+  })
 }
 
 export async function repinWorkflowCursor(input: {
@@ -100,6 +95,7 @@ export async function repinWorkflowCursor(input: {
     d,
     {},
     cursorAutonomy(input.row),
+    expanded,
   )
   const trail = JSON.parse(input.row.closed) as CursorTrailEntry[]
   const closedSteps = closedStepsFromTrail(input.row.closed)

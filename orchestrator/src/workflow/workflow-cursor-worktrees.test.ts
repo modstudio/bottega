@@ -15,8 +15,6 @@ import { openKeylessCursorsForSession } from './workflow-cursor-list.ts'
 import { database } from './workflow-cursor-test.fixture.ts'
 import {
   clearOpenCursorWorktreesAtPath,
-  expandChangeBoundArguments,
-  expandedCursorArguments,
   hostedChangeTreeResolver,
   openCursorWorktrees,
   openCursorWorktreesAtSpellings,
@@ -95,66 +93,6 @@ test('cursor branch and worktree handles are trimmed and nullable', () => {
     worktree: null,
     branch: null,
   })
-})
-
-test('change-bound arguments expand to current handles without overwriting stored values', async () => {
-  const stored = { key: 'DEV-2925', change: ' change-2925 ' }
-  expect(
-    expandChangeBoundArguments(
-      stored,
-      {
-        branch: 'DEV-2925-work',
-        worktree: '/trees/dev-2925',
-      },
-      new Set(['branch', 'worktree']),
-    ),
-  ).toEqual({
-    key: 'DEV-2925',
-    branch: 'DEV-2925-work',
-    worktree: '/trees/dev-2925',
-  })
-  expect(stored).toEqual({ key: 'DEV-2925', change: ' change-2925 ' })
-
-  const retained = { ...stored, branch: 'stored-branch', worktree: '/stored/tree' }
-  expect(
-    await expandedCursorArguments(
-      retained,
-      'fixture',
-      new Set(['branch', 'worktree']),
-      database(),
-      async () => ({
-        branch: 'resolved-branch',
-        worktree: '/resolved/tree',
-      }),
-    ),
-  ).toEqual({
-    args: { key: 'DEV-2925', branch: 'stored-branch', worktree: '/stored/tree' },
-    boundChange: 'change-2925',
-    missingTree: false,
-  })
-})
-
-test('arguments without a bound change retain their identity and resolver failures remove change', async () => {
-  const stored = { key: 'DEV-2925', branch: 'DEV-2925-work' }
-  expect(expandChangeBoundArguments(stored, { branch: null, worktree: null }, new Set())).toBe(
-    stored,
-  )
-  expect(await expandedCursorArguments(stored, 'fixture', new Set(), database())).toEqual({
-    args: stored,
-    boundChange: null,
-    missingTree: false,
-  })
-  expect(
-    await expandedCursorArguments(
-      { key: 'DEV-2925', change: 'change-2925' },
-      'fixture',
-      new Set(['branch', 'worktree']),
-      database(),
-      async () => {
-        throw new Error('record unavailable')
-      },
-    ),
-  ).toEqual({ args: { key: 'DEV-2925' }, boundChange: 'change-2925', missingTree: true })
 })
 
 test('a change-bound cursor follows the tree resource when its path changes', async () => {

@@ -34,10 +34,9 @@ import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-curs
 import { cursorComposition } from './workflow-cursor-serve.ts'
 import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
 import {
-  expandChangeBoundArguments,
   expandedCursorArguments,
-  type WorkflowChangeTreeResolver,
-} from './workflow-cursor-worktrees.ts'
+} from './workflow-cursor-change-arguments.ts'
+import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { allowedCloseFloor, decideCloseFloors } from './workflow-floor.ts'
 import { applyFloorDecision } from './workflow-floor-apply.ts'
@@ -133,22 +132,15 @@ async function validateHandoffSourceForWrite(input: HandoffInput, d: Database) {
 async function validateHandoffTarget(input: HandoffInput, d: Database) {
   const row = input.row
   const targetArgs = handoffTargetArguments(row, input.args, d)
-  const preliminary = composeWorkflow(
-    input.workflow,
-    row.project,
-    input.mode,
-    expandChangeBoundArguments(targetArgs, { branch: null, worktree: null }, new Set()),
-    d,
-    {},
-    input.live.resolution,
-  )
-  const expanded = await expandedCursorArguments(
-    targetArgs,
-    row.project,
-    new Set(preliminary.declaredArguments.map(({ name }) => name)),
-    d,
-    input.resolveChange,
-  )
+  const expanded = await expandedCursorArguments({
+    stored: targetArgs,
+    workflow: input.workflow,
+    project: row.project,
+    mode: input.mode,
+    database: d,
+    autonomy: input.live.resolution,
+    resolveChange: input.resolveChange,
+  })
   const composition = composeWorkflow(
     input.workflow,
     row.project,
@@ -157,6 +149,7 @@ async function validateHandoffTarget(input: HandoffInput, d: Database) {
     d,
     {},
     input.live.resolution,
+    expanded,
   )
   if (!composition.mode)
     throw new Error(`workflow "${input.workflow}" needs a mode; pass --mode <slug>`)

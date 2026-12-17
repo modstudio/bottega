@@ -14,10 +14,7 @@ const module = (file: string, allowed: string[]): WorkflowFloorModule => ({
 
 export const workflowFloorModules: WorkflowFloorModule[] = [
   module('orchestrator/src/workflow/workflow-arguments.ts', ['./workflow-definition.ts']),
-  module('orchestrator/src/workflow/workflow-step-arguments.ts', [
-    './workflow-arguments.ts',
-    './workflow-definition.ts',
-  ]),
+  module('orchestrator/src/workflow/workflow-step-arguments.ts', []),
   module('orchestrator/src/workflow/workflow-cursor-transition.ts', [
     '../record/record-task-flow-contract.ts',
     './workflow-definition.ts',
@@ -125,6 +122,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     '../run/question-open.ts',
     '../run/run-status.ts',
     './workflow-cursor-autonomy.ts',
+    './workflow-cursor-change-arguments.ts',
     './workflow-cursor-worktrees.ts',
     './task-flow-store.ts',
     './task-flow-store-types.ts',
@@ -657,6 +655,7 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './workflow-handoff-types.ts',
     './workflow-cursor-ruling.ts',
     './workflow-cursor-serve.ts',
+    './workflow-cursor-change-arguments.ts',
     './workflow-cursor-worktrees.ts',
     './workflow-compose-branch.ts',
     './workflow-compose-claim.ts',
@@ -711,6 +710,15 @@ export const workflowFloorModules: WorkflowFloorModule[] = [
     './task-flow-store.ts',
     './task-flow-store-types.ts',
     './workflow-cursor-trail.ts',
+  ]),
+  module('orchestrator/src/workflow/workflow-cursor-change-arguments.ts', [
+    'bun:sqlite',
+    '../database/db.ts',
+    './autonomy.ts',
+    './workflow-cursor-worktrees.ts',
+    './workflow-cursor-format.ts',
+    './workflow-version-selection.ts',
+    './workflows.ts',
   ]),
   module('orchestrator/src/workflow/workflow-cursor-result.ts', [
     '../../../shared/brand.ts',
