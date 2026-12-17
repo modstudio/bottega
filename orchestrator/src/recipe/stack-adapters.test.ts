@@ -1,0 +1,66 @@
+import { describe, expect, test } from 'bun:test'
+import { bunLinkBackend, inferRecipeStack, STACK_ADAPTERS } from './stack-adapters.ts'
+
+const facts = {
+  bunLock: false,
+  bunLockb: false,
+  composerLock: false,
+  packageLock: false,
+  composeFile: null,
+}
+
+describe('recipe stack adapters', () => {
+  test('infers only Bun and PHP with Docker', () => {
+    expect(inferRecipeStack({ ...facts, bunLock: true })).toBe('bun')
+    expect(inferRecipeStack({ ...facts, composerLock: true, composeFile: 'compose.yaml' })).toBe(
+      'php-docker',
+    )
+    expect(inferRecipeStack({ ...facts, composerLock: true })).toBeNull()
+    expect(inferRecipeStack(facts)).toBeNull()
+  })
+
+  test('selects and records Bun non-hardlink backends by platform', () => {
+    expect(bunLinkBackend('darwin')).toBe('clonefile')
+    expect(bunLinkBackend('linux')).toBe('copyfile')
+    expect(bunLinkBackend('win32')).toBe('copyfile')
+    expect(STACK_ADAPTERS.bun({ ...facts, platform: 'linux' }).provision).toEqual([
+      {
+        path: 'node_modules',
+        method: 'install',
+        lockfile: 'bun.lock',
+        install: 'bun install --frozen-lockfile --backend copyfile',
+        backend: 'copyfile',
+        recipePhase: 'prepare',
+      },
+    ])
+  })
+
+  test('fills PHP installs and the first detected compose file', () => {
+    expect(
+      STACK_ADAPTERS['php-docker']({
+        ...facts,
+        platform: 'linux',
+        packageLock: true,
+        composeFile: 'compose.yml',
+      }),
+    ).toEqual({
+      provision: [
+        {
+          path: 'vendor',
+          method: 'install',
+          lockfile: 'composer.lock',
+          install: 'composer install --no-interaction --prefer-dist',
+          recipePhase: 'prepare',
+        },
+        {
+          path: 'node_modules',
+          method: 'install',
+          lockfile: 'package-lock.json',
+          install: 'npm ci',
+          recipePhase: 'prepare',
+        },
+      ],
+      compose: { files: ['compose.yml'] },
+    })
+  })
+})

@@ -38,6 +38,166 @@ describe('tracked recipe loading', () => {
     if (loaded.ok) expect(loaded.recipe?.create[0]?.name).toBe('create')
   })
 
+  test('resolves a stack-only version-2 recipe and records the Bun backend', () => {
+    const project = projectDirectory()
+    writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"stack":"bun"}}')
+    const loaded = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(loaded.ok).toBe(true)
+    if (!loaded.ok) return
+    expect(loaded.recipe).toMatchObject({
+      create: [],
+      provision: [
+        {
+          path: 'node_modules',
+          method: 'install',
+          lockfile: 'bun.lock',
+          install: `bun install --frozen-lockfile --backend ${
+            process.platform === 'darwin' ? 'clonefile' : 'copyfile'
+          }`,
+          backend: process.platform === 'darwin' ? 'clonefile' : 'copyfile',
+          recipePhase: 'prepare',
+        },
+      ],
+    })
+  })
+
+  test('infers Bun and PHP-Docker while an explicit stack overrides inference', () => {
+    const project = projectDirectory()
+    writeFileSync(join(project, 'bun.lock'), '')
+    writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"phases":{}}}')
+    const bun = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(bun.ok && bun.recipe?.provision?.[0]?.path).toBe('node_modules')
+
+    rmSync(join(project, 'bun.lock'))
+    writeFileSync(join(project, 'composer.lock'), '{}')
+    writeFileSync(join(project, 'package-lock.json'), '{}')
+    writeFileSync(join(project, 'compose.yml'), 'services: {}')
+    writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"phases":{}}}')
+    const php = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(php.ok && php.recipe?.provision?.map((entry) => entry.path)).toEqual([
+      'vendor',
+      'node_modules',
+    ])
+    if (php.ok) expect(php.recipe?.compose).toEqual({ files: ['compose.yml'], wait: true })
+
+    writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"stack":"bun"}}')
+    const overridden = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(overridden.ok && overridden.recipe?.provision?.[0]?.path).toBe('node_modules')
+  })
+
+  test('refuses version-1 commands beside phases with their path', () => {
+    const project = projectDirectory()
+    writeFileSync(join(project, 'recipe.jsonc'), '{"worktree":{"stack":"bun","create":[]}}')
+    const loaded = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(loaded.ok).toBe(false)
+    if (!loaded.ok) {
+      expect(loaded.errors.join('\n')).toContain('worktree.create')
+      expect(loaded.errors.join('\n')).toContain(
+        'version-2 recipe: create is not allowed beside phases; declare it in a phase',
+      )
+    }
+  })
+
+  test('validates start declarations without resolving them into executable steps', () => {
+    const project = projectDirectory()
+    writeFileSync(
+      join(project, 'recipe.jsonc'),
+      JSON.stringify({
+        worktree: {
+          stack: 'bun',
+          allocate: { ports: ['web'] },
+          phases: {
+            start: {
+              services: [
+                {
+                  name: 'web',
+                  run: { command: 'bun', args: ['dev'] },
+                  ports: ['web'],
+                  ready: { tcp: 'web' },
+                  readyTimeoutSeconds: 10,
+                },
+              ],
+            },
+          },
+        },
+      }),
+    )
+    const loaded = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(loaded.ok).toBe(true)
+    if (loaded.ok) {
+      expect(loaded.recipe?.create).toEqual([])
+      expect(loaded.recipe?.serve).toBeUndefined()
+    }
+
+    writeFileSync(
+      join(project, 'recipe.jsonc'),
+      '{"worktree":{"stack":"bun","phases":{"start":{"services":[{"name":"web","run":{"command":"true","args":[]},"ready":{"tcp":"missing"}}]}}}}',
+    )
+    const invalid = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(invalid.ok).toBe(false)
+    if (!invalid.ok)
+      expect(invalid.errors.join('\n')).toContain('worktree.phases.start.services.0.ready.tcp')
+  })
+
+  test('refuses prepare install command fields that cannot survive normalization', () => {
+    const project = projectDirectory()
+    writeFileSync(
+      join(project, 'recipe.jsonc'),
+      '{"worktree":{"stack":"bun","phases":{"prepare":{"install":[{"path":"deps","lockfile":"deps.lock","command":{"command":"get","args":[],"cwd":"subdir"}}]}}}}',
+    )
+    const loaded = loadTrackedRecipe(project, 'recipe.jsonc')
+    expect(loaded.ok).toBe(false)
+    if (!loaded.ok) {
+      expect(loaded.errors.join('\n')).toContain('worktree.phases.prepare.install.0.command')
+      expect(loaded.errors.join('\n')).toContain('"cwd"')
+    }
+  })
+
+  test('validates phase ownership rules before resolution', () => {
+    const project = projectDirectory()
+    const cases = [
+      {
+        phases: {
+          prepare: {
+            databases: {
+              app: { schema: ['migrations/*.sql'], migrate: { command: 'migrate', args: [] } },
+            },
+          },
+        },
+        message: 'must name an allocate.databases key',
+      },
+      {
+        phases: {
+          provision: { steps: [{ name: 'per-tree', run: { command: 'true', args: [] } }] },
+        },
+        message: 'provision phase steps must declare undo',
+      },
+      {
+        phases: {
+          teardown: {
+            steps: [
+              {
+                name: 'outside',
+                run: { command: 'true', args: [] },
+                undo: { command: 'true', args: [] },
+              },
+            ],
+          },
+        },
+        message: 'teardown phase steps may not declare undo',
+      },
+    ]
+    for (const entry of cases) {
+      writeFileSync(
+        join(project, 'recipe.jsonc'),
+        JSON.stringify({ worktree: { stack: 'bun', phases: entry.phases } }),
+      )
+      const loaded = loadTrackedRecipe(project, 'recipe.jsonc')
+      expect(loaded.ok).toBe(false)
+      if (!loaded.ok) expect(loaded.errors.join('\n')).toContain(entry.message)
+    }
+  })
+
   test('returns the resolved path when the file is missing', () => {
     const project = projectDirectory()
     const loaded = loadTrackedRecipe(project, 'missing.jsonc')

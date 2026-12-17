@@ -261,18 +261,22 @@ function installProvisionGroup(
   recordProvision?: (measurement: ProvisionMeasurement) => void,
 ): void {
   const started = performance.now()
-  const result = Bun.spawnSync(['sh', '-c', install], {
-    cwd: tree,
-    env: installEnvironment(process.env),
-    stdout: 'pipe',
-    stderr: 'pipe',
-    timeout: timeoutMs,
-  })
-  recordProvision?.({
-    path: entries[0]!.path,
-    backend: entries[0]!.backend ?? null,
-    durationMs: performance.now() - started,
-  })
+  let result: { exitCode: number; stdout: Uint8Array; stderr: Uint8Array }
+  try {
+    result = Bun.spawnSync(['sh', '-c', install], {
+      cwd: tree,
+      env: installEnvironment(process.env),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: timeoutMs,
+    })
+  } finally {
+    recordProvision?.({
+      path: entries[0]!.path,
+      backend: entries[0]!.backend ?? null,
+      durationMs: performance.now() - started,
+    })
+  }
   if (result.exitCode === 0) {
     for (const entry of entries) {
       if (entry.required === true && !targetExists(join(tree, entry.path))) {

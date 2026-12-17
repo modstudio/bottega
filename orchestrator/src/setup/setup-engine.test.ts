@@ -390,6 +390,7 @@ function repository(overrides: Partial<RepositoryFacts> = {}): RepositoryFacts {
     defaultConfigExists: false,
     inferredRecipeFile: { status: 'absent', content: null, reason: null },
     ...overrides,
+    recipeStack: overrides.recipeStack ?? null,
   }
 }
 

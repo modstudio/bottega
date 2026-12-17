@@ -153,6 +153,20 @@ for (const entry of cases) {
   })
 }
 
+test('infers lifecycle recipe stacks from lockfiles and Compose', async () => {
+  expect(await detectRepositoryToolchain(fixture({ 'bun.lockb': '' }))).toMatchObject({
+    recipeStack: 'bun',
+  })
+  expect(
+    await detectRepositoryToolchain(
+      fixture({ 'composer.lock': '{}', 'docker-compose.yaml': 'services: {}' }),
+    ),
+  ).toMatchObject({ recipeStack: 'php-docker' })
+  expect(await detectRepositoryToolchain(fixture({ 'composer.lock': '{}' }))).toMatchObject({
+    recipeStack: null,
+  })
+})
+
 test('distinguishes the auto-discovered default config from the inferred recipe', async () => {
   const root = fixture({
     'package.json': JSON.stringify({ packageManager: 'bun@1.3.1' }),

@@ -13,13 +13,13 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { detect } from 'package-manager-detector'
+import { inferRecipeStack } from '../recipe/stack-adapters.ts'
 import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
 import {
   type DetectedPackageManager,
   INFERRED_RECIPE_PATH,
   type ToolchainFacts,
 } from './setup-toolchain.ts'
-import { inferRecipeStack } from '../recipe/stack-adapters.ts'
 
 const read = (path: string): string => {
   try {
@@ -243,7 +243,7 @@ export async function detectRepositoryToolchain(root: string): Promise<Toolchain
   commands = ecosystemCommands(root, manager, ciPaths) ?? commands
   return {
     packageManager: manager,
-    stack: inferRecipeStack({
+    recipeStack: inferRecipeStack({
       bunLock: has(root, 'bun.lock'),
       bunLockb: has(root, 'bun.lockb'),
       composerLock: has(root, 'composer.lock'),

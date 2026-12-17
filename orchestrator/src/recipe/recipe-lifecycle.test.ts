@@ -7,6 +7,7 @@ import {
   serveUndoPlan,
   sharedDeclarations,
   teardownVars,
+  trackedTeardownFailure,
 } from './recipe-lifecycle.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
 import type { Step, StepResult } from './recipe-step.ts'
@@ -112,6 +113,27 @@ describe('tracked recipe lifecycle planning', () => {
       lifecycleFailure([result('ok', 'ok'), result('first', 'failed'), result('second', 'refused')])
         ?.name,
     ).toBe('first')
+  })
+
+  test('names a version-2 teardown phase in its refusal', () => {
+    expect(
+      trackedTeardownFailure(
+        [
+          {
+            name: 'outside',
+            status: 'failed',
+            phase: 'run',
+            recipePhase: 'teardown',
+            exitCode: 1,
+            argv: ['false'],
+            detail: 'broke',
+            durationMs: 1,
+          },
+        ],
+        null,
+        null,
+      ),
+    ).toBe('recipe teardown failed at "outside" (phase teardown): broke')
   })
 
   test('teardown variables restore every allocation recorded in the snapshot', () => {

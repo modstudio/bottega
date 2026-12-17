@@ -14,13 +14,12 @@ import {
   databaseAllocationDefaults,
   databaseAllocationSchema,
 } from './database-provision-schema.ts'
-import { execContextSchema } from './recipe-exec-schema.ts'
 import {
   type PhasedRecipeInput,
   type PhasedRecipeResolutionInput,
   resolvePhasedRecipe,
 } from './phased-recipe.ts'
-import type { RecipeStack } from './stack-adapters.ts'
+import { execContextSchema } from './recipe-exec-schema.ts'
 
 const strictObject = <Shape extends z.core.$ZodLooseShape>(shape: Shape) =>
   z.strictObject(shape, { error: 'unknown-key rule: objects may not contain unknown keys' })
@@ -750,6 +749,11 @@ export const recipeSchema = validatedRecipeSchema.transform((recipe) => ({
     : { shared: recipe.shared.map((entry) => ({ ...entry, at: sharedTarget(entry) })) }),
 }))
 
+const phaseInstallCommandSchema = strictObject({
+  command: z.string().min(1),
+  args: z.array(z.string()),
+})
+
 const phaseInstallSchema = strictObject({
   path: z.string().min(1).refine(validProvisionPath, {
     error: 'prepare install path must be a non-empty relative path without ..',
@@ -757,7 +761,7 @@ const phaseInstallSchema = strictObject({
   lockfile: z.string().min(1).refine(validProvisionPath, {
     error: 'prepare install lockfile must be a non-empty relative path without ..',
   }),
-  command: commandSchema,
+  command: phaseInstallCommandSchema,
 })
 
 const phaseDatabaseSchema = strictObject({
@@ -899,20 +903,65 @@ const validatedVersion2RecipeSchema = version2RecipeShape.superRefine((recipe, c
   }
 })
 
+const version2RecipeJsonSchema = recipeShape
+  .omit({
+    pre: true,
+    create: true,
+    refresh: true,
+    seeds: true,
+    serve: true,
+    destroy: true,
+    verifyDown: true,
+    provision: true,
+  })
+  .extend({
+    stack: z.enum(['bun', 'php-docker']).optional(),
+    phases: phasesSchema.optional(),
+  })
+
+const selectedRecipeInputSchema = z.unknown().transform((value, context) => {
+  const objectValue = value !== null && typeof value === 'object' ? value : null
+  const version2 =
+    objectValue !== null &&
+    (Object.hasOwn(objectValue, 'stack') || Object.hasOwn(objectValue, 'phases'))
+  const result = (version2 ? validatedVersion2RecipeSchema : validatedRecipeSchema).safeParse(value)
+  if (result.success) return result.data
+  for (const issue of result.error.issues) context.addIssue(issue as never)
+  return z.NEVER
+})
+
 const configDocumentInputSchema = strictObject({
   $schema: z.string().describe('Path or URL of this JSON Schema, for editors.').optional(),
-  worktree: z.union([validatedRecipeSchema, validatedVersion2RecipeSchema]).optional(),
+  worktree: selectedRecipeInputSchema.optional(),
+})
+
+const configDocumentJsonSchema = strictObject({
+  $schema: z.string().describe('Path or URL of this JSON Schema, for editors.').optional(),
+  worktree: z.union([validatedRecipeSchema, version2RecipeJsonSchema]).optional(),
 })
 
 export type RecipeResolutionFacts = PhasedRecipeResolutionInput
 
-function withoutInternalMetadata(recipe: RecipeInput): RecipeInput {
+type InternalProvision = NonNullable<RecipeInput['provision']>[number] & {
+  backend?: string
+  recipePhase?: 'prepare'
+}
+type InternalStep = RecipeInput['create'][number] & {
+  recipePhase?: 'prepare' | 'provision' | 'teardown'
+}
+type InternalRecipe = Omit<RecipeInput, 'provision' | 'create' | 'destroy'> & {
+  provision?: InternalProvision[]
+  create: InternalStep[]
+  destroy?: InternalStep[]
+}
+
+function withoutInternalMetadata(recipe: InternalRecipe): RecipeInput {
   return {
     ...recipe,
     ...(recipe.provision
       ? {
-          provision: recipe.provision.map(({ backend: _backend, recipePhase: _phase, ...entry }) =>
-            entry,
+          provision: recipe.provision.map(
+            ({ backend: _backend, recipePhase: _phase, ...entry }) => entry,
           ),
         }
       : {}),
@@ -924,7 +973,7 @@ function withoutInternalMetadata(recipe: RecipeInput): RecipeInput {
 }
 
 function normalizedPhasedRecipe(recipe: PhasedRecipeInput, facts: RecipeResolutionFacts) {
-  const resolved = resolvePhasedRecipe(recipe, facts)
+  const resolved = resolvePhasedRecipe(recipe, facts) as InternalRecipe
   const normalized = recipeSchema.parse(withoutInternalMetadata(resolved))
   return {
     ...normalized,
@@ -949,14 +998,14 @@ function normalizedPhasedRecipe(recipe: PhasedRecipeInput, facts: RecipeResoluti
           })),
         }
       : {}),
-  }
+  } as TrackedRecipe
 }
 
 export function resolveConfigDocument(
   document: z.infer<typeof configDocumentInputSchema>,
   facts: RecipeResolutionFacts,
 ): { $schema?: string; worktree?: TrackedRecipe } {
-  if (!document.worktree) return document
+  if (!document.worktree) return document.$schema ? { $schema: document.$schema } : {}
   const version2 = 'stack' in document.worktree || 'phases' in document.worktree
   return {
     ...document,
@@ -968,26 +1017,22 @@ export function resolveConfigDocument(
 
 export const unresolvedConfigDocumentSchema = configDocumentInputSchema
 
-export const configDocumentSchema = configDocumentInputSchema.transform(
-  (document, context) => {
-    try {
-      return resolveConfigDocument(document, {
-        platform: process.platform,
-        inferredStack: null,
-        bunLock: false,
-        bunLockb: false,
-        composerLock: false,
-        packageLock: false,
-        composeFile: null,
-      })
-    } catch (error) {
-      context.addIssue({ code: 'custom', message: String((error as Error)?.message ?? error) })
-      return z.NEVER
-    }
-  },
-)
-
-const configDocumentJsonSchema = configDocumentInputSchema
+export const configDocumentSchema = configDocumentInputSchema.transform((document, context) => {
+  try {
+    return resolveConfigDocument(document, {
+      platform: process.platform,
+      inferredStack: null,
+      bunLock: false,
+      bunLockb: false,
+      composerLock: false,
+      packageLock: false,
+      composeFile: null,
+    })
+  } catch (error) {
+    context.addIssue({ code: 'custom', message: String((error as Error)?.message ?? error) })
+    return z.NEVER
+  }
+})
 
 function validateCwd(
   cwd: string,
@@ -1008,10 +1053,12 @@ function validateCwd(
 type NormalizedRecipe = z.infer<typeof recipeSchema>
 type RecipePhase = 'prepare' | 'provision' | 'teardown'
 export type TrackedRecipe = Omit<NormalizedRecipe, 'provision' | 'create' | 'destroy'> & {
-  provision?: Array<NonNullable<NormalizedRecipe['provision']>[number] & {
-    backend?: string
-    recipePhase?: 'prepare'
-  }>
+  provision?: Array<
+    NonNullable<NormalizedRecipe['provision']>[number] & {
+      backend?: string
+      recipePhase?: 'prepare'
+    }
+  >
   create: Array<NormalizedRecipe['create'][number] & { recipePhase?: RecipePhase }>
   destroy?: Array<NonNullable<NormalizedRecipe['destroy']>[number] & { recipePhase?: RecipePhase }>
 }

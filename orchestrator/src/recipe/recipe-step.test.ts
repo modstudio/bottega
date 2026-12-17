@@ -212,4 +212,15 @@ describe('recipe step execution', () => {
       detail: 'binary unavailable',
     })
   })
+
+  test('carries a resolved version-2 phase through a command failure', () => {
+    const spawn: Spawn = () => ({ exitCode: 1, stdout: '', stderr: 'project failed' })
+    expect(
+      runStep({ name: 'configure', run: command(), recipePhase: 'provision' }, context, spawn),
+    ).toMatchObject({
+      status: 'failed',
+      recipePhase: 'provision',
+      detail: 'project failed',
+    })
+  })
 })

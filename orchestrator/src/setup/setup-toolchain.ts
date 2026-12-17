@@ -22,7 +22,7 @@ export type DetectedPackageManager =
 
 export type ToolchainFacts = {
   packageManager: DetectedPackageManager | null
-  stack: RecipeStack | null
+  recipeStack: RecipeStack | null
   lint: string | null
   typecheck: string | null
   test: string | null
