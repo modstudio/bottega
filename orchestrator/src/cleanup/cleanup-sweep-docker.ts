@@ -13,6 +13,7 @@ import {
   projects,
   resolvedWorktreeTool,
 } from '../project/projects.ts'
+import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 import {
   classifiedDockerResources,
   type DockerInventory,
@@ -675,6 +676,28 @@ function reportUnattributableDockerResources(input: {
   }
 }
 
+function projectHasNoRecordedCompose(project: Project): boolean {
+  const tool = resolvedWorktreeTool(project)
+  const inlineCompose = tool?.recipe?.database?.kind === 'compose'
+  let trackedCompose = false
+  if (tool?.recipePath) {
+    const loaded = loadTrackedRecipe(project.path, tool.recipePath)
+    trackedCompose = Boolean(loaded.ok && loaded.recipe?.compose)
+  }
+  const recordedCompose = Boolean(
+    db()
+      .query(
+        `SELECT 1 FROM run
+         WHERE project_record_id=? AND recipe_snapshot IS NOT NULL
+           AND json_type(recipe_snapshot,'$.recipe.compose') IS NOT NULL LIMIT 1`,
+      )
+      .get(project.recordId),
+  )
+  return (
+    project.settings.worktree !== undefined && !inlineCompose && !trackedCompose && !recordedCompose
+  )
+}
+
 export function reclaimSweptDockerResources(input: {
   dryRun: boolean
   selectedProject: Project | null
@@ -684,6 +707,7 @@ export function reclaimSweptDockerResources(input: {
   onDockerAbsent?(): void
 }): boolean {
   const { dryRun, selectedProject, presentation, inventoryErrors, leaked } = input
+  if (selectedProject && projectHasNoRecordedCompose(selectedProject)) return false
   const inventory = dockerRunResources(
     projects()
       .filter(isProjectRepository)

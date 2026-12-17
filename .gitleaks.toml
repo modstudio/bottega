@@ -18,3 +18,8 @@ regexes = ['''revoked-x25519-key''']
 description = "DEV-2795 ssh-tunnels test fixture: the fake private key file name"
 regexTarget = "match"
 regexes = ['''id_ed25519-gx10''']
+
+[[allowlists]]
+description = "DEV-2913 change-tree token test fixture"
+regexTarget = "match"
+regexes = ['''01a2804144217695a32d19939cef0d68''']

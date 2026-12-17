@@ -27,7 +27,13 @@ export type RecordRecipeResource = (resource: {
   provider: RecipeDatabaseProvider
   name: string
 }) => void
-export type ClaimRecipePort = () => number
+export type ClaimRecipePort = (input?: {
+  block?: {
+    label: string
+    probe(port: number): boolean
+    contention(start: number, reason: string): void
+  }
+}) => number
 const LIVE_WORKTREE_OWNER_SQL =
   "SELECT record_id,number FROM run WHERE worktree = ? AND status IN ('running','asking') LIMIT 1"
 
@@ -123,10 +129,12 @@ export function provisionChangeWorktree(input: {
   recordRecipeResource?: RecordRecipeResource
   claimRecipePort?: ClaimRecipePort
 }): Worktree {
-  if (input.tool.create || input.tool.recipePath)
+  if (input.tool.create)
     throw new Error(
-      'change-owned creation requires an inline recipe; change-owned command and tracked recipes are not implemented',
+      'change-owned command-template creation is not implemented; use a tracked recipe until lifecycle slice 6 lands',
     )
+  if (input.tool.recipePath)
+    throw new Error('tracked change-tree provisioning requires recorded child resources')
   attributeWorktree(input.worktree, input.runId, input.record)
   const steps = runRecordedRecipe(
     input.worktree,

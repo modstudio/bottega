@@ -8,15 +8,9 @@ import { assertBranchRefMayBeCreated } from '../branch/branch-ref-guard.ts'
 import { settleCreateTimeBranchCleanup } from '../branch/create-time-settlement.ts'
 import { db, nowIso, sessionId, writeTransaction } from '../database/db.ts'
 import { git } from '../git/git-environment.ts'
-import { projects, type WorktreeTool } from '../project/projects.ts'
-import { dockerRunResources, orchRunLabelForRun } from '../resources/docker-resources.ts'
-import {
-  claimIndex,
-  claimRecipePort,
-  RECIPE_PORT_BAND,
-  releaseRecipeAllocationClaims,
-  settleClaims,
-} from '../resources/resource-claims.ts'
+import type { WorktreeTool } from '../project/projects.ts'
+import { orchRunLabelForRun } from '../resources/docker-resources.ts'
+import { settleClaims } from '../resources/resource-claims.ts'
 import {
   appendProvisioningPhases,
   cloneProvisionRecorder,
@@ -24,7 +18,12 @@ import {
 } from '../worktree/provisioning-measurement.ts'
 import { provisionWorktree } from '../worktree/worktree-provision.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
-import { type ComposeSpawn, createCompose, downCompose } from './compose-provision.ts'
+import {
+  type ComposeSpawn,
+  composeContext,
+  createCompose,
+  downCompose,
+} from './compose-provision.ts'
 import { composeProjectName } from './compose-provision-plan.ts'
 import { createProvisionedDatabases, dropProvisionedDatabases } from './database-provision.ts'
 import { recipeBrowserHost } from './recipe-browser-host.ts'
@@ -54,9 +53,12 @@ import {
   type StepContext,
   type StepResult,
 } from './recipe-step.ts'
-import { claimTrackedNamedAllocations } from './tracked-allocation-claims.ts'
-import { trackedAllocationKeys } from './tracked-allocation-keys.ts'
 import { databaseUrlSecrets, writeTrackedEnvFiles } from './tracked-env-files.ts'
+import {
+  changeTreeTrackedAllocator,
+  type TrackedAllocator,
+  trackedAllocator,
+} from './tracked-recipe-allocation.ts'
 import {
   startTrackedTeardownMainStack,
   stopTrackedTeardownMainStack,
@@ -71,19 +73,14 @@ import {
   type TrackedWorktreeAddInput,
 } from './tracked-worktree-add.ts'
 
+export type { TrackedAllocator } from './tracked-recipe-allocation.ts'
 export type {
   AllocationAttempt,
   RecipeAllocations,
   RecipeSnapshot,
 } from './tracked-recipe-types.ts'
-export type TrackedAllocator = {
-  allocate(input: {
-    runId: string
-    recipe: TrackedRecipe
-    staticVars: Record<string, string>
-  }): AllocationAttempt
-  release(attempt: AllocationAttempt, reason: string): void
-}
+export { changeTreeTrackedAllocator, trackedAllocator }
+
 type StepRunner = (step: Step, context: StepContext) => StepResult
 
 function provisionTrackedDependencies(
@@ -101,6 +98,12 @@ function provisionTrackedDependencies(
       cloneProvisionRecorder(input.runId),
     ),
   )
+}
+
+function reportProvisionSkips(skipped: readonly { path: string; reason: string }[]): void {
+  for (const entry of skipped)
+    if (entry.reason !== 'missing source')
+      console.error(`orch: provision skipped "${entry.path}": ${entry.reason}`)
 }
 
 function recordTrackedCreateSteps(runId: string, results: readonly StepResult[]): void {
@@ -123,147 +126,6 @@ function writeTrackedEnvironment(
   return measureProvisioningPhase(input.runId, 'env', 'env files', () =>
     writeTrackedEnvFiles(recipe, context, input.repoRoot, secrets),
   )
-}
-
-function composeContext(input: {
-  runId: string
-  treeRoot: string
-  commandRoot?: string
-  treeExists?: boolean
-}):
-  | {
-      ok: true
-      context: {
-        treeRoot: string
-        commandRoot?: string
-        treeExists?: boolean
-        projectName: string
-        rootRunId: string
-        mainComposeProjects: string[]
-      }
-    }
-  | { ok: false; failure: StepResult } {
-  const owner = db()
-    .query(
-      `SELECT COALESCE(r.parent_run_record_id,r.record_id) root_run_record_id,p.name project_name
-       FROM run r JOIN project p ON p.record_id=r.project_record_id WHERE r.record_id=?`,
-    )
-    .get(input.runId) as { root_run_record_id: string; project_name: string } | null
-  if (!owner) {
-    return {
-      ok: false,
-      failure: {
-        name: 'compose',
-        phase: 'verify',
-        status: 'refused',
-        exitCode: null,
-        argv: null,
-        detail: `run ${input.runId} has no registered project; attach it to a project and retry`,
-        durationMs: 0,
-      },
-    }
-  }
-  const inventory = dockerRunResources(projects().map((project) => project.path))
-  if (!inventory.ascertainable) {
-    return {
-      ok: false,
-      failure: {
-        name: 'compose',
-        phase: 'verify',
-        status: 'failed',
-        exitCode: null,
-        argv: null,
-        detail: `${inventory.reason}; restore Docker access and retry`,
-        durationMs: 0,
-      },
-    }
-  }
-  const mainComposeProjects = new Set(
-    inventory.resources.flatMap((resource) =>
-      resource.mainCheckout && resource.composeProject ? [resource.composeProject] : [],
-    ),
-  )
-  for (const container of inventory.composeContainers ?? []) {
-    if (container.mainCheckout) mainComposeProjects.add(container.composeProject)
-  }
-  return {
-    ok: true,
-    context: {
-      ...input,
-      projectName: owner.project_name,
-      rootRunId: owner.root_run_record_id,
-      mainComposeProjects: [...mainComposeProjects],
-    },
-  }
-}
-
-export const trackedAllocator: TrackedAllocator = {
-  allocate(input) {
-    return writeTransaction(() => {
-      const database = db()
-      const owner = database
-        .query(
-          `SELECT COALESCE(parent_run_record_id,record_id) root_run_record_id,project_record_id
-           FROM run WHERE record_id=?`,
-        )
-        .get(input.runId) as { root_run_record_id: string; project_record_id: string | null } | null
-      if (!owner?.project_record_id) {
-        throw new Error(`tracked recipe allocation for run ${input.runId} requires a project`)
-      }
-      const claimNumberWatermark = (
-        database.query('SELECT COALESCE(MAX(number),0) number FROM resource_claim').get() as {
-          number: number
-        }
-      ).number
-      const identity = {
-        rootRunId: owner.root_run_record_id,
-        runId: input.runId,
-        projectId: owner.project_record_id,
-        claimedAt: nowIso(),
-      }
-      const renderAllocationKeys = (index: number) =>
-        trackedAllocationKeys({
-          recipe: input.recipe,
-          staticVars: input.staticVars,
-          projectId: identity.projectId,
-          index,
-        })
-      const index = claimIndex(database, { ...identity, renderAllocationKeys })
-      const ports: Record<string, number> = {}
-      for (const name of input.recipe.allocate?.ports ?? []) {
-        ports[name] = claimRecipePort(database, { ...identity, band: RECIPE_PORT_BAND, name })
-      }
-      const { strings, databases } = claimTrackedNamedAllocations(database, {
-        identity,
-        recipe: input.recipe,
-        staticVars: input.staticVars,
-        index,
-      })
-      const insertedClaimIds = (
-        database
-          .query(
-            `SELECT record_id FROM resource_claim
-             WHERE number>? AND root_run_record_id=? AND run_record_id=?
-               AND kind IN ('port','index','string','database')
-             ORDER BY number`,
-          )
-          .all(claimNumberWatermark, owner.root_run_record_id, input.runId) as {
-          record_id: string
-        }[]
-      ).map((row) => row.record_id)
-      return { allocations: { index, ports, databases, strings }, insertedClaimIds }
-    })
-  },
-  release(attempt, reason) {
-    writeTransaction(() => {
-      releaseRecipeAllocationClaims(db(), {
-        claimIds: attempt.insertedClaimIds,
-        settledAt: nowIso(),
-        reason,
-        by: { verb: 'tracked-recipe:trackedAllocator', session: sessionId() },
-      })
-    })
-  },
 }
 
 /** Read the same tracked config used by creation and decide its hook branch. */
@@ -371,14 +233,19 @@ export function trackedRecipeVars(
   staticVars: Record<string, string>,
   allocations: RecipeAllocations,
   rootRunId: string,
-  compose?: { projectName: string },
+  compose?: { projectName: string; explicitProjectName?: string },
 ): Record<string, string> {
   const vars: Record<string, string> = {
     ...staticVars,
     index: String(allocations.index),
     label: orchRunLabelForRun(rootRunId),
     tree_exists: 'true',
-    ...(compose ? { 'compose.project': composeProjectName(compose.projectName, rootRunId) } : {}),
+    ...(compose
+      ? {
+          'compose.project':
+            compose.explicitProjectName ?? composeProjectName(compose.projectName, rootRunId),
+        }
+      : {}),
   }
   for (const [portName, port] of Object.entries(allocations.ports)) {
     vars[`ports.${portName}`] = String(port)
@@ -532,6 +399,7 @@ export type TrackedCreateInput = {
   path: string
   projectName?: string
   browserHost: string
+  composeProjectName?: string
   attribute(worktree: Worktree): void
   verify(worktree: Worktree): void
   remove(worktree: Worktree): { removed: boolean; detail: string }
@@ -573,7 +441,10 @@ function prepareTrackedCreate(
   })
   const { allocations } = allocationAttempt
   const owner = readSnapshot(input.runId)
-  const compose = composeVariableIdentity(loaded.recipe, owner.projectName, owner.rootRunId)
+  const composeIdentity = composeVariableIdentity(loaded.recipe, owner.projectName, owner.rootRunId)
+  const compose = composeIdentity
+    ? { ...composeIdentity, explicitProjectName: input.composeProjectName }
+    : undefined
   if (loaded.recipe.compose && !compose) {
     allocator.release(allocationAttempt, `run ${input.runId} has no registered project`)
     throw new Error(
@@ -653,60 +524,144 @@ function failTrackedCreation(input: {
 }
 
 type PreparedComposeContext = Extract<ReturnType<typeof composeContext>, { ok: true }>['context']
-
-function createTrackedCompose(input: {
-  createInput: TrackedCreateInput
-  worktree: Worktree
-  recipe: TrackedRecipe
-  snapshot: RecipeSnapshot
-  allocationAttempt: AllocationAttempt
-  allocator: TrackedAllocator
-  spawn?: ComposeSpawn
-}): PreparedComposeContext | null {
-  if (!input.recipe.compose) {
-    input.snapshot.composeOwnership = false
-    return null
-  }
-  const prepared = composeContext({
-    runId: input.createInput.runId,
-    treeRoot: input.createInput.path,
-  })
-  if (!prepared.ok) {
-    failTrackedCreation({
-      createInput: input.createInput,
-      worktree: input.worktree,
-      snapshot: input.snapshot,
-      allocationAttempt: input.allocationAttempt,
-      allocator: input.allocator,
-      creation: { failure: prepared.failure, compensation: [] },
-    })
-  }
-  const compose = createCompose(input.recipe, prepared.context, input.spawn, () => {
-    input.snapshot.composeOwnership = true
-    writeSnapshot(input.createInput.runId, input.snapshot)
-  })
-  input.snapshot.composeOwnership = compose.owned
-  if (compose.step.status !== 'ok') {
-    failTrackedCreation({
-      createInput: input.createInput,
-      worktree: input.worktree,
-      snapshot: input.snapshot,
-      allocationAttempt: input.allocationAttempt,
-      allocator: input.allocator,
-      creation: {
-        failure: compose.step,
-        compensation: compose.owned
-          ? [downCompose(input.recipe, prepared.context, compose.owned)]
-          : [],
-      },
-    })
-  }
-  return prepared.context
-}
+type PreparedTrackedCreate = ReturnType<typeof prepareTrackedCreate>
 
 function prepareTrackedWorktreeAdd(input: TrackedCreateInput, branch: string, path: string): void {
   mkdirSync(dirname(path), { recursive: true })
   if (!input.detached && !input.existingBranch) assertBranchRefMayBeCreated(input.repoRoot, branch)
+}
+
+function compensatedFailure(detail: string, compensation: StepResult[]): Error {
+  const undoFailure = lifecycleFailure(compensation)
+  return new Error(`${detail}${undoFailure ? `; compensation failed: ${undoFailure.detail}` : ''}`)
+}
+
+type TrackedProvisioningResult =
+  | { ok: true }
+  | { ok: false; creation: { failure: StepResult; compensation: StepResult[] } }
+
+function failedProvisionStep(name: string, detail: string): StepResult {
+  return {
+    name,
+    phase: 'run',
+    status: 'failed',
+    exitCode: null,
+    argv: null,
+    detail,
+    durationMs: 0,
+  }
+}
+
+function prepareTrackedProvisionEnvironment(
+  createInput: TrackedCreateInput,
+  prepared: PreparedTrackedCreate,
+  context: { treeRoot: string; vars: Record<string, string> },
+): StepResult | null {
+  try {
+    reportProvisionSkips(
+      provisionTrackedDependencies(createInput, createInput.path, prepared.snapshot),
+    )
+  } catch (cause) {
+    return failedProvisionStep('provision', String((cause as Error)?.message ?? cause))
+  }
+  const urls = databaseUrlSecrets(
+    prepared.recipe,
+    prepared.snapshot.allocations?.databases ?? {},
+    createInput.repoRoot,
+    context.vars.label!,
+  )
+  if (!urls.ok) return urls.result
+  return writeTrackedEnvironment(createInput, prepared.recipe, context, urls.secrets)
+}
+
+/** The provisioning sequence shared by new and already-hosted tracked trees. */
+function runTrackedProvisioning(input: {
+  createInput: TrackedCreateInput
+  prepared: PreparedTrackedCreate
+  runStep: StepRunner
+  runUndo: StepRunner
+  composeSpawn?: ComposeSpawn
+  measured: boolean
+}): TrackedProvisioningResult {
+  const { createInput, prepared } = input
+  const phase = <T>(stage: 'compose' | 'database', label: string, run: () => T): T =>
+    input.measured ? measureProvisioningPhase(createInput.runId, stage, label, run) : run()
+  const context = { treeRoot: createInput.path, vars: prepared.vars }
+  const environmentFailure = prepareTrackedProvisionEnvironment(createInput, prepared, context)
+  if (environmentFailure)
+    return { ok: false, creation: { failure: environmentFailure, compensation: [] } }
+
+  let composeValue: PreparedComposeContext | null = null
+  if (prepared.recipe.compose) {
+    const composePrepared = composeContext({
+      runId: createInput.runId,
+      treeRoot: createInput.path,
+      explicitProjectName: createInput.composeProjectName,
+    })
+    if (!composePrepared.ok)
+      return { ok: false, creation: { failure: composePrepared.failure, compensation: [] } }
+    const compose = phase('compose', 'compose', () =>
+      createCompose(prepared.recipe, composePrepared.context, input.composeSpawn, () => {
+        prepared.snapshot.composeOwnership = true
+        writeSnapshot(createInput.runId, prepared.snapshot)
+      }),
+    )
+    prepared.snapshot.composeOwnership = compose.owned
+    if (compose.step.status !== 'ok')
+      return {
+        ok: false,
+        creation: {
+          failure: compose.step,
+          compensation: compose.owned
+            ? [downCompose(prepared.recipe, composePrepared.context, compose.owned)]
+            : [],
+        },
+      }
+    composeValue = composePrepared.context
+  } else prepared.snapshot.composeOwnership = false
+
+  const databaseContext = {
+    projectRoot: createInput.repoRoot,
+    treeRoot: createInput.path,
+    allocations: prepared.snapshot.allocations!.databases,
+  }
+  const databases = phase('database', 'provisioned databases', () =>
+    createProvisionedDatabases(prepared.recipe, databaseContext),
+  )
+  prepared.snapshot.databaseOwnership = databases.ownership
+  const composeDown = () =>
+    composeValue
+      ? [downCompose(prepared.recipe, composeValue, prepared.snapshot.composeOwnership)]
+      : []
+  if (databases.failure)
+    return {
+      ok: false,
+      creation: {
+        failure: databases.failure,
+        compensation: [...composeDown(), ...databases.compensation],
+      },
+    }
+
+  const creation = executeTrackedCreateSteps(prepared.recipe, context, input.runStep, input.runUndo)
+  recordTrackedCreateSteps(createInput.runId, creation.results)
+  if (creation.failure)
+    return {
+      ok: false,
+      creation: {
+        failure: creation.failure,
+        compensation: [
+          ...creation.compensation,
+          ...composeDown(),
+          ...dropProvisionedDatabases(
+            prepared.recipe,
+            databaseContext,
+            prepared.snapshot.databaseOwnership,
+          ),
+        ],
+      },
+    }
+  writeSnapshot(createInput.runId, prepared.snapshot)
+  return { ok: true }
 }
 
 /** Build the one git worktree-add shape used by every tracked creation form. */
@@ -730,7 +685,8 @@ export function createTrackedRecipe(
     throw new Error(`worktree ${path} already exists; run ${input.runId} would overwrite it`)
 
   const prepared = prepareTrackedCreate(input, allocator, runStep)
-  const { base, snapshot, vars } = prepared
+  prepared.snapshot.composeProjectName = input.composeProjectName
+  const { base, snapshot } = prepared
 
   try {
     prepareTrackedWorktreeAdd(input, branch, path) // branch-ref-guard: assertBranchRefMayBeCreated
@@ -759,120 +715,23 @@ export function createTrackedRecipe(
     mintedBranch: input.detached || input.existingBranch ? null : branch,
   }
   input.attribute(worktree)
-  const context = { treeRoot: path, vars }
-  try {
-    const skipped = provisionTrackedDependencies(input, path, snapshot)
-    for (const entry of skipped.filter((entry) => entry.reason !== 'missing source')) {
-      console.error(`orch: provision skipped "${entry.path}": ${entry.reason}`)
-    }
-  } catch (error) {
+  const provisioned = runTrackedProvisioning({
+    createInput: input,
+    prepared,
+    runStep,
+    runUndo,
+    composeSpawn,
+    measured: true,
+  })
+  if (!provisioned.ok)
     failTrackedCreation({
       createInput: input,
       worktree,
       snapshot,
       allocationAttempt: prepared.allocationAttempt,
       allocator,
-      creation: {
-        failure: {
-          name: 'provision',
-          phase: 'run',
-          status: 'failed',
-          exitCode: null,
-          argv: null,
-          detail: String((error as Error)?.message ?? error),
-          durationMs: 0,
-        },
-        compensation: [],
-      },
+      creation: provisioned.creation,
     })
-  }
-  const urls = databaseUrlSecrets(
-    prepared.recipe,
-    prepared.snapshot.allocations?.databases ?? {},
-    input.repoRoot,
-    context.vars.label!,
-  )
-  if (!urls.ok) {
-    failTrackedCreation({
-      createInput: input,
-      worktree,
-      snapshot,
-      allocationAttempt: prepared.allocationAttempt,
-      allocator,
-      creation: { failure: urls.result, compensation: [] },
-    })
-  }
-  const envFailure = writeTrackedEnvironment(input, prepared.recipe, context, urls.secrets)
-  if (envFailure) {
-    failTrackedCreation({
-      createInput: input,
-      worktree,
-      snapshot,
-      allocationAttempt: prepared.allocationAttempt,
-      allocator,
-      creation: { failure: envFailure, compensation: [] },
-    })
-  }
-  const preparedComposeContext = measureProvisioningPhase(input.runId, 'compose', 'compose', () =>
-    createTrackedCompose({
-      createInput: input,
-      worktree,
-      recipe: prepared.recipe,
-      snapshot,
-      allocationAttempt: prepared.allocationAttempt,
-      allocator,
-      spawn: composeSpawn,
-    }),
-  )
-  const databaseContext = {
-    projectRoot: input.repoRoot,
-    treeRoot: path,
-    allocations: prepared.snapshot.allocations!.databases,
-  }
-  const databases = measureProvisioningPhase(input.runId, 'database', 'provisioned databases', () =>
-    createProvisionedDatabases(prepared.recipe, databaseContext),
-  )
-  snapshot.databaseOwnership = databases.ownership
-  if (databases.failure) {
-    failTrackedCreation({
-      createInput: input,
-      worktree,
-      snapshot,
-      allocationAttempt: prepared.allocationAttempt,
-      allocator,
-      creation: {
-        failure: databases.failure,
-        compensation: [
-          ...databases.compensation,
-          ...(preparedComposeContext
-            ? [downCompose(prepared.recipe, preparedComposeContext, snapshot.composeOwnership)]
-            : []),
-        ],
-      },
-    })
-  }
-  const creation = executeTrackedCreateSteps(prepared.recipe, context, runStep, runUndo)
-  recordTrackedCreateSteps(input.runId, creation.results)
-  if (creation.failure) {
-    failTrackedCreation({
-      createInput: input,
-      worktree,
-      snapshot,
-      allocationAttempt: prepared.allocationAttempt,
-      allocator,
-      creation: {
-        failure: creation.failure,
-        compensation: [
-          ...creation.compensation,
-          ...dropProvisionedDatabases(prepared.recipe, databaseContext, snapshot.databaseOwnership),
-          ...(preparedComposeContext
-            ? [downCompose(prepared.recipe, preparedComposeContext, snapshot.composeOwnership)]
-            : []),
-        ],
-      },
-    })
-  }
-  writeSnapshot(input.runId, snapshot)
   try {
     measureProvisioningPhase(input.runId, 'verify', 'worktree', () => input.verify(worktree))
   } catch (error) {
@@ -881,6 +740,50 @@ export function createTrackedRecipe(
     throw error
   }
   return worktree
+}
+
+/** Provision a git tree already created and owned by a hosted change resource. */
+export function provisionTrackedRecipeInExistingTree(
+  input: TrackedCreateInput,
+  runStep: StepRunner = kernelRunStep,
+  runUndo: StepRunner = kernelRunUndo,
+  allocator: TrackedAllocator = trackedAllocator,
+  composeSpawn?: ComposeSpawn,
+): Worktree {
+  if (!existsSync(input.path))
+    throw new Error(`change tree ${input.path} is absent; recreate it and retry`)
+  const prepared = prepareTrackedCreate(input, allocator, runStep)
+  prepared.snapshot.composeProjectName = input.composeProjectName
+  const worktree: Worktree = {
+    path: input.path,
+    branch: input.branch,
+    base: prepared.base,
+    repoRoot: input.repoRoot,
+    source: 'recipe',
+    mintedBranch: input.existingBranch ? null : input.branch,
+  }
+  input.attribute(worktree)
+  writeSnapshot(input.runId, prepared.snapshot)
+  try {
+    const provisioned = runTrackedProvisioning({
+      createInput: input,
+      prepared,
+      runStep,
+      runUndo,
+      composeSpawn,
+      measured: false,
+    })
+    if (!provisioned.ok)
+      throw compensatedFailure(
+        provisioned.creation.failure.detail,
+        provisioned.creation.compensation,
+      )
+    input.verify(worktree)
+    return worktree
+  } catch (error) {
+    writeSnapshot(input.runId, prepared.snapshot)
+    throw error
+  }
 }
 
 function settleTrackedTeardown(runId: string): void {
@@ -951,6 +854,24 @@ function runTrackedTeardown(input: {
     results.push(...serveUndoPlan(stored.snapshot.recipe).map((step) => runUndo(step, context)))
     for (const { step, phase } of destroyPlan(stored.snapshot.recipe))
       results.push(phase === 'run' ? runStep(step, context) : runUndo(step, context))
+    if (stored.snapshot.recipe.compose) {
+      const preparedComposeContext = composeContext({
+        runId,
+        treeRoot: worktree.path,
+        commandRoot: context.treeRoot,
+        treeExists,
+        explicitProjectName: stored.snapshot.composeProjectName,
+      })
+      results.push(
+        preparedComposeContext.ok
+          ? downCompose(
+              stored.snapshot.recipe,
+              preparedComposeContext.context,
+              stored.snapshot.composeOwnership,
+            )
+          : preparedComposeContext.failure,
+      )
+    }
     results.push(
       ...dropProvisionedDatabases(
         stored.snapshot.recipe,
@@ -963,23 +884,6 @@ function runTrackedTeardown(input: {
         stored.snapshot.databaseOwnership,
       ),
     )
-    if (stored.snapshot.recipe.compose) {
-      const preparedComposeContext = composeContext({
-        runId,
-        treeRoot: worktree.path,
-        commandRoot: context.treeRoot,
-        treeExists,
-      })
-      results.push(
-        preparedComposeContext.ok
-          ? downCompose(
-              stored.snapshot.recipe,
-              preparedComposeContext.context,
-              stored.snapshot.composeOwnership,
-            )
-          : preparedComposeContext.failure,
-      )
-    }
     for (const step of stored.snapshot.recipe.verifyDown ?? []) results.push(runStep(step, context))
   } finally {
     if (temporaryCwd) rmSync(temporaryCwd, { recursive: true, force: true })

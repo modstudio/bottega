@@ -2,6 +2,7 @@
 /** Reads one declared connection at use time and executes pure database plans without exposing secrets. */
 import { lstatSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { changeTreeDatabaseToken } from '../lifecycle/change-tree-child-name.ts'
 import {
   ADMIN_APPLICATION_NAME,
   parseConnectionUrl,
@@ -288,6 +289,99 @@ function preparedPlan(
 }
 
 type CreateOutcome = { step: StepResult; owned: boolean }
+
+function inventoryChangeTreeDatabase(input: {
+  key: string
+  engine: 'postgres' | 'mysql' | 'mariadb'
+  connection: { key: string; file?: string }
+  exec: ExecContext | undefined
+  projectRoot: string
+  spawn: DatabaseSpawn
+}): { names: string[]; error: string | null } {
+  const resolved = readConnectionValue(input.projectRoot, {
+    key: input.connection.key,
+    file: input.connection.file ?? '.env',
+  })
+  if (!resolved.ok) return { names: [], error: `database ${input.key}: ${resolved.detail}` }
+  let connection: Connection
+  try {
+    connection = clientConnection(input.engine, resolved.value)
+  } catch (error) {
+    return {
+      names: [],
+      error: `database ${input.key}: ${String((error as Error)?.message ?? error)}`,
+    }
+  }
+  const command: DatabaseCommand =
+    input.engine === 'postgres'
+      ? {
+          argv: [
+            'psql',
+            '--no-psqlrc',
+            '--set=ON_ERROR_STOP=1',
+            '--dbname=postgres',
+            '--tuples-only',
+            '--no-align',
+            '--command',
+            "SELECT datname FROM pg_database WHERE datname LIKE 't\\_%' ESCAPE '\\' ORDER BY datname LIMIT 1000",
+          ],
+        }
+      : {
+          argv: [
+            input.engine === 'mysql' ? 'mysql' : 'mariadb',
+            '--batch',
+            '--skip-column-names',
+            "--execute=SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME LIKE 't\\_%' ORDER BY SCHEMA_NAME LIMIT 1000",
+          ],
+        }
+  const output = runCommand(
+    command,
+    input.exec,
+    connection,
+    input.projectRoot,
+    input.spawn,
+    undefined,
+    10_000,
+  )
+  if (output.exitCode !== 0)
+    return { names: [], error: `database ${input.key}: inventory command failed` }
+  const names = new TextDecoder()
+    .decode(output.stdout)
+    .split(/\r?\n/)
+    .map((name) => name.trim())
+    .filter((name) => changeTreeDatabaseToken(name) !== null)
+  return { names, error: null }
+}
+
+/** Bounded orphan inventory for switched projects; connection values never leave this adapter. */
+export function listChangeTreeDatabases(
+  recipe: TrackedRecipe,
+  projectRoot: string,
+  spawn: DatabaseSpawn = defaultSpawn,
+): { names: string[]; errors: string[] } {
+  const names = new Set<string>()
+  const errors: string[] = []
+  const seen = new Set<string>()
+  for (const [key, allocation] of provisionedDatabases(recipe)) {
+    if (allocation.engine === 'sqlite' || allocation.engine === 'other') continue
+    const provision = allocation.provision!
+    const declaration = provision.connection
+    const identity = `${allocation.engine}:${declaration.file ?? '.env'}:${declaration.key}`
+    if (seen.has(identity)) continue
+    seen.add(identity)
+    const listed = inventoryChangeTreeDatabase({
+      key,
+      engine: allocation.engine,
+      connection: declaration,
+      exec: provision.exec,
+      projectRoot,
+      spawn,
+    })
+    for (const name of listed.names) names.add(name)
+    if (listed.error) errors.push(listed.error)
+  }
+  return { names: [...names].sort(), errors }
+}
 
 function inspectedCreateOutcome(
   key: string,

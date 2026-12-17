@@ -4,7 +4,10 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { db } from '../database/db.ts'
+import { projects } from '../project/projects.ts'
 import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
+import { dockerRunResources } from '../resources/docker-resources.ts'
 import { type ComposeCommandPlan, composeCommandPlan } from './compose-provision-plan.ts'
 import type { TrackedRecipe } from './recipe-schema.ts'
 import type { StepResult } from './recipe-step.ts'
@@ -24,6 +27,59 @@ export type ComposeSpawn = (
   cwd: string,
   options: { timeoutMs: number },
 ) => ComposeProcessOutput
+
+export function composeContext(input: {
+  runId: string
+  treeRoot: string
+  commandRoot?: string
+  treeExists?: boolean
+  explicitProjectName?: string
+}):
+  | {
+      ok: true
+      context: ComposeContext
+    }
+  | { ok: false; failure: StepResult } {
+  const owner = db()
+    .query(
+      `SELECT COALESCE(r.parent_run_record_id,r.record_id) root_run_record_id,p.name project_name
+       FROM run r JOIN project p ON p.record_id=r.project_record_id WHERE r.record_id=?`,
+    )
+    .get(input.runId) as { root_run_record_id: string; project_name: string } | null
+  if (!owner)
+    return {
+      ok: false,
+      failure: result(
+        'verify',
+        'refused',
+        `run ${input.runId} has no registered project; attach it to a project and retry`,
+      ),
+    }
+  const inventory = dockerRunResources(projects().map((project) => project.path))
+  if (!inventory.ascertainable)
+    return {
+      ok: false,
+      failure: result('verify', 'failed', `${inventory.reason}; restore Docker access and retry`),
+    }
+  const mainComposeProjects = new Set(
+    inventory.resources.flatMap((resource) =>
+      resource.mainCheckout && resource.composeProject ? [resource.composeProject] : [],
+    ),
+  )
+  for (const container of inventory.composeContainers ?? []) {
+    if (container.mainCheckout) mainComposeProjects.add(container.composeProject)
+  }
+  return {
+    ok: true,
+    context: {
+      ...input,
+      projectName: owner.project_name,
+      rootRunId: owner.root_run_record_id,
+      ...(input.explicitProjectName ? { explicitProjectName: input.explicitProjectName } : {}),
+      mainComposeProjects: [...mainComposeProjects],
+    },
+  }
+}
 
 const defaultSpawn: ComposeSpawn = (argv, cwd, options) => {
   const process = Bun.spawnSync(argv, {
@@ -46,6 +102,7 @@ type ComposeContext = {
   commandRoot?: string
   projectName: string
   rootRunId: string
+  explicitProjectName?: string
   mainComposeProjects: readonly string[]
   treeExists?: boolean
 }
@@ -176,6 +233,7 @@ function preparedPlan(
         recipe,
         projectName: context.projectName,
         rootRunId: context.rootRunId,
+        explicitProjectName: context.explicitProjectName,
         mainComposeProjects: context.mainComposeProjects,
       }),
     }

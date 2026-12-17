@@ -393,9 +393,32 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
       epoch: lease!.epoch,
       machine: MACHINE,
       observed: 'present',
+      undo: { start: 21_000, size: 10 },
     })
     expect(observed.kind).toBe('ok')
-    if (observed.kind === 'ok') expect(observed.resource.observedAt).not.toBeNull()
+    if (observed.kind === 'ok') {
+      expect(observed.resource.observedAt).not.toBeNull()
+      expect(observed.resource.undo).toEqual({ start: 21_000, size: 10 })
+    }
+
+    const childInput = {
+      ...input,
+      parentId: first.resource.id,
+      name: 'ports',
+      kind: 'ports' as const,
+      path: null,
+      undo: { start: null, size: 10 },
+    }
+    const child = await writeLifecycleResourceIntent(childInput)
+    expect(await writeLifecycleResourceIntent(childInput)).toEqual(child)
+    await expect(
+      writeLifecycleResourceIntent({
+        ...input,
+        parentId: first.resource.id,
+        kind: 'database',
+        path: null,
+      }),
+    ).rejects.toThrow('lifecycle_resource_child_name_check')
 
     for (const kind of ['database', 'ports'] as const)
       expect(
@@ -428,7 +451,8 @@ realPostgres('hosted lifecycle fencing and RLS', () => {
       false,
       (value) => value,
     )
-    expect(secondPage.items).toHaveLength(1)
+    expect(secondPage.items).toHaveLength(2)
+    expect(secondPage.nextCursor).toBeNull()
   })
 
   test('claims are machine-fenced, idempotent, clearable, and paged', async () => {

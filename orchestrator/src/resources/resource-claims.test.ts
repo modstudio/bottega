@@ -3,6 +3,7 @@ import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { newRecordId } from '../../../shared/record-id.ts'
 import { addRun } from '../../test/fixtures/store.ts'
 import { db, nowIso, writeTransaction } from '../database/db.ts'
+import { portPassesBindProbe } from '../lifecycle/port-block-probe.ts'
 import {
   allocationCollisionMessage,
   claimDatabaseName,
@@ -10,6 +11,7 @@ import {
   claimIndex,
   claimKindForCreation,
   claimRecipePort,
+  claimRecipePortBlock,
   claimString,
   createdWorktreeClaimKinds,
   databaseAllocationKey,
@@ -297,6 +299,112 @@ describe('resource claim decisions', () => {
     expect(claim('api')).toBe(24102)
     expect(claim('web')).toBe(24101)
     expect(claim()).toBe(24100)
+  })
+
+  test('a foreign listener makes block allocation skip the whole aligned block', () => {
+    const listener = Bun.listen({
+      hostname: '127.0.0.1',
+      port: 24901,
+      socket: { data() {} },
+    })
+    try {
+      const root = resourceRun()
+      const contentions: number[] = []
+      const start = writeTransaction(() =>
+        claimRecipePortBlock(db(), {
+          rootRunId: root,
+          runId: root,
+          projectId: null,
+          claimedAt: nowIso(),
+          band: { start: 24900, end: 24920 },
+          label: 'tree-token',
+          probe: portPassesBindProbe,
+          contention: (candidate) => contentions.push(candidate),
+        }),
+      )
+      expect(start).toBe(24910)
+      expect(contentions).toEqual([24900])
+    } finally {
+      listener.stop(true)
+    }
+  })
+
+  test('a retried change adopts the port block by tree-token label across run roots', () => {
+    const first = resourceRun()
+    const retry = resourceRun()
+    const claim = (rootRunId: string) =>
+      writeTransaction(() =>
+        claimRecipePortBlock(db(), {
+          rootRunId,
+          runId: rootRunId,
+          projectId: null,
+          claimedAt: nowIso(),
+          band: { start: 24800, end: 24820 },
+          label: '01a2804144217695a32d19939cef0d68',
+          probe: () => true,
+        }),
+      )
+    expect(claim(first)).toBe(24800)
+    expect(claim(retry)).toBe(24800)
+    expect(
+      db()
+        .query(
+          "SELECT COUNT(*) count FROM resource_claim WHERE allocation_key LIKE 'ports:%' AND label=? AND state='claimed'",
+        )
+        .get('01a2804144217695a32d19939cef0d68'),
+    ).toEqual({ count: 1 })
+  })
+
+  test('single-port allocation skips every port held by a live block lease', () => {
+    const blockRoot = resourceRun()
+    const singleRoot = resourceRun()
+    expect(
+      claimRecipePortBlock(db(), {
+        rootRunId: blockRoot,
+        runId: blockRoot,
+        projectId: null,
+        claimedAt: nowIso(),
+        band: { start: 24950, end: 24970 },
+        label: 'f'.repeat(32),
+        probe: () => true,
+      }),
+    ).toBe(24950)
+
+    expect(
+      claimRecipePort(db(), {
+        rootRunId: singleRoot,
+        runId: singleRoot,
+        projectId: null,
+        claimedAt: nowIso(),
+        band: { start: 24950, end: 24970 },
+      }),
+    ).toBe(24960)
+  })
+
+  test('block allocation skips a candidate containing a live single-port claim', () => {
+    const singleRoot = resourceRun()
+    const blockRoot = resourceRun()
+    expect(
+      claimRecipePort(db(), {
+        rootRunId: singleRoot,
+        runId: singleRoot,
+        projectId: null,
+        claimedAt: nowIso(),
+        band: { start: 24951, end: 24952 },
+      }),
+    ).toBe(24951)
+
+    expect(
+      claimRecipePortBlock(db(), {
+        rootRunId: blockRoot,
+        runId: blockRoot,
+        projectId: null,
+        claimedAt: nowIso(),
+        band: { start: 24950, end: 24970 },
+        label: 'e'.repeat(32),
+        probe: () => true,
+      }),
+    ).toBe(24960)
   })
 
   test('project indexes are stable per root and reusable after release', () => {

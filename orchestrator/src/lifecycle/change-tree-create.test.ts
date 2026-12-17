@@ -30,6 +30,7 @@ const resource: LifecycleResourceRecord = {
   id: crypto.randomUUID(),
   changeId: change.id,
   parentId: null,
+  name: null,
   machine: 'machine',
   kind: 'tree',
   path: identity.path,

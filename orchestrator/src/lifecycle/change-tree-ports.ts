@@ -17,6 +17,7 @@ import {
 } from '../worktree/worktree-create.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import type { ChangeTreeCreatePorts } from './change-tree-create.ts'
+import { provisionTrackedChangeTree } from './change-tree-provision.ts'
 import type { LifecycleService } from './lifecycle-service.ts'
 import type { ChangeTreeIdentity } from './tree-identity.ts'
 
@@ -79,7 +80,7 @@ export function changeTreeCreatePorts(input: {
       })
     },
     relock: (identity) => relockChangeWorktreeUnlocked({ repoRoot: input.repoRoot, identity }),
-    provision: async () => {
+    provision: async (treeResource) => {
       const worktree = input.state.worktree ?? {
         path: input.identity.path,
         branch: input.identity.branch,
@@ -88,11 +89,28 @@ export function changeTreeCreatePorts(input: {
         source: 'recipe' as const,
         mintedBranch: null,
       }
-      input.state.worktree = provisionChangeWorktree({
+      if (!input.tool?.recipePath) {
+        input.state.worktree = provisionChangeWorktree({
+          worktree,
+          tool: input.tool ?? { recipe: {} },
+          runId: input.runId,
+          changeId: change.id,
+          record: input.record,
+          recordRecipeResource: input.recordRecipeResource,
+          claimRecipePort: input.claimRecipePort,
+        })
+        return
+      }
+      input.state.worktree = await provisionTrackedChangeTree({
         worktree,
-        tool: input.tool ?? { recipe: {} },
+        tree: treeResource,
+        tool: input.tool,
         runId: input.runId,
         changeId: change.id,
+        epoch: change.epoch,
+        ownerSession: input.ownerSession,
+        destination,
+        service,
         record: input.record,
         recordRecipeResource: input.recordRecipeResource,
         claimRecipePort: input.claimRecipePort,

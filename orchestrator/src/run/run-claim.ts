@@ -8,7 +8,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import type { Agent } from '../agent/agents.ts'
 import type { TaskBranchCandidate } from '../branch/task-branch.ts'
@@ -34,6 +33,7 @@ import { projectAt, stackAt } from '../project/projects.ts'
 import { RefusalError } from '../refusal-error.ts'
 import {
   claimRecipePort,
+  claimRecipePortBlock,
   RECIPE_PORT_BAND,
   recordDatabaseClaim,
 } from '../resources/resource-claims.ts'
@@ -47,6 +47,7 @@ import { type KeepTreeExemption, recordedKeepTreeExemption } from '../worktree/k
 import { writerTreeBaseRef } from '../worktree/trunk-base-choice.ts'
 import { createWorkerWorktree, worktreeExists } from '../worktree/worktree.ts'
 import type { CarriedWorkingState } from '../worktree/worktree-caller.ts'
+import type { ClaimRecipePort } from '../worktree/worktree-create.ts'
 import {
   createIsolatedWorkerDirectory,
   type prepareWorkerMcpConfig,
@@ -72,6 +73,7 @@ import {
   claimRunChangeTree,
   finishClaimedRunTree,
 } from './run-change-tree-claim.ts'
+import { requiredOwnerSession } from './run-claim-boundaries.ts'
 import { executorClaimFacts, installExecutorPushGuard } from './run-claim-executor.ts'
 import { admitFreshRepositoryRun, type HostCapacityWaitDeps } from './run-claim-host-capacity.ts'
 import type { RunWorkflowBinding } from './run-claim-inheritance.ts'
@@ -97,7 +99,6 @@ import {
 import { claimWithMigrationAdmission } from './run-claim-transaction.ts'
 import { type CredentialPayment, endpointKeyIdentityBindings } from './run-credential-claim.ts'
 import { bindRecordedRunCursor } from './run-cursor-binding.ts'
-import { HARNESS_AGENT } from './run-executor.ts'
 import { nextRunNumber } from './run-number.ts'
 import { carriedRefusalFailure } from './run-prelaunch-refusal.ts'
 import { errorTail } from './run-process.ts'
@@ -216,6 +217,19 @@ import type { ClaimResult } from './run-claim-types.ts'
 const REPEAT_DISPATCH_REMEDY = 'repeat the dispatch to resolve the task branch again'
 
 export type { ClaimResult } from './run-claim-types.ts'
+
+function bindRunBound(
+  prompt: string,
+  firstTurn: boolean,
+  jobName: string,
+  timeoutMs: number,
+  scratchDir: string,
+): string {
+  if (!firstTurn) return prompt
+  const boundLine = `\n\n${jobBoundInstruction(job(jobName), timeoutMs, scratchDir)}`
+  const split = prompt.lastIndexOf('\n---\n')
+  return split >= 0 ? prompt.slice(0, split) + boundLine + prompt.slice(split) : prompt + boundLine
+}
 
 function sandboxRootForRun(runId: string): { record_id: string } {
   return db()
@@ -719,15 +733,26 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
             })
           })
         }
-        const claimRecipeServePort = () =>
+        const claimRecipeServePort: ClaimRecipePort = (request) =>
           writeTransaction(() =>
-            claimRecipePort(db(), {
-              rootRunId: sandboxRoot.record_id,
-              runId: claim.id,
-              projectId: runProjectRecordId,
-              claimedAt: nowIso(),
-              band: RECIPE_PORT_BAND,
-            }),
+            request?.block
+              ? claimRecipePortBlock(db(), {
+                  rootRunId: sandboxRoot.record_id,
+                  runId: claim.id,
+                  projectId: runProjectRecordId,
+                  claimedAt: nowIso(),
+                  band: RECIPE_PORT_BAND,
+                  label: request.block.label,
+                  probe: request.block.probe,
+                  contention: request.block.contention,
+                })
+              : claimRecipePort(db(), {
+                  rootRunId: sandboxRoot.record_id,
+                  runId: claim.id,
+                  projectId: runProjectRecordId,
+                  claimedAt: nowIso(),
+                  band: RECIPE_PORT_BAND,
+                }),
           )
         const finishCreated = (created: Worktree): Worktree => {
           const finished = finishClaimedRunTree({
@@ -1056,29 +1081,4 @@ export async function claimRun(input: ClaimInput): Promise<ClaimResult> {
     mcpConnection,
     usingMcp,
   }
-}
-function requiredOwnerSession(
-  name: string,
-  opts: ClaimOptions,
-  source: ReturnType<typeof resumeFacts>['workspaceSource'],
-): string | null {
-  const owner = source === 'retained' ? opts.resume!.sessionId : (opts.ownerSession ?? sessionId())
-  if (name === HARNESS_AGENT && !owner)
-    throw new Error(
-      `a harness run requires an owning agent session; remedy: run ${PLATFORM_SLUG} run start from an agent session`,
-    )
-  return owner
-}
-
-function bindRunBound(
-  prompt: string,
-  firstTurn: boolean,
-  jobName: string,
-  timeoutMs: number,
-  scratchDir: string,
-): string {
-  if (!firstTurn) return prompt
-  const boundLine = `\n\n${jobBoundInstruction(job(jobName), timeoutMs, scratchDir)}`
-  const split = prompt.lastIndexOf('\n---\n')
-  return split >= 0 ? prompt.slice(0, split) + boundLine + prompt.slice(split) : prompt + boundLine
 }

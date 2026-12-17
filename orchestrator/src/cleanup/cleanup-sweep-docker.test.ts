@@ -647,7 +647,7 @@ function result(stdout: string, exitCode = 0, stderr = ''): ReturnType<typeof Bu
 }
 
 // Lifecycle class C7 · bottega#3675/#477 · flips in slice 5
-test.failing('a branch with no recorded Compose resources skips the docker inventory', () => {
+test('a branch with no recorded Compose resources skips the docker inventory', () => {
   const name = `docker-free-${newRecordId()}`
   const selectedProject = {
     recordId: newRecordId(),
@@ -659,6 +659,11 @@ test.failing('a branch with no recorded Compose resources skips the docker inven
     settings: { worktree: {} },
   } satisfies Project
   const commands: string[] = []
+  upsertProject(selectedProject)
+  const run = addRun({ agent: 'codex', job: 'implement', status: 'failed' })
+  db()
+    .query('UPDATE run SET project_record_id=?,recipe_snapshot=? WHERE record_id=?')
+    .run(selectedProject.recordId, JSON.stringify({ recipe: { create: [] } }), run)
   spyOn(Bun, 'spawnSync').mockImplementation(((args: string[]) => {
     commands.push(args.join(' '))
     return result('')

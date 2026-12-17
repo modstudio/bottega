@@ -18,6 +18,7 @@ import {
   gitRaw,
   withTemporaryGitIndex,
 } from '../git/git-environment.ts'
+import { releaseChangeTreePortBlock } from '../lifecycle/change-tree-teardown.ts'
 import { isAncestorOrThrow, trunkForkPoint } from '../lineage/lineage-git.ts'
 import {
   absentTreeTeardownPlan,
@@ -125,14 +126,27 @@ function teardownBuiltInRecipe(
 export function teardownChangeTreeChildren(input: {
   worktree: Worktree
   changeId: string
+  treeId?: string
 }): { ok: true } | { ok: false; step: string; detail: string } {
   const tool = resolvedWorktreeTool(projectAt(input.worktree.repoRoot))
-  if (!tool?.recipe) return { ok: true }
   const owner = db()
     .query<{ record_id: string }, [string]>(
       'SELECT record_id FROM run WHERE worktree=? ORDER BY number DESC LIMIT 1',
     )
     .get(input.worktree.path)
+  if (tool?.recipePath && owner) {
+    const teardown = teardownTrackedRecipe({
+      runId: owner.record_id,
+      worktree: input.worktree,
+      remove: () => ({ removed: true, detail: 'change tree children released' }),
+    })
+    if (!teardown.removed) return { ok: false, step: 'tracked recipe', detail: teardown.detail }
+    if (input.treeId) {
+      releaseChangeTreePortBlock(input.treeId, 'worktree-remove:removeFor')
+    }
+    return { ok: true }
+  }
+  if (!tool?.recipe) return { ok: true }
   return teardownBuiltInRecipe(
     tool.recipe,
     input.worktree,

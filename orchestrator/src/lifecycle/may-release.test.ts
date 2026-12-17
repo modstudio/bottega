@@ -7,6 +7,7 @@ const tree: LifecycleResourceRecord = {
   id: 'tree-id',
   changeId: 'change-id',
   parentId: null,
+  name: null,
   machine: 'this-machine',
   kind: 'tree',
   path: '/tmp/tree',

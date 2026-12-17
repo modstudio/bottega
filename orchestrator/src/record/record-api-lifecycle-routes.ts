@@ -116,24 +116,35 @@ const attempt = z.object({
   startedAt: z.iso.datetime().nullable().optional(),
   endedAt: z.iso.datetime().nullable().optional(),
 })
-const resourceIntent = z.object({
-  session: z.string().min(1),
-  epoch: z.number().int().nonnegative(),
-  machine: z.string().min(1),
-  kind: z.enum(LIFECYCLE_RESOURCE_KINDS),
-  parentId: id.nullable().optional(),
-  path: z.string().nullable().optional(),
-  branch: z.string().nullable().optional(),
-  desired: z.enum(LIFECYCLE_RESOURCE_DESIRES),
-  observed: z.enum(LIFECYCLE_RESOURCE_OBSERVATIONS),
-  undo: z.unknown().optional(),
-})
+const resourceIntent = z
+  .object({
+    session: z.string().min(1),
+    epoch: z.number().int().nonnegative(),
+    machine: z.string().min(1),
+    kind: z.enum(LIFECYCLE_RESOURCE_KINDS),
+    parentId: id.nullable().optional(),
+    name: z.string().nullable().optional(),
+    path: z.string().nullable().optional(),
+    branch: z.string().nullable().optional(),
+    desired: z.enum(LIFECYCLE_RESOURCE_DESIRES),
+    observed: z.enum(LIFECYCLE_RESOURCE_OBSERVATIONS),
+    undo: z.unknown().optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.parentId && !value.name?.trim())
+      context.addIssue({
+        code: 'custom',
+        path: ['name'],
+        message: 'a child lifecycle resource requires a non-empty name',
+      })
+  })
 const resourceObservation = z.object({
   session: z.string().min(1),
   epoch: z.number().int().nonnegative(),
   machine: z.string().min(1),
   observed: z.enum(LIFECYCLE_RESOURCE_OBSERVATIONS),
   desired: z.enum(LIFECYCLE_RESOURCE_DESIRES).optional(),
+  undo: z.unknown().optional(),
 })
 const claimTake = z.object({
   holder_kind: z.literal('attempt'),
@@ -415,6 +426,19 @@ function registerLifecycleResourceMutationRoutes(
     if (!tenant) return helpers.noSpace(context)
     const changeId = id.safeParse(context.req.param('id'))
     const body = resourceIntent.safeParse(await context.req.json().catch(() => null))
+    if (
+      !body.success &&
+      body.error.issues.some(
+        (issue) => issue.path.length === 1 && issue.path[0] === 'name' && issue.code === 'custom',
+      )
+    )
+      return context.json(
+        {
+          error: 'a child lifecycle resource intent requires a non-empty name',
+          remedy: `supply the child name and retry ${PLATFORM_SLUG} change reconcile`,
+        },
+        422,
+      )
     if (!changeId.success || !body.success)
       return context.json({ error: 'invalid lifecycle resource intent body' }, 422)
     try {

@@ -125,6 +125,7 @@ test('a change-bound cursor follows the tree resource when its path changes', as
                 id: crypto.randomUUID(),
                 changeId,
                 parentId: null,
+                name: null,
                 machine: 'fixture-machine',
                 kind: 'tree' as const,
                 path,
