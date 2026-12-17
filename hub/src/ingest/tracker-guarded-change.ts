@@ -1,11 +1,7 @@
+import { HOSTED_TASK_TABLE } from '../../../shared/hosted-hub-tables.ts'
 import { sameRecordInstant } from '../../../shared/record-timestamp.ts'
 import { taskRowHostedChange } from '../outbox-row.ts'
-import {
-  HOSTED_TASK_TABLE,
-  type HostedPushChange,
-  type HostedTaskUpdateColumn,
-  type PushedTask,
-} from '../push-contract.ts'
+import type { HostedPushChange, HostedTaskUpdateColumn, PushedTask } from '../push-contract.ts'
 import { hostedTaskFromTaskRow } from '../task-hosted-row.ts'
 import type { TrackerTaskRowPlan } from './tracker-row-plan.ts'
 

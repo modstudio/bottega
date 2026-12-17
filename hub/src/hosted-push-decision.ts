@@ -1,4 +1,5 @@
 import { canonicalJson } from '../../shared/canonical-json.ts'
+import { HOSTED_TASK_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { later, nullableRecordIso, sameRecordInstant } from '../../shared/record-timestamp.ts'
 import { DELETED_ON_HOSTED_RECORD_REASON } from './hosted-delete.ts'
 import { mergeNoteAnchors } from './note-anchor-merge.ts'
@@ -13,7 +14,6 @@ import type {
 import {
   GUARDED_REVISION_FIELDS,
   guardedChangeSubject,
-  HOSTED_TASK_TABLE,
   RECORD_TIMESTAMP_FIELDS,
 } from './push-contract.ts'
 

@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { HOSTED_COMMENT_TABLE, HOSTED_DOCUMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { maskHostedTableWrite } from '../../shared/hosted-secret-mask.ts'
 import { bindJsonb } from '../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
@@ -52,13 +53,13 @@ export async function getHostedTask(client: SQL, identity: TaskIdentity, taskIde
     if (!task) return null
     const comments = rows<HostedComment>(
       await tx`
-      SELECT c.* FROM hub_task_comment c JOIN hub_task t ON ${hostedTaskJoin(tx, 'hub_task_comment', 'c')}
+      SELECT c.* FROM hub_task_comment c JOIN hub_task t ON ${hostedTaskJoin(tx, HOSTED_COMMENT_TABLE, 'c')}
         WHERE t.id=${task.id}::uuid AND c.space_id=${identity.spaceId}::uuid
         AND c.deleted_at IS NULL ORDER BY c.created_at,c.id`,
     )
     const documents = rows<HostedDocument>(
       await tx`
-      SELECT d.* FROM hub_task_document d JOIN hub_task t ON ${hostedTaskJoin(tx, 'hub_task_document', 'd')}
+      SELECT d.* FROM hub_task_document d JOIN hub_task t ON ${hostedTaskJoin(tx, HOSTED_DOCUMENT_TABLE, 'd')}
         WHERE t.id=${task.id}::uuid AND d.space_id=${identity.spaceId}::uuid
         AND d.deleted_at IS NULL ORDER BY d.number`,
     )
@@ -181,7 +182,7 @@ export async function createHostedDocument(
   key: string,
   input: { title: string; body?: string; role?: string | null; version: string },
 ) {
-  input = maskHostedTableWrite('hub_task_document', input)
+  input = maskHostedTableWrite(HOSTED_DOCUMENT_TABLE, input)
   return withHostedTenant(client, identity, async (tx) => {
     const project = rows<{
       id: string
@@ -473,7 +474,7 @@ export async function mirrorCommentRow(
   identity: TaskIdentity,
   row: HostedComment,
 ): Promise<void> {
-  row = maskHostedTableWrite('hub_task_comment', row)
+  row = maskHostedTableWrite(HOSTED_COMMENT_TABLE, row)
   const taskId = await taskIdFor(tx, identity.spaceId, row.task_key, row.task_id)
   const existing = rows<{ id: string; space_id: string }>(
     await tx`SELECT id,space_id FROM hub_task_comment WHERE id=${row.id}::uuid`,
@@ -508,7 +509,7 @@ export async function mirrorDocumentRow(
   identity: TaskIdentity,
   row: HostedDocument,
 ): Promise<void> {
-  row = maskHostedTableWrite('hub_task_document', row)
+  row = maskHostedTableWrite(HOSTED_DOCUMENT_TABLE, row)
   const number = row.number
   if (!row.deleted_at && number === null)
     throw new Error(`live task document ${row.id} for task ${row.task_key} has no number`)

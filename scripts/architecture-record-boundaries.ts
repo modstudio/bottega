@@ -566,6 +566,7 @@ export const recordReadBoundariesAfterPublish: ImportBoundary[] = [
     'record-projects-boundary',
     'orchestrator/src/record/record-projects.ts',
     [
+      '../../../shared/hosted-hub-tables.ts',
       '../../../shared/record-timestamp.ts',
       '../../../shared/hosted-secret-mask.ts',
       'bun',
@@ -939,7 +940,13 @@ export const recordSchemaBoundaries: ImportBoundary[] = [
   boundary(
     'postgres-schema-hub-boundary',
     'shared/record/schema-hub.ts',
-    ['drizzle-orm', 'drizzle-orm/pg-core', '../moderation-hide-reason.ts', './schema.ts'],
+    [
+      '../hosted-hub-tables.ts',
+      'drizzle-orm',
+      'drizzle-orm/pg-core',
+      '../moderation-hide-reason.ts',
+      './schema.ts',
+    ],
     'Enforce the hosted hub evidence schema concern boundary.',
   ),
   boundary(
@@ -975,7 +982,7 @@ export const recordSchemaBoundaries: ImportBoundary[] = [
   boundary(
     'postgres-schema-record-change-boundary',
     'shared/record/schema-record-change.ts',
-    ['drizzle-orm', 'drizzle-orm/pg-core', './schema.ts'],
+    ['../hosted-hub-tables.ts', 'drizzle-orm', 'drizzle-orm/pg-core', './schema.ts'],
     'Enforce the hosted record change journal schema concern boundary.',
   ),
   boundary(

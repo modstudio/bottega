@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import { HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { db, writeTransaction } from './db.ts'
 import {
   applyHostedRow,
@@ -231,7 +232,8 @@ function applyOneChange(
 }
 
 const NOTE_TABLES = 'hub_note,hub_note_acknowledgement'
-const isNoteTable = (table: string) => table === 'hub_note' || table === 'hub_note_acknowledgement'
+const isNoteTable = (table: string) =>
+  table === 'hub_note' || table === HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE
 const machineTable = (table: string) => (table === 'hub_note' ? 'note' : 'note_acknowledgement')
 
 function noteSnapshotActions(snapshot: Awaited<ReturnType<typeof hostedNotePullRows>>) {
@@ -250,7 +252,7 @@ function noteSnapshotActions(snapshot: Awaited<ReturnType<typeof hostedNotePullR
     })),
     ...snapshot.acknowledgements.map((row) => ({
       change: {
-        table: 'hub_note_acknowledgement',
+        table: HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
         id: row.id,
         op: row.deleted_at ? ('delete' as const) : ('upsert' as const),
         row,
@@ -308,7 +310,9 @@ function noteFamily(
             change.op === 'delete' || Boolean((change.row as HostedNote | undefined)?.deleted_at),
         }))
       const acknowledgements = page.changes
-        .filter((change) => change.table === 'hub_note_acknowledgement' && change.op === 'upsert')
+        .filter(
+          (change) => change.table === HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE && change.op === 'upsert',
+        )
         .map((change) => change.row as HostedAcknowledgement)
       const fetched = await completeAcknowledgementNotes(noteChanges, acknowledgements, options)
       return {

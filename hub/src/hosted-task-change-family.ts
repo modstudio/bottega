@@ -1,4 +1,9 @@
 import type { Database } from 'bun:sqlite'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { db } from './db.ts'
 import type {
   HostedChangeFamily,
@@ -154,17 +159,17 @@ export function createHostedTaskChangeFamily(
             apply: (conn: Database) => applyHostedTaskSnapshotRow(conn, 'hub_task', row),
           })),
           ...snapshot.comments.map((row) => ({
-            change: { table: 'hub_task_comment', id: row.id, op: 'upsert' as const, row },
-            apply: (conn: Database) => applyHostedTaskSnapshotRow(conn, 'hub_task_comment', row),
+            change: { table: HOSTED_COMMENT_TABLE, id: row.id, op: 'upsert' as const, row },
+            apply: (conn: Database) => applyHostedTaskSnapshotRow(conn, HOSTED_COMMENT_TABLE, row),
           })),
           ...snapshot.documents.map((row) => ({
-            change: { table: 'hub_task_document', id: row.id, op: 'upsert' as const, row },
-            apply: (conn: Database) => applyHostedTaskSnapshotRow(conn, 'hub_task_document', row),
+            change: { table: HOSTED_DOCUMENT_TABLE, id: row.id, op: 'upsert' as const, row },
+            apply: (conn: Database) => applyHostedTaskSnapshotRow(conn, HOSTED_DOCUMENT_TABLE, row),
           })),
           ...snapshot.statusEvents.map((row) => ({
-            change: { table: 'hub_task_status_event', id: row.id, op: 'upsert' as const, row },
+            change: { table: HOSTED_STATUS_EVENT_TABLE, id: row.id, op: 'upsert' as const, row },
             apply: (conn: Database) =>
-              applyHostedTaskSnapshotRow(conn, 'hub_task_status_event', row),
+              applyHostedTaskSnapshotRow(conn, HOSTED_STATUS_EVENT_TABLE, row),
           })),
         ],
       }

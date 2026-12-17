@@ -1,5 +1,10 @@
 import type { SQL } from 'bun'
 import { z } from 'zod'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { engagedMs, human } from '../../shared/interval.ts'
 import { formatNoteLabel } from '../../shared/note-label.ts'
 import { hubDay, hubInterval } from '../../shared/record/schema-hub.ts'
@@ -209,7 +214,7 @@ async function windowFacts(databaseUrl: SQL, identity: TaskIdentity, from: strin
     }>(
       await tx`
       SELECT e.space_id,t.id::text AS task_record_id,t.key,t.project,t.title,e.at,e.to_status FROM hub_task_status_event e
-      JOIN hub_task t ON ${hostedTaskJoin(tx, 'hub_task_status_event', 'e')}
+      JOIN hub_task t ON ${hostedTaskJoin(tx, HOSTED_STATUS_EVENT_TABLE, 'e')}
       WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL
         AND e.at >= ${from}::timestamptz AND e.at < ${to}::timestamptz AND e.to_status='done'
       ORDER BY e.at DESC`,
@@ -396,21 +401,21 @@ export async function hostedTaskDetail(
     if (!task) return null
     const comments = z.array(hostedCommentRowSchema).parse(
       await tx`
-      SELECT c.id,c.body,c.created_at,c.updated_at,c.actor_user_id,c.actor_name,c.agent FROM hub_task_comment c JOIN hub_task t ON ${hostedTaskJoin(tx, 'hub_task_comment', 'c')}
+      SELECT c.id,c.body,c.created_at,c.updated_at,c.actor_user_id,c.actor_name,c.agent FROM hub_task_comment c JOIN hub_task t ON ${hostedTaskJoin(tx, HOSTED_COMMENT_TABLE, 'c')}
         WHERE t.id=${String(task.id)}::uuid AND c.space_id=${spaceId}::uuid
         AND c.deleted_at IS NULL ORDER BY c.created_at,c.id`,
     )
     const documents = z.array(hostedDocumentRowSchema).parse(
       await tx`
       SELECT d.id,d.number,d.role,d.title,d.body,d.version,d.created_at,d.updated_at
-      FROM hub_task_document d JOIN hub_task t ON ${hostedTaskJoin(tx, 'hub_task_document', 'd')}
+      FROM hub_task_document d JOIN hub_task t ON ${hostedTaskJoin(tx, HOSTED_DOCUMENT_TABLE, 'd')}
       WHERE t.id=${String(task.id)}::uuid AND d.space_id=${spaceId}::uuid AND d.deleted_at IS NULL
       ORDER BY d.number`,
     )
     const statusHistory = z.array(hostedStatusEventRowSchema).parse(
       await tx`
       SELECT e.id,e.at,e.from_status,e.to_status,e.actor_name,e.agent FROM hub_task_status_event e
-      JOIN hub_task t ON ${hostedTaskJoin(tx, 'hub_task_status_event', 'e')}
+      JOIN hub_task t ON ${hostedTaskJoin(tx, HOSTED_STATUS_EVENT_TABLE, 'e')}
       WHERE t.id=${String(task.id)}::uuid AND e.space_id=${spaceId}::uuid AND e.deleted_at IS NULL
       ORDER BY e.at,e.id`,
     )

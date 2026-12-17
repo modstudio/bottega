@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite'
+import { HOSTED_DOCUMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { removeQueuedHostedChangeField } from './outbox.ts'
 
 export function demoteOtherTaskDocumentRoleHolders(
@@ -20,7 +21,7 @@ export function demoteOtherTaskDocumentRoleHolders(
     )
     .run(taskRecordId, role, writtenDocumentId)
   for (const holder of holders)
-    removeQueuedHostedChangeField(conn, 'hub_task_document', holder.record_id, 'role', [
+    removeQueuedHostedChangeField(conn, HOSTED_DOCUMENT_TABLE, holder.record_id, 'role', [
       'role',
       'title',
       'body',

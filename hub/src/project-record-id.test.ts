@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
+import { HOSTED_TASK_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { HUB_MIGRATION_BACKFILL_VALUES } from '../test/migration-values.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { collectOnce } from './collect.ts'
@@ -8,7 +9,6 @@ import { applyMigrations } from './migrations.ts'
 import { loadOutboxChange } from './outbox-row.ts'
 import { projectRecordIdFor } from './project-record-id.ts'
 import { refreshProjects } from './projects.ts'
-import { HOSTED_TASK_TABLE } from './push-contract.ts'
 
 const MATCH = '01990000-0000-7000-8000-000000001214'
 const register = [

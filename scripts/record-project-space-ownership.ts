@@ -1,3 +1,10 @@
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+} from '../shared/hosted-hub-tables.ts'
 export type ProjectSpaceOwnership =
   | { table: string; kind: 'project'; ownerColumns: readonly string[] }
   | {
@@ -61,7 +68,7 @@ export const RECORD_PROJECT_SPACE_OWNERSHIP = [
   { table: 'hub_day', kind: 'space', reason: 'space-and-day aggregate' },
   { table: 'hub_applied_change', kind: 'space', reason: 'space change replay journal' },
   {
-    table: 'hub_interval',
+    table: HOSTED_INTERVAL_TABLE,
     kind: 'project',
     ownerColumns: ['project_id', 'project_name', 'task_key'],
   },
@@ -71,7 +78,7 @@ export const RECORD_PROJECT_SPACE_OWNERSHIP = [
     ownerColumns: ['project_id', 'project_name'],
   },
   {
-    table: 'hub_note_acknowledgement',
+    table: HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
     kind: 'project',
     ownerColumns: ['project_id', 'project_name'],
   },
@@ -111,17 +118,17 @@ export const RECORD_PROJECT_SPACE_OWNERSHIP = [
     ownerColumns: ['project_id', 'project_name'],
   },
   {
-    table: 'hub_task_comment',
+    table: HOSTED_COMMENT_TABLE,
     kind: 'project',
     ownerColumns: ['project_id', 'project_name'],
   },
   {
-    table: 'hub_task_document',
+    table: HOSTED_DOCUMENT_TABLE,
     kind: 'project',
     ownerColumns: ['project_id', 'project_name'],
   },
   {
-    table: 'hub_task_status_event',
+    table: HOSTED_STATUS_EVENT_TABLE,
     kind: 'project',
     ownerColumns: ['project_id', 'project_name'],
   },

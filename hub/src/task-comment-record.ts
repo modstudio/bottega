@@ -1,5 +1,6 @@
+import { HOSTED_COMMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { sendHostedChanges } from './hosted-change-sender.ts'
-import { HOSTED_COMMENT_TABLE, type PushedComment } from './push-contract.ts'
+import type { PushedComment } from './push-contract.ts'
 import {
   type HostedTaskWriteOptions,
   hostedTaskChangeSendOptions,

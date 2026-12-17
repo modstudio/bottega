@@ -1,4 +1,8 @@
 import { beforeEach, expect, test } from 'bun:test'
+import {
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_NOTE_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { resetFixtureStore } from '../test/run-fixtures.ts'
 import { db, writeTransaction } from './db.ts'
 import { pullHostedChanges } from './hosted-change-cache.ts'
@@ -6,7 +10,6 @@ import type { HostedAcknowledgement, HostedNote } from './hosted-notes.ts'
 import type { HostedSend } from './hosted-reports.ts'
 import { applyHostedAcknowledgement, applyHostedNote } from './note-cache.ts'
 import { drainHostedOutbox, listHostedOutbox, showHostedOutboxEntry } from './outbox.ts'
-import { HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE, HOSTED_NOTE_TABLE } from './push-contract.ts'
 
 beforeEach(resetFixtureStore)
 

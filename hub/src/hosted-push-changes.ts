@@ -1,4 +1,14 @@
 import type { SQL } from 'bun'
+import {
+  HOSTED_COMMENT_TABLE,
+  HOSTED_DAY_TABLE,
+  HOSTED_DOCUMENT_TABLE,
+  HOSTED_INTERVAL_TABLE,
+  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
+  HOSTED_NOTE_TABLE,
+  HOSTED_STATUS_EVENT_TABLE,
+  HOSTED_TASK_TABLE,
+} from '../../shared/hosted-hub-tables.ts'
 import { maskHostedTableWrite } from '../../shared/hosted-secret-mask.ts'
 import { bindJsonb } from '../../shared/record/jsonb-sql.ts'
 import { sameRecordInstant } from '../../shared/record-timestamp.ts'
@@ -34,25 +44,17 @@ import {
   mirrorTaskRow,
 } from './hosted-tasks.ts'
 import { type TaskIdentity, withHostedTenant } from './hosted-tenant.ts'
-import {
-  HOSTED_COMMENT_TABLE,
-  HOSTED_DAY_TABLE,
-  HOSTED_DOCUMENT_TABLE,
-  HOSTED_INTERVAL_TABLE,
-  HOSTED_NOTE_ACKNOWLEDGEMENT_TABLE,
-  HOSTED_NOTE_TABLE,
-  HOSTED_STATUS_EVENT_TABLE,
-  HOSTED_TASK_TABLE,
-  type HostedPushChange,
-  type HostedPushOutcome,
-  type ParsedHostedPushChange,
-  type PushableHubChangeTable,
-  type PushedComment,
-  type PushedDocument,
-  type PushedNote,
-  type PushedNoteAcknowledgement,
-  type PushedStatusEvent,
-  type PushedTask,
+import type {
+  HostedPushChange,
+  HostedPushOutcome,
+  ParsedHostedPushChange,
+  PushableHubChangeTable,
+  PushedComment,
+  PushedDocument,
+  PushedNote,
+  PushedNoteAcknowledgement,
+  PushedStatusEvent,
+  PushedTask,
 } from './push-contract.ts'
 import { orderHostedPushChanges } from './push-order.ts'
 
@@ -371,7 +373,7 @@ const PUSHABLE_HUB_CHANGES: Record<PushableHubChangeTable, PushDeclaration> = {
       if (decision.kind === 'reject') throw new Error(decision.reason)
       if (decision.kind === 'duplicate') return { id: input.id, status: 'duplicate' }
       if (decision.kind === 'patch') {
-        const values = maskHostedTableWrite('hub_task_document', decision.values)
+        const values = maskHostedTableWrite(HOSTED_DOCUMENT_TABLE, decision.values)
         const has = (field: keyof PushedDocument) => Object.hasOwn(values, field)
         await tx`UPDATE hub_task_document SET
           role=CASE WHEN ${has('role')} THEN ${values.role ?? null} ELSE role END,

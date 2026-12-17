@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite'
+import { HOSTED_STATUS_EVENT_TABLE, HOSTED_TASK_TABLE } from '../../../shared/hosted-hub-tables.ts'
 import type { TrackerTask } from '../../../shared/trackers.ts'
 import { writeTransaction } from '../db.ts'
 import { queueHostedChange } from '../outbox.ts'
-import { HOSTED_STATUS_EVENT_TABLE, HOSTED_TASK_TABLE } from '../push-contract.ts'
 import { collectorTaskShouldQueue } from '../task-hosted-row.ts'
 import type { TaskRow } from '../task-row.ts'
 import {

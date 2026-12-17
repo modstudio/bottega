@@ -155,6 +155,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/ingest/tracker-guarded-change.ts',
     allowed: [
+      '../../../shared/hosted-hub-tables.ts',
       '../../../shared/record-timestamp.ts',
       '../outbox-row.ts',
       '../push-contract.ts',
@@ -175,6 +176,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/ingest/tracker-local-collector.ts',
     allowed: [
+      '../../../shared/hosted-hub-tables.ts',
       'bun:sqlite',
       '../../../shared/trackers.ts',
       '../db.ts',
@@ -188,6 +190,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/ingest/trackers.ts',
     allowed: [
+      '../../../shared/hosted-hub-tables.ts',
       'bun:sqlite',
       '../../../shared/record/schema.ts',
       '../../../shared/tracker-list-scope.ts',
@@ -219,11 +222,17 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/task-comment-record.ts',
-    allowed: ['./hosted-change-sender.ts', './push-contract.ts', './task-write-destination.ts'],
+    allowed: [
+      '../../shared/hosted-hub-tables.ts',
+      './hosted-change-sender.ts',
+      './push-contract.ts',
+      './task-write-destination.ts',
+    ],
   },
   {
     file: 'hub/src/hosted-push-decision.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       '../../shared/canonical-json.ts',
       '../../shared/record-timestamp.ts',
       './hosted-delete.ts',
@@ -331,6 +340,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/hosted-record-changes.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       'bun',
       '../../shared/record/record-changes.ts',
       './hosted-notes.ts',
@@ -348,6 +358,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/hosted-identity-set.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       'bun',
       '../../shared/record/tenant.ts',
       './hosted-tenant.ts',
@@ -359,11 +370,19 @@ export const hubModuleSpecs = [
     file: 'hub/src/identity-set-contract.ts',
     allowed: ['../../shared/record-id.ts', './push-contract.ts'],
   },
-  { file: 'hub/src/task-push-plan.ts', allowed: ['../../shared/brand.ts', './push-contract.ts'] },
+  {
+    file: 'hub/src/task-push-plan.ts',
+    allowed: ['../../shared/hosted-hub-tables.ts', '../../shared/brand.ts', './push-contract.ts'],
+  },
   { file: 'hub/src/record-timestamp-guard.ts', allowed: [] },
   {
     file: 'hub/src/push-contract.ts',
-    allowed: ['../../shared/brand.ts', '../../shared/record-id.ts', '../../shared/task-source.ts'],
+    allowed: [
+      '../../shared/hosted-hub-tables.ts',
+      '../../shared/brand.ts',
+      '../../shared/record-id.ts',
+      '../../shared/task-source.ts',
+    ],
   },
   {
     file: 'hub/src/task-row.ts',
@@ -531,6 +550,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-api.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       '../../shared/bounded-fetch.ts',
       '../../shared/brand.ts',
       '../../shared/hosted-secret-mask.ts',
@@ -547,6 +567,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-document.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       '../../shared/brand.ts',
       '../../shared/record-id.ts',
       'bun:sqlite',
@@ -588,7 +609,7 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/task-document-demotion.ts',
-    allowed: ['bun:sqlite', './outbox.ts'],
+    allowed: ['../../shared/hosted-hub-tables.ts', 'bun:sqlite', './outbox.ts'],
   },
   {
     file: 'hub/src/task-document-role.ts',
@@ -613,6 +634,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/task-hosted-record.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       '../../shared/record/schema.ts',
       './hosted-write-mode.ts',
       './project-record-id.ts',
@@ -744,6 +766,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/note-hosted-record.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       '../../shared/brand.ts',
       '../../shared/note-anchor.ts',
       '../../shared/note-label.ts',
@@ -760,6 +783,7 @@ export const hubModuleSpecs = [
   {
     file: 'hub/src/note-relink-record.ts',
     allowed: [
+      '../../shared/hosted-hub-tables.ts',
       './db.ts',
       './hosted-change-sender.ts',
       './note-client.ts',

@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
+import { HOSTED_COMMENT_TABLE } from '../../shared/hosted-hub-tables.ts'
 import { maskHostedTableWrite } from '../../shared/hosted-secret-mask.ts'
 import { bindJsonb } from '../../shared/record/jsonb-sql.ts'
 import { newRecordId } from '../../shared/record/schema.ts'
@@ -249,7 +250,7 @@ export async function promoteHostedNote(
     const { task } = selected
     let comment: HostedComment | null = null
     if (input.task !== undefined && task && !projectHasRemoteTracker(promotionProject?.tracker)) {
-      const maskedComment = maskHostedTableWrite('hub_task_comment', { body })
+      const maskedComment = maskHostedTableWrite(HOSTED_COMMENT_TABLE, { body })
       comment = rows<HostedComment>(
         await tx`INSERT INTO hub_task_comment
           (id,space_id,project_name,project_id,task_key,task_id,body,actor_user_id,created_at,updated_at)
