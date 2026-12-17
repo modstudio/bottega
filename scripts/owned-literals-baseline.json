@@ -3,26 +3,14 @@
     {
       "file": "hub/src/hosted-push-changes.ts",
       "literal": "revision-conflict",
-      "owner": "REVISION_CONFLICT_CODE in orchestrator/src/doc/doc-revision-conflict.ts",
+      "owner": "REVISION_CONFLICT_CODE in shared/revision-conflict-code.ts",
       "count": 1
-    },
-    {
-      "file": "hub/src/hosted-push-conflict.ts",
-      "literal": "revision-conflict",
-      "owner": "REVISION_CONFLICT_CODE in orchestrator/src/doc/doc-revision-conflict.ts",
-      "count": 2
     },
     {
       "file": "hub/src/hosted-push-decision.ts",
       "literal": "revision-conflict",
-      "owner": "REVISION_CONFLICT_CODE in orchestrator/src/doc/doc-revision-conflict.ts",
+      "owner": "REVISION_CONFLICT_CODE in shared/revision-conflict-code.ts",
       "count": 2
-    },
-    {
-      "file": "hub/src/hosted-refusal.ts",
-      "literal": "revision-conflict",
-      "owner": "REVISION_CONFLICT_CODE in orchestrator/src/doc/doc-revision-conflict.ts",
-      "count": 1
     },
     {
       "file": "hub/src/hosted-route-identity.ts",
@@ -65,12 +53,6 @@
       "literal": "board post rate limit reached; retry after the ten-minute author window",
       "owner": "RATE_LIMITED in orchestrator/src/record/record-board-messages.ts",
       "count": 1
-    },
-    {
-      "file": "orchestrator/src/canon/canon-load.ts",
-      "literal": "AGENTS.override.md",
-      "owner": "CODEX_PROJECT_DOC_PATH in orchestrator/src/canon/codex-project-doc.ts",
-      "count": 6
     },
     {
       "file": "orchestrator/src/canon/canon-mirror.ts",

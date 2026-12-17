@@ -4,10 +4,10 @@ import {
   CLAUDE_COMBINED_NOTICE_CHARS,
   CLAUDE_FILE_MAX_BYTES,
   CLAUDE_IMPORT_MAX_HOPS,
-  CODEX_PROJECT_DOC_MAX_BYTES,
   type HarnessLoadFacts,
   planHarnessLoad,
 } from './canon-load.ts'
+import { CODEX_PROJECT_DOC_MAX_BYTES } from './codex-project-doc.ts'
 
 function file(path: string, text: string, extra?: Partial<CandidateFile>): CandidateFile {
   return { path, text, symlink: false, realPath: path, ...extra }

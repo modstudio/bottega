@@ -2,6 +2,7 @@ import {
   type HostedRequestSafety,
   hostedRequestSafetyStatement,
 } from '../../shared/record-remedies.ts'
+import { REVISION_CONFLICT_CODE } from '../../shared/revision-conflict-code.ts'
 
 export type { HostedRequestSafety } from '../../shared/record-remedies.ts'
 
@@ -60,7 +61,7 @@ export function hostedRefusalError(refusal: HostedRefusal): HostedRefusalError {
     .map((value) => value.replace(/[.\s]+$/, ''))
   const conflict =
     refusal.status === 409 &&
-    body?.code === 'revision-conflict' &&
+    body?.code === REVISION_CONFLICT_CODE &&
     typeof body.table === 'string' &&
     typeof body.id === 'string' &&
     Number.isInteger(body.index) &&

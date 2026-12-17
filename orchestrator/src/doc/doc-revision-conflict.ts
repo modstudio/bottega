@@ -1,9 +1,9 @@
 // concern: doc-revision-conflict
 /** Owns the typed optimistic-write conflict and its record API wire contract. */
 import { z } from 'zod'
+import { REVISION_CONFLICT_CODE } from '../../../shared/revision-conflict-code.ts'
 import type { DocRevisionRefusalReason } from './doc-write-allowed.ts'
 
-export const REVISION_CONFLICT_CODE = 'revision-conflict' as const
 export const RECORD_DIFFERENT_CONTENT = 'already exists with different content'
 const DOC_REVISION_REFUSAL_REASONS = [
   'missing-hosted-revision',
