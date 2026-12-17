@@ -9,6 +9,7 @@ import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { installTaskRows } from '../../test/fixtures/task-reader.ts'
 import { db } from '../database/db.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
+import type { readTaskText } from '../dispatch/task-key-lookup.ts'
 import { resumeFrontmatter } from '../doc/doc-resume-frontmatter.ts'
 import { resumeWriteRefusal } from '../doc/doc-resume-write.ts'
 import type { setDoc } from '../doc/docs.ts'
@@ -386,7 +387,16 @@ test('session brief stores an ordinary validated open brief marked as written wi
   expect(writtenBody).toContain('NEXT ACTION: finish slice 2.')
 })
 
-test('session brief uses the newest keyed cursor and registered main checkout when presence is incomplete', async () => {
+const keyedCursorTitle = (title: string): Awaited<ReturnType<typeof readTaskText>> => ({
+  available: true,
+  recordId: null,
+  key: 'DEV-2851',
+  title,
+  body: '',
+  comments: [],
+})
+
+async function writeKeyedCursorBrief(readTitle: typeof readTaskText) {
   const database = migratedTestDatabase()
   const registeredPath = '/registered/fixture'
   database
@@ -474,6 +484,7 @@ test('session brief uses the newest keyed cursor and registered main checkout wh
         },
       ],
     }),
+    readTitle,
     write: (async (input: Parameters<typeof setDoc>[0]) => {
       written = input
       return { subject: input.subject, slug: input.slug } as never
@@ -481,16 +492,48 @@ test('session brief uses the newest keyed cursor and registered main checkout wh
     drop: async () => [],
   })
 
+  database.close()
+  return { dispatchCwd, written: written! as Parameters<typeof setDoc>[0], registeredPath }
+}
+
+test('session brief uses the newest keyed cursor and registered main checkout when presence is incomplete', async () => {
+  const { dispatchCwd, written, registeredPath } = await writeKeyedCursorBrief(async () =>
+    keyedCursorTitle('Injected title'),
+  )
+
   expect(dispatchCwd).toBe(registeredPath)
   expect(written).toMatchObject({
     subject: 'fixture',
-    slug: 'dev-2851',
-    title: 'Resume DEV-2851',
+    slug: 'auto-dev-2851',
+    title: 'Auto brief DEV-2851: Injected title',
   })
-  expect(written!.body).toContain('task: DEV-2851\nproject: fixture')
-  database.close()
+  expect(written.body).toContain('task: DEV-2851\nproject: fixture')
+
+  const unreadable = await writeKeyedCursorBrief(async () => ({
+    available: false,
+    reason: 'tracker unreachable',
+  }))
+  expect(unreadable.written.title).toBe('Auto brief DEV-2851')
 })
 
+test('a tracker title the prose gate refuses leaves the plain brief title', async () => {
+  const { written } = await writeKeyedCursorBrief(async () =>
+    keyedCursorTitle('Fix the colour parser'),
+  )
+  expect(written.title).toBe('Auto brief DEV-2851')
+})
+
+test('a multi-line tracker title keeps only its first line, with spaces collapsed', async () => {
+  const { written } = await writeKeyedCursorBrief(async () =>
+    keyedCursorTitle('  Fix   the parser \nsecond line'),
+  )
+  expect(written.title).toBe('Auto brief DEV-2851: Fix the parser')
+})
+
+test('a tracker title over 120 characters is capped at 120', async () => {
+  const { written } = await writeKeyedCursorBrief(async () => keyedCursorTitle('a'.repeat(200)))
+  expect(written.title).toBe(`Auto brief DEV-2851: ${'a'.repeat(120)}`)
+})
 test('session brief refuses an unregistered cursor project despite an incomplete presence cwd', async () => {
   const database = migratedTestDatabase()
   const open = openSession('session-unregistered-cursor-address')
@@ -727,7 +770,7 @@ test('an existing user-approved open brief is not replaced', async () => {
       },
     }),
   ).rejects.toThrow(
-    `consume it with ${PLATFORM_SLUG} doc consume dev-2851 --scope resume --subject fixture, then retry ${PLATFORM_SLUG} session brief session-one`,
+    `consume it with ${PLATFORM_SLUG} doc consume auto-dev-2851 --scope resume --subject fixture, then retry ${PLATFORM_SLUG} session brief session-one`,
   )
 
   expect(dispatchCalls).toBe(0)
