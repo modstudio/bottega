@@ -127,8 +127,11 @@ export const worktreeModules: WorktreeModule[] = [
   module('orchestrator/src/worktree/worktree-provision.ts', [
     'node:fs',
     'node:path',
+    '../../../shared/bounded-process.ts',
     '../../../shared/refusal.ts',
+    '../../../shared/state-directory.ts',
     '../refusal-error.ts',
+    '../recipe/prepare-cache.ts',
     '../recipe/provision-group-validation.ts',
     '../recipe/recipe-schema.ts',
     './clone-directory.ts',

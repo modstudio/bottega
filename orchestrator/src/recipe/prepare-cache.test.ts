@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { prepareCacheDirectory } from '../../../shared/state-directory.ts'
 import {
+  type PrepareRunner,
   prepareKey,
   preparePhpDockerCache,
   reclaimPrepareCache,
-  type PrepareRunner,
 } from './prepare-cache.ts'
 
 const roots: string[] = []

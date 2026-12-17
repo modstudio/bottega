@@ -43,8 +43,7 @@ export const STACK_ADAPTERS: Record<RecipeStack, StackAdapter> = {
         path: 'vendor',
         method: 'install',
         lockfile: 'composer.lock',
-        install:
-          'composer install --no-interaction --prefer-dist --no-scripts --no-autoloader',
+        install: 'composer install --no-interaction --prefer-dist --no-scripts --no-autoloader',
         prepareCache: 'php-docker',
         recipePhase: 'prepare',
       },

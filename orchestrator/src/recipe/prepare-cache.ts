@@ -6,21 +6,18 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import {
-  prepareCacheDirectory,
-  type StateEnvironment,
-} from '../../../shared/state-directory.ts'
+import { prepareCacheDirectory, type StateEnvironment } from '../../../shared/state-directory.ts'
 
 export type PrepareInput = { path: string; contents: string | Uint8Array }
-export type PrepareCacheManifest = {
+type PrepareCacheManifest = {
   key: string
   inputs: Array<{ path: string; sha256: string }>
   builtAt: string
@@ -90,7 +87,8 @@ function composerPathRepository(composerJson: unknown): string | null {
   for (const repository of values) {
     if (!repository || typeof repository !== 'object') continue
     const candidate = repository as { type?: unknown; url?: unknown }
-    if (candidate.type === 'path') return typeof candidate.url === 'string' ? candidate.url : '(path)'
+    if (candidate.type === 'path')
+      return typeof candidate.url === 'string' ? candidate.url : '(path)'
   }
   return null
 }
@@ -110,7 +108,10 @@ function assertComposerCacheable(build: string): void {
   )
 }
 
-export type PrepareRunner = (argv: string[], cwd: string) => {
+export type PrepareRunner = (
+  argv: string[],
+  cwd: string,
+) => {
   exitCode: number | null
   stdout: string
   stderr: string
@@ -119,8 +120,13 @@ export type PrepareRunner = (argv: string[], cwd: string) => {
 function requireCommand(runner: PrepareRunner, argv: string[], cwd: string): void {
   const result = runner(argv, cwd)
   if (result.exitCode === 0) return
-  const detail = [result.stdout.trim(), result.stderr.trim()].filter(Boolean).join('\n').slice(-1500)
-  throw new Error(`PHP-Docker prepare failed running "${argv.join(' ')}": ${detail || `exit ${result.exitCode}`}`)
+  const detail = [result.stdout.trim(), result.stderr.trim()]
+    .filter(Boolean)
+    .join('\n')
+    .slice(-1500)
+  throw new Error(
+    `PHP-Docker prepare failed running "${argv.join(' ')}": ${detail || `exit ${result.exitCode}`}`,
+  )
 }
 
 export type PreparedCache = {
@@ -167,7 +173,14 @@ export function preparePhpDockerCache(input: {
     const runner = input.runner
     requireCommand(
       runner,
-      ['composer', 'install', '--no-interaction', '--prefer-dist', '--no-scripts', '--no-autoloader'],
+      [
+        'composer',
+        'install',
+        '--no-interaction',
+        '--prefer-dist',
+        '--no-scripts',
+        '--no-autoloader',
+      ],
       build,
     )
     if (declared.includes('package-lock.json')) requireCommand(runner, ['npm', 'ci'], build)
@@ -212,8 +225,11 @@ export function reclaimPrepareCache(input: {
   startedAt?: number
 }): PrepareReclamation {
   const started = input.startedAt ?? performance.now()
-  if (!existsSync(input.directory)) return { removed: [], kept: [], durationMs: performance.now() - started }
-  const entries = readdirSync(input.directory, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+  if (!existsSync(input.directory))
+    return { removed: [], kept: [], durationMs: performance.now() - started }
+  const entries = readdirSync(input.directory, { withFileTypes: true }).filter((entry) =>
+    entry.isDirectory(),
+  )
   const manifests = entries.flatMap((entry) => {
     const manifest = readManifest(join(input.directory, entry.name, 'manifest.json'))
     return manifest?.key === entry.name ? [{ name: entry.name, manifest }] : []

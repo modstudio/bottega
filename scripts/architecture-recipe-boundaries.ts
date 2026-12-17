@@ -18,6 +18,12 @@ const boundary = (
 
 export const recipeBoundarySpecs: ImportBoundary[] = [
   boundary(
+    'prepare-cache-boundary',
+    'orchestrator/src/recipe/prepare-cache.ts',
+    ['node:crypto', 'node:fs', 'node:path', '../../../shared/state-directory.ts'],
+    'Keep prepared dependency filesystem policy independent of lifecycle rows and project registration.',
+  ),
+  boundary(
     'recipe-stack-adapters-boundary',
     'orchestrator/src/recipe/stack-adapters.ts',
     ['../repository-stack.ts', '../worktree/worktree-provision.ts'],

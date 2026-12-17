@@ -10,9 +10,10 @@ import {
   symlinkSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { refusal } from '../../../shared/refusal.ts'
 import type { StateEnvironment } from '../../../shared/state-directory.ts'
-import { preparePhpDockerCache, type PrepareRunner } from '../recipe/prepare-cache.ts'
+import { type PrepareRunner, preparePhpDockerCache } from '../recipe/prepare-cache.ts'
 import { validateProvisionGroups } from '../recipe/provision-group-validation.ts'
 import type { ProvisionMetadata } from '../recipe/recipe-schema.ts'
 import { RefusalError } from '../refusal-error.ts'
@@ -59,16 +60,15 @@ export type PrepareCacheProvision = {
 }
 
 const prepareCommandRunner: PrepareRunner = (argv, cwd) => {
-  const result = Bun.spawnSync(argv, {
+  const result = startBoundedSync(argv, {
+    budget: 'release-build',
     cwd,
     env: installEnvironment(process.env),
-    stdout: 'pipe',
-    stderr: 'pipe',
   })
   return {
     exitCode: result.exitCode,
-    stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
+    stdout: result.stdout,
+    stderr: result.stderr,
   }
 }
 

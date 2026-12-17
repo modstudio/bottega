@@ -1,11 +1,10 @@
 // concern: lifecycle reconciler machine adapter
 /** Gathers local liveness and git facts for the hosted change-tree reconciler. */
 
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { startBoundedSync } from '../../../shared/bounded-process.ts'
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
-import { prepareCacheDirectory } from '../../../shared/state-directory.ts'
 import type {
   LifecycleChangeRecord,
   LifecycleClaimRecord,
@@ -16,11 +15,9 @@ import { db, sessionId, tryWriteContention } from '../database/db.ts'
 import { git, gitRaw, gitResult, worktreeListPorcelainZ } from '../git/git-environment.ts'
 import { isAncestorOrThrow } from '../lineage/lineage-git.ts'
 import { projects } from '../project/project-read.ts'
-import { withWorktreeCreateLock } from '../project/project-lock.ts'
 import { resolvedWorktreeTool } from '../project/projects.ts'
 import { listChangeTreeDatabases } from '../recipe/database-provision.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
-import { prepareKey, reclaimPrepareCache } from '../recipe/prepare-cache.ts'
 import { machineId } from '../record/machine-identity.ts'
 import { RecordApiRequestError, recordApiClient } from '../record/record-api-client.ts'
 import { requireProjectRecordDestination } from '../record/record-project-destination-client.ts'
@@ -50,6 +47,7 @@ import {
 } from './change-tree-teardown.ts'
 import { type LifecycleService, lifecycleService } from './lifecycle-service.ts'
 import { type MayReleaseDecision, mayRelease, type ReleaseObservation } from './may-release.ts'
+import { reconcilePrepareCaches } from './prepare-cache-reclamation.ts'
 import { type ReconcilerPorts, reconcileChangeTrees } from './reconciler.ts'
 import { parseChangeTreeLockReason } from './tree-identity.ts'
 import { liveClaimsForTree } from './tree-liveness.ts'
@@ -63,91 +61,9 @@ type Row = Awaited<ReturnType<ReconcilerPorts['listTrees']>>[number] & {
   children?: LifecycleResourceRecord[]
 }
 
-const changeTreeProjects = <T>(active: readonly T[], retired: readonly T[]): T[] => [
-  ...active,
-  ...retired,
-]
-
-const allProjects = () => changeTreeProjects(projects(), projects({ retired: true }))
+const allProjects = () => [...projects(), ...projects({ retired: true })]
 
 type OrphanReport = { changeId: string; changeKey: string; kind: string; reason: string }
-
-function livePrepareKeys(): { keys: Map<string, Set<string>>; error: string | null } {
-  const rows = db()
-    .query(
-      `SELECT p.name project_name,r.recipe_snapshot
-       FROM run r JOIN project p ON p.record_id=r.project_record_id
-       WHERE r.recipe_snapshot IS NOT NULL AND COALESCE(r.resource_teardown,'pending')<>'done'`,
-    )
-    .all() as { project_name: string; recipe_snapshot: string }[]
-  const keys = new Map<string, Set<string>>()
-  for (const row of rows) {
-    try {
-      const key = (JSON.parse(row.recipe_snapshot) as { prepareKey?: unknown }).prepareKey
-      if (typeof key !== 'string') continue
-      const projectKeys = keys.get(row.project_name) ?? new Set<string>()
-      projectKeys.add(key)
-      keys.set(row.project_name, projectKeys)
-    } catch (cause) {
-      return {
-        keys,
-        error: `live recipe snapshot for ${row.project_name} is malformed: ${cause instanceof Error ? cause.message : String(cause)}`,
-      }
-    }
-  }
-  return { keys, error: null }
-}
-
-export function prepareCacheReclamationReports(input: {
-  projects: ReturnType<typeof allProjects>
-  liveKeys: ReadonlyMap<string, ReadonlySet<string>>
-  env: NodeJS.ProcessEnv
-  platform: NodeJS.Platform
-  arch: string
-  liveSnapshotError?: string | null
-}): OrphanReport[] {
-  const reports: OrphanReport[] = []
-  for (const project of input.projects) {
-    const tool = resolvedWorktreeTool(project)
-    if (!tool?.recipePath) continue
-    try {
-      const loaded = loadTrackedRecipe(project.path, tool.recipePath)
-      if (!loaded.ok) throw new Error(loaded.errors.join('; '))
-      const cached = (loaded.recipe?.provision ?? []).filter(
-        (entry) => entry.prepareCache === 'php-docker',
-      )
-      if (!cached.length) continue
-      if (input.liveSnapshotError) throw new Error(input.liveSnapshotError)
-      const lockfiles = [...new Set(cached.map((entry) => entry.lockfile!))].sort()
-      const currentKey = prepareKey(
-        lockfiles.map((path) => ({ path, contents: readFileSync(resolve(project.path, path)) })),
-        input.platform,
-        input.arch,
-      )
-      const result = withWorktreeCreateLock(project.path, () =>
-        reclaimPrepareCache({
-          directory: prepareCacheDirectory(input.env, project.name),
-          currentKey,
-          liveKeys: input.liveKeys.get(project.name) ?? new Set(),
-        }),
-      )
-      reports.push({
-        changeId: `prepare-${project.recordId}`,
-        changeKey: project.name,
-        kind: 'prepare-reclaim',
-        reason: `removed ${result.removed.length ? result.removed.join(', ') : 'nothing'} in ${result.durationMs.toFixed(1)}ms`,
-      })
-    } catch (cause) {
-      reports.push({
-        changeId: `prepare-${project.recordId}`,
-        changeKey: project.name,
-        kind: 'unknown',
-        reason: `prepare cache was not reclaimed: ${cause instanceof Error ? cause.message : String(cause)}`,
-      })
-    }
-  }
-  return reports
-}
 
 const hasLocalComposeChild = (row: Pick<Row, 'tree' | 'children'>): boolean =>
   Boolean(
@@ -874,17 +790,7 @@ export async function reconcileMachineChangeTrees(
     machine,
     selector,
   })
-  const livePrepare = livePrepareKeys()
-  orphanReports.push(
-    ...prepareCacheReclamationReports({
-      projects: allProjects(),
-      liveKeys: livePrepare.keys,
-      liveSnapshotError: livePrepare.error,
-      env: process.env,
-      platform: process.platform,
-      arch: process.arch,
-    }),
-  )
+  orphanReports.push(...reconcilePrepareCaches())
   orphanReports.push(...childOrphanReports(await changeRows({ machine })))
   const leases: RowLease[] = []
   const initialReports: import('./reconciler.ts').ReconcilePassResult['reports'] = orphanReports

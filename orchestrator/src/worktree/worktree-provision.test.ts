@@ -234,6 +234,7 @@ test('PHP-Docker prepare installs once and clones the same cached outputs into l
   writeManifests(tree)
   writeManifests(tree2)
   const commands: string[] = []
+  const recordedKeys: string[] = []
   const cache = {
     env: { BOTTEGA_STATE_HOME: join(dirname(tree), 'state') },
     project: 'project',
@@ -246,7 +247,7 @@ test('PHP-Docker prepare installs once and clones the same cached outputs into l
       writeFileSync(join(cwd, output, 'dependency'), output)
       return { exitCode: 0, stdout: '', stderr: '' }
     },
-    recordKey: () => {},
+    recordKey: (key: string) => recordedKeys.push(key),
   }
   const entries = [
     {
@@ -267,6 +268,8 @@ test('PHP-Docker prepare installs once and clones the same cached outputs into l
   provisionWorktree(main, tree, entries, undefined, undefined, undefined, cache)
   provisionWorktree(main, tree2, entries, undefined, undefined, undefined, cache)
   expect(commands).toHaveLength(2)
+  expect(recordedKeys).toHaveLength(2)
+  expect(recordedKeys[1]).toBe(recordedKeys[0])
   expect(readFileSync(join(tree, 'vendor', 'dependency'), 'utf8')).toBe('vendor')
   expect(readFileSync(join(tree2, 'node_modules', 'dependency'), 'utf8')).toBe('node_modules')
 })
