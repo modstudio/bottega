@@ -30,6 +30,7 @@ export const sessionContextModules: SessionContextModule[] = [
     '../collect/collect.ts',
     '../collect/result-output.ts',
     '../database/db.ts',
+    '../dispatch/task-key-lookup.ts',
     '../doc/context-service.ts',
     '../doc/doc-resume-list.ts',
     '../doc/docs.ts',

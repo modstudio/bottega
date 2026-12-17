@@ -474,6 +474,14 @@ test('session brief uses the newest keyed cursor and registered main checkout wh
         },
       ],
     }),
+    readTitle: async () => ({
+      available: true,
+      recordId: null,
+      key: 'DEV-2851',
+      title: 'Injected title',
+      body: '',
+      comments: [],
+    }),
     write: (async (input: Parameters<typeof setDoc>[0]) => {
       written = input
       return { subject: input.subject, slug: input.slug } as never
@@ -484,8 +492,114 @@ test('session brief uses the newest keyed cursor and registered main checkout wh
   expect(dispatchCwd).toBe(registeredPath)
   expect(written).toMatchObject({
     subject: 'fixture',
-    slug: 'dev-2851',
-    title: 'Resume DEV-2851',
+    slug: 'auto-dev-2851',
+    title: 'Auto brief DEV-2851: Injected title',
+  })
+  expect(written!.body).toContain('task: DEV-2851\nproject: fixture')
+  database.close()
+})
+
+test('session brief uses the newest keyed cursor and registered main checkout when presence is incomplete and keeps an unreadable task title out of the brief title', async () => {
+  const database = migratedTestDatabase()
+  const registeredPath = '/registered/fixture'
+  database
+    .query(
+      `INSERT INTO project (record_id,name,path,stack,canon,settings)
+       VALUES (?,?,?,NULL,1,'{}')`,
+    )
+    .run(newRecordId(), 'fixture', registeredPath)
+  const open = openSession('session-cursor-address')
+  open.presence = {
+    session: open.session,
+    project: null,
+    cwd: '/stale/presence/checkout',
+    currentTask: null,
+  }
+  const inputs: SessionBriefInputs = {
+    session: open,
+    cursors: [
+      {
+        project: 'fixture',
+        task: 'DEV-1000',
+        workflow: 'ship-task',
+        step: 2,
+        stepSlug: 'old',
+        state: 'running',
+        awaitedQuestion: null,
+        updatedAt: '2026-12-13T11:00:00.000Z',
+      },
+      {
+        project: 'fixture',
+        task: null,
+        workflow: 'explore',
+        step: 1,
+        stepSlug: 'start',
+        state: 'running',
+        awaitedQuestion: null,
+        updatedAt: '2026-12-13T13:00:00.000Z',
+      },
+      {
+        project: 'fixture',
+        task: 'DEV-2851',
+        workflow: 'ship-task',
+        step: 3,
+        stepSlug: 'implement',
+        state: 'running',
+        awaitedQuestion: null,
+        updatedAt: '2026-12-13T12:00:00.000Z',
+      },
+    ],
+    context: [],
+    cleared: [],
+    transcriptPath: '/durable/transcript.jsonl',
+    transcriptExcerpt: 'latest work',
+  }
+  let dispatchCwd = ''
+  let written: Parameters<typeof setDoc>[0] | null = null
+
+  await writeSessionBrief(open.session, {
+    database,
+    open: () => [open],
+    gather: async () => inputs,
+    read: async () => null,
+    dispatch: async (_job, _prompt, options) => {
+      if (options.cwd === undefined) {
+        throw new Error('expected the brief dispatch to name its checkout')
+      }
+      dispatchCwd = options.cwd
+      return 'run-cursor-address'
+    },
+    collect: async () => ({
+      kind: 'finished',
+      runs: [
+        {
+          requestedId: 'run-cursor-address',
+          finalId: 'run-cursor-address',
+          status: 'ok',
+          output: 'NEXT ACTION: continue.',
+          error: null,
+          exitCode: 0,
+          failureKind: null,
+          ok: true,
+          line: 'ok',
+          attempts: [],
+          observedDead: false,
+        },
+      ],
+    }),
+    readTitle: async () => ({ available: false, reason: 'tracker unreachable' }),
+    write: (async (input: Parameters<typeof setDoc>[0]) => {
+      written = input
+      return { subject: input.subject, slug: input.slug } as never
+    }) as never,
+    drop: async () => [],
+  })
+
+  expect(dispatchCwd).toBe(registeredPath)
+  expect(written).toMatchObject({
+    subject: 'fixture',
+    slug: 'auto-dev-2851',
+    title: 'Auto brief DEV-2851',
   })
   expect(written!.body).toContain('task: DEV-2851\nproject: fixture')
   database.close()
@@ -727,7 +841,7 @@ test('an existing user-approved open brief is not replaced', async () => {
       },
     }),
   ).rejects.toThrow(
-    `consume it with ${PLATFORM_SLUG} doc consume dev-2851 --scope resume --subject fixture, then retry ${PLATFORM_SLUG} session brief session-one`,
+    `consume it with ${PLATFORM_SLUG} doc consume auto-dev-2851 --scope resume --subject fixture, then retry ${PLATFORM_SLUG} session brief session-one`,
   )
 
   expect(dispatchCalls).toBe(0)

@@ -10,6 +10,7 @@ import { readMachineValue } from '../../../shared/machine-config.ts'
 import { collectWaitForRuns, utf8Tail } from '../collect/collect.ts'
 import { TRUNCATED_TRANSCRIPT_BYTES } from '../collect/result-output.ts'
 import { db, nowIso } from '../database/db.ts'
+import { readTaskText } from '../dispatch/task-key-lookup.ts'
 import { dropContextItemsForSessionBrief } from '../doc/context-service.ts'
 import { readOpenResumeAtAddress } from '../doc/doc-resume-list.ts'
 import { setDoc } from '../doc/docs.ts'
@@ -344,6 +345,22 @@ async function dropStaleContextAfterBrief(input: {
   }
 }
 
+async function autoBriefTitle(
+  address: { project: string; task: string },
+  database: Database,
+  read: typeof readTaskText,
+) {
+  const prefix = `Auto brief ${address.task}`
+  try {
+    const project = projectByName(address.project, database)
+    if (!project) return prefix
+    const text = await read(project, address.task)
+    return text.available && text.title ? `${prefix}: ${text.title}` : prefix
+  } catch {
+    return prefix
+  }
+}
+
 export async function writeSessionBrief(
   sessionId: string,
   dependencies: {
@@ -355,6 +372,7 @@ export async function writeSessionBrief(
     open?: (database: Database) => OpenSession[]
     read?: typeof readOpenResumeAtAddress
     write?: typeof setDoc
+    readTitle?: typeof readTaskText
     now?: () => string
     signal?: AbortSignal
     stop?: (runId: string) => Promise<void>
@@ -375,7 +393,7 @@ export async function writeSessionBrief(
     throw new Error(
       `session ${sessionId} has no workflow cursor, context item, or transcript to brief\nremedy: record work with ${PLATFORM_SLUG} workflow compose or ${PLATFORM_SLUG} agent context set, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
     )
-  const slug = address.task.toLowerCase()
+  const slug = `auto-${address.task.toLowerCase()}`
   await assertBriefMayBeReplaced({
     project: address.project,
     slug,
@@ -405,6 +423,7 @@ export async function writeSessionBrief(
       `resume brief agent run ${run.finalId} failed: ${run.error ?? run.line}\nremedy: inspect it with ${PLATFORM_SLUG} run result ${run.finalId}, then retry ${PLATFORM_SLUG} session brief ${sessionId}`,
     )
   const written = (dependencies.now ?? nowIso)()
+  const title = await autoBriefTitle(address, database, dependencies.readTitle ?? readTaskText)
   const body = resumeBody(inputs, address, summary, written)
   let stored: Awaited<ReturnType<typeof setDoc>>
   try {
@@ -412,7 +431,7 @@ export async function writeSessionBrief(
       scope: 'resume',
       subject: address.project,
       slug,
-      title: `Resume ${address.task}`,
+      title,
       body,
       delivery: 'demand',
       reason: `write external resume brief for session ${sessionId}`,
