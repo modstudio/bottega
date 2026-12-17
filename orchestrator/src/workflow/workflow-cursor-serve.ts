@@ -44,6 +44,7 @@ import {
 } from './workflow-cursor-transition.ts'
 import {
   type ExpandedCursorArguments,
+  expandChangeBoundArguments,
   expandedCursorArguments,
   type WorkflowChangeTreeResolver,
 } from './workflow-cursor-worktrees.ts'
@@ -51,7 +52,7 @@ import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { followTaskCursorClaim } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
 import { withWorkflowTextFacts } from './workflow-text.ts'
-import { composeWorkflow, getWorkflowStep, showResolvedWorkflow } from './workflows.ts'
+import { composeWorkflow, getWorkflowStep } from './workflows.ts'
 
 type CursorRow = SelectableCursorRow
 
@@ -67,17 +68,20 @@ export async function cursorComposition(
     catalogueVersion: row.catalogue_version,
     catalogueVersionRecordId: row.catalogue_version_record_id,
   }
-  const expanded = await expandedCursorArguments(
-    JSON.parse(row.args) as Record<string, string>,
+  const stored = JSON.parse(row.args) as Record<string, string>
+  const argumentShape = composeWorkflow(
+    row.workflow_slug,
     row.project,
-    new Set(
-      showResolvedWorkflow(
-        row.workflow_slug,
-        selection.version,
-        row.project,
-        database,
-      ).definition.arguments.map(({ name }) => name),
-    ),
+    row.mode_slug,
+    expandChangeBoundArguments(stored, { branch: null, worktree: null }, new Set()),
+    database,
+    selection,
+    cursorAutonomy(row, live),
+  )
+  const expanded = await expandedCursorArguments(
+    stored,
+    row.project,
+    new Set(argumentShape.declaredArguments.map(({ name }) => name)),
     database,
     resolveChange,
   )
@@ -89,6 +93,36 @@ export async function cursorComposition(
     database,
     selection,
     cursorAutonomy(row, live),
+  )
+}
+
+async function expandedCompositionInput(
+  input: ReturnType<typeof decideCursorCompositionInput>,
+  row: CursorRow | null,
+  slug: string,
+  project: string,
+  mode: string,
+  database: Database,
+  live: LiveCursorAutonomy | undefined,
+  resolveChange: WorkflowChangeTreeResolver | undefined,
+): Promise<ExpandedCursorArguments> {
+  if (!(row && input.startDecision === 'reuse'))
+    return { args: input.effectiveArgs, boundChange: null, missingTree: false }
+  const shape = composeWorkflow(
+    slug,
+    project,
+    mode,
+    expandChangeBoundArguments(input.effectiveArgs, { branch: null, worktree: null }, new Set()),
+    database,
+    input.selection,
+    cursorAutonomy(row, live),
+  )
+  return expandedCursorArguments(
+    input.effectiveArgs,
+    project,
+    new Set(shape.declaredArguments.map(({ name }) => name)),
+    database,
+    resolveChange,
   )
 }
 
@@ -138,23 +172,16 @@ async function prepareStepServe(
       ? { ...row, args: resolvedArguments.encoded, closed: resolvedArguments.closed }
       : row
   const input = decideCursorCompositionInput(compositionRow, args, mode)
-  const expanded =
-    row && input.startDecision === 'reuse'
-      ? await expandedCursorArguments(
-          input.effectiveArgs,
-          project,
-          new Set(
-            showResolvedWorkflow(
-              slug,
-              'version' in input.selection ? input.selection.version : undefined,
-              project,
-              database,
-            ).definition.arguments.map(({ name }) => name),
-          ),
-          database,
-          resolveChange,
-        )
-      : { args: input.effectiveArgs, boundChange: null, missingTree: false }
+  const expanded = await expandedCompositionInput(
+    input,
+    row,
+    slug,
+    project,
+    mode,
+    database,
+    live,
+    resolveChange,
+  )
   const composition = composeWorkflow(
     slug,
     project,

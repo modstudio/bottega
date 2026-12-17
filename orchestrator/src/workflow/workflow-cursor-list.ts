@@ -16,11 +16,12 @@ import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
 import { renderWorkflowCursorLine, workflowCursorListCommand } from './workflow-cursor-format.ts'
 import { workflowCursorProjectScope } from './workflow-cursor-selection.ts'
 import {
+  expandChangeBoundArguments,
   expandedCursorArguments,
   type WorkflowChangeTreeResolver,
 } from './workflow-cursor-worktrees.ts'
 import { openObligationFromRow } from './workflow-obligation-floor.ts'
-import { composeWorkflow, showResolvedWorkflow } from './workflows.ts'
+import { composeWorkflow } from './workflows.ts'
 
 export type CursorListOptions = {
   session?: string
@@ -83,16 +84,20 @@ async function listedCursorArguments(
     catalogueVersion: row.catalogue_version,
     catalogueVersionRecordId: row.catalogue_version_record_id,
   }
-  const definition = showResolvedWorkflow(
+  const stored = JSON.parse(row.args)
+  const preliminary = composeWorkflow(
     row.workflow_slug,
-    selection.version,
     row.project,
+    row.mode_slug,
+    expandChangeBoundArguments(stored, { branch: null, worktree: null }, new Set()),
     d,
-  ).definition
+    selection,
+    cursorAutonomy(row),
+  )
   const expanded = await expandedCursorArguments(
-    JSON.parse(row.args),
+    stored,
     row.project,
-    new Set(definition.arguments.map(({ name }) => name)),
+    new Set(preliminary.declaredArguments.map(({ name }) => name)),
     d,
     resolveChange,
   )
