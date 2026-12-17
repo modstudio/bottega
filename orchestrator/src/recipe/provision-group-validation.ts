@@ -1,4 +1,4 @@
-// concern: pure provision declaration validation shared by tracked recipes and the project register
+// concern: pure provision declaration validation shared by tracked recipes and worktree provisioning
 
 export type ProvisionGroupValidationEntry = {
   path: string

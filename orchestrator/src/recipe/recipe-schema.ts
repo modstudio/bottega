@@ -9,11 +9,11 @@ const MAX_DATABASE_ALLOCATION_KEY_LENGTH =
   MAX_DATABASE_CHILD_NAME_LENGTH - CHANGE_TREE_DATABASE_NAME_OVERHEAD
 export const DATABASE_ALLOCATION_KEY_PATTERN = /^[a-z0-9_]+$/
 
-import { validateProvisionGroups } from '../worktree/provision-group-validation.ts'
 import {
   databaseAllocationDefaults,
   databaseAllocationSchema,
 } from './database-provision-schema.ts'
+import { validateProvisionGroups } from './provision-group-validation.ts'
 import { execContextSchema } from './recipe-exec-schema.ts'
 
 const strictObject = <Shape extends z.core.$ZodLooseShape>(shape: Shape) =>

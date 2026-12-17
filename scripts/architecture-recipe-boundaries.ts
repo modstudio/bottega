@@ -71,7 +71,7 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
       'zod',
       './database-provision-schema.ts',
       './recipe-exec-schema.ts',
-      '../worktree/provision-group-validation.ts',
+      './provision-group-validation.ts',
     ],
     'Keep the recipe schema pure and independent of file, register, and execution concerns.',
   ),

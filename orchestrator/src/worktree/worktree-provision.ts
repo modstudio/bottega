@@ -11,10 +11,10 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { refusal } from '../../../shared/refusal.ts'
+import { validateProvisionGroups } from '../recipe/provision-group-validation.ts'
 import type { ProvisionMetadata } from '../recipe/recipe-schema.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { cloneDirectory } from './clone-directory.ts'
-import { validateProvisionGroups } from './provision-group-validation.ts'
 
 export type ProvisionEntry = ProvisionMetadata & {
   path: string

@@ -124,14 +124,14 @@ export const worktreeModules: WorktreeModule[] = [
     './provisioning-measurement.ts',
     './worktree-types.ts',
   ]),
-  module('orchestrator/src/worktree/provision-group-validation.ts', []),
   module('orchestrator/src/worktree/worktree-provision.ts', [
     'node:fs',
     'node:path',
     '../../../shared/refusal.ts',
     '../refusal-error.ts',
+    '../recipe/provision-group-validation.ts',
+    '../recipe/recipe-schema.ts',
     './clone-directory.ts',
-    './provision-group-validation.ts',
   ]),
   module('orchestrator/src/worktree/provisioning-measurement.ts', [
     'node:fs',
