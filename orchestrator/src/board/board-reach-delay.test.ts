@@ -137,3 +137,32 @@ test('board reach push delay splits this machine by every delivery point', () =>
     },
   })
 })
+
+test('delivery buckets for a fixed receipt set stay as they are when receipts also carry acknowledgement', () => {
+  const rows = [
+    receipt('a', { deliveredAt: '2026-12-09T12:00:59.000Z' }),
+    receipt('b', { deliveredAt: '2026-12-09T12:01:30.000Z', readerMachine: 'machine-b' }),
+    receipt('c', { deliveredAt: '2026-12-09T12:05:00.000Z', readerMachine: 'machine-b' }),
+    receipt('d', { deliveredAt: null, kind: 'notice' }),
+  ]
+  const expected = bucketBoardReachDelay(rows)
+  expect(expected.receipts).toBe(4)
+  expect(expected.byMachine['machine-a']).toEqual({
+    within1Minute: 1,
+    from1To2Minutes: 0,
+    from2To10Minutes: 0,
+    from1To10Minutes: 0,
+    from10To60Minutes: 0,
+    over1Hour: 0,
+    undelivered: 1,
+  })
+  expect(expected.byMachine['machine-b']).toEqual({
+    within1Minute: 0,
+    from1To2Minutes: 1,
+    from2To10Minutes: 1,
+    from1To10Minutes: 2,
+    from10To60Minutes: 0,
+    over1Hour: 0,
+    undelivered: 0,
+  })
+})
