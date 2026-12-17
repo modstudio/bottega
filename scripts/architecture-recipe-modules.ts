@@ -27,13 +27,10 @@ export const recipeModules: RecipeModule[] = [
   ]),
   module('orchestrator/src/recipe/tracked-recipe-allocation.ts', [
     '../database/db.ts',
-    '../project/projects.ts',
-    '../resources/docker-resources.ts',
     '../resources/resource-claims.ts',
     './tracked-allocation-claims.ts',
     './tracked-allocation-keys.ts',
     './recipe-schema.ts',
-    './recipe-step.ts',
     './tracked-recipe-types.ts',
   ]),
   module('orchestrator/src/recipe/database-allocation-matcher.ts', []),

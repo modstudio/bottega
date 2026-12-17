@@ -24,6 +24,7 @@ export const lifecycleModules: ArchitectureModule[] = [
       'shared/lifecycle-contract.ts',
       'orchestrator/src/database/db.ts',
       'orchestrator/src/recipe/compose-provision-plan.ts',
+      'orchestrator/src/recipe/recipe-browser-host.ts',
       'orchestrator/src/recipe/database-connection.ts',
       'orchestrator/src/recipe/database-provision.ts',
       'orchestrator/src/recipe/database-provision-plan.ts',

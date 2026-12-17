@@ -20,6 +20,12 @@ export function changeTreeComposeName(treeId: string): string {
   return `t_${changeTreeToken(treeId)}`
 }
 
+export function changeTreeNameForToken(token: string): string {
+  if (!TREE_TOKEN_PATTERN.test(token))
+    throw new Error(`tree token ${token} is not 32 lowercase hex`)
+  return `t_${token}`
+}
+
 export function changeTreeDatabaseName(treeId: string, key: string): string {
   const name = `${changeTreeComposeName(treeId)}_${key}`
   if (!DATABASE_ALLOCATION_KEY_PATTERN.test(key) || name.length > MAX_DATABASE_CHILD_NAME_LENGTH) {

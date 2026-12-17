@@ -100,6 +100,7 @@ export const worktreeModules: WorktreeModule[] = [
     '../git/git-environment.ts',
     '../git/git-info-exclude.ts',
     '../lifecycle/tree-identity.ts',
+    '../lifecycle/change-tree-teardown.ts',
     '../project/project-lock.ts',
     './worktree-remove.ts',
     './worktree-caller.ts',

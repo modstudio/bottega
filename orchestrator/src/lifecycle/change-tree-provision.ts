@@ -1,18 +1,22 @@
 // concern: lifecycle change tree provisioning
 /** Provisions recorded children into an already-created hosted change tree. */
 
+import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import type { LifecycleResourceRecord } from '../../../shared/lifecycle-contract.ts'
 import { tryWriteContention } from '../database/db.ts'
 import type { WorktreeTool } from '../project/projects.ts'
+import { recipeBrowserHost } from '../recipe/recipe-browser-host.ts'
 import { loadTrackedRecipe } from '../recipe/recipe-loader.ts'
 import { PORT_BLOCK_SIZE, type TrackedRecipe } from '../recipe/recipe-schema.ts'
-import { changeTreeTrackedAllocator } from '../recipe/tracked-recipe.ts'
-import type { PortBlockProbe } from '../resources/resource-claims.ts'
 import {
-  type ClaimRecipePort,
-  provisionChangeWorktree,
-  type RecordRecipeResource,
-  type RecordWorktree,
+  changeTreeTrackedAllocator,
+  provisionTrackedRecipeInExistingTree,
+} from '../recipe/tracked-recipe.ts'
+import type { PortBlockProbe } from '../resources/resource-claims.ts'
+import type {
+  ClaimRecipePort,
+  RecordRecipeResource,
+  RecordWorktree,
 } from '../worktree/worktree-create.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import {
@@ -52,7 +56,7 @@ export type ChangeTreeProvisionInput = {
   claimRecipePort: ClaimRecipePort
   recipe?: TrackedRecipe
   probe?: PortBlockProbe
-  provision?: typeof provisionChangeWorktree
+  provision?: typeof provisionTrackedRecipeInExistingTree
   composeUndo?: (child: HostedChild) => ChildUndoResult
   databaseUndo?: (child: HostedChild) => ChildUndoResult
 }
@@ -180,21 +184,6 @@ async function observeChildren(
   }
 }
 
-async function observeAbsent(input: ChangeTreeProvisionInput, child: HostedChild): Promise<void> {
-  await input.service.writeResourceObservation(
-    child.id,
-    {
-      session: input.ownerSession,
-      epoch: input.epoch,
-      machine: input.tree.machine,
-      observed: 'absent',
-      desired: 'released',
-      undo: child.undo,
-    },
-    input.destination,
-  )
-}
-
 export async function provisionTrackedChangeTree(
   input: ChangeTreeProvisionInput,
 ): Promise<Worktree> {
@@ -210,17 +199,27 @@ export async function provisionTrackedChangeTree(
   const recorded = await recordChildren(input, loaded.recipe)
   const ports = leasePorts(input, loaded.recipe, recorded.portChild)
   try {
-    const worktree = (input.provision ?? provisionChangeWorktree)({
-      worktree: input.worktree,
-      tool: input.tool,
-      runId: input.runId,
-      changeId: input.changeId,
-      record: input.record,
-      recordRecipeResource: input.recordRecipeResource,
-      claimRecipePort: input.claimRecipePort,
-      trackedAllocator: changeTreeTrackedAllocator({ ports, databases: recorded.databases }),
-      composeProjectName: changeTreeComposeName(input.tree.id),
-    })
+    const provision = input.provision ?? provisionTrackedRecipeInExistingTree
+    const worktree = provision(
+      {
+        tool: input.tool,
+        repoRoot: input.worktree.repoRoot,
+        runId: input.runId,
+        branch: input.worktree.branch,
+        existingBranch: input.worktree.branch,
+        name: input.worktree.branch,
+        path: input.worktree.path,
+        browserHost: recipeBrowserHost(),
+        composeProjectName: changeTreeComposeName(input.tree.id),
+        attribute: (worktree) => input.record(worktree),
+        verify: () => {},
+        remove: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
+        removeProvisioned: () => ({ removed: false, detail: 'change tree teardown owns removal' }),
+      },
+      undefined,
+      undefined,
+      changeTreeTrackedAllocator({ ports, databases: recorded.databases }),
+    )
     await observeChildren(input, recorded.children, 'present')
     return worktree
   } catch (error) {
@@ -228,7 +227,7 @@ export async function provisionTrackedChangeTree(
       children: recorded.children,
       projectRoot: input.worktree.repoRoot,
       treeId: input.tree.id,
-      observe: (child) => observeAbsent(input, child),
+      observe: (child) => observeChildren(input, [child], 'absent'),
       composeUndo: input.composeUndo,
       databaseUndo: input.databaseUndo,
     })
@@ -236,6 +235,8 @@ export async function provisionTrackedChangeTree(
       throw new Error(
         `${String((error as Error)?.message ?? error)}; child compensation failed for ${cleanup.child.kind} ${cleanup.child.name ?? '(unnamed)'} at ${cleanup.step}: ${cleanup.detail}`,
       )
-    throw error
+    throw new Error(
+      `${String((error as Error)?.message ?? error)}; change-tree children were released; retry the change-tree provision through ${PLATFORM_SLUG} change reconcile`,
+    )
   }
 }

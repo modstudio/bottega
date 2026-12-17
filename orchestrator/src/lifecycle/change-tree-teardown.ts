@@ -13,6 +13,18 @@ import { releaseRecipePortBlocksByLabel } from '../resources/resource-claims.ts'
 import { changeTreeToken } from './change-tree-child-name.ts'
 import type { MayReleaseDecision, ReleaseObservation } from './may-release.ts'
 
+/** Release the local port-block lease owned by one hosted change tree. */
+export function releaseChangeTreePortBlock(treeId: string, verb: string): void {
+  writeTransaction(() => {
+    releaseRecipePortBlocksByLabel(db(), {
+      label: changeTreeToken(treeId),
+      settledAt: nowIso(),
+      detail: 'change tree port block released',
+      by: { verb, session: sessionId() },
+    })
+  })
+}
+
 export type HostedChild = Pick<
   LifecycleResourceRecord,
   'id' | 'kind' | 'name' | 'observed' | 'undo'
@@ -125,14 +137,7 @@ export async function teardownHostedChangeTreeChildren(input: {
         child,
       )
     else if (child.kind === 'ports') {
-      writeTransaction(() => {
-        releaseRecipePortBlocksByLabel(db(), {
-          label: changeTreeToken(input.treeId),
-          settledAt: nowIso(),
-          detail: 'change tree port block released',
-          by: { verb: 'worktree-remove:removeFor', session: sessionId() },
-        })
-      })
+      releaseChangeTreePortBlock(input.treeId, 'change-reconcile:teardownChildren')
       result = { ok: true }
     } else result = { ok: false, detail: `unsupported child kind ${child.kind}` }
     if (!result.ok) return { ...result, child, step: `${child.kind} undo` }

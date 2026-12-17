@@ -142,6 +142,27 @@ test('claim routes accept attempts only and name the lifecycle reconciler remedy
   })
 })
 
+test('child resource intents require a non-empty name at the route edge', async () => {
+  const response = await app().app.request(`/v1/lifecycle/changes/${changeId}/resources`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      session: 'session',
+      epoch: 1,
+      machine: 'machine',
+      kind: 'ports',
+      parentId: crypto.randomUUID(),
+      desired: 'present',
+      observed: 'unknown',
+    }),
+  })
+  expect(response.status).toBe(422)
+  expect(await response.json()).toEqual({
+    error: 'a child lifecycle resource intent requires a non-empty name',
+    remedy: `supply the child name and retry ${PLATFORM_SLUG} change reconcile`,
+  })
+})
+
 test('lifecycle routes keep reads bounded and tenant scoped', async () => {
   const fixture = app()
   expect(fixture.app.routes.map(({ method, path }) => `${method} ${path}`)).toEqual(

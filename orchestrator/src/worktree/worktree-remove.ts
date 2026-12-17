@@ -18,7 +18,7 @@ import {
   gitRaw,
   withTemporaryGitIndex,
 } from '../git/git-environment.ts'
-import { changeTreeToken } from '../lifecycle/change-tree-child-name.ts'
+import { releaseChangeTreePortBlock } from '../lifecycle/change-tree-teardown.ts'
 import { isAncestorOrThrow, trunkForkPoint } from '../lineage/lineage-git.ts'
 import {
   absentTreeTeardownPlan,
@@ -36,11 +36,7 @@ import {
 import { teardownTrackedRecipe } from '../recipe/tracked-recipe.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { markedWorktreeRunId, removeSharedRefGuard } from '../resources/ref-guard.ts'
-import {
-  recipePortClaimForRun,
-  releaseRecipePortBlocksByLabel,
-  settleDatabaseClaim,
-} from '../resources/resource-claims.ts'
+import { recipePortClaimForRun, settleDatabaseClaim } from '../resources/resource-claims.ts'
 import { removalWorkingDirectoryRefusal } from './removal-working-directory.ts'
 import { snapshotlessTrackedRecipeRefusal } from './snapshotless-tracked-recipe.ts'
 import { extractWorktree, ORCH_RUN_MARKER } from './worktree-attribution.ts'
@@ -146,14 +142,7 @@ export function teardownChangeTreeChildren(input: {
     })
     if (!teardown.removed) return { ok: false, step: 'tracked recipe', detail: teardown.detail }
     if (input.treeId) {
-      writeTransaction(() => {
-        releaseRecipePortBlocksByLabel(db(), {
-          label: changeTreeToken(input.treeId!),
-          settledAt: nowIso(),
-          detail: 'change tree port block released',
-          by: { verb: 'worktree-remove:removeFor', session: sessionId() },
-        })
-      })
+      releaseChangeTreePortBlock(input.treeId, 'worktree-remove:removeFor')
     }
     return { ok: true }
   }

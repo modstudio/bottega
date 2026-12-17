@@ -94,6 +94,36 @@ test('recipe and database inventory failures are unknown gaps rather than stops'
   ])
 })
 
+test('child orphan reports classify Compose, database, and port inventories without deleting known resources', () => {
+  const knownId = '01a28041-4421-7695-a32d-19939cef0d68'
+  const knownToken = knownId.replaceAll('-', '')
+  const orphanToken = 'f'.repeat(32)
+  const reports = childOrphanReports(
+    [{ tree: { ...tree, id: knownId }, children: [] }],
+    {
+      compose: true,
+      databaseNames: [`t_${orphanToken}_app`, `t_${knownToken}_app`],
+      errors: [],
+    },
+    {
+      compose: () => ({
+        names: [`t_${orphanToken}`, `t_${knownToken}`],
+        error: null,
+      }),
+      ports: () => [
+        { allocationKey: 'ports:21000', label: orphanToken },
+        { allocationKey: 'ports:21010', label: knownToken },
+      ],
+    },
+  )
+  expect(reports.map((report) => report.kind).sort()).toEqual([
+    'unknown-compose',
+    'unknown-database',
+    'unknown-ports',
+  ])
+  expect(reports.every((report) => report.changeId === `unknown-${orphanToken}`)).toBeTrue()
+})
+
 test('plain removal guard rejects the last fresh decision when it contains a live claim', () => {
   expect(() =>
     assertPlainRemovalHasNoLiveClaim({

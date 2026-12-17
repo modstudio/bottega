@@ -34,7 +34,11 @@ import {
 } from '../worktree/worktree-remove.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
 import { unknownChangeTreeChildren } from './change-child-orphan-report.ts'
-import { changeTreeComposeToken, changeTreeToken } from './change-tree-child-name.ts'
+import {
+  changeTreeComposeToken,
+  changeTreeNameForToken,
+  changeTreeToken,
+} from './change-tree-child-name.ts'
 import {
   type ChangeTreeTeardownPorts,
   LiveClaimRemovalError,
@@ -127,10 +131,17 @@ function listedChangeComposeProjects(): { names: string[]; error: string | null 
 export function childOrphanReports(
   rows: readonly Pick<Row, 'tree' | 'children'>[],
   declared = declaredChildInventory(),
+  inventory: {
+    compose(): { names: string[]; error: string | null }
+    ports(): { allocationKey: string; label: string }[]
+  } = {
+    compose: listedChangeComposeProjects,
+    ports: () => recipePortBlockLeases(db()),
+  },
 ): OrphanReport[] {
   const known = new Set(rows.map((row) => changeTreeToken(row.tree.id)))
   const composeDeclared = declared.compose || rows.some(hasLocalComposeChild)
-  const compose = composeDeclared ? listedChangeComposeProjects() : { names: [], error: null }
+  const compose = composeDeclared ? inventory.compose() : { names: [], error: null }
   const reports: OrphanReport[] = declared.errors.map((reason, index) => ({
     changeId: `inventory-${index}`,
     changeKey: 'change-child-inventory',
@@ -147,11 +158,11 @@ export function childOrphanReports(
   for (const orphan of unknownChangeTreeChildren(known, {
     compose: compose.names,
     database: declared.databaseNames,
-    ports: recipePortBlockLeases(db()),
+    ports: inventory.ports(),
   })) {
     reports.push({
       changeId: `unknown-${orphan.treeToken}`,
-      changeKey: `t_${orphan.treeToken}`,
+      changeKey: changeTreeNameForToken(orphan.treeToken),
       kind: `unknown-${orphan.kind}`,
       reason: `${orphan.kind} ${orphan.name} has no hosted tree row and was not deleted`,
     })
