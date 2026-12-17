@@ -10,12 +10,11 @@ import {
   type PhasedCommand,
   type PhasedRecipeInput,
   type PhasedStep,
+  type RecipePhase,
   type TrackedRecipe,
   type VERSION_1_COMMAND_KEYS,
 } from './recipe-schema.ts'
 import { STACK_ADAPTERS, type StackAdapterInput } from './stack-adapters.ts'
-
-export type { PhasedRecipeInput } from './recipe-schema.ts'
 
 type Version1CommandKey = (typeof VERSION_1_COMMAND_KEYS)[number]
 
@@ -30,8 +29,8 @@ function renderInstallCommand(command: PhasedCommand & { args: string[] }): stri
 
 function withRecipePhase(
   step: PhasedStep,
-  recipePhase: 'provision' | 'teardown',
-): PhasedStep & { recipePhase: 'provision' | 'teardown' } {
+  recipePhase: Extract<RecipePhase, 'provision' | 'teardown'>,
+): PhasedStep & { recipePhase: Extract<RecipePhase, 'provision' | 'teardown'> } {
   return { ...step, recipePhase }
 }
 
@@ -57,6 +56,12 @@ export function resolvePhasedRecipe(
     : adapter.provision
   const { stack: _stack, phases, ...declaredCommon } = recipe
   const common: Omit<PhasedRecipeInput, 'stack' | 'phases' | Version1CommandKey> = declaredCommon
+  const provisionUndos = [...(phases?.provision?.steps ?? [])].reverse().map((step) => ({
+    name: step.name,
+    run: step.undo!,
+    ...(step.exec ? { exec: step.exec } : {}),
+    recipePhase: 'provision' as const,
+  }))
   return {
     ...common,
     ...(recipe.compose === undefined && adapter.compose ? { compose: adapter.compose } : {}),
@@ -64,7 +69,10 @@ export function resolvePhasedRecipe(
     create: (phases?.provision?.steps ?? []).map((step) => withRecipePhase(step, 'provision')),
     ...(phases?.teardown
       ? {
-          destroy: phases.teardown.steps.map((step) => withRecipePhase(step, 'teardown')),
+          destroy: [
+            ...provisionUndos,
+            ...phases.teardown.steps.map((step) => withRecipePhase(step, 'teardown')),
+          ],
         }
       : {}),
   }

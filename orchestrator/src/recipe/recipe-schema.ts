@@ -266,14 +266,13 @@ export type RecipeInput = z.infer<typeof recipeShape>
 export type CommandArgument = z.infer<typeof worktreeCreateArgSchema>
 export type PhasedCommand = z.infer<typeof commandSchema>
 export type PhasedStep = z.infer<typeof stepSchema>
-type RecipePhase = 'prepare' | 'provision' | 'teardown'
+export type RecipePhase = 'prepare' | 'provision' | 'teardown'
+export type ProvisionMetadata = {
+  backend?: string
+  recipePhase?: Extract<RecipePhase, 'prepare'>
+}
 export type TrackedRecipe = Omit<RecipeInput, 'provision' | 'create' | 'destroy'> & {
-  provision?: Array<
-    NonNullable<RecipeInput['provision']>[number] & {
-      backend?: string
-      recipePhase?: 'prepare'
-    }
-  >
+  provision?: Array<NonNullable<RecipeInput['provision']>[number] & ProvisionMetadata>
   create: Array<RecipeInput['create'][number] & { recipePhase?: RecipePhase }>
   destroy?: Array<NonNullable<RecipeInput['destroy']>[number] & { recipePhase?: RecipePhase }>
 }
@@ -833,18 +832,16 @@ const VERSION_1_COMMAND_KEY_OMIT = Object.fromEntries(
   VERSION_1_COMMAND_KEYS.map((key) => [key, true]),
 ) as { [Key in (typeof VERSION_1_COMMAND_KEYS)[number]]: true }
 
-const version2RecipeShape = recipeShape.omit(VERSION_1_COMMAND_KEY_OMIT).extend({
+const version2RecipeBaseShape = recipeShape.omit(VERSION_1_COMMAND_KEY_OMIT).extend({
   stack: z.enum(['bun', 'php-docker']).optional(),
   phases: phasesSchema.optional(),
-  pre: z.unknown().optional(),
-  create: z.unknown().optional(),
-  refresh: z.unknown().optional(),
-  seeds: z.unknown().optional(),
-  serve: z.unknown().optional(),
-  destroy: z.unknown().optional(),
-  verifyDown: z.unknown().optional(),
-  provision: z.unknown().optional(),
 })
+
+const VERSION_1_COMMAND_KEY_INPUTS = Object.fromEntries(
+  VERSION_1_COMMAND_KEYS.map((key) => [key, z.unknown().optional()]),
+) as { [Key in (typeof VERSION_1_COMMAND_KEYS)[number]]: z.ZodOptional<z.ZodUnknown> }
+
+const version2RecipeShape = version2RecipeBaseShape.extend(VERSION_1_COMMAND_KEY_INPUTS)
 
 type PhasedRecipeDeclaration = z.infer<typeof version2RecipeShape>
 
@@ -932,11 +929,86 @@ function phasedRecipeValidationIssues(
   ]
 }
 
+function resolvedVersion2ValidationRecipe(recipe: PhasedRecipeDeclaration): RecipeInput {
+  const {
+    stack: _stack,
+    phases,
+    pre: _pre,
+    create: _create,
+    refresh: _refresh,
+    seeds: _seeds,
+    serve: _serve,
+    destroy: _destroy,
+    verifyDown: _verifyDown,
+    provision: _provision,
+    ...common
+  } = recipe
+  return {
+    ...common,
+    provision: phases?.prepare?.install?.map((entry) => ({
+      path: entry.path,
+      method: 'install' as const,
+      lockfile: entry.lockfile,
+      install: [entry.command.command, ...entry.command.args].join(' '),
+    })),
+    create: phases?.provision?.steps ?? [],
+    destroy: phases?.teardown?.steps,
+  }
+}
+
+function version2IssueContext(
+  recipe: PhasedRecipeDeclaration,
+  context: z.RefinementCtx,
+): z.RefinementCtx {
+  return {
+    ...context,
+    addIssue(issue) {
+      const path = issue.path ?? []
+      const [head, ...tail] = path
+      if (head === 'create') {
+        context.addIssue({ ...issue, path: ['phases', 'provision', 'steps', ...tail] })
+      } else if (head === 'destroy') {
+        context.addIssue({ ...issue, path: ['phases', 'teardown', 'steps', ...tail] })
+      } else if (head === 'provision') {
+        context.addIssue({ ...issue, path: ['phases', 'prepare', 'install', ...tail] })
+      } else if (path.length === 0 && recipe.phases?.provision?.steps.length) {
+        context.addIssue({ ...issue, path: ['phases', 'provision', 'steps'] })
+      } else if (path.length === 0 && recipe.phases?.teardown?.steps.length) {
+        context.addIssue({ ...issue, path: ['phases', 'teardown', 'steps'] })
+      } else {
+        context.addIssue(issue)
+      }
+    },
+  }
+}
+
+function validateResolvedVersion2Recipe(
+  recipe: PhasedRecipeDeclaration,
+  context: z.RefinementCtx,
+): void {
+  const resolved = resolvedVersion2ValidationRecipe(recipe)
+  const phasedContext = version2IssueContext(recipe, context)
+  validateSeedDefault(resolved, phasedContext)
+  validateStepNames(resolved, phasedContext)
+  validatePlaceholders(resolved, phasedContext)
+  validateComposeProjectLocations(resolved, phasedContext)
+  validateStringAllocationTemplates(resolved, phasedContext)
+  validateAllocationUndo(resolved, phasedContext)
+  validateServeUndo(resolved, phasedContext)
+  validateAllocationEnvironmentNames(resolved, phasedContext)
+  validateWorkingDirectories(resolved, phasedContext)
+  validateEnvPaths(resolved, phasedContext)
+  validateComposePaths(resolved, phasedContext)
+  validateProvisionPaths(resolved, phasedContext)
+  validateShared(resolved, phasedContext)
+}
+
 const validatedVersion2RecipeSchema = version2RecipeShape
   .superRefine((recipe, context) => {
     for (const issue of phasedRecipeValidationIssues(recipe)) {
       context.addIssue({ code: 'custom', ...issue })
     }
+    validateResolvedVersion2Recipe(recipe, context)
   })
   .transform(
     ({
@@ -954,10 +1026,7 @@ const validatedVersion2RecipeSchema = version2RecipeShape
 
 export type PhasedRecipeInput = z.infer<typeof validatedVersion2RecipeSchema>
 
-const version2RecipeJsonSchema = recipeShape.omit(VERSION_1_COMMAND_KEY_OMIT).extend({
-  stack: z.enum(['bun', 'php-docker']).optional(),
-  phases: phasesSchema.optional(),
-})
+const version2RecipeJsonSchema = version2RecipeBaseShape
 
 export function isVersion2Recipe(value: unknown): value is PhasedRecipeInput {
   const objectValue = value !== null && typeof value === 'object' ? value : null
@@ -976,19 +1045,17 @@ const selectedRecipeInputSchema = z.unknown().transform((value, context) => {
   return z.NEVER
 })
 
-const configDocumentInputSchema = strictObject({
+export const configDocumentSchema = strictObject({
   $schema: z.string().describe('Path or URL of this JSON Schema, for editors.').optional(),
   worktree: selectedRecipeInputSchema.optional(),
 })
 
-export type ConfigDocumentInput = z.infer<typeof configDocumentInputSchema>
+export type ConfigDocumentInput = z.infer<typeof configDocumentSchema>
 
 const configDocumentJsonSchema = strictObject({
   $schema: z.string().describe('Path or URL of this JSON Schema, for editors.').optional(),
   worktree: z.union([validatedRecipeSchema, version2RecipeJsonSchema]).optional(),
 })
-
-export const configDocumentSchema = configDocumentInputSchema
 
 function validateCwd(
   cwd: string,

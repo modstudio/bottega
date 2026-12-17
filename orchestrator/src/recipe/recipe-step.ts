@@ -3,7 +3,7 @@
 import { isAbsolute, relative, resolve } from 'node:path'
 import { DOCKER_EXECUTABLE } from '../resources/docker-executable.ts'
 import { expandedSeed } from '../worktree/worktree-template.ts'
-import type { TrackedRecipe } from './recipe-schema.ts'
+import type { RecipePhase, TrackedRecipe } from './recipe-schema.ts'
 
 export type Step = TrackedRecipe['create'][number]
 export type Command = Step['run']
@@ -28,7 +28,7 @@ export type StepResult = {
   argv: string[] | null
   detail: string
   durationMs: number
-  recipePhase?: 'prepare' | 'provision' | 'teardown'
+  recipePhase?: RecipePhase
 }
 
 export type StepProcessResult = SpawnResult & {

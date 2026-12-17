@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
+import { recipeSchema } from './recipe-schema.ts'
 
 let directory: string | null = null
 
@@ -23,9 +24,10 @@ describe('tracked recipe loading', () => {
     const loaded = loadTrackedRecipe(repository, DEFAULT_PROJECT_CONFIG_PATH)
     expect(loaded.ok).toBe(true)
     if (!loaded.ok) return
-    expect(JSON.stringify(loaded.recipe)).toBe(
-      '{"allocate":{"ports":["hub"]},"create":[{"name":"root-deps","run":{"command":"bun","args":["install","--silent"]}}],"refresh":[{"name":"refresh-root-deps","run":{"command":"bun","args":["install","--silent"]}}],"serve":{"default":[{"name":"hub","run":{"command":"bun","args":["--no-env-file","hub/src/cli.ts","serve","--port","{ports.hub}"]},"undo":{"command":"bun","args":["--no-env-file","{main}/hub/src/cli.ts","serve-stop","--port","{ports.hub}"]}}]},"verifyDown":[{"name":"hub-down","run":{"command":"bun","args":["--no-env-file","{main}/hub/src/cli.ts","serve-check","--port","{ports.hub}","--down"]}}]}',
-    )
+    const document = Bun.JSONC.parse(
+      readFileSync(join(repository, DEFAULT_PROJECT_CONFIG_PATH), 'utf8'),
+    ) as { worktree: unknown }
+    expect(loaded.recipe).toEqual(recipeSchema.parse(document.worktree))
   })
 
   test('accepts JSONC comments and trailing commas', () => {
@@ -96,6 +98,44 @@ describe('tracked recipe loading', () => {
       expect(loaded.errors.join('\n')).toContain(
         'version-2 recipe: create is not allowed beside phases; declare it in a phase',
       )
+    }
+  })
+
+  test('applies version-1 step refinements to version-2 phase steps', () => {
+    const project = projectDirectory()
+    const cases = [
+      {
+        steps: [
+          { name: 'same', run: { command: 'true', args: [] }, undo: { command: 'true', args: [] } },
+          { name: 'same', run: { command: 'true', args: [] }, undo: { command: 'true', args: [] } },
+        ],
+        message: 'duplicate step name',
+      },
+      {
+        steps: [
+          {
+            name: 'placeholder',
+            run: { command: 'echo', args: ['{ports.missing}'] },
+            undo: { command: 'true', args: [] },
+          },
+        ],
+        message: 'undeclared port',
+      },
+    ]
+
+    for (const entry of cases) {
+      writeFileSync(
+        join(project, 'recipe.jsonc'),
+        JSON.stringify({
+          worktree: { stack: 'bun', phases: { provision: { steps: entry.steps } } },
+        }),
+      )
+      const loaded = loadTrackedRecipe(project, 'recipe.jsonc')
+      expect(loaded.ok).toBe(false)
+      if (!loaded.ok) {
+        expect(loaded.errors.join('\n')).toContain('worktree.phases.provision.steps')
+        expect(loaded.errors.join('\n')).toContain(entry.message)
+      }
     }
   })
 

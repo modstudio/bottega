@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { type PhasedRecipeInput, resolvePhasedRecipe } from './phased-recipe.ts'
+import { resolvePhasedRecipe } from './phased-recipe.ts'
+import type { PhasedRecipeInput } from './recipe-schema.ts'
 
 const facts = {
   platform: 'linux' as const,
@@ -53,8 +54,31 @@ describe('phased recipe resolution', () => {
         },
       ],
       create: [{ name: 'per-tree', run: command, undo: command, recipePhase: 'provision' }],
-      destroy: [{ name: 'outside', run: command, recipePhase: 'teardown' }],
+      destroy: [
+        { name: 'per-tree', run: command, recipePhase: 'provision' },
+        { name: 'outside', run: command, recipePhase: 'teardown' },
+      ],
     })
+  })
+
+  test('keeps provision undos when an empty teardown phase is declared', () => {
+    const recipe: PhasedRecipeInput = {
+      stack: 'bun',
+      phases: {
+        provision: {
+          steps: [
+            { name: 'first', run: command, undo: { command: 'undo-first', args: [] } },
+            { name: 'second', run: command, undo: { command: 'undo-second', args: [] } },
+          ],
+        },
+        teardown: { steps: [] },
+      },
+    }
+
+    expect(resolvePhasedRecipe(recipe, facts).destroy).toEqual([
+      { name: 'second', run: { command: 'undo-second', args: [] }, recipePhase: 'provision' },
+      { name: 'first', run: { command: 'undo-first', args: [] }, recipePhase: 'provision' },
+    ])
   })
 
   test('uses an explicit stack ahead of inference and refuses absent inference', () => {

@@ -13,8 +13,8 @@ import { orchRunLabelForRun } from '../resources/docker-resources.ts'
 import { settleClaims } from '../resources/resource-claims.ts'
 import {
   appendProvisioningPhases,
-  cloneProvisionRecorder,
   measureProvisioningPhase,
+  provisionMeasurementRecorder,
 } from '../worktree/provisioning-measurement.ts'
 import { provisionWorktree } from '../worktree/worktree-provision.ts'
 import type { Worktree } from '../worktree/worktree-types.ts'
@@ -95,7 +95,7 @@ function provisionTrackedDependencies(
       snapshot.recipe.provision ?? [],
       `tracked recipe "${snapshot.source.path}"`,
       undefined,
-      cloneProvisionRecorder(input.runId),
+      provisionMeasurementRecorder(input.runId),
     ),
   )
 }
@@ -521,7 +521,7 @@ function failTrackedCreation(input: {
   }
   writeSnapshot(input.createInput.runId, input.snapshot)
   throw new Error(
-    `${setup}; compensation failed at "${undoFailure.name}" (undo): ${undoFailure.detail}; tree retained at ${input.createInput.path}`,
+    `${setup}; compensation failed at "${undoFailure.name}" (${undoFailure.recipePhase ? `phase ${undoFailure.recipePhase}` : 'undo'}): ${undoFailure.detail}; tree retained at ${input.createInput.path}`,
   )
 }
 

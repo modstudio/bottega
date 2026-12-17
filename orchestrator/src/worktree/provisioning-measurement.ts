@@ -89,15 +89,13 @@ export function appendProvisioningPhases(
     .run(JSON.stringify([...prior, ...phases]), runId)
 }
 
-/** Record which copy-on-write mechanism handled each declared clone entry. */
-export function cloneProvisionRecorder(runId: string) {
+/** Record the backend or copy mechanism used by each declared provision entry. */
+export function provisionMeasurementRecorder(runId: string) {
   return (measurement: ProvisionMeasurement): void =>
     appendProvisioningPhases(runId, [
       {
-        phase: 'mechanism' in measurement ? 'clone' : 'install',
-        name: `${measurement.path} (${
-          'mechanism' in measurement ? measurement.mechanism : (measurement.backend ?? 'default')
-        })`,
+        phase: measurement.kind,
+        name: `${measurement.path} (${measurement.kind === 'clone' ? measurement.mechanism : (measurement.backend ?? 'default')})`,
         durationMs: measurement.durationMs,
       },
     ])

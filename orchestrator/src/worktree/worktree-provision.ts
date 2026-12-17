@@ -11,20 +11,17 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { refusal } from '../../../shared/refusal.ts'
+import type { ProvisionMetadata } from '../recipe/recipe-schema.ts'
 import { RefusalError } from '../refusal-error.ts'
 import { cloneDirectory } from './clone-directory.ts'
 import { validateProvisionGroups } from './provision-group-validation.ts'
 
-export type ProvisionEntry = {
+export type ProvisionEntry = ProvisionMetadata & {
   path: string
   method: 'link' | 'clone' | 'install'
   required?: boolean
   lockfile?: string
   install?: string
-  /** Resolver-only metadata; never accepted in a public version-1 recipe. */
-  backend?: string
-  /** Resolver-only metadata used to retain version-2 failure identity. */
-  recipePhase?: 'prepare'
 }
 export type WorktreeProvision = ProvisionEntry[]
 export type ReadonlyProvision = WorktreeProvision
@@ -38,11 +35,13 @@ export type ProvisionSkip = {
   reason: 'missing source' | 'existing target'
 }
 type CloneProvisionMeasurement = {
+  kind: 'clone'
   path: string
   mechanism: 'clonefile' | 'cp'
   durationMs: number
 }
 type InstallProvisionMeasurement = {
+  kind: 'install'
   path: string
   backend: string | null
   durationMs: number
@@ -183,6 +182,7 @@ function placeProvision(
   const cloned = cloneDirectory(source, target)
   if (cloned.status === 'cloned') {
     recordProvision?.({
+      kind: 'clone',
       path: provision.path,
       mechanism: 'clonefile',
       durationMs: performance.now() - started,
@@ -203,6 +203,7 @@ function placeProvision(
     throw new Error(`could not clone provision "${provision.path}": ${detail}`)
   }
   recordProvision?.({
+    kind: 'clone',
     path: provision.path,
     mechanism: 'cp',
     durationMs: performance.now() - started,
@@ -272,6 +273,7 @@ function installProvisionGroup(
     })
   } finally {
     recordProvision?.({
+      kind: 'install',
       path: entries[0]!.path,
       backend: entries[0]!.backend ?? null,
       durationMs: performance.now() - started,

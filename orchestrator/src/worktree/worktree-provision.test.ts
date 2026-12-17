@@ -138,7 +138,7 @@ test.skipIf(process.platform !== 'linux')(
     expect(lstatSync(join(tree, 'vendor', 'file-link')).isSymbolicLink()).toBe(true)
     expect(readlinkSync(join(tree, 'vendor', 'file-link'))).toBe('nested/file.txt')
     expect(measurements).toEqual([
-      { path: 'vendor', mechanism: 'cp', durationMs: expect.any(Number) },
+      { kind: 'clone', path: 'vendor', mechanism: 'cp', durationMs: expect.any(Number) },
     ])
   },
 )
@@ -212,7 +212,12 @@ test('an explicit install decision is exactly what provisioning executes', () =>
   expect(readFileSync(join(tree, 'node_modules', 'installed'), 'utf8')).toBe('')
   expect(() => lstatSync(join(tree, 'node_modules', 'from-main'))).toThrow()
   expect(measurements).toEqual([
-    { path: 'node_modules', backend: 'copyfile', durationMs: expect.any(Number) },
+    {
+      kind: 'install',
+      path: 'node_modules',
+      backend: 'copyfile',
+      durationMs: expect.any(Number),
+    },
   ])
 })
 
