@@ -221,6 +221,56 @@ test('an explicit install decision is exactly what provisioning executes', () =>
   ])
 })
 
+test('PHP-Docker prepare installs once and clones the same cached outputs into later trees', () => {
+  const { main, tree } = fixture()
+  const tree2 = join(dirname(tree), 'tree-2')
+  mkdirSync(tree2)
+  const writeManifests = (target: string) => {
+    writeFileSync(join(target, 'composer.json'), '{"require":{}}')
+    writeFileSync(join(target, 'composer.lock'), '{"packages":[]}')
+    writeFileSync(join(target, 'package.json'), '{"dependencies":{}}')
+    writeFileSync(join(target, 'package-lock.json'), '{"lockfileVersion":3}')
+  }
+  writeManifests(tree)
+  writeManifests(tree2)
+  const commands: string[] = []
+  const cache = {
+    env: { BOTTEGA_STATE_HOME: join(dirname(tree), 'state') },
+    project: 'project',
+    platform: 'linux' as const,
+    arch: 'x64',
+    runner: (argv: string[], cwd: string) => {
+      commands.push(argv.join(' '))
+      const output = argv[0] === 'composer' ? 'vendor' : 'node_modules'
+      mkdirSync(join(cwd, output))
+      writeFileSync(join(cwd, output, 'dependency'), output)
+      return { exitCode: 0, stdout: '', stderr: '' }
+    },
+    recordKey: () => {},
+  }
+  const entries = [
+    {
+      path: 'vendor',
+      method: 'install' as const,
+      lockfile: 'composer.lock',
+      install: 'composer install',
+      prepareCache: 'php-docker' as const,
+    },
+    {
+      path: 'node_modules',
+      method: 'install' as const,
+      lockfile: 'package-lock.json',
+      install: 'npm ci',
+      prepareCache: 'php-docker' as const,
+    },
+  ]
+  provisionWorktree(main, tree, entries, undefined, undefined, undefined, cache)
+  provisionWorktree(main, tree2, entries, undefined, undefined, undefined, cache)
+  expect(commands).toHaveLength(2)
+  expect(readFileSync(join(tree, 'vendor', 'dependency'), 'utf8')).toBe('vendor')
+  expect(readFileSync(join(tree2, 'node_modules', 'dependency'), 'utf8')).toBe('node_modules')
+})
+
 test('a successful install fails when a required declared path is missing', () => {
   const { main, tree } = fixture()
   expect(() =>

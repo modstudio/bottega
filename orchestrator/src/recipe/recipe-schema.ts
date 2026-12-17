@@ -269,6 +269,7 @@ export type PhasedStep = z.infer<typeof stepSchema>
 export type RecipePhase = 'prepare' | 'provision' | 'teardown'
 export type ProvisionMetadata = {
   backend?: string
+  prepareCache?: 'php-docker'
   recipePhase?: Extract<RecipePhase, 'prepare'>
 }
 export type TrackedRecipe = Omit<RecipeInput, 'provision' | 'create' | 'destroy'> & {

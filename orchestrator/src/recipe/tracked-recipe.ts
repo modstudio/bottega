@@ -96,6 +96,16 @@ function provisionTrackedDependencies(
       `tracked recipe "${snapshot.source.path}"`,
       undefined,
       provisionMeasurementRecorder(input.runId),
+      {
+        env: process.env,
+        project: input.projectName ?? '(unregistered)',
+        platform: process.platform,
+        arch: process.arch,
+        recordKey: (prepareKey) => {
+          snapshot.prepareKey = prepareKey
+          writeSnapshot(input.runId, snapshot)
+        },
+      },
     ),
   )
 }

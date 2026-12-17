@@ -14,6 +14,11 @@ export function bunLinkBackend(platform: NodeJS.Platform): 'clonefile' | 'copyfi
 type StackAdapter = (input: StackAdapterInput) => {
   provision: ProvisionEntry[]
   compose?: { files: string[] }
+  create?: Array<{
+    name: string
+    run: { command: string; args: string[] }
+    recipePhase: 'provision'
+  }>
 }
 
 export const STACK_ADAPTERS: Record<RecipeStack, StackAdapter> = {
@@ -38,7 +43,9 @@ export const STACK_ADAPTERS: Record<RecipeStack, StackAdapter> = {
         path: 'vendor',
         method: 'install',
         lockfile: 'composer.lock',
-        install: 'composer install --no-interaction --prefer-dist',
+        install:
+          'composer install --no-interaction --prefer-dist --no-scripts --no-autoloader',
+        prepareCache: 'php-docker',
         recipePhase: 'prepare',
       },
       ...(input.packageLock
@@ -48,10 +55,18 @@ export const STACK_ADAPTERS: Record<RecipeStack, StackAdapter> = {
               method: 'install' as const,
               lockfile: 'package-lock.json',
               install: 'npm ci',
+              prepareCache: 'php-docker' as const,
               recipePhase: 'prepare' as const,
             },
           ]
         : []),
+    ],
+    create: [
+      {
+        name: 'composer autoload',
+        run: { command: 'composer', args: ['dump-autoload'] },
+        recipePhase: 'provision',
+      },
     ],
     ...(input.composeFile ? { compose: { files: [input.composeFile] } } : {}),
   }),
