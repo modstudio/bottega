@@ -12,6 +12,10 @@ import { nextRunNumber } from '../run/run-number.ts'
 import { prepareRunTemp } from '../run/run-temp.ts'
 import { quotaReadingsColumnValues } from '../run/run-usage-columns.ts'
 import { writingRunTempDir } from '../run-owned-paths.ts'
+import {
+  codexProjectServersFromSelection,
+  codexTransportMcpScope,
+} from '../sandbox/codex-mcp-scope.ts'
 import { prepareCodexHome } from '../sandbox/sandbox.ts'
 import { harnessCollectsQuotaReadings } from '../transport/codex-quota.ts'
 import { EMPTY_QUOTA_READINGS } from '../transport/quota-readings.ts'
@@ -174,6 +178,16 @@ async function startProbeTransport(
     ? writingRunTempDir(input.writing.scratchDir)
     : null
   if (writingTemporaryDirectory) prepareRunTemp(writingTemporaryDirectory)
+  const selection = input.mcp
+    ? await workerMcpLaunchSelection({
+        usingMcp: true,
+        writesJob: true,
+        hasProjectTree: true,
+        callerCwd: cwd,
+        cwd,
+        writerProxy: writerProxyRoute(input.agent.harness ?? input.agent.name, 'acp'),
+      })
+    : null
   return input.transport.start({
     agent: input.agent,
     cwd,
@@ -185,7 +199,6 @@ async function startProbeTransport(
     startedAt: started,
     write: true,
     sandbox: 'workspace-write',
-    ...(input.writing ? {} : { writableRoots: [scratchDir] }),
     writingAcp: Boolean(input.writing),
     home: input.writing?.workerHomeDir,
     session: input.session,
@@ -198,16 +211,17 @@ async function startProbeTransport(
         }
       : {}),
     mcp: input.mcp ?? false,
-    projectMcpSelection: input.mcp
-      ? await workerMcpLaunchSelection({
-          usingMcp: true,
-          writesJob: true,
-          hasProjectTree: true,
-          callerCwd: cwd,
-          cwd,
-          writerProxy: writerProxyRoute(input.agent.harness ?? input.agent.name, 'acp'),
-        })
-      : null,
+    projectMcpSelection: selection,
+    ...(input.writing
+      ? {}
+      : codexTransportMcpScope(
+          codexProjectServersFromSelection(
+            selection,
+            input.agent.name,
+            input.agent.defaultTransport,
+          ),
+          [scratchDir],
+        )),
     env: environment,
     onWarning: (message: string) => recordRunWarning(recordId, message),
   })

@@ -152,6 +152,7 @@ export const agentProbeModules = [
     '../run/run-number.ts',
     '../run/run-temp.ts',
     '../run/run-usage-columns.ts',
+    '../sandbox/codex-mcp-scope.ts',
     '../sandbox/sandbox.ts',
     '../transport/codex-quota.ts',
     '../transport/quota-readings.ts',

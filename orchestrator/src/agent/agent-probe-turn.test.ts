@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { dir } from '../../test/preload.ts'
 import { db } from '../database/db.ts'
 import { readEventLog, runEventsPath } from '../events.ts'
+import { mintStdioPingServer } from '../mcp/mcp-probe.ts'
 import { parseCodexAccountId } from '../transport/codex-account.ts'
 import type { AgentTransport, TransportHandle, TransportResult } from '../transport/transport.ts'
 import { EMPTY_VENDOR_USAGE } from '../transport/vendor-usage.ts'
@@ -235,6 +236,37 @@ test('a writing probe prepares and carries its writer temp directory before tran
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
+})
+
+test('a probe turn gives a CLI harness the same MCP scope a run gets', async () => {
+  const base = probeTransport('ok')
+  const started: Record<string, unknown>[] = []
+  const capturing: AgentTransport = {
+    ...base,
+    start: async (opts) => {
+      started.push(opts as unknown as Record<string, unknown>)
+      return base.start(opts)
+    },
+  }
+  const agent = { ...BUILTIN_AGENTS.codex!, defaultTransport: 'cli' as const }
+  const scratch = mkdtempSync(join(dir, 'probe-mcp-scope-'))
+  mkdirSync(join(scratch, 'repo'), { recursive: true })
+  mintStdioPingServer(join(scratch, 'repo'))
+  for (const mcp of [true, false])
+    await runProbeTurn({
+      name: 'codex',
+      scratch,
+      agent,
+      transport: capturing,
+      id: `mcp-scope-${mcp}`,
+      prompt: 'probe',
+      mcp,
+    })
+  const withMcp = started[0]!.projectServers as Record<string, unknown> | undefined
+  expect(Object.keys(withMcp ?? {}).length).toBeGreaterThan(0)
+  expect(Object.keys(withMcp ?? {})).toContain('minted')
+  expect(started[1]!.projectServers).toBeUndefined()
+  rmSync(scratch, { recursive: true, force: true })
 })
 
 test('a provider probe turn records the credential that paid for it', async () => {

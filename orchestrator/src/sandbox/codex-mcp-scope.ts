@@ -115,6 +115,15 @@ export function codexProjectServersFromSelection(
   return { servers: codexServers(selection.servers), withheld: selection.withheld }
 }
 
+/** The transport options that carry one Codex MCP scope, so a run and a probe turn pass the same fields. */
+export function codexTransportMcpScope(scope: CodexMcpScope | null, writableRoots: string[]) {
+  return {
+    writableRoots,
+    projectServers: scope?.servers,
+    withheldProjectServers: scope?.withheld.map((server) => server.name),
+  }
+}
+
 /** Append the visible reason when project MCP definitions cannot enter argv. */
 export function codexMcpSetupHeader(
   header: string | null,
