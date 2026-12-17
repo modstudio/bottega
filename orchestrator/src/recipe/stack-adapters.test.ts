@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { bunLinkBackend, inferRecipeStack, STACK_ADAPTERS } from './stack-adapters.ts'
+import { inferRecipeStack } from '../repository-stack.ts'
+import { bunLinkBackend, STACK_ADAPTERS } from './stack-adapters.ts'
 
 const facts = {
   bunLock: false,

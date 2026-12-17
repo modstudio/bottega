@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { detect } from 'package-manager-detector'
-import { inferRecipeStack } from '../recipe/stack-adapters.ts'
+import { inferRecipeStack } from '../repository-stack.ts'
 import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
 import {
   type DetectedPackageManager,

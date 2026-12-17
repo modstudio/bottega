@@ -3,12 +3,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { git, gitOk, resolveBase } from '../git/git-environment.ts'
+import { inferRecipeStack, type StackFileFacts } from '../repository-stack.ts'
 import {
   resolveConfigDocument,
   type TrackedRecipe,
   unresolvedConfigDocumentSchema,
 } from './recipe-schema.ts'
-import { inferRecipeStack, type StackFileFacts } from './stack-adapters.ts'
 
 export type LoadTrackedRecipeResult =
   | { ok: true; recipe: TrackedRecipe | null }

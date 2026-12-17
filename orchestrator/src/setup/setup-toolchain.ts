@@ -3,7 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { configDocumentSchema } from '../recipe/recipe-schema.ts'
-import type { RecipeStack } from '../recipe/stack-adapters.ts'
+import type { RecipeStack } from '../repository-stack.ts'
 
 export const INFERRED_RECIPE_PATH = `.${PLATFORM_SLUG}/worktree-recipe.jsonc`
 

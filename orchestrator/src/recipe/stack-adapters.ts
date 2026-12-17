@@ -1,26 +1,10 @@
 // concern: phased recipe stack defaults
 /** Pure stack inference and adapter defaults. Must not read files, execute commands, or inspect the host. */
 
+import type { RecipeStack, StackFileFacts } from '../repository-stack.ts'
 import type { ProvisionEntry } from '../worktree/worktree-provision.ts'
 
-export type RecipeStack = 'bun' | 'php-docker'
-
-export type StackFileFacts = {
-  bunLock: boolean
-  bunLockb: boolean
-  composerLock: boolean
-  packageLock: boolean
-  composeFile: string | null
-}
-
 export type StackAdapterInput = StackFileFacts & { platform: NodeJS.Platform }
-
-/** Infer only the two lifecycle stacks whose complete adapters are declared. */
-export function inferRecipeStack(facts: StackFileFacts): RecipeStack | null {
-  if (facts.bunLock || facts.bunLockb) return 'bun'
-  if (facts.composerLock && facts.composeFile) return 'php-docker'
-  return null
-}
 
 /** Select Bun's non-hardlink materialization backend without consulting the host. */
 export function bunLinkBackend(platform: NodeJS.Platform): 'clonefile' | 'copyfile' {

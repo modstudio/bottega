@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
 import { loadTrackedRecipe } from './recipe-loader.ts'
 
 let directory: string | null = null
@@ -19,7 +20,7 @@ function projectDirectory(): string {
 describe('tracked recipe loading', () => {
   test('keeps the repository version-1 recipe byte-identical after resolution', () => {
     const repository = resolve(import.meta.dir, '../../..')
-    const loaded = loadTrackedRecipe(repository, 'bottega.jsonc')
+    const loaded = loadTrackedRecipe(repository, DEFAULT_PROJECT_CONFIG_PATH)
     expect(loaded.ok).toBe(true)
     if (!loaded.ok) return
     expect(JSON.stringify(loaded.recipe)).toBe(

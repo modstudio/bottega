@@ -17,6 +17,7 @@ import {
 import {
   type PhasedRecipeInput,
   type PhasedRecipeResolutionInput,
+  phasedRecipeValidationIssues,
   resolvePhasedRecipe,
 } from './phased-recipe.ts'
 import { execContextSchema } from './recipe-exec-schema.ts'
@@ -80,7 +81,7 @@ const worktreeCreateArgSchema = z.union([
   strictObject({ expand: z.literal('seed') }),
 ])
 
-export const commandSchema = strictObject({
+const commandSchema = strictObject({
   command: z.string().min(1),
   args: z.array(worktreeCreateArgSchema),
   cwd: z.string().optional(),
@@ -98,7 +99,7 @@ const stepFields = {
   exec: execContextSchema.optional(),
 }
 
-export const stepSchema = strictObject(stepFields)
+const stepSchema = strictObject(stepFields)
 const refreshStepSchema = stepSchema.omit({ undo: true })
 
 const seedsSchema = strictObject({
@@ -805,17 +806,6 @@ const phasesSchema = strictObject({
   teardown: phaseTeardownSchema.optional(),
 })
 
-const VERSION_1_COMMAND_KEYS = [
-  'pre',
-  'create',
-  'refresh',
-  'seeds',
-  'serve',
-  'destroy',
-  'verifyDown',
-  'provision',
-] as const
-
 const version2RecipeShape = recipeShape
   .omit({
     pre: true,
@@ -841,65 +831,8 @@ const version2RecipeShape = recipeShape
   })
 
 const validatedVersion2RecipeSchema = version2RecipeShape.superRefine((recipe, context) => {
-  for (const key of VERSION_1_COMMAND_KEYS) {
-    if (recipe[key] === undefined) continue
-    context.addIssue({
-      code: 'custom',
-      path: [key],
-      message: `version-2 recipe: ${key} is not allowed beside phases; declare it in a phase`,
-    })
-  }
-  const databases = new Set(Object.keys(recipe.allocate?.databases ?? {}))
-  for (const key of Object.keys(recipe.phases?.prepare?.databases ?? {})) {
-    if (databases.has(key)) continue
-    context.addIssue({
-      code: 'custom',
-      path: ['phases', 'prepare', 'databases', key],
-      message: `prepare database ${JSON.stringify(key)} must name an allocate.databases key`,
-    })
-  }
-  for (const [index, step] of (recipe.phases?.provision?.steps ?? []).entries()) {
-    if (step.undo) continue
-    context.addIssue({
-      code: 'custom',
-      path: ['phases', 'provision', 'steps', index, 'undo'],
-      message: 'provision phase steps must declare undo',
-    })
-  }
-  for (const [index, step] of (recipe.phases?.teardown?.steps ?? []).entries()) {
-    if (!step.undo) continue
-    context.addIssue({
-      code: 'custom',
-      path: ['phases', 'teardown', 'steps', index, 'undo'],
-      message: 'teardown phase steps may not declare undo',
-    })
-  }
-  const ports = new Set(recipe.allocate?.ports ?? [])
-  const serviceNames = new Set<string>()
-  for (const [index, service] of (recipe.phases?.start?.services ?? []).entries()) {
-    if (serviceNames.has(service.name)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['phases', 'start', 'services', index, 'name'],
-        message: `start service name must be unique: ${JSON.stringify(service.name)}`,
-      })
-    }
-    serviceNames.add(service.name)
-    for (const port of service.ports ?? []) {
-      if (ports.has(port)) continue
-      context.addIssue({
-        code: 'custom',
-        path: ['phases', 'start', 'services', index, 'ports'],
-        message: `start service port ${JSON.stringify(port)} must name an allocate.ports entry`,
-      })
-    }
-    if ('tcp' in service.ready && !ports.has(service.ready.tcp)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['phases', 'start', 'services', index, 'ready', 'tcp'],
-        message: `start readiness port ${JSON.stringify(service.ready.tcp)} must name an allocate.ports entry`,
-      })
-    }
+  for (const issue of phasedRecipeValidationIssues(recipe as PhasedRecipeInput)) {
+    context.addIssue({ code: 'custom', ...issue })
   }
 })
 

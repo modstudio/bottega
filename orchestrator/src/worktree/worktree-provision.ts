@@ -37,12 +37,12 @@ export type ProvisionSkip = {
   path: string
   reason: 'missing source' | 'existing target'
 }
-export type CloneProvisionMeasurement = {
+type CloneProvisionMeasurement = {
   path: string
   mechanism: 'clonefile' | 'cp'
   durationMs: number
 }
-export type InstallProvisionMeasurement = {
+type InstallProvisionMeasurement = {
   path: string
   backend: string | null
   durationMs: number

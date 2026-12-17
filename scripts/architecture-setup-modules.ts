@@ -662,6 +662,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
       'node:fs',
       'node:path',
       'package-manager-detector',
+      '../repository-stack.ts',
       '../worktree/worktree-lifecycle.ts',
       './setup-toolchain.ts',
     ],
@@ -671,7 +672,7 @@ export const setupModuleSpecs: readonly SetupModuleSpec[] = [
   {
     name: 'setup-toolchain-boundary',
     file: 'orchestrator/src/setup/setup-toolchain.ts',
-    allowed: ['../../../shared/brand.ts', '../recipe/recipe-schema.ts'],
+    allowed: ['../../../shared/brand.ts', '../recipe/recipe-schema.ts', '../repository-stack.ts'],
     typeOnlyAllowed: [],
     reason: 'Keep gate and recipe proposals pure and independent of adapters and persistence.',
   },
