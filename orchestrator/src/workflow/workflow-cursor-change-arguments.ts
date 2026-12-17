@@ -43,8 +43,7 @@ export async function expandedCursorArguments(input: {
   resolveChange?: WorkflowChangeTreeResolver
 }): Promise<ExpandedCursorArguments> {
   const boundChange = typeof input.stored.change === 'string' ? input.stored.change.trim() : ''
-  if (!boundChange)
-    return { args: input.stored, boundChange: null, treeState: 'resolved' }
+  if (!boundChange) return { args: input.stored, boundChange: null, treeState: 'resolved' }
 
   const database = input.database ?? db()
   const withoutHandles = expandChangeBoundArguments(input.stored, {

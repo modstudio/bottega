@@ -7,8 +7,7 @@ import { foreignCursorOwner } from './workflow-cursor-transition.ts'
 
 export const WORKFLOW_CURSOR_QUESTION_SUMMARY_CHARS = 120
 export const workflowCursorListCommand = `${PLATFORM_SLUG} workflow cursors`
-const workflowChangeShowCommand = (key: string): string =>
-  `${PLATFORM_SLUG} change show ${key}`
+const workflowChangeShowCommand = (key: string): string => `${PLATFORM_SLUG} change show ${key}`
 export type CursorChangeBinding = {
   boundChange: string | null
   treeState: 'resolved' | 'absent' | 'unseen'

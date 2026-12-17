@@ -17,13 +17,13 @@ import {
 } from './workflow-cursor.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { cursorName } from './workflow-cursor-format.ts'
-import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import { ruleWorkflow } from './workflow-cursor-ruling.ts'
 import {
   type SelectableCursorRow,
   selectWorkflowCursorForClose,
   type WorkflowCursorContext,
 } from './workflow-cursor-selection.ts'
+import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { type FloorEvidencePorts, productionFloorPorts } from './workflow-floor-evidence.ts'
 import { seedWorkflows } from './workflow-seeds.ts'

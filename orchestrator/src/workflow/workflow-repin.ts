@@ -17,6 +17,7 @@ import {
 } from './task-flow-store.ts'
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
+import { expandedCursorArguments } from './workflow-cursor-change-arguments.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
@@ -26,7 +27,6 @@ import {
   type CursorTrailEntry,
   closedStepsFromTrail,
 } from './workflow-cursor-trail.ts'
-import { expandedCursorArguments } from './workflow-cursor-change-arguments.ts'
 import { decideCloseFloors } from './workflow-floor.ts'
 import {
   decideWorkflowRepin,

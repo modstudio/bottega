@@ -24,6 +24,7 @@ import { adoptWorkflowTask } from './workflow-cursor-adoption.ts'
 import { workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { storedCursorAutonomyForComposition } from './workflow-cursor-autonomy.ts'
 import { changeBoundCursorArguments } from './workflow-cursor-binding.ts'
+import { expandedCursorArguments } from './workflow-cursor-change-arguments.ts'
 import {
   assertPlanTaskNoteProvenance,
   graduatingExploreCursor,
@@ -33,9 +34,6 @@ import { shellWord, workflowCursorReference } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
 import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
-import {
-  expandedCursorArguments,
-} from './workflow-cursor-change-arguments.ts'
 import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { allowedCloseFloor, decideCloseFloors } from './workflow-floor.ts'

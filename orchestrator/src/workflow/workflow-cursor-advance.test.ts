@@ -534,15 +534,7 @@ describe('ruling outcomes and bounded re-entry', () => {
     await bindCursorArguments({ cursorRecordId: cursor.record_id, change: 'change-1422' }, d)
 
     await expect(
-      closeStep(
-        d,
-        'render-failure-after-close',
-        undefined,
-        undefined,
-        {},
-        args,
-        async () => null,
-      ),
+      closeStep(d, 'render-failure-after-close', undefined, undefined, {}, args, async () => null),
     ).rejects.toThrow(
       'Step 1 repro-first closed. Step 2 repro-second is now active.\n' +
         'missing required arguments: branch, worktree\n' +

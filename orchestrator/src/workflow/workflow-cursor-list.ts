@@ -13,11 +13,9 @@ import {
   taskFlowReadStore,
 } from './task-flow-store.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
+import { expandedCursorArguments } from './workflow-cursor-change-arguments.ts'
 import { renderWorkflowCursorLine, workflowCursorListCommand } from './workflow-cursor-format.ts'
 import { workflowCursorProjectScope } from './workflow-cursor-selection.ts'
-import {
-  expandedCursorArguments,
-} from './workflow-cursor-change-arguments.ts'
 import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
 import { openObligationFromRow } from './workflow-obligation-floor.ts'
 import { composeWorkflow } from './workflows.ts'

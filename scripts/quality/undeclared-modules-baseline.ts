@@ -516,7 +516,6 @@ export const undeclaredModulesBaseline: readonly string[] = [
   'orchestrator/src/workflow/workflow-render-check-store.ts',
   'orchestrator/src/workflow/workflow-render-check.ts',
   'orchestrator/src/workflow/workflow-seeds.ts',
-  'orchestrator/src/workflow/workflow-step-reference.ts',
   'orchestrator/src/workflow/workflow-store.fixture.ts',
   'orchestrator/src/workflow/workflow-template.ts',
   'orchestrator/src/workflow/workflow-version-selection.ts',

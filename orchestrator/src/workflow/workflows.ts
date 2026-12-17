@@ -42,9 +42,8 @@ import { checkWorkflowRendering, renderCheckRefusal } from './workflow-render-ch
 import { workflowPromotionReport } from './workflow-shared-promotion.ts'
 import { promoteSharedWorkflow } from './workflow-shared-promotion-store.ts'
 import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
-import type { WorkflowModeStepList } from './workflow-step-reference.ts'
+import { type WorkflowModeStepList, workflowModesForStep } from './workflow-step-reference.ts'
 import {
-  type ExpandedMode,
   expandWorkflowModeSteps,
   expandWorkflowSteps,
   inspectWorkflowSteps,
@@ -789,6 +788,16 @@ export function workflowModeStepLists(
   }))
 }
 
+function collectMissingWorkflowArguments(
+  needs: WorkflowNeeds,
+  definition: WorkflowDefinition,
+  mode: WorkflowMode | undefined,
+  args: Record<string, string>,
+): void {
+  const missing = missingWorkflowArguments(definition, mode ? [mode] : [], args)
+  if (missing.length) needs.arguments = missing
+}
+
 export function composeWorkflow(
   slug: string,
   projectName: string,
@@ -815,8 +824,7 @@ export function composeWorkflow(
     ? catalogueReferenceRefusal(slug, definition, catalogue.definition, mode.slug)
     : null
   if (refusal) throw new Error(refusal)
-  const missing = missingWorkflowArguments(definition, mode ? [mode] : [], args)
-  if (missing.length) needs.arguments = missing
+  collectMissingWorkflowArguments(needs, definition, mode, args)
   const project = projectByName(projectName, d)
   if (!project) throw new Error(`unknown project "${projectName}"`)
   const selectedEntries = mode
@@ -884,31 +892,6 @@ export function composeWorkflow(
     cursorBinding,
     rulings: effectiveAutonomy.rulings,
     ...autonomyNoticeOutput(autonomy, projectName),
-  }
-}
-
-function workflowModesForStep(
-  definition: WorkflowDefinition,
-  sequences: StepCatalogueDefinition['sequences'],
-  selectedModeSlug: string | undefined,
-  stepSlug: string,
-) {
-  const expandedModes: ExpandedMode[] = definition.modes.map((mode) => ({
-    mode,
-    steps: expandWorkflowModeSteps(mode.steps, sequences ?? []),
-  }))
-  const selectedMode = selectedModeSlug
-    ? expandedModes.find(({ mode }) => mode.slug === selectedModeSlug)
-    : undefined
-  const containingModes = expandedModes.filter(({ steps }) =>
-    steps.some((step) => step.slug === stepSlug),
-  )
-  return {
-    selectedMode,
-    containingModes,
-    referenced: selectedMode
-      ? selectedMode.steps.some((step) => step.slug === stepSlug)
-      : containingModes.length > 0,
   }
 }
 

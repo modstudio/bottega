@@ -16,6 +16,10 @@ import { type CommitCountPort, readCommitsPastLanding } from './workflow-compose
 import { selectWorkflowCursorForKeyAdoption } from './workflow-cursor-adoption.ts'
 import { resolveCursorArguments, workflowKeyOf } from './workflow-cursor-arguments.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
+import {
+  type ExpandedCursorArguments,
+  expandedCursorArguments,
+} from './workflow-cursor-change-arguments.ts'
 import { insertWorkflowCursor, type ListWorkflowNotesPort } from './workflow-cursor-compose.ts'
 import {
   boundChangeTreeLine,
@@ -42,13 +46,9 @@ import {
   stepPass,
   workflowCursorStepSuccessor,
 } from './workflow-cursor-transition.ts'
-import {
-  type ExpandedCursorArguments,
-  expandedCursorArguments,
-} from './workflow-cursor-change-arguments.ts'
 import type { WorkflowChangeTreeResolver } from './workflow-cursor-worktrees.ts'
-import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { refuseMissingWorkflowStepArguments } from './workflow-step-arguments.ts'
+import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { followTaskCursorClaim } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
 import { withWorkflowTextFacts } from './workflow-text.ts'
