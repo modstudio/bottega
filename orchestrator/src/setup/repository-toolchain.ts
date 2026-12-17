@@ -19,6 +19,7 @@ import {
   INFERRED_RECIPE_PATH,
   type ToolchainFacts,
 } from './setup-toolchain.ts'
+import { inferRecipeStack } from '../recipe/stack-adapters.ts'
 
 const read = (path: string): string => {
   try {
@@ -242,6 +243,16 @@ export async function detectRepositoryToolchain(root: string): Promise<Toolchain
   commands = ecosystemCommands(root, manager, ciPaths) ?? commands
   return {
     packageManager: manager,
+    stack: inferRecipeStack({
+      bunLock: has(root, 'bun.lock'),
+      bunLockb: has(root, 'bun.lockb'),
+      composerLock: has(root, 'composer.lock'),
+      packageLock: has(root, 'package-lock.json'),
+      composeFile:
+        ['compose.yaml', 'compose.yml', 'docker-compose.yml', 'docker-compose.yaml'].find((name) =>
+          has(root, name),
+        ) ?? null,
+    }),
     ...commands,
     ci,
     defaultConfigExists: has(root, DEFAULT_PROJECT_CONFIG_PATH),

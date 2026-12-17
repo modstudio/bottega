@@ -1,9 +1,14 @@
 // concern: tracked worktree recipe loading
 /** Knows how to resolve, read, parse, and validate one tracked recipe, and the base a project's lifecycle declares. Must not execute it or know register persistence. */
-import { readFileSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { isAbsolute, join, resolve } from 'node:path'
 import { git, gitOk, resolveBase } from '../git/git-environment.ts'
-import { configDocumentSchema, type TrackedRecipe } from './recipe-schema.ts'
+import {
+  resolveConfigDocument,
+  type TrackedRecipe,
+  unresolvedConfigDocumentSchema,
+} from './recipe-schema.ts'
+import { inferRecipeStack, type StackFileFacts } from './stack-adapters.ts'
 
 export type LoadTrackedRecipeResult =
   | { ok: true; recipe: TrackedRecipe | null }
@@ -37,10 +42,31 @@ export function loadTrackedRecipe(
       ],
     }
   }
-  return parseTrackedRecipe(source, path)
+  return parseTrackedRecipe(source, path, projectPath)
 }
 
-function parseTrackedRecipe(source: string, label: string): LoadTrackedRecipeResult {
+const COMPOSE_FILES = [
+  'compose.yaml',
+  'compose.yml',
+  'docker-compose.yml',
+  'docker-compose.yaml',
+] as const
+
+function stackFileFacts(projectPath: string): StackFileFacts {
+  return {
+    bunLock: existsSync(join(projectPath, 'bun.lock')),
+    bunLockb: existsSync(join(projectPath, 'bun.lockb')),
+    composerLock: existsSync(join(projectPath, 'composer.lock')),
+    packageLock: existsSync(join(projectPath, 'package-lock.json')),
+    composeFile: COMPOSE_FILES.find((name) => existsSync(join(projectPath, name))) ?? null,
+  }
+}
+
+function parseTrackedRecipe(
+  source: string,
+  label: string,
+  projectPath?: string,
+): LoadTrackedRecipeResult {
   let parsed: unknown
   try {
     parsed = Bun.JSONC.parse(source)
@@ -52,8 +78,31 @@ function parseTrackedRecipe(source: string, label: string): LoadTrackedRecipeRes
       ],
     }
   }
-  const result = configDocumentSchema.safeParse(parsed)
-  if (result.success) return { ok: true, recipe: result.data.worktree ?? null }
+  const result = unresolvedConfigDocumentSchema.safeParse(parsed)
+  if (result.success) {
+    const fileFacts = projectPath
+      ? stackFileFacts(projectPath)
+      : {
+          bunLock: false,
+          bunLockb: false,
+          composerLock: false,
+          packageLock: false,
+          composeFile: null,
+        }
+    try {
+      const resolved = resolveConfigDocument(result.data, {
+        ...fileFacts,
+        inferredStack: inferRecipeStack(fileFacts),
+        platform: process.platform,
+      })
+      return { ok: true, recipe: resolved.worktree ?? null }
+    } catch (error) {
+      return {
+        ok: false,
+        errors: [`tracked recipe ${label}: ${String((error as Error)?.message ?? error)}`],
+      }
+    }
+  }
   return {
     ok: false,
     errors: result.error.issues.map((issue) => {
@@ -98,7 +147,7 @@ export function loadRecipeAtBase(input: {
         `tracked recipe ${pointer} at ${base} could not be read: ${String((error as Error)?.message ?? error)}`,
       )
     }
-    const loaded = parseTrackedRecipe(source, `${pointer} at ${base}`)
+    const loaded = parseTrackedRecipe(source, `${pointer} at ${base}`, input.repoRoot)
     if (!loaded.ok) throw new Error(loaded.errors.join('\n'))
     return loaded.recipe ?? { create: [] }
   }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { loadTrackedRecipe } from './recipe-loader.ts'
 
 let directory: string | null = null
@@ -17,6 +17,16 @@ function projectDirectory(): string {
 }
 
 describe('tracked recipe loading', () => {
+  test('keeps the repository version-1 recipe byte-identical after resolution', () => {
+    const repository = resolve(import.meta.dir, '../../..')
+    const loaded = loadTrackedRecipe(repository, 'bottega.jsonc')
+    expect(loaded.ok).toBe(true)
+    if (!loaded.ok) return
+    expect(JSON.stringify(loaded.recipe)).toBe(
+      '{"allocate":{"ports":["hub"]},"create":[{"name":"root-deps","run":{"command":"bun","args":["install","--silent"]}}],"refresh":[{"name":"refresh-root-deps","run":{"command":"bun","args":["install","--silent"]}}],"serve":{"default":[{"name":"hub","run":{"command":"bun","args":["--no-env-file","hub/src/cli.ts","serve","--port","{ports.hub}"]},"undo":{"command":"bun","args":["--no-env-file","{main}/hub/src/cli.ts","serve-stop","--port","{ports.hub}"]}}]},"verifyDown":[{"name":"hub-down","run":{"command":"bun","args":["--no-env-file","{main}/hub/src/cli.ts","serve-check","--port","{ports.hub}","--down"]}}]}',
+    )
+  })
+
   test('accepts JSONC comments and trailing commas', () => {
     const project = projectDirectory()
     writeFileSync(
