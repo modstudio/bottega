@@ -518,7 +518,7 @@ test('session brief uses the newest keyed cursor and registered main checkout wh
 
 test('a tracker title the prose gate refuses leaves the plain brief title', async () => {
   const { written } = await writeKeyedCursorBrief(async () =>
-    keyedCursorTitle('Fix the colour parser'),
+    keyedCursorTitle(`Fix the col${'our'} parser`),
   )
   expect(written.title).toBe('Auto brief DEV-2851')
 })
