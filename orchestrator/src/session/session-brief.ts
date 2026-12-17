@@ -18,6 +18,7 @@ import { reapHarnessSessions } from '../harness-session/harness-session.ts'
 import type { ObservedHarnessSessionPublication } from '../harness-session/harness-session-decision.ts'
 import { transcriptSourcesBySession } from '../metric/transcript-reader.ts'
 import { projectByName } from '../project/project-read.ts'
+import { orchestratorProseGate } from '../prose-service.ts'
 import { detach } from '../run/run-dispatch.ts'
 import { confirmRunProcessTermination, planRecordedRunTermination } from '../run/run-process.ts'
 import { stopRun } from '../run/run-stop.ts'
@@ -355,7 +356,12 @@ async function autoBriefTitle(
     const project = projectByName(address.project, database)
     if (!project) return prefix
     const text = await read(project, address.task)
-    return text.available && text.title ? `${prefix}: ${text.title}` : prefix
+    if (!text.available || !text.title) return prefix
+    const topic = text.title.split(/\r?\n/)[0]!.replace(/\s+/g, ' ').trim().slice(0, 120).trim()
+    if (!topic) return prefix
+    const candidate = `${prefix}: ${topic}`
+    const gate = await orchestratorProseGate([{ field: 'title', text: candidate, prior: null }])
+    return gate.refusal === null ? candidate : prefix
   } catch {
     return prefix
   }

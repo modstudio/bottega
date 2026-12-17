@@ -9,6 +9,7 @@ import { STATE_HOME_ENV } from '../../../shared/state-directory.ts'
 import { installTaskRows } from '../../test/fixtures/task-reader.ts'
 import { db } from '../database/db.ts'
 import { migratedTestDatabase } from '../database/test-database.fixture.ts'
+import type { readTaskText } from '../dispatch/task-key-lookup.ts'
 import { resumeFrontmatter } from '../doc/doc-resume-frontmatter.ts'
 import { resumeWriteRefusal } from '../doc/doc-resume-write.ts'
 import type { setDoc } from '../doc/docs.ts'
@@ -386,7 +387,16 @@ test('session brief stores an ordinary validated open brief marked as written wi
   expect(writtenBody).toContain('NEXT ACTION: finish slice 2.')
 })
 
-test('session brief uses the newest keyed cursor and registered main checkout when presence is incomplete', async () => {
+const keyedCursorTitle = (title: string): Awaited<ReturnType<typeof readTaskText>> => ({
+  available: true,
+  recordId: null,
+  key: 'DEV-2851',
+  title,
+  body: '',
+  comments: [],
+})
+
+async function writeKeyedCursorBrief(readTitle: typeof readTaskText) {
   const database = migratedTestDatabase()
   const registeredPath = '/registered/fixture'
   database
@@ -474,20 +484,22 @@ test('session brief uses the newest keyed cursor and registered main checkout wh
         },
       ],
     }),
-    readTitle: async () => ({
-      available: true,
-      recordId: null,
-      key: 'DEV-2851',
-      title: 'Injected title',
-      body: '',
-      comments: [],
-    }),
+    readTitle,
     write: (async (input: Parameters<typeof setDoc>[0]) => {
       written = input
       return { subject: input.subject, slug: input.slug } as never
     }) as never,
     drop: async () => [],
   })
+
+  database.close()
+  return { dispatchCwd, written: written! as Parameters<typeof setDoc>[0], registeredPath }
+}
+
+test('session brief uses the newest keyed cursor and registered main checkout when presence is incomplete', async () => {
+  const { dispatchCwd, written, registeredPath } = await writeKeyedCursorBrief(async () =>
+    keyedCursorTitle('Injected title'),
+  )
 
   expect(dispatchCwd).toBe(registeredPath)
   expect(written).toMatchObject({
@@ -495,116 +507,33 @@ test('session brief uses the newest keyed cursor and registered main checkout wh
     slug: 'auto-dev-2851',
     title: 'Auto brief DEV-2851: Injected title',
   })
-  expect(written!.body).toContain('task: DEV-2851\nproject: fixture')
-  database.close()
+  expect(written.body).toContain('task: DEV-2851\nproject: fixture')
+
+  const unreadable = await writeKeyedCursorBrief(async () => ({
+    available: false,
+    reason: 'tracker unreachable',
+  }))
+  expect(unreadable.written.title).toBe('Auto brief DEV-2851')
 })
 
-test('session brief uses the newest keyed cursor and registered main checkout when presence is incomplete and keeps an unreadable task title out of the brief title', async () => {
-  const database = migratedTestDatabase()
-  const registeredPath = '/registered/fixture'
-  database
-    .query(
-      `INSERT INTO project (record_id,name,path,stack,canon,settings)
-       VALUES (?,?,?,NULL,1,'{}')`,
-    )
-    .run(newRecordId(), 'fixture', registeredPath)
-  const open = openSession('session-cursor-address')
-  open.presence = {
-    session: open.session,
-    project: null,
-    cwd: '/stale/presence/checkout',
-    currentTask: null,
-  }
-  const inputs: SessionBriefInputs = {
-    session: open,
-    cursors: [
-      {
-        project: 'fixture',
-        task: 'DEV-1000',
-        workflow: 'ship-task',
-        step: 2,
-        stepSlug: 'old',
-        state: 'running',
-        awaitedQuestion: null,
-        updatedAt: '2026-12-13T11:00:00.000Z',
-      },
-      {
-        project: 'fixture',
-        task: null,
-        workflow: 'explore',
-        step: 1,
-        stepSlug: 'start',
-        state: 'running',
-        awaitedQuestion: null,
-        updatedAt: '2026-12-13T13:00:00.000Z',
-      },
-      {
-        project: 'fixture',
-        task: 'DEV-2851',
-        workflow: 'ship-task',
-        step: 3,
-        stepSlug: 'implement',
-        state: 'running',
-        awaitedQuestion: null,
-        updatedAt: '2026-12-13T12:00:00.000Z',
-      },
-    ],
-    context: [],
-    cleared: [],
-    transcriptPath: '/durable/transcript.jsonl',
-    transcriptExcerpt: 'latest work',
-  }
-  let dispatchCwd = ''
-  let written: Parameters<typeof setDoc>[0] | null = null
-
-  await writeSessionBrief(open.session, {
-    database,
-    open: () => [open],
-    gather: async () => inputs,
-    read: async () => null,
-    dispatch: async (_job, _prompt, options) => {
-      if (options.cwd === undefined) {
-        throw new Error('expected the brief dispatch to name its checkout')
-      }
-      dispatchCwd = options.cwd
-      return 'run-cursor-address'
-    },
-    collect: async () => ({
-      kind: 'finished',
-      runs: [
-        {
-          requestedId: 'run-cursor-address',
-          finalId: 'run-cursor-address',
-          status: 'ok',
-          output: 'NEXT ACTION: continue.',
-          error: null,
-          exitCode: 0,
-          failureKind: null,
-          ok: true,
-          line: 'ok',
-          attempts: [],
-          observedDead: false,
-        },
-      ],
-    }),
-    readTitle: async () => ({ available: false, reason: 'tracker unreachable' }),
-    write: (async (input: Parameters<typeof setDoc>[0]) => {
-      written = input
-      return { subject: input.subject, slug: input.slug } as never
-    }) as never,
-    drop: async () => [],
-  })
-
-  expect(dispatchCwd).toBe(registeredPath)
-  expect(written).toMatchObject({
-    subject: 'fixture',
-    slug: 'auto-dev-2851',
-    title: 'Auto brief DEV-2851',
-  })
-  expect(written!.body).toContain('task: DEV-2851\nproject: fixture')
-  database.close()
+test('a tracker title the prose gate refuses leaves the plain brief title', async () => {
+  const { written } = await writeKeyedCursorBrief(async () =>
+    keyedCursorTitle('Fix the colour parser'),
+  )
+  expect(written.title).toBe('Auto brief DEV-2851')
 })
 
+test('a multi-line tracker title keeps only its first line, with spaces collapsed', async () => {
+  const { written } = await writeKeyedCursorBrief(async () =>
+    keyedCursorTitle('  Fix   the parser \nsecond line'),
+  )
+  expect(written.title).toBe('Auto brief DEV-2851: Fix the parser')
+})
+
+test('a tracker title over 120 characters is capped at 120', async () => {
+  const { written } = await writeKeyedCursorBrief(async () => keyedCursorTitle('a'.repeat(200)))
+  expect(written.title).toBe(`Auto brief DEV-2851: ${'a'.repeat(120)}`)
+})
 test('session brief refuses an unregistered cursor project despite an incomplete presence cwd', async () => {
   const database = migratedTestDatabase()
   const open = openSession('session-unregistered-cursor-address')

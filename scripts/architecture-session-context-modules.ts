@@ -37,6 +37,7 @@ export const sessionContextModules: SessionContextModule[] = [
     '../harness-session/harness-session-decision.ts',
     '../harness-session/harness-session.ts',
     '../project/project-read.ts',
+    '../prose-service.ts',
     '../run/run-dispatch.ts',
     '../run/run-process.ts',
     '../run/run-stop.ts',
