@@ -58,6 +58,7 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
       'node:fs',
       'node:path',
       '../git/git-environment.ts',
+      './phased-recipe.ts',
       './recipe-schema.ts',
       '../repository-stack.ts',
     ],

@@ -3,15 +3,15 @@
 
 import type { RecipeStack } from '../repository-stack.ts'
 import {
-  isVersion2Recipe,
-  normalizeRecipe,
-  VERSION_1_COMMAND_KEYS,
   type CommandArgument,
   type ConfigDocumentInput,
+  isVersion2Recipe,
+  normalizeRecipe,
   type PhasedCommand,
   type PhasedRecipeInput,
   type PhasedStep,
   type TrackedRecipe,
+  VERSION_1_COMMAND_KEYS,
 } from './recipe-schema.ts'
 import { STACK_ADAPTERS, type StackAdapterInput } from './stack-adapters.ts'
 
