@@ -77,7 +77,7 @@ export async function resolveCursorLiveAutonomy(
   const autonomyRow = row && decideCursorStart(row.state) === 'reuse' ? row : null
   try {
     if (!autonomyRow) return await resolveCompositionLiveAutonomy(input, d)
-    const composition = cursorComposition(autonomyRow, d)
+    const composition = await cursorComposition(autonomyRow, d)
     const stages = Object.keys(cursorAutonomy(autonomyRow)?.stages ?? {})
     return {
       resolution: await resolveProjectAutonomy(

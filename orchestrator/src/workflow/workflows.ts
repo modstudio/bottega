@@ -882,6 +882,20 @@ export function composeWorkflow(
   }
 }
 
+/** Read the argument names accepted by one exact workflow version. */
+export function workflowDeclaredArgumentNames(
+  slug: string,
+  projectName: string,
+  d: Database = db(),
+  selection: WorkflowSelection = {},
+): ReadonlySet<string> {
+  const spaceId = workflowReadSpaceFor(d, projectName)
+  const row = selectWorkflowVersion(selection, d, () =>
+    selectedWorkflow(slug, selection.version, d, spaceId),
+  )
+  return new Set(row.definition.arguments.map(({ name }) => name))
+}
+
 function workflowModesForStep(
   definition: WorkflowDefinition,
   sequences: StepCatalogueDefinition['sequences'],
@@ -915,6 +929,7 @@ export function getWorkflowStep(
   d: Database = db(),
   selection: WorkflowSelection = {},
   autonomy?: WorkflowAutonomyResolution,
+  cursorBinding?: { boundChange: string | null; missingTree: boolean },
 ) {
   const spaceId = workflowReadSpaceFor(d, projectName)
   const row = selectWorkflowVersion(selection, d, () =>
@@ -939,7 +954,9 @@ export function getWorkflowStep(
     args,
   )
   if (missing.length)
-    throw new Error(`missing required arguments: ${missing.map(({ name }) => name).join(', ')}`)
+    throw new Error(
+      `missing required arguments: ${missing.map(({ name }) => name).join(', ')}${cursorBinding?.missingTree ? `\nbound change ${cursorBinding.boundChange} has no tree resource; cleared by: ${PLATFORM_SLUG} change show ${args.key ?? '<task-key>'}` : ''}`,
+    )
   const project = projectByName(projectName, d)
   if (!project) throw new Error(`unknown project "${projectName}"`)
   const effectiveAutonomy =
@@ -958,6 +975,7 @@ export function getWorkflowStep(
     effectiveAutonomy,
     [],
     mergedChangeSources(d),
+    cursorBinding?.boundChange ?? undefined,
   )
   const values: Record<string, unknown> = { project: projectName, ...args, ...facts }
   const keylessTrackerActionPaths = new Set<string>()

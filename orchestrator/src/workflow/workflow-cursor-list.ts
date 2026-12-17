@@ -13,10 +13,14 @@ import {
   taskFlowReadStore,
 } from './task-flow-store.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
+import {
+  expandedCursorArguments,
+  type WorkflowChangeTreeResolver,
+} from './workflow-cursor-worktrees.ts'
 import { renderWorkflowCursorLine, workflowCursorListCommand } from './workflow-cursor-format.ts'
 import { workflowCursorProjectScope } from './workflow-cursor-selection.ts'
 import { openObligationFromRow } from './workflow-obligation-floor.ts'
-import { composeWorkflow } from './workflows.ts'
+import { composeWorkflow, workflowDeclaredArgumentNames } from './workflows.ts'
 
 export type CursorListOptions = {
   session?: string
@@ -71,6 +75,7 @@ export function liveRunCursorIds(cursorRecordIds: readonly string[], d: Database
 export async function listWorkflowCursors(
   options: CursorListOptions = {},
   d: Database = db(),
+  resolveChange?: WorkflowChangeTreeResolver,
 ): Promise<WorkflowCursorListRow[]> {
   const cwd = options.cwd ?? process.cwd()
   const cwdProject =
@@ -114,20 +119,30 @@ export async function listWorkflowCursors(
         ? (summaries.get(row.handed_off_from_record_id)?.stage ?? null)
         : null
       const closed = !isOpenStageState(row.state)
+      const selection = {
+        version: row.workflow_version,
+        versionRecordId: row.workflow_version_record_id,
+        catalogueVersion: row.catalogue_version,
+        catalogueVersionRecordId: row.catalogue_version_record_id,
+      }
+      const expanded = closed
+        ? null
+        : await expandedCursorArguments(
+            JSON.parse(row.args),
+            row.project,
+            workflowDeclaredArgumentNames(row.workflow_slug, row.project, d, selection),
+            d,
+            resolveChange,
+          )
       const composition = closed
         ? null
         : composeWorkflow(
             row.workflow_slug,
             row.project,
             row.mode_slug,
-            JSON.parse(row.args),
+            expanded!.args,
             d,
-            {
-              version: row.workflow_version,
-              versionRecordId: row.workflow_version_record_id,
-              catalogueVersion: row.catalogue_version,
-              catalogueVersionRecordId: row.catalogue_version_record_id,
-            },
+            selection,
             cursorAutonomy(row),
           )
       const summary = summaries.get(row.record_id)

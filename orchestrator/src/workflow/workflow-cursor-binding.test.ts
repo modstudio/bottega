@@ -5,12 +5,14 @@ import { testDatabaseFixture } from '../database/test-database.fixture.ts'
 import { productionStepCatalogue } from './step-catalogue.ts'
 import { composeWorkflowWithCursor } from './workflow-cursor.ts'
 import {
+  bindCursorArguments,
   bindRecordedRunCursorArguments,
   bindTaskKeyWorktree,
   changeBoundCursorArguments,
   decideCursorBranchBinding,
 } from './workflow-cursor-binding.ts'
-import { getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
+import { cursorComposition, getWorkflowStepWithCursor } from './workflow-cursor-serve.ts'
+import { selectWorkflowCursorByHandle } from './workflow-cursor-selection.ts'
 import { closeStep, context } from './workflow-cursor-test.fixture.ts'
 import { expandWorkflowSteps } from './workflow-step-sequences.ts'
 import { seedCurrentWorkflowTreeFixture } from './workflow-store.fixture.ts'
@@ -36,6 +38,44 @@ test('a switched cursor stores only its change identity for a tree', () => {
   })
   expect(args).not.toHaveProperty('branch')
   expect(args).not.toHaveProperty('worktree')
+})
+
+test('a change-bound cursor composes from its resolved tree handles', async () => {
+  const d = currentDatabase()
+  d.query('UPDATE project SET settings=? WHERE name=?').run(
+    JSON.stringify({
+      gate: 'bun run check',
+      trunk: 'main',
+      tracker: { protocol: 'hub' },
+      docs: { protocol: 'orch-docs' },
+      release: { rungs: [], mergeMethod: 'squash', requiredChecks: [] },
+    }),
+    'fixture',
+  )
+  const composed = await composeWorkflowWithCursor(
+    'fix-defect',
+    'fixture',
+    'single',
+    { key: 'DEV-2925' },
+    { session: context.session, taskRecordId: 'task-DEV-2925' },
+    d,
+    {},
+    { resolution: resolutionFor('fix-defect', 'single', d) },
+  )
+  const identity = { project: 'fixture', workflow: 'fix-defect' }
+  const row = await selectWorkflowCursorByHandle(identity, composed.cursor!.id, context.session, d)
+  expect(
+    await bindCursorArguments({ cursorRecordId: row.record_id, change: 'change-2925' }, d),
+  ).toEqual({ action: 'updated' })
+  const rebound = await selectWorkflowCursorByHandle(identity, composed.cursor!.id, context.session, d)
+  const resolveChange = async () => ({
+    branch: 'DEV-2925-work',
+    worktree: '/trees/dev-2925',
+  })
+
+  expect((await cursorComposition(rebound, d, undefined, resolveChange)).steps.length).toBeGreaterThan(
+    0,
+  )
 })
 
 function resolutionFor(workflow: string, modeSlug: string, d: ReturnType<typeof currentDatabase>) {

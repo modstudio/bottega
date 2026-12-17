@@ -32,6 +32,10 @@ import {
 import { shellWord, workflowCursorReference } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
+import {
+  expandedCursorArguments,
+  type WorkflowChangeTreeResolver,
+} from './workflow-cursor-worktrees.ts'
 import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { allowedCloseFloor, decideCloseFloors } from './workflow-floor.ts'
@@ -45,7 +49,7 @@ import {
   taskClaimFollowWarning,
   taskClaimReleaseWarning,
 } from './workflow-task-claim.ts'
-import { composeWorkflow } from './workflows.ts'
+import { composeWorkflow, workflowDeclaredArgumentNames } from './workflows.ts'
 
 type HandoffInput = {
   row: SelectableCursorRow
@@ -62,6 +66,7 @@ type HandoffInput = {
   floorPorts?: FloorEvidencePorts
   graduatingUntouchedExplore?: true
   listNotes?: ListWorkflowNotesPort
+  resolveChange?: WorkflowChangeTreeResolver
 }
 
 export function handoffTargetArguments(
@@ -97,7 +102,7 @@ async function validateHandoffSource(input: HandoffInput, d: Database) {
 }
 
 async function validateHandoffSourceFloor(input: HandoffInput, d: Database) {
-  const composition = cursorComposition(input.row, d)
+  const composition = await cursorComposition(input.row, d, undefined, input.resolveChange)
   const step = composition.steps[input.row.ordinal]!
   const floors = decideCloseFloors(step, undefined, false)
   allowedCloseFloor(
@@ -127,11 +132,18 @@ async function validateHandoffSourceForWrite(input: HandoffInput, d: Database) {
 async function validateHandoffTarget(input: HandoffInput, d: Database) {
   const row = input.row
   const targetArgs = handoffTargetArguments(row, input.args, d)
+  const expanded = await expandedCursorArguments(
+    targetArgs,
+    row.project,
+    workflowDeclaredArgumentNames(input.workflow, row.project, d),
+    d,
+    input.resolveChange,
+  )
   const composition = composeWorkflow(
     input.workflow,
     row.project,
     input.mode,
-    targetArgs,
+    expanded.args,
     d,
     {},
     input.live.resolution,
@@ -153,7 +165,7 @@ async function validateHandoffTarget(input: HandoffInput, d: Database) {
   })
   if (refusal) throw new Error(refusal)
   await assertPlanTaskNoteProvenance(composition, input.listNotes)
-  return { composition, targetKey }
+  return { composition, targetKey, storedArguments: targetArgs }
 }
 
 async function validateHandoff(input: HandoffInput, d: Database) {
@@ -196,17 +208,17 @@ function handoffRetry(
   return `workflow handoff ${shellWord(input.workflow)}${mode}${reference}${reason}${args}`
 }
 
-function handoffPayload(
+async function handoffPayload(
   input: HandoffInput,
   d: Database,
   validated: Awaited<ReturnType<typeof validateHandoff>>,
 ): TaskFlowIntentInput<'handoff'> {
   const { row } = input
-  const { composition, flow } = validated
+  const { composition, flow, storedArguments } = validated
   const at = nowIso()
   const nextId = newRecordId()
   const machine = machineId()
-  const oldComposition = cursorComposition(row, d)
+  const oldComposition = await cursorComposition(row, d, undefined, input.resolveChange)
   const projectId = d
     .query<{ record_id: string }, [string]>('SELECT record_id FROM project WHERE name=?')
     .get(row.project)!.record_id
@@ -230,7 +242,7 @@ function handoffPayload(
         sessionId: cursorOwnerAfter('handoff', null, input.context.session),
         workflowVersionId: composition.workflow.record_id,
         catalogueVersionId: composition.catalogue.record_id,
-        arguments: composition.arguments,
+        arguments: storedArguments,
         activeSlug: composition.steps[0]!.slug,
         autonomy: storedCursorAutonomyForComposition(input.live.resolution, composition),
         totalSteps: composition.steps.length,
@@ -255,7 +267,7 @@ function handoffPayload(
 async function handoffKeyedWorkflow(input: HandoffInput, d: Database) {
   const row = input.row
   const validated = await validateHandoff(input, d)
-  const payload = handoffPayload(input, d, validated)
+  const payload = await handoffPayload(input, d, validated)
   const hosted = await writeHostedTaskFlow(
     'handoff',
     payload,

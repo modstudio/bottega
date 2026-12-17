@@ -259,7 +259,7 @@ export async function composeWorkflowWithCursor(
         )
       : undefined)
   return {
-    ...cursorComposition(row, d, live),
+    ...(await cursorComposition(row, d, live)),
     cursor,
     ...(claimWarning ? { claimWarning } : {}),
     taskLinkNotice,
@@ -761,7 +761,7 @@ async function nextWorkflowStepImpl(
   const takeover = workflowTakeoverForAdvance(row, context)
   prepareWorkflowAdvanceRow(row, args, context, evidence, live, d)
   row = await adoptAndRefreshWorkflowTask(row, evidence.task, context, d)
-  const composition = cursorComposition(row, d, live)
+  const composition = await cursorComposition(row, d, live)
   const step = composition.steps[row.ordinal]!
   refuseMissingCloseNote(note, step.n, step.slug)
   const close = await closeFloorsForStep(

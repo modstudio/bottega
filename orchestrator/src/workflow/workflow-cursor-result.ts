@@ -185,7 +185,7 @@ export async function renderWorkflowAdvanceResult(input: {
         slug,
         project,
         next.slug,
-        JSON.parse(row.args),
+        composition.arguments,
         d,
         {
           mode,
@@ -195,6 +195,13 @@ export async function renderWorkflowAdvanceResult(input: {
           catalogueVersionRecordId: row.catalogue_version_record_id,
         },
         cursorAutonomy(row, live),
+        {
+          boundChange:
+            typeof (JSON.parse(row.args) as Record<string, unknown>).change === 'string'
+              ? ((JSON.parse(row.args) as Record<string, string>).change ?? null)
+              : null,
+          missingTree: false,
+        },
       ),
       row.record_id,
       d,

@@ -33,7 +33,7 @@ export async function stepActionTarget(
     cliWorkflowCursorContext().session,
     database,
   )
-  const step = cursorComposition(row, database).steps[row.ordinal]
+  const step = (await cursorComposition(row, database)).steps[row.ordinal]
   if (!step) {
     throw new Error(`cursor ${cursor} composition has no step at ordinal ${row.ordinal}`)
   }
