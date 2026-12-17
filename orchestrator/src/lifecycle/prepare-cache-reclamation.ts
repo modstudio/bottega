@@ -96,7 +96,7 @@ function reclaimProjectPrepareCache(input: {
 }
 
 /** Run prepare-cache reclamation for every registered project in one reconciler pass. */
-export function prepareCacheReclamationReports(input: {
+function prepareCacheReclamationReports(input: {
   projects: Project[]
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
