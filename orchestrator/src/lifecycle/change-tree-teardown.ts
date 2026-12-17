@@ -9,12 +9,15 @@ import { readConnectionValue } from '../recipe/database-connection.ts'
 import { runDatabaseClient } from '../recipe/database-provision.ts'
 import { databaseCommandPlan } from '../recipe/database-provision-plan.ts'
 import { DOCKER_BUDGET } from '../resources/docker-executable.ts'
-import { releaseRecipePortBlocksByLabel } from '../resources/resource-claims.ts'
+import {
+  type ClaimSettlementVerb,
+  releaseRecipePortBlocksByLabel,
+} from '../resources/resource-claims.ts'
 import { changeTreeToken } from './change-tree-child-name.ts'
 import type { MayReleaseDecision, ReleaseObservation } from './may-release.ts'
 
 /** Release the local port-block lease owned by one hosted change tree. */
-export function releaseChangeTreePortBlock(treeId: string, verb: string): void {
+export function releaseChangeTreePortBlock(treeId: string, verb: ClaimSettlementVerb): void {
   writeTransaction(() => {
     releaseRecipePortBlocksByLabel(db(), {
       label: changeTreeToken(treeId),

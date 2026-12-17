@@ -165,7 +165,7 @@ function leasePorts(
 
 async function observeChildren(
   input: ChangeTreeProvisionInput,
-  children: readonly Child[],
+  children: readonly HostedChild[],
   observed: 'present' | 'absent',
 ): Promise<void> {
   for (const child of children) {

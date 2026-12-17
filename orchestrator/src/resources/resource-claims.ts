@@ -45,6 +45,7 @@ const CLAIM_SETTLEMENT_VERBS = [
   'canon-mirror:runCanonMirror',
   'run-resource-step-recording:recordRunLeaseStep',
   'worktree-remove:removeFor',
+  'change-reconcile:teardownChildren',
   'claim-reconciliation:reconcileClaimUnderLock',
   'resource-step-recorder:markResourceStepStuck',
   'resource-step-recorder:completeResourceStep',
