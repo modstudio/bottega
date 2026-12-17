@@ -27,6 +27,7 @@ import { missingWorkflowArguments, refuseUnknownWorkflowArgument } from './workf
 import { assertAutonomyCoverage } from './workflow-autonomy-coverage.ts'
 import { autonomyNoticeOutput } from './workflow-autonomy-output.ts'
 import { BUILT_IN_WORKFLOW_AUTHOR } from './workflow-built-ins.ts'
+import { workflowChangeShowCommand } from './workflow-cursor-format.ts'
 import type { WorkflowDefinition, WorkflowMode, WorkflowModeStep } from './workflow-definition.ts'
 import { workflowHostedSpace } from './workflow-hosted-space.ts'
 import {
@@ -882,20 +883,6 @@ export function composeWorkflow(
   }
 }
 
-/** Read the argument names accepted by one exact workflow version. */
-export function workflowDeclaredArgumentNames(
-  slug: string,
-  projectName: string,
-  d: Database = db(),
-  selection: WorkflowSelection = {},
-): ReadonlySet<string> {
-  const spaceId = workflowReadSpaceFor(d, projectName)
-  const row = selectWorkflowVersion(selection, d, () =>
-    selectedWorkflow(slug, selection.version, d, spaceId),
-  )
-  return new Set(row.definition.arguments.map(({ name }) => name))
-}
-
 function workflowModesForStep(
   definition: WorkflowDefinition,
   sequences: StepCatalogueDefinition['sequences'],
@@ -955,7 +942,7 @@ export function getWorkflowStep(
   )
   if (missing.length)
     throw new Error(
-      `missing required arguments: ${missing.map(({ name }) => name).join(', ')}${cursorBinding?.missingTree ? `\nbound change ${cursorBinding.boundChange} has no tree resource; cleared by: ${PLATFORM_SLUG} change show ${args.key ?? '<task-key>'}` : ''}`,
+      `missing required arguments: ${missing.map(({ name }) => name).join(', ')}${cursorBinding?.missingTree ? `\nbound change ${cursorBinding.boundChange} has no tree resource; run ${workflowChangeShowCommand(args.key ?? '<task-key>')}` : ''}`,
     )
   const project = projectByName(projectName, d)
   if (!project) throw new Error(`unknown project "${projectName}"`)

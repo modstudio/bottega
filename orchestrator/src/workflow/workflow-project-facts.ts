@@ -23,7 +23,7 @@ import {
 } from '../release/ship-to-reach.ts'
 import type { WorkflowAutonomyResolution } from './autonomy.ts'
 import { checkoutLanding } from './workflow-checkout-landing.ts'
-import { workflowCursorResetRemedy } from './workflow-cursor-format.ts'
+import { workflowChangeShowCommand, workflowCursorResetRemedy } from './workflow-cursor-format.ts'
 
 export type WorkflowFactProject = Pick<Project, 'name' | 'stack' | 'settings'>
 
@@ -127,7 +127,7 @@ function mergedChangeFor(
   if (!branch)
     throw new Error(
       boundChange
-        ? `cannot establish the merged change: bound change ${boundChange} has no tree resource; cleared by: ${PLATFORM_SLUG} change show ${taskKey ?? '<task-key>'}`
+        ? `cannot establish the merged change: bound change ${boundChange} has no tree resource; run ${workflowChangeShowCommand(taskKey ?? '<task-key>')}`
         : 'cannot establish the merged change: this step needs the branch argument; cleared by: passing --arg branch=<branch> to the workflow',
     )
   const mergeCommit = sources.landing(project, branch)

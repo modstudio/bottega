@@ -2,7 +2,6 @@
 /** Resolves one served step and applies its hosted-first cursor transition. */
 
 import type { Database } from 'bun:sqlite'
-import { PLATFORM_SLUG } from '../../../shared/brand.ts'
 import { nowIso, writableDb, writeTransaction } from '../database/db.ts'
 import { machineId } from '../record/machine-identity.ts'
 import {
@@ -22,13 +21,9 @@ import {
   foreignCursorOwnerNotice,
   formatCursorOpened,
   formatCursorResumed,
+  workflowChangeShowCommand,
 } from './workflow-cursor-format.ts'
 import { closeOpenWorkflowQuestion } from './workflow-cursor-mutation.ts'
-import {
-  expandedCursorArguments,
-  type ExpandedCursorArguments,
-  type WorkflowChangeTreeResolver,
-} from './workflow-cursor-worktrees.ts'
 import { refuseInvalidServe } from './workflow-cursor-result.ts'
 import {
   findWorkflowCursor,
@@ -47,15 +42,16 @@ import {
   stepPass,
   workflowCursorStepSuccessor,
 } from './workflow-cursor-transition.ts'
+import {
+  type ExpandedCursorArguments,
+  expandedCursorArguments,
+  type WorkflowChangeTreeResolver,
+} from './workflow-cursor-worktrees.ts'
 import { resolveWorkflowStepReference } from './workflow-step-reference.ts'
 import { followTaskCursorClaim } from './workflow-task-claim.ts'
 import { linkResolvedWorkflowTask } from './workflow-task-linking.ts'
 import { withWorkflowTextFacts } from './workflow-text.ts'
-import {
-  composeWorkflow,
-  getWorkflowStep,
-  workflowDeclaredArgumentNames,
-} from './workflows.ts'
+import { composeWorkflow, getWorkflowStep, showResolvedWorkflow } from './workflows.ts'
 
 type CursorRow = SelectableCursorRow
 
@@ -74,7 +70,14 @@ export async function cursorComposition(
   const expanded = await expandedCursorArguments(
     JSON.parse(row.args) as Record<string, string>,
     row.project,
-    workflowDeclaredArgumentNames(row.workflow_slug, row.project, database, selection),
+    new Set(
+      showResolvedWorkflow(
+        row.workflow_slug,
+        selection.version,
+        row.project,
+        database,
+      ).definition.arguments.map(({ name }) => name),
+    ),
     database,
     resolveChange,
   )
@@ -140,7 +143,14 @@ async function prepareStepServe(
       ? await expandedCursorArguments(
           input.effectiveArgs,
           project,
-          workflowDeclaredArgumentNames(slug, project, database, input.selection),
+          new Set(
+            showResolvedWorkflow(
+              slug,
+              input.selection.version,
+              project,
+              database,
+            ).definition.arguments.map(({ name }) => name),
+          ),
           database,
           resolveChange,
         )
@@ -231,7 +241,7 @@ async function refreshStepServe(
 
 function boundChangeTreeLine(expanded: ExpandedCursorArguments): string {
   return expanded.missingTree
-    ? `\nbound change ${expanded.boundChange} has no tree resource; cleared by: ${PLATFORM_SLUG} change show ${expanded.args.key ?? '<task-key>'}`
+    ? `\nbound change ${expanded.boundChange} has no tree resource; run ${workflowChangeShowCommand(expanded.args.key ?? '<task-key>')}`
     : ''
 }
 

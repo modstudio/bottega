@@ -32,11 +32,11 @@ import {
 import { shellWord, workflowCursorReference } from './workflow-cursor-format.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
+import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
 import {
   expandedCursorArguments,
   type WorkflowChangeTreeResolver,
 } from './workflow-cursor-worktrees.ts'
-import { cursorOwnerAfter } from './workflow-cursor-transition.ts'
 import type { WorkflowEvidenceInput } from './workflow-evidence-input.ts'
 import { allowedCloseFloor, decideCloseFloors } from './workflow-floor.ts'
 import { applyFloorDecision } from './workflow-floor-apply.ts'
@@ -49,7 +49,7 @@ import {
   taskClaimFollowWarning,
   taskClaimReleaseWarning,
 } from './workflow-task-claim.ts'
-import { composeWorkflow, workflowDeclaredArgumentNames } from './workflows.ts'
+import { composeWorkflow, showResolvedWorkflow } from './workflows.ts'
 
 type HandoffInput = {
   row: SelectableCursorRow
@@ -135,7 +135,11 @@ async function validateHandoffTarget(input: HandoffInput, d: Database) {
   const expanded = await expandedCursorArguments(
     targetArgs,
     row.project,
-    workflowDeclaredArgumentNames(input.workflow, row.project, d),
+    new Set(
+      showResolvedWorkflow(input.workflow, undefined, row.project, d).definition.arguments.map(
+        ({ name }) => name,
+      ),
+    ),
     d,
     input.resolveChange,
   )
@@ -169,7 +173,7 @@ async function validateHandoffTarget(input: HandoffInput, d: Database) {
 }
 
 async function validateHandoff(input: HandoffInput, d: Database) {
-  const { composition, targetKey } = await validateHandoffTarget(input, d)
+  const { composition, targetKey, storedArguments } = await validateHandoffTarget(input, d)
   const row = input.row
   const flow = row.task_flow_record_id
     ? await taskFlowReadStore(d, input.context.taskFlowClient).flowState(row.task_flow_record_id)
@@ -184,7 +188,7 @@ async function validateHandoff(input: HandoffInput, d: Database) {
   if (policyRefusal)
     throw openStageMatches ? new Error(policyRefusal) : new HandoffOpenStageError(policyRefusal)
   if (!flow) throw new Error(`workflow cursor ${row.id} has no task flow; compose it again`)
-  return { composition, flow }
+  return { composition, flow, storedArguments }
 }
 
 class HandoffOpenStageError extends Error {}
@@ -212,7 +216,7 @@ async function handoffPayload(
   input: HandoffInput,
   d: Database,
   validated: Awaited<ReturnType<typeof validateHandoff>>,
-): TaskFlowIntentInput<'handoff'> {
+): Promise<TaskFlowIntentInput<'handoff'>> {
   const { row } = input
   const { composition, flow, storedArguments } = validated
   const at = nowIso()

@@ -7,6 +7,8 @@ import { foreignCursorOwner } from './workflow-cursor-transition.ts'
 
 export const WORKFLOW_CURSOR_QUESTION_SUMMARY_CHARS = 120
 export const workflowCursorListCommand = `${PLATFORM_SLUG} workflow cursors`
+export const workflowChangeShowCommand = (key: string): string =>
+  `${PLATFORM_SLUG} change show ${key}`
 
 export const workflowCursorNumberOption = (cursor: number | '<n>'): string => ` --cursor ${cursor}`
 

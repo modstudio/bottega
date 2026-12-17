@@ -18,7 +18,6 @@ import {
 import type { TaskFlowIntentInput } from './task-flow-store-types.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
 import { workflowCursorReference } from './workflow-cursor-format.ts'
-import { expandedCursorArguments } from './workflow-cursor-worktrees.ts'
 import type { SelectableCursorRow, WorkflowCursorContext } from './workflow-cursor-selection.ts'
 import { cursorComposition } from './workflow-cursor-serve.ts'
 import {
@@ -27,13 +26,14 @@ import {
   type CursorTrailEntry,
   closedStepsFromTrail,
 } from './workflow-cursor-trail.ts'
+import { expandedCursorArguments } from './workflow-cursor-worktrees.ts'
 import { decideCloseFloors } from './workflow-floor.ts'
 import {
   decideWorkflowRepin,
   type RepinClosedStep,
   type RepinStep,
 } from './workflow-repin-decision.ts'
-import { composeWorkflow, workflowDeclaredArgumentNames } from './workflows.ts'
+import { composeWorkflow, showResolvedWorkflow } from './workflows.ts'
 
 const repinSteps = (composition: ReturnType<typeof composeWorkflow>): RepinStep[] =>
   composition.steps.map((step) => ({
@@ -64,6 +64,17 @@ const repinExpected = (row: SelectableCursorRow): TaskFlowIntentInput<'repin'>['
   noOpenWorkflowQuestion: true,
 })
 
+async function currentCursorArguments(row: SelectableCursorRow, d: Database) {
+  const declared = showResolvedWorkflow(row.workflow_slug, undefined, row.project, d).definition
+    .arguments
+  return expandedCursorArguments(
+    JSON.parse(row.args) as Record<string, string>,
+    row.project,
+    new Set(declared.map(({ name }) => name)),
+    d,
+  )
+}
+
 export async function repinWorkflowCursor(input: {
   row: SelectableCursorRow
   reason: string
@@ -74,12 +85,7 @@ export async function repinWorkflowCursor(input: {
   if (!reason) throw new Error('repin reason is required; pass --reason "<why>"')
   const d = input.database ?? db()
   const oldComposition = await cursorComposition(input.row, d)
-  const expanded = await expandedCursorArguments(
-    JSON.parse(input.row.args) as Record<string, string>,
-    input.row.project,
-    workflowDeclaredArgumentNames(input.row.workflow_slug, input.row.project, d),
-    d,
-  )
+  const expanded = await currentCursorArguments(input.row, d)
   const nextComposition = composeWorkflow(
     input.row.workflow_slug,
     input.row.project,

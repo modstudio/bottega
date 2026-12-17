@@ -13,14 +13,14 @@ import {
   taskFlowReadStore,
 } from './task-flow-store.ts'
 import { cursorAutonomy } from './workflow-cursor-autonomy.ts'
+import { renderWorkflowCursorLine, workflowCursorListCommand } from './workflow-cursor-format.ts'
+import { workflowCursorProjectScope } from './workflow-cursor-selection.ts'
 import {
   expandedCursorArguments,
   type WorkflowChangeTreeResolver,
 } from './workflow-cursor-worktrees.ts'
-import { renderWorkflowCursorLine, workflowCursorListCommand } from './workflow-cursor-format.ts'
-import { workflowCursorProjectScope } from './workflow-cursor-selection.ts'
 import { openObligationFromRow } from './workflow-obligation-floor.ts'
-import { composeWorkflow, workflowDeclaredArgumentNames } from './workflows.ts'
+import { composeWorkflow, showResolvedWorkflow } from './workflows.ts'
 
 export type CursorListOptions = {
   session?: string
@@ -72,6 +72,33 @@ export function liveRunCursorIds(cursorRecordIds: readonly string[], d: Database
     .map((row) => row.cursor_record_id)
 }
 
+async function listedCursorArguments(
+  row: ListedCursorRow,
+  d: Database,
+  resolveChange?: WorkflowChangeTreeResolver,
+) {
+  const selection = {
+    version: row.workflow_version,
+    versionRecordId: row.workflow_version_record_id,
+    catalogueVersion: row.catalogue_version,
+    catalogueVersionRecordId: row.catalogue_version_record_id,
+  }
+  const definition = showResolvedWorkflow(
+    row.workflow_slug,
+    selection.version,
+    row.project,
+    d,
+  ).definition
+  const expanded = await expandedCursorArguments(
+    JSON.parse(row.args),
+    row.project,
+    new Set(definition.arguments.map(({ name }) => name)),
+    d,
+    resolveChange,
+  )
+  return { args: expanded.args, selection }
+}
+
 export async function listWorkflowCursors(
   options: CursorListOptions = {},
   d: Database = db(),
@@ -119,21 +146,7 @@ export async function listWorkflowCursors(
         ? (summaries.get(row.handed_off_from_record_id)?.stage ?? null)
         : null
       const closed = !isOpenStageState(row.state)
-      const selection = {
-        version: row.workflow_version,
-        versionRecordId: row.workflow_version_record_id,
-        catalogueVersion: row.catalogue_version,
-        catalogueVersionRecordId: row.catalogue_version_record_id,
-      }
-      const expanded = closed
-        ? null
-        : await expandedCursorArguments(
-            JSON.parse(row.args),
-            row.project,
-            workflowDeclaredArgumentNames(row.workflow_slug, row.project, d, selection),
-            d,
-            resolveChange,
-          )
+      const expanded = closed ? null : await listedCursorArguments(row, d, resolveChange)
       const composition = closed
         ? null
         : composeWorkflow(
@@ -142,7 +155,7 @@ export async function listWorkflowCursors(
             row.mode_slug,
             expanded!.args,
             d,
-            selection,
+            expanded!.selection,
             cursorAutonomy(row),
           )
       const summary = summaries.get(row.record_id)
