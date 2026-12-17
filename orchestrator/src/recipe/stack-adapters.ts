@@ -24,7 +24,7 @@ export const STACK_ADAPTERS: Record<RecipeStack, StackAdapter> = {
         {
           path: 'node_modules',
           method: 'install',
-          lockfile: 'bun.lock',
+          lockfile: input.bunLockb && !input.bunLock ? 'bun.lockb' : 'bun.lock',
           install: `bun install --frozen-lockfile --backend ${backend}`,
           backend,
           recipePhase: 'prepare',

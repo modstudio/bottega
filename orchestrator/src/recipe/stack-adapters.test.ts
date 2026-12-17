@@ -36,6 +36,12 @@ describe('recipe stack adapters', () => {
     ])
   })
 
+  test('uses the detected legacy Bun lockfile when bun.lock is absent', () => {
+    expect(
+      STACK_ADAPTERS.bun({ ...facts, bunLockb: true, platform: 'linux' }).provision[0]?.lockfile,
+    ).toBe('bun.lockb')
+  })
+
   test('fills PHP installs and the first detected compose file', () => {
     expect(
       STACK_ADAPTERS['php-docker']({

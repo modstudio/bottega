@@ -3,12 +3,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { git, gitOk, resolveBase } from '../git/git-environment.ts'
-import { inferRecipeStack, type StackFileFacts } from '../repository-stack.ts'
-import {
-  resolveConfigDocument,
-  type TrackedRecipe,
-  unresolvedConfigDocumentSchema,
-} from './recipe-schema.ts'
+import { inferRecipeStack, stackFileFacts, type StackFileFacts } from '../repository-stack.ts'
+import { configDocumentSchema, type TrackedRecipe } from './recipe-schema.ts'
+import { resolveConfigDocument } from './phased-recipe.ts'
 
 export type LoadTrackedRecipeResult =
   | { ok: true; recipe: TrackedRecipe | null }
@@ -42,30 +39,17 @@ export function loadTrackedRecipe(
       ],
     }
   }
-  return parseTrackedRecipe(source, path, projectPath)
-}
-
-const COMPOSE_FILES = [
-  'compose.yaml',
-  'compose.yml',
-  'docker-compose.yml',
-  'docker-compose.yaml',
-] as const
-
-function stackFileFacts(projectPath: string): StackFileFacts {
-  return {
-    bunLock: existsSync(join(projectPath, 'bun.lock')),
-    bunLockb: existsSync(join(projectPath, 'bun.lockb')),
-    composerLock: existsSync(join(projectPath, 'composer.lock')),
-    packageLock: existsSync(join(projectPath, 'package-lock.json')),
-    composeFile: COMPOSE_FILES.find((name) => existsSync(join(projectPath, name))) ?? null,
-  }
+  return parseTrackedRecipe(
+    source,
+    path,
+    stackFileFacts((relativePath) => existsSync(join(projectPath, relativePath))),
+  )
 }
 
 function parseTrackedRecipe(
   source: string,
   label: string,
-  projectPath?: string,
+  fileFacts: StackFileFacts,
 ): LoadTrackedRecipeResult {
   let parsed: unknown
   try {
@@ -78,17 +62,8 @@ function parseTrackedRecipe(
       ],
     }
   }
-  const result = unresolvedConfigDocumentSchema.safeParse(parsed)
+  const result = configDocumentSchema.safeParse(parsed)
   if (result.success) {
-    const fileFacts = projectPath
-      ? stackFileFacts(projectPath)
-      : {
-          bunLock: false,
-          bunLockb: false,
-          composerLock: false,
-          packageLock: false,
-          composeFile: null,
-        }
     try {
       const resolved = resolveConfigDocument(result.data, {
         ...fileFacts,
@@ -147,7 +122,11 @@ export function loadRecipeAtBase(input: {
         `tracked recipe ${pointer} at ${base} could not be read: ${String((error as Error)?.message ?? error)}`,
       )
     }
-    const loaded = parseTrackedRecipe(source, `${pointer} at ${base}`, input.repoRoot)
+    const fileFacts = stackFileFacts(
+      (relativePath) =>
+        gitOk(['cat-file', '-e', `${base}:${relativePath}`], input.repoRoot) !== null,
+    )
+    const loaded = parseTrackedRecipe(source, `${pointer} at ${base}`, fileFacts)
     if (!loaded.ok) throw new Error(loaded.errors.join('\n'))
     return loaded.recipe ?? { create: [] }
   }

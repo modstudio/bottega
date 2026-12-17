@@ -12,7 +12,6 @@ const module = (file: string, allowed: string[]): RecipeModule => ({
 })
 
 export const recipeModules: RecipeModule[] = [
-  module('orchestrator/src/repository-stack.ts', []),
   module('orchestrator/src/recipe/stack-adapters.ts', [
     '../repository-stack.ts',
     '../worktree/worktree-provision.ts',
@@ -20,6 +19,7 @@ export const recipeModules: RecipeModule[] = [
   module('orchestrator/src/recipe/phased-recipe.ts', [
     '../repository-stack.ts',
     '../worktree/worktree-provision.ts',
+    './recipe-schema.ts',
     './stack-adapters.ts',
   ]),
   module('orchestrator/src/recipe/recipe-browser-host.ts', ['../../../shared/machine-config.ts']),

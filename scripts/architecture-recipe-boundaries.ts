@@ -18,12 +18,6 @@ const boundary = (
 
 export const recipeBoundarySpecs: ImportBoundary[] = [
   boundary(
-    'repository-stack-boundary',
-    'orchestrator/src/repository-stack.ts',
-    [],
-    'Keep repository lifecycle stack inference pure and independent of setup and recipe adapters.',
-  ),
-  boundary(
     'recipe-stack-adapters-boundary',
     'orchestrator/src/recipe/stack-adapters.ts',
     ['../repository-stack.ts', '../worktree/worktree-provision.ts'],
@@ -32,7 +26,12 @@ export const recipeBoundarySpecs: ImportBoundary[] = [
   boundary(
     'phased-recipe-boundary',
     'orchestrator/src/recipe/phased-recipe.ts',
-    ['../repository-stack.ts', '../worktree/worktree-provision.ts', './stack-adapters.ts'],
+    [
+      '../repository-stack.ts',
+      '../worktree/worktree-provision.ts',
+      './recipe-schema.ts',
+      './stack-adapters.ts',
+    ],
     'Keep phased recipe resolution pure and independent of filesystem and execution adapters.',
   ),
   boundary(

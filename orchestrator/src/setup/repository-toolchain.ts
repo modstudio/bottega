@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { detect } from 'package-manager-detector'
-import { inferRecipeStack } from '../repository-stack.ts'
+import { inferRecipeStack, stackFileFacts } from '../repository-stack.ts'
 import { DEFAULT_PROJECT_CONFIG_PATH } from '../worktree/worktree-lifecycle.ts'
 import {
   type DetectedPackageManager,
@@ -243,16 +243,7 @@ export async function detectRepositoryToolchain(root: string): Promise<Toolchain
   commands = ecosystemCommands(root, manager, ciPaths) ?? commands
   return {
     packageManager: manager,
-    recipeStack: inferRecipeStack({
-      bunLock: has(root, 'bun.lock'),
-      bunLockb: has(root, 'bun.lockb'),
-      composerLock: has(root, 'composer.lock'),
-      packageLock: has(root, 'package-lock.json'),
-      composeFile:
-        ['compose.yaml', 'compose.yml', 'docker-compose.yml', 'docker-compose.yaml'].find((name) =>
-          has(root, name),
-        ) ?? null,
-    }),
+    recipeStack: inferRecipeStack(stackFileFacts((relativePath) => has(root, relativePath))),
     ...commands,
     ci,
     defaultConfigExists: has(root, DEFAULT_PROJECT_CONFIG_PATH),

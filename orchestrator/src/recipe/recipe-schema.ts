@@ -14,12 +14,6 @@ import {
   databaseAllocationDefaults,
   databaseAllocationSchema,
 } from './database-provision-schema.ts'
-import {
-  type PhasedRecipeInput,
-  type PhasedRecipeResolutionInput,
-  phasedRecipeValidationIssues,
-  resolvePhasedRecipe,
-} from './phased-recipe.ts'
 import { execContextSchema } from './recipe-exec-schema.ts'
 
 const strictObject = <Shape extends z.core.$ZodLooseShape>(shape: Shape) =>
@@ -269,6 +263,9 @@ const recipeShape = strictObject({
 })
 
 export type RecipeInput = z.infer<typeof recipeShape>
+export type CommandArgument = z.infer<typeof worktreeCreateArgSchema>
+export type PhasedCommand = z.infer<typeof commandSchema>
+export type PhasedStep = z.infer<typeof stepSchema>
 type StepInput = z.infer<typeof stepSchema>
 type SharedInput = z.infer<typeof sharedSchema>
 
@@ -724,31 +721,37 @@ const validatedRecipeSchema = recipeShape.superRefine((recipe, context) => {
   validateShared(recipe, context)
 })
 
-export const recipeSchema = validatedRecipeSchema.transform((recipe) => ({
-  ...recipe,
-  ...(recipe.compose === undefined
-    ? {}
-    : { compose: { ...recipe.compose, wait: recipe.compose.wait ?? true } }),
-  ...(recipe.allocate?.databases === undefined
-    ? {}
-    : {
-        allocate: {
-          ...recipe.allocate,
-          databases: databaseAllocationDefaults(recipe.allocate.databases),
-        },
-      }),
-  ...(recipe.provision === undefined
-    ? {}
-    : {
-        provision: recipe.provision.map((entry) => ({
-          ...entry,
-          required: entry.required ?? false,
-        })),
-      }),
-  ...(recipe.shared === undefined
-    ? {}
-    : { shared: recipe.shared.map((entry) => ({ ...entry, at: sharedTarget(entry) })) }),
-}))
+export function normalizeRecipe(recipe: RecipeInput): RecipeInput
+export function normalizeRecipe(recipe: TrackedRecipe): TrackedRecipe
+export function normalizeRecipe(recipe: RecipeInput | TrackedRecipe) {
+  return {
+    ...recipe,
+    ...(recipe.compose === undefined
+      ? {}
+      : { compose: { ...recipe.compose, wait: recipe.compose.wait ?? true } }),
+    ...(recipe.allocate?.databases === undefined
+      ? {}
+      : {
+          allocate: {
+            ...recipe.allocate,
+            databases: databaseAllocationDefaults(recipe.allocate.databases),
+          },
+        }),
+    ...(recipe.provision === undefined
+      ? {}
+      : {
+          provision: recipe.provision.map((entry) => ({
+            ...entry,
+            required: entry.required ?? false,
+          })),
+        }),
+    ...(recipe.shared === undefined
+      ? {}
+      : { shared: recipe.shared.map((entry) => ({ ...entry, at: sharedTarget(entry) })) }),
+  }
+}
+
+export const recipeSchema = validatedRecipeSchema.transform(normalizeRecipe)
 
 const phaseInstallCommandSchema = strictObject({
   command: z.string().min(1),
@@ -806,58 +809,141 @@ const phasesSchema = strictObject({
   teardown: phaseTeardownSchema.optional(),
 })
 
-const version2RecipeShape = recipeShape
-  .omit({
-    pre: true,
-    create: true,
-    refresh: true,
-    seeds: true,
-    serve: true,
-    destroy: true,
-    verifyDown: true,
-    provision: true,
-  })
-  .extend({
-    stack: z.enum(['bun', 'php-docker']).optional(),
-    phases: phasesSchema.optional(),
-    pre: z.unknown().optional(),
-    create: z.unknown().optional(),
-    refresh: z.unknown().optional(),
-    seeds: z.unknown().optional(),
-    serve: z.unknown().optional(),
-    destroy: z.unknown().optional(),
-    verifyDown: z.unknown().optional(),
-    provision: z.unknown().optional(),
-  })
+export const VERSION_1_COMMAND_KEYS = [
+  'pre',
+  'create',
+  'refresh',
+  'seeds',
+  'serve',
+  'destroy',
+  'verifyDown',
+  'provision',
+] as const
+
+const VERSION_1_COMMAND_KEY_OMIT = Object.fromEntries(
+  VERSION_1_COMMAND_KEYS.map((key) => [key, true]),
+) as { [Key in (typeof VERSION_1_COMMAND_KEYS)[number]]: true }
+
+const version2RecipeShape = recipeShape.omit(VERSION_1_COMMAND_KEY_OMIT).extend({
+  stack: z.enum(['bun', 'php-docker']).optional(),
+  phases: phasesSchema.optional(),
+  pre: z.unknown().optional(),
+  create: z.unknown().optional(),
+  refresh: z.unknown().optional(),
+  seeds: z.unknown().optional(),
+  serve: z.unknown().optional(),
+  destroy: z.unknown().optional(),
+  verifyDown: z.unknown().optional(),
+  provision: z.unknown().optional(),
+})
+
+export type PhasedRecipeInput = z.infer<typeof version2RecipeShape>
+
+type PhasedRecipeValidationIssue = { path: PropertyKey[]; message: string }
+
+function commandKeyIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
+  return VERSION_1_COMMAND_KEYS.filter((key) => recipe[key] !== undefined).map((key) => ({
+    path: [key],
+    message: `version-2 recipe: ${key} is not allowed beside phases; declare it in a phase`,
+  }))
+}
+
+function databaseIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
+  const allocated = new Set(Object.keys(recipe.allocate?.databases ?? {}))
+  return Object.keys(recipe.phases?.prepare?.databases ?? {})
+    .filter((key) => !allocated.has(key))
+    .map((key) => ({
+      path: ['phases', 'prepare', 'databases', key],
+      message: `prepare database ${JSON.stringify(key)} must name an allocate.databases key`,
+    }))
+}
+
+function stepIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
+  const provision = (recipe.phases?.provision?.steps ?? []).flatMap((step, index) =>
+    step.undo
+      ? []
+      : [
+          {
+            path: ['phases', 'provision', 'steps', index, 'undo'],
+            message: 'provision phase steps must declare undo',
+          },
+        ],
+  )
+  const teardown = (recipe.phases?.teardown?.steps ?? []).flatMap((step, index) =>
+    step.undo
+      ? [
+          {
+            path: ['phases', 'teardown', 'steps', index, 'undo'],
+            message: 'teardown phase steps may not declare undo',
+          },
+        ]
+      : [],
+  )
+  return [...provision, ...teardown]
+}
+
+function serviceIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
+  const ports = new Set(recipe.allocate?.ports ?? [])
+  const names = new Set<string>()
+  const issues: PhasedRecipeValidationIssue[] = []
+  for (const [index, service] of (recipe.phases?.start?.services ?? []).entries()) {
+    if (names.has(service.name)) {
+      issues.push({
+        path: ['phases', 'start', 'services', index, 'name'],
+        message: `start service name must be unique: ${JSON.stringify(service.name)}`,
+      })
+    }
+    names.add(service.name)
+    for (const port of service.ports ?? []) {
+      if (!ports.has(port)) {
+        issues.push({
+          path: ['phases', 'start', 'services', index, 'ports'],
+          message: `start service port ${JSON.stringify(port)} must name an allocate.ports entry`,
+        })
+      }
+    }
+    if ('tcp' in service.ready && !ports.has(service.ready.tcp)) {
+      issues.push({
+        path: ['phases', 'start', 'services', index, 'ready', 'tcp'],
+        message: `start readiness port ${JSON.stringify(service.ready.tcp)} must name an allocate.ports entry`,
+      })
+    }
+  }
+  return issues
+}
+
+function phasedRecipeValidationIssues(recipe: PhasedRecipeInput): PhasedRecipeValidationIssue[] {
+  return [
+    ...commandKeyIssues(recipe),
+    ...databaseIssues(recipe),
+    ...stepIssues(recipe),
+    ...serviceIssues(recipe),
+  ]
+}
 
 const validatedVersion2RecipeSchema = version2RecipeShape.superRefine((recipe, context) => {
-  for (const issue of phasedRecipeValidationIssues(recipe as PhasedRecipeInput)) {
+  for (const issue of phasedRecipeValidationIssues(recipe)) {
     context.addIssue({ code: 'custom', ...issue })
   }
 })
 
-const version2RecipeJsonSchema = recipeShape
-  .omit({
-    pre: true,
-    create: true,
-    refresh: true,
-    seeds: true,
-    serve: true,
-    destroy: true,
-    verifyDown: true,
-    provision: true,
-  })
-  .extend({
-    stack: z.enum(['bun', 'php-docker']).optional(),
-    phases: phasesSchema.optional(),
-  })
+const version2RecipeJsonSchema = recipeShape.omit(VERSION_1_COMMAND_KEY_OMIT).extend({
+  stack: z.enum(['bun', 'php-docker']).optional(),
+  phases: phasesSchema.optional(),
+})
 
-const selectedRecipeInputSchema = z.unknown().transform((value, context) => {
+export function isVersion2Recipe(value: unknown): value is PhasedRecipeInput {
   const objectValue = value !== null && typeof value === 'object' ? value : null
-  const version2 =
+  return (
     objectValue !== null &&
     (Object.hasOwn(objectValue, 'stack') || Object.hasOwn(objectValue, 'phases'))
-  const result = (version2 ? validatedVersion2RecipeSchema : validatedRecipeSchema).safeParse(value)
+  )
+}
+
+const selectedRecipeInputSchema = z.unknown().transform((value, context) => {
+  const result = (isVersion2Recipe(value) ? validatedVersion2RecipeSchema : recipeSchema).safeParse(
+    value,
+  )
   if (result.success) return result.data
   for (const issue of result.error.issues) context.addIssue(issue as never)
   return z.NEVER
@@ -868,104 +954,14 @@ const configDocumentInputSchema = strictObject({
   worktree: selectedRecipeInputSchema.optional(),
 })
 
+export type ConfigDocumentInput = z.infer<typeof configDocumentInputSchema>
+
 const configDocumentJsonSchema = strictObject({
   $schema: z.string().describe('Path or URL of this JSON Schema, for editors.').optional(),
   worktree: z.union([validatedRecipeSchema, version2RecipeJsonSchema]).optional(),
 })
 
-export type RecipeResolutionFacts = PhasedRecipeResolutionInput
-
-type InternalProvision = NonNullable<RecipeInput['provision']>[number] & {
-  backend?: string
-  recipePhase?: 'prepare'
-}
-type InternalStep = RecipeInput['create'][number] & {
-  recipePhase?: 'prepare' | 'provision' | 'teardown'
-}
-type InternalRecipe = Omit<RecipeInput, 'provision' | 'create' | 'destroy'> & {
-  provision?: InternalProvision[]
-  create: InternalStep[]
-  destroy?: InternalStep[]
-}
-
-function withoutInternalMetadata(recipe: InternalRecipe): RecipeInput {
-  return {
-    ...recipe,
-    ...(recipe.provision
-      ? {
-          provision: recipe.provision.map(
-            ({ backend: _backend, recipePhase: _phase, ...entry }) => entry,
-          ),
-        }
-      : {}),
-    create: recipe.create.map(({ recipePhase: _phase, ...step }) => step),
-    ...(recipe.destroy
-      ? { destroy: recipe.destroy.map(({ recipePhase: _phase, ...step }) => step) }
-      : {}),
-  }
-}
-
-function normalizedPhasedRecipe(recipe: PhasedRecipeInput, facts: RecipeResolutionFacts) {
-  const resolved = resolvePhasedRecipe(recipe, facts) as InternalRecipe
-  const normalized = recipeSchema.parse(withoutInternalMetadata(resolved))
-  return {
-    ...normalized,
-    ...(normalized.provision
-      ? {
-          provision: normalized.provision.map((entry, index) => ({
-            ...entry,
-            backend: resolved.provision?.[index]?.backend,
-            recipePhase: resolved.provision?.[index]?.recipePhase,
-          })),
-        }
-      : {}),
-    create: normalized.create.map((step, index) => ({
-      ...step,
-      recipePhase: resolved.create[index]?.recipePhase,
-    })),
-    ...(normalized.destroy
-      ? {
-          destroy: normalized.destroy.map((step, index) => ({
-            ...step,
-            recipePhase: resolved.destroy?.[index]?.recipePhase,
-          })),
-        }
-      : {}),
-  } as TrackedRecipe
-}
-
-export function resolveConfigDocument(
-  document: z.infer<typeof configDocumentInputSchema>,
-  facts: RecipeResolutionFacts,
-): { $schema?: string; worktree?: TrackedRecipe } {
-  if (!document.worktree) return document.$schema ? { $schema: document.$schema } : {}
-  const version2 = 'stack' in document.worktree || 'phases' in document.worktree
-  return {
-    ...document,
-    worktree: version2
-      ? normalizedPhasedRecipe(document.worktree as PhasedRecipeInput, facts)
-      : recipeSchema.parse(document.worktree),
-  }
-}
-
-export const unresolvedConfigDocumentSchema = configDocumentInputSchema
-
-export const configDocumentSchema = configDocumentInputSchema.transform((document, context) => {
-  try {
-    return resolveConfigDocument(document, {
-      platform: process.platform,
-      inferredStack: null,
-      bunLock: false,
-      bunLockb: false,
-      composerLock: false,
-      packageLock: false,
-      composeFile: null,
-    })
-  } catch (error) {
-    context.addIssue({ code: 'custom', message: String((error as Error)?.message ?? error) })
-    return z.NEVER
-  }
-})
+export const configDocumentSchema = configDocumentInputSchema
 
 function validateCwd(
   cwd: string,

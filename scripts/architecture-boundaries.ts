@@ -7,6 +7,7 @@ import { canonBoundarySpecs } from './architecture-canon-boundaries.ts'
 import { cleanupBoundarySpecs } from './architecture-cleanup-boundaries.ts'
 import { confinementRulingBoundary } from './architecture-confinement-modules.ts'
 import { contractBoundarySpecs } from './architecture-contract-boundaries.ts'
+import { coreBoundarySpecs } from './architecture-core-modules.ts'
 import { databaseBoundarySpecs } from './architecture-database-boundaries.ts'
 import { docBoundarySpecs } from './architecture-doc-boundaries.ts'
 import { gateBoundarySpecs } from './architecture-gate-modules.ts'
@@ -730,6 +731,7 @@ export const importBoundaries: ImportBoundary[] = [
     ],
     'Keep recalibration independent of transports, worktrees, routing, the CLI, durable execution, dispatch, and cleanup.',
   ),
+  ...coreBoundarySpecs,
   ...recipeBoundarySpecs,
   ...recordApiBoundaries.slice(0, 1),
   boundary(
