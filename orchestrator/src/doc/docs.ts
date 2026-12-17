@@ -1,7 +1,7 @@
 /**
  * Operator documents are scoped installation facts. Machine, agent, and job facts may be
  * injected; project and global facts are demand-only, while software instructions are canon.
- * Subject-bearing facts name one subject; resume briefs use the project and epic slug.
+ * Subject-bearing facts name one subject; resume briefs use the project and an epic or auto-<key> slug.
  */
 
 import { assertDocSections } from '../../../shared/doc-sections.ts'
