@@ -18,7 +18,7 @@ const emptyAckBuckets = (): BoardAckBuckets => ({
 })
 
 function addAck(buckets: BoardAckBuckets, row: HostedBoardReachReceipt): void {
-  if (row.acknowledgedAt === null) {
+  if (!row.acknowledgedAt) {
     buckets.notAcknowledged++
     return
   }

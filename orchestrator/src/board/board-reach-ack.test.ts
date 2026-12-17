@@ -77,3 +77,9 @@ test('acknowledgement render names the section and each machine', () => {
     'machine-a: <=1 min 1, 1-2 min 0, 2-10 min 0, 10-60 min 0, >1 h 0, not acknowledged 1',
   ])
 })
+
+test('a receipt from a record server that omits acknowledgedAt counts as not acknowledged', () => {
+  const { acknowledgedAt: _omitted, ...older } = receipt('older')
+  const result = bucketBoardReachAck([older as HostedBoardReachReceipt])
+  expect(result.byMachine['machine-a']).toEqual({ ...empty, notAcknowledged: 1 })
+})
