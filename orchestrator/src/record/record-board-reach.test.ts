@@ -73,20 +73,21 @@ test('hosted board reach lists only caller receipts across pages and preserves u
          '01990000-0000-7000-8000-000000027678','third reply',false,
          '2026-12-09T12:02:00Z',ARRAY['01990000-0000-7000-8000-000000027675']::uuid[]);
       INSERT INTO board_receipt
-        (id,message_id,reader_user_id,reader_session,audience_at_posting,delivered_at)
+        (id,message_id,reader_user_id,reader_session,audience_at_posting,delivered_at,
+         acknowledged_at)
       VALUES
         ('01990000-0000-7000-8000-000000027681',
          '01990000-0000-7000-8000-000000027679','${userId}','reader-known',true,
-         '2026-12-09T12:00:30Z'),
+         '2026-12-09T12:00:30Z','2026-12-09T12:00:45Z'),
         ('01990000-0000-7000-8000-000000027682',
          '01990000-0000-7000-8000-000000027679','${otherUserId}','other-reader',true,
-         '2026-12-09T12:00:40Z'),
+         '2026-12-09T12:00:40Z',NULL),
         ('01990000-0000-7000-8000-000000027683',
          '01990000-0000-7000-8000-000000027680','${userId}','reader-unknown',true,
-         '2026-12-09T12:01:30Z'),
+         '2026-12-09T12:01:30Z',NULL),
         ('01990000-0000-7000-8000-000000027691',
          '01990000-0000-7000-8000-000000027690','${userId}','reader-multiple',true,
-         '2026-12-09T12:02:30Z');
+         '2026-12-09T12:02:30Z',NULL);
     `)
 
     const first = await listHostedBoardReach({
@@ -109,6 +110,7 @@ test('hosted board reach lists only caller receipts across pages and preserves u
         postedAt: '2026-12-09T12:00:00.000Z',
         sessionStartedAt: '2026-12-09T11:59:30.000Z',
         deliveredAt: '2026-12-09T12:00:30.000Z',
+        acknowledgedAt: '2026-12-09T12:00:45.000Z',
       },
     ])
     expect(first.nextCursor).not.toBeNull()
@@ -141,6 +143,7 @@ test('hosted board reach lists only caller receipts across pages and preserves u
       postedAt: '2026-12-09T12:02:00.000Z',
       sessionStartedAt: '2026-12-09T12:01:30.000Z',
       deliveredAt: '2026-12-09T12:02:30.000Z',
+      acknowledgedAt: null,
     })
     expect(second.nextCursor).toBeNull()
   } finally {

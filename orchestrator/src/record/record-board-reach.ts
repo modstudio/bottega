@@ -26,6 +26,7 @@ const reachReceipt = (row: ReachRow): HostedBoardReachReceipt => ({
   postedAt: recordIso(row.posted_at),
   sessionStartedAt: recordIso(row.session_started_at),
   deliveredAt: nullableRecordIso(row.delivered_at),
+  acknowledgedAt: nullableRecordIso(row.acknowledged_at),
 })
 
 async function readReachRows(
@@ -46,7 +47,7 @@ async function readReachRows(
       COALESCE(machine.short_name, machine.display_name, machine.name) AS reader_machine,
       message.created_at AS posted_at,
       COALESCE(presence.first_seen, message.created_at) AS session_started_at,
-      receipt.delivered_at
+      receipt.delivered_at, receipt.acknowledged_at
     FROM board_receipt receipt
     JOIN board_message message ON message.id=receipt.message_id
     LEFT JOIN LATERAL (

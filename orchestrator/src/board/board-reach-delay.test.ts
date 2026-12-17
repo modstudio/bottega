@@ -16,6 +16,7 @@ const receipt = (
   postedAt: '2026-12-09T12:00:00.000Z',
   sessionStartedAt: '2026-12-09T11:00:00.000Z',
   deliveredAt: '2026-12-09T12:00:30.000Z',
+  acknowledgedAt: null,
   ...overrides,
 })
 
