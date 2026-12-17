@@ -22,6 +22,23 @@ await tx\`INSERT INTO hub_task (title) VALUES (\${row.title})\`
   ).toEqual([])
 })
 
+test('a mask call naming the table by its shared constant counts, and a different constant does not', () => {
+  const write = 'await tx`INSERT INTO hub_task (title) VALUES (${row.title})`'
+  const masked = `async function probe() {
+const row = maskHostedTableWrite(HOSTED_TASK_TABLE, input)
+${write}
+}`
+  expect(hostedWriterGuard.findings('hub/src/probe.ts', masked)).toEqual([])
+  expect(
+    hostedWriterGuard.findings(
+      'hub/src/probe.ts',
+      masked.replace('HOSTED_TASK_TABLE', 'HOSTED_NOTE_TABLE'),
+    ),
+  ).toEqual([
+    { file: 'hub/src/probe.ts', table: 'hub_task', line: 3, reason: 'no preceding masked binding' },
+  ])
+})
+
 test('an unmasked free-text update fails even when its file has another mask call', () => {
   const source = `async function safe() {
 const row = maskHostedTableWrite('hub_task', input)

@@ -4,7 +4,28 @@ import { Glob } from 'bun'
 import { getTableColumns, getTableName } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import ts from 'typescript'
+import * as hostedHubTables from '../shared/hosted-hub-tables.ts'
 import { HOSTED_SECRET_TABLES, hostedSecretColumns } from '../shared/hosted-secret-mask.ts'
+
+/** A table-name argument names the table when it holds the quoted literal or the shared constant that carries it, however it is combined. */
+function namesTable(argument: ts.Expression | undefined, table: string): boolean {
+  if (!argument) return false
+  let found = false
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node) && node.text === table) found = true
+    else if (ts.isIdentifier(node) && tableNameOf(node) === table) found = true
+    else ts.forEachChild(node, visit)
+  }
+  visit(argument)
+  return found
+}
+
+function tableNameOf(argument: ts.Expression): string | null {
+  if (ts.isStringLiteral(argument)) return argument.text
+  if (!ts.isIdentifier(argument)) return null
+  const value = (hostedHubTables as Record<string, unknown>)[argument.text]
+  return typeof value === 'string' ? value : null
+}
 
 type TablePolicy = { freeText: ReadonlySet<string>; columns: ReadonlySet<string> }
 
@@ -63,10 +84,9 @@ function schemaTableNames(source: string): ReadonlyMap<string, string> {
         if (
           ts.isCallExpression(child) &&
           child.arguments[0] &&
-          ts.isStringLiteral(child.arguments[0]) &&
           child.expression.getText(file).includes('pgTable')
         )
-          found = child.arguments[0].text
+          found = tableNameOf(child.arguments[0])
         if (!found) ts.forEachChild(child, findTableCall)
       }
       findTableCall(node.initializer)
@@ -276,7 +296,7 @@ function maskHelperNames(sourceFile: ts.SourceFile, table: string): ReadonlySet<
         ts.isCallExpression(child) &&
         ts.isIdentifier(child.expression) &&
         child.expression.text === 'maskHostedTableWrite' &&
-        child.arguments[0]?.getText(sourceFile).includes(`'${table}'`)
+        namesTable(child.arguments[0], table)
       )
         found = true
       if (!found) ts.forEachChild(child, visit)
@@ -315,7 +335,7 @@ function precedingMaskBindings(
         ts.isCallExpression(child) &&
         ts.isIdentifier(child.expression) &&
         ((child.expression.text === 'maskHostedTableWrite' &&
-          child.arguments[0]?.getText().includes(`'${table}'`)) ||
+          namesTable(child.arguments[0], table)) ||
           helpers.has(child.expression.text))
       )
         found = true
