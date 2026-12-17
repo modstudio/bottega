@@ -156,6 +156,7 @@ export type HostedBoardReachReceipt = {
   postedAt: string
   sessionStartedAt: string
   deliveredAt: string | null
+  acknowledgedAt: string | null
 }
 
 export type HostedBoardReachPage = {

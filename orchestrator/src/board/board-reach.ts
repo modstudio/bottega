@@ -19,6 +19,7 @@ import {
 import { requireLocalBoardRead } from './board-local-read-guard.ts'
 import { type BoardLocality, boardMode } from './board-mode.ts'
 import { type Audience, parseAudience } from './board-policy.ts'
+import { bucketBoardReachAck, renderBoardReachAck } from './board-reach-ack.ts'
 import {
   BOARD_REACH_DELAY_BUCKETS,
   bucketBoardReachDelay,
@@ -641,6 +642,7 @@ export async function boardReachReport(
       ...bucketBoardReachDelay(delayRows),
       thisMachinePushes: bucketBoardReachPushDelay(rows),
     },
+    acknowledgement: bucketBoardReachAck(delayRows),
     rows,
   }
 }
@@ -688,6 +690,7 @@ export function renderBoardReach(report: Awaited<ReturnType<typeof boardReachRep
   for (const message of reply.deliveredToNobody)
     lines.push(`${message.replyId}${message.title ? ` — ${message.title}` : ''}`)
   lines.push(...renderDeliveryDelay(report.deliveryDelay))
+  lines.push(...renderBoardReachAck(report.acknowledgement))
   return lines.join('\n')
 }
 

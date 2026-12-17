@@ -257,10 +257,11 @@ test('an empty reach window has no pushes or worst messages', () => {
           byDeliveryPoint: {},
         },
       },
+      acknowledgement: { receipts: 0, excludedStanding: 0, excludedOwn: 0, byMachine: {} },
       rows: [],
     }),
   ).toBe(
-    'Covered 2026-10-13T12:00:00.000Z to 2026-10-13T13:00:00.000Z (partial window). Recording failures: 2.\nRelay attempts: delivered 0, held 0, denied 0, expired 0, no-status 0, socket-error 0\nNo board pushes recorded in this window. Recording has existed since 2026-10-13T12:00:00.000Z.\nReply delivery:\nReplies with a session-authored root: 0\nDelivered to the root author: 0\nDelivered to a successor instead: 0\nFirst-delivery latency: median none, worst none\nReplies delivered to nobody: 0\nDelivery delay:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy message kind:\nBy reader machine:\nBy delivery point (this machine pushes):\nPushes measured: 0; excluded standing: 0',
+    'Covered 2026-10-13T12:00:00.000Z to 2026-10-13T13:00:00.000Z (partial window). Recording failures: 2.\nRelay attempts: delivered 0, held 0, denied 0, expired 0, no-status 0, socket-error 0\nNo board pushes recorded in this window. Recording has existed since 2026-10-13T12:00:00.000Z.\nReply delivery:\nReplies with a session-authored root: 0\nDelivered to the root author: 0\nDelivered to a successor instead: 0\nFirst-delivery latency: median none, worst none\nReplies delivered to nobody: 0\nDelivery delay:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy message kind:\nBy reader machine:\nBy delivery point (this machine pushes):\nPushes measured: 0; excluded standing: 0\nTime to acknowledgement:\nReceipts measured: 0; excluded standing: 0; excluded reader-owned: 0\nBy reader machine:',
   )
 })
 
@@ -493,6 +494,45 @@ test('hosted reply reach distinguishes sessions belonging to the same author use
     ],
   })
   expect(replies.rows.map((reply) => reply.replyId)).toEqual([deliveredId, neverId])
+})
+
+test('hosted reach report carries acknowledgement by reader machine and renders it', async () => {
+  const clock = Date.parse('2026-12-09T13:00:00.000Z')
+  db()
+    .query('INSERT OR REPLACE INTO schema_meta(key,value) VALUES (?,?)')
+    .run(BOARD_HOSTED_ADOPTED_KEY, '1')
+  const base = {
+    messageId: 'm',
+    kind: 'notice',
+    purpose: 'request' as const,
+    authorSession: 'author',
+    readerSession: 'reader',
+    readerMachine: 'machine-a',
+    postedAt: '2026-12-09T12:00:00.000Z',
+    sessionStartedAt: '2026-12-09T11:00:00.000Z',
+    deliveredAt: '2026-12-09T12:00:05.000Z',
+  }
+  const report = await boardReachReport(2, clock, db(), {
+    env: { BOTTEGA_RECORD_API_URL: 'https://record.test' },
+    refresh: async () => ({ status: 'success', applied: 0 }),
+    client: {
+      listBoardReach: async () => ({
+        items: [
+          { ...base, id: 'a', acknowledgedAt: '2026-12-09T12:00:30.000Z' },
+          { ...base, id: 'b', acknowledgedAt: null },
+        ],
+        nextCursor: null,
+      }),
+    },
+  })
+  expect(report.acknowledgement.byMachine['machine-a']).toMatchObject({
+    within1Minute: 1,
+    notAcknowledged: 1,
+  })
+  expect(JSON.parse(JSON.stringify(report)).acknowledgement.receipts).toBe(2)
+  expect(renderBoardReach(report)).toContain(
+    'Time to acknowledgement:\nReceipts measured: 2; excluded standing: 0; excluded reader-owned: 0\nBy reader machine:\nmachine-a: <=1 min 1, 1-2 min 0, 2-10 min 0, 10-60 min 0, >1 h 0, not acknowledged 1',
+  )
 })
 
 test('an unqualified message reports every way its pushes failed to show concern', () => {
