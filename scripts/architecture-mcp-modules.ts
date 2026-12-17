@@ -304,6 +304,7 @@ export const mcpModules: McpModule[] = [
     '../canon/canon.ts',
     '../database/db.ts',
     '../identity/doc-revision-identity.ts',
+    '../../../shared/revision-conflict-code.ts',
     '../doc/doc-revision-conflict.ts',
     '../doc/doc-removal-service.ts',
     '../doc/doc-revision-store.ts',

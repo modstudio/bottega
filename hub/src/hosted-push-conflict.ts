@@ -3,6 +3,7 @@
 
 import { PLATFORM_SLUG } from '../../shared/brand.ts'
 import { refusal, renderRefusal } from '../../shared/refusal.ts'
+import { REVISION_CONFLICT_CODE } from '../../shared/revision-conflict-code.ts'
 import { guardedChangeShowCommand, type PushableHubChangeTable } from './push-contract.ts'
 
 export class HostedRevisionConflictError extends Error {
@@ -163,7 +164,7 @@ export function fieldConflict(input: {
 
 export type HostedRevisionConflictBody = {
   error: string
-  code: 'revision-conflict'
+  code: typeof REVISION_CONFLICT_CODE
   reason: 'stale-revision'
   condition: string
   currentRevision: string | null
@@ -180,7 +181,7 @@ export function revisionConflictBody(
 ): HostedRevisionConflictBody {
   return {
     error: error.message,
-    code: 'revision-conflict' as const,
+    code: REVISION_CONFLICT_CODE,
     reason: 'stale-revision' as const,
     condition: error.condition,
     currentRevision: error.currentRevision,

@@ -6,9 +6,9 @@ import {
   mainCheckoutHydrationRefusal,
   planHydration,
 } from './canon-hydrate.ts'
-import { CODEX_PROJECT_DOC_MAX_BYTES } from './canon-load.ts'
 import {
   CODEX_PROJECT_DOC_HEADER,
+  CODEX_PROJECT_DOC_MAX_BYTES,
   CODEX_PROJECT_DOC_PATH,
   composeCodexProjectDoc,
 } from './codex-project-doc.ts'

@@ -12,6 +12,7 @@ import {
   normalizeDocSourceFiles,
   normalizeDocSummary,
 } from '../../../shared/docs.ts'
+import { REVISION_CONFLICT_CODE } from '../../../shared/revision-conflict-code.ts'
 import { checkDoc, repoRootForDoc } from '../canon/canon.ts'
 import type { CanonLintInputCollector } from '../canon/canon-files.ts'
 import { db } from '../database/db.ts'
@@ -30,7 +31,7 @@ import {
   readDocRevisions,
 } from '../doc/doc-authoritative-read.ts'
 import { removeReadDoc } from '../doc/doc-removal-service.ts'
-import { DocRevisionConflictError, REVISION_CONFLICT_CODE } from '../doc/doc-revision-conflict.ts'
+import { DocRevisionConflictError } from '../doc/doc-revision-conflict.ts'
 import { docWriteMissRefusal } from '../doc/doc-write-miss.ts'
 import { resolveDocWriteSpace } from '../doc/doc-write-space.ts'
 import { type SelectedDocWriteTree, withDocWriteTreeRemedy } from '../doc/doc-write-tree.ts'

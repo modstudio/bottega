@@ -1,9 +1,7 @@
 // concern: hosted task-flow client
 
-import {
-  REVISION_CONFLICT_CODE,
-  revisionConflictErrorFromRecordApiError,
-} from '../doc/doc-revision-conflict.ts'
+import { REVISION_CONFLICT_CODE } from '../../../shared/revision-conflict-code.ts'
+import { revisionConflictErrorFromRecordApiError } from '../doc/doc-revision-conflict.ts'
 import type { RecordRequestDestination, RecordWriteDestination } from './record-api-client-paths.ts'
 import { isAbsentRecordKeyedRead, RecordApiRequestError } from './record-api-client-response.ts'
 import type { RecordIdentity } from './record-auth.ts'

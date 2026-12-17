@@ -1,10 +1,10 @@
 // concern: canon-load
 /** Knows how each harness plans session-start file load. Must not know filesystems, stores, commands, or processes. */
 import { basename, dirname, join, normalize, sep } from 'node:path'
+import { CODEX_PROJECT_DOC_MAX_BYTES, CODEX_PROJECT_DOC_PATH } from './codex-project-doc.ts'
 
 /** Combined always-on character budget matching the Claude Code startup notice on 1M-context models. */
 export const CLAUDE_COMBINED_NOTICE_CHARS = 150000
-export const CODEX_PROJECT_DOC_MAX_BYTES = 32768
 export const CLAUDE_IMPORT_MAX_HOPS = 4
 /** Claude Code skips a CLAUDE.md larger than this; every harness read uses the same cap. */
 export const CLAUDE_FILE_MAX_BYTES = 4194304
@@ -18,8 +18,8 @@ type LoadUnit = 'chars' | 'bytes'
 const CLAUDE_INSTRUCTION_NAMES = ['CLAUDE.md', 'CLAUDE.local.md', 'Claude.md'] as const
 export const CLAUDE_USER_BASENAMES = ['CLAUDE.md'] as const
 export const CLAUDE_PROJECT_BASENAMES = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md'] as const
-export const CODEX_USER_BASENAMES = ['AGENTS.override.md', 'AGENTS.md'] as const
-export const CODEX_PROJECT_BASENAMES = ['AGENTS.override.md', 'AGENTS.md'] as const
+export const CODEX_USER_BASENAMES = [CODEX_PROJECT_DOC_PATH, 'AGENTS.md'] as const
+export const CODEX_PROJECT_BASENAMES = [CODEX_PROJECT_DOC_PATH, 'AGENTS.md'] as const
 export const GROK_USER_BASENAMES = ['AGENTS.md', 'Claude.md', 'CLAUDE.md'] as const
 export const GROK_PROJECT_BASENAMES = [
   'AGENTS.md',
@@ -290,7 +290,7 @@ function planCodexProjectFiles(
   const files: CandidateFile[] = []
   const seen = new Set<string>()
   for (const dir of facts.directoryChain) {
-    const chosen = findAt(byPath, dir, 'AGENTS.override.md') ?? findAt(byPath, dir, 'AGENTS.md')
+    const chosen = findAt(byPath, dir, CODEX_PROJECT_DOC_PATH) ?? findAt(byPath, dir, 'AGENTS.md')
     if (!chosen) continue
     const id = identity(chosen)
     if (seen.has(id)) continue
@@ -337,7 +337,7 @@ function takeCodexBytes(
 }
 
 function codexAgentsName(path: string): string {
-  return basename(path) === 'AGENTS.override.md' ? 'AGENTS.override.md' : 'AGENTS.md'
+  return basename(path) === CODEX_PROJECT_DOC_PATH ? CODEX_PROJECT_DOC_PATH : 'AGENTS.md'
 }
 
 function addCodexUser(
@@ -389,7 +389,7 @@ function planCodexLoad(facts: HarnessLoadFacts): LoadPlan {
   const files: LoadedFile[] = []
   const skipped: SkippedFile[] = []
   const user =
-    findAt(byPath, facts.home.codex, 'AGENTS.override.md') ??
+    findAt(byPath, facts.home.codex, CODEX_PROJECT_DOC_PATH) ??
     findAt(byPath, facts.home.codex, 'AGENTS.md')
   if (user) addCodexUser(user, files, skipped, facts)
   const project = takeCodexProject(facts, byPath)

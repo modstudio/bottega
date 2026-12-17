@@ -20,13 +20,13 @@ export const canonLoadBoundarySpecs: ImportBoundary[] = [
   boundary(
     'codex-project-doc-boundary',
     'orchestrator/src/canon/codex-project-doc.ts',
-    ['../../../shared/brand.ts', './canon-load.ts'],
+    ['../../../shared/brand.ts'],
     'Keep generated Codex project document composition pure and independent of filesystems, stores, commands, and processes.',
   ),
   boundary(
     'canon-load-boundary',
     'orchestrator/src/canon/canon-load.ts',
-    ['node:path'],
+    ['node:path', './codex-project-doc.ts'],
     'Keep harness load planning pure and independent of filesystems, stores, commands, and processes.',
   ),
   boundary(

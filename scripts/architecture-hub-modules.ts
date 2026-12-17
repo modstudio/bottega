@@ -230,7 +230,12 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/hosted-push-conflict.ts',
-    allowed: ['../../shared/brand.ts', '../../shared/refusal.ts', './push-contract.ts'],
+    allowed: [
+      '../../shared/brand.ts',
+      '../../shared/refusal.ts',
+      '../../shared/revision-conflict-code.ts',
+      './push-contract.ts',
+    ],
   },
   {
     file: 'hub/src/hosted-record-changes.ts',
@@ -368,7 +373,7 @@ export const hubModuleSpecs = [
   },
   {
     file: 'hub/src/hosted-refusal.ts',
-    allowed: ['../../shared/record-remedies.ts'],
+    allowed: ['../../shared/record-remedies.ts', '../../shared/revision-conflict-code.ts'],
   },
   {
     file: 'hub/src/hosted-session-send.ts',

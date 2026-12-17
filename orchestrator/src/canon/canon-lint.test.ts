@@ -17,7 +17,7 @@ import {
   introducedCanonFindings,
   lintCanon,
 } from './canon-lint.ts'
-import { CODEX_PROJECT_DOC_MAX_BYTES } from './canon-load.ts'
+import { CODEX_PROJECT_DOC_MAX_BYTES } from './codex-project-doc.ts'
 
 const lint = (files: CanonFile[], extra: Partial<Omit<CanonLintInput, 'files'>> = {}) =>
   lintCanon({
