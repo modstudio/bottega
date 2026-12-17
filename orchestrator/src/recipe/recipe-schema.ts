@@ -963,6 +963,7 @@ function version2IssueContext(
   return {
     ...context,
     addIssue(issue) {
+      if (typeof issue === 'string') return context.addIssue(issue)
       const path = issue.path ?? []
       const [head, ...tail] = path
       if (head === 'create') {
