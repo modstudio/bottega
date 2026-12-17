@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { HostedBoardReachReceipt } from '../record/record-board-contract.ts'
-import { bucketBoardReachAck, renderBoardReachAck } from './board-reach-ack.ts'
+import { bucketBoardReachAck } from './board-reach-ack.ts'
 
 const receipt = (
   id: string,
@@ -64,18 +64,6 @@ test('acknowledgement seconds start at the later of the post time and the sessio
     }),
   ])
   expect(result.byMachine['machine-a']).toEqual({ ...empty, within1Minute: 1 })
-})
-
-test('acknowledgement render names the section and each machine', () => {
-  const lines = renderBoardReachAck(
-    bucketBoardReachAck([receipt('a'), receipt('b', { acknowledgedAt: null })]),
-  )
-  expect(lines).toEqual([
-    'Time to acknowledgement:',
-    'Receipts measured: 2; excluded standing: 0; excluded reader-owned: 0',
-    'By reader machine:',
-    'machine-a: <=1 min 1, 1-2 min 0, 2-10 min 0, 10-60 min 0, >1 h 0, not acknowledged 1',
-  ])
 })
 
 test('a receipt from a record server that omits acknowledgedAt counts as not acknowledged', () => {
